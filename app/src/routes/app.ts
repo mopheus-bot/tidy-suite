@@ -11,7 +11,10 @@
  * works as a plain POST, but JS makes it feel like an SPA (no full reload).
  */
 import { Hono } from 'hono';
+import { eq } from 'drizzle-orm';
 import { createAuth } from '../lib/auth';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
@@ -33,7 +36,7 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-function renderDashboard({ user, orgs, trial }: { user: SessionUser; orgs: OrgSummary[]; trial?: import('../lib/page').TrialState }): string {
+function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: SessionUser; orgs: OrgSummary[]; trial?: import('../lib/page').TrialState; hasBids: boolean; hasCustomers: boolean }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
         <div class="card" style="margin-top:12px;">
@@ -129,6 +132,22 @@ function renderDashboard({ user, orgs, trial }: { user: SessionUser; orgs: OrgSu
           <span class="module-pill">WEEK 7</span>
         </a>
       </div>
+
+      ${!hasBids && !hasCustomers ? `
+      <div class="onboard-card" style="margin-top:40px;">
+        <div class="onboard-eyebrow">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1l1.6 4.4L13 7l-4.4 1.6L7 13l-1.6-4.4L1 7l4.4-1.6L7 1z"/></svg>
+          First time here?
+        </div>
+        <h2 style="margin:8px 0 8px; font-size:24px;">Drop a CSV. See Tidy fill up in 30 seconds.</h2>
+        <p class="lede" style="margin:0 0 24px; max-width:580px;">A sample CSV with 12 realistic commercial-cleaning bids (office, medical, school, restaurant, gym, …) lives at <code class="mono">app/fixtures/sample-bids.csv</code>. Drag it in to see the kanban, the PDF proposals, and the customer history populate instantly.</p>
+        <div class="onboard-cta">
+          <a class="btn btn-primary" href="/app/import">Import sample data</a>
+          <a class="btn" href="/app/bids/new">Or build a bid manually →</a>
+        </div>
+        <div class="onboard-meta">No card required. 14-day trial, full Business tier.</div>
+      </div>
+      ` : ''}
 
       <div class="footer">
         <div>Tidy v0.5 · <a href="/">marketing site</a></div>
@@ -271,7 +290,36 @@ app.get('/', async (c) => {
   const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
   const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
 
-  return c.html(renderDashboard({ user, orgs: orgs as OrgSummary[], trial }), 200, { 'Cache-Control': 'no-store' });
+  // For the first-run onboarding card, count bids + customers in the
+  // active org. Cheap COUNT queries; no caching — the dashboard's
+  // Cache-Control: no-store makes this acceptable.
+  let hasBids = false;
+  let hasCustomers = false;
+  if (activeOrgId) {
+    try {
+      const db = getDb(c.env.DB);
+      const bidCount = await db
+        .select({ id: schema.bids.id })
+        .from(schema.bids)
+        .where(eq(schema.bids.orgId, activeOrgId))
+        .limit(1);
+      hasBids = bidCount.length > 0;
+      const customerCount = await db
+        .select({ id: schema.customers.id })
+        .from(schema.customers)
+        .where(eq(schema.customers.orgId, activeOrgId))
+        .limit(1);
+      hasCustomers = customerCount.length > 0;
+    } catch (err) {
+      console.error('dashboard: failed to count bids/customers', err);
+    }
+  }
+
+  return c.html(
+    renderDashboard({ user, orgs: orgs as OrgSummary[], trial, hasBids, hasCustomers }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
 });
 
 export default app;

@@ -634,6 +634,50 @@ a:hover { color: var(--terra-deep); }
   .trial-banner { top: 60px; padding: 10px 16px; font-size: 13px; }
   .trial-banner .trial-cta { padding: 4px 8px; }
 }
+
+/* First-run onboarding card on the dashboard (v0.8 polish). */
+.onboard-card {
+  background: linear-gradient(180deg, rgba(102, 51, 153, 0.10), rgba(102, 51, 153, 0.02));
+  border: 1px solid rgba(102, 51, 153, 0.35);
+  border-radius: 18px;
+  padding: 32px 36px;
+  position: relative;
+  overflow: hidden;
+}
+.onboard-card::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -10%;
+  width: 320px;
+  height: 320px;
+  background: radial-gradient(circle, rgba(212, 160, 85, 0.10) 0%, transparent 60%);
+  pointer-events: none;
+}
+.onboard-eyebrow {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+.onboard-card h2 { font-weight: 500; }
+.onboard-card .lede { color: var(--paper-2); }
+.onboard-card code.mono {
+  background: var(--ink-3);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--amber);
+}
+.onboard-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.onboard-meta {
+  margin-top: 16px;
+  font-size: 12px;
+  color: var(--paper-3);
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  letter-spacing: 0.04em;
+}
 `;
 
 export function escape(s: string): string {

@@ -69,8 +69,13 @@ function renderBidsList(user: SessionUser, opts: {
   const body = bids.length === 0
     ? `<div class="table-empty">
         <h2 style="margin:0 0 8px;font-size:20px;">No bids yet</h2>
-        <p style="margin:0 0 20px;">${status ? `No ${status} bids.` : 'Build your first bid to see it here.'}</p>
-        <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
+        <p style="margin:0 0 20px;">${status ? `No ${status} bids.` : 'Build your first bid to see it here — or import a sample CSV to see the full pipeline populate.'}</p>
+        <div class="action-bar" style="justify-content:center;">
+          <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
+          <a class="btn" href="/app/import">Import CSV</a>
+          ${status === null ? '<a class="btn" href="/app/bids/pipeline">View pipeline</a>' : ''}
+        </div>
+        <p class="field-hint" style="margin-top:14px;">Sample CSV: <code class="mono">app/fixtures/sample-bids.csv</code> · 12 realistic commercial-cleaning bids across all 5 statuses.</p>
       </div>`
     : `<table class="table">
         <thead>

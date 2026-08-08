@@ -153,13 +153,32 @@ appBidsPipeline.get('/', async (c) => {
         </div>
         <div class="action-bar">
           <a class="btn" href="/app/bids">List view</a>
+          <a class="btn" href="/app/import">Import CSV</a>
           <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
         </div>
       </div>
 
+      ${totalBids === 0 ? `
+      <div class="pipeline-empty-cta">
+        <div class="onboard-eyebrow" style="color:var(--amber);">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1l1.6 4.4L13 7l-4.4 1.6L7 13l-1.6-4.4L1 7l4.4-1.6L7 1z"/></svg>
+          Empty pipeline
+        </div>
+        <h2 style="margin:8px 0 8px; font-size:22px;">Drop in a CSV and watch the columns fill up.</h2>
+        <p style="color:var(--paper-2); margin:0 0 20px; max-width:540px;">
+          A sample CSV with 12 realistic commercial-cleaning bids lives at
+          <code class="mono">app/fixtures/sample-bids.csv</code>. The import auto-creates the customers, buildings, and price profile as it goes.
+        </p>
+        <div class="action-bar">
+          <a class="btn btn-primary" href="/app/import">Import sample data</a>
+          <a class="btn" href="/app/bids/new">Or build a bid manually →</a>
+        </div>
+      </div>
+      ` : `
       <div class="pipeline">
         ${COLUMNS.map((s) => renderColumn(s, byStatus[s], customerNameById)).join('')}
       </div>
+      `}
     </div>
 
     <style>
@@ -169,6 +188,23 @@ appBidsPipeline.get('/', async (c) => {
         grid-template-columns: repeat(5, minmax(220px, 1fr));
         gap: 14px;
         align-items: start;
+      }
+      .pipeline-empty-cta {
+        margin-top: 24px;
+        background: var(--ink-2);
+        border: 1px solid var(--rule);
+        border-radius: 18px;
+        padding: 36px 40px;
+        text-align: left;
+      }
+      .pipeline-empty-cta h2 { font-weight: 500; }
+      .pipeline-empty-cta code.mono {
+        background: var(--ink-3);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 13px;
+        color: var(--amber);
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
       }
       .pipeline-col {
         background: var(--ink-2);
