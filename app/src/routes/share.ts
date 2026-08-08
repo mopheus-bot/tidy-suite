@@ -19,6 +19,7 @@ import { Hono } from 'hono';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
+import { recordEvent } from '../lib/usage-events';
 import type { Env } from '../lib/env';
 
 const share = new Hono<{ Bindings: Env }>();
@@ -89,11 +90,42 @@ share.get('/:token', async (c) => {
         viewCount: sql`${schema.bidShareTokens.viewCount} + 1`,
       })
       .where(eq(schema.bidShareTokens.id, shareToken.id));
-    // Also bump the bid's viewedAt if this is the first view.
+    // Also bump the bid's viewedAt if this is the first view. The
+    // `viewedAt IS NULL` guard means subsequent views (the same customer
+    // re-opening the link, or a different customer on the same link) do
+    // NOT re-bump the status or re-fire the bid_status_changed event.
+    // We need to check the previous status first so we can record the
+    // transition in the event metadata.
+    const prevBid = await db
+      .select({ id: schema.bids.id, status: schema.bids.status, orgId: schema.bids.orgId })
+      .from(schema.bids)
+      .where(and(eq(schema.bids.id, shareToken.bidId), sql`${schema.bids.viewedAt} IS NULL`))
+      .limit(1);
     await db
       .update(schema.bids)
       .set({ viewedAt: new Date(now), status: 'viewed' })
       .where(and(eq(schema.bids.id, shareToken.bidId), sql`${schema.bids.viewedAt} IS NULL`));
+    // Fire bid_status_changed ONLY if the status actually moved (i.e. the
+    // bid was previously 'sent' or 'draft' — viewed can't be the prev
+    // because we just set it). The `viewedAt IS NULL` guard on the update
+    // makes this safe to do without re-checking.
+    if (prevBid[0] && prevBid[0].status !== 'viewed') {
+      await recordEvent(c.env.DB, {
+        orgId: prevBid[0].orgId,
+        // Public share endpoint — no session. The event still attributes
+        // to the org (for the health score); the userId is the share creator
+        // (best signal of who's responsible for this engagement).
+        userId: shareToken.createdBy ?? prevBid[0].orgId,
+        type: 'bid_status_changed',
+        metadata: {
+          from: prevBid[0].status,
+          to: 'viewed',
+          bidId: shareToken.bidId,
+          source: 'share_link_first_view',
+          shareTokenId: shareToken.id,
+        },
+      });
+    }
   } catch (err) {
     console.error('share: failed to record view', err);
   }

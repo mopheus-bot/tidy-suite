@@ -808,6 +808,127 @@ bids.patch('/:id', async (c) => {
 });
 
 // =============================================================================
+// PATCH /api/bids/:id/status — change a bid's lifecycle status.
+// =============================================================================
+// v0.8 (week 7 polish): this is the only way an operator explicitly
+// advances a bid through the pipeline. (Auto-bumps — like the share link
+// setting status to 'viewed' on first view — live in src/routes/share.ts.)
+//
+// Allowed transitions:
+//   draft  → sent
+//   sent   → viewed | won | lost
+//   viewed → won | lost
+//   won    → (terminal in v1)
+//   lost   → (terminal in v1)
+//
+// Side effects per transition:
+//   draft → sent     : set sentAt = now
+//   sent  → viewed   : set viewedAt = now (only if null)
+//   any   → won|lost : set decidedAt = now
+//
+// Records a `bid_status_changed` usage event on every successful transition
+// with metadata { from, to }. Best-effort, never throws.
+//
+// Body: { status: 'sent' | 'viewed' | 'won' | 'lost' }
+
+/**
+ * The full bid status state machine. Exported so the rules can be
+ * unit-tested without booting D1.
+ */
+export const BID_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
+  draft: ['sent'],
+  sent: ['viewed', 'won', 'lost'],
+  viewed: ['won', 'lost'],
+  won: [],
+  lost: [],
+};
+
+export function canTransitionBidStatus(from: string, to: string): boolean {
+  const allowed = BID_STATUS_TRANSITIONS[from];
+  return Array.isArray(allowed) && allowed.includes(to);
+}
+
+type PatchBidStatusBody = { status?: string };
+
+function validatePatchBidStatusBody(raw: unknown): PatchBidStatusBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (typeof r.status !== 'string') return { error: 'status is required' };
+  const allowed = ['sent', 'viewed', 'won', 'lost'] as const;
+  if (!(allowed as readonly string[]).includes(r.status)) {
+    return { error: `status must be one of: ${allowed.join(', ')}` };
+  }
+  return { status: r.status };
+}
+
+bids.patch('/:id/status', async (c) => {
+  const parsed = await parseJson<PatchBidStatusBody>(c, validatePatchBidStatusBody);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const nextStatus = body.status as 'sent' | 'viewed' | 'won' | 'lost';
+
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+  const prev = existing[0]!;
+  const prevStatus = prev.status;
+
+  if (!canTransitionBidStatus(prevStatus, nextStatus)) {
+    const allowed = BID_STATUS_TRANSITIONS[prevStatus] ?? [];
+    return c.json(
+      {
+        error: 'invalid_transition',
+        message:
+          prevStatus === 'won' || prevStatus === 'lost'
+            ? `Bid is already ${prevStatus}; status changes are not allowed in v1.`
+            : `Cannot transition from '${prevStatus}' to '${nextStatus}'.`,
+        allowedNext: allowed,
+      },
+      409
+    );
+  }
+
+  const now = new Date();
+  const updates: Partial<typeof schema.bids.$inferInsert> = {
+    status: nextStatus,
+    updatedAt: now,
+  };
+  if (nextStatus === 'sent' && !prev.sentAt) updates.sentAt = now;
+  if (nextStatus === 'viewed' && !prev.viewedAt) updates.viewedAt = now;
+  if (nextStatus === 'won' || nextStatus === 'lost') updates.decidedAt = now;
+
+  await db.update(schema.bids).set(updates).where(eq(schema.bids.id, id));
+
+  // Instrument: bid_status_changed (week 7). The health score adds 15
+  // points per transition (and 0 for same-status no-op, which we
+  // already 409'd above).
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: c.get('user').id,
+    type: 'bid_status_changed',
+    metadata: { from: prevStatus, to: nextStatus, bidId: id },
+  });
+
+  // Read back.
+  const updated = await db.select().from(schema.bids).where(eq(schema.bids.id, id)).limit(1);
+  const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
+  lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  return c.json({
+    bid: serializeBid(updated[0]!, lineRows),
+    transition: { from: prevStatus, to: nextStatus },
+  });
+});
+
+// =============================================================================
 // POST /api/bids/:id/duplicate — clone a bid as a new draft.
 // =============================================================================
 bids.post('/:id/duplicate', async (c) => {
