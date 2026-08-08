@@ -6,13 +6,14 @@
  * detail (or just shows it inline). v0.5: list + create only.
  */
 import { Hono } from 'hono';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, like, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 
 const appBuildings = new Hono<{
   Bindings: Env;
@@ -39,6 +40,9 @@ appBuildings.get('/', async (c) => {
   if (userOrgs.length === 0) return c.redirect('/app');
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
+  const qs = new URL(c.req.url).searchParams;
+  const { q, sort, dir } = readListParams(qs, ['name', 'address', 'segment', 'sqft', 'created'] as const, ['name', 'asc'] as const);
+
   // Pull all customers for the picker.
   const customers = await db
     .select({ id: schema.customers.id, name: schema.customers.name })
@@ -47,6 +51,17 @@ appBuildings.get('/', async (c) => {
     .orderBy(asc(schema.customers.name));
 
   // Pull all buildings with their area counts.
+  const filters = [eq(schema.buildings.orgId, orgId)];
+  if (q) filters.push(like(schema.buildings.name, `%${q}%`));
+
+  const sortCol =
+    sort === 'name' ? schema.buildings.name :
+    sort === 'address' ? schema.buildings.address :
+    sort === 'segment' ? schema.buildings.segment :
+    sort === 'sqft' ? schema.buildings.sqft :
+    schema.buildings.createdAt;
+  const order = dir === 'asc' ? asc(sortCol) : desc(sortCol);
+
   const buildingRows = await db
     .select({
       id: schema.buildings.id,
@@ -58,8 +73,8 @@ appBuildings.get('/', async (c) => {
       customerId: schema.buildings.customerId,
     })
     .from(schema.buildings)
-    .where(eq(schema.buildings.orgId, orgId))
-    .orderBy(asc(schema.buildings.name));
+    .where(and(...filters))
+    .orderBy(order);
 
   // Area counts per building (single query).
   const areaCounts = new Map<string, number>();
@@ -135,11 +150,11 @@ appBuildings.get('/', async (c) => {
     : `<table class="table">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Address</th>
+            ${sortTh('name', 'Name', sort, dir, qs, ['sqft', 'created'] as const, 'left', '/app/buildings')}
+            ${sortTh('address', 'Address', sort, dir, qs, ['sqft', 'created'] as const, 'left', '/app/buildings')}
             <th>Customer</th>
-            <th>Segment</th>
-            <th style="text-align:right;">Sqft</th>
+            ${sortTh('segment', 'Segment', sort, dir, qs, ['sqft', 'created'] as const, 'left', '/app/buildings')}
+            ${sortTh('sqft', 'Sqft', sort, dir, qs, ['sqft', 'created'] as const, 'right', '/app/buildings')}
             <th style="text-align:right;"># Areas</th>
             <th></th>
           </tr>
@@ -171,6 +186,10 @@ appBuildings.get('/', async (c) => {
           <p class="page-sub">Job sites with rooms, sqft, surfaces. Use them in bids.</p>
         </div>
         <a class="btn btn-primary" href="/app/buildings?new=1">+ New building</a>
+      </div>
+
+      <div class="filter-bar">
+        ${searchForm(qs, '/app/buildings', { placeholder: 'Search building name…' })}
       </div>
 
       ${createForm}

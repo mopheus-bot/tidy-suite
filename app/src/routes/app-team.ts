@@ -15,7 +15,7 @@
  * caller isn't authorized for) but the server is the source of truth.
  */
 import { Hono } from 'hono';
-import { and, asc, eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { createAuth } from '../lib/auth';
@@ -26,6 +26,7 @@ import {
   type OrgSummary,
   APP_TOPNAV,
 } from '../lib/page';
+import { readSort, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
 
 const app = new Hono<{ Bindings: AppContext['Bindings']; Variables: { user: SessionUser | null } }>();
@@ -43,6 +44,11 @@ app.use('*', async (c, next) => {
 });
 
 const TOPNAV = APP_TOPNAV;
+
+type TeamSortField = 'name' | 'role' | 'joined';
+const TEAM_SORT_FIELDS = ['name', 'role', 'joined'] as const;
+const NUMERIC_TEAM_FIELDS: readonly TeamSortField[] = ['joined'];
+const DEFAULT_TEAM_SORT: readonly [TeamSortField, SortDir] = ['name', 'asc'];
 
 function formatDate(isoOrEpoch: number | string | null | undefined): string {
   if (!isoOrEpoch) return '—';
@@ -72,9 +78,12 @@ function renderTeamPage(opts: {
     role: 'owner' | 'admin' | 'member';
     expiresAt: string;
   }>;
+  sort: TeamSortField;
+  dir: SortDir;
+  qs: URLSearchParams;
   trial?: import('../lib/page').TrialState;
 }): string {
-  const { user, org, members, invites } = opts;
+  const { user, org, members, invites, sort, dir, qs } = opts;
   const isOwner = org.role === 'owner';
   const isOwnerOrAdmin = org.role === 'owner' || org.role === 'admin';
 
@@ -150,13 +159,16 @@ function renderTeamPage(opts: {
       `}
 
       <div class="card" style="margin-top:32px;">
-        <h2 style="margin:0 0 12px;font-size:18px;">Members <span class="muted">(${members.length})</span></h2>
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">Members <span class="muted">(${members.length})</span></h2>
+          ${searchForm(qs, '/app/team', { placeholder: 'Search members or invites…' })}
+        </div>
         <table class="table" id="members-table">
           <thead>
             <tr>
-              <th>Person</th>
-              <th style="width:140px;">Role</th>
-              <th style="width:120px;">Joined</th>
+              ${sortTh('name', 'Person', sort, dir, qs, [], 'left', '/app/team')}
+              ${sortTh('role', 'Role', sort, dir, qs, [], 'left', '/app/team').replace(/<th /, '<th style="width:140px;" ')}
+              ${sortTh('joined', 'Joined', sort, dir, qs, NUMERIC_TEAM_FIELDS, 'left', '/app/team').replace(/<th /, '<th style="width:120px;" ')}
               <th style="width:120px;text-align:right;">Actions</th>
             </tr>
           </thead>
@@ -169,9 +181,9 @@ function renderTeamPage(opts: {
         <table class="table" id="invites-table">
           <thead>
             <tr>
-              <th>Email</th>
-              <th style="width:100px;">Role</th>
-              <th style="width:140px;">Expires</th>
+              ${sortTh('name', 'Email', sort, dir, qs, [], 'left', '/app/team')}
+              ${sortTh('role', 'Role', sort, dir, qs, [], 'left', '/app/team').replace(/<th /, '<th style="width:100px;" ')}
+              ${sortTh('joined', 'Expires', sort, dir, qs, NUMERIC_TEAM_FIELDS, 'left', '/app/team').replace(/<th /, '<th style="width:140px;" ')}
               <th style="width:180px;text-align:right;">Actions</th>
             </tr>
           </thead>
@@ -373,7 +385,7 @@ app.get('/', async (c) => {
     .where(eq(schema.members.orgId, org.id))
     .orderBy(asc(schema.members.createdAt));
 
-  const members = memberRows.map((r) => ({
+  let members = memberRows.map((r) => ({
     id: r.m.id,
     userId: r.m.userId,
     role: r.m.role,
@@ -392,7 +404,7 @@ app.get('/', async (c) => {
     .from(schema.orgInvites)
     .where(eq(schema.orgInvites.orgId, org.id))
     .orderBy(asc(schema.orgInvites.createdAt));
-  const invites = allInvites
+  let invites = allInvites
     .filter((i) => {
       if (i.acceptedAt) return false;
       const exp = i.expiresAt instanceof Date ? i.expiresAt.getTime() : i.expiresAt;
@@ -405,6 +417,56 @@ app.get('/', async (c) => {
       expiresAt: i.expiresAt instanceof Date ? i.expiresAt.toISOString() : String(i.expiresAt),
     }));
 
+  // Apply search (q) and sort to both lists in-memory — these are
+  // small lists (typically <20 people per org) so client-side-style
+  // filtering is fine and avoids round-tripping for every keystroke.
+  const qs = new URL(c.req.url).searchParams;
+  const q = (qs.get('q') ?? '').trim().slice(0, 200);
+  if (q) {
+    const ql = q.toLowerCase();
+    members = members.filter((m) =>
+      m.user?.name?.toLowerCase().includes(ql) ||
+      m.user?.email?.toLowerCase().includes(ql) ||
+      m.role.toLowerCase().includes(ql)
+    );
+    invites = invites.filter((i) =>
+      i.email.toLowerCase().includes(ql) || i.role.toLowerCase().includes(ql)
+    );
+  }
+
+  // In-memory sort. Single sort key shared by both tables; "name" sorts
+  // members by display name and invites by email (both ascending), "role"
+  // sorts by role alphabetically, and "joined" sorts members by acceptedAt
+  // and invites by expiresAt (DESC by default — most recent members
+  // first, most-imminent-to-expire invites first).
+  const { sort, dir } = readSort<TeamSortField>(qs, TEAM_SORT_FIELDS, DEFAULT_TEAM_SORT);
+  const mult = dir === 'asc' ? 1 : -1;
+  const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+  const memberName = (m: typeof members[number]) => (m.user?.name ?? '').toLowerCase();
+  const memberKey = (m: typeof members[number]): string | number => {
+    if (sort === 'name') return memberName(m);
+    if (sort === 'role') return m.role;
+    // joined
+    return m.acceptedAt ? new Date(m.acceptedAt).getTime() : 0;
+  };
+  const inviteKey = (i: typeof invites[number]): string | number => {
+    if (sort === 'name') return i.email.toLowerCase();
+    if (sort === 'role') return i.role;
+    // joined → for invites, "joined" maps to expiresAt (most-imminent first
+    // by default; user can flip to ASC for farthest-out).
+    return new Date(i.expiresAt).getTime();
+  };
+  members = [...members].sort((a, b) => {
+    const ka = memberKey(a); const kb = memberKey(b);
+    if (typeof ka === 'number' && typeof kb === 'number') return (ka - kb) * mult;
+    return collator.compare(String(ka), String(kb)) * mult;
+  });
+  invites = [...invites].sort((a, b) => {
+    const ka = inviteKey(a); const kb = inviteKey(b);
+    if (typeof ka === 'number' && typeof kb === 'number') return (ka - kb) * mult;
+    return collator.compare(String(ka), String(kb)) * mult;
+  });
+
   return c.html(
     renderTeamPage({
       user,
@@ -412,6 +474,9 @@ app.get('/', async (c) => {
       orgs,
       members,
       invites,
+      sort,
+      dir,
+      qs,
       trial,
     }),
     200,

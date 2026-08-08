@@ -17,13 +17,14 @@
  * /api/prospects/:id (PATCH status).
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, like } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 import { PROSPECT_STATUS_TRANSITIONS, type ProspectStatus } from './prospects';
 
 const appProspects = new Hono<{
@@ -71,19 +72,30 @@ appProspects.get('/', async (c) => {
   if (userOrgs.length === 0) return c.redirect('/app');
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
-  const status = c.req.query('status');
+  const qs = new URL(c.req.url).searchParams;
+  const status = qs.get('status');
   const validStatus = status && (PROSPECT_STATUSES as string[]).includes(status)
     ? (status as ProspectStatus)
     : null;
+  const { q, sort, dir } = readListParams(qs, ['name', 'status', 'source', 'contact', 'updated'] as const, ['updated', 'desc'] as const);
 
   const filters = [eq(schema.prospects.orgId, orgId)];
   if (validStatus) filters.push(eq(schema.prospects.status, validStatus));
+  if (q) filters.push(like(schema.prospects.name, `%${q}%`));
+
+  const sortCol =
+    sort === 'name' ? schema.prospects.name :
+    sort === 'status' ? schema.prospects.status :
+    sort === 'source' ? schema.prospects.source :
+    sort === 'contact' ? schema.prospects.contactName :
+    schema.prospects.updatedAt;
+  const order = dir === 'asc' ? asc(sortCol) : desc(sortCol);
 
   const prospectRows = await db
     .select()
     .from(schema.prospects)
     .where(and(...filters))
-    .orderBy(desc(schema.prospects.updatedAt))
+    .orderBy(order)
     .limit(200);
 
   const showCreate = c.req.query('new') === '1';
@@ -129,9 +141,9 @@ appProspects.get('/', async (c) => {
     : '';
 
   const filterLinks = [
-    `<a href="/app/prospects"${validStatus === null ? ' class="active"' : ''}>All</a>`,
+    `<a href="${buildHref('/app/prospects', qs, { status: null })}"${validStatus === null ? ' class="active"' : ''}>All</a>`,
     ...PROSPECT_STATUSES.map(
-      (s) => `<a href="/app/prospects?status=${s}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
+      (s) => `<a href="${buildHref('/app/prospects', qs, { status: s })}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
     ),
   ].join('');
 
@@ -143,11 +155,11 @@ appProspects.get('/', async (c) => {
     : `<table class="table">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Status</th>
-            <th>Source</th>
-            <th>Contact</th>
-            <th>Updated</th>
+            ${sortTh('name', 'Name', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
+            ${sortTh('status', 'Status', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
+            ${sortTh('source', 'Source', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
+            ${sortTh('contact', 'Contact', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
+            ${sortTh('updated', 'Updated', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
             <th></th>
           </tr>
         </thead>
@@ -198,9 +210,12 @@ appProspects.get('/', async (c) => {
         <a class="btn btn-primary" href="/app/prospects?new=1">+ New prospect</a>
       </div>
 
-      <div style="display:flex;gap:8px;margin-bottom:20px;font-size:13px;flex-wrap:wrap;">
-        <span class="eyebrow" style="margin-right:4px;">Filter</span>
-        ${filterLinks}
+      <div class="filter-bar">
+        <div class="filter-group">
+          <span class="eyebrow">Filter</span>
+          ${filterLinks}
+        </div>
+        ${searchForm(qs, '/app/prospects', { placeholder: 'Search prospect name…' })}
       </div>
 
       ${createForm}
