@@ -874,8 +874,11 @@ export const APP_TOPNAV: TopNavItem[] = [
  *   - `daysRemaining == 0 && hoursRemaining > 0` → "Trial: ends in N hours"
  *   - `daysRemaining == 0 && hoursRemaining == 0` → "Trial: ends today"
  *
- * The "Upgrade" CTA opens a `mailto:` to the TidySuite team for now. The
- * real upgrade flow lands when Stripe is wired (week 9).
+ * The "Upgrade" CTA is intentionally absent in v0.8: the upgrade flow
+ * lives inside Tidy (Stripe Checkout, week 10+), and any external
+ * contact would leak Tidy business to an unrelated inbox. The banner
+ * stays purely informational — countdown + tier — so operators know
+ * exactly how much time is left without any false "email us" path.
  */
 export function renderTrialBanner(trial: TrialState): string {
   const message = formatTrialCountdownMessage(trial.daysRemaining, trial.hoursRemaining);
@@ -884,7 +887,6 @@ export function renderTrialBanner(trial: TrialState): string {
       <span class="trial-pill">TRIAL</span>
       <span>You're on the <span class="trial-count">Business</span> trial — <span class="trial-count">${escape(message)}</span>.</span>
     </span>
-    <a class="trial-cta" href="mailto:hello@tidyhq.app?subject=Tidy%20trial%20upgrade%20request" title="Email TidySuite to convert to a paid Business plan">Upgrade →</a>
   </div>`;
 }
 

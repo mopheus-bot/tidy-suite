@@ -1226,7 +1226,6 @@
     <div class="trust">
       <div class="wrap">
         <div class="trust-row">
-          <span class="trust-item"><span class="trust-dot"></span> Built by <strong>TidySuite</strong></span>
           <span class="trust-item"><span class="trust-dot"></span> 23 hand-coded products shipped this year</span>
           <span class="trust-item"><span class="trust-dot"></span> 1 live client · 6 in active pitch</span>
           <span class="trust-item"><span class="trust-dot"></span> Cloudflare-first · edge-native</span>
@@ -1548,7 +1547,6 @@
                 <span class="status" id="bf-status" aria-live="polite"></span>
               </div>
             </form>
-            <p style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-3); margin-top: 24px;">Or email <a href="mailto:hello@tidyhq.app" style="color: var(--paper-2); text-decoration: none; border-bottom: 1px solid var(--rule-strong);">hello@tidyhq.app</a></p>
           </div>
         </div>
       </div>
@@ -1592,11 +1590,9 @@
     <div class="wrap">
       <div class="footer-row">
         <div class="footer-brand">
-          <strong>Tidy</strong> · Built by <a href="https://tidyhq.app" style="color: var(--paper-2); text-decoration: none; border-bottom: 1px solid var(--rule-strong);">TidySuite</a>
+          <strong>Tidy</strong>
         </div>
         <div class="footer-meta">
-          <a href="mailto:hello@tidyhq.app">hello@tidyhq.app</a>
-          <a href="https://github.com/tidy-test-account" rel="noopener">GitHub</a>
           <span>© 2026</span>
         </div>
       </div>
@@ -1710,7 +1706,7 @@
         if (!name) { setStatus('Company name is required.', 'err'); return; }
         if (!contactEmail) { setStatus('Email is required.', 'err'); return; }
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contactEmail)) { setStatus('Email is not valid.', 'err'); return; }
-        if (!INTAKE_TOKEN) { setStatus('Form is not configured. Email hello@tidyhq.app instead.', 'err'); return; }
+        if (!INTAKE_TOKEN) { setStatus('Form is not configured. Please try again later.', 'err'); return; }
         submitBtn.disabled = true;
         var oldText = submitBtn.textContent;
         submitBtn.textContent = 'Sending…';
@@ -1738,7 +1734,7 @@
           submitBtn.disabled = false;
           submitBtn.textContent = oldText;
         } catch (err) {
-          setStatus('Network error. Please try again or email hello@tidyhq.app.', 'err');
+          setStatus('Network error. Please try again in a moment.', 'err');
           submitBtn.disabled = false;
           submitBtn.textContent = oldText;
         }

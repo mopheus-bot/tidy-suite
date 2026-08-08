@@ -156,7 +156,6 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
 
       <div class="footer">
         <div>Tidy v0.8 · <a href="/">marketing site</a></div>
-        <div><a href="mailto:hello@tidyhq.app">hello@tidyhq.app</a></div>
       </div>
 
       ${hasBids && !hasProspects ? `
