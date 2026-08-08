@@ -8,13 +8,13 @@
   <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
 
   <title>About — Tidy</title>
-  <meta name="description" content="Tidy is a solo-built bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes." />
+  <meta name="description" content="Tidy started as an internal tool — a faster way to write proposals that don't lowball the work. Now it's a bidding engine built by an operator, for operators." />
 
   <link rel="canonical" href="https://tidy.tidyhq.app/about" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="About — Tidy" />
-  <meta property="og:description" content="A solo-built bidding engine for cleaning operators." />
+  <meta property="og:description" content="A bidding tool built by an operator, for operators." />
   <meta property="og:url" content="https://tidy.tidyhq.app/about" />
   <meta property="og:site_name" content="Tidy" />
   <meta property="og:image" content="https://tidy.tidyhq.app/imgs/og.png" />
@@ -29,267 +29,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/tidy.css" />
 
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "45315a6252544888a1f2b2c6a7d92f2a"}'></script>
   <!-- End Cloudflare Web Analytics -->
-
-  <style>
-    /* =========================================================
-       Tidy design tokens (mirrors index.html for page consistency)
-       ========================================================= */
-    :root[data-theme="dark"] {
-      --ink: #0E0B08;
-      --ink-2: #1A1410;
-      --ink-3: #2A1F1A;
-      --paper: #F5EFE6;
-      --paper-2: #D4CABA;
-      --paper-3: #8B7E70;
-      --primary: #663399;
-      --primary-deep: #4F2670;
-      --primary-glow: rgba(102, 51, 153, 0.12);
-      /* Text/icon color ON the primary button — always cream, in both modes. */
-      --on-primary: #F5EFE6;
-      --amber: #D4A055;
-      --rule: rgba(245, 239, 230, 0.12);
-      --rule-strong: rgba(245, 239, 230, 0.22);
-      --shadow-1: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.25);
-      --shadow-2: 0 2px 4px rgba(0,0,0,0.4), 0 24px 64px rgba(0,0,0,0.5);
-    }
-    :root[data-theme="light"] {
-      --ink: #F8F4ED;
-      --ink-2: #FDF9F2;
-      --ink-3: #FFFFFF;
-      --paper: #1A1410;
-      --paper-2: #5A4F45;
-      --paper-3: #6B5F50;
-      --primary: #4F2670;
-      --primary-deep: #3A1A52;
-      --primary-glow: rgba(79, 38, 112, 0.10);
-      --on-primary: #F5EFE6;
-      --amber: #B8842E;
-      --rule: rgba(26, 20, 16, 0.10);
-      --rule-strong: rgba(26, 20, 16, 0.20);
-      --shadow-1: 0 1px 2px rgba(60,40,20,0.06), 0 8px 24px rgba(60,40,20,0.08);
-      --shadow-2: 0 2px 4px rgba(60,40,20,0.10), 0 24px 64px rgba(60,40,20,0.14);
-    }
-
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-    :focus { outline: none; }
-    :focus-visible {
-      outline: 2px solid var(--primary);
-      outline-offset: 3px;
-      border-radius: 4px;
-    }
-    body {
-      margin: 0;
-      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      font-size: 16px;
-      line-height: 1.6;
-      color: var(--paper);
-      background: var(--ink);
-      overflow-x: hidden;
-    }
-    h1, h2, h3, h4 { font-family: 'Fraunces', Georgia, serif; font-weight: 500; letter-spacing: -0.02em; color: var(--paper); margin: 0; }
-    h1 { font-size: clamp(40px, 6vw, 72px); line-height: 1.05; letter-spacing: -0.03em; }
-    h2 { font-size: clamp(28px, 3.5vw, 44px); line-height: 1.15; }
-    h3 { font-size: clamp(20px, 2vw, 24px); line-height: 1.3; }
-    p { margin: 0; }
-    a { color: inherit; text-decoration: none; }
-
-    /* Skip link for a11y */
-    .skip {
-      position: absolute; left: -9999px; top: 0;
-      background: var(--primary); color: var(--paper);
-      padding: 8px 16px; border-radius: 6px;
-      font-size: 14px; font-weight: 500;
-    }
-    .skip:focus { left: 16px; top: 16px; z-index: 1000; }
-
-    /* Layout */
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
-    @media (max-width: 720px) { .wrap { padding: 0 20px; } }
-
-    /* Header */
-    .site-header {
-      position: sticky; top: 0; z-index: 50;
-      background: color-mix(in srgb, var(--ink) 88%, transparent);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--rule);
-    }
-    .site-header .wrap {
-      display: flex; align-items: center; justify-content: space-between;
-      height: 64px;
-    }
-    .brand {
-      display: inline-flex; align-items: center; gap: 10px;
-      font-family: 'Fraunces', serif; font-size: 19px; font-weight: 500;
-      color: var(--paper);
-    }
-    .brand-mark {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 28px; height: 28px;
-      background: var(--primary); color: var(--paper);
-      border-radius: 6px;
-      font-family: 'Fraunces', serif; font-weight: 600; font-size: 17px;
-    }
-    .nav-actions { display: flex; align-items: center; gap: 8px; }
-    .nav-link {
-      font-size: 14px; font-weight: 500; color: var(--paper-2);
-      padding: 8px 14px; border-radius: 6px;
-      transition: color .15s, background .15s;
-    }
-    .nav-link:hover { color: var(--paper); background: var(--rule); }
-    .nav-link[aria-current="page"] { color: var(--paper); }
-    .btn-cta-header {
-      font-size: 14px; font-weight: 500;
-      background: var(--paper); color: var(--ink);
-      padding: 8px 16px; border-radius: 6px;
-      margin-left: 4px;
-      transition: transform .12s, box-shadow .12s;
-    }
-    .btn-cta-header:hover { transform: translateY(-1px); box-shadow: var(--shadow-1); }
-    .btn-ghost-header {
-      font-size: 14px; font-weight: 500;
-      background: transparent; color: var(--paper);
-      padding: 7px 14px; border-radius: 6px;
-      border: 1px solid var(--rule);
-      margin-left: 4px;
-      text-decoration: none;
-      transition: transform .12s, box-shadow .12s, border-color .12s;
-    }
-    .btn-ghost-header:hover { transform: translateY(-1px); border-color: var(--rule-strong); }
-    .theme-toggle {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 36px; height: 36px;
-      background: transparent; border: 1px solid var(--rule);
-      border-radius: 6px; color: var(--paper-2);
-      cursor: pointer;
-      transition: color .15s, background .15s, border-color .15s;
-    }
-    .theme-toggle:hover { color: var(--paper); background: var(--rule); border-color: var(--rule-strong); }
-    .theme-toggle .sun { display: none; }
-    :root[data-theme="light"] .theme-toggle .moon { display: none; }
-    :root[data-theme="light"] .theme-toggle .sun { display: block; }
-    @media (max-width: 720px) {
-      .nav-link { display: none; }
-      .nav-link.always-show { display: inline-flex; }
-    }
-
-    /* About-specific content */
-    .page-hero {
-      padding: 96px 0 64px;
-      border-bottom: 1px solid var(--rule);
-    }
-    .eyebrow {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
-      color: var(--primary);
-    }
-    .lede {
-      font-size: clamp(18px, 1.6vw, 21px);
-      line-height: 1.5; color: var(--paper-2);
-      max-width: 640px; margin-top: 24px;
-    }
-    .body-section {
-      padding: 80px 0;
-      border-bottom: 1px solid var(--rule);
-    }
-    .body-section:last-of-type { border-bottom: none; }
-    .body-section h2 { max-width: 720px; }
-    .body-section p {
-      font-size: 17px; line-height: 1.7; color: var(--paper-2);
-      max-width: 640px; margin-top: 20px;
-    }
-    .body-section p + p { margin-top: 16px; }
-    .value-grid {
-      display: grid; gap: 24px;
-      grid-template-columns: repeat(3, 1fr);
-      margin-top: 40px;
-    }
-    @media (max-width: 880px) { .value-grid { grid-template-columns: 1fr; } }
-    .value-card {
-      padding: 28px;
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
-      border-radius: 12px;
-    }
-    .value-card h3 { font-size: 20px; }
-    .value-card p {
-      font-size: 15px; line-height: 1.6;
-      color: var(--paper-2);
-      margin-top: 12px;
-    }
-    .stat-row {
-      display: flex; flex-wrap: wrap; gap: 40px;
-      margin-top: 40px;
-    }
-    .stat {
-      display: flex; flex-direction: column; gap: 4px;
-    }
-    .stat-num {
-      font-family: 'Fraunces', serif;
-      font-size: 36px; font-weight: 500; color: var(--paper);
-      line-height: 1;
-    }
-    .stat-label {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
-      color: var(--paper-3);
-    }
-    .cta-row {
-      display: flex; flex-wrap: wrap; gap: 12px;
-      margin-top: 32px;
-    }
-    .btn-primary {
-      display: inline-flex; align-items: center;
-      background: var(--primary); color: var(--on-primary);
-      padding: 12px 24px; border-radius: 8px;
-      font-size: 15px; font-weight: 500;
-      transition: background .15s, transform .12s;
-    }
-    .btn-primary:hover { background: var(--primary-deep); transform: translateY(-1px); }
-    .btn-secondary {
-      display: inline-flex; align-items: center;
-      background: transparent; color: var(--paper);
-      padding: 12px 24px; border-radius: 8px;
-      font-size: 15px; font-weight: 500;
-      border: 1px solid var(--rule-strong);
-      transition: background .15s, border-color .15s;
-    }
-    .btn-secondary:hover { background: var(--rule); border-color: var(--paper-3); }
-
-    /* Footer */
-    .site-footer {
-      padding: 48px 0;
-      border-top: 1px solid var(--rule);
-      margin-top: 64px;
-    }
-
-    /* Print styles */
-    @media print {
-      .site-header, .site-footer, .nav-actions, .theme-toggle, .btn-cta-header, .btn-ghost-header,
-      .cta-row, .page-hero { display: none !important; }
-      body { background: #FFF; color: #000; }
-      a { color: #000; text-decoration: underline; }
-      a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 11px; color: #555; }
-      .wrap { max-width: none; padding: 0; }
-      h1, h2, h3 { color: #000; }
-    }
-    .footer-row {
-      display: flex; align-items: center; justify-content: center; gap: 12px;
-      flex-wrap: wrap;
-    }
-    .footer-link {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
-      color: var(--paper-3);
-      transition: color .15s;
-    }
-    .footer-link:hover { color: var(--paper); }
-  </style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to main content</a>
@@ -322,51 +66,242 @@
   </header>
 
   <main id="main">
-    <section class="page-hero">
-      <div class="wrap">
-        <span class="eyebrow">About</span>
-        <h1 style="margin-top: 24px;">A bidding tool<br>built by an operator.</h1>
-        <p class="lede">Tidy started as an internal tool: a faster way to write proposals that don't lowball the work. It turned out other cleaning operators had the same problem. So we shipped it.</p>
+
+    <!-- ============ HERO ============ -->
+    <section class="hero" aria-label="About Tidy">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-overlay" aria-hidden="true"></div>
+      <div class="wrap hero-inner">
+        <span class="eyebrow hero-eyebrow">About Tidy</span>
+        <h1 class="hero-headline">
+          <span class="word">Built</span> <span class="word">by</span> <span class="word">an</span><br>
+          <span class="word"><em>operator.</em></span><br>
+          <span class="word">For</span> <span class="word">operators.</span>
+        </h1>
+        <p class="lede hero-lede">Tidy started as an internal tool — a faster way to write proposals that don't lowball the work. It turned out other cleaning operators had the same problem. So we shipped it.</p>
+        <div class="hero-cta-row">
+          <a class="btn-primary" href="#story">
+            The story
+            <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
+          </a>
+          <a class="btn-secondary" href="/contact">Say hello</a>
+        </div>
       </div>
+      <a class="hero-scroll-cue" href="#story" aria-label="Scroll to story">Scroll</a>
     </section>
 
-    <section class="body-section">
+    <!-- ============ BY THE NUMBERS ============ -->
+    <section style="padding: 80px 0;">
       <div class="wrap">
-        <h2>Why Tidy exists</h2>
-        <p>Most cleaning companies bid by gut feel. A 20,000 sqft office gets a square-footage guess, a flat hourly, and a margin pulled from the air. The job gets won, the crew shows up, the math doesn't work, and the operator eats the difference for six months.</p>
-        <p>Tidy replaces the gut feel with the same math a $200/hr agency estimator uses — productivity rates by task, real labor cost, overhead burden, profit floor — but packaged so a one-person shop can run it between two cleanings. Per-user pricing. Not per-company. Your price is your price.</p>
-        <p>It's the tool we wished existed when the work got serious.</p>
-      </div>
-    </section>
-
-    <section class="body-section">
-      <div class="wrap">
-        <h2>What we believe</h2>
-        <div class="value-grid">
-          <div class="value-card">
-            <h3>The operator knows the work.</h3>
-            <p>Software should help an experienced operator move faster, not pretend it knows the building. Tidy assumes the person using it has done the job.</p>
+        <div class="stat-row reveal-stagger">
+          <div class="stat">
+            <div class="stat-num"><span class="accent">5</span></div>
+            <div class="stat-label">Beta operators designing v1 with us</div>
           </div>
-          <div class="value-card">
-            <h3>No bloat.</h3>
-            <p>Every feature has to earn its place in the bidding flow. If it doesn't make a proposal better, faster, or more likely to close, it doesn't ship.</p>
+          <div class="stat">
+            <div class="stat-num">0</div>
+            <div class="stat-label">Sales people (it's just us)</div>
           </div>
-          <div class="value-card">
-            <h3>Honest pricing.</h3>
-            <p>No enterprise tier with feature gates. No "contact sales" for the part of the product that actually matters. What you see is what you get.</p>
+          <div class="stat">
+            <div class="stat-num">&lt;15<span class="accent">m</span></div>
+            <div class="stat-label">Target from building to bid</div>
+          </div>
+          <div class="stat">
+            <div class="stat-num"><span class="accent">$49</span></div>
+            <div class="stat-label">Solo tier, per month, all-in</div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="body-section">
+    <!-- ============ STORY ============ -->
+    <section id="story">
       <div class="wrap">
-        <h2>Where we are</h2>
-        <p>Tidy is in private beta. We're working with a small first cohort of design partners to ship v1. The feedback loop is direct: every design partner has a private channel to the builder, and every shipped feature traces back to something someone on a crew actually asked for.</p>
-        <p>If you run a cleaning operation and want to join the cohort, the application is on the landing page. We read every submission.</p>
-        <div class="cta-row">
-          <a class="btn-primary" href="/#beta">Apply to the private beta</a>
-          <a class="btn-secondary" href="/contact">Get in touch</a>
+        <div class="section-head reveal">
+          <span class="eyebrow">The story</span>
+          <h2 style="margin-top: 24px;">We got tired of losing bids to companies with bigger teams.</h2>
+          <p class="lede" style="margin-top: 20px;">Not because they cleaned better — because they bid faster and looked more expensive. So we built the tool we wished existed.</p>
+        </div>
+
+        <div class="wedge-grid">
+          <div class="wedge-card reveal">
+            <span class="eyebrow">The problem</span>
+            <h3 style="margin-top: 16px;">Math by gut feel.</h3>
+            <p>Most cleaning companies bid by gut feel. A 20,000 sqft office gets a square-footage guess, a flat hourly, and a margin pulled from the air. The job gets won, the crew shows up, the math doesn't work, and the operator eats the difference for six months.</p>
+            <p>That's the death-by-a-thousand-cuts nobody talks about. Every job that closes at the wrong price is a job that funds the next job's marketing budget — until it doesn't.</p>
+          </div>
+          <div class="wedge-card reveal">
+            <span class="eyebrow">The fix</span>
+            <h3 style="margin-top: 16px;">Real math, packaged for one.</h3>
+            <p>Tidy replaces the gut feel with the same math a $200/hr agency estimator uses — productivity rates by task, real labor cost, overhead burden, profit floor — but packaged so a one-person shop can run it between two cleanings.</p>
+            <p>Per-user pricing, not per-company. Your price is your price. The math stops being a guess.</p>
+            <div class="calc" role="figure" aria-label="Example price profile calculation">
+              <div class="calc-title">Acme Janitorial · Default profile</div>
+              <div class="calc-row"><span>Wage</span><strong>$18.50/hr</strong></div>
+              <div class="calc-row"><span>Overhead</span><strong>22%</strong></div>
+              <div class="calc-row"><span>Profit</span><strong>18%</strong></div>
+              <div class="calc-row"><span>Productivity</span><strong>2,500 sqft/hr</strong></div>
+              <div class="calc-divider"></div>
+              <div class="calc-row"><span>5,800 sqft · nightly</span><strong>2.4 hrs</strong></div>
+              <div class="calc-total">
+                <span class="calc-total-label">Per visit</span>
+                <span class="calc-total-val">$129.60</span>
+              </div>
+              <span class="calc-cta-pill">↑ save 3 hrs per bid</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PRINCIPLES BENTO ============ -->
+    <section>
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">What we believe</span>
+          <h2 style="margin-top: 24px;">Four operating principles.<br>No committee, no exceptions.</h2>
+        </div>
+
+        <div class="bento reveal-stagger">
+          <div class="bento-card large">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3"/><path d="M3 17c0-3.3 2.7-6 6-6h2c3.3 0 6 2.7 6 6"/></svg>
+            </div>
+            <h3>The operator knows the work.</h3>
+            <p>Software should help an experienced operator move faster, not pretend it knows the building. Tidy assumes the person using it has done the job — and has strong opinions about what a lobby needs on a Tuesday night. We build for that operator, not for the imaginary mid-market buyer.</p>
+            <span class="feature-pill">PRINCIPLE 01</span>
+          </div>
+
+          <div class="bento-card small">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l12 12M16 4L4 16"/></svg>
+            </div>
+            <h3>No bloat.</h3>
+            <p>Every feature has to earn its place in the bidding flow. If it doesn't make a proposal better, faster, or more likely to close, it doesn't ship.</p>
+          </div>
+
+          <div class="bento-card medium">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="16" height="10" rx="1.5"/><circle cx="10" cy="10" r="2.5"/></svg>
+            </div>
+            <h3>Honest pricing.</h3>
+            <p>No enterprise tier with feature gates. No "contact sales" for the part of the product that actually matters. What you see is what you get — and the free tier stays free forever.</p>
+            <span class="feature-pill">NON-NEGOTIABLE</span>
+          </div>
+
+          <div class="bento-card medium">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h4l2-6 4 12 2-6h4"/></svg>
+            </div>
+            <h3>Ship and iterate with the people who use it.</h3>
+            <p>Every design partner has a private channel to the builder. Every shipped feature traces back to something a real operator on a real crew asked for. We don't ship a roadmap we drew on a whiteboard — we ship the thing the cohort is asking for this week.</p>
+          </div>
+
+          <div class="bento-card full tease">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2l2.5 5.5L18 8l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5L10 2z"/></svg>
+            </div>
+            <h3>The promise.</h3>
+            <p>You will always know what we're building and why. The roadmap lives in the open. The pricing lives in the open. The bad decisions (and there will be some) get explained in the open. We're betting that operators who'd rather text than fill out a Salesforce form will respond to a company that doesn't pretend to be bigger than it is.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ROADMAP TIMELINE ============ -->
+    <section>
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Where we are</span>
+          <h2 style="margin-top: 24px;">Built in public.<br>Shipped in weeks, not quarters.</h2>
+          <p class="lede" style="margin-top: 20px;">We're eight weeks in. v1 ships the tools a one-person cleaning operation needs to bid faster, look more expensive, and close more work. Everything after that is informed by the cohort.</p>
+        </div>
+
+        <div class="timeline reveal-stagger">
+          <div class="timeline-item">
+            <div class="timeline-dot" aria-hidden="true"></div>
+            <div class="timeline-meta">Weeks 1–4 · done</div>
+            <h3>Calculator + bid drafts + customer CRM</h3>
+            <p>The wedge. Per-user price profiles, building/area entry, side-by-side what-if comparisons, draft bids that survive a session reload. The math stops being a guess.</p>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot" aria-hidden="true"></div>
+            <div class="timeline-meta">Weeks 5–6 · done</div>
+            <h3>Bid editing + branded PDF proposals</h3>
+            <p>Inline editing, bid templates, branded PDFs with cover page, workloading math, signature line, and share links. The proposal looks like it came from a $10K/year agency.</p>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot" aria-hidden="true"></div>
+            <div class="timeline-meta">Weeks 7–8 · shipping now</div>
+            <h3>Send + view tracking + won/lost</h3>
+            <p>The bid goes out the door. You see when the building manager opens it. Stale-bid follow-up auto-fires at day 3, 7, 14. You close the loop on every proposal.</p>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot" aria-hidden="true"></div>
+            <div class="timeline-meta">Weeks 9–10 · next</div>
+            <h3>Invoicing + Stripe-powered pay-by-link</h3>
+            <p>The won bid auto-generates an invoice. The invoice has a pay-by-link, no login required. Money lands in your account the same day, not net-30.</p>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot" aria-hidden="true"></div>
+            <div class="timeline-meta">Weeks 11–12 · polish + beta</div>
+            <h3>Internal beta + design pass + mobile QA</h3>
+            <p>The first five operators use Tidy for real work. The mobile experience gets a real pass. The marketing site gets rebuilt. Then we open the door wider.</p>
+          </div>
+          <div class="timeline-item">
+            <div class="timeline-dot" aria-hidden="true"></div>
+            <div class="timeline-meta">v2 / v3 · on the horizon</div>
+            <h3>Scheduling, timekeeping, checklists, native iOS</h3>
+            <p>The field side. Schedule crews, clock in, run a checklist, QC the job, get a signed completion on the phone. Native iOS when the v2 features are real. We don't ship a roadmap we drew on a whiteboard.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ THE TEAM ============ -->
+    <section>
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">The team</span>
+          <h2 style="margin-top: 24px;">It's a small studio.<br>That's the point.</h2>
+          <p class="lede" style="margin-top: 20px;">Tidy is built by TidySuite — a one-person studio that ships custom websites and the small platforms that keep them running. The same hand that writes the bid math is the one who answers your email.</p>
+        </div>
+
+        <div class="bento reveal-stagger" style="grid-template-columns: 1fr;">
+          <div class="bento-card full" style="min-height: 0; padding: 40px;">
+            <div style="display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap;">
+              <div style="width: 88px; height: 88px; border-radius: 18px; background: linear-gradient(135deg, var(--primary) 0%, var(--primary-deep) 100%); display: flex; align-items: center; justify-content: center; color: var(--on-primary); font-family: 'Fraunces', serif; font-size: 38px; font-weight: 500; flex-shrink: 0;">M</div>
+              <div style="flex: 1; min-width: 240px;">
+                <h3 style="font-size: 24px; margin-bottom: 4px;">TidySuite</h3>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-3); margin-bottom: 16px;">Sole proprietorship · TidySuite-bot</div>
+                <p>Tidy is the SaaS arm. The other arm is the authoring agent — the agency that builds websites for small businesses (often cleaning companies). Together they form a pipeline: build a site with the authoring agent, then run the customers it brings in with Tidy. If you want a website, we do that too.</p>
+                <div style="display: flex; gap: 16px; margin-top: 20px; flex-wrap: wrap;">
+                  <a href="mailto:hello@tidy.tidyhq.app" class="btn-ghost" style="padding: 8px 0; color: var(--primary); text-decoration: none; font-size: 14px; font-weight: 500;">hello@tidy.tidyhq.app →</a>
+                  <a href="https://tidyhq.app" class="btn-ghost" style="padding: 8px 0; color: var(--primary); text-decoration: none; font-size: 14px; font-weight: 500;" rel="noopener">tidyhq.app →</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CTA ============ -->
+    <section>
+      <div class="wrap">
+        <div class="cta-strip reveal">
+          <div class="cta-strip-inner">
+            <span class="eyebrow center" style="margin-bottom: 24px; display: inline-flex;">Apply to the private beta</span>
+            <h2>Five operators.<br>Free for life.</h2>
+            <p class="lede">We're onboarding five cleaning operators to design v1 with us. You get the product free, forever, in exchange for 30 minutes of feedback every other week. We read every application.</p>
+            <div class="cta-strip-actions">
+              <a class="btn-primary" href="/#beta">
+                Apply to the private beta
+                <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
+              </a>
+              <a class="btn-secondary" href="/contact">Ask a question first</a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -392,7 +327,6 @@
       const STORAGE_KEY = 'tidy-theme';
       const root = document.documentElement;
       const toggle = document.getElementById('themeToggle');
-
       function applyTheme(t) {
         root.setAttribute('data-theme', t);
         try { localStorage.setItem(STORAGE_KEY, t); } catch (_) {}
@@ -410,6 +344,52 @@
           applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
         });
       }
+    })();
+
+    (function () {
+      const header = document.getElementById('siteHeader');
+      if (!header) return;
+      let ticking = false;
+      window.addEventListener('scroll', function () {
+        if (!ticking) {
+          window.requestAnimationFrame(function () {
+            header.classList.toggle('scrolled', window.scrollY > 12);
+            ticking = false;
+          });
+          ticking = true;
+        }
+      }, { passive: true });
+    })();
+
+    (function () {
+      const els = document.querySelectorAll('.reveal, .reveal-stagger');
+      if (!('IntersectionObserver' in window) || !els.length) {
+        els.forEach(function (el) { el.classList.add('in'); });
+        return;
+      }
+      const io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('in');
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+      els.forEach(function (el) { io.observe(el); });
+    })();
+
+    (function () {
+      document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+          const href = a.getAttribute('href');
+          if (!href || href === '#') return;
+          const target = document.querySelector(href);
+          if (!target) return;
+          e.preventDefault();
+          const top = target.getBoundingClientRect().top + window.pageYOffset - 80;
+          window.scrollTo({ top: top, behavior: 'smooth' });
+        });
+      });
     })();
 
     if ('serviceWorker' in navigator) {

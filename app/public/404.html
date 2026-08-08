@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
 
   <title>Not found — Tidy</title>
-  <meta name="description" content="That page isn't here." />
+  <meta name="description" content="That page isn't here. Try the suggested links or head back home." />
   <meta name="robots" content="noindex" />
   <link rel="canonical" href="https://tidy.tidyhq.app/" />
 
@@ -23,122 +23,80 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/tidy.css" />
 
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "45315a6252544888a1f2b2c6a7d92f2a"}'></script>
   <!-- End Cloudflare Web Analytics -->
-
-  <style>
-    :root[data-theme="dark"] {
-      --ink: #0E0B08; --ink-2: #1A1410;
-      --paper: #F5EFE6; --paper-2: #D4CABA; --paper-3: #8B7E70;
-      --primary: #663399; --primary-deep: #4F2670;
-      --on-primary: #F5EFE6;
-      --amber: #D4A055;
-      --rule: rgba(245, 239, 230, 0.12);
-    }
-    :root[data-theme="light"] {
-      --ink: #F8F4ED; --ink-2: #FDF9F2;
-      --paper: #1A1410; --paper-2: #5A4F45; --paper-3: #6B5F50;
-      --primary: #4F2670; --primary-deep: #3A1A52;
-      --on-primary: #F5EFE6;
-      --amber: #B8842E;
-      --rule: rgba(26, 20, 16, 0.10);
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
-    :focus { outline: none; }
-    :focus-visible {
-      outline: 2px solid var(--primary);
-      outline-offset: 3px;
-      border-radius: 4px;
-    }
-    body { margin: 0; font-family: 'Inter', system-ui, sans-serif; color: var(--paper); background: var(--ink); min-height: 100vh; display: flex; flex-direction: column; }
-    h1, h2 { font-family: 'Fraunces', Georgia, serif; font-weight: 500; color: var(--paper); margin: 0; letter-spacing: -0.02em; }
-    p { margin: 0; color: var(--paper-2); }
-    a { color: var(--primary); text-decoration: none; }
-    a:hover { color: var(--amber); }
-    .skip { position: absolute; left: -9999px; top: 0; background: var(--primary); color: var(--paper); padding: 8px 16px; border-radius: 6px; }
-    .skip:focus { left: 16px; top: 16px; z-index: 1000; }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 32px; width: 100%; }
-    @media (max-width: 720px) { .wrap { padding: 0 20px; } }
-    .site-header { border-bottom: 1px solid var(--rule); }
-    .site-header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-    .brand { display: inline-flex; align-items: center; gap: 10px; font-family: 'Fraunces', serif; font-size: 19px; font-weight: 500; color: var(--paper); }
-    .brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: var(--primary); color: var(--paper); border-radius: 6px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 17px; }
-    .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; background: transparent; border: 1px solid var(--rule); border-radius: 6px; color: var(--paper-2); cursor: pointer; }
-    .theme-toggle .sun { display: none; }
-    :root[data-theme="light"] .theme-toggle .moon { display: none; }
-    :root[data-theme="light"] .theme-toggle .sun { display: block; }
-    main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 80px 0; }
-    .error-card { max-width: 520px; text-align: center; }
-    .error-code {
-      font-family: 'Fraunces', serif;
-      font-size: clamp(96px, 14vw, 160px);
-      font-weight: 300;
-      line-height: 0.95;
-      letter-spacing: -0.04em;
-      color: var(--primary);
-      margin: 0 0 24px;
-    }
-    h1 { font-size: clamp(28px, 3.5vw, 40px); line-height: 1.15; }
-    p { font-size: 17px; line-height: 1.55; margin-top: 16px; }
-    .path {
-      display: inline-block;
-      margin-top: 20px;
-      padding: 6px 12px;
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
-      border-radius: 6px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-      color: var(--paper-3);
-      word-break: break-all;
-    }
-    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 32px; }
-    .btn-primary { display: inline-flex; align-items: center; background: var(--primary); color: var(--on-primary); padding: 12px 24px; border-radius: 8px; font-size: 15px; font-weight: 500; transition: background .15s, transform .12s; }
-    .btn-primary:hover { background: var(--primary-deep); transform: translateY(-1px); }
-    .btn-secondary { display: inline-flex; align-items: center; background: transparent; color: var(--paper); padding: 12px 24px; border-radius: 8px; font-size: 15px; font-weight: 500; border: 1px solid var(--rule); transition: background .15s; }
-    .btn-secondary:hover { background: var(--ink-2); border-color: var(--paper-3); }
-    .site-footer { padding: 32px 0; border-top: 1px solid var(--rule); }
-
-    /* Print styles */
-    @media print {
-      .site-header, .site-footer, .theme-toggle, .cta-row, .path { display: none !important; }
-      body { background: #FFF; color: #000; }
-      a { color: #000; text-decoration: underline; }
-      .error-code { color: var(--primary); }
-    }
-    .footer-row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
-    .footer-link { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-3); }
-    .footer-link:hover { color: var(--paper); }
-  </style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to main content</a>
 
-  <header class="site-header">
+  <header class="site-header" id="siteHeader">
     <div class="wrap">
       <a class="brand" href="/" aria-label="Tidy — home">
         <span class="brand-mark">T</span>
         <span>Tidy</span>
       </a>
-      <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
-        <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9.5A6 6 0 0 1 6.5 2 6 6 0 1 0 14 9.5z"/></svg>
-        <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/></svg>
-      </button>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+          <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 9.5A6 6 0 0 1 6.5 2 6 6 0 1 0 14 9.5z"/>
+          </svg>
+          <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3.5"/>
+            <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/>
+          </svg>
+        </button>
+        <a class="btn-cta-header" href="/app?mode=signup">Sign up</a>
+      </div>
     </div>
   </header>
 
-  <main id="main">
+  <main id="main" class="error-page">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-overlay" aria-hidden="true"></div>
+
     <div class="error-card">
-      <p class="error-code">404</p>
-      <h1>This page isn't here.</h1>
-      <p>The link may be broken, or the page may have moved. If you got here from our site, please let us know — that's a bug on our end.</p>
-      <span class="path" id="path">/</span>
-      <div class="cta-row">
-        <a class="btn-primary" href="/">Back to home</a>
-        <a class="btn-secondary" href="/contact">Tell us about it</a>
+      <p class="error-code" id="code">404</p>
+      <h1>That page isn't here.</h1>
+      <p>The link may be broken, or the page may have moved. If you got here from our site, that's a bug — please tell us so we can fix it.</p>
+      <span class="error-path" id="path">/</span>
+
+      <div class="error-cta-row">
+        <a class="btn-primary" href="/">
+          Back to home
+          <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
+        </a>
+        <a class="btn-secondary" href="mailto:hello@tidy.tidyhq.app?subject=Broken%20link">Report the broken link</a>
+      </div>
+
+      <div style="margin-top: 56px; font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--paper-3);">Or try one of these</div>
+      <div class="error-suggestions">
+        <a class="error-suggestion" href="/#features">
+          <span class="label">What's in v1</span>
+          Features
+        </a>
+        <a class="error-suggestion" href="/#pricing">
+          <span class="label">Public</span>
+          Pricing
+        </a>
+        <a class="error-suggestion" href="/#beta">
+          <span class="label">Five spots</span>
+          Apply to beta
+        </a>
+        <a class="error-suggestion" href="/about">
+          <span class="label">The story</span>
+          About
+        </a>
+        <a class="error-suggestion" href="/contact">
+          <span class="label">Real inbox</span>
+          Contact
+        </a>
+        <a class="error-suggestion" href="/#faq">
+          <span class="label">Honest</span>
+          FAQ
+        </a>
       </div>
     </div>
   </main>
@@ -149,6 +107,11 @@
         <span style="font-family:'Fraunces',serif;font-size:16px;color:var(--paper);font-weight:500;">Tidy</span>
         <span style="color:var(--paper-3);">·</span>
         <span style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--paper-3);">© 2026</span>
+        <span style="color:var(--paper-3);">·</span>
+        <a class="footer-link" href="/about">About</a>
+        <a class="footer-link" href="/contact">Contact</a>
+        <a class="footer-link" href="/privacy">Privacy</a>
+        <a class="footer-link" href="/terms">Terms</a>
       </div>
     </div>
   </footer>
@@ -175,10 +138,42 @@
           applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
         });
       }
+    })();
+
+    (function () {
+      const header = document.getElementById('siteHeader');
+      if (!header) return;
+      let ticking = false;
+      window.addEventListener('scroll', function () {
+        if (!ticking) {
+          window.requestAnimationFrame(function () {
+            header.classList.toggle('scrolled', window.scrollY > 12);
+            ticking = false;
+          });
+          ticking = true;
+        }
+      }, { passive: true });
+    })();
+
+    (function () {
       // Show the actual path the user tried to visit (helpful for debugging).
       var pathEl = document.getElementById('path');
       if (pathEl) {
         pathEl.textContent = window.location.pathname || '/';
+      }
+      // Subtle hover-deepen on the 404 code — keeps the page alive without
+      // being noisy. The user is already lost; we don't need to scream.
+      var codeEl = document.getElementById('code');
+      if (codeEl) {
+        codeEl.style.transition = 'text-shadow 800ms ease, transform 800ms ease';
+        codeEl.addEventListener('mouseenter', function () {
+          codeEl.style.textShadow = '0 0 120px rgba(102, 51, 153, 0.6)';
+          codeEl.style.transform = 'scale(1.02)';
+        });
+        codeEl.addEventListener('mouseleave', function () {
+          codeEl.style.textShadow = '';
+          codeEl.style.transform = '';
+        });
       }
     })();
 
