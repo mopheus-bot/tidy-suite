@@ -8,6 +8,8 @@
 Tidy is a TidySuite product (NOT the authoring agent). New-age janitorial-business OS.
 See `../docs/PRODUCT.md` for the canonical v1 scope, phasing, and open questions.
 
+**Repo:** [github.com/tidy-test-account/tidy](https://github.com/tidy-test-account/tidy) — main branch tracks deployed state. CI runs on PRs and main.
+
 ## Stack (locked, do not deviate without explicit user sign-off)
 
 - **Runtime:** Cloudflare Workers (V8 isolates, edge-native)
