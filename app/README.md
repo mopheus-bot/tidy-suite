@@ -117,7 +117,40 @@ app/
 └── README.md             # ← you are here
 ```
 
-## v0.5 status (week 5 — bid editing, templates, side-by-side, full UI)
+## v0.6 status (week 6 — branded PDF proposals + R2 storage)
+
+**Week 6 (PDF generation):**
+- [x] R2 bucket `tidy-assets` created and bound as `TIDY_ASSETS` in `wrangler.toml`
+- [x] `src/lib/pdf.ts` — pure PDF renderer (pdf-lib, Workers-compatible)
+  - Cover page: terracotta accent bar, "Proposal" headline, bid title, date, prepared-for/prepared-by two-column block, site info
+  - Page 2+: "Summary at a glance" (sqft, hours, profile wage, OH%, profit%), line items table (Description, Sqft, Hours, Rate, Total — right-aligned), totals block (Labor / Consumables / Overhead / Profit / Per visit / Monthly), 5-line terms block
+  - Earth-tone palette (deep ink + cream + terracotta + amber) matching the /app design system
+  - Multi-page aware (cursorY tracking, auto page break)
+- [x] `POST /api/bids/:id/pdf` — generate the PDF and save to `bids/{id}/proposal.pdf` in R2
+- [x] `GET /api/bids/:id/pdf` — stream the PDF binary (with `Content-Type: application/pdf` and `Content-Disposition`)
+- [x] Bid detail page (`/app/bids/:id`): "Generate PDF" / "Regenerate PDF" + "Download PDF" buttons
+- [x] `pdfR2Key` column on `bids` tracks the R2 key
+- [x] 54 tests passing (was 47)
+
+**Free-tier awareness:**
+- R2 free tier: 10 GB-month storage, 10M Class A ops, 100M Class B ops, no egress
+- Tidy PDFs are ~50-200KB each; 10GB ≈ 50-100K PDFs. Plenty of headroom for beta.
+- No billing triggers. No egress fees (we stream via Worker, not R2 public URL).
+
+**Why pdf-lib, not @react-pdf/renderer (as the spec said):**
+- @react-pdf/renderer requires bundling React into the Worker (~2x bundle size, slower cold start)
+- pdf-lib is pure JS, no Node polyfills, runs natively in Workers
+- For a single v1 template, the imperative API is faster to ship and easier to reason about
+- Revisit @react-pdf in v2 if we ship multiple layout templates
+
+**Deferred to week 7+:**
+- [ ] Bid lifecycle: send, view tracking, won/lost, follow-up cron
+- [ ] CRM: prospect pipeline + customer conversion
+- [ ] Invoicing + Stripe
+- [ ] Customer self-service + pay-by-link
+- [ ] PDF delivery to customer via email (currently the user downloads and emails manually)
+- [ ] PDF templates (multiple proposal layouts)
+- [ ] visitsPerMonth persisted on the bid (currently defaults to 1 in the PDF — not stored on the bid row yet)
 
 **Week 5 (bid lifecycle + UI):**
 - [x] `PATCH /api/bids/:id` — edit title, building, profile, areas (recalculates line items)
