@@ -90,8 +90,10 @@ export function createAuth(env: Env) {
             try {
               const orgId = generateId();
               const memberId = generateId();
+              const profileId = generateId();
               const eventId = generateId();
               const trialEventId = generateId();
+              const profileEventId = generateId();
               const now = new Date();
               const trialEndsAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
 
@@ -120,6 +122,34 @@ export function createAuth(env: Env) {
                 updatedAt: now,
               });
 
+              // v0.8 (auto-default-profile): every new org gets a
+              // "Daytime commercial" price profile so the operator can
+              // start bidding immediately. Without this, the first
+              // profile they try to create collides with the empty state
+              // and the bid calculator has nothing to work from.
+              // Sensible defaults: $20/hr wage, 15% overhead, 12% profit,
+              // 2¢/sqft consumables, generic day-time productivity map.
+              await db.insert(schema.priceProfiles).values({
+                id: profileId,
+                orgId,
+                name: 'Daytime commercial',
+                isDefault: true,
+                wagePerHourCents: 2000,
+                overheadPct: 15,
+                profitPct: 12,
+                productivity: {
+                  vacuum: 2500,
+                  sanitize: 1200,
+                  polish: 600,
+                  'deep-clean': 1200,
+                  mop: 3500,
+                  general: 2000,
+                },
+                consumablesPerSqftCents: 2,
+                createdAt: now,
+                updatedAt: now,
+              });
+
               // Record the signup usage event + trial_started trial event so
               // the health score and HubSpot sync pick up the new org
               // immediately. best-effort: a failure here doesn't break signup.
@@ -134,6 +164,18 @@ export function createAuth(env: Env) {
                 });
               } catch (err) {
                 console.error('Failed to record signup usage event', user.id, err);
+              }
+              try {
+                await db.insert(schema.usageEvents).values({
+                  id: profileEventId,
+                  orgId,
+                  userId: user.id,
+                  type: 'profile_created',
+                  metadata: { source: 'auto_default', name: 'Daytime commercial' },
+                  createdAt: now,
+                });
+              } catch (err) {
+                console.error('Failed to record profile_created event', user.id, err);
               }
               try {
                 await db.insert(schema.trialEvents).values({

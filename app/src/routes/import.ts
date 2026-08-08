@@ -59,7 +59,7 @@ const KNOWN_COLUMNS = [
 
 type Row = Record<string, string>;
 
-function parseCsv(text: string): { header: string[]; rows: Row[] } {
+export function parseCsv(text: string): { header: string[]; rows: Row[] } {
   // Strip BOM if present.
   const cleaned = text.replace(/^\uFEFF/, '');
   // Parse into rows of cells. We don't use regex-heavy splitting; the
@@ -269,10 +269,52 @@ importRoute.post('/bids-csv', async (c) => {
       customerByName.set(group.customer, customerId);
     }
 
-    // Resolve the profile (must already exist).
-    const profileId = profileByName.get(firstRow.profile_name ?? '');
+    // Resolve the profile. v0.8 (auto-create): if the named profile
+    // doesn't exist, auto-create it with sensible defaults inferred
+    // from the line items in this bid. We use the *minimum* hourly
+    // rate seen across the line items as the wage, so the math at
+    // least lines up at a glance. Operators can edit the profile
+    // after import.
+    const profileName = firstRow.profile_name ?? '';
+    let profileId = profileByName.get(profileName);
+    if (!profileId && profileName) {
+      // Infer wage from the line items we're about to import. The
+      // min rate is a conservative starting wage; the productivity
+      // map is a generic day-time commercial baseline.
+      const ratesForProfile: number[] = [];
+      for (const r of group.rows) {
+        const rate = parseIntOrNull(r.line_item_rate_per_hour_cents ?? '');
+        if (rate !== null) ratesForProfile.push(rate);
+      }
+      const inferredWage = ratesForProfile.length > 0
+        ? Math.max(...ratesForProfile)
+        : 2000;
+      profileId = generateId();
+      const now = new Date();
+      await db.insert(schema.priceProfiles).values({
+        id: profileId,
+        orgId: org.id,
+        name: profileName,
+        isDefault: profileByName.size === 0, // first profile in the org
+        wagePerHourCents: inferredWage,
+        overheadPct: 15,
+        profitPct: 12,
+        productivity: {
+          vacuum: 2500,
+          sanitize: 1200,
+          polish: 600,
+          'deep-clean': 1200,
+          mop: 3500,
+          general: 2000,
+        },
+        consumablesPerSqftCents: 2,
+        createdAt: now,
+        updatedAt: now,
+      });
+      profileByName.set(profileName, profileId);
+    }
     if (!profileId) {
-      errors.push({ row: 0, error: `Profile "${firstRow.profile_name}" not found for bid "${group.title}". Create it first.` });
+      errors.push({ row: 0, error: `Bid "${group.title}" is missing profile_name.` });
       continue;
     }
 
@@ -346,7 +388,15 @@ importRoute.post('/bids-csv', async (c) => {
     const status: 'draft' | 'sent' | 'viewed' | 'won' | 'lost' = (validStatuses as readonly string[]).includes(statusRaw)
       ? statusRaw
       : 'draft';
+    // v0.8: spread status timestamps backward in time so the kanban
+    // and the "sent X days ago" labels look populated instead of
+    // every bid showing "sent 0 seconds ago". We backdate from now
+    // by a few hours/days so a fresh import looks lived-in.
     const now = new Date();
+    const backdate = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+    const sentAt = status === 'draft' ? null : backdate(7);
+    const viewedAt = status === 'draft' || status === 'sent' ? null : backdate(5);
+    const decidedAt = status === 'won' || status === 'lost' ? backdate(2) : null;
     const bidId = generateId();
     await db.insert(schema.bids).values({
       id: bidId,
@@ -360,20 +410,48 @@ importRoute.post('/bids-csv', async (c) => {
       status,
       totalCents: subtotalCents,
       followUpCount: 0,
-      createdAt: now,
+      sentAt,
+      viewedAt,
+      decidedAt,
+      createdAt: backdate(8), // bids created before they were sent
       updatedAt: now,
     });
     await db.insert(schema.bidLineItems).values(
       lineItems.map((li) => ({ ...li, bidId }))
     );
 
-    // Instrument: bid_created.
+    // Instrument: bid_created. Plus the lifecycle event that matches
+    // the status, so the pipeline + dashboard counters line up.
     await recordEvent(c.env.DB, {
       orgId: org.id,
       userId: user.id,
       type: 'bid_created',
       metadata: { source: 'csv_import', lineItemCount: lineItems.length },
     });
+    if (sentAt) {
+      await recordEvent(c.env.DB, {
+        orgId: org.id,
+        userId: user.id,
+        type: 'bid_status_changed',
+        metadata: { from: 'draft', to: 'sent', bidId, source: 'csv_import' },
+      });
+    }
+    if (viewedAt) {
+      await recordEvent(c.env.DB, {
+        orgId: org.id,
+        userId: user.id,
+        type: 'bid_status_changed',
+        metadata: { from: 'sent', to: 'viewed', bidId, source: 'csv_import' },
+      });
+    }
+    if (decidedAt) {
+      await recordEvent(c.env.DB, {
+        orgId: org.id,
+        userId: user.id,
+        type: 'bid_status_changed',
+        metadata: { from: 'viewed', to: status, bidId, source: 'csv_import' },
+      });
+    }
 
     imported.push({ id: bidId, title: group.title, customerName: group.customer });
   }

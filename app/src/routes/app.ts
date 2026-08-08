@@ -36,13 +36,12 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: SessionUser; orgs: OrgSummary[]; trial?: import('../lib/page').TrialState; hasBids: boolean; hasCustomers: boolean }): string {
+function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspects }: { user: SessionUser; orgs: OrgSummary[]; trial?: import('../lib/page').TrialState; hasBids: boolean; hasCustomers: boolean; hasProspects: boolean }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
         <div class="card" style="margin-top:12px;">
           <div class="card-label">${escape(o.role)}${o.isActive ? ' · active' : ''}</div>
           <div class="card-value">${escape(o.name)}</div>
-          <div class="card-sub mono">${escape(o.id)}</div>
         </div>
       `).join('')
     : '<p class="lede" style="color:var(--paper-3); margin-top:12px;">No organizations yet.</p>';
@@ -58,7 +57,6 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: S
       <div class="card">
         <div class="card-label">Account</div>
         <div class="card-value" data-bind-email>${escape(user.email)}</div>
-        <div class="card-sub mono">${escape(user.id)}</div>
         <div class="org-row">
           <span>●</span>
           <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
@@ -67,29 +65,19 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: S
       </div>
 
       <div class="modules">
-        <a class="module" href="/app/bids/new">
+        <a class="module" href="/app/bids">
           <div class="module-icon">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h14M3 10h14M3 14h10"/></svg>
           </div>
           <h3>Bids</h3>
-          <p class="module-sub">Per-bidding price profiles, live calculator, branded PDFs.</p>
-          <span class="module-pill">WEEK 4</span>
+          <p class="module-sub">Build, send, and track every commercial-cleaning estimate.</p>
         </a>
-        <a class="module" href="/app/profiles">
+        <a class="module" href="/app/bids/pipeline">
           <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/></svg>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
           </div>
-          <h3>Price profiles</h3>
-          <p class="module-sub">Wage, overhead, profit, productivity rates. Per-segment.</p>
-          <span class="module-pill">WEEK 3</span>
-        </a>
-        <a class="module" href="/app/customers">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><circle cx="14" cy="13" r="3"/><path d="M2 17c0-2.8 2.2-5 5-5s5 2.2 5 5M11 4c2.8 0 5 2.2 5 5"/></svg>
-          </div>
-          <h3>Customers</h3>
-          <p class="module-sub">Won bids become customers. Notes and contacts.</p>
-          <span class="module-pill">WEEK 3</span>
+          <h3>Pipeline</h3>
+          <p class="module-sub">Draft → sent → viewed → won/lost. Open tracking.</p>
         </a>
         <a class="module" href="/app/prospects">
           <div class="module-icon">
@@ -97,7 +85,13 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: S
           </div>
           <h3>Prospects</h3>
           <p class="module-sub">Leads in the pipeline. New → Quoted → Won.</p>
-          <span class="module-pill">WEEK 8</span>
+        </a>
+        <a class="module" href="/app/customers">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><circle cx="14" cy="13" r="3"/><path d="M2 17c0-2.8 2.2-5 5-5s5 2.2 5 5M11 4c2.8 0 5 2.2 5 5"/></svg>
+          </div>
+          <h3>Customers</h3>
+          <p class="module-sub">Won bids become customers. Notes and contacts.</p>
         </a>
         <a class="module" href="/app/invoices">
           <div class="module-icon">
@@ -105,7 +99,6 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: S
           </div>
           <h3>Invoices</h3>
           <p class="module-sub">Branded invoices. Manual payments or Stripe checkout.</p>
-          <span class="module-pill">WEEK 9</span>
         </a>
         <a class="module" href="/app/buildings">
           <div class="module-icon">
@@ -113,23 +106,20 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: S
           </div>
           <h3>Buildings</h3>
           <p class="module-sub">Job sites with rooms, sqft, surfaces.</p>
-          <span class="module-pill">WEEK 3</span>
         </a>
-        <div class="module">
+        <a class="module" href="/app/profiles">
           <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="M3 9h14M6 13h2"/></svg>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/></svg>
           </div>
-          <h3>Invoices</h3>
-          <p class="module-sub">Stripe-powered billing. Pay-by-link for customers.</p>
-          <span class="module-pill">WEEK 9</span>
-        </div>
-        <a class="module" href="/app/bids/pipeline">
+          <h3>Price profiles</h3>
+          <p class="module-sub">Wage, overhead, profit, productivity rates. Per-segment.</p>
+        </a>
+        <a class="module" href="/app/import">
           <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10M5 8l5-5 5 5M3 17h14"/></svg>
           </div>
-          <h3>Bid pipeline</h3>
-          <p class="module-sub">Draft → sent → viewed → won/lost. Open tracking.</p>
-          <span class="module-pill">WEEK 7</span>
+          <h3>Import</h3>
+          <p class="module-sub">Drop a CSV. Customers, buildings, bids, profiles — all auto-built.</p>
         </a>
       </div>
 
@@ -140,7 +130,7 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: S
           First time here?
         </div>
         <h2 style="margin:8px 0 8px; font-size:24px;">Drop a CSV. See Tidy fill up in 30 seconds.</h2>
-        <p class="lede" style="margin:0 0 24px; max-width:580px;">A sample CSV with 12 realistic commercial-cleaning bids (office, medical, school, restaurant, gym, …) lives at <code class="mono">app/fixtures/sample-bids.csv</code>. Drag it in to see the kanban, the PDF proposals, and the customer history populate instantly.</p>
+        <p class="lede" style="margin:0 0 24px; max-width:620px;">A sample CSV with <strong>22 realistic commercial-cleaning bids</strong> across 5 price profiles (daytime commercial, night janitorial, medical-grade, daycare-safe, residential common areas) — office, medical, school, restaurant, gym, bank, church, co-working, apartments, daycare, and more. Customers, buildings, and profiles are <strong>auto-created</strong> on import. Drag it in to see the kanban, the PDF proposals, and the customer history populate instantly.</p>
         <div class="onboard-cta">
           <a class="btn btn-primary" href="/app/import">Import sample data</a>
           <a class="btn" href="/app/bids/new">Or build a bid manually →</a>
@@ -149,10 +139,68 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers }: { user: S
       </div>
       ` : ''}
 
+      ${hasBids && !hasProspects ? `
+      <div class="onboard-card" data-seed-card style="margin-top:40px;">
+        <div class="onboard-eyebrow">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="6"/><path d="M7 4v3l2 2"/></svg>
+          Almost there
+        </div>
+        <h2 style="margin:8px 0 8px; font-size:24px;">Want to see the rest of the workspace?</h2>
+        <p class="lede" style="margin:0 0 24px; max-width:620px;">One click adds <strong>5 sample prospects</strong> (one per pipeline stage) and <strong>3 invoices</strong> built from your won bids — one paid, one sent, one draft. Idempotent: skips anything you've already created.</p>
+        <div class="onboard-cta">
+          <button class="btn btn-primary" id="seed-sample-btn" type="button">Populate sample prospects + invoices</button>
+        </div>
+        <div id="seed-result" style="margin-top:16px;"></div>
+      </div>
+      ` : ''}
+
       <div class="footer">
-        <div>Tidy v0.5 · <a href="/">marketing site</a></div>
+        <div>Tidy v0.8 · <a href="/">marketing site</a></div>
         <div><a href="mailto:hello@tidyhq.app">hello@tidyhq.app</a></div>
       </div>
+
+      ${hasBids && !hasProspects ? `
+      <script>
+        (function () {
+          var btn = document.getElementById('seed-sample-btn');
+          var result = document.getElementById('seed-result');
+          if (!btn) return;
+          btn.addEventListener('click', async function () {
+            btn.disabled = true;
+            var oldText = btn.textContent;
+            btn.textContent = 'Populating…';
+            result.innerHTML = '';
+            try {
+              var res = await fetch('/api/seed/sample-data', {
+                method: 'POST', credentials: 'include',
+                headers: { 'content-type': 'application/json' }
+              });
+              var data = await res.json();
+              if (!res.ok) {
+                result.innerHTML = '<div style="color:var(--paper-2);font-size:14px;">Could not populate: ' + (data.message || data.error || res.status) + '</div>';
+                btn.disabled = false;
+                btn.textContent = oldText;
+                return;
+              }
+              var p = data.prospects || {};
+              var i = data.invoices || {};
+              var parts = [];
+              if (p.created > 0) parts.push(p.created + ' prospect' + (p.created === 1 ? '' : 's'));
+              if (i.created > 0) parts.push(i.created + ' invoice' + (i.created === 1 ? '' : 's'));
+              var msg = parts.length > 0
+                ? '✓ Added ' + parts.join(' and ') + '.'
+                : '✓ Nothing new to add (everything already exists).';
+              result.innerHTML = '<div style="color:var(--paper-2);font-size:14px;">' + msg + ' <a href="/app" style="color:var(--accent);">Refresh</a> to see them.</div>';
+              btn.textContent = 'Done';
+            } catch (err) {
+              result.innerHTML = '<div style="color:var(--paper-2);font-size:14px;">Network error.</div>';
+              btn.disabled = false;
+              btn.textContent = oldText;
+            }
+          });
+        })();
+      </script>
+      ` : ''}
     </div>
   `;
   return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial });
@@ -295,6 +343,7 @@ app.get('/', async (c) => {
   // Cache-Control: no-store makes this acceptable.
   let hasBids = false;
   let hasCustomers = false;
+  let hasProspects = false;
   if (activeOrgId) {
     try {
       const db = getDb(c.env.DB);
@@ -310,13 +359,19 @@ app.get('/', async (c) => {
         .where(eq(schema.customers.orgId, activeOrgId))
         .limit(1);
       hasCustomers = customerCount.length > 0;
+      const prospectCount = await db
+        .select({ id: schema.prospects.id })
+        .from(schema.prospects)
+        .where(eq(schema.prospects.orgId, activeOrgId))
+        .limit(1);
+      hasProspects = prospectCount.length > 0;
     } catch (err) {
-      console.error('dashboard: failed to count bids/customers', err);
+      console.error('dashboard: failed to count bids/customers/prospects', err);
     }
   }
 
   return c.html(
-    renderDashboard({ user, orgs: orgs as OrgSummary[], trial, hasBids, hasCustomers }),
+    renderDashboard({ user, orgs: orgs as OrgSummary[], trial, hasBids, hasCustomers, hasProspects }),
     200,
     { 'Cache-Control': 'no-store' }
   );

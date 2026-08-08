@@ -23,6 +23,7 @@ import intake from './routes/intake';
 import invoices from './routes/invoices';
 import stripe from './routes/stripe';
 import importRoute from './routes/import';
+import seedRoute from './routes/seed';
 import bidTemplates from './routes/bid-templates';
 import appPage from './routes/app';
 import appBids from './routes/app-bids';
@@ -72,6 +73,8 @@ app.route('/api/invoices', invoices);
 app.route('/api/stripe', stripe);
 // Protected: CSV bulk-import (week 9 polish).
 app.route('/api/import', importRoute);
+// Protected: One-click sample data populator (prospects + invoices).
+app.route('/api/seed', seedRoute);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).

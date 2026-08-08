@@ -241,4 +241,65 @@ describe('api surface (week 3 + 4)', () => {
     );
     expect(res.status).toBe(401);
   });
+
+  // ---- CSV bulk-import (week 9 polish, v0.8 auto-create) ----
+  it('POST /api/import/bids-csv without session returns 401', async () => {
+    const res = await app.request(
+      '/api/import/bids-csv',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'text/csv' },
+        body: 'bid_title,customer_name,profile_name,line_item_description,line_item_task,line_item_sqft,line_item_hours,line_item_rate_per_hour_cents\n"Test bid","Test customer","Test profile","desc","vacuum",100,1.0,2000',
+      },
+      TEST_ENV
+    );
+    expect(res.status).toBe(401);
+  });
+
+  // ---- Seed sample data (v0.8 onboarding) ----
+  it('POST /api/seed/sample-data without session returns 401', async () => {
+    const res = await app.request(
+      '/api/seed/sample-data',
+      { method: 'POST', headers: { 'content-type': 'application/json' } },
+      TEST_ENV
+    );
+    expect(res.status).toBe(401);
+  });
+
+  // ---- Public intake (week 8) ----
+  it('POST /api/intake/prospect without env config returns 503', async () => {
+    // Without INTAKE_TOKEN/INTAKE_ORG_ID set, the route returns 503
+    // (not configured). The token check happens *after* the env check.
+    const res = await app.request(
+      '/api/intake/prospect',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Test' }),
+      },
+      TEST_ENV
+    );
+    expect(res.status).toBe(503);
+  });
+
+  it('POST /api/intake/prospect with wrong intake token returns 401', async () => {
+    const envWithIntake = {
+      ...TEST_ENV,
+      INTAKE_TOKEN: 'correct-token',
+      INTAKE_ORG_ID: 'some-org-id',
+    };
+    const res = await app.request(
+      '/api/intake/prospect',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-intake-token': 'wrong-token',
+        },
+        body: JSON.stringify({ name: 'Test' }),
+      },
+      envWithIntake
+    );
+    expect(res.status).toBe(401);
+  });
 });
