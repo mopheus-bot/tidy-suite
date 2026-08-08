@@ -33,6 +33,7 @@
       --ink: #0E0B08; --ink-2: #1A1410;
       --paper: #F5EFE6; --paper-2: #D4CABA; --paper-3: #8B7E70;
       --primary: #663399; --primary-deep: #4F2670;
+      --on-primary: #F5EFE6;
       --amber: #D4A055;
       --rule: rgba(245, 239, 230, 0.12);
     }
@@ -40,6 +41,7 @@
       --ink: #F8F4ED; --ink-2: #FDF9F2;
       --paper: #1A1410; --paper-2: #5A4F45; --paper-3: #6B5F50;
       --primary: #4F2670; --primary-deep: #3A1A52;
+      --on-primary: #F5EFE6;
       --amber: #B8842E;
       --rule: rgba(26, 20, 16, 0.10);
     }
@@ -94,7 +96,7 @@
       word-break: break-all;
     }
     .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 32px; }
-    .btn-primary { display: inline-flex; align-items: center; background: var(--primary); color: var(--paper); padding: 12px 24px; border-radius: 8px; font-size: 15px; font-weight: 500; transition: background .15s, transform .12s; }
+    .btn-primary { display: inline-flex; align-items: center; background: var(--primary); color: var(--on-primary); padding: 12px 24px; border-radius: 8px; font-size: 15px; font-weight: 500; transition: background .15s, transform .12s; }
     .btn-primary:hover { background: var(--primary-deep); transform: translateY(-1px); }
     .btn-secondary { display: inline-flex; align-items: center; background: transparent; color: var(--paper); padding: 12px 24px; border-radius: 8px; font-size: 15px; font-weight: 500; border: 1px solid var(--rule); transition: background .15s; }
     .btn-secondary:hover { background: var(--ink-2); border-color: var(--paper-3); }

@@ -916,6 +916,7 @@ function renderOrgSwitcher(orgs: OrgSummary[]): string {
 export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app', label: 'Dashboard' },
   { href: '/app/bids', label: 'Bids' },
+  { href: '/app/pipeline', label: 'Pipeline' },
   { href: '/app/prospects', label: 'Prospects' },
   { href: '/app/profiles', label: 'Profiles' },
   { href: '/app/customers', label: 'Customers' },
