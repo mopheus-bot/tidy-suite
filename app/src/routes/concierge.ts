@@ -36,9 +36,11 @@ const concierge = new Hono<AppContext>();
 
 // ─── API ───────────────────────────────────────────────────────────────
 
-concierge.use('/api/*', requireAuth);
+// Note: the concierge router is mounted at /api/concierge in index.ts,
+// so paths here are relative: /tickets, not /api/tickets.
+concierge.use('*', requireAuth);
 
-concierge.post('/api/tickets', async (c) => {
+concierge.post('/tickets', async (c) => {
   const user = c.get('user');
   const org = c.get('org');
 
@@ -99,7 +101,7 @@ concierge.post('/api/tickets', async (c) => {
 });
 
 // List tickets (admin-gated; for v1, anyone signed in can see all).
-concierge.get('/api/tickets', async (c) => {
+concierge.get('/tickets', async (c) => {
   const status = c.req.query('status');
   const db = getDb(c.env.DB);
   const filters = [];
@@ -116,7 +118,7 @@ concierge.get('/api/tickets', async (c) => {
 });
 
 // Mark a ticket resolved.
-concierge.post('/api/tickets/:id/resolve', async (c) => {
+concierge.post('/tickets/:id/resolve', async (c) => {
   const user = c.get('user');
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
