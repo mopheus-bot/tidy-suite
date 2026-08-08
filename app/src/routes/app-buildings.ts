@@ -6,7 +6,7 @@
  * detail (or just shows it inline). v0.5: list + create only.
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq, like, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, like, or, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -52,7 +52,19 @@ appBuildings.get('/', async (c) => {
 
   // Pull all buildings with their area counts.
   const filters = [eq(schema.buildings.orgId, orgId)];
-  if (q) filters.push(like(schema.buildings.name, `%${q}%`));
+  if (q) {
+    // Search across every visible text column — name, address, notes.
+    // The search input lives in the same card as the table, and
+    // operators expect the box to match anything they can see in the
+    // row.
+    filters.push(
+      or(
+        like(schema.buildings.name, `%${q}%`),
+        like(schema.buildings.address, `%${q}%`),
+        like(schema.buildings.notes, `%${q}%`),
+      )!
+    );
+  }
 
   // Address sort uses the normalized zip_code column so rows cluster
   // by neighborhood. Tie-break on address for stable order when
@@ -145,12 +157,26 @@ appBuildings.get('/', async (c) => {
       </form>`
     : '';
 
+  // The list lives in a card with the search bar at the top so the
+  // filter feels like a property of the table, not a separate section.
+  // Same pattern as /app/team.
   const tableBody = buildingRows.length === 0
-    ? `<div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">No buildings yet</h2>
-        <p style="margin:0 0 20px;">A building is a job site — an address with rooms you can bid on.</p>
+    ? `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All buildings <span class="muted">(0)</span></h2>
+          ${searchForm(qs, '/app/buildings', { placeholder: 'Search name, address, notes…' })}
+        </div>
+        <div class="table-empty">
+          <h2 style="margin:0 0 8px;font-size:20px;">No buildings yet</h2>
+          <p style="margin:0 0 20px;">A building is a job site — an address with rooms you can bid on.</p>
+        </div>
       </div>`
-    : `<table class="table">
+    : `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All buildings <span class="muted">(${buildingRows.length})</span></h2>
+          ${searchForm(qs, '/app/buildings', { placeholder: 'Search name, address, notes…' })}
+        </div>
+        <table class="table">
         <thead>
           <tr>
             ${sortTh('name', 'Name', sort, dir, qs, ['sqft', 'created'] as const, 'left', '/app/buildings')}
@@ -178,7 +204,8 @@ appBuildings.get('/', async (c) => {
             </tr>
           `).join('')}
         </tbody>
-      </table>`;
+      </table>
+      </div>`;
 
   const body = `
     <div class="shell">
@@ -189,10 +216,6 @@ appBuildings.get('/', async (c) => {
           <p class="page-sub">Job sites with rooms, sqft, surfaces. Use them in bids.</p>
         </div>
         <a class="btn btn-primary" href="/app/buildings?new=1">+ New building</a>
-      </div>
-
-      <div class="filter-bar">
-        ${searchForm(qs, '/app/buildings', { placeholder: 'Search building name…' })}
       </div>
 
       ${createForm}

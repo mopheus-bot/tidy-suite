@@ -17,7 +17,7 @@
  * /api/prospects/:id (PATCH status).
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq, like } from 'drizzle-orm';
+import { and, asc, desc, eq, like, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -81,7 +81,21 @@ appProspects.get('/', async (c) => {
 
   const filters = [eq(schema.prospects.orgId, orgId)];
   if (validStatus) filters.push(eq(schema.prospects.status, validStatus));
-  if (q) filters.push(like(schema.prospects.name, `%${q}%`));
+  if (q) {
+    // Search across every visible text column — name + the contact
+    // fields + notes. The search input lives in the same card as the
+    // table, and operators expect the box to match anything they can
+    // see in the row.
+    filters.push(
+      or(
+        like(schema.prospects.name, `%${q}%`),
+        like(schema.prospects.contactName, `%${q}%`),
+        like(schema.prospects.contactEmail, `%${q}%`),
+        like(schema.prospects.contactPhone, `%${q}%`),
+        like(schema.prospects.notes, `%${q}%`),
+      )!
+    );
+  }
 
   const sortCol =
     sort === 'name' ? schema.prospects.name :
@@ -147,12 +161,34 @@ appProspects.get('/', async (c) => {
     ),
   ].join('');
 
+  // The list lives in a card with status filter + search at the top
+  // so the filters feel like properties of the table, not separate
+  // sections. Same pattern as /app/team.
   const tableBody = prospectRows.length === 0
-    ? `<div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} prospects.` : 'No prospects yet'}</h2>
-        <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or add a new prospect.' : 'Add your first lead to start the pipeline.'}</p>
+    ? `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All prospects <span class="muted">(0)</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            ${filterLinks}
+          </div>
+          ${searchForm(qs, '/app/prospects', { placeholder: 'Search name, contact, notes…' })}
+        </div>
+        <div class="table-empty">
+          <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} prospects.` : 'No prospects yet'}</h2>
+          <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or add a new prospect.' : 'Add your first lead to start the pipeline.'}</p>
+        </div>
       </div>`
-    : `<table class="table">
+    : `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All prospects <span class="muted">(${prospectRows.length})</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            ${filterLinks}
+          </div>
+          ${searchForm(qs, '/app/prospects', { placeholder: 'Search name, contact, notes…' })}
+        </div>
+        <table class="table">
         <thead>
           <tr>
             ${sortTh('name', 'Name', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
@@ -197,7 +233,8 @@ appProspects.get('/', async (c) => {
           `;
           }).join('')}
         </tbody>
-      </table>`;
+      </table>
+      </div>`;
 
   const body = `
     <div class="shell">
@@ -208,14 +245,6 @@ appProspects.get('/', async (c) => {
           <p class="page-sub">Leads in the pipeline. Convert to a customer when you close the deal.</p>
         </div>
         <a class="btn btn-primary" href="/app/prospects?new=1">+ New prospect</a>
-      </div>
-
-      <div class="filter-bar">
-        <div class="filter-group">
-          <span class="eyebrow">Filter</span>
-          ${filterLinks}
-        </div>
-        ${searchForm(qs, '/app/prospects', { placeholder: 'Search prospect name…' })}
       </div>
 
       ${createForm}
