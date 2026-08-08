@@ -60,9 +60,15 @@ enabled = true
 # Cloudflare Workers Assets: serve the marketing site (public/) at the root.
 # Requests matching a static file (GET /, /imgs/..., /videos/...) are served
 # before the Worker runs. The Worker still handles /app and /api/*.
+#
+# not_found_handling = "404-page" tells the runtime to serve public/404.html
+# for any unmatched path under this binding. /api/* and /app/* still fall
+# through to the Worker, which returns its own JSON 404 for unknown API
+# routes (preserves the API contract).
 [assets]
 directory = "./public"
 binding = "ASSETS"
+not_found_handling = "404-page"
 
 # Cron triggers (week 7+). The schedule runs at 14:00 UTC daily,
 # which is after US east-coast business hours and before EU business

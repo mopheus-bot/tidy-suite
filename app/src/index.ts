@@ -129,8 +129,35 @@ app.route('/invite', inviteAccept);
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).
 
-// 404
-app.notFound((c) => c.json({ error: 'not_found', path: c.req.path }, 404));
+// 404 — try the Workers Assets runtime 404-page first (configured via
+// not_found_handling in wrangler.toml); if that doesn't apply (e.g. the
+// runtime hasn't picked up the new config yet, or for /api/* paths the
+// runtime passes through to here), fall back to JSON for API paths and
+// to a fetched 404.html for marketing-surface paths. The API contract
+// must always return JSON for /api/* and /app/*.
+app.notFound(async (c) => {
+  const path = c.req.path;
+  if (path.startsWith('/api/') || path.startsWith('/app/')) {
+    return c.json({ error: 'not_found', path }, 404);
+  }
+  // Marketing surface — try to serve 404.html from the assets bundle.
+  if (c.env.ASSETS) {
+    try {
+      const assetUrl = new URL('/404.html', c.req.url).toString();
+      const res = await c.env.ASSETS.fetch(assetUrl);
+      if (res.ok) {
+        return new Response(res.body, {
+          status: 404,
+          statusText: 'Not Found',
+          headers: res.headers,
+        });
+      }
+    } catch {
+      // Fall through to JSON.
+    }
+  }
+  return c.json({ error: 'not_found', path }, 404);
+});
 
 // 500
 app.onError((err, c) => {

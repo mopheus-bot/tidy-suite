@@ -28,6 +28,12 @@ export interface Env {
 
   /** R2 bucket for binary assets: generated bid PDFs, future logos, photos. Bound in wrangler.toml as TIDY_ASSETS. */
   TIDY_ASSETS?: R2Bucket;
+  /**
+   * Cloudflare Workers Assets binding for the marketing site (public/).
+   * Bound in wrangler.toml [assets] as ASSETS. Fetch the URL of the
+   * asset you want; the runtime returns the file or a 404.
+   */
+  ASSETS: Fetcher;
   // Resend API key for transactional email.
   // RESEND_API_KEY?: string;
   // Stripe secret key.

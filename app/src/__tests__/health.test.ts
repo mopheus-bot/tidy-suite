@@ -3,8 +3,10 @@
  * Verifies the basic routes return what they should.
  *
  * Note: GET / is served by Cloudflare Workers Assets (public/index.html)
- * in production, not by a Worker route. The test harness doesn't bind
- * the assets, so / returns 404 here. We test the API surface instead.
+ * in production. The notFound handler also tries to serve 404.html from
+ * Assets for any unmatched non-API path. The test harness doesn't bind
+ * ASSETS, so the Worker falls back to a JSON 404 (c.env.ASSETS is undefined).
+ * We test the API surface and the notFound contract here.
  */
 import { describe, it, expect } from 'vitest';
 import { app } from '../index';
@@ -33,10 +35,11 @@ describe('app', () => {
     expect(json.environment).toBe('test');
   });
 
-  it('GET / returns 404 in the test harness (assets binding not present)', async () => {
-    // In production, GET / is served by Workers Assets from public/.
-    // The test harness doesn't bind those, so the Worker 404s.
-    // This is a structural check that the marketing site is NOT a Worker route.
+  it('GET / returns a 404 (JSON in test harness, HTML in production via ASSETS)', async () => {
+    // In production, GET / is served by Workers Assets from public/index.html.
+    // The notFound handler also tries to serve 404.html from Assets for any
+    // unmatched non-API path. The test harness has no ASSETS binding, so the
+    // Worker falls back to JSON 404. We just verify the status code here.
     const res = await app.request('/', { method: 'GET' }, {
       DB: {} as D1Database,
       ENVIRONMENT: 'test',
@@ -44,3 +47,4 @@ describe('app', () => {
     expect(res.status).toBe(404);
   });
 });
+
