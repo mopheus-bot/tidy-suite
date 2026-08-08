@@ -1,0 +1,1 @@
+ALTER TABLE `bids` ADD `cover_subtitle` text;

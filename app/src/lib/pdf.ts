@@ -41,6 +41,8 @@ const RULE = rgb(0.85, 0.82, 0.78);
 export interface BidProposalInput {
   /** Bid title. */
   title: string;
+  /** Optional subtitle, shown under the title on the cover page. */
+  coverSubtitle?: string | null;
   /** ISO date (e.g. new Date().toISOString()). */
   proposalDate: string;
   /** Operator org that prepared the proposal. */
@@ -337,6 +339,10 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   drawSpacer(ctx, 80);
   drawEyebrow(ctx, 'Proposal');
   drawH1(ctx, input.title);
+  if (input.coverSubtitle && input.coverSubtitle.trim().length > 0) {
+    drawSpacer(ctx, 4);
+    drawText(ctx, input.coverSubtitle, { size: 14, color: TERRA, font: ctx.font });
+  }
   drawSpacer(ctx, 8);
   drawText(ctx, formatDate(input.proposalDate), { size: 13, color: PAPER_3, font: ctx.font });
   drawSpacer(ctx, 40);

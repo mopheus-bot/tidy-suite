@@ -152,8 +152,19 @@ appBidDetail.get('/:id', async (c) => {
           <button class="btn" data-action="duplicate">Duplicate</button>
           <button class="btn btn-primary" data-action="generate-pdf"${lineRows.length === 0 ? ' disabled title="Add line items first"' : ''}>${bid.pdfR2Key ? 'Regenerate PDF' : 'Generate PDF'}</button>
           ${bid.pdfR2Key ? `<a class="btn" href="/api/bids/${escape(bid.id)}/pdf" target="_blank" rel="noopener">Download PDF</a>` : ''}
+          ${bid.pdfR2Key ? `<button class="btn" data-action="create-share">Share with customer</button>` : ''}
           ${isDraft ? `<button class="btn btn-danger" data-action="delete">Delete</button>` : ''}
         </div>
+      </div>
+
+      <div class="card" id="share-card" style="margin-bottom:24px;display:none;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px;">
+          <div>
+            <div class="card-label">Share links</div>
+            <div class="card-sub" id="share-card-sub">Create a link your customer can open to download the PDF — no login required.</div>
+          </div>
+        </div>
+        <div id="share-list"><!-- populated by JS --></div>
       </div>
 
       <div class="detail-grid">
@@ -213,7 +224,7 @@ appBidDetail.get('/:id', async (c) => {
           <div class="card" style="margin-bottom:20px;">
             <div class="card-label">Per visit</div>
             <div class="card-value mono">${formatCentsServer(bid.totalCents)}</div>
-            <div class="card-sub">cached on the bid</div>
+            <div class="card-sub">${bid.visitsPerMonth > 1 ? `${formatCentsServer(bid.totalCents * bid.visitsPerMonth)} / month (${bid.visitsPerMonth} visits)` : 'one-time engagement'}</div>
           </div>
 
           <div class="card">
@@ -246,6 +257,11 @@ appBidDetail.get('/:id', async (c) => {
       (function () {
         var bidId = ${JSON.stringify(bid.id)};
         var isDraft = ${JSON.stringify(isDraft)};
+        function escape(s) {
+          return String(s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+          });
+        }
 
         document.querySelectorAll('[data-action]').forEach(function (btn) {
           btn.addEventListener('click', async function () {
@@ -320,9 +336,104 @@ appBidDetail.get('/:id', async (c) => {
                 btn.disabled = false;
                 btn.textContent = oldText;
               }
+            } else if (action === 'create-share') {
+              btn.disabled = true;
+              var oldText2 = btn.textContent;
+              btn.textContent = 'Creating link…';
+              try {
+                var res4 = await fetch('/api/bids/' + bidId + '/share', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ expiresInDays: 30 })
+                });
+                var data4 = await res4.json().catch(function () { return {}; });
+                if (res4.ok) {
+                  // Copy the URL to the clipboard.
+                  try { await navigator.clipboard.writeText(data4.shareUrl); } catch (e) { /* ignore */ }
+                  tidyToast('Share link copied to clipboard', 'success');
+                  setTimeout(function () { window.location.reload(); }, 400);
+                } else {
+                  tidyToast(data4.message || 'Share link failed', 'error');
+                  btn.disabled = false;
+                  btn.textContent = oldText2;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                btn.disabled = false;
+                btn.textContent = oldText2;
+              }
+            } else if (action === 'revoke-share') {
+              var tokenId = btn.getAttribute('data-token-id');
+              if (!tokenId) return;
+              if (!confirm('Revoke this share link? The customer will no longer be able to open it.')) return;
+              btn.disabled = true;
+              try {
+                var res5 = await fetch('/api/bids/' + bidId + '/share/' + tokenId, {
+                  method: 'DELETE',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({})
+                });
+                if (res5.ok) {
+                  tidyToast('Link revoked', 'success');
+                  setTimeout(function () { window.location.reload(); }, 400);
+                } else {
+                  var d5 = await res5.json().catch(function () { return {}; });
+                  tidyToast(d5.message || 'Revoke failed', 'error');
+                  btn.disabled = false;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                btn.disabled = false;
+              }
             }
           });
         });
+
+        // Load share links and render the share card.
+        var shareCard = document.getElementById('share-card');
+        var shareList = document.getElementById('share-list');
+        fetch('/api/bids/' + bidId + '/share', { credentials: 'include' })
+          .then(function (r) { return r.ok ? r.json() : { shares: [] }; })
+          .then(function (d) {
+            var shares = d.shares || [];
+            if (shares.length === 0) {
+              shareCard.style.display = 'none';
+              return;
+            }
+            shareCard.style.display = 'block';
+            shareList.innerHTML = shares.map(function (s) {
+              var exp = new Date(s.expiresAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+              var lastSeen = s.lastViewedAt ? new Date(s.lastViewedAt).toLocaleString() : 'never';
+              var revoked = !!s.revokedAt;
+              return '<div class="card" style="background:var(--ink-3);margin-bottom:8px;padding:14px 18px;' + (revoked ? 'opacity:0.5;' : '') + '">' +
+                '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">' +
+                  '<div style="min-width:0;flex:1;">' +
+                    (s.label ? '<div style="font-weight:500;margin-bottom:4px;">' + escape(s.label) + '</div>' : '') +
+                    '<div class="mono" style="font-size:12px;color:var(--paper-2);word-break:break-all;">' + escape(s.shareUrl) + '</div>' +
+                    '<div class="field-hint" style="margin-top:6px;">' +
+                      'Views: ' + s.viewCount + ' · Last viewed: ' + lastSeen + ' · Expires: ' + exp +
+                      (revoked ? ' · <span style="color:var(--danger);">revoked</span>' : '') +
+                    '</div>' +
+                  '</div>' +
+                  '<div style="display:flex;gap:8px;flex-shrink:0;">' +
+                    (revoked ? '' : '<button class="btn btn-sm" data-action="copy-share" data-url="' + escape(s.shareUrl) + '">Copy</button>') +
+                    (revoked ? '' : '<button class="btn btn-sm btn-danger" data-action="revoke-share" data-token-id="' + escape(s.id) + '">Revoke</button>') +
+                  '</div>' +
+                '</div>' +
+              '</div>';
+            }).join('');
+            // Bind copy buttons.
+            shareList.querySelectorAll('[data-action="copy-share"]').forEach(function (b) {
+              b.addEventListener('click', async function () {
+                var url = b.getAttribute('data-url');
+                try { await navigator.clipboard.writeText(url); } catch (e) {}
+                tidyToast('Copied to clipboard', 'success');
+              });
+            });
+          })
+          .catch(function () { shareCard.style.display = 'none'; });
       })();
     </script>
   `;

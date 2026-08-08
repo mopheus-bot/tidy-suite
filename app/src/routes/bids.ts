@@ -22,7 +22,7 @@
  * duplicate-bid, and template application.
  */
 import { Hono } from 'hono';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
@@ -233,6 +233,7 @@ type CreateBidBody = CalculateBody & {
   customerId?: string;
   prospectId?: string;
   buildingId?: string;
+  coverSubtitle?: string;
 };
 
 function validateCreateBidBody(raw: unknown): CreateBidBody | { error: string } {
@@ -245,6 +246,10 @@ function validateCreateBidBody(raw: unknown): CreateBidBody | { error: string } 
   if (r.customerId !== undefined && r.prospectId !== undefined) {
     return { error: 'Specify exactly one of customerId or prospectId, not both.' };
   }
+  if (r.coverSubtitle !== undefined && r.coverSubtitle !== null) {
+    if (typeof r.coverSubtitle !== 'string') return { error: 'coverSubtitle must be a string' };
+    if (r.coverSubtitle.length > 200) return { error: 'coverSubtitle must be ≤ 200 chars' };
+  }
   const calcResult = validateCalculateBody(r);
   if ('error' in calcResult) return calcResult;
   // Re-assemble.
@@ -252,6 +257,7 @@ function validateCreateBidBody(raw: unknown): CreateBidBody | { error: string } 
     title: r.title.trim(),
     customerId: typeof r.customerId === 'string' ? r.customerId : undefined,
     prospectId: typeof r.prospectId === 'string' ? r.prospectId : undefined,
+    coverSubtitle: typeof r.coverSubtitle === 'string' ? r.coverSubtitle : undefined,
     ...calcResult,
   };
 }
@@ -269,8 +275,10 @@ function serializeBidSummary(b: typeof schema.bids.$inferSelect) {
     buildingId: b.buildingId,
     priceProfileId: b.priceProfileId,
     title: b.title,
+    coverSubtitle: b.coverSubtitle,
     status: b.status,
     totalCents: b.totalCents,
+    visitsPerMonth: b.visitsPerMonth,
     sentAt: b.sentAt ? (b.sentAt instanceof Date ? b.sentAt.toISOString() : b.sentAt) : null,
     viewedAt: b.viewedAt ? (b.viewedAt instanceof Date ? b.viewedAt.toISOString() : b.viewedAt) : null,
     decidedAt: b.decidedAt ? (b.decidedAt instanceof Date ? b.decidedAt.toISOString() : b.decidedAt) : null,
@@ -425,6 +433,8 @@ bids.post('/', async (c) => {
     buildingId: body.buildingId ?? null,
     priceProfileId: profile.id,
     title: body.title,
+    coverSubtitle: body.coverSubtitle ?? null,
+    visitsPerMonth: body.visitsPerMonth ?? 1,
     status: 'draft',
     totalCents: calc.subtotals.perVisitCents,
     followUpCount: 0,
@@ -574,6 +584,7 @@ type PatchBidBody = Partial<{
   visitsPerMonth: number;
   defaultTask: string;
   minHoursPerVisit: number;
+  coverSubtitle: string | null;
 }>;
 
 function validatePatchBidBody(raw: unknown): PatchBidBody | { error: string } {
@@ -635,6 +646,15 @@ function validatePatchBidBody(raw: unknown): PatchBidBody | { error: string } {
       return { error: 'minHoursPerVisit must be ≥ 0' };
     }
     out.minHoursPerVisit = r.minHoursPerVisit;
+  }
+  if (r.coverSubtitle !== undefined) {
+    if (r.coverSubtitle !== null && typeof r.coverSubtitle !== 'string') {
+      return { error: 'coverSubtitle must be a string or null' };
+    }
+    if (typeof r.coverSubtitle === 'string' && r.coverSubtitle.length > 200) {
+      return { error: 'coverSubtitle must be ≤ 200 chars' };
+    }
+    out.coverSubtitle = typeof r.coverSubtitle === 'string' ? r.coverSubtitle : null;
   }
   if (out.customerId !== undefined && out.prospectId !== undefined) {
     return { error: 'Specify exactly one of customerId or prospectId, not both.' };
@@ -772,6 +792,8 @@ bids.patch('/:id', async (c) => {
   if (body.prospectId !== undefined) updates.prospectId = body.prospectId;
   if (body.buildingId !== undefined) updates.buildingId = body.buildingId;
   if (body.priceProfileId !== undefined) updates.priceProfileId = body.priceProfileId;
+  if (body.coverSubtitle !== undefined) updates.coverSubtitle = body.coverSubtitle;
+  if (body.visitsPerMonth !== undefined) updates.visitsPerMonth = body.visitsPerMonth;
   if (Object.keys(updates).length > 1) {
     await db.update(schema.bids).set(updates).where(eq(schema.bids.id, id));
   }
@@ -967,12 +989,13 @@ async function renderBidPdf(
     subtotals = {
       laborCents, consumablesCents, overheadCents, profitCents,
       perVisitCents: perVisit,
-      monthlyCents: perVisit, // v1: visitsPerMonth not stored; assume 1.
+      monthlyCents: perVisit * (bid.visitsPerMonth ?? 1),
     };
   }
 
   return await renderBidProposal({
     title: bid.title,
+    coverSubtitle: bid.coverSubtitle,
     proposalDate: new Date().toISOString(),
     preparedBy: {
       name: org?.name ?? 'Tidy',
@@ -980,6 +1003,7 @@ async function renderBidPdf(
     customer,
     building,
     profile: profile ?? { name: 'Default', wagePerHourCents: 0, overheadPct: 0, profitPct: 0, consumablesPerSqftCents: 0 },
+    visitsPerMonth: bid.visitsPerMonth ?? 1,
     lineItems: lineItems.map((li) => ({
       description: li.description,
       task: li.task ?? 'general',
@@ -989,7 +1013,6 @@ async function renderBidPdf(
       totalCents: li.totalCents,
     })),
     subtotals,
-    visitsPerMonth: 1, // v1: not stored; UI shows per-visit only.
   });
 }
 
@@ -1083,6 +1106,131 @@ bids.get('/:id/pdf', async (c) => {
   // Allow the browser to embed the PDF in an iframe or open in a new tab.
   headers.set('Cache-Control', 'private, max-age=60');
   return new Response(obj.body, { headers });
+});
+
+// =============================================================================
+// Share-token endpoints (week 6+ polish).
+// =============================================================================
+// v1 lets the operator share the PDF with a customer via a signed link
+// (no Resend binding required — the operator picks the channel: email,
+// text, Slack, etc.). Tokens are 64-hex (32 random bytes), scoped to a
+// single bid, default 30-day expiry, revocable. Public GET lives in
+// src/routes/share.ts so it can be unauthenticated.
+
+import { generateToken as genShareToken } from './share';
+
+/** Default expiry for share tokens (30 days from creation). */
+const SHARE_TOKEN_DEFAULT_EXPIRES_DAYS = 30;
+
+bids.post('/:id/share', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const user = c.get('user');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  // Verify the bid belongs to the org and has a generated PDF.
+  const bidRows = await db
+    .select({ id: schema.bids.id, pdfR2Key: schema.bids.pdfR2Key, title: schema.bids.title })
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (bidRows.length === 0) return c.json({ error: 'not_found' }, 404);
+  if (!bidRows[0]!.pdfR2Key) {
+    return c.json({ error: 'no_pdf', message: 'Generate the PDF first.' }, 400);
+  }
+
+  // Parse optional body.
+  const body = (await c.req.json().catch(() => ({}))) as { label?: string; expiresInDays?: number };
+  const expiresInDays = body.expiresInDays ?? SHARE_TOKEN_DEFAULT_EXPIRES_DAYS;
+  if (typeof expiresInDays !== 'number' || expiresInDays < 1 || expiresInDays > 365) {
+    return c.json({ error: 'invalid_expiresInDays', message: 'expiresInDays must be 1-365.' }, 400);
+  }
+  const label = typeof body.label === 'string' ? body.label.slice(0, 100) : null;
+
+  const token = genShareToken();
+  const id2 = genShareToken(); // reuse helper for the row id (random + unguessable)
+  const now = Date.now();
+  const expiresAt = now + expiresInDays * 24 * 60 * 60 * 1000;
+
+  await db.insert(schema.bidShareTokens).values({
+    id: id2,
+    bidId: id,
+    orgId: org.id,
+    token,
+    expiresAt,
+    viewCount: 0,
+    label,
+    createdBy: user.id,
+    createdAt: new Date(now),
+  });
+
+  // Build the public URL.
+  const proto = c.req.header('x-forwarded-proto') ?? 'https';
+  const host = c.req.header('host') ?? 'tidy.tidyhq.app';
+  const url = `${proto}://${host}/share/${token}`;
+
+  return c.json(
+    {
+      token: id2,
+      shareUrl: url,
+      tokenValue: token,
+      expiresAt,
+      expiresInDays,
+      label,
+    },
+    201
+  );
+});
+
+bids.get('/:id/share', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const rows = await db
+    .select()
+    .from(schema.bidShareTokens)
+    .where(and(eq(schema.bidShareTokens.bidId, id), eq(schema.bidShareTokens.orgId, org.id)))
+    .orderBy(sql`${schema.bidShareTokens.createdAt} DESC`);
+
+  return c.json({
+    shares: rows.map((r) => ({
+      id: r.id,
+      token: r.token,
+      shareUrl: `${c.req.header('x-forwarded-proto') ?? 'https'}://${c.req.header('host') ?? 'tidy.tidyhq.app'}/share/${r.token}`,
+      label: r.label,
+      expiresAt: r.expiresAt,
+      lastViewedAt: r.lastViewedAt,
+      viewCount: r.viewCount,
+      revokedAt: r.revokedAt,
+      createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt,
+    })),
+  });
+});
+
+bids.delete('/:id/share/:tokenId', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  const tokenId = c.req.param('tokenId');
+  if (!id || !tokenId) return c.json({ error: 'missing_id' }, 400);
+
+  // Revoke (soft delete) the token if it belongs to this org's bid.
+  const result = await db
+    .update(schema.bidShareTokens)
+    .set({ revokedAt: Date.now() })
+    .where(
+      and(
+        eq(schema.bidShareTokens.id, tokenId),
+        eq(schema.bidShareTokens.bidId, id),
+        eq(schema.bidShareTokens.orgId, org.id)
+      )
+    )
+    .returning({ id: schema.bidShareTokens.id });
+  if (result.length === 0) return c.json({ error: 'not_found' }, 404);
+  return c.json({ ok: true });
 });
 
 export default bids;

@@ -26,6 +26,7 @@ import appBidDetail from './routes/app-bid-detail';
 import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
 import appBuildings from './routes/app-buildings';
+import share from './routes/share';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -70,6 +71,8 @@ app.route('/app/profiles', appProfiles);
 app.route('/app/customers', appCustomers);
 // Authenticated: /app/buildings (list + create)
 app.route('/app/buildings', appBuildings);
+// Public: /share/:token (signed link to a bid PDF, no auth)
+app.route('/share', share);
 
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).

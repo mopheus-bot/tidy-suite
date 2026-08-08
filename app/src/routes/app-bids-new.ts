@@ -55,6 +55,7 @@ function renderBidBuilder(opts: {
     buildingId?: string | null;
     profileId?: string | null;
     visitsPerMonth?: number;
+    coverSubtitle?: string | null;
     areas?: Array<{ name: string; sqft: number; task: string }>;
   };
   submitLabel?: string;
@@ -122,6 +123,12 @@ function renderBidBuilder(opts: {
                 <label for="f-title">Bid title</label>
                 <input id="f-title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — Q3 nightly" value="${escape(initial?.title ?? '')}" />
                 <span class="field-hint">Internal name. The customer sees this on the PDF.</span>
+              </div>
+
+              <div class="field">
+                <label for="f-subtitle">Cover subtitle (optional)</label>
+                <input id="f-subtitle" name="coverSubtitle" type="text" maxlength="200" placeholder="e.g. Q3 2026 refresh" value="${escape(initial?.coverSubtitle ?? '')}" />
+                <span class="field-hint">A short note that shows up on the PDF cover page below the title.</span>
               </div>
 
               <div class="field-row">
@@ -415,6 +422,7 @@ function renderBidBuilder(opts: {
           var customerSelect = document.getElementById('f-customer');
           var buildingSelect = document.getElementById('f-building');
           var visits = parseInt(document.getElementById('f-visits').value, 10) || 1;
+          var subtitleEl = document.getElementById('f-subtitle');
           var areas = readAreas().filter(function (a) { return a.name; });
           if (areas.length === 0) {
             tidyToast('Add at least one area', 'error');
@@ -440,6 +448,7 @@ function renderBidBuilder(opts: {
                 customerId: customerSelect.value || null,
                 buildingId: buildingSelect.value || null,
                 visitsPerMonth: visits,
+                coverSubtitle: subtitleEl ? subtitleEl.value.trim() || null : null,
                 areas: areas,
               })
             });
@@ -538,6 +547,7 @@ appBidsNew.get('/new', async (c) => {
   let editing: { id: string } | undefined;
   let initial: {
     title?: string;
+    coverSubtitle?: string | null;
     customerId?: string | null;
     buildingId?: string | null;
     profileId?: string | null;
@@ -564,11 +574,11 @@ appBidsNew.get('/new', async (c) => {
     // Derive areas from line items (description is "<name> — <task>", split on last " — ").
     initial = {
       title: bid.title,
+      coverSubtitle: bid.coverSubtitle,
       customerId: bid.customerId,
       buildingId: bid.buildingId,
       profileId: bid.priceProfileId,
-      // visitsPerMonth isn't stored; default to 1 when editing. v1 limitation.
-      visitsPerMonth: 1,
+      visitsPerMonth: bid.visitsPerMonth,
       areas: lines.length > 0
         ? lines.map((li) => ({
             name: li.description.replace(/ — .*$/, '').trim(),
@@ -639,6 +649,8 @@ appBidsNew.post('/new', async (c) => {
   const customerIdRaw = String(form.get('customerId') ?? '');
   const buildingIdRaw = String(form.get('buildingId') ?? '');
   const visitsPerMonth = parseInt(String(form.get('visitsPerMonth') ?? '1'), 10) || 1;
+  const coverSubtitleRaw = String(form.get('coverSubtitle') ?? '').trim();
+  const coverSubtitle = coverSubtitleRaw ? coverSubtitleRaw.slice(0, 200) : null;
   const areasJson = String(form.get('areasJson') ?? '[]');
   const editingId = String(form.get('editingId') ?? '').trim();
 
@@ -682,6 +694,8 @@ appBidsNew.post('/new', async (c) => {
       .update(schema.bids)
       .set({
         title,
+        coverSubtitle,
+        visitsPerMonth,
         customerId: customerIdRaw || null,
         buildingId: buildingIdRaw || null,
         priceProfileId: profileRow.id,
@@ -722,6 +736,8 @@ appBidsNew.post('/new', async (c) => {
     buildingId: buildingIdRaw || null,
     priceProfileId: profileRow.id,
     title,
+    coverSubtitle,
+    visitsPerMonth,
     status: 'draft',
     totalCents: calc.subtotals.perVisitCents,
     followUpCount: 0,

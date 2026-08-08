@@ -1,0 +1,1 @@
+ALTER TABLE `bids` ADD `visits_per_month` integer DEFAULT 1 NOT NULL;

@@ -324,6 +324,19 @@ export const bids = sqliteTable(
       .notNull()
       .default('draft'),
     totalCents: integer('total_cents').notNull().default(0),
+    /**
+     * Visits per month (1 = one-time, 22 = nightly M–F, etc.).
+     * Stored on the bid so the PDF's "monthly total" matches what the operator
+     * saved. Defaults to 1 (one-time deep clean, etc.).
+     */
+    visitsPerMonth: integer('visits_per_month').notNull().default(1),
+    /**
+     * Optional subtitle rendered on the PDF cover page (e.g. "Q3 2026
+     * refresh" or "Punch-list after May 12 walk-through"). Max 200 chars.
+     * Persisted on the bid so the operator doesn't have to re-enter it
+     * every time they regenerate the PDF.
+     */
+    coverSubtitle: text('cover_subtitle'),
     // Tracking
     sentAt: integer('sent_at', { mode: 'timestamp_ms' }),
     viewedAt: integer('viewed_at', { mode: 'timestamp_ms' }),
@@ -501,6 +514,38 @@ export const emailLog = sqliteTable(
   },
   (t) => ({
     orgSentIdx: index('email_log_org_sent_idx').on(t.orgId, t.sentAt),
+  })
+);
+
+export const bidShareTokens = sqliteTable(
+  'bid_share_tokens',
+  {
+    id: text('id').primaryKey(),
+    bidId: text('bid_id')
+      .notNull()
+      .references(() => bids.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** The unguessable token. Public; the only thing the URL needs. */
+    token: text('token').notNull().unique(),
+    /** ISO epoch ms. */
+    expiresAt: integer('expires_at').notNull(),
+    /** ISO epoch ms; bumped on every GET /share/:token. */
+    lastViewedAt: integer('last_viewed_at'),
+    viewCount: integer('view_count').notNull().default(0),
+    /** Optional label the operator can give the link (e.g. "sent to Sarah"). */
+    label: text('label'),
+    /** Set by the org member that created the token. */
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    revokedAt: integer('revoked_at'),
+  },
+  (t) => ({
+    bidIdx: index('bid_share_tokens_bid_idx').on(t.bidId),
+    orgIdx: index('bid_share_tokens_org_idx').on(t.orgId),
   })
 );
 

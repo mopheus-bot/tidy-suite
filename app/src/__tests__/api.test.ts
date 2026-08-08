@@ -195,4 +195,21 @@ describe('api surface (week 3 + 4)', () => {
     const res = await app.request('/api/bids/abc/pdf', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(401);
   });
+
+  // ---- Share tokens (week 6+ polish) ----
+  it('POST /api/bids/:id/share without session returns 401', async () => {
+    const res = await app.request('/api/bids/abc/share', { method: 'POST' }, TEST_ENV);
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /api/bids/:id/share without session returns 401', async () => {
+    const res = await app.request('/api/bids/abc/share', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /share/:token (public, no auth) is reachable but rejects bad tokens', async () => {
+    const res = await app.request('/share/notatoken', { method: 'GET' }, TEST_ENV);
+    // 400 (bad format) or 404 (not found) both acceptable — the point is no 401.
+    expect([400, 404]).toContain(res.status);
+  });
 });
