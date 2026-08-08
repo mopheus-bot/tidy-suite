@@ -1,0 +1,674 @@
+# DESIGN.md — Tidy
+
+> **Project name:** Tidy (locked 2026-08-07)
+> **Project root:** `tidy/` on disk (renamed from `bid-lite/`)
+> **Product line:** TidySuite (NOT the authoring agent; Tidy IS the brand)
+> **Author:** Morgan Getkin · 2026-08-07
+> **Audience:** Solo developer, future AI coding agents, future maintainers.
+> **Distribution:** **INTERNAL** — not for client distribution.
+> **Status:** v0.8 — color refresh shipped (purple brand), design doc + growth infra next.
+
+> This document is the **technical spec** for whoever builds or maintains Tidy.
+> It pairs with `PRODUCT.md` (scope, phasing, market). When this file is silent
+> on product questions, defer to PRODUCT.md. When PRODUCT.md is silent on
+> technical questions, defer to this file. When they conflict, this file wins
+> on implementation, PRODUCT.md wins on positioning.
+
+---
+
+## 0. Context (Read First)
+
+Tidy is the SaaS arm of TidySuite. The companion to the authoring agent
+(the agency arm that builds websites for small businesses). Tidy ships the
+software that runs a cleaning business; the authoring agent ships the website that
+gets the cleaning business customers in the first place. Together they form
+a pipeline: **the authoring agent delivers a site → Tidy manages the customers that
+site brings in.**
+
+This doc covers the v0.8 design (week 6 done, week 7 in progress, week 12
+internal beta). Free-tier awareness is baked in from day one — every binding
+that costs money has a budget ceiling that's an order of magnitude under the
+beta's expected load.
+
+### 0.1 Source-of-truth inventory
+
+| Doc | Scope |
+|---|---|
+| `docs/PRODUCT.md` | North star, customer profile, feature inventory, 12-week phasing, market positioning. **What we're building and why.** |
+| `docs/DESIGN.md` (this file) | Tech stack, schema, API, auth, brand tokens, pricing tiers, growth infra (HubSpot, Apollo, trial). **How it's built.** |
+| `app/AGENTS.md` | Repo-level rules (no `any`, no floats for money, no `next build` while `wrangler dev`, etc.). |
+| `app/README.md` | Local dev + deploy runbook. |
+| `the agency design notes` | The the authoring agent (agency) design doc. Sister project. |
+
+When this doc disagrees with PRODUCT.md, PRODUCT.md wins. When this doc
+disagrees with AGENTS.md, AGENTS.md wins (the rules are non-negotiable).
+
+### 0.2 What Tidy is NOT
+
+- **Not the authoring agent.** Different brand, different product. the authoring agent
+  builds websites; Tidy is the SaaS those businesses use. The the authoring agent
+  monogram NEVER appears on Tidy. The Tidy monogram NEVER appears on TidySuite
+  Code deliverables.
+- **Not a marketplace.** Tidy is a single-tenant SaaS. Each customer is an
+  organization; each organization has its own data. No cross-org data
+  leakage, ever.
+- **Not a public bid marketplace.** Operators don't see each other's bids.
+- **Not a CRM (yet).** The "CRM" feature is week 7+ infra — the HubSpot
+  integration is for Tidy's own sales pipeline first, embedded CRM for
+  Tidy users later.
+
+---
+
+## 1. Tech Stack (locked 2026-08-07, do not deviate without sign-off)
+
+| Layer | Choice | Why |
+|---|---|---|
+| Runtime | **Cloudflare Workers** (V8 isolates) | Free tier generous (100K req/day, 10ms CPU/req). Edge-native. |
+| Framework | **Hono** | Tiny, fast, Workers-native. |
+| Language | **TypeScript strict** | No `any`, no floats for money, no `Date` for timestamps. |
+| Database | **Cloudflare D1** (SQLite at the edge) | Free tier: 5M rows read/day, 100K written/day. Drizzle ORM. |
+| Files | **Cloudflare R2** (binding `TIDY_ASSETS`) | Free tier: 10GB-month, 10M Class A ops, 100M Class B ops, no egress. Used for PDF proposals. |
+| Auth | **better-auth** (Drizzle adapter) | Email + password, session cookies, multi-org membership. |
+| Email | **Resend** (planned week 7) | 100 emails/day, 3,000/month free tier. For bid-sent + follow-up cron. |
+| Payments | **Stripe** (planned week 9) | Per-org subscription billing. NOT live yet. |
+| CRM | **HubSpot** (week 7) | Free for the master account; Tidy users don't get their own HubSpot in v1. |
+| Lead gen | **Apollo.io** (week 7) | B2B lead search + enrichment. Free tier has credit limits. |
+| Tests | **Vitest** | Fast, ESM-native, no browser needed. |
+| CI | **GitHub Actions** | Typecheck + lint + test on every PR. |
+| Lint | **ESLint 9** (flat config) | typescript-eslint. `!any` rule disabled (TS strict already enforces). |
+| PDF | **pdf-lib** | Pure JS, no React bundle, runs in Workers. |
+
+### 1.1 Explicitly Rejected
+
+- **React + Vite** (UI is server-rendered HTML + progressive enhancement).
+  Revisit in week 11 (marketing site rebuild) — but not for the SaaS app.
+- **Floats for money.** All money is integer cents. Always.
+- **`Date` for timestamps in D1.** All timestamps are integer unix epoch ms.
+- **React-PDF.** Pure-JS pdf-lib is smaller and faster for v1's single template.
+- **Apollo.io with URL query params.** Apollo deprecated that — use the
+  `X-Api-Key` header. (Got this in the key-file deprecation notice.)
+- **Resend URL params.** Use the `Authorization: Bearer` header on
+  `https://api.resend.com/emails`.
+
+---
+
+## 2. Domain Model
+
+Drizzle SQLite schema (`app/src/db/schema.ts`). All entities are org-scoped
+unless explicitly global.
+
+### 2.1 Auth (better-auth core)
+
+`user`, `session`, `account`, `verification` — hand-written to match
+better-auth 1.x Drizzle SQLite expectations.
+
+### 2.2 Org + membership
+
+- `organizations(id, name, createdBy, stripeCustomerId, settings, createdAt, updatedAt)`
+- `members(id, orgId, userId, role, invitedBy, invitedAt, acceptedAt, ...)`
+  — `role` is `owner | admin | member`. v0.1 is single-org per user, v0.7+
+  is multi-org with cookie-driven active org.
+
+### 2.3 Bidding engine (the wedge)
+
+- `priceProfiles(id, orgId, name, isDefault, wagePerHourCents, overheadPct, profitPct, productivity JSON, consumablesPerSqftCents, region, ...)`
+  — one calculator per profile. Productivity is a JSON map of `task → sqft/hour`.
+- `customers(id, orgId, name, address, contactName/Email/Phone, notes, ...)`
+- `prospects(id, orgId, source, name, contact*, status, notes, ...)`
+  — separate from customers. Prospects are leads; customers are wins.
+- `buildings(id, orgId, customerId?, prospectId?, name, address, sqft, numRooms, segment, notes, ...)`
+  — `segment` is `commercial | residential`. Drives the task taxonomy.
+- `areas(id, buildingId, name, sqft?, surface?, task?, notes)` — sub-spaces.
+- `bids(id, orgId, customerId?, prospectId?, buildingId?, priceProfileId?, title, status, totalCents, visitsPerMonth, coverSubtitle?, sentAt?, viewedAt?, decidedAt?, followUpCount, pdfR2Key?, ...)`
+  — `status` is `draft | sent | viewed | won | lost`.
+- `bidLineItems(id, bidId, areaId?, description, task?, sqft, hoursX100, rateCentsPerHour, totalCents, sortOrder)`
+  — denormalized snapshot. `hoursX100` is `hours * 100` to avoid floats.
+- `bidTemplates(id, orgId, name, lineItems JSON, ...)`
+- `bidAttachments(id, bidId, r2Key, filename, contentType, sizeBytes)` — future.
+
+### 2.4 Invoicing (week 9, not live)
+
+- `invoices`, `invoiceLineItems`, `payments` — defined for completeness.
+  Stripe binding enables this in week 9.
+
+### 2.5 Email + audit (week 7+)
+
+- `emailLog(id, orgId, customerId?, prospectId?, bidId?, type, subject, resendMessageId, openedAt?, clickedAt?, sentAt)`
+  — type is `bid_sent | bid_followup | invoice_sent | invoice_reminder | welcome | beta_application`.
+- `bidShareTokens(id, bidId, orgId, token, expiresAt, lastViewedAt?, viewCount, label?, createdBy?, createdAt, revokedAt?)`
+  — 64-hex tokens, 30-day default expiry, revocable. Powers `/share/:token`.
+
+### 2.6 Growth infra (week 7, this doc's focus)
+
+- `auditLog(id, orgId, actorId?, action, targetType?, targetId?, metadata?, createdAt)`
+  — v0.8: minimal; expanded as instrumentation lands.
+- `usageEvents(id, orgId, userId, type, metadata?, createdAt)` — **week 7**
+  — `type` ∈ `signup | login_returned | profile_created | customer_created |
+  building_created | bid_created | bid_pdf_generated | bid_shared |
+  bid_status_changed`. Server-side hooks on the existing routes.
+- `usageRollups(orgId, date, countsJson, activeUsers)` — **week 7**
+  — daily cron rolls events into this; powers the trial health score.
+- `trialEvents(id, orgId, type, metadata?, createdAt)` — **week 7**
+  — `type` ∈ `trial_started | trial_health_changed | concierge_ticket_opened
+  | concierge_ticket_resolved | converted | extended | expired`. Powers
+  HubSpot sync + Resend day-7/day-12 emails.
+
+### 2.7 Conventions
+
+- All IDs are text (ULID-style or generateId = UUID-stripped). `generateId()`
+  helper in `app/src/lib/auth-middleware.ts`.
+- All money is `integer` cents. **Never floats.**
+- All timestamps are `integer` unix epoch ms. D1 SQLite has no native datetime.
+  Default: `default(sql\`(unixepoch() * 1000)\`)`.
+- All dates indexed for time-ordered lists: `(orgId, createdAt)` index.
+- All status fields indexed: `(orgId, status)` index.
+- Soft deletes are **not** in v1. Clean deletes + CSV export for backup.
+
+---
+
+## 3. Auth + Org Model
+
+### 3.1 Session resolution
+
+- `better-auth` provides the session cookie (`tidy.session_token`).
+- `requireAuth` middleware (`app/src/lib/auth-middleware.ts`) reads the
+  session, then resolves the active org from the `tidy_active_org` cookie.
+- Fallback order: cookie → user's first org (by `createdAt ASC`).
+
+### 3.2 Active-org cookie
+
+- `tidy_active_org` cookie, `httpOnly`, `sameSite=Lax`, 1-year expiry.
+- Set on:
+  - First authenticated request (auto-sticky default).
+  - `POST /api/orgs` (creator becomes owner, cookie = new org).
+  - `POST /api/orgs/switch` (user-initiated).
+- Read on every authenticated request. If cookie points to an org the user
+  isn't a member of, fall back to first org and re-set cookie.
+- The org switcher in the topbar renders for any user with >1 org; the
+  dropdown is suppressed for single-org users.
+
+### 3.3 Multi-org switching
+
+- `GET /api/orgs` → `{ orgs: [...with isActive] }`
+- `POST /api/orgs/switch` → `{ ok, org }` + sets cookie
+- `GET /api/orgs/active` → `{ org }` (cookie-driven)
+
+### 3.4 Role model
+
+- `owner` — created the org, can do everything. First user.
+- `admin` — can invite, manage members, edit settings. Future.
+- `member` — can use the app, can't manage org. Default for invites.
+
+Invites are **not** in v0.8 (deferred). Multi-org exists; invite flow
+doesn't yet. Single-user-per-org is the common case.
+
+---
+
+## 4. API Surface
+
+All routes JSON. Auth via session cookie (set by better-auth). Mounted at
+`/api/*`. HTML pages live at `/app/*`.
+
+### 4.1 Core
+
+- `POST /api/auth/sign-up/email` · `POST /api/auth/sign-in/email` · `POST /api/auth/sign-out` · `GET /api/auth/session` (better-auth catch-all)
+- `GET /api/me` — current user
+- `GET /api/orgs` · `GET /api/orgs/active` · `POST /api/orgs` · `POST /api/orgs/switch`
+
+### 4.2 CRM (week 3)
+
+- `GET/POST /api/profiles` · `GET/PATCH/DELETE /api/profiles/:id` · `POST /api/profiles/:id/default`
+- `GET/POST /api/customers` · `GET/PATCH/DELETE /api/customers/:id`
+- `GET/POST /api/buildings` · `GET/PATCH/DELETE /api/buildings/:id` · `POST/PATCH/DELETE /api/buildings/:id/areas` · `POST/PATCH/DELETE /api/buildings/:id/areas/:areaId`
+
+### 4.3 Bidding (week 4)
+
+- `POST /api/bids/calculate` — pure preview, no DB write. Supports `profileIds[]` for side-by-side.
+- `POST /api/bids` — calculate + save as draft
+- `GET /api/bids?status=` · `GET /api/bids/:id` · `PATCH /api/bids/:id` · `DELETE /api/bids/:id`
+- `POST /api/bids/:id/duplicate` · `POST /api/bids/:id/pdf` · `GET /api/bids/:id/pdf`
+- `POST /api/bids/:id/share` · `GET /api/bids/:id/share` · `DELETE /api/bids/:id/share/:tokenId`
+- `GET /share/:token` — public, no auth
+
+### 4.4 Templates (week 5)
+
+- `GET/POST /api/bid-templates` · `GET/PATCH/DELETE /api/bid-templates/:id`
+
+### 4.5 Growth (week 7+)
+
+- `POST /api/bids/:id/send` — email the bid (Resend) + share link + log
+- `POST /api/bids/:id/status` — mark `won` or `lost` (with `decidedAt`)
+- `POST /api/concierge/tickets` — submit a trial support request
+- `GET /api/admin/trial-health/:orgId` — for the TidySuite team (admin-gated)
+- `POST /api/cron/followups` — internal cron handler (Cloudflare scheduled event)
+
+### 4.6 HTML pages (server-rendered)
+
+- `/app` — dashboard (or sign-in form)
+- `/app/bids` · `/app/bids/new` · `/app/bids/:id` · `/app/bids?status=...`
+- `/app/profiles` · `/app/customers` · `/app/buildings`
+- `/app/admin` — TidySuite-team-only: trial health + HubSpot sync status
+- `/app/concierge` — public-ish support form during trial
+
+---
+
+## 5. Brand Tokens
+
+See `app/src/lib/page.ts` (CSS variables) and `app/src/lib/pdf.ts` (PDF colors).
+
+### 5.1 Palette (v0.8)
+
+| Token | Hex | Use |
+|---|---|---|
+| `--ink` | `#0E0B08` | Background, body |
+| `--ink-2` | `#1A1410` | Card background |
+| `--ink-3` | `#2A1F1A` | Deeper card, dividers |
+| `--paper` | `#F5EFE6` | Primary text on dark |
+| `--paper-2` | `#D4CABA` | Secondary text |
+| `--paper-3` | `#8B7E70` | Tertiary text, hints |
+| `--primary` | `#663399` | **RebeccaPurple.** Brand accent: buttons, links, focus, active states, brand mark. (Was terracotta `#E07856` until v0.8.) |
+| `--primary-deep` | `#4F2670` | Hover/active primary |
+| `--primary-glow` | `rgba(102, 51, 153, 0.12)` | Subtle active-state tint |
+| `--amber` | `#D4A055` | Secondary accent (badges, "viewed" state, eyebrows) |
+| `--success` | `#6B9E6E` | "won" badge, success toasts |
+| `--danger` | `#C75A3C` | "lost" badge, danger toasts, destructive buttons |
+| `--warn` | `#D4A055` | Warnings (same as amber for v1) |
+| `--rule` | `rgba(245, 239, 230, 0.12)` | Hairline dividers |
+| `--rule-strong` | `rgba(245, 239, 230, 0.22)` | Heavier dividers |
+
+### 5.2 Typography
+
+- **Headings:** Fraunces (serif, opsz 9..144, weight 500–600)
+- **Body:** Inter (sans, weights 400/500/600/700)
+- **Mono:** JetBrains Mono (mono, weights 400/500) — codes, IDs, cents
+- **Eyebrow:** JetBrains Mono, 11px, 0.18em letter-spacing, uppercase, amber
+
+### 5.3 Brand mark
+
+- 32×32 SVG, `#663399` square (`rx=6`), cream `#F5EFE6` "T" in Georgia/serif.
+- Same mark in favicon (`public/index.html` link tag + `renderShell` link).
+- The PDF cover footer uses a 6pt purple rule + cream "Tidy" mark.
+
+### 5.4 Earth-tone → purple evolution (v0.5 → v0.8)
+
+- v0.5: `--terra: #E07856` (warm clay)
+- v0.6: same
+- v0.7: same
+- v0.8: `--primary: #663399` (RebeccaPurple). `--terra/-deep` kept as
+  backwards-compatible aliases of `--primary/-deep`.
+
+The brand mark also evolved:
+- v0.5: dark "T" on terracotta (ink-on-clay)
+- v0.8: cream "T" on purple (paper-on-primary, higher contrast)
+
+---
+
+## 6. Pricing Tiers (the the authoring agent extension)
+
+The the authoring agent engagement model is **mockup → deposit → demo → launch**:
+a one-time website build at a fixed price ($500–$2,500), delivered in 1–2
+weeks, supported by a real local developer. That's the "conversion contract"
+that brings a cleaning company into the TidySuite ecosystem.
+
+Tidy Business is the **subscription extension** of that model. After launch,
+the cleaning company subscribes to Tidy to manage the customers their
+new website brings in. The pricing thesis is: **a cleaning company that
+just paid $1,500 for a website is highly motivated to subscribe to the
+$49–$99/mo tool that makes the website pay off.**
+
+### 6.1 Tiers (week 7+ spec, Stripe not live)
+
+| Tier | Price | What you get |
+|---|---|---|
+| **Tidy Free** | $0 | 1 user · 1 price profile · 5 bids/mo · 10 customers · public PDF download (no share links) · the authoring agent referral credit on conversion |
+| **Tidy Business** | $49/mo | Unlimited users · unlimited profiles/bids/customers · branded share links with view tracking · 14-day free trial · Concierge support during trial · CRM (HubSpot) read access |
+| **Tidy Apex** (future) | $99–$149/mo | Business + scheduling · timekeeping · mobile crew app · Stripe-powered invoicing with pay-by-link · white-glove onboarding |
+
+Pricing rationale:
+- **$49/mo Business** = ~$600/yr per seat. Below the cost of a single lost
+  bid from a bad PDF, which a cleaning company loses weekly. ROI is obvious
+  in the first month.
+- **Apex at $99–$149/mo** matches HubSpot Starter ($20/user/mo) + the
+  bid-engine value. The CRM feature justifies the $50 uplift from Business.
+- **Free tier as funnel** — same shape as the authoring agent's free mockup
+  (build a free mockup, convert to paid website build). Tidy Free → Tidy
+  Business uses the same pattern.
+
+### 6.2 Free-tier economics
+
+- **Cost per free-tier user:** D1 row reads (estimate ~50/day for active
+  bidding), R2 PDF storage (~50KB/active bid × 5 bids/mo = 250KB).
+- **Free tier D1 budget:** 5M reads/day ÷ 100K free users = 50 reads/user/day.
+  We have 7 free users in beta; we're using 0.0007% of free D1 reads.
+- **Free tier R2 budget:** 10GB-month ÷ 100K users × 250KB = 25% of free
+  R2. We have 5 PDFs in storage using 0.0005% of free R2.
+- **Verdict:** Free tier is **at least** 100x under budget for the beta.
+  No billing trigger risk until ~10K active free users.
+
+### 6.3 What Free does NOT include (the conversion driver)
+
+- No share links (PDFs must be downloaded and emailed manually). Sharing
+  is the conversion mechanism — without it, the free user is just a
+  calculator in a trench coat.
+- No view tracking. The user can't see if their customer opened the PDF.
+- No concierge support. They're on their own.
+- No CRM. The HubSpot integration is Business+.
+- The 14-day trial of Business unlocks all of the above. The "Free" tier
+  is a fully-functional calculator; "Business" is the closed-loop sales
+  workflow.
+
+---
+
+## 7. Trial Mechanic (week 7)
+
+The 14-day free trial is the conversion engine. Every new signup enters
+a 2-week Business-tier trial. The trial ends, the user gets a "Convert
+to paid" CTA. If they convert, Stripe kicks in. If they don't, they
+fall back to the Free tier.
+
+### 7.1 Schema
+
+- `organizations.trialEndsAt` — set on first org creation, 14 days out.
+- `organizations.trialConvertedAt` — null until conversion.
+- `organizations.convertedByUserId` — who flipped the switch.
+
+### 7.2 Lifecycle
+
+| Day | Event | What happens |
+|---|---|---|
+| 0 | Signup | `trialEndsAt = now + 14d`. Org is in trial. All Business features unlocked. |
+| 1 | First login return | `usageEvents.login_returned` fires. |
+| 7 | Mid-trial | Resend email: "Here's your trial health" (uses `usageRollups`). HubSpot Deal stage bumps to "Engaged" (health ≥ 30) or "At Risk" (health < 30). |
+| 12 | Trial ending | Resend email: "2 days left — anything broken I'll fix for you." HubSpot Deal stage bumps to "Convert-Ready" (health ≥ 70) or "Needs Outreach" (health < 70). |
+| 14 | Trial end | If `trialConvertedAt` is null, all Business features turn off. User falls back to Free. HubSpot Deal stage = "Expired". Resend email: "Trial ended, here's what you built." |
+| Anytime | Manual convert | TidySuite team flips `trialConvertedAt` in the admin (Stripe is week 9 — until then, conversion is a manual flag). HubSpot Deal stage = "Won". |
+
+### 7.3 Trial health score
+
+Computed from `usageEvents` over the last 7 days:
+
+| Signal | Points |
+|---|---|
+| `profile_created` | 25 |
+| `customer_created` or `building_created` | 15 |
+| `bid_created` | 25 |
+| `bid_pdf_generated` | 20 |
+| `bid_status_changed` to `won` | 15 |
+| `login_returned` (≥ 1 return after signup day) | 10 |
+
+Max: 100. Buckets:
+- **< 30** — at risk. "Needs outreach" deal stage.
+- **30–69** — engaged. Continue the trial.
+- **≥ 70** — convert-ready. Aggressive sales motion.
+
+The signal mix is intentional: the highest-value actions (PDF + won bid)
+are worth the most. A user who only creates a profile (25) is exploring;
+a user who wins a bid (15) is paying for the tool.
+
+### 7.4 Concierge support
+
+A "Concierge" link in the topbar, visible during trial (and to Business
+tier after). Routes to a Tidy-hosted form (subject + body) that:
+1. Creates a `concierge_tickets` D1 row (week 7 schema)
+2. Creates a HubSpot Engagement note on the trial Contact
+3. Logs a `usageEvents.concierge_ticket_opened` event
+4. Sends a Resend email to the TidySuite team with the user's recent activity
+   (from `usageEvents`)
+
+If a trial user opens 3+ tickets in 7 days, auto-bump HubSpot Deal stage
+to "high-intent" and ping the TidySuite team via Resend.
+
+This is the conversion lever: "we'll fix anything broken for you during
+trial, no questions asked." A user who has had 3 personal interactions
+with the team converts at a dramatically higher rate than one who hasn't.
+
+---
+
+## 8. HubSpot Integration (week 7)
+
+Two layers, intentionally separate. The first ships this week. The second
+is a longer-term product play.
+
+### 8.1 Layer 1 — Operational (TidySuite's sales pipeline)
+
+The TidySuite team uses HubSpot to manage Tidy's own sales pipeline. Every
+Tidy signup creates a HubSpot Contact + Deal; usage milestones bump the
+Deal stage. The TidySuite team sees the whole trial pipeline in their
+HubSpot dashboard.
+
+**Bindings:**
+- `HUBSPOT_API_KEY` — Personal Access Key (legacy `hapikey`) or Private
+  App Token. Currently the legacy PAT is in
+  `your password manager` (portal `000000000`).
+- `HUBSPOT_PORTAL_ID` — the 9-digit portal ID, used for direct URLs.
+
+**Sync events:**
+
+| Tidy event | HubSpot action |
+|---|---|
+| User signup | Create Contact (email, name) + Deal in stage "Trial" |
+| `profile_created` | Deal stage = "Engaged" (health ≥ 30) |
+| `bid_pdf_generated` | Deal stage = "Active" (health ≥ 50) |
+| Trial `trialEndsAt` reached | Deal stage = "Convert-Ready" (≥ 70) or "At Risk" (< 30) |
+| `trialConvertedAt` set | Deal stage = "Won" |
+| `concierge_ticket_opened` | Add Engagement note on Contact |
+| 3+ tickets in 7 days | Deal stage = "High-Intent" |
+
+**Implementation:**
+- `src/lib/hubspot.ts` — thin wrapper. `createContact`, `createDeal`,
+  `updateDealStage`, `addEngagement`, `addToList`.
+- `src/lib/usage-events.ts` — `record(db, orgId, userId, type, metadata)`.
+  Hooks called from existing routes. After every event, fire
+  `syncHubSpot(orgId, eventType)` async (fire-and-forget; log failures).
+- The HubSpot wrapper uses `?hapikey=...` query param auth (the legacy PAT
+  format). When TidySuite regenerates as a Private App Token, switch to
+  `Authorization: Bearer` header — no other code change.
+
+### 8.2 Layer 2 — Product (CRM as a Tidy Business feature) — future
+
+A future Tidy Business tier (or Apex) includes a CRM. The design has
+two options; pick one when we get there:
+
+**Option A: TidySuite-master with segments.** All Tidy CRM data lives in
+TidySuite's HubSpot account, segmented per Tidy org via custom properties
+or tags. Tidy users never have a HubSpot login; they see a CRM-shaped
+view in Tidy's UI, powered by HubSpot under the hood.
+
+**Option B: Each Tidy user connects their own HubSpot.** OAuth flow. Tidy
+becomes a HubSpot integration partner. Per-tenant data isolation is
+free; per-tenant API rate limits and cost are not.
+
+**My recommendation: Option A for v1, Option B for v2.** Option A is
+simpler to ship and lets Tidy control the UX. Option B is the right
+answer long-term but requires HubSpot Marketplace listing + a paid
+HubSpot account for each Tidy user ($20–$90/mo per seat = friction).
+
+**Status: deferred.** Operational layer ships this week. Product layer
+is a v0.9+ conversation.
+
+---
+
+## 9. Apollo.io Integration (week 7)
+
+Apollo finds leads, HubSpot tracks them, Tidy converts them.
+
+### 9.1 Use case
+
+The TidySuite team uses Apollo to build a custom lead list of cleaning
+business owners in target geos (e.g. "Owner" + "Janitorial" + "Florida",
+employee count 1–25, revenue $250K–$5M). Cross-reference with existing
+HubSpot customers (skip duplicates) → export a clean list.
+
+### 9.2 Bindings
+
+- `APOLLO_API_KEY` — in `your password manager`
+- Apollo API uses the `X-Api-Key` header, NOT URL params (deprecation
+  notice received 2026-08-07).
+
+### 9.3 Implementation
+
+- `src/lib/apollo.ts` — `searchPeople(filters)`, `enrichContact(email)`,
+  `enrichCompany(domain)`.
+- The custom lead list is built in `scripts/build-lead-list.ts` (a CLI
+  script, not a /app route — runs in CI or on demand via
+  `pnpm run leads:build`). It queries Apollo, cross-references HubSpot,
+  writes a CSV to `app/data/lead-list-YYYY-MM-DD.csv`.
+
+### 9.4 Free-tier awareness
+
+Apollo free tier: 10,000 credits/month, 50 credits per search.
+10K / 50 = 200 searches/month. One lead-list build = 1 search
+(cross-reference is local). That's 200 build runs per month, way more
+than needed.
+
+---
+
+## 10. Resend Email Integration (week 7)
+
+### 10.1 Bindings
+
+- `RESEND_API_KEY` — `wrangler secret put RESEND_API_KEY` (not yet set; awaiting TidySuite)
+- `RESEND_FROM` — `wrangler.toml` var. Default: `"Tidy <[email protected]>"`
+  for testing, or `"Tidy <[email protected]>"` once verified.
+
+### 10.2 Templates
+
+- `bid_sent` — "Your proposal is ready" with share link + PDF attached
+- `bid_followup_day_7` — "Your trial health" summary
+- `bid_followup_day_12` — "Trial ends in 2 days" reminder
+- `trial_expired` — "Your trial ended, here's what you built"
+- `concierge_notification` — to TidySuite team when a trial user opens a ticket
+- `welcome` — on signup
+
+All inline-CSS for Gmail/Outlook compatibility. Brand-locked (purple
+header rule, Fraunces title, Inter body).
+
+### 10.3 Free-tier awareness
+
+- Resend free tier: 100 emails/day, 3,000/month.
+- Trial emails per user: ~3 (day 7, day 12, end). For 100 active trials
+  per month, that's 300 emails — well under 3,000.
+- We will NOT hit the daily cap unless we onboard 100+ trials in a single
+  day, which would be a great problem.
+
+---
+
+## 11. Conversion Paths
+
+### 11.1 Apollo → the authoring agent (existing)
+
+Apollo finds cleaning-company leads → TidySuite team pitches website
+(mockup → deposit → demo → launch). Closed deals become Tidy prospects.
+
+### 11.2 the authoring agent → Tidy (new)
+
+When a the authoring agent client signs a website engagement, the proposal
+includes a Tidy Business subscription as a value-add. "We'll build your
+site AND give you the tool to manage the customers it brings in." The
+client gets a 14-day free trial of Tidy Business on delivery day.
+
+This is the **the authoring agent → Tidy conversion contract** — the biggest
+money-maker per the 2026-08-07 strategy session.
+
+### 11.3 Tidy Free → Tidy Business (new, week 7)
+
+Free user signs up, explores the bidding engine, hits the 14-day Business
+trial CTA, converts to paid via Stripe (week 9). Until Stripe lands, the
+conversion is a manual flag set by the TidySuite team (HubSpot Deal stage
+"Closed-Won").
+
+### 11.4 Tidy trial → Tidy Business (week 7)
+
+The core SaaS conversion loop. 14-day trial of Business features →
+Concierge support → health-score signals → Resend day-7/day-12 emails →
+HubSpot Deal stage nudges → TidySuite team outreach → conversion.
+
+---
+
+## 12. Free-Tier Awareness (Cloudflare + 3rd-party budgets)
+
+| Service | Free tier | Beta usage (estimate) | Headroom |
+|---|---|---|---|
+| Cloudflare Workers | 100K req/day, 10ms CPU/req | ~50 req/day (7 users) | 2000x |
+| Cloudflare D1 | 5M rows read/day, 100K written/day | ~50 reads, ~10 writes/day | 100Kx |
+| Cloudflare R2 | 10GB-month storage, 10M Class A / 100M Class B ops | ~5 PDFs (~25KB total), 0 ops | ∞x |
+| Better-auth | Free (open source) | N/A | ∞ |
+| Resend | 100 emails/day, 3,000/month | ~3 emails/trial × 30 active trials = 90/month | 33x |
+| HubSpot | Free CRM (up to 5 users, 1M contacts) | 1 user (TidySuite team), ~50 trial contacts | 20Kx |
+| Apollo.io | 10K credits/month, 50/search | 1 search/month (lead list build) | 200x |
+| Stripe | Free until first charge | N/A (not live) | — |
+
+No billing triggers. Beta is comfortable 2–3 orders of magnitude under
+any limit. The first thing that would scale-pressure is Workers CPU
+duration (10ms/req). PDF rendering at ~50–100ms is the largest CPU
+spend; mitigated by the fact that R2 stores the PDF after first render,
+so repeat reads are 0 CPU.
+
+---
+
+## 13. Phasing Status
+
+| Week | Scope | Status |
+|---|---|---|
+| 1 | Worker + D1 + health check | ✅ Done |
+| 2 | Auth (better-auth) + org management + sign-in UI | ✅ Done |
+| 3 | Price profile + customer + building/area CRUD | ✅ Done |
+| 4 | Bidding engine v1 (calculator + draft bids) | ✅ Done |
+| 5 | Bid editing + UI + side-by-side + templates | ✅ Done |
+| 6 | PDF generation (R2 + pdf-lib) | ✅ Done |
+| 6 polish | visitsPerMonth + share links + coverSubtitle | ✅ Done |
+| v0.7 polish | Inline-edit panel + multi-org switching + Wrangler 4 | ✅ Done |
+| **v0.8 brand** | **Color swap to RebeccaPurple** | **✅ Done (this commit)** |
+| **v0.8 design** | **Design doc (this file)** | **🚧 In progress** |
+| **v0.8 growth** | **Trial schema + usage tracking + HubSpot + Apollo + concierge** | **⏳ Next** |
+| 7 (original) | Bid lifecycle: send, view tracking, won/lost, follow-up cron | ⏳ Superseded by v0.8 growth (wider scope) |
+| 8 | CRM: prospect pipeline + customer conversion | ⏳ Future |
+| 9 | Invoicing + Stripe | ⏳ Future |
+| 10 | Customer self-service + pay-by-link | ⏳ Future |
+| 11 | Marketing site rebuild (React + Vite?) | ⏳ Future |
+| 12 | Polish, design pass, mobile QA, internal beta | ⏳ Future |
+
+### 13.1 Deferred (with reasons)
+
+- **User invites** — multi-org exists; invite flow doesn't yet. Single-
+  user-per-org is the common case in beta.
+- **Magic link / password reset / email verification** — Resend binding
+  lands in week 7 alongside the trial email templates. Magic link is
+  a day-2 addition.
+- **React + Vite migration** — UI is server-rendered HTML + progressive
+  enhancement; revisit in week 11 (marketing site) or never (the SaaS
+  is intentionally simple).
+- **Tidy users' own HubSpot accounts (Layer 2 product CRM)** — see §8.2.
+
+---
+
+## 14. Open Questions
+
+1. **Resend `from` address.** Use `onboarding@resend.dev` for beta (no
+   setup), or set up a verified domain like `tidyhq.app`? Domain setup
+   unlocks real branding in the email client; `onboarding@resend.dev`
+   gets the work done but looks scammy.
+2. **Apollo lead-list owner.** The TidySuite team runs lead gen manually
+   today (spreadsheet + Apollo UI). The CLI script is a force-multiplier
+   but still needs a human to act on the output. Who owns the weekly
+   lead-list review?
+3. **Concierge SLAs.** When a trial user opens a Concierge ticket, how
+   fast does the TidySuite team respond? "Within 1 business day" is the
+   baseline. Anything stricter?
+4. **Trial extension policy.** When a trial user is at health ≥ 70 on
+   day 14, do we auto-extend by 7 days, or push them to convert? Auto-
+   extension is the friendlier move but can mask friction. Recommend
+   "auto-extend once, then expire" — give them a second wind, but
+   don't let trials run forever.
+5. **HubSpot Private App Token migration.** The current PAT in
+   `hubspot-and-apollo-key.txt` is the legacy `hapikey` format. Modern
+   HubSpot recommends Private App Tokens for new integrations. Generate
+   a new one and switch the wrapper to `Authorization: Bearer`? Zero
+   code change, just secret rotation. (Filed as a follow-up — not
+   blocking.)
+
+---
+
+**Last updated:** 2026-08-07 (v0.8 — color refresh + design doc)
+**Next:** §15 (week 7 growth infra — trial schema migration, HubSpot
+wrapper, Apollo CLI, concierge support, day-7/day-12 Resend emails)
