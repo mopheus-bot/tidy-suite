@@ -48,9 +48,13 @@ appCustomers.get('/', async (c) => {
   const filters = [eq(schema.customers.orgId, orgId)];
   if (q) filters.push(like(schema.customers.name, `%${q}%`));
 
+  // Address sort uses the normalized zip_code column (extracted on
+  // write via src/lib/zip.ts) so rows cluster by neighborhood instead
+  // of by full-address string. Tie-break on address for stable order
+  // when multiple rows share a zip.
   const sortCol =
     sort === 'name' ? schema.customers.name :
-    sort === 'address' ? schema.customers.address :
+    sort === 'address' ? schema.customers.zipCode :
     sort === 'contact' ? schema.customers.contactName :
     sort === 'email' ? schema.customers.contactEmail :
     sort === 'phone' ? schema.customers.contactPhone :
@@ -61,7 +65,7 @@ appCustomers.get('/', async (c) => {
     .select()
     .from(schema.customers)
     .where(and(...filters))
-    .orderBy(order);
+    .orderBy(order, asc(schema.customers.address));
 
   const showCreate = c.req.query('new') === '1';
 

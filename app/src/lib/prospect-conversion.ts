@@ -19,6 +19,7 @@ import * as schema from '../db/schema';
 import { generateId } from './auth-middleware';
 import { recordEvent } from './usage-events';
 import type { Env } from './env';
+import { extractZip } from './zip';
 
 export type ConvertProspectOptions = {
   /** Override the customer name (defaults to the prospect's name). */
@@ -71,6 +72,7 @@ export async function convertProspectToCustomer(
     orgId: orgId,
     name: options.name ?? prospect.name,
     address: options.address ?? null,
+    zipCode: extractZip(options.address),
     contactName: prospect.contactName,
     contactEmail: prospect.contactEmail,
     contactPhone: prospect.contactPhone,

@@ -54,9 +54,12 @@ appBuildings.get('/', async (c) => {
   const filters = [eq(schema.buildings.orgId, orgId)];
   if (q) filters.push(like(schema.buildings.name, `%${q}%`));
 
+  // Address sort uses the normalized zip_code column so rows cluster
+  // by neighborhood. Tie-break on address for stable order when
+  // multiple rows share a zip.
   const sortCol =
     sort === 'name' ? schema.buildings.name :
-    sort === 'address' ? schema.buildings.address :
+    sort === 'address' ? schema.buildings.zipCode :
     sort === 'segment' ? schema.buildings.segment :
     sort === 'sqft' ? schema.buildings.sqft :
     schema.buildings.createdAt;
@@ -74,7 +77,7 @@ appBuildings.get('/', async (c) => {
     })
     .from(schema.buildings)
     .where(and(...filters))
-    .orderBy(order);
+    .orderBy(order, asc(schema.buildings.address));
 
   // Area counts per building (single query).
   const areaCounts = new Map<string, number>();

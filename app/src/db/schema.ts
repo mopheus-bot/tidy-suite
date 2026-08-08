@@ -273,6 +273,12 @@ export const customers = sqliteTable(
       .references(() => organizations.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     address: text('address'),
+    // Normalized 5-digit US ZIP extracted from `address` on write. The
+    // list view sorts by this column when the user clicks "Address" so
+    // rows group by neighborhood instead of by full-address string. See
+    // src/lib/zip.ts. Nullable because the address may not include a
+    // ZIP (PO boxes, non-US addresses, partial data).
+    zipCode: text('zip_code'),
     contactName: text('contact_name'),
     contactEmail: text('contact_email'),
     contactPhone: text('contact_phone'),
@@ -282,6 +288,7 @@ export const customers = sqliteTable(
   },
   (t) => ({
     orgIdx: index('customers_org_idx').on(t.orgId),
+    zipIdx: index('customers_zip_idx').on(t.orgId, t.zipCode),
   })
 );
 
@@ -325,6 +332,10 @@ export const buildings = sqliteTable(
     prospectId: text('prospect_id').references(() => prospects.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     address: text('address'),
+    // Normalized 5-digit US ZIP — see customers.zipCode. Populated on
+    // write via extractZip(src/lib/zip.ts). The list view's address
+    // sort uses this column for geographic clustering.
+    zipCode: text('zip_code'),
     sqft: integer('sqft'),
     numRooms: integer('num_rooms'),
     // Segment discriminator — 'commercial' or 'residential'.
@@ -340,6 +351,7 @@ export const buildings = sqliteTable(
     orgIdx: index('buildings_org_idx').on(t.orgId),
     customerIdx: index('buildings_customer_idx').on(t.customerId),
     prospectIdx: index('buildings_prospect_idx').on(t.prospectId),
+    zipIdx: index('buildings_zip_idx').on(t.orgId, t.zipCode),
   })
 );
 

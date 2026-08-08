@@ -20,6 +20,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
+import { extractZip } from '../lib/zip';
 
 const customers = new Hono<AppContext>();
 
@@ -87,6 +88,7 @@ function serializeCustomer(c: typeof schema.customers.$inferSelect) {
     orgId: c.orgId,
     name: c.name,
     address: c.address,
+    zipCode: c.zipCode,
     contactName: c.contactName,
     contactEmail: c.contactEmail,
     contactPhone: c.contactPhone,
@@ -139,6 +141,7 @@ customers.post('/', async (c) => {
     orgId: org.id,
     name: body.name,
     address: body.address ?? null,
+    zipCode: extractZip(body.address),
     contactName: body.contactName ?? null,
     contactEmail: body.contactEmail ?? null,
     contactPhone: body.contactPhone ?? null,
@@ -183,7 +186,11 @@ customers.patch('/:id', async (c) => {
 
   const updates: Partial<typeof schema.customers.$inferInsert> = { updatedAt: new Date() };
   if (body.name !== undefined) updates.name = body.name;
-  if (body.address !== undefined) updates.address = body.address;
+  if (body.address !== undefined) {
+    updates.address = body.address;
+    // Always re-extract from the new address so the sort stays correct.
+    updates.zipCode = extractZip(body.address);
+  }
   if (body.contactName !== undefined) updates.contactName = body.contactName;
   if (body.contactEmail !== undefined) updates.contactEmail = body.contactEmail;
   if (body.contactPhone !== undefined) updates.contactPhone = body.contactPhone;

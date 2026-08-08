@@ -110,6 +110,8 @@
     .nav-link[aria-current="page"] { color: var(--paper); }
     .btn-cta-header { font-size: 14px; font-weight: 500; background: var(--paper); color: var(--ink); padding: 8px 16px; border-radius: 6px; margin-left: 4px; transition: transform .12s, box-shadow .12s; }
     .btn-cta-header:hover { transform: translateY(-1px); box-shadow: var(--shadow-1); }
+    .btn-ghost-header { font-size: 14px; font-weight: 500; background: transparent; color: var(--paper); padding: 7px 14px; border-radius: 6px; border: 1px solid var(--rule); margin-left: 4px; text-decoration: none; transition: transform .12s, box-shadow .12s, border-color .12s; }
+    .btn-ghost-header:hover { transform: translateY(-1px); border-color: var(--rule-strong); }
     .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; background: transparent; border: 1px solid var(--rule); border-radius: 6px; color: var(--paper-2); cursor: pointer; transition: color .15s, background .15s, border-color .15s; }
     .theme-toggle:hover { color: var(--paper); background: var(--rule); border-color: var(--rule-strong); }
     .theme-toggle .sun { display: none; }
@@ -180,7 +182,7 @@
 
     /* Print styles */
     @media print {
-      .site-header, .site-footer, .nav-actions, .theme-toggle, .btn-cta-header { display: none !important; }
+      .site-header, .site-footer, .nav-actions, .theme-toggle, .btn-cta-header, .btn-ghost-header { display: none !important; }
       body { background: #FFF; color: #000; }
       a { color: #000; text-decoration: underline; }
       a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 11px; color: #555; }
@@ -216,7 +218,8 @@
             <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/>
           </svg>
         </button>
-        <a class="btn-cta-header" href="/app">Sign up</a>
+        <a class="btn-ghost-header" href="/app">Log in</a>
+        <a class="btn-cta-header" href="/app?mode=signup">Sign up</a>
       </div>
     </div>
   </header>

@@ -24,6 +24,7 @@ import { recordEvent } from '../lib/usage-events';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
+import { extractZip } from '../lib/zip';
 
 const buildings = new Hono<AppContext>();
 
@@ -165,6 +166,7 @@ function serializeBuilding(b: typeof schema.buildings.$inferSelect, areas: Array
     prospectId: b.prospectId,
     name: b.name,
     address: b.address,
+    zipCode: b.zipCode,
     sqft: b.sqft,
     numRooms: b.numRooms,
     segment: b.segment,
@@ -248,6 +250,7 @@ buildings.post('/', async (c) => {
     prospectId: body.prospectId ?? null,
     name: body.name,
     address: body.address ?? null,
+    zipCode: extractZip(body.address),
     sqft: body.sqft ?? null,
     numRooms: body.numRooms ?? null,
     segment: body.segment ?? 'commercial',
@@ -292,7 +295,11 @@ buildings.patch('/:id', async (c) => {
 
   const updates: Partial<typeof schema.buildings.$inferInsert> = { updatedAt: new Date() };
   if (body.name !== undefined) updates.name = body.name;
-  if (body.address !== undefined) updates.address = body.address;
+  if (body.address !== undefined) {
+    updates.address = body.address;
+    // Re-extract from the new address so the sort stays correct.
+    updates.zipCode = extractZip(body.address);
+  }
   if (body.sqft !== undefined) updates.sqft = body.sqft;
   if (body.numRooms !== undefined) updates.numRooms = body.numRooms;
   if (body.segment !== undefined) updates.segment = body.segment;

@@ -256,7 +256,16 @@ function renderSignIn({ error }: { error: string | null }): string {
 
     <script>
       (function () {
-        var mode = 'signin';
+        // Default to signin, but flip to signup if the URL asks
+        // (e.g. /app?mode=signup — what the marketing "Sign up" CTA
+        // uses). Without this, a fresh visitor clicking Sign up in
+        // the topnav lands on the signin form and gets confused.
+        var initialMode = 'signin';
+        try {
+          var sp = new URLSearchParams(window.location.search);
+          if (sp.get('mode') === 'signup') initialMode = 'signup';
+        } catch (e) {}
+        var mode = initialMode;
         var form = document.getElementById('auth-form');
         var nameField = form.querySelector('[data-field="name"]');
         var nameInput = form.querySelector('#f-name');
@@ -267,29 +276,37 @@ function renderSignIn({ error }: { error: string | null }): string {
         var subEl = document.getElementById('form-sub');
         var emailInput = form.querySelector('#f-email');
 
+        function applyMode(next) {
+          document.querySelectorAll('[data-tab]').forEach(function (t) { t.classList.remove('active'); });
+          var tab = document.querySelector('[data-tab="' + next + '"]');
+          if (tab) tab.classList.add('active');
+          mode = next;
+          if (next === 'signup') {
+            nameField.style.display = 'flex';
+            nameInput.required = true;
+            passwordInput.setAttribute('autocomplete', 'new-password');
+            submitBtn.textContent = 'Create account';
+            titleEl.textContent = 'Create your Tidy account';
+            subEl.textContent = 'Start a 14-day trial. No card required.';
+          } else {
+            nameField.style.display = 'none';
+            nameInput.required = false;
+            passwordInput.setAttribute('autocomplete', 'current-password');
+            submitBtn.textContent = 'Sign in';
+            titleEl.textContent = 'Sign in to Tidy';
+            subEl.textContent = 'Welcome back. Pick up where you left off.';
+          }
+          errorEl.classList.remove('show');
+        }
+
         document.querySelectorAll('[data-tab]').forEach(function (tab) {
           tab.addEventListener('click', function () {
-            document.querySelectorAll('[data-tab]').forEach(function (t) { t.classList.remove('active'); });
-            tab.classList.add('active');
-            mode = tab.getAttribute('data-tab');
-            if (mode === 'signup') {
-              nameField.style.display = 'flex';
-              nameInput.required = true;
-              passwordInput.setAttribute('autocomplete', 'new-password');
-              submitBtn.textContent = 'Create account';
-              titleEl.textContent = 'Create your Tidy account';
-              subEl.textContent = 'Start a 14-day trial. No card required.';
-            } else {
-              nameField.style.display = 'none';
-              nameInput.required = false;
-              passwordInput.setAttribute('autocomplete', 'current-password');
-              submitBtn.textContent = 'Sign in';
-              titleEl.textContent = 'Sign in to Tidy';
-              subEl.textContent = 'Welcome back. Pick up where you left off.';
-            }
-            errorEl.classList.remove('show');
+            applyMode(tab.getAttribute('data-tab'));
           });
         });
+
+        // Apply the initial mode (signin or signup) on page load.
+        applyMode(initialMode);
 
         form.addEventListener('submit', async function (e) {
           e.preventDefault();
