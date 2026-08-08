@@ -16,7 +16,7 @@ import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { loadUserOrgs } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appBidDetail = new Hono<{
@@ -82,6 +82,8 @@ appBidDetail.get('/:id', async (c) => {
     .limit(1);
   if (bidRows.length === 0) {
     const { orgs } = await loadUserOrgs(c, user);
+    const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
+    const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
     return c.html(
       renderShell({
         title: 'Not found · Tidy',
@@ -90,6 +92,7 @@ appBidDetail.get('/:id', async (c) => {
         user,
         topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
         orgs: orgs as OrgSummary[],
+        trial,
       }),
       404,
       { 'Cache-Control': 'no-store' }
@@ -149,6 +152,9 @@ appBidDetail.get('/:id', async (c) => {
           <a class="btn" href="/app/bids">← All bids</a>
           ${isDraft ? `<a class="btn" href="/app/bids/new?from=${encodeURIComponent(bid.id)}">Open in builder</a>` : ''}
           <button class="btn" data-action="duplicate">Duplicate</button>
+          ${bid.status === 'draft' ? `<button class="btn btn-primary" data-action="mark-sent">Mark as sent</button>` : ''}
+          ${bid.status === 'sent' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
+          ${bid.status === 'viewed' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
           <button class="btn btn-primary" data-action="generate-pdf"${lineRows.length === 0 ? ' disabled title="Add line items first"' : ''}>${bid.pdfR2Key ? 'Regenerate PDF' : 'Generate PDF'}</button>
           ${bid.pdfR2Key ? `<a class="btn" href="/api/bids/${escape(bid.id)}/pdf" target="_blank" rel="noopener">Download PDF</a>` : ''}
           ${bid.pdfR2Key ? `<button class="btn" data-action="create-share">Share with customer</button>` : ''}
@@ -415,6 +421,41 @@ appBidDetail.get('/:id', async (c) => {
                 tidyToast('Network error', 'error');
                 btn.disabled = false;
               }
+            } else if (action === 'mark-sent' || action === 'mark-won' || action === 'mark-lost') {
+              // Status transition (v0.8, week 7). The server enforces the
+              // state machine; we just translate the data-action to the
+              // new status and confirm before terminal moves.
+              var nextStatus = action === 'mark-sent' ? 'sent' : action === 'mark-won' ? 'won' : 'lost';
+              var confirmText = nextStatus === 'sent'
+                ? 'Mark this bid as sent? The customer can now see the share link.'
+                : nextStatus === 'won'
+                  ? 'Mark this bid as won? This is final — you can\\'t undo in v1.'
+                  : 'Mark this bid as lost? This is final — you can\\'t undo in v1.';
+              if (!confirm(confirmText)) return;
+              btn.disabled = true;
+              var oldStatusText = btn.textContent;
+              btn.textContent = nextStatus === 'sent' ? 'Marking…' : nextStatus === 'won' ? 'Winning…' : 'Losing…';
+              try {
+                var resStatus = await fetch('/api/bids/' + bidId + '/status', {
+                  method: 'PATCH',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ status: nextStatus })
+                });
+                var dStatus = await resStatus.json().catch(function () { return {}; });
+                if (resStatus.ok) {
+                  tidyToast('Marked as ' + nextStatus, 'success');
+                  setTimeout(function () { window.location.reload(); }, 400);
+                } else {
+                  tidyToast(dStatus.message || dStatus.error || 'Status change failed', 'error');
+                  btn.disabled = false;
+                  btn.textContent = oldStatusText;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                btn.disabled = false;
+                btn.textContent = oldStatusText;
+              }
             } else if (action === 'generate-pdf') {
               btn.disabled = true;
               var oldText = btn.textContent;
@@ -545,6 +586,8 @@ appBidDetail.get('/:id', async (c) => {
   `;
 
   const { orgs } = await loadUserOrgs(c, user);
+  const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
+  const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
   return c.html(
     renderShell({
       title: `${bid.title} · Tidy`,
@@ -553,6 +596,7 @@ appBidDetail.get('/:id', async (c) => {
       user,
       topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
       orgs: orgs as OrgSummary[],
+      trial,
     }),
     200,
     { 'Cache-Control': 'no-store' }

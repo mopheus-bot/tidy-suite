@@ -234,3 +234,76 @@ export async function loadUserOrgs(
 
   return { org: { id: active.id, name: active.name, role: active.role }, orgs };
 }
+
+/**
+ * Trial state for a single org. Drives the /app trial countdown banner
+ * and the upgrade CTA on every signed-in page.
+ *
+ * Rules:
+ *   - `isActive: true`  — the org is currently in trial (Business tier,
+ *                         trialEndsAt in the future, not yet converted).
+ *                         Banner shows the days-remaining countdown.
+ *   - `isActive: false` — converted, free, or expired. The banner is
+ *                         hidden; converted/paying customers see nothing
+ *                         extra on every page.
+ *
+ * `daysRemaining` rounds DOWN to whole days. So a trial with 2.7 days
+ * left shows "Trial: 2 days remaining" and the cron will demote at
+ * the exact epoch ms.
+ */
+export type TrialState = {
+  isActive: boolean;
+  tier: 'free' | 'business' | 'apex';
+  /** epoch ms. Null when not in trial. */
+  trialEndsAt: number | null;
+  /** epoch ms. Null when not yet converted. */
+  trialConvertedAt: number | null;
+  /** Whole days remaining. 0 if expired but not yet demoted by the cron. */
+  daysRemaining: number;
+  /** Hours remaining (used when daysRemaining == 0). 0 if daysRemaining > 0. */
+  hoursRemaining: number;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Read the trial state for an org. */
+export async function getTrialState(
+  c: { env: Env },
+  orgId: string
+): Promise<TrialState> {
+  const db = getDb(c.env.DB);
+  const rows = await db
+    .select({
+      tier: schema.organizations.tier,
+      trialEndsAt: schema.organizations.trialEndsAt,
+      trialConvertedAt: schema.organizations.trialConvertedAt,
+    })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, orgId))
+    .limit(1);
+
+  if (rows.length === 0) {
+    return { isActive: false, tier: 'free', trialEndsAt: null, trialConvertedAt: null, daysRemaining: 0, hoursRemaining: 0 };
+  }
+  const row = rows[0]!;
+  const tier = (row.tier ?? 'free') as 'free' | 'business' | 'apex';
+  const trialEndsAt = row.trialEndsAt instanceof Date ? row.trialEndsAt.getTime() : (row.trialEndsAt ?? null);
+  const trialConvertedAt = row.trialConvertedAt instanceof Date ? row.trialConvertedAt.getTime() : (row.trialConvertedAt ?? null);
+  const now = Date.now();
+  const isActive =
+    tier !== 'free' &&
+    trialEndsAt !== null &&
+    trialEndsAt > now &&
+    trialConvertedAt === null;
+  const msRemaining = isActive && trialEndsAt !== null ? trialEndsAt - now : 0;
+  const daysRemaining = Math.floor(msRemaining / DAY_MS);
+  const hoursRemaining = Math.floor((msRemaining % DAY_MS) / (60 * 60 * 1000));
+  return {
+    isActive,
+    tier,
+    trialEndsAt,
+    trialConvertedAt,
+    daysRemaining: Math.max(0, daysRemaining),
+    hoursRemaining: Math.max(0, hoursRemaining),
+  };
+}

@@ -8,12 +8,13 @@
  *                       buttons, errors, etc.)
  *   escape()        — HTML-escape a string for safe interpolation
  *   renderShell()   — wrap a page body in the standard <html><head>... shell
+ *   renderTrialBanner() — the trial-countdown strip shown on /app pages
  *
  * Pages build the body string themselves and call renderShell.
  */
-import type { SessionUser } from './auth-middleware';
+import type { SessionUser, TrialState } from './auth-middleware';
 
-export type { SessionUser };
+export type { SessionUser, TrialState };
 
 export const PAGE_CSS = `
 :root {
@@ -589,6 +590,50 @@ a:hover { color: var(--terra-deep); }
   .area-row { grid-template-columns: 1fr; }
   .field-row { flex-direction: column; }
 }
+
+/* Trial countdown banner (v0.8, week 7) */
+.trial-banner {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+  padding: 12px 20px;
+  background: linear-gradient(90deg, rgba(212, 160, 85, 0.10), rgba(212, 160, 85, 0.04));
+  border-bottom: 1px solid rgba(212, 160, 85, 0.35);
+  color: var(--paper);
+  font-size: 14px;
+  position: sticky; top: 65px; z-index: 9;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.trial-banner .trial-text { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trial-banner .trial-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--amber);
+  background: rgba(212, 160, 85, 0.18);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.trial-banner .trial-count { color: var(--amber); font-weight: 600; }
+.trial-banner .trial-cta {
+  font-family: inherit; font-size: 13px; font-weight: 500;
+  color: var(--amber);
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 160, 85, 0.4);
+  background: transparent;
+  text-decoration: none;
+  transition: all 150ms ease;
+}
+.trial-banner .trial-cta:hover {
+  background: rgba(212, 160, 85, 0.18);
+  border-color: var(--amber);
+  color: var(--paper);
+}
+@media (max-width: 600px) {
+  .trial-banner { top: 60px; padding: 10px 16px; font-size: 13px; }
+  .trial-banner .trial-cta { padding: 4px 8px; }
+}
 `;
 
 export function escape(s: string): string {
@@ -612,8 +657,11 @@ export function renderShell(opts: {
   topnav?: TopNavItem[];
   /** User's orgs with `isActive` flag. If provided, the org switcher renders in the topbar. */
   orgs?: OrgSummary[];
+  /** Trial state for the active org. When `isActive: true`, a countdown banner
+   *  renders between the topbar and the page body. Hidden otherwise. */
+  trial?: TrialState;
 }): string {
-  const { title, body, env, user, topnav, orgs } = opts;
+  const { title, body, env, user, topnav, orgs, trial } = opts;
   const navHtml = topnav && topnav.length > 0
     ? `<nav class="topnav">${topnav.map((n) => `<a href="${escape(n.href)}"${n.active ? ' class="active"' : ''}>${escape(n.label)}</a>`).join('')}</nav>`
     : '';
@@ -622,6 +670,12 @@ export function renderShell(opts: {
   const orgSwitcherHtml = orgs && orgs.length > 0
     ? renderOrgSwitcher(orgs)
     : '';
+
+  // Trial countdown banner — only renders when the org is currently in trial.
+  // Hidden for paying customers, expired trials (cron will demote to free),
+  // and never-trialled orgs. Keep `data-trial` for the (future) cookie-free
+  // JS countdown — not wired yet.
+  const trialBannerHtml = trial && trial.isActive ? renderTrialBanner(trial) : '';
 
   const topbarRight = env === 'signed-in'
     ? `<div class="user-info">${orgSwitcherHtml}<a class="btn btn-ghost" href="/app/concierge" title="Concierge support">Concierge</a><span class="user-email">${user ? escape(user.email) : ''}</span><button class="btn btn-ghost" data-action="sign-out">Sign out</button></div>`
@@ -652,6 +706,7 @@ export function renderShell(opts: {
     </div>
     ${topbarRight}
   </header>
+  ${trialBannerHtml}
   <main>
     ${body}
   </main>
@@ -762,3 +817,45 @@ export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app/customers', label: 'Customers' },
   { href: '/app/buildings', label: 'Buildings' },
 ];
+
+/**
+ * Render the trial-countdown banner. Only call this when the trial is
+ * currently active (i.e. `trial.isActive === true`).
+ *
+ * The countdown message:
+ *   - `daysRemaining >= 2` → "Trial: 7 days remaining"
+ *   - `daysRemaining == 1` → "Trial: 1 day remaining"
+ *   - `daysRemaining == 0 && hoursRemaining > 0` → "Trial: ends in N hours"
+ *   - `daysRemaining == 0 && hoursRemaining == 0` → "Trial: ends today"
+ *
+ * The "Upgrade" CTA opens a `mailto:` to the TidySuite team for now. The
+ * real upgrade flow lands when Stripe is wired (week 9).
+ */
+export function renderTrialBanner(trial: TrialState): string {
+  const message = formatTrialCountdownMessage(trial.daysRemaining, trial.hoursRemaining);
+  return `<div class="trial-banner" role="status" aria-live="polite" data-trial="active" data-trial-ends-at="${trial.trialEndsAt ?? ''}">
+    <span class="trial-text">
+      <span class="trial-pill">TRIAL</span>
+      <span>You're on the <span class="trial-count">Business</span> trial — <span class="trial-count">${escape(message)}</span>.</span>
+    </span>
+    <a class="trial-cta" href="mailto:hello@tidyhq.app?subject=Tidy%20trial%20upgrade%20request" title="Email TidySuite to convert to a paid Business plan">Upgrade →</a>
+  </div>`;
+}
+
+/**
+ * Pure helper that turns a (days, hours) countdown into a human-readable
+ * string. Exported so the message logic is unit-testable without rendering
+ * HTML.
+ *
+ *   (14, 0)  → "14 days remaining"
+ *   (1, 23)  → "1 day remaining"
+ *   (0, 23)  → "ends in 23 hours"
+ *   (0, 1)   → "ends in 1 hour"
+ *   (0, 0)   → "ends today"
+ */
+export function formatTrialCountdownMessage(daysRemaining: number, hoursRemaining: number): string {
+  if (daysRemaining >= 2) return `${daysRemaining} days remaining`;
+  if (daysRemaining === 1) return '1 day remaining';
+  if (hoursRemaining > 0) return `ends in ${hoursRemaining} hour${hoursRemaining === 1 ? '' : 's'}`;
+  return 'ends today';
+}

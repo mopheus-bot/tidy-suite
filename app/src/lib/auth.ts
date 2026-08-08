@@ -77,6 +77,11 @@ export function createAuth(env: Env) {
     },
     // After a new user is created, auto-spin up an Organization and add the
     // user as the owner. This is the "every user gets their own org" model.
+    //
+    // v0.8 (week 7): every new org starts in a 14-day Business trial.
+    // `tier = 'business'`, `trialEndsAt = now + 14 days`, `trialConvertedAt = null`.
+    // The cron (src/cron.ts) demotes the org to `free` when the trial expires
+    // unless the org has been converted (manually by TidySuite until Stripe lands).
     databaseHooks: {
       user: {
         create: {
@@ -85,12 +90,21 @@ export function createAuth(env: Env) {
             try {
               const orgId = generateId();
               const memberId = generateId();
+              const eventId = generateId();
+              const trialEventId = generateId();
               const now = new Date();
+              const trialEndsAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
 
               await db.insert(schema.organizations).values({
                 id: orgId,
                 name: `${user.name}'s Cleaning Co.`,
                 createdBy: user.id,
+                // v0.8: every new org starts in a 14-day Business trial.
+                // The cron (src/cron.ts) demotes to 'free' on expiry unless
+                // trialConvertedAt is set.
+                tier: 'business',
+                trialEndsAt,
+                trialConvertedAt: null,
                 settings: { autoCreated: true, source: 'signup' },
                 createdAt: now,
                 updatedAt: now,
@@ -105,6 +119,36 @@ export function createAuth(env: Env) {
                 createdAt: now,
                 updatedAt: now,
               });
+
+              // Record the signup usage event + trial_started trial event so
+              // the health score and HubSpot sync pick up the new org
+              // immediately. best-effort: a failure here doesn't break signup.
+              try {
+                await db.insert(schema.usageEvents).values({
+                  id: eventId,
+                  orgId,
+                  userId: user.id,
+                  type: 'signup',
+                  metadata: { source: 'auth_signup' },
+                  createdAt: now,
+                });
+              } catch (err) {
+                console.error('Failed to record signup usage event', user.id, err);
+              }
+              try {
+                await db.insert(schema.trialEvents).values({
+                  id: trialEventId,
+                  orgId,
+                  type: 'trial_started',
+                  metadata: {
+                    trialEndsAt: trialEndsAt.getTime(),
+                    source: 'auth_signup',
+                  },
+                  createdAt: now,
+                });
+              } catch (err) {
+                console.error('Failed to record trial_started event', user.id, err);
+              }
             } catch (err) {
               // Log but don't throw. The user is created; they can be retro-org'd manually.
               console.error('Failed to auto-create org for new user', user.id, err);

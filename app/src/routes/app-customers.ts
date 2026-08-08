@@ -13,7 +13,7 @@ import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { loadUserOrgs } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appCustomers = new Hono<{
@@ -198,6 +198,8 @@ appCustomers.get('/', async (c) => {
   `;
 
   const { orgs } = await loadUserOrgs(c, user);
+  const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
+  const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
   return c.html(
     renderShell({
       title: 'Customers · Tidy',
@@ -206,6 +208,7 @@ appCustomers.get('/', async (c) => {
       user,
       orgs: orgs as OrgSummary[],
       topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Customers' })),
+      trial,
     }),
     200,
     { 'Cache-Control': 'no-store' }

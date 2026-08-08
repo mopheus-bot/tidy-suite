@@ -13,7 +13,7 @@
 import { Hono } from 'hono';
 import { createAuth } from '../lib/auth';
 import type { Env } from '../lib/env';
-import { loadUserOrgs } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 
 const app = new Hono<{
@@ -33,7 +33,7 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-function renderDashboard({ user, orgs }: { user: SessionUser; orgs: OrgSummary[] }): string {
+function renderDashboard({ user, orgs, trial }: { user: SessionUser; orgs: OrgSummary[]; trial?: import('../lib/page').TrialState }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
         <div class="card" style="margin-top:12px;">
@@ -120,7 +120,7 @@ function renderDashboard({ user, orgs }: { user: SessionUser; orgs: OrgSummary[]
       </div>
     </div>
   `;
-  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs });
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial });
 }
 
 function renderSignIn({ error }: { error: string | null }): string {
@@ -252,8 +252,10 @@ app.get('/', async (c) => {
 
   // Load the user's orgs (cookie-driven, sets `isActive` on the active one).
   const { orgs } = await loadUserOrgs(c, user);
+  const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
+  const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
 
-  return c.html(renderDashboard({ user, orgs: orgs as OrgSummary[] }), 200, { 'Cache-Control': 'no-store' });
+  return c.html(renderDashboard({ user, orgs: orgs as OrgSummary[], trial }), 200, { 'Cache-Control': 'no-store' });
 });
 
 export default app;

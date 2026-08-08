@@ -30,7 +30,7 @@ import { trySendEmail } from '../lib/email';
 import { conciergeNotification } from '../lib/email-templates';
 import { recordEvent } from '../lib/usage-events';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
-import { loadUserOrgs } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 
 const concierge = new Hono<AppContext>();
 
@@ -159,6 +159,8 @@ conciergePage.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
   const { orgs } = await loadUserOrgs(c, user);
+  const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
+  const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
   const body = `
     <div class="shell-narrow">
       <div class="page-head" style="margin-bottom:24px;">
@@ -231,6 +233,7 @@ conciergePage.get('/', async (c) => {
       user,
       topnav: APP_TOPNAV.map((n) => ({ ...n, active: false })),
       orgs: orgs as OrgSummary[],
+      trial,
     }),
     200,
     { 'Cache-Control': 'no-store' }
@@ -257,6 +260,8 @@ adminConcierge.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
   const { orgs } = await loadUserOrgs(c, user);
+  const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
+  const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
 
   const db = getDb(c.env.DB);
   const tickets = await db
@@ -360,6 +365,7 @@ adminConcierge.get('/', async (c) => {
       user,
       topnav: APP_TOPNAV.map((n) => ({ ...n, active: false })),
       orgs: orgs as OrgSummary[],
+      trial,
     }),
     200,
     { 'Cache-Control': 'no-store' }
