@@ -155,6 +155,7 @@ appBidDetail.get('/:id', async (c) => {
           ${bid.status === 'draft' ? `<button class="btn btn-primary" data-action="mark-sent">Mark as sent</button>` : ''}
           ${bid.status === 'sent' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
           ${bid.status === 'viewed' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
+          ${bid.status === 'won' ? `<button class="btn btn-primary" data-action="create-invoice">Create invoice</button>` : ''}
           <button class="btn btn-primary" data-action="generate-pdf"${lineRows.length === 0 ? ' disabled title="Add line items first"' : ''}>${bid.pdfR2Key ? 'Regenerate PDF' : 'Generate PDF'}</button>
           ${bid.pdfR2Key ? `<a class="btn" href="/api/bids/${escape(bid.id)}/pdf" target="_blank" rel="noopener">Download PDF</a>` : ''}
           ${bid.pdfR2Key ? `<button class="btn" data-action="create-share">Share with customer</button>` : ''}
@@ -533,6 +534,28 @@ appBidDetail.get('/:id', async (c) => {
               } catch (err) {
                 tidyToast('Network error', 'error');
                 btn.disabled = false;
+              }
+            } else if (action === 'create-invoice') {
+              // Week 9: build a draft invoice from this won bid's line items.
+              btn.disabled = true;
+              var oldInvText = btn.textContent; btn.textContent = 'Creating…';
+              try {
+                var resInv = await fetch('/api/invoices/from-bid/' + bidId, {
+                  method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({})
+                });
+                var dInv = await resInv.json();
+                if (resInv.ok) {
+                  tidyToast('Draft invoice created', 'success');
+                  setTimeout(function () { window.location.href = '/app/invoices/' + dInv.invoice.id; }, 500);
+                } else {
+                  tidyToast(dInv.message || dInv.error || 'Failed', 'error');
+                  btn.disabled = false;
+                  btn.textContent = oldInvText;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                btn.disabled = false;
+                btn.textContent = oldInvText;
               }
             }
           });
