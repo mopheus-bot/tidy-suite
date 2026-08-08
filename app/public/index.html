@@ -437,41 +437,6 @@
     .section-head { max-width: 760px; margin-bottom: 64px; }
     .section-head .eyebrow { margin-bottom: 24px; }
 
-    /* ---------- TRUST BAR ---------- */
-    .trust {
-      padding: 56px 0;
-      border-top: 1px solid var(--rule);
-      border-bottom: 1px solid var(--rule);
-    }
-    .trust-row {
-      display: flex;
-      align-items: center;
-      gap: 32px;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: var(--paper-3);
-    }
-    .trust-item { display: inline-flex; align-items: center; gap: 8px; }
-    .trust-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--terra);
-      box-shadow: 0 0 0 4px rgba(224, 120, 86, 0.15);
-    }
-    .trust-item strong {
-      color: var(--paper);
-      font-weight: 500;
-      font-family: 'Inter', sans-serif;
-      letter-spacing: 0;
-      text-transform: none;
-      font-size: 14px;
-    }
-
     /* ---------- PROBLEM ---------- */
     .problem-grid {
       display: grid;
@@ -1222,17 +1187,6 @@
       <a class="hero-scroll-cue" href="#problem" aria-label="Scroll to problem">Scroll</a>
     </section>
 
-    <!-- ============ TRUST BAR ============ -->
-    <div class="trust">
-      <div class="wrap">
-        <div class="trust-row">
-          <span class="trust-item"><span class="trust-dot"></span> 23 hand-coded products shipped this year</span>
-          <span class="trust-item"><span class="trust-dot"></span> 1 live client · 6 in active pitch</span>
-          <span class="trust-item"><span class="trust-dot"></span> Cloudflare-first · edge-native</span>
-        </div>
-      </div>
-    </div>
-
     <!-- ============ PROBLEM ============ -->
     <section id="problem">
       <div class="wrap">
@@ -1588,13 +1542,10 @@
   <!-- ============ FOOTER ============ -->
   <footer class="site-footer">
     <div class="wrap">
-      <div class="footer-row">
-        <div class="footer-brand">
-          <strong>Tidy</strong>
-        </div>
-        <div class="footer-meta">
-          <span>© 2026</span>
-        </div>
+      <div class="footer-row" style="justify-content:center;gap:8px;">
+        <span style="font-family:'Fraunces',serif;font-size:16px;color:var(--paper);font-weight:500;">Tidy</span>
+        <span style="color:var(--paper-3);">·</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--paper-3);">© 2026</span>
       </div>
     </div>
   </footer>
