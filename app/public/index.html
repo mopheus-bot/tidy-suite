@@ -80,6 +80,8 @@
       --primary-glow: rgba(102, 51, 153, 0.12);
       --terra: var(--primary);
       --terra-deep: var(--primary-deep);
+      /* Text/icon color ON the primary button — always cream, in both modes. */
+      --on-primary: #F5EFE6;
       --amber: #D4A055;
       --rule: rgba(245, 239, 230, 0.12);
       --rule-strong: rgba(245, 239, 230, 0.22);
@@ -99,6 +101,7 @@
       --primary-glow: rgba(79, 38, 112, 0.10);
       --terra: var(--primary);
       --terra-deep: var(--primary-deep);
+      --on-primary: #F5EFE6;
       --amber: #B8842E;
       --rule: rgba(26, 20, 16, 0.10);
       --rule-strong: rgba(26, 20, 16, 0.20);
@@ -281,7 +284,7 @@
 
     .btn-cta-header {
       background: var(--terra);
-      color: var(--ink);
+      color: var(--on-primary);
       border: 0;
       padding: 9px 16px;
       border-radius: 8px;
@@ -377,7 +380,7 @@
     }
     .btn-primary {
       background: var(--terra);
-      color: var(--ink);
+      color: var(--on-primary);
       border: 1px solid var(--terra);
     }
     .btn-primary:hover { background: var(--terra-deep); border-color: var(--terra-deep); transform: translateY(-1px); }
@@ -467,7 +470,7 @@
       background: rgba(245, 239, 230, 0.08);
     }
     .hero .btn-primary {
-      color: #0E0B08;
+      color: var(--on-primary);
       background: var(--terra);
       border-color: var(--terra);
     }

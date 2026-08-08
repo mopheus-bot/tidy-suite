@@ -65,10 +65,22 @@ enabled = true
 # for any unmatched path under this binding. /api/* and /app/* still fall
 # through to the Worker, which returns its own JSON 404 for unknown API
 # routes (preserves the API contract).
+# Cloudflare Workers Assets — serve the marketing site (public/) at the root.
+# Requests matching a static file (GET /, /imgs/..., /videos/..., /about,
+# /contact, /privacy, /terms, /404, etc.) are served before the Worker runs.
+# The Worker still handles /app and /api/*.
+#
+# not_found_handling = "none" lets the Worker run for navigations to
+# paths that don't match a static file (like /app). With "404-page", the
+# platform would intercept navigations to /app BEFORE the Worker and serve
+# 404.html — which broke /app in production (every browser navigation to
+# /app returned 404 instead of the sign-in form). The Hono notFound handler
+# in src/index.ts already serves 404.html for unknown marketing paths, so
+# we don't need the platform-level fallback.
 [assets]
 directory = "./public"
 binding = "ASSETS"
-not_found_handling = "404-page"
+not_found_handling = "none"
 
 # Cron triggers (week 7+). The schedule runs at 14:00 UTC daily,
 # which is after US east-coast business hours and before EU business

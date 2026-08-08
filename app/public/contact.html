@@ -47,6 +47,8 @@
       --paper: #F5EFE6; --paper-2: #D4CABA; --paper-3: #8B7E70;
       --primary: #663399; --primary-deep: #4F2670;
       --primary-glow: rgba(102, 51, 153, 0.12);
+      /* Text/icon color ON the primary button — always cream, in both modes. */
+      --on-primary: #F5EFE6;
       --amber: #D4A055;
       --rule: rgba(245, 239, 230, 0.12);
       --rule-strong: rgba(245, 239, 230, 0.22);
@@ -57,6 +59,7 @@
       --paper: #1A1410; --paper-2: #5A4F45; --paper-3: #6B5F50;
       --primary: #4F2670; --primary-deep: #3A1A52;
       --primary-glow: rgba(79, 38, 112, 0.10);
+      --on-primary: #F5EFE6;
       --amber: #B8842E;
       --rule: rgba(26, 20, 16, 0.10);
       --rule-strong: rgba(26, 20, 16, 0.20);
@@ -128,16 +131,8 @@
     .info-block h2 { margin-bottom: 20px; }
     .info-block p { font-size: 16px; line-height: 1.7; color: var(--paper-2); }
     .info-block p + p { margin-top: 16px; }
-    .info-block .email-line {
-      margin-top: 32px;
-      padding: 16px 20px;
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
-      border-radius: 10px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 14px;
-      color: var(--paper);
-    }
+    .info-block a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+    .info-block a:hover { color: var(--primary-deep); }
 
     .form-card {
       padding: 32px;
@@ -170,7 +165,7 @@
     .form-actions { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
     .btn-submit {
       display: inline-flex; align-items: center; justify-content: center;
-      background: var(--primary); color: var(--paper);
+      background: var(--primary); color: var(--on-primary);
       padding: 12px 24px; border-radius: 8px;
       font-size: 15px; font-weight: 500; border: none; cursor: pointer;
       transition: background .15s, transform .12s;
@@ -241,8 +236,7 @@
           <div class="info-block">
             <h2>What we use this for</h2>
             <p>Private-beta applications, questions about pricing, integration requests, and feedback on the product. If you're a cleaning operator who wants to try Tidy, this is the fastest way in.</p>
-            <p>If you're an investor, recruiter, or press, please use the email below — those conversations deserve more than a form field.</p>
-            <div class="email-line">hello@tidy.tidyhq.app</div>
+            <p>Prefer email? <a href="mailto:hello@tidy.tidyhq.app">hello@tidy.tidyhq.app</a>.</p>
           </div>
 
           <form class="form-card" id="contact-form" novalidate>

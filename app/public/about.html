@@ -48,6 +48,8 @@
       --primary: #663399;
       --primary-deep: #4F2670;
       --primary-glow: rgba(102, 51, 153, 0.12);
+      /* Text/icon color ON the primary button — always cream, in both modes. */
+      --on-primary: #F5EFE6;
       --amber: #D4A055;
       --rule: rgba(245, 239, 230, 0.12);
       --rule-strong: rgba(245, 239, 230, 0.22);
@@ -64,6 +66,7 @@
       --primary: #4F2670;
       --primary-deep: #3A1A52;
       --primary-glow: rgba(79, 38, 112, 0.10);
+      --on-primary: #F5EFE6;
       --amber: #B8842E;
       --rule: rgba(26, 20, 16, 0.10);
       --rule-strong: rgba(26, 20, 16, 0.20);
@@ -232,7 +235,7 @@
     }
     .btn-primary {
       display: inline-flex; align-items: center;
-      background: var(--primary); color: var(--paper);
+      background: var(--primary); color: var(--on-primary);
       padding: 12px 24px; border-radius: 8px;
       font-size: 15px; font-weight: 500;
       transition: background .15s, transform .12s;

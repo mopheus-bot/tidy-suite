@@ -73,7 +73,7 @@ function renderBidsList(user: SessionUser, opts: {
         <div class="action-bar" style="justify-content:center;">
           <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
           <a class="btn" href="/app/import">Import CSV</a>
-          ${status === null ? '<a class="btn" href="/app/bids/pipeline">View pipeline</a>' : ''}
+          ${status === null ? '<a class="btn" href="/app/pipeline">View pipeline</a>' : ''}
         </div>
         <p class="field-hint" style="margin-top:14px;">Sample CSV: <code class="mono">app/fixtures/sample-bids.csv</code> · 12 realistic commercial-cleaning bids across all 5 statuses.</p>
       </div>`
@@ -109,7 +109,7 @@ function renderBidsList(user: SessionUser, opts: {
         <div class="action-bar">
           <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
           <a class="btn" href="/app/import">Import CSV</a>
-          <a class="btn" href="/app/bids/pipeline">Pipeline</a>
+          <a class="btn" href="/app/pipeline">Pipeline</a>
         </div>
       </div>
 

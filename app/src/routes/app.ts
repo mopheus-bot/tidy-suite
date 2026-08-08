@@ -72,7 +72,7 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
           <h3>Bids</h3>
           <p class="module-sub">Build, send, and track every commercial-cleaning estimate.</p>
         </a>
-        <a class="module" href="/app/bids/pipeline">
+        <a class="module" href="/app/pipeline">
           <div class="module-icon">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
           </div>

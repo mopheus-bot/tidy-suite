@@ -99,7 +99,10 @@ app.route('/app', appPage);
 app.route('/app/bids', appBids);
 app.route('/app/bids', appBidsNew);
 app.route('/app/bids', appBidDetail);
-app.route('/app/bids', appBidsPipeline);
+// Pipeline is a top-level page (kanban view of bid lifecycle) at /app/pipeline.
+// It used to be mounted at /app/bids/pipeline, but that conflicted with the
+// bid-detail route's /:id param — the URL was matching 'pipeline' as a bid id.
+app.route('/app/pipeline', appBidsPipeline);
 // Authenticated: /app/import (drag-drop CSV import)
 app.route('/app/import', appImport);
 // Authenticated: /app/profiles (list + create + edit inline)
