@@ -249,10 +249,19 @@ p { margin: 0; }
   font-weight: 600;
   font-size: 14px;
   text-decoration: none;
-  transition: background 200ms ease, transform 200ms ease;
+  transition: background 200ms ease, transform 200ms ease, box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
   white-space: nowrap;
+  box-shadow:
+    0 0 0 1px rgba(102, 51, 153, 0.32),
+    0 4px 14px rgba(102, 51, 153, 0.30);
 }
-.btn-cta-header:hover { background: var(--primary-deep); transform: translateY(-1px); }
+.btn-cta-header:hover {
+  background: var(--primary-deep);
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1px rgba(102, 51, 153, 0.45),
+    0 8px 22px rgba(102, 51, 153, 0.45);
+}
 
 .btn-ghost-header {
   color: var(--paper);
@@ -288,7 +297,7 @@ p { margin: 0; }
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  transition: background 200ms ease, transform 200ms ease, border-color 200ms ease;
+  transition: background 200ms ease, transform 200ms ease, border-color 200ms ease, box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
   border: 1px solid transparent;
   white-space: nowrap;
 }
@@ -296,14 +305,35 @@ p { margin: 0; }
   background: var(--primary);
   color: var(--on-primary);
   border-color: var(--primary);
+  /* Subtle purple glow — the button "lives" on the page. Tight, not loud. */
+  box-shadow:
+    0 0 0 1px rgba(102, 51, 153, 0.32),
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    0 8px 24px rgba(102, 51, 153, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
-.btn-primary:hover { background: var(--primary-deep); border-color: var(--primary-deep); transform: translateY(-1px); }
+.btn-primary:hover {
+  background: var(--primary-deep);
+  border-color: var(--primary-deep);
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1px rgba(102, 51, 153, 0.45),
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    0 14px 36px rgba(102, 51, 153, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.btn-primary:active { transform: translateY(0); }
 .btn-secondary {
   background: transparent;
   color: var(--paper);
   border-color: var(--rule-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
-.btn-secondary:hover { border-color: var(--paper-2); transform: translateY(-1px); }
+.btn-secondary:hover {
+  border-color: var(--paper-2);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(102, 51, 153, 0.12);
+}
 .btn-ghost {
   background: transparent;
   color: var(--paper-2);
@@ -1029,14 +1059,13 @@ section { padding: 120px 0; position: relative; }
   opacity: 0.5;
 }
 
-/* ---------- CONTACT PATHS GRID ---------- */
+/* ---------- CONTACT PATHS GRID (2x2 on desktop, 1-col on mobile) ---------- */
 .contact-paths {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
 }
-@media (max-width: 1080px) { .contact-paths { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 560px)  { .contact-paths { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .contact-paths { grid-template-columns: 1fr; } }
 .contact-path {
   display: block;
   padding: 32px;
