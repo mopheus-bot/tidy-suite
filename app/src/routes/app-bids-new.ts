@@ -1,0 +1,752 @@
+/**
+ * /app/bids/new — Bid builder with live preview.
+ *
+ * Server-rendered HTML + progressive enhancement JS. The form posts to
+ * /api/bids/calculate on every change (debounced) to render a live preview.
+ * "Save as draft" posts to /api/bids and redirects to /app/bids/:id.
+ *
+ * v1 scope:
+ *   - title, customer (optional), building (optional), profile, visitsPerMonth
+ *   - areas[] (name, sqft, task) — add/remove rows
+ *   - live preview: per-visit total, monthly total, line items, warnings
+ *
+ * Future (v2): side-by-side compare, templates dropdown, AI bid review.
+ */
+import { Hono } from 'hono';
+import { and, asc, eq } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import { createAuth } from '../lib/auth';
+import * as schema from '../db/schema';
+import type { Env } from '../lib/env';
+import { escape, renderShell, APP_TOPNAV, type SessionUser } from '../lib/page';
+
+const appBidsNew = new Hono<{
+  Bindings: Env;
+  Variables: { user: SessionUser | null };
+}>();
+
+appBidsNew.use('*', async (c, next) => {
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    c.set('user', (session?.user as SessionUser) ?? null);
+  } catch {
+    c.set('user', null);
+  }
+  await next();
+});
+
+type Profile = { id: string; name: string; isDefault: boolean; productivity: Record<string, number> };
+type Customer = { id: string; name: string };
+type Building = {
+  id: string;
+  name: string;
+  customerId: string | null;
+  areas: Array<{ id: string; name: string; sqft: number | null; task: string | null }>;
+};
+
+function renderBidBuilder(opts: {
+  profiles: Profile[];
+  customers: Customer[];
+  buildings: Building[];
+  initial?: {
+    title?: string;
+    customerId?: string | null;
+    buildingId?: string | null;
+    profileId?: string | null;
+    visitsPerMonth?: number;
+    areas?: Array<{ name: string; sqft: number; task: string }>;
+  };
+  submitLabel?: string;
+  formAction?: string;
+  prefillFromBuildingId?: string;
+  /** When set, the form submits as PATCH (saves the existing bid). */
+  editing?: { id: string };
+}): string {
+  const { profiles, customers, buildings, initial, submitLabel, formAction = '/app/bids/new', editing } = opts;
+  const isEditing = Boolean(editing);
+  const finalSubmitLabel = submitLabel ?? (isEditing ? 'Save changes' : 'Save as draft');
+  const pageEyebrow = isEditing ? 'Editing draft' : 'New bid';
+  const pageTitle = isEditing ? 'Edit bid' : 'Build a bid';
+  const pageSub = isEditing
+    ? 'Changes update the original bid. Line items are recalculated when you save.'
+    : 'Pick a profile, add the rooms, see the total update live.';
+
+  // Default profile = the isDefault one.
+  const defaultProfile = profiles.find((p) => p.isDefault) ?? profiles[0];
+  const profileId = initial?.profileId ?? defaultProfile?.id ?? '';
+
+  // Collect distinct task options from all profiles' productivity maps.
+  const taskOptions = new Set<string>();
+  for (const p of profiles) {
+    for (const t of Object.keys(p.productivity)) taskOptions.add(t);
+  }
+  const taskList = Array.from(taskOptions).sort();
+
+  const profileOptions = profiles.length === 0
+    ? '<option value="">— no profiles yet —</option>'
+    : profiles.map((p) => `<option value="${escape(p.id)}"${p.id === profileId ? ' selected' : ''}>${escape(p.name)}${p.isDefault ? ' · default' : ''}</option>`).join('');
+
+  const customerOptions = customers.length === 0
+    ? '<option value="">— no customers yet —</option>'
+    : `<option value="">— none —</option>` + customers.map((c) => `<option value="${escape(c.id)}"${c.id === (initial?.customerId ?? '') ? ' selected' : ''}>${escape(c.name)}</option>`).join('');
+
+  const buildingOptions = buildings.length === 0
+    ? '<option value="">— no buildings yet —</option>'
+    : `<option value="">— none —</option>` + buildings.map((b) => `<option value="${escape(b.id)}" data-customer-id="${escape(b.customerId ?? '')}"${b.id === (initial?.buildingId ?? opts.prefillFromBuildingId ?? '') ? ' selected' : ''}>${escape(b.name)} (${b.areas.length} areas)</option>`).join('');
+
+  // Pre-populated areas (or one empty row).
+  const areas: Array<{ name: string; sqft: number; task: string }> = initial?.areas && initial.areas.length > 0
+    ? initial.areas
+    : [{ name: '', sqft: 0, task: taskList[0] ?? 'general' }];
+
+  const initialAreasJson = JSON.stringify(areas).replace(/'/g, '&#39;');
+  const taskOptionsJson = JSON.stringify(taskList).replace(/'/g, '&#39;');
+
+  const body = `
+    <div class="shell">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">${escape(pageEyebrow)}</span>
+          <h1>${escape(pageTitle)}</h1>
+          <p class="page-sub">${escape(pageSub)}</p>
+        </div>
+        <a class="btn btn-ghost" href="/app/bids">${isEditing ? '← Back to bid' : '← Back to bids'}</a>
+      </div>
+
+      <form id="bid-form" action="${escape(formAction)}" method="post" novalidate>
+        <div class="bid-builder">
+          <div>
+            <div class="card" style="margin-bottom:24px;">
+              <div class="field">
+                <label for="f-title">Bid title</label>
+                <input id="f-title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — Q3 nightly" value="${escape(initial?.title ?? '')}" />
+                <span class="field-hint">Internal name. The customer sees this on the PDF.</span>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="f-profile">Price profile</label>
+                  <select id="f-profile" name="profileId" required>
+                    ${profileOptions}
+                  </select>
+                  <span class="field-hint">Determines wage, overhead, profit, productivity.</span>
+                </div>
+                <div class="field">
+                  <label for="f-visits">Visits per month</label>
+                  <input id="f-visits" name="visitsPerMonth" type="number" min="1" max="100" value="${initial?.visitsPerMonth ?? 1}" />
+                  <span class="field-hint">1 = one-time. 22 = nightly M–F.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom:24px;">
+              <div class="field-row">
+                <div class="field">
+                  <label for="f-customer">Customer (optional)</label>
+                  <select id="f-customer" name="customerId">
+                    ${customerOptions}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="f-building">Building (optional)</label>
+                  <select id="f-building" name="buildingId">
+                    ${buildingOptions}
+                  </select>
+                  <span class="field-hint">Picking a building loads its areas.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                <div class="card-label" style="margin:0;">Areas</div>
+                <span class="field-hint" id="areas-summary">0 areas · 0 sqft</span>
+              </div>
+              <div class="areas-editor" id="areas-editor" data-tasks='${taskOptionsJson}'>
+                <!-- area rows injected by JS -->
+              </div>
+              <button type="button" class="add-row" id="add-area">+ Add area</button>
+            </div>
+
+            <div style="margin-top:24px;display:flex;gap:12px;align-items:center;">
+              <button type="submit" class="btn btn-primary" id="save-btn">${escape(finalSubmitLabel)}</button>
+              <a class="btn btn-ghost" href="/app/bids">Cancel</a>
+              <span class="field-hint" id="save-status"></span>
+            </div>
+          </div>
+
+          <div class="preview-card" id="preview-card">
+            <div class="card-label">Live preview</div>
+            <h3 id="preview-title">—</h3>
+            <div class="preview-total mono" id="preview-total">$0.00</div>
+            <div class="preview-monthly" id="preview-monthly">$0.00/month</div>
+            <div class="preview-lines" id="preview-lines"></div>
+            <div class="preview-breakdown" id="preview-breakdown"></div>
+            <div id="preview-warnings" style="margin-top:12px;"></div>
+          </div>
+        </div>
+        <input type="hidden" name="areasJson" id="areasJson" value='${initialAreasJson}' />
+        ${isEditing ? `<input type="hidden" name="editingId" id="editingId" value="${escape(editing!.id)}" />` : ''}
+      </form>
+    </div>
+
+    <script>
+      (function () {
+        var form = document.getElementById('bid-form');
+        var editor = document.getElementById('areas-editor');
+        var areasJsonInput = document.getElementById('areasJson');
+        var addBtn = document.getElementById('add-area');
+        var tasks = JSON.parse(editor.getAttribute('data-tasks') || '[]');
+
+        function uuid() {
+          return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+            var r = Math.random() * 16 | 0;
+            return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+          });
+        }
+
+        function makeRow(area) {
+          var id = uuid();
+          var row = document.createElement('div');
+          row.className = 'area-row';
+          row.dataset.id = id;
+          var taskOpts = tasks.map(function (t) {
+            return '<option value="' + escape(t) + '"' + (t === area.task ? ' selected' : '') + '>' + escape(t) + '</option>';
+          }).join('');
+          row.innerHTML =
+            '<input type="text" data-field="name" placeholder="Area name (e.g. Lobby)" value="' + escape(area.name || '') + '" />' +
+            '<input type="number" data-field="sqft" placeholder="Sq ft" min="0" step="1" value="' + (area.sqft || 0) + '" />' +
+            '<select data-field="task">' + (taskOpts || '<option value="general">general</option>') + '</select>' +
+            '<button type="button" class="btn-remove" data-action="remove" aria-label="Remove area">×</button>';
+          return row;
+        }
+
+        function escape(s) {
+          return String(s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+          });
+        }
+
+        function readAreas() {
+          var rows = editor.querySelectorAll('.area-row');
+          var areas = [];
+          rows.forEach(function (r) {
+            var name = r.querySelector('[data-field="name"]').value.trim();
+            var sqft = parseInt(r.querySelector('[data-field="sqft"]').value, 10) || 0;
+            var task = r.querySelector('[data-field="task"]').value;
+            areas.push({ name: name, sqft: sqft, task: task });
+          });
+          return areas;
+        }
+
+        function updateAreasJson() {
+          areasJsonInput.value = JSON.stringify(readAreas());
+        }
+
+        function updateSummary() {
+          var areas = readAreas();
+          var totalSqft = areas.reduce(function (s, a) { return s + (a.sqft || 0); }, 0);
+          document.getElementById('areas-summary').textContent =
+            areas.length + ' area' + (areas.length === 1 ? '' : 's') + ' · ' + totalSqft.toLocaleString('en-US') + ' sqft';
+        }
+
+        // Seed with initial areas.
+        var initialAreas = JSON.parse(areasJsonInput.value || '[]');
+        if (initialAreas.length === 0) initialAreas = [{ name: '', sqft: 0, task: tasks[0] || 'general' }];
+        initialAreas.forEach(function (a) { editor.appendChild(makeRow(a)); });
+        updateSummary();
+
+        addBtn.addEventListener('click', function () {
+          var areas = readAreas();
+          areas.push({ name: '', sqft: 0, task: tasks[0] || 'general' });
+          // Append a new empty row.
+          var rows = editor.querySelectorAll('.area-row');
+          var last = rows[rows.length - 1];
+          var newRow = makeRow({ name: '', sqft: 0, task: tasks[0] || 'general' });
+          editor.appendChild(newRow);
+          newRow.querySelector('[data-field="name"]').focus();
+          updateAreasJson();
+          updateSummary();
+          scheduleRecalc();
+        });
+
+        editor.addEventListener('click', function (e) {
+          var t = e.target;
+          if (t && t.getAttribute('data-action') === 'remove') {
+            var row = t.closest('.area-row');
+            if (row) {
+              editor.removeChild(row);
+              // Always keep at least one row visible.
+              if (editor.querySelectorAll('.area-row').length === 0) {
+                editor.appendChild(makeRow({ name: '', sqft: 0, task: tasks[0] || 'general' }));
+              }
+              updateAreasJson();
+              updateSummary();
+              scheduleRecalc();
+            }
+          }
+        });
+
+        editor.addEventListener('input', function () {
+          updateAreasJson();
+          updateSummary();
+          scheduleRecalc();
+        });
+
+        // Other fields trigger recalc.
+        ['f-profile', 'f-visits'].forEach(function (id) {
+          document.getElementById(id).addEventListener('input', scheduleRecalc);
+          document.getElementById(id).addEventListener('change', scheduleRecalc);
+        });
+
+        // Building picker: load areas from building.
+        var buildingSelect = document.getElementById('f-building');
+        buildingSelect.addEventListener('change', function () {
+          var bid = buildingSelect.value;
+          if (!bid) return;
+          // Find the building and copy its areas into the editor.
+          // (Areas are baked into the page via window data — see build flow below.)
+          var all = window.__tidyBuildings || [];
+          var found = all.find(function (b) { return b.id === bid; });
+          if (!found) return;
+          // Clear editor.
+          editor.innerHTML = '';
+          found.areas.forEach(function (a) {
+            editor.appendChild(makeRow({ name: a.name, sqft: a.sqft || 0, task: a.task || (tasks[0] || 'general') }));
+          });
+          if (editor.querySelectorAll('.area-row').length === 0) {
+            editor.appendChild(makeRow({ name: '', sqft: 0, task: tasks[0] || 'general' }));
+          }
+          updateAreasJson();
+          updateSummary();
+          scheduleRecalc();
+        });
+
+        // Live preview.
+        var debounceT;
+        function scheduleRecalc() {
+          clearTimeout(debounceT);
+          debounceT = setTimeout(recalc, 200);
+        }
+
+        function recalc() {
+          var profileId = document.getElementById('f-profile').value;
+          var visits = parseInt(document.getElementById('f-visits').value, 10) || 1;
+          var areas = readAreas().filter(function (a) { return a.name; });
+
+          var titleEl = document.getElementById('preview-title');
+          var totalEl = document.getElementById('preview-total');
+          var monthlyEl = document.getElementById('preview-monthly');
+          var linesEl = document.getElementById('preview-lines');
+          var breakEl = document.getElementById('preview-breakdown');
+          var warnEl = document.getElementById('preview-warnings');
+
+          if (!profileId || areas.length === 0) {
+            titleEl.textContent = 'Add an area to see the total';
+            totalEl.textContent = '$0.00';
+            monthlyEl.textContent = '$0.00/month';
+            linesEl.innerHTML = '';
+            breakEl.innerHTML = '';
+            warnEl.innerHTML = '';
+            return;
+          }
+
+          fetch('/api/bids/calculate', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ profileId: profileId, areas: areas, visitsPerMonth: visits })
+          })
+            .then(function (res) { return res.json().then(function (j) { return { ok: res.ok, j: j }; }); })
+            .then(function (data) {
+              if (!data.ok) {
+                warnEl.innerHTML = '<div class="confirm-bar error">' + escape(data.j.message || data.j.error || 'Calc failed') + '</div>';
+                return;
+              }
+              var calc = data.j.calculation;
+              titleEl.textContent = data.j.profile ? data.j.profile.name : 'Preview';
+              totalEl.textContent = window.formatCents(calc.subtotals.perVisitCents);
+              monthlyEl.textContent = window.formatCents(calc.subtotals.monthlyCents) + '/month';
+              linesEl.innerHTML = calc.lineItems.map(function (li) {
+                return '<div class="preview-line">' +
+                  '<div><span class="name">' + escape(li.description) + '</span>' +
+                  '<span class="meta">' + (li.sqft || 0).toLocaleString('en-US') + ' sqft · ' + (li.hoursX100 / 100).toFixed(2) + 'h</span></div>' +
+                  '<span class="amount">' + window.formatCents(li.totalCents) + '</span></div>';
+              }).join('');
+              var s = calc.subtotals;
+              breakEl.innerHTML =
+                '<div class="row"><span>Labor</span><span class="mono">' + window.formatCents(s.laborCents) + '</span></div>' +
+                '<div class="row"><span>Consumables</span><span class="mono">' + window.formatCents(s.consumablesCents) + '</span></div>' +
+                '<div class="row"><span>Overhead</span><span class="mono">' + window.formatCents(s.overheadCents) + '</span></div>' +
+                '<div class="row"><span>Profit</span><span class="mono">' + window.formatCents(s.profitCents) + '</span></div>' +
+                '<div class="row total"><span>Per visit</span><span class="mono">' + window.formatCents(s.perVisitCents) + '</span></div>';
+              if (calc.warnings && calc.warnings.length > 0) {
+                warnEl.innerHTML = '<div class="confirm-bar" style="background:rgba(212,160,85,0.10);border-color:var(--amber);color:var(--paper);">' +
+                  calc.warnings.map(escape).join('<br>') + '</div>';
+              } else {
+                warnEl.innerHTML = '';
+              }
+            })
+            .catch(function (err) {
+              warnEl.innerHTML = '<div class="confirm-bar error">Network error</div>';
+            });
+        }
+
+        // Initial recalc.
+        scheduleRecalc();
+
+        // Form submit handler. Uses fetch (so we can show inline errors and
+        // redirect without a full page reload). Falls back to native submit
+        // if JS / fetch fails.
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var titleEl = document.getElementById('f-title');
+          if (!titleEl.value.trim()) {
+            tidyToast('Title is required', 'error');
+            titleEl.focus();
+            return;
+          }
+          var profileId = document.getElementById('f-profile').value;
+          if (!profileId) {
+            tidyToast('Pick a price profile first', 'error');
+            return;
+          }
+          var customerSelect = document.getElementById('f-customer');
+          var buildingSelect = document.getElementById('f-building');
+          var visits = parseInt(document.getElementById('f-visits').value, 10) || 1;
+          var areas = readAreas().filter(function (a) { return a.name; });
+          if (areas.length === 0) {
+            tidyToast('Add at least one area', 'error');
+            return;
+          }
+          var saveBtn = document.getElementById('save-btn');
+          var status = document.getElementById('save-status');
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving…';
+          status.textContent = '';
+          var editingIdEl = document.getElementById('editingId');
+          var isEditing = Boolean(editingIdEl && editingIdEl.value);
+          var endpoint = isEditing ? '/api/bids/' + editingIdEl.value : '/api/bids';
+          var method = isEditing ? 'PATCH' : 'POST';
+          try {
+            var res = await fetch(endpoint, {
+              method: method,
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                title: titleEl.value.trim(),
+                profileId: profileId,
+                customerId: customerSelect.value || null,
+                buildingId: buildingSelect.value || null,
+                visitsPerMonth: visits,
+                areas: areas,
+              })
+            });
+            var data = await res.json();
+            if (!res.ok) {
+              tidyToast(data.message || data.error || 'Save failed', 'error');
+              saveBtn.disabled = false;
+              saveBtn.textContent = '${escape(finalSubmitLabel)}';
+              return;
+            }
+            window.location.href = '/app/bids/' + data.bid.id;
+          } catch (err) {
+            tidyToast('Network error', 'error');
+            saveBtn.disabled = false;
+            saveBtn.textContent = '${escape(finalSubmitLabel)}';
+          }
+        });
+      })();
+    </script>
+  `;
+
+  return body;
+}
+
+appBidsNew.get('/new', async (c) => {
+  const user = c.get('user') as SessionUser | null;
+  if (!user) return c.redirect('/app');
+
+  const db = getDb(c.env.DB);
+  const orgRows = await db
+    .select({ id: schema.organizations.id })
+    .from(schema.members)
+    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
+    .where(eq(schema.members.userId, user.id))
+    .limit(1);
+  if (orgRows.length === 0) return c.redirect('/app');
+  const orgId = orgRows[0]!.id;
+
+  // Load profiles, customers, buildings for the dropdowns.
+  const profileRows = await db
+    .select({
+      id: schema.priceProfiles.id,
+      name: schema.priceProfiles.name,
+      isDefault: schema.priceProfiles.isDefault,
+      productivity: schema.priceProfiles.productivity,
+    })
+    .from(schema.priceProfiles)
+    .where(eq(schema.priceProfiles.orgId, orgId))
+    .orderBy(asc(schema.priceProfiles.name));
+
+  const customerRows = await db
+    .select({ id: schema.customers.id, name: schema.customers.name })
+    .from(schema.customers)
+    .where(eq(schema.customers.orgId, orgId))
+    .orderBy(asc(schema.customers.name));
+
+  const buildingRows = await db
+    .select({
+      id: schema.buildings.id,
+      name: schema.buildings.name,
+      customerId: schema.buildings.customerId,
+    })
+    .from(schema.buildings)
+    .where(eq(schema.buildings.orgId, orgId))
+    .orderBy(asc(schema.buildings.name));
+
+  // Load areas for each building.
+  const buildingIds = buildingRows.map((b) => b.id);
+  const areaRows = buildingIds.length > 0
+    ? await db
+        .select({
+          id: schema.areas.id,
+          buildingId: schema.areas.buildingId,
+          name: schema.areas.name,
+          sqft: schema.areas.sqft,
+          task: schema.areas.task,
+        })
+        .from(schema.areas)
+    : [];
+  const areasByBuilding = new Map<string, Array<{ id: string; name: string; sqft: number | null; task: string | null }>>();
+  for (const a of areaRows) {
+    if (!a.buildingId) continue;
+    const arr = areasByBuilding.get(a.buildingId) ?? [];
+    arr.push({ id: a.id, name: a.name, sqft: a.sqft, task: a.task });
+    areasByBuilding.set(a.buildingId, arr);
+  }
+  const buildings = buildingRows.map((b) => ({
+    id: b.id,
+    name: b.name,
+    customerId: b.customerId,
+    areas: areasByBuilding.get(b.id) ?? [],
+  }));
+
+  // Editing a draft? `?from=:id` loads that bid's data into the form.
+  const fromId = c.req.query('from') ?? undefined;
+  let editing: { id: string } | undefined;
+  let initial: {
+    title?: string;
+    customerId?: string | null;
+    buildingId?: string | null;
+    profileId?: string | null;
+    visitsPerMonth?: number;
+    areas?: Array<{ name: string; sqft: number; task: string }>;
+  } | undefined;
+
+  if (fromId) {
+    const sourceBid = await db
+      .select()
+      .from(schema.bids)
+      .where(and(eq(schema.bids.id, fromId), eq(schema.bids.orgId, orgId)))
+      .limit(1);
+    if (sourceBid.length === 0) return c.text('Bid not found', 404);
+    const bid = sourceBid[0]!;
+    if (bid.status !== 'draft') {
+      return c.text('Only draft bids can be edited in v1.', 409);
+    }
+    const lines = await db
+      .select()
+      .from(schema.bidLineItems)
+      .where(eq(schema.bidLineItems.bidId, fromId));
+    lines.sort((a, b) => a.sortOrder - b.sortOrder);
+    // Derive areas from line items (description is "<name> — <task>", split on last " — ").
+    initial = {
+      title: bid.title,
+      customerId: bid.customerId,
+      buildingId: bid.buildingId,
+      profileId: bid.priceProfileId,
+      // visitsPerMonth isn't stored; default to 1 when editing. v1 limitation.
+      visitsPerMonth: 1,
+      areas: lines.length > 0
+        ? lines.map((li) => ({
+            name: li.description.replace(/ — .*$/, '').trim(),
+            sqft: li.sqft,
+            task: li.task ?? 'general',
+          }))
+        : undefined,
+    };
+    editing = { id: bid.id };
+  } else {
+    // If the user came from a building link, prefill from it.
+    const prefillBuildingId = c.req.query('buildingId') ?? undefined;
+    const prefillBuilding = prefillBuildingId ? buildings.find((b) => b.id === prefillBuildingId) : undefined;
+    initial = prefillBuilding
+      ? {
+          buildingId: prefillBuilding.id,
+          customerId: prefillBuilding.customerId,
+          areas: prefillBuilding.areas.map((a) => ({ name: a.name, sqft: a.sqft ?? 0, task: a.task ?? 'general' })),
+        }
+      : undefined;
+  }
+
+  // Render the page + a window data script for the JS to read buildings.
+  const body = renderBidBuilder({
+    profiles: profileRows,
+    customers: customerRows,
+    buildings,
+    initial,
+    editing,
+  });
+
+  // Inject window data BEFORE the closing </body>. The JS reads from window.__tidyBuildings.
+  const html = renderShell({
+    title: editing ? 'Edit bid · Tidy' : 'New bid · Tidy',
+    body: body.replace('</main>', `
+      <script>window.__tidyBuildings = ${JSON.stringify(buildings).replace(/</g, '\\u003c')};</script>
+    </main>`),
+    env: 'signed-in',
+    user,
+    topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+  });
+
+  return c.html(html, 200, { 'Cache-Control': 'no-store' });
+});
+
+// POST /app/bids/new — handles the no-JS form submission. Calls the same
+// logic as POST /api/bids (calculate + save draft) and redirects to the new
+// bid's detail page. If the form includes `editingId`, it updates the
+// existing bid instead (PATCH behavior).
+appBidsNew.post('/new', async (c) => {
+  const user = c.get('user') as SessionUser | null;
+  if (!user) return c.redirect('/app');
+
+  const db = getDb(c.env.DB);
+  const orgRows = await db
+    .select({ id: schema.organizations.id })
+    .from(schema.members)
+    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
+    .where(eq(schema.members.userId, user.id))
+    .limit(1);
+  if (orgRows.length === 0) return c.redirect('/app');
+  const orgId = orgRows[0]!.id;
+
+  // Parse form data (URL-encoded).
+  const form = await c.req.formData();
+  const title = String(form.get('title') ?? '').trim();
+  const profileId = String(form.get('profileId') ?? '');
+  const customerIdRaw = String(form.get('customerId') ?? '');
+  const buildingIdRaw = String(form.get('buildingId') ?? '');
+  const visitsPerMonth = parseInt(String(form.get('visitsPerMonth') ?? '1'), 10) || 1;
+  const areasJson = String(form.get('areasJson') ?? '[]');
+  const editingId = String(form.get('editingId') ?? '').trim();
+
+  if (!title) return c.text('title is required', 400);
+  let areas: Array<{ name: string; sqft: number; task?: string }>;
+  try { areas = JSON.parse(areasJson); } catch { areas = []; }
+
+  // Resolve the profile.
+  const profileRow = profileId
+    ? (await db.select().from(schema.priceProfiles).where(eq(schema.priceProfiles.id, profileId)).limit(1))[0]
+    : (await db.select().from(schema.priceProfiles).where(eq(schema.priceProfiles.orgId, orgId)).limit(1))[0];
+  if (!profileRow) return c.text('no profile', 400);
+
+  // Run the calculator (inline import to keep this route self-contained).
+  const { calculateBid } = await import('../lib/bidding/calculator');
+  const calc = calculateBid({
+    profile: {
+      wagePerHourCents: profileRow.wagePerHourCents,
+      overheadPct: profileRow.overheadPct,
+      profitPct: profileRow.profitPct,
+      productivity: profileRow.productivity,
+      consumablesPerSqftCents: profileRow.consumablesPerSqftCents,
+    },
+    areas,
+    visitsPerMonth,
+  });
+
+  if (editingId) {
+    // PATCH path: update the existing draft bid. Verify it belongs to the org and is still a draft.
+    const existing = await db
+      .select()
+      .from(schema.bids)
+      .where(and(eq(schema.bids.id, editingId), eq(schema.bids.orgId, orgId)))
+      .limit(1);
+    if (existing.length === 0) return c.text('Bid not found', 404);
+    if (existing[0]!.status !== 'draft') {
+      return c.text('Only draft bids can be edited in v1.', 409);
+    }
+
+    await db
+      .update(schema.bids)
+      .set({
+        title,
+        customerId: customerIdRaw || null,
+        buildingId: buildingIdRaw || null,
+        priceProfileId: profileRow.id,
+        totalCents: calc.subtotals.perVisitCents,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.bids.id, editingId));
+
+    // Replace line items.
+    await db.delete(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, editingId));
+    if (calc.lineItems.length > 0) {
+      await db.insert(schema.bidLineItems).values(
+        calc.lineItems.map((li) => ({
+          id: crypto.randomUUID().replace(/-/g, ''),
+          bidId: editingId,
+          areaId: null,
+          description: li.description,
+          task: li.task,
+          sqft: li.sqft,
+          hoursX100: li.hoursX100,
+          rateCentsPerHour: li.rateCentsPerHour,
+          totalCents: li.totalCents,
+          sortOrder: li.sortOrder,
+        }))
+      );
+    }
+    return c.redirect(`/app/bids/${editingId}`, 303);
+  }
+
+  // POST path: create a new draft.
+  const now = new Date();
+  const bidId = crypto.randomUUID().replace(/-/g, '');
+  await db.insert(schema.bids).values({
+    id: bidId,
+    orgId,
+    customerId: customerIdRaw || null,
+    prospectId: null,
+    buildingId: buildingIdRaw || null,
+    priceProfileId: profileRow.id,
+    title,
+    status: 'draft',
+    totalCents: calc.subtotals.perVisitCents,
+    followUpCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  if (calc.lineItems.length > 0) {
+    await db.insert(schema.bidLineItems).values(
+      calc.lineItems.map((li) => ({
+        id: crypto.randomUUID().replace(/-/g, ''),
+        bidId,
+        areaId: null,
+        description: li.description,
+        task: li.task,
+        sqft: li.sqft,
+        hoursX100: li.hoursX100,
+        rateCentsPerHour: li.rateCentsPerHour,
+        totalCents: li.totalCents,
+        sortOrder: li.sortOrder,
+      }))
+    );
+  }
+
+  return c.redirect(`/app/bids/${bidId}`, 303);
+});
+
+export default appBidsNew;

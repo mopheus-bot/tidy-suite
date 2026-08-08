@@ -1,0 +1,439 @@
+/**
+ * /api/buildings — Building + Area CRUD.
+ *
+ * A building represents a job site (one address). It belongs to either a
+ * customer (won bid) OR a prospect (in-pipeline bid). It has metadata
+ * (name, address, total sqft, num rooms) and a list of areas (the leaves
+ * the calculator iterates over: "Office 1", "Restroom 1", etc.).
+ *
+ * Routes:
+ *   GET    /api/buildings                       — list (filter by ?customerId or ?prospectId)
+ *   GET    /api/buildings/:id                   — get one with areas
+ *   POST   /api/buildings                       — create
+ *   PATCH  /api/buildings/:id                   — update
+ *   DELETE /api/buildings/:id                   — delete (cascades to areas)
+ *   POST   /api/buildings/:id/areas             — add an area
+ *   PATCH  /api/buildings/:id/areas/:areaId     — update an area
+ *   DELETE /api/buildings/:id/areas/:areaId     — delete an area
+ */
+import { Hono } from 'hono';
+import { and, asc, eq } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
+import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
+
+const buildings = new Hono<AppContext>();
+
+buildings.use('*', requireAuth);
+
+const SEGMENTS = ['commercial', 'residential'] as const;
+type Segment = (typeof SEGMENTS)[number];
+
+function isSegment(s: unknown): s is Segment {
+  return typeof s === 'string' && (SEGMENTS as readonly string[]).includes(s);
+}
+
+type CreateBuildingBody = {
+  customerId?: string;
+  prospectId?: string;
+  name: string;
+  address?: string;
+  sqft?: number;
+  numRooms?: number;
+  segment?: Segment;
+  notes?: string;
+};
+
+function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (typeof r.name !== 'string' || r.name.trim().length === 0) return { error: 'name is required' };
+  if (r.name.length > 200) return { error: 'name must be ≤ 200 chars' };
+  if (r.sqft !== undefined && (typeof r.sqft !== 'number' || r.sqft < 0 || !Number.isInteger(r.sqft))) {
+    return { error: 'sqft must be a non-negative integer' };
+  }
+  if (r.numRooms !== undefined && (typeof r.numRooms !== 'number' || r.numRooms < 0 || !Number.isInteger(r.numRooms))) {
+    return { error: 'numRooms must be a non-negative integer' };
+  }
+  if (r.segment !== undefined && !isSegment(r.segment)) {
+    return { error: `segment must be one of: ${SEGMENTS.join(', ')}` };
+  }
+  if (r.customerId !== undefined && r.prospectId !== undefined) {
+    return { error: 'Specify exactly one of customerId or prospectId, not both.' };
+  }
+  if (r.customerId !== undefined && typeof r.customerId !== 'string') return { error: 'customerId must be a string' };
+  if (r.prospectId !== undefined && typeof r.prospectId !== 'string') return { error: 'prospectId must be a string' };
+
+  const out: CreateBuildingBody = { name: r.name.trim() };
+  if (typeof r.customerId === 'string') out.customerId = r.customerId;
+  if (typeof r.prospectId === 'string') out.prospectId = r.prospectId;
+  if (typeof r.address === 'string') out.address = r.address;
+  if (typeof r.sqft === 'number') out.sqft = r.sqft;
+  if (typeof r.numRooms === 'number') out.numRooms = r.numRooms;
+  if (isSegment(r.segment)) out.segment = r.segment;
+  if (typeof r.notes === 'string') out.notes = r.notes;
+  return out;
+}
+
+type UpdateBuildingBody = Partial<Omit<CreateBuildingBody, 'customerId' | 'prospectId'>>;
+function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (Object.keys(r).length === 0) return { error: 'No fields to update' };
+  const fake: Record<string, unknown> = { name: r.name ?? '__keep__' };
+  if (typeof r.sqft === 'number') fake.sqft = r.sqft;
+  if (typeof r.numRooms === 'number') fake.numRooms = r.numRooms;
+  if (r.segment !== undefined) fake.segment = r.segment;
+  if (r.address !== undefined) fake.address = r.address;
+  if (r.notes !== undefined) fake.notes = r.notes;
+  const result = validateCreateBuilding(fake);
+  if ('error' in result) return result;
+  const out: UpdateBuildingBody = {};
+  if (r.name !== undefined) out.name = result.name;
+  if (r.address !== undefined) out.address = result.address;
+  if (r.sqft !== undefined) out.sqft = result.sqft;
+  if (r.numRooms !== undefined) out.numRooms = result.numRooms;
+  if (r.segment !== undefined && isSegment(r.segment)) out.segment = r.segment;
+  if (r.notes !== undefined) out.notes = result.notes;
+  return out;
+}
+
+type CreateAreaBody = {
+  name: string;
+  sqft?: number;
+  surface?: string;
+  task?: string;
+  notes?: string;
+  includeEvenEmpty?: boolean;
+};
+
+function validateCreateArea(raw: unknown): CreateAreaBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (typeof r.name !== 'string' || r.name.trim().length === 0) return { error: 'name is required' };
+  if (r.name.length > 200) return { error: 'name must be ≤ 200 chars' };
+  if (r.sqft !== undefined && (typeof r.sqft !== 'number' || r.sqft < 0 || !Number.isInteger(r.sqft))) {
+    return { error: 'sqft must be a non-negative integer' };
+  }
+  for (const k of ['surface', 'task', 'notes'] as const) {
+    if (r[k] !== undefined && r[k] !== null && typeof r[k] !== 'string') {
+      return { error: `${k} must be a string` };
+    }
+  }
+  if (r.includeEvenEmpty !== undefined && typeof r.includeEvenEmpty !== 'boolean') {
+    return { error: 'includeEvenEmpty must be a boolean' };
+  }
+  const out: CreateAreaBody = { name: r.name.trim() };
+  if (typeof r.sqft === 'number') out.sqft = r.sqft;
+  if (typeof r.surface === 'string') out.surface = r.surface;
+  if (typeof r.task === 'string') out.task = r.task;
+  if (typeof r.notes === 'string') out.notes = r.notes;
+  if (typeof r.includeEvenEmpty === 'boolean') out.includeEvenEmpty = r.includeEvenEmpty;
+  return out;
+}
+
+type UpdateAreaBody = Partial<CreateAreaBody>;
+function validateUpdateArea(raw: unknown): UpdateAreaBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (Object.keys(r).length === 0) return { error: 'No fields to update' };
+  const fake: Record<string, unknown> = { name: r.name ?? '__keep__' };
+  if (typeof r.sqft === 'number') fake.sqft = r.sqft;
+  if (r.surface !== undefined) fake.surface = r.surface;
+  if (r.task !== undefined) fake.task = r.task;
+  if (r.notes !== undefined) fake.notes = r.notes;
+  if (r.includeEvenEmpty !== undefined) fake.includeEvenEmpty = r.includeEvenEmpty;
+  const result = validateCreateArea(fake);
+  if ('error' in result) return result;
+  const out: UpdateAreaBody = {};
+  if (r.name !== undefined) out.name = result.name;
+  if (r.sqft !== undefined) out.sqft = result.sqft;
+  if (r.surface !== undefined) out.surface = result.surface;
+  if (r.task !== undefined) out.task = result.task;
+  if (r.notes !== undefined) out.notes = result.notes;
+  if (r.includeEvenEmpty !== undefined) out.includeEvenEmpty = result.includeEvenEmpty;
+  return out;
+}
+
+function serializeBuilding(b: typeof schema.buildings.$inferSelect, areas: Array<typeof schema.areas.$inferSelect>) {
+  return {
+    id: b.id,
+    customerId: b.customerId,
+    prospectId: b.prospectId,
+    name: b.name,
+    address: b.address,
+    sqft: b.sqft,
+    numRooms: b.numRooms,
+    segment: b.segment,
+    notes: b.notes,
+    areas: areas.map(serializeArea),
+    createdAt: b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
+    updatedAt: b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt,
+  };
+}
+
+function serializeArea(a: typeof schema.areas.$inferSelect) {
+  return {
+    id: a.id,
+    buildingId: a.buildingId,
+    name: a.name,
+    sqft: a.sqft,
+    surface: a.surface,
+    task: a.task,
+    notes: a.notes,
+  };
+}
+
+// GET /api/buildings?customerId=&prospectId=
+buildings.get('/', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const customerId = c.req.query('customerId');
+  const prospectId = c.req.query('prospectId');
+
+  const filters = [eq(schema.buildings.orgId, org.id)];
+  if (customerId) filters.push(eq(schema.buildings.customerId, customerId));
+  if (prospectId) filters.push(eq(schema.buildings.prospectId, prospectId));
+
+  const rows = await db
+    .select()
+    .from(schema.buildings)
+    .where(and(...filters))
+    .orderBy(asc(schema.buildings.createdAt));
+
+  return c.json({ buildings: rows.map((b) => serializeBuilding(b, [])) });
+});
+
+// GET /api/buildings/:id — with areas
+buildings.get('/:id', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const buildingRows = await db
+    .select()
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.id, id), eq(schema.buildings.orgId, org.id)))
+    .limit(1);
+  if (buildingRows.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  const areas = await db
+    .select()
+    .from(schema.areas)
+    .where(eq(schema.areas.buildingId, id))
+    .orderBy(asc(schema.areas.id));
+
+  return c.json({ building: serializeBuilding(buildingRows[0]!, areas) });
+});
+
+// POST /api/buildings
+buildings.post('/', async (c) => {
+  const parsed = await parseJson<CreateBuildingBody>(c, validateCreateBuilding);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const now = new Date();
+  const id = generateId();
+
+  await db.insert(schema.buildings).values({
+    id,
+    orgId: org.id,
+    customerId: body.customerId ?? null,
+    prospectId: body.prospectId ?? null,
+    name: body.name,
+    address: body.address ?? null,
+    sqft: body.sqft ?? null,
+    numRooms: body.numRooms ?? null,
+    segment: body.segment ?? 'commercial',
+    notes: body.notes ?? null,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const rows = await db
+    .select()
+    .from(schema.buildings)
+    .where(eq(schema.buildings.id, id))
+    .limit(1);
+  return c.json({ building: serializeBuilding(rows[0]!, []) }, 201);
+});
+
+// PATCH /api/buildings/:id
+buildings.patch('/:id', async (c) => {
+  const parsed = await parseJson<UpdateBuildingBody>(c, validateUpdateBuilding);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select()
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.id, id), eq(schema.buildings.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  const updates: Partial<typeof schema.buildings.$inferInsert> = { updatedAt: new Date() };
+  if (body.name !== undefined) updates.name = body.name;
+  if (body.address !== undefined) updates.address = body.address;
+  if (body.sqft !== undefined) updates.sqft = body.sqft;
+  if (body.numRooms !== undefined) updates.numRooms = body.numRooms;
+  if (body.segment !== undefined) updates.segment = body.segment;
+  if (body.notes !== undefined) updates.notes = body.notes;
+
+  await db
+    .update(schema.buildings)
+    .set(updates)
+    .where(and(eq(schema.buildings.id, id), eq(schema.buildings.orgId, org.id)));
+
+  const areas = await db
+    .select()
+    .from(schema.areas)
+    .where(eq(schema.areas.buildingId, id));
+  const updated = await db
+    .select()
+    .from(schema.buildings)
+    .where(eq(schema.buildings.id, id))
+    .limit(1);
+  return c.json({ building: serializeBuilding(updated[0]!, areas) });
+});
+
+// DELETE /api/buildings/:id
+buildings.delete('/:id', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select()
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.id, id), eq(schema.buildings.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  // Block delete if a bid references this building (the bid would lose its context).
+  const bidRefs = await db
+    .select({ id: schema.bids.id })
+    .from(schema.bids)
+    .where(and(eq(schema.bids.buildingId, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (bidRefs.length > 0) {
+    return c.json({ error: 'in_use', message: 'Building is referenced by a bid. Delete the bid first.' }, 409);
+  }
+
+  await db
+    .delete(schema.buildings)
+    .where(and(eq(schema.buildings.id, id), eq(schema.buildings.orgId, org.id)));
+  return c.json({ ok: true });
+});
+
+// POST /api/buildings/:id/areas
+buildings.post('/:id/areas', async (c) => {
+  const parsed = await parseJson<CreateAreaBody>(c, validateCreateArea);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select()
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.id, id), eq(schema.buildings.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  const areaId = generateId();
+  await db.insert(schema.areas).values({
+    id: areaId,
+    buildingId: id,
+    name: body.name,
+    sqft: body.sqft ?? null,
+    surface: body.surface ?? null,
+    task: body.task ?? null,
+    notes: body.notes ?? null,
+  });
+
+  const rows = await db
+    .select()
+    .from(schema.areas)
+    .where(eq(schema.areas.id, areaId))
+    .limit(1);
+  return c.json({ area: serializeArea(rows[0]!) }, 201);
+});
+
+// PATCH /api/buildings/:id/areas/:areaId
+buildings.patch('/:id/areas/:areaId', async (c) => {
+  const parsed = await parseJson<UpdateAreaBody>(c, validateUpdateArea);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  const areaId = c.req.param('areaId');
+  if (!id || !areaId) return c.json({ error: 'missing_id' }, 400);
+
+  // Verify the building is in the org and the area belongs to the building.
+  const buildingRows = await db
+    .select()
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.id, id), eq(schema.buildings.orgId, org.id)))
+    .limit(1);
+  if (buildingRows.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  const areaRows = await db
+    .select()
+    .from(schema.areas)
+    .where(and(eq(schema.areas.id, areaId), eq(schema.areas.buildingId, id)))
+    .limit(1);
+  if (areaRows.length === 0) return c.json({ error: 'area_not_found' }, 404);
+
+  const updates: Partial<typeof schema.areas.$inferInsert> = {};
+  if (body.name !== undefined) updates.name = body.name;
+  if (body.sqft !== undefined) updates.sqft = body.sqft;
+  if (body.surface !== undefined) updates.surface = body.surface;
+  if (body.task !== undefined) updates.task = body.task;
+  if (body.notes !== undefined) updates.notes = body.notes;
+
+  await db.update(schema.areas).set(updates).where(eq(schema.areas.id, areaId));
+
+  const updated = await db
+    .select()
+    .from(schema.areas)
+    .where(eq(schema.areas.id, areaId))
+    .limit(1);
+  return c.json({ area: serializeArea(updated[0]!) });
+});
+
+// DELETE /api/buildings/:id/areas/:areaId
+buildings.delete('/:id/areas/:areaId', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  const areaId = c.req.param('areaId');
+  if (!id || !areaId) return c.json({ error: 'missing_id' }, 400);
+
+  const buildingRows = await db
+    .select()
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.id, id), eq(schema.buildings.orgId, org.id)))
+    .limit(1);
+  if (buildingRows.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  await db
+    .delete(schema.areas)
+    .where(and(eq(schema.areas.id, areaId), eq(schema.areas.buildingId, id)));
+  return c.json({ ok: true });
+});
+
+export default buildings;

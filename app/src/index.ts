@@ -1,0 +1,86 @@
+/**
+ * Tidy — main Worker entry.
+ *
+ * Stack: Hono on Cloudflare Workers · D1 (SQLite) · Drizzle ORM · better-auth.
+ * v0.1 (week 1): health check + landing redirect.
+ * v0.2 (week 2): auth (better-auth) + org management + signed-in app page.
+ * v0.3 (week 3): price profile + customer + building/area CRUD.
+ * v0.4 (week 4): bidding engine v1 — calculator + draft bids + bid list/get/delete.
+ * CRM, invoicing land in weeks 5–10.
+ */
+import { Hono } from 'hono';
+import type { Env } from './lib/env';
+import health from './routes/health';
+import auth from './routes/auth';
+import me from './routes/me';
+import orgs from './routes/orgs';
+import profiles from './routes/profiles';
+import customers from './routes/customers';
+import buildings from './routes/buildings';
+import bids from './routes/bids';
+import bidTemplates from './routes/bid-templates';
+import appPage from './routes/app';
+import appBids from './routes/app-bids';
+import appBidsNew from './routes/app-bids-new';
+import appBidDetail from './routes/app-bid-detail';
+import appProfiles from './routes/app-profiles';
+import appCustomers from './routes/app-customers';
+import appBuildings from './routes/app-buildings';
+
+const app = new Hono<{ Bindings: Env }>();
+
+// ----- Middleware -----
+app.use('*', async (c, next) => {
+  const start = Date.now();
+  await next();
+  const ms = Date.now() - start;
+  c.res.headers.set('X-Response-Time', `${ms}ms`);
+  c.res.headers.set('X-Service', 'tidy');
+});
+
+// ----- Routes -----
+app.route('/', health);
+// Auth (better-auth catch-all): /api/auth/sign-in, /api/auth/sign-up,
+// /api/auth/sign-out, /api/auth/session, /api/auth/callback/google, etc.
+app.route('/api/auth', auth);
+// Protected: current user.
+app.route('/api/me', me);
+// Protected: org management.
+app.route('/api/orgs', orgs);
+// Protected: price profiles CRUD (week 3).
+app.route('/api/profiles', profiles);
+// Protected: customers CRUD (week 3).
+app.route('/api/customers', customers);
+// Protected: buildings + areas CRUD (week 3).
+app.route('/api/buildings', buildings);
+// Protected: bids + calculate (week 4).
+app.route('/api/bids', bids);
+// Protected: bid templates (week 5).
+app.route('/api/bid-templates', bidTemplates);
+// Authenticated HTML app: sign-in form (signed out) or dashboard (signed in).
+app.route('/app', appPage);
+// Authenticated: /app/bids (list, /app/bids, /app/bids/new, /app/bids/:id).
+// All bid HTML routes mount at /app/bids and use internal /, /new, /:id paths.
+app.route('/app/bids', appBids);
+app.route('/app/bids', appBidsNew);
+app.route('/app/bids', appBidDetail);
+// Authenticated: /app/profiles (list + create + edit inline)
+app.route('/app/profiles', appProfiles);
+// Authenticated: /app/customers (list + create)
+app.route('/app/customers', appCustomers);
+// Authenticated: /app/buildings (list + create)
+app.route('/app/buildings', appBuildings);
+
+// Note: GET / is NOT routed here — it's served by the Cloudflare Workers
+// Assets feature (public/index.html = the marketing site).
+
+// 404
+app.notFound((c) => c.json({ error: 'not_found', path: c.req.path }, 404));
+
+// 500
+app.onError((err, c) => {
+  console.error('unhandled', err);
+  return c.json({ error: 'internal_server_error', message: err.message }, 500);
+});
+
+export default app;

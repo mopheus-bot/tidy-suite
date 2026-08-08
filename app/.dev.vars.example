@@ -1,0 +1,11 @@
+# Local development secrets.
+# Copy this to `.dev.vars` (git-ignored) and fill in real values.
+# For local dev, AUTH_SECRET can be anything non-empty.
+# GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are optional — Google signin is auto-enabled if both are set.
+
+AUTH_SECRET="dev-secret-change-me"
+BETTER_AUTH_URL="http://localhost:8787"
+
+# Optional — Google OAuth (https://console.cloud.google.com/apis/credentials)
+# GOOGLE_CLIENT_ID=""
+# GOOGLE_CLIENT_SECRET=""

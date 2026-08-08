@@ -1,0 +1,49 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "tidy"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Public env vars (NOT secrets — visible in source). For prod:
+#   - BETTER_AUTH_URL is the public base URL. better-auth uses it for
+#     trustedOrigins checks on auth endpoints.
+[vars]
+BETTER_AUTH_URL = "https://tidy.tidyhq.app"
+
+# Cloudflare account (TidySuite / tidy-test-account@proton.me).
+# Used for `wrangler deploy`, `wrangler d1 create`, etc.
+account_id = "8c995c329fee2ee6ab33d9d3d6a30e55"
+
+# Custom domain: the SaaS is served at tidy.tidyhq.app.
+# The tidyhq.app zone is in the same account (the authoring agent platform).
+routes = [
+  { pattern = "tidy.tidyhq.app", custom_domain = true }
+]
+
+# Tidy uses D1 (SQLite at the edge) for primary storage.
+# The database_id is set by `wrangler d1 create tidy-prod` and pasted in below.
+[[d1_databases]]
+binding = "DB"
+database_name = "tidy-prod"
+database_id = "be57cd31-286c-48e7-9b89-14c0f7039d13"
+migrations_dir = "migrations"
+
+# Local-only overrides
+[env.staging]
+name = "tidy-staging"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "tidy-staging"
+database_id = "REPLACE_AFTER_WRANGLER_D1_CREATE_STAGING"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true
+
+# Cloudflare Workers Assets: serve the marketing site (public/) at the root.
+# Requests matching a static file (GET /, /imgs/..., /videos/...) are served
+# before the Worker runs. The Worker still handles /app and /api/*.
+[assets]
+directory = "./public"
+binding = "ASSETS"

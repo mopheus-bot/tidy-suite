@@ -1,0 +1,850 @@
+/**
+ * /api/bids — Bid CRUD + the calculate preview.
+ *
+ * The bidding engine v1 (week 4) exposes two surfaces:
+ *
+ *   POST /api/bids/calculate   — pure preview. Takes a price profile + areas,
+ *                                 returns the calculation. NO DB WRITE.
+ *                                 Use this for the live preview in the bid
+ *                                 builder UI.
+ *
+ *   POST /api/bids              — calculate + save as a draft. Same inputs,
+ *                                 plus title + optional customerId/prospectId
+ *                                 + optional buildingId. Creates the bid
+ *                                 row and one bid_line_items row per area,
+ *                                 with hoursX100 + totalCents cached.
+ *
+ *   GET  /api/bids              — list bids for the active org (latest first).
+ *   GET  /api/bids/:id          — get a bid with its line items.
+ *   DELETE /api/bids/:id        — delete a draft (won/lost are archived in v2).
+ *
+ * Week 5 will add: PATCH /api/bids/:id (edit title/building/profile/areas),
+ * duplicate-bid, and template application.
+ */
+import { Hono } from 'hono';
+import { and, desc, eq } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
+import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
+import { calculateBid, type CalculationResult, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
+
+const bids = new Hono<AppContext>();
+
+bids.use('*', requireAuth);
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+/**
+ * Resolve a price profile from the org's profiles, falling back to the default
+ * if no id is provided. Throws an error if none exists.
+ */
+async function resolveProfile(
+  c: { env: AppContext['Bindings']; get: AppContext['Variables'] extends never ? never : (k: 'org') => { id: string } },
+  profileId: string | undefined
+): Promise<PriceProfileInput & { id: string; name: string; isDefault: boolean }> {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  let rows: Array<typeof schema.priceProfiles.$inferSelect>;
+  if (profileId) {
+    rows = await db
+      .select()
+      .from(schema.priceProfiles)
+      .where(
+        and(
+          eq(schema.priceProfiles.id, profileId),
+          eq(schema.priceProfiles.orgId, org.id)
+        )
+      )
+      .limit(1);
+  } else {
+    // Default
+    rows = await db
+      .select()
+      .from(schema.priceProfiles)
+      .where(
+        and(
+          eq(schema.priceProfiles.orgId, org.id),
+          eq(schema.priceProfiles.isDefault, true)
+        )
+      )
+      .limit(1);
+    if (rows.length === 0) {
+      // Any profile at all?
+      rows = await db
+        .select()
+        .from(schema.priceProfiles)
+        .where(eq(schema.priceProfiles.orgId, org.id))
+        .limit(1);
+    }
+  }
+
+  if (rows.length === 0) {
+    throw Object.assign(new Error('No price profile found. Create one first.'), { code: 'no_profile' });
+  }
+  const p = rows[0]!;
+  return {
+    id: p.id,
+    name: p.name,
+    isDefault: p.isDefault,
+    wagePerHourCents: p.wagePerHourCents,
+    overheadPct: p.overheadPct,
+    profitPct: p.profitPct,
+    productivity: p.productivity,
+    consumablesPerSqftCents: p.consumablesPerSqftCents,
+  };
+}
+
+/**
+ * Resolve areas from either (a) a buildingId (loads building.areas) or
+ * (b) inline area objects in the request.
+ */
+async function resolveAreas(
+  c: { env: AppContext['Bindings']; get: AppContext['Variables'] extends never ? never : (k: 'org') => { id: string } },
+  input: { buildingId?: string; areas?: AreaInput[] }
+): Promise<{ areas: Array<AreaInput & { areaId?: string }> }> {
+  if (input.buildingId) {
+    const db = getDb(c.env.DB);
+    const org = c.get('org');
+    const buildingRows = await db
+      .select()
+      .from(schema.buildings)
+      .where(
+        and(
+          eq(schema.buildings.id, input.buildingId),
+          eq(schema.buildings.orgId, org.id)
+        )
+      )
+      .limit(1);
+    if (buildingRows.length === 0) {
+      throw Object.assign(new Error('Building not found'), { code: 'building_not_found' });
+    }
+    const areaRows = await db
+      .select()
+      .from(schema.areas)
+      .where(eq(schema.areas.buildingId, input.buildingId));
+    return {
+      areas: areaRows.map((a) => ({
+        name: a.name,
+        sqft: a.sqft ?? 0,
+        task: a.task ?? undefined,
+        areaId: a.id,
+      })),
+    };
+  }
+  if (input.areas && input.areas.length > 0) {
+    return { areas: input.areas };
+  }
+  throw Object.assign(new Error('Either buildingId or areas[] is required'), { code: 'no_areas' });
+}
+
+// =============================================================================
+// Validate calculate payload
+// =============================================================================
+
+type CalculateBody = {
+  profileId?: string;
+  /** When set, return calculations for each profile side-by-side. */
+  profileIds?: string[];
+  buildingId?: string;
+  areas?: AreaInput[];
+  visitsPerMonth?: number;
+  defaultTask?: string;
+  minHoursPerVisit?: number;
+};
+
+function validateCalculateBody(raw: unknown): CalculateBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (r.profileId !== undefined && typeof r.profileId !== 'string') {
+    return { error: 'profileId must be a string' };
+  }
+  if (r.profileIds !== undefined) {
+    if (!Array.isArray(r.profileIds)) return { error: 'profileIds must be an array of strings' };
+    for (let i = 0; i < r.profileIds.length; i++) {
+      if (typeof r.profileIds[i] !== 'string') return { error: `profileIds[${i}] must be a string` };
+    }
+  }
+  if (r.profileId && r.profileIds) {
+    return { error: 'Specify profileId OR profileIds, not both.' };
+  }
+  if (r.buildingId !== undefined && typeof r.buildingId !== 'string') {
+    return { error: 'buildingId must be a string' };
+  }
+  if (r.areas !== undefined && !Array.isArray(r.areas)) {
+    return { error: 'areas must be an array' };
+  }
+  if (r.areas && Array.isArray(r.areas)) {
+    for (let i = 0; i < r.areas.length; i++) {
+      const a = r.areas[i] as Record<string, unknown> | null;
+      if (!a || typeof a !== 'object') return { error: `areas[${i}] must be an object` };
+      if (typeof a.name !== 'string' || a.name.trim().length === 0) {
+        return { error: `areas[${i}].name is required` };
+      }
+      if (a.name.length > 200) return { error: `areas[${i}].name must be ≤ 200 chars` };
+      if (a.sqft !== undefined && (typeof a.sqft !== 'number' || a.sqft < 0 || !Number.isInteger(a.sqft))) {
+        return { error: `areas[${i}].sqft must be a non-negative integer` };
+      }
+      if (a.task !== undefined && a.task !== null && typeof a.task !== 'string') {
+        return { error: `areas[${i}].task must be a string` };
+      }
+      if (a.includeEvenEmpty !== undefined && typeof a.includeEvenEmpty !== 'boolean') {
+        return { error: `areas[${i}].includeEvenEmpty must be a boolean` };
+      }
+    }
+  }
+  if (r.visitsPerMonth !== undefined && (typeof r.visitsPerMonth !== 'number' || r.visitsPerMonth < 1)) {
+    return { error: 'visitsPerMonth must be ≥ 1' };
+  }
+  if (r.defaultTask !== undefined && typeof r.defaultTask !== 'string') {
+    return { error: 'defaultTask must be a string' };
+  }
+  if (r.minHoursPerVisit !== undefined && (typeof r.minHoursPerVisit !== 'number' || r.minHoursPerVisit < 0)) {
+    return { error: 'minHoursPerVisit must be ≥ 0' };
+  }
+  if (!r.profileId && !r.buildingId && !r.areas) {
+    return { error: 'Provide at least one of: profileId, buildingId, or areas[]' };
+  }
+  // buildingId + areas together is fine: buildingId wins (areas are loaded
+  // from the building's saved areas). The form sends both because the
+  // areasJson hidden field always reflects the current editor state.
+  const out: CalculateBody = {};
+  if (typeof r.profileId === 'string') out.profileId = r.profileId;
+  if (Array.isArray(r.profileIds)) out.profileIds = r.profileIds as string[];
+  if (typeof r.buildingId === 'string') out.buildingId = r.buildingId;
+  if (Array.isArray(r.areas)) {
+    out.areas = (r.areas as Array<Record<string, unknown>>).map((a) => {
+      const obj: AreaInput = { name: (a.name as string).trim() };
+      if (typeof a.sqft === 'number') obj.sqft = a.sqft;
+      if (typeof a.task === 'string') obj.task = a.task;
+      if (typeof a.includeEvenEmpty === 'boolean') obj.includeEvenEmpty = a.includeEvenEmpty;
+      return obj;
+    });
+  }
+  if (typeof r.visitsPerMonth === 'number') out.visitsPerMonth = r.visitsPerMonth;
+  if (typeof r.defaultTask === 'string') out.defaultTask = r.defaultTask;
+  if (typeof r.minHoursPerVisit === 'number') out.minHoursPerVisit = r.minHoursPerVisit;
+  return out;
+}
+
+type CreateBidBody = CalculateBody & {
+  title: string;
+  customerId?: string;
+  prospectId?: string;
+  buildingId?: string;
+};
+
+function validateCreateBidBody(raw: unknown): CreateBidBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (typeof r.title !== 'string' || r.title.trim().length === 0) return { error: 'title is required' };
+  if (r.title.length > 200) return { error: 'title must be ≤ 200 chars' };
+  if (r.customerId !== undefined && typeof r.customerId !== 'string') return { error: 'customerId must be a string' };
+  if (r.prospectId !== undefined && typeof r.prospectId !== 'string') return { error: 'prospectId must be a string' };
+  if (r.customerId !== undefined && r.prospectId !== undefined) {
+    return { error: 'Specify exactly one of customerId or prospectId, not both.' };
+  }
+  const calcResult = validateCalculateBody(r);
+  if ('error' in calcResult) return calcResult;
+  // Re-assemble.
+  return {
+    title: r.title.trim(),
+    customerId: typeof r.customerId === 'string' ? r.customerId : undefined,
+    prospectId: typeof r.prospectId === 'string' ? r.prospectId : undefined,
+    ...calcResult,
+  };
+}
+
+// =============================================================================
+// Serializers
+// =============================================================================
+
+function serializeBidSummary(b: typeof schema.bids.$inferSelect) {
+  return {
+    id: b.id,
+    orgId: b.orgId,
+    customerId: b.customerId,
+    prospectId: b.prospectId,
+    buildingId: b.buildingId,
+    priceProfileId: b.priceProfileId,
+    title: b.title,
+    status: b.status,
+    totalCents: b.totalCents,
+    sentAt: b.sentAt ? (b.sentAt instanceof Date ? b.sentAt.toISOString() : b.sentAt) : null,
+    viewedAt: b.viewedAt ? (b.viewedAt instanceof Date ? b.viewedAt.toISOString() : b.viewedAt) : null,
+    decidedAt: b.decidedAt ? (b.decidedAt instanceof Date ? b.decidedAt.toISOString() : b.decidedAt) : null,
+    followUpCount: b.followUpCount,
+    pdfR2Key: b.pdfR2Key,
+    createdAt: b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
+    updatedAt: b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt,
+  };
+}
+
+function serializeBid(
+  b: typeof schema.bids.$inferSelect,
+  lineItems: Array<typeof schema.bidLineItems.$inferSelect>
+) {
+  return {
+    ...serializeBidSummary(b),
+    lineItems: lineItems.map((li) => ({
+      id: li.id,
+      areaId: li.areaId,
+      description: li.description,
+      task: li.task,
+      sqft: li.sqft,
+      hoursX100: li.hoursX100,
+      rateCentsPerHour: li.rateCentsPerHour,
+      totalCents: li.totalCents,
+      sortOrder: li.sortOrder,
+    })),
+  };
+}
+
+function calcToJson(calc: CalculationResult) {
+  return {
+    lineItems: calc.lineItems.map((li) => ({
+      description: li.description,
+      task: li.task,
+      sqft: li.sqft,
+      hoursX100: li.hoursX100,
+      rateCentsPerHour: li.rateCentsPerHour,
+      totalCents: li.totalCents,
+      sortOrder: li.sortOrder,
+    })),
+    subtotals: calc.subtotals,
+    perArea: calc.perArea,
+    warnings: calc.warnings,
+    visitsPerMonth: calc.visitsPerMonth,
+    totalHoursPerVisit: calc.totalHoursPerVisit,
+  };
+}
+
+// =============================================================================
+// Routes
+// =============================================================================
+
+// POST /api/bids/calculate — pure preview, no DB write.
+// Supports side-by-side comparison via profileIds: string[].
+bids.post('/calculate', async (c) => {
+  const parsed = await parseJson<CalculateBody>(c, validateCalculateBody);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  const { areas } = await resolveAreas(c, { buildingId: body.buildingId, areas: body.areas });
+
+  // Side-by-side: profileIds array. Returns calculations for each profile.
+  if (body.profileIds && body.profileIds.length > 0) {
+    const results: Array<{
+      profile: { id: string; name: string; isDefault: boolean };
+      calculation: ReturnType<typeof calcToJson>;
+    }> = [];
+    for (const profileId of body.profileIds) {
+      const profile = await resolveProfile(c, profileId);
+      const calc = calculateBid({
+        profile,
+        areas,
+        visitsPerMonth: body.visitsPerMonth,
+        defaultTask: body.defaultTask,
+        minHoursPerVisit: body.minHoursPerVisit,
+      });
+      results.push({
+        profile: { id: profile.id, name: profile.name, isDefault: profile.isDefault },
+        calculation: calcToJson(calc),
+      });
+    }
+    return c.json({ calculations: results });
+  }
+
+  // Single profile (default behavior).
+  const profile = await resolveProfile(c, body.profileId);
+  const calc = calculateBid({
+    profile,
+    areas,
+    visitsPerMonth: body.visitsPerMonth,
+    defaultTask: body.defaultTask,
+    minHoursPerVisit: body.minHoursPerVisit,
+  });
+  return c.json({
+    calculation: calcToJson(calc),
+    profile: { id: profile.id, name: profile.name, isDefault: profile.isDefault },
+  });
+});
+
+// POST /api/bids — create a draft bid from a calculation.
+bids.post('/', async (c) => {
+  const parsed = await parseJson<CreateBidBody>(c, validateCreateBidBody);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const now = new Date();
+
+  // Resolve profile + areas (and verify the building/customer/prospect belongs to org if provided).
+  const profile = await resolveProfile(c, body.profileId);
+  const { areas } = await resolveAreas(c, { buildingId: body.buildingId, areas: body.areas });
+
+  // Optional: validate that customerId / prospectId belong to the org.
+  if (body.customerId) {
+    const cust = await db
+      .select({ id: schema.customers.id })
+      .from(schema.customers)
+      .where(and(eq(schema.customers.id, body.customerId), eq(schema.customers.orgId, org.id)))
+      .limit(1);
+    if (cust.length === 0) return c.json({ error: 'customer_not_found' }, 404);
+  }
+  if (body.prospectId) {
+    const pros = await db
+      .select({ id: schema.prospects.id })
+      .from(schema.prospects)
+      .where(and(eq(schema.prospects.id, body.prospectId), eq(schema.prospects.orgId, org.id)))
+      .limit(1);
+    if (pros.length === 0) return c.json({ error: 'prospect_not_found' }, 404);
+  }
+
+  // Calculate.
+  const calc = calculateBid({
+    profile,
+    areas,
+    visitsPerMonth: body.visitsPerMonth,
+    defaultTask: body.defaultTask,
+    minHoursPerVisit: body.minHoursPerVisit,
+  });
+
+  // Insert the bid row. totalCents is the per-visit total in v1 — v2 stores
+  // per-visit + monthly separately. For a single-visit (one-time) bid this
+  // IS the total. For a recurring bid, v1 also stores per-visit and the
+  // monthly is the follow-up field on the bid (added in v2).
+  const bidId = generateId();
+  await db.insert(schema.bids).values({
+    id: bidId,
+    orgId: org.id,
+    customerId: body.customerId ?? null,
+    prospectId: body.prospectId ?? null,
+    buildingId: body.buildingId ?? null,
+    priceProfileId: profile.id,
+    title: body.title,
+    status: 'draft',
+    totalCents: calc.subtotals.perVisitCents,
+    followUpCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  // Insert line items.
+  if (calc.lineItems.length > 0) {
+    const lineItemValues = calc.lineItems.map((li, idx) => {
+      const matchedArea = calc.perArea[idx];
+      return {
+        id: generateId(),
+        bidId,
+        areaId: matchedArea ? findAreaIdFor(areas, matchedArea.areaName, idx) : null,
+        description: li.description,
+        task: li.task,
+        sqft: li.sqft,
+        hoursX100: li.hoursX100,
+        rateCentsPerHour: li.rateCentsPerHour,
+        totalCents: li.totalCents,
+        sortOrder: li.sortOrder,
+      };
+    });
+    await db.insert(schema.bidLineItems).values(lineItemValues);
+  }
+
+  // Read back.
+  const bidRows = await db
+    .select()
+    .from(schema.bids)
+    .where(eq(schema.bids.id, bidId))
+    .limit(1);
+  const lineRows = await db
+    .select()
+    .from(schema.bidLineItems)
+    .where(eq(schema.bidLineItems.bidId, bidId));
+
+  return c.json(
+    {
+      bid: serializeBid(bidRows[0]!, lineRows),
+      calculation: calcToJson(calc),
+    },
+    201
+  );
+});
+
+// Helper: find the areaId for a perArea result by matching name + index.
+function findAreaIdFor(areas: Array<AreaInput & { areaId?: string }>, name: string, idx: number): string | null {
+  // First try name match.
+  for (let i = 0; i < areas.length; i++) {
+    const a = areas[i]!;
+    if (a.name === name && a.areaId) return a.areaId;
+  }
+  // Fall back to index, skipping areas that were filtered out (zero sqft).
+  const indexed = areas.filter((a) => (a.sqft ?? 0) > 0 || a.includeEvenEmpty);
+  return indexed[idx]?.areaId ?? null;
+}
+
+// GET /api/bids
+bids.get('/', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const status = c.req.query('status');
+  const limit = Math.min(Math.max(parseInt(c.req.query('limit') ?? '50', 10) || 50, 1), 200);
+
+  const filters = [eq(schema.bids.orgId, org.id)];
+  if (status) filters.push(eq(schema.bids.status, status as 'draft' | 'sent' | 'viewed' | 'won' | 'lost'));
+
+  const rows = await db
+    .select()
+    .from(schema.bids)
+    .where(and(...filters))
+    .orderBy(desc(schema.bids.createdAt))
+    .limit(limit);
+
+  return c.json({ bids: rows.map(serializeBidSummary) });
+});
+
+// GET /api/bids/:id
+bids.get('/:id', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const bidRows = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (bidRows.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  const lineRows = await db
+    .select()
+    .from(schema.bidLineItems)
+    .where(eq(schema.bidLineItems.bidId, id));
+  // Sort line items in memory by sortOrder.
+  lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  return c.json({ bid: serializeBid(bidRows[0]!, lineRows) });
+});
+
+// DELETE /api/bids/:id
+bids.delete('/:id', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  // Only drafts can be deleted in v1. Sent/viewed/won/lost are archived (v2).
+  if (existing[0]!.status !== 'draft') {
+    return c.json(
+      { error: 'not_deletable', message: `Bids in '${existing[0]!.status}' status cannot be deleted in v1.` },
+      409
+    );
+  }
+
+  // Cascade delete line items first (FK cascade should handle it but be explicit).
+  await db.delete(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
+  await db
+    .delete(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)));
+
+  return c.json({ ok: true });
+});
+
+// =============================================================================
+// PATCH /api/bids/:id — edit a draft bid.
+// =============================================================================
+// Editable: title, customerId, prospectId, buildingId, priceProfileId, areas.
+// Recalculates line items if areas or profile change. Locked once status !== draft.
+type PatchBidBody = Partial<{
+  title: string;
+  customerId: string | null;
+  prospectId: string | null;
+  buildingId: string | null;
+  priceProfileId: string;
+  areas: AreaInput[];
+  visitsPerMonth: number;
+  defaultTask: string;
+  minHoursPerVisit: number;
+}>;
+
+function validatePatchBidBody(raw: unknown): PatchBidBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (Object.keys(r).length === 0) return { error: 'No fields to update' };
+  const out: PatchBidBody = {};
+  if (r.title !== undefined) {
+    if (typeof r.title !== 'string' || r.title.trim().length === 0) return { error: 'title must be a non-empty string' };
+    if (r.title.length > 200) return { error: 'title must be ≤ 200 chars' };
+    out.title = r.title.trim();
+  }
+  if (r.customerId !== undefined) {
+    if (r.customerId !== null && typeof r.customerId !== 'string') return { error: 'customerId must be a string or null' };
+    out.customerId = typeof r.customerId === 'string' ? r.customerId : null;
+  }
+  if (r.prospectId !== undefined) {
+    if (r.prospectId !== null && typeof r.prospectId !== 'string') return { error: 'prospectId must be a string or null' };
+    out.prospectId = typeof r.prospectId === 'string' ? r.prospectId : null;
+  }
+  if (r.buildingId !== undefined) {
+    if (r.buildingId !== null && typeof r.buildingId !== 'string') return { error: 'buildingId must be a string or null' };
+    out.buildingId = typeof r.buildingId === 'string' ? r.buildingId : null;
+  }
+  if (r.priceProfileId !== undefined) {
+    if (typeof r.priceProfileId !== 'string') return { error: 'priceProfileId must be a string' };
+    out.priceProfileId = r.priceProfileId;
+  }
+  if (r.areas !== undefined) {
+    if (!Array.isArray(r.areas)) return { error: 'areas must be an array' };
+    for (let i = 0; i < r.areas.length; i++) {
+      const a = r.areas[i] as Record<string, unknown> | null;
+      if (!a || typeof a !== 'object') return { error: `areas[${i}] must be an object` };
+      if (typeof a.name !== 'string' || a.name.trim().length === 0) {
+        return { error: `areas[${i}].name is required` };
+      }
+      if (a.sqft !== undefined && (typeof a.sqft !== 'number' || a.sqft < 0 || !Number.isInteger(a.sqft))) {
+        return { error: `areas[${i}].sqft must be a non-negative integer` };
+      }
+    }
+    out.areas = (r.areas as Array<Record<string, unknown>>).map((a) => {
+      const obj: AreaInput = { name: (a.name as string).trim() };
+      if (typeof a.sqft === 'number') obj.sqft = a.sqft;
+      if (typeof a.task === 'string') obj.task = a.task;
+      if (typeof a.includeEvenEmpty === 'boolean') obj.includeEvenEmpty = a.includeEvenEmpty;
+      return obj;
+    });
+  }
+  if (r.visitsPerMonth !== undefined) {
+    if (typeof r.visitsPerMonth !== 'number' || r.visitsPerMonth < 1) return { error: 'visitsPerMonth must be ≥ 1' };
+    out.visitsPerMonth = r.visitsPerMonth;
+  }
+  if (r.defaultTask !== undefined) {
+    if (typeof r.defaultTask !== 'string') return { error: 'defaultTask must be a string' };
+    out.defaultTask = r.defaultTask;
+  }
+  if (r.minHoursPerVisit !== undefined) {
+    if (typeof r.minHoursPerVisit !== 'number' || r.minHoursPerVisit < 0) {
+      return { error: 'minHoursPerVisit must be ≥ 0' };
+    }
+    out.minHoursPerVisit = r.minHoursPerVisit;
+  }
+  if (out.customerId !== undefined && out.prospectId !== undefined) {
+    return { error: 'Specify exactly one of customerId or prospectId, not both.' };
+  }
+  return out;
+}
+
+bids.patch('/:id', async (c) => {
+  const parsed = await parseJson<PatchBidBody>(c, validatePatchBidBody);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  if (existing[0]!.status !== 'draft') {
+    return c.json(
+      { error: 'not_editable', message: `Bids in '${existing[0]!.status}' status cannot be edited in v1.` },
+      409
+    );
+  }
+
+  // Verify customer/prospect/building belong to the org if changed.
+  if (typeof body.customerId === 'string') {
+    const cust = await db
+      .select({ id: schema.customers.id })
+      .from(schema.customers)
+      .where(and(eq(schema.customers.id, body.customerId), eq(schema.customers.orgId, org.id)))
+      .limit(1);
+    if (cust.length === 0) return c.json({ error: 'customer_not_found' }, 404);
+  }
+  if (typeof body.prospectId === 'string') {
+    const pros = await db
+      .select({ id: schema.prospects.id })
+      .from(schema.prospects)
+      .where(and(eq(schema.prospects.id, body.prospectId), eq(schema.prospects.orgId, org.id)))
+      .limit(1);
+    if (pros.length === 0) return c.json({ error: 'prospect_not_found' }, 404);
+  }
+  if (typeof body.buildingId === 'string') {
+    const bld = await db
+      .select({ id: schema.buildings.id })
+      .from(schema.buildings)
+      .where(and(eq(schema.buildings.id, body.buildingId), eq(schema.buildings.orgId, org.id)))
+      .limit(1);
+    if (bld.length === 0) return c.json({ error: 'building_not_found' }, 404);
+  }
+
+  // If areas or profile changed, recalculate and replace line items.
+  const needsRecalc = body.areas !== undefined || body.priceProfileId !== undefined || body.visitsPerMonth !== undefined;
+  if (needsRecalc) {
+    const profile = await resolveProfile(c, body.priceProfileId);
+    // If areas not provided, leave them as-is. If buildingId is being changed
+    // (or no areas provided), resolve from building/areas on the request.
+    let areas: Array<AreaInput & { areaId?: string }>;
+    if (body.areas) {
+      // Areas explicit; areaId references the previous building's areas only if same building.
+      const previousBuildingId = body.buildingId !== undefined
+        ? body.buildingId
+        : (existing[0]!.buildingId ?? undefined);
+      if (previousBuildingId) {
+        const areaRows = await db
+          .select()
+          .from(schema.areas)
+          .where(eq(schema.areas.buildingId, previousBuildingId));
+        const byName = new Map(areaRows.map((a) => [a.name, a.id]));
+        areas = body.areas.map((a) => ({ ...a, areaId: byName.get(a.name) }));
+      } else {
+        areas = body.areas;
+      }
+    } else {
+      // No new areas: keep existing. The "areas" on the bid ARE the existing line items, denormalized.
+      const lineRows = await db
+        .select()
+        .from(schema.bidLineItems)
+        .where(eq(schema.bidLineItems.bidId, id));
+      lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
+      areas = lineRows.map((li) => ({
+        name: li.description.replace(/ — .*$/, ''),
+        sqft: li.sqft,
+        task: li.task ?? undefined,
+        areaId: li.areaId ?? undefined,
+      }));
+    }
+
+    const calc = calculateBid({
+      profile,
+      areas,
+      visitsPerMonth: body.visitsPerMonth,
+      defaultTask: body.defaultTask,
+      minHoursPerVisit: body.minHoursPerVisit,
+    });
+
+    // Replace line items.
+    await db.delete(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
+    if (calc.lineItems.length > 0) {
+      const lineItemValues = calc.lineItems.map((li, idx) => {
+        const matchedArea = calc.perArea[idx];
+        return {
+          id: generateId(),
+          bidId: id,
+          areaId: matchedArea ? findAreaIdFor(areas, matchedArea.areaName, idx) : null,
+          description: li.description,
+          task: li.task,
+          sqft: li.sqft,
+          hoursX100: li.hoursX100,
+          rateCentsPerHour: li.rateCentsPerHour,
+          totalCents: li.totalCents,
+          sortOrder: li.sortOrder,
+        };
+      });
+      await db.insert(schema.bidLineItems).values(lineItemValues);
+    }
+
+    // Update totalCents.
+    await db
+      .update(schema.bids)
+      .set({ totalCents: calc.subtotals.perVisitCents, updatedAt: new Date() })
+      .where(eq(schema.bids.id, id));
+  }
+
+  // Update scalar fields.
+  const updates: Partial<typeof schema.bids.$inferInsert> = { updatedAt: new Date() };
+  if (body.title !== undefined) updates.title = body.title;
+  if (body.customerId !== undefined) updates.customerId = body.customerId;
+  if (body.prospectId !== undefined) updates.prospectId = body.prospectId;
+  if (body.buildingId !== undefined) updates.buildingId = body.buildingId;
+  if (body.priceProfileId !== undefined) updates.priceProfileId = body.priceProfileId;
+  if (Object.keys(updates).length > 1) {
+    await db.update(schema.bids).set(updates).where(eq(schema.bids.id, id));
+  }
+
+  // Read back.
+  const updated = await db.select().from(schema.bids).where(eq(schema.bids.id, id)).limit(1);
+  const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
+  lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  return c.json({ bid: serializeBid(updated[0]!, lineRows) });
+});
+
+// =============================================================================
+// POST /api/bids/:id/duplicate — clone a bid as a new draft.
+// =============================================================================
+bids.post('/:id/duplicate', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const source = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (source.length === 0) return c.json({ error: 'not_found' }, 404);
+  const sourceBid = source[0]!;
+
+  const sourceLines = await db
+    .select()
+    .from(schema.bidLineItems)
+    .where(eq(schema.bidLineItems.bidId, id));
+  sourceLines.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const newId = generateId();
+  const now = new Date();
+  await db.insert(schema.bids).values({
+    id: newId,
+    orgId: org.id,
+    customerId: sourceBid.customerId,
+    prospectId: sourceBid.prospectId,
+    buildingId: sourceBid.buildingId,
+    priceProfileId: sourceBid.priceProfileId,
+    title: `${sourceBid.title} (copy)`,
+    status: 'draft',
+    totalCents: sourceBid.totalCents,
+    followUpCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  if (sourceLines.length > 0) {
+    await db.insert(schema.bidLineItems).values(
+      sourceLines.map((li) => ({
+        id: generateId(),
+        bidId: newId,
+        areaId: li.areaId,
+        description: li.description,
+        task: li.task,
+        sqft: li.sqft,
+        hoursX100: li.hoursX100,
+        rateCentsPerHour: li.rateCentsPerHour,
+        totalCents: li.totalCents,
+        sortOrder: li.sortOrder,
+      }))
+    );
+  }
+
+  const newBid = await db.select().from(schema.bids).where(eq(schema.bids.id, newId)).limit(1);
+  const newLines = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, newId));
+  newLines.sort((a, b) => a.sortOrder - b.sortOrder);
+  return c.json({ bid: serializeBid(newBid[0]!, newLines) }, 201);
+});
+
+export default bids;

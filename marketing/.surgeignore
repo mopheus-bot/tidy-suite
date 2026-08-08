@@ -1,0 +1,9 @@
+node_modules/
+package.json
+package-lock.json
+validate.mjs
+validate-desktop.png
+validate-mobile.png
+spec.md
+*.log
+.DS_Store

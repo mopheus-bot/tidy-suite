@@ -1,0 +1,261 @@
+/**
+ * /app/buildings — Building list + create (inline).
+ *
+ * Server-rendered HTML. List of buildings with name, address, sqft, # areas.
+ * "+ New building" shows an inline form. Each row links to the building
+ * detail (or just shows it inline). v0.5: list + create only.
+ */
+import { Hono } from 'hono';
+import { asc, eq, sql } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import { createAuth } from '../lib/auth';
+import * as schema from '../db/schema';
+import type { Env } from '../lib/env';
+import { escape, renderShell, APP_TOPNAV, type SessionUser } from '../lib/page';
+
+const appBuildings = new Hono<{
+  Bindings: Env;
+  Variables: { user: SessionUser | null };
+}>();
+
+appBuildings.use('*', async (c, next) => {
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    c.set('user', (session?.user as SessionUser) ?? null);
+  } catch {
+    c.set('user', null);
+  }
+  await next();
+});
+
+appBuildings.get('/', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.redirect('/app');
+
+  const db = getDb(c.env.DB);
+  const orgRows = await db
+    .select({ id: schema.organizations.id })
+    .from(schema.members)
+    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
+    .where(eq(schema.members.userId, user.id))
+    .limit(1);
+  if (orgRows.length === 0) return c.redirect('/app');
+  const orgId = orgRows[0]!.id;
+
+  // Pull all customers for the picker.
+  const customers = await db
+    .select({ id: schema.customers.id, name: schema.customers.name })
+    .from(schema.customers)
+    .where(eq(schema.customers.orgId, orgId))
+    .orderBy(asc(schema.customers.name));
+
+  // Pull all buildings with their area counts.
+  const buildingRows = await db
+    .select({
+      id: schema.buildings.id,
+      name: schema.buildings.name,
+      address: schema.buildings.address,
+      sqft: schema.buildings.sqft,
+      numRooms: schema.buildings.numRooms,
+      segment: schema.buildings.segment,
+      customerId: schema.buildings.customerId,
+    })
+    .from(schema.buildings)
+    .where(eq(schema.buildings.orgId, orgId))
+    .orderBy(asc(schema.buildings.name));
+
+  // Area counts per building (single query).
+  const areaCounts = new Map<string, number>();
+  if (buildingRows.length > 0) {
+    const counts = await db
+      .select({
+        buildingId: schema.areas.buildingId,
+        n: sql<number>`COUNT(*)`.as('n'),
+      })
+      .from(schema.areas)
+      .groupBy(schema.areas.buildingId);
+    for (const c2 of counts) {
+      if (c2.buildingId) areaCounts.set(c2.buildingId, Number(c2.n));
+    }
+  }
+
+  const customerNameById = new Map(customers.map((c2) => [c2.id, c2.name]));
+
+  const showCreate = c.req.query('new') === '1';
+
+  const customerOptions = customers.length === 0
+    ? '<option value="">— no customers yet —</option>'
+    : '<option value="">— none —</option>' + customers.map((c2) => `<option value="${escape(c2.id)}">${escape(c2.name)}</option>`).join('');
+
+  const createForm = showCreate
+    ? `<form class="card" id="building-create-form" style="margin-top:24px;">
+        <div class="profile-grid">
+          <div class="field">
+            <label>Name *</label>
+            <input type="text" name="name" required maxlength="200" placeholder="e.g. Tower B — 1500 Broadway" />
+          </div>
+          <div class="field">
+            <label>Address</label>
+            <input type="text" name="address" maxlength="500" />
+          </div>
+          <div class="field">
+            <label>Customer</label>
+            <select name="customerId">${customerOptions}</select>
+          </div>
+          <div class="field">
+            <label>Segment</label>
+            <select name="segment">
+              <option value="commercial" selected>Commercial</option>
+              <option value="residential">Residential</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Total sqft</label>
+            <input type="number" name="sqft" min="0" step="1" placeholder="e.g. 25000" />
+          </div>
+          <div class="field">
+            <label># rooms</label>
+            <input type="number" name="numRooms" min="0" step="1" placeholder="e.g. 47" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Notes</label>
+          <textarea name="notes" rows="3" maxlength="2000" placeholder="Internal notes"></textarea>
+        </div>
+        <div style="margin-top:16px;display:flex;gap:8px;align-items:center;">
+          <button type="submit" class="btn btn-primary">Create building</button>
+          <a class="btn btn-ghost" href="/app/buildings">Cancel</a>
+          <span class="field-hint" data-status></span>
+        </div>
+      </form>`
+    : '';
+
+  const tableBody = buildingRows.length === 0
+    ? `<div class="table-empty">
+        <h2 style="margin:0 0 8px;font-size:20px;">No buildings yet</h2>
+        <p style="margin:0 0 20px;">A building is a job site — an address with rooms you can bid on.</p>
+      </div>`
+    : `<table class="table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Address</th>
+            <th>Customer</th>
+            <th>Segment</th>
+            <th style="text-align:right;">Sqft</th>
+            <th style="text-align:right;"># Areas</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${buildingRows.map((b) => `
+            <tr data-building-id="${escape(b.id)}">
+              <td>${escape(b.name)}</td>
+              <td>${b.address ? escape(b.address) : '<span style="color:var(--paper-3)">—</span>'}</td>
+              <td>${b.customerId ? escape(customerNameById.get(b.customerId) ?? '—') : '<span style="color:var(--paper-3)">—</span>'}</td>
+              <td><span class="badge ${b.segment === 'commercial' ? 'badge-sent' : 'badge-viewed'}">${b.segment}</span></td>
+              <td class="mono" style="text-align:right;">${b.sqft ? b.sqft.toLocaleString('en-US') : '—'}</td>
+              <td class="mono" style="text-align:right;">${areaCounts.get(b.id) ?? 0}</td>
+              <td>
+                <a class="btn btn-sm" href="/app/bids/new?buildingId=${encodeURIComponent(b.id)}">+ Bid</a>
+                <button class="btn btn-sm btn-danger" data-action="delete">Delete</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>`;
+
+  const body = `
+    <div class="shell">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">${buildingRows.length} ${buildingRows.length === 1 ? 'building' : 'buildings'}</span>
+          <h1>Buildings</h1>
+          <p class="page-sub">Job sites with rooms, sqft, surfaces. Use them in bids.</p>
+        </div>
+        <a class="btn btn-primary" href="/app/buildings?new=1">+ New building</a>
+      </div>
+
+      ${createForm}
+      ${tableBody}
+    </div>
+
+    <script>
+      (function () {
+        var form = document.getElementById('building-create-form');
+        if (form) {
+          form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var submitBtn = form.querySelector('button[type="submit"]');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Creating…';
+            var body = {};
+            form.querySelectorAll('input, textarea, select').forEach(function (i) {
+              if (i.name) body[i.name] = i.value;
+            });
+            try {
+              var res = await fetch('/api/buildings', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(body)
+              });
+              var data = await res.json();
+              if (res.ok) {
+                tidyToast('Building created', 'success');
+                setTimeout(function () { window.location.href = '/app/buildings'; }, 400);
+              } else {
+                tidyToast(data.message || data.error || 'Failed', 'error');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Create building';
+              }
+            } catch (err) {
+              tidyToast('Network error', 'error');
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Create building';
+            }
+          });
+        }
+
+        document.addEventListener('click', async function (e) {
+          var btn = e.target.closest('[data-action="delete"]');
+          if (!btn) return;
+          var row = btn.closest('tr');
+          var id = row && row.getAttribute('data-building-id');
+          if (!id) return;
+          if (!confirm('Delete this building?')) return;
+          btn.disabled = true;
+          try {
+            var res = await fetch('/api/buildings/' + id, { method: 'DELETE', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
+            if (res.ok) {
+              tidyToast('Deleted', 'success');
+              setTimeout(function () { window.location.reload(); }, 400);
+            } else {
+              var data = await res.json().catch(function () { return {}; });
+              tidyToast(data.message || 'Failed', 'error');
+              btn.disabled = false;
+            }
+          } catch (err) {
+            tidyToast('Network error', 'error');
+            btn.disabled = false;
+          }
+        });
+      })();
+    </script>
+  `;
+
+  return c.html(
+    renderShell({
+      title: 'Buildings · Tidy',
+      body,
+      env: 'signed-in',
+      user,
+      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Buildings' })),
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+export default appBuildings;

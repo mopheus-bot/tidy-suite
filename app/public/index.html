@@ -1,0 +1,1605 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0E0B08" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
+
+  <title>Tidy — Bid in 15 minutes. Win the work.</title>
+  <meta name="description" content="The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes. Free for the first 5 beta operators." />
+
+  <link rel="canonical" href="https://tidy.tidyhq.app/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Tidy — Bid in 15 minutes. Win the work." />
+  <meta property="og:description" content="The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes." />
+  <meta property="og:url" content="https://tidy.tidyhq.app/" />
+  <meta property="og:site_name" content="Tidy" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Tidy — Bid in 15 minutes. Win the work." />
+  <meta name="twitter:description" content="The new-age bidding engine for cleaning operators." />
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23E07856'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%230E0B08'>T</text></svg>" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Tidy",
+    "applicationCategory": "BusinessApplication",
+    "applicationSubCategory": "Janitorial and Commercial Cleaning Business Management Software",
+    "operatingSystem": "Web, iOS, Android (PWA)",
+    "description": "The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD",
+      "description": "Free tier available. Solo starts at $59/mo."
+    }
+  }
+  </script>
+
+  <style>
+    /* ---------- DESIGN TOKENS ---------- */
+    :root[data-theme="dark"] {
+      --ink: #0E0B08;
+      --ink-2: #1A1410;
+      --ink-3: #2A1F1A;
+      --paper: #F5EFE6;
+      --paper-2: #D4CABA;
+      --paper-3: #8B7E70;
+      --terra: #E07856;
+      --terra-deep: #C75A3C;
+      --amber: #D4A055;
+      --rule: rgba(245, 239, 230, 0.12);
+      --rule-strong: rgba(245, 239, 230, 0.22);
+      --shadow-1: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.25);
+      --shadow-2: 0 2px 4px rgba(0,0,0,0.4), 0 24px 64px rgba(0,0,0,0.5);
+      --grain: rgba(255, 220, 180, 0.03);
+    }
+    :root[data-theme="light"] {
+      --ink: #F8F4ED;
+      --ink-2: #FDF9F2;
+      --ink-3: #FFFFFF;
+      --paper: #1A1410;
+      --paper-2: #5A4F45;
+      --paper-3: #8B7E70;
+      --terra: #C75A3C;
+      --terra-deep: #A8452A;
+      --amber: #B8842E;
+      --rule: rgba(26, 20, 16, 0.10);
+      --rule-strong: rgba(26, 20, 16, 0.20);
+      --shadow-1: 0 1px 2px rgba(60,40,20,0.06), 0 8px 24px rgba(60,40,20,0.08);
+      --shadow-2: 0 2px 4px rgba(60,40,20,0.10), 0 24px 64px rgba(60,40,20,0.14);
+      --grain: rgba(60, 40, 20, 0.02);
+    }
+
+    /* ---------- RESET ---------- */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    body { margin: 0; }
+    img, video, svg { max-width: 100%; display: block; }
+    button { font: inherit; cursor: pointer; }
+    a { color: inherit; }
+
+    /* ---------- BASE ---------- */
+    :focus-visible {
+      outline: 2px solid var(--terra);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-size: 17px;
+      line-height: 1.6;
+      color: var(--paper);
+      background: var(--ink);
+      overflow-x: hidden;
+      transition: background-color 400ms ease, color 400ms ease;
+    }
+
+    /* Subtle warm grain on the whole page */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        radial-gradient(ellipse 80% 60% at 80% 0%, rgba(224, 120, 86, 0.08), transparent 60%),
+        radial-gradient(ellipse 60% 50% at 0% 100%, rgba(212, 160, 85, 0.04), transparent 60%);
+      z-index: 0;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ---------- TYPE ---------- */
+    h1, h2, h3, h4 {
+      font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+      font-weight: 400;
+      font-variation-settings: 'opsz' 144;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      margin: 0;
+      color: var(--paper);
+    }
+    h1 { font-size: clamp(56px, 9vw, 140px); font-weight: 500; }
+    h2 { font-size: clamp(40px, 5.5vw, 80px); }
+    h3 { font-size: clamp(24px, 2.4vw, 32px); font-weight: 500; }
+
+    .eyebrow {
+      font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--amber);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .eyebrow::before {
+      content: '';
+      width: 24px;
+      height: 1px;
+      background: var(--amber);
+      display: inline-block;
+    }
+
+    .lede {
+      font-size: clamp(18px, 1.6vw, 22px);
+      line-height: 1.55;
+      color: var(--paper-2);
+      max-width: 580px;
+      margin: 0;
+    }
+
+    /* ---------- SKIP LINK ---------- */
+    .skip {
+      position: absolute;
+      top: -100px;
+      left: 16px;
+      background: var(--terra);
+      color: var(--ink);
+      padding: 12px 16px;
+      border-radius: 4px;
+      font-weight: 600;
+      z-index: 1000;
+      text-decoration: none;
+      transition: top 200ms ease;
+    }
+    .skip:focus { top: 16px; }
+
+    /* ---------- HEADER ---------- */
+    .site-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      padding: 18px 0;
+      backdrop-filter: blur(12px) saturate(140%);
+      -webkit-backdrop-filter: blur(12px) saturate(140%);
+      background: color-mix(in srgb, var(--ink) 60%, transparent);
+      border-bottom: 1px solid transparent;
+      transition: border-color 240ms ease, background 240ms ease;
+    }
+    .site-header.scrolled { border-bottom-color: var(--rule); }
+    .site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--paper);
+      font-family: 'Fraunces', Georgia, serif;
+      font-weight: 500;
+      font-size: 22px;
+      letter-spacing: -0.02em;
+    }
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      background: var(--terra);
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 18px;
+    }
+
+    .nav-actions { display: inline-flex; align-items: center; gap: 8px; }
+    .nav-link {
+      color: var(--paper-2);
+      text-decoration: none;
+      font-size: 14px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      transition: color 200ms ease, background 200ms ease;
+    }
+    .nav-link:hover { color: var(--paper); background: var(--rule); }
+
+    .theme-toggle {
+      background: transparent;
+      border: 1px solid var(--rule-strong);
+      color: var(--paper-2);
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 200ms ease;
+    }
+    .theme-toggle:hover { color: var(--paper); border-color: var(--paper-2); }
+    .theme-toggle .sun { display: none; }
+    :root[data-theme="dark"] .theme-toggle .sun { display: block; }
+    :root[data-theme="dark"] .theme-toggle .moon { display: none; }
+
+    .btn-cta-header {
+      background: var(--terra);
+      color: var(--ink);
+      border: 0;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      transition: background 200ms ease, transform 200ms ease;
+      white-space: nowrap;
+    }
+    .btn-cta-header:hover { background: var(--terra-deep); }
+
+    /* ---------- HERO ---------- */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: flex;
+      align-items: center;
+      padding: 120px 0 80px;
+      overflow: hidden;
+      background: var(--ink);
+    }
+    .hero-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 0;
+      opacity: 0.55;
+      filter: contrast(1.05) saturate(0.85) hue-rotate(-8deg);
+    }
+    .hero-overlay {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(14, 11, 8, 0.55) 0%, rgba(14, 11, 8, 0.75) 60%, var(--ink) 100%),
+        radial-gradient(ellipse 60% 50% at 30% 60%, transparent 0%, rgba(14, 11, 8, 0.6) 100%);
+      z-index: 1;
+    }
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 32px;
+    }
+    .hero-eyebrow { margin-bottom: 8px; }
+    .hero-headline { max-width: 14ch; }
+    .hero-headline .word {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(16px);
+      animation: wordIn 800ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+    }
+    .hero-headline .word:nth-child(1) { animation-delay: 80ms; }
+    .hero-headline .word:nth-child(2) { animation-delay: 160ms; }
+    .hero-headline .word:nth-child(3) { animation-delay: 320ms; }
+    .hero-headline .word:nth-child(4) { animation-delay: 400ms; }
+    .hero-headline .word:nth-child(5) { animation-delay: 560ms; }
+    .hero-headline .word:nth-child(6) { animation-delay: 640ms; }
+    .hero-headline em { font-style: italic; color: var(--terra); font-weight: 400; }
+    .hero-cta-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 12px;
+      opacity: 0;
+      transform: translateY(12px);
+      animation: wordIn 800ms cubic-bezier(0.2, 0.7, 0.2, 1) 900ms forwards;
+    }
+    @keyframes wordIn { to { opacity: 1; transform: translateY(0); } }
+
+    .btn-primary, .btn-secondary {
+      padding: 16px 24px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 16px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      transition: background 200ms ease, transform 200ms ease, border-color 200ms ease;
+    }
+    .btn-primary {
+      background: var(--terra);
+      color: var(--ink);
+      border: 1px solid var(--terra);
+    }
+    .btn-primary:hover { background: var(--terra-deep); border-color: var(--terra-deep); transform: translateY(-1px); }
+    .btn-secondary {
+      background: transparent;
+      color: var(--paper);
+      border: 1px solid var(--rule-strong);
+    }
+    .btn-secondary:hover { border-color: var(--paper-2); }
+    .btn-primary .arrow, .btn-secondary .arrow {
+      transition: transform 200ms ease;
+    }
+    .btn-primary:hover .arrow, .btn-secondary:hover .arrow { transform: translateX(3px); }
+
+    .hero-stats {
+      display: flex;
+      gap: 40px;
+      flex-wrap: wrap;
+      margin-top: 32px;
+      opacity: 0;
+      transform: translateY(12px);
+      animation: wordIn 800ms cubic-bezier(0.2, 0.7, 0.2, 1) 1100ms forwards;
+    }
+    .hero-stat-num {
+      font-family: 'Fraunces', serif;
+      font-weight: 500;
+      font-size: clamp(28px, 3vw, 40px);
+      color: var(--paper);
+      letter-spacing: -0.02em;
+    }
+    .hero-stat-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+      margin-top: 4px;
+    }
+
+    .hero-scroll-cue {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: var(--paper-3);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      z-index: 2;
+      text-decoration: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .hero-scroll-cue::after {
+      content: '';
+      width: 1px;
+      height: 32px;
+      background: linear-gradient(180deg, var(--paper-3) 0%, transparent 100%);
+      animation: scrollLine 2.4s ease-in-out infinite;
+    }
+    @keyframes scrollLine {
+      0% { transform: scaleY(0); transform-origin: top; }
+      50% { transform: scaleY(1); transform-origin: top; }
+      51% { transform: scaleY(1); transform-origin: bottom; }
+      100% { transform: scaleY(0); transform-origin: bottom; }
+    }
+
+    /* ---------- SECTIONS ---------- */
+    section { padding: 120px 0; position: relative; }
+    .section-head { max-width: 760px; margin-bottom: 64px; }
+    .section-head .eyebrow { margin-bottom: 24px; }
+
+    /* ---------- TRUST BAR ---------- */
+    .trust {
+      padding: 56px 0;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+    .trust-row {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+    }
+    .trust-item { display: inline-flex; align-items: center; gap: 8px; }
+    .trust-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--terra);
+      box-shadow: 0 0 0 4px rgba(224, 120, 86, 0.15);
+    }
+    .trust-item strong {
+      color: var(--paper);
+      font-weight: 500;
+      font-family: 'Inter', sans-serif;
+      letter-spacing: 0;
+      text-transform: none;
+      font-size: 14px;
+    }
+
+    /* ---------- PROBLEM ---------- */
+    .problem-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1px;
+      background: var(--rule);
+      border: 1px solid var(--rule);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .problem-card {
+      background: var(--ink);
+      padding: 40px 32px;
+      position: relative;
+    }
+    .problem-num {
+      font-family: 'Fraunces', serif;
+      font-size: 64px;
+      font-weight: 300;
+      color: var(--terra);
+      line-height: 1;
+      margin-bottom: 24px;
+    }
+    .problem-card h3 { color: var(--paper); margin-bottom: 12px; font-size: 22px; }
+    .problem-card p { color: var(--paper-2); font-size: 16px; line-height: 1.6; margin: 0; }
+
+    /* ---------- WEDGE (split) ---------- */
+    .wedge-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+    @media (max-width: 900px) {
+      .wedge-grid { grid-template-columns: 1fr; }
+    }
+    .wedge-card {
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 20px;
+      padding: 40px;
+      position: relative;
+      overflow: hidden;
+    }
+    .wedge-card h3 { font-size: 28px; margin-bottom: 12px; }
+    .wedge-card p { color: var(--paper-2); margin: 0 0 24px; }
+    .wedge-card .eyebrow { margin-bottom: 24px; }
+
+    /* Calculator mockup */
+    .calc {
+      background: var(--ink-3);
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      padding: 24px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      color: var(--paper);
+    }
+    .calc-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Inter', sans-serif;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--paper-2);
+      letter-spacing: 0.04em;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .calc-title::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      background: var(--amber);
+      border-radius: 50%;
+    }
+    .calc-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 0;
+      color: var(--paper-2);
+    }
+    .calc-row strong { color: var(--paper); font-weight: 500; }
+    .calc-divider { height: 1px; background: var(--rule); margin: 12px 0; }
+    .calc-total {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: baseline;
+      gap: 8px;
+      padding-top: 12px;
+    }
+    .calc-total-label {
+      font-family: 'Inter', sans-serif;
+      font-weight: 600;
+      color: var(--paper);
+      font-size: 14px;
+    }
+    .calc-total-val {
+      font-family: 'Fraunces', serif;
+      font-size: 36px;
+      font-weight: 500;
+      color: var(--terra);
+      letter-spacing: -0.02em;
+    }
+    .calc-cta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(224, 120, 86, 0.12);
+      color: var(--terra);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      font-weight: 600;
+      margin-top: 16px;
+    }
+
+    /* PDF mockup */
+    .pdf {
+      background: var(--ink-3);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      aspect-ratio: 8.5/11;
+      max-height: 380px;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transform: perspective(1200px) rotateY(-3deg) rotateX(2deg);
+      transition: transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      box-shadow: var(--shadow-2);
+      position: relative;
+    }
+    .pdf:hover { transform: perspective(1200px) rotateY(0deg) rotateX(0deg); }
+    .pdf::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 30%);
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .pdf-logo {
+      width: 32px;
+      height: 32px;
+      background: var(--terra);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink);
+      font-family: 'Fraunces', serif;
+      font-weight: 700;
+      font-size: 18px;
+    }
+    .pdf-h1 {
+      font-family: 'Fraunces', serif;
+      font-size: 22px;
+      font-weight: 500;
+      color: var(--paper);
+      line-height: 1.1;
+      margin-top: 4px;
+    }
+    .pdf-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+    }
+    .pdf-divider { height: 1px; background: var(--rule-strong); margin: 8px 0; }
+    .pdf-table { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    .pdf-table-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 12px;
+      color: var(--paper-2);
+      padding: 4px 0;
+    }
+    .pdf-table-row.head { color: var(--paper-3); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; font-family: 'JetBrains Mono', monospace; }
+    .pdf-table-row.head strong { color: var(--paper); }
+    .pdf-row-divider { height: 1px; background: var(--rule); margin: 4px 0; }
+    .pdf-total {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: 'Fraunces', serif;
+      font-size: 24px;
+      font-weight: 500;
+      color: var(--paper);
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--rule-strong);
+    }
+
+    /* ---------- HOW IT WORKS ---------- */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 24px;
+    }
+    .step {
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 16px;
+      padding: 32px;
+      position: relative;
+    }
+    .step-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: var(--terra);
+      margin-bottom: 16px;
+      display: inline-block;
+    }
+    .step h3 { font-size: 26px; margin-bottom: 12px; }
+    .step p { color: var(--paper-2); margin: 0; }
+
+    /* ---------- FEATURES BENTO ---------- */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      grid-auto-rows: minmax(160px, auto);
+      gap: 16px;
+    }
+    @media (max-width: 900px) { .bento { grid-template-columns: repeat(2, 1fr); } }
+    .bento-card {
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 16px;
+      padding: 28px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 180px;
+    }
+    .bento-card.large { grid-column: span 4; }
+    .bento-card.medium { grid-column: span 3; }
+    .bento-card.small { grid-column: span 2; }
+    @media (max-width: 900px) {
+      .bento-card.large,
+      .bento-card.medium,
+      .bento-card.small { grid-column: span 2; }
+    }
+    .bento-card .feature-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: var(--ink-3);
+      border: 1px solid var(--rule);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--terra);
+      margin-bottom: 16px;
+    }
+    .bento-card h3 { font-size: 22px; margin-bottom: 8px; }
+    .bento-card p { color: var(--paper-2); font-size: 15px; margin: 0; }
+    .bento-card.tease {
+      background: linear-gradient(135deg, var(--ink-2) 0%, var(--ink-3) 100%);
+      border-color: var(--rule-strong);
+    }
+    .bento-card.tease .feature-icon { color: var(--amber); }
+    .bento-card .feature-pill {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+    }
+
+    /* ---------- PRICING ---------- */
+    .pricing {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .price-card {
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 18px;
+      padding: 32px 28px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .price-card.featured {
+      border-color: var(--terra);
+      background: linear-gradient(180deg, var(--ink-2) 0%, rgba(224, 120, 86, 0.06) 100%);
+    }
+    .price-card.featured::before {
+      content: 'Most popular';
+      position: absolute;
+      top: -1px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-50%);
+      background: var(--terra);
+      color: var(--ink);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+    .price-tier {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+      margin-bottom: 16px;
+    }
+    .price-amount {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .price-amount .num {
+      font-family: 'Fraunces', serif;
+      font-size: 56px;
+      font-weight: 500;
+      color: var(--paper);
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+    .price-amount .per {
+      font-size: 14px;
+      color: var(--paper-2);
+    }
+    .price-annual {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--paper-3);
+      margin-bottom: 24px;
+    }
+    .price-features {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14px;
+      color: var(--paper-2);
+    }
+    .price-features li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .price-features li::before {
+      content: '';
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23E07856' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='3 8 7 12 13 4'/></svg>");
+      background-size: contain;
+      background-repeat: no-repeat;
+      margin-top: 2px;
+    }
+    .price-cta {
+      margin-top: auto;
+      text-align: center;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      border: 1px solid var(--rule-strong);
+      color: var(--paper);
+      background: transparent;
+      transition: all 200ms ease;
+    }
+    .price-cta:hover { border-color: var(--paper-2); }
+    .price-card.featured .price-cta {
+      background: var(--terra);
+      border-color: var(--terra);
+      color: var(--ink);
+    }
+    .price-card.featured .price-cta:hover { background: var(--terra-deep); border-color: var(--terra-deep); }
+
+    /* ---------- BETA RECRUITMENT ---------- */
+    .beta {
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 24px;
+      padding: 80px 48px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .beta::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 800px;
+      height: 800px;
+      background: radial-gradient(circle, rgba(224, 120, 86, 0.10) 0%, transparent 60%);
+      pointer-events: none;
+    }
+    .beta-inner { position: relative; max-width: 720px; margin: 0 auto; }
+    .beta h2 { margin-bottom: 24px; }
+    .beta .lede { margin: 0 auto 32px; }
+    .beta-list {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin: 32px 0 40px;
+      font-size: 14px;
+      color: var(--paper-2);
+    }
+    .beta-list-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .beta-list-item::before {
+      content: '·';
+      color: var(--terra);
+      font-size: 28px;
+      line-height: 0;
+    }
+
+    /* ---------- FAQ ---------- */
+    .faq {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+    .faq-item {
+      border-bottom: 1px solid var(--rule);
+    }
+    .faq-question {
+      width: 100%;
+      background: none;
+      border: 0;
+      padding: 28px 0;
+      color: var(--paper);
+      font-family: 'Fraunces', serif;
+      font-size: 22px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+      letter-spacing: -0.01em;
+    }
+    .faq-question:hover { color: var(--terra); }
+    .faq-icon {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      position: relative;
+      transition: transform 300ms ease;
+    }
+    .faq-icon::before, .faq-icon::after {
+      content: '';
+      position: absolute;
+      background: var(--paper-2);
+      transition: background 200ms ease;
+    }
+    .faq-icon::before { top: 50%; left: 0; right: 0; height: 1.5px; transform: translateY(-50%); }
+    .faq-icon::after { top: 0; bottom: 0; left: 50%; width: 1.5px; transform: translateX(-50%); }
+    .faq-item[open] .faq-icon { transform: rotate(45deg); }
+    .faq-item[open] .faq-icon::before, .faq-item[open] .faq-icon::after { background: var(--terra); }
+    .faq-answer {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 400ms cubic-bezier(0.2, 0.7, 0.2, 1), padding 400ms ease;
+      color: var(--paper-2);
+      font-size: 16px;
+      line-height: 1.65;
+    }
+    .faq-item[open] .faq-answer {
+      max-height: 400px;
+      padding-bottom: 28px;
+    }
+
+    /* ---------- FOOTER ---------- */
+    .site-footer {
+      padding: 64px 0 48px;
+      border-top: 1px solid var(--rule);
+      margin-top: 40px;
+    }
+    .footer-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .footer-brand {
+      font-family: 'Fraunces', serif;
+      font-size: 18px;
+      color: var(--paper-2);
+    }
+    .footer-brand strong { color: var(--paper); font-weight: 500; }
+    .footer-meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .footer-meta a { color: var(--paper-3); text-decoration: none; }
+    .footer-meta a:hover { color: var(--paper); }
+
+    /* ---------- MOCKUP GALLERY (Inside Tidy) ---------- */
+    .mockup-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 32px;
+    }
+    .mockup-card {
+      margin: 0;
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 16px;
+      overflow: hidden;
+      transition: transform 400ms cubic-bezier(0.2, 0.7, 0.2, 1), border-color 400ms ease, box-shadow 400ms ease;
+    }
+    .mockup-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--rule-strong);
+      box-shadow: var(--shadow-2);
+    }
+    .mockup-card .mockup-img-wrap {
+      background: linear-gradient(180deg, var(--ink-3) 0%, var(--ink) 100%);
+      padding: 24px;
+      border-bottom: 1px solid var(--rule);
+      aspect-ratio: 16/10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .mockup-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      border-radius: 6px;
+    }
+    .mockup-card figcaption {
+      padding: 28px 32px 32px;
+    }
+    .mockup-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--amber);
+      display: block;
+      margin-bottom: 10px;
+    }
+    .mockup-sub {
+      font-family: 'Fraunces', serif;
+      font-size: 24px;
+      font-weight: 500;
+      color: var(--paper);
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      display: block;
+    }
+    .mockup-card .mockup-meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+      display: block;
+      margin-top: 16px;
+    }
+    @media (max-width: 720px) {
+      .mockup-grid { grid-template-columns: 1fr; gap: 20px; }
+      .mockup-card figcaption { padding: 24px; }
+    }
+
+    /* ---------- REVEAL ANIMATION ---------- */
+    .reveal {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1), transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .reveal.in {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+      .reveal { opacity: 1; transform: none; }
+      .hero-headline .word, .hero-cta-row, .hero-stats {
+        opacity: 1;
+        transform: none;
+        animation: none;
+      }
+    }
+
+    /* ---------- MOBILE ---------- */
+    @media (max-width: 720px) {
+      section { padding: 80px 0; }
+      .nav-link { display: none; }
+      .hero { padding: 100px 0 60px; }
+      .hero-cta-row { flex-direction: column; align-items: stretch; }
+      .btn-primary, .btn-secondary { justify-content: center; }
+      .wedge-card { padding: 28px; }
+      .beta { padding: 56px 24px; }
+      .site-footer { padding: 48px 0 32px; }
+      .footer-row { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header class="site-header" id="siteHeader">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="Tidy — home">
+        <span class="brand-mark">T</span>
+        <span>Tidy</span>
+      </a>
+      <div class="nav-actions">
+        <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#pricing">Pricing</a>
+        <a class="nav-link" href="#faq">FAQ</a>
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+          <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 9.5A6 6 0 0 1 6.5 2 6 6 0 1 0 14 9.5z"/>
+          </svg>
+          <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3.5"/>
+            <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/>
+          </svg>
+        </button>
+        <a class="btn-cta-header" href="/app">Sign up</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============ HERO ============ -->
+    <section class="hero" id="top" aria-label="Hero">
+      <video class="hero-video" autoplay muted loop playsinline preload="auto" aria-hidden="true">
+        <source src="./videos/hero_loop.mp4" type="video/mp4" />
+      </video>
+      <div class="hero-overlay"></div>
+      <div class="wrap hero-inner">
+        <div>
+          <span class="eyebrow hero-eyebrow">Private beta · invite only</span>
+          <h1 class="hero-headline">
+            <span class="word">Bid</span> <span class="word">in</span><br>
+            <span class="word"><em>15</em></span> <span class="word">minutes.</span><br>
+            <span class="word">Win</span> <span class="word">the work.</span>
+          </h1>
+          <p class="lede" style="margin-top: 28px;">
+            The new-age bidding engine for cleaning operators. Per-user pricing math. Agency-grade PDFs. Follow-up that closes.
+          </p>
+          <div class="hero-cta-row">
+            <a class="btn-primary" href="#beta">
+              Join the private beta
+              <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
+            </a>
+            <a class="btn-secondary" href="#how">
+              See how it works
+            </a>
+          </div>
+          <div class="hero-stats">
+            <div>
+              <div class="hero-stat-num">&lt;15m</div>
+              <div class="hero-stat-label">From building to bid</div>
+            </div>
+            <div>
+              <div class="hero-stat-num">5</div>
+              <div class="hero-stat-label">Beta operators (free forever)</div>
+            </div>
+            <div>
+              <div class="hero-stat-num">$59</div>
+              <div class="hero-stat-label">Solo, per month</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <a class="hero-scroll-cue" href="#problem" aria-label="Scroll to problem">Scroll</a>
+    </section>
+
+    <!-- ============ TRUST BAR ============ -->
+    <div class="trust">
+      <div class="wrap">
+        <div class="trust-row">
+          <span class="trust-item"><span class="trust-dot"></span> Built by <strong>TidySuite</strong></span>
+          <span class="trust-item"><span class="trust-dot"></span> 23 hand-coded products shipped this year</span>
+          <span class="trust-item"><span class="trust-dot"></span> 1 live client · 6 in active pitch</span>
+          <span class="trust-item"><span class="trust-dot"></span> Cloudflare-first · edge-native</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ PROBLEM ============ -->
+    <section id="problem">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">The problem</span>
+          <h2 style="margin-top: 24px;">You're losing bids to companies with bigger teams.</h2>
+          <p class="lede" style="margin-top: 20px;">Not because they clean better — because they bid faster and look more expensive.</p>
+        </div>
+        <div class="problem-grid">
+          <div class="problem-card reveal">
+            <div class="problem-num">01</div>
+            <h3>The math is fuzzy.</h3>
+            <p>You spend 4 hours per bid, guessing at hours, padding the price, hoping it sticks. Every bid feels like a coin flip.</p>
+          </div>
+          <div class="problem-card reveal">
+            <div class="problem-num">02</div>
+            <h3>The proposal looks cheap.</h3>
+            <p>It's a Google Doc with your logo on top. The building manager's already moved on to the next email before they finish reading it.</p>
+          </div>
+          <div class="problem-card reveal">
+            <div class="problem-num">03</div>
+            <h3>You forget to follow up.</h3>
+            <p>The bid goes cold. Three weeks pass. You meant to send a "just checking in" — you never did. The work goes to whoever did.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ WEDGE ============ -->
+    <section id="wedge">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">The wedge</span>
+          <h2 style="margin-top: 24px;">Two things that must be amazing.<br>They are.</h2>
+        </div>
+        <div class="wedge-grid">
+          <div class="wedge-card reveal">
+            <span class="eyebrow">01 · The calculator</span>
+            <h3 style="margin-top: 16px;">Your numbers, your calculator.</h3>
+            <p>Wage, overhead, profit, productivity by task, consumables per square foot, region. Save five profiles. Switch mid-bid. Compare what-ifs. The math stops being a guess.</p>
+            <div class="calc" role="figure" aria-label="Example price profile calculation">
+              <div class="calc-title">Acme Janitorial · Default profile</div>
+              <div class="calc-row"><span>Wage</span><strong>$18.50/hr</strong></div>
+              <div class="calc-row"><span>Overhead</span><strong>22%</strong></div>
+              <div class="calc-row"><span>Profit</span><strong>18%</strong></div>
+              <div class="calc-row"><span>Productivity</span><strong>2,500 sqft/hr</strong></div>
+              <div class="calc-divider"></div>
+              <div class="calc-row"><span>5,800 sqft · nightly</span><strong>2.4 hrs</strong></div>
+              <div class="calc-total">
+                <span class="calc-total-label">Per visit</span>
+                <span class="calc-total-val" data-count="$129.60">$129.60</span>
+              </div>
+              <span class="calc-cta-pill">↑ save 3 hrs per bid</span>
+            </div>
+          </div>
+          <div class="wedge-card reveal">
+            <span class="eyebrow">02 · The PDF</span>
+            <h3 style="margin-top: 16px;">A proposal that closes.</h3>
+            <p>Branded cover page. Your logo. Their building. Every line item, the workloading math, terms, signature line. Looks like it came from a $10K/year agency.</p>
+            <div class="pdf" role="figure" aria-label="Example branded proposal">
+              <div class="pdf-logo">A</div>
+              <div class="pdf-h1">Cleaning Proposal</div>
+              <div class="pdf-sub">PREPARED FOR · Bayside Tower</div>
+              <div class="pdf-divider"></div>
+              <div class="pdf-table">
+                <div class="pdf-table-row head"><span>Area</span><strong>Freq</strong><strong>Total</strong></div>
+                <div class="pdf-row-divider"></div>
+                <div class="pdf-table-row"><span>Lobby · 1,200 sqft</span><span>5x/wk</span><span>$420</span></div>
+                <div class="pdf-table-row"><span>Offices · 3,200 sqft</span><span>5x/wk</span><span>$680</span></div>
+                <div class="pdf-table-row"><span>Restrooms · 1,400 sqft</span><span>5x/wk</span><span>$310</span></div>
+                <div class="pdf-table-row"><span>Day porter</span><span>8 hrs</span><span>$148</span></div>
+              </div>
+              <div class="pdf-total"><span>Monthly</span><span>$6,672.00</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ HOW IT WORKS ============ -->
+    <section id="how">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">How it works</span>
+          <h2 style="margin-top: 24px;">Three steps.<br>Under fifteen minutes.</h2>
+        </div>
+        <div class="steps">
+          <div class="step reveal">
+            <span class="step-num">STEP 01</span>
+            <h3>Tell us about the building.</h3>
+            <p>Address, square footage, number of rooms, surfaces, frequency. For residential: bedrooms, bathrooms, add-ons. Tidy stores it; you'll never type it twice.</p>
+          </div>
+          <div class="step reveal">
+            <span class="step-num">STEP 02</span>
+            <h3>Tidy does the math.</h3>
+            <p>Your price profile → workloading + consumables + price + margin. Adjust on the fly. Compare two profiles side by side. The bid drafts itself.</p>
+          </div>
+          <div class="step reveal">
+            <span class="step-num">STEP 03</span>
+            <h3>Send the PDF. Track the bid.</h3>
+            <p>Branded proposal lands in their inbox. You see when they open it. Stale-bid follow-up auto-fires at day 3, 7, 14. Win, lose, or no-answer — close the loop.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ INSIDE TIDY (real product screenshots) ============ -->
+    <section id="inside">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Inside Tidy</span>
+          <h2 style="margin-top: 24px;">Real product.<br>Not wireframes.</h2>
+          <p class="lede" style="margin-top: 20px;">Actual interface screenshots from the build. No mockups dressed up as a product.</p>
+        </div>
+        <div class="mockup-grid">
+          <figure class="mockup-card reveal">
+            <div class="mockup-img-wrap">
+              <img src="./imgs/pdf.png" alt="Tidy branded PDF proposal interface" loading="lazy" onerror="this.style.display='none'" />
+            </div>
+            <figcaption>
+              <span class="mockup-label">Branded PDF proposal</span>
+              <span class="mockup-sub">The artifact that closes the deal.</span>
+              <span class="mockup-meta">v0.1 · GENERATED FROM A REAL BID</span>
+            </figcaption>
+          </figure>
+          <figure class="mockup-card reveal">
+            <div class="mockup-img-wrap">
+              <img src="./imgs/pipeline.png" alt="Tidy bid pipeline dashboard" loading="lazy" onerror="this.style.display='none'" />
+            </div>
+            <figcaption>
+              <span class="mockup-label">Bid pipeline</span>
+              <span class="mockup-sub">Every bid, every status, one view.</span>
+              <span class="mockup-meta">v0.1 · DRAFT → SENT → VIEWED → WON</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FEATURES BENTO ============ -->
+    <section id="features">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">What's in v1</span>
+          <h2 style="margin-top: 24px;">Everything you need to land the work.</h2>
+          <p class="lede" style="margin-top: 20px;">We cut 30% of what the legacy tools ship. We went deep on the rest.</p>
+        </div>
+        <div class="bento">
+          <div class="bento-card large reveal">
+            <div>
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h14M3 10h14M3 14h10"/></svg>
+              </div>
+              <h3>Per-user price profiles</h3>
+              <p>5+ profiles per account. Commercial and residential task taxonomies, both ready. What-if comparison built in.</p>
+            </div>
+            <span class="feature-pill">FLAGSHIP</span>
+          </div>
+          <div class="bento-card small reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v14M5 17h10M9 6h6M9 10h6M9 14h4"/></svg>
+            </div>
+            <h3>Branded PDFs</h3>
+            <p>Cover, line items, workloading math, terms, signature. Looks like an agency.</p>
+          </div>
+          <div class="bento-card small reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
+            </div>
+            <h3>Bid pipeline</h3>
+            <p>Draft → sent → viewed → won/lost. Open tracking. One-click status.</p>
+          </div>
+          <div class="bento-card medium reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><circle cx="14" cy="13" r="3"/><path d="M2 17c0-2.8 2.2-5 5-5s5 2.2 5 5M11 4c2.8 0 5 2.2 5 5"/></svg>
+            </div>
+            <h3>CRM, no bloat</h3>
+            <p>Customers from won bids. Prospects from your intake form. Kanban pipeline. Notes, contacts, basic email log. That's it.</p>
+          </div>
+          <div class="bento-card medium reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="M3 9h14M6 13h2"/></svg>
+            </div>
+            <h3>Invoicing + Stripe</h3>
+            <p>Auto-generated from a won bid. Branded invoice PDF. Card payments. Pay-by-link, no login required for the customer.</p>
+          </div>
+          <div class="bento-card small reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 4 4-4 5 4M3 12l5 4 4-4 5 4"/></svg>
+            </div>
+            <h3>Auto follow-up</h3>
+            <p>Day 3, 7, 14 stale-bid nudge. You write the email once; Tidy sends it.</p>
+          </div>
+          <div class="bento-card small reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="8" height="16" rx="1.5"/><path d="M9 5h2M9 15h2"/></svg>
+            </div>
+            <h3>Mobile-first PWA</h3>
+            <p>Works on any device. Install to homescreen. No app store. No downloads.</p>
+          </div>
+          <div class="bento-card large tease reveal">
+            <div>
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+              </div>
+              <h3>And we're not done.</h3>
+              <p>Scheduling, timekeeping, checklists, QC inspections, native iOS for crews, and more bidding modules (carpet, windows, post-construction) are all on the v2/v3 roadmap. We ship them when the beta cohort tells us to.</p>
+            </div>
+            <span class="feature-pill">V2 / V3</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PRICING ============ -->
+    <section id="pricing">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Pricing</span>
+          <h2 style="margin-top: 24px;">Public. Transparent.<br>No "request a demo" gate.</h2>
+          <p class="lede" style="margin-top: 20px;">The free tier is a real free tier — you can stay free forever at low volume. Pay when Tidy earns its keep.</p>
+        </div>
+        <div class="pricing">
+          <div class="price-card reveal">
+            <div class="price-tier">Free</div>
+            <div class="price-amount"><span class="num">$0</span><span class="per">/mo</span></div>
+            <div class="price-annual">Forever-free at low volume</div>
+            <ul class="price-features">
+              <li>1 user, 1 org</li>
+              <li>3 active bids / month</li>
+              <li>Watermark-free PDFs</li>
+              <li>Public invoice pay-by-link</li>
+            </ul>
+            <a class="price-cta" href="#beta">Get started</a>
+          </div>
+          <div class="price-card featured reveal">
+            <div class="price-tier">Solo</div>
+            <div class="price-amount"><span class="num">$59</span><span class="per">/mo</span></div>
+            <div class="price-annual">or $590/yr — save $118</div>
+            <ul class="price-features">
+              <li>1 user, unlimited bids</li>
+              <li>5 price profiles (commercial + residential)</li>
+              <li>Branded PDFs + follow-up automation</li>
+              <li>Basic CRM</li>
+            </ul>
+            <a class="price-cta" href="#beta">Start Solo</a>
+          </div>
+          <div class="price-card reveal">
+            <div class="price-tier">Pro</div>
+            <div class="price-amount"><span class="num">$129</span><span class="per">/mo</span></div>
+            <div class="price-annual">or $1,290/yr</div>
+            <ul class="price-features">
+              <li>Up to 5 users</li>
+              <li>Unlimited price profiles</li>
+              <li>Full CRM + invoicing + Stripe</li>
+              <li>All v2.5 bidding modules</li>
+            </ul>
+            <a class="price-cta" href="#beta">Start Pro</a>
+          </div>
+          <div class="price-card reveal">
+            <div class="price-tier">Business</div>
+            <div class="price-amount"><span class="num">$299</span><span class="per">/mo</span></div>
+            <div class="price-annual">or $2,990/yr</div>
+            <ul class="price-features">
+              <li>Up to 20 users</li>
+              <li>Multi-location</li>
+              <li>Priority support</li>
+              <li>API access + native iOS (v2)</li>
+            </ul>
+            <a class="price-cta" href="#beta">Talk to us</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ BETA RECRUITMENT ============ -->
+    <section id="beta">
+      <div class="wrap">
+        <div class="beta reveal">
+          <div class="beta-inner">
+            <span class="eyebrow">Private beta</span>
+            <h2 style="margin-top: 24px;">Five operators.<br>Free for life.</h2>
+            <p class="lede" style="margin-top: 20px;">We're onboarding five cleaning operators to design v1 with us. You get the product free, forever, in exchange for 30 minutes of feedback every other week.</p>
+            <!-- TODO (week 11): replace mailto with a real form → Worker → D1 → Resend + CRM prospect. See docs/PRODUCT.md §10a. -->
+            <div class="beta-list">
+              <span class="beta-list-item">Direct line to the builder</span>
+              <span class="beta-list-item">Free forever</span>
+              <span class="beta-list-item">Shape the v2 features</span>
+            </div>
+            <a class="btn-primary" href="mailto:hello@tidyhq.app?subject=Apply%20for%20the%20Tidy%20private%20beta&body=Hi%20—%20I%20run%20a%20cleaning%20business%20and%20I%27d%20like%20to%20apply%20for%20the%20private%20beta.%0A%0ABusiness%20name%3A%0A%20%E2%80%A2%20Crew%20size%3A%0A%20%E2%80%A2%20Currently%20using%3A%0A%20%E2%80%A2%20Biggest%20pain%20in%20your%20bidding%20today%3A">
+              Apply for the beta
+              <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
+            </a>
+            <p style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-3); margin-top: 24px;">Or email <a href="mailto:hello@tidyhq.app" style="color: var(--paper-2); text-decoration: none; border-bottom: 1px solid var(--rule-strong);">hello@tidyhq.app</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FAQ ============ -->
+    <section id="faq">
+      <div class="wrap">
+        <div class="section-head reveal" style="text-align: center; margin: 0 auto 64px; max-width: 760px;">
+          <span class="eyebrow" style="margin-left: auto; margin-right: auto;">FAQ</span>
+          <h2 style="margin-top: 24px;">Honest answers.</h2>
+        </div>
+        <div class="faq">
+          <details class="faq-item">
+            <summary class="faq-question">What does the free tier actually include? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">One user, one org, three active bids per month, watermark-free PDFs, and a public invoice pay-by-link. You can use it forever. The free tier is the front door, not a 14-day trial that yells at you.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">Can I bring my data in from CleanGuru / Jobber / a spreadsheet? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Yes. CSV/JSON export for every entity, from day one. We have a "paste from spreadsheet" importer for customers, prospects, and price profiles that we're dogfooding right now. CleanGuru and Jobber both let you export CSV — bring it.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">Do you integrate with QuickBooks? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Not in v1. It's on the v3 roadmap. The interim path: Tidy invoices export as IIF / QBO files you can import, and we send a Stripe payment receipt that QuickBooks Online picks up automatically. Good enough for most operators; not good enough for accountants, which is why v3 is real.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">Is there a mobile app? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Tidy v1 is a PWA — install-to-homescreen on any device, no app store. A native iOS app is on the v2/v3 roadmap for the crew side (scheduling + timekeeping + checklists). PWA is genuinely good enough for the office side in 2026; for the field side we'll go native once the v2 features are real.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">What happens to my data if I cancel? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">You own it. One-click export of everything (customers, prospects, bids, invoices, payments, email log) as a zipped JSON + CSV bundle. We keep your data for 30 days after cancellation in case you change your mind, then it's deleted. You don't need to email us to get it back.</div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-row">
+        <div class="footer-brand">
+          <strong>Tidy</strong> · Built by <a href="https://tidyhq.app" style="color: var(--paper-2); text-decoration: none; border-bottom: 1px solid var(--rule-strong);">TidySuite</a>
+        </div>
+        <div class="footer-meta">
+          <a href="mailto:hello@tidyhq.app">hello@tidyhq.app</a>
+          <a href="https://github.com/tidy-test-account" rel="noopener">GitHub</a>
+          <span>© 2026</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // ---------- THEME TOGGLE ----------
+    (function () {
+      const STORAGE_KEY = 'tidy-theme';
+      const root = document.documentElement;
+      const toggle = document.getElementById('themeToggle');
+
+      function applyTheme(t) {
+        root.setAttribute('data-theme', t);
+      }
+
+      // Load preference
+      let pref;
+      try { pref = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+      if (!pref) {
+        pref = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      applyTheme(pref);
+
+      if (toggle) {
+        toggle.addEventListener('click', function () {
+          const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          applyTheme(next);
+          try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
+        });
+      }
+    })();
+
+    // ---------- HEADER SCROLL STATE ----------
+    (function () {
+      const header = document.getElementById('siteHeader');
+      if (!header) return;
+      let ticking = false;
+      window.addEventListener('scroll', function () {
+        if (!ticking) {
+          window.requestAnimationFrame(function () {
+            header.classList.toggle('scrolled', window.scrollY > 12);
+            ticking = false;
+          });
+          ticking = true;
+        }
+      }, { passive: true });
+    })();
+
+    // ---------- INTERSECTION OBSERVER REVEALS ----------
+    (function () {
+      const els = document.querySelectorAll('.reveal');
+      if (!('IntersectionObserver' in window) || !els.length) {
+        els.forEach(function (el) { el.classList.add('in'); });
+        return;
+      }
+      const io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('in');
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+      els.forEach(function (el) { io.observe(el); });
+    })();
+
+    // ---------- SMOOTH SCROLL FOR ANCHOR LINKS ----------
+    (function () {
+      document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+          const href = a.getAttribute('href');
+          if (!href || href === '#') return;
+          const target = document.querySelector(href);
+          if (!target) return;
+          e.preventDefault();
+          const top = target.getBoundingClientRect().top + window.pageYOffset - 80;
+          window.scrollTo({ top: top, behavior: 'smooth' });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

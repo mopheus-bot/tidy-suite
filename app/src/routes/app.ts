@@ -1,0 +1,272 @@
+/**
+ * /app — the signed-in dashboard.
+ *
+ * v0.2 surface:
+ *   - If a session exists: show user + active org + a few empty-state cards
+ *     for the upcoming modules (Bids, Customers, Invoices).
+ *   - If no session: show a sign-in form (with a sign-up toggle).
+ *   - Sign out: button that calls /api/auth/sign-out, then redirects to /.
+ *
+ * All HTML is server-rendered. The form uses progressive enhancement: it
+ * works as a plain POST, but JS makes it feel like an SPA (no full reload).
+ */
+import { Hono } from 'hono';
+import { eq } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import { createAuth } from '../lib/auth';
+import * as schema from '../db/schema';
+import type { Env } from '../lib/env';
+import { escape, renderShell, type SessionUser } from '../lib/page';
+
+type Org = { id: string; name: string; role: 'owner' | 'admin' | 'member' };
+
+const app = new Hono<{
+  Bindings: Env;
+  Variables: { user: SessionUser | null };
+}>();
+
+// Resolve the session (if any) on every /app request.
+app.use('*', async (c, next) => {
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    c.set('user', (session?.user as SessionUser) ?? null);
+  } catch {
+    c.set('user', null);
+  }
+  await next();
+});
+
+function renderDashboard({ user, orgs }: { user: SessionUser; orgs: Org[] }): string {
+  const orgsList = orgs.length > 0
+    ? orgs.map(o => `
+        <div class="card" style="margin-top:12px;">
+          <div class="card-label">${escape(o.role)}</div>
+          <div class="card-value">${escape(o.name)}</div>
+          <div class="card-sub mono">${escape(o.id)}</div>
+        </div>
+      `).join('')
+    : '<p class="lede" style="color:var(--paper-3); margin-top:12px;">No organizations yet.</p>';
+
+  const body = `
+    <div class="shell">
+      <div class="greeting reveal">
+        <span class="eyebrow">Signed in</span>
+        <h1>Welcome, ${escape(user.name)}.</h1>
+        <p class="lede">Your Tidy workspace is ready. Build your first bid below.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Account</div>
+        <div class="card-value" data-bind-email>${escape(user.email)}</div>
+        <div class="card-sub mono">${escape(user.id)}</div>
+        <div class="org-row">
+          <span>●</span>
+          <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
+        </div>
+        ${orgsList}
+      </div>
+
+      <div class="modules">
+        <a class="module" href="/app/bids/new">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h14M3 10h14M3 14h10"/></svg>
+          </div>
+          <h3>Bids</h3>
+          <p class="module-sub">Per-bidding price profiles, live calculator, branded PDFs.</p>
+          <span class="module-pill">WEEK 4</span>
+        </a>
+        <a class="module" href="/app/profiles">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/></svg>
+          </div>
+          <h3>Price profiles</h3>
+          <p class="module-sub">Wage, overhead, profit, productivity rates. Per-segment.</p>
+          <span class="module-pill">WEEK 3</span>
+        </a>
+        <a class="module" href="/app/customers">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><circle cx="14" cy="13" r="3"/><path d="M2 17c0-2.8 2.2-5 5-5s5 2.2 5 5M11 4c2.8 0 5 2.2 5 5"/></svg>
+          </div>
+          <h3>Customers</h3>
+          <p class="module-sub">Won bids become customers. Notes and contacts.</p>
+          <span class="module-pill">WEEK 3</span>
+        </a>
+        <a class="module" href="/app/buildings">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l7-5 7 5v13M9 21v-7h2v7M3 13h14"/></svg>
+          </div>
+          <h3>Buildings</h3>
+          <p class="module-sub">Job sites with rooms, sqft, surfaces.</p>
+          <span class="module-pill">WEEK 3</span>
+        </a>
+        <div class="module">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="M3 9h14M6 13h2"/></svg>
+          </div>
+          <h3>Invoices</h3>
+          <p class="module-sub">Stripe-powered billing. Pay-by-link for customers.</p>
+          <span class="module-pill">WEEK 9</span>
+        </div>
+        <div class="module">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
+          </div>
+          <h3>Bid pipeline</h3>
+          <p class="module-sub">Draft → sent → viewed → won/lost. Open tracking.</p>
+          <span class="module-pill">WEEK 7</span>
+        </div>
+      </div>
+
+      <div class="footer">
+        <div>Tidy v0.5 · <a href="/">marketing site</a></div>
+        <div><a href="mailto:hello@tidyhq.app">hello@tidyhq.app</a></div>
+      </div>
+    </div>
+  `;
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user });
+}
+
+function renderSignIn({ error }: { error: string | null }): string {
+  const body = `
+    <div class="auth-shell">
+      <div class="auth-card">
+        <div class="auth-brand">
+          <span class="brand-mark">T</span>
+          <span style="font-family:'Fraunces',Georgia,serif;font-size:20px;font-weight:500;letter-spacing:-0.02em;">Tidy</span>
+        </div>
+        <h1 id="form-title">Sign in to Tidy</h1>
+        <p class="auth-sub" id="form-sub">Welcome back. Pick up where you left off.</p>
+
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="signin" role="tab">Sign in</button>
+          <button class="tab" data-tab="signup" role="tab">Sign up</button>
+        </div>
+
+        <div class="error" id="form-error">${error ? escape(error) : ''}</div>
+
+        <form id="auth-form" autocomplete="on" novalidate>
+          <div class="field" data-field="name" style="display:none;">
+            <label for="f-name">Name</label>
+            <input id="f-name" name="name" type="text" placeholder="Your name" autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="f-email">Email</label>
+            <input id="f-email" name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+          </div>
+          <div class="field">
+            <label for="f-password">Password</label>
+            <input id="f-password" name="password" type="password" required minlength="8" placeholder="At least 8 characters" autocomplete="current-password" />
+          </div>
+          <div class="submit-row">
+            <button class="btn btn-primary" type="submit" id="submit-btn">Sign in</button>
+          </div>
+        </form>
+
+        <div class="auth-footer">
+          <a href="/">← Back to Tidy marketing site</a>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var mode = 'signin';
+        var form = document.getElementById('auth-form');
+        var nameField = form.querySelector('[data-field="name"]');
+        var nameInput = form.querySelector('#f-name');
+        var passwordInput = form.querySelector('#f-password');
+        var submitBtn = document.getElementById('submit-btn');
+        var errorEl = document.getElementById('form-error');
+        var titleEl = document.getElementById('form-title');
+        var subEl = document.getElementById('form-sub');
+        var emailInput = form.querySelector('#f-email');
+
+        document.querySelectorAll('[data-tab]').forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            document.querySelectorAll('[data-tab]').forEach(function (t) { t.classList.remove('active'); });
+            tab.classList.add('active');
+            mode = tab.getAttribute('data-tab');
+            if (mode === 'signup') {
+              nameField.style.display = 'flex';
+              nameInput.required = true;
+              passwordInput.setAttribute('autocomplete', 'new-password');
+              submitBtn.textContent = 'Create account';
+              titleEl.textContent = 'Create your Tidy account';
+              subEl.textContent = 'Start a 14-day trial. No card required.';
+            } else {
+              nameField.style.display = 'none';
+              nameInput.required = false;
+              passwordInput.setAttribute('autocomplete', 'current-password');
+              submitBtn.textContent = 'Sign in';
+              titleEl.textContent = 'Sign in to Tidy';
+              subEl.textContent = 'Welcome back. Pick up where you left off.';
+            }
+            errorEl.classList.remove('show');
+          });
+        });
+
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          errorEl.classList.remove('show');
+          submitBtn.disabled = true;
+          var oldText = submitBtn.textContent;
+          submitBtn.textContent = mode === 'signin' ? 'Signing in…' : 'Creating account…';
+
+          var endpoint = mode === 'signin' ? '/api/auth/sign-in/email' : '/api/auth/sign-up/email';
+          var body = { email: emailInput.value, password: passwordInput.value };
+          if (mode === 'signup') body.name = nameInput.value;
+
+          try {
+            var res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify(body)
+            });
+            if (res.ok) {
+              window.location.href = '/app';
+              return;
+            }
+            var data = {};
+            try { data = await res.json(); } catch (err) {}
+            var msg = (data && (data.message || data.error)) || ('Sign-in failed (' + res.status + ').');
+            errorEl.textContent = msg;
+            errorEl.classList.add('show');
+          } catch (err) {
+            errorEl.textContent = 'Network error. Please try again.';
+            errorEl.classList.add('show');
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = oldText;
+          }
+        });
+      })();
+    </script>
+  `;
+  return renderShell({ title: 'Sign in to Tidy', body, env: 'signed-out', user: null });
+}
+
+// GET /app
+app.get('/', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.html(renderSignIn({ error: null }), 200, { 'Cache-Control': 'no-store' });
+  }
+
+  // Load the user's orgs.
+  const db = getDb(c.env.DB);
+  const orgs = await db
+    .select({
+      id: schema.organizations.id,
+      name: schema.organizations.name,
+      role: schema.members.role,
+    })
+    .from(schema.members)
+    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
+    .where(eq(schema.members.userId, user.id));
+
+  return c.html(renderDashboard({ user, orgs: orgs as Org[] }), 200, { 'Cache-Control': 'no-store' });
+});
+
+export default app;

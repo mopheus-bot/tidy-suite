@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Wrangler local state
+.wrangler/
+.dev.vars
+# Allow .dev.vars.example (template) to be tracked
+.dev.vars.local
+.dev.vars.production
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test coverage
+coverage/
+.vitest-cache/
+
+# Drizzle
+drizzle/.snapshots/
+
+# Validation artifacts (re-runnable; not source)
+validate-*.png
+validate-*.jpg
+
+# Surge / static deploy artifacts
+.surge/
+
+# Public assets that are large/regeneratable (kept out for now, add back when needed)
+public/_generated/
