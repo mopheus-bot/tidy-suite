@@ -1193,6 +1193,22 @@
       }
     }
 
+    /* ---------- PRINT STYLES (used when a user prints a page) ---------- */
+    @media print {
+      :root[data-theme="dark"], :root[data-theme="light"] {
+        --ink: #FFFFFF; --paper: #000000; --paper-2: #222; --paper-3: #555;
+        --rule: #DDD;
+      }
+      body { background: #FFF; color: #000; }
+      .site-header, .site-footer, .nav-actions, .theme-toggle, .btn-cta-header,
+      .cta-row, .mockup-card .mockup-img-wrap::before, .mockup-card .mockup-img-wrap::after,
+      .reveal { display: none !important; }
+      a { color: #000; text-decoration: underline; }
+      a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 11px; color: #555; }
+      .wrap { max-width: none; padding: 0; }
+      h1, h2, h3 { color: #000; }
+    }
+
     /* ---------- MOBILE ---------- */
     @media (max-width: 720px) {
       section { padding: 80px 0; }
@@ -1819,6 +1835,13 @@
         }
       });
     })();
+
+    // ---------- SERVICE WORKER (stale-while-revalidate for marketing assets) ----------
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function () { /* ignore */ });
+      });
+    }
   </script>
 </body>
 </html>
