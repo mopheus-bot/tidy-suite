@@ -117,6 +117,15 @@ export function createAuth(env: Env) {
                 orgId,
                 userId: user.id,
                 role: 'owner',
+                // v0.8 (week 10+): self-invite. The org creator is, by
+                // definition, the person who invited themselves. Setting
+                // invitedBy = user.id (rather than null) means the column
+                // is non-null for every member, and the question
+                // "who invited this user?" has a sensible answer for
+                // every row. The team-invite flow also sets this to the
+                // inviter's userId.
+                invitedBy: user.id,
+                invitedAt: now,
                 acceptedAt: now,
                 createdAt: now,
                 updatedAt: now,
