@@ -296,6 +296,28 @@
     }
     .btn-cta-header:hover { background: var(--terra-deep); }
 
+    /* Secondary ghost button — used for the topnav "Log in" so the
+       primary "Sign up" CTA stays the most prominent action. */
+    .btn-ghost-header {
+      color: var(--paper);
+      border: 1px solid var(--rule);
+      background: transparent;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+      font-size: 14px;
+      text-decoration: none;
+      transition: color 200ms ease, border-color 200ms ease, background 200ms ease;
+      white-space: nowrap;
+    }
+    .btn-ghost-header:hover {
+      color: var(--paper);
+      border-color: var(--rule-strong);
+      background: rgba(245, 239, 230, 0.04);
+    }
+
+    .nav-actions .nav-cta-group { display: inline-flex; align-items: center; gap: 8px; }
+
     /* ---------- HERO ---------- */
     .hero {
       position: relative;
@@ -1242,7 +1264,8 @@
             <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/>
           </svg>
         </button>
-        <a class="btn-cta-header" href="/app">Sign up</a>
+        <a class="btn-ghost-header" href="/app">Log in</a>
+        <a class="btn-cta-header" href="/app?mode=signup">Sign up</a>
       </div>
     </div>
   </header>
