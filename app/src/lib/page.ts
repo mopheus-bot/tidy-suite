@@ -23,7 +23,7 @@ export const PAGE_CSS = `
   --ink-3: #2A1F1A;
   --paper: #F5EFE6;
   --paper-2: #D4CABA;
-  --paper-3: #8B7E70;
+  --paper-3: #9A8E80;
   /* Primary: RebeccaPurple. The brand accent for buttons, links, focus,
      active states, badges, and the brand mark. Was terracotta (#E07856);
      switched 2026-08-07 to a richer purple that pairs better with amber. */

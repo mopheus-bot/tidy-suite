@@ -93,7 +93,7 @@
       --ink-3: #FFFFFF;
       --paper: #1A1410;
       --paper-2: #5A4F45;
-      --paper-3: #8B7E70;
+      --paper-3: #6B5F50;
       --primary: #4F2670;
       --primary-deep: #3A1A52;
       --primary-glow: rgba(79, 38, 112, 0.10);
@@ -1097,7 +1097,7 @@
     }
     .mockup-card .mockup-img-wrap {
       background:
-        radial-gradient(ellipse 70% 60% at 50% 50%, #1A1410 0%, #0E0B08 100%);
+        radial-gradient(ellipse 70% 60% at 50% 50%, var(--ink-2) 0%, var(--ink) 100%);
       padding: 0;
       border-bottom: 1px solid var(--rule);
       aspect-ratio: 16/9;
@@ -1107,24 +1107,16 @@
       overflow: hidden;
       position: relative;
     }
-    /* Strong inner vignette: darkens the edges so any off-brand
-       background color in the source photo (teal, wood) blends into
-       the page instead of clashing. */
-    .mockup-card .mockup-img-wrap::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(ellipse 65% 55% at 50% 50%, transparent 0%, transparent 35%, rgba(14, 11, 8, 0.45) 70%, rgba(14, 11, 8, 0.95) 100%);
-      z-index: 2;
-      pointer-events: none;
-    }
+    /* Subtle inner vignette — just enough to seat the screenshot in the
+       card without darkening the actual UI inside it. The screenshot
+       stays at full clarity; only the 8% edge fade blends it to the
+       card border. */
     .mockup-card .mockup-img-wrap::after {
       content: '';
       position: absolute;
       inset: 0;
-      background: linear-gradient(180deg, rgba(14, 11, 8, 0.35) 0%, transparent 25%, transparent 75%, rgba(14, 11, 8, 0.6) 100%);
-      z-index: 3;
+      background: radial-gradient(ellipse 85% 80% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.10) 100%);
+      z-index: 2;
       pointer-events: none;
     }
     .mockup-card img {
@@ -1133,10 +1125,6 @@
       object-fit: cover;
       object-position: center;
       display: block;
-      /* Knock out off-brand teal/wood backgrounds and warm-shift to the
-         Tidy palette. Saturate(0) strips the chromatic clash; the
-         bright-dark contrast ratio keeps the device/paper readable. */
-      filter: saturate(0.4) brightness(0.65) contrast(1.15) sepia(0.15);
     }
     .mockup-card figcaption {
       padding: 28px 32px 32px;
@@ -1205,7 +1193,7 @@
       }
       body { background: #FFF; color: #000; }
       .site-header, .site-footer, .nav-actions, .theme-toggle, .btn-cta-header,
-      .cta-row, .mockup-card .mockup-img-wrap::before, .mockup-card .mockup-img-wrap::after,
+      .cta-row, .mockup-card .mockup-img-wrap::after,
       .reveal { display: none !important; }
       a { color: #000; text-decoration: underline; }
       a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 11px; color: #555; }
