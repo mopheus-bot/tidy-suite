@@ -351,81 +351,140 @@ appImport.get('/', async (c) => {
           }
         });
 
+        // Find the first 'Profile "X" not found' error in the response.
+        // Returns the profile name (e.g. "Daytime commercial") or null.
+        // Used by both the success and error renderers — the endpoint
+        // returns 200 even when the import fully fails (the request was
+        // valid; the data just couldn't process), so we have to scan
+        // errors[] to decide whether to show the create-profile rescue.
+        function findMissingProfileName(data) {
+          var errors = (data && data.errors) || [];
+          for (var i = 0; i < errors.length; i++) {
+            var m = (errors[i].error || '').match(/Profile "([^"]+)" not found/);
+            if (m) return m[1];
+          }
+          return null;
+        }
+
+        // Build the inline 'create default profile' rescue block.
+        // Returns the HTML string. Caller is responsible for wiring
+        // the click handler (see wireCreateProfile).
+        function renderProfileMissingBlock(name) {
+          return '<div class="profile-missing">' +
+            '<strong>Missing profile:</strong> "' + escape(name) + '" doesn\\'t exist in this org. ' +
+            'Create it with sensible defaults, then re-import the file.' +
+            '<div style="margin-top:10px;"><button class="btn btn-primary" id="create-profile-btn" type="button">Create "' + escape(name) + '" profile</button></div>' +
+            '</div>';
+        }
+
+        function wireCreateProfile(name, onCreated) {
+          var createBtn = document.getElementById('create-profile-btn');
+          if (!createBtn) return;
+          createBtn.addEventListener('click', async function () {
+            createBtn.disabled = true;
+            createBtn.textContent = 'Creating…';
+            try {
+              var profileRes = await fetch('/api/profiles', {
+                method: 'POST', credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  name: name,
+                  wagePerHourCents: 2000,
+                  overheadPct: 15,
+                  profitPct: 12,
+                  productivity: { 'vacuum': 2500, 'sanitize': 1200, 'polish': 600, 'deep-clean': 1200, 'mop': 3500, 'general': 2000 },
+                  consumablesPerSqftCents: 2,
+                  isDefault: true
+                })
+              });
+              var pdata = await profileRes.json();
+              if (profileRes.ok) {
+                tidyToast('Profile created. Re-importing…', 'success');
+                if (typeof onCreated === 'function') onCreated();
+              } else {
+                tidyToast(pdata.message || 'Profile create failed', 'error');
+                createBtn.disabled = false;
+                createBtn.textContent = 'Create "' + name + '" profile';
+              }
+            } catch (err) {
+              tidyToast('Network error', 'error');
+              createBtn.disabled = false;
+              createBtn.textContent = 'Create "' + name + '" profile';
+            }
+          });
+        }
+
         function showResultOk(data) {
-          result.className = 'result-card ok';
+          var hasErrors = data.errors && data.errors.length > 0;
+          var allFailed = data.imported === 0 && hasErrors;
+          // If every import attempt failed, render the panel as a failure
+          // (red border) so the user doesn't think the import worked.
+          result.className = 'result-card ' + (allFailed ? 'err' : 'ok');
           result.style.display = 'block';
-          var msg = '<div class="result-title">✓ Imported ' + data.imported + ' bid(s)';
-          if (data.skipped > 0) msg += ' · skipped ' + data.skipped + ' (duplicate)';
-          if (data.errors && data.errors.length > 0) msg += ' · ' + data.errors.length + ' error(s)';
-          msg += '</div>';
+
+          var titleText = allFailed
+            ? '✗ Import failed — 0 of ' + ((data.importedItems && data.importedItems.length) || 0) + ' bid(s) imported'
+            : '✓ Imported ' + data.imported + ' bid(s)';
+          if (data.skipped > 0 && !allFailed) titleText += ' · skipped ' + data.skipped + ' (duplicate)';
+          if (hasErrors && !allFailed) titleText += ' · ' + data.errors.length + ' error(s)';
+
+          var msg = '<div class="result-title">' + titleText + '</div>';
+
           if (data.importedItems && data.importedItems.length > 0) {
             msg += '<ul class="result-list">' + data.importedItems.slice(0, 30).map(function (i) {
               return '<li>✓ ' + escape(i.title) + ' · ' + escape(i.customerName) + '</li>';
             }).join('') + '</ul>';
             if (data.importedItems.length > 30) msg += '<div class="field-hint" style="margin-top:8px;">…and ' + (data.importedItems.length - 30) + ' more.</div>';
           }
-          if (data.errors && data.errors.length > 0) {
+
+          if (hasErrors) {
             msg += '<div style="margin-top:12px;color:var(--paper-2);font-size:13px;">Errors:</div>';
             msg += '<ul class="result-list">' + data.errors.slice(0, 20).map(function (e) { return '<li>⚠ ' + escape(e.error) + '</li>'; }).join('') + '</ul>';
+            if (data.errors.length > 20) msg += '<div class="field-hint" style="margin-top:4px;">…and ' + (data.errors.length - 20) + ' more.</div>';
+
+            // Missing-profile rescue. The CSV import endpoint returns 200
+            // even when imports fail; the client is responsible for
+            // surfacing the inline create button.
+            var missingName = findMissingProfileName(data);
+            if (missingName) {
+              msg += renderProfileMissingBlock(missingName);
+            }
           }
+
           result.innerHTML = msg;
-          tidyToast('Imported ' + data.imported + ' bid(s)', 'success');
+
+          if (hasErrors) {
+            var missingName2 = findMissingProfileName(data);
+            if (missingName2) wireCreateProfile(missingName2, function () { importBtn.click(); });
+          }
+
+          if (allFailed) {
+            tidyToast('Import failed: ' + data.errors.length + ' error(s)', 'error');
+          } else {
+            tidyToast('Imported ' + data.imported + ' bid(s)', 'success');
+          }
         }
 
         function showResultErr(data) {
           result.className = 'result-card err';
           result.style.display = 'block';
           var msg = '<div class="result-title">Import failed</div><div style="color:var(--paper-2);">' + escape(data.message || data.error || 'Unknown error.') + '</div>';
-          // Specific handling: missing profile.
-          if (data.message && /Profile "[^"]+" not found/.test(data.message)) {
-            var m = data.message.match(/Profile "([^"]+)" not found/);
-            var name = m ? m[1] : 'Daytime commercial';
-            msg += '<div class="profile-missing">';
-            msg += '<strong>Missing profile:</strong> "' + escape(name) + '" doesn\\'t exist in this org. ';
-            msg += 'Create it with sensible defaults, then re-import the file.';
-            msg += '<div style="margin-top:10px;"><button class="btn btn-primary" id="create-profile-btn" type="button">Create "' + escape(name) + '" profile</button></div>';
-            msg += '</div>';
+          // Specific handling: missing profile (the server may also
+          // return this on a 4xx if the input is unparseable).
+          var missingName = (data.message && data.message.match(/Profile "([^"]+)" not found/))
+            ? data.message.match(/Profile "([^"]+)" not found/)[1]
+            : null;
+          if (missingName) {
+            msg += renderProfileMissingBlock(missingName);
           } else if (data.message && /Missing required columns/.test(data.message)) {
             msg += '<div class="profile-missing">' + escape(data.message) + ' — see the format reference below.</div>';
           }
           result.innerHTML = msg;
           // Wire the inline create-profile button.
           var createBtn = document.getElementById('create-profile-btn');
-          if (createBtn) {
-            createBtn.addEventListener('click', async function () {
-              createBtn.disabled = true;
-              createBtn.textContent = 'Creating…';
-              try {
-                var profileRes = await fetch('/api/profiles', {
-                  method: 'POST', credentials: 'include',
-                  headers: { 'content-type': 'application/json' },
-                  body: JSON.stringify({
-                    name: name,
-                    wagePerHourCents: 2000,
-                    overheadPct: 15,
-                    profitPct: 12,
-                    productivity: { 'vacuum': 2500, 'sanitize': 1200, 'polish': 600, 'deep-clean': 1200, 'mop': 3500, 'general': 2000 },
-                    consumablesPerSqftCents: 2,
-                    isDefault: true
-                  })
-                });
-                var pdata = await profileRes.json();
-                if (profileRes.ok) {
-                  tidyToast('Profile created. Re-importing…', 'success');
-                  // Re-run the import.
-                  importBtn.click();
-                } else {
-                  tidyToast(pdata.message || 'Profile create failed', 'error');
-                  createBtn.disabled = false;
-                  createBtn.textContent = 'Create "' + name + '" profile';
-                }
-              } catch (err) {
-                tidyToast('Network error', 'error');
-                createBtn.disabled = false;
-                createBtn.textContent = 'Create "' + name + '" profile';
-              }
-            });
-          }
+          // No-op: the inline create-profile button is wired by
+          // wireCreateProfile() called from showResultOk/showResultErr
+          // (the wire function lives at the top of the script).
           tidyToast(data.message || 'Import failed', 'error');
         }
       })();
