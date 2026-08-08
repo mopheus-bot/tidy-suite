@@ -8,13 +8,14 @@
  * page yet), delete.
  */
 import { Hono } from 'hono';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, like } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 
 const appCustomers = new Hono<{
   Bindings: Env;
@@ -41,11 +42,26 @@ appCustomers.get('/', async (c) => {
   if (userOrgs.length === 0) return c.redirect('/app');
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
+  const qs = new URL(c.req.url).searchParams;
+  const { q, sort, dir } = readListParams(qs, ['name', 'address', 'contact', 'email', 'phone', 'created'] as const, ['name', 'asc'] as const);
+
+  const filters = [eq(schema.customers.orgId, orgId)];
+  if (q) filters.push(like(schema.customers.name, `%${q}%`));
+
+  const sortCol =
+    sort === 'name' ? schema.customers.name :
+    sort === 'address' ? schema.customers.address :
+    sort === 'contact' ? schema.customers.contactName :
+    sort === 'email' ? schema.customers.contactEmail :
+    sort === 'phone' ? schema.customers.contactPhone :
+    schema.customers.createdAt;
+  const order = dir === 'asc' ? asc(sortCol) : desc(sortCol);
+
   const customers = await db
     .select()
     .from(schema.customers)
-    .where(eq(schema.customers.orgId, orgId))
-    .orderBy(asc(schema.customers.name));
+    .where(and(...filters))
+    .orderBy(order);
 
   const showCreate = c.req.query('new') === '1';
 
@@ -93,11 +109,11 @@ appCustomers.get('/', async (c) => {
     : `<table class="table">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Address</th>
-            <th>Contact</th>
-            <th>Email</th>
-            <th>Phone</th>
+            ${sortTh('name', 'Name', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
+            ${sortTh('address', 'Address', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
+            ${sortTh('contact', 'Contact', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
+            ${sortTh('email', 'Email', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
+            ${sortTh('phone', 'Phone', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
             <th></th>
           </tr>
         </thead>
@@ -124,6 +140,10 @@ appCustomers.get('/', async (c) => {
           <p class="page-sub">Won bids become customers. Track contacts, notes, buildings.</p>
         </div>
         <a class="btn btn-primary" href="/app/customers?new=1">+ New customer</a>
+      </div>
+
+      <div class="filter-bar">
+        ${searchForm(qs, '/app/customers', { placeholder: 'Search customer name…' })}
       </div>
 
       ${createForm}

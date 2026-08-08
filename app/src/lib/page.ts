@@ -322,9 +322,60 @@ a:hover { color: var(--terra-deep); }
   color: var(--paper-3); font-weight: 500;
   background: var(--ink-3);
 }
+/* Sortable column header. Wraps a link so the whole cell is clickable. */
+.table th.sort-th { padding: 0; }
+.table th.sort-th a {
+  display: flex; align-items: center; gap: 6px;
+  padding: 14px 18px;
+  color: var(--paper-3);
+  text-decoration: none;
+  transition: color .15s, background .15s;
+  min-height: 100%;
+}
+.table th.sort-th a:hover { color: var(--paper); background: rgba(245, 239, 230, 0.04); }
+.table th.sort-th[aria-sort="ascending"] a,
+.table th.sort-th[aria-sort="descending"] a { color: var(--paper); }
+.table th.sort-th-right a { justify-content: flex-end; }
+.table th .sort-arrow { font-family: ui-monospace, 'JetBrains Mono', monospace; opacity: 0.7; min-width: 10px; }
 .table tr:last-child td { border-bottom: 0; }
 .table tr:hover td { background: rgba(245, 239, 230, 0.03); }
 .table td a { font-weight: 500; }
+
+/* Filter bar (status tabs + search input) */
+.filter-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.filter-group { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
+.filter-group .eyebrow { margin-right: 4px; }
+.filter-group a {
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--paper-2);
+  text-decoration: none;
+  transition: color .15s, background .15s;
+}
+.filter-group a:hover { color: var(--paper); background: var(--rule); }
+.filter-group a.active { color: var(--paper); background: var(--ink-3); border: 1px solid var(--rule); }
+
+/* Search form */
+.search-form { display: inline-flex; align-items: center; gap: 8px; }
+.search-form input[type="search"] {
+  background: var(--ink-2);
+  color: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  width: 220px;
+  outline: none;
+  transition: border-color .15s, background .15s;
+}
+.search-form input[type="search"]:focus { border-color: var(--terra); background: var(--ink-3); }
+.search-form input[type="search"]::placeholder { color: var(--paper-3); }
+.search-form .btn { padding: 9px 14px; font-size: 13px; }
 .table-empty {
   background: var(--ink-2);
   border: 1px solid var(--rule);

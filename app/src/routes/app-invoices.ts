@@ -9,7 +9,7 @@
  * (drafts only). PDF download + send/mark-paid live on the detail page.
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq, type SQL, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, like, type SQL, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -17,6 +17,7 @@ import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { buildAgingReport, daysPastDue, agingBucket } from '../lib/late-invoices';
+import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 
 const appInvoices = new Hono<{
   Bindings: Env;
@@ -65,19 +66,32 @@ appInvoices.get('/', async (c) => {
   if (userOrgs.length === 0) return c.redirect('/app');
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
-  const status = c.req.query('status');
+  const qs = new URL(c.req.url).searchParams;
+  const status = qs.get('status');
   const validStatus = status && (INVOICE_STATUSES as readonly string[]).includes(status)
     ? (status as InvoiceStatus)
     : null;
+  const { q, sort, dir } = readListParams(qs, ['number', 'customer', 'status', 'total', 'due', 'age', 'created'] as const, ['created', 'desc'] as const);
 
   const filters: SQL[] = [eq(schema.invoices.orgId, orgId)];
   if (validStatus) filters.push(eq(schema.invoices.status, validStatus));
+  if (q) filters.push(like(schema.invoices.invoiceNumber, `%${q}%`));
+
+  const sortCol =
+    sort === 'number' ? schema.invoices.invoiceNumber :
+    sort === 'customer' ? schema.invoices.customerId :
+    sort === 'status' ? schema.invoices.status :
+    sort === 'total' ? schema.invoices.totalCents :
+    sort === 'due' ? schema.invoices.dueDate :
+    sort === 'age' ? schema.invoices.dueDate :  // age sort = due date sort
+    schema.invoices.createdAt;
+  const order = dir === 'asc' ? asc(sortCol) : desc(sortCol);
 
   const rows = await db
     .select()
     .from(schema.invoices)
     .where(and(...filters))
-    .orderBy(desc(schema.invoices.createdAt))
+    .orderBy(order)
     .limit(200);
 
   // Aging report — runs over ALL of the org's sent/overdue invoices,
@@ -118,9 +132,9 @@ appInvoices.get('/', async (c) => {
   }
 
   const filterLinks = [
-    `<a href="/app/invoices"${validStatus === null ? ' class="active"' : ''}>All</a>`,
+    `<a href="${buildHref('/app/invoices', qs, { status: null })}"${validStatus === null ? ' class="active"' : ''}>All</a>`,
     ...INVOICE_STATUSES.map(
-      (s) => `<a href="/app/invoices?status=${s}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
+      (s) => `<a href="${buildHref('/app/invoices', qs, { status: s })}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
     ),
   ].join('');
 
@@ -168,12 +182,12 @@ appInvoices.get('/', async (c) => {
     : `<table class="table">
         <thead>
           <tr>
-            <th>Invoice #</th>
+            ${sortTh('number', 'Invoice #', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
             <th>Customer</th>
-            <th>Status</th>
-            <th>Total</th>
-            <th>Due</th>
-            <th>Age</th>
+            ${sortTh('status', 'Status', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
+            ${sortTh('total', 'Total', sort, dir, qs, ['total', 'created'] as const, 'right', '/app/invoices')}
+            ${sortTh('due', 'Due', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
+            ${sortTh('age', 'Age', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
             <th></th>
           </tr>
         </thead>
@@ -244,6 +258,10 @@ appInvoices.get('/', async (c) => {
       <div style="display:flex;gap:8px;margin-bottom:20px;font-size:13px;flex-wrap:wrap;">
         <span class="eyebrow" style="margin-right:4px;">Filter</span>
         ${filterLinks}
+      </div>
+
+      <div class="filter-bar">
+        ${searchForm(qs, '/app/invoices', { placeholder: 'Search invoice #…' })}
       </div>
 
       ${createForm}

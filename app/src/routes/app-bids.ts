@@ -1,24 +1,34 @@
 /**
  * /app/bids — Bid list page.
  *
- * Server-rendered HTML. Lists the user's bids with status filters. Each
- * row links to /app/bids/:id. The "+ New bid" button goes to /app/bids/new.
+ * Server-rendered HTML. Lists the user's bids with:
+ *   - Text search (title contains q, case-insensitive LIKE)
+ *   - Status filter (draft/sent/viewed/won/lost)
+ *   - Column sorting (Title / Status / Per visit / Created)
+ *     Click a header to toggle ASC → DESC → ASC.
+ *
+ * URL shape:
+ *   /app/bids
+ *   /app/bids?q=tower
+ *   /app/bids?status=sent
+ *   /app/bids?sort=per_visit&dir=desc
+ *   /app/bids?q=tower&status=draft&sort=title&dir=asc
  */
 import { Hono } from 'hono';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, like, type SQL } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 
 const appBids = new Hono<{
   Bindings: Env;
   Variables: { user: SessionUser | null };
 }>();
 
-// Resolve session once.
 appBids.use('*', async (c, next) => {
   try {
     const ba = createAuth(c.env);
@@ -31,8 +41,13 @@ appBids.use('*', async (c, next) => {
 });
 
 type BidStatus = 'draft' | 'sent' | 'viewed' | 'won' | 'lost';
+type SortField = 'title' | 'status' | 'per_visit' | 'created';
 
 const STATUSES: BidStatus[] = ['draft', 'sent', 'viewed', 'won', 'lost'];
+const SORT_FIELDS = ['title', 'status', 'per_visit', 'created'] as const;
+const NUMERIC_FIELDS = ['per_visit'] as const;
+const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
+const BASE = '/app/bids';
 
 function formatCentsServer(cents: number): string {
   const sign = cents < 0 ? '-' : '';
@@ -53,37 +68,49 @@ function statusBadge(status: BidStatus): string {
   return `<span class="badge badge-${status}">${status}</span>`;
 }
 
-function renderBidsList(user: SessionUser, opts: {
-  bids: Array<typeof schema.bids.$inferSelect>;
-  status: BidStatus | null;
-}): string {
-  const { bids, status } = opts;
+function renderBidsList(
+  opts: {
+    bids: Array<typeof schema.bids.$inferSelect>;
+    status: BidStatus | null;
+    q: string;
+    sort: SortField;
+    dir: SortDir;
+    qs: URLSearchParams;
+  }
+): string {
+  const { bids, status, q, sort, dir, qs } = opts;
 
   const filterLinks = [
-    `<a href="/app/bids"${status === null ? ' class="active"' : ''}>All</a>`,
-    ...STATUSES.map(
-      (s) => `<a href="/app/bids?status=${s}"${status === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
-    ),
+    `<a href="${buildHref(BASE, qs, { status: null })}"${status === null ? ' class="active"' : ''}>All</a>`,
+    ...STATUSES.map((s) => `<a href="${buildHref(BASE, qs, { status: s })}"${status === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`),
   ].join('');
+
+  const thTitle = sortTh('title', 'Title', sort, dir, qs, NUMERIC_FIELDS, 'left', BASE);
+  const thStatus = sortTh('status', 'Status', sort, dir, qs, NUMERIC_FIELDS, 'left', BASE);
+  const thPerVisit = sortTh('per_visit', 'Per visit', sort, dir, qs, NUMERIC_FIELDS, 'right', BASE);
+  const thCreated = sortTh('created', 'Created', sort, dir, qs, NUMERIC_FIELDS, 'left', BASE);
 
   const body = bids.length === 0
     ? `<div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">No bids yet</h2>
-        <p style="margin:0 0 20px;">${status ? `No ${status} bids.` : 'Build your first bid to see it here — or import a sample CSV to see the full pipeline populate.'}</p>
+        <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No matches' : (status ? `No ${status} bids` : 'No bids yet')}</h2>
+        <p style="margin:0 0 20px;">${q
+          ? `Nothing matches &ldquo;${escape(q)}&rdquo;${status ? ` in ${status}` : ''}.`
+          : 'Build your first bid to see it here — or import a sample CSV to see the full pipeline populate.'}</p>
         <div class="action-bar" style="justify-content:center;">
           <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
           <a class="btn" href="/app/import">Import CSV</a>
-          ${status === null ? '<a class="btn" href="/app/pipeline">View pipeline</a>' : ''}
+          ${status === null && !q ? '<a class="btn" href="/app/pipeline">View pipeline</a>' : ''}
+          ${q || status ? `<a class="btn" href="${BASE}">Clear filters</a>` : ''}
         </div>
         <p class="field-hint" style="margin-top:14px;">Sample CSV: <code class="mono">app/fixtures/sample-bids.csv</code> · 12 realistic commercial-cleaning bids across all 5 statuses.</p>
       </div>`
     : `<table class="table">
         <thead>
           <tr>
-            <th>Title</th>
-            <th>Status</th>
-            <th>Per visit</th>
-            <th>Created</th>
+            ${thTitle}
+            ${thStatus}
+            ${thPerVisit}
+            ${thCreated}
           </tr>
         </thead>
         <tbody>
@@ -91,7 +118,7 @@ function renderBidsList(user: SessionUser, opts: {
             <tr>
               <td><a href="/app/bids/${escape(b.id)}">${escape(b.title)}</a></td>
               <td>${statusBadge(b.status as BidStatus)}</td>
-              <td class="mono">${formatCentsServer(b.totalCents)}</td>
+              <td class="mono" style="text-align:right;">${formatCentsServer(b.totalCents)}</td>
               <td>${formatDate(b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt)}</td>
             </tr>
           `).join('')}
@@ -102,7 +129,7 @@ function renderBidsList(user: SessionUser, opts: {
     <div class="shell">
       <div class="page-head">
         <div>
-          <span class="eyebrow">${bids.length} ${bids.length === 1 ? 'bid' : 'bids'}</span>
+          <span class="eyebrow">${bids.length} ${bids.length === 1 ? 'bid' : 'bids'}${q ? ` matching &ldquo;${escape(q)}&rdquo;` : ''}${status ? ` · ${status}` : ''}</span>
           <h1>Bids</h1>
           <p class="page-sub">Build, save, and send bids to prospects.</p>
         </div>
@@ -113,9 +140,12 @@ function renderBidsList(user: SessionUser, opts: {
         </div>
       </div>
 
-      <div style="display:flex;gap:8px;margin-bottom:20px;font-size:13px;">
-        <span class="eyebrow" style="margin-right:4px;">Filter</span>
-        ${filterLinks}
+      <div class="filter-bar">
+        <div class="filter-group">
+          <span class="eyebrow">Filter</span>
+          ${filterLinks}
+        </div>
+        ${searchForm(qs, BASE, { placeholder: 'Search bid title…' })}
       </div>
 
       ${body}
@@ -127,32 +157,35 @@ appBids.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
 
-  // Resolve active org.
-  const ba = createAuth(c.env);
-  const session = await ba.api.getSession({ headers: c.req.raw.headers });
-  if (!session) return c.redirect('/app');
-
   const db = getDb(c.env.DB);
-  // Resolve the active org (cookie-driven, so the user can switch between
-  // orgs and see the right bids). Falls back to the first membership.
   const { orgs: userOrgs } = await loadUserOrgs(c, user);
   if (userOrgs.length === 0) return c.redirect('/app');
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
-  const status = c.req.query('status');
-  const validStatus = status && (STATUSES as string[]).includes(status) ? (status as BidStatus) : null;
+  const qs = new URL(c.req.url).searchParams;
+  const statusRaw = qs.get('status');
+  const validStatus = statusRaw && (STATUSES as string[]).includes(statusRaw) ? (statusRaw as BidStatus) : null;
+  const { q, sort, dir } = readListParams(qs, SORT_FIELDS, DEFAULT_SORT);
 
   const filters: SQL[] = [eq(schema.bids.orgId, orgId)];
   if (validStatus) filters.push(eq(schema.bids.status, validStatus));
+  if (q) filters.push(like(schema.bids.title, `%${q}%`));
+
+  const sortCol =
+    sort === 'title' ? schema.bids.title :
+    sort === 'status' ? schema.bids.status :
+    sort === 'per_visit' ? schema.bids.totalCents :
+    schema.bids.createdAt;
+  const order = dir === 'asc' ? asc(sortCol) : desc(sortCol);
 
   const bids = await db
     .select()
     .from(schema.bids)
     .where(and(...filters))
-    .orderBy(desc(schema.bids.createdAt))
+    .orderBy(order)
     .limit(100);
 
-  const body = renderBidsList(user, { bids, status: validStatus });
+  const body = renderBidsList({ bids, status: validStatus, q, sort, dir, qs });
   const { orgs } = await loadUserOrgs(c, user);
   const trial = await getTrialState(c, orgId);
   return c.html(
