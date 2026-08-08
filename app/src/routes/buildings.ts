@@ -15,9 +15,12 @@
  *   POST   /api/buildings/:id/areas             — add an area
  *   PATCH  /api/buildings/:id/areas/:areaId     — update an area
  *   DELETE /api/buildings/:id/areas/:areaId     — delete an area
+ *
+ * Usage events (week 7): the POST handler records `building_created`.
  */
 import { Hono } from 'hono';
 import { and, asc, eq } from 'drizzle-orm';
+import { recordEvent } from '../lib/usage-events';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
@@ -258,6 +261,14 @@ buildings.post('/', async (c) => {
     .from(schema.buildings)
     .where(eq(schema.buildings.id, id))
     .limit(1);
+
+  // Instrument: building_created (week 7).
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: c.get('user').id,
+    type: 'building_created',
+  });
+
   return c.json({ building: serializeBuilding(rows[0]!, []) }, 201);
 });
 

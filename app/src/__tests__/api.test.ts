@@ -8,7 +8,7 @@
  * proper D1 test harness.
  */
 import { describe, it, expect } from 'vitest';
-import app from '../index';
+import { app } from '../index';
 
 const TEST_ENV = {
   DB: {} as D1Database,

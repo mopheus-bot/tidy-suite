@@ -26,6 +26,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
+import { recordEvent } from '../lib/usage-events';
 import { calculateBid, type CalculationResult, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
 
 const bids = new Hono<AppContext>();
@@ -866,6 +867,14 @@ bids.post('/:id/duplicate', async (c) => {
   const newBid = await db.select().from(schema.bids).where(eq(schema.bids.id, newId)).limit(1);
   const newLines = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, newId));
   newLines.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  // Instrument: bid_created (week 7).
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: c.get('user').id,
+    type: 'bid_created',
+  });
+
   return c.json({ bid: serializeBid(newBid[0]!, newLines) }, 201);
 });
 
@@ -1065,6 +1074,13 @@ bids.post('/:id/pdf', async (c) => {
     .set({ pdfR2Key: key, updatedAt: new Date() })
     .where(eq(schema.bids.id, id));
 
+  // Instrument: bid_pdf_generated (week 7).
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: c.get('user').id,
+    type: 'bid_pdf_generated',
+  });
+
   return c.json({
     ok: true,
     pdfR2Key: key,
@@ -1169,6 +1185,14 @@ bids.post('/:id/share', async (c) => {
   const proto = c.req.header('x-forwarded-proto') ?? 'https';
   const host = c.req.header('host') ?? 'tidy.tidyhq.app';
   const url = `${proto}://${host}/share/${token}`;
+
+  // Instrument: bid_shared (week 7).
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: c.get('user').id,
+    type: 'bid_shared',
+    metadata: { tokenId: id2, expiresInDays },
+  });
 
   return c.json(
     {

@@ -624,7 +624,7 @@ export function renderShell(opts: {
     : '';
 
   const topbarRight = env === 'signed-in'
-    ? `<div class="user-info">${orgSwitcherHtml}<span class="user-email">${user ? escape(user.email) : ''}</span><button class="btn btn-ghost" data-action="sign-out">Sign out</button></div>`
+    ? `<div class="user-info">${orgSwitcherHtml}<a class="btn btn-ghost" href="/app/concierge" title="Concierge support">Concierge</a><span class="user-email">${user ? escape(user.email) : ''}</span><button class="btn btn-ghost" data-action="sign-out">Sign out</button></div>`
     : `<a class="btn btn-ghost" href="/">Back</a>`;
 
   return `<!doctype html>

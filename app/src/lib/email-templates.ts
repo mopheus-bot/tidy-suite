@@ -1,0 +1,313 @@
+/**
+ * Email templates for Resend.
+ *
+ * Each template returns `{ subject, html, text }`. Inline CSS for
+ * Gmail/Outlook compatibility. Brand-locked (purple primary,
+ * Fraunces title, Inter body, cream paper, deep ink). The same palette
+ * as the /app UI so the email looks like it came from the same product.
+ *
+ * Recipients are real people cleaning offices. The voice is direct,
+ * not corporate. "Here's what you've built, here's what's left."
+ */
+import type { TrialHealth } from './usage-events';
+
+const FROM_NAME = 'Tidy';
+
+// Palette mirrors src/lib/page.ts (v0.8 purple).
+const COLORS = {
+  ink: '#0E0B08',
+  ink2: '#1A1410',
+  paper: '#F5EFE6',
+  paper2: '#D4CABA',
+  paper3: '#8B7E70',
+  primary: '#663399',
+  primaryDeep: '#4F2670',
+  amber: '#D4A055',
+  success: '#6B9E6E',
+  danger: '#C75A3C',
+};
+
+/**
+ * Shared CSS for all email templates. Inline-style (not <style>) for
+ * max Gmail/Outlook compatibility.
+ */
+function baseStyles() {
+  return `
+    font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background: ${COLORS.ink};
+    color: ${COLORS.paper};
+    margin: 0;
+    padding: 0;
+    line-height: 1.55;
+  `;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c
+  );
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Manual date format ("Aug 21") that doesn't depend on Node ICU data.
+ * Cloudflare Workers ship full ICU, so toLocaleDateString works in prod,
+ * but local Vitest in some environments may not have it. Using manual
+ * format keeps tests deterministic.
+ */
+function formatShortDate(d: Date): string {
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+function money(cents: number): string {
+  const sign = cents < 0 ? '-' : '';
+  const abs = Math.abs(cents);
+  const d = Math.floor(abs / 100);
+  const c = abs - d * 100;
+  return `${sign}$${d.toLocaleString('en-US')}.${(c < 10 ? '0' : '') + c}`;
+}
+
+export type BidSentInput = {
+  customerName: string;
+  bidTitle: string;
+  totalCents: number;
+  visitsPerMonth: number;
+  shareUrl: string;
+  fromOperatorName: string;
+  fromOrgName: string;
+};
+
+export function bidSent(input: BidSentInput): { subject: string; html: string; text: string } {
+  const subject = `Your proposal from ${input.fromOrgName} is ready`;
+  const visitLine = input.visitsPerMonth > 1
+    ? `${money(input.totalCents)} / visit · ${money(input.totalCents * input.visitsPerMonth)} / month (${input.visitsPerMonth} visits)`
+    : `${money(input.totalCents)} one-time`;
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:30px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">${escapeHtml(input.bidTitle)}</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 12px;">Hi ${escapeHtml(input.customerName)},</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">${escapeHtml(input.fromOperatorName)} put together a proposal for you. The total is below, and you can open the full PDF anytime:</p>
+    <div style="background:${COLORS.ink2};border:1px solid ${COLORS.primary};border-radius:12px;padding:20px 24px;margin:0 0 24px;">
+      <div style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:${COLORS.paper3};margin-bottom:6px;">Per visit</div>
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:32px;color:${COLORS.paper};letter-spacing:-0.01em;">${money(input.totalCents)}</div>
+      <div style="font-size:13px;color:${COLORS.paper2};margin-top:6px;">${escapeHtml(visitLine)}</div>
+    </div>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.shareUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Open your proposal</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">The link is good for 30 days. Questions? Just reply to this email — ${escapeHtml(input.fromOperatorName)} will get back to you.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME} · ${escapeHtml(input.fromOrgName)}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `${input.bidTitle}
+
+Hi ${input.customerName},
+
+${input.fromOperatorName} put together a proposal for you.
+
+Per visit: ${money(input.totalCents)}
+${visitLine}
+
+Open the full PDF: ${input.shareUrl}
+
+The link is good for 30 days. Questions? Just reply to this email.
+
+— ${input.fromOperatorName}
+${input.fromOrgName}
+Sent via ${FROM_NAME}`;
+
+  return { subject, html, text };
+}
+
+export type TrialHealthInput = {
+  firstName: string;
+  orgName: string;
+  health: TrialHealth;
+  trialEndsAt: Date;
+  daysRemaining: number;
+  /** URL to /app/admin or concierge for the user to take action. */
+  appUrl: string;
+};
+
+export function day7Email(input: TrialHealthInput): { subject: string; html: string; text: string } {
+  const subject = `Your Tidy trial — 1 week in`;
+  const { health, trialEndsAt, daysRemaining } = input;
+  const bucketLabel = health.bucket === 'at_risk' ? 'just getting started' : health.bucket === 'engaged' ? 'making progress' : 'on a roll';
+  const totalEvents = Object.values(health.counts).reduce((a, b) => a + b, 0);
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">One week in, ${escapeHtml(input.firstName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">You're ${bucketLabel} — ${health.score}/100 on the trial health score.</p>
+    <div style="background:${COLORS.ink2};border:1px solid ${COLORS.ink2};border-radius:12px;padding:18px 22px;margin:0 0 20px;">
+      <div style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:${COLORS.paper3};margin-bottom:10px;">What you've done</div>
+      ${Object.keys(health.counts).length === 0 ? `<div style="color:${COLORS.paper2};font-size:14px;">Nothing yet — start with a price profile to tune the calculator to your numbers.</div>` : Object.entries(health.counts).map(([k, v]) => `<div style="display:flex;justify-content:space-between;font-size:14px;padding:4px 0;color:${COLORS.paper};"><span>${escapeHtml(k.replace(/_/g, ' '))}</span><span style="font-family:ui-monospace,'JetBrains Mono',monospace;color:${COLORS.amber};">${v}</span></div>`).join('')}
+    </div>
+    <p style="font-size:15px;color:${COLORS.paper2};margin:0 0 16px;">Your trial ends <strong style="color:${COLORS.paper};">${formatShortDate(trialEndsAt)}</strong> (${daysRemaining} day${daysRemaining === 1 ? '' : 's'} from now). After that, ${input.orgName} falls back to the free tier unless you convert.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.appUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Open Tidy</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">Hit a wall? <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">Send the team a Concierge ticket</a> — we'll fix it.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `One week in, ${input.firstName}.
+
+You're ${bucketLabel} — ${health.score}/100 on the trial health score.
+
+What you've done (${totalEvents} total events):
+${Object.entries(health.counts).map(([k, v]) => `  - ${k.replace(/_/g, ' ')}: ${v}`).join('\n') || '  Nothing yet — start with a price profile to tune the calculator to your numbers.'}
+
+Your trial ends ${formatShortDate(trialEndsAt)} (${daysRemaining} day${daysRemaining === 1 ? '' : 's'} from now). After that, ${input.orgName} falls back to the free tier unless you convert.
+
+Open Tidy: ${input.appUrl}
+
+Hit a wall? Send the team a Concierge ticket: ${input.appUrl}/concierge
+
+— ${FROM_NAME}`;
+
+  return { subject, html, text };
+}
+
+export function day12Email(input: TrialHealthInput): { subject: string; html: string; text: string } {
+  const subject = `2 days left on your Tidy trial`;
+  const { health, trialEndsAt } = input;
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">2 days left, ${escapeHtml(input.firstName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">Your trial ends <strong style="color:${COLORS.paper};">${formatShortDate(trialEndsAt)}</strong>. After that, ${input.orgName} drops to the free tier — no share links, no PDF tracking, no concierge support.</p>
+    ${health.bucket === 'convert_ready' ? `<p style="font-size:16px;color:${COLORS.amber};margin:0 0 20px;">You're at <strong>${health.score}/100</strong> — clearly getting value. Want to keep it going?</p>` : ''}
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.appUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Open Tidy</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">Anything broken or awkward? <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">Send a Concierge ticket</a> — we'll fix it before the trial ends.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `2 days left, ${input.firstName}.
+
+Your trial ends ${formatShortDate(trialEndsAt)}. After that, ${input.orgName} drops to the free tier — no share links, no PDF tracking, no concierge support.
+
+${health.bucket === 'convert_ready' ? `You're at ${health.score}/100 — clearly getting value. Want to keep it going?` : ''}
+
+Open Tidy: ${input.appUrl}
+
+Anything broken or awkward? Send a Concierge ticket: ${input.appUrl}/concierge
+We'll fix it before the trial ends.
+
+— ${FROM_NAME}`;
+
+  return { subject, html, text };
+}
+
+export function trialExpired(input: {
+  firstName: string;
+  orgName: string;
+  appUrl: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `Your Tidy trial ended — here's what you built`;
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">Trial's over, ${escapeHtml(input.firstName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">${input.orgName} is now on the free tier. Your bids, customers, and buildings are all still there — you just lost the share links, view tracking, and concierge support.</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">If Tidy earned its keep this week, <a href="${escapeHtml(input.appUrl + '/admin')}" style="color:${COLORS.amber};">upgrade to Business</a> and keep going. If it didn't, I'd genuinely like to know why — <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">send a Concierge ticket</a> with what's broken and I'll see what we can do.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.appUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Open Tidy</a>
+    </p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `Trial's over, ${input.firstName}.
+
+${input.orgName} is now on the free tier. Your bids, customers, and buildings are all still there — you just lost the share links, view tracking, and concierge support.
+
+If Tidy earned its keep this week, upgrade to Business: ${input.appUrl}/admin
+If it didn't, I'd genuinely like to know why — send a Concierge ticket: ${input.appUrl}/concierge
+
+— ${FROM_NAME}`;
+
+  return { subject, html, text };
+}
+
+export type ConciergeNotificationInput = {
+  orgName: string;
+  firstName: string;
+  ticketSubject: string;
+  ticketBody: string;
+  ticketId: string;
+  adminUrl: string;
+};
+
+export function conciergeNotification(input: ConciergeNotificationInput): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const subject = `Concierge ticket: ${input.ticketSubject} — ${input.orgName}`;
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.amber};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.ink};font-weight:500;letter-spacing:-0.02em;">Concierge</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:24px;line-height:1.2;color:${COLORS.paper};margin:0 0 8px;letter-spacing:-0.02em;">${escapeHtml(input.ticketSubject)}</h1>
+    <p style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:12px;color:${COLORS.paper3};margin:0 0 20px;">${escapeHtml(input.orgName)} · ${escapeHtml(input.firstName)} · <a href="${escapeHtml(input.adminUrl + '/' + input.ticketId)}" style="color:${COLORS.amber};">ticket #${escapeHtml(input.ticketId.slice(0, 8))}</a></p>
+    <div style="background:${COLORS.ink2};border:1px solid #1A1410;border-radius:12px;padding:18px 22px;margin:0 0 24px;white-space:pre-wrap;font-size:15px;color:${COLORS.paper};">${escapeHtml(input.ticketBody)}</div>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.adminUrl + '/' + input.ticketId)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Reply in Tidy admin</a>
+    </p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent automatically by the Tidy Concierge system
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `Concierge ticket: ${input.ticketSubject}
+
+From: ${input.firstName} (${input.orgName})
+Ticket: ${input.ticketId}
+
+${input.ticketBody}
+
+Reply in Tidy admin: ${input.adminUrl}/${input.ticketId}
+
+— Sent automatically by the Tidy Concierge system`;
+
+  return { subject, html, text };
+}

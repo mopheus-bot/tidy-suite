@@ -11,12 +11,15 @@
  *   POST   /api/customers            — create a new customer
  *   PATCH  /api/customers/:id        — update fields
  *   DELETE /api/customers/:id        — delete (only if no bids or invoices)
+ *
+ * Usage events (week 7): the POST handler records `customer_created`.
  */
 import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
+import { recordEvent } from '../lib/usage-events';
 
 const customers = new Hono<AppContext>();
 
@@ -149,6 +152,14 @@ customers.post('/', async (c) => {
     .from(schema.customers)
     .where(eq(schema.customers.id, id))
     .limit(1);
+
+  // Instrument: customer_created (week 7).
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: c.get('user').id,
+    type: 'customer_created',
+  });
+
   return c.json({ customer: serializeCustomer(rows[0]!) }, 201);
 });
 

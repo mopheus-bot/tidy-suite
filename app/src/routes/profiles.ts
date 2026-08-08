@@ -14,9 +14,12 @@
  *   PATCH  /api/profiles/:id       — update fields
  *   DELETE /api/profiles/:id       — delete (only if no bids reference it)
  *   POST   /api/profiles/:id/default — mark as the org's default
+ *
+ * Usage events (week 7): the POST handler records `profile_created`.
  */
 import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
+import { recordEvent } from '../lib/usage-events';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
@@ -216,6 +219,13 @@ profiles.post('/', async (c) => {
     .from(schema.priceProfiles)
     .where(eq(schema.priceProfiles.id, id))
     .limit(1);
+
+  // Instrument: profile_created (week 7). Best-effort; never throws.
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: c.get('user').id,
+    type: 'profile_created',
+  });
 
   return c.json({ profile: serializeProfile(rows[0]!) }, 201);
 });

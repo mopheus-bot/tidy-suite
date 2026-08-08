@@ -10,9 +10,14 @@ compatibility_flags = ["nodejs_compat"]
 #   - HUBSPOT_PORTAL_ID is the 9-digit HubSpot portal for the TidySuite
 #     team's CRM. Used for direct portal URLs; the actual API auth is
 #     the HUBSPOT_API_KEY secret set via `wrangler secret put`.
+#   - RESEND_FROM is the "From" address on all transactional email.
+#     `onboarding@resend.dev` is Resend's free-tier test sender; switch
+#     to a verified domain (e.g. "Tidy <[email protected]>") when TidySuite
+#     verifies one. The actual API key is RESEND_API_KEY (secret).
 [vars]
 BETTER_AUTH_URL = "https://tidy.tidyhq.app"
 HUBSPOT_PORTAL_ID = "000000000"
+RESEND_FROM = "Tidy <onboarding@resend.dev>"
 
 # Cloudflare account (TidySuite / tidy-test-account@proton.me).
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
@@ -58,3 +63,10 @@ enabled = true
 [assets]
 directory = "./public"
 binding = "ASSETS"
+
+# Cron triggers (week 7+). The schedule runs at 14:00 UTC daily,
+# which is after US east-coast business hours and before EU business
+# hours — a reasonable slot to send day-7/day-12 trial emails and
+# expire trials. See src/cron.ts.
+[triggers]
+crons = ["0 14 * * *"]
