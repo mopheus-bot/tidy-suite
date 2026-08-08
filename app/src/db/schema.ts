@@ -587,6 +587,33 @@ export const emailLog = sqliteTable(
   })
 );
 
+// Idempotency table for the late-invoice reminder cron (week 10).
+// One row per (invoice, day_bucket) pair. Cron checks this before
+// sending so we never duplicate a "day-7" reminder just because the
+// cron ran twice in one day. v0.8 (week 10).
+export const invoiceReminders = sqliteTable(
+  'invoice_reminders',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    invoiceId: text('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    /** Cadence: 1, 7, 30, 60 days past due. */
+    dayBucket: text('day_bucket', { enum: ['1', '7', '30', '60'] }).notNull(),
+    resendMessageId: text('resend_message_id'),
+    sentAt: integer('sent_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    invoiceBucketIdx: uniqueIndex('invoice_reminders_invoice_bucket_idx').on(t.invoiceId, t.dayBucket),
+    orgSentIdx: index('invoice_reminders_org_sent_idx').on(t.orgId, t.sentAt),
+  })
+);
+
 export const bidShareTokens = sqliteTable(
   'bid_share_tokens',
   {

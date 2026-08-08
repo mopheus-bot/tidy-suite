@@ -365,3 +365,106 @@ This invite expires in ${input.expiresInDays} days. If you weren't expecting thi
 
   return { subject, html, text };
 }
+
+// ----------------------------------------------------------------------------
+// Late-invoice reminders (v0.8, week 10)
+// ----------------------------------------------------------------------------
+
+export type InvoiceReminderInput = {
+  /** The customer's first name ("Hi Maria,"). */
+  firstName: string;
+  /** Operator-visible invoice number ("INV-0042"). */
+  invoiceNumber: string;
+  /** Cents — formatted as $X,XXX.XX. */
+  totalCents: number;
+  /** When the invoice was originally due. */
+  dueDate: Date;
+  /** Days past due (positive integer). */
+  daysPast: number;
+  /** Cadence bucket — '1' | '7' | '30' | '60'. Drives the copy. */
+  bucket: '1' | '7' | '30' | '60';
+  /** Public pay-by-link URL (the existing /pay/:invoiceId route). */
+  payUrl: string;
+  /** Operator's org name for the signoff line. */
+  fromOrgName: string;
+};
+
+/**
+ * Subject + body for a late-invoice reminder. Four buckets (1, 7, 30,
+ * 60) all share the same template — the copy just shifts tone as
+ * the invoice gets older. Idempotency is the cron's job (see
+ * `src/lib/late-invoices.ts` and `src/cron.ts`); this template is
+ * pure: same input → same output.
+ */
+export function invoiceReminder(input: InvoiceReminderInput): { subject: string; html: string; text: string } {
+  const subj = (() => {
+    switch (input.bucket) {
+      case '1':  return `Quick reminder — ${input.invoiceNumber} is ${input.daysPast} day past due`;
+      case '7':  return `Following up — ${input.invoiceNumber} is ${input.daysPast} days past due`;
+      case '30': return `${input.invoiceNumber} is ${input.daysPast} days past due — please review`;
+      case '60': return `Final notice — ${input.invoiceNumber} is ${input.daysPast} days past due`;
+    }
+  })();
+  const subject = subj;
+
+  // Tone shifts with the bucket. Day 1 is friendly. Day 60 is direct.
+  const headline = (() => {
+    switch (input.bucket) {
+      case '1':  return `Quick reminder, ${input.firstName}.`;
+      case '7':  return `Following up, ${input.firstName}.`;
+      case '30': return `${input.firstName}, this one's getting stale.`;
+      case '60': return `${input.firstName}, final notice.`;
+    }
+  })();
+  const leadParagraph = (() => {
+    switch (input.bucket) {
+      case '1':
+        return `Just a heads-up — invoice <strong style="color:${COLORS.paper};">${escapeHtml(input.invoiceNumber)}</strong> was due on ${escapeHtml(formatShortDate(input.dueDate))} and hasn't been paid yet.`;
+      case '7':
+        return `Invoice <strong style="color:${COLORS.paper};">${escapeHtml(input.invoiceNumber)}</strong> is now a week past its ${escapeHtml(formatShortDate(input.dueDate))} due date. If you have any questions about the charge, just reply to this email.`;
+      case '30':
+        return `Invoice <strong style="color:${COLORS.paper};">${escapeHtml(input.invoiceNumber)}</strong> is a month past due. Could you take a look this week? If there's an issue with the work, we'd rather hear about it than let it sit.`;
+      case '60':
+        return `Invoice <strong style="color:${COLORS.paper};">${escapeHtml(input.invoiceNumber)}</strong> is 60 days past its due date. We need to settle this — pay the invoice below, or reply and tell us what's going on.`;
+    }
+  })();
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:26px;line-height:1.2;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">${headline}</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">${leadParagraph}</p>
+    <div style="background:${COLORS.ink2};border:1px solid ${COLORS.ink2};border-radius:12px;padding:18px 22px;margin:0 0 24px;">
+      <div style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:${COLORS.paper3};margin-bottom:6px;">Amount due</div>
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:32px;color:${COLORS.paper};letter-spacing:-0.01em;">${money(input.totalCents)}</div>
+      <div style="font-size:13px;color:${COLORS.paper2};margin-top:6px;">Due ${escapeHtml(formatShortDate(input.dueDate))} · ${input.daysPast} days ago</div>
+    </div>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.payUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Pay invoice</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">No login required. Card payments only — no checks, no wire transfers, no accounts. Questions? Just reply to this email.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent by ${escapeHtml(input.fromOrgName)} via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `${headline.replace(/<[^>]+>/g, '')}
+
+${leadParagraph.replace(/<[^>]+>/g, '')}
+
+Amount due: ${money(input.totalCents)}
+Due ${formatShortDate(input.dueDate)} · ${input.daysPast} days ago
+
+Pay online (no login): ${input.payUrl}
+
+Questions? Just reply to this email.
+
+— ${input.fromOrgName}`;
+
+  return { subject, html, text };
+}

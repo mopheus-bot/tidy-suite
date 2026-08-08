@@ -22,14 +22,15 @@
  *
  * Wrangler config: see wrangler.toml [triggers] crons = [...]
  */
-import { and, asc, eq, gte, isNull } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lt, ne, inArray, sql } from 'drizzle-orm';
 import { getDb } from './db/client';
 import * as schema from './db/schema';
 import type { Env } from './lib/env';
 import { computeTrialHealth } from './lib/usage-events';
 import { trySendEmail } from './lib/email';
-import { day7Email, day12Email, trialExpired } from './lib/email-templates';
+import { day7Email, day12Email, trialExpired, invoiceReminder } from './lib/email-templates';
 import { syncTrialStage } from './lib/hubspot';
+import { daysPastDue, nextReminderBucket, type ReminderBucket } from './lib/late-invoices';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -72,6 +73,15 @@ export async function handleScheduled(
       console.error(`[cron] error processing org ${org.id}:`, err);
       // Continue with the next org.
     }
+  }
+
+  // Week 10: late-invoice reminders. Independent of trial processing
+  // — runs even if no orgs are in trial, since most paying customers
+  // are post-trial. Catches the bulk of the late-payment workflow.
+  try {
+    await processLateInvoices(todayUtcMidnight, env, db);
+  } catch (err) {
+    console.error('[cron] error processing late invoices:', err);
   }
 
   console.log(`[cron] done at ${new Date().toISOString()}`);
@@ -264,4 +274,209 @@ async function expireTrial(
       console.error('[cron] hubspot deal stage update failed for expired trial', err);
     }
   }
+}
+
+// ----------------------------------------------------------------------------
+// Week 10: late-invoice reminder cadence (1, 7, 30, 60 days past due)
+// ----------------------------------------------------------------------------
+
+/**
+ * Daily cron: find overdue invoices, send the next-cadence reminder
+ * per (invoice, day_bucket), and flip status to 'overdue' the first
+ * time a past-due invoice is seen. Idempotent: re-running within the
+ * same day is safe (the `invoice_reminders` unique index is the
+ * guard). A cron running twice on the same day sends each reminder
+ * exactly once.
+ *
+ * Cadence (matches src/lib/late-invoices.ts `nextReminderBucket`):
+ *   1  day past due → friendly nudge
+ *   7  days past due → "following up"
+ *   30 days past due → "please review"
+ *   60 days past due → "final notice"
+ *   90+ days past due → no more auto-emails (operator decides: write
+ *                         off, send to collections, or call personally)
+ *
+ * Status flip: invoices in 'sent' state whose dueDate is in the past
+ * are auto-promoted to 'overdue' on the first cron run after they
+ * cross the due date. Doesn't fire on drafts (operator hasn't asked
+ * for payment) or voids.
+ *
+ * Failures are per-invoice — one bad row doesn't stop the rest of
+ * the batch. RESEND_API_KEY unset = no-op + log (the cron is wired
+ * regardless; the actual send is a no-op until the secret is set).
+ */
+async function processLateInvoices(
+  todayUtcMidnight: Date,
+  env: Env,
+  db: Db
+): Promise<void> {
+  // Find every org's overdue invoices. The "is this past due" math
+  // happens in the pure helper, not in SQL — we don't have timezone-
+  // safe date arithmetic in SQLite/D1 and using `due_date < now`
+  // would catch drafts and voids too.
+  const candidates = await db
+    .select({
+      id: schema.invoices.id,
+      orgId: schema.invoices.orgId,
+      customerId: schema.invoices.customerId,
+      invoiceNumber: schema.invoices.invoiceNumber,
+      totalCents: schema.invoices.totalCents,
+      dueDate: schema.invoices.dueDate,
+      status: schema.invoices.status,
+    })
+    .from(schema.invoices)
+    .where(
+      and(
+        inArray(schema.invoices.status, ['sent', 'overdue']),
+        lt(schema.invoices.dueDate, todayUtcMidnight)
+      )
+    );
+
+  if (candidates.length === 0) {
+    console.log('[cron] late-invoices: 0 overdue');
+    return;
+  }
+
+  console.log(`[cron] late-invoices: ${candidates.length} candidates`);
+
+  // First pass: flip any 'sent' rows to 'overdue'. Cheap write, runs
+  // before the per-invoice reminder work below.
+  const sentIds = candidates.filter((c) => c.status === 'sent').map((c) => c.id);
+  if (sentIds.length > 0) {
+    await db
+      .update(schema.invoices)
+      .set({ status: 'overdue', updatedAt: new Date() })
+      .where(inArray(schema.invoices.id, sentIds));
+    console.log(`[cron] late-invoices: flipped ${sentIds.length} sent → overdue`);
+  }
+
+  // Group by org so we can fetch customer + org name once per org.
+  const byOrg = new Map<string, typeof candidates>();
+  for (const c of candidates) {
+    if (!byOrg.has(c.orgId)) byOrg.set(c.orgId, []);
+    byOrg.get(c.orgId)!.push(c);
+  }
+
+  let sentCount = 0;
+  let skipNoReminder = 0;
+  let skipAlreadySent = 0;
+  let skipNoResend = 0;
+
+  for (const [orgId, invoices] of byOrg) {
+    // Org name (for the email signoff) + the customer details for each
+    // invoice. Customer is the recipient.
+    const orgRow = await db
+      .select({ name: schema.organizations.name })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, orgId))
+      .limit(1);
+    if (orgRow.length === 0) continue;
+    const fromOrgName = orgRow[0]!.name;
+
+    for (const inv of invoices) {
+      try {
+        const dpd = daysPastDue(inv.dueDate, new Date());
+        const bucket = nextReminderBucket(dpd);
+        if (!bucket || dpd === null) {
+          // Past 90 days, or somehow not overdue. Don't send.
+          skipNoReminder += 1;
+          continue;
+        }
+
+        // Idempotency: have we already sent a reminder for this
+        // (invoice, bucket) pair? Unique index is the safety net.
+        const existing = await db
+          .select({ id: schema.invoiceReminders.id })
+          .from(schema.invoiceReminders)
+          .where(
+            and(
+              eq(schema.invoiceReminders.invoiceId, inv.id),
+              eq(schema.invoiceReminders.dayBucket, bucket)
+            )
+          )
+          .limit(1);
+        if (existing.length > 0) {
+          skipAlreadySent += 1;
+          continue;
+        }
+
+        // Look up the customer's email + first name.
+        const customer = await db
+          .select({ name: schema.customers.name, contactEmail: schema.customers.contactEmail })
+          .from(schema.customers)
+          .where(eq(schema.customers.id, inv.customerId))
+          .limit(1);
+        if (customer.length === 0 || !customer[0]!.contactEmail) {
+          skipNoResend += 1;
+          continue;
+        }
+
+        const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidy.tidyhq.app';
+        const firstName = (customer[0]!.name || '').split(' ')[0] || 'there';
+        const message = invoiceReminder({
+          firstName,
+          invoiceNumber: inv.invoiceNumber,
+          totalCents: inv.totalCents,
+          dueDate: inv.dueDate ?? new Date(),
+          daysPast: dpd,
+          bucket,
+          payUrl: `${baseUrl}/pay/${inv.id}`,
+          fromOrgName,
+        });
+
+        // trySendEmail — no-op if RESEND_API_KEY is unset. Returns
+        // the resend id on success, null on failure (or no secret).
+        // The invoice_reminders row is written in BOTH cases so a
+        // future attempt with the secret configured doesn't re-send
+        // the day-1 reminder (the bucket is the idempotency unit,
+        // not "did the email actually go out").
+        const messageId = await trySendEmail(env, {
+          to: customer[0]!.contactEmail!,
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+          tags: [
+            { name: 'type', value: 'invoice_reminder' },
+            { name: 'bucket', value: bucket },
+            { name: 'invoice', value: inv.id },
+            { name: 'org', value: orgId },
+          ],
+        });
+
+        await db.insert(schema.invoiceReminders).values({
+          id: crypto.randomUUID().replace(/-/g, ''),
+          orgId,
+          invoiceId: inv.id,
+          dayBucket: bucket,
+          resendMessageId: messageId,
+          sentAt: new Date(),
+        });
+
+        // Also write to email_log for the audit-trail read pattern
+        // (per-org chronological). The invoice_reminders table is
+        // for idempotency; email_log is the human-readable history.
+        await db.insert(schema.emailLog).values({
+          id: crypto.randomUUID().replace(/-/g, ''),
+          orgId,
+          customerId: inv.customerId,
+          type: 'invoice_reminder',
+          subject: message.subject,
+          resendMessageId: messageId,
+          sentAt: new Date(),
+        });
+
+        sentCount += 1;
+      } catch (err) {
+        console.error(`[cron] late-invoice error for ${inv.id}:`, err);
+        // Continue with the next invoice.
+      }
+    }
+  }
+
+  console.log(
+    `[cron] late-invoices done: sent=${sentCount} ` +
+    `skip_no_reminder=${skipNoReminder} ` +
+    `skip_already_sent=${skipAlreadySent} ` +
+    `skip_no_resend=${skipNoResend}`
+  );
 }

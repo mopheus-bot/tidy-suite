@@ -9,13 +9,14 @@
  * (drafts only). PDF download + send/mark-paid live on the detail page.
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, type SQL, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { buildAgingReport, daysPastDue, agingBucket } from '../lib/late-invoices';
 
 const appInvoices = new Hono<{
   Bindings: Env;
@@ -78,6 +79,19 @@ appInvoices.get('/', async (c) => {
     .where(and(...filters))
     .orderBy(desc(schema.invoices.createdAt))
     .limit(200);
+
+  // Aging report — runs over ALL of the org's sent/overdue invoices,
+  // not just the filtered subset. The summary banner stays accurate
+  // even when the operator is filtering by status=paid.
+  const agingInputRows = await db
+    .select({
+      dueDate: schema.invoices.dueDate,
+      totalCents: schema.invoices.totalCents,
+      status: schema.invoices.status,
+    })
+    .from(schema.invoices)
+    .where(eq(schema.invoices.orgId, orgId));
+  const aging = buildAgingReport(agingInputRows, new Date());
 
   // Customer names for the table.
   const customerIds = Array.from(new Set(rows.map((r) => r.customerId).filter((id): id is string => Boolean(id))));
@@ -159,12 +173,21 @@ appInvoices.get('/', async (c) => {
             <th>Status</th>
             <th>Total</th>
             <th>Due</th>
+            <th>Age</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
           ${rows.map((inv) => {
             const customerName = customerNameById[inv.customerId] ?? '—';
+            const dpd = daysPastDue(inv.dueDate, new Date());
+            const ageCell = (() => {
+              if (dpd === null) return '<span class="muted">—</span>';
+              if (dpd <= 0) return `<span class="muted">${dpd === 0 ? 'due today' : `in ${-dpd}d`}</span>`;
+              const bucket = agingBucket(dpd);
+              const cls = bucket === '1-30' ? 'age-warn' : 'age-bad';
+              return `<span class="${cls}">${dpd}d late</span>`;
+            })();
             return `
             <tr>
               <td><a href="/app/invoices/${escape(inv.id)}">${escape(inv.invoiceNumber)}</a></td>
@@ -172,6 +195,7 @@ appInvoices.get('/', async (c) => {
               <td>${statusBadge(inv.status as InvoiceStatus)}</td>
               <td class="mono">${formatCentsServer(inv.totalCents)}</td>
               <td>${formatDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate)}</td>
+              <td>${ageCell}</td>
               <td style="text-align:right;">
                 ${inv.status === 'draft' ? `<button class="btn btn-sm btn-danger" data-action="delete" data-invoice-id="${escape(inv.id)}">Delete</button>` : ''}
               </td>
@@ -191,6 +215,31 @@ appInvoices.get('/', async (c) => {
         </div>
         <a class="btn btn-primary" href="/app/invoices?new=1">+ New invoice</a>
       </div>
+
+      ${aging.totalOverdueCount > 0 ? `
+      <div class="aging-summary">
+        <div class="aging-head">
+          <div>
+            <span class="eyebrow">Aging</span>
+            <h2 style="margin:4px 0 0;font-size:22px;">${formatCentsServer(aging.totalOverdueCents)} overdue</h2>
+            <p class="page-sub" style="margin:4px 0 0;">${aging.totalOverdueCount} ${aging.totalOverdueCount === 1 ? 'invoice' : 'invoices'} past due · auto-reminders fire at 1, 7, 30, 60 days</p>
+          </div>
+        </div>
+        <div class="aging-buckets">
+          ${(['1-30', '31-60', '90+'] as const).map((b) => {
+            const bucket = aging.buckets[b];
+            const label = b === '1-30' ? '1–30 days' : b === '31-60' ? '31–60 days' : '90+ days';
+            return `
+              <a class="aging-bucket aging-bucket-${b === '1-30' ? 'early' : b === '31-60' ? 'mid' : 'late'}" href="/app/invoices?status=overdue">
+                <div class="aging-bucket-label">${label}</div>
+                <div class="aging-bucket-count">${bucket.count}</div>
+                <div class="aging-bucket-total">${formatCentsServer(bucket.totalCents)}</div>
+              </a>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      ` : ''}
 
       <div style="display:flex;gap:8px;margin-bottom:20px;font-size:13px;flex-wrap:wrap;">
         <span class="eyebrow" style="margin-right:4px;">Filter</span>

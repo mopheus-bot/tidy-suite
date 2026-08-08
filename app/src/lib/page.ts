@@ -347,6 +347,65 @@ a:hover { color: var(--terra-deep); }
 .badge-viewed { background: rgba(107, 158, 110, 0.2); color: var(--success); }
 .badge-won { background: rgba(107, 158, 110, 0.25); color: var(--success); }
 .badge-lost { background: rgba(199, 90, 60, 0.18); color: var(--danger); }
+.badge-paid { background: rgba(107, 158, 110, 0.2); color: var(--success); }
+.badge-overdue { background: rgba(199, 90, 60, 0.2); color: var(--danger); }
+.badge-void { background: rgba(139, 126, 112, 0.2); color: var(--paper-3); }
+
+/* Aging report (v0.8, week 10). The summary banner on /app/invoices. */
+.aging-summary {
+  margin-bottom: 24px;
+  padding: 20px 24px;
+  background: linear-gradient(180deg, rgba(199, 90, 60, 0.08), rgba(199, 90, 60, 0.02));
+  border: 1px solid rgba(199, 90, 60, 0.25);
+  border-radius: 14px;
+}
+.aging-head { margin-bottom: 14px; }
+.aging-buckets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+@media (max-width: 700px) {
+  .aging-buckets { grid-template-columns: 1fr; }
+}
+.aging-bucket {
+  display: block;
+  padding: 14px 16px;
+  background: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  text-decoration: none;
+  transition: border-color 200ms ease, transform 200ms ease;
+}
+.aging-bucket:hover { border-color: var(--rule-strong); transform: translateY(-1px); }
+.aging-bucket-label {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--paper-3);
+  margin-bottom: 4px;
+}
+.aging-bucket-count {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--paper);
+  line-height: 1;
+}
+.aging-bucket-total {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--amber);
+  margin-top: 6px;
+}
+.aging-bucket-early { border-left: 3px solid var(--amber); }
+.aging-bucket-mid { border-left: 3px solid #C75A3C; }
+.aging-bucket-late { border-left: 3px solid #8B0000; }
+.age-warn { color: var(--amber); font-weight: 500; }
+.age-bad { color: var(--danger); font-weight: 600; }
+.muted { color: var(--paper-3); }
 
 /* Bid builder layout */
 .bid-builder {
