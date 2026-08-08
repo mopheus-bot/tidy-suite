@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0E0B08" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
+
+  <title>Privacy — Tidy</title>
+  <meta name="description" content="Tidy privacy policy." />
+  <meta name="robots" content="noindex" />
+  <link rel="canonical" href="https://tidy.tidyhq.app/privacy" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Privacy — Tidy" />
+  <meta property="og:url" content="https://tidy.tidyhq.app/privacy" />
+  <meta property="og:site_name" content="Tidy" />
+  <meta property="og:image" content="https://tidy.tidyhq.app/imgs/og.png" />
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root[data-theme="dark"] {
+      --ink: #0E0B08; --ink-2: #1A1410; --ink-3: #2A1F1A;
+      --paper: #F5EFE6; --paper-2: #D4CABA; --paper-3: #8B7E70;
+      --primary: #663399; --primary-deep: #4F2670;
+      --amber: #D4A055;
+      --rule: rgba(245, 239, 230, 0.12);
+      --rule-strong: rgba(245, 239, 230, 0.22);
+    }
+    :root[data-theme="light"] {
+      --ink: #F8F4ED; --ink-2: #FDF9F2; --ink-3: #FFFFFF;
+      --paper: #1A1410; --paper-2: #5A4F45; --paper-3: #8B7E70;
+      --primary: #4F2670; --primary-deep: #3A1A52;
+      --amber: #B8842E;
+      --rule: rgba(26, 20, 16, 0.10);
+      --rule-strong: rgba(26, 20, 16, 0.20);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+    body { margin: 0; font-family: 'Inter', system-ui, sans-serif; font-size: 16px; line-height: 1.65; color: var(--paper); background: var(--ink); }
+    h1, h2 { font-family: 'Fraunces', Georgia, serif; font-weight: 500; color: var(--paper); margin: 0; letter-spacing: -0.02em; }
+    h1 { font-size: clamp(36px, 5vw, 56px); line-height: 1.1; }
+    h2 { font-size: clamp(22px, 2.4vw, 28px); line-height: 1.25; margin-top: 56px; }
+    h3 { font-family: 'Inter', sans-serif; font-size: 16px; font-weight: 600; color: var(--paper); margin: 32px 0 8px; }
+    p { margin: 0; color: var(--paper-2); }
+    ul, ol { color: var(--paper-2); padding-left: 1.4em; }
+    li { margin-top: 6px; }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { color: var(--amber); text-decoration: underline; }
+    .skip { position: absolute; left: -9999px; top: 0; background: var(--primary); color: var(--paper); padding: 8px 16px; border-radius: 6px; }
+    .skip:focus { left: 16px; top: 16px; z-index: 1000; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 0 32px; }
+    @media (max-width: 720px) { .wrap { padding: 0 20px; } }
+    .site-header { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--ink) 88%, transparent); backdrop-filter: blur(16px); border-bottom: 1px solid var(--rule); }
+    .site-header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-family: 'Fraunces', serif; font-size: 19px; font-weight: 500; color: var(--paper); }
+    .brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: var(--primary); color: var(--paper); border-radius: 6px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 17px; }
+    .nav-actions { display: flex; align-items: center; gap: 8px; }
+    .nav-link { font-size: 14px; font-weight: 500; color: var(--paper-2); padding: 8px 14px; border-radius: 6px; transition: color .15s, background .15s; }
+    .nav-link:hover { color: var(--paper); background: var(--rule); }
+    .nav-link[aria-current="page"] { color: var(--paper); }
+    .btn-cta-header { font-size: 14px; font-weight: 500; background: var(--paper); color: var(--ink); padding: 8px 16px; border-radius: 6px; margin-left: 4px; transition: transform .12s, box-shadow .12s; }
+    .btn-cta-header:hover { transform: translateY(-1px); }
+    .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; background: transparent; border: 1px solid var(--rule); border-radius: 6px; color: var(--paper-2); cursor: pointer; transition: color .15s, background .15s; }
+    .theme-toggle:hover { color: var(--paper); background: var(--rule); }
+    .theme-toggle .sun { display: none; }
+    :root[data-theme="light"] .theme-toggle .moon { display: none; }
+    :root[data-theme="light"] .theme-toggle .sun { display: block; }
+    @media (max-width: 720px) { .nav-link { display: none; } .nav-link.always-show { display: inline-flex; } }
+    .page-hero { padding: 80px 0 24px; }
+    .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--primary); }
+    .lede { font-size: 16px; line-height: 1.6; color: var(--paper-2); margin-top: 16px; }
+    .meta { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--paper-3); margin-top: 24px; }
+    .placeholder-banner { margin: 24px 0 0; padding: 14px 18px; background: color-mix(in srgb, var(--primary) 14%, transparent); border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); border-radius: 10px; font-size: 14px; line-height: 1.55; color: var(--paper); }
+    .placeholder-banner strong { color: var(--amber); }
+    .content { padding: 16px 0 96px; }
+    .content p, .content li { font-size: 16px; line-height: 1.7; }
+    .content p + p, .content p + ul, .content p + ol, .content ul + p, .content ol + p { margin-top: 16px; }
+    .content strong { color: var(--paper); }
+    .site-footer { padding: 48px 0; border-top: 1px solid var(--rule); }
+    .footer-row { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .footer-link { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-3); transition: color .15s; }
+    .footer-link:hover { color: var(--paper); }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Tidy — home">
+        <span class="brand-mark">T</span>
+        <span>Tidy</span>
+      </a>
+      <div class="nav-actions">
+        <a class="nav-link" href="/#features">Features</a>
+        <a class="nav-link" href="/#pricing">Pricing</a>
+        <a class="nav-link" href="/#faq">FAQ</a>
+        <a class="nav-link always-show" href="/about">About</a>
+        <a class="nav-link always-show" href="/contact">Contact</a>
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+          <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9.5A6 6 0 0 1 6.5 2 6 6 0 1 0 14 9.5z"/></svg>
+          <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/></svg>
+        </button>
+        <a class="btn-cta-header" href="/app">Sign up</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="wrap">
+        <span class="eyebrow">Privacy</span>
+        <h1 style="margin-top: 24px;">Privacy policy</h1>
+        <p class="lede">What we collect, why, and what we do with it.</p>
+        <p class="meta">Last updated: August 8, 2026</p>
+        <div class="placeholder-banner">
+          <strong>Placeholder.</strong> This is a starting template. Before public launch, replace with a reviewed policy (Termly, Iubenda, or counsel) that covers your real data flows, sub-processors, and retention rules.
+        </div>
+      </div>
+    </section>
+
+    <section class="content">
+      <div class="wrap">
+        <h2>What we collect</h2>
+        <p>When you sign up for Tidy, you give us:</p>
+        <ul>
+          <li>Your <strong>name</strong> and <strong>email address</strong> (authentication).</li>
+          <li>The <strong>organization</strong> you create or join, and any customers, prospects, buildings, bids, and invoices you add inside it.</li>
+          <li>Any files you upload (branding logos, attachments to bids or invoices).</li>
+        </ul>
+        <p>When you visit tidy.tidyhq.app, our hosting provider (Cloudflare) records standard request metadata (IP, user agent, referer) for security and rate-limiting. We do not run third-party analytics on the marketing site.</p>
+
+        <h2>How we use it</h2>
+        <ul>
+          <li>To provide the product: store your data, render your bids and invoices, send the emails you ask us to send.</li>
+          <li>To authenticate you (sessions are signed HTTP-only cookies; passwords are hashed with bcrypt).</li>
+          <li>To contact you about service-affecting issues (outages, billing, security).</li>
+        </ul>
+        <p>We do not sell your data. We do not share it with advertisers. We do not train AI models on it.</p>
+
+        <h2>Sub-processors</h2>
+        <p>The vendors that handle your data on our behalf:</p>
+        <ul>
+          <li><strong>Cloudflare</strong> — hosting, edge cache, DDoS protection.</li>
+          <li><strong>Resend</strong> — transactional email (bid notifications, invoice links, marketing replies).</li>
+          <li><strong>HubSpot</strong> — CRM for tracking design-partner relationships.</li>
+        </ul>
+
+        <h2>Your data, your choice</h2>
+        <ul>
+          <li><strong>Export.</strong> Every entity in Tidy (bids, customers, prospects, invoices, buildings) supports CSV / JSON export. Your data is yours.</li>
+          <li><strong>Delete.</strong> Closing your account deletes your organization and all child rows. Email <a href="mailto:hello@tidy.tidyhq.app">hello@tidy.tidyhq.app</a> to start a deletion request. We action within 30 days.</li>
+          <li><strong>Access.</strong> Sign in to <a href="/app">tidy.tidyhq.app/app</a> to see everything we hold for your org.</li>
+        </ul>
+
+        <h2>Security</h2>
+        <p>Sessions are signed and HTTP-only. Data in transit is TLS 1.2+. Data at rest is in Cloudflare's D1 (SQLite) and R2, encrypted at the storage layer. Production access is gated by Cloudflare Access (SSO + service tokens). Source code lives in private repositories with branch protection.</p>
+
+        <h2>Children's privacy</h2>
+        <p>Tidy is a B2B tool for adult business operators. We do not knowingly collect data from anyone under 18.</p>
+
+        <h2>Changes to this policy</h2>
+        <p>When we change what we collect or how we use it, we update the "Last updated" date above and email active account holders at least 14 days before the change takes effect.</p>
+
+        <h2>Contact</h2>
+        <p>Questions: <a href="mailto:hello@tidy.tidyhq.app">hello@tidy.tidyhq.app</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-row" style="justify-content:center;gap:8px;">
+        <span style="font-family:'Fraunces',serif;font-size:16px;color:var(--paper);font-weight:500;">Tidy</span>
+        <span style="color:var(--paper-3);">·</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--paper-3);">© 2026</span>
+        <span style="color:var(--paper-3);">·</span>
+        <a class="footer-link" href="/about">About</a>
+        <a class="footer-link" href="/contact">Contact</a>
+        <a class="footer-link" href="/privacy" aria-current="page">Privacy</a>
+        <a class="footer-link" href="/terms">Terms</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'tidy-theme';
+      const root = document.documentElement;
+      const toggle = document.getElementById('themeToggle');
+      function applyTheme(t) {
+        root.setAttribute('data-theme', t);
+        try { localStorage.setItem(STORAGE_KEY, t); } catch (_) {}
+      }
+      function getInitial() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved === 'dark' || saved === 'light') return saved;
+        } catch (_) {}
+        return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      applyTheme(getInitial());
+      if (toggle) {
+        toggle.addEventListener('click', function () {
+          applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

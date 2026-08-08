@@ -6,8 +6,9 @@
   "description": "Tidy — the new-age janitorial-business OS. SaaS app (v1).",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy && node scripts/purge-cache.mjs",
     "deploy:staging": "wrangler deploy --env staging",
+    "purge:cache": "node scripts/purge-cache.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0E0B08" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
+
+  <title>Terms — Tidy</title>
+  <meta name="description" content="Tidy terms of service." />
+  <meta name="robots" content="noindex" />
+  <link rel="canonical" href="https://tidy.tidyhq.app/terms" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Terms — Tidy" />
+  <meta property="og:url" content="https://tidy.tidyhq.app/terms" />
+  <meta property="og:site_name" content="Tidy" />
+  <meta property="og:image" content="https://tidy.tidyhq.app/imgs/og.png" />
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root[data-theme="dark"] {
+      --ink: #0E0B08; --ink-2: #1A1410; --ink-3: #2A1F1A;
+      --paper: #F5EFE6; --paper-2: #D4CABA; --paper-3: #8B7E70;
+      --primary: #663399; --primary-deep: #4F2670;
+      --amber: #D4A055;
+      --rule: rgba(245, 239, 230, 0.12);
+      --rule-strong: rgba(245, 239, 230, 0.22);
+    }
+    :root[data-theme="light"] {
+      --ink: #F8F4ED; --ink-2: #FDF9F2; --ink-3: #FFFFFF;
+      --paper: #1A1410; --paper-2: #5A4F45; --paper-3: #8B7E70;
+      --primary: #4F2670; --primary-deep: #3A1A52;
+      --amber: #B8842E;
+      --rule: rgba(26, 20, 16, 0.10);
+      --rule-strong: rgba(26, 20, 16, 0.20);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+    body { margin: 0; font-family: 'Inter', system-ui, sans-serif; font-size: 16px; line-height: 1.65; color: var(--paper); background: var(--ink); }
+    h1, h2 { font-family: 'Fraunces', Georgia, serif; font-weight: 500; color: var(--paper); margin: 0; letter-spacing: -0.02em; }
+    h1 { font-size: clamp(36px, 5vw, 56px); line-height: 1.1; }
+    h2 { font-size: clamp(22px, 2.4vw, 28px); line-height: 1.25; margin-top: 56px; }
+    h3 { font-family: 'Inter', sans-serif; font-size: 16px; font-weight: 600; color: var(--paper); margin: 32px 0 8px; }
+    p { margin: 0; color: var(--paper-2); }
+    ul, ol { color: var(--paper-2); padding-left: 1.4em; }
+    li { margin-top: 6px; }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { color: var(--amber); text-decoration: underline; }
+    .skip { position: absolute; left: -9999px; top: 0; background: var(--primary); color: var(--paper); padding: 8px 16px; border-radius: 6px; }
+    .skip:focus { left: 16px; top: 16px; z-index: 1000; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 0 32px; }
+    @media (max-width: 720px) { .wrap { padding: 0 20px; } }
+    .site-header { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--ink) 88%, transparent); backdrop-filter: blur(16px); border-bottom: 1px solid var(--rule); }
+    .site-header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-family: 'Fraunces', serif; font-size: 19px; font-weight: 500; color: var(--paper); }
+    .brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: var(--primary); color: var(--paper); border-radius: 6px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 17px; }
+    .nav-actions { display: flex; align-items: center; gap: 8px; }
+    .nav-link { font-size: 14px; font-weight: 500; color: var(--paper-2); padding: 8px 14px; border-radius: 6px; transition: color .15s, background .15s; }
+    .nav-link:hover { color: var(--paper); background: var(--rule); }
+    .nav-link[aria-current="page"] { color: var(--paper); }
+    .btn-cta-header { font-size: 14px; font-weight: 500; background: var(--paper); color: var(--ink); padding: 8px 16px; border-radius: 6px; margin-left: 4px; transition: transform .12s, box-shadow .12s; }
+    .btn-cta-header:hover { transform: translateY(-1px); }
+    .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; background: transparent; border: 1px solid var(--rule); border-radius: 6px; color: var(--paper-2); cursor: pointer; transition: color .15s, background .15s; }
+    .theme-toggle:hover { color: var(--paper); background: var(--rule); }
+    .theme-toggle .sun { display: none; }
+    :root[data-theme="light"] .theme-toggle .moon { display: none; }
+    :root[data-theme="light"] .theme-toggle .sun { display: block; }
+    @media (max-width: 720px) { .nav-link { display: none; } .nav-link.always-show { display: inline-flex; } }
+    .page-hero { padding: 80px 0 24px; }
+    .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--primary); }
+    .lede { font-size: 16px; line-height: 1.6; color: var(--paper-2); margin-top: 16px; }
+    .meta { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--paper-3); margin-top: 24px; }
+    .placeholder-banner { margin: 24px 0 0; padding: 14px 18px; background: color-mix(in srgb, var(--primary) 14%, transparent); border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); border-radius: 10px; font-size: 14px; line-height: 1.55; color: var(--paper); }
+    .placeholder-banner strong { color: var(--amber); }
+    .content { padding: 16px 0 96px; }
+    .content p, .content li { font-size: 16px; line-height: 1.7; }
+    .content p + p, .content p + ul, .content p + ol, .content ul + p, .content ol + p { margin-top: 16px; }
+    .content strong { color: var(--paper); }
+    .site-footer { padding: 48px 0; border-top: 1px solid var(--rule); }
+    .footer-row { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .footer-link { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-3); transition: color .15s; }
+    .footer-link:hover { color: var(--paper); }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Tidy — home">
+        <span class="brand-mark">T</span>
+        <span>Tidy</span>
+      </a>
+      <div class="nav-actions">
+        <a class="nav-link" href="/#features">Features</a>
+        <a class="nav-link" href="/#pricing">Pricing</a>
+        <a class="nav-link" href="/#faq">FAQ</a>
+        <a class="nav-link always-show" href="/about">About</a>
+        <a class="nav-link always-show" href="/contact">Contact</a>
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+          <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9.5A6 6 0 0 1 6.5 2 6 6 0 1 0 14 9.5z"/></svg>
+          <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/></svg>
+        </button>
+        <a class="btn-cta-header" href="/app">Sign up</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="wrap">
+        <span class="eyebrow">Terms</span>
+        <h1 style="margin-top: 24px;">Terms of service</h1>
+        <p class="lede">The rules of the road for using Tidy.</p>
+        <p class="meta">Last updated: August 8, 2026</p>
+        <div class="placeholder-banner">
+          <strong>Placeholder.</strong> This is a starting template. Before public launch, replace with reviewed terms (Termly, Iubenda, or counsel) that cover your real billing, refund, and SLA policies.
+        </div>
+      </div>
+    </section>
+
+    <section class="content">
+      <div class="wrap">
+        <h2>1. Who you are</h2>
+        <p>Tidy is a B2B SaaS tool for commercial cleaning operators. By signing up, you confirm that you (or the organization you represent) operate a cleaning business and will use Tidy for legitimate business purposes.</p>
+
+        <h2>2. Your account</h2>
+        <ul>
+          <li>You are responsible for keeping your password and session cookies safe.</li>
+          <li>You are responsible for the actions of anyone you invite to your organization.</li>
+          <li>You must be at least 18 years old.</li>
+        </ul>
+
+        <h2>3. Acceptable use</h2>
+        <p>You agree not to:</p>
+        <ul>
+          <li>Use Tidy to send unsolicited email (spam) to anyone who has not opted in.</li>
+          <li>Use Tidy to harass, defame, or impersonate third parties.</li>
+          <li>Attempt to reverse-engineer, scrape at scale, or interfere with the service.</li>
+          <li>Upload content you don't have the rights to (stolen logos, unlicensed fonts, copyrighted PDFs).</li>
+        </ul>
+
+        <h2>4. Plans, billing, and refund</h2>
+        <p>Subscription plans (Solo, Business) are billed monthly or annually in advance. You can cancel at any time and your subscription stays active until the end of the current period. We do not issue refunds for partial months. If we discontinue a plan, we will give at least 60 days' notice and either migrate affected users to a comparable plan or honor existing prepaid terms.</p>
+
+        <h2>5. Your content, your rights</h2>
+        <p>You own the data you put into Tidy (bids, customers, prospects, invoices, logos, notes). You grant us a limited license to store, process, and display that data solely for the purpose of providing Tidy to you. We do not claim ownership, do not sublicense, and do not use your data to train AI models.</p>
+
+        <h2>6. Our content</h2>
+        <p>The Tidy brand, the product UI, the bidding engine math, and the underlying code are owned by TidySuite. You may not copy, resell, or repackage the product or its components.</p>
+
+        <h2>7. Service availability</h2>
+        <p>We aim for 99.9% monthly uptime but do not guarantee uninterrupted service. We will give advance notice of planned maintenance. We are not liable for losses caused by downtime, but we will credit affected accounts on a case-by-case basis.</p>
+
+        <h2>8. Termination</h2>
+        <p>You can close your account at any time. We may suspend or terminate accounts that violate these terms. On termination, your data export tools remain available for 30 days, after which we delete the organization and all child rows.</p>
+
+        <h2>9. Disclaimers and liability</h2>
+        <p>Tidy is provided "as is" without warranty of any kind. To the maximum extent permitted by law, our total liability for any claim arising from your use of Tidy is limited to the amount you paid us in the 12 months before the claim. We are not liable for indirect, incidental, or consequential damages.</p>
+
+        <h2>10. Changes</h2>
+        <p>We may update these terms. For material changes, we email active account holders at least 30 days in advance. Continued use after the effective date means acceptance.</p>
+
+        <h2>11. Contact</h2>
+        <p>Questions about these terms: <a href="mailto:hello@tidy.tidyhq.app">hello@tidy.tidyhq.app</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-row" style="justify-content:center;gap:8px;">
+        <span style="font-family:'Fraunces',serif;font-size:16px;color:var(--paper);font-weight:500;">Tidy</span>
+        <span style="color:var(--paper-3);">·</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--paper-3);">© 2026</span>
+        <span style="color:var(--paper-3);">·</span>
+        <a class="footer-link" href="/about">About</a>
+        <a class="footer-link" href="/contact">Contact</a>
+        <a class="footer-link" href="/privacy">Privacy</a>
+        <a class="footer-link" href="/terms" aria-current="page">Terms</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'tidy-theme';
+      const root = document.documentElement;
+      const toggle = document.getElementById('themeToggle');
+      function applyTheme(t) {
+        root.setAttribute('data-theme', t);
+        try { localStorage.setItem(STORAGE_KEY, t); } catch (_) {}
+      }
+      function getInitial() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved === 'dark' || saved === 'light') return saved;
+        } catch (_) {}
+        return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      applyTheme(getInitial());
+      if (toggle) {
+        toggle.addEventListener('click', function () {
+          applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
