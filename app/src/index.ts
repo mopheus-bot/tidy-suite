@@ -22,11 +22,13 @@ import prospects from './routes/prospects';
 import intake from './routes/intake';
 import invoices from './routes/invoices';
 import stripe from './routes/stripe';
+import importRoute from './routes/import';
 import bidTemplates from './routes/bid-templates';
 import appPage from './routes/app';
 import appBids from './routes/app-bids';
 import appBidsNew from './routes/app-bids-new';
 import appBidDetail from './routes/app-bid-detail';
+import appBidsPipeline from './routes/app-bids-pipeline';
 import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
 import appBuildings from './routes/app-buildings';
@@ -67,6 +69,8 @@ app.route('/api/prospects', prospects);
 app.route('/api/invoices', invoices);
 // Protected: Stripe checkout session creator for an invoice + public webhook receiver (week 9).
 app.route('/api/stripe', stripe);
+// Protected: CSV bulk-import (week 9 polish).
+app.route('/api/import', importRoute);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
@@ -82,6 +86,7 @@ app.route('/app', appPage);
 app.route('/app/bids', appBids);
 app.route('/app/bids', appBidsNew);
 app.route('/app/bids', appBidDetail);
+app.route('/app/bids', appBidsPipeline);
 // Authenticated: /app/profiles (list + create + edit inline)
 app.route('/app/profiles', appProfiles);
 // Authenticated: /app/customers (list + create)

@@ -120,14 +120,14 @@ function renderDashboard({ user, orgs, trial }: { user: SessionUser; orgs: OrgSu
           <p class="module-sub">Stripe-powered billing. Pay-by-link for customers.</p>
           <span class="module-pill">WEEK 9</span>
         </div>
-        <div class="module">
+        <a class="module" href="/app/bids/pipeline">
           <div class="module-icon">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
           </div>
           <h3>Bid pipeline</h3>
           <p class="module-sub">Draft → sent → viewed → won/lost. Open tracking.</p>
           <span class="module-pill">WEEK 7</span>
-        </div>
+        </a>
       </div>
 
       <div class="footer">
