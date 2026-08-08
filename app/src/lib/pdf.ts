@@ -29,7 +29,7 @@
  *        the /app brand.
  */
 
-import { PDFDocument, PDFFont, StandardFonts, rgb, PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFFont, RotationTypes, StandardFonts, rgb, PDFPage } from 'pdf-lib';
 
 // Brand palette (RGB 0-1, matching the CSS in src/lib/page.ts).
 const INK = rgb(0.055, 0.043, 0.031);
@@ -600,6 +600,313 @@ function drawTotalRow(
 }
 
 // Module-level holder removed — drawTextRightOnY now takes ctx explicitly.
+
+// =============================================================================
+// Invoice renderer (week 9)
+// =============================================================================
+// A leaner layout than the proposal — no "what we'd do" copy, just the
+// bill. Same brand palette and monogram, with a "PAID" stamp drawn over
+// the cover when the invoice is already settled. The customer gets this
+// document via /api/invoices/:id/pdf; the operator previews it the same way.
+
+export interface InvoiceLineItem {
+  description: string;
+  qtyX100: number; // 1.00 hours = 100
+  rateCents: number;
+  totalCents: number;
+  sortOrder?: number;
+}
+
+export interface InvoicePdfInput {
+  invoiceNumber: string;
+  /** ISO date string. */
+  invoiceDate: string;
+  /** ISO date string. Null when no due date set. */
+  dueDate: string | null;
+  status: 'draft' | 'sent' | 'paid' | 'overdue' | 'void';
+  /** Operator org that issued the invoice. */
+  preparedBy: {
+    name: string;
+    contactEmail?: string;
+    contactPhone?: string;
+  };
+  /** Bill-to. */
+  customer: {
+    name: string;
+    contactName?: string;
+    address?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+  };
+  lineItems: InvoiceLineItem[];
+  subtotalCents: number;
+  taxCents: number;
+  totalCents: number;
+  /** Optional note shown at the bottom of the line-items table. */
+  notes?: string | null;
+  /** Optional override for the payment-terms block. */
+  paymentTerms?: string[];
+}
+
+const DEFAULT_INVOICE_TERMS = [
+  'Payment is due by the due date above.',
+  'A 1.5% per-month late fee applies to overdue balances.',
+  'Please reference the invoice number on your payment.',
+];
+
+export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const helv = await doc.embedFont(StandardFonts.Helvetica);
+  const helvBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const helvOblique = await doc.embedFont(StandardFonts.HelveticaOblique);
+
+  // One page is enough for most invoices. v1 doesn't paginate line
+  // items; an invoice with 200+ line items is a v2 problem.
+  const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  const ctx: DrawCtx = {
+    doc, page, font: helv, fontBold: helvBold, fontMono: helv,
+    y: PAGE_HEIGHT - MARGIN_TOP,
+    pageNumber: 1,
+  };
+
+  // --- Top header band: small monogram + brand wordmark + "INVOICE" label.
+  ctx.page.drawRectangle({
+    x: 0, y: PAGE_HEIGHT - 4, width: PAGE_WIDTH, height: 4, color: PRIMARY,
+  });
+  // Monogram (cream T on purple).
+  const monoW = 28;
+  ctx.page.drawRectangle({
+    x: MARGIN_X, y: PAGE_HEIGHT - 44, width: monoW, height: monoW, color: PRIMARY,
+  });
+  ctx.page.drawText('T', {
+    x: MARGIN_X + 9, y: PAGE_HEIGHT - 38, size: 18, font: helvBold, color: PAPER_2,
+  });
+  ctx.page.drawText('Tidy', {
+    x: MARGIN_X + monoW + 8, y: PAGE_HEIGHT - 34, size: 14, font: helvBold, color: INK,
+  });
+  // Big "INVOICE" label, right-aligned.
+  const invLabel = 'INVOICE';
+  const invSize = 28;
+  const invW = helvBold.widthOfTextAtSize(invLabel, invSize);
+  ctx.page.drawText(invLabel, {
+    x: PAGE_WIDTH - MARGIN_X - invW, y: PAGE_HEIGHT - 40,
+    size: invSize, font: helvBold, color: PRIMARY,
+  });
+
+  // --- Issued-to / dates block.
+  ctx.y = PAGE_HEIGHT - 80;
+  drawInvKeyValue(ctx, 'Invoice #', input.invoiceNumber);
+  drawInvKeyValue(ctx, 'Issued', formatShortDate(input.invoiceDate));
+  if (input.dueDate) {
+    drawInvKeyValue(ctx, 'Due', formatShortDate(input.dueDate));
+  }
+  drawInvKeyValue(ctx, 'Status', input.status.toUpperCase(), {
+    color: input.status === 'paid' ? PRIMARY : input.status === 'overdue' ? rgb(0.78, 0.35, 0.24) : PAPER_2,
+  });
+
+  ctx.y -= 8;
+  // --- Bill-to block.
+  ctx.page.drawText('BILL TO', {
+    x: MARGIN_X, y: ctx.y - 10, size: 8, font: helvBold, color: PRIMARY,
+  });
+  ctx.y -= 18;
+  ctx.page.drawText(input.customer.name, { x: MARGIN_X, y: ctx.y, size: 13, font: helvBold, color: INK });
+  ctx.y -= LINE_HEIGHT;
+  if (input.customer.contactName) {
+    ctx.page.drawText(input.customer.contactName, { x: MARGIN_X, y: ctx.y, size: 10, font: helv, color: INK_2 });
+    ctx.y -= LINE_HEIGHT;
+  }
+  if (input.customer.address) {
+    drawText(ctx, input.customer.address, { size: 10, color: INK_2 });
+  }
+  if (input.customer.contactEmail) {
+    ctx.page.drawText(input.customer.contactEmail, { x: MARGIN_X, y: ctx.y, size: 10, font: helv, color: INK_2 });
+    ctx.y -= LINE_HEIGHT;
+  }
+  if (input.customer.contactPhone) {
+    ctx.page.drawText(input.customer.contactPhone, { x: MARGIN_X, y: ctx.y, size: 10, font: helv, color: INK_2 });
+    ctx.y -= LINE_HEIGHT;
+  }
+  ctx.y -= 12;
+
+  // --- Line items table.
+  drawInvTableHeader(ctx, [
+    { label: 'Description', width: 296, align: 'left' },
+    { label: 'Qty', width: 60, align: 'right' },
+    { label: 'Rate', width: 90, align: 'right' },
+    { label: 'Total', width: 90, align: 'right' },
+  ]);
+
+  // Sort line items.
+  const sortedItems = [...input.lineItems].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  for (const li of sortedItems) {
+    ensureSpace(ctx, LINE_HEIGHT + 2);
+    drawInvTableRow(ctx, [
+      { text: li.description, width: 296, align: 'left' },
+      { text: formatQty(li.qtyX100), width: 60, align: 'right' },
+      { text: formatCents(li.rateCents), width: 90, align: 'right' },
+      { text: formatCents(li.totalCents), width: 90, align: 'right' },
+    ]);
+  }
+  ctx.y -= 6;
+
+  // --- Totals block.
+  const totalsX = PAGE_WIDTH - MARGIN_X - 240;
+  ctx.y -= 6;
+  // Subtotal
+  ctx.page.drawText('Subtotal', { x: totalsX, y: ctx.y, size: 11, font: helv, color: INK_2 });
+  const subW = helv.widthOfTextAtSize(formatCents(input.subtotalCents), 11);
+  ctx.page.drawText(formatCents(input.subtotalCents), {
+    x: PAGE_WIDTH - MARGIN_X - subW, y: ctx.y, size: 11, font: helv, color: INK,
+  });
+  ctx.y -= LINE_HEIGHT;
+  // Tax (only if non-zero)
+  if (input.taxCents !== 0) {
+    ctx.page.drawText('Tax', { x: totalsX, y: ctx.y, size: 11, font: helv, color: INK_2 });
+    const taxW = helv.widthOfTextAtSize(formatCents(input.taxCents), 11);
+    ctx.page.drawText(formatCents(input.taxCents), {
+      x: PAGE_WIDTH - MARGIN_X - taxW, y: ctx.y, size: 11, font: helv, color: INK,
+    });
+    ctx.y -= LINE_HEIGHT;
+  }
+  // Total (with rule above)
+  ctx.page.drawLine({
+    start: { x: totalsX, y: ctx.y + 6 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: ctx.y + 6 },
+    thickness: 0.7, color: PAPER_2,
+  });
+  ctx.y -= 4;
+  ctx.page.drawText('Total', { x: totalsX, y: ctx.y - 4, size: 14, font: helvBold, color: INK });
+  const totW = helvBold.widthOfTextAtSize(formatCents(input.totalCents), 14);
+  ctx.page.drawText(formatCents(input.totalCents), {
+    x: PAGE_WIDTH - MARGIN_X - totW, y: ctx.y - 4, size: 14, font: helvBold, color: PRIMARY,
+  });
+  ctx.y -= 24;
+
+  // --- Notes.
+  if (input.notes) {
+    ensureSpace(ctx, 24);
+    ctx.page.drawText('NOTES', { x: MARGIN_X, y: ctx.y, size: 8, font: helvBold, color: PRIMARY });
+    ctx.y -= 12;
+    drawText(ctx, input.notes, { size: 10, font: helvOblique, color: INK_2 });
+    ctx.y -= 12;
+  }
+
+  // --- Payment terms.
+  ensureSpace(ctx, 60);
+  ctx.page.drawText('PAYMENT TERMS', { x: MARGIN_X, y: ctx.y, size: 8, font: helvBold, color: PRIMARY });
+  ctx.y -= 12;
+  const terms = input.paymentTerms ?? DEFAULT_INVOICE_TERMS;
+  for (const line of terms) {
+    ensureSpace(ctx, LINE_HEIGHT);
+    ctx.page.drawText('• ' + line, { x: MARGIN_X, y: ctx.y, size: 10, font: helv, color: INK_2 });
+    ctx.y -= LINE_HEIGHT;
+  }
+
+  // --- Footer: thank-you + paid-by date.
+  ctx.y = MARGIN_BOTTOM + 28;
+  ctx.page.drawLine({
+    start: { x: MARGIN_X, y: ctx.y + 12 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: ctx.y + 12 },
+    thickness: 0.5, color: PAPER_3,
+  });
+  ctx.page.drawText('Thank you for your business.', {
+    x: MARGIN_X, y: ctx.y, size: 10, font: helvOblique, color: PAPER_3,
+  });
+  const footerRight = `${input.preparedBy.name} · tidy.tidyhq.app`;
+  const frW = helv.widthOfTextAtSize(footerRight, 9);
+  ctx.page.drawText(footerRight, {
+    x: PAGE_WIDTH - MARGIN_X - frW, y: ctx.y, size: 9, font: helv, color: PAPER_3,
+  });
+
+  // --- PAID stamp (top-right corner, rotated -12°, semi-transparent primary).
+  if (input.status === 'paid') {
+    const stampText = 'PAID';
+    const stampSize = 64;
+    const stampW = helvBold.widthOfTextAtSize(stampText, stampSize);
+    const cx = PAGE_WIDTH - MARGIN_X - stampW / 2 - 20;
+    const cy = PAGE_HEIGHT - 220;
+    page.drawText(stampText, {
+      x: cx - stampW / 2,
+      y: cy - stampSize / 3,
+      size: stampSize, font: helvBold, color: PRIMARY, opacity: 0.18,
+      rotate: { type: RotationTypes.Degrees, angle: -12 },
+    });
+  }
+
+  return await doc.save();
+}
+
+// -- Invoice helpers ---------------------------------------------------------
+
+/** Format a YYYY-MM-DD-ish string as "Aug 8, 2026". Pure. */
+function formatShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+
+/** Format a qty (stored as int * 100) as a human string. */
+function formatQty(qtyX100: number): string {
+  if (qtyX100 === 0) return '0';
+  if (qtyX100 % 100 === 0) return `${qtyX100 / 100}`;
+  return (qtyX100 / 100).toFixed(2);
+}
+
+function drawInvKeyValue(
+  ctx: DrawCtx, key: string, value: string,
+  opts: { color?: ReturnType<typeof rgb> } = {}
+): void {
+  ctx.page.drawText(key.toUpperCase(), {
+    x: MARGIN_X, y: ctx.y, size: 8, font: ctx.fontBold, color: PRIMARY,
+  });
+  ctx.page.drawText(value, {
+    x: MARGIN_X + 76, y: ctx.y, size: 11, font: ctx.font, color: opts.color ?? INK,
+  });
+  ctx.y -= LINE_HEIGHT;
+}
+
+type InvColSpec = { label?: string; text?: string; width: number; align: 'left' | 'right' };
+
+function drawInvTableHeader(ctx: DrawCtx, cols: InvColSpec[]): void {
+  ensureSpace(ctx, LINE_HEIGHT + 6);
+  ctx.page.drawRectangle({
+    x: MARGIN_X - 4, y: ctx.y - 4, width: CONTENT_WIDTH + 8, height: LINE_HEIGHT + 2,
+    color: INK_2,
+  });
+  let x = MARGIN_X;
+  for (const col of cols) {
+    const text = col.label ?? '';
+    if (col.align === 'right') {
+      const w = ctx.fontBold.widthOfTextAtSize(text, 9);
+      ctx.page.drawText(text, {
+        x: x + col.width - w, y: ctx.y, size: 9, font: ctx.fontBold, color: PAPER_2,
+      });
+    } else {
+      ctx.page.drawText(text, { x, y: ctx.y, size: 9, font: ctx.fontBold, color: PAPER_2 });
+    }
+    x += col.width;
+  }
+  ctx.y -= LINE_HEIGHT;
+}
+
+function drawInvTableRow(ctx: DrawCtx, cols: InvColSpec[]): void {
+  let x = MARGIN_X;
+  for (const col of cols) {
+    const text = col.text ?? '';
+    if (col.align === 'right') {
+      const w = ctx.font.widthOfTextAtSize(text, 10);
+      ctx.page.drawText(text, {
+        x: x + col.width - w, y: ctx.y, size: 10, font: ctx.font, color: INK,
+      });
+    } else {
+      ctx.page.drawText(text, { x, y: ctx.y, size: 10, font: ctx.font, color: INK });
+    }
+    x += col.width;
+  }
+  ctx.y -= LINE_HEIGHT;
+}
 
 // Re-export the renderer as the default export too for convenience.
 export default renderBidProposal;

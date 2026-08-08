@@ -20,6 +20,7 @@ import buildings from './routes/buildings';
 import bids from './routes/bids';
 import prospects from './routes/prospects';
 import intake from './routes/intake';
+import invoices from './routes/invoices';
 import bidTemplates from './routes/bid-templates';
 import appPage from './routes/app';
 import appBids from './routes/app-bids';
@@ -58,6 +59,8 @@ app.route('/api/profiles', profiles);
 app.route('/api/customers', customers);
 // Protected: prospects CRUD + convert (week 8).
 app.route('/api/prospects', prospects);
+// Protected: invoices CRUD + manual payments + PDF (week 9).
+app.route('/api/invoices', invoices);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).

@@ -458,6 +458,17 @@ export const invoices = sqliteTable(
     totalCents: integer('total_cents').notNull(),
     dueDate: integer('due_date', { mode: 'timestamp_ms' }),
     paidAt: integer('paid_at', { mode: 'timestamp_ms' }),
+    /**
+     * Free-form note shown on the PDF ("Net 30", "Thanks for the Q3 work",
+     * etc.). Capped at 2000 chars in the API. v0.8 (week 9).
+     */
+    notes: text('notes'),
+    /**
+     * Pointer to the generated PDF in R2. Set by POST /api/invoices/:id/pdf
+     * (or the GET endpoint, which re-generates on demand). Same pattern
+     * as `bids.pdf_r2_key`. v0.8 (week 9).
+     */
+    pdfR2Key: text('pdf_r2_key'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   },
