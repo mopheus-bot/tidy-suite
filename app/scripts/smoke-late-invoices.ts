@@ -14,12 +14,13 @@
  * RESEND_API_KEY, so the cron logs the "would-send" intent via
  * `invoice_reminders` rows but the Resend API is never called.
  *
- * UPDATE 2026-08-08: User set up `test@example.com` → `tidy-test-account@proton.me`
- * forwarding via CF Email Routing. The smoke now uses `test@example.com` as
- * the customer contact email and the cron ACTUALLY SENDS via Resend.
- * The operator can verify the email landed in the tidy-test-account@proton.me
- * inbox after the smoke runs. The `resendMessageId` assertion
- * confirms the Resend API accepted the send (vs. the no-op path).
+ * UPDATE 2026-08-08 (Path C): Resend account owner is tidy-test-account@proton.me,
+ * so the smoke uses tidy-test-account@proton.me as the customer contact email
+ * and Resend accepts the send without domain verification. The user keeps
+ * test@example.com for the production cut-over domain; for now, sending
+ * directly to the Resend account owner proves the wire end-to-end.
+ * The `resendMessageId` assertion confirms the Resend API accepted
+ * the send. Operator checks the tidy-test-account@proton.me inbox.
  *
  * Usage:
  *   pnpm tsx scripts/smoke-late-invoices.ts
@@ -94,8 +95,8 @@ async function main() {
     { id: orgBId, name: `Smoke B ${suffix}`, tier: 'business', createdBy: userBId },
   ]);
   await db.insert(schema.customers).values([
-    { id: customerAId, orgId: orgAId, name: 'Cust A', contactEmail: 'test@example.com' },
-    { id: customerBId, orgId: orgBId, name: 'Cust B', contactEmail: 'test@example.com' },
+    { id: customerAId, orgId: orgAId, name: 'Cust A', contactEmail: 'tidy-test-account@proton.me' },
+    { id: customerBId, orgId: orgBId, name: 'Cust B', contactEmail: 'tidy-test-account@proton.me' },
   ]);
 
   // Org A: 3 invoices at different ages (5, 35, 65 days past due).
@@ -200,7 +201,8 @@ async function main() {
   // Assert: every reminder was actually accepted by Resend (resendMessageId
   // is non-null). This proves the email wasn't a no-op — the Resend API
   // accepted the send. The user can verify the email landed in the
-  // tidy-test-account@proton.me inbox (via test@example.com forwarding).
+  // tidy-test-account@proton.me inbox (Path C: direct send to Resend account
+  // owner; no domain verification required for the smoke).
   const aRemindersWithId = aReminders.filter((r) => r.resendMessageId !== null);
   assert(
     aRemindersWithId.length === 3,
