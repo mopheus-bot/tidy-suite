@@ -8,7 +8,7 @@
  * page yet), delete.
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq, like } from 'drizzle-orm';
+import { and, asc, desc, eq, like, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -45,8 +45,23 @@ appCustomers.get('/', async (c) => {
   const qs = new URL(c.req.url).searchParams;
   const { q, sort, dir } = readListParams(qs, ['name', 'address', 'contact', 'email', 'phone', 'created'] as const, ['name', 'asc'] as const);
 
+  // Search across every visible text column — name, address, contact
+  // name/email/phone, notes. The search input lives in the same card as
+  // the table, and operators expect the box to match anything they can
+  // see in the row, not just the leftmost column.
   const filters = [eq(schema.customers.orgId, orgId)];
-  if (q) filters.push(like(schema.customers.name, `%${q}%`));
+  if (q) {
+    filters.push(
+      or(
+        like(schema.customers.name, `%${q}%`),
+        like(schema.customers.address, `%${q}%`),
+        like(schema.customers.contactName, `%${q}%`),
+        like(schema.customers.contactEmail, `%${q}%`),
+        like(schema.customers.contactPhone, `%${q}%`),
+        like(schema.customers.notes, `%${q}%`),
+      )!
+    );
+  }
 
   // Address sort uses the normalized zip_code column (extracted on
   // write via src/lib/zip.ts) so rows cluster by neighborhood instead
@@ -105,12 +120,26 @@ appCustomers.get('/', async (c) => {
       </form>`
     : '';
 
+  // The list lives in a card with the search bar at the top so the
+  // filter feels like a property of the table, not a separate section.
+  // Same pattern as /app/team.
   const tableBody = customers.length === 0
-    ? `<div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">No customers yet</h2>
-        <p style="margin:0 0 20px;">Add a customer to start tracking them.</p>
+    ? `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All customers <span class="muted">(0)</span></h2>
+          ${searchForm(qs, '/app/customers', { placeholder: 'Search name, address, contact, email…' })}
+        </div>
+        <div class="table-empty">
+          <h2 style="margin:0 0 8px;font-size:20px;">No customers yet</h2>
+          <p style="margin:0 0 20px;">Add a customer to start tracking them.</p>
+        </div>
       </div>`
-    : `<table class="table">
+    : `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All customers <span class="muted">(${customers.length})</span></h2>
+          ${searchForm(qs, '/app/customers', { placeholder: 'Search name, address, contact, email…' })}
+        </div>
+        <table class="table">
         <thead>
           <tr>
             ${sortTh('name', 'Name', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
@@ -133,7 +162,8 @@ appCustomers.get('/', async (c) => {
             </tr>
           `).join('')}
         </tbody>
-      </table>`;
+      </table>
+      </div>`;
 
   const body = `
     <div class="shell">
@@ -144,10 +174,6 @@ appCustomers.get('/', async (c) => {
           <p class="page-sub">Won bids become customers. Track contacts, notes, buildings.</p>
         </div>
         <a class="btn btn-primary" href="/app/customers?new=1">+ New customer</a>
-      </div>
-
-      <div class="filter-bar">
-        ${searchForm(qs, '/app/customers', { placeholder: 'Search customer name…' })}
       </div>
 
       ${createForm}

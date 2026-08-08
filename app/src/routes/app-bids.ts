@@ -15,7 +15,7 @@
  *   /app/bids?q=tower&status=draft&sort=title&dir=asc
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq, like, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, like, or, type SQL } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -90,21 +90,43 @@ function renderBidsList(
   const thPerVisit = sortTh('per_visit', 'Per visit', sort, dir, qs, NUMERIC_FIELDS, 'right', BASE);
   const thCreated = sortTh('created', 'Created', sort, dir, qs, NUMERIC_FIELDS, 'left', BASE);
 
+  // The list lives in a card with status filter + search at the top
+  // so the filters feel like properties of the table, not separate
+  // sections. Same pattern as /app/team.
   const body = bids.length === 0
-    ? `<div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No matches' : (status ? `No ${status} bids` : 'No bids yet')}</h2>
-        <p style="margin:0 0 20px;">${q
-          ? `Nothing matches &ldquo;${escape(q)}&rdquo;${status ? ` in ${status}` : ''}.`
-          : 'Build your first bid to see it here — or import a sample CSV to see the full pipeline populate.'}</p>
-        <div class="action-bar" style="justify-content:center;">
-          <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
-          <a class="btn" href="/app/import">Import CSV</a>
-          ${status === null && !q ? '<a class="btn" href="/app/pipeline">View pipeline</a>' : ''}
-          ${q || status ? `<a class="btn" href="${BASE}">Clear filters</a>` : ''}
+    ? `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All bids <span class="muted">(0)</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            ${filterLinks}
+          </div>
+          ${searchForm(qs, BASE, { placeholder: 'Search title or subtitle…' })}
         </div>
-        <p class="field-hint" style="margin-top:14px;">Sample CSV: <code class="mono">app/fixtures/sample-bids.csv</code> · 12 realistic commercial-cleaning bids across all 5 statuses.</p>
+        <div class="table-empty">
+          <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No matches' : (status ? `No ${status} bids` : 'No bids yet')}</h2>
+          <p style="margin:0 0 20px;">${q
+            ? `Nothing matches &ldquo;${escape(q)}&rdquo;${status ? ` in ${status}` : ''}.`
+            : 'Build your first bid to see it here — or import a sample CSV to see the full pipeline populate.'}</p>
+          <div class="action-bar" style="justify-content:center;">
+            <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
+            <a class="btn" href="/app/import">Import CSV</a>
+            ${status === null && !q ? '<a class="btn" href="/app/pipeline">View pipeline</a>' : ''}
+            ${q || status ? `<a class="btn" href="${BASE}">Clear filters</a>` : ''}
+          </div>
+          <p class="field-hint" style="margin-top:14px;">Sample CSV: <code class="mono">app/fixtures/sample-bids.csv</code> · 12 realistic commercial-cleaning bids across all 5 statuses.</p>
+        </div>
       </div>`
-    : `<table class="table">
+    : `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All bids <span class="muted">(${bids.length})</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            ${filterLinks}
+          </div>
+          ${searchForm(qs, BASE, { placeholder: 'Search title or subtitle…' })}
+        </div>
+        <table class="table">
         <thead>
           <tr>
             ${thTitle}
@@ -123,7 +145,8 @@ function renderBidsList(
             </tr>
           `).join('')}
         </tbody>
-      </table>`;
+      </table>
+      </div>`;
 
   return `
     <div class="shell">
@@ -138,14 +161,6 @@ function renderBidsList(
           <a class="btn" href="/app/import">Import CSV</a>
           <a class="btn" href="/app/pipeline">Pipeline</a>
         </div>
-      </div>
-
-      <div class="filter-bar">
-        <div class="filter-group">
-          <span class="eyebrow">Filter</span>
-          ${filterLinks}
-        </div>
-        ${searchForm(qs, BASE, { placeholder: 'Search bid title…' })}
       </div>
 
       ${body}
@@ -169,7 +184,17 @@ appBids.get('/', async (c) => {
 
   const filters: SQL[] = [eq(schema.bids.orgId, orgId)];
   if (validStatus) filters.push(eq(schema.bids.status, validStatus));
-  if (q) filters.push(like(schema.bids.title, `%${q}%`));
+  if (q) {
+    // Search across title + coverSubtitle. Both are operator-typed text
+    // the user might search for ("Q3 2026 refresh" lives in the
+    // subtitle). Status has its own filter pills.
+    filters.push(
+      or(
+        like(schema.bids.title, `%${q}%`),
+        like(schema.bids.coverSubtitle, `%${q}%`),
+      )!
+    );
+  }
 
   const sortCol =
     sort === 'title' ? schema.bids.title :

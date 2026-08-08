@@ -9,7 +9,7 @@
  * (drafts only). PDF download + send/mark-paid live on the detail page.
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq, like, type SQL, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, like, or, type SQL, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -75,7 +75,30 @@ appInvoices.get('/', async (c) => {
 
   const filters: SQL[] = [eq(schema.invoices.orgId, orgId)];
   if (validStatus) filters.push(eq(schema.invoices.status, validStatus));
-  if (q) filters.push(like(schema.invoices.invoiceNumber, `%${q}%`));
+  if (q) {
+    // Search across invoice number AND customer name. Customers are
+    // matched by name and we OR the resulting customerIds into the
+    // invoice filter. Cheap because customer count per org is small
+    // and we scope to the active org.
+    const matchingCustomerIds = await db
+      .select({ id: schema.customers.id })
+      .from(schema.customers)
+      .where(and(
+        eq(schema.customers.orgId, orgId),
+        like(schema.customers.name, `%${q}%`),
+      ));
+    const custIds = matchingCustomerIds.map((c) => c.id);
+    if (custIds.length > 0) {
+      filters.push(
+        or(
+          like(schema.invoices.invoiceNumber, `%${q}%`),
+          inArray(schema.invoices.customerId, custIds),
+        )!
+      );
+    } else {
+      filters.push(like(schema.invoices.invoiceNumber, `%${q}%`));
+    }
+  }
 
   const sortCol =
     sort === 'number' ? schema.invoices.invoiceNumber :
@@ -174,12 +197,34 @@ appInvoices.get('/', async (c) => {
       </form>`
     : '';
 
+  // The list lives in a card with status filter + search at the top
+  // so the filters feel like properties of the table, not separate
+  // sections. Same pattern as /app/team.
   const tableBody = rows.length === 0
-    ? `<div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} invoices.` : 'No invoices yet'}</h2>
-        <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or create a new invoice.' : 'Create one from a won bid, or build it manually.'}</p>
+    ? `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All invoices <span class="muted">(0)</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            ${filterLinks}
+          </div>
+          ${searchForm(qs, '/app/invoices', { placeholder: 'Search invoice # or customer…' })}
+        </div>
+        <div class="table-empty">
+          <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} invoices.` : 'No invoices yet'}</h2>
+          <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or create a new invoice.' : 'Create one from a won bid, or build it manually.'}</p>
+        </div>
       </div>`
-    : `<table class="table">
+    : `<div class="card">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">All invoices <span class="muted">(${rows.length})</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            ${filterLinks}
+          </div>
+          ${searchForm(qs, '/app/invoices', { placeholder: 'Search invoice # or customer…' })}
+        </div>
+        <table class="table">
         <thead>
           <tr>
             ${sortTh('number', 'Invoice #', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
@@ -217,7 +262,8 @@ appInvoices.get('/', async (c) => {
           `;
           }).join('')}
         </tbody>
-      </table>`;
+      </table>
+      </div>`;
 
   const body = `
     <div class="shell">
@@ -258,10 +304,6 @@ appInvoices.get('/', async (c) => {
       <div style="display:flex;gap:8px;margin-bottom:20px;font-size:13px;flex-wrap:wrap;">
         <span class="eyebrow" style="margin-right:4px;">Filter</span>
         ${filterLinks}
-      </div>
-
-      <div class="filter-bar">
-        ${searchForm(qs, '/app/invoices', { placeholder: 'Search invoice #…' })}
       </div>
 
       ${createForm}
