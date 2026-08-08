@@ -7,8 +7,12 @@ compatibility_flags = ["nodejs_compat"]
 # Public env vars (NOT secrets — visible in source). For prod:
 #   - BETTER_AUTH_URL is the public base URL. better-auth uses it for
 #     trustedOrigins checks on auth endpoints.
+#   - HUBSPOT_PORTAL_ID is the 9-digit HubSpot portal for the TidySuite
+#     team's CRM. Used for direct portal URLs; the actual API auth is
+#     the HUBSPOT_API_KEY secret set via `wrangler secret put`.
 [vars]
 BETTER_AUTH_URL = "https://tidy.tidyhq.app"
+HUBSPOT_PORTAL_ID = "000000000"
 
 # Cloudflare account (TidySuite / tidy-test-account@proton.me).
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
