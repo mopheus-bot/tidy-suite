@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>/app dashboard — 3x3 modules visual test</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root[data-theme="dark"] {
+      --ink: #0E0B08; --ink-2: #1A1410; --ink-3: #2A1F1A;
+      --paper: #F5EFE6; --paper-2: #D4CABA; --paper-3: #9A8E80;
+      --primary: #663399; --primary-deep: #4F2670;
+      --primary-glow: rgba(102, 51, 153, 0.12);
+      --terra: var(--primary); --terra-deep: var(--primary-deep);
+      --amber: #D4A055;
+      --rule: rgba(245, 239, 230, 0.12);
+      --rule-strong: rgba(245, 239, 230, 0.22);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 16px; line-height: 1.6;
+      color: var(--paper);
+      background: var(--ink);
+      min-height: 100vh;
+      background-image:
+        radial-gradient(ellipse 80% 60% at 80% 0%, rgba(102, 51, 153, 0.10), transparent 60%),
+        radial-gradient(ellipse 60% 50% at 0% 100%, rgba(212, 160, 85, 0.04), transparent 60%);
+    }
+    h1, h2, h3, h4 { font-family: 'Fraunces', Georgia, serif; font-weight: 500; letter-spacing: -0.02em; color: var(--paper); margin: 0; }
+    h1 { font-size: 40px; line-height: 1.1; }
+    h3 { font-size: 18px; }
+
+    /* Topbar (matches the signed-in SaaS topbar) */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: color-mix(in srgb, var(--ink) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--rule);
+    }
+    .topbar-inner {
+      max-width: 1180px; margin: 0 auto; padding: 14px 32px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--paper); font-family: 'Fraunces', Georgia, serif; font-size: 19px; font-weight: 500; }
+    .brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: var(--primary); color: var(--paper); border-radius: 6px; font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 17px; }
+    .topbar-nav { display: inline-flex; align-items: center; gap: 4px; }
+    .topbar-link { font-size: 14px; font-weight: 500; color: var(--paper-2); padding: 8px 12px; border-radius: 6px; text-decoration: none; }
+    .topbar-link[aria-current="page"] { color: var(--paper); background: var(--rule); }
+    .topbar-link:hover { color: var(--paper); background: var(--rule); }
+    .org-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 6px; font-size: 13px; color: var(--paper-2); }
+    .org-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+    .user-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--ink-3); border: 1px solid var(--rule); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; color: var(--paper); }
+
+    .shell { max-width: 1180px; margin: 0 auto; padding: 56px 32px 80px; }
+    .greeting { margin-bottom: 32px; }
+    .greeting h1 { margin-top: 12px; font-size: clamp(36px, 5vw, 56px); }
+    .greeting .lede { color: var(--paper-2); font-size: 18px; margin-top: 12px; max-width: 640px; }
+    .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--primary); }
+
+    /* Account card */
+    .card {
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      padding: 24px;
+      margin-bottom: 32px;
+      max-width: 480px;
+    }
+    .card-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-3); }
+    .card-value { font-family: 'Fraunces', Georgia, serif; font-size: 22px; font-weight: 500; color: var(--paper); margin-top: 4px; }
+    .org-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--paper-2); }
+    .org-row > span:first-child { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+
+    /* MODULES — 3x3 grid with 2K illustrations */
+    .modules {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 32px;
+    }
+    .modules-3x3 { grid-template-columns: repeat(3, 1fr); }
+    @media (max-width: 920px) { .modules-3x3 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .modules-3x3 { grid-template-columns: 1fr; } }
+
+    .module {
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      padding: 20px 20px 22px;
+      display: flex; flex-direction: column;
+      min-height: 160px;
+      transition: border-color 200ms ease, transform 200ms ease, box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      text-decoration: none; color: inherit;
+      position: relative;
+      overflow: hidden;
+    }
+    .module:hover {
+      border-color: var(--rule-strong);
+      transform: translateY(-2px);
+      box-shadow: 0 0 0 1px rgba(102, 51, 153, 0.25), 0 12px 28px rgba(102, 51, 153, 0.18);
+    }
+    .module-img {
+      width: calc(100% + 40px);
+      margin: -20px -20px 16px;
+      aspect-ratio: 16 / 9;
+      background: var(--ink);
+      overflow: hidden;
+      position: relative;
+      border-bottom: 1px solid var(--rule);
+    }
+    .module-img img {
+      width: 100%; height: 100%;
+      object-fit: cover; object-position: center;
+      display: block;
+      transition: transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1), filter 400ms ease;
+    }
+    .module:hover .module-img img { transform: scale(1.04); filter: brightness(1.05); }
+    .module h3 { font-size: 18px; margin: 0 0 6px; }
+    .module-sub { color: var(--paper-2); font-size: 14px; margin: 0; line-height: 1.5; }
+
+    .footer { padding: 48px 0 24px; color: var(--paper-3); font-size: 12px; }
+    .footer a { color: var(--paper-2); }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/app">
+      <span class="brand-mark">T</span>
+      <span>Tidy</span>
+    </a>
+    <div class="topbar-nav">
+      <a class="topbar-link" href="/app/bids">Bids</a>
+      <a class="topbar-link" href="/app/customers">Customers</a>
+      <a class="topbar-link" href="/app/invoices">Invoices</a>
+      <span class="org-pill">Acme Janitorial</span>
+      <span class="user-avatar">M</span>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+
+  <section class="greeting">
+    <span class="eyebrow">Signed in</span>
+    <h1>Welcome, Mike.</h1>
+    <p class="lede">Your Tidy workspace is ready. Build your first bid below.</p>
+  </section>
+
+  <div class="card">
+    <div class="card-label">Account</div>
+    <div class="card-value">mike@acmejanitorial.com</div>
+    <div class="org-row">
+      <span></span>
+      <span>1 organization</span>
+    </div>
+  </div>
+
+  <div class="modules modules-3x3">
+    <a class="module" href="/app/bids">
+      <div class="module-img"><img src="/imgs/illus-bids-2k.png" alt="" loading="lazy" /></div>
+      <h3>Bids</h3>
+      <p class="module-sub">Build, send, and track every commercial-cleaning estimate.</p>
+    </a>
+    <a class="module" href="/app/pipeline">
+      <div class="module-img"><img src="/imgs/illus-pipeline-2k.png" alt="" loading="lazy" /></div>
+      <h3>Pipeline</h3>
+      <p class="module-sub">Draft → sent → viewed → won/lost. Open tracking.</p>
+    </a>
+    <a class="module" href="/app/prospects">
+      <div class="module-img"><img src="/imgs/illus-prospects-2k.png" alt="" loading="lazy" /></div>
+      <h3>Prospects</h3>
+      <p class="module-sub">Leads in the pipeline. New → Quoted → Won.</p>
+    </a>
+    <a class="module" href="/app/customers">
+      <div class="module-img"><img src="/imgs/illus-customers-2k.png" alt="" loading="lazy" /></div>
+      <h3>Customers</h3>
+      <p class="module-sub">Won bids become customers. Notes and contacts.</p>
+    </a>
+    <a class="module" href="/app/invoices">
+      <div class="module-img"><img src="/imgs/illus-invoices-2k.png" alt="" loading="lazy" /></div>
+      <h3>Invoices</h3>
+      <p class="module-sub">Branded invoices. Manual payments or Stripe checkout.</p>
+    </a>
+    <a class="module" href="/app/buildings">
+      <div class="module-img"><img src="/imgs/illus-buildings-2k.png" alt="" loading="lazy" /></div>
+      <h3>Buildings</h3>
+      <p class="module-sub">Job sites with rooms, sqft, surfaces.</p>
+    </a>
+    <a class="module" href="/app/profiles">
+      <div class="module-img"><img src="/imgs/illus-profiles-2k.png" alt="" loading="lazy" /></div>
+      <h3>Price profiles</h3>
+      <p class="module-sub">Wage, overhead, profit, productivity rates. Per-segment.</p>
+    </a>
+    <a class="module" href="/app/team">
+      <div class="module-img"><img src="/imgs/illus-team-2k.png" alt="" loading="lazy" /></div>
+      <h3>Team</h3>
+      <p class="module-sub">Invite teammates. Owner, admin, or member.</p>
+    </a>
+    <a class="module" href="/app/import">
+      <div class="module-img"><img src="/imgs/illus-import-2k.png" alt="" loading="lazy" /></div>
+      <h3>Import</h3>
+      <p class="module-sub">Drop a CSV. Customers, buildings, bids, profiles — all auto-built.</p>
+    </a>
+  </div>
+
+  <div class="footer">
+    Tidy v0.8 · <a href="/">marketing site</a>
+  </div>
+
+</main>
+
+</body>
+</html>
