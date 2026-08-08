@@ -183,6 +183,45 @@ export const members = sqliteTable(
   })
 );
 
+/**
+ * Pending team invites for an organization.
+ *
+ * v0.8 (week 10+): owner/admin creates an invite → row inserted here,
+ * email sent via Resend with a /invite/:token link. Recipient accepts
+ * (or signs up then accepts) → members row created, this row marked
+ * accepted. Used-once (acceptedAt set on accept), expires after 14 days.
+ *
+ * The token is 32 chars of base64url = 256 bits of entropy. Unguessable.
+ *
+ * Why a separate table from `members`: invites exist BEFORE the user
+ * has signed up. We can't put them in `members` (which FKs to user) until
+ * the recipient has an account.
+ */
+export const orgInvites = sqliteTable(
+  'org_invites',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role', { enum: ['owner', 'admin', 'member'] }).notNull().default('member'),
+    token: text('token').notNull().unique(),
+    invitedBy: text('invited_by').references(() => user.id, { onDelete: 'set null' }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    acceptedAt: integer('accepted_at', { mode: 'timestamp_ms' }),
+    acceptedBy: text('accepted_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgIdx: index('org_invites_org_idx').on(t.orgId),
+    emailIdx: index('org_invites_email_idx').on(t.email),
+    tokenIdx: index('org_invites_token_idx').on(t.token),
+  })
+);
+
 // ============================================================================
 // §C. Bidding engine
 // ============================================================================

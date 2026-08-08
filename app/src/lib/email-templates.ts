@@ -311,3 +311,57 @@ Reply in Tidy admin: ${input.adminUrl}/${input.ticketId}
 
   return { subject, html, text };
 }
+
+/**
+ * Team invite email. Sent when an owner/admin invites a teammate to
+ * their org via POST /api/orgs/:id/invites. The recipient clicks the
+ * /invite/:token link, lands on a public preview, and either signs up
+ * or signs in to accept.
+ *
+ * The token is unguessable (256 bits of base64url entropy), so the
+ * link is safe to email. The invite expires after 14 days (configured
+ * in auth-middleware.ts as INVITE_TTL_DAYS).
+ */
+export function teamInvite(input: {
+  inviterName: string;
+  orgName: string;
+  role: 'admin' | 'member';
+  acceptUrl: string;
+  /** Days until the invite expires. Shown so the recipient knows to act. */
+  expiresInDays: number;
+}): { subject: string; html: string; text: string } {
+  const roleLabel = input.role === 'admin' ? 'admin' : 'member';
+  const subject = `${input.inviterName} invited you to ${input.orgName} on Tidy`;
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">${escapeHtml(input.inviterName)} added you to ${escapeHtml(input.orgName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">You'll join as a <strong style="color:${COLORS.paper};">${roleLabel}</strong>. Admins can manage team members and create bids; members can build bids and view customer history.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.acceptUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Accept invite</a>
+    </p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:0 0 8px;">Or paste this link into your browser:</p>
+    <p style="font-size:12px;color:${COLORS.paper3};word-break:break-all;background:${COLORS.ink2};padding:10px 12px;border-radius:6px;font-family:ui-monospace,monospace;">${escapeHtml(input.acceptUrl)}</p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:24px 0 0;">This invite expires in ${input.expiresInDays} days. If you weren't expecting this, you can safely ignore the email.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `${input.inviterName} added you to ${input.orgName} on Tidy.
+
+You'll join as a ${roleLabel}. Admins can manage team members and create bids; members can build bids and view customer history.
+
+Accept the invite: ${input.acceptUrl}
+
+This invite expires in ${input.expiresInDays} days. If you weren't expecting this, you can safely ignore the email.
+
+— ${FROM_NAME}`;
+
+  return { subject, html, text };
+}

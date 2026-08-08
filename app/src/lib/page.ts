@@ -862,6 +862,7 @@ export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app/customers', label: 'Customers' },
   { href: '/app/buildings', label: 'Buildings' },
   { href: '/app/invoices', label: 'Invoices' },
+  { href: '/app/team', label: 'Team' },
 ];
 
 /**

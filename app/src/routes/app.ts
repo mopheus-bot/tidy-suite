@@ -114,6 +114,13 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
           <h3>Price profiles</h3>
           <p class="module-sub">Wage, overhead, profit, productivity rates. Per-segment.</p>
         </a>
+        <a class="module" href="/app/team">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><path d="M2 17c0-2.8 2.2-5 5-5s5 2.2 5 5"/><circle cx="14" cy="6" r="2.5"/><path d="M12 12c2.8 0 5 1.7 5 4"/></svg>
+          </div>
+          <h3>Team</h3>
+          <p class="module-sub">Invite teammates. Owner, admin, or member.</p>
+        </a>
         <a class="module" href="/app/import">
           <div class="module-icon">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10M5 8l5-5 5 5M3 17h14"/></svg>

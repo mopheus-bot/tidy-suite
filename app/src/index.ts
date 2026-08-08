@@ -24,6 +24,7 @@ import invoices from './routes/invoices';
 import stripe from './routes/stripe';
 import importRoute from './routes/import';
 import seedRoute from './routes/seed';
+import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import bidTemplates from './routes/bid-templates';
 import appPage from './routes/app';
 import appBids from './routes/app-bids';
@@ -37,9 +38,11 @@ import appBuildings from './routes/app-buildings';
 import appProspects from './routes/app-prospects';
 import appInvoices from './routes/app-invoices';
 import appInvoiceDetail from './routes/app-invoice-detail';
+import appTeam from './routes/app-team';
 import { concierge, conciergePage, adminConcierge } from './routes/concierge';
 import share from './routes/share';
 import pay from './routes/pay';
+import inviteAccept from './routes/invite-accept';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -75,6 +78,12 @@ app.route('/api/stripe', stripe);
 app.route('/api/import', importRoute);
 // Protected: One-click sample data populator (prospects + invoices).
 app.route('/api/seed', seedRoute);
+// Protected: team-invite flow (v0.8 week 10+). owner/admin create
+// invites, anyone in the org lists members, owner changes roles.
+app.route('/api/orgs/:id/invites', teamInvites);
+app.route('/api/orgs/:id/members', teamMembers);
+// Public: invite preview + auth-gated accept.
+app.route('/api/invites', publicInvites);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
@@ -104,6 +113,8 @@ app.route('/app/prospects', appProspects);
 // Authenticated: /app/invoices (list + create)
 app.route('/app/invoices', appInvoices);
 app.route('/app/invoices', appInvoiceDetail);
+// Authenticated: /app/team — list + invite + role change (week 10+).
+app.route('/app/team', appTeam);
 // Concierge support: API + form (signed-in) + admin (TidySuite team).
 app.route('/api/concierge', concierge);
 app.route('/app/concierge', conciergePage);
@@ -112,6 +123,8 @@ app.route('/app/admin/concierge', adminConcierge);
 app.route('/share', share);
 // Public: /pay/:invoiceId (customer-facing payment page, no auth)
 app.route('/pay', pay);
+// Public: /invite/:token (team-invite accept page, no auth)
+app.route('/invite', inviteAccept);
 
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).

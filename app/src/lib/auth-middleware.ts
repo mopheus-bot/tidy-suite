@@ -42,6 +42,30 @@ export type ActiveOrg = {
   role: 'owner' | 'admin' | 'member';
 };
 
+export type Role = 'owner' | 'admin' | 'member';
+
+/**
+ * Numeric rank for "at-least-this-role" checks. Owner > admin > member.
+ * Use `hasRoleAtLeast(user.role, 'admin')` instead of writing the
+ * `>=` comparison inline at every call site.
+ */
+const ROLE_RANK: Record<Role, number> = {
+  owner: 3,
+  admin: 2,
+  member: 1,
+};
+
+export function hasRoleAtLeast(role: string | null | undefined, min: Role): boolean {
+  if (!role) return false;
+  const r = ROLE_RANK[role as Role];
+  if (typeof r !== 'number') return false;
+  return r >= ROLE_RANK[min];
+}
+
+export function isValidRole(role: string | null | undefined): role is Role {
+  return role === 'owner' || role === 'admin' || role === 'member';
+}
+
 export type AppContext = {
   Bindings: Env;
   Variables: {
@@ -179,6 +203,55 @@ export async function parseJson<T>(
 export function generateId(): string {
   return crypto.randomUUID().replace(/-/g, '');
 }
+
+/**
+ * Generate an unguessable invite token. 32 chars of base64url = 256 bits
+ * of entropy. The invite email contains a /invite/:token link; the only
+ * way to accept an invite is to know (or guess) the token. Brute-forcing
+ * 256 bits is computationally infeasible.
+ */
+export function generateInviteToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  // base64url encode (RFC 4648 §5) — no padding, URL-safe.
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]!);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * Middleware factory: require the caller to have one of the allowed
+ * roles in the *active* org. Use AFTER `requireAuth` (which sets
+ * `c.get('org')`).
+ *
+ *   app.delete('/api/orgs/:id/members/:userId', requireAuth, requireRole('owner'), handler)
+ *
+ * Returns 403 with `allowed: Role[]` so the UI can render a clear
+ * "owner-only" message instead of a generic forbidden.
+ */
+export function requireRole(...allowed: Role[]): MiddlewareHandler<AppContext> {
+  return async (c, next) => {
+    const org = c.get('org');
+    if (!org) {
+      // requireAuth didn't run or didn't set org. Treat as 401, not 403.
+      return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
+    }
+    if (!allowed.includes(org.role)) {
+      return c.json(
+        {
+          error: 'forbidden',
+          message: `This action requires one of these roles: ${allowed.join(', ')}. You are '${org.role}'.`,
+          allowed,
+        },
+        403
+      );
+    }
+    await next();
+  };
+}
+
+/** Invite tokens expire 14 days after creation. */
+export const INVITE_TTL_DAYS = 14;
 
 // Re-export inArray helper for callers that need it (used by the org switch
 // endpoint to verify membership in a single query).
