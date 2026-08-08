@@ -36,3 +36,20 @@ CREATE INDEX IF NOT EXISTS org_invites_token_idx ON org_invites(token);
 -- Mirrors the `members.role` enum from migration 0000.
 -- SQLite ignores CHECK in some legacy configs but D1 honors it.
 -- (If this fails on a re-apply, the original CREATE TABLE already covers it.)
+
+-- =============================================================================
+-- Post-deploy backfill (v0.8 week 10+): set members.invited_by = user_id
+-- for the org creator (self-invite).
+--
+-- Before this fix, the auto-create members row on signup left invited_by
+-- as null. The new code in src/lib/auth.ts sets it to user.id (self-invite).
+-- This backfill catches every member row that was created before the fix
+-- landed — UPDATE is idempotent, so re-running is safe.
+--
+-- Run after deploying the auth.ts change:
+--   pnpm exec wrangler d1 execute tidy-prod --remote --command \
+--     "UPDATE members SET invited_by = user_id WHERE invited_by IS NULL;"
+--
+-- Future ALTER TABLE invited_by SET NOT NULL is safe to do once every
+-- environment has been verified null-free (a SELECT COUNT(*) check).
+-- =============================================================================
