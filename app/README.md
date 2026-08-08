@@ -117,7 +117,50 @@ app/
 └── README.md             # ← you are here
 ```
 
-## v0.6 status (week 6 — branded PDF proposals + R2 storage)
+## v0.6 status (week 6 — branded PDF proposals + R2 storage + polish)
+
+**Week 6 (PDF generation + deferred-item polish):**
+- [x] R2 bucket `tidy-assets` created and bound as `TIDY_ASSETS` in `wrangler.toml`
+- [x] `src/lib/pdf.ts` — pure PDF renderer (pdf-lib, Workers-compatible)
+  - Cover page: terracotta accent bar, "Proposal" headline, bid title + optional subtitle, date, prepared-for/prepared-by two-column block, site info
+  - Page 2+: "Summary at a glance" (sqft, hours, profile wage, OH%, profit%), line items table, totals block, 5-line terms block
+  - Earth-tone palette (deep ink + cream + terracotta + amber) matching the /app design system
+  - Multi-page aware (cursorY tracking, auto page break)
+- [x] `POST /api/bids/:id/pdf` — generate the PDF and save to `bids/{id}/proposal.pdf` in R2
+- [x] `GET /api/bids/:id/pdf` — stream the PDF binary (with `Content-Type: application/pdf` and `Content-Disposition`)
+- [x] Bid detail page (`/app/bids/:id`): "Generate PDF" / "Regenerate PDF" + "Download PDF" + "Share with customer" buttons
+- [x] `pdfR2Key` column on `bids` tracks the R2 key
+- [x] **`visitsPerMonth` column on bids** (deferred item #1) — monthly total in the PDF now matches the saved value; bid detail card shows "one-time" or "$X / month (N visits)" under the per-visit total
+- [x] **Share links via signed tokens** (deferred item #2) — `POST /api/bids/:id/share` creates a 30-day-valid URL; public `GET /share/:token` serves the PDF (no auth); view tracking (auto-bumps bid to `viewed`, records per-token view_count + last_viewed_at); UI lists active shares with Revoke. D1 `bid_share_tokens` table; 64-hex tokens (32 random bytes).
+- [x] **PDF coverSubtitle** (deferred item #3) — optional text rendered under the bid title on the PDF cover (e.g. "Q3 2026 refresh"); editable in the bid builder
+- [x] 59 tests passing (was 47 at start of week 6)
+
+**Free-tier awareness:**
+- R2 free tier: 10 GB-month storage, 10M Class A ops, 100M Class B ops, no egress
+- Tidy PDFs are ~50-200KB each; 10GB ≈ 50-100K PDFs. Plenty of headroom for beta.
+- D1 free tier: 5M row reads/day, 100K row writes/day, 5GB storage
+- Share tokens are 1 row each; 100K shared links = 100K rows. Well within.
+- No billing triggers. No egress fees (we stream via Worker, not R2 public URL).
+
+**Why pdf-lib, not @react-pdf/renderer (as the spec said):**
+- @react-pdf/renderer requires bundling React into the Worker (~2x bundle size, slower cold start)
+- pdf-lib is pure JS, no Node polyfills, runs natively in Workers
+- For a single v1 template, the imperative API is faster to ship and easier to reason about
+- Revisit @react-pdf in v2 if we ship multiple layout templates
+
+**Why no Resend binding yet:**
+- Share links cover the v1 use case (operator emails/texts/whatever the URL to the customer).
+- No email infra = no third-party dep, no template-approval overhead, no "did the email land in spam?" problem.
+- Resend is the right choice for week 7 (automated send + follow-up sequences).
+
+**Deferred to week 7+:**
+- [ ] Bid lifecycle: send, view tracking (UI), won/lost, follow-up cron
+- [ ] CRM: prospect pipeline + customer conversion
+- [ ] Invoicing + Stripe
+- [ ] Customer self-service + pay-by-link
+- [ ] Automated email send (Resend binding)
+- [ ] PDF templates (multiple proposal layouts)
+- [ ] visitsPerMonth UI control in the bid builder (currently the input is there but it's a one-time entry — works fine)
 
 **Week 6 (PDF generation):**
 - [x] R2 bucket `tidy-assets` created and bound as `TIDY_ASSETS` in `wrangler.toml`
