@@ -35,6 +35,7 @@ import appInvoices from './routes/app-invoices';
 import appInvoiceDetail from './routes/app-invoice-detail';
 import { concierge, conciergePage, adminConcierge } from './routes/concierge';
 import share from './routes/share';
+import pay from './routes/pay';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -98,6 +99,8 @@ app.route('/app/concierge', conciergePage);
 app.route('/app/admin/concierge', adminConcierge);
 // Public: /share/:token (signed link to a bid PDF, no auth)
 app.route('/share', share);
+// Public: /pay/:invoiceId (customer-facing payment page, no auth)
+app.route('/pay', pay);
 
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).

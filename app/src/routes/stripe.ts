@@ -121,6 +121,81 @@ checkout.post('/invoices/:id/checkout', async (c) => {
 stripe.route('/invoices', checkout);
 
 // =============================================================================
+// Public checkout (no auth) — for the customer-facing /pay/:id page.
+// =============================================================================
+// Same createCheckoutSession call, but reachable by an unauthenticated
+// customer. The org's Stripe key is shared (v1: single Stripe account for
+// the whole Tidy deployment; per-org Stripe Connect lands in v2 when we
+// have multiple paying tenants).
+//
+// Safety: this endpoint is rate-limited only by Stripe (their hosted
+// checkout has its own anti-fraud). Cloudflare's WAF can add a rate-
+// limit rule on /api/stripe/invoices/:id/public-checkout if abuse
+// becomes a problem. v1 doesn't worry about it.
+
+stripe.post('/invoices/:id/public-checkout', async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const invRows = await db
+    .select()
+    .from(schema.invoices)
+    .where(eq(schema.invoices.id, id))
+    .limit(1);
+  if (invRows.length === 0) return c.json({ error: 'not_found' }, 404);
+  const invoice = invRows[0]!;
+
+  if (invoice.status === 'draft' || invoice.status === 'void' || invoice.status === 'paid') {
+    return c.json(
+      { error: 'invalid_state', message: `Can't pay a '${invoice.status}' invoice.` },
+      409
+    );
+  }
+
+  const customerRows = await db
+    .select()
+    .from(schema.customers)
+    .where(eq(schema.customers.id, invoice.customerId))
+    .limit(1);
+  const customer = customerRows[0]!;
+
+  const proto = c.req.header('x-forwarded-proto') ?? 'https';
+  const host = c.req.header('host') ?? 'tidy.tidyhq.app';
+  const publicBase = c.env.STRIPE_PUBLIC_URL ?? `${proto}://${host}`;
+  const successUrl = `${publicBase}/pay/${invoice.id}?session_id={CHECKOUT_SESSION_ID}&status=success`;
+  const cancelUrl = `${publicBase}/pay/${invoice.id}?status=cancel`;
+
+  let session;
+  try {
+    session = await createCheckoutSession(c.env, {
+      successUrl,
+      cancelUrl,
+      customerEmail: customer.contactEmail ?? undefined,
+      description: `${invoice.invoiceNumber} · ${customer.name}`,
+      amountCents: invoice.totalCents,
+      metadata: {
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        orgId: invoice.orgId,
+        customerId: customer.id,
+      },
+      idempotencyKey: `invoice:${invoice.id}:public-checkout`,
+    });
+  } catch (err) {
+    return c.json(
+      {
+        error: 'stripe_error',
+        message: err instanceof Error ? err.message : 'Failed to create Stripe session.',
+      },
+      502
+    );
+  }
+
+  return c.json({ url: session.url, sessionId: session.id });
+});
+
+// =============================================================================
 // POST /api/stripe/webhook — receive Stripe events.
 // =============================================================================
 // Events we handle:
