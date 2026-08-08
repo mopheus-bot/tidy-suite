@@ -151,17 +151,29 @@ a:hover { color: var(--terra-deep); }
   gap: 16px;
   margin-top: 32px;
 }
+/* 3x3 grid variant for the signed-in dashboard */
+.modules-3x3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (max-width: 920px) { .modules-3x3 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .modules-3x3 { grid-template-columns: 1fr; } }
 .module {
   background: var(--ink-2);
   border: 1px solid var(--rule);
   border-radius: 14px;
-  padding: 24px 24px 22px;
+  padding: 20px 20px 22px;
   display: flex; flex-direction: column;
   min-height: 160px;
-  transition: border-color 200ms ease, transform 200ms ease;
+  transition: border-color 200ms ease, transform 200ms ease, box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
   text-decoration: none; color: inherit;
+  position: relative;
+  overflow: hidden;
 }
-.module:hover { border-color: var(--rule-strong); transform: translateY(-1px); }
+.module:hover {
+  border-color: var(--rule-strong);
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 1px rgba(102, 51, 153, 0.25), 0 12px 28px rgba(102, 51, 153, 0.18);
+}
 .module-icon {
   width: 32px; height: 32px;
   background: var(--ink-3);
@@ -171,8 +183,30 @@ a:hover { color: var(--terra-deep); }
   color: var(--terra);
   margin-bottom: 16px;
 }
+/* 2K illustration at the top of each module card. Replaces the icon
+   for a richer, more premium feel. Dark-themed so it sits on the card
+   without breaking the layout. */
+.module-img {
+  width: calc(100% + 40px);
+  margin: -20px -20px 16px;
+  aspect-ratio: 16 / 9;
+  background: var(--ink);
+  overflow: hidden;
+  position: relative;
+  border-bottom: 1px solid var(--rule);
+}
+.module-img img {
+  width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+  display: block;
+  transition: transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1), filter 400ms ease;
+}
+.module:hover .module-img img {
+  transform: scale(1.04);
+  filter: brightness(1.05);
+}
 .module h3 { font-size: 18px; margin: 0 0 6px; }
-.module .module-sub { color: var(--paper-2); font-size: 14px; margin: 0 0 16px; flex: 1; }
+.module .module-sub { color: var(--paper-2); font-size: 14px; margin: 0; line-height: 1.5; }
 .module .module-pill {
   display: inline-flex; align-items: center; gap: 6px;
   font-family: ui-monospace, 'JetBrains Mono', monospace;
@@ -182,6 +216,7 @@ a:hover { color: var(--terra-deep); }
   padding: 4px 10px;
   border-radius: 999px;
   width: fit-content;
+  margin-top: 12px;
 }
 
 /* Buttons */

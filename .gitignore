@@ -60,5 +60,8 @@ marketing/screenshots/
 # app/public/*.html. The SCRIPT is committed, not the PNG output.
 _audit_screenshots/v2-verify/
 
+# Dashboard /app 3x3 visual test (run via Playwright; transient)
+_audit_screenshots/dashboard-test-*.png
+
 # Competitor research (raw screengrabs + HTML). Not source.
 competitor-screengrabs/

@@ -64,66 +64,66 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
         ${orgsList}
       </div>
 
-      <div class="modules">
+      <div class="modules modules-3x3">
         <a class="module" href="/app/bids">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h14M3 10h14M3 14h10"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-bids-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Bids</h3>
           <p class="module-sub">Build, send, and track every commercial-cleaning estimate.</p>
         </a>
         <a class="module" href="/app/pipeline">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-pipeline-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Pipeline</h3>
           <p class="module-sub">Draft → sent → viewed → won/lost. Open tracking.</p>
         </a>
         <a class="module" href="/app/prospects">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-prospects-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Prospects</h3>
           <p class="module-sub">Leads in the pipeline. New → Quoted → Won.</p>
         </a>
         <a class="module" href="/app/customers">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><circle cx="14" cy="13" r="3"/><path d="M2 17c0-2.8 2.2-5 5-5s5 2.2 5 5M11 4c2.8 0 5 2.2 5 5"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-customers-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Customers</h3>
           <p class="module-sub">Won bids become customers. Notes and contacts.</p>
         </a>
         <a class="module" href="/app/invoices">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="M3 9h14M6 13h2"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-invoices-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Invoices</h3>
           <p class="module-sub">Branded invoices. Manual payments or Stripe checkout.</p>
         </a>
         <a class="module" href="/app/buildings">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l7-5 7 5v13M9 21v-7h2v7M3 13h14"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-buildings-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Buildings</h3>
           <p class="module-sub">Job sites with rooms, sqft, surfaces.</p>
         </a>
         <a class="module" href="/app/profiles">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-profiles-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Price profiles</h3>
           <p class="module-sub">Wage, overhead, profit, productivity rates. Per-segment.</p>
         </a>
         <a class="module" href="/app/team">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><path d="M2 17c0-2.8 2.2-5 5-5s5 2.2 5 5"/><circle cx="14" cy="6" r="2.5"/><path d="M12 12c2.8 0 5 1.7 5 4"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-team-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Team</h3>
           <p class="module-sub">Invite teammates. Owner, admin, or member.</p>
         </a>
         <a class="module" href="/app/import">
-          <div class="module-icon">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10M5 8l5-5 5 5M3 17h14"/></svg>
+          <div class="module-img">
+            <img src="/imgs/illus-import-2k.png" alt="" loading="lazy" />
           </div>
           <h3>Import</h3>
           <p class="module-sub">Drop a CSV. Customers, buildings, bids, profiles — all auto-built.</p>
