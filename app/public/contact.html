@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0E0B08" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
+
+  <title>Contact — Tidy</title>
+  <meta name="description" content="Get in touch with Tidy. Apply for the beta, ask a question, or tell us what you need from a bidding tool." />
+
+  <link rel="canonical" href="https://tidy.tidyhq.app/contact" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Contact — Tidy" />
+  <meta property="og:description" content="Get in touch with the Tidy team." />
+  <meta property="og:url" content="https://tidy.tidyhq.app/contact" />
+  <meta property="og:site_name" content="Tidy" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!--
+    Form posts to /api/intake/prospect with this token in the X-Intake-Token
+    header. Same pattern as the landing-page beta form; see
+    app/src/routes/intake.ts for the server-side validation.
+  -->
+  <meta name="tidy-intake-token" content="2Sx8OQ-Z9FPig-Mr9Q5ioiTRH29oIcKn" />
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root[data-theme="dark"] {
+      --ink: #0E0B08; --ink-2: #1A1410; --ink-3: #2A1F1A;
+      --paper: #F5EFE6; --paper-2: #D4CABA; --paper-3: #8B7E70;
+      --primary: #663399; --primary-deep: #4F2670;
+      --primary-glow: rgba(102, 51, 153, 0.12);
+      --amber: #D4A055;
+      --rule: rgba(245, 239, 230, 0.12);
+      --rule-strong: rgba(245, 239, 230, 0.22);
+      --shadow-1: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.25);
+    }
+    :root[data-theme="light"] {
+      --ink: #F8F4ED; --ink-2: #FDF9F2; --ink-3: #FFFFFF;
+      --paper: #1A1410; --paper-2: #5A4F45; --paper-3: #8B7E70;
+      --primary: #4F2670; --primary-deep: #3A1A52;
+      --primary-glow: rgba(79, 38, 112, 0.10);
+      --amber: #B8842E;
+      --rule: rgba(26, 20, 16, 0.10);
+      --rule-strong: rgba(26, 20, 16, 0.20);
+      --shadow-1: 0 1px 2px rgba(60,40,20,0.06), 0 8px 24px rgba(60,40,20,0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 16px; line-height: 1.6;
+      color: var(--paper); background: var(--ink);
+      overflow-x: hidden;
+    }
+    h1, h2, h3 { font-family: 'Fraunces', Georgia, serif; font-weight: 500; letter-spacing: -0.02em; color: var(--paper); margin: 0; }
+    h1 { font-size: clamp(40px, 6vw, 72px); line-height: 1.05; letter-spacing: -0.03em; }
+    h2 { font-size: clamp(22px, 2.5vw, 28px); line-height: 1.25; }
+    p { margin: 0; }
+    a { color: inherit; text-decoration: none; }
+
+    .skip { position: absolute; left: -9999px; top: 0; background: var(--primary); color: var(--paper); padding: 8px 16px; border-radius: 6px; font-size: 14px; font-weight: 500; }
+    .skip:focus { left: 16px; top: 16px; z-index: 1000; }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
+    @media (max-width: 720px) { .wrap { padding: 0 20px; } }
+
+    .site-header {
+      position: sticky; top: 0; z-index: 50;
+      background: color-mix(in srgb, var(--ink) 88%, transparent);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--rule);
+    }
+    .site-header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-family: 'Fraunces', serif; font-size: 19px; font-weight: 500; color: var(--paper); }
+    .brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: var(--primary); color: var(--paper); border-radius: 6px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 17px; }
+    .nav-actions { display: flex; align-items: center; gap: 8px; }
+    .nav-link { font-size: 14px; font-weight: 500; color: var(--paper-2); padding: 8px 14px; border-radius: 6px; transition: color .15s, background .15s; }
+    .nav-link:hover { color: var(--paper); background: var(--rule); }
+    .nav-link[aria-current="page"] { color: var(--paper); }
+    .btn-cta-header { font-size: 14px; font-weight: 500; background: var(--paper); color: var(--ink); padding: 8px 16px; border-radius: 6px; margin-left: 4px; transition: transform .12s, box-shadow .12s; }
+    .btn-cta-header:hover { transform: translateY(-1px); box-shadow: var(--shadow-1); }
+    .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; background: transparent; border: 1px solid var(--rule); border-radius: 6px; color: var(--paper-2); cursor: pointer; transition: color .15s, background .15s, border-color .15s; }
+    .theme-toggle:hover { color: var(--paper); background: var(--rule); border-color: var(--rule-strong); }
+    .theme-toggle .sun { display: none; }
+    :root[data-theme="light"] .theme-toggle .moon { display: none; }
+    :root[data-theme="light"] .theme-toggle .sun { display: block; }
+    @media (max-width: 720px) { .nav-link { display: none; } .nav-link.always-show { display: inline-flex; } }
+
+    .page-hero { padding: 96px 0 64px; border-bottom: 1px solid var(--rule); }
+    .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--primary); }
+    .lede { font-size: clamp(18px, 1.6vw, 21px); line-height: 1.5; color: var(--paper-2); max-width: 640px; margin-top: 24px; }
+
+    .contact-grid {
+      display: grid; gap: 64px;
+      grid-template-columns: 1fr 1.2fr;
+      padding: 80px 0;
+    }
+    @media (max-width: 880px) { .contact-grid { grid-template-columns: 1fr; gap: 48px; } }
+
+    .info-block h2 { margin-bottom: 20px; }
+    .info-block p { font-size: 16px; line-height: 1.7; color: var(--paper-2); }
+    .info-block p + p { margin-top: 16px; }
+    .info-block .email-line {
+      margin-top: 32px;
+      padding: 16px 20px;
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      color: var(--paper);
+    }
+
+    .form-card {
+      padding: 32px;
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 16px;
+    }
+    .form-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
+    .form-field label { font-size: 13px; font-weight: 500; color: var(--paper-2); }
+    .form-field label .req { color: var(--primary); margin-left: 2px; }
+    .form-field input, .form-field textarea {
+      font: inherit; font-size: 15px;
+      color: var(--paper);
+      background: var(--ink);
+      border: 1px solid var(--rule-strong);
+      border-radius: 8px;
+      padding: 11px 14px;
+      transition: border-color .15s, background .15s;
+    }
+    .form-field input:focus, .form-field textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: var(--ink-3);
+    }
+    .form-field textarea { min-height: 120px; resize: vertical; font-family: inherit; }
+    .form-actions { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+    .btn-submit {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--primary); color: var(--paper);
+      padding: 12px 24px; border-radius: 8px;
+      font-size: 15px; font-weight: 500; border: none; cursor: pointer;
+      transition: background .15s, transform .12s;
+    }
+    .btn-submit:hover:not(:disabled) { background: var(--primary-deep); transform: translateY(-1px); }
+    .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status { font-size: 14px; min-height: 20px; }
+    .status.ok { color: #6FBF73; }
+    .status.err { color: #E07856; }
+
+    .site-footer { padding: 48px 0; border-top: 1px solid var(--rule); margin-top: 64px; }
+    .footer-row { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .footer-link { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-3); transition: color .15s; }
+    .footer-link:hover { color: var(--paper); }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header class="site-header" id="siteHeader">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Tidy — home">
+        <span class="brand-mark">T</span>
+        <span>Tidy</span>
+      </a>
+      <div class="nav-actions">
+        <a class="nav-link" href="/#features">Features</a>
+        <a class="nav-link" href="/#pricing">Pricing</a>
+        <a class="nav-link" href="/#faq">FAQ</a>
+        <a class="nav-link always-show" href="/about">About</a>
+        <a class="nav-link always-show" href="/contact" aria-current="page">Contact</a>
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+          <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 9.5A6 6 0 0 1 6.5 2 6 6 0 1 0 14 9.5z"/>
+          </svg>
+          <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3.5"/>
+            <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/>
+          </svg>
+        </button>
+        <a class="btn-cta-header" href="/app">Sign up</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="wrap">
+        <span class="eyebrow">Contact</span>
+        <h1 style="margin-top: 24px;">Say hello.</h1>
+        <p class="lede">Apply for the beta, ask a question, or tell us what you'd want from a bidding tool. We read every message.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="contact-grid">
+          <div class="info-block">
+            <h2>What we use this for</h2>
+            <p>Beta applications, questions about pricing, integration requests, and feedback on the product. If you're a cleaning operator who wants to try Tidy, this is the fastest way in.</p>
+            <p>If you're an investor, recruiter, or press, please use the email below — those conversations deserve more than a form field.</p>
+            <div class="email-line">hello@tidy.tidyhq.app</div>
+          </div>
+
+          <form class="form-card" id="contact-form" novalidate>
+            <div class="form-field">
+              <label for="cf-company">Company or name <span class="req">*</span></label>
+              <input id="cf-company" name="company" type="text" required maxlength="200" autocomplete="organization" />
+            </div>
+            <div class="form-field">
+              <label for="cf-name">Your name</label>
+              <input id="cf-name" name="name" type="text" maxlength="200" autocomplete="name" />
+            </div>
+            <div class="form-field">
+              <label for="cf-email">Email <span class="req">*</span></label>
+              <input id="cf-email" name="email" type="email" required maxlength="200" autocomplete="email" />
+            </div>
+            <div class="form-field">
+              <label for="cf-phone">Phone</label>
+              <input id="cf-phone" name="phone" type="tel" maxlength="50" autocomplete="tel" />
+            </div>
+            <div class="form-field">
+              <label for="cf-message">Message</label>
+              <textarea id="cf-message" name="message" maxlength="2000" placeholder="Tell us what you're looking for."></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn-submit" id="cf-submit">Send</button>
+              <span class="status" id="cf-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-row" style="justify-content:center;gap:8px;">
+        <span style="font-family:'Fraunces',serif;font-size:16px;color:var(--paper);font-weight:500;">Tidy</span>
+        <span style="color:var(--paper-3);">·</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--paper-3);">© 2026</span>
+        <span style="color:var(--paper-3);">·</span>
+        <a class="footer-link" href="/about">About</a>
+        <a class="footer-link" href="/contact">Contact</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'tidy-theme';
+      const root = document.documentElement;
+      const toggle = document.getElementById('themeToggle');
+      function applyTheme(t) {
+        root.setAttribute('data-theme', t);
+        try { localStorage.setItem(STORAGE_KEY, t); } catch (_) {}
+      }
+      function getInitial() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved === 'dark' || saved === 'light') return saved;
+        } catch (_) {}
+        return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      applyTheme(getInitial());
+      if (toggle) {
+        toggle.addEventListener('click', function () {
+          applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+        });
+      }
+    })();
+
+    (function () {
+      const form = document.getElementById('contact-form');
+      if (!form) return;
+      const submitBtn = document.getElementById('cf-submit');
+      const statusEl = document.getElementById('cf-status');
+      const tokenMeta = document.querySelector('meta[name="tidy-intake-token"]');
+      const INTAKE_TOKEN = tokenMeta ? tokenMeta.getAttribute('content') : '';
+      function setStatus(msg, kind) {
+        if (!statusEl) return;
+        statusEl.textContent = msg || '';
+        statusEl.className = 'status' + (kind ? ' ' + kind : '');
+      }
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        setStatus('', null);
+        const company = (form.querySelector('#cf-company').value || '').trim();
+        const name = (form.querySelector('#cf-name').value || '').trim();
+        const email = (form.querySelector('#cf-email').value || '').trim();
+        const phone = (form.querySelector('#cf-phone').value || '').trim();
+        const message = (form.querySelector('#cf-message').value || '').trim();
+        if (!company) { setStatus('Company or name is required.', 'err'); return; }
+        if (!email) { setStatus('Email is required.', 'err'); return; }
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setStatus('Email is not valid.', 'err'); return; }
+        if (!INTAKE_TOKEN) { setStatus('Form is not configured. Please try again later.', 'err'); return; }
+        submitBtn.disabled = true;
+        const oldText = submitBtn.textContent;
+        submitBtn.textContent = 'Sending…';
+        try {
+          const res = await fetch('/api/intake/prospect', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-intake-token': INTAKE_TOKEN },
+            body: JSON.stringify({
+              name: company,
+              contactName: name || undefined,
+              contactEmail: email,
+              contactPhone: phone || undefined,
+              notes: message || undefined,
+              source: 'web_form',
+            })
+          });
+          let data = {};
+          try { data = await res.json(); } catch (err) { /* ignore */ }
+          if (res.ok) {
+            setStatus("✓ Thanks — we'll be in touch within a business day.", 'ok');
+            form.reset();
+          } else {
+            setStatus(data.message || data.error || ('Submission failed (' + res.status + ').'), 'err');
+          }
+          submitBtn.disabled = false;
+          submitBtn.textContent = oldText;
+        } catch (err) {
+          setStatus('Network error. Please try again in a moment.', 'err');
+          submitBtn.disabled = false;
+          submitBtn.textContent = oldText;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

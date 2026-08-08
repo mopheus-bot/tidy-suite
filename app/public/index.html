@@ -1058,6 +1058,15 @@
       justify-content: space-between;
       gap: 24px;
     }
+    .footer-link {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+      transition: color .15s;
+    }
+    .footer-link:hover { color: var(--paper); }
 
     /* ---------- MOCKUP GALLERY (Inside Tidy) ---------- */
     .mockup-grid {
@@ -1207,6 +1216,8 @@
         <a class="nav-link" href="#features">Features</a>
         <a class="nav-link" href="#pricing">Pricing</a>
         <a class="nav-link" href="#faq">FAQ</a>
+        <a class="nav-link always-show" href="/about">About</a>
+        <a class="nav-link always-show" href="/contact">Contact</a>
         <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
           <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M14 9.5A6 6 0 0 1 6.5 2 6 6 0 1 0 14 9.5z"/>
@@ -1412,6 +1423,26 @@
               <span class="mockup-label">Bid pipeline</span>
               <span class="mockup-sub">Every bid, every status, one view.</span>
               <span class="mockup-meta">v0.1 · DRAFT → SENT → VIEWED → WON</span>
+            </figcaption>
+          </figure>
+          <figure class="mockup-card reveal">
+            <div class="mockup-img-wrap">
+              <img src="./imgs/calculator.png" alt="Tidy bid calculator with per-user pricing math" loading="lazy" onerror="this.style.display='none'" />
+            </div>
+            <figcaption>
+              <span class="mockup-label">Bid calculator</span>
+              <span class="mockup-sub">Per-user math. The right price, in minutes.</span>
+              <span class="mockup-meta">v0.1 · PRODUCTIVITY × LABOR × OVERHEAD</span>
+            </figcaption>
+          </figure>
+          <figure class="mockup-card reveal">
+            <div class="mockup-img-wrap">
+              <img src="./imgs/invoice.png" alt="Tidy branded invoice with QR code payment" loading="lazy" onerror="this.style.display='none'" />
+            </div>
+            <figcaption>
+              <span class="mockup-label">Branded invoice</span>
+              <span class="mockup-sub">From a won bid to a paid invoice.</span>
+              <span class="mockup-meta">v0.1 · ONE-CLICK PAYMENT LINK</span>
             </figcaption>
           </figure>
         </div>
@@ -1634,6 +1665,9 @@
         <span style="font-family:'Fraunces',serif;font-size:16px;color:var(--paper);font-weight:500;">Tidy</span>
         <span style="color:var(--paper-3);">·</span>
         <span style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--paper-3);">© 2026</span>
+        <span style="color:var(--paper-3);">·</span>
+        <a class="footer-link" href="/about">About</a>
+        <a class="footer-link" href="/contact">Contact</a>
       </div>
     </div>
   </footer>
