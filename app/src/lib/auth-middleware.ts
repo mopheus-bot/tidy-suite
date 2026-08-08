@@ -22,7 +22,7 @@
  *   org data is leaked to users who aren't members.
  */
 import type { Context, MiddlewareHandler } from 'hono';
-import { eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { getCookie, setCookie } from 'hono/cookie';
 import { createAuth } from './auth';
 import { getDb } from '../db/client';
@@ -81,7 +81,8 @@ export async function resolveActiveOrg(
     })
     .from(schema.members)
     .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id));
+    .where(eq(schema.members.userId, user.id))
+    .orderBy(asc(schema.organizations.createdAt));
 
   const orgs = rows as ActiveOrg[];
   if (orgs.length === 0) {
@@ -206,7 +207,8 @@ export async function loadUserOrgs(
     })
     .from(schema.members)
     .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id));
+    .where(eq(schema.members.userId, user.id))
+    .orderBy(asc(schema.organizations.createdAt));
 
   const orgs = rows.map((r) => ({ ...r, isActive: false }));
   if (orgs.length === 0) {

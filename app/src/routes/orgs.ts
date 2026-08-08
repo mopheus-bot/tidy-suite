@@ -13,7 +13,7 @@
  *                            new active org. Membership is verified.
  */
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { getCookie, setCookie } from 'hono/cookie';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
@@ -52,7 +52,8 @@ orgs.get('/', async (c) => {
     })
     .from(schema.members)
     .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id));
+    .where(eq(schema.members.userId, user.id))
+    .orderBy(asc(schema.organizations.createdAt));
 
   const cookieOrgId = getCookie(c, ACTIVE_ORG_COOKIE);
   // isActive honors the cookie first, then falls back to the first row.
@@ -80,7 +81,8 @@ orgs.get('/active', async (c) => {
     })
     .from(schema.members)
     .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id));
+    .where(eq(schema.members.userId, user.id))
+    .orderBy(asc(schema.organizations.createdAt));
 
   if (rows.length === 0) {
     return c.json({ error: 'no_org', message: 'User has no organization. POST /api/orgs to create one.' }, 404);
@@ -125,7 +127,8 @@ orgs.post('/switch', async (c) => {
     })
     .from(schema.members)
     .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id));
+    .where(eq(schema.members.userId, user.id))
+    .orderBy(asc(schema.organizations.createdAt));
 
   const target = rows.find((r) => r.id === orgId);
   if (!target) {
