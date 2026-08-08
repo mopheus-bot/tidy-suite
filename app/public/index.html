@@ -22,7 +22,7 @@
   <meta name="twitter:title" content="Tidy — Bid in 15 minutes. Win the work." />
   <meta name="twitter:description" content="The new-age bidding engine for cleaning operators." />
 
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23E07856'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%230E0B08'>T</text></svg>" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -55,8 +55,14 @@
       --paper: #F5EFE6;
       --paper-2: #D4CABA;
       --paper-3: #8B7E70;
-      --terra: #E07856;
-      --terra-deep: #C75A3C;
+      /* Primary: RebeccaPurple (#663399). Was terracotta (#E07856) until
+         v0.8. Pairs better with the amber secondary and reads as more
+         "new-age" than warm-clay. */
+      --primary: #663399;
+      --primary-deep: #4F2670;
+      --primary-glow: rgba(102, 51, 153, 0.12);
+      --terra: var(--primary);
+      --terra-deep: var(--primary-deep);
       --amber: #D4A055;
       --rule: rgba(245, 239, 230, 0.12);
       --rule-strong: rgba(245, 239, 230, 0.22);
@@ -71,8 +77,11 @@
       --paper: #1A1410;
       --paper-2: #5A4F45;
       --paper-3: #8B7E70;
-      --terra: #C75A3C;
-      --terra-deep: #A8452A;
+      --primary: #4F2670;
+      --primary-deep: #3A1A52;
+      --primary-glow: rgba(79, 38, 112, 0.10);
+      --terra: var(--primary);
+      --terra-deep: var(--primary-deep);
       --amber: #B8842E;
       --rule: rgba(26, 20, 16, 0.10);
       --rule-strong: rgba(26, 20, 16, 0.20);
@@ -823,7 +832,7 @@
       width: 16px;
       height: 16px;
       flex-shrink: 0;
-      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23E07856' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='3 8 7 12 13 4'/></svg>");
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23663399' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='3 8 7 12 13 4'/></svg>");
       background-size: contain;
       background-repeat: no-repeat;
       margin-top: 2px;

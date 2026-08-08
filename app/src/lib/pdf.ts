@@ -23,8 +23,10 @@
  *   Multi-page tables are handled by tracking cursorY and breaking to a new
  *   page when needed.
  *
- * Brand: deep ink (#0E0B08) + cream (#F5EFE6) + terracotta (#E07856) +
- *        amber (#D4A055). Earth tones only. No blue/purple.
+ * Brand: deep ink (#0E0B08) + cream (#F5EFE6) + primary purple (#663399) +
+ *        amber (#D4A055). v0.8 (2026-08-07): swapped terracotta for
+ *        RebeccaPurple. Customer-facing deliverable, kept in lockstep with
+ *        the /app brand.
  */
 
 import { PDFDocument, PDFFont, StandardFonts, rgb, PDFPage } from 'pdf-lib';
@@ -34,7 +36,12 @@ const INK = rgb(0.055, 0.043, 0.031);
 const INK_2 = rgb(0.102, 0.078, 0.063);
 const PAPER_2 = rgb(0.831, 0.792, 0.729);
 const PAPER_3 = rgb(0.545, 0.494, 0.439);
-const TERRA = rgb(0.878, 0.471, 0.337);
+// Primary brand color — was terracotta (#E07856) until v0.8. Renamed to
+// PRIMARY to match the v0.8 /app palette. pdf-lib needs RGB in 0–1 range.
+// #663399 → (102/255, 51/255, 153/255) = (0.400, 0.200, 0.600).
+const PRIMARY = rgb(0.400, 0.200, 0.600);
+// Backwards-compatible alias. Callers using TERRA get the new purple.
+const TERRA = PRIMARY;
 const AMBER = rgb(0.831, 0.627, 0.333);
 const RULE = rgb(0.85, 0.82, 0.78);
 

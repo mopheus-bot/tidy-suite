@@ -23,8 +23,17 @@ export const PAGE_CSS = `
   --paper: #F5EFE6;
   --paper-2: #D4CABA;
   --paper-3: #8B7E70;
-  --terra: #E07856;
-  --terra-deep: #C75A3C;
+  /* Primary: RebeccaPurple. The brand accent for buttons, links, focus,
+     active states, badges, and the brand mark. Was terracotta (#E07856);
+     switched 2026-08-07 to a richer purple that pairs better with amber. */
+  --primary: #663399;
+  --primary-deep: #4F2670;
+  --primary-glow: rgba(102, 51, 153, 0.12);
+  /* Backwards-compatible aliases. Renamed to --primary/-deep in v0.8; the
+     old --terra/-deep still resolves so the rest of the stylesheet works
+     unchanged while we migrate callers. */
+  --terra: var(--primary);
+  --terra-deep: var(--primary-deep);
   --amber: #D4A055;
   --rule: rgba(245, 239, 230, 0.12);
   --rule-strong: rgba(245, 239, 230, 0.22);
@@ -629,7 +638,7 @@ export function renderShell(opts: {
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23E07856'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%230E0B08'>T</text></svg>" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
   <style>${PAGE_CSS}</style>
 </head>
 <body>
