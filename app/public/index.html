@@ -294,7 +294,11 @@
       align-items: center;
       padding: 120px 0 80px;
       overflow: hidden;
-      background: var(--ink);
+      /* Hero is always a dark island — the cinematic video is dark, so the
+         text/scrim/buttons stay light regardless of the global theme. */
+      background: #0E0B08;
+      color: #F5EFE6;
+      isolation: isolate;
     }
     .hero-video {
       position: absolute;
@@ -310,7 +314,7 @@
       position: absolute;
       inset: 0;
       background:
-        linear-gradient(180deg, rgba(14, 11, 8, 0.55) 0%, rgba(14, 11, 8, 0.75) 60%, var(--ink) 100%),
+        linear-gradient(180deg, rgba(14, 11, 8, 0.55) 0%, rgba(14, 11, 8, 0.75) 60%, #0E0B08 100%),
         radial-gradient(ellipse 60% 50% at 30% 60%, transparent 0%, rgba(14, 11, 8, 0.6) 100%);
       z-index: 1;
     }
@@ -432,10 +436,74 @@
       100% { transform: scaleY(0); transform-origin: bottom; }
     }
 
+    /* Hero is always a dark island regardless of theme.
+       The cinematic video is dark, so we hard-code light text/UI here. */
+    .hero .eyebrow,
+    .hero-eyebrow { color: #D4A055; }
+    .hero-headline { color: #F5EFE6; }
+    .hero .lede { color: #D4CABA; }
+    .hero-stat-num { color: #F5EFE6; }
+    .hero-stat-label,
+    .hero-scroll-cue { color: #8B7E70; }
+    .hero .btn-secondary {
+      color: #F5EFE6;
+      border-color: rgba(245, 239, 230, 0.22);
+      background: rgba(245, 239, 230, 0.04);
+    }
+    .hero .btn-secondary:hover {
+      border-color: #D4CABA;
+      background: rgba(245, 239, 230, 0.08);
+    }
+    .hero .btn-primary {
+      color: #0E0B08;
+      background: var(--terra);
+      border-color: var(--terra);
+    }
+    .hero .btn-primary:hover {
+      background: var(--terra-deep);
+      border-color: var(--terra-deep);
+    }
+
     /* ---------- SECTIONS ---------- */
     section { padding: 120px 0; position: relative; }
     .section-head { max-width: 760px; margin-bottom: 64px; }
     .section-head .eyebrow { margin-bottom: 24px; }
+
+    /* ---------- TRUST BAR ---------- */
+    .trust {
+      padding: 56px 0;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+    .trust-row {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      row-gap: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--paper-3);
+    }
+    .trust-item { display: inline-flex; align-items: center; gap: 8px; }
+    .trust-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--terra);
+      box-shadow: 0 0 0 4px rgba(224, 120, 86, 0.15);
+    }
+    .trust-item strong {
+      color: var(--paper);
+      font-weight: 500;
+      font-family: 'Inter', sans-serif;
+      letter-spacing: 0;
+      text-transform: none;
+      font-size: 14px;
+    }
 
     /* ---------- PROBLEM ---------- */
     .problem-grid {
@@ -565,7 +633,6 @@
       border: 1px solid var(--rule);
       border-radius: 6px;
       aspect-ratio: 8.5/11;
-      max-height: 380px;
       padding: 28px 24px;
       display: flex;
       flex-direction: column;
@@ -667,6 +734,7 @@
       grid-template-columns: repeat(6, 1fr);
       grid-auto-rows: minmax(160px, auto);
       gap: 16px;
+      align-items: start;
     }
     @media (max-width: 900px) { .bento { grid-template-columns: repeat(2, 1fr); } }
     .bento-card {
@@ -678,7 +746,8 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
+      gap: 16px;
       min-height: 180px;
     }
     .bento-card.large { grid-column: span 4; }
@@ -699,9 +768,8 @@
       align-items: center;
       justify-content: center;
       color: var(--terra);
-      margin-bottom: 16px;
     }
-    .bento-card h3 { font-size: 22px; margin-bottom: 8px; }
+    .bento-card h3 { font-size: 22px; margin: 0; }
     .bento-card p { color: var(--paper-2); font-size: 15px; margin: 0; }
     .bento-card.tease {
       background: linear-gradient(135deg, var(--ink-2) 0%, var(--ink-3) 100%);
@@ -986,24 +1054,6 @@
       justify-content: space-between;
       gap: 24px;
     }
-    .footer-brand {
-      font-family: 'Fraunces', serif;
-      font-size: 18px;
-      color: var(--paper-2);
-    }
-    .footer-brand strong { color: var(--paper); font-weight: 500; }
-    .footer-meta {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: var(--paper-3);
-      display: flex;
-      gap: 24px;
-      flex-wrap: wrap;
-    }
-    .footer-meta a { color: var(--paper-3); text-decoration: none; }
-    .footer-meta a:hover { color: var(--paper); }
 
     /* ---------- MOCKUP GALLERY (Inside Tidy) ---------- */
     .mockup-grid {
@@ -1025,21 +1075,47 @@
       box-shadow: var(--shadow-2);
     }
     .mockup-card .mockup-img-wrap {
-      background: linear-gradient(180deg, var(--ink-3) 0%, var(--ink) 100%);
-      padding: 24px;
+      background:
+        radial-gradient(ellipse 70% 60% at 50% 50%, #1A1410 0%, #0E0B08 100%);
+      padding: 0;
       border-bottom: 1px solid var(--rule);
-      aspect-ratio: 16/10;
+      aspect-ratio: 16/9;
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
+      position: relative;
+    }
+    /* Strong inner vignette: darkens the edges so any off-brand
+       background color in the source photo (teal, wood) blends into
+       the page instead of clashing. */
+    .mockup-card .mockup-img-wrap::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 65% 55% at 50% 50%, transparent 0%, transparent 35%, rgba(14, 11, 8, 0.45) 70%, rgba(14, 11, 8, 0.95) 100%);
+      z-index: 2;
+      pointer-events: none;
+    }
+    .mockup-card .mockup-img-wrap::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(14, 11, 8, 0.35) 0%, transparent 25%, transparent 75%, rgba(14, 11, 8, 0.6) 100%);
+      z-index: 3;
+      pointer-events: none;
     }
     .mockup-card img {
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
+      object-position: center;
       display: block;
-      border-radius: 6px;
+      /* Knock out off-brand teal/wood backgrounds and warm-shift to the
+         Tidy palette. Saturate(0) strips the chromatic clash; the
+         bright-dark contrast ratio keeps the device/paper readable. */
+      filter: saturate(0.4) brightness(0.65) contrast(1.15) sepia(0.15);
     }
     .mockup-card figcaption {
       padding: 28px 32px 32px;
@@ -1110,7 +1186,7 @@
       .wedge-card { padding: 28px; }
       .beta { padding: 56px 24px; }
       .site-footer { padding: 48px 0 32px; }
-      .footer-row { flex-direction: column; align-items: flex-start; }
+      .footer-row { flex-direction: row; justify-content: center; }
     }
   </style>
 </head>
@@ -1186,6 +1262,18 @@
       </div>
       <a class="hero-scroll-cue" href="#problem" aria-label="Scroll to problem">Scroll</a>
     </section>
+
+    <!-- ============ TRUST BAR ============ -->
+    <div class="trust">
+      <div class="wrap">
+        <div class="trust-row">
+          <span class="trust-item"><span class="trust-dot"></span> Built for cleaning operators</span>
+          <span class="trust-item"><span class="trust-dot"></span> Bid in under 15 minutes</span>
+          <span class="trust-item"><span class="trust-dot"></span> Agency-grade proposals</span>
+          <span class="trust-item"><span class="trust-dot"></span> Mobile-first PWA</span>
+        </div>
+      </div>
+    </div>
 
     <!-- ============ PROBLEM ============ -->
     <section id="problem">
@@ -1336,13 +1424,11 @@
         </div>
         <div class="bento">
           <div class="bento-card large reveal">
-            <div>
-              <div class="feature-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h14M3 10h14M3 14h10"/></svg>
-              </div>
-              <h3>Per-user price profiles</h3>
-              <p>5+ profiles per account. Commercial and residential task taxonomies, both ready. What-if comparison built in.</p>
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h14M3 10h14M3 14h10"/></svg>
             </div>
+            <h3>Per-user price profiles</h3>
+            <p>5+ profiles per account. Commercial and residential task taxonomies, both ready. What-if comparison built in.</p>
             <span class="feature-pill">FLAGSHIP</span>
           </div>
           <div class="bento-card small reveal">
@@ -1388,13 +1474,11 @@
             <p>Works on any device. Install to homescreen. No app store. No downloads.</p>
           </div>
           <div class="bento-card large tease reveal">
-            <div>
-              <div class="feature-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
-              </div>
-              <h3>And we're not done.</h3>
-              <p>Scheduling, timekeeping, checklists, QC inspections, native iOS for crews, and more bidding modules (carpet, windows, post-construction) are all on the v2/v3 roadmap. We ship them when the beta cohort tells us to.</p>
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
             </div>
+            <h3>And we're not done.</h3>
+            <p>Scheduling, timekeeping, checklists, QC inspections, native iOS for crews, and more bidding modules (carpet, windows, post-construction) are all on the v2/v3 roadmap. We ship them when the beta cohort tells us to.</p>
             <span class="feature-pill">V2 / V3</span>
           </div>
         </div>
