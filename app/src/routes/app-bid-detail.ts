@@ -143,13 +143,15 @@ appBidDetail.get('/:id', async (c) => {
     <div class="shell">
       <div class="page-head">
         <div>
-          <span class="eyebrow">${statusBadge(bid.status as BidStatus)} · ${lineRows.length} ${lineRows.length === 1 ? 'line item' : 'line items'}</span>
+          <span class="eyebrow">${statusBadge(bid.status as BidStatus)} · ${lineRows.length} ${lineRows.length === 1 ? 'line item' : 'line items'}${bid.pdfR2Key ? ' · PDF ready' : ''}</span>
           <h1 style="margin-top:8px;">${escape(bid.title)}</h1>
         </div>
         <div class="action-bar">
           <a class="btn" href="/app/bids">← All bids</a>
           ${isDraft ? `<a class="btn" href="/app/bids/new?from=${encodeURIComponent(bid.id)}">Open in builder</a>` : ''}
           <button class="btn" data-action="duplicate">Duplicate</button>
+          <button class="btn btn-primary" data-action="generate-pdf"${lineRows.length === 0 ? ' disabled title="Add line items first"' : ''}>${bid.pdfR2Key ? 'Regenerate PDF' : 'Generate PDF'}</button>
+          ${bid.pdfR2Key ? `<a class="btn" href="/api/bids/${escape(bid.id)}/pdf" target="_blank" rel="noopener">Download PDF</a>` : ''}
           ${isDraft ? `<button class="btn btn-danger" data-action="delete">Delete</button>` : ''}
         </div>
       </div>
@@ -290,6 +292,33 @@ appBidDetail.get('/:id', async (c) => {
               } catch (err) {
                 tidyToast('Network error', 'error');
                 btn.disabled = false;
+              }
+            } else if (action === 'generate-pdf') {
+              btn.disabled = true;
+              var oldText = btn.textContent;
+              btn.textContent = 'Rendering…';
+              try {
+                var res3 = await fetch('/api/bids/' + bidId + '/pdf', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({})
+                });
+                var data3 = await res3.json().catch(function () { return {}; });
+                if (res3.ok) {
+                  tidyToast('PDF generated', 'success');
+                  // Open the PDF in a new tab so the user can preview / save.
+                  window.open('/api/bids/' + bidId + '/pdf', '_blank');
+                  setTimeout(function () { window.location.reload(); }, 600);
+                } else {
+                  tidyToast(data3.message || data3.error || 'PDF generation failed', 'error');
+                  btn.disabled = false;
+                  btn.textContent = oldText;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                btn.disabled = false;
+                btn.textContent = oldText;
               }
             }
           });

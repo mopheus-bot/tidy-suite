@@ -28,6 +28,13 @@ database_name = "tidy-prod"
 database_id = "be57cd31-286c-48e7-9b89-14c0f7039d13"
 migrations_dir = "migrations"
 
+# Tidy uses R2 for binary assets (PDF proposals, future logos / photos).
+# Free tier: 10 GB-month storage, 10M Class A / 100M Class B ops. v1 PDFs
+# are ~50-200KB each; 10GB = ~50-100K PDFs. Plenty of headroom for beta.
+[[r2_buckets]]
+binding = "TIDY_ASSETS"
+bucket_name = "tidy-assets"
+
 # Local-only overrides
 [env.staging]
 name = "tidy-staging"

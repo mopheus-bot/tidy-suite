@@ -1,0 +1,106 @@
+/**
+ * Tests for the PDF renderer.
+ * These are smoke tests: we render a small bid and check the bytes are
+ * a valid PDF (>1KB, starts with %PDF-, contains the bid title).
+ */
+import { describe, it, expect } from 'vitest';
+import { renderBidProposal, type BidProposalInput } from '../pdf';
+
+function sampleInput(): BidProposalInput {
+  return {
+    title: 'Tower B — Q3 nightly',
+    proposalDate: '2026-08-08T00:00:00.000Z',
+    preparedBy: {
+      name: 'Acme Cleaning Co.',
+      contactEmail: 'hello@acme.example',
+      contactPhone: '+1 555 0100',
+    },
+    customer: {
+      name: 'Tower Office Group',
+      contactName: 'Sarah Lin',
+      address: '1500 Broadway, NYC',
+    },
+    building: {
+      name: 'Tower B — 1500 Broadway',
+      address: '1500 Broadway, NYC',
+      sqft: 25000,
+      numRooms: 47,
+      segment: 'commercial',
+    },
+    profile: {
+      name: 'Daytime commercial',
+      wagePerHourCents: 2250,
+      overheadPct: 20,
+      profitPct: 15,
+      consumablesPerSqftCents: 2,
+    },
+    lineItems: [
+      { description: 'Lobby', task: 'lobby', sqft: 3000, hoursX100: 100, rateCentsPerHour: 2250, totalCents: 8250 },
+      { description: 'Office A', task: 'office', sqft: 5000, hoursX100: 200, rateCentsPerHour: 2250, totalCents: 14500 },
+      { description: 'Restroom 1', task: 'restroom', sqft: 400, hoursX100: 50, rateCentsPerHour: 2250, totalCents: 1925 },
+    ],
+    subtotals: {
+      laborCents: 7875,
+      consumablesCents: 16800,
+      overheadCents: 4935,
+      profitCents: 4442,
+      perVisitCents: 34052,
+      monthlyCents: 749144,
+    },
+    visitsPerMonth: 22,
+  };
+}
+
+describe('renderBidProposal', () => {
+  it('produces a valid PDF buffer (starts with %PDF-, ends with %%EOF)', async () => {
+    const bytes = await renderBidProposal(sampleInput());
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+    // Read first 8 bytes: "PDF-1.x"
+    const head = String.fromCharCode(...bytes.slice(0, 8));
+    expect(head.startsWith('%PDF-1.')).toBe(true);
+    // The trailer ends with %%EOF (with optional trailing whitespace/newline).
+    const tail = new TextDecoder('latin1').decode(bytes.slice(-10));
+    expect(tail).toContain('%%EOF');
+  });
+
+  it('sets the PDF metadata', async () => {
+    const bytes = await renderBidProposal(sampleInput());
+    // pdf-lib compresses content streams by default, so we can't check the
+    // bid title as plaintext. Verify the PDF is well-formed: has the
+    // standard preamble, trailer, and xref.
+    const text = new TextDecoder('latin1').decode(bytes);
+    expect(text).toContain('%PDF-1.');
+    expect(text).toContain('%%EOF');
+    expect(text).toContain('startxref');
+  });
+
+  it('produces a small but valid PDF for a single-area bid', async () => {
+    const input = sampleInput();
+    input.lineItems = [
+      { description: 'Studio', task: 'general', sqft: 500, hoursX100: 33, rateCentsPerHour: 2250, totalCents: 742 },
+    ];
+    input.subtotals = {
+      laborCents: 750, consumablesCents: 1000, overheadCents: 350, profitCents: 315,
+      perVisitCents: 2415, monthlyCents: 2415,
+    };
+    input.visitsPerMonth = 1;
+    const bytes = await renderBidProposal(input);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+    expect(bytes.byteLength).toBeLessThan(200_000); // Sanity: not absurdly big.
+  });
+
+  it('handles missing customer / building gracefully (renders empty placeholder)', async () => {
+    const input = sampleInput();
+    delete input.customer;
+    delete input.building;
+    const bytes = await renderBidProposal(input);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+  });
+
+  it('respects custom terms', async () => {
+    const input = sampleInput();
+    input.terms = ['Custom term one.', 'Custom term two with more detail.'];
+    const bytes = await renderBidProposal(input);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+  });
+});

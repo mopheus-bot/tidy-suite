@@ -26,8 +26,8 @@ export interface Env {
   // Future bindings (v0.1: not bound, kept here for the schema reference)
   // ============================================================================
 
-  // R2 bucket for logos, PDF assets, future inspection photos.
-  // ASSETS?: R2Bucket;
+  /** R2 bucket for binary assets: generated bid PDFs, future logos, photos. Bound in wrangler.toml as TIDY_ASSETS. */
+  TIDY_ASSETS?: R2Bucket;
   // Resend API key for transactional email.
   // RESEND_API_KEY?: string;
   // Stripe secret key.

@@ -847,4 +847,242 @@ bids.post('/:id/duplicate', async (c) => {
   return c.json({ bid: serializeBid(newBid[0]!, newLines) }, 201);
 });
 
+// =============================================================================
+// POST /api/bids/:id/pdf — generate the proposal PDF and save it to R2.
+// GET  /api/bids/:id/pdf — fetch the saved PDF (binary stream).
+// =============================================================================
+// Week 6 (v1) behavior:
+//   - The PDF is rendered on demand and stored at `bids/{id}/proposal.pdf`.
+//   - We re-render on every POST (idempotent — same input = same output
+//     except for the date). Re-rendering on POST is simpler than checking
+//     staleness, and the renderer is fast (~50-100ms).
+//   - GET serves the file from R2. 404 if no PDF has been generated yet.
+//   - The bid detail page should call POST first (to generate), then GET
+//     (or just include a "Download" link that calls GET).
+//   - The bids.pdfR2Key column stores the R2 object key for tracking.
+//
+// Free-tier awareness: R2 is free up to 10GB-month. PDFs are ~50-200KB
+// each; even 100K bids = 5-20GB. v1 won't come close to the limit.
+
+/** Render the PDF for a bid, given the loaded bid + line items + org context. */
+async function renderBidPdf(
+  c: { env: AppContext['Bindings']; get: AppContext['Variables'] extends never ? never : (k: 'org') => { id: string } },
+  bid: typeof schema.bids.$inferSelect,
+  lineItems: Array<typeof schema.bidLineItems.$inferSelect>
+): Promise<Uint8Array> {
+  // Lazy import to keep the route module slim.
+  const { renderBidProposal } = await import('../lib/pdf');
+
+  // Load the org (for "prepared by" header).
+  const db = getDb(c.env.DB);
+  const orgRows = await db
+    .select({ id: schema.organizations.id, name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, bid.orgId))
+    .limit(1);
+  const org = orgRows[0];
+
+  // Load the customer (optional).
+  let customer: { name: string; contactName?: string; address?: string; contactEmail?: string; contactPhone?: string } | undefined;
+  if (bid.customerId) {
+    const c2 = await db
+      .select()
+      .from(schema.customers)
+      .where(eq(schema.customers.id, bid.customerId))
+      .limit(1);
+    if (c2[0]) {
+      customer = {
+        name: c2[0].name,
+        contactName: c2[0].contactName ?? undefined,
+        address: c2[0].address ?? undefined,
+        contactEmail: c2[0].contactEmail ?? undefined,
+        contactPhone: c2[0].contactPhone ?? undefined,
+      };
+    }
+  }
+
+  // Load the building (optional).
+  let building: { name: string; address?: string; sqft?: number; numRooms?: number; segment?: 'commercial' | 'residential' } | undefined;
+  if (bid.buildingId) {
+    const b2 = await db
+      .select()
+      .from(schema.buildings)
+      .where(eq(schema.buildings.id, bid.buildingId))
+      .limit(1);
+    if (b2[0]) {
+      building = {
+        name: b2[0].name,
+        address: b2[0].address ?? undefined,
+        sqft: b2[0].sqft ?? undefined,
+        numRooms: b2[0].numRooms ?? undefined,
+        segment: b2[0].segment as 'commercial' | 'residential' | undefined,
+      };
+    }
+  }
+
+  // Load the profile (for the summary block).
+  let profile: { name: string; wagePerHourCents: number; overheadPct: number; profitPct: number; consumablesPerSqftCents: number } | undefined;
+  if (bid.priceProfileId) {
+    const p = await db
+      .select()
+      .from(schema.priceProfiles)
+      .where(eq(schema.priceProfiles.id, bid.priceProfileId))
+      .limit(1);
+    if (p[0]) {
+      profile = {
+        name: p[0].name,
+        wagePerHourCents: p[0].wagePerHourCents,
+        overheadPct: p[0].overheadPct,
+        profitPct: p[0].profitPct,
+        consumablesPerSqftCents: p[0].consumablesPerSqftCents,
+      };
+    }
+  }
+
+  // For v1, the schema doesn't store the calculation breakdown — we have
+  // the per-visit total + per-line-item totals. We re-run the calculator
+  // here against the cached line items to get the full breakdown. This is
+  // safe because line items are denormalized snapshots.
+  let subtotals = {
+    laborCents: 0, consumablesCents: 0, overheadCents: 0, profitCents: 0,
+    perVisitCents: bid.totalCents, monthlyCents: bid.totalCents,
+  };
+  if (profile && lineItems.length > 0) {
+    // Compute labor + consumables from line items.
+    let laborCents = 0;
+    let consumablesCents = 0;
+    for (const li of lineItems) {
+      // li.totalCents includes both labor + consumables for that area.
+      // We need to split: hoursX100 / 100 * rate = labor; sqft * consumables / sqft = consumables.
+      const hours = li.hoursX100 / 100;
+      const labor = Math.round(hours * li.rateCentsPerHour);
+      const consumables = li.totalCents - labor;
+      laborCents += labor;
+      consumablesCents += consumables;
+    }
+    const sub = laborCents + consumablesCents;
+    const overheadCents = Math.round((sub * profile.overheadPct) / 100);
+    const profitCents = Math.round(((sub + overheadCents) * profile.profitPct) / 100);
+    const perVisit = sub + overheadCents + profitCents;
+    subtotals = {
+      laborCents, consumablesCents, overheadCents, profitCents,
+      perVisitCents: perVisit,
+      monthlyCents: perVisit, // v1: visitsPerMonth not stored; assume 1.
+    };
+  }
+
+  return await renderBidProposal({
+    title: bid.title,
+    proposalDate: new Date().toISOString(),
+    preparedBy: {
+      name: org?.name ?? 'Tidy',
+    },
+    customer,
+    building,
+    profile: profile ?? { name: 'Default', wagePerHourCents: 0, overheadPct: 0, profitPct: 0, consumablesPerSqftCents: 0 },
+    lineItems: lineItems.map((li) => ({
+      description: li.description,
+      task: li.task ?? 'general',
+      sqft: li.sqft,
+      hoursX100: li.hoursX100,
+      rateCentsPerHour: li.rateCentsPerHour,
+      totalCents: li.totalCents,
+    })),
+    subtotals,
+    visitsPerMonth: 1, // v1: not stored; UI shows per-visit only.
+  });
+}
+
+bids.post('/:id/pdf', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  const lineItems = await db
+    .select()
+    .from(schema.bidLineItems)
+    .where(eq(schema.bidLineItems.bidId, id));
+  lineItems.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  if (lineItems.length === 0) {
+    return c.json({ error: 'no_line_items', message: 'Add areas before generating a PDF.' }, 400);
+  }
+
+  // Render.
+  const bytes = await renderBidPdf(c, existing[0]!, lineItems);
+
+  // Save to R2.
+  if (!c.env.TIDY_ASSETS) {
+    return c.json({ error: 'r2_not_configured', message: 'R2 binding TIDY_ASSETS is not configured.' }, 500);
+  }
+  const key = `bids/${id}/proposal.pdf`;
+  await c.env.TIDY_ASSETS.put(key, bytes, {
+    httpMetadata: {
+      contentType: 'application/pdf',
+      contentDisposition: `inline; filename="tidy-proposal-${id}.pdf"`,
+    },
+    customMetadata: {
+      bidId: id,
+      orgId: org.id,
+      generatedAt: new Date().toISOString(),
+    },
+  });
+
+  // Update the bid row.
+  await db
+    .update(schema.bids)
+    .set({ pdfR2Key: key, updatedAt: new Date() })
+    .where(eq(schema.bids.id, id));
+
+  return c.json({
+    ok: true,
+    pdfR2Key: key,
+    sizeBytes: bytes.byteLength,
+    downloadUrl: `/api/bids/${id}/pdf`,
+  });
+});
+
+bids.get('/:id/pdf', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select({ pdfR2Key: schema.bids.pdfR2Key })
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  const key = existing[0]!.pdfR2Key;
+  if (!key) return c.json({ error: 'no_pdf', message: 'Generate the PDF first via POST /api/bids/:id/pdf.' }, 404);
+
+  if (!c.env.TIDY_ASSETS) {
+    return c.json({ error: 'r2_not_configured' }, 500);
+  }
+  const obj = await c.env.TIDY_ASSETS.get(key);
+  if (!obj) {
+    return c.json({ error: 'pdf_missing', message: 'The PDF is referenced but not in R2. Regenerate it.' }, 404);
+  }
+
+  // Return the PDF binary with proper headers.
+  const headers = new Headers();
+  headers.set('Content-Type', obj.httpMetadata?.contentType ?? 'application/pdf');
+  headers.set('Content-Length', String(obj.size));
+  const disposition = obj.httpMetadata?.contentDisposition ?? `inline; filename="tidy-proposal-${id}.pdf"`;
+  headers.set('Content-Disposition', disposition);
+  // Allow the browser to embed the PDF in an iframe or open in a new tab.
+  headers.set('Cache-Control', 'private, max-age=60');
+  return new Response(obj.body, { headers });
+});
+
 export default bids;

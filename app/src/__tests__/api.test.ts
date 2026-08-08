@@ -184,4 +184,15 @@ describe('api surface (week 3 + 4)', () => {
     const res = await app.request('/api/bids/abc/duplicate', { method: 'POST' }, TEST_ENV);
     expect(res.status).toBe(401);
   });
+
+  // ---- PDF generation (week 6) ----
+  it('POST /api/bids/:id/pdf without session returns 401', async () => {
+    const res = await app.request('/api/bids/abc/pdf', { method: 'POST' }, TEST_ENV);
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /api/bids/:id/pdf without session returns 401', async () => {
+    const res = await app.request('/api/bids/abc/pdf', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(401);
+  });
 });
