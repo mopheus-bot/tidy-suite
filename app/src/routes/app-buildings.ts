@@ -186,9 +186,23 @@ appBuildings.get('/', async (c) => {
             var submitBtn = form.querySelector('button[type="submit"]');
             submitBtn.disabled = true;
             submitBtn.textContent = 'Creating…';
+            // Number inputs must be parsed as numbers, not strings --
+            // the server validates that r.sqft is typeof number and
+            // rejects the string '25000' with "sqft must be a
+            // non-negative integer" even though 25000 is a valid
+            // number. Empty number inputs are dropped (the server
+            // treats undefined as leave-the-column-null).
             var body = {};
             form.querySelectorAll('input, textarea, select').forEach(function (i) {
-              if (i.name) body[i.name] = i.value;
+              if (!i.name) return;
+              if (i.type === 'number') {
+                if (i.value === '' || i.value === null || i.value === undefined) return;
+                var n = Number(i.value);
+                if (!Number.isFinite(n)) return;
+                body[i.name] = Math.trunc(n);
+              } else {
+                body[i.name] = i.value;
+              }
             });
             try {
               var res = await fetch('/api/buildings', {
