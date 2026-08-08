@@ -27,6 +27,7 @@ import appBidDetail from './routes/app-bid-detail';
 import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
 import appBuildings from './routes/app-buildings';
+import appProspects from './routes/app-prospects';
 import { concierge, conciergePage, adminConcierge } from './routes/concierge';
 import share from './routes/share';
 
@@ -75,6 +76,8 @@ app.route('/app/profiles', appProfiles);
 app.route('/app/customers', appCustomers);
 // Authenticated: /app/buildings (list + create)
 app.route('/app/buildings', appBuildings);
+// Authenticated: /app/prospects (list + create + convert)
+app.route('/app/prospects', appProspects);
 // Concierge support: API + form (signed-in) + admin (TidySuite team).
 app.route('/api/concierge', concierge);
 app.route('/app/concierge', conciergePage);

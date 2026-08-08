@@ -88,6 +88,14 @@ function renderDashboard({ user, orgs, trial }: { user: SessionUser; orgs: OrgSu
           <p class="module-sub">Won bids become customers. Notes and contacts.</p>
           <span class="module-pill">WEEK 3</span>
         </a>
+        <a class="module" href="/app/prospects">
+          <div class="module-icon">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
+          </div>
+          <h3>Prospects</h3>
+          <p class="module-sub">Leads in the pipeline. New → Quoted → Won.</p>
+          <span class="module-pill">WEEK 8</span>
+        </a>
         <a class="module" href="/app/buildings">
           <div class="module-icon">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l7-5 7 5v13M9 21v-7h2v7M3 13h14"/></svg>
