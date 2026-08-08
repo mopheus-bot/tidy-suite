@@ -38,6 +38,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
+import { convertProspectToCustomer } from '../lib/prospect-conversion';
 
 const prospects = new Hono<AppContext>();
 
@@ -348,26 +349,24 @@ prospects.post('/:id/convert', async (c) => {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
-  const db = getDb(c.env.DB);
   const org = c.get('org');
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
 
-  const existing = await db
-    .select()
-    .from(schema.prospects)
-    .where(and(eq(schema.prospects.id, id), eq(schema.prospects.orgId, org.id)))
-    .limit(1);
-  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
-  const prospect = existing[0]!;
-
-  if (prospect.status === 'won') {
-    return c.json(
-      { error: 'already_won', message: 'Prospect is already won — conversion has already happened.' },
-      409
-    );
-  }
-  if (prospect.status === 'lost') {
+  const conversion = await convertProspectToCustomer(c.env, org.id, c.get('user').id, id, {
+    name: body.name,
+    address: body.address,
+  });
+  if (!conversion.ok) {
+    if (conversion.error.kind === 'not_found') {
+      return c.json({ error: 'not_found' }, 404);
+    }
+    if (conversion.error.kind === 'already_won') {
+      return c.json(
+        { error: 'already_won', message: 'Prospect is already won — conversion has already happened.' },
+        409
+      );
+    }
     return c.json(
       {
         error: 'lost_prospect',
@@ -377,76 +376,23 @@ prospects.post('/:id/convert', async (c) => {
     );
   }
 
-  const now = new Date();
-  const customerId = generateId();
-
-  // Create the customer from the prospect's contact data.
-  await db.insert(schema.customers).values({
-    id: customerId,
-    orgId: org.id,
-    name: body.name ?? prospect.name,
-    address: body.address ?? null,
-    contactName: prospect.contactName,
-    contactEmail: prospect.contactEmail,
-    contactPhone: prospect.contactPhone,
-    notes: prospect.notes
-      ? `${prospect.notes}\n\n[Converted from prospect on ${new Date(now).toISOString().slice(0, 10)}]`
-      : `Converted from prospect on ${new Date(now).toISOString().slice(0, 10)}.`,
-    createdAt: now,
-    updatedAt: now,
-  });
-
-  // Link any existing bids: set customerId, clear prospectId.
-  // (The schema is FK to both, so we set them independently.)
-  const linkedBids = await db
-    .update(schema.bids)
-    .set({ customerId, prospectId: null, updatedAt: now })
-    .where(and(eq(schema.bids.prospectId, id), eq(schema.bids.orgId, org.id)))
-    .returning({ id: schema.bids.id });
-
-  // Mark the prospect as won.
-  await db
-    .update(schema.prospects)
-    .set({ status: 'won', updatedAt: now })
-    .where(eq(schema.prospects.id, id));
-
-  // Read back.
-  const customerRows = await db
-    .select()
-    .from(schema.customers)
-    .where(eq(schema.customers.id, customerId))
-    .limit(1);
-  const prospectRows = await db
-    .select()
-    .from(schema.prospects)
-    .where(eq(schema.prospects.id, id))
-    .limit(1);
-
-  // Instrument: customer_created (week 7). The conversion IS the
-  // customer creation event in the eyes of the trial health score.
-  await recordEvent(c.env.DB, {
-    orgId: org.id,
-    userId: c.get('user').id,
-    type: 'customer_created',
-    metadata: { source: 'prospect_conversion', prospectId: id },
-  });
-
+  const { customer, prospect, convertedBids } = conversion.result;
   return c.json(
     {
       customer: {
-        id: customerRows[0]!.id,
-        orgId: customerRows[0]!.orgId,
-        name: customerRows[0]!.name,
-        address: customerRows[0]!.address,
-        contactName: customerRows[0]!.contactName,
-        contactEmail: customerRows[0]!.contactEmail,
-        contactPhone: customerRows[0]!.contactPhone,
-        notes: customerRows[0]!.notes,
-        createdAt: customerRows[0]!.createdAt instanceof Date ? customerRows[0]!.createdAt.toISOString() : customerRows[0]!.createdAt,
-        updatedAt: customerRows[0]!.updatedAt instanceof Date ? customerRows[0]!.updatedAt.toISOString() : customerRows[0]!.updatedAt,
+        id: customer.id,
+        orgId: customer.orgId,
+        name: customer.name,
+        address: customer.address,
+        contactName: customer.contactName,
+        contactEmail: customer.contactEmail,
+        contactPhone: customer.contactPhone,
+        notes: customer.notes,
+        createdAt: customer.createdAt instanceof Date ? customer.createdAt.toISOString() : customer.createdAt,
+        updatedAt: customer.updatedAt instanceof Date ? customer.updatedAt.toISOString() : customer.updatedAt,
       },
-      prospect: serializeProspect(prospectRows[0]!),
-      convertedBids: linkedBids.length,
+      prospect: serializeProspect(prospect),
+      convertedBids: convertedBids.length,
     },
     201
   );

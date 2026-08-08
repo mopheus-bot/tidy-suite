@@ -49,6 +49,24 @@ export interface Env {
   RESEND_API_KEY?: string;
   /** "From" address for Resend transactional email. e.g. `"Tidy <[email protected]>"`. */
   RESEND_FROM?: string;
+
+  // ============================================================================
+  // Marketing intake (v0.8 — week 8)
+  // ============================================================================
+
+  /**
+   * Shared secret the marketing site posts with to /api/intake/prospect.
+   * The endpoint refuses the request if the token is missing or wrong, so a
+   * leaked marketing site form URL alone can't dump prospects into the DB.
+   * Set via `wrangler secret put INTAKE_TOKEN` (any random 32+ char string).
+   */
+  INTAKE_TOKEN?: string;
+  /**
+   * The org ID that public marketing-site intake lands in. In v1 this is
+   * the TidySuite org (the studio's own org, where sales leads go). Set via
+   * `wrangler secret put INTAKE_ORG_ID` or as a public var in wrangler.toml.
+   */
+  INTAKE_ORG_ID?: string;
 }
 
 export const REQUIRED_BINDINGS: Array<keyof Env> = ['DB', 'AUTH_SECRET'];

@@ -28,6 +28,7 @@ import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
 import { calculateBid, type CalculationResult, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
+import { convertProspectToCustomer } from '../lib/prospect-conversion';
 
 const bids = new Hono<AppContext>();
 
@@ -905,6 +906,32 @@ bids.patch('/:id/status', async (c) => {
   if (nextStatus === 'viewed' && !prev.viewedAt) updates.viewedAt = now;
   if (nextStatus === 'won' || nextStatus === 'lost') updates.decidedAt = now;
 
+  // Auto-convert on win (week 8): if this bid has a prospectId and no
+  // customerId, the bid winning means the prospect wins. Convert them.
+  // We do this BEFORE the status update so the bid's customerId is set
+  // atomically with the win — and we include the conversion in the
+  // returned payload so the UI knows to redirect to the customer page.
+  let autoConversion: { customerId: string; prospectId: string; convertedBids: number } | null = null;
+  if (nextStatus === 'won' && prev.prospectId && !prev.customerId) {
+    const conversion = await convertProspectToCustomer(
+      c.env,
+      org.id,
+      c.get('user').id,
+      prev.prospectId
+    );
+    if (conversion.ok) {
+      updates.customerId = conversion.result.customer.id;
+      updates.prospectId = null; // clear the now-stale prospect link
+      autoConversion = {
+        customerId: conversion.result.customer.id,
+        prospectId: prev.prospectId,
+        convertedBids: conversion.result.convertedBids.length,
+      };
+    }
+    // If conversion refused (already won, lost, etc.), we still mark the
+    // bid won. The mismatch is rare and the operator can reconcile.
+  }
+
   await db.update(schema.bids).set(updates).where(eq(schema.bids.id, id));
 
   // Instrument: bid_status_changed (week 7). The health score adds 15
@@ -914,7 +941,12 @@ bids.patch('/:id/status', async (c) => {
     orgId: org.id,
     userId: c.get('user').id,
     type: 'bid_status_changed',
-    metadata: { from: prevStatus, to: nextStatus, bidId: id },
+    metadata: {
+      from: prevStatus,
+      to: nextStatus,
+      bidId: id,
+      ...(autoConversion ? { autoConvertedProspect: autoConversion.prospectId, customerId: autoConversion.customerId } : {}),
+    },
   });
 
   // Read back.
@@ -925,6 +957,7 @@ bids.patch('/:id/status', async (c) => {
   return c.json({
     bid: serializeBid(updated[0]!, lineRows),
     transition: { from: prevStatus, to: nextStatus },
+    ...(autoConversion ? { autoConversion } : {}),
   });
 });
 
