@@ -51,6 +51,27 @@ export interface Env {
   RESEND_FROM?: string;
 
   // ============================================================================
+  // Stripe (v0.8 — week 9)
+  // ============================================================================
+
+  /**
+   * Stripe secret key (sk_test_... or sk_live_...). Set via
+   * `wrangler secret put STRIPE_SECRET_KEY`.
+   */
+  STRIPE_SECRET_KEY?: string;
+  /**
+   * Stripe webhook signing secret (whsec_...). Set via
+   * `wrangler secret put STRIPE_WEBHOOK_SECRET`. The webhook handler
+   * refuses events whose signature header doesn't validate against this.
+   */
+  STRIPE_WEBHOOK_SECRET?: string;
+  /**
+   * Public base URL for Stripe Checkout success/cancel redirects. e.g.
+   * "https://tidy.tidyhq.app". Defaults to BETTER_AUTH_URL if unset.
+   */
+  STRIPE_PUBLIC_URL?: string;
+
+  // ============================================================================
   // Marketing intake (v0.8 — week 8)
   // ============================================================================
 

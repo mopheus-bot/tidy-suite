@@ -21,6 +21,7 @@ import bids from './routes/bids';
 import prospects from './routes/prospects';
 import intake from './routes/intake';
 import invoices from './routes/invoices';
+import stripe from './routes/stripe';
 import bidTemplates from './routes/bid-templates';
 import appPage from './routes/app';
 import appBids from './routes/app-bids';
@@ -63,6 +64,8 @@ app.route('/api/customers', customers);
 app.route('/api/prospects', prospects);
 // Protected: invoices CRUD + manual payments + PDF (week 9).
 app.route('/api/invoices', invoices);
+// Protected: Stripe checkout session creator for an invoice + public webhook receiver (week 9).
+app.route('/api/stripe', stripe);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
