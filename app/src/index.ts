@@ -29,6 +29,7 @@ import appBids from './routes/app-bids';
 import appBidsNew from './routes/app-bids-new';
 import appBidDetail from './routes/app-bid-detail';
 import appBidsPipeline from './routes/app-bids-pipeline';
+import appImport from './routes/app-import';
 import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
 import appBuildings from './routes/app-buildings';
@@ -87,6 +88,8 @@ app.route('/app/bids', appBids);
 app.route('/app/bids', appBidsNew);
 app.route('/app/bids', appBidDetail);
 app.route('/app/bids', appBidsPipeline);
+// Authenticated: /app/import (drag-drop CSV import)
+app.route('/app/import', appImport);
 // Authenticated: /app/profiles (list + create + edit inline)
 app.route('/app/profiles', appProfiles);
 // Authenticated: /app/customers (list + create)

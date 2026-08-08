@@ -101,7 +101,11 @@ function renderBidsList(user: SessionUser, opts: {
           <h1>Bids</h1>
           <p class="page-sub">Build, save, and send bids to prospects.</p>
         </div>
-        <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
+        <div class="action-bar">
+          <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
+          <a class="btn" href="/app/import">Import CSV</a>
+          <a class="btn" href="/app/bids/pipeline">Pipeline</a>
+        </div>
       </div>
 
       <div style="display:flex;gap:8px;margin-bottom:20px;font-size:13px;">
