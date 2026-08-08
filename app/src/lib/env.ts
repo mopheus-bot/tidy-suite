@@ -34,6 +34,21 @@ export interface Env {
   // STRIPE_SECRET_KEY?: string;
   // Stripe webhook signing secret.
   // STRIPE_WEBHOOK_SECRET?: string;
+
+  // ============================================================================
+  // Growth infra (v0.8 — week 7)
+  // ============================================================================
+
+  /** HubSpot Personal Access Key (legacy `hapikey` format). Set via `wrangler secret put HUBSPOT_API_KEY`. */
+  HUBSPOT_API_KEY?: string;
+  /** HubSpot portal ID. Public; safe in wrangler.toml as a var. */
+  HUBSPOT_PORTAL_ID?: string;
+  /** Apollo.io API key. Set via `wrangler secret put APOLLO_API_KEY`. Use the `X-Api-Key` header (not URL params — deprecated). */
+  APOLLO_API_KEY?: string;
+  /** Resend API key. Set via `wrangler secret put RESEND_API_KEY`. */
+  RESEND_API_KEY?: string;
+  /** "From" address for Resend transactional email. e.g. `"Tidy <[email protected]>"`. */
+  RESEND_FROM?: string;
 }
 
 export const REQUIRED_BINDINGS: Array<keyof Env> = ['DB', 'AUTH_SECRET'];

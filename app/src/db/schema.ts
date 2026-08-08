@@ -128,6 +128,26 @@ export const organizations = sqliteTable('organizations', {
   stripeCustomerId: text('stripe_customer_id'),
   // Free-form settings JSON (currency, default price profile, etc.).
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
+  // ──── v0.8 growth infra (week 7) ────
+  // Tier the org is on. `free` (default) is the closed-loop calculator
+  // (no share links, no CRM). `business` unlocks share links, concierge
+  // support, and the embedded CRM (week 7+). `apex` is a future tier
+  // (week 10+). All new orgs start in 14-day `business` trial; on
+  // expiry, they auto-fall-back to `free` unless converted.
+  tier: text('tier', { enum: ['free', 'business', 'apex'] }).notNull().default('free'),
+  // ISO epoch ms. Set on org creation to (now + 14 days). The cron job
+  // expires the trial at this time, falling the org back to `free`.
+  trialEndsAt: integer('trial_ends_at', { mode: 'timestamp_ms' }),
+  // ISO epoch ms. Set when the org converts (manually by TidySuite until
+  // Stripe lands, then via Stripe webhook). Null while in trial.
+  trialConvertedAt: integer('trial_converted_at', { mode: 'timestamp_ms' }),
+  // Who flipped the conversion switch. Useful for the TidySuite team
+  // to track "this conversion came from a the authoring agent client engagement."
+  convertedByUserId: text('converted_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  // HubSpot CRM contact id for this org. Set on first signup → HubSpot
+  // sync. Used to update the same Contact when trial milestones fire.
+  hubspotContactId: text('hubspot_contact_id'),
+  hubspotDealId: text('hubspot_deal_id'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
 });
@@ -565,5 +585,190 @@ export const auditLog = sqliteTable(
   },
   (t) => ({
     orgCreatedIdx: index('audit_log_org_created_idx').on(t.orgId, t.createdAt),
+  })
+);
+
+// ============================================================================
+// §I. Growth infra (v0.8 — week 7+)
+// ============================================================================
+// Trial lifecycle, usage events, support tickets, and HubSpot sync state.
+// These power the conversion engine: trial health → concierge outreach →
+// paid conversion. See docs/DESIGN.md §7–§8 for the full design.
+
+/**
+ * One row per meaningful user action. Powers the trial health score
+ * and HubSpot Deal stage bumps. The `type` enum is the source of
+ * truth for what we track; new types are added by extending the union
+ * (and updating `computeTrialHealth` in src/lib/usage-events.ts).
+ */
+export const usageEvents = sqliteTable(
+  'usage_events',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    type: text('type', {
+      enum: [
+        'signup',
+        'login_returned',
+        'profile_created',
+        'customer_created',
+        'building_created',
+        'bid_created',
+        'bid_pdf_generated',
+        'bid_shared',
+        'bid_status_changed',
+      ],
+    }).notNull(),
+    // Free-form metadata. e.g. for `bid_status_changed`: { from: 'sent', to: 'won' }.
+    metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgCreatedIdx: index('usage_events_org_created_idx').on(t.orgId, t.createdAt),
+    orgTypeIdx: index('usage_events_org_type_idx').on(t.orgId, t.type),
+  })
+);
+
+/**
+ * Daily rollup of usage events per org. Populated by the daily cron
+ * from `usageEvents` so the trial-health page can read aggregates
+ * without scanning the raw events table.
+ */
+export const usageRollups = sqliteTable(
+  'usage_rollups',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    // Date as YYYY-MM-DD (string). The cron rolls up to "yesterday" so
+    // the row is complete at read time.
+    date: text('date').notNull(),
+    // { signup: 1, profile_created: 2, bid_created: 5, ... }
+    counts: text('counts', { mode: 'json' }).$type<Record<string, number>>().notNull(),
+    // Distinct user IDs that triggered any event this day. Stored as
+    // a JSON array of strings for simplicity (D1 doesn't have array
+    // types; JSON is fine for the small N of users in beta).
+    activeUsers: text('active_users', { mode: 'json' }).$type<string[]>().notNull(),
+    // The trial health score (0–100) computed at rollup time.
+    healthScore: integer('health_score').notNull().default(0),
+  },
+  (t) => ({
+    orgDateIdx: index('usage_rollups_org_date_idx').on(t.orgId, t.date),
+  })
+);
+
+/**
+ * Trial lifecycle events. Powers the day-7/day-12 Resend email cron
+ * and the audit trail of when an org moved through the funnel.
+ */
+export const trialEvents = sqliteTable(
+  'trial_events',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    type: text('type', {
+      enum: [
+        'trial_started',
+        'trial_health_changed',
+        'trial_extended',
+        'concierge_ticket_opened',
+        'concierge_ticket_resolved',
+        'day7_email_sent',
+        'day12_email_sent',
+        'trial_expired',
+        'converted',
+      ],
+    }).notNull(),
+    // Snapshot of the relevant data at the time of the event.
+    // For `trial_health_changed`: { from: 30, to: 50 }
+    // For `concierge_ticket_opened`: { ticketId, subject }
+    metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgCreatedIdx: index('trial_events_org_created_idx').on(t.orgId, t.createdAt),
+  })
+);
+
+/**
+ * Concierge support tickets. Visible in /app/admin for the TidySuite team.
+ * Created by trial users via the Concierge link in the topbar.
+ */
+export const conciergeTickets = sqliteTable(
+  'concierge_tickets',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    // Status. `open` = needs TidySuite team attention. `in_progress` =
+    // someone picked it up. `resolved` = done.
+    status: text('status', { enum: ['open', 'in_progress', 'resolved'] })
+      .notNull()
+      .default('open'),
+    // Who handled it (the TidySuite team member who marked it resolved).
+    resolvedBy: text('resolved_by').references(() => user.id, { onDelete: 'set null' }),
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgStatusIdx: index('concierge_tickets_org_status_idx').on(t.orgId, t.status),
+  })
+);
+
+/**
+ * Tracks each Apollo.io lead-list build run. The CLI writes a row per
+ * run with the search filters, the count of leads found, and a pointer
+ * to the exported CSV. Useful for the TidySuite team to see lead-list
+ * history without grepping the filesystem.
+ */
+export const leadListRuns = sqliteTable(
+  'lead_list_runs',
+  {
+    id: text('id').primaryKey(),
+    // Job titles to match (e.g. ["Owner", "President"]).
+    jobTitles: text('job_titles', { mode: 'json' }).$type<string[]>().notNull(),
+    // Industries to match (e.g. ["Janitorial", "Commercial Cleaning"]).
+    industries: text('industries', { mode: 'json' }).$type<string[]>().notNull(),
+    // US states to scope to (e.g. ["FL", "GA"]).
+    states: text('states', { mode: 'json' }).$type<string[]>().notNull(),
+    // Employee count range.
+    employeeMin: integer('employee_min'),
+    employeeMax: integer('employee_max'),
+    // Total leads Apollo returned for this search.
+    leadCount: integer('lead_count').notNull().default(0),
+    // Number of leads skipped because they already exist in HubSpot.
+    skippedExisting: integer('skipped_existing').notNull().default(0),
+    // Number of new leads pushed to HubSpot.
+    pushed: integer('pushed').notNull().default(0),
+    // Path to the exported CSV.
+    csvPath: text('csv_path'),
+    // Notes from the operator running the job.
+    notes: text('notes'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    createdIdx: index('lead_list_runs_created_idx').on(t.createdAt),
   })
 );
