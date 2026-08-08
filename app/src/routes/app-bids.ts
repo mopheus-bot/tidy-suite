@@ -10,7 +10,8 @@ import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { escape, renderShell, APP_TOPNAV, type SessionUser } from '../lib/page';
+import { loadUserOrgs } from '../lib/auth-middleware';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appBids = new Hono<{
   Bindings: Env;
@@ -123,14 +124,11 @@ appBids.get('/', async (c) => {
   if (!session) return c.redirect('/app');
 
   const db = getDb(c.env.DB);
-  const orgRows = await db
-    .select({ id: schema.organizations.id })
-    .from(schema.members)
-    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id))
-    .limit(1);
-  if (orgRows.length === 0) return c.redirect('/app');
-  const orgId = orgRows[0]!.id;
+  // Resolve the active org (cookie-driven, so the user can switch between
+  // orgs and see the right bids). Falls back to the first membership.
+  const { orgs: userOrgs } = await loadUserOrgs(c, user);
+  if (userOrgs.length === 0) return c.redirect('/app');
+  const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   const status = c.req.query('status');
   const validStatus = status && (STATUSES as string[]).includes(status) ? (status as BidStatus) : null;
@@ -146,6 +144,7 @@ appBids.get('/', async (c) => {
     .limit(100);
 
   const body = renderBidsList(user, { bids, status: validStatus });
+  const { orgs } = await loadUserOrgs(c, user);
   return c.html(
     renderShell({
       title: 'Bids · Tidy',
@@ -153,6 +152,7 @@ appBids.get('/', async (c) => {
       env: 'signed-in',
       user,
       topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+      orgs: orgs as OrgSummary[],
     }),
     200,
     { 'Cache-Control': 'no-store' }

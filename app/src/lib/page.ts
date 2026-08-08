@@ -472,6 +472,102 @@ a:hover { color: var(--terra-deep); }
 .kv-grid .kv-value { font-size: 15px; color: var(--paper); }
 .action-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 
+/* Inline-edit panel (bid detail page) */
+.inline-edit {
+  display: grid; grid-template-columns: 2fr 1fr;
+  gap: 20px;
+}
+@media (max-width: 720px) { .inline-edit { grid-template-columns: 1fr; } }
+.inline-edit .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 600px) { .inline-edit .field-row { grid-template-columns: 1fr; } }
+.inline-edit-actions {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--rule);
+  flex-wrap: wrap;
+}
+.inline-edit-meta { color: var(--paper-3); font-size: 12px; margin-left: auto; }
+
+/* Status pill — for non-draft bids that show current status prominently */
+.status-display {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--ink-2); border: 1px solid var(--rule);
+  border-radius: 10px; margin-bottom: 24px;
+}
+.status-display .status-label { color: var(--paper-3); font-size: 13px; }
+
+/* Org switcher (topbar dropdown) */
+.org-switcher {
+  position: relative;
+  display: inline-flex; align-items: center;
+  margin: 0 12px 0 4px;
+}
+.org-trigger {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 12px;
+  background: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  color: var(--paper-2);
+  font-family: inherit; font-size: 13px;
+  cursor: pointer;
+  transition: border-color 200ms ease, color 200ms ease;
+  max-width: 220px;
+}
+.org-trigger:hover { border-color: var(--rule-strong); color: var(--paper); }
+.org-trigger .org-name {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 160px;
+}
+.org-trigger .org-chevron {
+  font-size: 10px; color: var(--paper-3);
+  transition: transform 200ms ease;
+}
+.org-trigger[aria-expanded="true"] .org-chevron { transform: rotate(180deg); }
+.org-trigger .org-role {
+  display: inline-block;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--paper-3);
+  padding: 2px 6px;
+  background: var(--ink-3);
+  border-radius: 4px;
+  margin-right: 2px;
+}
+.org-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 240px;
+  background: var(--ink-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  z-index: 100;
+}
+.org-menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  color: var(--paper-2);
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 150ms ease, color 150ms ease;
+}
+.org-menu-item:hover { background: var(--rule); color: var(--paper); }
+.org-menu-item.active { background: rgba(224, 120, 86, 0.12); color: var(--paper); }
+.org-menu-item .check {
+  width: 14px; height: 14px;
+  color: var(--terra);
+  flex-shrink: 0;
+}
+.org-menu-item:not(.active) .check { visibility: hidden; }
+.org-menu-empty {
+  padding: 12px; color: var(--paper-3); font-size: 13px; text-align: center;
+}
+
 /* Mobile */
 @media (max-width: 600px) {
   .greeting h1 { font-size: 32px; }
@@ -492,19 +588,34 @@ export function escape(s: string): string {
 
 export type TopNavItem = { href: string; label: string; active?: boolean };
 
+export type OrgSummary = {
+  id: string;
+  name: string;
+  role: 'owner' | 'admin' | 'member';
+  isActive: boolean;
+};
+
 export function renderShell(opts: {
   title: string;
   body: string;
   env: 'signed-in' | 'signed-out';
   user: SessionUser | null;
   topnav?: TopNavItem[];
+  /** User's orgs with `isActive` flag. If provided, the org switcher renders in the topbar. */
+  orgs?: OrgSummary[];
 }): string {
-  const { title, body, env, user, topnav } = opts;
+  const { title, body, env, user, topnav, orgs } = opts;
   const navHtml = topnav && topnav.length > 0
     ? `<nav class="topnav">${topnav.map((n) => `<a href="${escape(n.href)}"${n.active ? ' class="active"' : ''}>${escape(n.label)}</a>`).join('')}</nav>`
     : '';
+
+  // Org switcher — only renders if user has orgs.
+  const orgSwitcherHtml = orgs && orgs.length > 0
+    ? renderOrgSwitcher(orgs)
+    : '';
+
   const topbarRight = env === 'signed-in'
-    ? `<div class="user-info"><span class="user-email">${user ? escape(user.email) : ''}</span><button class="btn btn-ghost" data-action="sign-out">Sign out</button></div>`
+    ? `<div class="user-info">${orgSwitcherHtml}<span class="user-email">${user ? escape(user.email) : ''}</span><button class="btn btn-ghost" data-action="sign-out">Sign out</button></div>`
     : `<a class="btn btn-ghost" href="/">Back</a>`;
 
   return `<!doctype html>
@@ -545,6 +656,53 @@ export function renderShell(opts: {
         window.location.href = '/';
       });
     });
+    // Org switcher
+    document.querySelectorAll('[data-org-switcher]').forEach(function (sw) {
+      var trigger = sw.querySelector('.org-trigger');
+      var menu = sw.querySelector('.org-menu');
+      if (!trigger || !menu) return;
+      trigger.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var expanded = trigger.getAttribute('aria-expanded') === 'true';
+        trigger.setAttribute('aria-expanded', String(!expanded));
+        menu.hidden = expanded;
+      });
+      document.addEventListener('click', function (ev) {
+        if (!sw.contains(ev.target)) {
+          trigger.setAttribute('aria-expanded', 'false');
+          menu.hidden = true;
+        }
+      });
+      // Switch on item click.
+      menu.querySelectorAll('[data-org-id]').forEach(function (item) {
+        item.addEventListener('click', async function (ev) {
+          ev.preventDefault();
+          var orgId = item.getAttribute('data-org-id');
+          // If the user clicks the currently-active org, just close the menu.
+          if (item.classList.contains('active')) {
+            trigger.setAttribute('aria-expanded', 'false');
+            menu.hidden = true;
+            return;
+          }
+          try {
+            var res = await fetch('/api/orgs/switch', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ orgId: orgId })
+            });
+            if (res.ok) {
+              window.location.reload();
+            } else {
+              var d = await res.json().catch(function () { return {}; });
+              tidyToast(d.message || d.error || 'Switch failed', 'error');
+            }
+          } catch (err) {
+            tidyToast('Network error', 'error');
+          }
+        });
+      });
+    });
     // Toast helper
     window.tidyToast = function (msg, kind) {
       var t = document.getElementById('toast');
@@ -565,6 +723,26 @@ export function renderShell(opts: {
   </script>
 </body>
 </html>`;
+}
+
+/** Build the org-switcher HTML. */
+function renderOrgSwitcher(orgs: OrgSummary[]): string {
+  if (orgs.length === 0) return '';
+  const active = orgs.find((o) => o.isActive) ?? orgs[0]!;
+  const menuItems = orgs.map((o) => {
+    const cls = o.isActive ? 'org-menu-item active' : 'org-menu-item';
+    return `<a href="#" class="${cls}" data-org-id="${escape(o.id)}" role="menuitem">` +
+      `<span>${escape(o.name)} <span class="org-role">${escape(o.role)}</span></span>` +
+      `<svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l3 3 7-7"/></svg>` +
+      `</a>`;
+  }).join('');
+  return `<div class="org-switcher" data-org-switcher>
+    <button class="org-trigger" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch organization">
+      <span class="org-name">${escape(active.name)}</span>
+      <span class="org-chevron">▾</span>
+    </button>
+    <div class="org-menu" role="menu" hidden>${menuItems}</div>
+  </div>`;
 }
 
 /** Standard topnav for signed-in /app pages. */

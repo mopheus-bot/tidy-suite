@@ -13,7 +13,8 @@ import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { escape, renderShell, APP_TOPNAV, type SessionUser } from '../lib/page';
+import { loadUserOrgs } from '../lib/auth-middleware';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appCustomers = new Hono<{
   Bindings: Env;
@@ -36,14 +37,9 @@ appCustomers.get('/', async (c) => {
   if (!user) return c.redirect('/app');
 
   const db = getDb(c.env.DB);
-  const orgRows = await db
-    .select({ id: schema.organizations.id })
-    .from(schema.members)
-    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id))
-    .limit(1);
-  if (orgRows.length === 0) return c.redirect('/app');
-  const orgId = orgRows[0]!.id;
+  const { orgs: userOrgs } = await loadUserOrgs(c, user);
+  if (userOrgs.length === 0) return c.redirect('/app');
+  const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   const customers = await db
     .select()
@@ -201,12 +197,14 @@ appCustomers.get('/', async (c) => {
     </script>
   `;
 
+  const { orgs } = await loadUserOrgs(c, user);
   return c.html(
     renderShell({
       title: 'Customers · Tidy',
       body,
       env: 'signed-in',
       user,
+      orgs: orgs as OrgSummary[],
       topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Customers' })),
     }),
     200,

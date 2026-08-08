@@ -18,7 +18,8 @@ import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { escape, renderShell, APP_TOPNAV, type SessionUser } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { loadUserOrgs } from '../lib/auth-middleware';
 
 const appBidsNew = new Hono<{
   Bindings: Env;
@@ -478,14 +479,9 @@ appBidsNew.get('/new', async (c) => {
   if (!user) return c.redirect('/app');
 
   const db = getDb(c.env.DB);
-  const orgRows = await db
-    .select({ id: schema.organizations.id })
-    .from(schema.members)
-    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id))
-    .limit(1);
-  if (orgRows.length === 0) return c.redirect('/app');
-  const orgId = orgRows[0]!.id;
+  const { orgs: userOrgs } = await loadUserOrgs(c, user);
+  if (userOrgs.length === 0) return c.redirect('/app');
+  const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   // Load profiles, customers, buildings for the dropdowns.
   const profileRows = await db
@@ -611,6 +607,7 @@ appBidsNew.get('/new', async (c) => {
   });
 
   // Inject window data BEFORE the closing </body>. The JS reads from window.__tidyBuildings.
+  const { orgs } = await loadUserOrgs(c, user);
   const html = renderShell({
     title: editing ? 'Edit bid · Tidy' : 'New bid · Tidy',
     body: body.replace('</main>', `
@@ -619,6 +616,7 @@ appBidsNew.get('/new', async (c) => {
     env: 'signed-in',
     user,
     topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+    orgs: orgs as OrgSummary[],
   });
 
   return c.html(html, 200, { 'Cache-Control': 'no-store' });
@@ -633,14 +631,9 @@ appBidsNew.post('/new', async (c) => {
   if (!user) return c.redirect('/app');
 
   const db = getDb(c.env.DB);
-  const orgRows = await db
-    .select({ id: schema.organizations.id })
-    .from(schema.members)
-    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id))
-    .limit(1);
-  if (orgRows.length === 0) return c.redirect('/app');
-  const orgId = orgRows[0]!.id;
+  const { orgs: userOrgs } = await loadUserOrgs(c, user);
+  if (userOrgs.length === 0) return c.redirect('/app');
+  const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   // Parse form data (URL-encoded).
   const form = await c.req.formData();

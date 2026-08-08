@@ -16,7 +16,8 @@ import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { escape, renderShell, APP_TOPNAV, type SessionUser } from '../lib/page';
+import { loadUserOrgs } from '../lib/auth-middleware';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appBidDetail = new Hono<{
   Bindings: Env;
@@ -68,15 +69,11 @@ appBidDetail.get('/:id', async (c) => {
 
   const db = getDb(c.env.DB);
 
-  // Get the bid (scoped to the user's org).
-  const orgRows = await db
-    .select({ id: schema.organizations.id })
-    .from(schema.members)
-    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id))
-    .limit(1);
-  if (orgRows.length === 0) return c.redirect('/app');
-  const orgId = orgRows[0]!.id;
+  // Resolve the active org (cookie-driven, so the user can switch between
+  // orgs and see the right bids). Falls back to the first membership.
+  const { orgs: userOrgs } = await loadUserOrgs(c, user);
+  if (userOrgs.length === 0) return c.redirect('/app');
+  const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   const bidRows = await db
     .select()
@@ -84,6 +81,7 @@ appBidDetail.get('/:id', async (c) => {
     .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, orgId)))
     .limit(1);
   if (bidRows.length === 0) {
+    const { orgs } = await loadUserOrgs(c, user);
     return c.html(
       renderShell({
         title: 'Not found · Tidy',
@@ -91,6 +89,7 @@ appBidDetail.get('/:id', async (c) => {
         env: 'signed-in',
         user,
         topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+        orgs: orgs as OrgSummary[],
       }),
       404,
       { 'Cache-Control': 'no-store' }
@@ -156,6 +155,47 @@ appBidDetail.get('/:id', async (c) => {
           ${isDraft ? `<button class="btn btn-danger" data-action="delete">Delete</button>` : ''}
         </div>
       </div>
+
+      ${isDraft
+        ? `<div class="card" id="quick-edit-card" style="margin-bottom:24px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px;">
+              <div>
+                <div class="card-label">Quick edit</div>
+                <div class="card-sub">Update the basics without opening the full builder.</div>
+              </div>
+            </div>
+            <form id="quick-edit-form" autocomplete="off">
+              <div class="inline-edit">
+                <div>
+                  <div class="field">
+                    <label for="qe-title">Title</label>
+                    <input id="qe-title" name="title" type="text" maxlength="200" value="${escape(bid.title)}" required />
+                  </div>
+                  <div class="field">
+                    <label for="qe-subtitle">Cover subtitle <span style="color:var(--paper-3);text-transform:none;letter-spacing:0;font-size:11px;">(optional, shown on the PDF cover)</span></label>
+                    <input id="qe-subtitle" name="coverSubtitle" type="text" maxlength="200" value="${escape(bid.coverSubtitle ?? '')}" placeholder="e.g. Q3 2026 refresh" />
+                  </div>
+                </div>
+                <div>
+                  <div class="field">
+                    <label for="qe-visits">Visits per month</label>
+                    <input id="qe-visits" name="visitsPerMonth" type="number" min="1" max="366" step="1" value="${bid.visitsPerMonth}" required />
+                    <span class="field-hint">1 = one-time · 22 = nightly M–F · 30 = daily</span>
+                  </div>
+                </div>
+              </div>
+              <div class="inline-edit-actions">
+                <button class="btn btn-primary" type="submit" id="qe-save">Save</button>
+                <button class="btn" type="button" id="qe-revert">Revert</button>
+                <a class="btn" href="/app/bids/new?from=${encodeURIComponent(bid.id)}">Full builder →</a>
+                <span class="inline-edit-meta">Line items and profile are edited in the builder.</span>
+              </div>
+            </form>
+          </div>`
+        : `<div class="status-display">
+            ${statusBadge(bid.status as BidStatus)}
+            <span class="status-label">Status changes land in week 7 — for now, this is a read-only view of a sent/viewed/won/lost bid.</span>
+          </div>`}
 
       <div class="card" id="share-card" style="margin-bottom:24px;display:none;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px;">
@@ -257,9 +297,75 @@ appBidDetail.get('/:id', async (c) => {
       (function () {
         var bidId = ${JSON.stringify(bid.id)};
         var isDraft = ${JSON.stringify(isDraft)};
+        // Snapshot of the quick-edit form's initial values, so "Revert" can
+        // restore them.
+        var qeForm = document.getElementById('quick-edit-form');
+        var qeSnapshot = null;
+        if (qeForm) {
+          qeSnapshot = {
+            title: qeForm.querySelector('#qe-title').value,
+            coverSubtitle: qeForm.querySelector('#qe-subtitle').value,
+            visitsPerMonth: qeForm.querySelector('#qe-visits').value,
+          };
+        }
         function escape(s) {
           return String(s).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+          });
+        }
+
+        // Quick edit form (drafts only).
+        if (qeForm) {
+          var saveBtn = document.getElementById('qe-save');
+          var revertBtn = document.getElementById('qe-revert');
+          revertBtn.addEventListener('click', function () {
+            qeForm.querySelector('#qe-title').value = qeSnapshot.title;
+            qeForm.querySelector('#qe-subtitle').value = qeSnapshot.coverSubtitle;
+            qeForm.querySelector('#qe-visits').value = qeSnapshot.visitsPerMonth;
+          });
+          qeForm.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            var title = qeForm.querySelector('#qe-title').value.trim();
+            var coverSubtitle = qeForm.querySelector('#qe-subtitle').value.trim();
+            var visitsPerMonth = parseInt(qeForm.querySelector('#qe-visits').value, 10);
+            if (!title) {
+              tidyToast('Title is required', 'error');
+              return;
+            }
+            if (!visitsPerMonth || visitsPerMonth < 1) {
+              tidyToast('Visits per month must be at least 1', 'error');
+              return;
+            }
+            saveBtn.disabled = true;
+            var oldText = saveBtn.textContent;
+            saveBtn.textContent = 'Saving…';
+            try {
+              var res = await fetch('/api/bids/' + bidId, {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  title: title,
+                  coverSubtitle: coverSubtitle || null,
+                  visitsPerMonth: visitsPerMonth,
+                }),
+              });
+              var data = await res.json().catch(function () { return {}; });
+              if (res.ok) {
+                tidyToast('Saved', 'success');
+                // Refresh the page so the title, subtitle, and the
+                // "Per visit / month" card all reflect the new values.
+                setTimeout(function () { window.location.reload(); }, 400);
+              } else {
+                tidyToast(data.message || data.error || 'Save failed', 'error');
+                saveBtn.disabled = false;
+                saveBtn.textContent = oldText;
+              }
+            } catch (err) {
+              tidyToast('Network error', 'error');
+              saveBtn.disabled = false;
+              saveBtn.textContent = oldText;
+            }
           });
         }
 
@@ -438,6 +544,7 @@ appBidDetail.get('/:id', async (c) => {
     </script>
   `;
 
+  const { orgs } = await loadUserOrgs(c, user);
   return c.html(
     renderShell({
       title: `${bid.title} · Tidy`,
@@ -445,6 +552,7 @@ appBidDetail.get('/:id', async (c) => {
       env: 'signed-in',
       user,
       topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+      orgs: orgs as OrgSummary[],
     }),
     200,
     { 'Cache-Control': 'no-store' }

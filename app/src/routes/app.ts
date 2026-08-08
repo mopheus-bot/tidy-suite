@@ -11,14 +11,10 @@
  * works as a plain POST, but JS makes it feel like an SPA (no full reload).
  */
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
-import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
-import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { escape, renderShell, type SessionUser } from '../lib/page';
-
-type Org = { id: string; name: string; role: 'owner' | 'admin' | 'member' };
+import { loadUserOrgs } from '../lib/auth-middleware';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 
 const app = new Hono<{
   Bindings: Env;
@@ -37,11 +33,11 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-function renderDashboard({ user, orgs }: { user: SessionUser; orgs: Org[] }): string {
+function renderDashboard({ user, orgs }: { user: SessionUser; orgs: OrgSummary[] }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
         <div class="card" style="margin-top:12px;">
-          <div class="card-label">${escape(o.role)}</div>
+          <div class="card-label">${escape(o.role)}${o.isActive ? ' · active' : ''}</div>
           <div class="card-value">${escape(o.name)}</div>
           <div class="card-sub mono">${escape(o.id)}</div>
         </div>
@@ -124,7 +120,7 @@ function renderDashboard({ user, orgs }: { user: SessionUser; orgs: Org[] }): st
       </div>
     </div>
   `;
-  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user });
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs });
 }
 
 function renderSignIn({ error }: { error: string | null }): string {
@@ -254,19 +250,10 @@ app.get('/', async (c) => {
     return c.html(renderSignIn({ error: null }), 200, { 'Cache-Control': 'no-store' });
   }
 
-  // Load the user's orgs.
-  const db = getDb(c.env.DB);
-  const orgs = await db
-    .select({
-      id: schema.organizations.id,
-      name: schema.organizations.name,
-      role: schema.members.role,
-    })
-    .from(schema.members)
-    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id));
+  // Load the user's orgs (cookie-driven, sets `isActive` on the active one).
+  const { orgs } = await loadUserOrgs(c, user);
 
-  return c.html(renderDashboard({ user, orgs: orgs as Org[] }), 200, { 'Cache-Control': 'no-store' });
+  return c.html(renderDashboard({ user, orgs: orgs as OrgSummary[] }), 200, { 'Cache-Control': 'no-store' });
 });
 
 export default app;

@@ -212,4 +212,33 @@ describe('api surface (week 3 + 4)', () => {
     // 400 (bad format) or 404 (not found) both acceptable — the point is no 401.
     expect([400, 404]).toContain(res.status);
   });
+
+  // ---- Orgs (multi-org switch, week 6 polish) ----
+  it('GET /api/orgs without session returns 401', async () => {
+    const res = await app.request('/api/orgs', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /api/orgs/active without session returns 401', async () => {
+    const res = await app.request('/api/orgs/active', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(401);
+  });
+
+  it('POST /api/orgs without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Test' }) },
+      TEST_ENV
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('POST /api/orgs/switch without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/switch',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orgId: 'abc' }) },
+      TEST_ENV
+    );
+    expect(res.status).toBe(401);
+  });
 });

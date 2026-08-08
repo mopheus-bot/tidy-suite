@@ -117,9 +117,21 @@ app/
 └── README.md             # ← you are here
 ```
 
-## v0.6 status (week 6 — branded PDF proposals + R2 storage + polish)
+## v0.7 status (week 6 polish + deferred-item cleanup)
 
-**Week 6 (PDF generation + deferred-item polish):**
+**v0.7 (deferred-item cleanup — inline edit + multi-org + wrangler 4):**
+- [x] **Quick edit panel on `/app/bids/:id`** (deferred item #1) — drafts now expose a `Quick edit` card with title, coverSubtitle, and visitsPerMonth fields. Save calls PATCH /api/bids/:id; the page reloads to reflect the new values. For non-draft bids, a `Status` pill shows the current status (read-only — status changes land in week 7).
+- [x] **Multi-org switching via cookie** (deferred item #2) — every page now uses the `tidy_active_org` cookie to pick the active org. The topbar renders an org switcher dropdown (only meaningful when the user has multiple memberships) on every /app page. `POST /api/orgs/switch` sets the cookie (HTTP-only, 1-year expiry) and verifies membership. `GET /api/orgs` and `GET /api/orgs/active` both honor the cookie. Auto-sticky: on first visit, the cookie is set to whichever org the user resolved to.
+- [x] **Wrangler 4 upgrade** (deferred item #3) — `wrangler@3.114` → `wrangler@4.120`. The compatibility_date warning is gone. All migrations, deploys, and tests still pass.
+- [x] 63 tests passing (was 59 at end of week 6)
+
+**Free-tier awareness:**
+- R2 free tier: 10 GB-month storage, 10M Class A ops, 100M Class B ops, no egress
+- Tidy PDFs are ~50-200KB each; 10GB ≈ 50-100K PDFs. Plenty of headroom for beta.
+- Workers free tier: 100K req/day, 10ms CPU/req — well within limits
+- D1 free tier: 5M rows read/day, 100K rows written/day — well within limits
+
+**Week 6 (PDF generation + week 6 polish):**
 - [x] R2 bucket `tidy-assets` created and bound as `TIDY_ASSETS` in `wrangler.toml`
 - [x] `src/lib/pdf.ts` — pure PDF renderer (pdf-lib, Workers-compatible)
   - Cover page: terracotta accent bar, "Proposal" headline, bid title + optional subtitle, date, prepared-for/prepared-by two-column block, site info
@@ -130,10 +142,9 @@ app/
 - [x] `GET /api/bids/:id/pdf` — stream the PDF binary (with `Content-Type: application/pdf` and `Content-Disposition`)
 - [x] Bid detail page (`/app/bids/:id`): "Generate PDF" / "Regenerate PDF" + "Download PDF" + "Share with customer" buttons
 - [x] `pdfR2Key` column on `bids` tracks the R2 key
-- [x] **`visitsPerMonth` column on bids** (deferred item #1) — monthly total in the PDF now matches the saved value; bid detail card shows "one-time" or "$X / month (N visits)" under the per-visit total
-- [x] **Share links via signed tokens** (deferred item #2) — `POST /api/bids/:id/share` creates a 30-day-valid URL; public `GET /share/:token` serves the PDF (no auth); view tracking (auto-bumps bid to `viewed`, records per-token view_count + last_viewed_at); UI lists active shares with Revoke. D1 `bid_share_tokens` table; 64-hex tokens (32 random bytes).
-- [x] **PDF coverSubtitle** (deferred item #3) — optional text rendered under the bid title on the PDF cover (e.g. "Q3 2026 refresh"); editable in the bid builder
-- [x] 59 tests passing (was 47 at start of week 6)
+- [x] **`visitsPerMonth` column on bids** — monthly total in the PDF now matches the saved value; bid detail card shows "one-time" or "$X / month (N visits)" under the per-visit total
+- [x] **Share links via signed tokens** — `POST /api/bids/:id/share` creates a 30-day-valid URL; public `GET /share/:token` serves the PDF (no auth); view tracking (auto-bumps bid to `viewed`, records per-token view_count + last_viewed_at); UI lists active shares with Revoke. D1 `bid_share_tokens` table; 64-hex tokens (32 random bytes).
+- [x] **PDF coverSubtitle** — optional text rendered under the bid title on the PDF cover (e.g. "Q3 2026 refresh"); editable in the bid builder
 
 **Free-tier awareness:**
 - R2 free tier: 10 GB-month storage, 10M Class A ops, 100M Class B ops, no egress

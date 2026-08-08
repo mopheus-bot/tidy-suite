@@ -5,11 +5,25 @@
  * active org. We resolve both once and stash them in Hono context so handlers
  * can just call `c.get('user')` and `c.get('org')`.
  *
- * v1 simplification: the "active org" is the user's first org (the one
- * auto-created on signup). v0.2+ will add a cookie-based active-org switcher.
+ * Multi-org support (v0.7+):
+ *   The "active org" cookie (`tidy_active_org`) stores the org ID the user
+ *   is currently viewing. On every request, we:
+ *     1. Read the cookie.
+ *     2. If it's set and matches one of the user's memberships, use it.
+ *     3. Otherwise, use the user's first org and set the cookie (so the
+ *        choice is sticky for next time).
+ *
+ *   Switching orgs: POST /api/orgs/switch sets the cookie and returns the
+ *   new active org. The page reloads and all subsequent requests scope to
+ *   the new org.
+ *
+ *   Security: the cookie is just an org ID; the user is already
+ *   authenticated, and we re-verify the membership on every request. No
+ *   org data is leaked to users who aren't members.
  */
 import type { Context, MiddlewareHandler } from 'hono';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
+import { getCookie, setCookie } from 'hono/cookie';
 import { createAuth } from './auth';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
@@ -37,6 +51,75 @@ export type AppContext = {
   };
 };
 
+/** Cookie name for the user's currently active org. */
+export const ACTIVE_ORG_COOKIE = 'tidy_active_org';
+
+/**
+ * Resolve the active org for the current user, honoring the
+ * `tidy_active_org` cookie. Falls back to the user's first org if the
+ * cookie is unset, stale (membership revoked), or invalid.
+ *
+ * Returns the resolved org, plus the list of all orgs the user belongs to
+ * (so handlers can render an org switcher in HTML pages).
+ */
+export async function resolveActiveOrg(
+  c: Context<AppContext>,
+  setCookieHeader: boolean = true
+): Promise<{
+  org: ActiveOrg;
+  orgs: ActiveOrg[];
+}> {
+  const db = getDb(c.env.DB);
+  const user = c.get('user');
+
+  // All orgs the user is a member of.
+  const rows = await db
+    .select({
+      id: schema.organizations.id,
+      name: schema.organizations.name,
+      role: schema.members.role,
+    })
+    .from(schema.members)
+    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
+    .where(eq(schema.members.userId, user.id));
+
+  const orgs = rows as ActiveOrg[];
+  if (orgs.length === 0) {
+    throw Object.assign(new Error('no_org'), { code: 'no_org' });
+  }
+
+  // Try the cookie first.
+  const cookieOrgId = getCookie(c, ACTIVE_ORG_COOKIE);
+  let active: ActiveOrg | undefined;
+  if (cookieOrgId) {
+    active = orgs.find((o) => o.id === cookieOrgId);
+  }
+  // Fall back to the first org.
+  if (!active) {
+    active = orgs[0]!;
+  }
+
+  // Set the cookie if it's missing or stale. Sticky choice: once we
+  // resolve to a real org, the cookie reflects that. Only set on requests
+  // where the response can carry headers (i.e. not for raw data fetches
+  // where the caller can suppress it).
+  if (setCookieHeader && getCookie(c, ACTIVE_ORG_COOKIE) !== active.id) {
+    setCookie(c, ACTIVE_ORG_COOKIE, active.id, {
+      path: '/',
+      // 1 year. The user can re-join / leave orgs in the future and the
+      // membership check is the source of truth — a stale cookie just
+      // gets ignored.
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: 'Lax',
+      // httpOnly is fine — the org switcher is server-rendered, no JS
+      // needs to read the cookie value directly.
+      httpOnly: true,
+    });
+  }
+
+  return { org: active, orgs };
+}
+
 /**
  * Resolves the current session + active org, sets them on context.
  * Returns 401 if no session, 404 if user has no org (shouldn't happen post-signup).
@@ -50,26 +133,19 @@ export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
   c.set('user', session.user as SessionUser);
   c.set('session', session.session);
 
-  const db = getDb(c.env.DB);
-  const user = c.get('user');
-  const rows = await db
-    .select({
-      id: schema.organizations.id,
-      name: schema.organizations.name,
-      role: schema.members.role,
-    })
-    .from(schema.members)
-    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
-    .where(eq(schema.members.userId, user.id))
-    .limit(1);
-
-  if (rows.length === 0) {
-    return c.json(
-      { error: 'no_org', message: 'User has no organization. POST /api/orgs to create one.' },
-      404
-    );
+  let resolved: { org: ActiveOrg; orgs: ActiveOrg[] };
+  try {
+    resolved = await resolveActiveOrg(c, true);
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && (err as { code: string }).code === 'no_org') {
+      return c.json(
+        { error: 'no_org', message: 'User has no organization. POST /api/orgs to create one.' },
+        404
+      );
+    }
+    throw err;
   }
-  c.set('org', rows[0] as ActiveOrg);
+  c.set('org', resolved.org);
 
   await next();
 };
@@ -101,4 +177,58 @@ export async function parseJson<T>(
 /** Generate a short random ID. Sufficient for our needs (not security-sensitive). */
 export function generateId(): string {
   return crypto.randomUUID().replace(/-/g, '');
+}
+
+// Re-export inArray helper for callers that need it (used by the org switch
+// endpoint to verify membership in a single query).
+export { inArray };
+
+/**
+ * Load the user's orgs (with `isActive` honoring the cookie) for use in
+ * HTML pages. The /app dashboard and detail pages use this to render the
+ * org switcher in the topbar.
+ *
+ * API routes that already use `requireAuth` don't need this — they have
+ * `c.get('org')` set and can ignore the user's other memberships. HTML
+ * pages, however, want the full list to render a switcher.
+ */
+export async function loadUserOrgs(
+  c: Context<{ Bindings: Env; Variables: { user: SessionUser | null } }>,
+  user: SessionUser
+): Promise<{ org: ActiveOrg; orgs: Array<ActiveOrg & { isActive: boolean }> }> {
+  const db = getDb(c.env.DB);
+
+  const rows = await db
+    .select({
+      id: schema.organizations.id,
+      name: schema.organizations.name,
+      role: schema.members.role,
+    })
+    .from(schema.members)
+    .innerJoin(schema.organizations, eq(schema.members.orgId, schema.organizations.id))
+    .where(eq(schema.members.userId, user.id));
+
+  const orgs = rows.map((r) => ({ ...r, isActive: false }));
+  if (orgs.length === 0) {
+    return {
+      org: { id: '', name: '', role: 'owner' },
+      orgs: [],
+    };
+  }
+
+  const cookieOrgId = getCookie(c, ACTIVE_ORG_COOKIE);
+  const active = (cookieOrgId && orgs.find((o) => o.id === cookieOrgId)) || orgs[0]!;
+  for (const o of orgs) o.isActive = o.id === active.id;
+
+  // Sticky choice.
+  if (getCookie(c, ACTIVE_ORG_COOKIE) !== active.id) {
+    setCookie(c, ACTIVE_ORG_COOKIE, active.id, {
+      path: '/',
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: 'Lax',
+      httpOnly: true,
+    });
+  }
+
+  return { org: { id: active.id, name: active.name, role: active.role }, orgs };
 }

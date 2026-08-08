@@ -117,30 +117,42 @@ app/
 - The canonical product scope lives in `../docs/PRODUCT.md`, not here. If you need to change scope, edit PRODUCT.md, not the code.
 - the authoring agent work goes elsewhere (`~/clients/`). This project is TidySuite.
 
-## Out of scope (v0.5 — week 5 done)
+## Out of scope (v0.7 — week 6 + polish done)
 
-**Done (week 5):**
-- [x] Bid editing: PATCH /api/bids/:id (title, building, profile, areas — recalculates)
-- [x] Bid duplication: POST /api/bids/:id/duplicate
-- [x] Bid templates: /api/bid-templates CRUD
-- [x] Side-by-side calculate: `POST /api/bids/calculate` with `profileIds[]`
-- [x] sqft denormalized on `bid_line_items`
-- [x] Server-rendered UI for /app/bids, /app/bids/new, /app/bids/:id, /app/profiles, /app/customers, /app/buildings
-- [x] Live preview in the bid builder (debounced fetch)
+**Done (week 6):**
+- [x] PDF generation: `POST /api/bids/:id/pdf` (pdf-lib) + R2 storage + `GET /api/bids/:id/pdf` stream
+- [x] R2 bucket `tidy-assets` (binding `TIDY_ASSETS`) for PDF storage
+- [x] Branded PDF template (cover, summary, line items, terms)
+- [x] 5 PDF unit tests
+
+**Done (week 6 polish):**
+- [x] `visits_per_month` on `bids` (default 1, one-time)
+- [x] `cover_subtitle` on `bids` (optional PDF cover subtitle)
+- [x] Share links: `POST /api/bids/:id/share`, `GET /api/bids/:id/share`, `DELETE /api/bids/:id/share/:tokenId`
+- [x] Public `GET /share/:token` (no auth, 30-day default expiry, revocable)
+- [x] View tracking: first view auto-bumps bid to `viewed`, per-token viewCount + lastViewedAt
+- [x] ESLint config (flat config, typescript-eslint)
+- [x] 6 migrations applied (0000–0005)
+
+**Done (v0.7 deferred-item polish — inline edit + multi-org + wrangler 4):**
+- [x] Quick edit panel on /app/bids/:id for drafts (title, coverSubtitle, visitsPerMonth)
+- [x] Multi-org switching via `tidy_active_org` cookie (HTTP-only, 1-year expiry)
+- [x] `POST /api/orgs/switch` endpoint with membership verification
+- [x] Org switcher dropdown in topbar on every /app page
+- [x] All /app pages now use cookie-driven active org (not first org)
+- [x] Wrangler upgraded from 3.114 to 4.120 (compatibility_date warning gone)
 
 **Deferred:**
-- User invites + multi-org switching via cookie
+- User invites (multi-org exists; invite flow doesn't yet)
 - Magic link / password reset / email verification
 - React + Vite migration (the UI is server-rendered HTML + progressive enhancement; revisit in week 11)
-- PDF generation (week 6)
 - Bid lifecycle: send, view tracking, won/lost, follow-up cron (week 7)
 - CRM: prospect pipeline + customer conversion (week 8)
 - Invoicing + Stripe (week 9)
 - Customer self-service + pay-by-link (week 10)
 - Marketing site rebuild (week 11)
 - Polish, design pass, mobile QA, internal beta (week 12)
-- ESLint config (pre-existing repo issue — no eslint.config.js)
 
 ## Phasing reminder
 
-See `../docs/PRODUCT.md` §8 for the week-by-week plan. Week 5 (now) is bid lifecycle (edit, duplicate, templates, side-by-side) + the bid-builder UI. Week 6 is PDF generation.
+See `../docs/PRODUCT.md` §8 for the week-by-week plan. Week 6 is PDF generation + share links. Week 7 is the bid lifecycle (send, view tracking, won/lost, follow-up cron).
