@@ -75,7 +75,11 @@ h1, h2, h3, h4 {
 
 a { color: var(--terra); text-decoration: none; }
 a:hover { color: var(--terra-deep); }
-:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; border-radius: 4px; }
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 22%, transparent);
+}
 
 /* Topbar */
 .topbar {
@@ -102,15 +106,32 @@ a:hover { color: var(--terra-deep); }
 }
 .topnav { display: inline-flex; align-items: center; gap: 4px; margin-left: 24px; }
 .topnav a {
-  color: var(--paper-3); padding: 6px 12px; border-radius: 6px;
+  color: var(--paper-3); padding: 6px 12px; border-radius: 14px;
+  border: 1px solid transparent;
   font-size: 14px; font-weight: 500;
-  transition: color 200ms ease, background 200ms ease;
+  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease;
 }
 .topnav a:hover { color: var(--paper); background: var(--rule); }
-.topnav a.active { color: var(--paper); background: rgba(224, 120, 86, 0.12); }
+.topnav a.active {
+  color: var(--paper);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 78%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 55%, transparent) 100%
+  );
+  border: 1px solid rgba(245, 239, 230, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 4px 12px rgba(0, 0, 0, 0.32),
+    0 1px 3px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
 
 .user-info { display: inline-flex; align-items: center; gap: 16px; }
-.user-email { color: var(--paper-2); font-size: 14px; }
+.user-email { color: var(--paper-2); font-size: 14px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Shell */
 .shell { max-width: 1080px; margin: 0 auto; padding: 48px 32px 64px; }
@@ -145,6 +166,372 @@ a:hover { color: var(--terra-deep); }
 }
 .card-sub { color: var(--paper-2); font-size: 14px; margin-top: 4px; }
 
+/* =============================================================================
+   Cream-card variant system.
+
+   The dashboard's design vocabulary is the cream card with gold rim + soft
+   purple wash. .cream-card is the large container (detail pages, team page,
+   import page, bid builder), .cream-card-sm is the smaller sub-card (the
+   "Per visit" / "Linked" cards in the bid detail, summary cards in a detail
+   grid). .cream-section is the page-level wrapper that turns the whole
+   content area into one big cream card — for pages that don't have a single
+   dominant card.
+
+   Inside any of these, child element colors (labels, hints, kv-grid values,
+   tables, code snippets, .muted text) flip to dark-on-cream so they stay
+   readable. Form INPUTS stay dark — they're a contrasting "inset" surface
+   that reads naturally on the cream background.
+
+   The original dark .card is kept for backwards compat with any unconverted
+   surface (none in the current app — every page is moving to cream).
+   ============================================================================= */
+.cream-card,
+.cream-section {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 20px;
+  padding: 36px 40px;
+  box-shadow:
+    0 0 90px 24px rgba(167, 139, 250, 0.4),
+    0 24px 64px rgba(0, 0, 0, 0.55);
+}
+.cream-section {
+  /* Page-level wrapper. Pads less, fills the shell. */
+  padding: 32px 36px;
+}
+.cream-card-sm {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 14px;
+  padding: 18px 22px;
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+/* Inverted child colors when nested in a cream context. */
+.cream-section .card,
+.cream-card .card,
+.cream-card-sm .card {
+  background: rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  color: var(--ink);
+}
+.cream-section .field label,
+.cream-card .field label,
+.cream-card-sm .field label { color: var(--ink); }
+.cream-section .card-label,
+.cream-card .card-label,
+.cream-card-sm .card-label { color: rgba(0, 0, 0, 0.6); }
+.cream-section .card-value,
+.cream-card .card-value,
+.cream-card-sm .card-value { color: var(--ink); }
+.cream-section .card-sub,
+.cream-card .card-sub,
+.cream-card-sm .card-sub { color: rgba(0, 0, 0, 0.6); }
+.cream-section .kv-label,
+.cream-card .kv-label,
+.cream-card-sm .kv-label { color: rgba(0, 0, 0, 0.55); }
+.cream-section .kv-value,
+.cream-card .kv-value,
+.cream-card-sm .kv-value { color: var(--ink); }
+.cream-section .muted,
+.cream-card .muted,
+.cream-card-sm .muted { color: rgba(0, 0, 0, 0.5); }
+.cream-section .field-hint,
+.cream-card .field-hint,
+.cream-card-sm .field-hint { color: rgba(0, 0, 0, 0.55); }
+.cream-section code,
+.cream-card code,
+.cream-card-sm code { background: rgba(0, 0, 0, 0.06); color: var(--ink); }
+.cream-section h1,
+.cream-card h1,
+.cream-card-sm h1,
+.cream-section h2,
+.cream-card h2,
+.cream-card-sm h2 { color: var(--ink); }
+
+/* Tables inside cream cards: cream-toned, dark text. */
+.cream-section .table,
+.cream-card .table,
+.cream-card-sm .table {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+.cream-section .table th,
+.cream-card .table th,
+.cream-card-sm .table th {
+  color: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.05);
+  border-bottom-color: rgba(0, 0, 0, 0.1);
+}
+.cream-section .table td,
+.cream-card .table td,
+.cream-card-sm .table td {
+  color: var(--ink);
+  border-bottom-color: rgba(0, 0, 0, 0.06);
+}
+.cream-section .table tr:hover td,
+.cream-card .table tr:hover td,
+.cream-card-sm .table tr:hover td { background: rgba(0, 0, 0, 0.03); }
+.cream-section .table tr:last-child td,
+.cream-card .table tr:last-child td,
+.cream-card-sm .table tr:last-child td { border-bottom: 0; }
+
+/* Filter pills + active state on cream */
+.cream-section .filter-group a,
+.cream-card .filter-group a,
+.cream-card-sm .filter-group a { color: rgba(0, 0, 0, 0.6); }
+.cream-section .filter-group a:hover,
+.cream-card .filter-group a:hover,
+.cream-card-sm .filter-group a:hover { color: var(--ink); background: rgba(0, 0, 0, 0.05); }
+.cream-section .filter-group a.active,
+.cream-card .filter-group a.active,
+.cream-card-sm .filter-group a.active { color: var(--ink); background: rgba(167, 139, 250, 0.18); border-color: rgba(167, 139, 250, 0.4); }
+
+/* Eyebrow / label tint on cream */
+.cream-section .eyebrow,
+.cream-card .eyebrow,
+.cream-card-sm .eyebrow { color: #5a2ca0; }
+.cream-section .page-sub,
+.cream-card .page-sub,
+.cream-card-sm .page-sub { color: rgba(0, 0, 0, 0.6); }
+.cream-section .lede,
+.cream-card .lede,
+.cream-card-sm .lede { color: rgba(0, 0, 0, 0.7); }
+
+/* Status display + utility containers on cream */
+.cream-section .status-display,
+.cream-card .status-display,
+.cream-card-sm .status-display {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+.cream-section .status-display .status-label,
+.cream-card .status-display .status-label,
+.cream-card-sm .status-display .status-label { color: rgba(0, 0, 0, 0.65); }
+
+/* Detail-grid sectioning on cream */
+.cream-section .detail-section h2,
+.cream-card .detail-section h2,
+.cream-card-sm .detail-section h2 { color: var(--ink); }
+.cream-section .detail-section h2 { border-bottom-color: rgba(0, 0, 0, 0.08); }
+
+/* Onboard-card on cream (darker sibling for visual weight on the dashboard) */
+.cream-section .onboard-card,
+.cream-card .onboard-card,
+.cream-card-sm .onboard-card {
+  background: rgba(167, 139, 250, 0.1);
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  color: var(--ink);
+}
+.cream-section .onboard-card h2,
+.cream-card .onboard-card h2,
+.cream-card-sm .onboard-card h2 { color: var(--ink); }
+.cream-section .onboard-card .lede,
+.cream-card .onboard-card .lede,
+.cream-card-sm .onboard-card .lede { color: rgba(0, 0, 0, 0.7); }
+.cream-section .onboard-card code.mono,
+.cream-card .onboard-card code.mono,
+.cream-card-sm .onboard-card code.mono { background: rgba(0, 0, 0, 0.08); color: var(--ink); }
+.cream-section .onboard-eyebrow,
+.cream-card .onboard-eyebrow,
+.cream-card-sm .onboard-eyebrow { color: #5a2ca0; }
+
+/* Search form input on cream: keep dark input, but make it work */
+.cream-section .search-form input[type="search"],
+.cream-card .search-form input[type="search"],
+.cream-card-sm .search-form input[type="search"] {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+}
+.cream-section .search-form input[type="search"]::placeholder,
+.cream-card .search-form input[type="search"]::placeholder,
+.cream-card-sm .search-form input[type="search"]::placeholder { color: rgba(0, 0, 0, 0.4); }
+
+/* Form inputs inside cream contexts: dark-on-dark was a dark-mode design
+   choice. Inside cream, the dark input sticks out like a hole. Flip to a
+   subtle cream-toned input that blends with the card. */
+.cream-section .field input,
+.cream-card .field input,
+.cream-card-sm .field input,
+.cream-section .field select,
+.cream-card .field select,
+.cream-card-sm .field select,
+.cream-section .field textarea,
+.cream-card .field textarea,
+.cream-card-sm .field textarea {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--ink);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+.cream-section .field input::placeholder,
+.cream-card .field input::placeholder,
+.cream-card-sm .field input::placeholder,
+.cream-section .field textarea::placeholder,
+.cream-card .field textarea::placeholder,
+.cream-card-sm .field textarea::placeholder { color: rgba(0, 0, 0, 0.4); }
+.cream-section .field input:focus,
+.cream-card .field input:focus,
+.cream-card-sm .field input:focus,
+.cream-section .field select:focus,
+.cream-card .field select:focus,
+.cream-card-sm .field select:focus,
+.cream-section .field textarea:focus,
+.cream-card .field textarea:focus,
+.cream-card-sm .field textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: rgba(0, 0, 0, 0.03);
+}
+
+/* Area rows in cream form contexts (bid builder line items, invoice create) */
+.cream-section .area-row input,
+.cream-card .area-row input,
+.cream-card-sm .area-row input,
+.cream-section .area-row select,
+.cream-card .area-row select,
+.cream-card-sm .area-row select {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: rgba(0, 0, 0, 0.15);
+}
+.cream-section .area-row .btn-remove,
+.cream-card .area-row .btn-remove,
+.cream-card-sm .area-row .btn-remove { color: rgba(0, 0, 0, 0.45); }
+.cream-section .area-row .field-error,
+.cream-card .area-row .field-error,
+.cream-card-sm .area-row .field-error { color: var(--danger); }
+.cream-section .add-row,
+.cream-card .add-row,
+.cream-card-sm .add-row {
+  border-color: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+}
+.cream-section .add-row:hover,
+.cream-card .add-row:hover,
+.cream-card-sm .add-row:hover {
+  color: #5a2ca0;
+  border-color: rgba(167, 139, 250, 0.5);
+}
+
+/* Productivity rows on profile form (cream context) */
+.cream-section .productivity-row input,
+.cream-card .productivity-row input,
+.cream-card-sm .productivity-row input {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: rgba(0, 0, 0, 0.15);
+}
+.cream-section .productivity-row .btn-remove,
+.cream-card .productivity-row .btn-remove,
+.cream-card-sm .productivity-row .btn-remove { color: rgba(0, 0, 0, 0.45); }
+
+/* Sort dropdown (custom) on cream */
+.cream-section .sort-form .sort-label,
+.cream-card .sort-form .sort-label,
+.cream-card-sm .sort-form .sort-label { color: rgba(0, 0, 0, 0.6); }
+.cream-section .sort-form select,
+.cream-card .sort-form select,
+.cream-card-sm .sort-form select {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+}
+
+/* Aging buckets + summary on cream */
+.cream-section .aging-summary,
+.cream-card .aging-summary,
+.cream-card-sm .aging-summary {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+.cream-section .aging-summary h2,
+.cream-card .aging-summary h2,
+.cream-card-sm .aging-summary h2 { color: var(--ink); }
+.cream-section .aging-bucket,
+.cream-card .aging-bucket,
+.cream-card-sm .aging-bucket {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.1);
+  color: var(--ink);
+}
+.cream-section .aging-bucket-label,
+.cream-card .aging-bucket-label,
+.cream-card-sm .aging-bucket-label { color: rgba(0, 0, 0, 0.6); }
+.cream-section .aging-bucket-count,
+.cream-card .aging-bucket-count,
+.cream-card-sm .aging-bucket-count { color: var(--ink); }
+.cream-section .aging-bucket-total,
+.cream-card .aging-bucket-total,
+.cream-card-sm .aging-bucket-total { color: rgba(0, 0, 0, 0.6); }
+
+/* Preview + compare cards on cream */
+.cream-section .preview-card,
+.cream-card .preview-card,
+.cream-card-sm .preview-card {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+.cream-section .compare-card,
+.cream-card .compare-card,
+.cream-card-sm .compare-card {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.1);
+  color: var(--ink);
+}
+
+/* Footer on cream */
+.cream-section .footer,
+.cream-card .footer,
+.cream-card-sm .footer { color: rgba(0, 0, 0, 0.55); }
+.cream-section .footer a,
+.cream-card .footer a,
+.cream-card-sm .footer a { color: var(--ink); }
+
+/* Dashboard module cards on cream: image fills the tile (image is
+   cream itself), but the dark fallback background + dark border look
+   wrong on a cream page. Override both. */
+.cream-section .module,
+.cream-card .module,
+.cream-card-sm .module {
+  background: var(--paper);
+  border-color: #d4af37;
+}
+.cream-section .module-title,
+.cream-card .module-title,
+.cream-card-sm .module-title {
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--paper);
+}
+.cream-section .modules-section-header,
+.cream-card .modules-section-header,
+.cream-card-sm .modules-section-header { border-bottom-color: rgba(0, 0, 0, 0.1); }
+.cream-section .modules-section-eyebrow,
+.cream-card .modules-section-eyebrow,
+.cream-card-sm .modules-section-eyebrow { color: #5a2ca0; }
+.cream-section .modules-section-title,
+.cream-card .modules-section-title,
+.cream-card-sm .modules-section-title { color: var(--ink); }
+.cream-section .greeting h1,
+.cream-card .greeting h1,
+.cream-card-sm .greeting h1 { color: var(--ink); }
+
+/* Area rows in cream form contexts (used in the bid builder + invoice create) */
+.cream-section .area-row,
+.cream-card .area-row,
+.cream-card-sm .area-row {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+.cream-section .add-row,
+.cream-card .add-row,
+.cream-card-sm .add-row { color: var(--ink); }
+
 /* Module / dashboard tiles */
 .modules {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -153,60 +540,109 @@ a:hover { color: var(--terra-deep); }
 }
 /* 3x3 grid variant for the signed-in dashboard */
 .modules-3x3 {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
 }
-@media (max-width: 920px) { .modules-3x3 { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 600px) { .modules-3x3 { grid-template-columns: 1fr; } }
+
+/* Grouped sections on the dashboard: Data / Active Work / Tracking & Billing.
+   Each section has a small numbered eyebrow + serif title + a subtle
+   horizontal rule below. Spacing separates the groups visually. */
+.modules-section {
+  margin-top: 48px;
+}
+.modules-section:first-of-type {
+  margin-top: 32px;
+}
+.modules-section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0 0 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.modules-section-eyebrow {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--primary);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.modules-section-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--paper);
+  letter-spacing: -0.01em;
+  margin: 0;
+}
 .module {
-  background: var(--ink-2);
-  border: 1px solid var(--rule);
-  border-radius: 14px;
-  padding: 20px 20px 22px;
-  display: flex; flex-direction: column;
-  min-height: 160px;
-  transition: border-color 200ms ease, transform 200ms ease, box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
-  text-decoration: none; color: inherit;
   position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
   overflow: hidden;
+  border: 1px solid var(--rule);
+  background: var(--ink);
+  text-decoration: none; color: inherit;
+  transition: border-color 200ms ease, transform 200ms ease, box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .module:hover {
   border-color: var(--rule-strong);
   transform: translateY(-2px);
   box-shadow: 0 0 0 1px rgba(102, 51, 153, 0.25), 0 12px 28px rgba(102, 51, 153, 0.18);
 }
-.module-icon {
-  width: 32px; height: 32px;
-  background: var(--ink-3);
-  border: 1px solid var(--rule);
-  border-radius: 7px;
-  display: inline-flex; align-items: center; justify-content: center;
-  color: var(--terra);
-  margin-bottom: 16px;
-}
-/* 2K illustration at the top of each module card. Replaces the icon
-   for a richer, more premium feel. Dark-themed so it sits on the card
-   without breaking the layout. */
-.module-img {
-  width: calc(100% + 40px);
-  margin: -20px -20px 16px;
-  aspect-ratio: 16 / 9;
-  background: var(--ink);
-  overflow: hidden;
-  position: relative;
-  border-bottom: 1px solid var(--rule);
-}
-.module-img img {
+/* The illustration fills the entire card. 16:9, object-fit cover. */
+.module > img {
   width: 100%; height: 100%;
   object-fit: cover; object-position: center;
   display: block;
   transition: transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1), filter 400ms ease;
 }
-.module:hover .module-img img {
+.module:hover > img {
   transform: scale(1.04);
   filter: brightness(1.05);
 }
-.module h3 { font-size: 18px; margin: 0 0 6px; }
-.module .module-sub { color: var(--paper-2); font-size: 14px; margin: 0; line-height: 1.5; }
+/* Title overlaid at the bottom-left corner as a 3D glassmorphic pill.
+   - Translucent purple with a subtle top-to-bottom gradient (lighter
+     at the top, darker at the bottom) so the surface reads as a
+     curved glass dome, not a flat sticker.
+   - Inset top highlight + inset bottom shadow give the rim a
+     physical edge — light catching the top, shadow underneath.
+   - Strong backdrop-filter blur (16px) + saturate boost picks up
+     the image's purple wash through the glass and gives it a
+     frosted-glass feel.
+   - Drop shadow stack (close + wide) lifts the pill off the card.
+   - Rounded corners (14px) — much more pill-shaped than the
+     earlier 6px rectangle. */
+.module .module-title {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--paper);
+  padding: 7px 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 78%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 55%, transparent) 100%
+  );
+  border: 1px solid rgba(245, 239, 230, 0.2);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  line-height: 1.2;
+}
 .module .module-pill {
   display: inline-flex; align-items: center; gap: 6px;
   font-family: ui-monospace, 'JetBrains Mono', monospace;
@@ -236,10 +672,37 @@ a:hover { color: var(--terra-deep); }
 .btn:hover { border-color: var(--paper-2); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-primary {
-  background: var(--terra); color: var(--ink);
-  border-color: var(--terra);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 78%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 55%, transparent) 100%
+  );
+  color: var(--paper);
+  border: 1px solid rgba(245, 239, 230, 0.2);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
-.btn-primary:hover { background: var(--terra-deep); border-color: var(--terra-deep); }
+.btn-primary:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 88%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 68%, transparent) 100%
+  );
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 14px 36px rgba(0, 0, 0, 0.5),
+    0 4px 8px rgba(0, 0, 0, 0.3);
+}
+.btn-primary:active { transform: translateY(0); }
 .btn-ghost { border: 0; padding: 8px 12px; color: var(--paper-2); }
 .btn-ghost:hover { color: var(--paper); background: var(--rule); }
 .btn-danger { color: var(--danger); border-color: rgba(199, 90, 60, 0.3); }
@@ -308,22 +771,30 @@ a:hover { color: var(--terra-deep); }
 .submit-row .btn { width: 100%; justify-content: center; padding: 14px 18px; font-size: 15px; }
 
 .error {
-  background: rgba(224, 120, 86, 0.10);
-  border: 1px solid var(--terra);
+  background: rgba(102, 51, 153, 0.12);
+  border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
   color: var(--paper);
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: 14px;
   font-size: 14px;
   margin-bottom: 16px;
   display: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 .error.show { display: block; }
 
 .toast {
   position: fixed; bottom: 24px; right: 24px; z-index: 100;
-  background: var(--ink-2); border: 1px solid var(--terra);
-  color: var(--paper); padding: 12px 18px; border-radius: 10px;
-  font-size: 14px; box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  background: var(--ink-2);
+  border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  color: var(--paper); padding: 12px 18px; border-radius: 14px;
+  font-size: 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   opacity: 0; transform: translateY(8px);
   transition: opacity 200ms ease, transform 200ms ease;
   pointer-events: none;
@@ -412,12 +883,21 @@ a:hover { color: var(--terra-deep); }
 .search-form input[type="search"]::placeholder { color: var(--paper-3); }
 .search-form .btn { padding: 9px 14px; font-size: 13px; }
 .table-empty {
-  background: var(--ink-2);
-  border: 1px solid var(--rule);
+  /* Cream island on the dark page — the dashboard's design language
+     treats the cream card as the "default surface" for any data
+     container. A 4% black overlay on a dark page would just darken
+     it further; we want a visible cream island. */
+  background: rgba(245, 239, 230, 0.92);
+  border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 14px;
   padding: 48px 32px; text-align: center;
-  color: var(--paper-2);
+  color: var(--ink);
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.18),
+    0 6px 16px rgba(0, 0, 0, 0.3);
 }
+.table-empty h2 { color: var(--ink); }
+.table-empty p { color: rgba(0, 0, 0, 0.65); }
 
 /* Badges */
 .badge {
@@ -823,6 +1303,701 @@ a:hover { color: var(--terra-deep); }
   font-family: ui-monospace, 'JetBrains Mono', monospace;
   letter-spacing: 0.04em;
 }
+
+/* =============================================================================
+   Customer popup — opens when a row in the customers list is clicked.
+   The card inside is styled to match the dashboard customers illustration:
+   cream/ivory face, thin gold rim, soft circular purple glow on a black
+   field, with avatar + name + contact + address + notes + "since" date.
+   ============================================================================= */
+.customer-popup {
+  position: fixed; inset: 0; z-index: 1000;
+  display: none;
+  align-items: center; justify-content: center;
+  padding: 24px;
+}
+.customer-popup[aria-hidden="false"] { display: flex; }
+.customer-popup-backdrop {
+  position: absolute; inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.customer-popup-card {
+  position: relative;
+  max-width: 720px; width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 20px;
+  padding: 36px 44px;
+  display: flex; flex-direction: column;
+  box-shadow:
+    0 0 90px 24px rgba(167, 139, 250, 0.4),
+    0 24px 64px rgba(0, 0, 0, 0.55);
+  transform: scale(0.96); opacity: 0;
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+.customer-popup[aria-hidden="false"] .customer-popup-card {
+  transform: scale(1); opacity: 1;
+}
+.customer-popup-avatar {
+  position: absolute; top: 32px; right: 40px;
+  width: 52px; height: 52px;
+  background: rgba(167, 139, 250, 0.28);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: #5a2ca0;
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6),
+    0 1px 2px rgba(0, 0, 0, 0.15);
+}
+.customer-popup-avatar svg { width: 28px; height: 28px; }
+.customer-popup-name {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 44px; font-weight: 700; line-height: 1.05;
+  margin: 0; color: var(--ink);
+  letter-spacing: -0.02em;
+  padding-right: 72px; /* room for the avatar */
+}
+.customer-popup-contact-name {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 26px; font-weight: 400; line-height: 1.15;
+  margin: 8px 0 0; color: var(--ink);
+  padding-right: 72px;
+}
+.customer-popup-emailphone {
+  font-size: 17px; color: var(--ink); line-height: 1.5;
+  margin: 24px 0 0; padding-right: 72px;
+}
+.customer-popup-emailphone .sep { color: rgba(0, 0, 0, 0.35); margin: 0 10px; }
+.customer-popup-address {
+  font-size: 17px; color: var(--ink); line-height: 1.5;
+  margin: 4px 0 0; padding-right: 72px;
+}
+.customer-popup-divider {
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  margin: 24px 0 14px;
+}
+.customer-popup-notes {
+  font-size: 17px; color: var(--ink); line-height: 1.5;
+  margin: 0; padding-right: 72px;
+}
+.customer-popup-notes strong { font-weight: 700; }
+.customer-popup-since {
+  margin-top: auto; /* anchor to the bottom of the card, like a footer */
+  padding-top: 20px;
+  font-size: 15px; color: rgba(0, 0, 0, 0.55);
+}
+.customer-popup-close {
+  position: absolute; top: 14px; right: 14px; z-index: 2;
+  width: 32px; height: 32px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 0; border-radius: 50%;
+  color: var(--paper); font-size: 18px; line-height: 1;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 200ms ease, transform 200ms ease;
+  font-family: inherit;
+}
+.customer-popup-close:hover { background: rgba(0, 0, 0, 0.75); transform: scale(1.05); }
+
+/* Clickable row in the customers table. */
+.table-clickable tbody tr { cursor: pointer; }
+.table-clickable tbody tr:hover { background: var(--ink-3); }
+
+/* =============================================================================
+   Shared card-list + card-popup styles.
+   Used by the prospects page, the customers list (re-skinned as cards), and
+   any other list that wants the cream-card-with-gold-rim aesthetic.
+   ============================================================================= */
+
+/* --- List cards (matches the Prospects dashboard card) --- */
+.prospect-list {
+  list-style: none; padding: 0; margin: 0;
+  display: flex; flex-direction: column;
+}
+.prospect-card {
+  display: grid;
+  grid-template-columns: 48px 1fr 110px 100px;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.prospect-card:hover,
+.prospect-card:focus-visible {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 48px 12px rgba(167, 139, 250, 0.36),
+    0 10px 24px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+/* Variant for customers (no status pill, only delete action) — collapses the
+   status column so the action sits flush right. */
+.prospect-card.no-status { grid-template-columns: 48px 1fr 32px; }
+.prospect-avatar {
+  width: 44px; height: 44px;
+  background: rgba(167, 139, 250, 0.22);
+  color: #5a2ca0;
+  border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 600; font-size: 17px;
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.08),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6);
+  flex-shrink: 0;
+}
+.prospect-info { min-width: 0; }
+.prospect-name {
+  font-size: 17px; font-weight: 500; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.prospect-contact {
+  font-size: 14px; color: rgba(0, 0, 0, 0.6);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.prospect-status-pill {
+  background: rgba(167, 139, 250, 0.22);
+  color: #5a2ca0;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px; font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  text-transform: capitalize;
+}
+.prospect-status-pill:hover { background: rgba(167, 139, 250, 0.4); }
+.prospect-status-new { background: rgba(102, 51, 153, 0.7); color: var(--paper); }
+.prospect-status-contacted { background: rgba(167, 139, 250, 0.4); color: #5a2ca0; }
+.prospect-status-quoted { background: rgba(167, 139, 250, 0.5); color: #5a2ca0; }
+.prospect-status-won { background: rgba(111, 191, 115, 0.3); color: #2d7a3d; }
+.prospect-status-lost { background: rgba(199, 90, 60, 0.2); color: #8B0000; }
+.prospect-actions {
+  display: flex; gap: 12px; align-items: center; justify-content: flex-end;
+}
+.prospect-action {
+  background: transparent; border: 0;
+  color: #5a2ca0; font-size: 13px;
+  font-family: inherit; text-decoration: none;
+  cursor: pointer; padding: 4px 0;
+}
+.prospect-action:hover { text-decoration: underline; }
+.prospect-action-danger { color: var(--danger); }
+.prospect-action:disabled { color: var(--paper-3); cursor: not-allowed; text-decoration: none; }
+
+/* --- Per-row popup (mirrors the customers popup + the Prospects card) --- */
+.prospect-popup {
+  position: fixed; inset: 0; z-index: 1000;
+  display: none;
+  align-items: center; justify-content: center;
+  padding: 24px;
+}
+.prospect-popup[aria-hidden="false"] { display: flex; }
+.prospect-popup-backdrop {
+  position: absolute; inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.prospect-popup-card {
+  position: relative;
+  max-width: 640px; width: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 20px;
+  padding: 40px 44px;
+  box-shadow:
+    0 0 90px 24px rgba(167, 139, 250, 0.4),
+    0 24px 64px rgba(0, 0, 0, 0.55);
+  transform: scale(0.96); opacity: 0;
+  transition: transform 200ms ease, opacity 200ms ease;
+  display: flex; flex-direction: column;
+}
+.prospect-popup[aria-hidden="false"] .prospect-popup-card {
+  transform: scale(1); opacity: 1;
+}
+.prospect-popup-header {
+  display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px;
+}
+.prospect-popup-avatar {
+  width: 56px; height: 56px; flex-shrink: 0;
+  background: rgba(167, 139, 250, 0.22);
+  color: #5a2ca0;
+  border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 600; font-size: 22px;
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6);
+}
+.prospect-popup-name {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 32px; font-weight: 700; line-height: 1.1;
+  margin: 0; color: var(--ink);
+  letter-spacing: -0.01em;
+  flex: 1;
+}
+.prospect-popup-status {
+  display: inline-flex; align-items: center;
+  background: rgba(167, 139, 250, 0.4);
+  color: #5a2ca0;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px; font-weight: 500;
+  text-transform: capitalize;
+  flex-shrink: 0;
+  margin-top: 12px;
+}
+.prospect-popup-contact-name {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 18px; font-weight: 400; color: var(--ink);
+  margin: 0 0 16px; opacity: 0.85;
+  padding-left: 72px;
+}
+.prospect-popup-line {
+  font-size: 16px; color: var(--ink); line-height: 1.5;
+  margin: 0 0 6px; padding-left: 72px;
+}
+.prospect-popup-line .label {
+  display: inline-block; min-width: 100px;
+  color: rgba(0, 0, 0, 0.55);
+}
+.prospect-popup-divider {
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  margin: 16px 0;
+  padding-left: 72px;
+}
+.prospect-popup-notes {
+  font-size: 16px; color: var(--ink); line-height: 1.5;
+  margin: 0 0 4px; padding-left: 72px;
+}
+.prospect-popup-notes strong { font-weight: 700; }
+.prospect-popup-updated {
+  margin-top: 16px;
+  font-size: 14px; color: rgba(0, 0, 0, 0.55);
+  padding-left: 72px;
+}
+.prospect-popup-close {
+  position: absolute; top: 14px; right: 14px; z-index: 2;
+  width: 32px; height: 32px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 0; border-radius: 50%;
+  color: var(--paper); font-size: 18px; line-height: 1;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-family: inherit;
+}
+.prospect-popup-close:hover { background: rgba(0, 0, 0, 0.75); }
+
+/* =============================================================================
+   Bid / Building / Invoice list cards.
+   Same cream-card + gold rim + soft purple wash vocabulary as the prospect
+   cards. Each list page picks a different grid layout for its data
+   (bid-card has 3 columns: title+customer | status | amount+date;
+   building-card: name+address | segment+customer | sqft+areas;
+   invoice-card: invoice#+status | customer+due | total+age).
+   ============================================================================= */
+
+/* --- Bid card (bids list) --- */
+.bid-list,
+.building-list,
+.invoice-list {
+  list-style: none; padding: 0; margin: 0;
+  display: flex; flex-direction: column;
+}
+.bid-card {
+  display: grid;
+  grid-template-columns: 1fr auto 140px;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.bid-card:hover,
+.bid-card:focus-visible {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 48px 12px rgba(167, 139, 250, 0.36),
+    0 10px 24px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+.bid-card-info { min-width: 0; }
+.bid-card-title {
+  font-size: 17px; font-weight: 500; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: 'Fraunces', Georgia, serif;
+  letter-spacing: -0.01em;
+}
+.bid-card-customer {
+  font-size: 14px; color: rgba(0, 0, 0, 0.6);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  margin-top: 2px;
+}
+.bid-card-status {
+  text-transform: capitalize;
+  font-size: 13px; font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.bid-card-status-draft { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.7); }
+.bid-card-status-sent { background: rgba(212, 175, 55, 0.22); color: #7a5c00; }
+.bid-card-status-viewed { background: rgba(167, 139, 250, 0.5); color: #5a2ca0; }
+.bid-card-status-won { background: rgba(111, 191, 115, 0.3); color: #2d7a3d; }
+.bid-card-status-lost { background: rgba(199, 90, 60, 0.2); color: #8B0000; }
+.bid-card-money {
+  text-align: right;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 18px; font-weight: 500; color: var(--ink);
+}
+.bid-card-date {
+  text-align: right;
+  font-size: 12px; color: rgba(0, 0, 0, 0.5);
+  margin-top: 2px;
+}
+.bid-card-empty {
+  padding: 32px; text-align: center;
+  font-size: 14px; color: rgba(0, 0, 0, 0.5);
+}
+
+/* --- Building card (buildings list) --- */
+.building-card {
+  display: grid;
+  grid-template-columns: 1fr auto 180px;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.35);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.building-card:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 48px 12px rgba(167, 139, 250, 0.36),
+    0 10px 24px rgba(0, 0, 0, 0.5);
+}
+.building-card-info { min-width: 0; }
+.building-card-name {
+  font-size: 17px; font-weight: 500; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: 'Fraunces', Georgia, serif;
+  letter-spacing: -0.01em;
+}
+.building-card-address {
+  font-size: 14px; color: rgba(0, 0, 0, 0.6);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  margin-top: 2px;
+}
+.building-card-segment {
+  text-transform: capitalize;
+  font-size: 13px; font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.building-card-segment-commercial { background: rgba(212, 175, 55, 0.22); color: #7a5c00; }
+.building-card-segment-residential { background: rgba(167, 139, 250, 0.4); color: #5a2ca0; }
+.building-card-stats {
+  text-align: right;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 14px; color: var(--ink);
+}
+.building-card-stats-label {
+  text-align: right;
+  font-size: 12px; color: rgba(0, 0, 0, 0.5);
+  margin-top: 2px;
+  font-family: inherit;
+}
+.building-card-actions {
+  margin-top: 12px;
+  display: flex; gap: 16px; align-items: center; justify-content: flex-end;
+}
+.building-card-action {
+  background: transparent; border: 0;
+  color: #5a2ca0; font-size: 13px;
+  font-family: inherit; text-decoration: none;
+  cursor: pointer; padding: 4px 0;
+}
+.building-card-action:hover { text-decoration: underline; }
+.building-card-action-danger { color: var(--danger); }
+
+/* --- Invoice card (invoices list) --- */
+.invoice-card {
+  display: grid;
+  grid-template-columns: 1fr auto 140px;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.invoice-card:hover,
+.invoice-card:focus-visible {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 48px 12px rgba(167, 139, 250, 0.36),
+    0 10px 24px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+.invoice-card-info { min-width: 0; }
+.invoice-card-number {
+  font-size: 17px; font-weight: 500; color: var(--ink);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: -0.01em;
+}
+.invoice-card-customer {
+  font-size: 14px; color: rgba(0, 0, 0, 0.6);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  margin-top: 2px;
+}
+.invoice-card-status {
+  text-transform: capitalize;
+  font-size: 13px; font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.invoice-card-status-draft { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.7); }
+.invoice-card-status-sent { background: rgba(212, 175, 55, 0.22); color: #7a5c00; }
+.invoice-card-status-paid { background: rgba(111, 191, 115, 0.3); color: #2d7a3d; }
+.invoice-card-status-overdue { background: rgba(199, 90, 60, 0.2); color: #8B0000; }
+.invoice-card-status-void { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.5); }
+.invoice-card-money {
+  text-align: right;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 18px; font-weight: 500; color: var(--ink);
+}
+.invoice-card-age {
+  text-align: right;
+  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  margin-top: 2px;
+}
+.invoice-card-age-warn { color: #8B5A00; }
+.invoice-card-age-bad { color: var(--danger); font-weight: 500; }
+
+/* --- Prospect popup extras (latest-bid callout + re-engage CTA) --- */
+.prospect-popup-latest-bid {
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  background: rgba(167, 139, 250, 0.1);
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  border-radius: 10px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.prospect-popup-latest-bid-label {
+  font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em;
+  color: #5a2ca0; font-weight: 600;
+}
+.prospect-popup-latest-bid-status {
+  font-size: 13px; font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-transform: capitalize;
+}
+.prospect-popup-latest-bid-amount {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 14px; color: var(--ink);
+}
+.prospect-popup-latest-bid-date {
+  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+}
+.prospect-popup-latest-bid-link {
+  margin-left: auto;
+  font-size: 13px; color: #5a2ca0; text-decoration: none;
+}
+.prospect-popup-latest-bid-link:hover { text-decoration: underline; }
+
+.prospect-popup-actions {
+  margin-top: 20px;
+  display: flex; gap: 12px; align-items: center; justify-content: flex-end;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  padding-top: 16px;
+}
+.prospect-popup-action {
+  background: transparent; border: 0;
+  color: #5a2ca0; font-size: 14px;
+  font-family: inherit; text-decoration: none;
+  cursor: pointer; padding: 6px 12px;
+  border-radius: 8px;
+}
+.prospect-popup-action:hover { background: rgba(167, 139, 250, 0.15); }
+.prospect-popup-action-primary {
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.78) 0%, rgba(167, 139, 250, 0.55) 100%);
+  border: 1px solid rgba(245, 239, 230, 0.2);
+  color: var(--paper);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 4px 12px rgba(102, 51, 153, 0.4),
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.15);
+  font-weight: 500;
+}
+.prospect-popup-action-primary:hover { filter: brightness(1.08); }
+
+/* =============================================================================
+   Pipeline kanban (matches the Pipeline dashboard card image).
+   One big cream card with 4 columns inside (Draft, Sent, Viewed, Won).
+   Bid chips are small cream rectangles with a colored top bar.
+   ============================================================================= */
+.pipeline-shell { max-width: 1180px; }
+.pipeline-board {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d4af37;
+  border-radius: 20px;
+  padding: 40px 32px;
+  box-shadow:
+    0 0 90px 24px rgba(167, 139, 250, 0.4),
+    0 24px 64px rgba(0, 0, 0, 0.55);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 28px;
+  min-height: 420px;
+}
+.pipeline-col {
+  display: flex; flex-direction: column;
+  min-height: 0;
+}
+.pipeline-col-header {
+  text-align: center;
+  margin-bottom: 18px;
+}
+.pipeline-col-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 26px; font-weight: 500; line-height: 1.1;
+  color: var(--ink);
+  margin: 0 0 10px;
+  letter-spacing: -0.01em;
+}
+.pipeline-col-dots {
+  display: inline-flex; gap: 7px; justify-content: center;
+}
+.pipeline-col-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: rgba(167, 139, 250, 0.55);
+}
+.pipeline-col-dot-empty { background: rgba(0, 0, 0, 0.08); }
+.pipeline-col-cards {
+  display: flex; flex-direction: column; gap: 10px;
+  min-height: 0;
+}
+.pipeline-bid {
+  display: block;
+  background: var(--paper);
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--ink);
+  overflow: hidden;
+  box-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 2px 4px rgba(0, 0, 0, 0.08);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.pipeline-bid:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 4px 10px rgba(0, 0, 0, 0.14);
+}
+.pipeline-bid-bar {
+  height: 4px;
+  background: var(--amber);
+}
+.pipeline-bid-bar-viewed,
+.pipeline-bid-bar-won {
+  background: var(--primary);
+}
+.pipeline-bid-body {
+  padding: 12px 14px 14px;
+}
+.pipeline-bid-title {
+  font-size: 14px; font-weight: 500; line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pipeline-bid-customer {
+  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  margin-top: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pipeline-bid-amount {
+  font-size: 13px; font-weight: 600;
+  color: var(--ink);
+  margin-top: 8px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+}
+.pipeline-bid-empty {
+  color: rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  font-style: italic;
+  text-align: center;
+  padding: 24px 8px;
+  border: 1px dashed rgba(0, 0, 0, 0.12);
+  border-radius: 10px;
+}
+@media (max-width: 1100px) {
+  .pipeline-board { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  .pipeline-board { grid-template-columns: 1fr; }
+}
+.pipeline-lost-link {
+  margin: 16px 0 24px;
+  font-size: 14px;
+  color: var(--paper-2);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.pipeline-lost-link .muted { color: rgba(245, 239, 230, 0.55); font-size: 13px; }
+.pipeline-lost-cta {
+  color: var(--paper);
+  text-decoration: none;
+  font-size: 13px;
+  border-bottom: 1px dashed rgba(245, 239, 230, 0.4);
+  padding-bottom: 1px;
+}
+.pipeline-lost-cta:hover { border-bottom-color: var(--paper); }
 `;
 
 export function escape(s: string): string {
@@ -849,10 +2024,23 @@ export function renderShell(opts: {
   /** Trial state for the active org. When `isActive: true`, a countdown banner
    *  renders between the topbar and the page body. Hidden otherwise. */
   trial?: TrialState;
+  /** Current request path (e.g. `/app/bids/123`). When provided alongside `topnav`,
+   *  the topnav item whose href best-matches the current path gets the `active`
+   *  class. Matching is exact OR prefix-with-slash; ties are broken by longest
+   *  href, so `/app/bids/123` matches `Bids` (not `Dashboard`). */
+  currentPath?: string;
 }): string {
-  const { title, body, env, user, topnav, orgs, trial } = opts;
+  const { title, body, env, user, topnav, orgs, trial, currentPath } = opts;
+  // Find the topnav item that best matches the current path. Longest href wins,
+  // so a path like /app/bids/123 prefers `Bids` over `Dashboard`.
+  const activeHref = (() => {
+    if (!topnav || topnav.length === 0 || !currentPath) return undefined;
+    const sorted = [...topnav].sort((a, b) => b.href.length - a.href.length);
+    const match = sorted.find((n) => currentPath === n.href || currentPath.startsWith(n.href + '/'));
+    return match?.href;
+  })();
   const navHtml = topnav && topnav.length > 0
-    ? `<nav class="topnav">${topnav.map((n) => `<a href="${escape(n.href)}"${n.active ? ' class="active"' : ''}>${escape(n.label)}</a>`).join('')}</nav>`
+    ? `<nav class="topnav">${topnav.map((n) => `<a href="${escape(n.href)}"${n.href === activeHref ? ' class="active"' : ''}>${escape(n.label)}</a>`).join('')}</nav>`
     : '';
 
   // Org switcher — only renders if user has orgs.
@@ -998,17 +2186,30 @@ function renderOrgSwitcher(orgs: OrgSummary[]): string {
   </div>`;
 }
 
-/** Standard topnav for signed-in /app pages. */
+/** Standard topnav for signed-in /app pages.
+ *
+ * Ordered to match the dashboard's three grouped sections (Data /
+ * Active Work / Tracking & Billing). Import is intentionally not in
+ * the topnav — it's a one-time setup action, accessed via the
+ * dashboard card or the action bar on the bids list.
+ *
+ *   Data              →  Customers, Buildings, Profiles, Team
+ *   Active Work       →  Prospects, Bids
+ *   Tracking & Billing →  Pipeline, Invoices
+ */
 export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app', label: 'Dashboard' },
-  { href: '/app/bids', label: 'Bids' },
-  { href: '/app/pipeline', label: 'Pipeline' },
-  { href: '/app/prospects', label: 'Prospects' },
-  { href: '/app/profiles', label: 'Profiles' },
+  // Data
   { href: '/app/customers', label: 'Customers' },
   { href: '/app/buildings', label: 'Buildings' },
-  { href: '/app/invoices', label: 'Invoices' },
+  { href: '/app/profiles', label: 'Profiles' },
   { href: '/app/team', label: 'Team' },
+  // Active Work
+  { href: '/app/prospects', label: 'Prospects' },
+  { href: '/app/bids', label: 'Bids' },
+  // Tracking & Billing
+  { href: '/app/pipeline', label: 'Pipeline' },
+  { href: '/app/invoices', label: 'Invoices' },
 ];
 
 /**

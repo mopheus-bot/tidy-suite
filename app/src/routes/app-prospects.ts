@@ -24,7 +24,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
-import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
+import { readListParams, searchForm, buildHref } from '../lib/list';
 import { PROSPECT_STATUS_TRANSITIONS, type ProspectStatus } from './prospects';
 
 const appProspects = new Hono<{
@@ -51,10 +51,6 @@ const SOURCE_LABELS: Record<string, string> = {
   manual: 'Manual',
   import: 'Import',
 };
-
-function statusBadge(status: ProspectStatus): string {
-  return `<span class="badge badge-${status}">${status}</span>`;
-}
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -112,10 +108,46 @@ appProspects.get('/', async (c) => {
     .orderBy(order)
     .limit(200);
 
+  // Fetch the most recent bid per prospect (org-scoped). We do this
+  // in one query for the whole org and bucket in memory — cheaper than
+  // running N+1 queries for the popup's "Latest bid" callout. The
+  // resulting Map is keyed by prospectId and points to the bid with
+  // the highest updatedAt for that prospect.
+  //
+  // The popup uses this to surface "Last bid: Lost · $1,250 · 4mo
+  // ago → open" without the operator having to navigate away — that's
+  // the high-leverage re-engage surface.
+  const bidRows = await db
+    .select({
+      id: schema.bids.id,
+      prospectId: schema.bids.prospectId,
+      status: schema.bids.status,
+      totalCents: schema.bids.totalCents,
+      visitsPerMonth: schema.bids.visitsPerMonth,
+      updatedAt: schema.bids.updatedAt,
+    })
+    .from(schema.bids)
+    .where(eq(schema.bids.orgId, orgId))
+    .orderBy(desc(schema.bids.updatedAt))
+    .limit(500);
+
+  const latestBidByProspectId: Record<string, { id: string; status: string; totalCents: number; visitsPerMonth: number; updatedAt: number | string }> = {};
+  for (const b of bidRows) {
+    if (!b.prospectId) continue;
+    if (latestBidByProspectId[b.prospectId]) continue; // already have the newest
+    latestBidByProspectId[b.prospectId] = {
+      id: b.id,
+      status: b.status,
+      totalCents: b.totalCents,
+      visitsPerMonth: b.visitsPerMonth,
+      updatedAt: b.updatedAt instanceof Date ? b.updatedAt.getTime() : Number(b.updatedAt),
+    };
+  }
+
   const showCreate = c.req.query('new') === '1';
 
   const createForm = showCreate
-    ? `<form class="card" id="prospect-create-form" style="margin-top:24px;">
+    ? `<form class="cream-card-sm" id="prospect-create-form" style="margin-top:24px;">
         <div class="profile-grid">
           <div class="field">
             <label>Company / prospect name *</label>
@@ -165,7 +197,7 @@ appProspects.get('/', async (c) => {
   // so the filters feel like properties of the table, not separate
   // sections. Same pattern as /app/team.
   const tableBody = prospectRows.length === 0
-    ? `<div class="card">
+    ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All prospects <span class="muted">(0)</span></h2>
           <div class="filter-group">
@@ -174,12 +206,12 @@ appProspects.get('/', async (c) => {
           </div>
           ${searchForm(qs, '/app/prospects', { placeholder: 'Search name, contact, notes…' })}
         </div>
-        <div class="table-empty">
-          <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} prospects.` : 'No prospects yet'}</h2>
-          <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or add a new prospect.' : 'Add your first lead to start the pipeline.'}</p>
-        </div>
+      </div>
+      <div class="table-empty">
+        <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} prospects.` : 'No prospects yet'}</h2>
+        <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or add a new prospect.' : 'Add your first lead to start the pipeline.'}</p>
       </div>`
-    : `<div class="card">
+    : `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All prospects <span class="muted">(${prospectRows.length})</span></h2>
           <div class="filter-group">
@@ -188,53 +220,55 @@ appProspects.get('/', async (c) => {
           </div>
           ${searchForm(qs, '/app/prospects', { placeholder: 'Search name, contact, notes…' })}
         </div>
-        <table class="table">
-        <thead>
-          <tr>
-            ${sortTh('name', 'Name', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
-            ${sortTh('status', 'Status', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
-            ${sortTh('source', 'Source', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
-            ${sortTh('contact', 'Contact', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
-            ${sortTh('updated', 'Updated', sort, dir, qs, ['updated'] as const, 'left', '/app/prospects')}
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
+        <ul class="prospect-list" id="prospect-list" aria-label="Prospects">
           ${prospectRows.map((p) => {
             const allowedNext = PROSPECT_STATUS_TRANSITIONS[p.status as ProspectStatus] ?? [];
             const dropdownId = `pdrop-${escape(p.id)}`;
+            const initial = (p.name || '?').trim().charAt(0).toUpperCase();
+            const statusLabel = p.status.charAt(0).toUpperCase() + p.status.slice(1);
+            const contactLine = p.contactEmail
+              ? escape(p.contactEmail)
+              : (p.contactPhone ? escape(p.contactPhone) : (p.contactName ? escape(p.contactName) : '—'));
+            const latestBid = latestBidByProspectId[p.id];
+            // Encode the latest-bid as data attrs on the card so the
+            // popup can render the "Last bid" callout without a
+            // separate fetch. Empty strings = no bids. The popup's JS
+            // treats empty data-prospect-latest-bid-id as "hide the
+            // callout."
             return `
-            <tr data-prospect-id="${escape(p.id)}">
-              <td>
-                <div style="font-weight:500;">${escape(p.name)}</div>
-                ${p.contactEmail ? `<div class="field-hint"><a href="mailto:${escape(p.contactEmail)}">${escape(p.contactEmail)}</a></div>` : ''}
-              </td>
-              <td>
-                <div style="position:relative;display:inline-block;" data-status-wrap>
-                  <button class="badge badge-${escape(p.status)}" data-action="open-status-menu" aria-haspopup="menu" aria-expanded="false" style="border:0;cursor:${allowedNext.length > 0 ? 'pointer' : 'default'};font-family:inherit;font-size:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;background:inherit;padding:inherit;">${escape(p.status)}</button>
-                  ${allowedNext.length > 0 ? `
-                    <div class="status-menu" data-status-menu id="${dropdownId}" hidden role="menu">
-                      ${allowedNext.map((next) => `<button type="button" class="status-menu-item" data-action="transition-status" data-next="${next}">${SOURCE_LABELS[next] ?? next}</button>`).join('')}
-                    </div>
-                  ` : ''}
-                </div>
-              </td>
-              <td><span class="field-hint">${escape(SOURCE_LABELS[p.source] ?? p.source)}</span></td>
-              <td>
-                ${p.contactName ? escape(p.contactName) : '<span style="color:var(--paper-3)">—</span>'}
-                ${p.contactPhone ? `<div class="field-hint">${escape(p.contactPhone)}</div>` : ''}
-              </td>
-              <td>${formatDate(p.updatedAt instanceof Date ? p.updatedAt.toISOString() : p.updatedAt)}</td>
-              <td style="text-align:right;">
-                <button class="btn btn-sm btn-primary" data-action="convert"${p.status === 'won' || p.status === 'lost' ? ' disabled title="Re-engage or move to new first"' : ''}>Convert</button>
-                <button class="btn btn-sm btn-danger" data-action="delete">×</button>
-              </td>
-            </tr>
-          `;
+            <li class="prospect-card" data-prospect-id="${escape(p.id)}" tabindex="0" role="button" aria-label="View ${escape(p.name)}"
+                data-prospect-name="${escape(p.name)}"
+                data-prospect-contact-name="${escape(p.contactName || '')}"
+                data-prospect-email="${escape(p.contactEmail || '')}"
+                data-prospect-phone="${escape(p.contactPhone || '')}"
+                data-prospect-status="${escape(p.status)}"
+                data-prospect-source="${escape(p.source)}"
+                data-prospect-notes="${escape(p.notes || '')}"
+                data-prospect-updated="${escape(formatDate(p.updatedAt instanceof Date ? p.updatedAt.toISOString() : p.updatedAt))}"
+                data-prospect-latest-bid-id="${escape(latestBid?.id ?? '')}"
+                data-prospect-latest-bid-status="${escape(latestBid?.status ?? '')}"
+                data-prospect-latest-bid-amount="${latestBid ? latestBid.totalCents : ''}"
+                data-prospect-latest-bid-updated="${latestBid ? latestBid.updatedAt : ''}">
+              <span class="prospect-avatar" aria-hidden="true">${escape(initial)}</span>
+              <div class="prospect-info">
+                <div class="prospect-name">${escape(p.name)}</div>
+                <div class="prospect-contact">${contactLine}</div>
+              </div>
+              <div style="position:relative;display:inline-block;" data-status-wrap>
+                <button class="prospect-status-pill prospect-status-${escape(p.status)}" data-action="open-status-menu" aria-haspopup="menu" aria-expanded="false">${escape(statusLabel)}</button>
+                ${allowedNext.length > 0 ? `
+                  <div class="status-menu" data-status-menu id="${dropdownId}" hidden role="menu">
+                    ${allowedNext.map((next) => `<button type="button" class="status-menu-item" data-action="transition-status" data-next="${next}">${SOURCE_LABELS[next] ?? next}</button>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+              <div class="prospect-actions">
+                <button type="button" class="prospect-action" data-action="convert"${p.status === 'won' || p.status === 'lost' ? ' disabled title="Re-engage or move to new first"' : ''}>Convert</button>
+                <button type="button" class="prospect-action prospect-action-danger" data-action="delete">×</button>
+              </div>
+            </li>`;
           }).join('')}
-        </tbody>
-      </table>
-      </div>`;
+        </ul>`;
 
   const body = `
     <div class="shell">
@@ -428,6 +462,263 @@ appProspects.get('/', async (c) => {
         });
       })();
     </script>
+
+    <div class="prospect-popup" id="prospectPopup" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="prospectPopupName">
+      <div class="prospect-popup-backdrop" data-prospect-popup-close></div>
+      <div class="prospect-popup-card">
+        <button class="prospect-popup-close" data-prospect-popup-close aria-label="Close">×</button>
+        <div class="prospect-popup-header">
+          <span class="prospect-popup-avatar" data-popup="avatar" aria-hidden="true"></span>
+          <h2 class="prospect-popup-name" id="prospectPopupName" data-popup="name"></h2>
+          <span class="prospect-popup-status" data-popup="status"></span>
+        </div>
+        <div class="prospect-popup-contact-name" data-popup="contact-name"></div>
+        <p class="prospect-popup-line" data-popup="email"></p>
+        <p class="prospect-popup-line" data-popup="phone"></p>
+        <p class="prospect-popup-line" data-popup="source"></p>
+        <div class="prospect-popup-divider"></div>
+        <p class="prospect-popup-notes" data-popup="notes"></p>
+        <div class="prospect-popup-latest-bid" data-popup="latest-bid" hidden>
+          <span class="prospect-popup-latest-bid-label">Latest bid</span>
+          <span class="prospect-popup-latest-bid-status" data-popup="latest-bid-status"></span>
+          <span class="prospect-popup-latest-bid-amount" data-popup="latest-bid-amount"></span>
+          <span class="prospect-popup-latest-bid-date" data-popup="latest-bid-date"></span>
+          <a class="prospect-popup-latest-bid-link" data-popup="latest-bid-link" href="#">Open →</a>
+        </div>
+        <div class="prospect-popup-updated" data-popup="updated"></div>
+        <div class="prospect-popup-actions" data-popup="actions" hidden>
+          <button class="prospect-popup-action" type="button" data-action="popup-convert">Convert to customer</button>
+          <button class="prospect-popup-action prospect-popup-action-primary" type="button" data-action="popup-reengage">Re-engage</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        // ----- Prospect detail popup -----
+        var popup = document.getElementById('prospectPopup');
+        if (popup) {
+          function showOrHide(el, html) {
+            if (html) { el.style.display = ''; el.innerHTML = html; }
+            else { el.style.display = 'none'; el.innerHTML = ''; }
+          }
+          function setText(el, val) {
+            if (val) { el.textContent = val; el.style.display = ''; }
+            else { el.textContent = ''; el.style.display = 'none'; }
+          }
+
+          function openPopup(card) {
+            var name = card.getAttribute('data-prospect-name') || '';
+            var contactName = card.getAttribute('data-prospect-contact-name') || '';
+            var email = card.getAttribute('data-prospect-email') || '';
+            var phone = card.getAttribute('data-prospect-phone') || '';
+            var status = card.getAttribute('data-prospect-status') || '';
+            var source = card.getAttribute('data-prospect-source') || '';
+            var notes = card.getAttribute('data-prospect-notes') || '';
+            var updated = card.getAttribute('data-prospect-updated') || '';
+            // Latest bid data — empty strings mean "no bids". The
+            // popup hides the callout if there's no latest bid.
+            var latestBidId = card.getAttribute('data-prospect-latest-bid-id') || '';
+            var latestBidStatus = card.getAttribute('data-prospect-latest-bid-status') || '';
+            var latestBidAmountCents = card.getAttribute('data-prospect-latest-bid-amount') || '';
+            var latestBidUpdated = card.getAttribute('data-prospect-latest-bid-updated') || '';
+
+            var avatar = popup.querySelector('[data-popup="avatar"]');
+            avatar.textContent = (name || '?').trim().charAt(0).toUpperCase();
+
+            setText(popup.querySelector('[data-popup="name"]'), name);
+            setText(popup.querySelector('[data-popup="contact-name"]'), contactName);
+
+            var emailEl = popup.querySelector('[data-popup="email"]');
+            showOrHide(emailEl, email ? '<span class="label">Email:</span>' + escape(email) : '');
+            var phoneEl = popup.querySelector('[data-popup="phone"]');
+            showOrHide(phoneEl, phone ? '<span class="label">Phone:</span>' + escape(phone) : '');
+            var sourceEl = popup.querySelector('[data-popup="source"]');
+            showOrHide(sourceEl, source ? '<span class="label">Source:</span>' + escape(source.charAt(0).toUpperCase() + source.slice(1)) : '');
+
+            var statusEl = popup.querySelector('[data-popup="status"]');
+            statusEl.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+            statusEl.className = 'prospect-popup-status prospect-popup-status-' + status;
+
+            var notesEl = popup.querySelector('[data-popup="notes"]');
+            showOrHide(notesEl, notes ? '<strong>Notes:</strong> ' + escape(notes) : '');
+
+            // Latest-bid callout. The "Open" link is the high-leverage
+            // re-engage surface — one click from "this prospect passed
+            // 4 months ago" to the bid detail with the "Reopen as
+            // draft" button already in the action bar.
+            var latestBidEl = popup.querySelector('[data-popup="latest-bid"]');
+            if (latestBidId) {
+              latestBidEl.hidden = false;
+              var statusEl2 = popup.querySelector('[data-popup="latest-bid-status"]');
+              statusEl2.textContent = latestBidStatus;
+              statusEl2.className = 'prospect-popup-latest-bid-status bid-card-status-' + latestBidStatus;
+              var amt = parseInt(latestBidAmountCents, 10) || 0;
+              var sign = amt < 0 ? '-' : '';
+              var abs = Math.abs(amt);
+              var d2 = Math.floor(abs / 100);
+              var c2 = abs - d2 * 100;
+              popup.querySelector('[data-popup="latest-bid-amount"]').textContent =
+                sign + '$' + d2.toLocaleString('en-US') + '.' + (c2 < 10 ? '0' : '') + c2;
+              // Relative date — "4mo ago" style. We render the same
+              // format as the bid list card so the visual rhythm
+              // matches.
+              var when = parseInt(latestBidUpdated, 10) || 0;
+              var ageStr = (function () {
+                if (!when) return '—';
+                var now = Date.now();
+                var diff = now - when;
+                var day = 24 * 60 * 60 * 1000;
+                if (diff < 60 * 60 * 1000) return 'just now';
+                if (diff < day) return Math.floor(diff / (60 * 60 * 1000)) + 'h ago';
+                if (diff < 30 * day) return Math.floor(diff / day) + 'd ago';
+                if (diff < 365 * day) return Math.floor(diff / (30 * day)) + 'mo ago';
+                return Math.floor(diff / (365 * day)) + 'y ago';
+              })();
+              popup.querySelector('[data-popup="latest-bid-date"]').textContent = ageStr;
+              popup.querySelector('[data-popup="latest-bid-link"]').setAttribute('href', '/app/bids/' + encodeURIComponent(latestBidId));
+            } else {
+              latestBidEl.hidden = true;
+            }
+
+            // Action bar — Convert + Re-engage. Re-engage only
+            // appears for lost prospects (it's the one-click path
+            // back to "new"). Convert is hidden for terminal statuses
+            // where the conversion is blocked by the API anyway
+            // (already_won / lost_prospect).
+            var actionsEl = popup.querySelector('[data-popup="actions"]');
+            var convertBtn = actionsEl.querySelector('[data-action="popup-convert"]');
+            var reengageBtn = actionsEl.querySelector('[data-action="popup-reengage"]');
+            // Stash the prospect id on the actions element so the
+            // click handlers know which prospect to act on.
+            actionsEl.setAttribute('data-current-prospect-id', card.getAttribute('data-prospect-id') || '');
+            if (status === 'lost') {
+              reengageBtn.hidden = false;
+              // Lost prospects can't be converted (the API rejects
+              // with the lost_prospect error — operator must
+              // re-engage first). Hide convert to avoid the
+              // dead-end click.
+              convertBtn.hidden = true;
+              actionsEl.hidden = false;
+            } else if (status === 'won') {
+              // Already won — no actions in popup. The list row's
+              // Convert button is also disabled for won/lost.
+              actionsEl.hidden = true;
+            } else {
+              reengageBtn.hidden = true;
+              convertBtn.hidden = false;
+              actionsEl.hidden = false;
+            }
+
+            setText(popup.querySelector('[data-popup="updated"]'), updated ? 'Updated ' + updated : '');
+
+            popup.setAttribute('aria-hidden', 'false');
+            var closeBtn = popup.querySelector('.prospect-popup-close');
+            if (closeBtn) closeBtn.focus();
+          }
+
+          function closePopup() { popup.setAttribute('aria-hidden', 'true'); }
+
+          // Re-engage click: PATCH /api/prospects/:id with
+          // {status: 'new'}. The state machine allows lost → new.
+          // After success, reload the page so the row's status pill
+          // updates and the popup callout shifts from "Re-engage" to
+          // "Convert to customer".
+          popup.addEventListener('click', async function (e) {
+            var reengageBtn = e.target.closest('[data-action="popup-reengage"]');
+            if (reengageBtn) {
+              var actionsEl2 = reengageBtn.closest('[data-popup="actions"]');
+              var pid = actionsEl2 && actionsEl2.getAttribute('data-current-prospect-id');
+              if (!pid) return;
+              reengageBtn.disabled = true;
+              var oldText = reengageBtn.textContent;
+              reengageBtn.textContent = 'Re-engaging…';
+              try {
+                var res = await fetch('/api/prospects/' + pid, {
+                  method: 'PATCH',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ status: 'new' })
+                });
+                var data = await res.json().catch(function () { return {}; });
+                if (res.ok) {
+                  tidyToast('Re-engaged — prospect is back in the pipeline.', 'success');
+                  setTimeout(function () { window.location.reload(); }, 400);
+                } else {
+                  tidyToast(data.message || data.error || 'Failed', 'error');
+                  reengageBtn.disabled = false;
+                  reengageBtn.textContent = oldText;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                reengageBtn.disabled = false;
+                reengageBtn.textContent = oldText;
+              }
+              return;
+            }
+            // Convert-to-customer click from the popup. Same
+            // /api/prospects/:id/convert endpoint as the list row.
+            var convertBtn = e.target.closest('[data-action="popup-convert"]');
+            if (convertBtn) {
+              var actionsEl3 = convertBtn.closest('[data-popup="actions"]');
+              var pid2 = actionsEl3 && actionsEl3.getAttribute('data-current-prospect-id');
+              if (!pid2) return;
+              if (!confirm('Convert this prospect to a customer? This will mark the prospect as Won and create a customer record.')) return;
+              convertBtn.disabled = true;
+              var oldText2 = convertBtn.textContent;
+              convertBtn.textContent = 'Converting…';
+              try {
+                var res2 = await fetch('/api/prospects/' + pid2 + '/convert', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({})
+                });
+                var data2 = await res2.json();
+                if (res2.ok) {
+                  tidyToast('Converted to customer', 'success');
+                  setTimeout(function () { window.location.href = '/app/customers'; }, 500);
+                } else {
+                  tidyToast(data2.message || data2.error || 'Failed', 'error');
+                  convertBtn.disabled = false;
+                  convertBtn.textContent = oldText2;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                convertBtn.disabled = false;
+                convertBtn.textContent = oldText2;
+              }
+              return;
+            }
+            // Backdrop + close button.
+            if (e.target.closest('[data-prospect-popup-close]')) closePopup();
+          });
+
+          // Card click → open popup. Skip if click landed on a status menu button
+          // or a row action (Convert / Delete).
+          document.addEventListener('click', function (e) {
+            if (e.target.closest('[data-action="convert"], [data-action="delete"], [data-action="open-status-menu"], [data-action="transition-status"]')) return;
+            var card = e.target.closest('.prospect-card');
+            if (!card) return;
+            openPopup(card);
+          });
+
+          // Keyboard: Enter/Space on a focused card opens the popup.
+          document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            var card = document.activeElement && document.activeElement.closest && document.activeElement.closest('.prospect-card');
+            if (!card) return;
+            e.preventDefault();
+            openPopup(card);
+          });
+
+          // Backdrop + close button + ESC
+          document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && popup.getAttribute('aria-hidden') === 'false') closePopup();
+          });
+        }
+      })();
+    </script>
   `;
 
   const { orgs } = await loadUserOrgs(c, user);
@@ -440,7 +731,8 @@ appProspects.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Prospects' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       trial,
     }),
     200,

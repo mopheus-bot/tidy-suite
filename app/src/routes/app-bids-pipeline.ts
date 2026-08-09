@@ -71,28 +71,34 @@ function renderColumn(
   customerNameById: Record<string, string>
 ): string {
   const meta = COLUMN_META[status];
+  // Count of bids + up to 5 dot indicators (3 dots for empty, fill in for non-empty)
+  // Always show up to 3 dots: filled if there's at least that many bids.
+  const count = bids.length;
+  const filledDots = Math.min(3, count);
+  const dots = Array.from({ length: 3 }).map((_, i) =>
+    `<span class="pipeline-col-dot${i < filledDots ? '' : ' pipeline-col-dot-empty'}"></span>`
+  ).join('');
+
   const cards = bids.length === 0
-    ? `<div class="pipeline-empty">No ${meta.label.toLowerCase()}.</div>`
+    ? `<div class="pipeline-bid-empty">No ${meta.label.toLowerCase()} yet.</div>`
     : bids.map((b) => {
         const customerName = customerNameById[b.customerId ?? ''] ?? (b.prospectId ? '(prospect)' : '—');
         const visits = b.visitsPerMonth > 1 ? ` · ${b.visitsPerMonth}×/mo` : '';
-        const subtitle = b.coverSubtitle ?? '';
-        return `<a class="pipeline-card" href="/app/bids/${escape(b.id)}">
-          <div class="pipeline-card-title">${escape(b.title)}</div>
-          ${subtitle ? `<div class="pipeline-card-sub">${escape(subtitle)}</div>` : ''}
-          <div class="pipeline-card-meta">
-            <span class="pipeline-card-customer">${escape(customerName)}</span>
-            <span class="pipeline-card-amount mono">${formatCentsServer(b.totalCents)}${escape(visits)}</span>
+        return `<a class="pipeline-bid" href="/app/bids/${escape(b.id)}">
+          <div class="pipeline-bid-bar pipeline-bid-bar-${escape(status)}"></div>
+          <div class="pipeline-bid-body">
+            <div class="pipeline-bid-title">${escape(b.title)}</div>
+            <div class="pipeline-bid-customer">${escape(customerName)}</div>
+            <div class="pipeline-bid-amount">${formatCentsServer(b.totalCents)}${escape(visits)}</div>
           </div>
-          <div class="pipeline-card-foot">${formatDate(b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt)}</div>
         </a>`;
       }).join('');
+
   return `<div class="pipeline-col">
-    <div class="pipeline-col-head">
-      <div class="pipeline-col-label" style="color:${meta.tone}">${meta.label}</div>
-      <div class="pipeline-col-count">${bids.length}</div>
+    <div class="pipeline-col-header">
+      <div class="pipeline-col-title">${meta.label}</div>
+      <div class="pipeline-col-dots" aria-label="${count} bid${count === 1 ? '' : 's'}">${dots}</div>
     </div>
-    <div class="pipeline-col-helper">${meta.helper}</div>
     <div class="pipeline-col-cards">${cards}</div>
   </div>`;
 }
@@ -119,9 +125,11 @@ appBidsPipeline.get('/', async (c) => {
   const byStatus: Record<PipelineStatus, Array<typeof schema.bids.$inferSelect>> = {
     draft: [], sent: [], viewed: [], won: [], lost: [],
   };
+  let totalLost = 0;
   for (const b of rows) {
     const s = b.status as PipelineStatus;
     if (byStatus[s] && byStatus[s].length < 20) byStatus[s].push(b);
+    if (s === 'lost') totalLost += 1;
   }
 
   // Customer name lookup (one batched query).
@@ -158,6 +166,15 @@ appBidsPipeline.get('/', async (c) => {
         </div>
       </div>
 
+      ${totalLost > 0 ? `
+      <div class="pipeline-lost-link">
+        <span class="muted">${totalLost} ${totalLost === 1 ? 'bid is' : 'bids are'} lost.</span>
+        <a class="pipeline-lost-cta" href="/app/bids?status=lost">View lost bids →</a>
+        <span class="muted">· lost bids can be reopened as a draft from the bid detail.</span>
+      </div>
+      ` : ''}
+      </div>
+
       ${totalBids === 0 ? `
       <div class="pipeline-empty-cta">
         <div class="onboard-eyebrow" style="color:var(--amber);">
@@ -175,99 +192,11 @@ appBidsPipeline.get('/', async (c) => {
         </div>
       </div>
       ` : `
-      <div class="pipeline">
-        ${COLUMNS.map((s) => renderColumn(s, byStatus[s], customerNameById)).join('')}
+      <div class="pipeline-board">
+        ${(['draft', 'sent', 'viewed', 'won'] as const).map((s) => renderColumn(s, byStatus[s], customerNameById)).join('')}
       </div>
       `}
     </div>
-
-    <style>
-      .pipeline-shell { max-width: 1320px; }
-      .pipeline {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(220px, 1fr));
-        gap: 14px;
-        align-items: start;
-      }
-      .pipeline-empty-cta {
-        margin-top: 24px;
-        background: var(--ink-2);
-        border: 1px solid var(--rule);
-        border-radius: 18px;
-        padding: 36px 40px;
-        text-align: left;
-      }
-      .pipeline-empty-cta h2 { font-weight: 500; }
-      .pipeline-empty-cta code.mono {
-        background: var(--ink-3);
-        padding: 2px 6px;
-        border-radius: 4px;
-        font-size: 13px;
-        color: var(--amber);
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-      }
-      .pipeline-col {
-        background: var(--ink-2);
-        border: 1px solid var(--rule);
-        border-radius: 14px;
-        padding: 16px 16px 18px;
-        min-height: 320px;
-      }
-      .pipeline-col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-      .pipeline-col-label {
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-        font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
-        font-weight: 600;
-      }
-      .pipeline-col-count {
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-        font-size: 11px;
-        color: var(--paper-3);
-        padding: 2px 8px;
-        background: var(--ink-3);
-        border-radius: 999px;
-      }
-      .pipeline-col-helper {
-        font-size: 12px; color: var(--paper-3);
-        margin: 6px 0 14px;
-      }
-      .pipeline-col-cards { display: flex; flex-direction: column; gap: 8px; }
-      .pipeline-card {
-        display: block;
-        background: var(--ink);
-        border: 1px solid var(--rule);
-        border-radius: 10px;
-        padding: 12px 14px;
-        color: var(--paper);
-        text-decoration: none;
-        transition: border-color 200ms ease, transform 200ms ease;
-      }
-      .pipeline-card:hover { border-color: var(--rule-strong); transform: translateY(-1px); }
-      .pipeline-card-title { font-weight: 500; font-size: 14px; line-height: 1.3; }
-      .pipeline-card-sub { font-size: 12px; color: var(--paper-3); margin-top: 4px; }
-      .pipeline-card-meta {
-        display: flex; justify-content: space-between; align-items: baseline;
-        margin-top: 10px; gap: 8px;
-      }
-      .pipeline-card-customer { font-size: 12px; color: var(--paper-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .pipeline-card-amount { font-size: 13px; font-weight: 600; color: var(--paper); }
-      .pipeline-card-foot { font-size: 11px; color: var(--paper-3); margin-top: 6px; }
-      .pipeline-empty {
-        color: var(--paper-3);
-        font-size: 12px;
-        text-align: center;
-        padding: 18px 8px;
-        border: 1px dashed var(--rule);
-        border-radius: 8px;
-        font-style: italic;
-      }
-      @media (max-width: 1100px) {
-        .pipeline { grid-template-columns: repeat(3, minmax(220px, 1fr)); }
-      }
-      @media (max-width: 700px) {
-        .pipeline { grid-template-columns: 1fr; }
-      }
-    </style>
   `;
 
   const { orgs } = await loadUserOrgs(c, user);
@@ -280,7 +209,8 @@ appBidsPipeline.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       trial,
     }),
     200,

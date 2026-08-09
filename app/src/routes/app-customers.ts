@@ -85,7 +85,7 @@ appCustomers.get('/', async (c) => {
   const showCreate = c.req.query('new') === '1';
 
   const createForm = showCreate
-    ? `<form class="card" id="customer-create-form" style="margin-top:24px;">
+    ? `<form class="cream-card-sm" id="customer-create-form" style="margin-top:24px;">
         <div class="profile-grid">
           <div class="field">
             <label>Name *</label>
@@ -120,50 +120,57 @@ appCustomers.get('/', async (c) => {
       </form>`
     : '';
 
-  // The list lives in a card with the search bar at the top so the
-  // filter feels like a property of the table, not a separate section.
-  // Same pattern as /app/team.
+  // The filter-bar lives in its own cream card; the list cards stand on
+  // their own below it. This avoids the cream-on-cream washout of nesting
+  // cream cards inside a cream wrapper, and matches the pattern used on the
+  // bids/buildings/invoices lists.
   const tableBody = customers.length === 0
-    ? `<div class="card">
+    ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All customers <span class="muted">(0)</span></h2>
           ${searchForm(qs, '/app/customers', { placeholder: 'Search name, address, contact, email…' })}
         </div>
-        <div class="table-empty">
-          <h2 style="margin:0 0 8px;font-size:20px;">No customers yet</h2>
-          <p style="margin:0 0 20px;">Add a customer to start tracking them.</p>
-        </div>
+      </div>
+      <div class="table-empty">
+        <h2 style="margin:0 0 8px;font-size:20px;">No customers yet</h2>
+        <p style="margin:0 0 20px;">Add a customer to start tracking them.</p>
       </div>`
-    : `<div class="card">
+    : `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All customers <span class="muted">(${customers.length})</span></h2>
           ${searchForm(qs, '/app/customers', { placeholder: 'Search name, address, contact, email…' })}
         </div>
-        <table class="table">
-        <thead>
-          <tr>
-            ${sortTh('name', 'Name', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
-            ${sortTh('address', 'Address', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
-            ${sortTh('contact', 'Contact', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
-            ${sortTh('email', 'Email', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
-            ${sortTh('phone', 'Phone', sort, dir, qs, ['created'] as const, 'left', '/app/customers')}
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${customers.map((c2) => `
-            <tr data-customer-id="${escape(c2.id)}">
-              <td>${escape(c2.name)}</td>
-              <td>${c2.address ? escape(c2.address) : '<span style="color:var(--paper-3)">—</span>'}</td>
-              <td>${c2.contactName ? escape(c2.contactName) : '<span style="color:var(--paper-3)">—</span>'}</td>
-              <td>${c2.contactEmail ? `<a href="mailto:${escape(c2.contactEmail)}">${escape(c2.contactEmail)}</a>` : '<span style="color:var(--paper-3)">—</span>'}</td>
-              <td>${c2.contactPhone ? escape(c2.contactPhone) : '<span style="color:var(--paper-3)">—</span>'}</td>
-              <td><button class="btn btn-sm btn-danger" data-action="delete">Delete</button></td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-      </div>`;
+      </div>
+      <ul class="prospect-list" id="customer-list" aria-label="Customers">
+        ${customers.map((c2) => {
+            const since = c2.createdAt
+              ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][new Date(c2.createdAt).getMonth()]
+                + ' ' + new Date(c2.createdAt).getFullYear()
+              : '';
+            const initial = (c2.name || '?').trim().charAt(0).toUpperCase();
+            const contactLine = c2.contactEmail
+              ? escape(c2.contactEmail)
+              : (c2.contactPhone ? escape(c2.contactPhone) : (c2.contactName ? escape(c2.contactName) : (c2.address ? escape(c2.address) : '—')));
+            return `
+            <li class="prospect-card no-status" data-customer-id="${escape(c2.id)}" tabindex="0" role="button" aria-label="View ${escape(c2.name)}"
+                data-customer-name="${escape(c2.name)}"
+                data-customer-contact-name="${escape(c2.contactName || '')}"
+                data-customer-email="${escape(c2.contactEmail || '')}"
+                data-customer-phone="${escape(c2.contactPhone || '')}"
+                data-customer-address="${escape(c2.address || '')}"
+                data-customer-notes="${escape(c2.notes || '')}"
+                data-customer-since="${escape(since)}">
+              <span class="prospect-avatar" aria-hidden="true">${escape(initial)}</span>
+              <div class="prospect-info">
+                <div class="prospect-name">${escape(c2.name)}</div>
+                <div class="prospect-contact">${contactLine}</div>
+              </div>
+              <div class="prospect-actions">
+                <button type="button" class="prospect-action prospect-action-danger" data-action="delete">×</button>
+              </div>
+            </li>`;
+          }).join('')}
+      </ul>`;
 
   const body = `
     <div class="shell">
@@ -178,6 +185,23 @@ appCustomers.get('/', async (c) => {
 
       ${createForm}
       ${tableBody}
+    </div>
+
+    <div class="customer-popup" id="customerPopup" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="customerPopupName">
+      <div class="customer-popup-backdrop" data-customer-popup-close></div>
+      <div class="customer-popup-card">
+        <button class="customer-popup-close" data-customer-popup-close aria-label="Close">×</button>
+        <div class="customer-popup-avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="9" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg>
+        </div>
+        <h2 class="customer-popup-name" id="customerPopupName" data-popup="name"></h2>
+        <div class="customer-popup-contact-name" data-popup="contact-name"></div>
+        <p class="customer-popup-emailphone" data-popup="emailphone"></p>
+        <p class="customer-popup-address" data-popup="address"></p>
+        <div class="customer-popup-divider"></div>
+        <p class="customer-popup-notes" data-popup="notes"></p>
+        <div class="customer-popup-since" data-popup="since"></div>
+      </div>
     </div>
 
     <script>
@@ -220,10 +244,98 @@ appCustomers.get('/', async (c) => {
           });
         }
 
+        // ----- Customer detail popup -----
+        var popup = document.getElementById('customerPopup');
+        if (popup) {
+          var popupName = popup.querySelector('[data-popup="name"]');
+          var popupContactName = popup.querySelector('[data-popup="contact-name"]');
+          var popupEmailphone = popup.querySelector('[data-popup="emailphone"]');
+          var popupAddress = popup.querySelector('[data-popup="address"]');
+          var popupNotes = popup.querySelector('[data-popup="notes"]');
+          var popupSince = popup.querySelector('[data-popup="since"]');
+
+          function showOrHide(el, html) {
+            // html: the innerHTML to set when the value is non-empty, or '' to hide.
+            if (html) {
+              el.style.display = '';
+              el.innerHTML = html;
+            } else {
+              el.style.display = 'none';
+              el.innerHTML = '';
+            }
+          }
+
+          function openPopup(row) {
+            var name = row.getAttribute('data-customer-name') || '';
+            var contactName = row.getAttribute('data-customer-contact-name') || '';
+            var email = row.getAttribute('data-customer-email') || '';
+            var phone = row.getAttribute('data-customer-phone') || '';
+            var address = row.getAttribute('data-customer-address') || '';
+            var notes = row.getAttribute('data-customer-notes') || '';
+            var since = row.getAttribute('data-customer-since') || '';
+
+            // Title — always present.
+            popupName.textContent = name;
+            // Subtitle — contact name (optional).
+            showOrHide(popupContactName, contactName ? escape(contactName) : '');
+
+            // Email + phone on one line, separated by "/".
+            var ep = '';
+            if (email && phone) ep = escape(email) + '<span class="sep">/</span>' + escape(phone);
+            else if (email) ep = escape(email);
+            else if (phone) ep = escape(phone);
+            showOrHide(popupEmailphone, ep);
+
+            // Address.
+            showOrHide(popupAddress, address ? escape(address) : '');
+
+            // Notes with bold "Notes:" prefix.
+            showOrHide(popupNotes, notes ? '<strong>Notes:</strong> ' + escape(notes) : '');
+
+            // Customer since.
+            showOrHide(popupSince, since ? 'Customer since ' + escape(since) : '');
+
+            popup.setAttribute('aria-hidden', 'false');
+            var closeBtn = popup.querySelector('.customer-popup-close');
+            if (closeBtn) closeBtn.focus();
+          }
+
+          function closePopup() {
+            popup.setAttribute('aria-hidden', 'true');
+          }
+
+          // Row click — open the popup. Skip if the click landed on the
+          // delete button so delete still works.
+          document.addEventListener('click', function (e) {
+            if (e.target.closest('[data-action="delete"]')) return;
+            if (e.target.closest('a, button:not(.customer-popup-close)')) return;
+            var row = e.target.closest('[data-customer-id]');
+            if (!row) return;
+            openPopup(row);
+          });
+
+          // Keyboard: Enter/Space on a focused card opens the popup.
+          document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            var row = document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-customer-id]');
+            if (!row) return;
+            e.preventDefault();
+            openPopup(row);
+          });
+
+          // Backdrop + close button + ESC
+          popup.addEventListener('click', function (e) {
+            if (e.target.closest('[data-customer-popup-close]')) closePopup();
+          });
+          document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && popup.getAttribute('aria-hidden') === 'false') closePopup();
+          });
+        }
+
         document.addEventListener('click', async function (e) {
           var btn = e.target.closest('[data-action="delete"]');
           if (!btn) return;
-          var row = btn.closest('tr');
+          var row = btn.closest('[data-customer-id]');
           var id = row && row.getAttribute('data-customer-id');
           if (!id) return;
           if (!confirm('Delete this customer?')) return;
@@ -257,7 +369,8 @@ appCustomers.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Customers' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       trial,
     }),
     200,

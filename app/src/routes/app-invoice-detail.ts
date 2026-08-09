@@ -83,7 +83,8 @@ appInvoiceDetail.get('/:id', async (c) => {
         body: `<div class="shell-narrow"><span class="eyebrow">404</span><h1>Invoice not found</h1><p style="color:var(--paper-2);margin:16px 0 24px;">This invoice may have been deleted or doesn't belong to your org.</p><a class="btn" href="/app/invoices">← Back to invoices</a></div>`,
         env: 'signed-in',
         user,
-        topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Invoices' })),
+        topnav: APP_TOPNAV,
+      currentPath: c.req.path,
         orgs: orgs as OrgSummary[],
         trial,
       }),
@@ -150,6 +151,7 @@ appInvoiceDetail.get('/:id', async (c) => {
         </div>
       </div>
 
+      <div class="cream-section" style="margin-top:24px;">
       <div class="detail-grid">
         <div>
           <div class="detail-section">
@@ -283,6 +285,7 @@ appInvoiceDetail.get('/:id', async (c) => {
         <div>Invoice ID: <span class="mono">${escape(inv.id)}</span></div>
         <div><a href="/app/invoices">All invoices</a></div>
       </div>
+      </div>
     </div>
 
     <script>
@@ -392,7 +395,8 @@ appInvoiceDetail.get('/:id', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Invoices' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,
     }),

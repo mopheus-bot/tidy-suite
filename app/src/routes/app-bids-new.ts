@@ -116,6 +116,7 @@ function renderBidBuilder(opts: {
         <a class="btn btn-ghost" href="/app/bids">${isEditing ? '← Back to bid' : '← Back to bids'}</a>
       </div>
 
+      <div class="cream-section" style="margin-top:24px;">
       <form id="bid-form" action="${escape(formAction)}" method="post" novalidate>
         <div class="bid-builder">
           <div>
@@ -197,6 +198,7 @@ function renderBidBuilder(opts: {
         <input type="hidden" name="areasJson" id="areasJson" value='${initialAreasJson}' />
         ${isEditing ? `<input type="hidden" name="editingId" id="editingId" value="${escape(editing!.id)}" />` : ''}
       </form>
+      </div>
     </div>
 
     <script>
@@ -617,7 +619,8 @@ appBidsNew.get('/new', async (c) => {
     </main>`),
     env: 'signed-in',
     user,
-    topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+    topnav: APP_TOPNAV,
+      currentPath: c.req.path,
     orgs: orgs as OrgSummary[],
     trial,
   });

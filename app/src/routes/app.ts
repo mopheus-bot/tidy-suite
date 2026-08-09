@@ -17,7 +17,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary, APP_TOPNAV } from '../lib/page';
 
 const app = new Hono<{
   Bindings: Env;
@@ -36,7 +36,7 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspects }: { user: SessionUser; orgs: OrgSummary[]; trial?: import('../lib/page').TrialState; hasBids: boolean; hasCustomers: boolean; hasProspects: boolean }): string {
+function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspects, currentPath }: { user: SessionUser; orgs: OrgSummary[]; trial?: import('../lib/page').TrialState; hasBids: boolean; hasCustomers: boolean; hasProspects: boolean; currentPath: string }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
         <div class="card" style="margin-top:12px;">
@@ -48,13 +48,14 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
 
   const body = `
     <div class="shell">
+      <div class="cream-section" style="margin-top:24px;">
       <div class="greeting reveal">
         <span class="eyebrow">Signed in</span>
         <h1>Welcome, ${escape(user.name)}.</h1>
         <p class="lede">Your Tidy workspace is ready. Build your first bid below.</p>
       </div>
 
-      <div class="card">
+      <div class="card" style="margin-top:24px;">
         <div class="card-label">Account</div>
         <div class="card-value" data-bind-email>${escape(user.email)}</div>
         <div class="org-row">
@@ -64,71 +65,68 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
         ${orgsList}
       </div>
 
-      <div class="modules modules-3x3">
-        <a class="module" href="/app/bids">
-          <div class="module-img">
-            <img src="/imgs/illus-bids-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Bids</h3>
-          <p class="module-sub">Build, send, and track every commercial-cleaning estimate.</p>
-        </a>
-        <a class="module" href="/app/pipeline">
-          <div class="module-img">
-            <img src="/imgs/illus-pipeline-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Pipeline</h3>
-          <p class="module-sub">Draft → sent → viewed → won/lost. Open tracking.</p>
-        </a>
-        <a class="module" href="/app/prospects">
-          <div class="module-img">
-            <img src="/imgs/illus-prospects-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Prospects</h3>
-          <p class="module-sub">Leads in the pipeline. New → Quoted → Won.</p>
-        </a>
-        <a class="module" href="/app/customers">
-          <div class="module-img">
+      <section class="modules-section">
+        <h2 class="modules-section-header">
+          <span class="modules-section-eyebrow">01</span>
+          <span class="modules-section-title">Data</span>
+        </h2>
+        <div class="modules modules-3x3">
+          <a class="module" href="/app/customers">
             <img src="/imgs/illus-customers-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Customers</h3>
-          <p class="module-sub">Won bids become customers. Notes and contacts.</p>
-        </a>
-        <a class="module" href="/app/invoices">
-          <div class="module-img">
-            <img src="/imgs/illus-invoices-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Invoices</h3>
-          <p class="module-sub">Branded invoices. Manual payments or Stripe checkout.</p>
-        </a>
-        <a class="module" href="/app/buildings">
-          <div class="module-img">
+            <h3 class="module-title">Customers</h3>
+          </a>
+          <a class="module" href="/app/buildings">
             <img src="/imgs/illus-buildings-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Buildings</h3>
-          <p class="module-sub">Job sites with rooms, sqft, surfaces.</p>
-        </a>
-        <a class="module" href="/app/profiles">
-          <div class="module-img">
+            <h3 class="module-title">Buildings</h3>
+          </a>
+          <a class="module" href="/app/profiles">
             <img src="/imgs/illus-profiles-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Price profiles</h3>
-          <p class="module-sub">Wage, overhead, profit, productivity rates. Per-segment.</p>
-        </a>
-        <a class="module" href="/app/team">
-          <div class="module-img">
+            <h3 class="module-title">Price Profiles</h3>
+          </a>
+          <a class="module" href="/app/team">
             <img src="/imgs/illus-team-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Team</h3>
-          <p class="module-sub">Invite teammates. Owner, admin, or member.</p>
-        </a>
-        <a class="module" href="/app/import">
-          <div class="module-img">
+            <h3 class="module-title">Team</h3>
+          </a>
+          <a class="module" href="/app/import">
             <img src="/imgs/illus-import-2k.png" alt="" loading="lazy" />
-          </div>
-          <h3>Import</h3>
-          <p class="module-sub">Drop a CSV. Customers, buildings, bids, profiles — all auto-built.</p>
-        </a>
-      </div>
+            <h3 class="module-title">Import</h3>
+          </a>
+        </div>
+      </section>
+
+      <section class="modules-section">
+        <h2 class="modules-section-header">
+          <span class="modules-section-eyebrow">02</span>
+          <span class="modules-section-title">Active Work</span>
+        </h2>
+        <div class="modules modules-3x3">
+          <a class="module" href="/app/prospects">
+            <img src="/imgs/illus-prospects-2k.png" alt="" loading="lazy" />
+            <h3 class="module-title">Prospects</h3>
+          </a>
+          <a class="module" href="/app/bids">
+            <img src="/imgs/illus-bids-2k.png" alt="" loading="lazy" />
+            <h3 class="module-title">Bids</h3>
+          </a>
+        </div>
+      </section>
+
+      <section class="modules-section">
+        <h2 class="modules-section-header">
+          <span class="modules-section-eyebrow">03</span>
+          <span class="modules-section-title">Tracking &amp; Billing</span>
+        </h2>
+        <div class="modules modules-3x3">
+          <a class="module" href="/app/pipeline">
+            <img src="/imgs/illus-pipeline-2k.png" alt="" loading="lazy" />
+            <h3 class="module-title">Pipeline</h3>
+          </a>
+          <a class="module" href="/app/invoices">
+            <img src="/imgs/illus-invoices-2k.png" alt="" loading="lazy" />
+            <h3 class="module-title">Invoices</h3>
+          </a>
+        </div>
+      </section>
 
       ${!hasBids && !hasCustomers ? `
       <div class="onboard-card" style="margin-top:40px;">
@@ -160,6 +158,7 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
         <div id="seed-result" style="margin-top:16px;"></div>
       </div>
       ` : ''}
+      </div>
 
       <div class="footer">
         <div>Tidy v0.8 · <a href="/">marketing site</a></div>
@@ -209,7 +208,7 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
       ` : ''}
     </div>
   `;
-  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial });
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, topnav: APP_TOPNAV, currentPath });
 }
 
 function renderSignIn({ error }: { error: string | null }): string {
@@ -409,7 +408,7 @@ app.get('/', async (c) => {
   }
 
   return c.html(
-    renderDashboard({ user, orgs: orgs as OrgSummary[], trial, hasBids, hasCustomers, hasProspects }),
+    renderDashboard({ user, orgs: orgs as OrgSummary[], trial, hasBids, hasCustomers, hasProspects, currentPath: c.req.path }),
     200,
     { 'Cache-Control': 'no-store' }
   );

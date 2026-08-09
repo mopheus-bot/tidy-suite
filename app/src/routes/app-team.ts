@@ -65,6 +65,7 @@ function renderTeamPage(opts: {
   user: SessionUser;
   org: { id: string; name: string; role: 'owner' | 'admin' | 'member' };
   orgs: OrgSummary[];
+  currentPath: string;
   members: Array<{
     id: string;
     userId: string;
@@ -124,59 +125,59 @@ function renderTeamPage(opts: {
       </tr>`).join('');
 
   const body = `
-    <div class="shell">
-      <div class="page-head">
+    <div class="shell team-shell">
+      <div class="page-head" style="margin-bottom:8px;">
         <div>
           <span class="eyebrow">Workspace</span>
           <h1 style="margin-top:8px;">Team</h1>
-          <p class="lede" style="margin-top:8px;max-width:620px;">Invite teammates to ${escape(org.name)}. Owners can manage members and org settings. Admins can invite and remove members. Members can build bids.</p>
         </div>
       </div>
 
-      ${isOwnerOrAdmin ? `
-      <div class="card" style="margin-top:32px;">
-        <h2 style="margin:0 0 12px;font-size:18px;">Invite a teammate</h2>
-        <form id="invite-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
-          <div class="field" style="flex:1;min-width:220px;">
-            <label for="invite-email">Email</label>
-            <input id="invite-email" type="email" required placeholder="teammate@company.com" />
-          </div>
-          <div class="field" style="width:140px;">
-            <label for="invite-role">Role</label>
-            <select id="invite-role">
-              <option value="member" selected>Member</option>
-              <option value="admin">Admin</option>
-            </select>
-          </div>
-          <button class="btn btn-primary" type="submit" id="invite-submit">Send invite</button>
-          <span class="field-hint" id="invite-status" style="margin-left:8px;"></span>
-        </form>
-      </div>
-      ` : `
-      <div class="card" style="margin-top:32px;">
-        <p class="lede" style="margin:0;color:var(--paper-3);">Only owners and admins can invite teammates. Ask your owner to add someone.</p>
-      </div>
-      `}
+      <div class="team-card-wrap">
+        <div class="team-card">
+          <ul class="team-members" id="team-members" aria-label="Team members">
+            ${members.map((m, i) => {
+              const isSelf = m.userId === user.id;
+              const isLastOwner = m.role === 'owner' && members.filter((x) => x.role === 'owner').length === 1;
+              const initial = (m.user?.name ?? '?').trim().charAt(0).toUpperCase();
+              const canRemove = isOwner && !isLastOwner && !isSelf;
+              return `
+            <li class="team-row" data-member-id="${escapeAttr(m.id)}" data-user-id="${escapeAttr(m.userId)}">
+              <span class="team-avatar" aria-hidden="true">${escape(initial)}</span>
+              <span class="team-name">${escape(m.user?.name ?? '(unknown)')}${isSelf ? ' <span class="team-self">you</span>' : ''}</span>
+              <span class="team-role-pill${isOwner ? ' team-role-editable' : ''}"${isOwner ? ' data-user-id="' + escapeAttr(m.userId) + '" data-current-role="' + escapeAttr(m.role) + '" title="Click to change role"' : ''}>${escape(m.role)}</span>
+              <span class="team-email">${escape(m.user?.email ?? '')}</span>
+              ${canRemove ? `<button class="team-remove" data-user-id="${escapeAttr(m.userId)}" data-user-name="${escapeAttr(m.user?.name ?? '')}" title="Remove ${escapeAttr(m.user?.name ?? '')}" aria-label="Remove">×</button>` : '<span class="team-row-spacer"></span>'}
+            </li>`;
+            }).join('')}
+          </ul>
 
-      <div class="card" style="margin-top:32px;">
-        <div class="filter-bar">
-          <h2 style="margin:0;font-size:18px;">Members <span class="muted">(${members.length})</span></h2>
-          ${searchForm(qs, '/app/team', { placeholder: 'Search members or invites…' })}
+          ${isOwnerOrAdmin ? `
+          <form id="invite-form" class="team-invite-form">
+            <div class="team-invite-inputs">
+              <div class="team-field">
+                <input id="invite-email" type="email" required placeholder="teammate@company.com" autocomplete="off" />
+              </div>
+              <div class="team-field team-field-role">
+                <select id="invite-role" aria-label="Role">
+                  <option value="member" selected>Member</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+            </div>
+            <div class="team-invite-action">
+              <span class="field-hint" id="invite-status"></span>
+              <button class="btn-amber" type="submit" id="invite-submit">Invite Member</button>
+            </div>
+          </form>
+          ` : `
+          <p class="team-no-invite">Only owners and admins can invite teammates. Ask your owner to add someone.</p>
+          `}
         </div>
-        <table class="table" id="members-table">
-          <thead>
-            <tr>
-              ${sortTh('name', 'Person', sort, dir, qs, [], 'left', '/app/team')}
-              ${sortTh('role', 'Role', sort, dir, qs, [], 'left', '/app/team').replace(/<th /, '<th style="width:140px;" ')}
-              ${sortTh('joined', 'Joined', sort, dir, qs, NUMERIC_TEAM_FIELDS, 'left', '/app/team').replace(/<th /, '<th style="width:120px;" ')}
-              <th style="width:120px;text-align:right;">Actions</th>
-            </tr>
-          </thead>
-          <tbody>${membersRows}</tbody>
-        </table>
       </div>
 
-      <div class="card" style="margin-top:24px;">
+      ${invites.length > 0 ? `
+      <div class="cream-card-sm" style="margin-top:24px;">
         <h2 style="margin:0 0 12px;font-size:18px;">Pending invites <span class="muted">(${invites.length})</span></h2>
         <table class="table" id="invites-table">
           <thead>
@@ -190,11 +191,181 @@ function renderTeamPage(opts: {
           <tbody>${invitesRows}</tbody>
         </table>
       </div>
+      ` : ''}
 
       <div class="footer">
         <div>Tidy v0.8 · <a href="/">marketing site</a></div>
       </div>
     </div>
+
+    <style>
+      .team-shell { max-width: 720px; margin: 0 auto; }
+      .team-card-wrap {
+        display: flex; justify-content: center;
+        padding: 32px 0;
+      }
+      .team-card {
+        position: relative;
+        width: 100%;
+        background: var(--paper);
+        color: var(--ink);
+        border: 1px solid #d4af37;
+        border-radius: 20px;
+        padding: 36px 40px;
+        box-shadow:
+          0 0 90px 24px rgba(167, 139, 250, 0.4),
+          0 24px 64px rgba(0, 0, 0, 0.55);
+        display: flex; flex-direction: column;
+      }
+      .team-members {
+        list-style: none; padding: 0; margin: 0;
+      }
+      .team-row {
+        display: grid;
+        grid-template-columns: 44px 1.4fr 0.9fr 1.6fr 24px;
+        align-items: center;
+        gap: 16px;
+        padding: 18px 0;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+      }
+      .team-row:last-child { border-bottom: 0; }
+      .team-avatar {
+        width: 40px; height: 40px;
+        background: rgba(167, 139, 250, 0.22);
+        color: #5a2ca0;
+        border-radius: 50%;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-weight: 600; font-size: 15px;
+        box-shadow:
+          inset 0 -2px 4px rgba(0, 0, 0, 0.08),
+          inset 0 2px 3px rgba(255, 255, 255, 0.6);
+        flex-shrink: 0;
+      }
+      .team-name {
+        font-size: 17px; font-weight: 500; color: var(--ink);
+        font-family: 'Inter', system-ui, sans-serif;
+      }
+      .team-self { color: rgba(0, 0, 0, 0.4); font-size: 13px; font-weight: 400; }
+      .team-role-pill {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 6px 14px;
+        background: rgba(167, 139, 250, 0.22);
+        color: #5a2ca0;
+        border-radius: 999px;
+        font-size: 14px; font-weight: 500;
+        width: fit-content;
+        text-transform: capitalize;
+      }
+      .team-role-pill.team-role-editable {
+        cursor: pointer;
+        transition: background 150ms ease;
+      }
+      .team-role-pill.team-role-editable:hover {
+        background: rgba(167, 139, 250, 0.4);
+      }
+      .team-row-spacer { width: 24px; }
+      .team-remove {
+        background: transparent;
+        border: 0;
+        color: rgba(0, 0, 0, 0.35);
+        font-size: 20px; line-height: 1;
+        width: 24px; height: 24px;
+        border-radius: 50%;
+        cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center;
+        transition: background 150ms ease, color 150ms ease;
+        font-family: inherit;
+      }
+      .team-remove:hover { background: rgba(199, 90, 60, 0.15); color: var(--danger); }
+      .team-role-select {
+        padding: 4px 8px;
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid rgba(0, 0, 0, 0.2);
+        border-radius: 999px;
+        color: #5a2ca0;
+        font-size: 14px; font-weight: 500;
+        font-family: inherit;
+        outline: none;
+        text-transform: capitalize;
+      }
+      .team-email {
+        font-size: 15px; color: var(--ink); opacity: 0.85;
+        font-family: 'Inter', system-ui, sans-serif;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .team-invite-form {
+        margin-top: 24px;
+        padding-top: 24px;
+        border-top: 1px solid rgba(0, 0, 0, 0.1);
+        display: flex; flex-direction: column; gap: 16px;
+      }
+      .team-invite-inputs {
+        display: flex; gap: 12px;
+      }
+      .team-field { flex: 1; min-width: 0; }
+      .team-field-role { flex: 0 0 140px; }
+      .team-field input,
+      .team-field select {
+        width: 100%;
+        background: rgba(255, 255, 255, 0.6);
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 8px;
+        padding: 10px 14px;
+        color: var(--ink);
+        font-size: 15px;
+        font-family: inherit;
+        outline: none;
+      }
+      .team-field input:focus,
+      .team-field select:focus {
+        border-color: #5a2ca0;
+        background: rgba(255, 255, 255, 0.85);
+      }
+      .team-invite-action {
+        display: flex; align-items: center; justify-content: flex-end; gap: 16px;
+      }
+      .team-invite-action .field-hint { color: rgba(0, 0, 0, 0.55); font-size: 14px; }
+      .btn-amber {
+        background: linear-gradient(
+          180deg,
+          color-mix(in srgb, #D4A055 85%, transparent) 0%,
+          color-mix(in srgb, #D4A055 65%, transparent) 100%
+        );
+        color: var(--ink);
+        border: 1px solid color-mix(in srgb, #D4A055 60%, transparent);
+        border-radius: 14px;
+        padding: 10px 22px;
+        font-weight: 600; font-size: 15px;
+        font-family: inherit;
+        cursor: pointer;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.25),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+          0 8px 20px rgba(0, 0, 0, 0.3),
+          0 2px 4px rgba(0, 0, 0, 0.18);
+        backdrop-filter: blur(12px) saturate(140%);
+        -webkit-backdrop-filter: blur(12px) saturate(140%);
+        text-shadow: 0 1px 2px rgba(255, 255, 255, 0.15);
+        transition: transform 200ms ease, box-shadow 200ms ease;
+      }
+      .btn-amber:hover {
+        transform: translateY(-1px);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.32),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+          0 10px 24px rgba(0, 0, 0, 0.36),
+          0 3px 6px rgba(0, 0, 0, 0.22);
+      }
+      .btn-amber:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+      .team-no-invite {
+        margin: 24px 0 0;
+        padding: 16px 0 0;
+        border-top: 1px solid rgba(0, 0, 0, 0.1);
+        color: rgba(0, 0, 0, 0.55);
+        font-size: 14px;
+        text-align: center;
+      }
+    </style>
 
     <script>
       (function () {
@@ -248,69 +419,95 @@ function renderTeamPage(opts: {
           });
         }
 
-        // ---- Role change (PATCH) ----
-        document.querySelectorAll('.role-select').forEach(function (sel) {
-          sel.addEventListener('change', async function () {
-            if (!isOwner) return;
-            var targetUserId = sel.getAttribute('data-user-id');
-            var newRole = sel.value;
-            var oldRole = sel.getAttribute('data-old-role') || sel.value;
-            if (!confirm('Change role to ' + newRole + '?')) {
-              sel.value = oldRole;
-              return;
-            }
-            sel.setAttribute('data-old-role', newRole);
-            try {
-              var res = await fetch('/api/orgs/' + orgId + '/members/' + targetUserId + '/role', {
-                method: 'PATCH', credentials: 'include',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ role: newRole })
-              });
-              var data = await res.json();
-              if (res.ok) {
-                toast('Role updated', 'success');
-                setTimeout(function () { window.location.reload(); }, 400);
-              } else {
-                toast(data.message || 'Failed', 'error');
-                sel.value = oldRole;
-              }
-            } catch (err) {
-              toast('Network error', 'error');
-              sel.value = oldRole;
+        // ---- Role change — click role pill in the card to convert to a select ----
+        document.addEventListener('click', function (e) {
+          var pill = e.target.closest('.team-role-editable');
+          if (!pill) return;
+          if (pill.querySelector('select')) return; // already editing
+          var userId = pill.getAttribute('data-user-id');
+          var current = pill.getAttribute('data-current-role');
+          var sel = document.createElement('select');
+          sel.className = 'team-role-select';
+          sel.setAttribute('data-user-id', userId);
+          sel.setAttribute('data-old-role', current);
+          ['owner', 'admin', 'member'].forEach(function (r) {
+            var opt = document.createElement('option');
+            opt.value = r; opt.textContent = r.charAt(0).toUpperCase() + r.slice(1);
+            if (r === current) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          pill.replaceWith(sel);
+          sel.focus();
+          sel.addEventListener('change', async function () { await changeRole(sel); });
+          sel.addEventListener('blur', function () {
+            // If still a select (no change happened), revert to pill.
+            if (sel.parentNode) {
+              var newPill = document.createElement('span');
+              newPill.className = 'team-role-pill team-role-editable';
+              newPill.setAttribute('data-user-id', userId);
+              newPill.setAttribute('data-current-role', sel.value);
+              newPill.textContent = sel.value;
+              sel.replaceWith(newPill);
             }
           });
         });
 
-        // ---- Remove member (DELETE) ----
-        document.querySelectorAll('.btn-remove-member').forEach(function (btn) {
-          if (btn.disabled) return;
-          btn.addEventListener('click', async function () {
-            var targetUserId = btn.getAttribute('data-user-id');
-            var name = btn.getAttribute('data-user-name') || 'this member';
-            if (targetUserId === meId) {
-              toast('You cannot remove yourself. Ask another owner.', 'error');
-              return;
+        async function changeRole(sel) {
+          if (!isOwner) return;
+          var targetUserId = sel.getAttribute('data-user-id');
+          var newRole = sel.value;
+          var oldRole = sel.getAttribute('data-old-role') || sel.value;
+          if (newRole === oldRole) return;
+          if (!confirm('Change role to ' + newRole + '?')) {
+            sel.value = oldRole;
+            return;
+          }
+          try {
+            var res = await fetch('/api/orgs/' + orgId + '/members/' + targetUserId + '/role', {
+              method: 'PATCH', credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ role: newRole })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              toast('Role updated', 'success');
+              setTimeout(function () { window.location.reload(); }, 400);
+            } else {
+              toast(data.message || 'Failed', 'error');
+              sel.value = oldRole;
             }
-            if (!confirm('Remove ' + name + ' from this org? They will lose access immediately.')) return;
-            btn.disabled = true;
-            try {
-              var res = await fetch('/api/orgs/' + orgId + '/members/' + targetUserId, {
-                method: 'DELETE', credentials: 'include',
-                headers: { 'content-type': 'application/json' }
-              });
-              var data = await res.json();
-              if (res.ok) {
-                toast('Member removed', 'success');
-                setTimeout(function () { window.location.reload(); }, 400);
-              } else {
-                toast(data.message || 'Failed', 'error');
-                btn.disabled = false;
-              }
-            } catch (err) {
-              toast('Network error', 'error');
+          } catch (err) {
+            toast('Network error', 'error');
+            sel.value = oldRole;
+          }
+        }
+
+        // ---- Remove member — small × on each card row (owners only) ----
+        document.addEventListener('click', async function (e) {
+          var btn = e.target.closest('.team-remove');
+          if (!btn) return;
+          var targetUserId = btn.getAttribute('data-user-id');
+          var name = btn.getAttribute('data-user-name') || 'this member';
+          if (targetUserId === meId) { toast('You cannot remove yourself. Ask another owner.', 'error'); return; }
+          if (!confirm('Remove ' + name + ' from this org? They will lose access immediately.')) return;
+          btn.disabled = true;
+          try {
+            var res = await fetch('/api/orgs/' + orgId + '/members/' + targetUserId, {
+              method: 'DELETE', credentials: 'include',
+              headers: { 'content-type': 'application/json' }
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              toast('Member removed', 'success');
+              setTimeout(function () { window.location.reload(); }, 400);
+            } else {
+              toast(data.message || 'Failed', 'error');
               btn.disabled = false;
             }
-          });
+          } catch (err) {
+            toast('Network error', 'error');
+            btn.disabled = false;
+          }
         });
 
         // ---- Cancel invite (DELETE) ----
@@ -356,7 +553,8 @@ function renderTeamPage(opts: {
     body,
     env: 'signed-in',
     user,
-    topnav: TOPNAV.map((n) => ({ ...n, active: n.href === '/app/team' })),
+    topnav: APP_TOPNAV,
+    currentPath: opts.currentPath,
     orgs: opts.orgs,
     trial: opts.trial,
   });
@@ -472,6 +670,7 @@ app.get('/', async (c) => {
       user,
       org,
       orgs,
+      currentPath: c.req.path,
       members,
       invites,
       sort,

@@ -820,17 +820,23 @@ bids.patch('/:id', async (c) => {
 //   sent   → viewed | won | lost
 //   viewed → won | lost
 //   won    → (terminal in v1)
-//   lost   → (terminal in v1)
+//   lost   → draft (reopen as draft — preserves line items + history, lets
+//                   the operator edit prices and re-send without losing
+//                   context. Distinct from "Duplicate" which copies a new
+//                   bid and starts a fresh lifecycle.)
 //
 // Side effects per transition:
 //   draft → sent     : set sentAt = now
 //   sent  → viewed   : set viewedAt = now (only if null)
 //   any   → won|lost : set decidedAt = now
+//   lost  → draft    : clear decidedAt so the timeline reflects the
+//                      "reopened" lifecycle (the old decidedAt is still
+//                      available via the audit log on the detail page)
 //
 // Records a `bid_status_changed` usage event on every successful transition
 // with metadata { from, to }. Best-effort, never throws.
 //
-// Body: { status: 'sent' | 'viewed' | 'won' | 'lost' }
+// Body: { status: 'sent' | 'viewed' | 'won' | 'lost' | 'draft' }
 
 /**
  * The full bid status state machine. Exported so the rules can be
@@ -841,7 +847,7 @@ export const BID_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
   sent: ['viewed', 'won', 'lost'],
   viewed: ['won', 'lost'],
   won: [],
-  lost: [],
+  lost: ['draft'], // reopen as draft for re-engagement
 };
 
 export function canTransitionBidStatus(from: string, to: string): boolean {
@@ -855,7 +861,11 @@ function validatePatchBidStatusBody(raw: unknown): PatchBidStatusBody | { error:
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
   const r = raw as Record<string, unknown>;
   if (typeof r.status !== 'string') return { error: 'status is required' };
-  const allowed = ['sent', 'viewed', 'won', 'lost'] as const;
+  // 'draft' is allowed because the only way to reach this validator
+  // with status='draft' is via lost → draft (reopen), which the
+  // state-machine check below enforces. Direct draft → draft (no-op)
+  // is rejected by the same check.
+  const allowed = ['sent', 'viewed', 'won', 'lost', 'draft'] as const;
   if (!(allowed as readonly string[]).includes(r.status)) {
     return { error: `status must be one of: ${allowed.join(', ')}` };
   }
@@ -866,7 +876,7 @@ bids.patch('/:id/status', async (c) => {
   const parsed = await parseJson<PatchBidStatusBody>(c, validatePatchBidStatusBody);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
-  const nextStatus = body.status as 'sent' | 'viewed' | 'won' | 'lost';
+  const nextStatus = body.status as 'sent' | 'viewed' | 'won' | 'lost' | 'draft';
 
   const db = getDb(c.env.DB);
   const org = c.get('org');
@@ -888,8 +898,8 @@ bids.patch('/:id/status', async (c) => {
       {
         error: 'invalid_transition',
         message:
-          prevStatus === 'won' || prevStatus === 'lost'
-            ? `Bid is already ${prevStatus}; status changes are not allowed in v1.`
+          prevStatus === 'won'
+            ? `Bid is already won; status changes are not allowed in v1.`
             : `Cannot transition from '${prevStatus}' to '${nextStatus}'.`,
         allowedNext: allowed,
       },
@@ -905,6 +915,11 @@ bids.patch('/:id/status', async (c) => {
   if (nextStatus === 'sent' && !prev.sentAt) updates.sentAt = now;
   if (nextStatus === 'viewed' && !prev.viewedAt) updates.viewedAt = now;
   if (nextStatus === 'won' || nextStatus === 'lost') updates.decidedAt = now;
+  // Reopen (lost → draft): clear decidedAt so the timeline reflects
+  // the new lifecycle. The old decidedAt is preserved in the
+  // `bid_status_changed` audit event and (eventually) in the bid
+  // history view. v1 doesn't render the old value back; v2 can.
+  if (prevStatus === 'lost' && nextStatus === 'draft') updates.decidedAt = null;
 
   // Auto-convert on win (week 8): if this bid has a prospectId and no
   // customerId, the bid winning means the prospect wins. Convert them.

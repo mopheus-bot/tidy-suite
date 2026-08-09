@@ -89,26 +89,6 @@
       --shadow-2: 0 2px 4px rgba(0,0,0,0.4), 0 24px 64px rgba(0,0,0,0.5);
       --grain: rgba(255, 220, 180, 0.03);
     }
-    :root[data-theme="light"] {
-      --ink: #F8F4ED;
-      --ink-2: #FDF9F2;
-      --ink-3: #FFFFFF;
-      --paper: #1A1410;
-      --paper-2: #5A4F45;
-      --paper-3: #6B5F50;
-      --primary: #4F2670;
-      --primary-deep: #3A1A52;
-      --primary-glow: rgba(79, 38, 112, 0.10);
-      --terra: var(--primary);
-      --terra-deep: var(--primary-deep);
-      --on-primary: #F5EFE6;
-      --amber: #B8842E;
-      --rule: rgba(26, 20, 16, 0.10);
-      --rule-strong: rgba(26, 20, 16, 0.20);
-      --shadow-1: 0 1px 2px rgba(60,40,20,0.06), 0 8px 24px rgba(60,40,20,0.08);
-      --shadow-2: 0 2px 4px rgba(60,40,20,0.10), 0 24px 64px rgba(60,40,20,0.14);
-      --grain: rgba(60, 40, 20, 0.02);
-    }
 
     /* ---------- RESET ---------- */
     *, *::before, *::after { box-sizing: border-box; }
@@ -264,23 +244,6 @@
       transition: color 200ms ease, background 200ms ease;
     }
     .nav-link:hover { color: var(--paper); background: var(--rule); }
-
-    .theme-toggle {
-      background: transparent;
-      border: 1px solid var(--rule-strong);
-      color: var(--paper-2);
-      width: 36px;
-      height: 36px;
-      border-radius: 8px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 200ms ease;
-    }
-    .theme-toggle:hover { color: var(--paper); border-color: var(--paper-2); }
-    .theme-toggle .sun { display: none; }
-    :root[data-theme="dark"] .theme-toggle .sun { display: block; }
-    :root[data-theme="dark"] .theme-toggle .moon { display: none; }
 
     .btn-cta-header {
       background: var(--terra);
@@ -1212,12 +1175,12 @@
 
     /* ---------- PRINT STYLES (used when a user prints a page) ---------- */
     @media print {
-      :root[data-theme="dark"], :root[data-theme="light"] {
+      :root[data-theme="dark"] {
         --ink: #FFFFFF; --paper: #000000; --paper-2: #222; --paper-3: #555;
         --rule: #DDD;
       }
       body { background: #FFF; color: #000; }
-      .site-header, .site-footer, .nav-actions, .theme-toggle, .btn-cta-header,
+      .site-header, .site-footer, .nav-actions, .btn-cta-header,
       .cta-row, .mockup-card .mockup-img-wrap::after,
       .reveal { display: none !important; }
       a { color: #000; text-decoration: underline; }
@@ -1255,15 +1218,6 @@
         <a class="nav-link" href="#faq">FAQ</a>
         <a class="nav-link always-show" href="/about">About</a>
         <a class="nav-link always-show" href="/contact">Contact</a>
-        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
-          <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M14 9.5A6 6 0 0 1 6.5 2 6 6 0 1 0 14 9.5z"/>
-          </svg>
-          <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="8" cy="8" r="3.5"/>
-            <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/>
-          </svg>
-        </button>
         <a class="btn-ghost-header" href="/app">Log in</a>
         <a class="btn-cta-header" href="/app?mode=signup">Sign up</a>
       </div>
@@ -1455,7 +1409,7 @@
           </figure>
           <figure class="mockup-card reveal">
             <div class="mockup-img-wrap">
-              <img src="./imgs/pipeline.png" alt="Tidy bid pipeline dashboard" loading="lazy" onerror="this.style.display='none'" />
+              <img src="./imgs/illus-pipeline-2k.png" alt="Tidy bid pipeline dashboard" loading="lazy" onerror="this.style.display='none'" />
             </div>
             <figcaption>
               <span class="mockup-label">Bid pipeline</span>
@@ -1465,7 +1419,7 @@
           </figure>
           <figure class="mockup-card reveal">
             <div class="mockup-img-wrap">
-              <img src="./imgs/calculator.png" alt="Tidy bid calculator with per-user pricing math" loading="lazy" onerror="this.style.display='none'" />
+              <img src="./imgs/illus-bids-2k.png" alt="Tidy bid calculator with per-user pricing math" loading="lazy" onerror="this.style.display='none'" />
             </div>
             <figcaption>
               <span class="mockup-label">Bid calculator</span>
@@ -1714,33 +1668,6 @@
   </footer>
 
   <script>
-    // ---------- THEME TOGGLE ----------
-    (function () {
-      const STORAGE_KEY = 'tidy-theme';
-      const root = document.documentElement;
-      const toggle = document.getElementById('themeToggle');
-
-      function applyTheme(t) {
-        root.setAttribute('data-theme', t);
-      }
-
-      // Load preference
-      let pref;
-      try { pref = localStorage.getItem(STORAGE_KEY); } catch (e) {}
-      if (!pref) {
-        pref = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-      }
-      applyTheme(pref);
-
-      if (toggle) {
-        toggle.addEventListener('click', function () {
-          const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-          applyTheme(next);
-          try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
-        });
-      }
-    })();
-
     // ---------- HEADER SCROLL STATE ----------
     (function () {
       const header = document.getElementById('siteHeader');

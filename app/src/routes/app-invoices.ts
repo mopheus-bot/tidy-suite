@@ -1,12 +1,14 @@
 /**
- * /app/invoices — Invoice list + create (inline).
+ * /app/invoices — Invoice list (cream cards).
  *
  * Server-rendered HTML. List of invoices with status filter pills.
- * The "+ New invoice" button shows an inline create form (customer dropdown
- * from the org's customers, line items added with JS).
+ * The "+ New invoice" button shows an inline create form (customer
+ * dropdown from the org's customers, line items added with JS).
  *
- * v0.8 (week 9): first cut. Per-row actions: view (detail page), delete
- * (drafts only). PDF download + send/mark-paid live on the detail page.
+ * v0.9: redesigned from a sortable table to cream cards to match the
+ * dashboard. Sort moved to a dropdown in the filter bar. The aging
+ * summary banner (overdue amounts by age bucket) stays above the
+ * card list — it's a high-signal summary that operators check daily.
  */
 import { Hono } from 'hono';
 import { and, asc, desc, eq, like, or, type SQL, inArray } from 'drizzle-orm';
@@ -17,7 +19,7 @@ import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { buildAgingReport, daysPastDue, agingBucket } from '../lib/late-invoices';
-import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
+import { readListParams, searchForm, buildHref, type SortDir } from '../lib/list';
 
 const appInvoices = new Hono<{
   Bindings: Env;
@@ -38,6 +40,11 @@ appInvoices.use('*', async (c, next) => {
 const INVOICE_STATUSES = ['draft', 'sent', 'paid', 'overdue', 'void'] as const;
 type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
+type SortField = 'number' | 'customer' | 'status' | 'total' | 'due' | 'age' | 'created';
+const SORT_FIELDS = ['number', 'customer', 'status', 'total', 'due', 'age', 'created'] as const;
+const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
+const BASE = '/app/invoices';
+
 function formatCentsServer(cents: number): string {
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
@@ -46,15 +53,53 @@ function formatCentsServer(cents: number): string {
   return `${sign}$${d.toLocaleString('en-US')}.${(c < 10 ? '0' : '') + c}`;
 }
 
-function formatDate(iso: string | null | undefined): string {
+function formatAbsoluteDate(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-function statusBadge(status: InvoiceStatus): string {
-  return `<span class="badge badge-${status}">${status}</span>`;
+function sortDropdown(qs: URLSearchParams, base: string): string {
+  const status = qs.get('status');
+  const q = qs.get('q');
+  const current = `${qs.get('sort') ?? 'created'}-${qs.get('dir') ?? 'desc'}`;
+  const options = [
+    { value: 'created-desc', label: 'Newest first' },
+    { value: 'created-asc', label: 'Oldest first' },
+    { value: 'due-asc', label: 'Due soonest' },
+    { value: 'due-desc', label: 'Due latest' },
+    { value: 'age-desc', label: 'Most overdue' },
+    { value: 'total-desc', label: 'Highest total' },
+    { value: 'total-asc', label: 'Lowest total' },
+    { value: 'number-asc', label: 'Invoice # A–Z' },
+  ];
+  const hidden: string[] = [];
+  if (status) hidden.push(`<input type="hidden" name="status" value="${escape(status)}" />`);
+  if (q) hidden.push(`<input type="hidden" name="q" value="${escape(q)}" />`);
+  return `<form class="sort-form" method="get" action="${base}">
+    ${hidden.join('\n    ')}
+    <label class="sort-label">Sort</label>
+    <select name="sort-pair" onchange="this.form.submit()" aria-label="Sort order">
+      ${options.map((o) => `<option value="${o.value}"${o.value === current ? ' selected' : ''}>${o.label}</option>`).join('')}
+    </select>
+    <input type="hidden" name="sort" value="" id="sort-pair-sort" />
+    <input type="hidden" name="dir" value="" id="sort-pair-dir" />
+  </form>
+  <script>
+    (function () {
+      var form = document.querySelector('form.sort-form');
+      if (!form) return;
+      function split() {
+        var pair = form.querySelector('select[name="sort-pair"]').value;
+        var parts = pair.split('-');
+        form.querySelector('#sort-pair-sort').value = parts[0] || 'created';
+        form.querySelector('#sort-pair-dir').value = parts[1] || 'desc';
+      }
+      form.addEventListener('submit', split);
+      form.querySelector('select[name="sort-pair"]').addEventListener('change', split);
+    })();
+  </script>`;
 }
 
 appInvoices.get('/', async (c) => {
@@ -71,7 +116,7 @@ appInvoices.get('/', async (c) => {
   const validStatus = status && (INVOICE_STATUSES as readonly string[]).includes(status)
     ? (status as InvoiceStatus)
     : null;
-  const { q, sort, dir } = readListParams(qs, ['number', 'customer', 'status', 'total', 'due', 'age', 'created'] as const, ['created', 'desc'] as const);
+  const { q, sort, dir } = readListParams(qs, SORT_FIELDS, DEFAULT_SORT);
 
   const filters: SQL[] = [eq(schema.invoices.orgId, orgId)];
   if (validStatus) filters.push(eq(schema.invoices.status, validStatus));
@@ -130,7 +175,7 @@ appInvoices.get('/', async (c) => {
     .where(eq(schema.invoices.orgId, orgId));
   const aging = buildAgingReport(agingInputRows, new Date());
 
-  // Customer names for the table.
+  // Customer names for the cards.
   const customerIds = Array.from(new Set(rows.map((r) => r.customerId).filter((id): id is string => Boolean(id))));
   let customerNameById: Record<string, string> = {};
   if (customerIds.length > 0) {
@@ -155,14 +200,14 @@ appInvoices.get('/', async (c) => {
   }
 
   const filterLinks = [
-    `<a href="${buildHref('/app/invoices', qs, { status: null })}"${validStatus === null ? ' class="active"' : ''}>All</a>`,
+    `<a href="${buildHref(BASE, qs, { status: null })}"${validStatus === null ? ' class="active"' : ''}>All</a>`,
     ...INVOICE_STATUSES.map(
-      (s) => `<a href="${buildHref('/app/invoices', qs, { status: s })}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
+      (s) => `<a href="${buildHref(BASE, qs, { status: s })}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
     ),
   ].join('');
 
   const createForm = showCreate
-    ? `<form class="card" id="invoice-create-form" style="margin-top:24px;">
+    ? `<form class="cream-card-sm" id="invoice-create-form" style="margin-top:24px;">
         <div class="profile-grid">
           <div class="field">
             <label>Customer *</label>
@@ -197,73 +242,57 @@ appInvoices.get('/', async (c) => {
       </form>`
     : '';
 
-  // The list lives in a card with status filter + search at the top
-  // so the filters feel like properties of the table, not separate
-  // sections. Same pattern as /app/team.
-  const tableBody = rows.length === 0
-    ? `<div class="card">
+  const cardBody = rows.length === 0
+    ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All invoices <span class="muted">(0)</span></h2>
           <div class="filter-group">
             <span class="eyebrow">Filter</span>
             ${filterLinks}
           </div>
-          ${searchForm(qs, '/app/invoices', { placeholder: 'Search invoice # or customer…' })}
+          ${sortDropdown(qs, BASE)}
+          ${searchForm(qs, BASE, { placeholder: 'Search invoice # or customer…' })}
         </div>
-        <div class="table-empty">
-          <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} invoices.` : 'No invoices yet'}</h2>
-          <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or create a new invoice.' : 'Create one from a won bid, or build it manually.'}</p>
-        </div>
+      </div>
+      <div class="table-empty">
+        <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} invoices.` : 'No invoices yet'}</h2>
+        <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or create a new invoice.' : 'Create one from a won bid, or build it manually.'}</p>
       </div>`
-    : `<div class="card">
+    : `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All invoices <span class="muted">(${rows.length})</span></h2>
           <div class="filter-group">
             <span class="eyebrow">Filter</span>
             ${filterLinks}
           </div>
-          ${searchForm(qs, '/app/invoices', { placeholder: 'Search invoice # or customer…' })}
+          ${sortDropdown(qs, BASE)}
+          ${searchForm(qs, BASE, { placeholder: 'Search invoice # or customer…' })}
         </div>
-        <table class="table">
-        <thead>
-          <tr>
-            ${sortTh('number', 'Invoice #', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
-            <th>Customer</th>
-            ${sortTh('status', 'Status', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
-            ${sortTh('total', 'Total', sort, dir, qs, ['total', 'created'] as const, 'right', '/app/invoices')}
-            ${sortTh('due', 'Due', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
-            ${sortTh('age', 'Age', sort, dir, qs, ['total', 'created'] as const, 'left', '/app/invoices')}
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
+      </div>
+      <ul class="invoice-list" aria-label="Invoices">
           ${rows.map((inv) => {
             const customerName = customerNameById[inv.customerId] ?? '—';
             const dpd = daysPastDue(inv.dueDate, new Date());
-            const ageCell = (() => {
-              if (dpd === null) return '<span class="muted">—</span>';
-              if (dpd <= 0) return `<span class="muted">${dpd === 0 ? 'due today' : `in ${-dpd}d`}</span>`;
+            const ageLine = (() => {
+              if (dpd === null) return `<span style="color:rgba(0,0,0,0.5);">No due date</span>`;
+              if (dpd <= 0) return `<span style="color:rgba(0,0,0,0.55);">${dpd === 0 ? 'due today' : `due in ${-dpd}d`} · ${escape(formatAbsoluteDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate))}</span>`;
               const bucket = agingBucket(dpd);
-              const cls = bucket === '1-30' ? 'age-warn' : 'age-bad';
-              return `<span class="${cls}">${dpd}d late</span>`;
+              const cls = bucket === '1-30' ? 'invoice-card-age-warn' : 'invoice-card-age-bad';
+              return `<span class="${cls}">${dpd}d late · ${escape(formatAbsoluteDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate))}</span>`;
             })();
-            return `
-            <tr>
-              <td><a href="/app/invoices/${escape(inv.id)}">${escape(inv.invoiceNumber)}</a></td>
-              <td>${escape(customerName)}</td>
-              <td>${statusBadge(inv.status as InvoiceStatus)}</td>
-              <td class="mono">${formatCentsServer(inv.totalCents)}</td>
-              <td>${formatDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate)}</td>
-              <td>${ageCell}</td>
-              <td style="text-align:right;">
-                ${inv.status === 'draft' ? `<button class="btn btn-sm btn-danger" data-action="delete" data-invoice-id="${escape(inv.id)}">Delete</button>` : ''}
-              </td>
-            </tr>
-          `;
+            return `<li><a class="invoice-card" href="/app/invoices/${escape(inv.id)}" aria-label="Open invoice ${escape(inv.invoiceNumber)}">
+              <div class="invoice-card-info">
+                <div class="invoice-card-number">${escape(inv.invoiceNumber)}</div>
+                <div class="invoice-card-customer">${escape(customerName)}</div>
+              </div>
+              <span class="invoice-card-status invoice-card-status-${escape(inv.status)}">${escape(inv.status)}</span>
+              <div>
+                <div class="invoice-card-money">${formatCentsServer(inv.totalCents)}</div>
+                <div class="invoice-card-age">${ageLine}</div>
+              </div>
+            </a>${inv.status === 'draft' ? `<div style="margin:-4px 22px 12px;display:flex;justify-content:flex-end;"><button class="building-card-action building-card-action-danger" data-action="delete" data-invoice-id="${escape(inv.id)}">Delete</button></div>` : ''}</li>`;
           }).join('')}
-        </tbody>
-      </table>
-      </div>`;
+        </ul>`;
 
   const body = `
     <div class="shell">
@@ -301,13 +330,8 @@ appInvoices.get('/', async (c) => {
       </div>
       ` : ''}
 
-      <div style="display:flex;gap:8px;margin-bottom:20px;font-size:13px;flex-wrap:wrap;">
-        <span class="eyebrow" style="margin-right:4px;">Filter</span>
-        ${filterLinks}
-      </div>
-
       ${createForm}
-      ${tableBody}
+      ${cardBody}
     </div>
 
     <script>
@@ -431,7 +455,8 @@ appInvoices.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Invoices' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       trial,
     }),
     200,
