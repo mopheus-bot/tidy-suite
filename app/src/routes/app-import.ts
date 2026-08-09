@@ -55,90 +55,172 @@ appImport.get('/', async (c) => {
 
   const body = `
     <div class="shell import-shell">
-      <div class="page-head">
-        <div>
-          <span class="eyebrow">Bulk import</span>
-          <h1>Import bids from CSV</h1>
-          <p class="page-sub">Drop a CSV. We'll preview, then create customers, buildings, and bids in one shot.</p>
-        </div>
-        <a class="btn" href="/app/bids">← Back to bids</a>
+      <div class="page-head" style="margin-bottom:8px;">
+        <div></div>
+        <a class="btn btn-ghost" href="/app/bids">← Back to bids</a>
       </div>
 
-      <div class="import-card">
-        <div class="dropzone" id="dropzone" tabindex="0">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 5v12"/>
-          </svg>
-          <div class="dropzone-title">Drop a CSV here, or <label for="file-input" class="dropzone-link">browse<input type="file" id="file-input" accept=".csv,text/csv" hidden /></label></div>
-          <div class="dropzone-hint">Up to 200 rows. The same file is safe to re-import (duplicates are skipped).</div>
-        </div>
-
-        <div class="preview-card" id="preview" style="display:none;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px;">
-            <div>
-              <div class="card-label">Preview · <span id="preview-meta">—</span></div>
-              <div class="card-sub">First 5 rows of <span id="preview-filename" class="mono">file.csv</span>. Full file submits below.</div>
-            </div>
-            <button class="btn btn-ghost" id="clear-btn" type="button">Clear</button>
+      <div class="import-card-wrap">
+        <div class="import-card">
+          <div class="import-card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 5v12"/>
+            </svg>
           </div>
-          <div class="preview-table-wrap"><table class="table" id="preview-table"></table></div>
-        </div>
+          <h2 class="import-card-title">Import Bids</h2>
+          <p class="import-card-subtitle">Drop a CSV to seed customers, buildings, profiles, and bids in one shot.</p>
 
-        <div class="action-bar" id="action-bar" style="display:none;">
-          <button class="btn btn-primary" id="import-btn" type="button">Import N bid(s)</button>
-          <span class="field-hint" id="import-status"></span>
-        </div>
-
-        <div class="result-card" id="result" style="display:none;"></div>
-
-        <details class="format-help" style="margin-top:24px;">
-          <summary>CSV format reference</summary>
-          <div style="margin-top:12px;color:var(--paper-2);font-size:14px;line-height:1.7;">
-            <p style="margin:0 0 8px;">One row per line item — multi-line-item bids repeat the bid-level fields across rows. Required columns:</p>
-            <ul style="margin:0 0 12px 20px;">
-              <li><span class="mono">bid_title, customer_name, profile_name</span></li>
-              <li><span class="mono">line_item_description, line_item_task, line_item_sqft, line_item_hours, line_item_rate_per_hour_cents</span></li>
-            </ul>
-            <p style="margin:0 0 8px;">Optional columns: <span class="mono">customer_email, customer_phone, customer_address, building_name, building_address, building_sqft, building_num_rooms, building_segment, visits_per_month, bid_status, bid_cover_subtitle, bid_notes</span></p>
-            <p style="margin:0;">A sample CSV ships in <span class="mono">app/fixtures/sample-bids.csv</span> for trying the flow.</p>
+          <div class="dropzone" id="dropzone" tabindex="0">
+            <svg class="dropzone-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>
+            </svg>
+            <div class="dropzone-title">Drop CSV here, or <label for="file-input" class="dropzone-link">browse<input type="file" id="file-input" accept=".csv,text/csv" hidden /></label></div>
+            <div class="dropzone-hint">Up to 200 rows. Re-imports are safe — duplicates are skipped.</div>
           </div>
-        </details>
+
+          <ul class="import-checklist" aria-label="What this import creates">
+            <li class="checklist-item">
+              <span class="check-icon" aria-hidden="true">✓</span>
+              <span>Customers</span>
+            </li>
+            <li class="checklist-item">
+              <span class="check-icon" aria-hidden="true">✓</span>
+              <span>Buildings</span>
+            </li>
+            <li class="checklist-item">
+              <span class="check-icon" aria-hidden="true">✓</span>
+              <span>Price profiles</span>
+            </li>
+            <li class="checklist-item">
+              <span class="check-icon" aria-hidden="true">✓</span>
+              <span>Bids with line items</span>
+            </li>
+          </ul>
+
+          <div class="import-card-action" id="action-bar" style="display:none;">
+            <span class="action-status" id="import-status"></span>
+            <button class="btn btn-primary" id="import-btn" type="button">Import <span id="import-count">0</span> bid(s)</button>
+          </div>
+        </div>
       </div>
+
+      <div class="preview-card" id="preview" style="display:none;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <div class="card-label">Preview · <span id="preview-meta">—</span></div>
+            <div class="card-sub">First 5 rows of <span id="preview-filename" class="mono">file.csv</span>. Full file submits below.</div>
+          </div>
+          <button class="btn btn-ghost" id="clear-btn" type="button">Clear</button>
+        </div>
+        <div class="preview-table-wrap"><table class="table" id="preview-table"></table></div>
+      </div>
+
+      <div class="result-card" id="result" style="display:none;"></div>
+
+      <details class="format-help" style="margin-top:24px;">
+        <summary>CSV format reference</summary>
+        <div style="margin-top:12px;color:var(--paper-2);font-size:14px;line-height:1.7;">
+          <p style="margin:0 0 8px;">One row per line item — multi-line-item bids repeat the bid-level fields across rows. Required columns:</p>
+          <ul style="margin:0 0 12px 20px;">
+            <li><span class="mono">bid_title, customer_name, profile_name</span></li>
+            <li><span class="mono">line_item_description, line_item_task, line_item_sqft, line_item_hours, line_item_rate_per_hour_cents</span></li>
+          </ul>
+          <p style="margin:0 0 8px;">Optional columns: <span class="mono">customer_email, customer_phone, customer_address, building_name, building_address, building_sqft, building_num_rooms, building_segment, visits_per_month, bid_status, bid_cover_subtitle, bid_notes</span></p>
+          <p style="margin:0;">A sample CSV ships in <span class="mono">app/fixtures/sample-bids.csv</span> for trying the flow.</p>
+        </div>
+      </details>
     </div>
 
     <style>
-      .import-shell { max-width: 880px; }
+      .import-shell { max-width: 720px; margin: 0 auto; }
+      .import-card-wrap {
+        display: flex; justify-content: center;
+        padding: 32px 0;
+      }
       .import-card {
-        background: var(--ink-2);
-        border: 1px solid var(--rule);
-        border-radius: 16px;
-        padding: 28px;
+        position: relative;
+        width: 100%;
+        background: var(--paper);
+        color: var(--ink);
+        border: 1px solid #d4af37;
+        border-radius: 20px;
+        padding: 44px 48px;
+        box-shadow:
+          0 0 90px 24px rgba(167, 139, 250, 0.4),
+          0 24px 64px rgba(0, 0, 0, 0.55);
+        display: flex; flex-direction: column;
+      }
+      .import-card-icon {
+        width: 56px; height: 56px;
+        background: rgba(167, 139, 250, 0.22);
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        color: #5a2ca0;
+        margin-bottom: 20px;
+        box-shadow:
+          inset 0 -2px 4px rgba(0, 0, 0, 0.1),
+          inset 0 2px 3px rgba(255, 255, 255, 0.6),
+          0 1px 2px rgba(0, 0, 0, 0.15);
+      }
+      .import-card-icon svg { width: 28px; height: 28px; }
+      .import-card-title {
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 40px; font-weight: 700; line-height: 1.1;
+        margin: 0 0 6px; color: var(--ink);
+        letter-spacing: -0.02em;
+      }
+      .import-card-subtitle {
+        font-size: 17px; color: var(--ink); line-height: 1.5;
+        margin: 0 0 28px; opacity: 0.7;
       }
       .dropzone {
-        border: 2px dashed var(--rule-strong);
+        border: 2px dashed rgba(0, 0, 0, 0.22);
         border-radius: 14px;
-        padding: 56px 24px;
+        padding: 40px 24px;
         text-align: center;
         cursor: pointer;
         transition: all 200ms ease;
-        background: var(--ink);
+        background: rgba(255, 255, 255, 0.3);
         outline: none;
       }
       .dropzone:focus-visible, .dropzone.dragover {
-        border-color: var(--primary);
-        background: rgba(102, 51, 153, 0.06);
+        border-color: #5a2ca0;
+        background: rgba(167, 139, 250, 0.14);
       }
-      .dropzone svg { color: var(--paper-3); margin-bottom: 12px; }
-      .dropzone-title { color: var(--paper); font-size: 16px; font-weight: 500; }
+      .dropzone-arrow { color: #5a2ca0; width: 36px; height: 36px; margin-bottom: 12px; }
+      .dropzone-title { color: var(--ink); font-size: 17px; font-weight: 500; }
       .dropzone-link {
-        color: var(--primary); text-decoration: underline; cursor: pointer;
+        color: #5a2ca0; text-decoration: underline; cursor: pointer; font-weight: 600;
       }
-      .dropzone-link:hover { color: var(--primary-deep); }
-      .dropzone-hint { color: var(--paper-3); font-size: 13px; margin-top: 8px; }
+      .dropzone-link:hover { color: #4a2485; }
+      .dropzone-hint { color: rgba(0, 0, 0, 0.55); font-size: 13px; margin-top: 8px; }
+      .import-checklist {
+        list-style: none; padding: 0; margin: 24px 0 0;
+        display: grid; grid-template-columns: 1fr 1fr;
+        gap: 12px 28px;
+      }
+      .checklist-item {
+        display: flex; align-items: center; gap: 12px;
+        font-size: 16px; color: var(--ink);
+      }
+      .check-icon {
+        width: 22px; height: 22px;
+        background: #5a2ca0;
+        color: var(--paper);
+        border-radius: 50%;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 13px; font-weight: 700; line-height: 1;
+        flex-shrink: 0;
+      }
+      .import-card-action {
+        margin-top: 28px;
+        display: flex; align-items: center; justify-content: flex-end; gap: 16px;
+      }
+      .import-card-action .action-status { color: rgba(0, 0, 0, 0.55); font-size: 14px; }
       .preview-card {
         margin-top: 24px;
         padding: 18px 20px;
-        background: var(--ink);
+        background: var(--ink-2);
         border: 1px solid var(--rule);
         border-radius: 12px;
       }
@@ -148,7 +230,7 @@ appImport.get('/', async (c) => {
       .result-card {
         margin-top: 24px;
         padding: 18px 20px;
-        background: var(--ink);
+        background: var(--ink-2);
         border: 1px solid var(--rule);
         border-radius: 12px;
       }
@@ -187,6 +269,7 @@ appImport.get('/', async (c) => {
         var clearBtn = document.getElementById('clear-btn');
         var actionBar = document.getElementById('action-bar');
         var importBtn = document.getElementById('import-btn');
+        var importCount = document.getElementById('import-count');
         var importStatus = document.getElementById('import-status');
         var result = document.getElementById('result');
 
@@ -258,7 +341,8 @@ appImport.get('/', async (c) => {
           }).join('') + '</tbody>';
           previewTable.innerHTML = headerHtml + bodyHtml;
           preview.style.display = 'block';
-          importBtn.textContent = 'Import ' + bidCount + ' bid(s)';
+          importBtn.textContent = 'Import ';
+          if (importCount) importCount.textContent = String(bidCount) + ' bid(s)';
           actionBar.style.display = 'flex';
         }
 
@@ -326,7 +410,7 @@ appImport.get('/', async (c) => {
         importBtn.addEventListener('click', async function () {
           if (!currentText) return;
           importBtn.disabled = true;
-          importBtn.textContent = 'Importing…';
+          importBtn.innerHTML = 'Importing…';
           importStatus.textContent = '';
           result.style.display = 'none';
           try {
@@ -501,7 +585,8 @@ appImport.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       trial,
     }),
     200,

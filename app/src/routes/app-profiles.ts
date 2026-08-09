@@ -57,57 +57,58 @@ function renderProfileForm(opts: {
       <div class="productivity-row">
         <input type="text" data-pf-field="task" placeholder="Task (e.g. office)" value="${escape(task)}" />
         <input type="number" data-pf-field="rate" placeholder="sqft/hr" min="1" step="1" value="${sqftPerHour}" />
-        <button type="button" class="btn-remove" data-pf-action="remove" aria-label="Remove task">×</button>
+        <span class="profile-form-suffix">sqft/hr</span>
+        <button type="button" class="profile-form-remove" data-pf-action="remove" aria-label="Remove task">×</button>
       </div>
     `).join('');
 
   return `
-    <form class="card" data-profile-form="${opts.mode}" data-action="${escape(action)}" data-mode="${opts.mode}" style="margin-top:24px;">
-      <div class="profile-grid">
-        <div class="field">
-          <label>Name</label>
-          <input type="text" name="name" required maxlength="100" placeholder="e.g. Daytime commercial" value="${escape(name)}" />
-        </div>
-        <div class="field">
-          <label>Wage ($/hr)</label>
+    <form class="profile-form-card" data-profile-form="${opts.mode}" data-action="${escape(action)}" data-mode="${opts.mode}">
+      <input type="text" name="name" required maxlength="100" class="profile-form-name" placeholder="e.g. Standard" value="${escape(name)}" />
+
+      <div class="profile-form-rows">
+        <div class="profile-form-row">
+          <label>Wage:</label>
           <input type="number" name="wageDollars" min="0" step="0.01" value="${(wage / 100).toFixed(2)}" />
-          <span class="field-hint">e.g. 22.50 for $22.50/hr</span>
+          <span class="profile-form-suffix">$/hr</span>
         </div>
-        <div class="field">
-          <label>Overhead %</label>
+        <div class="profile-form-row">
+          <label>Overhead:</label>
           <input type="number" name="overheadPct" min="0" max="100" step="1" value="${overhead}" />
+          <span class="profile-form-suffix">%</span>
         </div>
-        <div class="field">
-          <label>Profit %</label>
+        <div class="profile-form-row">
+          <label>Profit:</label>
           <input type="number" name="profitPct" min="0" max="100" step="1" value="${profit}" />
+          <span class="profile-form-suffix">%</span>
         </div>
-        <div class="field">
-          <label>Consumables (¢/sqft)</label>
+        <div class="profile-form-row">
+          <label>Consumables:</label>
           <input type="number" name="consumablesCents" min="0" step="1" value="${consumables}" />
-          <span class="field-hint">cents per square foot</span>
-        </div>
-        <div class="field" style="justify-content:flex-end;">
-          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-family:inherit;font-size:14px;color:var(--paper);">
-            <input type="checkbox" name="isDefault" value="true"${isDefault ? ' checked' : ''} style="width:auto;margin:0;" />
-            Set as org default
-          </label>
+          <span class="profile-form-suffix">¢/sqft</span>
         </div>
       </div>
 
-      <div class="field" style="margin-top:8px;">
-        <label>Productivity rates (sqft/hour by task)</label>
-        <span class="field-hint">Drives the bid calculator: hours = sqft ÷ rate.</span>
+      <div class="profile-form-section">
+        <label class="profile-form-section-label">Productivity (sqft/hr by task)</label>
+        <span class="profile-form-section-hint">Drives the bid calculator: hours = sqft ÷ rate.</span>
         <div class="productivity-grid" data-pf-list>
           ${productivityRows}
         </div>
-        <button type="button" class="add-row" data-pf-action="add">+ Add task rate</button>
+        <button type="button" class="profile-form-add" data-pf-action="add">+ Add task rate</button>
       </div>
 
-      <div style="margin-top:24px;display:flex;gap:8px;align-items:center;">
-        <button type="submit" class="btn btn-primary">${escape(submitLabel)}</button>
-        <button type="button" class="btn btn-ghost" data-pf-action="cancel">Cancel</button>
-        <span class="field-hint" data-pf-status></span>
+      <div class="profile-form-footer">
+        <label class="profile-form-default">
+          <input type="checkbox" name="isDefault" value="true"${isDefault ? ' checked' : ''} />
+          <span>Set as org default</span>
+        </label>
+        <div class="profile-form-actions">
+          <button type="button" class="profile-form-cancel" data-pf-action="cancel">Cancel</button>
+          <button type="submit" class="btn-amber">${escape(submitLabel)}</button>
+        </div>
       </div>
+      <span class="profile-form-status" data-pf-status></span>
     </form>
   `;
 }
@@ -136,32 +137,34 @@ appProfiles.get('/', async (c) => {
         <p style="margin:0 0 20px;">A price profile drives the calculator. Create one to start bidding.</p>
       </div>`
     : profiles.map((p) => {
-        const tasks = Object.keys(p.productivity);
+        const tasks = Object.entries(p.productivity);
+        const tasksSerialized = JSON.stringify(tasks.map(([task, rate]) => ({ task, rate })));
         const editForm = editId === p.id ? renderProfileForm({ mode: 'edit', profile: p }) : '';
         return `
-          <div class="card" style="margin-bottom:12px;" data-profile-id="${escape(p.id)}">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
-              <div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <h3 style="font-size:18px;margin:0;">${escape(p.name)}</h3>
-                  ${p.isDefault ? '<span class="badge badge-viewed" style="background:rgba(212,160,85,0.18);color:var(--amber);">DEFAULT</span>' : ''}
-                </div>
-                <div class="card-sub" style="margin-top:6px;">
-                  <span class="mono">${dollarsFromCents(p.wagePerHourCents)}/hr</span>
-                  · ${p.overheadPct}% overhead
-                  · ${p.profitPct}% profit
-                  · ${dollarsFromCents(p.consumablesPerSqftCents)}/sqft consumables
-                  · ${tasks.length} task rate${tasks.length === 1 ? '' : 's'}
-                </div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <a class="btn btn-sm" href="/app/profiles?edit=${encodeURIComponent(p.id)}">Edit</a>
-                ${p.isDefault ? '' : `<button class="btn btn-sm" data-action="set-default" data-id="${escape(p.id)}">Set default</button>`}
-                <button class="btn btn-sm btn-danger" data-action="delete" data-id="${escape(p.id)}">Delete</button>
-              </div>
+          <div class="profile-list-card" data-profile-id="${escape(p.id)}" tabindex="0" role="button" aria-label="View ${escape(p.name)}"
+               data-profile-name="${escape(p.name)}"
+               data-profile-wage="${dollarsFromCents(p.wagePerHourCents).replace(/[$,]/g, '')}"
+               data-profile-overhead="${p.overheadPct}"
+               data-profile-profit="${p.profitPct}"
+               data-profile-consumables="${(p.consumablesPerSqftCents / 100).toFixed(2)}"
+               data-profile-tasks='${escape(tasksSerialized)}'>
+            <div class="profile-list-name-row">
+              <span class="profile-list-pill">${escape(p.name)}</span>
+              ${p.isDefault ? '<span class="profile-list-default">DEFAULT</span>' : ''}
             </div>
-            ${editForm}
+            <div class="profile-list-rows">
+              <div class="profile-list-row"><span class="profile-list-label">Wage:</span><span class="profile-list-value">${dollarsFromCents(p.wagePerHourCents)}<span class="profile-list-unit">/hr</span></span></div>
+              <div class="profile-list-row"><span class="profile-list-label">Overhead:</span><span class="profile-list-value">${p.overheadPct}<span class="profile-list-unit">%</span></span></div>
+              <div class="profile-list-row"><span class="profile-list-label">Profit:</span><span class="profile-list-value">${p.profitPct}<span class="profile-list-unit">%</span></span></div>
+              <div class="profile-list-row"><span class="profile-list-label">Consumables:</span><span class="profile-list-value">${dollarsFromCents(p.consumablesPerSqftCents)}<span class="profile-list-unit">/sqft</span></span></div>
+            </div>
+            <div class="profile-list-actions">
+              <a class="profile-list-action" href="/app/profiles?edit=${encodeURIComponent(p.id)}" data-action="edit">Edit</a>
+              ${p.isDefault ? '' : `<button type="button" class="profile-list-action" data-action="set-default" data-id="${escape(p.id)}">Set default</button>`}
+              <button type="button" class="profile-list-action profile-list-action-danger" data-action="delete" data-id="${escape(p.id)}">Delete</button>
+            </div>
           </div>
+          ${editForm}
         `;
       }).join('');
 
@@ -171,16 +174,388 @@ appProfiles.get('/', async (c) => {
     <div class="shell">
       <div class="page-head">
         <div>
-          <span class="eyebrow">${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'}</span>
-          <h1>Price profiles</h1>
-          <p class="page-sub">Tune the calculator. Wage, overhead, profit, productivity by task.</p>
+          <span class="eyebrow">${showCreate ? 'New profile' : profiles.length + ' ' + (profiles.length === 1 ? 'profile' : 'profiles')}</span>
+          <h1>${showCreate ? 'New price profile' : 'Price Profiles'}</h1>
+          ${showCreate ? '' : '<p class="page-sub">Tune the calculator. Wage, overhead, profit, productivity by task.</p>'}
         </div>
-        <a class="btn btn-primary" href="/app/profiles?new=1">+ New profile</a>
+        ${showCreate
+          ? '<a class="btn btn-ghost" href="/app/profiles">← Back to profiles</a>'
+          : '<a class="btn btn-primary" href="/app/profiles?new=1">+ New profile</a>'}
       </div>
 
-      ${createForm}
-      ${profileRows}
+      ${showCreate ? createForm : (createForm + profileRows)}
     </div>
+
+    <style>
+      /* --- Price-profile form card (matches the Price Profiles dashboard image) --- */
+      .profile-form-card {
+        position: relative;
+        width: 100%;
+        max-width: 640px;
+        margin: 32px auto;
+        background: var(--paper);
+        color: var(--ink);
+        border: 1px solid #d4af37;
+        border-radius: 20px;
+        padding: 40px 48px;
+        box-shadow:
+          0 0 90px 24px rgba(167, 139, 250, 0.4),
+          0 24px 64px rgba(0, 0, 0, 0.55);
+        display: flex; flex-direction: column;
+      }
+      .profile-form-name {
+        display: block;
+        width: 100%;
+        background: rgba(167, 139, 250, 0.22);
+        color: #5a2ca0;
+        border: 0;
+        border-radius: 999px;
+        padding: 14px 28px;
+        font-size: 22px;
+        font-weight: 500;
+        text-align: center;
+        font-family: 'Fraunces', Georgia, serif;
+        margin: 0 0 24px;
+        outline: none;
+        text-transform: capitalize;
+      }
+      .profile-form-name::placeholder { color: rgba(90, 44, 160, 0.4); font-style: italic; }
+      .profile-form-name:focus {
+        background: rgba(167, 139, 250, 0.32);
+        box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.25);
+      }
+      .profile-form-rows { margin: 0 0 20px; }
+      .profile-form-row {
+        display: grid;
+        grid-template-columns: 1fr 160px 60px;
+        align-items: center;
+        gap: 16px;
+        padding: 16px 0;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      }
+      .profile-form-row:last-of-type { border-bottom: 0; }
+      .profile-form-row label {
+        font-size: 18px; color: var(--ink);
+        text-align: right;
+        font-weight: 500;
+      }
+      .profile-form-row input {
+        background: rgba(255, 255, 255, 0.75);
+        border: 1px solid rgba(0, 0, 0, 0.1);
+        border-radius: 999px;
+        padding: 10px 18px;
+        color: var(--ink);
+        font-size: 17px;
+        font-family: inherit;
+        outline: none;
+        width: 100%;
+        text-align: left;
+      }
+      .profile-form-row input:focus {
+        background: rgba(255, 255, 255, 0.95);
+        border-color: #5a2ca0;
+      }
+      .profile-form-suffix {
+        font-size: 15px; color: rgba(0, 0, 0, 0.55);
+        font-weight: 500;
+      }
+      .profile-form-section {
+        margin-top: 20px;
+        padding-top: 20px;
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+      }
+      .profile-form-section-label {
+        display: block;
+        font-size: 18px; color: var(--ink); font-weight: 500;
+        margin: 0 0 4px; text-align: right;
+      }
+      .profile-form-section-hint {
+        display: block;
+        text-align: right;
+        font-size: 13px; color: rgba(0, 0, 0, 0.5);
+        margin-bottom: 14px;
+      }
+      .productivity-row {
+        display: grid;
+        grid-template-columns: 1fr 110px 70px 32px;
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .productivity-row input {
+        background: rgba(255, 255, 255, 0.75);
+        border: 1px solid rgba(0, 0, 0, 0.1);
+        border-radius: 999px;
+        padding: 8px 14px;
+        color: var(--ink);
+        font-size: 14px;
+        font-family: inherit;
+        outline: none;
+        width: 100%;
+      }
+      .productivity-row input:focus {
+        background: rgba(255, 255, 255, 0.95);
+        border-color: #5a2ca0;
+      }
+      .profile-form-add {
+        background: transparent;
+        border: 1px dashed rgba(0, 0, 0, 0.25);
+        color: rgba(0, 0, 0, 0.6);
+        border-radius: 999px;
+        padding: 8px 16px;
+        font-size: 14px; font-family: inherit;
+        cursor: pointer;
+        margin-top: 4px;
+        transition: all 150ms ease;
+      }
+      .profile-form-add:hover {
+        border-color: #5a2ca0;
+        color: #5a2ca0;
+        background: rgba(167, 139, 250, 0.08);
+      }
+      .profile-form-remove {
+        background: transparent;
+        border: 0;
+        color: rgba(0, 0, 0, 0.35);
+        font-size: 18px; line-height: 1;
+        width: 24px; height: 24px;
+        border-radius: 50%;
+        cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-family: inherit;
+        transition: background 150ms ease, color 150ms ease;
+      }
+      .profile-form-remove:hover { background: rgba(199, 90, 60, 0.15); color: var(--danger); }
+      .profile-form-footer {
+        margin-top: 24px;
+        padding-top: 20px;
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 16px; flex-wrap: wrap;
+      }
+      .profile-form-default {
+        display: inline-flex; align-items: center; gap: 8px;
+        font-size: 15px; color: var(--ink);
+        cursor: pointer;
+      }
+      .profile-form-default input { width: auto; margin: 0; }
+      .profile-form-actions {
+        display: inline-flex; align-items: center; gap: 12px;
+      }
+      .profile-form-cancel {
+        background: transparent;
+        border: 0;
+        color: rgba(0, 0, 0, 0.55);
+        font-size: 15px;
+        font-family: inherit;
+        padding: 10px 16px;
+        cursor: pointer;
+        border-radius: 8px;
+      }
+      .profile-form-cancel:hover { color: var(--ink); }
+      .profile-form-status { display: none; margin-top: 12px; color: rgba(0, 0, 0, 0.6); font-size: 14px; }
+      .profile-form-status.show { display: block; }
+
+      .btn-amber {
+        background: linear-gradient(
+          180deg,
+          color-mix(in srgb, #D4A055 85%, transparent) 0%,
+          color-mix(in srgb, #D4A055 65%, transparent) 100%
+        );
+        color: var(--ink);
+        border: 1px solid color-mix(in srgb, #D4A055 60%, transparent);
+        border-radius: 14px;
+        padding: 10px 22px;
+        font-weight: 600; font-size: 15px;
+        font-family: inherit;
+        cursor: pointer;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.25),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+          0 8px 20px rgba(0, 0, 0, 0.3),
+          0 2px 4px rgba(0, 0, 0, 0.18);
+        backdrop-filter: blur(12px) saturate(140%);
+        -webkit-backdrop-filter: blur(12px) saturate(140%);
+        text-shadow: 0 1px 2px rgba(255, 255, 255, 0.15);
+        transition: transform 200ms ease, box-shadow 200ms ease;
+      }
+      .btn-amber:hover {
+        transform: translateY(-1px);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.32),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+          0 10px 24px rgba(0, 0, 0, 0.36),
+          0 3px 6px rgba(0, 0, 0, 0.22);
+      }
+      .btn-amber:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+      /* --- Price-profile list cards (compact version of the form/popup) --- */
+      .profile-list-card {
+        position: relative;
+        background: var(--paper);
+        color: var(--ink);
+        border: 1px solid #d4af37;
+        border-radius: 16px;
+        padding: 22px 28px;
+        margin-bottom: 16px;
+        box-shadow:
+          0 0 50px 12px rgba(167, 139, 250, 0.28),
+          0 8px 24px rgba(0, 0, 0, 0.4);
+        cursor: pointer;
+        transition: transform 200ms ease, box-shadow 200ms ease;
+      }
+      .profile-list-card:hover,
+      .profile-list-card:focus-visible {
+        transform: translateY(-1px);
+        box-shadow:
+          0 0 60px 16px rgba(167, 139, 250, 0.4),
+          0 12px 32px rgba(0, 0, 0, 0.5);
+        outline: none;
+      }
+      .profile-list-name-row {
+        display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .profile-list-pill {
+        display: inline-flex; align-items: center;
+        background: rgba(167, 139, 250, 0.22);
+        color: #5a2ca0;
+        border-radius: 999px;
+        padding: 8px 18px;
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 18px; font-weight: 500;
+        text-transform: capitalize;
+      }
+      .profile-list-default {
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+        color: var(--amber);
+        background: rgba(212, 160, 85, 0.18);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .profile-list-rows {
+        display: grid; grid-template-columns: 1fr 1fr;
+        gap: 6px 32px;
+      }
+      .profile-list-row {
+        display: flex; align-items: baseline; gap: 8px;
+        font-size: 15px; color: var(--ink);
+        padding: 4px 0;
+      }
+      .profile-list-label { color: var(--ink); opacity: 0.7; min-width: 100px; }
+      .profile-list-value { font-weight: 500; }
+      .profile-list-unit { opacity: 0.55; font-weight: 400; font-size: 13px; margin-left: 2px; }
+      .profile-list-actions {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+        display: flex; gap: 14px; flex-wrap: wrap;
+      }
+      .profile-list-action {
+        background: transparent; border: 0;
+        color: #5a2ca0;
+        font-size: 13px; font-family: inherit;
+        text-decoration: none;
+        cursor: pointer;
+        padding: 4px 0;
+      }
+      .profile-list-action:hover { text-decoration: underline; }
+      .profile-list-action-danger { color: var(--danger); }
+      .profile-list-action-danger:hover { color: var(--danger); }
+
+      /* --- Price-profile popup (mirrors the customers popup + the price-profiles card) --- */
+      .profile-popup {
+        position: fixed; inset: 0; z-index: 1000;
+        display: none;
+        align-items: center; justify-content: center;
+        padding: 24px;
+      }
+      .profile-popup[aria-hidden="false"] { display: flex; }
+      .profile-popup-backdrop {
+        position: absolute; inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+      }
+      .profile-popup-card {
+        position: relative;
+        max-width: 640px; width: 100%;
+        background: var(--paper);
+        color: var(--ink);
+        border: 1px solid #d4af37;
+        border-radius: 20px;
+        padding: 40px 44px;
+        box-shadow:
+          0 0 90px 24px rgba(167, 139, 250, 0.4),
+          0 24px 64px rgba(0, 0, 0, 0.55);
+        transform: scale(0.96); opacity: 0;
+        transition: transform 200ms ease, opacity 200ms ease;
+        display: flex; flex-direction: column;
+      }
+      .profile-popup[aria-hidden="false"] .profile-popup-card {
+        transform: scale(1); opacity: 1;
+      }
+      .profile-popup-pill {
+        display: block;
+        width: 100%;
+        background: rgba(167, 139, 250, 0.22);
+        color: #5a2ca0;
+        border-radius: 999px;
+        padding: 14px 28px;
+        font-size: 22px; font-weight: 500;
+        text-align: center;
+        font-family: 'Fraunces', Georgia, serif;
+        margin: 0 0 24px;
+        text-transform: capitalize;
+      }
+      .profile-popup-rows { margin: 0 0 20px; }
+      .profile-popup-row {
+        display: grid;
+        grid-template-columns: 1fr 160px 60px;
+        align-items: center;
+        gap: 16px;
+        padding: 14px 0;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      }
+      .profile-popup-row:last-of-type { border-bottom: 0; }
+      .profile-popup-row .profile-list-label { font-size: 17px; opacity: 0.85; }
+      .profile-popup-value { font-size: 17px; font-weight: 500; text-align: left; }
+      .profile-popup-tasks {
+        margin-top: 16px;
+        padding-top: 20px;
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+      }
+      .profile-popup-tasks-label {
+        display: block;
+        font-size: 16px; font-weight: 500; color: var(--ink);
+        margin: 0 0 10px; opacity: 0.85;
+      }
+      .profile-popup-tasks-list {
+        list-style: none; padding: 0; margin: 0;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px;
+      }
+      .profile-popup-tasks-list li {
+        display: flex; justify-content: space-between;
+        font-size: 15px; color: var(--ink);
+        padding: 4px 0;
+      }
+      .profile-popup-tasks-list li .task-name { text-transform: capitalize; opacity: 0.85; }
+      .profile-popup-tasks-list li .task-rate { font-weight: 500; }
+      .profile-popup-tasks-list li .task-rate::after { content: ' sqft/hr'; font-size: 12px; opacity: 0.5; }
+      .profile-popup-tasks-empty { color: rgba(0, 0, 0, 0.5); font-style: italic; font-size: 14px; }
+      .profile-popup-close {
+        position: absolute; top: 14px; right: 14px; z-index: 2;
+        width: 32px; height: 32px;
+        background: rgba(0, 0, 0, 0.55);
+        border: 0; border-radius: 50%;
+        color: var(--paper); font-size: 18px; line-height: 1;
+        cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        font-family: inherit;
+      }
+      .profile-popup-close:hover { background: rgba(0, 0, 0, 0.75); }
+    </style>
 
     <script>
       (function () {
@@ -326,7 +701,108 @@ appProfiles.get('/', async (c) => {
           }
         });
       })();
+
+      // ----- Price-profile detail popup -----
+      var profilePopup = document.getElementById('profilePopup');
+      if (profilePopup) {
+        var ppName = profilePopup.querySelector('[data-popup="name"]');
+        var ppWage = profilePopup.querySelector('[data-popup="wage"]');
+        var ppOverhead = profilePopup.querySelector('[data-popup="overhead"]');
+        var ppProfit = profilePopup.querySelector('[data-popup="profit"]');
+        var ppConsumables = profilePopup.querySelector('[data-popup="consumables"]');
+        var ppTasks = profilePopup.querySelector('[data-popup="tasks"]');
+
+        function showOrHidePopup(el, html) {
+          if (html) { el.style.display = ''; el.innerHTML = html; }
+          else { el.style.display = 'none'; el.innerHTML = ''; }
+        }
+
+        function openProfilePopup(card) {
+          ppName.textContent = card.getAttribute('data-profile-name') || '';
+          ppWage.innerHTML = '$' + (card.getAttribute('data-profile-wage') || '0') + '<span class="profile-list-unit">/hr</span>';
+          ppOverhead.innerHTML = (card.getAttribute('data-profile-overhead') || '0') + '<span class="profile-list-unit">%</span>';
+          ppProfit.innerHTML = (card.getAttribute('data-profile-profit') || '0') + '<span class="profile-list-unit">%</span>';
+          ppConsumables.innerHTML = '$' + (card.getAttribute('data-profile-consumables') || '0') + '<span class="profile-list-unit">/sqft</span>';
+
+          try {
+            var tasks = JSON.parse(card.getAttribute('data-profile-tasks') || '[]');
+          } catch (e) { var tasks = []; }
+          if (tasks.length === 0) {
+            showOrHidePopup(ppTasks, '<span class="profile-popup-tasks-empty">No task rates set.</span>');
+          } else {
+            showOrHidePopup(ppTasks,
+              '<span class="profile-popup-tasks-label">Productivity (sqft/hr by task)</span>' +
+              '<ul class="profile-popup-tasks-list">' +
+              tasks.map(function (t) {
+                return '<li><span class="task-name">' + escape(t.task) + '</span><span class="task-rate">' + escape(String(t.rate)) + '</span></li>';
+              }).join('') +
+              '</ul>'
+            );
+          }
+
+          profilePopup.setAttribute('aria-hidden', 'false');
+          var closeBtn = profilePopup.querySelector('.profile-popup-close');
+          if (closeBtn) closeBtn.focus();
+        }
+
+        function closeProfilePopup() {
+          profilePopup.setAttribute('aria-hidden', 'true');
+        }
+
+        // Card click → open popup. Skip if click landed on Edit / Set default / Delete.
+        document.addEventListener('click', function (e) {
+          if (e.target.closest('[data-action="edit"], [data-action="set-default"], [data-action="delete"]')) return;
+          if (e.target.closest('[data-pf-action]')) return; // ignore form row buttons
+          var card = e.target.closest('.profile-list-card');
+          if (!card) return;
+          openProfilePopup(card);
+        });
+
+        // Keyboard: Enter/Space on a focused card opens the popup.
+        document.addEventListener('keydown', function (e) {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          var card = document.activeElement && document.activeElement.closest && document.activeElement.closest('.profile-list-card');
+          if (!card) return;
+          e.preventDefault();
+          openProfilePopup(card);
+        });
+
+        // Backdrop + close button + ESC
+        profilePopup.addEventListener('click', function (e) {
+          if (e.target.closest('[data-profile-popup-close]')) closeProfilePopup();
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && profilePopup.getAttribute('aria-hidden') === 'false') closeProfilePopup();
+        });
+      }
     </script>
+
+    <div class="profile-popup" id="profilePopup" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="profilePopupName">
+      <div class="profile-popup-backdrop" data-profile-popup-close></div>
+      <div class="profile-popup-card">
+        <button class="profile-popup-close" data-profile-popup-close aria-label="Close">×</button>
+        <div class="profile-popup-pill" id="profilePopupName" data-popup="name"></div>
+        <div class="profile-popup-rows">
+          <div class="profile-popup-row">
+            <span class="profile-list-label">Wage:</span>
+            <span class="profile-popup-value" data-popup="wage"></span>
+          </div>
+          <div class="profile-popup-row">
+            <span class="profile-list-label">Overhead:</span>
+            <span class="profile-popup-value" data-popup="overhead"></span>
+          </div>
+          <div class="profile-popup-row">
+            <span class="profile-list-label">Profit:</span>
+            <span class="profile-popup-value" data-popup="profit"></span>
+          </div>
+          <div class="profile-popup-row">
+            <span class="profile-list-label">Consumables:</span>
+            <span class="profile-popup-value" data-popup="consumables"></span>
+          </div>
+        </div>
+        <div class="profile-popup-tasks" data-popup="tasks"></div>
+      </div>
+    </div>
   `;
 
   const { orgs } = await loadUserOrgs(c, user);
@@ -334,12 +810,13 @@ appProfiles.get('/', async (c) => {
   const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
   return c.html(
     renderShell({
-      title: 'Price profiles · Tidy',
+      title: 'Price Profiles · Tidy',
       body,
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Profiles' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       trial,
     }),
     200,

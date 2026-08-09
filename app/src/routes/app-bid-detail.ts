@@ -90,7 +90,8 @@ appBidDetail.get('/:id', async (c) => {
         body: `<div class="shell-narrow"><span class="eyebrow">404</span><h1>Bid not found</h1><p style="color:var(--paper-2);margin:16px 0 24px;">This bid may have been deleted or doesn't belong to your org.</p><a class="btn" href="/app/bids">← Back to bids</a></div>`,
         env: 'signed-in',
         user,
-        topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+        topnav: APP_TOPNAV,
+      currentPath: c.req.path,
         orgs: orgs as OrgSummary[],
         trial,
       }),
@@ -156,6 +157,7 @@ appBidDetail.get('/:id', async (c) => {
           ${bid.status === 'sent' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
           ${bid.status === 'viewed' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
           ${bid.status === 'won' ? `<button class="btn btn-primary" data-action="create-invoice">Create invoice</button>` : ''}
+          ${bid.status === 'lost' ? `<a class="btn" href="/app/bids?status=lost">← All lost bids</a><button class="btn btn-primary" data-action="reopen-draft">Reopen as draft</button>` : ''}
           <button class="btn btn-primary" data-action="generate-pdf"${lineRows.length === 0 ? ' disabled title="Add line items first"' : ''}>${bid.pdfR2Key ? 'Regenerate PDF' : 'Generate PDF'}</button>
           ${bid.pdfR2Key ? `<a class="btn" href="/api/bids/${escape(bid.id)}/pdf" target="_blank" rel="noopener">Download PDF</a>` : ''}
           ${bid.pdfR2Key ? `<button class="btn" data-action="create-share">Share with customer</button>` : ''}
@@ -163,6 +165,7 @@ appBidDetail.get('/:id', async (c) => {
         </div>
       </div>
 
+      <div class="cream-section" style="margin-top:24px;">
       ${isDraft
         ? `<div class="card" id="quick-edit-card" style="margin-bottom:24px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px;">
@@ -201,7 +204,13 @@ appBidDetail.get('/:id', async (c) => {
           </div>`
         : `<div class="status-display">
             ${statusBadge(bid.status as BidStatus)}
-            <span class="status-label">Status changes land in week 7 — for now, this is a read-only view of a sent/viewed/won/lost bid.</span>
+            <span class="status-label">${
+              bid.status === 'lost'
+                ? 'This bid is lost. Use "Reopen as draft" in the action bar to edit and re-send.'
+                : bid.status === 'won'
+                  ? 'This bid is won. Create an invoice from the action bar to bill the customer.'
+                  : 'Use the action bar above to update status — sent, viewed, won, or lost.'
+            }</span>
           </div>`}
 
       <div class="card" id="share-card" style="margin-bottom:24px;display:none;">
@@ -297,6 +306,7 @@ appBidDetail.get('/:id', async (c) => {
       <div class="footer">
         <div>Bid ID: <span class="mono">${escape(bid.id)}</span></div>
         <div><a href="/app/bids">All bids</a></div>
+      </div>
       </div>
     </div>
 
@@ -431,7 +441,7 @@ appBidDetail.get('/:id', async (c) => {
                 ? 'Mark this bid as sent? The customer can now see the share link.'
                 : nextStatus === 'won'
                   ? 'Mark this bid as won? This is final — you can\\'t undo in v1.'
-                  : 'Mark this bid as lost? This is final — you can\\'t undo in v1.';
+                  : 'Mark this bid as lost? You can reopen it as a draft later from this page.';
               if (!confirm(confirmText)) return;
               btn.disabled = true;
               var oldStatusText = btn.textContent;
@@ -456,6 +466,37 @@ appBidDetail.get('/:id', async (c) => {
                 tidyToast('Network error', 'error');
                 btn.disabled = false;
                 btn.textContent = oldStatusText;
+              }
+            } else if (action === 'reopen-draft') {
+              // Reopen a lost bid as a draft. Distinct from "Duplicate"
+              // (which copies into a new bid) — reopen preserves the
+              // original lifecycle (sentAt, viewedAt, decision history
+              // is still queryable) and lets the operator edit the line
+              // items in place.
+              if (!confirm('Reopen this lost bid as a draft? Line items and history are preserved — you can edit and re-send.')) return;
+              btn.disabled = true;
+              var oldReopenText = btn.textContent;
+              btn.textContent = 'Reopening…';
+              try {
+                var resReopen = await fetch('/api/bids/' + bidId + '/status', {
+                  method: 'PATCH',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ status: 'draft' })
+                });
+                var dReopen = await resReopen.json().catch(function () { return {}; });
+                if (resReopen.ok) {
+                  tidyToast('Reopened as draft', 'success');
+                  setTimeout(function () { window.location.reload(); }, 400);
+                } else {
+                  tidyToast(dReopen.message || dReopen.error || 'Reopen failed', 'error');
+                  btn.disabled = false;
+                  btn.textContent = oldReopenText;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                btn.disabled = false;
+                btn.textContent = oldReopenText;
               }
             } else if (action === 'generate-pdf') {
               btn.disabled = true;
@@ -577,11 +618,11 @@ appBidDetail.get('/:id', async (c) => {
               var exp = new Date(s.expiresAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
               var lastSeen = s.lastViewedAt ? new Date(s.lastViewedAt).toLocaleString() : 'never';
               var revoked = !!s.revokedAt;
-              return '<div class="card" style="background:var(--ink-3);margin-bottom:8px;padding:14px 18px;' + (revoked ? 'opacity:0.5;' : '') + '">' +
+              return '<div class="card" style="margin-bottom:8px;padding:14px 18px;' + (revoked ? 'opacity:0.5;' : '') + '">' +
                 '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">' +
                   '<div style="min-width:0;flex:1;">' +
                     (s.label ? '<div style="font-weight:500;margin-bottom:4px;">' + escape(s.label) + '</div>' : '') +
-                    '<div class="mono" style="font-size:12px;color:var(--paper-2);word-break:break-all;">' + escape(s.shareUrl) + '</div>' +
+                    '<div class="mono" style="font-size:12px;word-break:break-all;">' + escape(s.shareUrl) + '</div>' +
                     '<div class="field-hint" style="margin-top:6px;">' +
                       'Views: ' + s.viewCount + ' · Last viewed: ' + lastSeen + ' · Expires: ' + exp +
                       (revoked ? ' · <span style="color:var(--danger);">revoked</span>' : '') +
@@ -617,7 +658,8 @@ appBidDetail.get('/:id', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Bids' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,
     }),

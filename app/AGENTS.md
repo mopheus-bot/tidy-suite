@@ -114,6 +114,7 @@ app/
 
 - The marketing site (CSS/HTML) lives in `../marketing/`, not here. Don't mix.
 - The brand spec / design system lives in `../marketing/spec.md`, not here.
+- The dashboard card **illustration language** (glassmorphic vs paper) lives in `../docs/ILLUSTRATION_LANGUAGE.md`. Read it before generating any new `illus-*.png` — locked-in by user 2026-08-09, do not freelance.
 - The canonical product scope lives in `../docs/PRODUCT.md`, not here. If you need to change scope, edit PRODUCT.md, not the code.
 - the authoring agent work goes elsewhere (`~/clients/`). This project is TidySuite.
 

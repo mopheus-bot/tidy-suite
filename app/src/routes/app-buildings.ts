@@ -1,9 +1,13 @@
 /**
- * /app/buildings — Building list + create (inline).
+ * /app/buildings — Building list (cream cards).
  *
- * Server-rendered HTML. List of buildings with name, address, sqft, # areas.
- * "+ New building" shows an inline form. Each row links to the building
- * detail (or just shows it inline). v0.5: list + create only.
+ * Server-rendered HTML. List of buildings with name, address, customer,
+ * segment, sqft, # areas. "+ New building" shows an inline create form.
+ * Each card has a "+ Bid" action (pre-fills the bid builder with this
+ * building) and a Delete action.
+ *
+ * v0.9: redesigned from a sortable table to cream cards to match the
+ * dashboard. Sort moved to a dropdown in the filter bar.
  */
 import { Hono } from 'hono';
 import { and, asc, desc, eq, like, or, sql } from 'drizzle-orm';
@@ -13,7 +17,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
-import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
+import { readListParams, searchForm, type SortDir } from '../lib/list';
 
 const appBuildings = new Hono<{
   Bindings: Env;
@@ -31,6 +35,52 @@ appBuildings.use('*', async (c, next) => {
   await next();
 });
 
+type SortField = 'name' | 'address' | 'segment' | 'sqft' | 'created';
+const SORT_FIELDS = ['name', 'address', 'segment', 'sqft', 'created'] as const;
+const DEFAULT_SORT: readonly [SortField, SortDir] = ['name', 'asc'];
+const BASE = '/app/buildings';
+
+/**
+ * Sort dropdown — same shape as the bids list.
+ */
+function sortDropdown(qs: URLSearchParams, base: string): string {
+  const q = qs.get('q');
+  const current = `${qs.get('sort') ?? 'name'}-${qs.get('dir') ?? 'asc'}`;
+  const options = [
+    { value: 'name-asc', label: 'Name A–Z' },
+    { value: 'name-desc', label: 'Name Z–A' },
+    { value: 'address-asc', label: 'Address (grouped by ZIP)' },
+    { value: 'sqft-desc', label: 'Largest first' },
+    { value: 'sqft-asc', label: 'Smallest first' },
+    { value: 'created-desc', label: 'Newest first' },
+  ];
+  const hidden: string[] = [];
+  if (q) hidden.push(`<input type="hidden" name="q" value="${escape(q)}" />`);
+  return `<form class="sort-form" method="get" action="${base}">
+    ${hidden.join('\n    ')}
+    <label class="sort-label">Sort</label>
+    <select name="sort-pair" onchange="this.form.submit()" aria-label="Sort order">
+      ${options.map((o) => `<option value="${o.value}"${o.value === current ? ' selected' : ''}>${o.label}</option>`).join('')}
+    </select>
+    <input type="hidden" name="sort" value="" id="sort-pair-sort" />
+    <input type="hidden" name="dir" value="" id="sort-pair-dir" />
+  </form>
+  <script>
+    (function () {
+      var form = document.querySelector('form.sort-form');
+      if (!form) return;
+      function split() {
+        var pair = form.querySelector('select[name="sort-pair"]').value;
+        var parts = pair.split('-');
+        form.querySelector('#sort-pair-sort').value = parts[0] || 'name';
+        form.querySelector('#sort-pair-dir').value = parts[1] || 'asc';
+      }
+      form.addEventListener('submit', split);
+      form.querySelector('select[name="sort-pair"]').addEventListener('change', split);
+    })();
+  </script>`;
+}
+
 appBuildings.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
@@ -41,7 +91,7 @@ appBuildings.get('/', async (c) => {
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   const qs = new URL(c.req.url).searchParams;
-  const { q, sort, dir } = readListParams(qs, ['name', 'address', 'segment', 'sqft', 'created'] as const, ['name', 'asc'] as const);
+  const { q, sort, dir } = readListParams(qs, SORT_FIELDS, DEFAULT_SORT);
 
   // Pull all customers for the picker.
   const customers = await db
@@ -54,9 +104,6 @@ appBuildings.get('/', async (c) => {
   const filters = [eq(schema.buildings.orgId, orgId)];
   if (q) {
     // Search across every visible text column — name, address, notes.
-    // The search input lives in the same card as the table, and
-    // operators expect the box to match anything they can see in the
-    // row.
     filters.push(
       or(
         like(schema.buildings.name, `%${q}%`),
@@ -115,7 +162,7 @@ appBuildings.get('/', async (c) => {
     : '<option value="">— none —</option>' + customers.map((c2) => `<option value="${escape(c2.id)}">${escape(c2.name)}</option>`).join('');
 
   const createForm = showCreate
-    ? `<form class="card" id="building-create-form" style="margin-top:24px;">
+    ? `<form class="cream-card-sm" id="building-create-form" style="margin-top:24px;">
         <div class="profile-grid">
           <div class="field">
             <label>Name *</label>
@@ -157,55 +204,53 @@ appBuildings.get('/', async (c) => {
       </form>`
     : '';
 
-  // The list lives in a card with the search bar at the top so the
-  // filter feels like a property of the table, not a separate section.
-  // Same pattern as /app/team.
   const tableBody = buildingRows.length === 0
-    ? `<div class="card">
+    ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All buildings <span class="muted">(0)</span></h2>
-          ${searchForm(qs, '/app/buildings', { placeholder: 'Search name, address, notes…' })}
+          ${sortDropdown(qs, BASE)}
+          ${searchForm(qs, BASE, { placeholder: 'Search name, address, notes…' })}
         </div>
-        <div class="table-empty">
-          <h2 style="margin:0 0 8px;font-size:20px;">No buildings yet</h2>
-          <p style="margin:0 0 20px;">A building is a job site — an address with rooms you can bid on.</p>
-        </div>
+      </div>
+      <div class="table-empty">
+        <h2 style="margin:0 0 8px;font-size:20px;">No buildings yet</h2>
+        <p style="margin:0 0 20px;">A building is a job site — an address with rooms you can bid on.</p>
       </div>`
-    : `<div class="card">
+    : `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All buildings <span class="muted">(${buildingRows.length})</span></h2>
-          ${searchForm(qs, '/app/buildings', { placeholder: 'Search name, address, notes…' })}
+          ${sortDropdown(qs, BASE)}
+          ${searchForm(qs, BASE, { placeholder: 'Search name, address, notes…' })}
         </div>
-        <table class="table">
-        <thead>
-          <tr>
-            ${sortTh('name', 'Name', sort, dir, qs, ['sqft', 'created'] as const, 'left', '/app/buildings')}
-            ${sortTh('address', 'Address', sort, dir, qs, ['sqft', 'created'] as const, 'left', '/app/buildings')}
-            <th>Customer</th>
-            ${sortTh('segment', 'Segment', sort, dir, qs, ['sqft', 'created'] as const, 'left', '/app/buildings')}
-            ${sortTh('sqft', 'Sqft', sort, dir, qs, ['sqft', 'created'] as const, 'right', '/app/buildings')}
-            <th style="text-align:right;"># Areas</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${buildingRows.map((b) => `
-            <tr data-building-id="${escape(b.id)}">
-              <td>${escape(b.name)}</td>
-              <td>${b.address ? escape(b.address) : '<span style="color:var(--paper-3)">—</span>'}</td>
-              <td>${b.customerId ? escape(customerNameById.get(b.customerId) ?? '—') : '<span style="color:var(--paper-3)">—</span>'}</td>
-              <td><span class="badge ${b.segment === 'commercial' ? 'badge-sent' : 'badge-viewed'}">${b.segment}</span></td>
-              <td class="mono" style="text-align:right;">${b.sqft ? b.sqft.toLocaleString('en-US') : '—'}</td>
-              <td class="mono" style="text-align:right;">${areaCounts.get(b.id) ?? 0}</td>
-              <td>
-                <a class="btn btn-sm" href="/app/bids/new?buildingId=${encodeURIComponent(b.id)}">+ Bid</a>
-                <button class="btn btn-sm btn-danger" data-action="delete">Delete</button>
-              </td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-      </div>`;
+      </div>
+      <ul class="building-list" aria-label="Buildings">
+          ${buildingRows.map((b) => {
+            const customerName = b.customerId ? customerNameById.get(b.customerId) : null;
+            const areaCount = areaCounts.get(b.id) ?? 0;
+            return `<li class="building-card" data-building-id="${escape(b.id)}">
+              <div class="building-card-info">
+                <div class="building-card-name">${escape(b.name)}</div>
+                <div class="building-card-address">${b.address ? escape(b.address) : '<span style="color:rgba(0,0,0,0.4)">—</span>'}</div>
+              </div>
+              <div>
+                <div style="text-align:center;margin-bottom:6px;">
+                  <span class="building-card-segment building-card-segment-${escape(b.segment)}">${escape(b.segment)}</span>
+                </div>
+                <div class="building-card-stats-label" style="text-align:center;">
+                  ${customerName ? escape(customerName) : '<span style="color:rgba(0,0,0,0.4)">—</span>'}
+                </div>
+              </div>
+              <div>
+                <div class="building-card-stats">${b.sqft ? `${b.sqft.toLocaleString('en-US')} sqft` : '<span style="color:rgba(0,0,0,0.4)">—</span>'}</div>
+                <div class="building-card-stats-label">${areaCount} ${areaCount === 1 ? 'area' : 'areas'}</div>
+                <div class="building-card-actions">
+                  <a class="building-card-action" href="/app/bids/new?buildingId=${encodeURIComponent(b.id)}">+ Bid</a>
+                  <button type="button" class="building-card-action building-card-action-danger" data-action="delete">Delete</button>
+                </div>
+              </div>
+            </li>`;
+          }).join('')}
+        </ul>`;
 
   const body = `
     <div class="shell">
@@ -276,8 +321,8 @@ appBuildings.get('/', async (c) => {
         document.addEventListener('click', async function (e) {
           var btn = e.target.closest('[data-action="delete"]');
           if (!btn) return;
-          var row = btn.closest('tr');
-          var id = row && row.getAttribute('data-building-id');
+          var card = btn.closest('[data-building-id]');
+          var id = card && card.getAttribute('data-building-id');
           if (!id) return;
           if (!confirm('Delete this building?')) return;
           btn.disabled = true;
@@ -310,7 +355,8 @@ appBuildings.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV.map((n) => ({ ...n, active: n.label === 'Buildings' })),
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
       trial,
     }),
     200,
