@@ -327,7 +327,22 @@ function renderSignIn({ error }: { error: string | null }): string {
               body: JSON.stringify(body)
             });
             if (res.ok) {
-              window.location.href = '/app';
+              // Race fix: the fetch response carries Set-Cookie (the session
+              // + session_data cookies). Browsers commit those cookies
+              // asynchronously; if we navigate immediately with
+              // window.location.href, the next request can race the
+              // cookie commit and miss the cookies — some users see
+              // a blank sign-in form on first navigation and the
+              // dashboard only after a manual refresh.
+              //
+              // Fix: small setTimeout (80ms) + window.location.replace
+              // (which forces a hard navigation, no back-button state).
+              // The setTimeout gives the browser a tick to commit the
+              // cookies; replace() guarantees the navigation is honored
+              // even if the user is mid-click on something else.
+              setTimeout(function () {
+                window.location.replace('/app');
+              }, 80);
               return;
             }
             var data = {};
