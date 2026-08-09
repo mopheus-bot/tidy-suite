@@ -8,13 +8,13 @@
   <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
 
   <title>Tidy — Bid in 15 minutes. Win the work.</title>
-  <meta name="description" content="The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes. Free for the first 5 beta operators." />
+  <meta name="description" content="The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes, and the only bid tool that reopens lost work. Private beta open." />
 
   <link rel="canonical" href="https://tidy.tidyhq.app/" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Tidy — Bid in 15 minutes. Win the work." />
-  <meta property="og:description" content="The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes." />
+  <meta property="og:description" content="The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes, and the only bid tool that reopens lost work." />
   <meta property="og:url" content="https://tidy.tidyhq.app/" />
   <meta property="og:site_name" content="Tidy" />
   <meta property="og:image" content="https://tidy.tidyhq.app/imgs/og.png" />
@@ -53,7 +53,7 @@
     "applicationCategory": "BusinessApplication",
     "applicationSubCategory": "Janitorial and Commercial Cleaning Business Management Software",
     "operatingSystem": "Web, iOS, Android (PWA)",
-    "description": "The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes.",
+    "description": "The new-age bidding engine for cleaning operators. Per-user pricing math, agency-grade PDFs, follow-up that closes, and the only bid tool that reopens lost work.",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -1149,6 +1149,118 @@
       .mockup-card figcaption { padding: 24px; }
     }
 
+    /* ---------- LOST RE-ENGAGEMENT (the differentiator) ---------- */
+    .reengage-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 80px;
+      align-items: center;
+    }
+    .reengage-copy .lede { max-width: 540px; }
+    .reengage-list {
+      list-style: none;
+      padding: 0; margin: 32px 0 0;
+      display: flex; flex-direction: column; gap: 18px;
+    }
+    .reengage-list li {
+      display: grid;
+      grid-template-columns: 48px 1fr;
+      gap: 16px;
+      align-items: start;
+      padding: 16px 0;
+      border-top: 1px solid var(--rule);
+    }
+    .reengage-list li:last-child { border-bottom: 1px solid var(--rule); }
+    .reengage-list-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--terra);
+      padding-top: 2px;
+    }
+    .reengage-list strong { color: var(--ink); display: block; margin-bottom: 4px; }
+    .reengage-list div { color: var(--paper-2); font-size: 15px; line-height: 1.55; }
+    .reengage-visual {
+      display: flex; flex-direction: column; gap: 18px;
+      perspective: 1400px;
+    }
+    .reengage-card {
+      background: linear-gradient(180deg, rgba(245, 239, 230, 0.04) 0%, rgba(245, 239, 230, 0.02) 100%);
+      border: 1px solid var(--rule-strong);
+      border-radius: 18px;
+      padding: 24px 26px;
+      transform: rotateY(-3deg) rotateX(1.5deg);
+      transform-origin: 50% 60%;
+      box-shadow:
+        0 30px 60px rgba(0, 0, 0, 0.45),
+        0 8px 18px rgba(0, 0, 0, 0.3),
+        inset 0 1px 0 rgba(245, 239, 230, 0.08);
+    }
+    .reengage-card-secondary {
+      transform: rotateY(-1.5deg) rotateX(0.8deg) translateX(8px);
+      opacity: 0.95;
+    }
+    .reengage-card-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .reengage-card-row + .reengage-card-row { margin-top: 8px; }
+    .reengage-card-head { justify-content: space-between; }
+    .reengage-status {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(199, 90, 60, 0.18);
+      color: #E8A28C;
+      border: 1px solid rgba(199, 90, 60, 0.4);
+    }
+    .reengage-amount {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px; color: var(--paper);
+    }
+    .reengage-card-label {
+      font-family: 'Fraunces', serif;
+      font-size: 19px; font-weight: 500; color: var(--paper);
+    }
+    .reengage-card-meta {
+      font-size: 12px; color: var(--paper-3);
+    }
+    .reengage-card-divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--rule-strong), transparent);
+      margin: 16px 0 14px;
+    }
+    .reengage-card-cta { gap: 14px; }
+    .reengage-card-cta-text {
+      font-size: 12px; color: var(--paper-3);
+      font-style: italic;
+    }
+    .reengage-reopen {
+      background: linear-gradient(135deg, rgba(167, 139, 250, 0.78) 0%, rgba(167, 139, 250, 0.55) 100%);
+      border: 1px solid rgba(245, 239, 230, 0.2);
+      color: var(--paper);
+      font-family: inherit;
+      font-size: 13px; font-weight: 500;
+      padding: 9px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      box-shadow:
+        0 4px 12px rgba(102, 51, 153, 0.4),
+        0 1px 2px rgba(0, 0, 0, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.25),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.15);
+      letter-spacing: 0.01em;
+    }
+    .reengage-reopen:disabled { cursor: default; opacity: 0.95; }
+    .reengage-card-cta-hint {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--paper-3);
+    }
+    @media (max-width: 980px) {
+      .reengage-grid { grid-template-columns: 1fr; gap: 56px; }
+      .reengage-card { transform: none; }
+      .reengage-card-secondary { transform: none; }
+    }
+
     /* ---------- REVEAL ANIMATION ---------- */
     .reveal {
       opacity: 0;
@@ -1213,6 +1325,8 @@
         <span>Tidy</span>
       </a>
       <div class="nav-actions">
+        <a class="nav-link" href="#inside">Inside</a>
+        <a class="nav-link" href="#reengage">Re-engage</a>
         <a class="nav-link" href="#features">Features</a>
         <a class="nav-link" href="#pricing">Pricing</a>
         <a class="nav-link" href="#faq">FAQ</a>
@@ -1240,7 +1354,7 @@
             <span class="word">Win</span> <span class="word">the work.</span>
           </h1>
           <p class="lede" style="margin-top: 28px;">
-            The new-age bidding engine for cleaning operators. Per-user pricing math. Agency-grade PDFs. Follow-up that closes.
+            The new-age bidding engine for cleaning operators. Per-user pricing math. Agency-grade PDFs. Follow-up that closes — and the only bid tool that reopens lost work as a fresh draft.
           </p>
           <div class="hero-cta-row">
             <a class="btn-primary" href="#beta">
@@ -1381,8 +1495,8 @@
           </div>
           <div class="step reveal">
             <span class="step-num">STEP 03</span>
-            <h3>Send the PDF. Track the bid.</h3>
-            <p>Branded proposal lands in their inbox. You see when they open it. Stale-bid follow-up auto-fires at day 3, 7, 14. Win, lose, or no-answer — close the loop.</p>
+            <h3>Send the PDF. Track the bid. Reopen the lost one.</h3>
+            <p>Branded proposal lands in their inbox. You see when they open it. Stale-bid follow-up auto-fires at day 3, 7, 14. Win, lose, or no-answer — and if it's a loss, one click reopens it as a fresh draft with all the line items and history intact.</p>
           </div>
         </div>
       </div>
@@ -1404,7 +1518,7 @@
             <figcaption>
               <span class="mockup-label">Branded PDF proposal</span>
               <span class="mockup-sub">The artifact that closes the deal.</span>
-              <span class="mockup-meta">v0.1 · GENERATED FROM A REAL BID</span>
+              <span class="mockup-meta">v0.8 · GENERATED FROM A REAL BID</span>
             </figcaption>
           </figure>
           <figure class="mockup-card reveal">
@@ -1413,8 +1527,8 @@
             </div>
             <figcaption>
               <span class="mockup-label">Bid pipeline</span>
-              <span class="mockup-sub">Every bid, every status, one view.</span>
-              <span class="mockup-meta">v0.1 · DRAFT → SENT → VIEWED → WON</span>
+              <span class="mockup-sub">Five states. Lost bids reopen as drafts.</span>
+              <span class="mockup-meta">v0.8 · DRAFT → SENT → VIEWED → WON / LOST</span>
             </figcaption>
           </figure>
           <figure class="mockup-card reveal">
@@ -1424,7 +1538,7 @@
             <figcaption>
               <span class="mockup-label">Bid calculator</span>
               <span class="mockup-sub">Per-user math. The right price, in minutes.</span>
-              <span class="mockup-meta">v0.1 · PRODUCTIVITY × LABOR × OVERHEAD</span>
+              <span class="mockup-meta">v0.8 · PRODUCTIVITY × LABOR × OVERHEAD</span>
             </figcaption>
           </figure>
           <figure class="mockup-card reveal">
@@ -1434,9 +1548,70 @@
             <figcaption>
               <span class="mockup-label">Branded invoice</span>
               <span class="mockup-sub">From a won bid to a paid invoice.</span>
-              <span class="mockup-meta">v0.1 · ONE-CLICK PAYMENT LINK</span>
+              <span class="mockup-meta">v0.8 · ONE-CLICK PAYMENT LINK</span>
             </figcaption>
           </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LOST RE-ENGAGEMENT (the differentiator) ============ -->
+    <section id="reengage">
+      <div class="wrap">
+        <div class="reengage-grid">
+          <div class="reengage-copy reveal">
+            <span class="eyebrow">The differentiator</span>
+            <h2 style="margin-top: 24px;">Lost the bid?<br>It's not over.</h2>
+            <p class="lede" style="margin-top: 20px;">Every other bid tool treats "lost" as a graveyard. We treat it as a draft. One click reopens a lost bid as a fresh draft — same line items, same history, same price profile. You tweak the price, the scope, or the terms, then re-send. The old lifecycle stays in the audit log so you know what changed.</p>
+            <p class="lede" style="margin-top: 16px;">And on the prospect side: when a prospect goes cold, a popup shows you the latest bid, the last status, and a one-click re-engage button that moves them back to "new" in the pipeline. Context for the next conversation, not a blank slate.</p>
+            <ul class="reengage-list">
+              <li><span class="reengage-list-num">01</span><div><strong>Lost → draft, line items preserved.</strong> No retyping. No copying. Re-price, re-send, keep moving.</div></li>
+              <li><span class="reengage-list-num">02</span><div><strong>Prospect re-engage, one click.</strong> Popup → "Re-engage" → back to "new" in the pipeline. Stale prospects don't sit there.</div></li>
+              <li><span class="reengage-list-num">03</span><div><strong>Latest-bid callout on the prospect card.</strong> See the last bid's status, amount, and date before you pick up the phone.</div></li>
+            </ul>
+          </div>
+          <div class="reengage-visual reveal">
+            <div class="reengage-card">
+              <div class="reengage-card-row reengage-card-head">
+                <span class="reengage-status reengage-status-lost">LOST</span>
+                <span class="reengage-amount">$4,820 / mo</span>
+              </div>
+              <div class="reengage-card-row">
+                <span class="reengage-card-label">Cedar Plaza — Night janitorial</span>
+              </div>
+              <div class="reengage-card-row reengage-card-meta">
+                <span>Decided Jan 14</span>
+                <span>·</span>
+                <span>Lost to lower price</span>
+              </div>
+              <div class="reengage-card-divider"></div>
+              <div class="reengage-card-row reengage-card-cta">
+                <span class="reengage-card-cta-text">6 months later · price profile updated</span>
+              </div>
+              <div class="reengage-card-row reengage-card-cta">
+                <button class="reengage-reopen" type="button" disabled>↻ Reopen as draft</button>
+                <span class="reengage-card-cta-hint">1 click · line items preserved</span>
+              </div>
+            </div>
+            <div class="reengage-card reengage-card-secondary">
+              <div class="reengage-card-row reengage-card-head">
+                <span class="reengage-status reengage-status-lost">LOST</span>
+                <span class="reengage-amount">Prospect · 84 days cold</span>
+              </div>
+              <div class="reengage-card-row">
+                <span class="reengage-card-label">Bayhill Office Park</span>
+              </div>
+              <div class="reengage-card-row reengage-card-meta">
+                <span>Latest bid: viewed, $6,200 / mo</span>
+                <span>·</span>
+                <span>Jan 22</span>
+              </div>
+              <div class="reengage-card-divider"></div>
+              <div class="reengage-card-row reengage-card-cta">
+                <button class="reengage-reopen" type="button" disabled>Re-engage → move to New</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1470,7 +1645,7 @@
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h14v12H3zM3 9h14M7 13h2M11 13h4"/></svg>
             </div>
             <h3>Bid pipeline</h3>
-            <p>Draft → sent → viewed → won/lost. Open tracking. One-click status.</p>
+            <p>Five states — draft, sent, viewed, won, lost. Open tracking. And if the bid loses, one click reopens it as a fresh draft with line items and history intact. Nobody else does that.</p>
           </div>
           <div class="bento-card medium reveal">
             <div class="feature-icon" aria-hidden="true">
@@ -1628,23 +1803,23 @@
         <div class="faq">
           <details class="faq-item">
             <summary class="faq-question">What does the free tier actually include? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">One user, one org, three active bids per month, watermark-free PDFs, and a public invoice pay-by-link. You can use it forever. The free tier is the front door, not a 14-day trial that yells at you.</div>
+            <div class="faq-answer">Today, during private beta: every operator gets the full product free while we shape v1 with you. After the trial window, the free tier is one user, one org, three active bids per month, watermark-free PDFs, and a public invoice pay-by-link — keep it forever, no 14-day trial that yells at you. The paid tiers (Solo / Pro / Business) start at $59/mo for unlimited bids, five price profiles, and the full CRM + invoicing + Stripe.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">Can I bring my data in from CleanGuru / Jobber / a spreadsheet? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Yes. CSV/JSON export for every entity, from day one. We have a "paste from spreadsheet" importer for customers, prospects, and price profiles that we're dogfooding right now. CleanGuru and Jobber both let you export CSV — bring it.</div>
+            <div class="faq-answer">Yes. Drop a CSV of bids into <code>/app/import</code> and Tidy auto-creates the customers, buildings, and price profiles that don't exist yet — one import seeds the whole pipeline. The CSV format is documented on the import page; CleanGuru and Jobber both export to that shape. A standalone customer / prospect / profile import (without going through a bid) is the next import we ship — currently you add those one at a time in the app.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">Do you integrate with QuickBooks? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Not in v1. It's on the v3 roadmap. The interim path: Tidy invoices export as IIF / QBO files you can import, and we send a Stripe payment receipt that QuickBooks Online picks up automatically. Good enough for most operators; not good enough for accountants, which is why v3 is real.</div>
+            <div class="faq-answer">Not in v1. The deep two-way sync (customers + invoices + payments) is the v3 build. Right now we do the part that doesn't need QuickBooks: every paid invoice triggers a Stripe receipt email with the customer, amount, and invoice number — your bookkeeper can match payments to deposits. Good enough for the operator; not good enough for the accountant, which is exactly why v3 exists.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">Is there a mobile app? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Tidy v1 is a PWA — install-to-homescreen on any device, no app store. A native iOS app is on the v2/v3 roadmap for the crew side (scheduling + timekeeping + checklists). PWA is genuinely good enough for the office side in 2026; for the field side we'll go native once the v2 features are real.</div>
+            <div class="faq-answer">Tidy v1 is a responsive web app — the same URL works on any device's browser, layout adapts to phone / tablet / desktop. There's no app to download from an app store. A proper install-to-homescreen PWA (and a native iOS app for the field crew, once scheduling + timekeeping + checklists ship) are on the v2 roadmap alongside the features that actually need a native shell.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">What happens to my data if I cancel? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">You own it. One-click export of everything (customers, prospects, bids, invoices, payments, email log) as a zipped JSON + CSV bundle. We keep your data for 30 days after cancellation in case you change your mind, then it's deleted. You don't need to email us to get it back.</div>
+            <div class="faq-answer">You own it. Today, the way out is the API — every entity in Tidy has a read endpoint (bids, customers, prospects, buildings, invoices, payments, profiles) that returns JSON, so a power user can <code>curl</code> everything in a few minutes. A one-click in-app export (zipped JSON + CSV bundle) plus a 30-day cancellation grace window with a hard-delete cron are shipping together in v1.1. The promise: you get your data out, no hostage-taking, ever — and the in-app export closes the "you have to be technical" gap.</div>
           </details>
         </div>
       </div>
