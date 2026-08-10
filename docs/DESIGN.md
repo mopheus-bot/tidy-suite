@@ -744,7 +744,7 @@ Path 1 shipped 2026-08-10. Path 2 shipped 2026-08-10 (code is domain-agnostic �
 
 - **Path 2 is shipped, but the apex domain Tidy owns is not yet decided** — the code is domain-agnostic (read from `TIDY_MAIL_DOMAIN` env). When TidySuite is ready to buy + set up the apex, set the env var and Path 2 is live for every operator. The wildcard DKIM is the hard part of the infra setup. Decision deferred to a future TidySuite spend cycle.
 - **Per-tenant Resend API keys (v3)** — each org has their own Resend account + quotas + billing. Real production cutover for a multi-tenant SaaS. Not in scope until we have paying customers at scale.
-- **Tidy-owned app apex** (separate from the email apex) — if Tidy ever wants its own home (`tidy.app` for the app itself, not just email), that's a separate infrastructure decision. The current app is at `tidy.tidyhq.app` and works fine.
+- **Tidy-owned app apex** (separate from the email apex) — if Tidy ever wants its own home (`tidy.app` for the app itself, not just email), that's a separate infrastructure decision. The current app is at `tidyhq.app` and works fine.
 
 ---
 

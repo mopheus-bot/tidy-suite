@@ -4,10 +4,10 @@ Visual accessibility audit for the Tidy marketing site (`app/public/index.html`)
 
 ## What's here
 
-- **`audit-live.mjs`** — Playwright sweep that captures full-page + per-section screenshots of the live marketing site (default: `https://tidy.tidyhq.app`) and the `/app` sign-in page. Runs at desktop (1280×800) and mobile (375×812), in both light and dark mode. Captures console errors and failed network requests.
+- **`audit-live.mjs`** — Playwright sweep that captures full-page + per-section screenshots of the live marketing site (default: `https://tidyhq.app`) and the `/app` sign-in page. Runs at desktop (1280×800) and mobile (375×812), in both light and dark mode. Captures console errors and failed network requests.
 
   ```sh
-  # From the repo root, with `tidy.tidyhq.app` reachable:
+  # From the repo root, with `tidyhq.app` reachable:
   node app/marketing-audit/audit-live.mjs
 
   # Or against a different base URL:

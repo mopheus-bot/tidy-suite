@@ -258,7 +258,7 @@ pay.get('/:id', async (c) => {
 
   const body = `
     <div class="shell">
-      <a class="brand" href="${escape(c.env.STRIPE_PUBLIC_URL ?? 'https://tidy.tidyhq.app')}">
+      <a class="brand" href="${escape(c.env.STRIPE_PUBLIC_URL ?? 'https://tidyhq.app')}">
         <span class="brand-mark">T</span>
         <span>${escape(orgName)}</span>
       </a>
@@ -276,7 +276,7 @@ pay.get('/:id', async (c) => {
       </div>
 
       <div class="footer">
-        <div>Powered by <a href="https://tidy.tidyhq.app" style="color:var(--paper-2);">Tidy</a></div>
+        <div>Powered by <a href="https://tidyhq.app" style="color:var(--paper-2);">Tidy</a></div>
       </div>
     </div>
 

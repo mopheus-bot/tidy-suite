@@ -740,7 +740,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
     x: P_MARGIN, y: ctx.y, size: P_FONT_TINY, font: font, color: PAPER_3,
   });
   // Right: brand + URL + page.
-  const footerRight = `Tidy  ·  tidy.tidyhq.app  ·  Page 1 of 1`;
+  const footerRight = `Tidy  ·  tidyhq.app  ·  Page 1 of 1`;
   const frW = font.widthOfTextAtSize(footerRight, P_FONT_TINY);
   page.drawText(footerRight, {
     x: PAGE_WIDTH - P_MARGIN - frW, y: ctx.y, size: P_FONT_TINY, font: font, color: PAPER_3,
@@ -1004,7 +1004,7 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   ctx.page.drawText('Thank you for your business.', {
     x: MARGIN_X, y: ctx.y, size: 10, font: helvOblique, color: PAPER_3,
   });
-  const footerRight = `${input.preparedBy.name} · tidy.tidyhq.app`;
+  const footerRight = `${input.preparedBy.name} · tidyhq.app`;
   const frW = helv.widthOfTextAtSize(footerRight, 9);
   ctx.page.drawText(footerRight, {
     x: PAGE_WIDTH - MARGIN_X - frW, y: ctx.y, size: 9, font: helv, color: PAPER_3,

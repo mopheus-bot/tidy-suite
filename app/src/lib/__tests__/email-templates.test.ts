@@ -33,7 +33,7 @@ describe('bidSent template', () => {
       bidTitle: 'Tower 1 — Q4 2026',
       totalCents: 36432,
       visitsPerMonth: 5,
-      shareUrl: 'https://tidy.tidyhq.app/share/abc123',
+      shareUrl: 'https://tidyhq.app/share/abc123',
       fromOperatorName: 'Mike',
       fromOrgName: 'Acme Cleaning Co',
     });
@@ -42,11 +42,11 @@ describe('bidSent template', () => {
     expect(t.html).toContain('Tower 1 — Q4 2026');
     expect(t.html).toContain('$364.32');
     expect(t.html).toContain('5 visits');
-    expect(t.html).toContain('https://tidy.tidyhq.app/share/abc123');
+    expect(t.html).toContain('https://tidyhq.app/share/abc123');
     expect(t.html).toContain('Open your proposal');
     expect(t.text).toContain('Sarah');
     expect(t.text).toContain('$364.32');
-    expect(t.text).toContain('https://tidy.tidyhq.app/share/abc123');
+    expect(t.text).toContain('https://tidyhq.app/share/abc123');
     expect(t.text).toContain('Mike');
   });
 
@@ -73,7 +73,7 @@ describe('day7Email template', () => {
       health: makeHealth({ score: 35, bucket: 'engaged' }),
       trialEndsAt: new Date('2026-08-21T00:00:00Z'),
       daysRemaining: 7,
-      appUrl: 'https://tidy.tidyhq.app/app',
+      appUrl: 'https://tidyhq.app/app',
     });
     expect(t.subject).toContain('1 week');
     expect(t.html).toContain('Mike');
@@ -92,7 +92,7 @@ describe('day7Email template', () => {
       health: makeHealth({ score: 0, bucket: 'at_risk', counts: {} }),
       trialEndsAt: new Date('2026-08-21T00:00:00Z'),
       daysRemaining: 7,
-      appUrl: 'https://tidy.tidyhq.app/app',
+      appUrl: 'https://tidyhq.app/app',
     });
     expect(t.html).toContain('Nothing yet');
     expect(t.text).toContain('Nothing yet');
@@ -107,7 +107,7 @@ describe('day12Email template', () => {
       health: makeHealth({ score: 80, bucket: 'convert_ready' }),
       trialEndsAt: new Date('2026-08-21T00:00:00Z'),
       daysRemaining: 2,
-      appUrl: 'https://tidy.tidyhq.app/app',
+      appUrl: 'https://tidyhq.app/app',
     });
     expect(t.subject).toContain('2 days left');
     expect(t.html).toContain('2 days left');
@@ -122,7 +122,7 @@ describe('trialExpired template', () => {
     const t = trialExpired({
       firstName: 'Mike',
       orgName: 'Acme',
-      appUrl: 'https://tidy.tidyhq.app/app',
+      appUrl: 'https://tidyhq.app/app',
     });
     expect(t.html).toContain('Mike');
     expect(t.html).toContain('Acme');
@@ -140,14 +140,14 @@ describe('conciergeNotification template', () => {
       ticketSubject: 'PDF cover subtitle won\'t save',
       ticketBody: 'When I edit the cover subtitle on a draft bid and save, it resets to empty. Repro: open any draft → edit subtitle → save → reload → empty.',
       ticketId: 'tk_abc123def456',
-      adminUrl: 'https://tidy.tidyhq.app/app/admin/concierge',
+      adminUrl: 'https://tidyhq.app/app/admin/concierge',
     });
     expect(t.subject).toContain('PDF cover subtitle');
     expect(t.subject).toContain('Acme Cleaning Co');
     expect(t.html).toContain('Mike');
     expect(t.html).toContain('PDF cover subtitle');
     expect(t.html).toContain('tk_abc123');
-    expect(t.html).toContain('https://tidy.tidyhq.app/app/admin/concierge/tk_abc123def456');
+    expect(t.html).toContain('https://tidyhq.app/app/admin/concierge/tk_abc123def456');
     expect(t.text).toContain('Mike');
     expect(t.text).toContain('Repro: open any draft');
   });
