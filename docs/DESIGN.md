@@ -35,7 +35,8 @@ beta's expected load.
 | Doc | Scope |
 |---|---|
 | `docs/PRODUCT.md` | North star, customer profile, feature inventory, 12-week phasing, market positioning. **What we're building and why.** |
-| `docs/DESIGN.md` (this file) | Tech stack, schema, API, auth, brand tokens, pricing tiers, growth infra (HubSpot, Apollo, trial). **How it's built.** |
+| `docs/DESIGN.md` (this file) | Tech stack, schema, API, auth, brand tokens, pricing tiers, growth infra (HubSpot, Apollo, trial), PDF template, per-org isolation proof. **How it's built.** |
+| `docs/LLM-SHIFT-PLAN.md` | Calculator evolution (Levels 1-3): smart defaults, building templates, "Draft with AI." Per-form metering rules. **How the LLM is integrated.** |
 | `app/AGENTS.md` | Repo-level rules (no `any`, no floats for money, no `next build` while `wrangler dev`, etc.). |
 | `app/README.md` | Local dev + deploy runbook. |
 | `the agency design notes` | The the authoring agent (agency) design doc. Sister project. |
@@ -256,25 +257,55 @@ All routes JSON. Auth via session cookie (set by better-auth). Mounted at
 
 See `app/src/lib/page.ts` (CSS variables) and `app/src/lib/pdf.ts` (PDF colors).
 
-### 5.1 Palette (v0.8)
+### 5.1 Palette (v0.9)
 
 | Token | Hex | Use |
 |---|---|---|
-| `--ink` | `#0E0B08` | Background, body |
-| `--ink-2` | `#1A1410` | Card background |
-| `--ink-3` | `#2A1F1A` | Deeper card, dividers |
+| `--ink` | `#241538` | **Page background.** Dark indigo-purple (was near-black `#0E0B08` until v0.9). Not a flat fill — see §5.1a for the surface treatment (radial wash + 1px inner top highlight). |
+| `--ink-2` | `#2e1a45` | Card background on the page (slightly lighter than `--ink` so cards "lift" off the page). |
+| `--ink-3` | `#38234f` | Deeper card, badge fills, topbar (slightly more saturated; reads as a "highlight" surface). |
 | `--paper` | `#F5EFE6` | Primary text on dark |
 | `--paper-2` | `#D4CABA` | Secondary text |
 | `--paper-3` | `#8B7E70` | Tertiary text, hints |
 | `--primary` | `#663399` | **RebeccaPurple.** Brand accent: buttons, links, focus, active states, brand mark. (Was terracotta `#E07856` until v0.8.) |
 | `--primary-deep` | `#4F2670` | Hover/active primary |
 | `--primary-glow` | `rgba(102, 51, 153, 0.12)` | Subtle active-state tint |
-| `--amber` | `#D4A055` | Secondary accent (badges, "viewed" state, eyebrows) |
+| `--primary-shine` | `rgba(167, 139, 250, 0.14)` | **NEW v0.9.** The lavender wash at the top of the page (see §5.1a). Same hue family as the dashboard module-card hover glow. |
+| `--primary-shine-2` | `rgba(196, 132, 252, 0.08)` | **NEW v0.9.** Secondary radial wash, sits behind the primary wash at the top-right. |
+| `--accent-yellow` | `#E8B847` | **NEW v0.9.** Saturated yellow-gold for spot accents (the brand mark, important CTAs, the module hover glow highlight). Distinct from `--amber` which keeps the existing warm voice. |
+| `--amber` | `#E8B847` | **BRIGHTENED v0.9** (was `#D4A055`). Secondary accent: badges, "viewed" state, eyebrows. Brighter, more saturated — pairs with the new purple background instead of getting lost in it. |
 | `--success` | `#6B9E6E` | "won" badge, success toasts |
 | `--danger` | `#C75A3C` | "lost" badge, danger toasts, destructive buttons |
-| `--warn` | `#D4A055` | Warnings (same as amber for v1) |
+| `--warn` | `#E8B847` | Warnings (matches the brightened amber for v0.9). |
 | `--rule` | `rgba(245, 239, 230, 0.12)` | Hairline dividers |
 | `--rule-strong` | `rgba(245, 239, 230, 0.22)` | Heavier dividers |
+
+**Implementation note:** the existing `rgba(212, 160, 55, …)` and `rgba(102, 51, 153, …)` color-mix calls scattered through `app/src/lib/page.ts` need to be re-audited in the v0.9 PR. The hexes shift; the existing `color-mix(in srgb, var(--primary) 78%, transparent)` calls keep working because they reference the token, not the raw hex. Anything that hard-codes the OLD amber hex (`#D4A055` or `rgb(212, 160, 55)`) needs to be flipped to the new token.
+
+### 5.1a Surface treatment (v0.9)
+
+`--ink` is the page background, but it isn't a flat fill. The page reads as a *surface* with depth — lit from above, not a slab. The treatment:
+
+```css
+body {
+  background:
+    /* Lavender wash, top-center, soft falloff. */
+    radial-gradient(ellipse 80% 50% at 50% -10%,
+      var(--primary-shine), transparent 60%),
+    /* Secondary wash, top-right, more diffuse. */
+    radial-gradient(ellipse 60% 50% at 85% 0%,
+      var(--primary-shine-2), transparent 60%),
+    /* Base. */
+    var(--ink);
+  /* 1px inner top highlight — gives the top edge a subtle "rim"
+     so the background doesn't read as an infinite void. */
+  border-top: 1px solid rgba(167, 139, 250, 0.10);
+}
+```
+
+**Why not a flat fill:** the previous near-black (`#0E0B08`) was matte on purpose — it let the cream cards do the visual heavy lifting. With `--ink: #241538`, the page is *already* a color. A flat fill would read as a single slab of purple, which is moodier than we want. The radial wash + rim highlight makes the page feel lit from above and gives the cream cards *more* contrast (cream-on-purple-dark is louder than cream-on-near-black).
+
+**Tuning lever:** the alpha on `--primary-shine` and `--primary-shine-2` is the brightness dial. Too high (>0.20) and the page looks like a night club; too low (<0.06) and the wash is invisible. The values above (0.14 / 0.08) are the starting point — adjust in the build, not on paper. The same wash is reused on the topbar (which is `rgba(36, 21, 56, 0.85)` over the body bg, with `backdrop-filter: blur(8px)` to pick up the wash through the glass).
 
 ### 5.2 Typography
 
@@ -289,17 +320,29 @@ See `app/src/lib/page.ts` (CSS variables) and `app/src/lib/pdf.ts` (PDF colors).
 - Same mark in favicon (`public/index.html` link tag + `renderShell` link).
 - The PDF cover footer uses a 6pt purple rule + cream "Tidy" mark.
 
-### 5.4 Earth-tone → purple evolution (v0.5 → v0.8)
+**v0.9 — Logo decision deferred.** The current "T" monogram is the v0.8 mark and ships in production. The full wordmark + monogram lockup is an open question (see §14). On 2026-08-10 we generated six candidate directions into `_logos-options/` (3 monogram refinements: sparkle, tab, sweep; 3 wordmark lockups: Fraunces serif, modern sans, italic with spark). The actual decision — which monogram accent, which typographic voice for the wordmark, whether to ship a lockup at all or refine the monogram alone — gets made in a follow-up conversation. Until then, the v0.8 monogram is the source of truth in the codebase; no code changes here until the decision lands.
+
+### 5.4 Earth-tone → purple evolution (v0.5 → v0.9)
 
 - v0.5: `--terra: #E07856` (warm clay)
 - v0.6: same
 - v0.7: same
 - v0.8: `--primary: #663399` (RebeccaPurple). `--terra/-deep` kept as
   backwards-compatible aliases of `--primary/-deep`.
+- v0.9: **page background shifts** from near-black `#0E0B08` to dark
+  indigo-purple `#241538`. New `--primary-shine` / `--primary-shine-2`
+  radial washes bring the lavender panel-border glow up to the page
+  level. Amber brightens from `#D4A055` to `#E8B847` so the secondary
+  accent doesn't get swallowed by the new background. Surface treatment
+  (radial wash + 1px inner top highlight) replaces the v0.8 flat fill —
+  see §5.1a.
 
 The brand mark also evolved:
 - v0.5: dark "T" on terracotta (ink-on-clay)
 - v0.8: cream "T" on purple (paper-on-primary, higher contrast)
+- v0.9: **logo decision deferred** — see §5.3. The existing "T" monogram
+  is unchanged in code. The wordmark + monogram lockup is in
+  `_logos-options/` pending a follow-up conversation.
 
 ---
 
@@ -822,6 +865,98 @@ Path 1 shipped 2026-08-10. Path 2 shipped 2026-08-10 (code is domain-agnostic �
 
 ---
 
+## 10b. PDF template layout (v0.9, locked 2026-08-10)
+
+The bid proposal and the invoice both render to a single US-Letter PDF via `app/src/lib/pdf.ts`. The two templates share a common header + signature block, locked in v0.9 after observing layout overlap and signature-line placement bugs in the v0.8 PDF.
+
+### 10b.1 Why one-page
+
+The v1 PDF is a one-page document. Bids with > 32 line items trip a `P_MAX_LINE_ITEMS` guard and throw a clear error directing the operator to the v2 long-bid template. The vast majority of cleaning bids fit (typical bid is 4-12 areas); forcing one page keeps the customer-facing artifact tight and makes the printed/signed copy a single sheet. The invoice is always one page by nature.
+
+### 10b.2 Header layout (v0.9, locked)
+
+The header is a three-row structure: **eyebrow above title above date** — three separate vertical bands, with each text element fully inside its own row. The v0.8 layout stacked PROPOSAL/title/date at almost the same y, which caused the title and date to crash into each other on long titles and the PROPOSAL eyebrow to kiss the title baseline. The v0.9 fix:
+
+```
+[ monogram ]   [ PROPOSAL ]                  [ date ]
+               [ bid title           ]        [ cover subtitle ]
+─────────────────────────────────────────────────────────────
+```
+
+Concrete rules:
+- Monogram on the left, 24×24 purple square, cream "T". Position: `P_MARGIN, ctx.y - monoSize`.
+- "PROPOSAL" eyebrow (8pt, amber) immediately to the right of the monogram, in row 1.
+- Bid title (18pt, bold, ink) in row 2 directly below the eyebrow, same x. The title row is **the full P_HEADER_HEIGHT** (36pt) below the eyebrow baseline so the title cannot overlap the eyebrow on any title length.
+- Date (10pt, paper-3) on the right side, row 1, right-aligned.
+- Optional coverSubtitle (9pt, primary) on the right side, row 2, right-aligned.
+- The `ctx.y -= P_HEADER_HEIGHT` decrement happens AFTER all four header elements are drawn, so the table starts cleanly at the next band.
+
+All numbers in `app/src/lib/pdf.ts` use the `P_*` constants — `P_HEADER_HEIGHT`, `P_MARGIN`, `P_FONT_TITLE`, `P_FONT_TINY`. Bump a constant to shift the whole doc; no magic numbers in draw calls.
+
+### 10b.3 Signature block (v0.9, locked)
+
+The signature block is the standard legal-doc pattern: **small label at the top, hairline rule below, blank space for the ink, then nothing else.** The v0.8 layout had the rule crossing through the label's bottom edge (2pt of separation, with the rule sitting on top of the label's descenders). The v0.9 fix:
+
+```
+─── (thin rule above the block) ───────────────────────────
+ACCEPTED BY                            DATE
+_______________________________        ______________________
+                  (blank space for the signature)
+```
+
+Concrete rules:
+- Thin rule (0.5pt, RULE color) drawn 8pt above the labels to separate from the terms block above.
+- "ACCEPTED BY" label (8pt, bold, paper-3) on the left, "DATE" label on the right, both in the SAME row.
+- Signature line: starts 90pt right of the left margin, runs 270pt, drawn 12pt BELOW the label baseline (so the label sits above the line, with clear visual separation).
+- Date line: similar treatment on the right, runs from `PAGE_WIDTH - P_MARGIN - 130` to `PAGE_WIDTH - P_MARGIN`.
+- The block is anchored at a fixed distance from the bottom margin (not a fixed distance from the previous content) so it sits in the same place on every page regardless of how many terms are listed.
+
+All signature-block constants live next to the other `P_*` constants in `app/src/lib/pdf.ts`. Same template is applied to the invoice PDF for consistency — the invoice's "ACCEPTED BY" / "DATE" pair (or invoice-equivalent) uses the same vertical geometry.
+
+### 10b.4 Files touched
+
+- `app/src/lib/pdf.ts` — header layout rework, signature block rework, `P_*` constants added/renamed. ~80 lines of layout, no schema change.
+- `app/src/lib/__tests__/pdf.test.ts` — add tests for: header vertical separation (eyebrow and title baselines differ by ≥ 10pt), signature line vertical separation (line is ≥ 10pt below the label baseline), date right-alignment doesn't collide with the title (assert date x is > 0.5 × PAGE_WIDTH when title is at minimum length).
+
+### 10b.5 Why the same template for invoices
+
+The customer-facing PDF artifact needs to feel like the same product. The invoice and the proposal share a brand mark, header layout, signature block, footer treatment, and totals typography. Two visually different documents would signal "this came from two different systems" — which is true (different routes) but should not be visible. The lockstep is intentional; if we ever want to diverge, that's a v2 conversation.
+
+---
+
+## 10c. LLM per-form budget (v0.9, locked 2026-08-10)
+
+The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-call. The detail is in `docs/LLM-SHIFT-PLAN.md` §"Tier-based metering" + §"Level 3 — Draft with AI." The summary that lives in DESIGN.md:
+
+- One `llm_bid_draft` event per click, regardless of how many internal
+  round-trips the route makes (Call 1 for areas + metadata is
+  always fired; Call 2 for optional profile suggestion is fired only
+  if no profile is picked AND the description has segment cues).
+- Event emission moves from `app/src/lib/llm.ts` (the LLM wrapper)
+  to `app/src/routes/bids.ts:POST /draft-with-llm` (the route
+  handler). The lib is silent; the route is the unit of metering.
+- The `usage_events` schema is unchanged. Only the emission site
+  moves.
+- The monthly tier cap (Free 3 / Solo 25 / Pro 100 / Business
+  Unlimited) is unchanged. The cap decrements by exactly 1 per
+  "Draft with AI" click.
+
+**Why per-form:** operators think in bids, not in API round-trips.
+Per-form keeps the budget simple ("you have 3 AI drafts this month
+on Free") and avoids punishing complex bids (a 20-area bid shouldn't
+burn 20× a 1-area bid's worth of budget). The LLM does more work for
+complex bids; that's our cost, not theirs. Per-area was considered
+and rejected because it would push operators toward simpler LLM
+outputs (the wrong direction — we want richer AI drafts, not
+shorter ones).
+
+**The fields the LLM fills (v0.9, locked):** title, coverSubtitle,
+visitsPerMonth, areas. Customer/building/profile remain
+operator-picked (the LLM can *suggest* a profile in Call 2 but
+doesn't auto-set it; the operator confirms in the form).
+
+---
+
 ## 11. Conversion Paths
 
 ### 11.1 Apollo → the authoring agent (existing)
@@ -892,6 +1027,12 @@ so repeat reads are 0 CPU.
 | **v0.8 growth** | **Trial schema + usage tracking + HubSpot + Apollo + concierge** | **⏳ Next** |
 | **v0.8 email** | **Multi-tenant email architecture (per-user BCC + per-org FROM) — §10a.1 Path 1** | **✅ Done (2026-08-10)** |
 | **v0.8 email** | **Path 2 — Tidy-owned subdomain (code shipped; apex domain TBD) — §10a.6** | **✅ Code done (2026-08-10)** |
+| **v0.9 theme** | **Dark purple `--ink: #241538` + brighter amber `#E8B847` + radial wash surface treatment — §5.1 / §5.1a** | **⏳ Next (this PR)** |
+| **v0.9 PDF** | **Header + signature block rework + same template for invoices — §10b** | **⏳ Next (this PR)** |
+| **v0.9 isolation** | **Per-org isolation proof script — §15** | **⏳ Next (this PR)** |
+| **v0.9 LLM** | **Per-form budget (event moved to route layer) + multi-call (areas + metadata + optional profile) — §10c / LLM-SHIFT-PLAN.md §Level 3** | **⏳ Next (this PR)** |
+| **v0.9 empty-bid** | **Re-render form with inline error on missing title** | **⏳ Next (this PR)** |
+| **v0.9 logo** | **Wordmark + monogram lockup decision — §5.3 / §14.6** | **⏳ Deferred (separate conversation)** |
 | 7 (original) | Bid lifecycle: send, view tracking, won/lost, follow-up cron | ⏳ Superseded by v0.8 growth (wider scope) |
 | 8 | CRM: prospect pipeline + customer conversion | ⏳ Future |
 | 9 | Invoicing + Stripe | ⏳ Future |
@@ -937,9 +1078,127 @@ so repeat reads are 0 CPU.
    a new one and switch the wrapper to `Authorization: Bearer`? Zero
    code change, just secret rotation. (Filed as a follow-up — not
    blocking.)
+6. **Logo / wordmark decision.** The brand mark is currently the v0.8
+   "T" monogram. On 2026-08-10 we generated six candidate directions
+   into `_logos-options/` (3 monogram refinements + 3 wordmark
+   lockups). The actual pick — which monogram accent, which
+   typographic voice, whether to ship a full lockup or refine the
+   monogram alone — is deferred to a follow-up conversation. Until
+   the decision lands, the v0.8 monogram is the source of truth and
+   no code changes here. See §5.3.
 
 ---
 
-**Last updated:** 2026-08-07 (v0.8 — color refresh + design doc)
-**Next:** §15 (week 7 growth infra — trial schema migration, HubSpot
-wrapper, Apollo CLI, concierge support, day-7/day-12 Resend emails)
+## 15. Per-org isolation proof (locked 2026-08-10)
+
+The SaaS is multi-tenant: the org is the tenant, and every DB query
+in `app/src/routes/*.ts` filters by `orgId` from the active org. The
+membership table (`members`) is the source of truth for "which orgs
+the current user belongs to," re-verified on every request. The
+`requireAuth` middleware resolves `c.get('org')` from session →
+`members` lookup; the `tidy_active_org` cookie is re-verified against
+`members` on every request. If the cookie points to an org the user
+isn't a member of, it falls back to the first org and re-sets the
+cookie. No bid in another org should ever be readable.
+
+This section captures the script that *proves* it. Shipped as a
+test, not a one-shot.
+
+### 15.1 Script
+
+`app/scripts/verify-org-isolation.ts` — a Vitest-runnable
+integration test (or a standalone `pnpm tsx` script) that:
+
+1. Connects to the target D1 (local or prod — see §15.3).
+2. Creates two scratch orgs (`org-a` and `org-b`) with two scratch
+   users (`user-a` and `user-b`), one member per org. Names are
+   synthetic; no real data touched.
+3. Creates one bid per org with synthetic titles ("Isolation Test
+   Bid A" / "Isolation Test Bid B"), synthetic dollar amounts, no
+   real customer or building references.
+4. Logs in as `user-a` (sets the session cookie).
+5. Asserts the following — every assertion must pass:
+   - `GET /api/bids` (list) returns only `org-a`'s bid. `org-b`'s
+     bid is NOT in the response.
+   - `GET /api/bids/:id-b` (direct fetch of the other org's bid)
+     returns 404. Not 403 — 404. The route treats the bid as not
+     found because the `orgId` filter excludes it.
+   - `GET /api/bids/:id-a` (own org's bid) returns 200 with the
+     expected bid.
+   - `DELETE /api/bids/:id-b` returns 404 (can't delete the other
+     org's bid).
+   - `PATCH /api/bids/:id-b/status` returns 404 (can't transition
+     the other org's bid's status).
+6. Switches to `org-b` via `POST /api/orgs/switch`, re-runs the
+   same set of assertions, mirrored. `user-b` sees only `org-b`'s
+   bid, can't touch `org-a`'s.
+7. Tears down: deletes the scratch bids, members, orgs, and users.
+   Idempotent — re-runnable without leaving residue.
+
+### 15.2 Output redaction
+
+The script's stdout is redacted by default. Real dollar amounts and
+customer names are never logged. The output format:
+
+```
+[ok] setup: 2 orgs, 2 users, 2 bids
+[ok] user-a: list shows 1 bid (id-a)
+[ok] user-a: direct fetch of id-b → 404
+[ok] user-a: direct fetch of id-a → 200
+[ok] user-a: delete id-b → 404
+[ok] user-a: status change id-b → 404
+[ok] user-b (after switch): list shows 1 bid (id-b)
+[ok] user-b: direct fetch of id-a → 404
+[ok] teardown: 0 scratch rows
+[done] 8/8 assertions passed
+```
+
+The actual `id-a` / `id-b` strings are printed so an operator can
+cross-reference, but bid titles, customer names, and dollar amounts
+are redacted to `***` even in debug mode. This is mandatory: the
+script is safe to run against prod D1 without leaking real data
+into the test logs.
+
+### 15.3 Run target
+
+Default: **prod (live)**. The script's `--target=local` flag
+switches to the local D1 for fast iteration; `--target=prod` hits
+the deployed D1 via the live Worker. The script is wired into CI
+as a non-blocking scheduled check (week 12) but is also runnable
+on-demand via `pnpm tsx app/scripts/verify-org-isolation.ts
+--target=prod`.
+
+The prod run is safe because (a) the scratch orgs/users/bids are
+fully synthetic, (b) the teardown removes every row, (c) the
+output is redacted, (d) the script refuses to run if any of the
+scratch names match existing real org/user names (defensive
+collision check before insert).
+
+### 15.4 Why this matters
+
+The tenancy boundary is the load-bearing primitive for the whole
+SaaS. If a user could read another org's bids, the product is
+broken at a level we cannot ship past. The proof script turns a
+"trust me, the code looks right" claim into a "the test runs
+green against prod every week" claim. The script is the artifact
+that survives personnel changes — the next person who maintains
+the bidding routes inherits the test, not just the trust.
+
+### 15.5 Open
+
+- **CI wiring:** scheduled check is week 12. For now, the script
+  is on-demand only. Run it before any deploy that touches the
+  bidding routes, the auth middleware, or the membership table.
+- **Other surfaces to prove:** the same isolation boundary should
+  hold for customers, buildings, profiles, and (future) invoices.
+  Today only bids are proved. Expand the test to cover the other
+  entities as they get their own integration tests (week 8+).
+
+---
+
+**Last updated:** 2026-08-10 (v0.9 — dark purple background, brighter
+amber, surface treatment, PDF header + signature re-layout, logo
+decision deferred, per-org isolation proof)
+**Next:** §10c LLM per-form budget (move event emission to route
+layer; multi-call for areas + metadata + optional profile suggestion);
+§16 free-tier bid LLM cap audit (post-v0.9.0)
