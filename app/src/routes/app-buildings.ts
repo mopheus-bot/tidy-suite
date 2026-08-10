@@ -150,6 +150,8 @@ appBuildings.get('/', async (c) => {
       customerId: schema.buildings.customerId,
       // Level 2 / LLM-SHIFT-PLAN.md: building-layout template.
       templateSegment: schema.buildings.templateSegment,
+      // Edit-form pre-fill.
+      notes: schema.buildings.notes,
     })
     .from(schema.buildings)
     .where(and(...filters))
@@ -173,6 +175,10 @@ appBuildings.get('/', async (c) => {
   const customerNameById = new Map(customers.map((c2) => [c2.id, c2.name]));
 
   const showCreate = c.req.query('new') === '1';
+  const editId = c.req.query('edit');
+  // Resolve the building being edited (if any) for the inline edit form.
+  // The list query already loaded all buildings; we just find by id.
+  const editingBuilding = editId ? buildingRows.find((b) => b.id === editId) ?? null : null;
 
   const customerOptions = customers.length === 0
     ? '<option value="">— no customers yet —</option>'
@@ -229,6 +235,69 @@ appBuildings.get('/', async (c) => {
       </form>`
     : '';
 
+  // Inline edit form (Level 2 — re-pick template affordance for
+  // existing buildings). Mirrors the create form but pre-populated
+  // and POSTs to PATCH /api/buildings/:id. Triggered by ?edit=ID.
+  const editForm = editingBuilding
+    ? `<form class="cream-card-sm" id="building-edit-form" style="margin-top:24px;" data-building-id="${escape(editingBuilding.id)}">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <div>
+            <div class="card-label" style="margin:0;">Edit building</div>
+            <div class="card-sub">${escape(editingBuilding.name)}</div>
+          </div>
+          <a class="btn btn-ghost" href="/app/buildings">Cancel</a>
+        </div>
+        <div class="profile-grid">
+          <div class="field">
+            <label>Name *</label>
+            <input type="text" name="name" required maxlength="200" value="${escape(editingBuilding.name)}" />
+          </div>
+          <div class="field">
+            <label>Address</label>
+            <input type="text" name="address" maxlength="500" value="${escape(editingBuilding.address ?? '')}" />
+          </div>
+          <div class="field">
+            <label>Customer</label>
+            <select name="customerId">${customers.length === 0
+              ? '<option value="">— no customers yet —</option>'
+              : '<option value="">— none —</option>' + customers.map((c2) => `<option value="${escape(c2.id)}"${c2.id === editingBuilding.customerId ? ' selected' : ''}>${escape(c2.name)}</option>`).join('')}</select>
+          </div>
+          <div class="field">
+            <label>Segment</label>
+            <select name="segment" id="building-edit-segment">
+              <option value="commercial"${editingBuilding.segment === 'commercial' ? ' selected' : ''}>Commercial</option>
+              <option value="residential"${editingBuilding.segment === 'residential' ? ' selected' : ''}>Residential</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Building type <span class="field-hint" style="margin-left:4px;">(Level 2 template)</span></label>
+            <select name="templateSegment" id="building-edit-template-segment">
+              <option value=""${!editingBuilding.templateSegment ? ' selected' : ''}>— none (skip template) —</option>
+              ${allTemplates.map((t) => `<option value="${escape(t.segment)}" data-applies="${escape(t.appliesTo)}"${t.segment === editingBuilding.templateSegment ? ' selected' : ''}>${escape(t.label)}</option>`).join('')}
+            </select>
+            <span class="field-hint">${editingBuilding.templateSegment ? `Currently linked: ${escape(templateLabelBySegment[editingBuilding.templateSegment] ?? editingBuilding.templateSegment)}` : 'Picking a type pre-fills the area template on the next bid.'}</span>
+          </div>
+          <div class="field">
+            <label>Total sqft</label>
+            <input type="number" name="sqft" min="0" step="1" value="${editingBuilding.sqft ?? ''}" />
+          </div>
+          <div class="field">
+            <label># rooms</label>
+            <input type="number" name="numRooms" min="0" step="1" value="${editingBuilding.numRooms ?? ''}" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Notes</label>
+          <textarea name="notes" rows="3" maxlength="2000">${escape(editingBuilding.notes ?? '')}</textarea>
+        </div>
+        <div style="margin-top:16px;display:flex;gap:8px;align-items:center;">
+          <button type="submit" class="btn btn-primary">Save changes</button>
+          <a class="btn btn-ghost" href="/app/buildings">Cancel</a>
+          <span class="field-hint" data-status></span>
+        </div>
+      </form>`
+    : '';
+
   const tableBody = buildingRows.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
@@ -257,7 +326,14 @@ appBuildings.get('/', async (c) => {
               <div class="building-card-info">
                 <div class="building-card-name">${escape(b.name)}</div>
                 <div class="building-card-address">${b.address ? escape(b.address) : '<span style="color:rgba(0,0,0,0.4)">—</span>'}</div>
-                ${templateLabel ? `<div class="building-card-template">${escape(templateLabel)} template</div>` : ''}
+                ${templateLabel
+                  ? `<div class="building-card-template">
+                       ${escape(templateLabel)} template
+                       <a class="building-card-template-action" href="/app/buildings?edit=${encodeURIComponent(b.id)}" title="Change template">Change</a>
+                     </div>`
+                  : `<div class="building-card-template building-card-template-missing">
+                       <a class="building-card-template-action" href="/app/buildings?edit=${encodeURIComponent(b.id)}" title="Pick a layout template">+ Pick template</a>
+                     </div>`}
               </div>
               <div>
                 <div style="text-align:center;margin-bottom:6px;">
@@ -272,6 +348,7 @@ appBuildings.get('/', async (c) => {
                 <div class="building-card-stats-label">${areaCount} ${areaCount === 1 ? 'area' : 'areas'}</div>
                 <div class="building-card-actions">
                   <a class="building-card-action" href="/app/bids/new?buildingId=${encodeURIComponent(b.id)}">+ Bid</a>
+                  <a class="building-card-action" href="/app/buildings?edit=${encodeURIComponent(b.id)}">Edit</a>
                   <button type="button" class="building-card-action building-card-action-danger" data-action="delete">Delete</button>
                 </div>
               </div>
@@ -291,6 +368,7 @@ appBuildings.get('/', async (c) => {
       </div>
 
       ${createForm}
+      ${editForm}
       ${tableBody}
     </div>
 
@@ -343,6 +421,69 @@ appBuildings.get('/', async (c) => {
               submitBtn.textContent = 'Create building';
             }
           });
+        }
+
+        // Edit form (Level 2 — re-pick template affordance). Same
+        // shape as the create form, but submits to PATCH /api/buildings/:id.
+        var editForm = document.getElementById('building-edit-form');
+        if (editForm) {
+          editForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var submitBtn = editForm.querySelector('button[type="submit"]');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Saving…';
+            var buildingId = editForm.getAttribute('data-building-id');
+            var body = {};
+            editForm.querySelectorAll('input, textarea, select').forEach(function (i) {
+              if (!i.name) return;
+              if (i.type === 'number') {
+                if (i.value === '' || i.value === null || i.value === undefined) return;
+                var n = Number(i.value);
+                if (!Number.isFinite(n)) return;
+                body[i.name] = Math.trunc(n);
+              } else {
+                body[i.name] = i.value;
+              }
+            });
+            try {
+              var res2 = await fetch('/api/buildings/' + buildingId, {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(body)
+              });
+              var d2 = await res2.json().catch(function () { return {}; });
+              if (res2.ok) {
+                tidyToast('Building updated', 'success');
+                setTimeout(function () { window.location.href = '/app/buildings'; }, 400);
+              } else {
+                tidyToast(d2.message || d2.error || 'Failed', 'error');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Save changes';
+              }
+            } catch (err) {
+              tidyToast('Network error', 'error');
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Save changes';
+            }
+          });
+
+          // Same segment-driven template filter as the create form.
+          var editSeg = document.getElementById('building-edit-segment');
+          var editTpl = document.getElementById('building-edit-template-segment');
+          function filterEditTemplates() {
+            if (!editSeg || !editTpl) return;
+            var seg = editSeg.value;
+            editTpl.querySelectorAll('option').forEach(function (o) {
+              if (!o.value) return;
+              var applies = o.getAttribute('data-applies') || 'commercial';
+              o.hidden = !(applies === 'both' || applies === seg);
+            });
+          }
+          if (editSeg && editTpl) {
+            editSeg.addEventListener('change', filterEditTemplates);
+            filterEditTemplates();
+          }
         }
 
         document.addEventListener('click', async function (e) {
