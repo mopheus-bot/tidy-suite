@@ -202,7 +202,7 @@ async function createBid(title: string, cookies: string, profileId: string): Pro
   }
   const bid = r.body?.bid;
   if (!bid?.id) die(`createBid returned no id: ${JSON.stringify(r.body)}`);
-  return { bid, cookies: combineCookies(cookies, r.setCookie) };
+  return { bid, cookies: combineCookies(cookies, r.setCookie) ?? '' };
 }
 
 async function listBids(cookies: string): Promise<{ status: number; ids: string[] }> {
@@ -355,26 +355,30 @@ async function main(): Promise<void> {
     }
     {
       const s = await getBid(state.bidIdB!, cookiesA);
-      s === 404 ? ok(`user-a: GET /api/bids/:id-b → 404`) : bad(`user-a: GET /api/bids/:id-b → ${s} (expected 404)`);
+      if (s === 404) ok(`user-a: GET /api/bids/:id-b → 404`);
+      else bad(`user-a: GET /api/bids/:id-b → ${s} (expected 404)`);
     }
     {
       const s = await getBid(state.bidIdA!, cookiesA);
-      s === 200 ? ok(`user-a: GET /api/bids/:id-a → 200`) : bad(`user-a: GET /api/bids/:id-a → ${s} (expected 200)`);
+      if (s === 200) ok(`user-a: GET /api/bids/:id-a → 200`);
+      else bad(`user-a: GET /api/bids/:id-a → ${s} (expected 200)`);
     }
     {
       const s = await deleteBid(state.bidIdB!, cookiesA);
-      s === 404 ? ok(`user-a: DELETE /api/bids/:id-b → 404`) : bad(`user-a: DELETE /api/bids/:id-b → ${s} (expected 404)`);
+      if (s === 404) ok(`user-a: DELETE /api/bids/:id-b → 404`);
+      else bad(`user-a: DELETE /api/bids/:id-b → ${s} (expected 404)`);
     }
     {
       const s = await patchBidStatus(state.bidIdB!, 'sent', cookiesA);
-      s === 404 ? ok(`user-a: PATCH /api/bids/:id-b/status → 404`) : bad(`user-a: PATCH /api/bids/:id-b/status → ${s} (expected 404)`);
+      if (s === 404) ok(`user-a: PATCH /api/bids/:id-b/status → 404`);
+      else bad(`user-a: PATCH /api/bids/:id-b/status → ${s} (expected 404)`);
     }
     {
       const s = await switchOrg(state.orgIdB!, cookiesA);
-      // switching to an org you're not a member of returns 403 or 404; either
+      // Switching to an org you're not a member of returns 403 or 404; either
       // is acceptable — both prove the membership check is enforced.
-      s >= 400 ? ok(`user-a: POST /api/orgs/switch → org-b → ${s} (membership check enforced)`)
-               : bad(`user-a: POST /api/orgs/switch → org-b → ${s} (expected 4xx; user should NOT be able to switch)`);
+      if (s >= 400) ok(`user-a: POST /api/orgs/switch → org-b → ${s} (membership check enforced)`);
+      else bad(`user-a: POST /api/orgs/switch → org-b → ${s} (expected 4xx; user should NOT be able to switch)`);
     }
 
     // 7. Assertions as user-b.
@@ -390,19 +394,23 @@ async function main(): Promise<void> {
     }
     {
       const s = await getBid(state.bidIdA!, cookiesB);
-      s === 404 ? ok(`user-b: GET /api/bids/:id-a → 404`) : bad(`user-b: GET /api/bids/:id-a → ${s} (expected 404)`);
+      if (s === 404) ok(`user-b: GET /api/bids/:id-a → 404`);
+      else bad(`user-b: GET /api/bids/:id-a → ${s} (expected 404)`);
     }
     {
       const s = await getBid(state.bidIdB!, cookiesB);
-      s === 200 ? ok(`user-b: GET /api/bids/:id-b → 200`) : bad(`user-b: GET /api/bids/:id-b → ${s} (expected 200)`);
+      if (s === 200) ok(`user-b: GET /api/bids/:id-b → 200`);
+      else bad(`user-b: GET /api/bids/:id-b → ${s} (expected 200)`);
     }
     {
       const s = await deleteBid(state.bidIdA!, cookiesB);
-      s === 404 ? ok(`user-b: DELETE /api/bids/:id-a → 404`) : bad(`user-b: DELETE /api/bids/:id-a → ${s} (expected 404)`);
+      if (s === 404) ok(`user-b: DELETE /api/bids/:id-a → 404`);
+      else bad(`user-b: DELETE /api/bids/:id-a → ${s} (expected 404)`);
     }
     {
       const s = await patchBidStatus(state.bidIdA!, 'sent', cookiesB);
-      s === 404 ? ok(`user-b: PATCH /api/bids/:id-a/status → 404`) : bad(`user-b: PATCH /api/bids/:id-a/status → ${s} (expected 404)`);
+      if (s === 404) ok(`user-b: PATCH /api/bids/:id-a/status → 404`);
+      else bad(`user-b: PATCH /api/bids/:id-a/status → ${s} (expected 404)`);
     }
   } catch (err) {
     console.error(`[error] ${(err as Error).message}`);
