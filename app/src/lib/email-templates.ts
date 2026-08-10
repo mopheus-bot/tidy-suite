@@ -13,16 +13,16 @@ import type { TrialHealth } from './usage-events';
 
 const FROM_NAME = 'Tidy';
 
-// Palette mirrors src/lib/page.ts (v0.8 purple).
+// Palette mirrors src/lib/page.ts (v0.9 — dark purple ink + brighter amber).
 const COLORS = {
-  ink: '#0E0B08',
-  ink2: '#1A1410',
+  ink: '#241538',
+  ink2: '#2e1a45',
   paper: '#F5EFE6',
   paper2: '#D4CABA',
   paper3: '#8B7E70',
   primary: '#663399',
   primaryDeep: '#4F2670',
-  amber: '#D4A055',
+  amber: '#E8B847',
   success: '#6B9E6E',
   danger: '#C75A3C',
 };
@@ -288,7 +288,7 @@ export function conciergeNotification(input: ConciergeNotificationInput): {
     </div>
     <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:24px;line-height:1.2;color:${COLORS.paper};margin:0 0 8px;letter-spacing:-0.02em;">${escapeHtml(input.ticketSubject)}</h1>
     <p style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:12px;color:${COLORS.paper3};margin:0 0 20px;">${escapeHtml(input.orgName)} · ${escapeHtml(input.firstName)} · <a href="${escapeHtml(input.adminUrl + '/' + input.ticketId)}" style="color:${COLORS.amber};">ticket #${escapeHtml(input.ticketId.slice(0, 8))}</a></p>
-    <div style="background:${COLORS.ink2};border:1px solid #1A1410;border-radius:12px;padding:18px 22px;margin:0 0 24px;white-space:pre-wrap;font-size:15px;color:${COLORS.paper};">${escapeHtml(input.ticketBody)}</div>
+    <div style="background:${COLORS.ink2};border:1px solid ${COLORS.ink2};border-radius:12px;padding:18px 22px;margin:0 0 24px;white-space:pre-wrap;font-size:15px;color:${COLORS.paper};">${escapeHtml(input.ticketBody)}</div>
     <p style="text-align:center;margin:0 0 24px;">
       <a href="${escapeHtml(input.adminUrl + '/' + input.ticketId)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Reply in Tidy admin</a>
     </p>
