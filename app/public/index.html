@@ -316,9 +316,10 @@
     .hero-overlay {
       position: absolute;
       inset: 0;
-      background:
-        linear-gradient(180deg, rgba(36, 21, 56, 0.55) 0%, rgba(36, 21, 56, 0.75) 60%, var(--ink) 100%),
-        radial-gradient(ellipse 60% 50% at 30% 60%, transparent 0%, rgba(36, 21, 56, 0.6) 100%);
+      /* Minimal scrim — no purple tint, just enough dark fade at the
+         bottom for text contrast over the cinematic video. The video
+         is the hero; the scrim should disappear. */
+      background: linear-gradient(180deg, transparent 0%, transparent 40%, rgba(0, 0, 0, 0.45) 100%);
       z-index: 1;
     }
     .hero-inner {
@@ -350,7 +351,7 @@
     .hero-headline .word:nth-child(6) { animation-delay: calc(var(--hero-word-step) * 6); }
     .hero-headline .word:nth-child(7) { animation-delay: calc(var(--hero-word-step) * 7); }
     .hero-headline .word:nth-child(8) { animation-delay: calc(var(--hero-word-step) * 8); }
-    .hero-headline em { font-style: italic; color: var(--terra); font-weight: 400; }
+    .hero-headline em { font-style: italic; color: var(--amber); font-weight: 400; }
     .hero-cta-row {
       display: flex;
       gap: 12px;
@@ -749,8 +750,11 @@
     }
     @media (max-width: 900px) { .bento { grid-template-columns: repeat(2, 1fr); } }
     .bento-card {
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
+      /* v0.9 brand moment: cream surface on dark page, matching the
+         main app's .cream-card. Purple icons stay (the brand spot color
+         on the brand surface). */
+      background: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 16px;
       padding: 28px;
       position: relative;
@@ -760,6 +764,7 @@
       justify-content: flex-start;
       gap: 16px;
       min-height: 180px;
+      color: var(--ink);
     }
     .bento-card.large { grid-column: span 4; }
     .bento-card.medium { grid-column: span 3; }
@@ -773,18 +778,18 @@
       width: 36px;
       height: 36px;
       border-radius: 8px;
-      background: var(--ink-3);
-      border: 1px solid var(--rule);
+      background: rgba(102, 51, 153, 0.10);
+      border: 1px solid rgba(102, 51, 153, 0.18);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: var(--terra);
+      color: var(--primary);
     }
-    .bento-card h3 { font-size: 22px; margin: 0; }
-    .bento-card p { color: var(--paper-2); font-size: 15px; margin: 0; }
+    .bento-card h3 { font-size: 22px; margin: 0; color: var(--ink); }
+    .bento-card p { color: var(--ink-3); font-size: 15px; margin: 0; }
     .bento-card.tease {
-      background: linear-gradient(135deg, var(--ink-2) 0%, var(--ink-3) 100%);
-      border-color: var(--rule-strong);
+      background: linear-gradient(135deg, var(--paper) 0%, rgba(232, 184, 71, 0.15) 100%);
+      border-color: rgba(232, 184, 71, 0.45);
     }
     .bento-card.tease .feature-icon { color: var(--amber); }
     .bento-card .feature-pill {
@@ -795,7 +800,7 @@
       font-size: 10px;
       letter-spacing: 0.16em;
       text-transform: uppercase;
-      color: var(--paper-3);
+      color: rgba(36, 21, 56, 0.55);
     }
 
     /* ---------- PRICING ---------- */
@@ -814,7 +819,7 @@
       position: relative;
     }
     .price-card.featured {
-      border-color: var(--terra);
+      border-color: var(--amber);
       background: linear-gradient(180deg, var(--ink-2) 0%, rgba(102, 51, 153, 0.08) 100%);
     }
     .price-card.featured::before {
@@ -823,7 +828,7 @@
       top: -1px;
       left: 50%;
       transform: translateX(-50%) translateY(-50%);
-      background: var(--terra);
+      background: var(--amber);
       color: var(--ink);
       padding: 5px 12px;
       border-radius: 999px;
@@ -831,7 +836,7 @@
       font-size: 10px;
       letter-spacing: 0.14em;
       text-transform: uppercase;
-      font-weight: 600;
+      font-weight: 700;
     }
     .price-tier {
       font-family: 'JetBrains Mono', monospace;
