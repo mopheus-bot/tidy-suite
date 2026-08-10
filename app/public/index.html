@@ -289,6 +289,34 @@
       background: rgba(245, 239, 230, 0.04);
     }
 
+    /* Trial CTA — mirrors the .btn-trial-header rule in /tidy.css.
+       The landing page keeps its own inline styles instead of linking
+       the shared stylesheet, so this rule has to live in both places
+       to render the same. v0.9.1 (2026-08-10). */
+    .btn-trial-header {
+      background: var(--primary);
+      color: var(--on-primary);
+      border: 0;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      transition: background 200ms ease, transform 200ms ease;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-trial-header:hover { background: var(--primary-deep); }
+    .btn-trial-header .trial-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--amber);
+      display: inline-block;
+    }
+
     .nav-actions .nav-cta-group { display: inline-flex; align-items: center; gap: 8px; }
 
     /* ---------- HERO ---------- */
@@ -1350,7 +1378,7 @@
         --rule: #DDD;
       }
       body { background: #FFF; color: #000; }
-      .site-header, .site-footer, .nav-actions, .btn-cta-header,
+      .site-header, .site-footer, .nav-actions, .btn-cta-header, .btn-trial-header,
       .cta-row, .mockup-card .mockup-img-wrap::after,
       .reveal { display: none !important; }
       a { color: #000; text-decoration: underline; }
