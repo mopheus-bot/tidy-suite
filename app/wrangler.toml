@@ -27,14 +27,25 @@ RESEND_FROM = "Tidy <hello@tidyhq.app>"
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
 account_id = "8c995c329fee2ee6ab33d9d3d6a30e55"
 
-# Custom domain: the SaaS is served at tidyhq.app.
+# Custom domains: tidyhq.app (apex) + www.tidyhq.app (subdomain).
+#
 # The zone is in the same account (TidySuite). SSL cert is
 # auto-issued by Cloudflare on first deploy; "Always Use HTTPS" is
 # set to "on" at the zone level (see zone settings).
 #
-# We bind both the apex (tidyhq.app) and the www subdomain
-# (www.tidyhq.app). The Worker middleware in src/index.ts 301s
-# www → apex so we don't serve two parallel URLs.
+# We bind BOTH the apex and the www subdomain. The Worker middleware
+# in src/index.ts 301s www → apex so we don't serve two parallel URLs.
+#
+# Note: wrangler 4.x's `routes` array (with `custom_domain: true`)
+# only sets up one custom domain per deploy — the second one (www)
+# silently fails to bind. Use the `--domains` flag with both names
+# when deploying:
+#
+#   pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app
+#
+# (The `routes = []` block below is left in place so `pnpm deploy`
+# still publishes the apex binding if a maintainer forgets the flag.
+# Always verify both domains in the CF dashboard after deploy.)
 routes = [
   { pattern = "tidyhq.app", custom_domain = true },
   { pattern = "www.tidyhq.app", custom_domain = true }
