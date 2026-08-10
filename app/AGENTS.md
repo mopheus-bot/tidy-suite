@@ -35,6 +35,20 @@ See `../docs/PRODUCT.md` for the canonical v1 scope, phasing, and open questions
 7. **NO large PRs** — one feature per PR. Land small, land often.
 8. **NO monogram drift** — Tidy has its own brand. NO the authoring agent marks. NO TidySuite marks either — Tidy IS the brand.
 
+## Deploy
+
+Live at `https://tidyhq.app` (apex) + `https://www.tidyhq.app` (subdomain, 301s to apex). The `tidy.tidyhq.app` domain is fully retired — DNS records removed, worker routes cleared, no CNAMEs in the `tidyhq.app` zone match `tidy`. **Never re-add it.** Future hostnames must go through the same setup flow (CF zone → add to worker via `wrangler deploy --domains` → add DNS records).
+
+**Wrangler multi-domain caveat (locked 2026-08-10):** the `routes = []` array in `wrangler.toml` with `custom_domain: true` only binds ONE custom domain per deploy. The second domain (e.g. `www.`) silently fails to attach (Worker returns HTTP 530 on the missing hostname). To bind multiple custom domains, use the `--domains` flag passed once per name:
+
+```
+pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app
+```
+
+A plain `pnpm deploy` (which reads `wrangler.toml`) will lose the `www.` binding on every run. If the apex or www 530s after a deploy, the fix is to re-run with `--domains` (or both, if both were lost). Verified live 2026-08-10.
+
+**Email (locked 2026-08-10):** the multi-tenant architecture is Path 0 (Tidy brand, `Tidy <hello@tidyhq.app>` as `RESEND_FROM`) / Path 1 (per-org `emailFrom`, set in `/app/org-settings`) / Path 2 (Tidy subdomain via `TIDY_MAIL_DOMAIN` env, code-ready but apex not acquired) / Path 3 (operator's own domain, white-glove). CF Email Routing on `tidyhq.app` is enabled; catch-all `*@tidyhq.app` → `tidy-test-account@proton.me`. MX records (route1/2/3.mx.cloudflare.net) + DKIM (`cf2024-1._domainkey`) + SPF (`include:_spf.mx.cloudflare.net include:_spf.resend.com`) + Resend DKIM (`resend._domainkey`) are all in the zone. See `../docs/DESIGN.md` §6.4 for the full tier table and §10a.6 for the path detail.
+
 ## File map (v0.5, week 5 — bid editing + templates + full UI)
 
 ```
