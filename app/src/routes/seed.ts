@@ -52,7 +52,7 @@ const SAMPLE_PROSPECTS: Array<{
     contactName: 'Maria Chen',
     contactEmail: 'maria@brooklynautobody.example',
     contactPhone: '(718) 555-0233',
-    notes: 'Submitted via tidy.tidyhq.app landing form. 4,200 sqft showroom + back office.',
+    notes: 'Submitted via tidyhq.app landing form. 4,200 sqft showroom + back office.',
   },
   {
     name: 'LIC Doggy Daycare',

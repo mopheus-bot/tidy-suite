@@ -1,7 +1,7 @@
 /**
  * /api/intake/prospect — public marketing-site lead capture.
  *
- * The marketing site (the static / at tidy.tidyhq.app) posts a JSON body
+ * The marketing site (the static / at tidyhq.app) posts a JSON body
  * to this endpoint. The endpoint validates the shared secret in the
  * `X-Intake-Token` header (or `?token=` query param, for forms without
  * header support), then writes a row to the `prospects` table for the

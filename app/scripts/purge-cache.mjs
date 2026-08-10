@@ -40,7 +40,7 @@ function loadDevVars() {
 
 const devVars = loadDevVars();
 const TOKEN = process.env.CFUT_TOKEN || devVars.CFUT_TOKEN;
-const ZONE_ID = process.env.CFONE_ZONE_ID || process.env.CF_ZONE_ID || devVars.CFONE_ZONE_ID || '9f300065a436e6f73d9d86a13f49607c';
+const ZONE_ID = process.env.CFONE_ZONE_ID || process.env.CF_ZONE_ID || devVars.CFONE_ZONE_ID || '<redacted-zone-id>';
 
 if (!TOKEN) {
   console.error('purge-cache: CFUT_TOKEN is not set. Add it to .dev.vars or export it.');
@@ -51,7 +51,7 @@ if (!TOKEN) {
 // 2. Build the URL list. Default: every marketing surface page + the OG image
 //    + the 2 newest mockup images.
 // ---------------------------------------------------------------------------
-const ZONE = 'tidy.tidyhq.app';
+const ZONE = 'tidyhq.app';
 const DEFAULT_URLS = [
   `https://${ZONE}/`,
   `https://${ZONE}/index.html`,

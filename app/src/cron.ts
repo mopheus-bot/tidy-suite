@@ -156,7 +156,7 @@ async function sendDayEmail(
     0,
     Math.ceil((trialEndsAt.getTime() - Date.now()) / DAY_MS)
   );
-  const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidy.tidyhq.app';
+  const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
 
   const message = template({
     firstName: owner[0]!.name,
@@ -231,7 +231,7 @@ async function expireTrial(
     .set({ tier: 'free', trialEndsAt: null, updatedAt: new Date() })
     .where(eq(schema.organizations.id, org.id));
 
-  const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidy.tidyhq.app';
+  const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
   const message = trialExpired({
     firstName: owner[0]!.name,
     orgName: org.name,
@@ -411,7 +411,7 @@ async function processLateInvoices(
           continue;
         }
 
-        const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidy.tidyhq.app';
+        const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
         const firstName = (customer[0]!.name || '').split(' ')[0] || 'there';
         const message = invoiceReminder({
           firstName,

@@ -40,7 +40,7 @@ app.get('/:token', async (c) => {
 
   // Fetch the preview. If the token is invalid or used, we get a 4xx
   // and we render an error page.
-  const base = c.env.BETTER_AUTH_URL || 'https://tidy.tidyhq.app';
+  const base = c.env.BETTER_AUTH_URL || 'https://tidyhq.app';
   const previewRes = await fetch(`${base}/api/invites/${encodeURIComponent(token)}`, {
     headers: c.req.raw.headers,
   });

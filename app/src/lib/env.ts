@@ -127,7 +127,7 @@ export interface Env {
   STRIPE_WEBHOOK_SECRET?: string;
   /**
    * Public base URL for Stripe Checkout success/cancel redirects. e.g.
-   * "https://tidy.tidyhq.app". Defaults to BETTER_AUTH_URL if unset.
+   * "https://tidyhq.app". Defaults to BETTER_AUTH_URL if unset.
    */
   STRIPE_PUBLIC_URL?: string;
 

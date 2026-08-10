@@ -1560,7 +1560,7 @@ bids.post('/:id/share', async (c) => {
 
   // Build the public URL.
   const proto = c.req.header('x-forwarded-proto') ?? 'https';
-  const host = c.req.header('host') ?? 'tidy.tidyhq.app';
+  const host = c.req.header('host') ?? 'tidyhq.app';
   const url = `${proto}://${host}/share/${token}`;
 
   // Instrument: bid_shared (week 7).
@@ -1600,7 +1600,7 @@ bids.get('/:id/share', async (c) => {
     shares: rows.map((r) => ({
       id: r.id,
       token: r.token,
-      shareUrl: `${c.req.header('x-forwarded-proto') ?? 'https'}://${c.req.header('host') ?? 'tidy.tidyhq.app'}/share/${r.token}`,
+      shareUrl: `${c.req.header('x-forwarded-proto') ?? 'https'}://${c.req.header('host') ?? 'tidyhq.app'}/share/${r.token}`,
       label: r.label,
       expiresAt: r.expiresAt,
       lastViewedAt: r.lastViewedAt,

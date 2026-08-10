@@ -76,7 +76,7 @@ concierge.post('/tickets', async (c) => {
   // Notify the TidySuite team via Resend. The notification goes to a
   // fixed team address (set via wrangler.toml var in week 8) or the
   // first org owner as a fallback for v1.
-  const baseUrl = c.env.BETTER_AUTH_URL ?? 'https://tidy.tidyhq.app';
+  const baseUrl = c.env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
   const adminUrl = `${baseUrl}/app/admin/concierge`;
   const notification = conciergeNotification({
     orgName: org.name,

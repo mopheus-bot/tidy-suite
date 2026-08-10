@@ -3,7 +3,7 @@
 // Output: marketing/screenshots/2026-08-08-rerun/ (full-page + per-section)
 //
 // Usage: node audit-live.mjs [baseUrl]
-//   baseUrl defaults to https://tidy.tidyhq.app
+//   baseUrl defaults to https://tidyhq.app
 
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'url';
@@ -11,7 +11,7 @@ import path from 'path';
 import fs from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const baseUrl = process.argv[2] || 'https://tidy.tidyhq.app';
+const baseUrl = process.argv[2] || 'https://tidyhq.app';
 const outDir = path.join(__dirname, 'screenshots', '2026-08-08-rerun');
 fs.mkdirSync(outDir, { recursive: true });
 

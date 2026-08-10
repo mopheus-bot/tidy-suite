@@ -77,7 +77,7 @@ checkout.post('/invoices/:id/checkout', async (c) => {
 
   // Resolve success/cancel URLs.
   const proto = c.req.header('x-forwarded-proto') ?? 'https';
-  const host = c.req.header('host') ?? 'tidy.tidyhq.app';
+  const host = c.req.header('host') ?? 'tidyhq.app';
   const publicBase = c.env.STRIPE_PUBLIC_URL ?? `${proto}://${host}`;
   const successUrl = `${publicBase}/pay/${invoice.id}?session_id={CHECKOUT_SESSION_ID}&status=success`;
   const cancelUrl = `${publicBase}/pay/${invoice.id}?status=cancel`;
@@ -161,7 +161,7 @@ stripe.post('/invoices/:id/public-checkout', async (c) => {
   const customer = customerRows[0]!;
 
   const proto = c.req.header('x-forwarded-proto') ?? 'https';
-  const host = c.req.header('host') ?? 'tidy.tidyhq.app';
+  const host = c.req.header('host') ?? 'tidyhq.app';
   const publicBase = c.env.STRIPE_PUBLIC_URL ?? `${proto}://${host}`;
   const successUrl = `${publicBase}/pay/${invoice.id}?session_id={CHECKOUT_SESSION_ID}&status=success`;
   const cancelUrl = `${publicBase}/pay/${invoice.id}?status=cancel`;

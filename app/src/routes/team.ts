@@ -190,7 +190,7 @@ invites.post('/', requireRole('owner', 'admin'), async (c) => {
 
   // Build the accept link. Use the public base URL (the same one /pay
   // uses) so the link works even if the recipient isn't logged in.
-  const base = c.env.BETTER_AUTH_URL || 'https://tidy.tidyhq.app';
+  const base = c.env.BETTER_AUTH_URL || 'https://tidyhq.app';
   const acceptUrl = `${base}/invite/${token}`;
 
   // Look up the org name for the email body.

@@ -58,9 +58,9 @@ For staging, repeat with a different D1 name and use the `[env.staging]` block i
 
 ### Status (2026-08-07)
 
-**Live at `https://tidy.tidyhq.app`** — Worker name `tidy`, D1 binding `tidy-prod` (ID `be57cd31-286c-48e7-9b89-14c0f7039d13`, region ENAM). Custom domain on `tidy.tidyhq.app` is provisioned by Cloudflare on first deploy; SSL cert is auto-managed.
+**Live at `https://tidyhq.app`** — Worker name `tidy`, D1 binding `tidy-prod` (ID `be57cd31-286c-48e7-9b89-14c0f7039d13`, region ENAM). Custom domain on `tidyhq.app` is provisioned by Cloudflare on first deploy; SSL cert is auto-managed.
 
-**Marketing site** is served from `app/public/` via Cloudflare Workers Assets at `https://tidy.tidyhq.app/`. The SaaS app is at `https://tidy.tidyhq.app/app`. The marketing site is no longer on surge.
+**Marketing site** is served from `app/public/` via Cloudflare Workers Assets at `https://tidyhq.app/`. The SaaS app is at `https://tidyhq.app/app`. The marketing site is no longer on surge.
 
 ### First-time setup (already done)
 
@@ -344,7 +344,7 @@ curl -X POST http://localhost:8787/api/bids \
 
 ## The signed-in app (`/app`)
 
-Open `https://tidy.tidyhq.app/app` in a browser. If you're signed in, you see the dashboard. If not, you see a sign-in / sign-up form (with tabs, inline validation, name field on sign-up).
+Open `https://tidyhq.app/app` in a browser. If you're signed in, you see the dashboard. If not, you see a sign-in / sign-up form (with tabs, inline validation, name field on sign-up).
 
 The dashboard shows:
 - "Welcome, [name]." with the user's email + user ID

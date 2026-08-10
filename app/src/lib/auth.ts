@@ -35,7 +35,7 @@ export function createAuth(env: Env) {
     // (Reading trustedOrigins from env at runtime is fragile in wrangler 4.x.)
     trustedOrigins: [
       'http://localhost:8787',
-      'https://tidy.tidyhq.app',
+      'https://tidyhq.app',
       'https://tidy-tidy.surge.sh',
     ],
     database: drizzleAdapter(db, {
