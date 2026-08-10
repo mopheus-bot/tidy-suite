@@ -357,6 +357,80 @@ Pricing rationale:
   is a fully-functional calculator; "Business" is the closed-loop sales
   workflow.
 
+### 6.4 From-address tiers (2026-08-10)
+
+Three paths exist for the email `From:` address on every Tidy-sent
+message (the lost-bids re-engage flow today; bid-sent, invoice-sent,
+trial-expiry, etc. in v2). Tier gating determines which paths an org
+can use. The architectural detail is in §10a.6 (Path 1 + Path 2); this
+section is the tier table.
+
+| Path | What it is | Free | Business | Apex |
+|---|---|---|---|---|
+| **Path 0 — Tidy brand** | `Tidy <hello@tidyhq.app>` (env.RESEND_FROM fallback). Operator never configures anything. | ✓ default | ✓ default | ✓ default |
+| **Path 1 — Personal forwarder at brand domain** | Operator sets `organizations.emailFrom` to any `@tidyhq.app` address (e.g. `Mo <customer@example.com>`). The address is a forwarder to the operator's actual inbox (CF Email Routing catch-all handles this). | — | ✓ | ✓ |
+| **Path 2 — Tidy subdomain** | Operator picks a slug; `emailFrom` is auto-derived as `{Org} <hello@{slug}.tidy.app>`. Requires Tidy to own a wildcard-DKIM apex (separate domain, e.g. `tidy.app`). | — | — | ✓ |
+| **Path 3 — Operator's own domain** | Operator's own `sarah@acmecleaning.com`. TidySuite team verifies their domain in Resend + adds DKIM/SPF records to their zone during white-glove onboarding. | — | — | ✓ |
+
+**Why this shape:**
+
+- **Free = brand only.** The free user doesn't configure anything.
+  Every Tidy email they send (or receive on Tidy's behalf) comes from
+  `Tidy <hello@tidyhq.app>`. Replies still route to the operator's
+  real inbox via the catch-all forwarder (`*@tidyhq.app` →
+  `tidy-test-account@proton.me`). This keeps the brand visible to the
+  operator's customers — they see "Tidy" on every email — and it
+  eliminates the "what address should I use?" config burden for the
+  free user.
+- **Business = Path 1 unlocked.** Operators who want a *personal touch*
+  (their own name in the From header, replies to their own brand
+  forwarder) can set `emailFrom` to anything at `@tidyhq.app`. The
+  conversion-driver: "I want my customers to see *my* name, not
+  Tidy's name on every bid re-engage." No DNS work required, no
+  Resend verification per operator — the apex is already verified.
+- **Apex = Path 2 + Path 3 unlocked.** Path 2 is the Tidy subdomain
+  (auto-issued via wildcard DKIM; no operator DNS work). Path 3 is
+  the operator's own domain (DKIM + SPF added to their zone during
+  white-glove onboarding). Apex buyers are usually multi-crew shops
+  with a real brand presence; they want emails to look 100% theirs.
+
+**The personal `customer@example.com` strategy (locked 2026-08-10):**
+
+The TidySuite founder's own usage:
+- Sign up on Resend (resend.com) with `customer@example.com` (forwarder
+  to `tidy-test-account@proton.me` via the catch-all)
+- Verify `tidyhq.app` in Resend (adds DKIM CNAMEs to the CF zone;
+  CF's auto-created SPF is extended to include Resend's
+  `include:_spf.resend.com`)
+- Set their own org's `emailFrom` to `customer@example.com` in
+  `/app/org-settings` — Path 1, on the Business+ tier
+- Resend sends as `Mo <customer@example.com>`; replies go to
+  `tidy-test-account@proton.me` via the catch-all
+
+This gives the founder a personal, branded from-address without
+managing a separate mailbox.
+
+**Implementation references:**
+
+- `app/src/lib/mail-slug.ts` — `resolveOrgFrom(org, env)` returns
+  the resolved `from` + `source` (`path2_subdomain` | `path1_manual`
+  | `env_default`); the route layer plumbs it into Resend.
+- `app/src/routes/orgs.ts:202` — `PATCH /api/orgs/:id` updates
+  `emailFrom` (owner-only).
+- `app/AGENTS.md` — the per-org `emailFrom` field is owner-editable
+  and falls back to `env.RESEND_FROM` when null. The route layer
+  reads `c.get('org')` and passes `from: org.emailFrom` to
+  `sendEmail()`.
+
+**Tier-gating is NOT yet implemented in the code.** The
+`emailFrom` field is currently free for any tier. Tier enforcement
+is a v2 (M0) task: add a check in the `PATCH /api/orgs/:id` route
+that rejects `emailFrom` updates on the Free tier with a 402
+Payment Required + an upsell message. The path-2 subdomain
+generation lives in `mail-slug.ts:validateMailSlug` — the
+`TIDY_MAIL_DOMAIN` env var gates Path 2 entirely (it's not set in
+v1; Path 2 is reserved for v2 when the `tidy.app` apex is acquired).
+
 ---
 
 ## 7. Trial Mechanic (week 7)
