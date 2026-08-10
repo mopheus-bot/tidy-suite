@@ -11,13 +11,17 @@ compatibility_flags = ["nodejs_compat"]
 #     team's CRM. Used for direct portal URLs; the actual API auth is
 #     the HUBSPOT_API_KEY secret set via `wrangler secret put`.
 #   - RESEND_FROM is the "From" address on all transactional email.
-#     `onboarding@resend.dev` is Resend's free-tier test sender; switch
-#     to a verified domain (e.g. "Tidy <[email protected]>") when TidySuite
-#     verifies one. The actual API key is RESEND_API_KEY (secret).
+#     Points at `Tidy <hello@tidyhq.app>` — the domain is verified in
+#     Resend (DKIM + SPF in the tidyhq.app zone), so Resend accepts
+#     sends from this address without the test-sender restriction.
+#     Per-org overrides (operators who want their own from-address) are
+#     stored on organizations.emailFrom; the route layer reads that
+#     first and falls back to RESEND_FROM. The actual API key is
+#     RESEND_API_KEY (secret).
 [vars]
 BETTER_AUTH_URL = "https://tidyhq.app"
 HUBSPOT_PORTAL_ID = "000000000"
-RESEND_FROM = "Tidy <onboarding@resend.dev>"
+RESEND_FROM = "Tidy <hello@tidyhq.app>"
 
 # Cloudflare account (TidySuite / tidy-test-account@proton.me).
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
@@ -27,8 +31,13 @@ account_id = "8c995c329fee2ee6ab33d9d3d6a30e55"
 # The zone is in the same account (TidySuite). SSL cert is
 # auto-issued by Cloudflare on first deploy; "Always Use HTTPS" is
 # set to "on" at the zone level (see zone settings).
+#
+# We bind both the apex (tidyhq.app) and the www subdomain
+# (www.tidyhq.app). The Worker middleware in src/index.ts 301s
+# www → apex so we don't serve two parallel URLs.
 routes = [
-  { pattern = "tidyhq.app", custom_domain = true }
+  { pattern = "tidyhq.app", custom_domain = true },
+  { pattern = "www.tidyhq.app", custom_domain = true }
 ]
 
 # Tidy uses D1 (SQLite at the edge) for primary storage.

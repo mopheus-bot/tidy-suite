@@ -52,6 +52,20 @@ import inviteAccept from './routes/invite-accept';
 const app = new Hono<{ Bindings: Env }>();
 
 // ----- Middleware -----
+
+// Hostname canonicalization: redirect www.tidyhq.app → tidyhq.app.
+// The custom domain in wrangler.toml only covers the apex; this catches
+// the www subdomain and 301s. SEO-friendly: preserves the path + query
+// so deep links survive the redirect.
+app.use('*', async (c, next) => {
+  const host = c.req.header('host') ?? '';
+  if (host.startsWith('www.')) {
+    const target = 'https://tidyhq.app' + c.req.path + (c.req.url.includes('?') ? c.req.url.slice(c.req.url.indexOf('?')) : '');
+    return c.redirect(target, 301);
+  }
+  return next();
+});
+
 app.use('*', async (c, next) => {
   const start = Date.now();
   await next();
@@ -156,26 +170,14 @@ app.route('/invite', inviteAccept);
 // must always return JSON for /api/* and /app/*.
 app.notFound(async (c) => {
   const path = c.req.path;
+  // API + app surface: return JSON 404 (preserves the existing contract).
   if (path.startsWith('/api/') || path.startsWith('/app/')) {
     return c.json({ error: 'not_found', path }, 404);
   }
-  // Marketing surface — try to serve 404.html from the assets bundle.
-  if (c.env.ASSETS) {
-    try {
-      const assetUrl = new URL('/404.html', c.req.url).toString();
-      const res = await c.env.ASSETS.fetch(assetUrl);
-      if (res.ok) {
-        return new Response(res.body, {
-          status: 404,
-          statusText: 'Not Found',
-          headers: res.headers,
-        });
-      }
-    } catch {
-      // Fall through to JSON.
-    }
-  }
-  return c.json({ error: 'not_found', path }, 404);
+  // Marketing surface + every other 404: 301 to the apex (/).
+  // The user asked for 404s to funnel back to the home page so
+  // visitors who hit a stale link or typo don't see a dead end.
+  return c.redirect('https://tidyhq.app/', 301);
 });
 
 // 500
