@@ -1500,10 +1500,37 @@ section { padding: 120px 0; position: relative; }
   text-transform: uppercase;
   font-weight: 700;
 }
+/* Trial-highlight tag — self-contained. The Business card uses this
+   *without* the .featured class, so the tag needs its own positioning,
+   padding, font, and border-radius (don't rely on .featured::before
+   to provide them). Distinct from "Most popular": purple, with a
+   leading ✦ and a stronger shadow so it reads as the "primary" tag. */
+.tier-card.trial-highlight {
+  border-color: var(--primary);
+  background: var(--paper);
+  box-shadow:
+    0 0 36px 4px var(--primary-shine),
+    0 0 0 1px var(--primary),
+    0 4px 12px rgba(0, 0, 0, 0.30);
+}
 .tier-card.trial-highlight::before {
-  content: '14-day trial';
+  content: '✦  14-day trial';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-50%);
   background: var(--primary);
   color: var(--on-primary);
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--primary), 0 4px 12px rgba(102, 51, 153, 0.45);
+  white-space: nowrap;
+  z-index: 1;
 }
 .tier-card .tier-name {
   font-family: 'JetBrains Mono', monospace;
