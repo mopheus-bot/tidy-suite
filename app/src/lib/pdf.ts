@@ -355,7 +355,7 @@ const P_ROW_HEIGHT = 12;        // line item row height
 const P_BLOCK_GAP = 4;          // gap between blocks
 const P_SECTION_GAP = 8;        // gap between sections
 const P_HEADER_HEIGHT = 36;     // header strip total height
-const P_META_HEIGHT = 32;       // meta strip total height (3 cols)
+const P_META_HEIGHT = 48;       // meta strip total height (3 cols, 3 lines each + padding)
 const P_PROFILE_HEIGHT = 14;    // profile strip total height
 
 // Column layout (line items table)
@@ -692,6 +692,39 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
     });
     ctx.y -= P_LINE_HEIGHT - 1; // 11pt row height for terms
   }
+
+  // -------------------------------------------------------------------
+  // 7b. Signature block (anchors the bottom area, makes the doc
+  //     signable). Two short lines — "Accepted by" and "Date" — with
+  //     the underlines drawn in primary ink.
+  // -------------------------------------------------------------------
+  ctx.y -= P_SECTION_GAP;
+  // Thin rule above the signature block.
+  page.drawLine({
+    start: { x: P_MARGIN, y: ctx.y },
+    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y },
+    thickness: 0.5, color: RULE,
+  });
+  ctx.y -= P_SECTION_GAP;
+  // "Accepted by" label + signature line.
+  page.drawText('ACCEPTED BY', {
+    x: P_MARGIN, y: ctx.y - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+  });
+  page.drawLine({
+    start: { x: P_MARGIN + 90, y: ctx.y - 6 },
+    end: { x: P_MARGIN + 360, y: ctx.y - 6 },
+    thickness: 0.7, color: INK_2,
+  });
+  // "Date" label + line (right side).
+  page.drawText('DATE', {
+    x: PAGE_WIDTH - P_MARGIN - 200, y: ctx.y - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+  });
+  page.drawLine({
+    start: { x: PAGE_WIDTH - P_MARGIN - 130, y: ctx.y - 6 },
+    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y - 6 },
+    thickness: 0.7, color: INK_2,
+  });
+  ctx.y -= 28;
 
   // -------------------------------------------------------------------
   // 8. Footer
