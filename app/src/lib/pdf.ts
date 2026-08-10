@@ -417,32 +417,42 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   // 2. Header strip — monogram + bid title + date
   // -------------------------------------------------------------------
   // Monogram (24x24 purple square with white "T") at top-left.
+  // Three-row structure per docs/DESIGN.md §10b.2.
+  //   [ monogram ]   [ PROPOSAL ]                  [ date ]
+  //                 [ bid title           ]        [ cover subtitle ]
+  // The v0.8 layout stacked PROPOSAL/title/date at almost the same y,
+  // which made the title crash into the date on long titles. The v0.9
+  // fix is two distinct y rows separated by 36pt (P_HEADER_HEIGHT).
   const monoSize = 24;
+  const headerTop = ctx.y;
+  const eyebrowY = headerTop - 9;
+  const titleY = eyebrowY - 36;
+  const monoY = headerTop - 2 - monoSize;
   page.drawRectangle({
-    x: P_MARGIN, y: ctx.y - monoSize, width: monoSize, height: monoSize,
+    x: P_MARGIN, y: monoY, width: monoSize, height: monoSize,
     color: PRIMARY,
   });
   page.drawText('T', {
-    x: P_MARGIN + 7, y: ctx.y - 19, size: 16, font: fontBold, color: rgb(0.831, 0.792, 0.729),
+    x: P_MARGIN + 7, y: monoY + 5, size: 16, font: fontBold, color: rgb(0.831, 0.792, 0.729),
   });
   // "PROPOSAL" eyebrow + bid title to the right of monogram.
   page.drawText('PROPOSAL', {
-    x: P_MARGIN + monoSize + 10, y: ctx.y - 9, size: P_FONT_TINY, font: fontBold, color: AMBER,
+    x: P_MARGIN + monoSize + 10, y: eyebrowY, size: P_FONT_TINY, font: fontBold, color: AMBER,
   });
   page.drawText(input.title, {
-    x: P_MARGIN + monoSize + 10, y: ctx.y - monoSize + 4, size: P_FONT_TITLE, font: fontBold, color: INK,
+    x: P_MARGIN + monoSize + 10, y: titleY, size: P_FONT_TITLE, font: fontBold, color: INK,
   });
   // Date on the right, top-aligned with the eyebrow.
   const dateText = formatDate(input.proposalDate);
   const dateW = font.widthOfTextAtSize(dateText, P_FONT_BODY);
   page.drawText(dateText, {
-    x: PAGE_WIDTH - P_MARGIN - dateW, y: ctx.y - 9, size: P_FONT_BODY, font: font, color: PAPER_3,
+    x: PAGE_WIDTH - P_MARGIN - dateW, y: eyebrowY, size: P_FONT_BODY, font: font, color: PAPER_3,
   });
   // Optional coverSubtitle (small, amber, under date).
   if (input.coverSubtitle && input.coverSubtitle.trim().length > 0) {
     const subW = font.widthOfTextAtSize(input.coverSubtitle, P_FONT_SMALL);
     page.drawText(input.coverSubtitle, {
-      x: PAGE_WIDTH - P_MARGIN - subW, y: ctx.y - 22, size: P_FONT_SMALL, font: font, color: PRIMARY,
+      x: PAGE_WIDTH - P_MARGIN - subW, y: titleY, size: P_FONT_SMALL, font: font, color: PRIMARY,
     });
   }
   ctx.y -= P_HEADER_HEIGHT;
@@ -695,37 +705,45 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   }
 
   // -------------------------------------------------------------------
-  // 7b. Signature block (anchors the bottom area, makes the doc
-  //     signable). Two short lines — "Accepted by" and "Date" — with
-  //     the underlines drawn in primary ink.
+  // 7b. Signature block — anchors the bottom area, makes the doc
+  //     signable. Per docs/DESIGN.md §10b.3, the standard legal-doc
+  //     pattern: thin rule above, label, 12pt gap, signature line.
+  //     The v0.8 layout had the rule crossing through the label's
+  //     descenders — 2pt of separation, the line sat on top of the
+  //     label text. The v0.9 fix computes the line position from
+  //     the label baseline (labelBaselineY - 14) so the visual gap
+  //     is consistently ~12pt regardless of font descender depth.
   // -------------------------------------------------------------------
   ctx.y -= P_SECTION_GAP;
-  // Thin rule above the signature block.
+  // Thin rule above the signature block, separating the terms above.
   page.drawLine({
     start: { x: P_MARGIN, y: ctx.y },
     end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y },
     thickness: 0.5, color: RULE,
   });
   ctx.y -= P_SECTION_GAP;
-  // "Accepted by" label + signature line.
+  // Labels: "ACCEPTED BY" on the left, "DATE" on the right, same row.
+  const labelBaselineY = ctx.y - P_FONT_TINY;
   page.drawText('ACCEPTED BY', {
-    x: P_MARGIN, y: ctx.y - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+    x: P_MARGIN, y: labelBaselineY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
   });
-  page.drawLine({
-    start: { x: P_MARGIN + 90, y: ctx.y - 6 },
-    end: { x: P_MARGIN + 360, y: ctx.y - 6 },
-    thickness: 0.7, color: INK_2,
-  });
-  // "Date" label + line (right side).
   page.drawText('DATE', {
-    x: PAGE_WIDTH - P_MARGIN - 200, y: ctx.y - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+    x: PAGE_WIDTH - P_MARGIN - 200, y: labelBaselineY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
   });
+  // Signature lines: 14pt below the label baseline (≈12pt visual gap
+  // accounting for the 8pt font's descender).
+  const sigLineY = labelBaselineY - 14;
   page.drawLine({
-    start: { x: PAGE_WIDTH - P_MARGIN - 130, y: ctx.y - 6 },
-    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y - 6 },
+    start: { x: P_MARGIN + 90, y: sigLineY },
+    end: { x: P_MARGIN + 360, y: sigLineY },
     thickness: 0.7, color: INK_2,
   });
-  ctx.y -= 28;
+  page.drawLine({
+    start: { x: PAGE_WIDTH - P_MARGIN - 130, y: sigLineY },
+    end: { x: PAGE_WIDTH - P_MARGIN, y: sigLineY },
+    thickness: 0.7, color: INK_2,
+  });
+  ctx.y = sigLineY - 28; // 28pt of space below the line for the signature ink
 
   // -------------------------------------------------------------------
   // 8. Footer
