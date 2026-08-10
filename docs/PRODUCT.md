@@ -5,6 +5,11 @@
 > **Product line:** TidySuite
 > **Status:** v1 in build — week 2 starting
 > **Author:** Morgan Getkin · 2026-08-07
+>
+> **Canonical tagline (locked 2026-08-09):**
+> _"From building walk-through to signed proposal in 20 minutes. Tidy is the bidding engine small cleaning companies actually want."_
+> Used as the hero on `app/public/index.html` (title, og:title, hero h1, lede).
+> Replaces the earlier "Bid in 15 minutes. Win the work." line.
 
 ---
 
@@ -43,7 +48,7 @@ We don't win by being a 1:1 clone with prettier CSS. We win by *deleting* 30% of
 
 **Market scope (v1):** commercial cleaning (offices, medical, schools) AND residential cleaning (maid service, recurring cleans, move-in/out). Two segments, one engine. CleanGuru only really serves commercial — we serve both with the same bidding engine, different task taxonomies (loaded as price profile templates).
 
-**Primary buyer (v1):** small cleaning business owner-operator running 1–5 crews, who also bids the work themselves. Today they use a clipboard, a Google Doc, and QuickBooks. They lose bids to bigger companies because their proposals are slow and ugly. They want a **professional bid in under 15 minutes**.
+**Primary buyer (v1):** small cleaning business owner-operator running 1–5 crews, who also bids the work themselves. Today they use a clipboard, a Google Doc, and QuickBooks. They lose bids to bigger companies because their proposals are slow and ugly. They want a **professional bid in under 20 minutes** (the canonical success metric, anchored by the tagline).
 
 **Primary daily user (v2+):** the mobile cleaning crews themselves. Field workers, in-truck, on-site. This is *why* the v2/v3 features (scheduling, timekeeping, checklists, inspections, native iOS) exist — they're for the crew, not the office. v1 is office-first because the office is what wins the work; v2+ is crew-first because the crew is what executes it.
 
