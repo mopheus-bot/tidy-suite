@@ -419,6 +419,68 @@ a:hover { color: var(--terra-deep); }
   border-color: rgba(167, 139, 250, 0.5);
 }
 
+/* --- Level 1 bid-builder polish (LLM-SHIFT-PLAN.md §Level 1) ---
+   The advanced disclosure, the autofilled visual cue, and the new
+   default-flow layout (building-first, areas auto-loaded, title
+   auto-filled). */
+
+/* Advanced disclosure — collapsed by default, expands to show profile,
+   visits, and cover subtitle. Matches the cream-card aesthetic but with
+   no border / no background when collapsed so the form reads clean. */
+.cream-section .bid-advanced,
+.cream-card .bid-advanced {
+  margin-top: 16px;
+}
+.cream-section .bid-advanced > summary,
+.cream-card .bid-advanced > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 4px;
+  font-size: 14px;
+  color: var(--ink);
+  user-select: none;
+  border-radius: 8px;
+}
+.cream-section .bid-advanced > summary::-webkit-details-marker,
+.cream-card .bid-advanced > summary::-webkit-details-marker { display: none; }
+.cream-section .bid-advanced > summary::before,
+.cream-card .bid-advanced > summary::before {
+  content: '▸';
+  display: inline-block;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  transition: transform 150ms ease;
+  width: 12px;
+}
+.cream-section .bid-advanced[open] > summary::before,
+.cream-card .bid-advanced[open] > summary::before {
+  transform: rotate(90deg);
+}
+.cream-section .bid-advanced > summary:hover,
+.cream-card .bid-advanced > summary:hover {
+  color: #5a2ca0;
+}
+.cream-section .bid-advanced .bid-advanced-label,
+.cream-card .bid-advanced .bid-advanced-label {
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* Autofilled visual cue — subtle gold-foil underline on the title
+   input when Tidy set it for the user. Cleared on first keystroke. */
+.cream-section input.autofilled,
+.cream-card input.autofilled,
+.cream-card-sm input.autofilled {
+  background: linear-gradient(to top, rgba(212, 175, 55, 0.18) 0%, rgba(212, 175, 55, 0.18) 2px, transparent 2px, transparent 100%);
+  background-position: 0 100%;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transition: background 200ms ease;
+}
+
 /* Productivity rows on profile form (cream context) */
 .cream-section .productivity-row input,
 .cream-card .productivity-row input,

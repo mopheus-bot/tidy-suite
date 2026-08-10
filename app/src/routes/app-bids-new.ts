@@ -72,7 +72,7 @@ function renderBidBuilder(opts: {
   const pageTitle = isEditing ? 'Edit bid' : 'Build a bid';
   const pageSub = isEditing
     ? 'Changes update the original bid. Line items are recalculated when you save.'
-    : 'Pick a profile, add the rooms, see the total update live.';
+    : 'Pick a building. Tidy fills in the areas, the title, and the total — you tweak if needed.';
 
   // Default profile = the isDefault one.
   const defaultProfile = profiles.find((p) => p.isDefault) ?? profiles[0];
@@ -121,49 +121,28 @@ function renderBidBuilder(opts: {
         <div class="bid-builder">
           <div>
             <div class="card" style="margin-bottom:24px;">
-              <div class="field">
-                <label for="f-title">Bid title</label>
-                <input id="f-title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — Q3 nightly" value="${escape(initial?.title ?? '')}" />
-                <span class="field-hint">Internal name. The customer sees this on the PDF.</span>
-              </div>
-
-              <div class="field">
-                <label for="f-subtitle">Cover subtitle (optional)</label>
-                <input id="f-subtitle" name="coverSubtitle" type="text" maxlength="200" placeholder="e.g. Q3 2026 refresh" value="${escape(initial?.coverSubtitle ?? '')}" />
-                <span class="field-hint">A short note that shows up on the PDF cover page below the title.</span>
-              </div>
-
               <div class="field-row">
-                <div class="field">
-                  <label for="f-profile">Price profile</label>
-                  <select id="f-profile" name="profileId" required>
-                    ${profileOptions}
+                <div class="field" style="flex:2;">
+                  <label for="f-building">Building</label>
+                  <select id="f-building" name="buildingId">
+                    ${buildingOptions}
                   </select>
-                  <span class="field-hint">Determines wage, overhead, profit, productivity.</span>
+                  <span class="field-hint">Pick a building to load its areas and pre-fill the title.</span>
                 </div>
-                <div class="field">
-                  <label for="f-visits">Visits per month</label>
-                  <input id="f-visits" name="visitsPerMonth" type="number" min="1" max="100" value="${initial?.visitsPerMonth ?? 1}" />
-                  <span class="field-hint">1 = one-time. 22 = nightly M–F.</span>
+                <div class="field" style="flex:1;">
+                  <label for="f-customer">Customer</label>
+                  <select id="f-customer" name="customerId">
+                    ${customerOptions}
+                  </select>
                 </div>
               </div>
             </div>
 
             <div class="card" style="margin-bottom:24px;">
-              <div class="field-row">
-                <div class="field">
-                  <label for="f-customer">Customer (optional)</label>
-                  <select id="f-customer" name="customerId">
-                    ${customerOptions}
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="f-building">Building (optional)</label>
-                  <select id="f-building" name="buildingId">
-                    ${buildingOptions}
-                  </select>
-                  <span class="field-hint">Picking a building loads its areas.</span>
-                </div>
+              <div class="field">
+                <label for="f-title">Bid title</label>
+                <input id="f-title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — Q3 nightly" value="${escape(initial?.title ?? '')}" />
+                <span class="field-hint">Auto-filled from the building name. Edit if you want a different angle.</span>
               </div>
             </div>
 
@@ -177,6 +156,34 @@ function renderBidBuilder(opts: {
               </div>
               <button type="button" class="add-row" id="add-area">+ Add area</button>
             </div>
+
+            <details class="bid-advanced" id="bid-advanced"${isEditing ? ' open' : ''}>
+              <summary>
+                <span class="bid-advanced-label">Advanced</span>
+                <span class="field-hint">Price profile, frequency, cover subtitle</span>
+              </summary>
+              <div class="card" style="margin-top:12px;">
+                <div class="field">
+                  <label for="f-profile">Price profile</label>
+                  <select id="f-profile" name="profileId" required>
+                    ${profileOptions}
+                  </select>
+                  <span class="field-hint">Determines wage, overhead, profit, productivity. Default = your isDefault profile.</span>
+                </div>
+                <div class="field-row" style="margin-top:16px;">
+                  <div class="field">
+                    <label for="f-visits">Visits per month</label>
+                    <input id="f-visits" name="visitsPerMonth" type="number" min="1" max="100" value="${initial?.visitsPerMonth ?? 22}" />
+                    <span class="field-hint">22 = nightly M–F. 1 = one-time. Default is nightly commercial.</span>
+                  </div>
+                </div>
+                <div class="field" style="margin-top:16px;">
+                  <label for="f-subtitle">Cover subtitle (optional)</label>
+                  <input id="f-subtitle" name="coverSubtitle" type="text" maxlength="200" placeholder="e.g. Q3 2026 refresh" value="${escape(initial?.coverSubtitle ?? '')}" />
+                  <span class="field-hint">A short note that shows up on the PDF cover page below the title.</span>
+                </div>
+              </div>
+            </details>
 
             <div style="margin-top:24px;display:flex;gap:12px;align-items:center;">
               <button type="submit" class="btn btn-primary" id="save-btn">${escape(finalSubmitLabel)}</button>
@@ -310,8 +317,11 @@ function renderBidBuilder(opts: {
           document.getElementById(id).addEventListener('change', scheduleRecalc);
         });
 
-        // Building picker: load areas from building.
+        // Building picker: load areas from building AND auto-fill the title
+        // and customer (Level 1 — Tidy builds for you).
         var buildingSelect = document.getElementById('f-building');
+        var titleInput = document.getElementById('f-title');
+        var customerSelect = document.getElementById('f-customer');
         buildingSelect.addEventListener('change', function () {
           var bid = buildingSelect.value;
           if (!bid) return;
@@ -328,6 +338,24 @@ function renderBidBuilder(opts: {
           if (editor.querySelectorAll('.area-row').length === 0) {
             editor.appendChild(makeRow({ name: '', sqft: 0, task: tasks[0] || 'general' }));
           }
+          // Auto-fill the title from the building name (only if the user
+          // hasn't typed a custom one yet — never clobber a real title).
+          if (titleInput && !titleInput.dataset.userEdited) {
+            titleInput.value = found.name ? (found.name + ' — proposal') : '';
+            // Add a subtle visual cue that Tidy set this. Cleared on first
+            // user keystroke so it doesn't linger after edits.
+            titleInput.classList.add('autofilled');
+            titleInput.addEventListener('input', function clearAutofill() {
+              titleInput.classList.remove('autofilled');
+              titleInput.dataset.userEdited = '1';
+              titleInput.removeEventListener('input', clearAutofill);
+            });
+          }
+          // Auto-fill the customer from the building's customer (also
+          // "soft" — won't clobber if the user picked a different one).
+          if (customerSelect && found.customerId && !customerSelect.value) {
+            customerSelect.value = found.customerId;
+          }
           updateAreasJson();
           updateSummary();
           scheduleRecalc();
@@ -342,7 +370,9 @@ function renderBidBuilder(opts: {
 
         function recalc() {
           var profileId = document.getElementById('f-profile').value;
-          var visits = parseInt(document.getElementById('f-visits').value, 10) || 1;
+          // Default to 22 visits/mo (nightly M–F) when the advanced field
+          // is empty or hidden. Level 1 default per LLM-SHIFT-PLAN.md.
+          var visits = parseInt(document.getElementById('f-visits').value, 10) || 22;
           var areas = readAreas().filter(function (a) { return a.name; });
 
           var titleEl = document.getElementById('preview-title');
@@ -647,7 +677,7 @@ appBidsNew.post('/new', async (c) => {
   const profileId = String(form.get('profileId') ?? '');
   const customerIdRaw = String(form.get('customerId') ?? '');
   const buildingIdRaw = String(form.get('buildingId') ?? '');
-  const visitsPerMonth = parseInt(String(form.get('visitsPerMonth') ?? '1'), 10) || 1;
+  const visitsPerMonth = parseInt(String(form.get('visitsPerMonth') ?? '22'), 10) || 22;
   const coverSubtitleRaw = String(form.get('coverSubtitle') ?? '').trim();
   const coverSubtitle = coverSubtitleRaw ? coverSubtitleRaw.slice(0, 200) : null;
   const areasJson = String(form.get('areasJson') ?? '[]');
