@@ -522,13 +522,19 @@
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
       gap: 1px;
-      background: var(--rule);
-      border: 1px solid var(--rule);
+      /* The 1px gap shows through as a dark border between cream
+         cards. The lavender border-glow lives on the grid container
+         (not on each card) so it shows as a single halo around the
+         whole grid instead of a clipped halo per card. The 1px
+         rounded outer edge is part of the border, not the gap. */
+      background: var(--ink-2);
+      border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 16px;
       overflow: hidden;
+      box-shadow: 0 0 36px 4px var(--primary-shine);
     }
     .problem-card {
-      background: var(--ink);
+      background: var(--paper);
       padding: 40px 32px;
       position: relative;
     }
@@ -536,12 +542,12 @@
       font-family: 'Fraunces', serif;
       font-size: 64px;
       font-weight: 300;
-      color: var(--terra);
+      color: var(--primary);
       line-height: 1;
       margin-bottom: 24px;
     }
-    .problem-card h3 { color: var(--paper); margin-bottom: 12px; font-size: 22px; }
-    .problem-card p { color: var(--paper-2); font-size: 16px; line-height: 1.6; margin: 0; }
+    .problem-card h3 { color: var(--ink); margin-bottom: 12px; font-size: 22px; }
+    .problem-card p { color: var(--ink-3); font-size: 16px; line-height: 1.6; margin: 0; }
 
     /* ---------- WEDGE (split) ---------- */
     .wedge-grid {
@@ -553,15 +559,18 @@
       .wedge-grid { grid-template-columns: 1fr; }
     }
     .wedge-card {
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
+      background: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 20px;
       padding: 40px;
       position: relative;
-      overflow: hidden;
+      color: var(--ink);
+      box-shadow:
+        0 0 36px 4px var(--primary-shine),
+        0 4px 12px rgba(0, 0, 0, 0.30);
     }
-    .wedge-card h3 { font-size: 28px; margin-bottom: 12px; }
-    .wedge-card p { color: var(--paper-2); margin: 0 0 24px; }
+    .wedge-card h3 { font-size: 28px; margin-bottom: 12px; color: var(--ink); }
+    .wedge-card p { color: var(--ink-3); margin: 0 0 24px; }
     .wedge-card .eyebrow { margin-bottom: 24px; }
 
     /* Calculator mockup */
@@ -723,22 +732,26 @@
       gap: 24px;
     }
     .step {
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
+      background: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 16px;
       padding: 32px;
       position: relative;
+      color: var(--ink);
+      box-shadow:
+        0 0 36px 4px var(--primary-shine),
+        0 4px 12px rgba(0, 0, 0, 0.30);
     }
     .step-num {
       font-family: 'JetBrains Mono', monospace;
       font-size: 11px;
       letter-spacing: 0.16em;
-      color: var(--terra);
+      color: var(--amber);
       margin-bottom: 16px;
       display: inline-block;
     }
-    .step h3 { font-size: 26px; margin-bottom: 12px; }
-    .step p { color: var(--paper-2); margin: 0; }
+    .step h3 { font-size: 26px; margin-bottom: 12px; color: var(--ink); }
+    .step p { color: var(--ink-3); margin: 0; }
 
     /* ---------- FEATURES BENTO ---------- */
     .bento {
@@ -933,13 +946,17 @@
 
     /* ---------- BETA RECRUITMENT ---------- */
     .beta {
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
+      background: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 24px;
       padding: 80px 48px;
       text-align: center;
       position: relative;
       overflow: hidden;
+      color: var(--ink);
+      box-shadow:
+        0 0 36px 4px var(--primary-shine),
+        0 4px 12px rgba(0, 0, 0, 0.30);
     }
     .beta::before {
       content: '';
@@ -953,8 +970,8 @@
       pointer-events: none;
     }
     .beta-inner { position: relative; max-width: 720px; margin: 0 auto; }
-    .beta h2 { margin-bottom: 24px; }
-    .beta .lede { margin: 0 auto 32px; }
+    .beta h2 { margin-bottom: 24px; color: var(--ink); }
+    .beta .lede { margin: 0 auto 32px; color: var(--ink-3); }
     .beta-list {
       display: flex;
       gap: 24px;
@@ -962,7 +979,7 @@
       justify-content: center;
       margin: 32px 0 40px;
       font-size: 14px;
-      color: var(--paper-2);
+      color: var(--ink-3);
     }
     .beta-list-item {
       display: inline-flex;
@@ -971,7 +988,7 @@
     }
     .beta-list-item::before {
       content: '·';
-      color: var(--terra);
+      color: var(--primary);
       font-size: 28px;
       line-height: 0;
     }
@@ -988,7 +1005,7 @@
     .beta-form label {
       font-family: 'JetBrains Mono', monospace;
       font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
-      color: var(--paper-3);
+      color: rgba(36, 21, 56, 0.55);
     }
     .beta-form input, .beta-form textarea {
       background: var(--ink);
