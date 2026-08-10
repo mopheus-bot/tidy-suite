@@ -34,6 +34,7 @@ See `../docs/PRODUCT.md` for the canonical v1 scope, phasing, and open questions
 6. **NO committing `.dev.vars`** — it's git-ignored. Use `.dev.vars.example` for the shape.
 7. **NO large PRs** — one feature per PR. Land small, land often.
 8. **NO monogram drift** — Tidy has its own brand. NO the authoring agent marks. NO TidySuite marks either — Tidy IS the brand.
+9. **NO internal jargon on public-facing copy** — anything generated on the marketing site (`app/public/*.html`) must follow the voice in `../docs/BRAND-VOICE.md`. No internal service names (Resend, HubSpot, Stripe, Apollo), no code field names (`usageEvents`, `trialEndsAt`), no "the conversion engine" / "auto-ping" / "deal stage" / "funnel". Read the voice doc before writing any public copy.
 
 ## Deploy
 
