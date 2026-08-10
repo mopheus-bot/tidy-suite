@@ -2370,17 +2370,257 @@ the design calls for it.
 
 ---
 
+## §22 Onboarding (v0.9.1)
+
+Onboarding is the **final step** in the user's path to a working bid.
+No signup is "done" until either the user has a PDF in their hand
+(self-serve) or has been walked through setup by a TidySuite team
+member (white-glove). Two flows, one per pricing tier cluster.
+
+### 22.1 Goals
+
+- The user has a working bid in their hand within 5 minutes of
+  signup, no matter the tier.
+- The user gets a follow-up cadence (in-app + email) for the first
+  14 days that drives them to the "first sent bid" milestone.
+- Business-tier users get a human in their first 24 hours, and a
+  real setup call within 1 week.
+
+### 22.2 Self-serve flow (Free, Solo, Pro)
+
+**In-app checklist (post-signup, on `/app/dashboard`):**
+
+A 4-step checklist visible on the dashboard for the first 14 days,
+then collapsed into a "Help" link. Each step has a `mark complete`
+state stored in `organizations.onboardingState` (JSON blob, see
+§22.5).
+
+| # | Step | Auto-marks complete when | Visible to |
+|---|---|---|---|
+| 1 | **Add your first customer** | `customers` row count goes 0 → 1 | All tiers |
+| 2 | **Build your first bid** | A bid's status moves to `draft` AND `customerId` is set | All tiers |
+| 3 | **Generate a PDF** | Bid's `pdfGeneratedAt` is set | All tiers |
+| 4 | **Send the bid** | Bid's `sentAt` is set (Solo+); for Free: replaced with "Print-and-sign on paper" guidance + PDF link | All tiers (Free swaps step 4) |
+
+Steps 1 and 2 have CTAs that link to the relevant page with a
+"first-run" empty state. Step 3 and 4 are passive — they auto-mark
+on the right event, and the operator sees the green check appear
+next time they hit the dashboard.
+
+**Email series (Resend, automated, via cron):**
+
+| Day | Subject | Template | What it does |
+|---|---|---|---|
+| 0 (signup) | "Welcome to Tidy" | `welcomeEmail` (§17.1) | Confirms signup, links to dashboard, BCC to `users.forwardingEmail` |
+| 3 | "Your first bid is 3 minutes away" | `onboardingDay3` | Reminder if `customers` count is still 0; "here's how to use the calculator" tip if they have customers but no bids yet |
+| 7 | "Share your bid like a pro" | `onboardingDay7` | Walks through share link + (Solo+) the DocuSign envelope flow |
+| 14 | "Trial recap" | `trialRecap` (Business only) | "Your trial ends in X days. Here's what you've sent, here's what Business unlocks." Sent only to Business trials; Solo/Pro just get the standard `trialExpiringEmail` from cron.ts |
+
+The day-3 and day-7 emails are sent by the existing cron tick in
+`app/src/cron.ts` — they check `organizations.onboardingState` for
+which emails have been sent (idempotency) and the org's current
+state (don't send "add your first customer" if they already have 5).
+
+**In-app persistence:**
+
+```sql
+-- migration 0021_onboarding.sql
+ALTER TABLE organizations ADD COLUMN onboardingState TEXT;
+-- JSON: { checklist: { customer: bool, bid: bool, pdf: bool, sent: bool },
+--          emailsSent: { day3: number, day7: number, day14: number },
+--          collapsedAt: number | null }
+```
+
+Why local JSON, not a separate table: 4 booleans + 3 timestamps per
+org, queried once per dashboard load. A separate `onboarding_progress`
+table would be 4+ rows × N orgs for zero benefit. The JSON is small
+enough to read+parse in a single D1 row read.
+
+### 22.3 White-glove flow (Business only)
+
+White-glove is a one-time setup, not a managed-service relationship.
+Triggered when an org's `tier` becomes `business` (either via the
+14-day trial starting, or via a manual upgrade from the dashboard
+once PR C / Stripe lands).
+
+**Day 0 (signup or tier-up):**
+
+1. `welcomeEmail` fires (same as self-serve).
+2. `app/src/lib/crm.ts` (new helper) pings `tidy-test-account@proton.me`
+   via Resend with subject `[Tidy white-glove] new Business signup:
+   {orgName} {orgId}`. Body includes the signup email, `forwardingEmail`
+   if set, and the org's first dashboard activity (so the TidySuite
+   team has context before the call).
+3. The TidySuite founder (sole CSM in v1) sees the ping and emails
+   the operator within 24 hours (using `forwardingEmail` if set,
+   else signup email) to schedule the 1-2 hour setup call.
+
+**Setup call agenda (1-2 hours, video call):**
+
+1. **Walk through the operator's actual workflow** — what kinds of
+   jobs, what frequency, what they currently use (pen + paper,
+   Excel, another SaaS). 15 min. *Why: this is the part that makes
+   Tidy feel like theirs, not a generic tool.*
+2. **Import the operator's first 5 customers** — TidySuite team does
+   this live on the call, using whatever spreadsheet or contact
+   list the operator has. 15 min.
+3. **Build the operator's first real bid together** — using a real
+   customer from the imported list, real pricing, real add-ons.
+   TidySuite team drives; operator watches and learns. 30 min.
+4. **Set up email branding (Path 1 default, Path 3 opt-in):**
+   - **Path 1 (default for Business):** set
+     `organizations.emailFrom` to a per-operator forwarder
+     (e.g. `Mo <mo@tidyhq.app>`). No DNS work. 5 min.
+   - **Path 3 (opt-in):** if the operator has their own domain
+     (`sarah@acmecleaning.com`), the TidySuite team adds DKIM CNAMEs
+     + SPF include to the operator's CF zone live on the call,
+     verifies the domain in Resend, then sets the org's `emailFrom`
+     to the new address. 20 min. *This is the only step that can
+     blow up; if the operator's DNS is on a non-CF registrar, we
+     provide the records and follow up async.*
+5. **Set up DocuSign (Path 0 default, Path 1 opt-in):**
+   - **Path 0 (default for Business):** nothing to do. Tidy's
+     master DocuSign account is already wired (PR H).
+   - **Path 1 (opt-in for Business):** the operator OAuth-grants
+     Tidy's DocuSign app for their own account (§20.13). 10 min.
+6. **Q&A + next-steps.** 15 min. Confirm the operator knows how to
+   reach Concierge, where the dashboard is, what to do when their
+   first real bid is ready to send.
+
+**Post-call:**
+
+- TidySuite team member writes a 5-min Loom walkthrough of the
+  operator's specific setup, drops the link in the org's notes
+  (a `concierge_tickets` row tagged `white-glove-summary`).
+- A 7-day check-in email fires (`whiteGloveCheckin` template):
+  "Hey, it's been a week since we set you up. Did your first
+  DocuSign envelope go out? Anything broken?"
+- A 30-day check-in email fires (same template): "Trial's
+  ending in X days. Want to talk about converting, or about
+  extending if you're not ready?"
+
+### 22.4 What white-glove does NOT cover
+
+- **Ongoing account management.** White-glove is one-time setup,
+  not managed service. After the 30-day check-in, the operator is
+  on the standard Concierge path (§7.4).
+- **Custom integrations.** No HubSpot sync, no QuickBooks export,
+  no Zapier. v2+; would be Apex/Enterprise tier if it returns.
+- **Phone support.** All Concierge + white-glove is async email
+  via the Concierge form. The 1-2h setup call is the only sync
+  touchpoint in v1.
+
+### 22.5 Files touched
+
+**Self-serve (ships as PRs in v0.9.1 sequence, no tier-gating):**
+
+- `app/migrations/0021_onboarding.sql` (new) — `onboardingState`
+  TEXT column on `organizations`
+- `app/src/db/schema.ts` — add `onboardingState: text('onboarding_state')`
+  to the `organizations` table definition
+- `app/src/lib/email-templates.ts` — `onboardingDay3`,
+  `onboardingDay7`, `trialRecap` templates
+- `app/src/cron.ts` — schedule day-3, day-7, day-14 emails;
+  idempotency via `onboardingState.emailsSent`; skip if checklist
+  already has `sent: true` for that day
+- `app/src/lib/page.ts` — add the in-app checklist widget HTML +
+  CSS to `/app/dashboard`; tiny client JS to mark steps complete
+  via a `POST /api/onboarding/checklist` endpoint
+- `app/src/routes/app-dashboard.ts` — read `onboardingState` and
+  pass it to the template
+- `app/src/routes/onboarding.ts` (new) — `POST /api/onboarding/checklist`
+  with `{ key: 'customer' | 'bid' | 'pdf' | 'sent' }` body; updates
+  the JSON column; also auto-fires the right event when a step
+  becomes complete (for analytics)
+
+**White-glove (separate PR after Stripe ships):**
+
+- `app/src/lib/crm.ts` (new) — `notifyWhiteGloveSignup(orgId)` that
+  composes the context email and sends it via Resend to
+  `tidy-test-account@proton.me`
+- `app/src/lib/email-templates.ts` — `whiteGloveCheckin` template
+- `app/src/lib/auth.ts` — wire the `notifyWhiteGloveSignup` call
+  into the `databaseHooks.user.create.after` path, gated on
+  `org.tier === 'business'`
+- `app/src/cron.ts` — fire the 7-day and 30-day check-ins (only
+  for orgs where `tier === 'business'` AND `onboardingState` is
+  not null)
+
+### 22.6 PR sequencing
+
+White-glove is Business-only. Business doesn't exist without Stripe.
+So the sequence is:
+
+1. **PR A (welcome email)** — §17.1, ships first. Foundation.
+2. **PR J (in-app checklist + day-3/day-7 emails)** — lands with
+   or just after PR A. Pure additive, no tier-gating. The
+   checklist renders for everyone, but step 4 ("Send the bid")
+   swaps to print-and-sign guidance for Free.
+3. **PR C (Stripe + /app/billing)** — Business tier becomes real.
+   White-glove pings can be unblocked but won't fire until the
+   cron has `tier === 'business'` data to query.
+4. **PR K (white-glove pings + check-in templates)** — fires the
+   TidySuite ping on Business signup, wires the 7-day and 30-day
+   check-ins. The actual setup call is a human process, not code.
+5. **PR D (rollups + trial extension)** — already sequenced.
+   No change. Trial extension uses the same Concierge path;
+   white-glove is a separate track.
+
+### 22.7 Open questions
+
+- **Should the checklist be dismissible?** A solo operator with
+  50 existing customers might find it patronizing. Default: yes,
+  one click to collapse, "Help" link in the topbar to bring it
+  back. Confirm with user.
+- **White-glove CSM scaling.** v1 assumes 1 CSM (the TidySuite
+  founder). If Business signups exceed 5/week, the 24h-reply
+  guarantee breaks. v2 conversation; for v1, the Concierge
+  form's auto-reply documents the 24-business-hour expectation.
+- **Day-14 email vs existing `trialExpiringEmail`.** Today the
+  cron sends a trial-expiring email at day-12. If day-14 is the
+  checklist end, do we still need a separate operational email,
+  or merge? Default: keep both, different intents (operational
+  vs onboarding recap). The day-14 `trialRecap` is the "look
+  what you've done" message; `trialExpiringEmail` is the "your
+  access ends in 2 days" warning.
+- **Should `notifyWhiteGloveSignup` block the signup response?**
+  Today the auth hook is sync. If the Resend send takes 500ms,
+  the user sees a slow signup. Default: fire-and-forget via
+  `ctx.waitUntil()` (the `ExecutionContext` from the Worker),
+  don't block the HTTP response. Confirm with user.
+
+### 22.8 What's deferred (v2+)
+
+- **Onboarding for CRM users** — when CRM ships in v2, add a
+  "Import your contacts from HubSpot" step to the checklist.
+- **Onboarding for invoice users** — when invoicing ships, add
+  a "Set up your first invoice template" step.
+- **In-app video tutorials** — Loom-style embeds on each
+  checklist step. Out of scope for v1; the day-3/day-7 emails
+  can carry the video links for now.
+- **Per-locale onboarding** — the email series is English-only
+  in v1. Spanish + Portuguese land in v2 if customer demand
+  shows up in the concierge tickets.
+- **White-glove for Solo/Pro upgrades from Free** — only
+  Business triggers white-glove in v1. A solo operator who
+  upgrades from Free to Pro does NOT get a human call. v2
+  could add a 30-min "upgrade" call for Solo+ if conversion
+  data shows it moves the needle.
+
+---
+
 **Last updated:** 2026-08-10 (v0.9 — dark purple background, brighter
 amber, surface treatment, PDF header + signature re-layout, logo
 decision deferred, per-org isolation proof; v0.9.1 — Stripe Scope A,
 trial completeness A/B/C/D, self-service password reset, OAuth
 providers (Google + Apple + Microsoft), DocuSign e-signature
-integration for bid signing)
-**Next:** PR G — "send" workflow + tier-gating (§20.12 PR G). The
-load-bearing fix: today `draft → sent` is a no-op flag flip. PR G
-makes the "Send" button actually email the customer. Lands with
-§17.2 (the `requireTier` middleware). Then PR A (welcome email),
-PR H (DocuSign), PR I (signed-PDF viewer), PR C (Stripe), PR D
-(rollups), §18 (password reset), §19 (OAuth), and the original v0.9
-work (PDF header/sig, empty-bid error, LLM per-form, landing page
-update).
+integration for bid signing, Free/Solo/Pro/Business pricing
+tiers, §22 onboarding (self-serve + Business white-glove))
+**Next:** PR A (welcome email, §17.1), PR J (in-app checklist +
+day-3/day-7 emails, §22.2), PR H (DocuSign Path 0, §20.12), PR H.5
+(DocuSign Path 1, §20.13), PR I (signed-PDF viewer, §20.7), PR C
+(Stripe + /app/billing, §16), PR D (rollups + trial extension,
+§17.4), PR K (white-glove pings + check-in templates, §22.3),
+§18 (password reset), §19 (OAuth), and the original v0.9 work
+(PDF header/sig, empty-bid error, LLM per-form, landing page
+update, §21 hamburger menu implementation).
