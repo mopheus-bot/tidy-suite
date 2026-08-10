@@ -1,0 +1,27 @@
+-- PR J (§22.2) — onboarding cadence state. One new nullable
+-- column on `organizations`:
+--
+--   onboarding_state — TEXT. JSON blob holding the 4-step
+--     checklist, the cron email idempotency timestamps, and the
+--     "user collapsed the checklist" timestamp. See schema.ts
+--     for the OnboardingState type:
+--
+--       {
+--         checklist:  { customer?: bool, bid?: bool, pdf?: bool, sent?: bool },
+--         emailsSent: { day3?: number, day7?: number, day14?: number },
+--         collapsedAt: number | null
+--       }
+--
+-- Why local JSON, not a separate table: 4 booleans + 3 timestamps
+-- per org, queried once per dashboard load. The JSON is small
+-- enough to read+parse in a single D1 row read. Saves a join.
+--
+-- Nullable — every existing org starts with NULL. The dashboard
+-- treats NULL as EMPTY_ONBOARDING (all 4 steps unchecked, no
+-- emails sent yet, not collapsed).
+--
+-- Hand-written 2026-08-10. See migrations/AGENTS.md for the
+-- journal protocol — you must also edit meta/_journal.json to
+-- add idx 18.
+
+ALTER TABLE organizations ADD COLUMN onboarding_state TEXT;

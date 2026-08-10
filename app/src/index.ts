@@ -24,6 +24,7 @@ import invoices from './routes/invoices';
 import stripe from './routes/stripe';
 import importRoute from './routes/import';
 import seedRoute from './routes/seed';
+import onboarding from './routes/onboarding';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import bidTemplates from './routes/bid-templates';
 import buildingTemplates from './routes/building-templates';
@@ -82,6 +83,8 @@ app.route('/', health);
 app.route('/api/auth', auth);
 // Protected: current user.
 app.route('/api/me', me);
+// PR J (§22.2) — in-app onboarding checklist.
+app.route('/api/onboarding', onboarding);
 // Protected: org management.
 app.route('/api/orgs', orgs);
 // Protected: price profiles CRUD (week 3).

@@ -127,6 +127,13 @@
       "when": 1786342000000,
       "tag": "0017_organization_cloudflare_token",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1786400000000,
+      "tag": "0018_onboarding_state",
+      "breakpoints": true
     }
   ]
 }

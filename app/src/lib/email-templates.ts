@@ -352,6 +352,231 @@ The team fixes things in hours, not days.
   return { subject, html, text };
 }
 
+// ----------------------------------------------------------------------------
+// Onboarding cadence (v0.9.1, §22.2 PR J)
+// ----------------------------------------------------------------------------
+//
+// Day 3 + day 7 onboarding emails go to ALL orgs (Free / Solo / Pro /
+// Business). Day 14 is a Business-only trial recap (§22.2). The cron
+// (`src/cron.ts`) drives all three — this file just provides the
+// template bodies. Idempotency lives in `organizations.onboardingState`.
+//
+// The day 3 template branches on the org's current state:
+//   - If `customersCount === 0`, day 3 is a "add your first customer"
+//     reminder.
+//   - If `customersCount > 0 && bidsCount === 0`, day 3 is a
+//     "build your first bid" tip.
+//   - If `bidsCount > 0`, day 3 congratulates and nudges the share link.
+// The cron computes the right branch from the current org state and
+// passes the matching strings in.
+
+export type OnboardingDay3Input = {
+  firstName: string;
+  orgName: string;
+  appUrl: string;
+  /**
+   * Current org stats. The template branches on these — the
+   * 'state' field is the precomputed narrative the cron picked
+   * based on the org's actual customer / bid counts.
+   */
+  customersCount: number;
+  bidsCount: number;
+  /**
+   * The narrative the cron picked. One of:
+   *   - 'no_customers'  : 0 customers → remind to add one
+   *   - 'no_bids'        : customers but no bids → build the first bid
+   *   - 'first_bid_sent' : at least one bid sent → celebrate, nudge share
+   */
+  state: 'no_customers' | 'no_bids' | 'first_bid_sent';
+};
+
+export function onboardingDay3(input: OnboardingDay3Input): { subject: string; html: string; text: string } {
+  // Subject shifts with the state — most relevant to what the
+  // operator needs to do next. Same template body, three flavors.
+  const subject = (() => {
+    switch (input.state) {
+      case 'no_customers':   return 'Your first customer is 3 minutes away';
+      case 'no_bids':        return 'The math part is the hardest. We can help.';
+      case 'first_bid_sent': return "You're ahead of 90% of operators";
+    }
+  })();
+  const headline = (() => {
+    switch (input.state) {
+      case 'no_customers':   return `No customers yet, ${input.firstName}?`;
+      case 'no_bids':        return 'Customers are in. Now for the math.';
+      case 'first_bid_sent': return `You sent a bid, ${input.firstName}.`;
+    }
+  })();
+  const leadParagraph = (() => {
+    switch (input.state) {
+      case 'no_customers':
+        return `Every bid starts with a customer. Add one with just a name + email — Tidy stores it and you'll never type it twice. From there, the calculator handles the rest.`;
+      case 'no_bids':
+        return `You've got ${input.customersCount} customer${input.customersCount === 1 ? '' : 's'} in Tidy. The next step is a bid — open one, drop in the building's square footage, and the price profile does the workloading math.`;
+      case 'first_bid_sent':
+        return `${input.bidsCount} bid${input.bidsCount === 1 ? '' : 's'} sent — that's the hard part. The share link already went out; you'll get a view-tracking email the moment the customer opens it.`;
+    }
+  })();
+  const ctaLabel = (() => {
+    switch (input.state) {
+      case 'no_customers':   return 'Add your first customer';
+      case 'no_bids':        return 'Build your first bid';
+      case 'first_bid_sent': return 'Open your dashboard';
+    }
+  })();
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">${headline}</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">${leadParagraph}</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.appUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">${escapeHtml(ctaLabel)}</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">Hit a wall? <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">Send a Concierge ticket</a> — we'll fix it.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME} · ${escapeHtml(input.orgName)}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `${headline.replace(/<[^>]+>/g, '')}
+
+${leadParagraph.replace(/<[^>]+>/g, '')}
+
+${ctaLabel}: ${input.appUrl}
+
+Hit a wall? Send a Concierge ticket: ${input.appUrl}/concierge
+
+— ${FROM_NAME} · ${input.orgName}`;
+
+  return { subject, html, text };
+}
+
+export type OnboardingDay7Input = {
+  firstName: string;
+  orgName: string;
+  /** Free tier has no share link — we tell them about print-and-sign. */
+  tier: 'free' | 'solo' | 'pro' | 'business';
+  bidsCount: number;
+  appUrl: string;
+};
+
+export function onboardingDay7(input: OnboardingDay7Input): { subject: string; html: string; text: string } {
+  const subject = input.tier === 'free'
+    ? 'How to win a bid without DocuSign'
+    : 'Share your bid like a pro';
+
+  const headline = input.tier === 'free'
+    ? `One week in, ${input.firstName}.`
+    : `Share links + DocuSign envelopes, ${input.firstName}.`;
+
+  const leadParagraph = input.tier === 'free'
+    ? `You're on the free tier — share links + DocuSign aren't available, but you can still close work. Print the PDF and bring it to the walk-through. The customer signs; you scan the page; you have a paper contract. Sounds old-school, but it's how the legacy tools closed every deal for 30 years.`
+    : `Every bid in Tidy ships with a branded share link — the customer opens it, sees the PDF, and you see when they open it. For the "actually sign" step, click "Send" on the bid and Tidy fires a DocuSign envelope directly. No "let me email you a PDF, you print it, you sign it, you scan it" dance.`;
+
+  const ctaLabel = input.tier === 'free' ? 'Open your dashboard' : 'Send your next bid';
+  const ctaUrl = input.tier === 'free' ? input.appUrl : input.appUrl + '/app/bids';
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">${headline}</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">${leadParagraph}</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">${escapeHtml(ctaLabel)}</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">${input.bidsCount} bid${input.bidsCount === 1 ? '' : 's'} so far. Questions about the share link or DocuSign? <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">Send a Concierge ticket</a>.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME} · ${escapeHtml(input.orgName)}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `${headline}
+
+${leadParagraph}
+
+${ctaLabel}: ${ctaUrl}
+
+${input.bidsCount} bid${input.bidsCount === 1 ? '' : 's'} so far. Questions about the share link or DocuSign? Send a Concierge ticket: ${input.appUrl}/concierge
+
+— ${FROM_NAME} · ${input.orgName}`;
+
+  return { subject, html, text };
+}
+
+/**
+ * Day 14 trial recap (Business only, §22.2). Sent on the day the
+ * Business trial ends, alongside the `trialExpired` email (which
+ * demotes the org to free). The recap celebrates what the operator
+ * built, then nudges to convert. The expired email is the operational
+ * "your access ends now" message; this one is the human "look what
+ * you did, want to keep going" message.
+ */
+export type TrialRecapInput = {
+  firstName: string;
+  orgName: string;
+  bidsCount: number;
+  customersCount: number;
+  /** URL to /app/admin for the operator to convert (Stripe lands in PR C). */
+  appUrl: string;
+};
+
+export function trialRecap(input: TrialRecapInput): { subject: string; html: string; text: string } {
+  const subject = `Two weeks in — here's what you built`;
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">Two weeks, ${escapeHtml(input.firstName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">Your ${escapeHtml(input.orgName)} trial ends today. Here's what you did with it:</p>
+    <div style="background:${COLORS.ink2};border:1px solid ${COLORS.ink2};border-radius:12px;padding:18px 22px;margin:0 0 24px;">
+      <div style="display:flex;justify-content:space-between;font-size:15px;padding:6px 0;color:${COLORS.paper};">
+        <span>Bids sent</span><strong style="font-family:ui-monospace,'JetBrains Mono',monospace;color:${COLORS.amber};">${input.bidsCount}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:15px;padding:6px 0;color:${COLORS.paper};">
+        <span>Customers in the pipeline</span><strong style="font-family:ui-monospace,'JetBrains Mono',monospace;color:${COLORS.amber};">${input.customersCount}</strong>
+      </div>
+    </div>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">If Tidy earned its keep — and the data above suggests it did — <a href="${escapeHtml(input.appUrl + '/admin')}" style="color:${COLORS.amber};">convert to Business</a> and keep the share links, DocuSign envelopes, and concierge support. If it didn't, the next email tells you what to do next.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.appUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Open Tidy</a>
+    </p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME} · ${escapeHtml(input.orgName)}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `Two weeks, ${input.firstName}.
+
+Your ${input.orgName} trial ends today. Here's what you did with it:
+
+  Bids sent:                  ${input.bidsCount}
+  Customers in the pipeline:  ${input.customersCount}
+
+If Tidy earned its keep — and the data above suggests it did — convert to Business: ${input.appUrl}/admin
+and keep the share links, DocuSign envelopes, and concierge support. If it didn't, the next email tells you what to do next.
+
+Open Tidy: ${input.appUrl}
+
+— ${FROM_NAME} · ${input.orgName}`;
+
+  return { subject, html, text };
+}
+
 export type ConciergeNotificationInput = {
   orgName: string;
   firstName: string;

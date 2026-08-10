@@ -1262,11 +1262,11 @@ bids.post('/:id/send', async (c) => {
     .from(schema.organizations)
     .where(eq(schema.organizations.id, org.id))
     .limit(1);
-  const tier = (orgRow[0]?.tier ?? 'free') as 'free' | 'business' | 'apex';
+  const tier = (orgRow[0]?.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'apex';
   const orgName = orgRow[0]?.name ?? 'Tidy';
 
   // 5. Branch on tier.
-  if (tier === 'business' || tier === 'apex') {
+  if (tier === 'solo' || tier === 'pro' || tier === 'business' || tier === 'apex') {
     // Business+ tier: DocuSign path. PR H will wire the real
     // integration. For now (PR G), return 503 with a clear error so
     // the UI can show "Coming soon: e-signature for Business tier"
