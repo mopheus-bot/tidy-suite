@@ -23,7 +23,7 @@ import intake from './routes/intake';
 import invoices from './routes/invoices';
 import stripe from './routes/stripe';
 import stripeWebhook from './routes/stripe-webhook';
-import billing, { appBilling } from './routes/billing';
+import billing, { appBilling, orgsSub } from './routes/billing';
 import importRoute from './routes/import';
 import seedRoute from './routes/seed';
 import onboarding from './routes/onboarding';
@@ -106,6 +106,10 @@ app.route('/api/stripe/webhook', stripeWebhook);
 // POST /api/orgs/:id/convert (manual convert). Owner-only on convert.
 app.route('/api/billing', billing);
 app.route('/app/billing', appBilling);
+// The org-scoped manual convert lives under /api/orgs/:id/convert
+// (not under /api/billing) — it's a TidySuite-team fallback for
+// out-of-band conversion, conceptually a property of the org.
+app.route('/api/orgs', orgsSub);
 // Protected: CSV bulk-import (week 9 polish).
 app.route('/api/import', importRoute);
 // Protected: One-click sample data populator (prospects + invoices).

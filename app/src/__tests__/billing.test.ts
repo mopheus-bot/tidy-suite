@@ -89,6 +89,14 @@ describe('billing routes (PR C §16/§17.3)', () => {
     expect(indexSource).toMatch(/app\.route\(\s*['"]\/api\/billing['"]\s*,\s*billing\s*\)/);
   });
 
+  it('the manual convert route is mounted at /api/orgs in src/index.ts (not under /api/billing)', () => {
+    const indexSource = readFileSync(
+      join(__dirname, '..', 'index.ts'),
+      'utf-8'
+    );
+    expect(indexSource).toMatch(/app\.route\(\s*['"]\/api\/orgs['"]\s*,\s*orgsSub\s*\)/);
+  });
+
   it('the stripe webhook route is mounted at /api/stripe/webhook in src/index.ts', () => {
     const indexSource = readFileSync(
       join(__dirname, '..', 'index.ts'),
