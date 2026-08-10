@@ -1086,6 +1086,23 @@ so repeat reads are 0 CPU.
    monogram alone — is deferred to a follow-up conversation. Until
    the decision lands, the v0.8 monogram is the source of truth and
    no code changes here. See §5.3.
+7. **Two-factor authentication.** Locked out of v0.9.1 (deferred to
+   v2+). Tidy targets solo-operator cleaning businesses; the threat
+   model is "operator forgets their password," not "enterprise user
+   gets phished." 2FA adds signup friction without unlocking the
+   trial→paid funnel. **Revisit when:** a paying customer asks, the
+   product moves up-market (multi-user orgs with seat-level roles),
+   or SOC 2 pressure comes from a larger customer. better-auth has
+   TOTP support, so the cost is low when we want it. See §19.8.
+8. **Email verification on email/password signup.** Today
+   better-auth auto-signs in on signup (no email verification). When
+   §19 (OAuth) lands, an account-linking edge case opens: a user
+   signs up with `alice@gmail.com` (no verify), then signs in with
+   Google (verified), and we link the accounts — the previously-
+   unverified email is now linked to a verified Google identity.
+   Mitigation is to require verification on email/password signup.
+   Small PR; defer to after §19 ships so we can test the linking
+   behavior end-to-end before adding friction.
 
 ---
 
@@ -1196,9 +1213,431 @@ the bidding routes inherits the test, not just the trust.
 
 ---
 
+## 16. Stripe — subscription billing (Scope A, locked 2026-08-10)
+
+Wires Stripe to the existing trial / tier schema so the Free → Business
+conversion is a self-serve, paid flow. Scope A only — no Customer
+Portal polish, no Apex-tier feature gating, no Tidy's own invoicing
+replacement. The other two slices (B + C) are deferred to week 10+.
+
+### 16.1 What "Scope A" means in one paragraph
+
+A "Convert to Business" button on the operator's billing page opens
+Stripe Checkout in a new tab. On successful payment, Stripe fires a
+webhook to Tidy's `/api/stripe/webhook`. Tidy verifies the signature,
+looks up the org by `stripeCustomerId`, and flips `tier` to `business`
+plus `trialConvertedAt` to the conversion timestamp. On subscription
+cancellation or payment failure (after the dunning window), Tidy flips
+`tier` back to `free` and clears `trialConvertedAt`. That's it — no
+Customer Portal UI, no Apex gating, no Tidy-native invoicing.
+
+### 16.2 Schema (no new tables)
+
+`organizations` already has `stripeCustomerId`, `tier`, `trialEndsAt`,
+`trialConvertedAt`, `convertedByUserId` (v0.8 added these). Scope A
+needs no new columns. The Stripe customer ID is created lazily on the
+first "Convert" click, not on signup (avoids creating Stripe customers
+for users who never convert).
+
+### 16.3 Stripe Price IDs (config)
+
+```toml
+# wrangler.toml [vars]
+STRIPE_PRICE_BUSINESS = "price_xxx_monthly"   # $49/mo
+STRIPE_PRICE_APEX = "price_xxx_monthly"        # $99–149/mo, future
+```
+
+Stored as `vars` (not secrets) — Stripe price IDs are not secret. The
+APEX price ID is reserved for the future; Scope A only uses BUSINESS.
+
+```bash
+# Set via wrangler secret put
+STRIPE_SECRET_KEY=sk_live_...   # or sk_test_... for staging
+STRIPE_WEBHOOK_SECRET=whsec_...
+```
+
+### 16.4 Routes
+
+| Route | Purpose | Notes |
+|---|---|---|
+| `POST /api/billing/checkout` | Create a Stripe Checkout Session for the active org | Returns `{ url }` for client-side redirect. Lazy-creates the `stripeCustomerId` on first call. Idempotent. |
+| `POST /api/stripe/webhook` | Stripe → Tidy. Verifies signature, handles subscription events. | **No auth middleware.** The signature is the auth. Idempotent via `stripe_events` table (new) — see §16.5. |
+| `POST /api/orgs/:id/convert` | Manual convert (no Stripe needed) | TidySuite team uses this to convert a user out-of-band. Sets `trialConvertedAt = now`. Owner-only. |
+| `GET /app/billing` | Operator's billing page | Shows current plan, trial countdown, "Convert to Business" button. New HTML route. |
+
+### 16.5 Stripe events idempotency (new table)
+
+Stripe retries webhooks on 5xx. To avoid double-processing, the webhook
+route writes a `stripe_events` row keyed by `event.id` (the unique
+event ID from Stripe) BEFORE doing the work. If the row already exists,
+the route returns 200 immediately (Stripe considers the retry delivered).
+If the work throws, the row is rolled back (no entry written), Stripe
+retries, and the work runs again. This is the standard pattern.
+
+```sql
+CREATE TABLE stripe_events (
+  id TEXT PRIMARY KEY,           -- Stripe event.id (e.g. evt_xxx)
+  type TEXT NOT NULL,             -- customer.subscription.updated, etc.
+  org_id TEXT,                    -- resolved from the event payload
+  payload TEXT NOT NULL,          -- raw JSON for debugging
+  processed_at INTEGER NOT NULL,
+  FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE SET NULL
+);
+CREATE INDEX stripe_events_org_idx ON stripe_events (org_id);
+```
+
+### 16.6 Webhook event handling
+
+| Stripe event | Tidy action |
+|---|---|
+| `checkout.session.completed` | Sets `stripeCustomerId` on the org (if not already), records the `stripe_events` row, fires no tier change yet. |
+| `customer.subscription.created` | If status is `active` or `trialing`: `tier = 'business'`, `trialConvertedAt = now` (only if null). |
+| `customer.subscription.updated` | If status flipped to `active` from `trialing`/`past_due`: `trialConvertedAt = now`. If status flipped to `past_due` from `active`: leave tier as `business` for the dunning window (Stripe handles retry). If status is `canceled` or `unpaid`: `tier = 'free'`, clear `trialConvertedAt`. |
+| `customer.subscription.deleted` | `tier = 'free'`, clear `trialConvertedAt`. |
+| `invoice.payment_succeeded` | If the org was `past_due` and is now `active`: ensure `tier = 'business'`. |
+| `invoice.payment_failed` | No tier change (Stripe retries). Just record for debugging. |
+
+The dunning window is configured in Stripe's Customer Portal settings
+(we don't manage it). Default is 3 retries over 3 weeks; if all fail,
+Stripe fires `customer.subscription.deleted` and Tidy demotes.
+
+### 16.7 Test mode
+
+Until `STRIPE_SECRET_KEY=sk_live_...` is set in prod, the route layer
+returns 503 for `/api/billing/checkout` and the webhook rejects all
+requests (signature verification fails against the test webhook
+secret). The dev workflow uses Stripe test mode (`sk_test_...`),
+which the user can configure locally for end-to-end testing.
+
+### 16.8 What's NOT in Scope A (deferred)
+
+- **No Customer Portal.** Operators who want to update their card or
+  cancel can email TidySuite support. The portal is week 10+ polish.
+- **No Apex-tier feature gating.** Apex is reserved in the schema
+  (`tier` enum) and in the price-ID config, but the route layer treats
+  Business and Apex identically for v1. Adding the gate is its own
+  PR when the Apex launch gets its own design doc section.
+- **No Tidy-native invoicing replacement.** §13 has invoicing at
+  week 9. Scope A leaves Tidy's own invoice system untouched;
+  Stripe handles its own invoices for the subscription.
+- **No dunning UI.** Stripe's email dunning is sufficient for v1.
+
+### 16.9 Files touched
+
+- `app/src/routes/billing.ts` — new (POST /api/billing/checkout, GET /app/billing)
+- `app/src/routes/stripe-webhook.ts` — new (POST /api/stripe/webhook, no auth middleware)
+- `app/src/lib/stripe.ts` — new (typed Stripe client + Checkout helper + webhook event handler)
+- `app/migrations/0018_stripe_events.sql` — new table
+- `app/src/db/schema.ts` — add `stripeEvents` table
+- `app/wrangler.toml` — add `STRIPE_PRICE_BUSINESS` (var), note `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (secrets)
+- `app/src/lib/email-templates.ts` — add `subscriptionConfirmed` template (for the welcome-to-Business email fired on `customer.subscription.created`)
+
+### 16.10 Why Scope A is the right MVP cut
+
+The conversion engine is "free signup → 14-day Business trial →
+self-serve convert to $49/mo." Scope A is the load-bearing step in
+that engine. The other slices (B: Customer Portal polish, C: Apex
+gating) are real but they don't unblock the trial→paid loop. Per
+AGENTS.md "land small, land often," Scope A ships first as a single
+PR; B and C land in their own PRs when we have paying customers
+asking.
+
+---
+
+## 17. Trial completeness (locked 2026-08-10)
+
+The trial cron + email system (`src/cron.ts`, 482 lines) is fully
+wired. What's missing is the *outcome* side: what happens at trial
+end, what does the operator see, and how do they convert. This
+section captures the four sub-items that close the loop.
+
+### 17.1 PR A — Welcome email + operator BCC for trial emails
+
+**What:** Add a `welcome` email template (sent on signup, immediately
+after the org is created). Add per-user BCC for the day-7 / day-12 /
+expired trial emails using `users.forwardingEmail` (§10a.7 already
+added the field; we just don't pass it to the cron yet).
+
+**Why:** A "welcome" email confirms the trial is active and links to
+`/app/dashboard` with the org's first checklist. The BCC means the
+operator gets a copy of every trial email in their main inbox — even
+if they signed up with a `scratch.tidyhq.app` address for testing.
+Right now the cron only sends to the org owner's signup email.
+
+**Files:**
+- `app/src/lib/email-templates.ts` — add `welcomeEmail()` template
+- `app/src/lib/auth.ts` — in `databaseHooks.user.create.after`, after
+  the org is created, fire the welcome email
+- `app/src/cron.ts` — accept the owner's `forwardingEmail` and pass
+  it as `bcc` to `trySendEmail`
+- `app/src/lib/__tests__/email-templates.test.ts` — add tests for the
+  new template
+
+### 17.2 PR B — Tier-gating on routes
+
+**What:** Add a `requireTier('free' | 'business' | 'apex')` middleware
+that reads the active org's tier from D1 and short-circuits with 402
+(Payment Required) if the tier doesn't match. Apply to:
+- `POST /api/bids/:id/share` (Business+)
+- `GET /share/:token` (Business+ at the org whose bid is being shared;
+  the public view doesn't gate, but the operator's ability to CREATE
+  the share link does)
+- Any other tier-dependent feature discovered during the PR
+
+**Why:** The day-12 email tells the operator *"you'll lose share
+links, PDF tracking, concierge support"* when the trial ends. The
+code doesn't actually enforce this. A free-tier user today can still
+create share links, send bid PDFs to customers, and use the public
+view page. The promise is a lie.
+
+**Grandfather question:** Tidy has ~7 beta users (per AGENTS.md).
+None of them have hit trial-end yet. The first user whose trial
+expires *will* see their share links stop working. We can either
+(a) ship the gate and break that one user's existing links (the
+customer-facing links will 404; the operator can re-create them after
+converting), or (b) soft-launch — only gate NEW share links for free
+tier, leave existing ones active. (a) is cleaner. (b) is friendlier.
+**Default to (a) unless a paying customer asks otherwise.**
+
+**Files:**
+- `app/src/lib/auth-middleware.ts` — add `requireTier()` middleware
+- `app/src/routes/bids.ts` — gate `POST /:id/share`
+- `app/src/routes/share.ts` — gate `GET /:token` (org-side: the
+  operator's tier must be Business+ for the link to render; the
+  customer's view stays public regardless)
+- `app/scripts/verify-org-isolation.ts` — extend to assert that a
+  free-tier user gets 402 from `POST /:id/share`
+
+### 17.3 PR C — `/app/billing` page + manual convert (deferred to §16)
+
+**What:** Build `/app/billing` (HTML) showing the org's current plan,
+trial countdown, and a "Convert to Business" button. The button calls
+`POST /api/billing/checkout` (§16), which opens Stripe Checkout.
+After successful payment, Stripe's webhook (§16) flips the org to
+`business` and the day-7/12/expired emails stop firing.
+
+**Why:** Without a billing page, the trial email's "convert" CTA
+goes nowhere. The operator clicks the link in the email, lands on
+404, and gives up.
+
+**Files:** covered in §16.4 + §16.9.
+
+### 17.4 PR D — `usageRollups` table + trial extension (auto-extend once)
+
+**What:** Add a `usage_rollups` table (already in §7.3 design) with a
+daily cron that aggregates `usage_events` into per-org daily counts.
+Add a trial-extension rule: if the org is at `daysRemaining = 0` and
+`health.score >= 70` and has no prior `trial_extended` event, extend
+the trial by 7 days and record the event. If the second trial also
+expires, demote to free (no third extension).
+
+**Why:** Daily rollups let the health score compute against an
+aggregate rather than a per-event scan (cheap, scales). The
+auto-extend-once rule is the friendlier version of §7.4's "auto-extend
+once, then expire" — implemented as a database-driven rule rather than
+a manual decision by TidySuite.
+
+**Files:**
+- `app/migrations/0019_usage_rollups.sql` — new table
+- `app/src/db/schema.ts` — add `usageRollups` table
+- `app/src/cron.ts` — daily rollup job (insert/update per-org-per-day
+  count of each event type), plus the trial-extension branch
+- `app/src/lib/usage-events.ts` — add `getOrCreateDailyRollup()` helper
+  called by the cron
+
+### 17.5 Ordering
+
+The four PRs land in this order: **A (welcome + BCC) → B (tier-gating)
+→ C (Stripe + /app/billing) → D (rollups + extension).** A is the
+smallest user-visible win. B is the load-bearing "free tier actually
+means free" change — but it breaks one beta user's existing share
+links if we default to (a). C is the money engine and depends on
+§16. D is polish.
+
+**Cross-dependency:** PR C depends on §16 (Stripe) — they're the same
+work. Splitting them across two PRs adds coordination cost for no
+gain. Land §16 + 17.3 in one PR.
+
+---
+
+## 18. Self-service password reset (locked 2026-08-10)
+
+Adds a "Forgot password?" link to the sign-in form. Operator enters
+their email, gets a Resend email with a one-time link, clicks the
+link, sets a new password, signs in.
+
+### 18.1 Why add it
+
+The current flow has email + password only. If the operator forgets
+their password, the only recovery path is "email TidySuite support" —
+which is unacceptable for a self-serve SaaS. better-auth has a
+built-in forgot-password flow; the work is mostly templates + a route
+binding.
+
+### 18.2 Routes
+
+| Route | Purpose |
+|---|---|
+| `POST /api/auth/forget-password` | Takes `{ email }`. Sends a reset email. Always returns 200 (don't leak whether the email exists). |
+| `POST /api/auth/reset-password` | Takes `{ token, newPassword }`. Verifies the token (issued in the email, TTL 1 hour), updates the user's password hash, marks the verification row consumed. |
+| `GET /app/reset-password?token=...` | The HTML form the email link lands on. Renders a "set new password" form. Server-rendered. |
+
+The routes are handled by better-auth's built-in handlers; we wire
+them up in `app/src/lib/auth.ts` and provide the email template.
+
+### 18.3 Email template
+
+`passwordReset(input)` in `app/src/lib/email-templates.ts`:
+- Subject: "Reset your Tidy password"
+- Body: 1-paragraph "click the link below to set a new password. The
+  link expires in 1 hour."
+- CTA: `${BETTER_AUTH_URL}/app/reset-password?token=${resetToken}`
+- Footer: standard "if you didn't request this, ignore this email"
+
+The `RESEND_FROM` is used as the from-address (per the per-org FROM
+hierarchy in §10a.2 — fall back to env.RESEND_FROM, no per-org
+override needed for password reset since the operator's own email
+inbox is the destination).
+
+### 18.4 Files touched
+
+- `app/src/lib/email-templates.ts` — add `passwordReset` template
+- `app/src/lib/auth.ts` — wire `forgetPassword` + `resetPassword`
+  handlers to the new template
+- `app/src/routes/app.ts` (or a new `app/src/routes/app-auth.ts`) —
+  add the sign-in form's "Forgot password?" link + the
+  `/app/reset-password` HTML route
+- `app/src/lib/__tests__/email-templates.test.ts` — add tests
+
+### 18.5 What this does NOT do
+
+- No password rotation policy (no "expire every 90 days" nonsense).
+- No "show last login" / "active sessions" UI.
+- No email verification on signup (better-auth currently auto-signs in
+  on signup; we can revisit when we add OAuth — see §19.6).
+
+---
+
+## 19. OAuth providers — Google + Apple + Microsoft (locked 2026-08-10)
+
+Adds "Sign in with Google" / "Sign in with Apple" / "Sign in with
+Microsoft" buttons alongside the existing email + password flow. The
+goal is to reduce signup friction for the SMB operator market.
+
+### 19.1 Why add it
+
+- **Google is the highest-leverage move for our market.** Most US
+  small-business operators already have a Google account. One-click
+  signup (vs. typed email + password + verify) is the single biggest
+  funnel improvement available.
+- **Apple is mandatory for any future iOS app** (App Store guideline
+  4.8). Adding it now means we don't have to retrofit when the
+  iOS app shows up.
+- **Microsoft is a nice-to-have** for operators using work accounts.
+  Cheap to add, broadens the funnel.
+
+### 19.2 Design: in addition to, not instead of, email/password
+
+The OAuth buttons sit alongside the existing email + password form.
+The user picks one. Reasons:
+- Some operators don't have or want a Google account (the user said
+  "we need to add password reset" — they want the password option).
+- Removing email/password creates a hard dependency on a third-party
+  IdP that could rate-limit, change terms, or go down.
+- better-auth's `account` table already supports both — adding
+  providers is config, not schema.
+
+### 19.3 Configuration
+
+```toml
+# wrangler.toml [vars]
+GOOGLE_CLIENT_ID = "..."
+GOOGLE_CLIENT_SECRET = "..."   # secret, not var
+APPLE_CLIENT_ID = "..."         # aka Services ID
+APPLE_CLIENT_SECRET = "..."     # secret
+APPLE_KEY_ID = "..."            # for the .p8 JWT signing key
+APPLE_PRIVATE_KEY = "..."       # secret, the .p8 file contents
+MICROSOFT_CLIENT_ID = "..."
+MICROSOFT_CLIENT_SECRET = "..."  # secret
+```
+
+The Apple private key is a multi-line PEM; `wrangler secret put` handles
+it. better-auth's Apple provider expects the key contents as a string.
+
+### 19.4 Routes
+
+| Route | Purpose |
+|---|---|
+| `GET /api/auth/sign-in/social?provider=google` | better-auth handler. Returns a redirect to Google's OAuth consent screen. |
+| `GET /api/auth/callback/:provider` | OAuth callback. better-auth exchanges the code, creates the user (or links to existing if email matches), sets the session cookie. |
+| `GET /api/auth/account` (or similar) | "Link a new sign-in method" — for an existing user to add Google to their email-password account. |
+
+These are mostly better-auth boilerplate; the work is in the
+configuration + the UI.
+
+### 19.5 UI
+
+The sign-in page (`/app`) gets a "or" divider + three buttons:
+- "Continue with Google" (Google's brand guidelines: white button,
+  multicolor G logo, Roboto/Google Sans)
+- "Continue with Apple" (Apple's brand guidelines: black button, white
+  Apple logo, SF Pro)
+- "Continue with Microsoft" (Microsoft's brand guidelines: white
+  button, 4-color squares logo, Segoe UI)
+
+The buttons are server-rendered `<a>` tags (no JS), which points to
+`/api/auth/sign-in/social?provider=X`. The button labels use the
+exact wording + colors each brand requires (Apple in particular is
+strict about the "Continue with Apple" wording).
+
+For the signup page (if separate from sign-in), same buttons.
+
+### 19.6 Account linking
+
+When a user signs up via Google with `alice@gmail.com`, and later tries
+to sign in with email/password using the same email, better-auth's
+default is to create a SECOND user. We want to link them: if the email
+already exists, attach the Google provider to the existing user (don't
+create a duplicate). better-auth's `accountLinking` config does this.
+
+This is also the right place to flag a security concern: unverified
+email addresses. A user could sign up with email/password using
+`alice@gmail.com` (no verification), then sign in with Google using
+the same email (Google verifies the email). If we link, the user
+suddenly has a "verified" Google account on a previously-unverified
+email. The mitigation is to require email verification on the
+email/password signup (which we currently don't do). That's its own
+small PR — see §14 open questions.
+
+### 19.7 Files touched
+
+- `app/wrangler.toml` — add OAuth config (vars + secrets list in comments)
+- `app/src/lib/auth.ts` — register the Google / Apple / Microsoft
+  providers on the better-auth instance, configure accountLinking
+- `app/src/lib/page.ts` — add the social-button CSS + the brand-
+  compliant button styles
+- `app/src/routes/app.ts` — render the buttons on the sign-in form
+- `app/src/lib/__tests__/auth.test.ts` (new) — test that
+  `/api/auth/sign-in/social?provider=X` returns a redirect URL
+
+### 19.8 What's deferred
+
+- **2FA / TOTP** — open question §14.6. Not load-bearing for the
+  trial→paid funnel. Defer until a paying customer asks or we move
+  up-market.
+- **GitHub / Discord / Facebook** — wrong audience. Skip.
+- **Passkeys / WebAuthn** — interesting, but adds significant UI
+  complexity. v2+ conversation.
+- **SSO / SAML** — for enterprise. Week 14+.
+
+---
+
 **Last updated:** 2026-08-10 (v0.9 — dark purple background, brighter
 amber, surface treatment, PDF header + signature re-layout, logo
-decision deferred, per-org isolation proof)
-**Next:** §10c LLM per-form budget (move event emission to route
-layer; multi-call for areas + metadata + optional profile suggestion);
-§16 free-tier bid LLM cap audit (post-v0.9.0)
+decision deferred, per-org isolation proof; v0.9.1 — Stripe Scope A,
+trial completeness A/B/C/D, self-service password reset, OAuth
+providers (Google + Apple + Microsoft))
+**Next:** PR A — welcome email + operator BCC for trial emails
+(§17.1). Smallest user-visible win, ~50 lines + one new template.
+Then PR B (tier-gating), PR C (Stripe + /app/billing, lands with
+§16), PR D (rollups + extension), §18 (password reset), §19 (OAuth).
