@@ -394,8 +394,38 @@ simple case).
 | Pro | 100 |
 | Business | Unlimited |
 
-Metering is a `usage_events` insert per call, counted monthly. Already have
-the `usage_events` table from week 7. Count `type='llm_bid_draft'`.
+**Metering is per-form, not per-LLM-call.** One "Draft with AI" click = one
+`llm_bid_draft` event, regardless of how many internal LLM round-trips
+occur. The lib functions in `app/src/lib/llm.ts` do NOT emit events; the
+route layer (`app/src/routes/bids.ts:POST /draft-with-llm`) is the unit
+of metering and fires a single `llm_bid_draft` event after all internal
+calls complete. The `usage_events` table already supports arbitrary type
+strings, so the existing schema works — only the event-emission site
+moves. (Locked 2026-08-10: user pushback that the budget should be
+per-form / per-item, not per-call.)
+
+**Why per-form, not per-area or per-call:** the operator thinks in bids,
+not in API round-trips or rows. Per-form keeps the budget simple
+("you have 3 AI drafts this month on Free") and avoids punishing complex
+bids (a 20-area bid shouldn't burn 20× a 1-area bid's worth of budget).
+The LLM does more work for complex bids; that's our cost, not theirs.
+Per-area was considered and rejected because it would push operators
+toward simpler LLM outputs (the wrong direction — we want richer AI
+drafts, not shorter ones).
+
+**Multi-call plan (v0.9, locked 2026-08-10):**
+- **Call 1 — areas + metadata.** Richer prompt asks for areas, title,
+  coverSubtitle, visitsPerMonth. Single JSON response. Fast (~1-2s).
+  Always fired when the operator clicks "Draft with AI."
+- **Call 2 — optional profile suggestion.** Only if the operator hasn't
+  picked a profile AND the description has segment cues. One sentence:
+  "Best match: <profile>." Skipped otherwise. ~0.5s.
+- Both calls share the same `part=1 / part=2` split-behavior machinery
+  already in `lib/llm.ts` (the truncation retry).
+- One `llm_bid_draft` event at the end, regardless of how many calls
+  fired. The event metadata records `attempts` (1 or 2) and the
+  per-call token counts for cost analysis, but the budget counter
+  increments by exactly 1.
 
 ### Schema (maybe)
 
@@ -507,13 +537,17 @@ The "median time from walk-through to sent PDF" success metric from
    is the common case). User input wanted.
 2. **Building segment required vs optional on new buildings.** My lean:
    optional, with a default suggestion.
-3. **Tier metering for "Draft with AI" — is this a v1.5 launch or a v2
-   launch?** My lean: v1.5 launch, simple count, no per-call billing.
+3. ~~**Tier metering for "Draft with AI" — is this a v1.5 launch or a v2
+   launch?**~~ **RESOLVED 2026-08-10:** per-form, not per-call. The
+   `llm_bid_draft` event moves to the route layer; the lib is silent.
+   See §"Tier-based metering" above.
 4. **mmx model choice — 8B vs 70B.** My lean: 8B (fast, cheap, good enough
    for structured extraction). Verify in the build with a small eval set.
 
 ---
 
-**Locked 2026-08-09.** Updates need explicit user sign-off + a changelog
-entry. The user is the source of truth on the slogan, the level sequencing,
-and the LLM cost policy. Don't freelance.
+**Locked 2026-08-09.** Updated 2026-08-10 (per-form metering; multi-call
+plan; new fields: title, coverSubtitle, visitsPerMonth). Further updates
+need explicit user sign-off + a changelog entry. The user is the source
+of truth on the slogan, the level sequencing, and the LLM cost policy.
+Don't freelance.
