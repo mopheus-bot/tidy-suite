@@ -7,7 +7,7 @@
 > **Author:** Morgan Getkin · 2026-08-07
 >
 > **Canonical tagline (locked 2026-08-09):**
-> _"From building walk-through to signed proposal in 20 minutes. Tidy is the bidding engine small cleaning companies actually want."_
+> _"From building walk-through to signed proposal in 20 minutes. Tidy is the bidding engine all cleaning companies actually want."_
 > Used as the hero on `app/public/index.html` (title, og:title, hero h1, lede).
 > Replaces the earlier "Bid in 15 minutes. Win the work." line.
 
