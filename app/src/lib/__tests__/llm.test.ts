@@ -18,11 +18,14 @@ const PROFILE = {
 
 function okFetch(text: string, inputTokens = 200, outputTokens = 200): typeof fetch {
   return (async () => new Response(JSON.stringify({
-    content: [
-      { type: 'thinking', thinking: 'reasoning...' },
-      { type: 'text', text },
+    choices: [
+      {
+        finish_reason: 'stop',
+        index: 0,
+        message: { role: 'assistant', content: text, reasoning_content: 'reasoning...' },
+      },
     ],
-    usage: { input_tokens: inputTokens, output_tokens: outputTokens },
+    usage: { prompt_tokens: inputTokens, completion_tokens: outputTokens, total_tokens: inputTokens + outputTokens },
     base_resp: { status_code: 0, status_msg: '' },
   }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
 }
@@ -33,8 +36,8 @@ function errFetch(status: number, body: string): typeof fetch {
 
 function baseRespErrorFetch(code: number, msg: string): typeof fetch {
   return (async () => new Response(JSON.stringify({
-    content: [],
-    usage: { input_tokens: 100, output_tokens: 0 },
+    choices: [],
+    usage: { prompt_tokens: 100, completion_tokens: 0, total_tokens: 100 },
     base_resp: { status_code: code, status_msg: msg },
   }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
 }
@@ -62,15 +65,15 @@ describe('draftBidAreas', () => {
       if (call === 1) {
         // First call: invalid JSON
         return new Response(JSON.stringify({
-          content: [{ type: 'text', text: 'I cannot comply with that request.' }],
-          usage: { input_tokens: 100, output_tokens: 50 },
+          choices: [{ finish_reason: 'stop', index: 0, message: { role: 'assistant', content: 'I cannot comply with that request.' } }],
+          usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
           base_resp: { status_code: 0, status_msg: '' },
         }), { status: 200, headers: { 'content-type': 'application/json' } });
       }
       // Second call: valid JSON
       return new Response(JSON.stringify({
-        content: [{ type: 'text', text: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}' }],
-        usage: { input_tokens: 150, output_tokens: 80 },
+        choices: [{ finish_reason: 'stop', index: 0, message: { role: 'assistant', content: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}' } }],
+        usage: { prompt_tokens: 150, completion_tokens: 80, total_tokens: 230 },
         base_resp: { status_code: 0, status_msg: '' },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
@@ -198,8 +201,8 @@ describe('draftBidAreas', () => {
     const f: typeof fetch = (async (_url: any, init: any) => {
       capturedBody = JSON.parse(init.body);
       return new Response(JSON.stringify({
-        content: [{ type: 'text', text: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}' }],
-        usage: { input_tokens: 200, output_tokens: 80 },
+        choices: [{ finish_reason: 'stop', index: 0, message: { role: 'assistant', content: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}' } }],
+        usage: { prompt_tokens: 200, completion_tokens: 80, total_tokens: 280 },
         base_resp: { status_code: 0, status_msg: '' },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
@@ -223,8 +226,8 @@ describe('draftBidAreas', () => {
     const f: typeof fetch = (async (_url: any, init: any) => {
       capturedBody = JSON.parse(init.body);
       return new Response(JSON.stringify({
-        content: [{ type: 'text', text: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}' }],
-        usage: { input_tokens: 200, output_tokens: 80 },
+        choices: [{ finish_reason: 'stop', index: 0, message: { role: 'assistant', content: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}' } }],
+        usage: { prompt_tokens: 200, completion_tokens: 80, total_tokens: 280 },
         base_resp: { status_code: 0, status_msg: '' },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
@@ -237,13 +240,19 @@ describe('draftBidAreas', () => {
 
   it('skips thinking content blocks and concatenates only text blocks', async () => {
     const f: typeof fetch = (async () => new Response(JSON.stringify({
-      content: [
-        { type: 'thinking', thinking: 'lots of reasoning' },
-        { type: 'text', text: '{"areas":[' },
-        { type: 'thinking', thinking: 'more reasoning' },
-        { type: 'text', text: '{"name":"Lobby","sqft":3000,"task":"lobby"}]}' },
-      ],
-      usage: { input_tokens: 200, output_tokens: 80 },
+      // The OpenAI-compatible API puts the response in
+      // choices[0].message.content, with reasoning_content alongside.
+      // We assert that we ignore reasoning_content and read content.
+      choices: [{
+        finish_reason: 'stop',
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}',
+          reasoning_content: 'lots of reasoning here that should be ignored',
+        },
+      }],
+      usage: { prompt_tokens: 200, completion_tokens: 80, total_tokens: 280 },
       base_resp: { status_code: 0, status_msg: '' },
     }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
     const result = await draftBidAreas(

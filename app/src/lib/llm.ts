@@ -228,9 +228,18 @@ async function callLlm(
       `LLM API returned ${res.status}: ${errText.slice(0, 500)}`,
     );
   }
+  // The raw mmx API uses the OpenAI-compatible schema:
+  //   { choices: [{ message: { content, reasoning_content } }], usage: { ... } }
+  // The mmx CLI translates this to a { content: [...] } block format
+  // with type='text' / type='thinking', but the API itself doesn't
+  // do that. We read the raw fields.
   const json = (await res.json()) as {
-    content?: Array<{ type: string; text?: string; thinking?: string }>;
-    usage?: { input_tokens?: number; output_tokens?: number };
+    choices?: Array<{
+      finish_reason?: string;
+      index?: number;
+      message?: { role?: string; content?: string; reasoning_content?: string };
+    }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     base_resp?: { status_code?: number; status_msg?: string };
   };
   // mmx returns base_resp with non-zero status_code on errors. The
@@ -241,24 +250,24 @@ async function callLlm(
       `LLM API error ${json.base_resp.status_code}: ${json.base_resp.status_msg ?? 'unknown'}`,
     );
   }
-  if (!Array.isArray(json.content)) {
-    throw new LlmError('api_error', 'LLM response missing content array');
+  if (!Array.isArray(json.choices) || json.choices.length === 0) {
+    throw new LlmError('api_error', 'LLM response missing choices array');
   }
-  // Concatenate all 'text' content blocks. Skip 'thinking' blocks
-  // (the model's chain-of-thought, not the actual response).
-  const text = json.content
-    .filter((b) => b.type === 'text' && typeof b.text === 'string')
-    .map((b) => b.text)
-    .join('')
-    .trim();
+  const message = json.choices[0]?.message;
+  if (!message) {
+    throw new LlmError('api_error', 'LLM response missing message in choice[0]');
+  }
+  // The text field is the actual response. The reasoning_content
+  // field is the model's chain-of-thought — we skip it.
+  const text = (message.content ?? '').trim();
   if (!text) {
     throw new LlmError('empty_response', 'LLM returned no text content');
   }
   return {
     text,
     usage: {
-      inputTokens: json.usage?.input_tokens ?? 0,
-      outputTokens: json.usage?.output_tokens ?? 0,
+      inputTokens: json.usage?.prompt_tokens ?? 0,
+      outputTokens: json.usage?.completion_tokens ?? 0,
     },
   };
 }
