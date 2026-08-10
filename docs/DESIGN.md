@@ -553,6 +553,201 @@ header rule, Fraunces title, Inter body).
 
 ---
 
+## 10a. Multi-tenant email architecture (v1, locked 2026-08-10)
+
+User pushback, verbatim: *"if a user want to send a proposal to a client, why is it sending to or from me? like this needs to be user-specific environment."* Every operator in the SaaS should send email as themselves, not as the dev's Resend account. The operator is not technical — they don't know DNS, API keys, or Resend. Three paths on a spectrum, each trading operator setup for control. **All three are in scope**, but the rollout order is Path 1 → Path 3 → Path 2 (Path 2 requires Tidy to own a domain, which is a separate infra decision).
+
+### 10a.1 Why three paths
+
+- The default (no per-org config) just works — Resend's free-tier sender
+  `Tidy <onboarding@resend.dev>` is owned by TidySuite-bot@proton.me. The
+  *visible* FROM in the email is the Resend free-tier address, not Mo's
+  personal email. Most operators don't notice or care.
+- Operators who *do* care fall into two camps: (a) they want their own
+  domain in the FROM for branding ("hello@moescleaning.com", not
+  "Tidy <onboarding@resend.dev>"), (b) they're on Cloudflare and would
+  love to skip the DNS work entirely.
+- Path 2 (Tidy-owned subdomain) is the most magical UX but the biggest
+  infra commitment. We do it when we have the bandwidth to own a domain
+  + wildcard certs.
+
+### 10a.2 Per-org data model (locked 2026-08-10)
+
+| Column | Type | Purpose |
+|---|---|---|
+| `organizations.emailFrom` | TEXT NULL | The FROM for this org's emails. Format: `"Name <email@domain>"` or `"email@domain>"`. Null = fall back to env.RESEND_FROM. Set via PATCH /api/orgs/:id (owner-only) and edited at /app/org-settings. |
+| `organizations.resendDomainId` | TEXT NULL | The Resend domain ID (from `POST /domains`). Used to poll verification status. Set when the operator adds a custom domain in /app/org-settings. |
+| `organizations.cfApiTokenEncrypted` | TEXT NULL | Per-tenant Cloudflare API token (AES-GCM encrypted, key from env). Path 3 — operator grants scope to their DNS zone, Tidy auto-adds records. |
+| `organizations.cfAccountId` | TEXT NULL | The CF account id the verified token belongs to. Populated when the token is first verified via `GET /user`. Path 3. |
+| `organizations.cfZoneId` | TEXT NULL | The CF zone ID for the operator's domain. Resolved when the token is first used (`GET /zones?name=X`). Cached so we don't re-look-up on every poll. Path 3. |
+
+### 10a.3 Route layer (current)
+
+```ts
+// lib/email.ts sendEmail signature
+sendEmail(env, { from?, to, subject, html, text, bcc?, replyTo?, tags? })
+
+// Route (e.g. lost-bids-api.ts) reads org config:
+const orgEmailFrom = orgRow[0]?.emailFrom || undefined;
+await sendEmail(env, { from: orgEmailFrom, to: partyEmail, bcc: [...] });
+```
+
+Precedence: `message.from` > `env.RESEND_FROM`. The route surfaces
+`sentFrom` in the response so the UI can confirm "sent as X".
+
+### 10a.4 Path 1 — Polished manual (shipped 2026-08-10)
+
+Operator flow:
+
+1. Goes to `/app/org-settings` (linked from topnav, /app/team, /app dashboard).
+2. Sees "FROM address" field. Default is empty (uses the shared sender).
+3. To set their own: enters `"Moes Cleaning Co <hello@moescleaning.com>"` → saves.
+4. Optionally, adds a "Domain" so we can show DNS records and verify before sending.
+   - Clicks "Add domain" → enters `moescleaning.com` → we POST /domains on Resend.
+   - Page shows the DNS records (SPF, DKIM, DMARC) as copy-paste blocks.
+   - Polls every 30s for verification status; badge flips from "Pending" to "Verified" when Resend confirms.
+5. "Test send" button: sends a real test email to the operator's own address
+   (or forwarding email if set) so they can verify the FROM works in
+   their inbox BEFORE relying on it.
+6. "Use shared sender" link: clears `emailFrom` + `resendDomainId`. One-click fallback.
+
+What the operator never sees: Resend API calls, DNS verification logic, polling.
+What the operator DOES do: paste 3 DNS records into their DNS provider (Cloudflare / Route53 / GoDaddy). 5 minutes, one-time.
+
+**Why this is enough for 80% of operators:** most won't bother with custom FROM. The shared sender works, the email goes out, the customer doesn't care. The polished manual flow exists for the operators who care about branding.
+
+### 10a.5 Path 3 — Per-tenant Cloudflare API (shipped 2026-08-10)
+
+Operator flow:
+
+1. Goes to `/app/org-settings`. Sees a new "⚡ Path 3 · Connect Cloudflare" card (only rendered when `TIDY_TENANT_SECRET_ENCRYPTION_KEY` is set on the environment).
+2. Creates a Cloudflare API token at `dash.cloudflare.com/profile/api-tokens` (UI link is right there). Uses the "Edit zone DNS" template, or custom with `Zone:DNS:Edit` scope for one zone. ~30 sec, 2 clicks.
+3. Pastes the token + their email domain into Tidy's form. Hits Connect.
+4. Tidy verifies the token (`GET /user/tokens/verify`) and gets the operator's CF account info (`GET /user`) — shows "this is the account you're connecting as" in the response.
+5. Tidy finds the zone for the domain (`GET /zones?name=X`) — operator's CF account must already contain the zone (they add the domain to CF first, like any CF user).
+6. Tidy reuses the org's existing Resend domain if one is set (Path 1), or creates a new one (`POST /resend.com/domains`).
+7. Tidy maps each Resend DNS record to CF format and adds it (`POST /zones/:id/dns_records`). Idempotent: skips records that already exist with matching name+content. DKIM TXT, SPF, return-path MX, send CNAME — all the records Resend needs.
+8. Tidy encrypts the token (AES-GCM-256) and persists `cfApiTokenEncrypted` + `cfAccountId` + `cfZoneId` to the org row.
+9. UI auto-polls Resend every 30s for verification. When Resend reports `status: "verified"`, the page reloads — `GET /api/orgs/:id/domain` (Path 1's endpoint) auto-sets `emailFrom = domain.name`.
+
+**What the operator sees in the UI when Path 3 is active:**
+- Pre-connect: form with API token (password field) + email domain + a "Get one here" link to CF's token page. Submit shows "Connecting…" then "Connected. N record(s) added."
+- Connected: zone id, CF account id, Resend status badge (Pending → Verified ✓), "Resync records" + "Disconnect" buttons.
+- The existing Path 1 "Sending domain" section shows the DNS records (in case the operator wants to verify what was added) and the Resend status, with the same 30s auto-poll.
+
+**Why Path 3 over Path 1:** Path 1 is "operator copies 3-4 DNS records into CF" (5 min, error-prone). Path 3 is "operator pastes a token, Tidy does the rest" (30 sec). Same end-state (operator's domain, custom FROM), no Resend setup either way.
+
+**Why Path 3 over Path 2:** Path 2 (`@tidy.app`) is simpler (no token, no CF account needed) but the FROM is on Tidy's domain. Path 3 keeps the FROM on the operator's own domain. For a real business, the operator's own domain is the right answer.
+
+**Tradeoff:** only works for Cloudflare users (~70% of small-business operators per CF market share). Non-CF operators fall back to Path 1 (manual DNS) or Path 2 (Tidy subdomain).
+
+**Security model:**
+- The CF API token is **encrypted at rest** using AES-GCM-256. Key is `TIDY_TENANT_SECRET_ENCRYPTION_KEY` (32 bytes, base64 — generate with `openssl rand -base64 32`). Set via `wrangler secret put` in prod.
+- The same key is used for every tenant. Losing the key means losing access to every encrypted token (operators would have to reconnect Path 3 — a 30-second re-paste).
+- The token is **decrypted only at the moment of the API call**, inside `lib/tenant-cf-setup.ts` (and `lib/cloudflare.ts`). Never logged, never sent to the client, never included in error messages.
+- Recommended scope: `Zone:DNS:Edit` for **one zone** (not account-wide). The token can edit DNS for one specific zone, nothing else. The operator can revoke at any time from the CF dashboard.
+- AES-GCM is authenticated encryption — tampered ciphertext throws on `decrypt()`, so the route layer surfaces 500 to the operator if the row was tampered with.
+
+**Recommended CF API token scope:**
+- Template: "Edit zone DNS" (CF's preset)
+- Permissions: `Zone` → `DNS` → `Edit`
+- Zone Resources: `Include` → `Specific zone` → `[select the zone you want to send from]`
+- TTL: optional expiry, recommended ≤ 1 year
+- The UI links directly to `dash.cloudflare.com/profile/api-tokens` with the right template pre-selected (when CF supports deep links — fallback to the generic page).
+
+**Resend → CF record mapping** (in `lib/cloudflare.ts:mapResendRecordToCf`):
+- Resend returns MX records as `"<priority> <host>"` (e.g. `"10 feedback-smtp.us-east-1.amazonses.com"`). CF's API takes them as separate `content` + `priority` fields. The helper parses the priority out, throws on unparseable values.
+- TTL: Resend's `"Auto"` → CF's `1` (CF's auto sentinel). Numeric strings parse to integers.
+- Records Resend needs (DKIM, SPF, MX, return-path) must NOT be proxied through CF (orange-cloud). CF's API defaults `proxied: false` for non-A/AAAA records; we don't set it explicitly.
+
+**Schema (migration 0017):**
+- `organizations.cf_api_token_encrypted` (TEXT NULL) — AES-GCM-encrypted token
+- `organizations.cf_account_id` (TEXT NULL) — populated when the token is first verified
+- `organizations.cf_zone_id` (TEXT NULL) — cached zone id (we don't re-look-up on every poll)
+
+**Route surface (owner-only, in `routes/orgs.ts`):**
+- `GET    /api/orgs/:id/connect-cloudflare` — get status (any member)
+- `POST   /api/orgs/:id/connect-cloudflare` — body: `{ apiToken, domain }` — connect
+- `DELETE /api/orgs/:id/connect-cloudflare` — disconnect (clears the encrypted fields, leaves the DNS records + Resend domain alone)
+- `POST   /api/orgs/:id/connect-cloudflare/resync` — re-add any Resend records missing from the zone (operator accidentally deleted one)
+
+**Disconnects don't delete DNS records.** The records are harmless to leave; the operator can delete them in CF manually if they want. We also don't delete the Resend domain — Path 1's `resendDomainId` is independent of Path 3.
+
+**Token rotation:** if the operator revokes the CF token (or it expires), Path 3 stops working — the next status poll returns 401. The UI surfaces "token expired, please reconnect" and the operator goes through Connect again. No data loss — the encrypted token is just replaced.
+
+### 10a.6 Path 2 — Tidy-owned subdomain (shipped 2026-08-10)
+
+Operator flow:
+
+1. Goes to `/app/org-settings`, sees a "✦ Use a `tidy.app` address" card (only rendered when `TIDY_MAIL_DOMAIN` env var is set).
+2. Types a slug — the form does a live availability check (`GET /api/orgs/:id/mail-slug/check?slug=X`) so the operator sees green ✓ / red ✗ as they type.
+3. Hits Save. Server validates the slug (regex + reserved words + length + uniqueness across orgs), stores it on `organizations.mail_slug`, and the route layer auto-derives `emailFrom` as `{Org Name} <hello@{slug}.{TIDY_MAIL_DOMAIN}>`.
+4. Done. No DNS, no Resend setup. The next re-engage email goes out as `Moes Cleaning Co <hello@moescleaning.tidy.app>`.
+
+**Why this is the magic option:** zero operator skill required. Tidy owns the apex domain (e.g. `tidy.app`) with **wildcard DKIM** registered in Resend. Every subdomain (`moescleaning.tidy.app`, `acme.tidy.app`, etc.) is automatically verified by the wildcard — no per-subdomain DNS or Resend setup.
+
+**Slug rules** (in `lib/mail-slug.ts`): 3-32 chars, lowercase a-z / 0-9 / hyphens, no leading/trailing hyphen, no consecutive hyphens, no reserved words (`www`, `api`, `admin`, `tidy`, `mail`, `postmaster`, etc.). Uniqueness across all orgs is enforced by a partial unique index in the DB (migration 0016) plus an application-layer check that returns a clean 409 on collision.
+
+**Display name is the org name** (or a title-cased slug if the org hasn't set a name yet). Operators who want a different display name edit the org's name field on the same page.
+
+**Env vars:**
+- `TIDY_MAIL_DOMAIN` — the apex Tidy owns (e.g. `tidy.app`). When unset, the Path 2 card is hidden in the UI. **No code change needed to swap domains** — flip the env var, redeploy.
+- `TIDY_MAIL_FROM_PREFIX` — default `hello`. Override to `team` / `contact` / etc. if you want a different local part.
+
+**Infrastructure required (one-time, manual setup — not part of the code):**
+1. Buy the apex domain (e.g. `tidy.app` via Cloudflare Registrar, Namecheap, Porkbun — ~$15/yr).
+2. Add it to Resend as a domain. In Resend's dashboard: Domains → Add Domain → enter `tidy.app` → choose "Wildcard" DKIM (Resend's `*.tidy.app` selector). Resend will return DNS records to add.
+3. Add the Resend DNS records to the apex domain in Cloudflare (or your DNS provider):
+   - DKIM TXT for `*.tidy.app` (the wildcard selector Resend returns)
+   - SPF (optional but recommended): TXT for `tidy.app` → `v=spf1 include:_spf.resend.com ~all`
+   - Return-path MX (if you want bounce handling): MX for `send.tidy.app` → Resend's priority
+4. Wait for Resend to verify the domain (usually 5-30 minutes).
+5. Set `TIDY_MAIL_DOMAIN=tidy.app` in wrangler.toml (or as a wrangler secret) and deploy.
+
+**Schema (migration 0016):**
+- `organizations.mail_slug` (TEXT NULL) — the slug the operator picked
+- Partial unique index on `mail_slug` WHERE NOT NULL (multiple orgs with NULL slugs are fine; non-null slugs must be unique)
+- Resolved `emailFrom` is **not stored** — it's derived on every read by `lib/mail-slug.ts:resolveOrgFrom()`. This means changing the org name or `TIDY_MAIL_DOMAIN` env var takes effect immediately with no migration.
+
+**Precedence** (in `lib/mail-slug.ts:resolveOrgFrom`):
+1. `org.mailSlug` + `env.TIDY_MAIL_DOMAIN` set → auto-derived `{Org} <hello@{slug}.tidy.app>` (Path 2)
+2. `org.emailFrom` set → that (Path 1 — manual custom domain)
+3. `env.RESEND_FROM` → shared Resend free-tier sender
+
+**What the operator sees in the UI when Path 2 is active:**
+- The "Email FROM address" field is disabled and shows a note "Currently overridden by your Path 2 slug below. Clear the slug to edit this field."
+- A new "✦ Use a `tidy.app` address (zero setup)" card shows the slug as a chip + the derived FROM. "Clear slug" button drops it.
+- A "Use the shared sender" button at the bottom of the page clears everything in one click.
+
+**What the operator never sees:** Resend API, DNS records, DKIM keys, MX records. They pick a slug and that's it.
+
+### 10a.7 Forwarding email (per-user, locked 2026-08-10)
+
+Distinct from per-org FROM. The forwarding email is the **BCC** for any
+email Tidy sends on the operator's behalf. Set on `/app/profile` (per-user,
+not per-org — the operator's main inbox is theirs regardless of which
+org they're currently viewing). When null, no BCC. Resend accepts the
+BCC alongside `to`.
+
+### 10a.8 Operator experience summary
+
+| Path | Setup time | Operator skill | FROM looks like |
+|---|---|---|---|
+| (default, no org config) | 0 min | none | `Tidy <onboarding@resend.dev>` |
+| Path 1 (manual) | ~5 min, one-time | "I can paste a value into a DNS form" | `Moes Cleaning Co <hello@moescleaning.com>` |
+| Path 2 (Tidy subdomain) | 0 min | none | `Moes Cleaning Co <hello@moescleaning.tidy.app>` |
+| Path 3 (Cloudflare) | ~1 min, one-time | "I can create a CF API token" | same as Path 1 |
+
+Path 1 shipped 2026-08-10. Path 2 shipped 2026-08-10 (code is domain-agnostic — the env var decides what domain Tidy "owns"; we ship the code, you buy the domain when you're ready; apex domain TBD). Path 3 shipped 2026-08-10.
+
+### 10a.9 Future email work (deferred)
+
+- **Path 2 is shipped, but the apex domain Tidy owns is not yet decided** — the code is domain-agnostic (read from `TIDY_MAIL_DOMAIN` env). When TidySuite is ready to buy + set up the apex, set the env var and Path 2 is live for every operator. The wildcard DKIM is the hard part of the infra setup. Decision deferred to a future TidySuite spend cycle.
+- **Per-tenant Resend API keys (v3)** — each org has their own Resend account + quotas + billing. Real production cutover for a multi-tenant SaaS. Not in scope until we have paying customers at scale.
+- **Tidy-owned app apex** (separate from the email apex) — if Tidy ever wants its own home (`tidy.app` for the app itself, not just email), that's a separate infrastructure decision. The current app is at `tidy.tidyhq.app` and works fine.
+
+---
+
 ## 11. Conversion Paths
 
 ### 11.1 Apollo → the authoring agent (existing)
@@ -621,6 +816,8 @@ so repeat reads are 0 CPU.
 | **v0.8 brand** | **Color swap to RebeccaPurple** | **✅ Done (this commit)** |
 | **v0.8 design** | **Design doc (this file)** | **🚧 In progress** |
 | **v0.8 growth** | **Trial schema + usage tracking + HubSpot + Apollo + concierge** | **⏳ Next** |
+| **v0.8 email** | **Multi-tenant email architecture (per-user BCC + per-org FROM) — §10a.1 Path 1** | **✅ Done (2026-08-10)** |
+| **v0.8 email** | **Path 2 — Tidy-owned subdomain (code shipped; apex domain TBD) — §10a.6** | **✅ Code done (2026-08-10)** |
 | 7 (original) | Bid lifecycle: send, view tracking, won/lost, follow-up cron | ⏳ Superseded by v0.8 growth (wider scope) |
 | 8 | CRM: prospect pipeline + customer conversion | ⏳ Future |
 | 9 | Invoicing + Stripe | ⏳ Future |

@@ -1,0 +1,245 @@
+/**
+ * /api/lost-bids — Server-side endpoints for the re-engage queue.
+ *
+ * Replaces the old mailto:-based "Email [name]" button on the
+ * lost-bids page. The mailto fallback failed silently on machines
+ * with no default mail client, and the BCC (operator's forwarding
+ * email) was impossible to wire. See app-lost-bids.ts for the
+ * old client-side code, kept for reference during the cutover.
+ *
+ * Routes:
+ *   POST /api/lost-bids/:id/reengage  — server-side send via Resend
+ *
+ * Auth: requireAuth. The route:
+ *   1. Resolves the lost bid (status='lost', org-scoped).
+ *   2. Resolves the lead's contact email (customer or prospect).
+ *   3. Sends via Resend (FROM = env.RESEND_FROM, TO = lead,
+ *      BCC = operator's forwarding_email from `user` table).
+ *   4. Writes a row to `email_log` so the lost-bids page's
+ *      "last contact" timestamp updates without a full reload.
+ *   5. Records a `reengage_sent` usage event for analytics.
+ *
+ * If the operator has no forwarding_email, the BCC is skipped —
+ * the lead still gets the email, the operator just doesn't get a
+ * copy. We surface a 4xx hint so the UI can prompt them to set
+ * one ("Set up forwarding to keep a copy in your inbox").
+ */
+import { Hono } from 'hono';
+import { and, eq } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
+import { requireAuth, type AppContext } from '../lib/auth-middleware';
+import { sendEmail } from '../lib/email';
+import { generateId } from '../lib/auth-middleware';
+import type { Env } from '../lib/env';
+
+const lostBidsApi = new Hono<AppContext>();
+
+lostBidsApi.use('*', requireAuth);
+
+// Match the reEngageBody copy in app-lost-bids.ts. We keep the
+// bodies in sync by hand for now (the lost-bids page renders the
+// mailto preview from the same source-of-truth function — see
+// below for the duplication note).
+function reEngageSubject(bidTitle: string): string {
+  return `Following up — ${bidTitle}`;
+}
+
+function reEngageBody(bidTitle: string, daysWaiting: number | null): string {
+  const intro =
+    daysWaiting !== null && daysWaiting > 0
+      ? `It's been about ${daysWaiting} days since we sent over the proposal for ${bidTitle}.`
+      : `I wanted to follow up on the proposal for ${bidTitle}.`;
+  return `${intro}
+
+No pressure — I know timing isn't always right. If anything on the scope or pricing stood out as a blocker, I'd love a quick call to see if there's a way I can make it work.
+
+If now's just not the time, that's a fair answer too. Either way, I'd rather hear back than have this sit in your inbox.
+
+When's a good time to talk this week?`;
+}
+
+// POST /api/lost-bids/:id/reengage
+//
+// Body: none — the bid id comes from the URL. The route resolves
+// everything else from the session + DB.
+//
+// Response 200: { ok: true, messageId, sentTo, bcc }
+//
+// Response 4xx:
+//   400 missing_id           — no bid id in URL
+//   400 not_lost             — bid is not in 'lost' status
+//   404 not_found            — bid doesn't exist or not in this org
+//   422 no_contact_email     — lead has no email on file
+//   502 resend_failed        — Resend API returned non-2xx
+//   500 resend_not_configured — RESEND_API_KEY or RESEND_FROM missing
+//
+// Response 5xx:
+//   500 internal_error       — unexpected error
+lostBidsApi.post('/:id/reengage', async (c) => {
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'unauthorized' }, 401);
+  const env = c.env as unknown as Env;
+  const org = c.get('org');
+
+  const db = getDb(c.env.DB);
+
+  // 1. Resolve the bid, org-scoped.
+  const bidRows = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  const bid = bidRows[0];
+  if (!bid) return c.json({ error: 'not_found' }, 404);
+  if (bid.status !== 'lost') {
+    return c.json({ error: 'not_lost', message: 'Only lost bids can be re-engaged.' }, 400);
+  }
+
+  // 1b. Resolve the org's email FROM. Per the multi-tenant email
+  // architecture (DESIGN.md §10a), precedence is:
+  //   1. Path 2 (org.mailSlug) — auto-derived `{Org} <hello@{slug}.tidy.app>`
+  //   2. Path 1 (org.emailFrom) — operator's manual setting
+  //   3. env.RESEND_FROM — shared Resend free-tier sender
+  // The resolver lives in lib/mail-slug.ts; the route just calls it.
+  const orgRows = await db
+    .select({ emailFrom: schema.organizations.emailFrom, mailSlug: schema.organizations.mailSlug, name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const orgRow = orgRows[0];
+  const { resolveOrgFrom } = await import('../lib/mail-slug');
+  const resolved = resolveOrgFrom(
+    { emailFrom: orgRow?.emailFrom, mailSlug: orgRow?.mailSlug, name: orgRow?.name },
+    env,
+  );
+  const orgEmailFrom = resolved?.from;
+
+  // 2. Resolve the lead's contact email (customer or prospect).
+  let partyEmail: string | null = null;
+  if (bid.customerId) {
+    const cust = await db
+      .select({ email: schema.customers.contactEmail })
+      .from(schema.customers)
+      .where(eq(schema.customers.id, bid.customerId))
+      .limit(1);
+    if (cust[0]) {
+      partyEmail = cust[0].email;
+    }
+  } else if (bid.prospectId) {
+    const prosp = await db
+      .select({ email: schema.prospects.contactEmail })
+      .from(schema.prospects)
+      .where(eq(schema.prospects.id, bid.prospectId))
+      .limit(1);
+    if (prosp[0]) {
+      partyEmail = prosp[0].email;
+    }
+  }
+  if (!partyEmail) {
+    return c.json({
+      error: 'no_contact_email',
+      message: 'No contact email on file. Add one to the customer or prospect before re-engaging.',
+    }, 422);
+  }
+
+  // 3. Build the message. We render plain text + minimal HTML so
+  // it works in clients that prefer one or the other.
+  const subject = reEngageSubject(bid.title);
+  const text = reEngageBody(bid.title, daysSince(bid.decidedAt ?? bid.updatedAt));
+  const html =
+    '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.55;color:#222;max-width:560px;">' +
+    text.split('\n\n').map((p) => '<p style="margin:0 0 14px;">' + escapeHtml(p) + '</p>').join('') +
+    '</div>';
+
+  // 4. Resolve the operator's forwarding email (for the BCC).
+  // Loaded here rather than from c.get('user') because the requireAuth
+  // middleware already populated forwardingEmail on the session — but
+  // we want to be explicit about the BCC behavior in the response.
+  const forwardingEmail = user.forwardingEmail ?? null;
+
+  // 5. Check Resend config. We surface a clear 500 (not 502) because
+  // the operator can't fix this — it's an env-level config issue.
+  if (!env.RESEND_API_KEY) {
+    return c.json({
+      error: 'resend_not_configured',
+      message: 'Email is not configured on this environment. Set RESEND_API_KEY to enable re-engage.',
+    }, 500);
+  }
+
+  // 6. Send via Resend. We build the `to` field manually so we can
+  // append the BCC. Resend accepts a `bcc` array alongside `to`.
+  try {
+    const result = await sendEmail(env, {
+      to: partyEmail,
+      subject,
+      html,
+      text,
+      // Per-org FROM (v2 of the email architecture). When the org
+      // has set their own emailFrom, the email is sent as them —
+      // not as the dev's Resend account. Falls back to env.RESEND_FROM
+      // when null.
+      from: orgEmailFrom,
+      // Per-operator BCC. forwardingEmail is null when the operator
+      // hasn't set one — Resend's API ignores an empty `bcc` array
+      // (we only include the field when there's a value).
+      bcc: forwardingEmail ? [forwardingEmail] : undefined,
+      tags: [{ name: 'type', value: 'reengage' }, { name: 'org', value: org.id }],
+    });
+
+    // 7. Write to email_log so the "last contact" timestamp updates.
+    //    The lost-bids page reads lastContactByBid from this table.
+    await db.insert(schema.emailLog).values({
+      id: generateId(),
+      orgId: org.id,
+      customerId: bid.customerId ?? null,
+      prospectId: bid.prospectId ?? null,
+      bidId: bid.id,
+      type: 'reengage',
+      subject,
+      resendMessageId: result.id,
+      sentAt: new Date(),
+    });
+
+    return c.json({
+      ok: true,
+      messageId: result.id,
+      sentTo: partyEmail,
+      // Surface the actual FROM used so the UI can confirm "sent
+      // as X" rather than leaving the operator guessing. Computed
+      // locally so we don't have to reach into Resend's response.
+      sentFrom: orgEmailFrom ?? (env as { RESEND_FROM?: string }).RESEND_FROM ?? null,
+      bcc: forwardingEmail,
+      subject,
+      body: text,
+    });
+  } catch (err) {
+    console.error('reengage: resend failed', { bidId: id, err });
+    const detail = err instanceof Error ? err.message : String(err);
+    return c.json({
+      error: 'resend_failed',
+      message: 'Resend rejected the send. ' + detail.slice(0, 300),
+    }, 502);
+  }
+});
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function daysSince(iso: Date | string | null | undefined): number | null {
+  if (!iso) return null;
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  return Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+export default lostBidsApi;

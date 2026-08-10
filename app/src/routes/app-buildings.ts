@@ -212,7 +212,7 @@ appBuildings.get('/', async (c) => {
               <option value="">— none (skip template) —</option>
               ${templateOptionsHtml}
             </select>
-            <span class="field-hint">Picking a type pre-fills the area template on the next bid.</span>
+            <span class="field-hint">Picking a type populates this building's areas from the template on save. Sqft is split across areas using each area's percentage.</span>
           </div>
           <div class="field">
             <label>Total sqft</label>
@@ -275,7 +275,9 @@ appBuildings.get('/', async (c) => {
               <option value=""${!editingBuilding.templateSegment ? ' selected' : ''}>— none (skip template) —</option>
               ${allTemplates.map((t) => `<option value="${escape(t.segment)}" data-applies="${escape(t.appliesTo)}"${t.segment === editingBuilding.templateSegment ? ' selected' : ''}>${escape(t.label)}</option>`).join('')}
             </select>
-            <span class="field-hint">${editingBuilding.templateSegment ? `Currently linked: ${escape(templateLabelBySegment[editingBuilding.templateSegment] ?? editingBuilding.templateSegment)}` : 'Picking a type pre-fills the area template on the next bid.'}</span>
+            <span class="field-hint">${editingBuilding.templateSegment
+              ? `Currently linked: ${escape(templateLabelBySegment[editingBuilding.templateSegment] ?? editingBuilding.templateSegment)}. Changing this will replace the building's saved areas with the new template's defaults.`
+              : 'Picking a type will populate this building\'s areas from the template.'}</span>
           </div>
           <div class="field">
             <label>Total sqft</label>
@@ -445,6 +447,10 @@ appBuildings.get('/', async (c) => {
                 body[i.name] = i.value;
               }
             });
+            // The form collects inputs as a plain object. The
+            // replaceAreas flag is set to true below if the operator
+            // confirms the destructive overwrite. It's never set from
+            // a form field — we add it programmatically.
             try {
               var res2 = await fetch('/api/buildings/' + buildingId, {
                 method: 'PATCH',
@@ -453,6 +459,39 @@ appBuildings.get('/', async (c) => {
                 body: JSON.stringify(body)
               });
               var d2 = await res2.json().catch(function () { return {}; });
+              // Template behavior A: when the operator changed the
+              // template AND the building has existing areas, the
+              // server rejects the PATCH with 409 and asks for
+              // confirmation. Show a confirm dialog; on yes, retry
+              // with the replaceAreas flag set to true.
+              if (res2.status === 409 && d2.error === 'areas_will_be_replaced') {
+                var confirmed = confirm(
+                  'This building has ' + d2.areaCount + ' saved area' + (d2.areaCount === 1 ? '' : 's') +
+                  '. Replacing the template will overwrite them with the new template defaults. Continue?'
+                );
+                if (confirmed) {
+                  body.replaceAreas = true;
+                  var res3 = await fetch('/api/buildings/' + buildingId, {
+                    method: 'PATCH',
+                    credentials: 'include',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify(body)
+                  });
+                  var d3 = res3.json().catch(function () { return {}; });
+                  if (res3.ok) {
+                    tidyToast('Building updated — areas replaced with template defaults', 'success');
+                    setTimeout(function () { window.location.href = '/app/buildings'; }, 400);
+                    return;
+                  }
+                  var d3b = await d3;
+                  tidyToast((d3b && (d3b.message || d3b.error)) || 'Failed', 'error');
+                } else {
+                  tidyToast('Save canceled — template not changed', 'error');
+                }
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Save changes';
+                return;
+              }
               if (res2.ok) {
                 tidyToast('Building updated', 'success');
                 setTimeout(function () { window.location.href = '/app/buildings'; }, 400);

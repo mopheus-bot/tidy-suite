@@ -70,6 +70,45 @@ export interface Env {
   RESEND_API_KEY?: string;
   /** "From" address for Resend transactional email. e.g. `"Tidy <[email protected]>"`. */
   RESEND_FROM?: string;
+  /**
+   * Path 2 of the multi-tenant email architecture (DESIGN.md §10a.6).
+   * The apex domain Tidy owns for wildcard-subdomain FROM addresses.
+   * When set, operators can pick a slug in /app/org-settings and
+   * Tidy auto-derives `{Org Name} <hello@{slug}.{TIDY_MAIL_DOMAIN}>`.
+   * When unset, the Path 2 option is hidden in the UI.
+   *
+   * Infrastructure required (one-time, manual setup):
+   *   1. Buy the apex domain (e.g. `tidy.app`)
+   *   2. Add it to Resend as a domain with wildcard DKIM
+   *   3. Verify the domain in Resend (add the returned DNS records)
+   *   4. Set this env var
+   */
+  TIDY_MAIL_DOMAIN?: string;
+  /**
+   * Optional: override the local part of the Path 2 FROM address.
+   * Default is `hello` → `{slug}.tidy.app` sends from `hello@{slug}.tidy.app`.
+   * Set to `team` or `contact` etc. for a different address.
+   */
+  TIDY_MAIL_FROM_PREFIX?: string;
+
+  // ============================================================================
+  // Path 3 — per-tenant Cloudflare (DESIGN.md §10a.5)
+  // ============================================================================
+
+  /**
+   * 32-byte AES-GCM key (base64-encoded) for encrypting per-tenant
+   * secrets at rest — currently the CF API token in
+   * `organizations.cf_api_token_encrypted`. Generate locally with
+   *   `openssl rand -base64 32`
+   * and set via `wrangler secret put TIDY_TENANT_SECRET_ENCRYPTION_KEY`
+   * in prod. The same key is used for every tenant; losing it means
+   * losing access to every encrypted token (operators would have to
+   * reconnect Path 3). When unset, Path 3's connect endpoint refuses
+   * to accept new tokens and the UI shows "Path 3 disabled."
+   *
+   * In local dev, a static dev key lives in .dev.vars (NOT .dev.vars.example).
+   */
+  TIDY_TENANT_SECRET_ENCRYPTION_KEY?: string;
 
   // ============================================================================
   // Stripe (v0.8 — week 9)

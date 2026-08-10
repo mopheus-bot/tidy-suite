@@ -170,6 +170,14 @@ type DraftWithLlmBody = {
   existingAreas?: Array<{ name: string; sqft: number; task: string }>;
   /** Optional: fallback task when the LLM picks something not in the profile. */
   defaultTask?: string;
+  /**
+   * Split-behavior control. Default 1 (first call). The frontend
+   * sends 2 on the second call after a `isPartial: true` response,
+   * passing the first batch in `existingAreas`. The LLM produces
+   * only the remaining areas. See src/lib/llm.ts for the prompt
+   * contract.
+   */
+  part?: 1 | 2;
 };
 
 function validateDraftWithLlmBody(raw: unknown): DraftWithLlmBody | { error: string } {
@@ -200,12 +208,16 @@ function validateDraftWithLlmBody(raw: unknown): DraftWithLlmBody | { error: str
   if (r.defaultTask !== undefined && typeof r.defaultTask !== 'string') {
     return { error: 'defaultTask must be a string' };
   }
+  if (r.part !== undefined && r.part !== 1 && r.part !== 2) {
+    return { error: 'part must be 1 or 2' };
+  }
   return {
     description: r.description.trim(),
     profileId: typeof r.profileId === 'string' ? r.profileId : undefined,
     buildingId: typeof r.buildingId === 'string' ? r.buildingId : undefined,
     existingAreas: r.existingAreas as DraftWithLlmBody['existingAreas'],
     defaultTask: typeof r.defaultTask === 'string' ? r.defaultTask : undefined,
+    part: r.part === 2 ? 2 : 1,
   };
 }
 
@@ -463,10 +475,14 @@ bids.post('/draft-with-llm', async (c) => {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
-  // 3. Enforce the per-tier monthly limit BEFORE calling the LLM.
-  //    We allow rollover at the start of each calendar month (UTC).
+  // 3. Enforce the per-tier monthly limit + the per-minute burst limit
+  //    BEFORE calling the LLM. The monthly cap protects the org's
+  //    cost ceiling; the per-minute cap (5 drafts/min) protects
+  //    against a single operator bursting 25 clicks in 10 seconds.
+  //    Both are read from the same usage_events table — see
+  //    lib/usage-events.ts for the implementation notes.
   const { draftBidAreas, LlmError } = await import('../lib/llm');
-  const { getLlmUsageThisMonth, recordEvent } = await import('../lib/usage-events');
+  const { getLlmUsageThisMonth, getLlmUsageLastMinute, recordEvent } = await import('../lib/usage-events');
   const orgRow = await getDb(env.DB)
     .select({ tier: schema.organizations.tier })
     .from(schema.organizations)
@@ -480,6 +496,15 @@ bids.post('/draft-with-llm', async (c) => {
       message: `You've used all ${usage.limit} AI drafts for this month on the ${tier} tier. Limit resets on the 1st.`,
       used: usage.used,
       limit: usage.limit,
+    }, 429);
+  }
+  const minuteUsage = await getLlmUsageLastMinute(env.DB, org.id);
+  if (minuteUsage.remaining <= 0) {
+    return c.json({
+      error: 'rate_limited',
+      message: `Slow down — ${minuteUsage.limit} drafts per minute max. Wait a few seconds and try again.`,
+      used: minuteUsage.used,
+      limit: minuteUsage.limit,
     }, 429);
   }
 
@@ -511,11 +536,21 @@ bids.post('/draft-with-llm', async (c) => {
         building: buildingCtx,
         existingAreas: body.existingAreas,
       },
-      { apiKey, fetch: (c.env as { fetch?: typeof fetch }).fetch ?? fetch, env: env as unknown as import('../lib/env').Env },
+      {
+        apiKey,
+        fetch: (c.env as { fetch?: typeof fetch }).fetch ?? fetch,
+        env: env as unknown as import('../lib/env').Env,
+        // Split behavior: part=1 is the first call, part=2 is the
+        // continuation. The body validator coerces this to 1 or 2.
+        part: body.part,
+      },
     );
 
     // 6. Record the usage event for metering. Metadata captures
     //    the LLM stats so the operator can see what they spent.
+    //    We tag the event with `part` so analytics can distinguish
+    //    first-call vs continuation events (useful for tuning the
+    //    split heuristic + measuring the rate of split responses).
     await recordEvent(env.DB, {
       orgId: org.id,
       userId: user.id,
@@ -526,6 +561,8 @@ bids.post('/draft-with-llm', async (c) => {
         inputTokens: result.usage.inputTokens,
         outputTokens: result.usage.outputTokens,
         areaCount: result.areas.length,
+        isPartial: result.isPartial,
+        part: body.part ?? 1,
       },
     });
 
@@ -535,6 +572,10 @@ bids.post('/draft-with-llm', async (c) => {
       model: result.model,
       attempts: result.attempts,
       usage: result.usage,
+      // Split behavior flag. When true, the frontend should surface
+      // a "Fetch the rest" button that re-calls with part=2 and the
+      // existing areas. When false, this is a complete result.
+      isPartial: result.isPartial,
       // Surface the new used/limit/remaining so the UI can update
       // its counter without a round-trip.
       llm: { used: usage.used + 1, limit: usage.limit, remaining: usage.remaining - 1, tier },

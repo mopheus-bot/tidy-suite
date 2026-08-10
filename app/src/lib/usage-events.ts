@@ -178,3 +178,43 @@ export async function getLlmUsageThisMonth(
   const used = Number(rows[0]?.n ?? 0);
   return { used, limit, remaining: Math.max(0, limit - used) };
 }
+
+/**
+ * Per-minute rate limit for the "Draft with AI" button.
+ *
+ * The monthly cap protects the org's cost ceiling; this protects
+ * against a single operator bursting 25 calls in 10 seconds. We
+ * count `llm_bid_draft` events in the last 60 seconds; if it's
+ * at or over the limit, the route layer returns 429 with
+ * `error: 'rate_limited'` and the operator sees a "slow down" message.
+ *
+ * Implementation note: this reads the `usage_events` table directly
+ * instead of a dedicated KV counter. D1 is already bound, the row
+ * is small (one row per LLM click), and the read is a single COUNT
+ * with an index on (org_id, type, created_at). A future optimization
+ * is to swap the counter for a KV namespace (INCR + EXPIRE 60s) for
+ * O(1) reads; for now, this is good enough.
+ *
+ * Default limit is 5 drafts/minute, per the QA report.
+ */
+export const LLM_PER_MINUTE_LIMIT = 5;
+
+export async function getLlmUsageLastMinute(
+  env: D1Database,
+  orgId: string,
+): Promise<{ used: number; limit: number; remaining: number }> {
+  const db = getDb(env);
+  const oneMinuteAgo = new Date(Date.now() - 60_000);
+  const rows = await db
+    .select({ n: sql<number>`COUNT(*)`.as('n') })
+    .from(schema.usageEvents)
+    .where(
+      and(
+        eq(schema.usageEvents.orgId, orgId),
+        eq(schema.usageEvents.type, 'llm_bid_draft'),
+        gte(schema.usageEvents.createdAt, oneMinuteAgo),
+      )
+    );
+  const used = Number(rows[0]?.n ?? 0);
+  return { used, limit: LLM_PER_MINUTE_LIMIT, remaining: Math.max(0, LLM_PER_MINUTE_LIMIT - used) };
+}

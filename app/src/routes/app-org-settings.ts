@@ -1,0 +1,884 @@
+/**
+ * /app/org-settings — owner-only page for editing the org's name,
+ * email FROM, and Resend domain (Path 1 of the multi-tenant email
+ * architecture, §10a).
+ *
+ * What the operator sees, top to bottom:
+ *
+ *   1. Org name — editable, owner-only.
+ *
+ *   2. Email FROM — a single text field. Save it as either
+ *      "you@example.com" or "Name <you@example.com>". When set,
+ *      every email Tidy sends on this org's behalf uses this FROM.
+ *      When empty, falls back to env.RESEND_FROM (the shared
+ *      Resend free-tier sender, which works out of the box).
+ *
+ *   3. Sending domain (optional, owner-only) — operator can add
+ *      a Resend-verified domain so the FROM uses their own
+ *      "you@moescleaning.com" instead of the free-tier address.
+ *      Adds the domain via Resend, shows the DNS records as
+ *      copy-paste blocks, auto-polls every 30s for verification,
+ *      and auto-fills the FROM when Resend confirms.
+ *
+ *   4. "Test send" button (owner-only) — sends a real email to
+ *      the operator's sign-in address using the current FROM.
+ *      Lets them verify the FROM works BEFORE relying on it.
+ *
+ *   5. "Use the shared sender" link (owner-only) — clears
+ *      emailFrom + resendDomainId. One-click fallback.
+ *
+ * Non-owners get a read-only view of the same fields.
+ */
+import { Hono } from 'hono';
+import { and, eq } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
+import { createAuth } from '../lib/auth';
+import {
+  escape,
+  renderShell,
+  type SessionUser,
+  type OrgSummary,
+  APP_TOPNAV,
+} from '../lib/page';
+import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
+import { getResendDomain, type DnsRecord, type ResendDomain } from '../lib/email';
+import { buildMailFromSlug } from '../lib/mail-slug';
+
+const appOrgSettings = new Hono<{
+  Bindings: AppContext['Bindings'];
+  Variables: { user: SessionUser | null };
+}>();
+
+appOrgSettings.use('*', async (c, next) => {
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    c.set('user', (session?.user as SessionUser) ?? null);
+  } catch {
+    c.set('user', null);
+  }
+  await next();
+});
+
+appOrgSettings.get('/', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.redirect('/app/sign-in');
+  const { orgs } = await loadUserOrgs(c, user);
+  const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
+  if (!activeOrg) return c.redirect('/app');
+  const trial = await getTrialState(c, activeOrg.id);
+
+  const db = getDb(c.env.DB);
+  const orgRows = await db
+    .select({
+      id: schema.organizations.id,
+      name: schema.organizations.name,
+      emailFrom: schema.organizations.emailFrom,
+      resendDomainId: schema.organizations.resendDomainId,
+      mailSlug: schema.organizations.mailSlug,
+    })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, activeOrg.id))
+    .limit(1);
+  const org = orgRows[0];
+  if (!org) return c.redirect('/app');
+
+  const memberRows = await db
+    .select({ role: schema.members.role })
+    .from(schema.members)
+    .where(and(eq(schema.members.orgId, activeOrg.id), eq(schema.members.userId, user.id)))
+    .limit(1);
+  const role = memberRows[0]?.role ?? 'member';
+  const isOwner = role === 'owner';
+
+  // Look up the Resend domain so we can show its current status +
+  // the DNS records. Best-effort — if Resend is down or the token
+  // is misconfigured, we just don't show the section.
+  let domain: ResendDomain | null = null;
+  let domainError: string | null = null;
+  if (org.resendDomainId) {
+    try {
+      domain = await getResendDomain(c.env as unknown as Parameters<typeof getResendDomain>[0], org.resendDomainId);
+    } catch (err) {
+      domainError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  const env = c.env as {
+    RESEND_FROM?: string;
+    TIDY_MAIL_DOMAIN?: string;
+    TIDY_MAIL_FROM_PREFIX?: string;
+    TIDY_TENANT_SECRET_ENCRYPTION_KEY?: string;
+  };
+  const fallbackFrom = env.RESEND_FROM ?? '';
+  const mailDomain = env.TIDY_MAIL_DOMAIN ?? '';
+  const mailFromPrefix = env.TIDY_MAIL_FROM_PREFIX ?? 'hello';
+  const path2ActiveFrom = org.mailSlug ? buildMailFromSlug(org.mailSlug, org.name, mailDomain, mailFromPrefix) : '';
+  const path3Enabled = Boolean(env.TIDY_TENANT_SECRET_ENCRYPTION_KEY);
+  // Inline import of the status function — keeps the page loader
+  // close to the rest of the org-settings logic. The function
+  // re-fetches Resend status (live) but doesn't decrypt the CF
+  // token (cheap read).
+  const { getPath3Status } = await import('../lib/tenant-cf-setup');
+  const path3 = path3Enabled
+    ? await getPath3Status(c.env as unknown as Parameters<typeof getPath3Status>[0], activeOrg.id)
+    : { connected: false, zoneId: null, accountId: null, zoneActive: null, resendStatus: null, resendDomainName: null };
+  const body = renderOrgSettingsBody(org, domain, domainError, fallbackFrom, isOwner, mailDomain, mailFromPrefix, path2ActiveFrom, path3Enabled, path3);
+  return c.html(
+    renderShell({
+      title: 'Org settings · Tidy',
+      body,
+      env: 'signed-in',
+      user,
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
+      orgs: orgs as OrgSummary[],
+      trial,
+    }),
+    200,
+    { 'Cache-Control': 'no-store' },
+  );
+});
+
+function renderOrgSettingsBody(
+  org: { id: string; name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null },
+  domain: ResendDomain | null,
+  domainError: string | null,
+  fallbackFrom: string,
+  isOwner: boolean,
+  mailDomain: string,
+  mailFromPrefix: string,
+  path2ActiveFrom: string,
+  path3Enabled: boolean,
+  path3: { connected: boolean; zoneId: string | null; accountId: string | null; resendStatus: string | null; resendDomainName: string | null },
+): string {
+  return `
+    <div class="shell">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">Your organization</span>
+          <h1>Org settings</h1>
+          <p class="page-sub">Org name shows on bids. Email FROM is who every Tidy-sent email comes from for this org (re-engage today; bid_sent, invoice_sent as we add them).</p>
+        </div>
+      </div>
+      ${isOwner
+        ? renderOwnerForm(org, domain, domainError, fallbackFrom, mailDomain, mailFromPrefix, path2ActiveFrom)
+        : renderReadOnlyView(org, domain, domainError, fallbackFrom)}
+      ${isOwner ? renderPath3Card(org, path3Enabled, path3) : ''}
+    </div>
+    <script>
+      (function () {
+        var form = document.getElementById('org-settings-form');
+        if (!form) return;
+        var status = form.querySelector('[data-status]');
+        var saveBtn = form.querySelector('button[type="submit"]');
+        var oldText = saveBtn.textContent;
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving…';
+          if (status) status.textContent = '';
+          var name = document.getElementById('f-name').value.trim();
+          var ef = document.getElementById('f-email-from').value.trim();
+          try {
+            var res = await fetch('/api/orgs/${escape(org.id)}', {
+              method: 'PATCH',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ name: name, emailFrom: ef === '' ? null : ef }),
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              if (status) status.textContent = 'Saved';
+              saveBtn.textContent = 'Saved';
+              setTimeout(function () { saveBtn.textContent = oldText; saveBtn.disabled = false; }, 1200);
+            } else {
+              saveBtn.disabled = false;
+              saveBtn.textContent = oldText;
+              if (status) status.textContent = data.message || data.error || 'Failed';
+            }
+          } catch (err) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = oldText;
+            if (status) status.textContent = 'Network error';
+          }
+        });
+
+        // Test send: hits POST /api/orgs/:id/test-email and shows
+        // the result in a status line. Works with the current
+        // emailFrom (custom or shared fallback).
+        var testBtn = document.getElementById('test-send-btn');
+        if (testBtn) {
+          testBtn.addEventListener('click', async function () {
+            testBtn.disabled = true;
+            var oldT = testBtn.textContent;
+            testBtn.textContent = 'Sending…';
+            var testStatus = document.getElementById('test-send-status');
+            if (testStatus) testStatus.textContent = '';
+            try {
+              var res = await fetch('/api/orgs/${escape(org.id)}/test-email', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: '{}',
+              });
+              var data = await res.json().catch(function () { return {}; });
+              if (res.ok) {
+                if (testStatus) testStatus.innerHTML = 'Sent to ' + escape(data.sentTo) + ' as ' + escape(data.sentFrom) + '. Check your inbox.';
+                testBtn.textContent = 'Sent ✓';
+                setTimeout(function () { testBtn.textContent = oldT; testBtn.disabled = false; }, 1500);
+              } else {
+                if (testStatus) testStatus.textContent = (data && (data.message || data.error)) || 'Test send failed';
+                testBtn.textContent = oldT;
+                testBtn.disabled = false;
+              }
+            } catch (err) {
+              if (testStatus) testStatus.textContent = 'Network error';
+              testBtn.textContent = oldT;
+              testBtn.disabled = false;
+            }
+          });
+        }
+
+        // "Use the shared sender" link: clears emailFrom + the
+        // Resend domain + the mail_slug in one click.
+        var useSharedBtn = document.getElementById('use-shared-btn');
+        if (useSharedBtn) {
+          useSharedBtn.addEventListener('click', async function () {
+            if (!confirm('Clear your custom FROM + remove the Resend domain + clear any Path 2 slug? All org emails will go from the shared sender again.')) return;
+            useSharedBtn.disabled = true;
+            try {
+              await fetch('/api/orgs/${escape(org.id)}/domain', { method: 'DELETE', credentials: 'include' });
+              await fetch('/api/orgs/${escape(org.id)}', {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ emailFrom: null, mailSlug: null }),
+              });
+              window.location.reload();
+            } catch (err) {
+              useSharedBtn.disabled = false;
+              alert('Network error');
+            }
+          });
+        }
+
+        // Add-domain form: POST the domain name, reload on success.
+        var addDomainForm = document.getElementById('add-domain-form');
+        if (addDomainForm) {
+          addDomainForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var btn = addDomainForm.querySelector('button[type="submit"]');
+            var nameInput = document.getElementById('f-domain-name');
+            var statusEl = document.getElementById('add-domain-status');
+            if (!nameInput) return;
+            var name = nameInput.value.trim();
+            if (!name) return;
+            btn.disabled = true;
+            var oldT = btn.textContent;
+            btn.textContent = 'Adding…';
+            if (statusEl) statusEl.textContent = '';
+            try {
+              var res = await fetch('/api/orgs/${escape(org.id)}/domain', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ name: name }),
+              });
+              var data = await res.json().catch(function () { return {}; });
+              if (res.ok) {
+                window.location.reload();
+              } else {
+                if (statusEl) statusEl.textContent = (data && (data.message || data.error)) || 'Failed to add domain';
+                btn.disabled = false;
+                btn.textContent = oldT;
+              }
+            } catch (err) {
+              if (statusEl) statusEl.textContent = 'Network error';
+              btn.disabled = false;
+              btn.textContent = oldT;
+            }
+          });
+        }
+
+        // Auto-poll the domain status every 30s. When status moves
+        // to 'verified', reload so the page reflects the auto-set
+        // emailFrom (see GET /api/orgs/:id/domain).
+        var pollBadge = document.getElementById('domain-status-badge');
+        if (pollBadge) {
+          setInterval(async function () {
+            try {
+              var res = await fetch('/api/orgs/${escape(org.id)}/domain', { credentials: 'include' });
+              if (!res.ok) return;
+              var data = await res.json();
+              if (!data.domain) return;
+              var newStatus = data.domain.status;
+              var currentStatus = pollBadge.getAttribute('data-status');
+              if (newStatus !== currentStatus) {
+                if (newStatus === 'verified' && data.autoSet) {
+                  window.location.reload();
+                } else {
+                  pollBadge.setAttribute('data-status', newStatus);
+                  pollBadge.textContent = humanStatus(newStatus);
+                  pollBadge.className = 'domain-status-badge domain-status-' + newStatus;
+                }
+              }
+            } catch (err) { /* ignore */ }
+          }, 30000);
+        }
+
+        function humanStatus(s) {
+          if (s === 'verified') return 'Verified ✓';
+          if (s === 'pending') return 'Pending verification';
+          if (s === 'failed') return 'Failed';
+          if (s === 'temporary_failure') return 'Temporary failure';
+          return s;
+        }
+      })();
+    </script>
+  `;
+}
+
+function renderOwnerForm(
+  org: { id: string; name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null },
+  domain: ResendDomain | null,
+  domainError: string | null,
+  fallbackFrom: string,
+  mailDomain: string,
+  mailFromPrefix: string,
+  path2ActiveFrom: string,
+): string {
+  return `
+    <form id="org-settings-form" class="cream-card-sm" style="max-width:600px;margin-top:8px;" novalidate>
+      <div class="field">
+        <label for="f-name">Organization name</label>
+        <input id="f-name" name="name" type="text" maxlength="100" value="${escape(org.name)}" required />
+      </div>
+      <div class="field" style="margin-top:14px;">
+        <label for="f-email-from">Email FROM address</label>
+        <input id="f-email-from" name="emailFrom" type="text" maxlength="254" value="${escape(org.emailFrom ?? '')}" placeholder="e.g. Moes Cleaning Co &lt;hello@moescleaning.com&gt;"${org.mailSlug ? ' disabled' : ''} />
+        <span class="field-hint">
+          Format: <code>you@example.com</code> or <code>Acme Co &lt;you@example.com&gt;</code>.
+          When set, every email Tidy sends on this org's behalf uses this address.
+          ${org.mailSlug
+            ? 'Currently overridden by your <a href="#path2">Path 2 slug</a> below. Clear the slug to edit this field.'
+            : 'Leave blank to fall back to the system default (' + (fallbackFrom ? '<code>' + escape(fallbackFrom) + '</code>' : 'not configured') + ').'}
+        </span>
+      </div>
+      <div style="margin-top:18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="button" class="btn" id="test-send-btn" title="Sends a real test email to your sign-in address using the current FROM">Send test email</button>
+        <span class="field-hint" id="test-send-status"></span>
+        <span class="field-hint" data-status style="margin-left:auto;"></span>
+      </div>
+    </form>
+
+    ${mailDomain
+      ? renderPath2Card(org, mailDomain, mailFromPrefix, path2ActiveFrom)
+      : ''}
+
+    <div class="cream-card-sm" style="max-width:600px;margin-top:24px;">
+      <div class="card-label" style="margin:0 0 6px;">Sending domain (optional)</div>
+      <p class="card-sub" style="margin:0 0 12px;font-size:13px;">
+        Verify a custom domain with Resend so the FROM uses
+        <code>you@yourdomain.com</code> instead of the shared free-tier address.
+        Most operators can skip this — the shared sender works fine.
+      </p>
+      ${org.resendDomainId
+        ? renderDomainStatus(org, domain, domainError)
+        : renderAddDomainForm()}
+      <div style="margin-top:18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm" id="use-shared-btn" title="Clear your custom FROM + remove the Resend domain. Falls back to the shared sender.">Use the shared sender</button>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Path 3 card: per-tenant Cloudflare. Owner-only — the API token
+ * is a high-trust credential (can edit DNS), so we restrict to
+ * the org owner.
+ *
+ * Three states:
+ *   1. Disabled (TIDY_TENANT_SECRET_ENCRYPTION_KEY not set):
+ *      shown as a single-line notice. No form rendered.
+ *   2. Not connected: form with API token + email domain.
+ *   3. Connected: shows zone id, Resend status, "Resync" and
+ *      "Disconnect" buttons. Auto-polls GET /connect-cloudflare
+ *      every 30s for Resend status (same pattern as Path 1).
+ */
+function renderPath3Card(
+  org: { id: string; resendDomainId: string | null },
+  enabled: boolean,
+  status: { connected: boolean; zoneId: string | null; accountId: string | null; resendStatus: string | null; resendDomainName: string | null },
+): string {
+  if (!enabled) {
+    return `
+      <div class="cream-card-sm" style="max-width:600px;margin-top:24px;">
+        <div class="card-label" style="margin:0 0 6px;">Path 3 · Per-tenant Cloudflare</div>
+        <p class="field-hint" style="margin:0;">
+          Disabled on this environment. The operator needs to set
+          <code>TIDY_TENANT_SECRET_ENCRYPTION_KEY</code> to enable
+          per-tenant Cloudflare DNS automation.
+        </p>
+      </div>
+    `;
+  }
+  if (!status.connected) {
+    return `
+      <div class="cream-card-sm" style="max-width:600px;margin-top:24px;" id="path3">
+        <div class="card-label" style="margin:0 0 6px;">⚡ Path 3 · Connect Cloudflare (auto-add DNS)</div>
+        <p class="card-sub" style="margin:0 0 12px;font-size:13px;">
+          Skip the manual DNS work. Create a Cloudflare API token with
+          <strong>Zone:DNS:Edit</strong> scope for your zone, paste it
+          below, and Tidy auto-adds the records Resend needs.
+        </p>
+        <form id="path3-connect-form" novalidate>
+          <div class="field">
+            <label for="f-cf-token">Cloudflare API token</label>
+            <input id="f-cf-token" name="apiToken" type="password" autocomplete="off" placeholder="cfut_…" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;" />
+            <span class="field-hint">
+              Get one at
+              <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com/profile/api-tokens</a>
+              → "Create Token" → "Edit zone DNS" template (or custom with Zone:DNS:Edit). Token is encrypted at rest.
+            </span>
+          </div>
+          <div class="field" style="margin-top:14px;">
+            <label for="f-cf-domain">Email domain</label>
+            <input id="f-cf-domain" name="domain" type="text" placeholder="moescleaning.com" pattern="[a-z0-9.-]+\\.[a-z]{2,}" />
+            <span class="field-hint">
+              The domain you want to send from. Must already be added to
+              your Cloudflare account (the zone must exist).
+            </span>
+          </div>
+          <div style="margin-top:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary">Connect</button>
+            <span class="field-hint" id="path3-connect-status"></span>
+          </div>
+        </form>
+        <script>
+          (function () {
+            var form = document.getElementById('path3-connect-form');
+            if (!form) return;
+            var btn = form.querySelector('button[type="submit"]');
+            var status = document.getElementById('path3-connect-status');
+            form.addEventListener('submit', async function (e) {
+              e.preventDefault();
+              var token = document.getElementById('f-cf-token').value.trim();
+              var domain = document.getElementById('f-cf-domain').value.trim().toLowerCase();
+              if (!token || !domain) {
+                status.textContent = 'Both fields required';
+                status.style.color = '#a42525';
+                return;
+              }
+              btn.disabled = true;
+              var oldT = btn.textContent;
+              btn.textContent = 'Connecting…';
+              status.textContent = '';
+              try {
+                var res = await fetch('/api/orgs/${escape(org.id)}/connect-cloudflare', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ apiToken: token, domain: domain }),
+                });
+                var data = await res.json().catch(function () { return {}; });
+                if (res.ok) {
+                  status.textContent = 'Connected. ' + (data.recordsAdded || 0) + ' record(s) added.';
+                  status.style.color = '#1f6f33';
+                  setTimeout(function () { window.location.reload(); }, 800);
+                } else {
+                  status.textContent = (data && (data.message || data.error)) || 'Failed';
+                  status.style.color = '#a42525';
+                  btn.disabled = false;
+                  btn.textContent = oldT;
+                }
+              } catch (err) {
+                status.textContent = 'Network error';
+                status.style.color = '#a42525';
+                btn.disabled = false;
+                btn.textContent = oldT;
+              }
+            });
+          })();
+        </script>
+      </div>
+    `;
+  }
+  // Connected state.
+  return `
+    <div class="cream-card-sm" style="max-width:600px;margin-top:24px;" id="path3">
+      <div class="card-label" style="margin:0 0 6px;">⚡ Path 3 · Cloudflare connected</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+        <span style="font-size:14px;">
+          <strong>${escape(status.resendDomainName || '(domain)')}</strong>
+        </span>
+        <span id="path3-status-badge" data-status="${escape(status.resendStatus || 'unknown')}" class="domain-status-badge domain-status-${escape(status.resendStatus || 'unknown')}">
+          ${escape(humanResendStatus(status.resendStatus))}
+        </span>
+      </div>
+      <p class="field-hint" style="margin:0 0 8px;">
+        CF account <code>${escape(status.accountId || '?')}</code> · zone
+        <code>${escape(status.zoneId || '?')}</code>
+      </p>
+      <p class="field-hint" style="margin:0 0 12px;">
+        Status auto-polls every 30s. Once Resend verifies, the FROM is set automatically.
+      </p>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm" id="path3-resync-btn" title="Re-add any Resend DNS records that are missing in your Cloudflare zone.">Resync records</button>
+        <button type="button" class="btn btn-sm" id="path3-disconnect-btn" title="Clear the stored Cloudflare token. DNS records are left in your zone (you can delete them manually).">Disconnect</button>
+        <span class="field-hint" id="path3-action-status"></span>
+      </div>
+      <script>
+        (function () {
+          var actionStatus = document.getElementById('path3-action-status');
+          var resyncBtn = document.getElementById('path3-resync-btn');
+          var disconnectBtn = document.getElementById('path3-disconnect-btn');
+          if (resyncBtn) {
+            resyncBtn.addEventListener('click', async function () {
+              if (!confirm('Re-add any Resend DNS records that are missing in your Cloudflare zone?')) return;
+              resyncBtn.disabled = true;
+              var oldT = resyncBtn.textContent;
+              resyncBtn.textContent = 'Resyncing…';
+              actionStatus.textContent = '';
+              try {
+                var res = await fetch('/api/orgs/${escape(org.id)}/connect-cloudflare/resync', {
+                  method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}',
+                });
+                var data = await res.json().catch(function () { return {}; });
+                if (res.ok) {
+                  actionStatus.textContent = 'Added ' + (data.recordsAdded || 0) + ', skipped ' + (data.recordsSkipped || 0) + '.';
+                  actionStatus.style.color = '#1f6f33';
+                } else {
+                  actionStatus.textContent = (data && (data.message || data.error)) || 'Failed';
+                  actionStatus.style.color = '#a42525';
+                }
+              } catch (e) {
+                actionStatus.textContent = 'Network error';
+                actionStatus.style.color = '#a42525';
+              }
+              resyncBtn.disabled = false;
+              resyncBtn.textContent = oldT;
+            });
+          }
+          if (disconnectBtn) {
+            disconnectBtn.addEventListener('click', async function () {
+              if (!confirm('Disconnect Cloudflare? The DNS records will stay in your zone (you can delete them manually in Cloudflare).')) return;
+              disconnectBtn.disabled = true;
+              try {
+                var res = await fetch('/api/orgs/${escape(org.id)}/connect-cloudflare', { method: 'DELETE', credentials: 'include' });
+                if (res.ok) window.location.reload();
+                else {
+                  var data = await res.json().catch(function () { return {}; });
+                  actionStatus.textContent = (data && (data.message || data.error)) || 'Failed';
+                  actionStatus.style.color = '#a42525';
+                  disconnectBtn.disabled = false;
+                }
+              } catch (e) {
+                actionStatus.textContent = 'Network error';
+                actionStatus.style.color = '#a42525';
+                disconnectBtn.disabled = false;
+              }
+            });
+          }
+          // Auto-poll the Resend status (same pattern as Path 1).
+          var pollBadge = document.getElementById('path3-status-badge');
+          if (pollBadge) {
+            setInterval(async function () {
+              try {
+                var res = await fetch('/api/orgs/${escape(org.id)}/connect-cloudflare', { credentials: 'include' });
+                if (!res.ok) return;
+                var data = await res.json();
+                if (!data || !data.status) return;
+                var newStatus = data.status.resendStatus || 'unknown';
+                var currentStatus = pollBadge.getAttribute('data-status');
+                if (newStatus !== currentStatus) {
+                  if (newStatus === 'verified') {
+                    // Verified — reload to pick up the auto-set emailFrom.
+                    window.location.reload();
+                    return;
+                  }
+                  pollBadge.setAttribute('data-status', newStatus);
+                  pollBadge.textContent = humanResendStatusLocal(newStatus);
+                  pollBadge.className = 'domain-status-badge domain-status-' + newStatus;
+                }
+              } catch (e) { /* ignore */ }
+            }, 30000);
+          }
+          function humanResendStatusLocal(s) {
+            if (s === 'verified') return 'Verified ✓';
+            if (s === 'pending') return 'Pending verification';
+            if (s === 'failed') return 'Failed';
+            if (s === 'temporary_failure') return 'Temporary failure';
+            return s;
+          }
+        })();
+      </script>
+    </div>
+  `;
+}
+
+function humanResendStatus(s: string | null): string {
+  if (!s) return 'Unknown';
+  if (s === 'verified') return 'Verified ✓';
+  if (s === 'pending') return 'Pending verification';
+  if (s === 'failed') return 'Failed';
+  if (s === 'temporary_failure') return 'Temporary failure';
+  return s;
+}
+
+/**
+ * Path 2 card: lets the operator pick a slug and instantly get a
+ * `hello@{slug}.tidy.app` address with zero DNS or Resend setup.
+ * Only rendered when `TIDY_MAIL_DOMAIN` is set in the env.
+ */
+function renderPath2Card(
+  org: { id: string; name: string; mailSlug: string | null },
+  mailDomain: string,
+  mailFromPrefix: string,
+  path2ActiveFrom: string,
+): string {
+  return `
+    <div class="cream-card-sm" id="path2" style="max-width:600px;margin-top:24px;">
+      <div class="card-label" style="margin:0 0 6px;">✦ Use a ${escape(mailDomain)} address (zero setup)</div>
+      <p class="card-sub" style="margin:0 0 12px;font-size:13px;">
+        Pick a slug below and Tidy auto-derives the FROM address
+        <code>${escape(org.name)} &lt;${escape(mailFromPrefix)}@${'{' + 'slug' + '}'}.${escape(mailDomain)}&gt;</code>.
+        No DNS records to add, no Resend setup. The apex domain
+        (${escape(mailDomain)}) is verified once at the TidySuite level
+        with wildcard DKIM, so every subdomain works.
+      </p>
+      ${org.mailSlug
+        ? renderPath2Active(org, mailDomain, mailFromPrefix, path2ActiveFrom)
+        : renderPath2Form(org, mailDomain)}
+    </div>
+  `;
+}
+
+function renderPath2Active(
+  org: { mailSlug: string | null },
+  mailDomain: string,
+  mailFromPrefix: string,
+  path2ActiveFrom: string,
+): string {
+  return `
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <code style="padding:6px 10px;background:rgba(72,167,96,0.12);border-radius:6px;font-size:13px;">${escape(org.mailSlug ?? '')}</code>
+      <span class="field-hint">→ ${escape(path2ActiveFrom)}</span>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm" id="clear-slug-btn" title="Drop the slug and fall back to whatever's in the Email FROM field above (or the shared sender).">Clear slug</button>
+    </div>
+  `;
+}
+
+function renderPath2Form(
+  org: { id: string },
+  mailDomain: string,
+): string {
+  return `
+    <form id="path2-form" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
+      <div class="field" style="flex:1;min-width:200px;margin:0;">
+        <label for="f-mail-slug" style="font-size:13px;">Your slug</label>
+        <div style="display:flex;align-items:center;gap:0;">
+          <input id="f-mail-slug" name="mailSlug" type="text" placeholder="moescleaning" style="border-top-right-radius:0;border-bottom-right-radius:0;" />
+          <span style="padding:8px 10px;background:rgba(0,0,0,0.04);border:1px solid rgba(0,0,0,0.12);border-left:0;border-top-right-radius:6px;border-bottom-right-radius:6px;font-size:13px;">.${escape(mailDomain)}</span>
+        </div>
+        <span class="field-hint" id="mail-slug-status" style="margin-top:4px;display:block;">3-32 chars, lowercase letters/digits/hyphens.</span>
+      </div>
+      <button type="submit" class="btn btn-primary" id="save-slug-btn">Save slug</button>
+    </form>
+    <script>
+      (function () {
+        var form = document.getElementById('path2-form');
+        if (!form) return;
+        var slugInput = document.getElementById('f-mail-slug');
+        var statusEl = document.getElementById('mail-slug-status');
+        var saveBtn = document.getElementById('save-slug-btn');
+        var checkTimer;
+        // Live availability check on input.
+        slugInput.addEventListener('input', function () {
+          clearTimeout(checkTimer);
+          var v = slugInput.value.trim();
+          if (!v) { statusEl.textContent = '3-32 chars, lowercase letters/digits/hyphens.'; statusEl.style.color = ''; return; }
+          checkTimer = setTimeout(async function () {
+            try {
+              var res = await fetch('/api/orgs/${escape(org.id)}/mail-slug/check?slug=' + encodeURIComponent(v), { credentials: 'include' });
+              var data = await res.json().catch(function () { return {}; });
+              if (data.available) {
+                statusEl.textContent = 'Available — will become ' + v + '.${escape(mailDomain)} → hello@' + v + '.${escape(mailDomain)}';
+                statusEl.style.color = '#1f6f33';
+              } else {
+                statusEl.textContent = data.reason || 'Not available';
+                statusEl.style.color = '#a42525';
+              }
+            } catch (e) {
+              statusEl.textContent = 'Check failed (network)';
+              statusEl.style.color = '#a42525';
+            }
+          }, 300);
+        });
+        // Save.
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var v = slugInput.value.trim();
+          if (!v) { statusEl.textContent = 'Pick a slug first'; return; }
+          saveBtn.disabled = true;
+          var old = saveBtn.textContent;
+          saveBtn.textContent = 'Saving…';
+          try {
+            var res = await fetch('/api/orgs/${escape(org.id)}', {
+              method: 'PATCH',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ mailSlug: v }),
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              window.location.reload();
+            } else {
+              statusEl.textContent = (data && (data.message || data.error)) || 'Failed';
+              statusEl.style.color = '#a42525';
+              saveBtn.disabled = false;
+              saveBtn.textContent = old;
+            }
+          } catch (err) {
+            statusEl.textContent = 'Network error';
+            statusEl.style.color = '#a42525';
+            saveBtn.disabled = false;
+            saveBtn.textContent = old;
+          }
+        });
+        // Clear button (rendered when the slug is set).
+        var clearBtn = document.getElementById('clear-slug-btn');
+        if (clearBtn) {
+          clearBtn.addEventListener('click', async function () {
+            if (!confirm('Clear the slug and fall back to the shared sender?')) return;
+            clearBtn.disabled = true;
+            try {
+              var res = await fetch('/api/orgs/${escape(org.id)}', {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ mailSlug: null }),
+              });
+              if (res.ok) window.location.reload();
+              else clearBtn.disabled = false;
+            } catch (err) { clearBtn.disabled = false; }
+          });
+        }
+      })();
+    </script>
+  `;
+}
+
+function renderAddDomainForm(): string {
+  return `
+    <form id="add-domain-form" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
+      <div class="field" style="flex:1;min-width:200px;margin:0;">
+        <label for="f-domain-name" style="font-size:13px;">Your domain</label>
+        <input id="f-domain-name" name="name" type="text" placeholder="moescleaning.com" pattern="[a-z0-9.-]+\\.[a-z]{2,}" />
+      </div>
+      <button type="submit" class="btn btn-primary">Add domain</button>
+      <span class="field-hint" id="add-domain-status" style="flex-basis:100%;"></span>
+    </form>
+  `;
+}
+
+function renderDomainStatus(
+  org: { id: string },
+  domain: ResendDomain | null,
+  domainError: string | null,
+): string {
+  if (domainError) {
+    return '<div class="field-hint" style="color:var(--danger);">Could not load domain status: ' + escape(domainError.slice(0, 200)) + '</div>';
+  }
+  if (!domain) {
+    return '<div class="field-hint">Loading domain status…</div>';
+  }
+  const statusClass = 'domain-status-' + domain.status;
+  return `
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+      <span style="font-size:14px;"><strong>${escape(domain.name)}</strong></span>
+      <span id="domain-status-badge" data-status="${escape(domain.status)}" class="domain-status-badge ${statusClass}">${escape(humanStatus(domain.status))}</span>
+      <a class="btn btn-sm" href="https://resend.com/domains/${escape(domain.id)}" target="_blank" rel="noopener" title="Manage the domain in Resend">Manage in Resend</a>
+    </div>
+    ${domain.status === 'verified'
+      ? '<p class="field-hint" style="margin:0 0 8px;">This domain is verified. The FROM is set automatically — no further action needed.</p>'
+      : renderDnsRecords(domain.records)}
+  `;
+}
+
+function renderDnsRecords(records: DnsRecord[]): string {
+  if (records.length === 0) return '';
+  const blocks = records.map((r) => `
+    <div style="margin-bottom:12px;">
+      <div class="field-hint" style="margin:0 0 4px;">
+        <strong>${escape(r.label || r.type)}</strong> — add this ${r.type} record to your DNS:
+      </div>
+      <div style="display:flex;gap:8px;align-items:stretch;">
+        <code style="flex:1;padding:8px 10px;background:rgba(0,0,0,0.04);border-radius:6px;font-size:12px;word-break:break-all;line-height:1.4;">${escape(r.name)}<br/>${escape(r.value)}</code>
+        <button type="button" class="btn btn-sm" data-copy="${escape(r.name + ' ' + r.value)}" style="align-self:flex-start;">Copy</button>
+      </div>
+    </div>
+  `).join('');
+  return `
+    <p class="field-hint" style="margin:0 0 8px;">
+      Status auto-polls every 30s. Once Resend verifies, the FROM is set automatically.
+    </p>
+    ${blocks}
+    <script>
+      // Inline copy buttons for each DNS record. We bind here
+      // because the form section is rendered server-side and we
+      // don't have React — straight DOM listeners.
+      document.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var v = btn.getAttribute('data-copy') || '';
+          navigator.clipboard.writeText(v).then(function () {
+            var old = btn.textContent;
+            btn.textContent = 'Copied';
+            setTimeout(function () { btn.textContent = old; }, 1200);
+          }).catch(function () { /* clipboard blocked; ignore */ });
+        });
+      });
+    </script>
+  `;
+}
+
+function renderReadOnlyView(
+  org: { name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null },
+  domain: ResendDomain | null,
+  domainError: string | null,
+  fallbackFrom: string,
+): string {
+  return `
+    <div class="cream-card-sm" style="max-width:600px;margin-top:8px;">
+      <p style="margin:0 0 8px;font-size:14px;">You can view this org's settings, but only the owner can edit them.</p>
+      <div class="field">
+        <label>Organization name</label>
+        <input type="text" value="${escape(org.name)}" disabled />
+      </div>
+      <div class="field" style="margin-top:14px;">
+        <label>Email FROM address</label>
+        <input type="text" value="${escape(org.emailFrom || org.mailSlug || '(using shared sender: ' + fallbackFrom + ')')}" disabled />
+      </div>
+      ${org.mailSlug
+        ? `<div class="field-hint" style="margin-top:14px;">Path 2 slug: <code>${escape(org.mailSlug)}</code></div>`
+        : ''}
+      ${org.resendDomainId
+        ? `<div class="field-hint" style="margin-top:14px;">Custom domain: <strong>${escape(domain?.name || org.resendDomainId)}</strong> — ${escape(domain?.status || 'unknown')}</div>`
+        : ''}
+    </div>
+  `;
+}
+
+function humanStatus(s: string): string {
+  if (s === 'verified') return 'Verified ✓';
+  if (s === 'pending') return 'Pending verification';
+  if (s === 'failed') return 'Failed';
+  if (s === 'temporary_failure') return 'Temporary failure';
+  return s;
+}
+
+export default appOrgSettings;

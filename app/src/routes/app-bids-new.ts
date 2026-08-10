@@ -20,22 +20,15 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
+import { safeJsonParse } from '../lib/safe-json';
 
 const appBidsNew = new Hono<{
   Bindings: Env;
   Variables: { user: SessionUser | null };
 }>();
 
-// Level 2: parse a JSON-string column from D1. Used to read
-// building_templates.area_defaults (stored as TEXT, parsed on read).
-function safeJsonParse<T>(s: string | null | undefined, fallback: T): T {
-  if (!s) return fallback;
-  try {
-    return JSON.parse(s) as T;
-  } catch {
-    return fallback;
-  }
-}
+// Level 2: safeJsonParse lives in src/lib/safe-json.ts so it can be
+// shared across routes (used here for building_templates.area_defaults).
 
 appBidsNew.use('*', async (c, next) => {
   try {
@@ -166,33 +159,32 @@ function renderBidBuilder(opts: {
             <div class="card" style="margin-bottom:24px;">
               <div class="field">
                 <label for="f-title">Bid title</label>
-                <input id="f-title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — Q3 nightly" value="${escape(initial?.title ?? '')}" />
-                <span class="field-hint">Auto-filled from the building name. Edit if you want a different angle.</span>
+                <input id="f-title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — proposal" value="${escape(initial?.title ?? '')}" />
+                <span class="field-hint">Auto-filled from the building name as <em style="color:#5a2ca0;font-style:italic;">[building name] — proposal</em> when you pick a building. Edit if you want a different angle.</span>
               </div>
             </div>
 
-            <details class="bid-advanced" id="llm-draft-section"${hasLlmKey ? ' open' : ''} style="margin-bottom:16px;">
-              <summary>
-                <span class="bid-advanced-label">✦ Draft with AI</span>
-                <span class="field-hint" id="llm-usage-summary">${llmUsageSummary}</span>
-              </summary>
-              <div class="card" style="margin-top:12px;">
-                <div class="field">
-                  <label for="f-llm-description">Describe the building in plain language</label>
-                  <textarea id="f-llm-description" rows="5" maxlength="4000" placeholder="e.g. Tower B is a 25k sqft office, 5 floors, nightly M-F. Big glass lobby on the ground floor (~3k sqft). Open office on floors 2-4 (~6k each). Restrooms on every floor (~500 each). One small break room on floor 3."></textarea>
-                  <span class="field-hint">Tidy will fill in the areas below. You review and edit any cell before saving.</span>
-                </div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
-                  <button type="button" class="btn btn-primary" id="llm-draft-btn"${hasLlmKey ? '' : ' disabled title="AI drafting is not configured on this environment"'}>
-                    <span class="llm-draft-label">Draft the bid →</span>
-                  </button>
-                  <span class="field-hint" id="llm-draft-status"></span>
-                </div>
-                <div id="llm-draft-error" style="margin-top:10px;"></div>
-              </div>
-            </details>
-
             <div class="card">
+              <details class="llm-mini" id="llm-draft-section">
+                <summary>
+                  <span class="llm-mini-label">✦ Try Draft with AI</span>
+                  <span class="field-hint" id="llm-usage-summary">${llmUsageSummary}</span>
+                </summary>
+                <div class="llm-mini-body">
+                  <div class="field">
+                    <label for="f-llm-description">Describe the building in plain language</label>
+                    <textarea id="f-llm-description" rows="4" maxlength="4000" placeholder="e.g. Tower B is a 25k sqft office, 5 floors, nightly M-F. Big glass lobby on the ground floor (~3k sqft). Open office on floors 2-4 (~6k each). Restrooms on every floor (~500 each). One small break room on floor 3."></textarea>
+                    <span class="field-hint">Tidy will fill in the areas below. You review and edit any cell before saving.</span>
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+                    <button type="button" class="btn btn-secondary" id="llm-draft-btn"${hasLlmKey ? '' : ' disabled title="AI drafting is not configured on this environment"'}>
+                      <span class="llm-draft-label">Draft the bid →</span>
+                    </button>
+                    <span class="field-hint" id="llm-draft-status"></span>
+                  </div>
+                  <div id="llm-draft-error" style="margin-top:10px;"></div>
+                </div>
+              </details>
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
                 <div class="card-label" style="margin:0;">Areas</div>
                 <span class="field-hint" id="areas-summary">0 areas · 0 sqft</span>
@@ -308,6 +300,14 @@ function renderBidBuilder(opts: {
           if (b.areas && b.areas.length > 0) return;
           if (editor.querySelectorAll('.area-row').length > 0) return;
           if (!b.templateSegment) return;
+          // Per-building "don't show again" — the operator opted out
+          // of the prompt for this specific building. Stored in
+          // localStorage so it survives reloads but never leaks to
+          // other orgs / devices (the key is per-building + per-org).
+          var hideKey = 'tidy:hideTemplatePrompt:' + (window.__tidyOrgId || 'default') + ':' + b.id;
+          try {
+            if (window.localStorage && window.localStorage.getItem(hideKey) === '1') return;
+          } catch (e) { /* localStorage may be blocked; ignore */ }
           var templates = window.__tidyBuildingTemplates || [];
           var t = templates.find(function (x) { return x.segment === b.templateSegment; });
           if (!t) return;
@@ -331,9 +331,13 @@ function renderBidBuilder(opts: {
             '<div class="card-label" style="margin:0 0 4px;">✦ ' + escape(t.label) + ' template</div>' +
             '<div class="card-sub" style="margin:0 0 12px;font-size:13px;color:rgba(0,0,0,0.6);">' + escape(t.hint || ('Pre-fill the typical ' + t.label.toLowerCase() + ' areas.')) + '</div>' +
             '<div class="template-prompt-defaults">' + escape(summary) + '</div>' +
-            '<div class="template-prompt-actions" style="margin-top:14px;display:flex;gap:8px;">' +
+            '<div class="template-prompt-actions" style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
               '<button type="button" class="btn btn-primary btn-sm" data-action="use-template">Use template</button>' +
               '<button type="button" class="btn btn-ghost btn-sm" data-action="dismiss-template">No thanks, I\'ll enter my own</button>' +
+              '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:rgba(0,0,0,0.6);margin-left:auto;cursor:pointer;">' +
+                '<input type="checkbox" data-action="hide-template-for-building" />' +
+                'Do not show for this building' +
+              '</label>' +
             '</div>';
         }
 
@@ -345,6 +349,13 @@ function renderBidBuilder(opts: {
             return x.id === document.getElementById('f-building').value;
           });
           var totalSqft = (b && b.sqft) ? b.sqft : 0;
+          // Sum the template's percentages. When the totals to ~100% of
+          // the building's sqft, that's intentional (areas are exhaustive)
+          // but the operator should know the pre-filled sqft exactly
+          // matches the building total — easy to forget when the
+          // per-area numbers are derived from the template's pct field.
+          var pctSum = defaults.reduce(function (s, d) { return s + (Number(d.pct) || 0); }, 0);
+          var showPctWarning = totalSqft > 0 && pctSum >= 99 && pctSum <= 101;
           editor.innerHTML = '';
           defaults.forEach(function (d) {
             var sqft = totalSqft > 0 ? Math.round(totalSqft * (Number(d.pct) || 0) / 100) : 0;
@@ -352,6 +363,22 @@ function renderBidBuilder(opts: {
           });
           if (editor.querySelectorAll('.area-row').length === 0) {
             editor.appendChild(makeRow({ name: '', sqft: 0, task: tasks[0] || 'general' }));
+          }
+          // Surface the operator-facing notes in the existing status
+          // area, not as a new card. Two cases:
+          //   - No total sqft on the building: per-area sqft came out
+          //     as 0, the operator must enter real numbers manually.
+          //   - Pct sums to ~100%: the per-area sqft exactly matches
+          //     the building total, which is usually fine but worth
+          //     a one-liner reminder.
+          if (status) {
+            if (totalSqft <= 0) {
+              status.textContent = 'Building has no total sqft — enter per-area sqft manually.';
+            } else if (showPctWarning) {
+              status.textContent = 'Areas total to 100% of sqft — you may want to adjust per-area.';
+            } else {
+              status.textContent = '';
+            }
           }
           updateAreasJson();
           updateSummary();
@@ -487,7 +514,9 @@ function renderBidBuilder(opts: {
 
         // Level 2: wire the "Use template" / "Dismiss" buttons inside
         // the prompt card. Delegated on document so it survives
-        // re-renders of the prompt host.
+        // re-renders of the prompt host. Also wire the "don't show
+        // for this building" checkbox to persist the dismissal to
+        // localStorage.
         document.addEventListener('click', function (e) {
           var btn = e.target.closest('[data-action="use-template"], [data-action="dismiss-template"]');
           if (!btn) return;
@@ -495,6 +524,19 @@ function renderBidBuilder(opts: {
           var host = document.getElementById('template-prompt-host');
           if (!host) return;
           if (btn.getAttribute('data-action') === 'dismiss-template') {
+            // If the operator checked "don't show for this building",
+            // remember it. The checkbox is inside the same card; we
+            // check on dismiss (use-template doesn't dismiss).
+            var cb = host.querySelector('input[data-action="hide-template-for-building"]');
+            if (cb && cb.checked) {
+              var bid0 = document.getElementById('f-building').value;
+              if (bid0) {
+                try {
+                  var key0 = 'tidy:hideTemplatePrompt:' + (window.__tidyOrgId || 'default') + ':' + bid0;
+                  window.localStorage.setItem(key0, '1');
+                } catch (e2) { /* ignore */ }
+              }
+            }
             host.parentNode && host.parentNode.removeChild(host);
             return;
           }
@@ -516,95 +558,163 @@ function renderBidBuilder(opts: {
         // so the operator can see which came from Tidy).
         var llmBtn = document.getElementById('llm-draft-btn');
         if (llmBtn) {
+          // The Draft-with-AI flow has two call shapes:
+          //   1. First call (part=1): operator enters a free-form
+          //      description, the LLM produces the first batch of
+          //      areas. The response includes isPartial: true if the
+          //      LLM hit finish_reason: 'length' and we returned a
+          //      truncated set.
+          //   2. Continuation (part=2): the operator clicks "Fetch
+          //      the rest", we re-send with the first batch as
+          //      existingAreas. The LLM produces only the remaining
+          //      areas, and the frontend merges them into the editor.
+          // The button is disabled while either call is in flight, and
+          // re-enabled when the response has been presented to the
+          // operator (success or error). See the user requirement:
+          // "the button should not be clickable until after the
+          // current call has been completed, processed, and
+          // information presented."
           llmBtn.addEventListener('click', async function () {
-            var desc = document.getElementById('f-llm-description');
-            var status = document.getElementById('llm-draft-status');
-            var errBox = document.getElementById('llm-draft-error');
+            await runDraftWithLlm();
+          });
+
+          // The "Fetch the rest" button is dynamically created when
+          // a part=1 response comes back with isPartial: true. It
+          // lives in the same status line as the other feedback.
+          document.addEventListener('click', async function (e) {
+            var fetchRestBtn = e.target.closest('[data-action="llm-fetch-rest"]');
+            if (!fetchRestBtn) return;
+            e.preventDefault();
+            await runDraftWithLlm({ part: 2 });
+          });
+        }
+
+        async function runDraftWithLlm(opts) {
+          opts = opts || {};
+          var part = opts.part || 1;
+          var desc = document.getElementById('f-llm-description');
+          var status = document.getElementById('llm-draft-status');
+          var errBox = document.getElementById('llm-draft-error');
+          var oldText = llmBtn.dataset.originalText || (llmBtn.dataset.originalText = llmBtn.textContent);
+          if (part === 1) {
             if (!desc || !desc.value.trim()) {
               errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">Describe the building first.</div>';
               return;
             }
             errBox.innerHTML = '';
             llmBtn.disabled = true;
-            var oldText = llmBtn.textContent;
             llmBtn.textContent = 'Drafting…';
             if (status) status.textContent = 'Asking the AI (2-8s)…';
-            // Collect existing area rows so the LLM doesn't duplicate.
-            var existing = readAreas().map(function (a) {
-              return { name: a.name, sqft: a.sqft, task: a.task };
+          } else {
+            // part=2 — the "Fetch the rest" button is the only
+            // path that gets us here. Re-disable it and update the
+            // status to reflect the continuation.
+            llmBtn.disabled = true;
+            if (status) status.textContent = 'Fetching the rest…';
+          }
+          // For part=2, the existing areas are whatever the editor
+          // currently shows (the first batch the LLM produced).
+          // For part=1, the operator might have manually entered
+          // some areas — we still pass them so the LLM doesn't
+          // duplicate.
+          var existing = readAreas().map(function (a) {
+            return { name: a.name, sqft: a.sqft, task: a.task };
+          });
+          try {
+            var res = await fetch('/api/bids/draft-with-llm', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                description: desc ? desc.value.trim() : '',
+                profileId: document.getElementById('f-profile').value,
+                buildingId: document.getElementById('f-building').value || undefined,
+                existingAreas: existing,
+                part: part,
+              })
             });
-            try {
-              var res = await fetch('/api/bids/draft-with-llm', {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({
-                  description: desc.value.trim(),
-                  profileId: document.getElementById('f-profile').value,
-                  buildingId: document.getElementById('f-building').value || undefined,
-                  existingAreas: existing,
-                })
-              });
-              var data = await res.json().catch(function () { return {}; });
-              if (!res.ok) {
-                if (status) status.textContent = '';
-                errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">' +
-                  escape(data.message || data.error || ('Failed (' + res.status + ')')) + '</div>';
-                if (data.error === 'limit_reached') {
-                  // Disable the button — they hit the cap.
-                  llmBtn.disabled = true;
-                  llmBtn.textContent = 'Monthly limit reached';
-                } else {
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok) {
+              if (status) status.textContent = '';
+              errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">' +
+                escape(data.message || data.error || ('Failed (' + res.status + ')')) + '</div>';
+              if (data.error === 'limit_reached') {
+                llmBtn.disabled = true;
+                llmBtn.textContent = 'Monthly limit reached';
+              } else if (data.error === 'rate_limited') {
+                llmBtn.disabled = true;
+                llmBtn.textContent = 'Slow down — retrying…';
+                setTimeout(function () {
                   llmBtn.disabled = false;
                   llmBtn.textContent = oldText;
-                }
-                return;
-              }
-              // Success — fill the editor.
-              var areas = data.areas || [];
-              if (areas.length === 0) {
-                errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">The AI returned no areas. Try adding more detail.</div>';
-                llmBtn.disabled = false;
-                llmBtn.textContent = oldText;
-                return;
-              }
-              // Replace the existing area rows with the AI's response.
-              editor.innerHTML = '';
-              areas.forEach(function (a) {
-                var row = makeRow({ name: a.name, sqft: a.sqft, task: a.task });
-                row.classList.add('autofilled');
-                editor.appendChild(row);
-              });
-              updateAreasJson();
-              updateSummary();
-              scheduleRecalc();
-              if (status) status.textContent = '✓ ' + areas.length + ' area' + (areas.length === 1 ? '' : 's') + ' filled — review and edit any cell.';
-              // Update the usage counter (no full reload).
-              var summary = document.getElementById('llm-usage-summary');
-              if (summary && data.llm) {
-                if (data.llm.limit === Number.POSITIVE_INFINITY) {
-                  summary.textContent = 'Unlimited on ' + data.llm.tier + ' tier';
-                } else {
-                  summary.textContent = data.llm.used + ' of ' + data.llm.limit + ' AI drafts this month';
-                  if (data.llm.remaining <= 0) {
-                    llmBtn.disabled = true;
-                    llmBtn.textContent = 'Monthly limit reached';
-                  } else {
-                    llmBtn.disabled = false;
-                    llmBtn.textContent = oldText;
-                  }
-                }
+                }, 8000);
               } else {
                 llmBtn.disabled = false;
                 llmBtn.textContent = oldText;
               }
-            } catch (e) {
-              errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">Network error. Try again.</div>';
+              return;
+            }
+            var areas = data.areas || [];
+            if (areas.length === 0) {
+              errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">The AI returned no areas. Try adding more detail.</div>';
               llmBtn.disabled = false;
               llmBtn.textContent = oldText;
-              if (status) status.textContent = '';
+              return;
             }
-          });
+            // Fill the editor. For part=1 we replace the existing
+            // rows; for part=2 we APPEND (the first batch is
+            // already in the editor from the part=1 call).
+            if (part === 1) {
+              editor.innerHTML = '';
+            }
+            areas.forEach(function (a) {
+              var row = makeRow({ name: a.name, sqft: a.sqft, task: a.task });
+              row.classList.add('autofilled');
+              editor.appendChild(row);
+            });
+            updateAreasJson();
+            updateSummary();
+            scheduleRecalc();
+            // Update the usage counter (no full reload) and surface
+            // a "Fetch the rest" button if the response is partial.
+            var summary = document.getElementById('llm-usage-summary');
+            if (summary && data.llm) {
+              if (data.llm.limit === Number.POSITIVE_INFINITY) {
+                summary.textContent = 'Unlimited on ' + data.llm.tier + ' tier';
+              } else {
+                var now2 = new Date();
+                var nextMonth2 = new Date(Date.UTC(now2.getUTCFullYear(), now2.getUTCMonth() + 1, 1));
+                var dl = Math.max(0, Math.ceil((nextMonth2.getTime() - now2.getTime()) / (24 * 60 * 60 * 1000)));
+                var resetSuffix = dl === 0 ? 'Resets today' : (dl === 1 ? 'Resets tomorrow' : ('Resets in ' + dl + ' days'));
+                summary.textContent = data.llm.used + ' of ' + data.llm.limit + ' this month · ' + resetSuffix;
+              }
+            }
+            // If the LLM hit length on part=1 and we auto-retried
+            // to a smaller first-half response, the response has
+            // isPartial: true. Surface a "Fetch the rest" button.
+            if (data.isPartial) {
+              if (status) status.innerHTML =
+                '✓ ' + areas.length + ' area' + (areas.length === 1 ? '' : 's') + ' so far — response was truncated. ' +
+                '<button type="button" class="btn btn-sm" data-action="llm-fetch-rest" style="margin-left:8px;">' +
+                'Fetch the rest →</button>';
+              llmBtn.disabled = false;
+              llmBtn.textContent = oldText;
+            } else {
+              if (status) status.textContent = '✓ ' + areas.length + ' area' + (areas.length === 1 ? '' : 's') + ' filled — review and edit any cell.';
+              if (data.llm && data.llm.remaining <= 0) {
+                llmBtn.disabled = true;
+                llmBtn.textContent = 'Monthly limit reached';
+              } else {
+                llmBtn.disabled = false;
+                llmBtn.textContent = oldText;
+              }
+            }
+          } catch (e) {
+            errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">Network error. Try again.</div>';
+            llmBtn.disabled = false;
+            llmBtn.textContent = oldText;
+            if (status) status.textContent = '';
+          }
         }
 
         // Live preview.
@@ -905,10 +1015,21 @@ appBidsNew.get('/new', async (c) => {
       .limit(1);
     const tier = orgRow[0]?.tier ?? 'free';
     const usage = await getLlmUsageThisMonth(c.env.DB, activeOrgIdForLlm, tier);
+    // Days left in the current month (UTC). We show "Resets in N days"
+    // next to the counter so the operator knows when the cap refills.
+    const now = new Date();
+    const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const daysLeft = Math.max(0, Math.ceil((nextMonth.getTime() - now.getTime()) / msPerDay));
     if (usage.limit === Number.POSITIVE_INFINITY) {
       llmUsageSummary = `Unlimited on ${tier} tier`;
     } else {
-      llmUsageSummary = `${usage.used} of ${usage.limit} AI drafts this month`;
+      const resetSuffix = daysLeft === 0
+        ? 'Resets today'
+        : daysLeft === 1
+          ? 'Resets tomorrow'
+          : `Resets in ${daysLeft} days`;
+      llmUsageSummary = `${usage.used} of ${usage.limit} this month · ${resetSuffix}`;
     }
   }
 
@@ -947,6 +1068,7 @@ appBidsNew.get('/new', async (c) => {
       <script>window.__tidyBuildings = ${JSON.stringify(buildings).replace(/</g, '\\u003c')};</script>
       <script>window.__tidyBuildingTemplates = ${JSON.stringify(templatesForClient).replace(/</g, '\\u003c')};</script>
       <script>window.__tidyHasLlm = ${hasLlmKey};</script>
+      <script>window.__tidyOrgId = ${JSON.stringify(activeOrgId ?? '').replace(/</g, '\\u003c')};</script>
     </main>`),
     env: 'signed-in',
     user,

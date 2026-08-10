@@ -92,6 +92,41 @@
       "when": 1786327000000,
       "tag": "0012_usage_events_llm_draft",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1786330000000,
+      "tag": "0013_user_forwarding_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1786333000000,
+      "tag": "0014_organization_email_from",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1786336000000,
+      "tag": "0015_organization_resend_domain",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1786339000000,
+      "tag": "0016_organization_mail_slug",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1786342000000,
+      "tag": "0017_organization_cloudflare_token",
+      "breakpoints": true
     }
   ]
 }

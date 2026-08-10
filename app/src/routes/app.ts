@@ -62,6 +62,10 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
           <span>●</span>
           <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
         </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn btn-sm" href="/app/profile" title="Your name + forwarding email">Your profile</a>
+          <a class="btn btn-sm" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
+        </div>
         ${orgsList}
       </div>
 

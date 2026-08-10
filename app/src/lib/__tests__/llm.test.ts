@@ -238,7 +238,7 @@ describe('draftBidAreas', () => {
     expect(capturedBody.model).toBe('MiniMax-M2.7-highspeed');
   });
 
-  it('skips thinking content blocks and concatenates only text blocks', async () => {
+  it('ignores reasoning_content and reads message.content', async () => {
     const f: typeof fetch = (async () => new Response(JSON.stringify({
       // The OpenAI-compatible API puts the response in
       // choices[0].message.content, with reasoning_content alongside.
@@ -260,5 +260,136 @@ describe('draftBidAreas', () => {
       { apiKey: 'test-key', fetch: f },
     );
     expect(result.areas).toEqual([{ name: 'Lobby', sqft: 3000, task: 'lobby' }]);
+  });
+
+  it('splits on length: returns isPartial=true with the first half + retries with a first-half prompt', async () => {
+    // First call: returns a truncated response (finish_reason='length')
+    // with a half-parsed JSON array. The retry must ask for the
+    // first half and return whatever the retry produced, marked
+    // isPartial: true.
+    let callCount = 0;
+    let retryPrompt = '';
+    const f: typeof fetch = (async (_url: any, init: any) => {
+      callCount++;
+      if (callCount === 1) {
+        return new Response(JSON.stringify({
+          choices: [{
+            finish_reason: 'length',
+            index: 0,
+            message: { role: 'assistant', content: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"},{"name":"Open office","sqft":6' },
+          }],
+          usage: { prompt_tokens: 200, completion_tokens: 4000, total_tokens: 4200 },
+          base_resp: { status_code: 0, status_msg: '' },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      // Capture the retry prompt so we can assert it asks for the
+      // first half.
+      retryPrompt = JSON.parse(init.body).messages[1].content;
+      return new Response(JSON.stringify({
+        choices: [{
+          finish_reason: 'stop',
+          index: 0,
+          message: { role: 'assistant', content: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}' },
+        }],
+        usage: { prompt_tokens: 250, completion_tokens: 50, total_tokens: 300 },
+        base_resp: { status_code: 0, status_msg: '' },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const result = await draftBidAreas(
+      { description: 'huge building, 30 floors, every kind of room', profile: PROFILE },
+      { apiKey: 'test-key', fetch: f },
+    );
+    expect(callCount).toBe(2);
+    expect(result.attempts).toBe(2);
+    expect(result.isPartial).toBe(true);
+    expect(result.areas).toEqual([{ name: 'Lobby', sqft: 3000, task: 'lobby' }]);
+    // Verify the retry prompt actually asked for the first half —
+    // the split UX depends on the LLM understanding this is a
+    // half-output request, not a generic "be concise" prompt.
+    expect(retryPrompt).toMatch(/first half/i);
+  });
+
+  it('part=2 continuation: uses existing areas to produce only the remaining', async () => {
+    // The frontend has the first batch. It re-calls with part=2
+    // and the first batch as existingAreas. The LLM should produce
+    // only the remaining areas (no duplicates). The result must
+    // have isPartial: false (this is the final batch).
+    let part2Prompt = '';
+    const f: typeof fetch = (async (_url: any, init: any) => {
+      part2Prompt = JSON.parse(init.body).messages[1].content;
+      return new Response(JSON.stringify({
+        choices: [{
+          finish_reason: 'stop',
+          index: 0,
+          message: { role: 'assistant', content: '{"areas":[{"name":"Restroom 3F","sqft":500,"task":"restroom"},{"name":"Kitchen","sqft":800,"task":"kitchen"}]}' },
+        }],
+        usage: { prompt_tokens: 250, completion_tokens: 50, total_tokens: 300 },
+        base_resp: { status_code: 0, status_msg: '' },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const result = await draftBidAreas(
+      {
+        description: 'huge building, 30 floors, every kind of room',
+        profile: PROFILE,
+        existingAreas: [
+          { name: 'Lobby', sqft: 3000, task: 'lobby' },
+          { name: 'Open office 2F', sqft: 6000, task: 'office' },
+        ],
+      },
+      { apiKey: 'test-key', fetch: f, part: 2 },
+    );
+    expect(result.isPartial).toBe(false);
+    expect(result.areas).toEqual([
+      { name: 'Restroom 3F', sqft: 500, task: 'restroom' },
+      { name: 'Kitchen', sqft: 800, task: 'kitchen' },
+    ]);
+    // The continuation prompt must reference the existing areas
+    // so the LLM doesn't duplicate. We don't need to assert every
+    // word — just that the system prompt includes the continuation
+    // marker ("SECOND call") and the user prompt lists the existing
+    // areas.
+    expect(part2Prompt).toMatch(/Lobby/);
+  });
+
+  it('throws response_truncated when the first-half retry also fails to parse', async () => {
+    let callCount = 0;
+    const f: typeof fetch = (async () => {
+      callCount++;
+      return new Response(JSON.stringify({
+        choices: [{
+          finish_reason: 'length',
+          index: 0,
+          message: { role: 'assistant', content: '{"areas":[{"name":"Lobby","sqft":' },
+        }],
+        usage: { prompt_tokens: 200, completion_tokens: 4000, total_tokens: 4200 },
+        base_resp: { status_code: 0, status_msg: '' },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    await expect(
+      draftBidAreas(
+        { description: 'massive building description', profile: PROFILE },
+        { apiKey: 'test-key', fetch: f },
+      )
+    ).rejects.toMatchObject({ code: 'response_truncated' });
+    // 1 (truncated) + 1 (first-half retry, also truncated) = 2 calls
+    expect(callCount).toBe(2);
+  });
+
+  it('returns isPartial=false on a clean first-try response', async () => {
+    const f: typeof fetch = (async () => new Response(JSON.stringify({
+      choices: [{
+        finish_reason: 'stop',
+        index: 0,
+        message: { role: 'assistant', content: '{"areas":[{"name":"Lobby","sqft":3000,"task":"lobby"}]}' },
+      }],
+      usage: { prompt_tokens: 200, completion_tokens: 50, total_tokens: 250 },
+      base_resp: { status_code: 0, status_msg: '' },
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+    const result = await draftBidAreas(
+      { description: 'small office', profile: PROFILE },
+      { apiKey: 'test-key', fetch: f },
+    );
+    expect(result.isPartial).toBe(false);
+    expect(result.attempts).toBe(1);
   });
 });

@@ -27,12 +27,15 @@ import seedRoute from './routes/seed';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import bidTemplates from './routes/bid-templates';
 import buildingTemplates from './routes/building-templates';
+import lostBidsApi from './routes/lost-bids-api';
 import appPage from './routes/app';
 import appBids from './routes/app-bids';
 import appBidsNew from './routes/app-bids-new';
 import appBidDetail from './routes/app-bid-detail';
 import appBidsPipeline from './routes/app-bids-pipeline';
 import appLostBids from './routes/app-lost-bids';
+import appProfile from './routes/app-profile';
+import appOrgSettings from './routes/app-org-settings';
 import appImport from './routes/app-import';
 import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
@@ -98,6 +101,7 @@ app.route('/api/bid-templates', bidTemplates);
 // Read-only list of seeded segments. Used by the building form's "Type"
 // dropdown and the bid form's "Use template" prompt.
 app.route('/api/building-templates', buildingTemplates);
+app.route('/api/lost-bids', lostBidsApi);
 // Authenticated HTML app: sign-in form (signed out) or dashboard (signed in).
 app.route('/app', appPage);
 // Authenticated: /app/bids (list, /app/bids, /app/bids/new, /app/bids/:id).
@@ -113,6 +117,8 @@ app.route('/app/pipeline', appBidsPipeline);
 // Hardcoded to status='lost' (no other statuses on this page). Stalest-first
 // sort. Per-card Reopen-as-draft + Email re-engage actions. v0.9.
 app.route('/app/lost-bids', appLostBids);
+app.route('/app/profile', appProfile);
+app.route('/app/org-settings', appOrgSettings);
 // Authenticated: /app/import (drag-drop CSV import)
 app.route('/app/import', appImport);
 // Authenticated: /app/profiles (list + create + edit inline)

@@ -34,6 +34,12 @@ export const user = sqliteTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
   image: text('image'),
+  // Per-operator forwarding email. When the operator sends a
+  // re-engage (or any other email) from Tidy, a copy is BCC'd to
+  // this address so they have a record in their main inbox.
+  // Nullable: operators without a forwarding email just skip the
+  // BCC. See migration 0013 + lib/email.ts.
+  forwardingEmail: text('forwarding_email'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
@@ -128,6 +134,43 @@ export const organizations = sqliteTable('organizations', {
   stripeCustomerId: text('stripe_customer_id'),
   // Free-form settings JSON (currency, default price profile, etc.).
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
+  // Per-org email FROM address (v2 of the email architecture,
+  // 2026-08-10). Format: "Name <email@domain>" or just "email@domain".
+  // When set, every email Tidy sends on this org's behalf uses this
+  // FROM. When null, falls back to env.RESEND_FROM. The org owner
+  // is responsible for verifying their sending domain in Resend —
+  // Tidy doesn't enforce it at write-time. See AGENTS.md §"Email
+  // architecture" + migration 0014.
+  emailFrom: text('email_from'),
+  // Resend domain id (set when the operator registers a custom
+  // domain via /app/org-settings). Used to poll
+  // GET /domains/{id} for verification status. Nullable — most
+  // orgs use the shared Resend free-tier sender and never set
+  // this. See DESIGN.md §10a.4 + migration 0015.
+  resendDomainId: text('resend_domain_id'),
+  // Path 2 slug (DESIGN.md §10a.6, 2026-08-10). When set, the org's
+  // email FROM is auto-derived as `{org.name} <hello@{slug}.tidy.app>`
+  // (or whatever TIDY_MAIL_DOMAIN is set to). Requires Tidy to own
+  // the apex domain with wildcard DKIM in Resend. Nullable +
+  // unique across orgs (see migration 0016 for the partial unique
+  // index — multiple NULLs allowed).
+  mailSlug: text('mail_slug'),
+  // Path 3 of the multi-tenant email architecture (DESIGN.md §10a.5,
+  // 2026-08-10). Per-tenant Cloudflare: operator grants a scoped CF
+  // API token, Tidy auto-adds Resend's DNS records to the operator's
+  // zone. The token is AES-GCM encrypted at rest; key in env
+  // TIDY_TENANT_SECRET_ENCRYPTION_KEY. Nullable — most orgs use
+  // Path 1 (manual) or Path 2 (Tidy subdomain) and never set these.
+  // See migration 0017.
+  cfApiTokenEncrypted: text('cf_api_token_encrypted'),
+  // The CF account id the verified token belongs to. Populated when
+  // the token is first verified. Surfaced in the UI so the operator
+  // can confirm "yes, this is my CF account." See migration 0017.
+  cfAccountId: text('cf_account_id'),
+  // The CF zone id for the operator's sending domain. Resolved when
+  // Path 3 connects (GET /zones?name=X). Cached so we don't re-look-up
+  // on every poll. See migration 0017.
+  cfZoneId: text('cf_zone_id'),
   // ──── v0.8 growth infra (week 7) ────
   // Tier the org is on. `free` (default) is the closed-loop calculator
   // (no share links, no CRM). `business` unlocks share links, concierge
@@ -636,7 +679,7 @@ export const emailLog = sqliteTable(
     prospectId: text('prospect_id').references(() => prospects.id, { onDelete: 'set null' }),
     bidId: text('bid_id').references(() => bids.id, { onDelete: 'set null' }),
     type: text('type', {
-      enum: ['bid_sent', 'bid_followup', 'invoice_sent', 'invoice_reminder', 'welcome', 'beta_application'],
+      enum: ['bid_sent', 'bid_followup', 'reengage', 'invoice_sent', 'invoice_reminder', 'welcome', 'beta_application'],
     }).notNull(),
     subject: text('subject').notNull(),
     resendMessageId: text('resend_message_id'),
