@@ -1903,7 +1903,200 @@ caches the access token in memory until it expires (~1 hour).
 PR G is the most user-visible fix (it actually makes the "send"
 button do something). PR H is the value-add. PR I is polish.
 
-### 20.13 What's deferred (v2+)
+### 20.13 Per-org DocuSign account (Path 0 default, Path 1 opt-in)
+
+Mirrors the per-org email architecture in §10a.1. Two paths, each
+operator gets a sensible default and an opt-in upgrade.
+
+#### 20.13.1 Why two paths
+
+- **Path 0 (TidySuite master account) is the default.** Every DocuSign
+  envelope goes through the TidySuite team's account. The operator
+  configures nothing. Customer receives a DocuSign email from the
+  TidySuite-branded DocuSign account. Simpler for the user; TidySuite
+  eats the DocuSign seat cost (~$45/user/mo for the Send
+  permission, but the TidySuite account can share one user across
+  many senders if configured).
+- **Path 1 (operator's own DocuSign account) is the opt-in upgrade.**
+  The operator connects their DocuSign account via OAuth. Tidy
+  stores the refresh token (encrypted, AES-GCM-256 — same primitive
+  as §10a.5). When sending, Tidy uses the operator's account. The
+  customer sees the DocuSign email from the operator's own brand.
+  This is what the user asked for: the operator's own DocuSign
+  account, integrated into Tidy.
+
+**Why this matters:** cleaning companies that already have a
+DocuSign account (and a relationship with a Notary or legal team
+that uses the same account) want to KEEP their existing workflows
+and audit trails. Tidy is a layer on top of their DocuSign, not
+a replacement. The TidySuite account is fine for new operators who
+don't have a DocuSign presence yet; the operator's own account is
+the right answer for established businesses.
+
+#### 20.13.2 Path 0 — TidySuite master account (default)
+
+- The `DOCUSIGN_*` secrets in `wrangler.toml` (per §20.10) are
+  the TidySuite team's DocuSign integration.
+- Every envelope sent goes through the TidySuite account.
+- The DocuSign email-from-address is `TidySuite <noreply@tidy-test-account.com>`
+  (or whatever TidySuite configures).
+- The audit trail on the TidySuite account shows the envelope, but
+  Tidy's `email_log` is the operator's primary audit view.
+
+**When to use:** all MVP traffic. Path 1 is the upgrade; Path 0 is
+the default for everyone until they opt in.
+
+#### 20.13.3 Path 1 — operator's own DocuSign account (opt-in)
+
+- The operator initiates OAuth from `/app/org-settings` → "Connect
+  your DocuSign account" button.
+- Tidy redirects to DocuSign's OAuth consent screen. The operator
+  grants Tidy permission to send envelopes on their behalf (scope:
+  `signature`).
+- DocuSign redirects back to `/api/docusign/oauth/callback` with an
+  auth code.
+- Tidy exchanges the code for access + refresh tokens. Stores the
+  refresh token encrypted (AES-GCM-256, key from
+  `env.TIDY_TENANT_SECRET_ENCRYPTION_KEY` — same primitive as the
+  CF API token in §10a.5). The access token is used immediately
+  and discarded (DocuSign access tokens are short-lived; refresh
+  tokens last ~30 days, with re-prompt on expiry).
+- Tidy stores `docusign_connected_account_id`,
+  `docusign_connected_user_id`, `docusign_connected_account_name`,
+  `docusign_connected_at` on the org row.
+- From that point on, every DocuSign envelope for that org uses
+  the operator's account. The DocuSign email-from-address is the
+  operator's own brand.
+
+**Security model:** the OAuth refresh token is the operator's
+DocuSign credentials. Same risk profile as the per-org CF API token
+in §10a.5: encrypted at rest, decrypted only at the moment of the
+API call, never logged, never sent to the client. Recommended scope
+is `signature` only (no account-admin permissions). The operator
+can revoke at any time from DocuSign's connected apps dashboard.
+
+**Tier gating:** Path 1 is **Business+ only.** The OAuth flow
+itself is gated behind `requireTier('business')`. The default
+Path 0 is available to any tier. Rationale: the value of
+"send-from-your-own-DocuSign-account" is a Business feature, not a
+Free feature. TidySuite is the only one paying for DocuSign on the
+Free tier; if a Free operator wants their own DocuSign, they pay
+$49/mo for Business first.
+
+#### 20.13.4 Schema additions (extending §20.9)
+
+The migration `0020_docusign.sql` adds:
+
+```sql
+ALTER TABLE organizations ADD COLUMN docusign_connected_account_id TEXT;
+ALTER TABLE organizations ADD COLUMN docusign_connected_user_id TEXT;
+ALTER TABLE organizations ADD COLUMN docusign_connected_account_name TEXT;
+ALTER TABLE organizations ADD COLUMN docusign_connected_at INTEGER;
+ALTER TABLE organizations ADD COLUMN docusign_refresh_token_encrypted TEXT;
+  -- AES-GCM-256, key from TIDY_TENANT_SECRET_ENCRYPTION_KEY
+  -- Same primitive as organizations.cf_api_token_encrypted (§10a.5)
+ALTER TABLE organizations ADD COLUMN docusign_connected_user_email TEXT;
+  -- for display at /app/org-settings
+```
+
+The columns are all nullable. Path 0 (default) has them all null;
+Path 1 (opt-in) has them populated.
+
+#### 20.13.5 Routes
+
+| Route | Purpose | Tier |
+|---|---|---|
+| `GET /api/orgs/:id/docusign/connect` | Returns the DocuSign OAuth URL (or 404 if `DOCUSIGN_INTEGRATION_KEY` is unset). Client-side redirect. | Business+ only |
+| `GET /api/docusign/oauth/callback` | OAuth callback. Exchanges the code for tokens. Stores the encrypted refresh token on the org. Redirects to `/app/org-settings`. | Business+ only |
+| `DELETE /api/orgs/:id/docusign/connect` | Disconnects (clears the encrypted fields). The org falls back to Path 0. | Business+ only |
+| `GET /api/orgs/:id/docusign/status` | Returns `{ connected: bool, accountName?, connectedAt?, userEmail? }` for the org-settings UI. | any |
+
+The connect/disconnect routes are owner-only. The status route is
+any member (read-only).
+
+#### 20.13.6 Sending with the right account
+
+When `POST /api/bids/:id/send` runs on a Business+ org:
+
+```
+if org.docusign_refresh_token_encrypted:
+  refresh token, get access token, send envelope via operator's account
+else:
+  use the TidySuite master account env vars
+```
+
+The `lib/esign/docusign.ts` provider has two methods:
+- `sendViaTidySuiteMasterAccount(env, envelope)` — uses the env
+  secrets
+- `sendViaOrgAccount(env, orgId, envelope)` — fetches the
+  encrypted refresh token, refreshes the access token, sends
+
+Both return the envelope ID + sign-here URL. The route layer
+picks based on the org's connection state.
+
+#### 20.13.7 Webhook
+
+DocuSign's webhook is account-specific (you register a webhook
+URL per DocuSign account). The webhook URL is the same for both
+paths: `https://tidyhq.app/api/docusign/webhook`. DocuSign's
+"Connect Key" (HMAC) is the same secret for the TidySuite account
+and the operator's account — we use `DOCUSIGN_WEBHOOK_SECRET`
+for verification regardless of which account sent the envelope.
+
+The webhook handler looks up the bid by `docusign_envelope_id`
+(already stored on the bid row), processes the event. No change
+to the §20.5 webhook logic — just the same handler for both
+account types.
+
+#### 20.13.8 Files touched (extending §20.11)
+
+- `app/src/lib/esign/docusign.ts` — extend with `sendViaOrgAccount()`
+- `app/src/lib/tenant-crypto.ts` — already has the AES-GCM primitive
+  (used by §10a.5 for the CF token); reuse
+- `app/src/lib/docusign-oauth.ts` (new) — OAuth code-exchange +
+  token-refresh helpers
+- `app/src/routes/orgs.ts` — add the 4 routes from §20.13.5
+- `app/src/routes/app-org-settings.ts` — add the "Connect your
+  DocuSign account" card (UI for §20.13.5 status + connect/disconnect)
+- `app/wrangler.toml` — `TIDY_TENANT_SECRET_ENCRYPTION_KEY` as a
+  secret (already needed for §10a.5; ensure the same key is used)
+- `app/src/lib/__tests__/esign-docusign.test.ts` (new) — unit tests
+  for the per-org token refresh + encrypted-at-rest guarantees
+
+#### 20.13.9 Updated PRs (extending §20.12)
+
+PR G stays the same (send workflow + tier-gating, no DocuSign).
+
+PR H becomes **DocuSign Path 0** — the TidySuite master account flow.
+Envelopes go through the TidySuite team. Operator doesn't connect
+anything. ~300 lines.
+
+**PR H.5 (new) — DocuSign Path 1 (operator OAuth).** Adds the
+"Connect your DocuSign account" card to `/app/org-settings`. OAuth
+flow + encrypted token storage + per-org envelope sending.
+~150 lines. **Likely its own PR so PR H ships without requiring
+the OAuth implementation to be done.**
+
+PR I stays the same (signed-PDF viewer + operator notification).
+
+#### 20.13.10 What this does NOT do
+
+- **No per-user (member-level) DocuSign account.** The org has one
+  connection. If the org has multiple operators, they all share
+  the org-level DocuSign account. Per-member DocuSign would mean
+  per-member OAuth + per-member token storage, which is v2+.
+- **No DocuSign admin operations.** The scope is `signature` only.
+  Tidy can't create envelopes on behalf of the operator's admin
+  workflows (templates, web forms, etc.). v2+.
+- **No shared TidySuite account billing.** The TidySuite team's
+  DocuSign account pays for the Path 0 envelopes. Per-envelope
+  pricing adds up; if TidySuite wants to recover the cost, that
+  becomes a v2 metering question (count envelopes per org, bill
+  back if over a threshold).
+
+---
+
+### 20.14 What's deferred (v2+)
 
 - **Embedded signing** — show the DocuSign signing UI in an iframe
   inside the app instead of via email. Better UX (operator can
@@ -1914,6 +2107,15 @@ button do something). PR H is the value-add. PR I is polish.
 - **Templates** — DocuSign templates for repeated boilerplate
   (warranty, terms, etc.) per industry. v2 conversation.
 - **SMS-based signing** — DocuSign's SMS delivery option. v2.
+- **Per-member DocuSign connections** — v2 if multi-user orgs
+  become a thing.
+- **BoldSign / Dropbox Sign provider alternative** — v2 if the
+  DocuSign per-envelope pricing becomes a problem. The
+  `lib/esign/` abstraction is the swap path; one new file
+  (`lib/esign/boldsign.ts`) plus a one-line preference toggle.
+- **TidySuite account cost recovery** — if Path 0 envelope volume
+  becomes material, v2 work to bill back to high-volume operators
+  (or move them to Path 1).
 
 ---
 
