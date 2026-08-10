@@ -1630,14 +1630,304 @@ small PR — see §14 open questions.
   complexity. v2+ conversation.
 - **SSO / SAML** — for enterprise. Week 14+.
 
+## 20. DocuSign integration — bid signing workflow (locked 2026-08-10)
+
+The MVP flow: org creates a bid → operator clicks "Send for signature"
+→ customer receives a DocuSign envelope with the bid PDF + a sign-here
+tab → customer signs in DocuSign's UI → DocuSign fires a webhook →
+Tidy downloads the signed PDF → bid status flips to `signed` →
+operator sees the signed PDF in the bid detail.
+
+This is the load-bearing automation for the "close the deal" loop.
+Without it, the operator has to print, hand-deliver, and re-scan
+signed copies — friction that loses bids.
+
+### 20.1 Provider choice: DocuSign (with a swap path)
+
+Locked: **DocuSign.** Reasons:
+- Gold standard in the US SMB market — cleaning-business operators
+  already know the "check your email for DocuSign" pattern.
+- Legal/compliance settled (ESIGN Act, UETA, e-IDAS in EU). The
+  audit trail is built-in.
+- Tidy doesn't need to handle signature crypto, replay attacks, or
+  certificate management.
+- JWT auth (integration key + user ID + RSA key) is server-to-server
+  with no user interaction.
+
+**Swap path (deferred):** the design routes everything through an
+internal abstraction (`app/src/lib/esign.ts`). Swapping to Dropbox
+Sign or BoldSign means re-implementing the provider in
+`lib/esign/docusign.ts` + a sibling `lib/esign/dropbox-sign.ts`. The
+rest of the system is unchanged. Don't do this unless the DocuSign
+per-envelope pricing becomes a problem.
+
+### 20.2 The "send" workflow — the prerequisite that's actually missing
+
+Before any DocuSign work, the "send a bid to the customer" path
+needs to exist. Today the bid status enum has `sent` but
+`draft → sent` only flips a flag — no email, no envelope, nothing
+the customer ever sees. This is the load-bearing prerequisite.
+
+**The fix:** `POST /api/bids/:id/send` becomes the canonical "send"
+action. The route:
+
+1. Validates the bid is in `draft` (or `lost` — re-send).
+2. Tier-gates the DocuSign path (Business+ required, see §20.3).
+3. **Free tier:** creates a `bidShareTokens` row (already exists per
+   §2.5), emails the customer the `bidSent` template with the share
+   link. Customer opens the link, sees the bid, prints and signs
+   on paper. Status flips to `sent`.
+4. **Business+ tier:** creates a DocuSign envelope (see §20.4),
+   records `docusignEnvelopeId` + `docusignEnvelopeStatus = 'sent'`.
+   DocuSign emails the customer. Status flips to `pending_signature`.
+5. Updates `sentAt` on first send, idempotent on retry.
+6. Records `usage_events.type = 'bid_sent'` (already in the enum).
+
+**Why a new route, not extending `PATCH /api/bids/:id/status`:**
+the status route is a pure flag flip. The send action has external
+side effects (email, DocuSign envelope, R2 upload) and deserves its
+own route for clearer error handling and observability. The status
+route stays for non-send transitions (`sent → viewed`, `viewed → won`
+or `lost`, etc.).
+
+### 20.3 Tier gating — Business+ required for e-signature
+
+Per §17.2 (PR B), tier-gating is a load-bearing fix because the
+day-12 email's promise of "no share links after trial" is currently
+a lie. The DocuSign flow lands with the tier-gating work, since
+"send for signature" is the most visible tier-dependent feature.
+
+**Rule:** `POST /api/bids/:id/send` is allowed for any tier (Free
+gets the share-link-only path, Business+ gets the DocuSign path).
+The DocuSign path requires `tier === 'business' || tier === 'apex'`.
+The `requireTier('business')` middleware from §17.2 wraps the
+DocuSign-specific code path; the share-link path runs for any tier.
+
+**Grandfather question (also from §17.2):** first user whose trial
+expires will see their share links stop working. Default to (a)
+hard break. The e-sig workflow means the Free tier experience is
+"share link, print, sign" — that's still functional, just lower-fidelity
+than DocuSign.
+
+### 20.4 DocuSign envelope creation
+
+For Business+ tier, the send route:
+
+1. Renders the bid PDF via `app/src/lib/pdf.ts` (existing).
+2. Uploads the PDF to DocuSign as the envelope document.
+3. Adds a sign-here tab at the bottom of the document (anchor
+   string: `"sig:customer"`, falls back to a fixed Y position on
+   the signature line).
+4. Adds a single recipient: the bid's customer `contactEmail`, name
+   from `contactName`. Role: `signer`.
+5. Sets the envelope status to `sent` (DocuSign emails the customer).
+6. Stores `docusignEnvelopeId` + `docusignEnvelopeStatus = 'sent'`
+   + `sentAt = now()` on the bid row.
+7. Records a `bid_envelope_created` usage event.
+
+**Returns:** `{ ok: true, envelopeId, signHereUrl }`. The
+`signHereUrl` is the embedded signing URL — used for v2 in-app
+signing. For MVP we just tell the operator "envelope sent, customer
+will get an email."
+
+### 20.5 Webhook — DocuSign → Tidy
+
+`POST /api/docusign/webhook` — no `requireAuth` middleware. The
+DocuSign HMAC signature is the auth. Verifies the signature against
+`env.DOCUSIGN_WEBHOOK_SECRET` (HMAC-SHA256 of the raw body).
+
+Events Tidy cares about:
+
+| DocuSign event | Tidy action |
+|---|---|
+| `envelope-sent` | (informational) — record `envelope_status_changed` event, log. |
+| `envelope-delivered` | (informational) — record event, log. |
+| `envelope-completed` | (load-bearing) — see §20.6. |
+| `envelope-declined` | Flip bid status to `declined`. Record event. The "declined" reason text is stored in `bids.docusignDeclineReason` for the operator's view. |
+| `envelope-voided` | Flip bid status back to `draft` (so the operator can re-send). Record event. |
+| `recipient-completed` | (informational) — log who signed when. |
+
+**Idempotency:** new `docusign_events` table keyed by
+DocuSign's notification ID (unique per event, like Stripe's
+`event.id`). If the row exists, the webhook returns 200 immediately
+and DocuSign considers the retry delivered. Same pattern as
+`stripe_events` (§16.5).
+
+### 20.6 Envelope completed — the load-bearing handler
+
+When DocuSign fires `envelope-completed`:
+
+1. Look up the bid by `docusignEnvelopeId`.
+2. Download the signed PDF from DocuSign
+   (`GET /envelopes/{id}/documents/{docId}` — the "combined" PDF
+   with the customer's signature baked in).
+3. Upload to R2 at `bids/{bidId}/signed.pdf`. Set
+   `bids.signedPdfR2Key = 'bids/{bidId}/signed.pdf'`.
+4. Flip `bids.status = 'signed'`, `bids.signedAt = now()`.
+5. Record a `bid_status_changed` usage event (`from: 'pending_signature',
+   to: 'signed'`) — this is the same event the existing status
+   transition route records, so the trial health score picks it up
+   (§7.3: 15 points for won, but for free tier the score still
+   benefits from a signed bid since it's a high-intent action).
+6. Email the operator: a new `bidSignedByCustomer` template —
+   "Customer signed! View the signed copy: {link}". Uses the
+   operator's `forwardingEmail` for BCC.
+7. Sync to HubSpot: bump the deal stage to "Signed" (or whatever
+   the equivalent is — the HubSpot wrapper needs a new stage
+   value, see §20.9).
+
+### 20.7 Signed PDF viewer
+
+`GET /api/bids/:id/signed-pdf` — streams the signed PDF from R2. If
+`bids.signedPdfR2Key` is null, returns 404 with a clear error. 403
+if the active org doesn't own the bid (the §15 isolation proof must
+hold for this route too — extend the script in PR B).
+
+`GET /app/bids/:id/signed` — the HTML view. Renders a PDF viewer
+(embedded `<iframe>` with the signed PDF stream) + a metadata
+panel: "Signed by [name] on [date]. IP: [ip]. Audit ID: [envelopeId]."
+The audit panel re-uses the metadata DocuSign includes in the
+envelope-completed payload (we should store it on `bids.signedMetadata`
+JSON for the operator's view).
+
+### 20.8 Status machine extension
+
+Current: `draft → sent → viewed → won | lost`.
+
+New (Business+ tier):
+```
+draft → sent                    (free-tier share-link send)
+draft → pending_signature       (business+ DocuSign send)
+pending_signature → signed      (envelope-completed webhook)
+pending_signature → declined    (envelope-declined webhook)
+pending_signature → sent        (re-send via share link, edge case)
+pending_signature → draft       (envelope-voided webhook, re-send)
+signed → won                    (operator marks won)
+sent → viewed                   (free-tier share link opened)
+sent → won                      (operator marks won, paper-signed)
+```
+
+`viewed` still exists for the Free tier's share-link flow. The
+status machine is the union of both paths.
+
+The `BID_STATUS_TRANSITIONS` map (in `app/src/routes/bids.ts:1054`)
+gets updated to include the new edges. The `PATCH /:id/status`
+route stays as the pure-flag-flip endpoint for non-send transitions.
+
+### 20.9 Schema additions (new migration `0020_docusign.sql`)
+
+```sql
+ALTER TABLE bids ADD COLUMN docusign_envelope_id TEXT;
+ALTER TABLE bids ADD COLUMN docusign_envelope_status TEXT;
+  -- 'created' | 'sent' | 'delivered' | 'completed' | 'declined' | 'voided'
+ALTER TABLE bids ADD COLUMN docusign_decline_reason TEXT;
+ALTER TABLE bids ADD COLUMN signed_at INTEGER;        -- epoch ms
+ALTER TABLE bids ADD COLUMN signed_pdf_r2_key TEXT;  -- 'bids/{id}/signed.pdf'
+ALTER TABLE bids ADD COLUMN signed_metadata TEXT;    -- JSON: who/when/ip/envelopeId
+
+CREATE TABLE docusign_events (
+  id TEXT PRIMARY KEY,                  -- DocuSign notification ID
+  envelope_id TEXT NOT NULL,
+  type TEXT NOT NULL,                    -- envelope-sent, envelope-completed, etc.
+  payload TEXT NOT NULL,                -- raw JSON
+  org_id TEXT,                           -- resolved from the bid
+  bid_id TEXT,                           -- resolved from the envelope
+  processed_at INTEGER NOT NULL,
+  FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE SET NULL,
+  FOREIGN KEY (bid_id) REFERENCES bids(id) ON DELETE SET NULL
+);
+CREATE INDEX docusign_events_envelope_idx ON docusign_events (envelope_id);
+CREATE INDEX docusign_events_org_idx ON docusign_events (org_id);
+```
+
+`bids.status` enum needs to expand to include `pending_signature`,
+`signed`, and `declined`. SQLite doesn't have native enums, but the
+Drizzle schema uses a string column with a check constraint. The
+migration adds the new values.
+
+### 20.10 Configuration (wrangler.toml + secrets)
+
+```toml
+# wrangler.toml [vars]
+DOCUSIGN_USER_ID = "..."          # Tidy user ID in DocuSign
+DOCUSIGN_ACCOUNT_ID = "..."       # DocuSign account/server ID
+DOCUSIGN_BASE_PATH = "https://demo.docusign.net/restapi"  # sandbox
+# Prod base path: "https://www.docusign.net/restapi"
+DOCUSIGN_INTEGRATION_KEY = "..."  # JWT integration key
+DOCUSIGN_RSA_PRIVATE_KEY = "..."  # the .pem file contents (secret, multi-line)
+DOCUSIGN_WEBHOOK_SECRET = "..."   # HMAC for webhook verification
+```
+
+The RSA private key is the trickiest: it's a multi-line PEM and
+`wrangler secret put` handles that with `<<<` heredoc syntax. The
+build process reads it once at deploy time, signs the JWT, and
+caches the access token in memory until it expires (~1 hour).
+
+### 20.11 Files touched
+
+- `app/src/lib/esign.ts` — new internal abstraction
+- `app/src/lib/esign/docusign.ts` — new DocuSign provider implementation
+- `app/src/lib/email-templates.ts` — add `bidSent` (already exists, may
+  need polish), `bidSignedByCustomer`
+- `app/src/routes/bids.ts` — add `POST /:id/send` (the new canonical
+  "send" action with tier-gating)
+- `app/src/routes/docusign-webhook.ts` — new webhook handler
+- `app/src/routes/bids.ts` — add `GET /:id/signed-pdf`
+- `app/src/routes/app-bid-detail.ts` — add "View signed PDF" link +
+  signed-pdf inline viewer
+- `app/migrations/0020_docusign.sql` — new columns + docusign_events
+  table + bids.status enum expansion
+- `app/src/db/schema.ts` — add the new columns + table
+- `app/wrangler.toml` — DocuSign config (vars + secrets)
+- `app/src/lib/hubspot.ts` — add `signed` deal stage (new HubSpot
+  stage value, requires TidySuite team to add the stage in HubSpot
+  before deploy)
+- `app/scripts/verify-org-isolation.ts` — extend with an
+  envelope-lifecycle test (mock DocuSign or use a sandbox envelope)
+
+### 20.12 PRs (3 PRs, ordered by risk/visibility)
+
+- **PR G — "send" workflow + tier-gating.** Builds the
+  `POST /api/bids/:id/send` route. Free tier gets the share-link
+  email (uses the existing `bidSent` template). This unblocks the
+  current "send" gap. Lands with §17.2 (the `requireTier` middleware).
+  ~150 lines. No DocuSign yet.
+- **PR H — DocuSign integration.** Adds the DocuSign provider,
+  envelope creation, webhook handler, signed-PDF storage, status
+  extensions. Requires DocuSign sandbox account + API credentials.
+  ~300 lines + a new migration.
+- **PR I — signed-PDF viewer + operator notification.** Adds the
+  HTML viewer on the bid detail, the `bidSignedByCustomer` email,
+  HubSpot deal-stage sync. ~80 lines.
+
+PR G is the most user-visible fix (it actually makes the "send"
+button do something). PR H is the value-add. PR I is polish.
+
+### 20.13 What's deferred (v2+)
+
+- **Embedded signing** — show the DocuSign signing UI in an iframe
+  inside the app instead of via email. Better UX (operator can
+  hand the customer a tablet in person), but adds UI complexity.
+- **Bulk send** — send the same bid to multiple customers (e.g. for
+  RFP-style bidding). Low priority for a SaaS targeting solo
+  operators.
+- **Templates** — DocuSign templates for repeated boilerplate
+  (warranty, terms, etc.) per industry. v2 conversation.
+- **SMS-based signing** — DocuSign's SMS delivery option. v2.
+
 ---
 
 **Last updated:** 2026-08-10 (v0.9 — dark purple background, brighter
 amber, surface treatment, PDF header + signature re-layout, logo
 decision deferred, per-org isolation proof; v0.9.1 — Stripe Scope A,
 trial completeness A/B/C/D, self-service password reset, OAuth
-providers (Google + Apple + Microsoft))
-**Next:** PR A — welcome email + operator BCC for trial emails
-(§17.1). Smallest user-visible win, ~50 lines + one new template.
-Then PR B (tier-gating), PR C (Stripe + /app/billing, lands with
-§16), PR D (rollups + extension), §18 (password reset), §19 (OAuth).
+providers (Google + Apple + Microsoft), DocuSign e-signature
+integration for bid signing)
+**Next:** PR G — "send" workflow + tier-gating (§20.12 PR G). The
+load-bearing fix: today `draft → sent` is a no-op flag flip. PR G
+makes the "Send" button actually email the customer. Lands with
+§17.2 (the `requireTier` middleware). Then PR A (welcome email),
+PR H (DocuSign), PR I (signed-PDF viewer), PR C (Stripe), PR D
+(rollups), §18 (password reset), §19 (OAuth), and the original v0.9
+work (PDF header/sig, empty-bid error, LLM per-form, landing page
+update).
