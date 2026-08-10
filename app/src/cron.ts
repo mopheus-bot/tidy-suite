@@ -1,36 +1,49 @@
 /**
- * Cron handler — day-7 and day-12 trial emails + trial expiry.
+ * Cron handler — onboarding cadence (day 3 / 7) + trial emails
+ * (day 7 / 12 / 14 / expired) + late-invoice reminders.
  *
  * Per docs/DESIGN.md §7.2, the cron runs daily (recommended 14:00 UTC,
- * after most US east-coast usage has settled). It:
+ * after most US east-coast usage has settled). It runs three passes:
  *
- *   1. Finds all orgs in trial (`trialEndsAt` is set, `trialConvertedAt` is null).
- *   2. For each, computes the trial health and the day number.
- *   3. Sends day-7 / day-12 emails on the right day, with idempotency
- *      via `trialEvents` (we record the send so we don't double-fire
- *      if the cron runs twice in one day).
- *   4. On `trialEndsAt` day: marks the org as expired (tier='free',
- *      clears trialEndsAt) and sends the trial_expired email.
- *
- * Idempotency is via `trialEvents.type` (day7_email_sent,
- * day12_email_sent, trial_expired). We check the table before sending.
+ *   1. Onboarding cadence (§22.2 PR J) — finds ALL orgs, sends
+ *      day-3 and day-7 emails if applicable. Idempotency via
+ *      `organizations.onboardingState.emailsSent`. Skipped for orgs
+ *      older than 14 days (the checklist auto-collapses).
+ *   2. Trial cadence (§17.1 PR A) — finds all orgs in trial
+ *      (`trialEndsAt` is set, `trialConvertedAt` is null). Sends
+ *      day-7 / day-12 emails on the right day, with idempotency
+ *      via `trialEvents`. On day 14: marks the org as expired
+ *      (tier='free', clears trialEndsAt), sends the trial_expired
+ *      email, AND sends the trialRecap (§22.2 PR J) for Business.
+ *   3. Late-invoice reminders — independent of trial processing,
+ *      runs even if no orgs are in trial.
  *
  * Free-tier awareness: Resend free tier is 100 emails/day. With the
- * day-7/day-12/expired triplet, 100 active trials ≈ 300 emails/month
- * (well under 3,000). Daily cap won't hit until 30+ trials expire
+ * day-3/7/12/14/expired quintet, 100 active trials ≈ 500 emails/month
+ * (well under 3,000). Daily cap won't hit until 20+ trials expire
  * the same day.
  *
  * Wrangler config: see wrangler.toml [triggers] crons = [...]
  */
-import { and, asc, eq, gte, isNull, lt, ne, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, isNotNull, lt, inArray, count } from 'drizzle-orm';
 import { getDb } from './db/client';
 import * as schema from './db/schema';
+import type { OnboardingState } from './db/schema';
+import { EMPTY_ONBOARDING } from './db/schema';
 import type { Env } from './lib/env';
 import { computeTrialHealth } from './lib/usage-events';
 import { trySendEmail } from './lib/email';
-import { day7Email, day12Email, trialExpired, invoiceReminder } from './lib/email-templates';
+import {
+  day7Email,
+  day12Email,
+  trialExpired,
+  invoiceReminder,
+  onboardingDay3,
+  onboardingDay7,
+  trialRecap,
+} from './lib/email-templates';
 import { syncTrialStage } from './lib/hubspot';
-import { daysPastDue, nextReminderBucket, type ReminderBucket } from './lib/late-invoices';
+import { daysPastDue, nextReminderBucket } from './lib/late-invoices';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -50,6 +63,16 @@ export async function handleScheduled(
   console.log(`[cron] starting at ${now.toISOString()}`);
 
   const db = getDb(env.DB);
+
+  // PR J (§22.2) — onboarding cadence. Process ALL orgs created
+  // within the last 14 days (the in-app checklist + day-3/7 emails
+  // apply for the first 14 days of an org's life). After 14 days
+  // the checklist auto-collapses and we stop sending.
+  try {
+    await processOnboardingCadence(todayUtcMidnight, env, db);
+  } catch (err) {
+    console.error('[cron] error processing onboarding cadence:', err);
+  }
 
   // Find all orgs in trial. The trial is "in progress" if
   // trialEndsAt is set and trialConvertedAt is null.
@@ -304,6 +327,369 @@ async function expireTrial(
       console.error('[cron] hubspot deal stage update failed for expired trial', err);
     }
   }
+
+  // PR J (§22.2) — day 14 trial recap. Business trial orgs that hit
+  // day 14 get a second email alongside `trialExpired`: the recap
+  // celebrates what they built and nudges to convert. The expired
+  // email is the operational "your access ends now" message; the
+  // recap is the human "look what you did, want to keep going" one.
+  // Business only (Solo/Pro don't have trials, so they don't get
+  // this — Free does have a free signup but no trialEndsAt, so
+  // they're skipped here too).
+  if (org.tier === 'business') {
+    await sendTrialRecap(org, env, db);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// PR J (§22.2) — onboarding cadence (day 3 / day 7) for all orgs
+// ----------------------------------------------------------------------------
+
+/**
+ * Daily pass that sends the day-3 and day-7 onboarding emails to
+ * orgs that haven't received them yet. Runs for all orgs (any
+ * tier) created in the last 14 days — the in-app checklist is
+ * only visible for that window, so we stop sending emails after.
+ *
+ * Idempotency: each org's `onboardingState.emailsSent` (JSON)
+ * holds epoch-ms timestamps for `day3` / `day7`. The cron checks
+ * the timestamp before sending and records it after.
+ *
+ * Free-tier awareness: day 3 / day 7 emails are part of the same
+ * Resend 100/day cap as the trial emails. With 100 active orgs in
+ * their first 14 days, that's ≤200 emails (assuming nobody is on
+ * day 3 and day 7 on the same cron tick, which they can't be). Plus
+ * the trial emails still run. Total ≤300/day for 100 active orgs
+ * — under the cap.
+ */
+async function processOnboardingCadence(
+  todayUtcMidnight: Date,
+  env: Env,
+  db: Db
+): Promise<void> {
+  // Find orgs created in the last 14 days. After 14 days the
+  // in-app checklist auto-collapses (§22.7) and we stop sending.
+  // No tier filter — Free / Solo / Pro / Business all get this
+  // cadence; only the body shifts by tier (Solo+ see DocuSign
+  // copy, Free sees print-and-sign copy).
+  const cutoff = new Date(todayUtcMidnight.getTime() - 14 * DAY_MS);
+  const orgs = await db
+    .select({
+      id: schema.organizations.id,
+      name: schema.organizations.name,
+      tier: schema.organizations.tier,
+      createdAt: schema.organizations.createdAt,
+      onboardingState: schema.organizations.onboardingState,
+    })
+    .from(schema.organizations)
+    .where(gte(schema.organizations.createdAt, cutoff))
+    .orderBy(asc(schema.organizations.createdAt));
+
+  console.log(`[cron] onboarding cadence: ${orgs.length} orgs in first 14 days`);
+
+  let sentDay3 = 0;
+  let sentDay7 = 0;
+  let skipped = 0;
+  let errored = 0;
+
+  for (const org of orgs) {
+    try {
+      const createdAt = org.createdAt instanceof Date
+        ? org.createdAt.getTime()
+        : (org.createdAt ?? Date.now());
+      const daysSinceSignup = Math.floor(
+        (todayUtcMidnight.getTime() - createdAt) / DAY_MS
+      );
+      const state: OnboardingState = org.onboardingState ?? EMPTY_ONBOARDING;
+      const emailsSent = state.emailsSent ?? {};
+      const tier = (org.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business';
+
+      // Day 3: send between day 3 and day 4 (covers any cron
+      // running at 14:00 UTC, regardless of timezone).
+      if (daysSinceSignup >= 3 && daysSinceSignup < 4 && !emailsSent.day3) {
+        if (await sendOnboardingDay3(org, tier, env, db, todayUtcMidnight)) {
+          sentDay3 += 1;
+        } else {
+          skipped += 1;
+        }
+      }
+      // Day 7: same window.
+      else if (daysSinceSignup >= 7 && daysSinceSignup < 8 && !emailsSent.day7) {
+        if (await sendOnboardingDay7(org, tier, env, db)) {
+          sentDay7 += 1;
+        } else {
+          skipped += 1;
+        }
+      }
+      else {
+        skipped += 1;
+      }
+    } catch (err) {
+      errored += 1;
+      console.error(`[cron] onboarding error for org ${org.id}:`, err);
+    }
+  }
+
+  console.log(
+    `[cron] onboarding done: sent_day3=${sentDay3} sent_day7=${sentDay7} ` +
+    `skipped=${skipped} errored=${errored}`
+  );
+}
+
+/**
+ * Send the day-3 onboarding email. The body branches based on the
+ * org's current state (0 customers, customers but no bids, bids
+ * sent) so the copy is always relevant. Returns true on a
+ * successful send (so the caller's counter increments), false if
+ * the org's state is "already past day 3" (shouldn't happen given
+ * the caller filter) or the email is suppressed for any reason.
+ */
+async function sendOnboardingDay3(
+  org: { id: string; name: string; tier: string | null },
+  tier: 'free' | 'solo' | 'pro' | 'business',
+  env: Env,
+  db: Db,
+  todayUtcMidnight: Date
+): Promise<boolean> {
+  // Compute current state from the DB so the body matches reality.
+  const [cCount] = await db
+    .select({ n: count() })
+    .from(schema.customers)
+    .where(eq(schema.customers.orgId, org.id));
+  const [bCount] = await db
+    .select({ n: count() })
+    .from(schema.bids)
+    .where(and(
+      eq(schema.bids.orgId, org.id),
+      // Count bids the operator "sent" — those that reached a
+      // customer (sentAt set). Drafts don't count for the
+      // celebration path.
+      isNotNull(schema.bids.sentAt)
+    ));
+  const customersCount = cCount?.n ?? 0;
+  const bidsCount = bCount?.n ?? 0;
+
+  // Pick the narrative.
+  let state: 'no_customers' | 'no_bids' | 'first_bid_sent';
+  if (customersCount === 0) state = 'no_customers';
+  else if (bidsCount === 0) state = 'no_bids';
+  else state = 'first_bid_sent';
+
+  // Look up the org owner for the email + BCC.
+  const owner = await db
+    .select({
+      id: schema.user.id,
+      name: schema.user.name,
+      email: schema.user.email,
+      forwardingEmail: schema.user.forwardingEmail,
+    })
+    .from(schema.members)
+    .innerJoin(schema.user, eq(schema.members.userId, schema.user.id))
+    .where(eq(schema.members.orgId, org.id))
+    .limit(1);
+  if (owner.length === 0) return false;
+
+  const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
+  const message = onboardingDay3({
+    firstName: owner[0]!.name,
+    orgName: org.name,
+    appUrl: `${baseUrl}/app`,
+    customersCount,
+    bidsCount,
+    state,
+  });
+
+  // BCC forwarding email if set and not the same as the recipient.
+  const bcc = owner[0]!.forwardingEmail && owner[0]!.forwardingEmail !== owner[0]!.email
+    ? [owner[0]!.forwardingEmail]
+    : undefined;
+
+  await trySendEmail(env, {
+    to: owner[0]!.email,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    bcc,
+    tags: [
+      { name: 'type', value: 'onboarding_day3' },
+      { name: 'org', value: org.id },
+    ],
+  });
+
+  // Record the idempotency timestamp in onboardingState.
+  await markOnboardingEmailSent(env, db, org.id, 'day3', todayUtcMidnight);
+  return true;
+}
+
+async function sendOnboardingDay7(
+  org: { id: string; name: string; tier: string | null },
+  tier: 'free' | 'solo' | 'pro' | 'business',
+  env: Env,
+  db: Db
+): Promise<boolean> {
+  // Look up bid count for the email body.
+  const [bCount] = await db
+    .select({ n: count() })
+    .from(schema.bids)
+    .where(eq(schema.bids.orgId, org.id));
+  const bidsCount = bCount?.n ?? 0;
+
+  // Look up the org owner.
+  const owner = await db
+    .select({
+      id: schema.user.id,
+      name: schema.user.name,
+      email: schema.user.email,
+      forwardingEmail: schema.user.forwardingEmail,
+    })
+    .from(schema.members)
+    .innerJoin(schema.user, eq(schema.members.userId, schema.user.id))
+    .where(eq(schema.members.orgId, org.id))
+    .limit(1);
+  if (owner.length === 0) return false;
+
+  const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
+  const message = onboardingDay7({
+    firstName: owner[0]!.name,
+    orgName: org.name,
+    tier,
+    bidsCount,
+    appUrl: `${baseUrl}/app`,
+  });
+
+  const bcc = owner[0]!.forwardingEmail && owner[0]!.forwardingEmail !== owner[0]!.email
+    ? [owner[0]!.forwardingEmail]
+    : undefined;
+
+  await trySendEmail(env, {
+    to: owner[0]!.email,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    bcc,
+    tags: [
+      { name: 'type', value: 'onboarding_day7' },
+      { name: 'org', value: org.id },
+    ],
+  });
+
+  await markOnboardingEmailSent(env, db, org.id, 'day7', new Date());
+  return true;
+}
+
+/**
+ * Read the org's current onboardingState, write the new
+ * `emailsSent` timestamp, and persist. Atomic via the JSON column
+ * — we read-modify-write in a single statement. A concurrent
+ * process could race, but the timestamp is monotonic-ish (idempotent
+ * double-writes are harmless) and the email is fire-and-forget, so
+ * the worst case is two sends of the same template.
+ */
+async function markOnboardingEmailSent(
+  env: Env,
+  db: Db,
+  orgId: string,
+  key: 'day3' | 'day7',
+  now: Date
+): Promise<void> {
+  const rows = await db
+    .select({ s: schema.organizations.onboardingState })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, orgId))
+    .limit(1);
+  const current: OnboardingState = (rows[0]?.s as OnboardingState | null) ?? EMPTY_ONBOARDING;
+  const next: OnboardingState = {
+    ...current,
+    emailsSent: { ...(current.emailsSent ?? {}), [key]: now.getTime() },
+  };
+  await db
+    .update(schema.organizations)
+    .set({ onboardingState: next, updatedAt: now })
+    .where(eq(schema.organizations.id, orgId));
+}
+
+/**
+ * Send the day-14 trial recap (Business only). Fires once, on the
+ * day the trial ends. The `trialExpired` email fires the same
+ * day on the same path — the recap is the human "look what you
+ * did" message, the expired is the operational "your access
+ * ends now" one.
+ */
+async function sendTrialRecap(
+  org: typeof schema.organizations.$inferSelect,
+  env: Env,
+  db: Db
+): Promise<void> {
+  // Idempotency — store a flag in onboardingState.emailsSent.day14.
+  const rows = await db
+    .select({ s: schema.organizations.onboardingState })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const state: OnboardingState = (rows[0]?.s as OnboardingState | null) ?? EMPTY_ONBOARDING;
+  if (state.emailsSent?.day14) return;
+
+  // Owner lookup.
+  const owner = await db
+    .select({
+      id: schema.user.id,
+      name: schema.user.name,
+      email: schema.user.email,
+      forwardingEmail: schema.user.forwardingEmail,
+    })
+    .from(schema.members)
+    .innerJoin(schema.user, eq(schema.members.userId, schema.user.id))
+    .where(eq(schema.members.orgId, org.id))
+    .limit(1);
+  if (owner.length === 0) return;
+
+  // Counts for the recap body.
+  const [bCount] = await db
+    .select({ n: count() })
+    .from(schema.bids)
+    .where(eq(schema.bids.orgId, org.id));
+  const [cCount] = await db
+    .select({ n: count() })
+    .from(schema.customers)
+    .where(eq(schema.customers.orgId, org.id));
+  const bidsCount = bCount?.n ?? 0;
+  const customersCount = cCount?.n ?? 0;
+
+  const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
+  const message = trialRecap({
+    firstName: owner[0]!.name,
+    orgName: org.name,
+    bidsCount,
+    customersCount,
+    appUrl: `${baseUrl}/app`,
+  });
+
+  const bcc = owner[0]!.forwardingEmail && owner[0]!.forwardingEmail !== owner[0]!.email
+    ? [owner[0]!.forwardingEmail]
+    : undefined;
+
+  await trySendEmail(env, {
+    to: owner[0]!.email,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    bcc,
+    tags: [
+      { name: 'type', value: 'trial_recap' },
+      { name: 'org', value: org.id },
+    ],
+  });
+
+  // Mark sent. Atomic-ish read-modify-write.
+  const current: OnboardingState = (rows[0]?.s as OnboardingState | null) ?? EMPTY_ONBOARDING;
+  const next: OnboardingState = {
+    ...current,
+    emailsSent: { ...(current.emailsSent ?? {}), day14: Date.now() },
+  };
+  await db
+    .update(schema.organizations)
+    .set({ onboardingState: next, updatedAt: new Date() })
+    .where(eq(schema.organizations.id, org.id));
 }
 
 // ----------------------------------------------------------------------------

@@ -25,6 +25,46 @@ import { sqliteTable, text, integer, index, uniqueIndex, type AnySQLiteColumn } 
 import { sql } from 'drizzle-orm';
 
 // ============================================================================
+// Shared types
+// ============================================================================
+
+/**
+ * v0.9.1 (§22) — onboarding cadence state. Stored as JSON on
+ * `organizations.onboardingState`. Read on every dashboard load
+ * and updated by the cron (idempotency) + the /api/onboarding/checklist
+ * endpoint (user-driven collapse / manual mark).
+ *
+ * `checklist` is the 4-step in-app onboarding checklist:
+ *   - customer: added their first customer
+ *   - bid:     built their first draft bid
+ *   - pdf:     generated a PDF
+ *   - sent:    sent the bid (Solo+) OR printed and signed (Free)
+ *
+ * `emailsSent` is the cron idempotency record (epoch ms when each
+ * email was last sent). A cron tick re-running within the same day
+ * sees the timestamp and skips. Storing epoch ms (rather than just
+ * a boolean) means we can also tell "we sent the day-3 email 4 days
+ * ago and the operator is on day 7 now — don't re-send day-3 again."
+ *
+ * `collapsedAt` is the user-driven "I've seen this checklist, hide
+ * it" timestamp. After day 14, the dashboard auto-collapses the
+ * checklist; the operator can also collapse it manually any time.
+ */
+export type OnboardingChecklistKey = 'customer' | 'bid' | 'pdf' | 'sent';
+export type OnboardingEmailKey = 'day3' | 'day7' | 'day14';
+export type OnboardingState = {
+  checklist: Partial<Record<OnboardingChecklistKey, boolean>>;
+  emailsSent: Partial<Record<OnboardingEmailKey, number>>;
+  collapsedAt: number | null;
+};
+
+export const EMPTY_ONBOARDING: OnboardingState = {
+  checklist: {},
+  emailsSent: {},
+  collapsedAt: null,
+};
+
+// ============================================================================
 // §A. better-auth core tables
 // ============================================================================
 
@@ -134,6 +174,19 @@ export const organizations = sqliteTable('organizations', {
   stripeCustomerId: text('stripe_customer_id'),
   // Free-form settings JSON (currency, default price profile, etc.).
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
+  // v0.9.1 (§22) — onboarding cadence state. JSON blob:
+  //   { checklist: { customer: bool, bid: bool, pdf: bool, sent: bool },
+  //     emailsSent: { day3: number, day7: number, day14: number },
+  //     collapsedAt: number | null }
+  // - checklist: 4-step in-app onboarding checklist on /app/dashboard
+  // - emailsSent: idempotency keys for the cron-sent day-3/7/14 emails
+  //   (epoch ms when sent, so re-runs can detect without re-firing)
+  // - collapsedAt: when the operator collapsed the checklist (after day
+  //   14, the checklist auto-collapses into a "Help" link)
+  // Why local JSON, not a separate table: 4 booleans + 3 timestamps per
+  // org, queried once per dashboard load. The JSON is small enough to
+  // read+parse in a single D1 row read. See migration 0021.
+  onboardingState: text('onboarding_state').$type<OnboardingState | null>(),
   // Per-org email FROM address (v2 of the email architecture,
   // 2026-08-10). Format: "Name <email@domain>" or just "email@domain".
   // When set, every email Tidy sends on this org's behalf uses this
@@ -172,12 +225,13 @@ export const organizations = sqliteTable('organizations', {
   // on every poll. See migration 0017.
   cfZoneId: text('cf_zone_id'),
   // ──── v0.8 growth infra (week 7) ────
-  // Tier the org is on. `free` (default) is the closed-loop calculator
-  // (no share links, no CRM). `business` unlocks share links, concierge
-  // support, and the embedded CRM (week 7+). `apex` is a future tier
-  // (week 10+). All new orgs start in 14-day `business` trial; on
-  // expiry, they auto-fall-back to `free` unless converted.
-  tier: text('tier', { enum: ['free', 'business', 'apex'] }).notNull().default('free'),
+  // Tier the org is on. v0.9.1 (§6) adds 'solo' and 'pro' between
+  // 'free' and 'business' for the new pricing model. The DB enum
+  // accepts all five forward-compatibly; v1 code only ever writes
+  // 'free' or 'business' (Solo/Pro ship with Stripe in PR C). All
+  // new orgs start in 14-day `business` trial; on expiry, they
+  // auto-fall-back to `free` unless converted.
+  tier: text('tier', { enum: ['free', 'solo', 'pro', 'business', 'apex'] }).notNull().default('free'),
   // ISO epoch ms. Set on org creation to (now + 14 days). The cron job
   // expires the trial at this time, falling the org back to `free`.
   trialEndsAt: integer('trial_ends_at', { mode: 'timestamp_ms' }),

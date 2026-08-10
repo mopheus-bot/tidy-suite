@@ -11,10 +11,11 @@
  * works as a plain POST, but JS makes it feel like an SPA (no full reload).
  */
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { eq, and, isNotNull } from 'drizzle-orm';
 import { createAuth } from '../lib/auth';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
+import { EMPTY_ONBOARDING, type OnboardingState } from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary, APP_TOPNAV } from '../lib/page';
@@ -36,7 +37,21 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspects, currentPath }: { user: SessionUser; orgs: OrgSummary[]; trial?: import('../lib/page').TrialState; hasBids: boolean; hasCustomers: boolean; hasProspects: boolean; currentPath: string }): string {
+function renderDashboard({
+  user, orgs, trial, hasBids, hasCustomers, hasProspects, hasPdf,
+  onboardingState, autoMarkedSent, currentPath,
+}: {
+  user: SessionUser;
+  orgs: OrgSummary[];
+  trial?: import('../lib/page').TrialState;
+  hasBids: boolean;
+  hasCustomers: boolean;
+  hasProspects: boolean;
+  hasPdf: boolean;
+  onboardingState: OnboardingState;
+  autoMarkedSent: boolean;
+  currentPath: string;
+}): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
         <div class="card" style="margin-top:12px;">
@@ -68,6 +83,19 @@ function renderDashboard({ user, orgs, trial, hasBids, hasCustomers, hasProspect
         </div>
         ${orgsList}
       </div>
+
+      ${renderOnboardingChecklist({
+        state: onboardingState,
+        hasBids,
+        hasCustomers,
+        hasPdf,
+        autoMarkedSent,
+        // Free tier doesn't have share link / DocuSign — the
+        // "send" step swaps to "print and sign on paper" copy. v1
+        // code only writes tier='free' or 'business', so we can
+        // branch on tier='business' (Solo+ ships in PR C).
+        isPaidTier: trial?.tier !== 'free',
+      })}
 
       <section class="modules-section">
         <h2 class="modules-section-header">
@@ -389,6 +417,14 @@ app.get('/', async (c) => {
   let hasBids = false;
   let hasCustomers = false;
   let hasProspects = false;
+  let hasPdf = false;
+  // PR J (§22.2) — onboarding state for the active org. We read
+  // the explicit operator marks, then derive the auto-marks from
+  // the current org state (steps 1-2). Steps 3-4 are also auto-marked
+  // (PDF generated, bid sent) but the operator can override the
+  // 'sent' step via the widget button.
+  let onboardingState: OnboardingState = EMPTY_ONBOARDING;
+  let autoMarkedSent = false; // derived from bids.sentAt; ignored if org is Free
   if (activeOrgId) {
     try {
       const db = getDb(c.env.DB);
@@ -410,16 +446,208 @@ app.get('/', async (c) => {
         .where(eq(schema.prospects.orgId, activeOrgId))
         .limit(1);
       hasProspects = prospectCount.length > 0;
+
+      // PR J — onboarding state + PDF / sent auto-marks.
+      const onboardingRows = await db
+        .select({ s: schema.organizations.onboardingState })
+        .from(schema.organizations)
+        .where(eq(schema.organizations.id, activeOrgId))
+        .limit(1);
+      onboardingState = (onboardingRows[0]?.s as OnboardingState | null) ?? EMPTY_ONBOARDING;
+
+      // Step 3 (PDF generated): any bid with pdfR2Key set.
+      const pdfCount = await db
+        .select({ id: schema.bids.id })
+        .from(schema.bids)
+        .where(and(
+          eq(schema.bids.orgId, activeOrgId),
+          isNotNull(schema.bids.pdfR2Key)
+        ))
+        .limit(1);
+      hasPdf = pdfCount.length > 0;
+      // Step 4 (sent): any bid with sentAt set. For Free tier, the
+      // operator manually clicks "I printed and signed" instead.
+      const sentCount = await db
+        .select({ id: schema.bids.id })
+        .from(schema.bids)
+        .where(and(
+          eq(schema.bids.orgId, activeOrgId),
+          isNotNull(schema.bids.sentAt)
+        ))
+        .limit(1);
+      autoMarkedSent = sentCount.length > 0;
     } catch (err) {
-      console.error('dashboard: failed to count bids/customers/prospects', err);
+      console.error('dashboard: failed to count bids/customers/prospects/onboarding', err);
     }
   }
 
   return c.html(
-    renderDashboard({ user, orgs: orgs as OrgSummary[], trial, hasBids, hasCustomers, hasProspects, currentPath: c.req.path }),
+    renderDashboard({
+      user, orgs: orgs as OrgSummary[], trial,
+      hasBids, hasCustomers, hasProspects, hasPdf,
+      onboardingState, autoMarkedSent,
+      currentPath: c.req.path,
+    }),
     200,
     { 'Cache-Control': 'no-store' }
   );
 });
+
+/**
+ * PR J (§22.2) — in-app 4-step onboarding checklist.
+ *
+ * Rendered on /app for the first 14 days of an org's life, until
+ * the operator collapses it (or all 4 steps are done — at which
+ * point the widget auto-hides since there's nothing left to
+ * check off).
+ *
+ * Steps 1-3 are auto-marked from the org's current state:
+ *   - customer: any customer row exists
+ *   - bid:       any bid row exists
+ *   - pdf:       any bid with pdfR2Key set (via hasPdf from caller)
+ * Step 4 (sent) is the only one the operator explicitly marks,
+ * because the "sent" event happens via the email share link (for
+ * Free: "I printed and signed"), not via an in-app action.
+ *
+ * The widget is purely a server-rendered view of the merged
+ * state. Operator marks POST to /api/onboarding/checklist
+ * (§22.5); auto-marks are computed at render time.
+ */
+function renderOnboardingChecklist({
+  state, hasBids, hasCustomers, hasPdf, autoMarkedSent, isPaidTier,
+}: {
+  state: OnboardingState;
+  hasBids: boolean;
+  hasCustomers: boolean;
+  hasPdf: boolean;
+  autoMarkedSent: boolean;
+  isPaidTier: boolean;
+}): string {
+  // If the operator collapsed, render nothing (they have the
+  // 'Help' link in the topbar if they want it back).
+  if (state.collapsedAt) return '';
+
+  // Compute the effective checklist. Operator marks win where set;
+  // auto-marks fill in the rest. Steps are ordered: 1→2→3→4.
+  const checklist = state.checklist ?? {};
+  const step1 = !!checklist.customer || hasCustomers;
+  const step2 = !!checklist.bid || hasBids;
+  const step3 = !!checklist.pdf || hasPdf;
+  const step4 = !!checklist.sent || autoMarkedSent;
+
+  // Auto-collapse when everything is done. The operator doesn't
+  // need a "you're done" celebration; the module cards below
+  // are the real dashboard.
+  if (step1 && step2 && step3 && step4) return '';
+
+  // Free tier doesn't have share links / DocuSign. The operator
+  // closes the deal by printing the PDF. The "Mark" button copy
+  // and destination reflect this.
+  const step4Label = isPaidTier
+    ? { cta: 'Mark as sent', help: 'Sent via DocuSign — auto-tracks the open.' }
+    : { cta: 'I printed and signed', help: "Free tier — no share link. Print the PDF, get it signed, you're done." };
+
+  const stepHtml = (
+    n: number, label: string, sub: string, done: boolean, cta: { cta: string; help: string; href?: string } | null
+  ) => {
+    const ctaHtml = (() => {
+      if (done || !cta) return '';
+      // Step 4 uses a button that POSTs to /api/onboarding/checklist
+      // (auto-marking doesn't catch it because the "sent" event
+      // happens via the share link, not an in-app action).
+      if (n === 4) {
+        return `<button class="btn btn-sm onb-cta" data-onb-sent type="button">${escape(cta.cta)}</button><div class="onb-help">${escape(cta.help)}</div>`;
+      }
+      // Steps 1-3 are anchors to the relevant page — clicking
+      // the CTA navigates the user to where they take the action.
+      // The step is auto-marked when they actually do the thing.
+      return `<a class="btn btn-sm onb-cta" href="${escape(cta.href ?? '#')}">${escape(cta.cta)}</a><div class="onb-help">${escape(cta.help)}</div>`;
+    })();
+    return `
+    <li class="onb-step ${done ? 'onb-done' : ''}" data-step="${n}">
+      <div class="onb-marker">
+        ${done
+          ? '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 8 7 12 13 4"/></svg>'
+          : `<span class="onb-num">${n}</span>`}
+      </div>
+      <div class="onb-body">
+        <div class="onb-label">${escape(label)}</div>
+        <div class="onb-sub">${escape(sub)}</div>
+        ${ctaHtml}
+      </div>
+    </li>`;
+  };
+
+  return `
+    <section class="onb-checklist" data-onb-checklist aria-label="Onboarding checklist">
+      <div class="onb-head">
+        <div>
+          <div class="onb-eyebrow">First 14 days</div>
+          <h2 class="onb-title">Land your first bid.</h2>
+        </div>
+        <button class="onb-close" data-onb-close type="button" aria-label="Hide checklist">×</button>
+      </div>
+      <ol class="onb-list">
+        ${stepHtml(1, 'Add your first customer', 'Just a name + email. Tidy stores it; you type it once.', step1, { cta: 'Add customer', help: 'Opens /app/customers/new' })}
+        ${stepHtml(2, 'Build your first bid', 'Square footage + a price profile → workloading math.', step2, { cta: 'Build a bid', help: 'Opens /app/bids/new' })}
+        ${stepHtml(3, 'Generate a PDF', 'One click on the bid. Branded cover, line items, terms.', step3, { cta: 'Generate PDF', help: 'Open the bid and click "Generate PDF".' })}
+        ${stepHtml(4, isPaidTier ? 'Send the bid' : 'Print and sign on paper', step4Label.help, step4, { cta: step4Label.cta, help: step4Label.help })}
+      </ol>
+    </section>
+    <script>
+      (function() {
+        var checklist = document.querySelector('[data-onb-checklist]');
+        if (!checklist) return;
+        var closeBtn = checklist.querySelector('[data-onb-close]');
+        if (closeBtn) closeBtn.addEventListener('click', function() {
+          fetch('/api/onboarding/checklist', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ key: 'collapse' })
+          }).then(function(r) { return r.ok ? r.json() : null; })
+            .then(function() { checklist.style.display = 'none'; })
+            .catch(function() { checklist.style.display = 'none'; });
+        });
+        var ctAs = checklist.querySelectorAll('[data-onb-sent]');
+        ctAs.forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            btn.disabled = true;
+            fetch('/api/onboarding/checklist', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ key: 'sent' })
+            }).then(function(r) { return r.ok ? r.json() : null; })
+              .then(function() { window.location.reload(); })
+              .catch(function() { btn.disabled = false; });
+          });
+        });
+      })();
+    </script>
+    <style>
+      .onb-checklist { margin-top:24px; padding:24px 28px; background:var(--paper); border:1px solid rgba(36,21,56,0.10); border-radius:14px; color:var(--ink); box-shadow: 0 0 36px 4px var(--primary-shine), 0 4px 12px rgba(0,0,0,0.30); }
+      .onb-head { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; }
+      .onb-eyebrow { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:10px; letter-spacing:0.16em; text-transform:uppercase; color:var(--amber); margin-bottom:4px; }
+      .onb-title { font-family:'Fraunces',Georgia,serif; font-weight:500; font-size:24px; margin:0; letter-spacing:-0.02em; }
+      .onb-close { background:transparent; border:0; color:rgba(36,21,56,0.55); font-size:24px; line-height:1; cursor:pointer; padding:4px 10px; border-radius:6px; }
+      .onb-close:hover { background:rgba(36,21,56,0.06); color:var(--ink); }
+      .onb-list { list-style:none; padding:0; margin:0; display:grid; gap:12px; }
+      .onb-step { display:grid; grid-template-columns:32px 1fr; gap:12px; align-items:flex-start; padding:12px; border-radius:8px; }
+      .onb-step.onb-done .onb-marker { background:var(--primary); color:var(--on-primary); }
+      .onb-marker { width:32px; height:32px; border-radius:50%; background:rgba(102,51,153,0.10); border:1px solid rgba(102,51,153,0.18); display:inline-flex; align-items:center; justify-content:center; color:var(--primary); font-family:'JetBrains Mono',ui-monospace,monospace; font-size:12px; font-weight:600; }
+      .onb-step.onb-done .onb-marker { background:rgba(102,51,153,0.18); }
+      .onb-step.onb-done .onb-marker { background:var(--primary); color:var(--on-primary); }
+      .onb-num { font-family:'JetBrains Mono',ui-monospace,monospace; }
+      .onb-label { font-weight:600; font-size:15px; margin-bottom:2px; }
+      .onb-sub { font-size:13px; color:var(--ink-3); line-height:1.5; }
+      .onb-cta { margin-top:8px; background:var(--primary); color:var(--on-primary); border:0; }
+      .onb-cta:hover { background:var(--primary-deep); }
+      .onb-cta:disabled { opacity:0.6; cursor:default; }
+      .onb-help { font-size:12px; color:rgba(36,21,56,0.55); margin-top:6px; font-style:italic; }
+      .onb-step.onb-done .onb-label { text-decoration:line-through; color:rgba(36,21,56,0.55); }
+      .onb-step.onb-done .onb-sub, .onb-step.onb-done .onb-help { color:rgba(36,21,56,0.40); }
+    </style>`;
+}
 
 export default app;

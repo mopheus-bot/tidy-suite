@@ -287,13 +287,21 @@ export function requireRole(...allowed: Role[]): MiddlewareHandler<AppContext> {
  * Used by §17.2 / PR B (tier-gating) and §20 (DocuSign Path 0/1).
  * The free tier is "do anything in the calculator"; business+ unlocks
  * share links, DocuSign envelopes, and the bid-send workflow.
+ *
+ * v0.9.1 (§6) — added 'solo' (rank 1) and 'pro' (rank 2) for the
+ * new pricing model. Solo/Pro ship with Stripe in PR C; v1 code
+ * only writes 'free' or 'business'. Forward-compat: this type
+ * already accepts all 5 so adding new tier checks doesn't require
+ * another refactor.
  */
-export type Tier = 'free' | 'business' | 'apex';
+export type Tier = 'free' | 'solo' | 'pro' | 'business' | 'apex';
 
 const TIER_RANK: Record<Tier, number> = {
   free: 0,
-  business: 1,
-  apex: 2,
+  solo: 1,
+  pro: 2,
+  business: 3,
+  apex: 4,
 };
 
 export function hasTierAtLeast(actual: string | null | undefined, min: Tier): boolean {
@@ -407,7 +415,7 @@ export async function loadUserOrgs(
  */
 export type TrialState = {
   isActive: boolean;
-  tier: 'free' | 'business' | 'apex';
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'apex';
   /** epoch ms. Null when not in trial. */
   trialEndsAt: number | null;
   /** epoch ms. Null when not yet converted. */
@@ -440,7 +448,7 @@ export async function getTrialState(
     return { isActive: false, tier: 'free', trialEndsAt: null, trialConvertedAt: null, daysRemaining: 0, hoursRemaining: 0 };
   }
   const row = rows[0]!;
-  const tier = (row.tier ?? 'free') as 'free' | 'business' | 'apex';
+  const tier = (row.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'apex';
   const trialEndsAt = row.trialEndsAt instanceof Date ? row.trialEndsAt.getTime() : (row.trialEndsAt ?? null);
   const trialConvertedAt = row.trialConvertedAt instanceof Date ? row.trialConvertedAt.getTime() : (row.trialConvertedAt ?? null);
   const now = Date.now();

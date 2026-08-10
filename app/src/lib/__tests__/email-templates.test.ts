@@ -14,6 +14,9 @@ import {
   day12Email,
   trialExpired,
   conciergeNotification,
+  onboardingDay3,
+  onboardingDay7,
+  trialRecap,
 } from '../email-templates';
 import type { TrialHealth } from '../usage-events';
 
@@ -196,5 +199,153 @@ describe('conciergeNotification template', () => {
     expect(t.html).toContain('https://tidyhq.app/app/admin/concierge/tk_abc123def456');
     expect(t.text).toContain('Mike');
     expect(t.text).toContain('Repro: open any draft');
+  });
+});
+
+describe('onboardingDay3 template (PR J §22.2)', () => {
+  it('branches subject + copy on no_customers state', () => {
+    const t = onboardingDay3({
+      firstName: 'Mike',
+      orgName: 'Acme',
+      state: 'no_customers',
+      customersCount: 0,
+      bidsCount: 0,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.subject).toContain('first customer');
+    expect(t.html).toContain('No customers yet, Mike');
+    expect(t.html).toContain('Add your first customer');
+    expect(t.html).toContain('https://tidyhq.app/app');
+    expect(t.text).toContain('No customers yet, Mike');
+  });
+
+  it('branches subject + copy on no_bids state and shows customer count', () => {
+    const t = onboardingDay3({
+      firstName: 'Sarah',
+      orgName: 'Acme',
+      state: 'no_bids',
+      customersCount: 3,
+      bidsCount: 0,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.subject).toContain('math');
+    expect(t.html).toContain('Customers are in');
+    expect(t.html).toContain('3 customers');
+    expect(t.html).toContain('Build your first bid');
+    expect(t.text).toContain('3 customers');
+  });
+
+  it('branches subject + copy on first_bid_sent state and shows bid count', () => {
+    const t = onboardingDay3({
+      firstName: 'Alex',
+      orgName: 'Acme',
+      state: 'first_bid_sent',
+      customersCount: 1,
+      bidsCount: 1,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.subject).toContain('90%');
+    expect(t.html).toContain('You sent a bid, Alex');
+    expect(t.html).toContain('1 bid sent');
+    expect(t.html).toContain('Open your dashboard');
+    expect(t.text).toContain('1 bid sent');
+  });
+
+  it('pluralizes bid count correctly (2 vs 1)', () => {
+    const t = onboardingDay3({
+      firstName: 'A',
+      orgName: 'B',
+      state: 'first_bid_sent',
+      customersCount: 2,
+      bidsCount: 2,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.html).toContain('2 bids sent');
+    expect(t.text).toContain('2 bids sent');
+  });
+});
+
+describe('onboardingDay7 template (PR J §22.2)', () => {
+  it('uses free-tier copy (print-and-sign) when tier is free', () => {
+    const t = onboardingDay7({
+      firstName: 'Mike',
+      orgName: 'Acme',
+      tier: 'free',
+      bidsCount: 2,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.subject).toContain('without DocuSign');
+    expect(t.html).toContain('free tier');
+    expect(t.html).toContain('Print the PDF');
+    expect(t.html).toContain('Open your dashboard');
+    expect(t.html).not.toContain('DocuSign envelope');
+    expect(t.text).toContain('Print the PDF');
+  });
+
+  it('uses paid-tier copy (DocuSign + share link) when tier is business', () => {
+    const t = onboardingDay7({
+      firstName: 'Sarah',
+      orgName: 'Acme',
+      tier: 'business',
+      bidsCount: 4,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.subject).toContain('Share your bid');
+    expect(t.html).toContain('DocuSign envelope');
+    expect(t.html).toContain('share link');
+    expect(t.html).toContain('Send your next bid');
+    expect(t.html).not.toContain('Print the PDF');
+    expect(t.text).toContain('DocuSign envelope');
+  });
+
+  it('pluralizes bid count', () => {
+    const t = onboardingDay7({
+      firstName: 'A',
+      orgName: 'B',
+      tier: 'free',
+      bidsCount: 1,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.html).toContain('1 bid so far');
+  });
+});
+
+describe('trialRecap template (PR J §22.2 — Business only, day 14)', () => {
+  it('shows bid + customer counts, trial-end framing, and a convert CTA', () => {
+    const t = trialRecap({
+      firstName: 'Mike',
+      orgName: 'Acme Cleaning Co',
+      bidsCount: 7,
+      customersCount: 4,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.subject).toContain('Two weeks');
+    expect(t.html).toContain('Two weeks, Mike');
+    expect(t.html).toContain('Acme Cleaning Co');
+    expect(t.html).toContain('Bids sent');
+    expect(t.html).toContain('7');
+    expect(t.html).toContain('Customers in the pipeline');
+    expect(t.html).toContain('4');
+    expect(t.html).toContain('convert to Business');
+    expect(t.html).toContain('/admin');
+    expect(t.html).toContain('share links, DocuSign envelopes');
+    expect(t.text).toContain('7');
+    expect(t.text).toContain('4');
+    expect(t.text).toContain('/admin');
+  });
+
+  it('handles zero counts gracefully (no NaN, no awkward plurals)', () => {
+    const t = trialRecap({
+      firstName: 'New',
+      orgName: 'Co',
+      bidsCount: 0,
+      customersCount: 0,
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.html).toContain('Bids sent');
+    expect(t.html).toContain('Customers in the pipeline');
+    expect(t.html).toContain('0');
+    // No "1 bid sent" singular copy on count=0.
+    expect(t.html).not.toContain('1 bid');
   });
 });
