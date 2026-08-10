@@ -667,14 +667,36 @@ function renderBidBuilder(opts: {
             if (part === 1) {
               editor.innerHTML = '';
             }
+            var firstNewRow = null;
             areas.forEach(function (a) {
               var row = makeRow({ name: a.name, sqft: a.sqft, task: a.task });
               row.classList.add('autofilled');
+              // Flash the row for ~1.5s so the user clearly sees what
+              // the LLM added. The static gold underline is too subtle
+              // to notice at a glance. Keyframes live in src/lib/page.ts
+              // under the autofilled-flash class name.
+              row.classList.add('autofilled-flash');
+              if (!firstNewRow) firstNewRow = row;
               editor.appendChild(row);
             });
             updateAreasJson();
             updateSummary();
             scheduleRecalc();
+            // Scroll the first new row into view (smooth) so the user
+            // doesn't have to hunt for the AI's output, then focus the
+            // name field of that row so they can immediately edit.
+            if (firstNewRow) {
+              try {
+                firstNewRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              } catch (e) {
+                // Old browsers: just scrollIntoView without options.
+                firstNewRow.scrollIntoView();
+              }
+              setTimeout(function () {
+                var nameInput = firstNewRow.querySelector('input[data-field="name"]');
+                if (nameInput) nameInput.focus({ preventScroll: true });
+              }, 350);
+            }
             // Update the usage counter (no full reload) and surface
             // a "Fetch the rest" button if the response is partial.
             var summary = document.getElementById('llm-usage-summary');

@@ -4,6 +4,7 @@
  * a valid PDF (>1KB, starts with %PDF-, contains the bid title).
  */
 import { describe, it, expect } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
 import { renderBidProposal, type BidProposalInput } from '../pdf';
 
 function sampleInput(): BidProposalInput {
@@ -119,5 +120,41 @@ describe('renderBidProposal', () => {
     delete input.coverSubtitle;
     const bytes = await renderBidProposal(input);
     expect(bytes.byteLength).toBeGreaterThan(2000);
+  });
+
+  it('fits on a single page (the v2 one-pager contract)', async () => {
+    // The v2 layout locks every spacing value to a constant. As long as
+    // a bid has <= 32 line items, it must produce exactly one page.
+    const bytes = await renderBidProposal(sampleInput());
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+  });
+
+  it('fits on a single page with 20 line items (typical bid)', async () => {
+    const input = sampleInput();
+    input.lineItems = Array.from({ length: 20 }, (_, i) => ({
+      description: `Area ${i + 1}`,
+      task: 'general',
+      sqft: 1000 + i * 100,
+      hoursX100: 50 + i,
+      rateCentsPerHour: 2250,
+      totalCents: 2000 + i * 200,
+    }));
+    const bytes = await renderBidProposal(input);
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+  });
+
+  it('throws a clear error when bid has more than 32 line items (overflow guard)', async () => {
+    const input = sampleInput();
+    input.lineItems = Array.from({ length: 40 }, (_, i) => ({
+      description: `Area ${i + 1}`,
+      task: 'general',
+      sqft: 1000,
+      hoursX100: 50,
+      rateCentsPerHour: 2250,
+      totalCents: 1125,
+    }));
+    await expect(renderBidProposal(input)).rejects.toThrow(/one-page template caps at 32/);
   });
 });

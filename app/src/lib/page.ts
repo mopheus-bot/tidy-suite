@@ -417,6 +417,25 @@ a:hover { color: var(--terra-deep); }
   background-repeat: no-repeat;
 }
 
+/* Level 3 ("Draft with AI") — flash the row for ~1.5s when the LLM
+   populates it, so the operator sees exactly what changed. The
+   static .autofilled underline is too subtle to notice at a glance
+   (especially when the LLM fills 10+ rows in a single click). The
+   flash auto-fades; the gold underline remains as a persistent
+   "Tidy filled this" cue. */
+@keyframes tidy-autofilled-flash {
+  0%   { box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.45); background-color: rgba(212, 175, 55, 0.10); }
+  60%  { box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.20); background-color: rgba(212, 175, 55, 0.04); }
+  100% { box-shadow: 0 0 0 0px rgba(212, 175, 55, 0);    background-color: transparent; }
+}
+.cream-section .area-row.autofilled-flash,
+.cream-card .area-row.autofilled-flash,
+.cream-card-sm .area-row.autofilled-flash {
+  animation: tidy-autofilled-flash 1.5s ease-out 1;
+  border-radius: 4px;
+}
+}
+
 /* Level 2: the "Use template" prompt card. Same cream aesthetic, with
    a small ✦ glyph + gold-foil accent to signal "Tidy has a suggestion
    for you." */

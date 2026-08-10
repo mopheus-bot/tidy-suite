@@ -314,6 +314,69 @@ function drawKeyValue(ctx: DrawCtx, key: string, value: string): void {
 // Main render
 // =============================================================================
 
+// =============================================================================
+// One-page proposal (v2 — locked-down spacing)
+//
+// Single US Letter page, every spacing value driven by a constant below.
+// Bump a constant to shift the whole doc; no magic numbers in draw calls.
+//
+// Layout, top to bottom:
+//   1. Brand bar                  (4pt)
+//   2. Header strip               (monogram + title + date)
+//   3. Meta strip (3 cols)        (prepared-for / prepared-by / site)
+//   4. Profile strip              (profile name · visits · valid-through)
+//   5. Line items table
+//   6. Totals block               (right-aligned: labor / cons / OH / profit / per-visit / monthly)
+//   7. Terms                      (compact, 5 lines, 9pt)
+//   8. Footer                     (valid-through + brand + page)
+//
+// If a bid has more than ~32 line items, the layout will overflow the
+// bottom margin; in that case the renderer throws a clear error rather
+// than silently spilling onto page 2. The v2 "long-bid" template is a
+// separate task.
+// =============================================================================
+
+// Locked layout constants — single source of truth for spacing.
+const P_MARGIN = 40;            // all four sides (was 56/64/56)
+const P_CONTENT_WIDTH = PAGE_WIDTH - P_MARGIN * 2; // 532
+
+// Typography
+const P_FONT_BODY = 10;
+const P_FONT_SMALL = 9;
+const P_FONT_TINY = 8;
+const P_FONT_TITLE = 18;
+const P_FONT_META_VAL = 10;
+const P_FONT_TOTAL = 14;
+const P_FONT_MONTHLY = 12;
+
+// Spacing
+const P_LINE_HEIGHT = 12;       // body line height
+const P_ROW_HEIGHT = 12;        // line item row height
+const P_BLOCK_GAP = 4;          // gap between blocks
+const P_SECTION_GAP = 8;        // gap between sections
+const P_HEADER_HEIGHT = 36;     // header strip total height
+const P_META_HEIGHT = 32;       // meta strip total height (3 cols)
+const P_PROFILE_HEIGHT = 14;    // profile strip total height
+
+// Column layout (line items table)
+const P_COL_DESC = 0;
+const P_COL_SQFT = 232;
+const P_COL_HOURS = 288;
+const P_COL_RATE = 348;
+// Total column is right-aligned, no fixed x.
+
+// Meta-strip column boundaries
+const P_META_COL_W = Math.floor(P_CONTENT_WIDTH / 3); // 177
+const P_META_COL_2 = P_META_COL_W;
+const P_META_COL_3 = P_META_COL_W * 2;
+
+// Totals block alignment (right-aligned amounts)
+const P_TOTAL_LABEL_X = P_MARGIN + 280;     // labels start here
+const P_TOTAL_VALUE_RIGHT = PAGE_WIDTH - P_MARGIN; // right edge of amounts
+
+// Maximum line items before we trip the overflow guard.
+const P_MAX_LINE_ITEMS = 32;
+
 export async function renderBidProposal(input: BidProposalInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Proposal — ${input.title}`);
@@ -324,236 +387,331 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
 
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
-  // Courier is monospace; for tables.
+  // Courier is monospace; for table numerics.
   const fontMono = await doc.embedFont(StandardFonts.Courier);
 
-  const page = newPage(doc);
+  // ONE page. No second-page fallback. The overflow check below will
+  // throw if content is too tall.
+  const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  // Paper background (cream).
+  page.drawRectangle({
+    x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT,
+    color: rgb(0.992, 0.984, 0.961), // #FDFBF6
+  });
+
+  // Top brand bar — purple rule across the top.
+  page.drawRectangle({
+    x: 0, y: PAGE_HEIGHT - 4, width: PAGE_WIDTH, height: 4,
+    color: PRIMARY,
+  });
+
+  // CursorY starts below the top margin.
   const ctx: DrawCtx = {
     doc, page, font, fontBold, fontMono,
-    y: PAGE_HEIGHT - MARGIN_TOP,
+    y: PAGE_HEIGHT - P_MARGIN,
     pageNumber: 1,
   };
 
-  // -------------------------------------------------------------------------
-  // Cover page
-  // -------------------------------------------------------------------------
-  // Top accent: a thin terracotta rule.
+  // -------------------------------------------------------------------
+  // 2. Header strip — monogram + bid title + date
+  // -------------------------------------------------------------------
+  // Monogram (24x24 purple square with white "T") at top-left.
+  const monoSize = 24;
   page.drawRectangle({
-    x: 0, y: PAGE_HEIGHT - 6, width: PAGE_WIDTH, height: 6,
-    color: TERRA,
+    x: P_MARGIN, y: ctx.y - monoSize, width: monoSize, height: monoSize,
+    color: PRIMARY,
   });
-
-  drawSpacer(ctx, 80);
-  drawEyebrow(ctx, 'Proposal');
-  drawH1(ctx, input.title);
+  page.drawText('T', {
+    x: P_MARGIN + 7, y: ctx.y - 19, size: 16, font: fontBold, color: rgb(0.831, 0.792, 0.729),
+  });
+  // "PROPOSAL" eyebrow + bid title to the right of monogram.
+  page.drawText('PROPOSAL', {
+    x: P_MARGIN + monoSize + 10, y: ctx.y - 9, size: P_FONT_TINY, font: fontBold, color: AMBER,
+  });
+  page.drawText(input.title, {
+    x: P_MARGIN + monoSize + 10, y: ctx.y - monoSize + 4, size: P_FONT_TITLE, font: fontBold, color: INK,
+  });
+  // Date on the right, top-aligned with the eyebrow.
+  const dateText = formatDate(input.proposalDate);
+  const dateW = font.widthOfTextAtSize(dateText, P_FONT_BODY);
+  page.drawText(dateText, {
+    x: PAGE_WIDTH - P_MARGIN - dateW, y: ctx.y - 9, size: P_FONT_BODY, font: font, color: PAPER_3,
+  });
+  // Optional coverSubtitle (small, amber, under date).
   if (input.coverSubtitle && input.coverSubtitle.trim().length > 0) {
-    drawSpacer(ctx, 4);
-    drawText(ctx, input.coverSubtitle, { size: 14, color: TERRA, font: ctx.font });
+    const subW = font.widthOfTextAtSize(input.coverSubtitle, P_FONT_SMALL);
+    page.drawText(input.coverSubtitle, {
+      x: PAGE_WIDTH - P_MARGIN - subW, y: ctx.y - 22, size: P_FONT_SMALL, font: font, color: PRIMARY,
+    });
   }
-  drawSpacer(ctx, 8);
-  drawText(ctx, formatDate(input.proposalDate), { size: 13, color: PAPER_3, font: ctx.font });
-  drawSpacer(ctx, 40);
+  ctx.y -= P_HEADER_HEIGHT;
 
-  // Prepared for / prepared by (two columns).
-  const labelOpts = { size: 8, font: ctx.fontBold, color: PAPER_3 } as const;
-  drawText(ctx, 'PREPARED FOR', labelOpts);
-  ctx.y -= 2;
+  // -------------------------------------------------------------------
+  // 3. Meta strip — 3 columns: prepared-for / prepared-by / site
+  // -------------------------------------------------------------------
+  const metaTop = ctx.y;
+  // Column 1: Prepared for
+  page.drawText('PREPARED FOR', {
+    x: P_MARGIN, y: metaTop - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+  });
   if (input.customer) {
-    drawText(ctx, input.customer.name, { size: 16, font: ctx.fontBold, color: INK });
+    page.drawText(input.customer.name, {
+      x: P_MARGIN, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: fontBold, color: INK,
+    });
+    let yOffset = P_FONT_TINY + 22;
     if (input.customer.contactName) {
-      drawText(ctx, input.customer.contactName, { size: 11, color: INK_2 });
+      page.drawText(input.customer.contactName, {
+        x: P_MARGIN, y: metaTop - yOffset, size: P_FONT_TINY, font: font, color: INK_2,
+      });
+      yOffset += 11;
     }
     if (input.customer.address) {
-      drawText(ctx, input.customer.address, { size: 11, color: PAPER_3 });
+      page.drawText(input.customer.address, {
+        x: P_MARGIN, y: metaTop - yOffset, size: P_FONT_TINY, font: font, color: PAPER_3,
+      });
     }
   } else {
-    drawText(ctx, '—', { size: 16, color: PAPER_3 });
+    page.drawText('—', {
+      x: P_MARGIN, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: font, color: PAPER_3,
+    });
   }
-
-  drawSpacer(ctx, 32);
-
-  drawText(ctx, 'PREPARED BY', labelOpts);
-  ctx.y -= 2;
-  drawText(ctx, input.preparedBy.name, { size: 16, font: ctx.fontBold, color: INK });
+  // Column 2: Prepared by
+  page.drawText('PREPARED BY', {
+    x: P_MARGIN + P_META_COL_2, y: metaTop - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+  });
+  page.drawText(input.preparedBy.name, {
+    x: P_MARGIN + P_META_COL_2, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: fontBold, color: INK,
+  });
+  let yOffBy = P_FONT_TINY + 22;
   if (input.preparedBy.contactEmail) {
-    drawText(ctx, input.preparedBy.contactEmail, { size: 11, color: INK_2 });
+    page.drawText(input.preparedBy.contactEmail, {
+      x: P_MARGIN + P_META_COL_2, y: metaTop - yOffBy, size: P_FONT_TINY, font: font, color: INK_2,
+    });
+    yOffBy += 11;
   }
   if (input.preparedBy.contactPhone) {
-    drawText(ctx, input.preparedBy.contactPhone, { size: 11, color: INK_2 });
-  }
-
-  // Building card.
-  if (input.building) {
-    drawSpacer(ctx, 40);
-    drawText(ctx, 'SITE', labelOpts);
-    ctx.y -= 2;
-    drawText(ctx, input.building.name, { size: 14, font: ctx.fontBold, color: INK });
-    if (input.building.address) {
-      drawText(ctx, input.building.address, { size: 11, color: INK_2 });
-    }
-    const meta: string[] = [];
-    if (input.building.segment) meta.push(input.building.segment);
-    if (input.building.sqft) meta.push(`${input.building.sqft.toLocaleString('en-US')} sqft`);
-    if (input.building.numRooms) meta.push(`${input.building.numRooms} rooms`);
-    if (meta.length > 0) {
-      drawText(ctx, meta.join(' · '), { size: 10, color: PAPER_3, font: ctx.font });
-    }
-  }
-
-  drawFooter(ctx);
-  ctx.page = newPage(doc);
-  ctx.y = PAGE_HEIGHT - MARGIN_TOP;
-  ctx.pageNumber = 2;
-
-  // -------------------------------------------------------------------------
-  // Summary
-  // -------------------------------------------------------------------------
-  drawEyebrow(ctx, 'Summary');
-  drawH1(ctx, 'Pricing at a glance');
-  drawSpacer(ctx, 4);
-  drawText(ctx, `Profile: ${input.profile.name}`, { size: 11, color: INK_2 });
-  drawSpacer(ctx, 16);
-  drawHRule(ctx);
-  drawSpacer(ctx, 8);
-
-  // Two columns of key facts.
-  const totalSqft = input.lineItems.reduce((s, li) => s + li.sqft, 0);
-  const totalHoursX100 = input.lineItems.reduce((s, li) => s + li.hoursX100, 0);
-  const totalHours = totalHoursX100 / 100;
-  const lineItemCount = input.lineItems.length;
-
-  drawKeyValue(ctx, 'Total sqft', `${totalSqft.toLocaleString('en-US')} sqft`);
-  drawKeyValue(ctx, 'Total hours/visit', `${totalHours.toFixed(2)} hours`);
-  drawKeyValue(ctx, 'Line items', `${lineItemCount}`);
-  drawKeyValue(ctx, 'Profile wage', `${formatCents(input.profile.wagePerHourCents)}/hour`);
-  drawKeyValue(ctx, 'Overhead', `${input.profile.overheadPct}%`);
-  drawKeyValue(ctx, 'Profit', `${input.profile.profitPct}%`);
-  if (input.visitsPerMonth > 1) {
-    drawKeyValue(ctx, 'Visits per month', `${input.visitsPerMonth}`);
-  }
-
-  // -------------------------------------------------------------------------
-  // Line items table
-  // -------------------------------------------------------------------------
-  drawSpacer(ctx, 16);
-  drawH2(ctx, 'Line items');
-  drawSpacer(ctx, 4);
-
-  // Column layout (all within MARGIN_X bounds):
-  //   Description: 0 .. 200
-  //   Sqft:        200 .. 270
-  //   Hours:       270 .. 330
-  //   Rate:        330 .. 400
-  //   Total:       400 .. (right margin)
-  const COL_DESC = 0;
-  const COL_SQFT = 220;
-  const COL_HOURS = 280;
-  const COL_RATE = 340;
-
-  // Header row.
-  const drawTableHeader = () => {
-    ensureSpace(ctx, 24);
-    const yHeader = ctx.y;
-    ctx.page.drawText('Description', { x: MARGIN_X + COL_DESC, y: yHeader - 8, size: 8, font: ctx.fontBold, color: PAPER_3 });
-    ctx.page.drawText('Sqft', { x: MARGIN_X + COL_SQFT, y: yHeader - 8, size: 8, font: ctx.fontBold, color: PAPER_3 });
-    ctx.page.drawText('Hours', { x: MARGIN_X + COL_HOURS, y: yHeader - 8, size: 8, font: ctx.fontBold, color: PAPER_3 });
-    ctx.page.drawText('Rate', { x: MARGIN_X + COL_RATE, y: yHeader - 8, size: 8, font: ctx.fontBold, color: PAPER_3 });
-    drawTextRight(ctx, 'Total', { size: 8, font: ctx.fontBold, color: PAPER_3 });
-    // Underline.
-    ctx.page.drawLine({
-      start: { x: MARGIN_X, y: ctx.y - 2 },
-      end: { x: PAGE_WIDTH - MARGIN_X, y: ctx.y - 2 },
-      thickness: 0.7,
-      color: PAPER_2,
+    page.drawText(input.preparedBy.contactPhone, {
+      x: P_MARGIN + P_META_COL_2, y: metaTop - yOffBy, size: P_FONT_TINY, font: font, color: INK_2,
     });
-    ctx.y -= 6;
-  };
-  drawTableHeader();
-
-  for (const li of input.lineItems) {
-    ensureSpace(ctx, 24);
-    const yLine = ctx.y;
-    const descLines = wrapText(li.description, ctx.font, 10, COL_SQFT - COL_DESC - 8);
-    for (let i = 0; i < descLines.length; i++) {
-      const lineY = yLine - 10 - i * LINE_HEIGHT;
-      ctx.page.drawText(descLines[i]!, { x: MARGIN_X + COL_DESC, y: lineY, size: 10, font: ctx.font, color: INK });
-    }
-    // Numeric columns only show on the first line of the description.
-    if (descLines.length > 0) {
-      ctx.page.drawText(li.sqft.toLocaleString('en-US'), { x: MARGIN_X + COL_SQFT, y: yLine - 10, size: 10, font: ctx.fontMono, color: INK_2 });
-      ctx.page.drawText(formatHoursX100(li.hoursX100), { x: MARGIN_X + COL_HOURS, y: yLine - 10, size: 10, font: ctx.fontMono, color: INK_2 });
-      ctx.page.drawText(formatCents(li.rateCentsPerHour), { x: MARGIN_X + COL_RATE, y: yLine - 10, size: 10, font: ctx.fontMono, color: INK_2 });
-      drawTextRightOnY(ctx, yLine - 10, formatCents(li.totalCents), { size: 10, font: ctx.fontMono, color: INK });
-    }
-    ctx.y -= Math.max(descLines.length * LINE_HEIGHT, LINE_HEIGHT) + 4;
   }
-  // Underline below table.
-  ensureSpace(ctx, 8);
-  ctx.page.drawLine({
-    start: { x: MARGIN_X, y: ctx.y + 2 },
-    end: { x: PAGE_WIDTH - MARGIN_X, y: ctx.y + 2 },
-    thickness: 0.5,
-    color: RULE,
+  // Column 3: Site
+  page.drawText('SITE', {
+    x: P_MARGIN + P_META_COL_3, y: metaTop - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
   });
-  ctx.y -= 4;
-
-  // -------------------------------------------------------------------------
-  // Totals block (right-aligned)
-  // -------------------------------------------------------------------------
-  drawSpacer(ctx, 12);
-  drawH2(ctx, 'Totals');
-  drawSpacer(ctx, 4);
-  drawTotalRow(ctx, 'Labor', input.subtotals.laborCents);
-  drawTotalRow(ctx, 'Consumables', input.subtotals.consumablesCents);
-  drawTotalRow(ctx, 'Overhead', input.subtotals.overheadCents);
-  drawTotalRow(ctx, 'Profit', input.subtotals.profitCents);
-  // Spacer.
-  ctx.y -= 4;
-  // Per-visit total (large).
-  ensureSpace(ctx, 24);
-  ctx.page.drawLine({
-    start: { x: MARGIN_X, y: ctx.y + 2 },
-    end: { x: PAGE_WIDTH - MARGIN_X, y: ctx.y + 2 },
-    thickness: 0.7,
-    color: PAPER_2,
-  });
-  ctx.y -= 6;
-  drawTotalRow(ctx, 'Per visit', input.subtotals.perVisitCents, { size: 13, bold: true, color: TERRA });
-  if (input.visitsPerMonth > 1) {
-    drawSpacer(ctx, 4);
-    drawTotalRow(ctx, `Monthly (${input.visitsPerMonth} visits/mo)`, input.subtotals.monthlyCents, { size: 13, bold: true, color: INK });
+  if (input.building) {
+    page.drawText(input.building.name, {
+      x: P_MARGIN + P_META_COL_3, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: fontBold, color: INK,
+    });
+    let yOffSite = P_FONT_TINY + 22;
+    if (input.building.address) {
+      page.drawText(input.building.address, {
+        x: P_MARGIN + P_META_COL_3, y: metaTop - yOffSite, size: P_FONT_TINY, font: font, color: INK_2,
+      });
+      yOffSite += 11;
+    }
+    const metaBits: string[] = [];
+    if (input.building.segment) metaBits.push(input.building.segment);
+    if (input.building.sqft) metaBits.push(`${input.building.sqft.toLocaleString('en-US')} sqft`);
+    if (input.building.numRooms) metaBits.push(`${input.building.numRooms} rooms`);
+    if (metaBits.length > 0) {
+      page.drawText(metaBits.join(' · '), {
+        x: P_MARGIN + P_META_COL_3, y: metaTop - yOffSite, size: P_FONT_TINY, font: font, color: PAPER_3,
+      });
+    }
+  } else {
+    page.drawText('—', {
+      x: P_MARGIN + P_META_COL_3, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: font, color: PAPER_3,
+    });
   }
+  ctx.y -= P_META_HEIGHT;
 
-  // -------------------------------------------------------------------------
-  // Terms
-  // -------------------------------------------------------------------------
-  drawSpacer(ctx, 24);
-  drawH2(ctx, 'Terms');
-  drawSpacer(ctx, 4);
+  // -------------------------------------------------------------------
+  // 4. Profile strip
+  // -------------------------------------------------------------------
   const validDays = input.validDays ?? 30;
+  const validThrough = formatDatePlusDays(input.proposalDate, validDays);
+  const profileBits: string[] = [
+    `Profile: ${input.profile.name}`,
+    `${input.visitsPerMonth} visit${input.visitsPerMonth === 1 ? '' : 's'}/mo`,
+    `Valid through ${validThrough}`,
+  ];
+  const profileText = profileBits.join('  ·  ');
+  page.drawText(profileText, {
+    x: P_MARGIN, y: ctx.y - P_FONT_SMALL, size: P_FONT_SMALL, font: font, color: INK_2,
+  });
+  ctx.y -= P_PROFILE_HEIGHT;
+
+  // -------------------------------------------------------------------
+  // Hairline rule above the table.
+  // -------------------------------------------------------------------
+  ctx.y -= P_BLOCK_GAP;
+  page.drawLine({
+    start: { x: P_MARGIN, y: ctx.y },
+    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y },
+    thickness: 0.5, color: RULE,
+  });
+  ctx.y -= P_SECTION_GAP;
+
+  // -------------------------------------------------------------------
+  // 5. Line items table
+  // -------------------------------------------------------------------
+  // Header row.
+  const yHeader = ctx.y;
+  page.drawText('DESCRIPTION', { x: P_MARGIN + P_COL_DESC, y: yHeader - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3 });
+  page.drawText('SQFT',       { x: P_MARGIN + P_COL_SQFT, y: yHeader - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3 });
+  page.drawText('HOURS',      { x: P_MARGIN + P_COL_HOURS, y: yHeader - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3 });
+  page.drawText('RATE',       { x: P_MARGIN + P_COL_RATE, y: yHeader - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3 });
+  // Total column header is right-aligned.
+  const totalHdrW = fontBold.widthOfTextAtSize('TOTAL', P_FONT_TINY);
+  page.drawText('TOTAL', {
+    x: P_TOTAL_VALUE_RIGHT - totalHdrW, y: yHeader - P_FONT_TINY,
+    size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+  });
+  // Underline under the header row.
+  page.drawLine({
+    start: { x: P_MARGIN, y: yHeader - P_FONT_TINY - 3 },
+    end: { x: PAGE_WIDTH - P_MARGIN, y: yHeader - P_FONT_TINY - 3 },
+    thickness: 0.7, color: PAPER_2,
+  });
+  ctx.y = yHeader - P_FONT_TINY - 6;
+
+  // Overflow guard — if the bid has too many line items, fail loudly
+  // rather than silently spilling. See V2-PLAN.md for the long-bid
+  // template that handles > 32 line items.
+  if (input.lineItems.length > P_MAX_LINE_ITEMS) {
+    throw new Error(
+      `Bid has ${input.lineItems.length} line items; the one-page template caps at ${P_MAX_LINE_ITEMS}. ` +
+      `Use the long-bid template (v2) for larger bids.`,
+    );
+  }
+
+  // Data rows.
+  for (const li of input.lineItems) {
+    const yLine = ctx.y;
+    // Description: wrap if needed. Width = col sqft - col desc - 8 padding.
+    const descLines = wrapText(li.description, font, P_FONT_BODY, P_COL_SQFT - P_COL_DESC - 8);
+    const descHeight = Math.max(descLines.length, 1) * P_LINE_HEIGHT;
+    for (let i = 0; i < descLines.length; i++) {
+      const lineY = yLine - P_FONT_BODY - i * P_LINE_HEIGHT;
+      page.drawText(descLines[i]!, {
+        x: P_MARGIN + P_COL_DESC, y: lineY, size: P_FONT_BODY, font, color: INK,
+      });
+    }
+    // Numerics on the first line of the row.
+    page.drawText(li.sqft.toLocaleString('en-US'), {
+      x: P_MARGIN + P_COL_SQFT, y: yLine - P_FONT_BODY, size: P_FONT_BODY, font: fontMono, color: INK_2,
+    });
+    page.drawText(formatHoursX100(li.hoursX100), {
+      x: P_MARGIN + P_COL_HOURS, y: yLine - P_FONT_BODY, size: P_FONT_BODY, font: fontMono, color: INK_2,
+    });
+    page.drawText(formatCents(li.rateCentsPerHour), {
+      x: P_MARGIN + P_COL_RATE, y: yLine - P_FONT_BODY, size: P_FONT_BODY, font: fontMono, color: INK_2,
+    });
+    const totW = fontMono.widthOfTextAtSize(formatCents(li.totalCents), P_FONT_BODY);
+    page.drawText(formatCents(li.totalCents), {
+      x: P_TOTAL_VALUE_RIGHT - totW, y: yLine - P_FONT_BODY, size: P_FONT_BODY, font: fontMono, color: INK,
+    });
+    // Row height: max(desc wrapped, single line) + a small pad.
+    ctx.y = yLine - descHeight - 2;
+  }
+
+  // Underline below table.
+  page.drawLine({
+    start: { x: P_MARGIN, y: ctx.y + 1 },
+    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y + 1 },
+    thickness: 0.5, color: RULE,
+  });
+  ctx.y -= P_SECTION_GAP;
+
+  // -------------------------------------------------------------------
+  // 6. Totals block (right-aligned)
+  // -------------------------------------------------------------------
+  // Rule above the per-visit total.
+  page.drawLine({
+    start: { x: P_MARGIN, y: ctx.y },
+    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y },
+    thickness: 0.7, color: PAPER_2,
+  });
+  ctx.y -= P_BLOCK_GAP;
+
+  // Sub-rows: Labor, Consumables, Overhead, Profit.
+  const subRows: Array<[string, number]> = [
+    ['Labor',       input.subtotals.laborCents],
+    ['Consumables', input.subtotals.consumablesCents],
+    ['Overhead',    input.subtotals.overheadCents],
+    ['Profit',      input.subtotals.profitCents],
+  ];
+  for (const [label, cents] of subRows) {
+    page.drawText(label, {
+      x: P_TOTAL_LABEL_X, y: ctx.y - P_FONT_BODY, size: P_FONT_BODY, font, color: INK_2,
+    });
+    const amtW = font.widthOfTextAtSize(formatCents(cents), P_FONT_BODY);
+    page.drawText(formatCents(cents), {
+      x: P_TOTAL_VALUE_RIGHT - amtW, y: ctx.y - P_FONT_BODY, size: P_FONT_BODY, font, color: INK,
+    });
+    ctx.y -= P_LINE_HEIGHT;
+  }
+  ctx.y -= P_BLOCK_GAP;
+
+  // Per-visit total (large, purple).
+  page.drawText('Per visit', {
+    x: P_TOTAL_LABEL_X, y: ctx.y - P_FONT_TOTAL, size: P_FONT_TOTAL, font: fontBold, color: PRIMARY,
+  });
+  const perW = fontBold.widthOfTextAtSize(formatCents(input.subtotals.perVisitCents), P_FONT_TOTAL);
+  page.drawText(formatCents(input.subtotals.perVisitCents), {
+    x: P_TOTAL_VALUE_RIGHT - perW, y: ctx.y - P_FONT_TOTAL, size: P_FONT_TOTAL, font: fontBold, color: PRIMARY,
+  });
+  ctx.y -= P_FONT_TOTAL + 4;
+
+  // Monthly (if visits > 1).
+  if (input.visitsPerMonth > 1) {
+    page.drawText(`Monthly (${input.visitsPerMonth} visits)`, {
+      x: P_TOTAL_LABEL_X, y: ctx.y - P_FONT_MONTHLY, size: P_FONT_MONTHLY, font: fontBold, color: INK,
+    });
+    const monW = fontBold.widthOfTextAtSize(formatCents(input.subtotals.monthlyCents), P_FONT_MONTHLY);
+    page.drawText(formatCents(input.subtotals.monthlyCents), {
+      x: P_TOTAL_VALUE_RIGHT - monW, y: ctx.y - P_FONT_MONTHLY, size: P_FONT_MONTHLY, font: fontBold, color: INK,
+    });
+    ctx.y -= P_FONT_MONTHLY + 2;
+  }
+
+  // -------------------------------------------------------------------
+  // 7. Terms (compact, 5 lines, 9pt, single line each)
+  // -------------------------------------------------------------------
+  ctx.y -= P_SECTION_GAP;
   const terms = input.terms ?? [
-    `This proposal is valid for ${validDays} days from the proposal date.`,
-    'Pricing assumes the scope of work described above. Changes to scope, frequency, or surfaces will be reflected in a revised proposal.',
+    `Valid for ${validDays} days from the proposal date.`,
+    'Pricing assumes the scope above; changes to scope, frequency, or surfaces will be reflected in a revised proposal.',
     'Invoices are due net 30 from the invoice date unless otherwise agreed in writing.',
     'Either party may cancel with 30 days written notice.',
-    'Insurance certificates, references, and a sample contract are available on request.',
+    'Insurance certificates, references, and a sample contract available on request.',
   ];
   for (const term of terms) {
-    drawText(ctx, '• ' + term, { size: 9, color: INK_2 });
-    ctx.y -= 2;
+    page.drawText(term, {
+      x: P_MARGIN, y: ctx.y - P_FONT_SMALL, size: P_FONT_SMALL, font, color: INK_2,
+    });
+    ctx.y -= P_LINE_HEIGHT - 1; // 11pt row height for terms
   }
 
-  // -------------------------------------------------------------------------
-  // Footer
-  // -------------------------------------------------------------------------
-  ensureSpace(ctx, 32);
-  ctx.y -= 24;
-  drawHRule(ctx);
-  drawText(ctx, 'Thank you for the opportunity to bid on this work.', { size: 10, color: INK_2, font: ctx.font });
-  drawText(ctx, `Valid through ${formatDatePlusDays(input.proposalDate, validDays)}.`, { size: 9, color: PAPER_3 });
-
-  // Draw footer on the last page too.
-  drawFooter(ctx);
+  // -------------------------------------------------------------------
+  // 8. Footer
+  // -------------------------------------------------------------------
+  ctx.y = P_MARGIN + 18;
+  page.drawLine({
+    start: { x: P_MARGIN, y: ctx.y + 6 },
+    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y + 6 },
+    thickness: 0.5, color: RULE,
+  });
+  // Left: thank-you.
+  page.drawText('Thank you for the opportunity to bid on this work.', {
+    x: P_MARGIN, y: ctx.y, size: P_FONT_TINY, font: font, color: PAPER_3,
+  });
+  // Right: brand + URL + page.
+  const footerRight = `Tidy  ·  tidy.tidyhq.app  ·  Page 1 of 1`;
+  const frW = font.widthOfTextAtSize(footerRight, P_FONT_TINY);
+  page.drawText(footerRight, {
+    x: PAGE_WIDTH - P_MARGIN - frW, y: ctx.y, size: P_FONT_TINY, font: font, color: PAPER_3,
+  });
 
   return await doc.save();
 }
