@@ -274,6 +274,63 @@ export function requireRole(...allowed: Role[]): MiddlewareHandler<AppContext> {
   };
 }
 
+/**
+ * Middleware factory: require the active org to be at the given tier
+ * (or higher). Use AFTER `requireAuth` (which sets `c.get('org')`).
+ *
+ *   app.post('/api/bids/:id/send', requireAuth, requireTier('business'), handler)
+ *
+ * Tier ordering: free < business < apex. Returns 402 Payment Required
+ * with `{ error: 'insufficient_tier', required, current, message }`
+ * so the UI can render an upgrade CTA instead of a generic forbidden.
+ *
+ * Used by §17.2 / PR B (tier-gating) and §20 (DocuSign Path 0/1).
+ * The free tier is "do anything in the calculator"; business+ unlocks
+ * share links, DocuSign envelopes, and the bid-send workflow.
+ */
+export type Tier = 'free' | 'business' | 'apex';
+
+const TIER_RANK: Record<Tier, number> = {
+  free: 0,
+  business: 1,
+  apex: 2,
+};
+
+export function hasTierAtLeast(actual: string | null | undefined, min: Tier): boolean {
+  if (!actual) return TIER_RANK.free >= TIER_RANK[min];
+  const r = TIER_RANK[actual as Tier];
+  if (typeof r !== 'number') return false;
+  return r >= TIER_RANK[min];
+}
+
+export function requireTier(min: Tier): MiddlewareHandler<AppContext> {
+  return async (c, next) => {
+    const org = c.get('org');
+    if (!org) {
+      return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
+    }
+    const db = getDb(c.env.DB);
+    const row = await db
+      .select({ tier: schema.organizations.tier })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, org.id))
+      .limit(1);
+    const tier = (row[0]?.tier ?? 'free') as Tier;
+    if (!hasTierAtLeast(tier, min)) {
+      return c.json(
+        {
+          error: 'insufficient_tier',
+          message: `This action requires the '${min}' tier or higher. Your current tier is '${tier}'.`,
+          required: min,
+          current: tier,
+        },
+        402
+      );
+    }
+    await next();
+  };
+}
+
 /** Invite tokens expire 14 days after creation. */
 export const INVITE_TTL_DAYS = 14;
 

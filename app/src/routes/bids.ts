@@ -29,6 +29,8 @@ import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth
 import { recordEvent } from '../lib/usage-events';
 import { calculateBid, type CalculationResult, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
 import { convertProspectToCustomer } from '../lib/prospect-conversion';
+import { trySendEmail } from '../lib/email';
+import { bidSent } from '../lib/email-templates';
 
 const bids = new Hono<AppContext>();
 
@@ -1182,6 +1184,194 @@ bids.patch('/:id/status', async (c) => {
     transition: { from: prevStatus, to: nextStatus },
     ...(autoConversion ? { autoConversion } : {}),
   });
+});
+
+// =============================================================================
+// POST /api/bids/:id/send — the canonical "send to customer" action.
+// =============================================================================
+// Per docs/DESIGN.md §20.2, this is the route that actually emails the
+// customer (or, for Business+, opens a DocuSign envelope). It's the
+// load-bearing fix for the v0.8 gap where `draft → sent` was a no-op
+// status flip with no customer-facing action.
+//
+// Free tier: creates a share token + emails the customer the bidSent
+// template. Customer opens the link, sees the bid in their browser,
+// prints and signs on paper (or just reads and replies).
+//
+// Business+ tier: opens a DocuSign envelope. PR H will wire the real
+// DocuSign integration. For now (PR G), this branch returns 503 with
+// a clear "docusign_not_wired" error so the UI can show the right
+// message — the operator still gets a status flip to `pending_signature`
+// in their bid detail via the existing PATCH /:id/status route once
+// PR H ships.
+//
+// Idempotency: not strictly enforced. A double-click creates two
+// share tokens. The operator can revoke the duplicate via
+// DELETE /api/bids/:id/share/:tokenId. The share-link path is
+// cheap; over-engineering idempotency here is a v2 concern.
+bids.post('/:id/send', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const user = c.get('user');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  // 1. Load the bid.
+  const bidRows = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (bidRows.length === 0) return c.json({ error: 'not_found' }, 404);
+  const bid = bidRows[0]!;
+
+  // 2. Validate the bid is in a sendable state.
+  if (bid.status !== 'draft' && bid.status !== 'lost') {
+    return c.json(
+      {
+        error: 'not_sendable',
+        message: `Bids in '${bid.status}' status cannot be sent. Reopen as draft first.`,
+      },
+      409
+    );
+  }
+  if (!bid.customerId) {
+    return c.json(
+      { error: 'no_customer', message: 'Add a customer to the bid before sending.' },
+      400
+    );
+  }
+
+  // 3. Load the customer.
+  const customerRows = await db
+    .select()
+    .from(schema.customers)
+    .where(eq(schema.customers.id, bid.customerId))
+    .limit(1);
+  if (customerRows.length === 0 || !customerRows[0]!.contactEmail) {
+    return c.json(
+      { error: 'customer_no_email', message: 'The customer has no contact email on file.' },
+      400
+    );
+  }
+  const customer = customerRows[0]!;
+
+  // 4. Load the org (for tier + name).
+  const orgRow = await db
+    .select({ tier: schema.organizations.tier, name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const tier = (orgRow[0]?.tier ?? 'free') as 'free' | 'business' | 'apex';
+  const orgName = orgRow[0]?.name ?? 'Tidy';
+
+  // 5. Branch on tier.
+  if (tier === 'business' || tier === 'apex') {
+    // Business+ tier: DocuSign path. PR H will wire the real
+    // integration. For now (PR G), return 503 with a clear error so
+    // the UI can show "Coming soon: e-signature for Business tier"
+    // instead of pretending the action succeeded.
+    return c.json(
+      {
+        error: 'docusign_not_wired',
+        message: 'Business-tier bid send via DocuSign is not yet wired. Coming in the next release.',
+        tier,
+      },
+      503
+    );
+  }
+
+  // 6. Free tier: share-link path.
+  if (!bid.pdfR2Key) {
+    return c.json(
+      { error: 'no_pdf', message: 'Generate the PDF first.' },
+      400
+    );
+  }
+
+  // 7. Create a share token.
+  const token = genShareToken();
+  const tokenRowId = genShareToken();
+  const now = Date.now();
+  const expiresAt = now + SHARE_TOKEN_DEFAULT_EXPIRES_DAYS * 24 * 60 * 60 * 1000;
+  await db.insert(schema.bidShareTokens).values({
+    id: tokenRowId,
+    bidId: id,
+    orgId: org.id,
+    token,
+    expiresAt,
+    viewCount: 0,
+    label: null,
+    createdBy: user.id,
+    createdAt: new Date(now),
+  });
+
+  // 8. Build the public URL.
+  const proto = c.req.header('x-forwarded-proto') ?? 'https';
+  const host = c.req.header('host') ?? 'tidyhq.app';
+  const shareUrl = `${proto}://${host}/share/${token}`;
+
+  // 9. Send the email (best-effort — trySendEmail returns null if
+  //    RESEND_API_KEY is unset, no-op on error).
+  const message = bidSent({
+    customerName: customer.contactName ?? customer.name,
+    bidTitle: bid.title,
+    totalCents: bid.totalCents,
+    visitsPerMonth: bid.visitsPerMonth,
+    shareUrl,
+    fromOperatorName: user.name,
+    fromOrgName: orgName,
+  });
+  const messageId = await trySendEmail(c.env, {
+    to: customer.contactEmail!,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    tags: [
+      { name: 'type', value: 'bid_sent' },
+      { name: 'org', value: org.id },
+      { name: 'bid', value: id },
+    ],
+  });
+
+  // 10. Flip status to 'sent' (idempotent on retry — sentAt only set
+  //     on the first send). Idempotency note: this isn't strictly
+  //     enforced for the share-token (we create a new one each time),
+  //     but the bid status flip is a no-op on the second call.
+  const updates: Partial<typeof schema.bids.$inferInsert> = {
+    status: 'sent',
+    updatedAt: new Date(now),
+  };
+  if (!bid.sentAt) updates.sentAt = new Date(now);
+  await db.update(schema.bids).set(updates).where(eq(schema.bids.id, id));
+
+  // 11. Record the usage event. Same shape as other status changes so
+  //     the trial health score can pick it up.
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: user.id,
+    type: 'bid_sent',
+    metadata: {
+      bidId: id,
+      mode: 'share_link',
+      resendMessageId: messageId,
+      shareTokenId: tokenRowId,
+    },
+  });
+
+  // 12. Read back the bid.
+  const updated = await db.select().from(schema.bids).where(eq(schema.bids.id, id)).limit(1);
+  const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
+  lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  return c.json({
+    ok: true,
+    mode: 'share_link' as const,
+    shareUrl,
+    shareTokenId: tokenRowId,
+    resendMessageId: messageId,
+    bid: serializeBid(updated[0]!, lineRows),
+  }, 201);
 });
 
 // =============================================================================
