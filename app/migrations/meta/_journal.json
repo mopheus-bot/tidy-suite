@@ -85,6 +85,13 @@
       "when": 1786326000000,
       "tag": "0011_building_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1786327000000,
+      "tag": "0012_usage_events_llm_draft",
+      "breakpoints": true
     }
   ]
 }

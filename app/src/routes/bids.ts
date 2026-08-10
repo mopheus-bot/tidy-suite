@@ -156,6 +156,59 @@ type CalculateBody = {
   minHoursPerVisit?: number;
 };
 
+// Body for POST /api/bids/draft-with-llm — the natural-language
+// "Draft with AI" endpoint. Free-form description + the minimum
+// bid context to constrain the LLM's task vocabulary.
+type DraftWithLlmBody = {
+  /** Free-form building description. 1-4000 chars. */
+  description: string;
+  /** Price profile to constrain the LLM's task vocabulary. */
+  profileId?: string;
+  /** Optional building context — used to seed sqft defaults. */
+  buildingId?: string;
+  /** Optional: existing area rows the LLM should not duplicate. */
+  existingAreas?: Array<{ name: string; sqft: number; task: string }>;
+  /** Optional: fallback task when the LLM picks something not in the profile. */
+  defaultTask?: string;
+};
+
+function validateDraftWithLlmBody(raw: unknown): DraftWithLlmBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (typeof r.description !== 'string' || r.description.trim().length === 0) {
+    return { error: 'description is required' };
+  }
+  if (r.description.length > 4000) {
+    return { error: 'description must be ≤ 4000 chars' };
+  }
+  if (r.profileId !== undefined && typeof r.profileId !== 'string') {
+    return { error: 'profileId must be a string' };
+  }
+  if (r.buildingId !== undefined && typeof r.buildingId !== 'string') {
+    return { error: 'buildingId must be a string' };
+  }
+  if (r.existingAreas !== undefined) {
+    if (!Array.isArray(r.existingAreas)) return { error: 'existingAreas must be an array' };
+    for (let i = 0; i < r.existingAreas.length; i++) {
+      const a = r.existingAreas[i] as Record<string, unknown> | null;
+      if (!a || typeof a !== 'object') return { error: `existingAreas[${i}] must be an object` };
+      if (typeof a.name !== 'string') return { error: `existingAreas[${i}].name must be a string` };
+      if (typeof a.sqft !== 'number' || a.sqft < 0) return { error: `existingAreas[${i}].sqft must be a non-negative number` };
+      if (typeof a.task !== 'string') return { error: `existingAreas[${i}].task must be a string` };
+    }
+  }
+  if (r.defaultTask !== undefined && typeof r.defaultTask !== 'string') {
+    return { error: 'defaultTask must be a string' };
+  }
+  return {
+    description: r.description.trim(),
+    profileId: typeof r.profileId === 'string' ? r.profileId : undefined,
+    buildingId: typeof r.buildingId === 'string' ? r.buildingId : undefined,
+    existingAreas: r.existingAreas as DraftWithLlmBody['existingAreas'],
+    defaultTask: typeof r.defaultTask === 'string' ? r.defaultTask : undefined,
+  };
+}
+
 function validateCalculateBody(raw: unknown): CalculateBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
   const r = raw as Record<string, unknown>;
@@ -379,6 +432,120 @@ bids.post('/calculate', async (c) => {
     calculation: calcToJson(calc),
     profile: { id: profile.id, name: profile.name, isDefault: profile.isDefault },
   });
+});
+
+// POST /api/bids/draft-with-llm — parse a free-form building
+// description into a structured area list using the mmx LLM
+// (Level 3 / LLM-SHIFT-PLAN.md). Single round-trip, retry once on
+// parse failure. The result is NOT saved to the database — the
+// form is the source of truth. We only count the event for
+// per-tier monthly metering.
+bids.post('/draft-with-llm', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'unauthorized' }, 401);
+  const org = c.get('org');
+  const env = c.env as AppContext['Bindings'];
+
+  // 1. Check the LLM is configured for this environment. When the
+  //    key is missing, return 503 (the bid form hides the button
+  //    when this happens) so the operator knows the feature is
+  //    unavailable without surfacing an internal config error.
+  const apiKey = (env as { MMX_API_KEY?: string }).MMX_API_KEY;
+  if (!apiKey) {
+    return c.json({
+      error: 'llm_not_configured',
+      message: 'Draft with AI is not enabled on this environment. Set MMX_API_KEY to enable it.',
+    }, 503);
+  }
+
+  // 2. Parse + validate the request body.
+  const parsed = await parseJson<DraftWithLlmBody>(c, validateDraftWithLlmBody);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  // 3. Enforce the per-tier monthly limit BEFORE calling the LLM.
+  //    We allow rollover at the start of each calendar month (UTC).
+  const { draftBidAreas, LlmError } = await import('../lib/llm');
+  const { getLlmUsageThisMonth, recordEvent } = await import('../lib/usage-events');
+  const orgRow = await getDb(env.DB)
+    .select({ tier: schema.organizations.tier })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const tier = orgRow[0]?.tier ?? 'free';
+  const usage = await getLlmUsageThisMonth(env.DB, org.id, tier);
+  if (usage.remaining <= 0) {
+    return c.json({
+      error: 'limit_reached',
+      message: `You've used all ${usage.limit} AI drafts for this month on the ${tier} tier. Limit resets on the 1st.`,
+      used: usage.used,
+      limit: usage.limit,
+    }, 429);
+  }
+
+  // 4. Resolve the profile (and optionally the building context)
+  //    so the LLM has the task vocabulary + the building's name +
+  //    total sqft.
+  const profile = await resolveProfile(c, body.profileId);
+  let buildingCtx: { name: string; sqft: number | null } | undefined = undefined;
+  if (body.buildingId) {
+    const db = getDb(env.DB);
+    const bRows = await db
+      .select({ id: schema.buildings.id, name: schema.buildings.name, sqft: schema.buildings.sqft })
+      .from(schema.buildings)
+      .where(and(eq(schema.buildings.id, body.buildingId), eq(schema.buildings.orgId, org.id)))
+      .limit(1);
+    if (bRows[0]) buildingCtx = { name: bRows[0].name, sqft: bRows[0].sqft };
+  }
+
+  // 5. Call the LLM. The wrapper handles retries + validation.
+  try {
+    const result = await draftBidAreas(
+      {
+        description: body.description,
+        profile: {
+          name: profile.name,
+          productivity: profile.productivity,
+          defaultTask: body.defaultTask ?? Object.keys(profile.productivity)[0] ?? 'general',
+        },
+        building: buildingCtx,
+        existingAreas: body.existingAreas,
+      },
+      { apiKey, fetch: (c.env as { fetch?: typeof fetch }).fetch ?? fetch, env: env as unknown as import('../lib/env').Env },
+    );
+
+    // 6. Record the usage event for metering. Metadata captures
+    //    the LLM stats so the operator can see what they spent.
+    await recordEvent(env.DB, {
+      orgId: org.id,
+      userId: user.id,
+      type: 'llm_bid_draft',
+      metadata: {
+        attempts: result.attempts,
+        model: result.model,
+        inputTokens: result.usage.inputTokens,
+        outputTokens: result.usage.outputTokens,
+        areaCount: result.areas.length,
+      },
+    });
+
+    return c.json({
+      ok: true,
+      areas: result.areas,
+      model: result.model,
+      attempts: result.attempts,
+      usage: result.usage,
+      // Surface the new used/limit/remaining so the UI can update
+      // its counter without a round-trip.
+      llm: { used: usage.used + 1, limit: usage.limit, remaining: usage.remaining - 1, tier },
+    });
+  } catch (err) {
+    if (err instanceof LlmError) {
+      const status = err.code === 'api_error' ? 502 : 400;
+      return c.json({ error: err.code, message: err.message }, status);
+    }
+    throw err;
+  }
 });
 
 // POST /api/bids — create a draft bid from a calculation.

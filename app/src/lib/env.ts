@@ -42,6 +42,21 @@ export interface Env {
   // STRIPE_WEBHOOK_SECRET?: string;
 
   // ============================================================================
+  // LLM (Level 3 / LLM-SHIFT-PLAN.md)
+  // ============================================================================
+
+  /**
+   * MiniMax API key for the "Draft with AI" button on the bid form.
+   * The mmx CLI uses the same key (see `mmx config show` for the
+   * local dev value). Set via `wrangler secret put MMX_API_KEY`.
+   *
+   * When unset, the "Draft with AI" endpoint returns 503 and the
+   * UI hides the button. Tidy continues to work as a calculator
+   * + template product without LLM.
+   */
+  MMX_API_KEY?: string;
+
+  // ============================================================================
   // Growth infra (v0.8 — week 7)
   // ============================================================================
 

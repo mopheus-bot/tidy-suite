@@ -82,8 +82,15 @@ function renderBidBuilder(opts: {
   prefillFromBuildingId?: string;
   /** When set, the form submits as PATCH (saves the existing bid). */
   editing?: { id: string };
+  /** Level 3: when true, the "Draft with AI" section is shown and
+   *  enabled. When false, the section is hidden entirely (the
+   *  MMX_API_KEY isn't configured on this environment). */
+  hasLlmKey?: boolean;
+  /** Level 3: pre-formatted usage counter for the LLM section
+   *  summary (e.g. "5 of 25 AI drafts this month"). */
+  llmUsageSummary?: string;
 }): string {
-  const { profiles, customers, buildings, initial, submitLabel, formAction = '/app/bids/new', editing } = opts;
+  const { profiles, customers, buildings, initial, submitLabel, formAction = '/app/bids/new', editing, hasLlmKey = false, llmUsageSummary = '' } = opts;
   const isEditing = Boolean(editing);
   const finalSubmitLabel = submitLabel ?? (isEditing ? 'Save changes' : 'Save as draft');
   const pageEyebrow = isEditing ? 'Editing draft' : 'New bid';
@@ -163,6 +170,27 @@ function renderBidBuilder(opts: {
                 <span class="field-hint">Auto-filled from the building name. Edit if you want a different angle.</span>
               </div>
             </div>
+
+            <details class="bid-advanced" id="llm-draft-section"${hasLlmKey ? ' open' : ''} style="margin-bottom:16px;">
+              <summary>
+                <span class="bid-advanced-label">✦ Draft with AI</span>
+                <span class="field-hint" id="llm-usage-summary">${llmUsageSummary}</span>
+              </summary>
+              <div class="card" style="margin-top:12px;">
+                <div class="field">
+                  <label for="f-llm-description">Describe the building in plain language</label>
+                  <textarea id="f-llm-description" rows="5" maxlength="4000" placeholder="e.g. Tower B is a 25k sqft office, 5 floors, nightly M-F. Big glass lobby on the ground floor (~3k sqft). Open office on floors 2-4 (~6k each). Restrooms on every floor (~500 each). One small break room on floor 3."></textarea>
+                  <span class="field-hint">Tidy will fill in the areas below. You review and edit any cell before saving.</span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+                  <button type="button" class="btn btn-primary" id="llm-draft-btn"${hasLlmKey ? '' : ' disabled title="AI drafting is not configured on this environment"'}>
+                    <span class="llm-draft-label">Draft the bid →</span>
+                  </button>
+                  <span class="field-hint" id="llm-draft-status"></span>
+                </div>
+                <div id="llm-draft-error" style="margin-top:10px;"></div>
+              </div>
+            </details>
 
             <div class="card">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
@@ -480,6 +508,105 @@ function renderBidBuilder(opts: {
           host.parentNode && host.parentNode.removeChild(host);
         });
 
+        // Level 3: "Draft with AI" button. Sends the operator's free-form
+        // description to /api/bids/draft-with-llm, which calls the
+        // mmx LLM, returns a structured area list, and increments the
+        // org's monthly LLM-usage counter. On success, fill the
+        // editor with the returned areas (each marked .autofilled
+        // so the operator can see which came from Tidy).
+        var llmBtn = document.getElementById('llm-draft-btn');
+        if (llmBtn) {
+          llmBtn.addEventListener('click', async function () {
+            var desc = document.getElementById('f-llm-description');
+            var status = document.getElementById('llm-draft-status');
+            var errBox = document.getElementById('llm-draft-error');
+            if (!desc || !desc.value.trim()) {
+              errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">Describe the building first.</div>';
+              return;
+            }
+            errBox.innerHTML = '';
+            llmBtn.disabled = true;
+            var oldText = llmBtn.textContent;
+            llmBtn.textContent = 'Drafting…';
+            if (status) status.textContent = 'Asking the AI (2-8s)…';
+            // Collect existing area rows so the LLM doesn't duplicate.
+            var existing = readAreas().map(function (a) {
+              return { name: a.name, sqft: a.sqft, task: a.task };
+            });
+            try {
+              var res = await fetch('/api/bids/draft-with-llm', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  description: desc.value.trim(),
+                  profileId: document.getElementById('f-profile').value,
+                  buildingId: document.getElementById('f-building').value || undefined,
+                  existingAreas: existing,
+                })
+              });
+              var data = await res.json().catch(function () { return {}; });
+              if (!res.ok) {
+                if (status) status.textContent = '';
+                errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">' +
+                  escape(data.message || data.error || ('Failed (' + res.status + ')')) + '</div>';
+                if (data.error === 'limit_reached') {
+                  // Disable the button — they hit the cap.
+                  llmBtn.disabled = true;
+                  llmBtn.textContent = 'Monthly limit reached';
+                } else {
+                  llmBtn.disabled = false;
+                  llmBtn.textContent = oldText;
+                }
+                return;
+              }
+              // Success — fill the editor.
+              var areas = data.areas || [];
+              if (areas.length === 0) {
+                errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">The AI returned no areas. Try adding more detail.</div>';
+                llmBtn.disabled = false;
+                llmBtn.textContent = oldText;
+                return;
+              }
+              // Replace the existing area rows with the AI's response.
+              editor.innerHTML = '';
+              areas.forEach(function (a) {
+                var row = makeRow({ name: a.name, sqft: a.sqft, task: a.task });
+                row.classList.add('autofilled');
+                editor.appendChild(row);
+              });
+              updateAreasJson();
+              updateSummary();
+              scheduleRecalc();
+              if (status) status.textContent = '✓ ' + areas.length + ' area' + (areas.length === 1 ? '' : 's') + ' filled — review and edit any cell.';
+              // Update the usage counter (no full reload).
+              var summary = document.getElementById('llm-usage-summary');
+              if (summary && data.llm) {
+                if (data.llm.limit === Number.POSITIVE_INFINITY) {
+                  summary.textContent = 'Unlimited on ' + data.llm.tier + ' tier';
+                } else {
+                  summary.textContent = data.llm.used + ' of ' + data.llm.limit + ' AI drafts this month';
+                  if (data.llm.remaining <= 0) {
+                    llmBtn.disabled = true;
+                    llmBtn.textContent = 'Monthly limit reached';
+                  } else {
+                    llmBtn.disabled = false;
+                    llmBtn.textContent = oldText;
+                  }
+                }
+              } else {
+                llmBtn.disabled = false;
+                llmBtn.textContent = oldText;
+              }
+            } catch (e) {
+              errBox.innerHTML = '<div style="color:var(--danger);font-size:13px;">Network error. Try again.</div>';
+              llmBtn.disabled = false;
+              llmBtn.textContent = oldText;
+              if (status) status.textContent = '';
+            }
+          });
+        }
+
         // Live preview.
         var debounceT;
         function scheduleRecalc() {
@@ -761,6 +888,30 @@ appBidsNew.get('/new', async (c) => {
       : undefined;
   }
 
+  // Level 3: check if the LLM is configured + this org's monthly
+  // usage so the bid form can show the counter and disable the
+  // button when over the limit. When the MMX_API_KEY is missing,
+  // the section is hidden entirely (operator never sees the feature).
+  const { orgs: userOrgsForLlm } = await loadUserOrgs(c, user);
+  const activeOrgIdForLlm = userOrgsForLlm.find((o) => o.isActive)?.id ?? userOrgsForLlm[0]?.id;
+  const hasLlmKey = Boolean((c.env as { MMX_API_KEY?: string }).MMX_API_KEY);
+  let llmUsageSummary = '';
+  if (hasLlmKey && activeOrgIdForLlm) {
+    const { getLlmUsageThisMonth } = await import('../lib/usage-events');
+    const orgRow = await db
+      .select({ tier: schema.organizations.tier })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, activeOrgIdForLlm))
+      .limit(1);
+    const tier = orgRow[0]?.tier ?? 'free';
+    const usage = await getLlmUsageThisMonth(c.env.DB, activeOrgIdForLlm, tier);
+    if (usage.limit === Number.POSITIVE_INFINITY) {
+      llmUsageSummary = `Unlimited on ${tier} tier`;
+    } else {
+      llmUsageSummary = `${usage.used} of ${usage.limit} AI drafts this month`;
+    }
+  }
+
   // Render the page + a window data script for the JS to read buildings.
   const body = renderBidBuilder({
     profiles: profileRows,
@@ -768,6 +919,8 @@ appBidsNew.get('/new', async (c) => {
     buildings,
     initial,
     editing,
+    hasLlmKey,
+    llmUsageSummary,
   });
 
   // Inject window data BEFORE the closing </body>. The JS reads from
@@ -793,6 +946,7 @@ appBidsNew.get('/new', async (c) => {
     body: body.replace('</main>', `
       <script>window.__tidyBuildings = ${JSON.stringify(buildings).replace(/</g, '\\u003c')};</script>
       <script>window.__tidyBuildingTemplates = ${JSON.stringify(templatesForClient).replace(/</g, '\\u003c')};</script>
+      <script>window.__tidyHasLlm = ${hasLlmKey};</script>
     </main>`),
     env: 'signed-in',
     user,
