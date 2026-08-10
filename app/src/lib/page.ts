@@ -1902,7 +1902,7 @@ a:hover { color: var(--terra-deep); }
   color: #5a2ca0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .building-card-template::before {
   content: '';
@@ -1911,6 +1911,30 @@ a:hover { color: var(--terra-deep); }
   height: 6px;
   border-radius: 50%;
   background: #d4af37;
+}
+/* "Re-pick template" / "Pick template" inline link in the template
+   subtitle row. Subtle, dashed underline on hover, signals "this
+   takes you back to the edit form to change the template." */
+.building-card-template-action {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.5);
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(0, 0, 0, 0.3);
+  padding-bottom: 1px;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+.building-card-template-action:hover {
+  color: #5a2ca0;
+  border-bottom-color: #5a2ca0;
+}
+/* The "no template set" state — gold dashed border on the missing-
+   template chip, calling the operator to pick one. */
+.building-card-template-missing {
+  color: rgba(0, 0, 0, 0.55);
+}
+.building-card-template-missing::before {
+  background: transparent;
+  border: 1px dashed rgba(212, 175, 55, 0.6);
 }
 .building-card-stats {
   text-align: right;
