@@ -2119,6 +2119,168 @@ PR I stays the same (signed-PDF viewer + operator notification).
 
 ---
 
+## 21. Topbar hamburger menu (locked 2026-08-10)
+
+The current topbar (`app/src/lib/page.ts:2393`) renders five
+separate items in the right-hand `user-info` group: org picker
+dropdown, Profile link, Settings link, Concierge link, and Sign
+out button. On small screens the user-email is hidden, but the
+rest of the items still take significant horizontal space.
+
+**The fix:** collapse the five items into a single hamburger
+button that opens an on-brand popup. The hamburger lives in the
+topbar; the popup is positioned absolute, top-right, dismisses
+on outside click or Escape.
+
+### 21.1 Hamburger button
+
+A 36×36 circular button in the topbar's right-hand group. Sits
+to the right of the brand mark + topnav. Renders three horizontal
+lines (or a custom 3-bar SVG). Has `aria-label="Open menu"` and
+`aria-expanded="false"` (toggles to `"true"` when open). On
+click, toggles the popup's `hidden` attribute and updates
+`aria-expanded`.
+
+### 21.2 Popup structure
+
+The popup is a `.topbar-menu` div, positioned absolute,
+`top: 100%; right: 0;` (relative to the hamburger button's
+parent). Width: 280px. Background: cream card (`var(--paper)`)
+with a 1px purple border and a soft drop shadow. Three sections
+separated by thin dividers:
+
+```
+┌─────────────────────────────────┐
+│ Acme Cleaning Co. ✓             │  ← org name + active check
+│ Switch organization  ▾          │  ← section label
+├─────────────────────────────────┤
+│ Profile                         │  ← nav links
+│ Settings                        │
+│ Concierge                       │
+├─────────────────────────────────┤
+│ Sign out                        │  ← destructive, danger color
+└─────────────────────────────────┘
+```
+
+**Section 1 — Org picker** (only rendered when the user has more
+than 1 org). Shows the active org at the top with a checkmark.
+Below it, other orgs the user is a member of. Clicking a row
+POSTs to `/api/orgs/switch` and reloads (the existing switch
+behavior).
+
+**Section 2 — Quick links.** Profile → `/app/profile`. Settings →
+`/app/org-settings`. Concierge → `/app/concierge`. Each is a
+plain `<a>` styled as a menu row (no underline, full row
+clickable).
+
+**Section 3 — Sign out.** The only destructive action. Text in
+`var(--danger)`, with a subtle hover state.
+
+### 21.3 Behavior
+
+- **Outside click closes** the popup. Click on a menu item
+  navigates / fires the action (sign out calls `/api/auth/sign-out`
+  then redirects to `/`).
+- **Escape key closes** the popup.
+- **Open state is per-page-load** — closing the popup doesn't
+  persist; reopening the page resets to closed. We don't
+  store this in localStorage (the popup is transient UI, not
+  a preference).
+- **Mobile-first:** on screens < 600px, the hamburger is the
+  only nav affordance in the topbar. On larger screens, the
+  hamburger still replaces the five items — keeps the topbar
+  clean and consistent across breakpoints.
+- **Focus management:** when the popup opens, focus moves to
+  the first menu item. Tab cycles through the menu items.
+  Shift+Tab cycles backward. Escape closes and returns focus
+  to the hamburger button.
+
+### 21.4 On-brand styling
+
+The popup reuses the existing `.cream-card-sm` aesthetic (cream
+background, purple border, soft shadow) but sized for the
+topbar context:
+
+```css
+.topbar-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 8px;
+  width: 280px;
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.18),
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  z-index: 100;
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+.topbar-menu-section { padding: 6px 0; }
+.topbar-menu-label {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--paper-3);
+  padding: 8px 12px 4px;
+}
+.topbar-menu-item {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 150ms ease, color 150ms ease;
+}
+.topbar-menu-item:hover { background: var(--rule); }
+.topbar-menu-item.danger { color: var(--danger); }
+.topbar-menu-item.danger:hover { background: rgba(199, 90, 60, 0.12); }
+.topbar-menu-divider {
+  height: 1px;
+  background: var(--rule);
+  margin: 4px 0;
+}
+```
+
+### 21.5 Files touched
+
+- `app/src/lib/page.ts` — replace the current `topbarRight` HTML
+  with the hamburger button + popup. Add the CSS for the
+  popup. Wire the open/close JS in the existing topbar IIFE.
+- `app/src/routes/app.ts` (or the new `app/src/routes/app-billing.ts`
+  if it lands) — the topbar is shared. No changes needed beyond
+  `page.ts`.
+- (Optional) `app/src/lib/__tests__/page.test.ts` — assert the
+  hamburger renders when `user` is set, and the popup HTML is
+  correct.
+
+### 21.6 Migration path
+
+This is a UI-only change. No schema, no routes, no new
+dependencies. The five existing routes (`/app/profile`,
+`/app/org-settings`, `/app/concierge`, `/api/orgs/switch`,
+`/api/auth/sign-out`) all still work — the popup just becomes
+the new entry point.
+
+**Open question:** should the hamburger button also work as
+the avatar (showing the operator's initials as a circle)? That
+would be a small visual identity win. Default for MVP: a plain
+3-line hamburger icon. v2 can swap to an avatar-circle if
+the design calls for it.
+
+---
+
 **Last updated:** 2026-08-10 (v0.9 — dark purple background, brighter
 amber, surface treatment, PDF header + signature re-layout, logo
 decision deferred, per-org isolation proof; v0.9.1 — Stripe Scope A,
