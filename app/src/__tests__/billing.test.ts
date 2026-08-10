@@ -41,9 +41,9 @@ describe('billing routes (PR C §16/§17.3)', () => {
     expect(res.status).toBe(401);
   });
 
-  it('POST /api/orgs/:id/convert without session returns 401', async () => {
+  it('POST /api/billing/convert without session returns 401', async () => {
     const res = await app.request(
-      '/api/orgs/org_abc/convert',
+      '/api/billing/convert',
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -89,12 +89,17 @@ describe('billing routes (PR C §16/§17.3)', () => {
     expect(indexSource).toMatch(/app\.route\(\s*['"]\/api\/billing['"]\s*,\s*billing\s*\)/);
   });
 
-  it('the manual convert route is mounted at /api/orgs in src/index.ts (not under /api/billing)', () => {
+  it('the manual convert route lives under /api/billing (not /api/orgs) to avoid Hono mount-shadow', () => {
+    // Hono's `app.route()` replaces prior mounts at the same path.
+    // Mounting under /api/orgs would shadow the existing orgs router.
+    // The convert route uses c.get('org') from requireAuth instead of
+    // a path param, so it doesn't need a per-org URL.
     const indexSource = readFileSync(
       join(__dirname, '..', 'index.ts'),
       'utf-8'
     );
-    expect(indexSource).toMatch(/app\.route\(\s*['"]\/api\/orgs['"]\s*,\s*orgsSub\s*\)/);
+    // Should NOT mount at /api/orgs
+    expect(indexSource).not.toMatch(/app\.route\(\s*['"]\/api\/orgs['"]\s*,\s*orgsSub\s*\)/);
   });
 
   it('the stripe webhook route is mounted at /api/stripe/webhook in src/index.ts', () => {

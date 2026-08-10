@@ -1353,7 +1353,7 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 |---|---|---|
 | `POST /api/billing/checkout` | Create a Stripe Checkout Session (subscription mode) for the active org | Body: `{ tier: 'solo' \| 'pro' \| 'business' }`. Returns `{ url }` for client-side redirect. Lazy-creates the `stripeCustomerId` on first call. Idempotent per (orgId, tier). Returns 503 if Stripe not wired. |
 | `POST /api/stripe/webhook` | Stripe → Tidy. Verifies signature, handles subscription events. | **No auth middleware.** The signature is the auth. Idempotent via `stripe_events` table (new) — see §16.5. Returns 200 for known event IDs (retry suppression). |
-| `POST /api/orgs/:id/convert` | Manual convert (no Stripe needed) | TidySuite team uses this to convert a user out-of-band. Body: `{ tier: 'business' }`. Sets `trialConvertedAt = now` and `tier` to the chosen tier. Owner-only. |
+| `POST /api/billing/convert` | Manual convert (no Stripe needed) | TidySuite team uses this to convert the current org out-of-band. Body: `{ tier: 'business' }` (defaults to 'business'). Sets `trialConvertedAt = now` and `tier` to the chosen tier. Owner-only. Lives at /api/billing/convert (not /api/orgs/:id/convert) because Hono's `app.route()` replaces prior mounts at the same path — mounting under /api/orgs would shadow the existing orgs router. Uses `c.get('org')` instead of a path param. |
 | `GET /app/billing` | Operator's billing page | Shows current plan, trial countdown, tier picker (Solo/Pro/Business) with "Convert to <tier>" buttons, and a "Migrate to subscription" callout while the trial is active. New HTML route. Renders inside the same `shell` (topbar + cream-section) as `/app`. |
 
 ### 16.5 Stripe events idempotency (new table)

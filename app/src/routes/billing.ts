@@ -29,7 +29,6 @@ import {
   getTrialState,
   parseJson,
   requireAuth,
-  requireRole,
   type AppContext,
 } from '../lib/auth-middleware';
 import {
@@ -249,10 +248,14 @@ api.post('/checkout', async (c) => {
   });
 });
 
-// ---------- POST /api/orgs/:id/convert ----------
-// TidySuite-team fallback: convert a user out-of-band when Stripe is
-// not wired (or for comp accounts). Sets trialConvertedAt = now and
-// tier = business. Owner-only.
+// ---------- POST /api/billing/convert ----------
+// TidySuite-team fallback: convert the current org out-of-band when
+// Stripe is not wired (or for comp accounts). Sets trialConvertedAt
+// = now and tier to the chosen tier. Owner-only.
+//
+// Mounted at /api/billing/convert (not /api/orgs/:id/convert) because
+// Hono's `app.route()` REPLACES prior mounts at the same path —
+// mounting under /api/orgs would shadow the existing orgs router.
 
 type ConvertBody = { tier?: SubscriptionTier };
 
@@ -267,21 +270,19 @@ function validateConvertBody(raw: unknown): ConvertBody | { error: string } {
   return { tier: r.tier };
 }
 
-const orgScoped = new Hono<AppContext>();
-orgScoped.use('*', requireAuth, requireRole('owner'));
-
-orgScoped.post('/convert', async (c) => {
-  const id = c.req.param('id');
-  if (!id) return c.json({ error: 'missing_id' }, 400);
+api.post('/convert', async (c) => {
   const org = c.get('org');
   if (!org) return c.json({ error: 'unauthorized' }, 401);
-  if (org.id !== id) {
-    return c.json({ error: 'forbidden', message: 'You can only convert your own org.' }, 403);
+  // Manual convert is owner-only.
+  if (org.role !== 'owner') {
+    return c.json(
+      { error: 'forbidden', message: 'Only the org owner can convert manually.' },
+      403
+    );
   }
   const parsed = await parseJson<ConvertBody>(c, validateConvertBody);
   if (!parsed.ok) return parsed.response;
   const tier = parsed.data.tier ?? 'business';
-
   const db = getDb(c.env.DB);
   const now = new Date();
   await db
@@ -293,21 +294,16 @@ orgScoped.post('/convert', async (c) => {
       convertedByUserId: c.get('user')?.id ?? null,
       updatedAt: now,
     })
-    .where(eq(schema.organizations.id, id));
-
+    .where(eq(schema.organizations.id, org.id));
   return c.json({ ok: true, tier, trialConvertedAt: now.getTime() });
 });
 
-// Mount the org-scoped sub-router at /api/orgs/:id
-const orgsSub = new Hono<AppContext>();
-orgsSub.route('/:id', orgScoped);
-
-// Combine under /api/billing + /api/orgs
+// Combine under /api/billing
 const billing = new Hono<AppContext>();
 billing.route('/', api);
 
 export default billing;
-export { appBilling, orgsSub };
+export { appBilling };
 
 // =============================================================================
 // HTML rendering
