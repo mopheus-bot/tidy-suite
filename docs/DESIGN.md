@@ -1328,12 +1328,14 @@ needs no new columns. The Stripe customer ID is created lazily on the
 first "Convert" click, not on signup (avoids creating Stripe customers
 for users who never convert).
 
-### 16.3 Stripe Price IDs (config)
+### 16.3 Stripe Price IDs (config) — v0.9.1
 
 ```toml
 # wrangler.toml [vars]
-STRIPE_PRICE_BUSINESS = "price_xxx_monthly"   # $49/mo
-STRIPE_PRICE_APEX = "price_xxx_monthly"        # $99–149/mo, future
+STRIPE_PRICE_SOLO = "price_xxx_solo_monthly"     # $24/mo (PR C)
+STRIPE_PRICE_PRO = "price_xxx_pro_monthly"       # $59/mo (PR C)
+STRIPE_PRICE_BUSINESS = "price_xxx_business_monthly"   # $99/mo (PR C)
+STRIPE_PRICE_APEX = "price_xxx_monthly"          # reserved for v2
 ```
 
 Stored as `vars` (not secrets) — Stripe price IDs are not secret. The
@@ -1345,14 +1347,14 @@ STRIPE_SECRET_KEY=sk_live_...   # or sk_test_... for staging
 STRIPE_WEBHOOK_SECRET=whsec_...
 ```
 
-### 16.4 Routes
+### 16.4 Routes (v0.9.1)
 
 | Route | Purpose | Notes |
 |---|---|---|
-| `POST /api/billing/checkout` | Create a Stripe Checkout Session for the active org | Returns `{ url }` for client-side redirect. Lazy-creates the `stripeCustomerId` on first call. Idempotent. |
-| `POST /api/stripe/webhook` | Stripe → Tidy. Verifies signature, handles subscription events. | **No auth middleware.** The signature is the auth. Idempotent via `stripe_events` table (new) — see §16.5. |
-| `POST /api/orgs/:id/convert` | Manual convert (no Stripe needed) | TidySuite team uses this to convert a user out-of-band. Sets `trialConvertedAt = now`. Owner-only. |
-| `GET /app/billing` | Operator's billing page | Shows current plan, trial countdown, "Convert to Business" button. New HTML route. |
+| `POST /api/billing/checkout` | Create a Stripe Checkout Session (subscription mode) for the active org | Body: `{ tier: 'solo' \| 'pro' \| 'business' }`. Returns `{ url }` for client-side redirect. Lazy-creates the `stripeCustomerId` on first call. Idempotent per (orgId, tier). Returns 503 if Stripe not wired. |
+| `POST /api/stripe/webhook` | Stripe → Tidy. Verifies signature, handles subscription events. | **No auth middleware.** The signature is the auth. Idempotent via `stripe_events` table (new) — see §16.5. Returns 200 for known event IDs (retry suppression). |
+| `POST /api/orgs/:id/convert` | Manual convert (no Stripe needed) | TidySuite team uses this to convert a user out-of-band. Body: `{ tier: 'business' }`. Sets `trialConvertedAt = now` and `tier` to the chosen tier. Owner-only. |
+| `GET /app/billing` | Operator's billing page | Shows current plan, trial countdown, tier picker (Solo/Pro/Business) with "Convert to <tier>" buttons, and a "Migrate to subscription" callout while the trial is active. New HTML route. Renders inside the same `shell` (topbar + cream-section) as `/app`. |
 
 ### 16.5 Stripe events idempotency (new table)
 
@@ -1379,24 +1381,40 @@ CREATE INDEX stripe_events_org_idx ON stripe_events (org_id);
 
 | Stripe event | Tidy action |
 |---|---|
-| `checkout.session.completed` | Sets `stripeCustomerId` on the org (if not already), records the `stripe_events` row, fires no tier change yet. |
-| `customer.subscription.created` | If status is `active` or `trialing`: `tier = 'business'`, `trialConvertedAt = now` (only if null). |
-| `customer.subscription.updated` | If status flipped to `active` from `trialing`/`past_due`: `trialConvertedAt = now`. If status flipped to `past_due` from `active`: leave tier as `business` for the dunning window (Stripe handles retry). If status is `canceled` or `unpaid`: `tier = 'free'`, clear `trialConvertedAt`. |
+| `checkout.session.completed` | Sets `stripeCustomerId` on the org (if not already), records the `stripe_events` row, fires no tier change yet. The `metadata.tier` on the session is the tier the customer picked (Solo/Pro/Business). |
+| `customer.subscription.created` | If status is `active` or `trialing`: `tier` becomes the value from `metadata.tier` (Solo/Pro/Business), `trialConvertedAt = now` (only if null). |
+| `customer.subscription.updated` | If status flipped to `active` from `trialing`/`past_due`: `trialConvertedAt = now`. If status flipped to `past_due` from `active`: leave tier as-is for the dunning window (Stripe handles retry). If status is `canceled` or `unpaid`: `tier = 'free'`, clear `trialConvertedAt`. |
 | `customer.subscription.deleted` | `tier = 'free'`, clear `trialConvertedAt`. |
-| `invoice.payment_succeeded` | If the org was `past_due` and is now `active`: ensure `tier = 'business'`. |
+| `invoice.payment_succeeded` | If the org was `past_due` and is now `active`: re-set the tier from `metadata.tier` (re-assertion in case the demote path ran during dunning). |
 | `invoice.payment_failed` | No tier change (Stripe retries). Just record for debugging. |
+
+**Tier resolution from the subscription:** the tier is encoded in
+`checkout_session.metadata.tier` (set when we created the checkout).
+Stripe copies `metadata` through to the subscription, so the webhook
+reads it from `subscription.metadata.tier` on every event. No
+checkout-session round-trip needed.
 
 The dunning window is configured in Stripe's Customer Portal settings
 (we don't manage it). Default is 3 retries over 3 weeks; if all fail,
 Stripe fires `customer.subscription.deleted` and Tidy demotes.
 
-### 16.7 Test mode
+### 16.7 Test mode (v0.9.1 PR C)
 
-Until `STRIPE_SECRET_KEY=sk_live_...` is set in prod, the route layer
-returns 503 for `/api/billing/checkout` and the webhook rejects all
-requests (signature verification fails against the test webhook
-secret). The dev workflow uses Stripe test mode (`sk_test_...`),
-which the user can configure locally for end-to-end testing.
+Until `STRIPE_SECRET_KEY` (test or live) is set in prod, the route layer
+returns 503 for `/api/billing/checkout` and `/app/billing` renders a
+"Stripe not configured" notice instead of the checkout buttons. The
+webhook rejects all requests (signature verification fails against
+the missing webhook secret). The dev workflow uses Stripe test mode
+(`sk_test_...` + `whsec_...`), which the TidySuite team configures
+locally for end-to-end testing before flipping to live.
+
+**Where to set the keys:**
+- Local: `.dev.vars` in `app/` (gitignored), values from
+  `your password manager` (out of repo).
+- Prod: `pnpm exec wrangler secret put STRIPE_SECRET_KEY` and
+  `pnpm exec wrangler secret put STRIPE_WEBHOOK_SECRET` from `app/`.
+- Price IDs: `wrangler.toml [vars]` (not secret — Stripe price IDs
+  are public, scoped to the Stripe account's connected product).
 
 ### 16.8 What's NOT in Scope A (deferred)
 
@@ -1411,25 +1429,81 @@ which the user can configure locally for end-to-end testing.
   Stripe handles its own invoices for the subscription.
 - **No dunning UI.** Stripe's email dunning is sufficient for v1.
 
-### 16.9 Files touched
+### 16.9 Files touched (v0.9.1 PR C)
 
-- `app/src/routes/billing.ts` — new (POST /api/billing/checkout, GET /app/billing)
-- `app/src/routes/stripe-webhook.ts` — new (POST /api/stripe/webhook, no auth middleware)
-- `app/src/lib/stripe.ts` — new (typed Stripe client + Checkout helper + webhook event handler)
-- `app/migrations/0018_stripe_events.sql` — new table
-- `app/src/db/schema.ts` — add `stripeEvents` table
-- `app/wrangler.toml` — add `STRIPE_PRICE_BUSINESS` (var), note `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (secrets)
-- `app/src/lib/email-templates.ts` — add `subscriptionConfirmed` template (for the welcome-to-Business email fired on `customer.subscription.created`)
+- `app/src/routes/billing.ts` — new (GET /app/billing, POST /api/billing/checkout, POST /api/orgs/:id/convert)
+- `app/src/routes/stripe-webhook.ts` — new (POST /api/stripe/webhook, no auth, handles subscription events)
+- `app/src/lib/stripe.ts` — already shipped (v0.8, week 9, for one-time invoice Checkout + webhook verify)
+- `app/src/lib/stripe-subscriptions.ts` — new (typed subscription Checkout helper + metadata helpers)
+- `app/migrations/0019_stripe_events.sql` — new table (idempotency log keyed by `event.id`)
+- `app/src/db/schema.ts` — add `stripeEvents` table + index
+- `app/wrangler.toml` — add `STRIPE_PRICE_SOLO`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_BUSINESS` (vars); note `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (secrets, already documented in §1.2 of AGENTS.md)
+- `app/src/lib/email-templates.ts` — add `subscriptionConfirmed` template (fired on `customer.subscription.created`)
+- `app/src/index.ts` — mount the new routes
+- `app/src/routes/billing.ts` (HTML render) — uses the same `shell` and `cream-section` wrappers as `/app` for visual consistency
 
 ### 16.10 Why Scope A is the right MVP cut
 
 The conversion engine is "free signup → 14-day Business trial →
-self-serve convert to $49/mo." Scope A is the load-bearing step in
-that engine. The other slices (B: Customer Portal polish, C: Apex
+self-serve convert to a paid tier (Solo $24, Pro $59, Business $99)."
+Scope A is the load-bearing step in that engine. The other slices
+(B: Customer Portal polish, C: Apex
 gating) are real but they don't unblock the trial→paid loop. Per
 AGENTS.md "land small, land often," Scope A ships first as a single
 PR; B and C land in their own PRs when we have paying customers
 asking.
+
+### 16.11 /app/billing page design (v0.9.1 PR C, locked 2026-08-10)
+
+Cream-card aesthetic matching `/app`. Three states:
+
+**State 1 — Free (no trial, never paid):** "Pick a plan" headline,
+3 tier cards in a horizontal row (Solo $24, Pro $59, Business $99)
+with the feature highlights from §6.1. Each card has a "Choose
+<plan>" button that POSTs to `/api/billing/checkout` and redirects
+to Stripe. The "Convert" callout disappears (they never had a
+trial). The page also surfaces "Cancel anytime" + the trial
+incentive ("Try Business free for 14 days — start the trial from
+the pricing page") so the operator doesn't feel locked out of
+Business features.
+
+**State 2 — Trial (Business, daysRemaining > 0):** Trial countdown
+banner at the top (reuses the existing `trialBanner` component from
+`page.ts`). Below: a "Subscribe to keep your Business plan"
+section with 3 tier cards (Solo/Pro/Business — Business is the
+default selected since they're already on it). "Choose Solo/Pro"
+notes the downgrade ("You'll lose multi-user, multi-org, white-glove
+onboarding"). "Choose Business" notes "Your trial converts to a
+$99/mo subscription — cancel anytime in Stripe." All 3 buttons
+POST to `/api/billing/checkout`.
+
+**State 3 — Active subscription (Solo/Pro/Business, trialConvertedAt set):**
+"You're on Business" headline, current tier card highlighted with
+a "Active" pill in amber. The other 2 cards are still rendered
+but with "Switch to Solo / Switch to Pro / Switch to Business"
+labels. Below: a "Billing history" link (opens Stripe Customer
+Portal in a new tab — but per §16.8 the portal isn't wired in v1,
+so the link is a `mailto:tidy-test-account@proton.me` for now). At the
+bottom: "Cancel your subscription" danger button → opens a
+"mailto:tidy-test-account@proton.me?subject=Cancel my Tidy
+subscription" with the org id + tier prefilled.
+
+**State 4 — Expired (tier='free', trialEndsAt was set in the past):**
+"Pick a plan to get back to Business" — same as State 1 but with
+a one-line "Your 14-day trial ended" callout above the tier cards.
+
+**Empty / error state — Stripe not configured:** When
+`STRIPE_SECRET_KEY` is unset, the page renders with a "Stripe
+billing is offline — email tidy-test-account@proton.me to convert"
+notice. The tier cards still render (so the operator sees the
+pricing), but all 3 buttons are disabled and the help text points
+to the email fallback. This is the dev/staging experience and is
+the state the prod app is in until the TidySuite team sets the keys.
+
+**No-PostCSS, all CSS via inline `<style>` block** matching the
+in-app aesthetic. The page is `renderShell({ env: 'signed-in',
+title: 'Billing', body })` so the topbar + cream-section
+wrappers come for free.
 
 ---
 

@@ -1,0 +1,507 @@
+/**
+ * /app/billing + /api/billing/* — Stripe subscription billing (PR C, §16 + §17.3).
+ *
+ * Three endpoints, all under the /app shell (requireAuth):
+ *   - GET  /app/billing                          — operator's billing page (HTML)
+ *   - POST /api/billing/checkout                 — create Stripe subscription Checkout
+ *   - POST /api/orgs/:id/convert                 — manual convert (owner-only, TidySuite fallback)
+ *
+ * The Stripe webhook is in `routes/stripe-webhook.ts` (no auth, signature is the auth).
+ *
+ * v0.9.1 — three paid tiers (Solo $24, Pro $59, Business $99). The
+ * `/api/billing/checkout` body picks the tier; the page renders all
+ * three with their feature highlights from §6.1.
+ *
+ * Until STRIPE_SECRET_KEY is set, /app/billing renders with disabled
+ * "Convert" buttons and a "Stripe not configured — email TidySuite to
+ * convert" notice. /api/billing/checkout returns 503 in the same
+ * state. The manual convert endpoint works regardless of Stripe.
+ */
+import { Hono } from 'hono';
+import { eq } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
+import {
+  createAuth,
+} from '../lib/auth';
+import {
+  loadUserOrgs,
+  getTrialState,
+  parseJson,
+  requireAuth,
+  requireRole,
+  type AppContext,
+} from '../lib/auth-middleware';
+import {
+  APP_TOPNAV,
+  escape,
+  renderShell,
+  type OrgSummary,
+  type SessionUser,
+} from '../lib/page';
+import {
+  createSubscriptionCheckoutSession,
+  findOrCreateCustomer,
+  resolvePriceId,
+  stripeConfigured,
+  type SubscriptionTier,
+} from '../lib/stripe-subscriptions';
+import { StripeError } from '../lib/stripe';
+
+// =============================================================================
+// Sub-router: HTML page (GET /app/billing)
+// =============================================================================
+
+const appBilling = new Hono<{
+  Bindings: AppContext['Bindings'];
+  Variables: { user: SessionUser | null };
+}>();
+
+appBilling.use('*', async (c, next) => {
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    const u = (session?.user as SessionUser) ?? null;
+    c.set('user', u);
+  } catch {
+    c.set('user', null);
+  }
+  await next();
+});
+
+appBilling.get('/', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.redirect('/app/sign-in');
+  const { orgs } = await loadUserOrgs(c, user);
+  const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
+  if (!activeOrg) {
+    // No active org is unusual — auth.ts auto-creates one on signup.
+    return c.redirect('/app');
+  }
+  const trial = await getTrialState(c, activeOrg.id);
+
+  // Pull the current tier + last conversion time so the page can
+  // show the right "you're on X" headline + the manual-convert
+  // button visibility.
+  const db = getDb(c.env.DB);
+  const orgRow = await db
+    .select({
+      tier: schema.organizations.tier,
+      trialEndsAt: schema.organizations.trialEndsAt,
+      trialConvertedAt: schema.organizations.trialConvertedAt,
+      stripeCustomerId: schema.organizations.stripeCustomerId,
+    })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, activeOrg.id))
+    .limit(1);
+  const org = orgRow[0]!;
+  const isStripeLive = stripeConfigured(c.env);
+  const isActiveSubscription =
+    (org.tier === 'solo' || org.tier === 'pro' || org.tier === 'business') &&
+    !!org.trialConvertedAt;
+  const body = renderBillingBody({
+    tier: org.tier,
+    trialEndsAt: org.trialEndsAt,
+    trialConvertedAt: org.trialConvertedAt,
+    isStripeLive,
+    isActiveSubscription,
+    trial,
+  });
+  return c.html(
+    renderShell({
+      title: 'Billing · Tidy',
+      body,
+      env: 'signed-in',
+      user,
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
+      orgs: orgs as OrgSummary[],
+      trial,
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// =============================================================================
+// Sub-router: API (POST /api/billing/checkout, POST /api/orgs/:id/convert)
+// =============================================================================
+
+const api = new Hono<AppContext>();
+api.use('*', requireAuth);
+
+// ---------- POST /api/billing/checkout ----------
+
+type CheckoutBody = { tier: SubscriptionTier };
+
+function validateCheckoutBody(raw: unknown): CheckoutBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (r.tier !== 'solo' && r.tier !== 'pro' && r.tier !== 'business') {
+    return { error: 'tier must be one of "solo", "pro", "business"' };
+  }
+  return { tier: r.tier };
+}
+
+api.post('/checkout', async (c) => {
+  const parsed = await parseJson<CheckoutBody>(c, validateCheckoutBody);
+  if (!parsed.ok) return parsed.response;
+  const { tier } = parsed.data;
+  const org = c.get('org');
+  const user = c.get('user');
+  if (!org || !user) {
+    return c.json({ error: 'unauthorized' }, 401);
+  }
+  if (!stripeConfigured(c.env)) {
+    return c.json(
+      {
+        error: 'stripe_not_configured',
+        message: 'Stripe billing is not configured on this server. Email tidy-test-account@proton.me to convert manually.',
+      },
+      503
+    );
+  }
+  if (!resolvePriceId(c.env, tier)) {
+    return c.json(
+      {
+        error: 'price_not_configured',
+        message: `STRIPE_PRICE_${tier.toUpperCase()} is not set on the server.`,
+      },
+      503
+    );
+  }
+
+  // Lazy-create the Stripe customer. We pass the operator's email
+  // so Stripe's "send receipt" lands in the right inbox.
+  const db = getDb(c.env.DB);
+  const orgRow = await db
+    .select({
+      id: schema.organizations.id,
+      name: schema.organizations.name,
+      stripeCustomerId: schema.organizations.stripeCustomerId,
+    })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const orgSummary = orgRow[0]!;
+
+  let customerId: string;
+  try {
+    const customer = await findOrCreateCustomer(c.env, {
+      orgId: org.id,
+      orgName: orgSummary.name,
+      email: user.email,
+      existingCustomerId: orgSummary.stripeCustomerId,
+    });
+    customerId = customer.id;
+  } catch (err) {
+    return c.json(
+      {
+        error: 'stripe_customer_error',
+        message: err instanceof Error ? err.message : 'Failed to create Stripe customer.',
+      },
+      502
+    );
+  }
+
+  // Persist the customer ID on the org so future events correlate.
+  if (customerId !== orgSummary.stripeCustomerId) {
+    await db
+      .update(schema.organizations)
+      .set({ stripeCustomerId: customerId, updatedAt: new Date() })
+      .where(eq(schema.organizations.id, org.id));
+  }
+
+  // Build the success/cancel URLs.
+  const proto = c.req.header('x-forwarded-proto') ?? 'https';
+  const host = c.req.header('host') ?? 'tidyhq.app';
+  const publicBase = c.env.STRIPE_PUBLIC_URL ?? `${proto}://${host}`;
+  const successUrl = `${publicBase}/app/billing?session_id={CHECKOUT_SESSION_ID}&status=success`;
+  const cancelUrl = `${publicBase}/app/billing?status=cancel`;
+
+  let session;
+  try {
+    session = await createSubscriptionCheckoutSession(c.env, {
+      customerId,
+      tier,
+      operatorName: user.name,
+      operatorEmail: user.email,
+      orgId: org.id,
+      successUrl,
+      cancelUrl,
+      idempotencyKey: `org:${org.id}:tier:${tier}:checkout`,
+    });
+  } catch (err) {
+    const status = err instanceof StripeError && err.statusCode === 503 ? 503 : 502;
+    return c.json(
+      {
+        error: 'stripe_checkout_error',
+        message: err instanceof Error ? err.message : 'Failed to create Stripe checkout session.',
+      },
+      status
+    );
+  }
+
+  return c.json({
+    url: session.url,
+    sessionId: session.id,
+    tier,
+  });
+});
+
+// ---------- POST /api/orgs/:id/convert ----------
+// TidySuite-team fallback: convert a user out-of-band when Stripe is
+// not wired (or for comp accounts). Sets trialConvertedAt = now and
+// tier = business. Owner-only.
+
+type ConvertBody = { tier?: SubscriptionTier };
+
+function validateConvertBody(raw: unknown): ConvertBody | { error: string } {
+  if (raw === null || raw === undefined) return { tier: 'business' };
+  if (typeof raw !== 'object') return { error: 'Body must be a JSON object or null' };
+  const r = raw as Record<string, unknown>;
+  if (r.tier === undefined) return { tier: 'business' };
+  if (r.tier !== 'solo' && r.tier !== 'pro' && r.tier !== 'business') {
+    return { error: 'tier must be one of "solo", "pro", "business"' };
+  }
+  return { tier: r.tier };
+}
+
+const orgScoped = new Hono<AppContext>();
+orgScoped.use('*', requireAuth, requireRole('owner'));
+
+orgScoped.post('/convert', async (c) => {
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  if (org.id !== id) {
+    return c.json({ error: 'forbidden', message: 'You can only convert your own org.' }, 403);
+  }
+  const parsed = await parseJson<ConvertBody>(c, validateConvertBody);
+  if (!parsed.ok) return parsed.response;
+  const tier = parsed.data.tier ?? 'business';
+
+  const db = getDb(c.env.DB);
+  const now = new Date();
+  await db
+    .update(schema.organizations)
+    .set({
+      tier,
+      trialConvertedAt: now,
+      trialEndsAt: null,
+      convertedByUserId: c.get('user')?.id ?? null,
+      updatedAt: now,
+    })
+    .where(eq(schema.organizations.id, id));
+
+  return c.json({ ok: true, tier, trialConvertedAt: now.getTime() });
+});
+
+// Mount the org-scoped sub-router at /api/orgs/:id
+const orgsSub = new Hono<AppContext>();
+orgsSub.route('/:id', orgScoped);
+
+// Combine under /api/billing + /api/orgs
+const billing = new Hono<AppContext>();
+billing.route('/', api);
+billing.route('/orgs', orgsSub);
+
+export default billing;
+export { appBilling };
+
+// =============================================================================
+// HTML rendering
+// =============================================================================
+
+type RenderBillingArgs = {
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'apex';
+  trialEndsAt: Date | number | null;
+  trialConvertedAt: Date | number | null;
+  isStripeLive: boolean;
+  isActiveSubscription: boolean;
+  trial: import('../lib/page').TrialState | undefined;
+};
+
+const TIER_INFO: Record<SubscriptionTier, { name: string; price: string; tagline: string; features: string[] }> = {
+  solo: {
+    name: 'Solo',
+    price: '$24/mo',
+    tagline: 'One operator, one crew.',
+    features: [
+      '25 bids / month',
+      '50 customers',
+      '10 DocuSign envelopes (then $0.50 each)',
+      'Bid-send email + share-link view tracking',
+      'Concierge support · 24h response, M-F',
+    ],
+  },
+  pro: {
+    name: 'Pro',
+    price: '$59/mo',
+    tagline: 'For the operator who wants headroom.',
+    features: [
+      '100 bids / month',
+      '200 customers',
+      '30 DocuSign envelopes (then $0.50 each)',
+      '3 price profiles',
+      'Concierge support · 24h response, M-F',
+    ],
+  },
+  business: {
+    name: 'Business',
+    price: '$99/mo',
+    tagline: 'Multi-user, multi-org, white-glove.',
+    features: [
+      '500 bids / month',
+      'Unlimited customers',
+      '100 DocuSign envelopes (then $0.50 each)',
+      'Up to 5 users + 5 organizations',
+      'White-glove onboarding + dedicated CSM',
+    ],
+  },
+};
+
+function renderBillingBody(args: RenderBillingArgs): string {
+  const { tier, isStripeLive, isActiveSubscription, trial } = args;
+  const tierBadge = (t: SubscriptionTier) =>
+    isActiveSubscription && t === tier
+      ? '<span class="tier-active-pill">Active</span>'
+      : '';
+
+  const card = (t: SubscriptionTier) => {
+    const info = TIER_INFO[t];
+    const isCurrent = t === tier && (isActiveSubscription || t === 'business');
+    return `
+    <article class="billing-card ${isCurrent ? 'billing-card-current' : ''}">
+      <div class="billing-card-head">
+        <h3 class="billing-card-name">${info.name}</h3>
+        <div class="billing-card-price">${info.price}</div>
+        ${tierBadge(t)}
+      </div>
+      <p class="billing-card-tagline">${escape(info.tagline)}</p>
+      <ul class="billing-card-features">
+        ${info.features.map((f) => `<li>${escape(f)}</li>`).join('')}
+      </ul>
+      <form method="post" action="/app/billing/checkout" class="billing-card-form" data-billing-form data-tier="${t}">
+        <button type="submit" class="btn btn-primary billing-card-cta" ${isStripeLive ? '' : 'disabled'}>
+          ${isActiveSubscription && t === tier ? 'Already on this plan' : `Choose ${info.name}`}
+        </button>
+      </form>
+    </article>`;
+  };
+
+  // Headline varies by state.
+  const headline = isActiveSubscription
+    ? `You're on ${TIER_INFO[tier as SubscriptionTier]?.name ?? tier}.`
+    : trial?.isActive
+      ? 'Pick a plan to keep going.'
+      : tier === 'business' && !isActiveSubscription
+        ? 'Pick a plan to get back to Business.'
+        : 'Pick a plan.';
+
+  const subhead = isActiveSubscription
+    ? `Your subscription is active. Switch tiers any time — we prorate the difference.`
+    : trial?.isActive
+      ? `Your Business trial ends ${trial.daysRemaining === 0 ? 'today' : `in ${trial.daysRemaining} day${trial.daysRemaining === 1 ? '' : 's'}`}. Convert now to keep share links, DocuSign envelopes, and concierge support.`
+      : 'Solo, Pro, or Business — pick the one that fits your crew size.';
+
+  const offlineBanner = isStripeLive ? '' : `
+    <div class="billing-offline">
+      <strong>Stripe billing is offline.</strong>
+      The "Choose" buttons are disabled. To convert manually, email
+      <a href="mailto:tidy-test-account@proton.me?subject=Convert%20my%20Tidy%20org%20to%20a%20paid%20tier">tidy-test-account@proton.me</a>
+      with your org name and we&apos;ll flip the switch.
+    </div>`;
+
+  return `
+    <div class="shell">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">Billing</span>
+          <h1>${escape(headline)}</h1>
+          <p class="page-sub">${escape(subhead)}</p>
+        </div>
+      </div>
+      ${offlineBanner}
+      <div class="billing-grid">
+        ${card('solo')}
+        ${card('pro')}
+        ${card('business')}
+      </div>
+      <div class="billing-foot">
+        <p class="muted">Cancel anytime in Stripe. Questions?
+          <a href="/app/concierge">Send a Concierge ticket</a>.</p>
+        ${isActiveSubscription ? `<p class="muted">Need to update your card or billing email? Email
+          <a href="mailto:tidy-test-account@proton.me?subject=Update%20my%20Tidy%20billing">tidy-test-account@proton.me</a>
+          for now — the self-serve billing portal lands in a future release.</p>` : ''}
+      </div>
+    </div>
+    <style>
+      .billing-offline { padding:14px 18px; margin:16px 0 24px; background:rgba(255,193,7,0.12); border:1px solid rgba(255,193,7,0.4); border-radius:10px; color:var(--ink); font-size:14px; }
+      .billing-offline a { color:var(--amber); font-weight:600; }
+      .billing-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; margin-top:24px; }
+      @media (max-width: 900px) { .billing-grid { grid-template-columns:1fr; } }
+      .billing-card { background:var(--paper); border:1px solid rgba(36,21,56,0.10); border-radius:14px; padding:24px 22px; color:var(--ink); box-shadow: 0 0 36px 4px var(--primary-shine), 0 4px 12px rgba(0,0,0,0.30); display:flex; flex-direction:column; }
+      .billing-card-current { border-color:var(--amber); box-shadow: 0 0 36px 4px var(--primary-shine), 0 4px 12px rgba(0,0,0,0.30), 0 0 0 2px var(--amber) inset; }
+      .billing-card-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:6px; }
+      .billing-card-name { font-family:'Fraunces',Georgia,serif; font-weight:500; font-size:22px; margin:0; letter-spacing:-0.02em; }
+      .billing-card-price { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:18px; color:var(--amber); font-weight:600; }
+      .tier-active-pill { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:10px; letter-spacing:0.16em; text-transform:uppercase; color:var(--on-primary); background:var(--primary); padding:3px 8px; border-radius:6px; }
+      .billing-card-tagline { font-size:13px; color:rgba(36,21,56,0.65); margin:0 0 14px; font-style:italic; }
+      .billing-card-features { list-style:none; padding:0; margin:0 0 18px; font-size:14px; line-height:1.55; color:var(--ink); }
+      .billing-card-features li { padding:4px 0 4px 22px; position:relative; }
+      .billing-card-features li::before { content:""; position:absolute; left:6px; top:13px; width:6px; height:6px; border-radius:50%; background:var(--primary); }
+      .billing-card-form { margin-top:auto; }
+      .billing-card-cta { width:100%; }
+      .billing-card-cta:disabled { background:rgba(36,21,56,0.10); color:rgba(36,21,56,0.45); cursor:not-allowed; }
+      .billing-foot { margin-top:32px; padding-top:20px; border-top:1px solid rgba(36,21,56,0.08); }
+      .billing-foot .muted { font-size:13px; color:rgba(36,21,56,0.55); margin:6px 0; }
+      .billing-foot a { color:var(--amber); }
+    </style>
+    <script>
+      (function () {
+        document.querySelectorAll('[data-billing-form]').forEach(function (form) {
+          form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var btn = form.querySelector('button[type="submit"]');
+            if (!btn || btn.disabled) return;
+            var tier = form.getAttribute('data-tier');
+            var oldText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Opening checkout…';
+            try {
+              var res = await fetch('/api/billing/checkout', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ tier: tier }),
+              });
+              var data = {};
+              try { data = await res.json(); } catch (err) {}
+              if (res.ok && data.url) {
+                window.location.href = data.url;
+                return;
+              }
+              // 503 → "Stripe not configured" — show the offline banner copy.
+              var msg = (data && (data.message || data.error)) || ('Checkout failed (' + res.status + ').');
+              btn.textContent = msg;
+              btn.style.whiteSpace = 'normal';
+              btn.style.fontSize = '12px';
+              btn.style.textAlign = 'left';
+            } catch (err) {
+              btn.textContent = 'Network error. Please try again.';
+            } finally {
+              setTimeout(function () {
+                btn.disabled = false;
+                btn.textContent = oldText;
+                btn.style.whiteSpace = '';
+                btn.style.fontSize = '';
+                btn.style.textAlign = '';
+              }, 4000);
+            }
+          });
+        });
+      })();
+    </script>`;
+}

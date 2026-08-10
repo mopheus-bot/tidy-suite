@@ -22,6 +22,8 @@ import prospects from './routes/prospects';
 import intake from './routes/intake';
 import invoices from './routes/invoices';
 import stripe from './routes/stripe';
+import stripeWebhook from './routes/stripe-webhook';
+import billing, { appBilling } from './routes/billing';
 import importRoute from './routes/import';
 import seedRoute from './routes/seed';
 import onboarding from './routes/onboarding';
@@ -97,6 +99,13 @@ app.route('/api/prospects', prospects);
 app.route('/api/invoices', invoices);
 // Protected: Stripe checkout session creator for an invoice + public webhook receiver (week 9).
 app.route('/api/stripe', stripe);
+// PR C (§16) — Stripe subscription webhook. Separate from the invoice
+// webhook above. No auth middleware (signature is the auth).
+app.route('/api/stripe/webhook', stripeWebhook);
+// PR C (§16/§17.3) — /app/billing page + POST /api/billing/checkout +
+// POST /api/orgs/:id/convert (manual convert). Owner-only on convert.
+app.route('/api/billing', billing);
+app.route('/app/billing', appBilling);
 // Protected: CSV bulk-import (week 9 polish).
 app.route('/api/import', importRoute);
 // Protected: One-click sample data populator (prospects + invoices).

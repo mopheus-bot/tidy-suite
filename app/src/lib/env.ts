@@ -130,6 +130,21 @@ export interface Env {
    * "https://tidyhq.app". Defaults to BETTER_AUTH_URL if unset.
    */
   STRIPE_PUBLIC_URL?: string;
+  /**
+   * Stripe Price ID for the Solo subscription tier ($24/mo). v0.9.1 PR C.
+   * Public var (not secret) — Stripe price IDs are not sensitive. Set
+   * in wrangler.toml [vars]. When unset, /api/billing/checkout for
+   * tier='solo' returns 503.
+   */
+  STRIPE_PRICE_SOLO?: string;
+  /**
+   * Stripe Price ID for the Pro subscription tier ($59/mo). v0.9.1 PR C.
+   */
+  STRIPE_PRICE_PRO?: string;
+  /**
+   * Stripe Price ID for the Business subscription tier ($99/mo). v0.9.1 PR C.
+   */
+  STRIPE_PRICE_BUSINESS?: string;
 
   // ============================================================================
   // Marketing intake (v0.8 — week 8)

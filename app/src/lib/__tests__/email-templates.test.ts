@@ -17,6 +17,7 @@ import {
   onboardingDay3,
   onboardingDay7,
   trialRecap,
+  subscriptionConfirmed,
 } from '../email-templates';
 import type { TrialHealth } from '../usage-events';
 
@@ -347,5 +348,43 @@ describe('trialRecap template (PR J §22.2 — Business only, day 14)', () => {
     expect(t.html).toContain('0');
     // No "1 bid sent" singular copy on count=0.
     expect(t.html).not.toContain('1 bid');
+  });
+});
+
+describe('subscriptionConfirmed template (PR C §16 — fired on subscription.created)', () => {
+  it('confirms the tier, monthly amount, and links to /app/billing', () => {
+    const t = subscriptionConfirmed({
+      firstName: 'Mike',
+      orgName: 'Acme Cleaning Co',
+      tier: 'business',
+      monthlyAmount: '$99.00/mo',
+      appUrl: 'https://tidyhq.app',
+    });
+    expect(t.subject).toContain("You're on Business");
+    expect(t.html).toContain("You're on Business, Mike");
+    expect(t.html).toContain('Acme Cleaning Co');
+    expect(t.html).toContain('$99.00/mo');
+    expect(t.html).toContain('Manage your subscription');
+    expect(t.html).toContain('/app/billing');
+    expect(t.text).toContain('Mike');
+    expect(t.text).toContain('$99.00/mo');
+    expect(t.text).toContain('cancel anytime');
+  });
+
+  it('uses the right tier label per tier value', () => {
+    for (const tier of ['solo', 'pro', 'business'] as const) {
+      const t = subscriptionConfirmed({
+        firstName: 'A',
+        orgName: 'B',
+        tier,
+        monthlyAmount: '$24.00/mo',
+        appUrl: 'https://tidyhq.app',
+      });
+      const expected = tier === 'solo' ? 'Solo'
+        : tier === 'pro' ? 'Pro'
+        : 'Business';
+      expect(t.subject).toContain(expected);
+      expect(t.html).toContain(`You're on ${expected}`);
+    }
   });
 });
