@@ -26,6 +26,7 @@ import importRoute from './routes/import';
 import seedRoute from './routes/seed';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import bidTemplates from './routes/bid-templates';
+import buildingTemplates from './routes/building-templates';
 import appPage from './routes/app';
 import appBids from './routes/app-bids';
 import appBidsNew from './routes/app-bids-new';
@@ -93,6 +94,10 @@ app.route('/api/buildings', buildings);
 app.route('/api/bids', bids);
 // Protected: bid templates (week 5).
 app.route('/api/bid-templates', bidTemplates);
+// Protected: building-layout templates (Level 2 / LLM-SHIFT-PLAN.md).
+// Read-only list of seeded segments. Used by the building form's "Type"
+// dropdown and the bid form's "Use template" prompt.
+app.route('/api/building-templates', buildingTemplates);
 // Authenticated HTML app: sign-in form (signed out) or dashboard (signed in).
 app.route('/app', appPage);
 // Authenticated: /app/bids (list, /app/bids, /app/bids/new, /app/bids/:id).
