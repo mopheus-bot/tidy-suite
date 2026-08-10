@@ -26,7 +26,8 @@ export type UsageEventType =
   | 'bid_pdf_generated'
   | 'bid_shared'
   | 'bid_status_changed'
-  | 'llm_bid_draft';
+  | 'llm_bid_draft'
+  | 'bid_sent';
 
 /** Points awarded per event type. Tuned so a meaningful journey scores 50+. */
 const POINTS: Record<UsageEventType, number> = {
@@ -43,6 +44,11 @@ const POINTS: Record<UsageEventType, number> = {
   // weight it in the health score — operators shouldn't score higher
   // for using the AI, they should score higher for shipping bids.
   llm_bid_draft: 0,
+  // §20 / PR G: fired by POST /api/bids/:id/send. The operator actually
+  // sent the bid (share-link email for Free, DocuSign envelope for
+  // Business+ after PR H). High-intent action; counts the same as
+  // the older "bid_shared" event so existing dashboards keep working.
+  bid_sent: 20,
 };
 
 export type TrialHealth = {

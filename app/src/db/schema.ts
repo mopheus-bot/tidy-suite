@@ -810,6 +810,11 @@ export const usageEvents = sqliteTable(
         // recorded so the route layer can enforce per-tier monthly
         // metering (Free 3, Solo 25, Pro 100, Business unlimited).
         'llm_bid_draft',
+        // §20 / PR G: fired by POST /api/bids/:id/send. Records the
+        // share-link email (Free tier) or, after PR H, the DocuSign
+        // envelope creation (Business+ tier). Both modes count toward
+        // the trial health score.
+        'bid_sent',
       ],
     }).notNull(),
     // Free-form metadata. e.g. for `bid_status_changed`: { from: 'sent', to: 'won' }.
