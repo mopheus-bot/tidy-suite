@@ -34,6 +34,18 @@ export type SessionUser = {
   email: string;
   name: string;
   image: string | null;
+  /**
+   * Per-operator forwarding email. When the operator triggers a
+   * re-engage (or any other email) from Tidy, a copy is BCC'd to
+   * this address so the operator has a record in their main inbox.
+   *
+   * Populated by `requireAuth` from the `user` table (one extra
+   * SELECT per request, indexed by PK). For non-protected routes
+   * that just read `c.get('user')` for rendering, this field is
+   * optional and may be undefined — treat it as "unknown, fall
+   * back to the user.email" if you need a value.
+   */
+  forwardingEmail?: string | null;
 };
 
 export type ActiveOrg = {
@@ -155,7 +167,19 @@ export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
   if (!session) {
     return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
   }
-  c.set('user', session.user as SessionUser);
+  // better-auth's session.user doesn't include our `forwardingEmail`
+  // extension by default — we read it from the user table on every
+  // authenticated request. One extra SELECT per request, but it's
+  // indexed on `id` so it's a fast PK lookup. Future optimization:
+  // cache via context locals and refresh on PATCH /api/me.
+  const userRow = await getDb(c.env.DB)
+    .select({ forwardingEmail: schema.user.forwardingEmail })
+    .from(schema.user)
+    .where(eq(schema.user.id, session.user.id))
+    .limit(1);
+  const su = session.user as SessionUser;
+  su.forwardingEmail = userRow[0]?.forwardingEmail ?? null;
+  c.set('user', su);
   c.set('session', session.session);
 
   let resolved: { org: ActiveOrg; orgs: ActiveOrg[] };

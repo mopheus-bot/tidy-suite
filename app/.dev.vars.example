@@ -15,3 +15,24 @@ BETTER_AUTH_URL="http://localhost:8787"
 # https://platform.minimax.io). When unset, the button is hidden in
 # local dev and the endpoint returns 503.
 # MMX_API_KEY="sk-c-..."
+
+# Optional — Path 2 of the multi-tenant email architecture
+# (DESIGN.md §10a.6). The apex domain Tidy owns for wildcard
+# subdomain FROM addresses. When set, the "Use a tidy.app address"
+# section in /app/org-settings becomes active. When unset, the
+# section is hidden and operators can only use Path 1 (manual).
+#
+# TIDY_MAIL_DOMAIN="tidy.app"
+# Optional: override the local part of the FROM. Default is "hello".
+# TIDY_MAIL_FROM_PREFIX="hello"
+
+# Optional — Path 3 of the multi-tenant email architecture
+# (DESIGN.md §10a.5). 32-byte AES-GCM key, base64-encoded, used to
+# encrypt per-tenant CF API tokens at rest in D1. Generate with:
+#   `openssl rand -base64 32`
+# When unset, the Path 3 card in /app/org-settings shows a
+# "disabled on this environment" notice and the connect endpoint
+# returns 500. Set via `wrangler secret put TIDY_TENANT_SECRET_ENCRYPTION_KEY`
+# in prod. In local dev, a static key lives in .dev.vars.
+#
+# TIDY_TENANT_SECRET_ENCRYPTION_KEY="<base64-32-bytes>"

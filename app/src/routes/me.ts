@@ -70,4 +70,75 @@ me.get('/', async (c) => {
   return c.json({ user, session });
 });
 
+/**
+ * PATCH /api/me — update the current user's profile.
+ *
+ * Body: { name?: string, forwardingEmail?: string | null }
+ *
+ * - `name`: 1-100 chars, trimmed.
+ * - `forwardingEmail`: any string up to 254 chars (RFC 5321) or null
+ *   to clear. Light email regex check; deep validation is Resend's
+ *   job when we actually try to deliver.
+ *
+ * Returns the updated user. Errors: 400 (validation), 401 (no session).
+ */
+me.patch('/', async (c) => {
+  const session = c.get('session');
+  const userId = session.userId;
+  let body: Record<string, unknown>;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_json' }, 400);
+  }
+  if (!body || typeof body !== 'object') {
+    return c.json({ error: 'body_required' }, 400);
+  }
+  const updates: Partial<typeof schema.user.$inferInsert> = { updatedAt: new Date() };
+  if (body.name !== undefined) {
+    if (typeof body.name !== 'string') return c.json({ error: 'name must be a string' }, 400);
+    const trimmed = body.name.trim();
+    if (trimmed.length === 0) return c.json({ error: 'name cannot be empty' }, 400);
+    if (trimmed.length > 100) return c.json({ error: 'name must be ≤ 100 chars' }, 400);
+    updates.name = trimmed;
+  }
+  if (body.forwardingEmail !== undefined) {
+    if (body.forwardingEmail === null || body.forwardingEmail === '') {
+      updates.forwardingEmail = null;
+    } else {
+      if (typeof body.forwardingEmail !== 'string') {
+        return c.json({ error: 'forwardingEmail must be a string or null' }, 400);
+      }
+      const trimmed = body.forwardingEmail.trim();
+      if (trimmed.length > 254) {
+        return c.json({ error: 'forwardingEmail must be ≤ 254 chars' }, 400);
+      }
+      // Light regex — just check the basic shape. Resend bounces if
+      // it's actually undeliverable, so we don't need to be strict.
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+        return c.json({ error: 'forwardingEmail must look like an email address' }, 400);
+      }
+      updates.forwardingEmail = trimmed;
+    }
+  }
+  if (Object.keys(updates).length === 1 /* updatedAt only */) {
+    return c.json({ error: 'no_fields_to_update' }, 400);
+  }
+  const db = getDb(c.env.DB);
+  await db.update(schema.user).set(updates).where(eq(schema.user.id, userId));
+  const updated = await db
+    .select({
+      id: schema.user.id,
+      name: schema.user.name,
+      email: schema.user.email,
+      emailVerified: schema.user.emailVerified,
+      image: schema.user.image,
+      forwardingEmail: schema.user.forwardingEmail,
+    })
+    .from(schema.user)
+    .where(eq(schema.user.id, userId))
+    .limit(1);
+  return c.json({ user: updated[0] });
+});
+
 export default me;

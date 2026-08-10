@@ -13,6 +13,7 @@
 import { Hono } from 'hono';
 import { asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
+import { safeJson } from '../lib/safe-json';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 
@@ -69,13 +70,5 @@ buildingTemplates.get('/:segment', async (c) => {
     },
   });
 });
-
-function safeJson(s: string): unknown {
-  try {
-    return JSON.parse(s);
-  } catch {
-    return [];
-  }
-}
 
 export default buildingTemplates;

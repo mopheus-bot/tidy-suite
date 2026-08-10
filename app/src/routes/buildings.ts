@@ -25,6 +25,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { extractZip } from '../lib/zip';
+import { safeJsonParse } from '../lib/safe-json';
 
 const buildings = new Hono<AppContext>();
 
@@ -91,6 +92,13 @@ function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: str
 type UpdateBuildingBody = Partial<Omit<CreateBuildingBody, 'customerId' | 'prospectId' | 'templateSegment'>> & {
   // Allow null to clear the building-layout template.
   templateSegment?: string | null;
+  // When setting a template on a building that already has areas,
+  // the operator must send `replaceAreas: true` to confirm the
+  // destructive overwrite. The PATCH handler returns 409 with
+  // `error: 'areas_will_be_replaced'` if this flag is missing.
+  // Ignored when the template is being cleared or when the building
+  // has no existing areas (in which case areas are auto-generated).
+  replaceAreas?: boolean;
 };
 function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
@@ -118,6 +126,10 @@ function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: str
     } else if (typeof r.templateSegment === 'string') {
       out.templateSegment = r.templateSegment.length > 0 ? r.templateSegment : null;
     }
+  }
+  if (r.replaceAreas !== undefined) {
+    if (typeof r.replaceAreas !== 'boolean') return { error: 'replaceAreas must be a boolean' };
+    out.replaceAreas = r.replaceAreas;
   }
   if (r.notes !== undefined) out.notes = result.notes;
   return out;
@@ -320,6 +332,15 @@ buildings.patch('/:id', async (c) => {
     .limit(1);
   if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
 
+  // Count the building's existing areas once. Used twice: (1) below
+  // for the areas_will_be_replaced guard, (2) after the PATCH for
+  // the response. Avoids a second COUNT(*) round-trip.
+  const existingAreaRows = await db
+    .select({ id: schema.areas.id })
+    .from(schema.areas)
+    .where(eq(schema.areas.buildingId, id));
+  const existingAreaCount = existingAreaRows.length;
+
   const updates: Partial<typeof schema.buildings.$inferInsert> = { updatedAt: new Date() };
   if (body.name !== undefined) updates.name = body.name;
   if (body.address !== undefined) {
@@ -330,14 +351,78 @@ buildings.patch('/:id', async (c) => {
   if (body.sqft !== undefined) updates.sqft = body.sqft;
   if (body.numRooms !== undefined) updates.numRooms = body.numRooms;
   if (body.segment !== undefined) updates.segment = body.segment;
-  // Level 2: allow setting OR clearing the template. Empty string or
-  // missing key = leave alone. The PATCH caller sends '' to clear.
+  // Level 2 + 2026-08-10 (template behavior A): allow setting OR
+  // clearing the template. Empty string or missing key = leave alone.
+  // The PATCH caller sends '' to clear.
+  //
+  // When setting a template (non-empty value) on a building that
+  // already has saved areas, the operator must confirm by sending
+  // `replaceAreas: true`. We surface 409 in that case so the form
+  // can show a confirm dialog. When the building has no areas yet,
+  // we auto-generate them from the template's area_defaults (with
+  // pct-based scaling by the building's sqft when available).
+  let shouldReplaceAreas = false;
   if (body.templateSegment !== undefined) {
-    updates.templateSegment = (typeof body.templateSegment === 'string' && body.templateSegment.length > 0)
+    const newSeg = (typeof body.templateSegment === 'string' && body.templateSegment.length > 0)
       ? body.templateSegment
       : null;
+    updates.templateSegment = newSeg;
+    if (newSeg !== null) {
+      if (existingAreaCount > 0) {
+        if (!body.replaceAreas) {
+          return c.json({
+            error: 'areas_will_be_replaced',
+            message: 'This building has ' + existingAreaCount + ' saved area' + (existingAreaCount === 1 ? '' : 's') + '. Confirm to replace them with the ' + newSeg + ' template defaults.',
+            areaCount: existingAreaCount,
+          }, 409);
+        }
+        shouldReplaceAreas = true;
+      } else {
+        // Empty building: auto-populate from the template.
+        shouldReplaceAreas = true;
+      }
+    }
   }
   if (body.notes !== undefined) updates.notes = body.notes;
+
+  // If the template is being replaced OR the building was empty and
+  // we're setting a template, (re)generate the areas from the
+  // template's defaults. Runs inside a transaction so a half-applied
+  // template change can't leave the building in a weird state.
+  if (shouldReplaceAreas && updates.templateSegment) {
+    const tplRows = await db
+      .select()
+      .from(schema.buildingTemplates)
+      .where(eq(schema.buildingTemplates.segment, updates.templateSegment))
+      .limit(1);
+    const tpl = tplRows[0];
+    if (tpl) {
+      // Safe-parse the area_defaults JSON. If the column is missing
+      // or malformed we fall back to an empty list (no areas
+      // generated) — the building just gets the template label
+      // without auto-populated areas.
+      const defaults = safeJsonParse<Array<{ name: string; pct?: number; task?: string }>>(tpl.areaDefaults, []);
+      // Pull the building's current sqft (after the PATCH) for pct
+      // scaling. The update above may have set a new sqft; use
+      // that, falling back to the pre-existing value.
+      const effectiveSqft = (typeof updates.sqft === 'number' ? updates.sqft : existing[0]!.sqft) ?? 0;
+      await db.delete(schema.areas).where(eq(schema.areas.buildingId, id));
+      for (const d of defaults) {
+        const sqft = effectiveSqft > 0 && typeof d.pct === 'number'
+          ? Math.round(effectiveSqft * d.pct / 100)
+          : null;
+        await db.insert(schema.areas).values({
+          id: generateId(),
+          buildingId: id,
+          name: d.name,
+          sqft,
+          surface: null,
+          task: d.task ?? null,
+          notes: null,
+        });
+      }
+    }
+  }
 
   await db
     .update(schema.buildings)

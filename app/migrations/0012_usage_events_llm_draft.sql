@@ -1,27 +1,36 @@
--- Level 3 / LLM-SHIFT-PLAN.md: extend usage_events.type enum to
--- include 'llm_bid_draft'. The route layer uses this event type to
--- meter the per-tier monthly limit on the "Draft with AI" button.
+-- ============================================================================
+-- MIGRATION 0012: USAGE_EVENTS.LLM_BID_DRAFT — INTENTIONALLY A NO-OP
+-- ============================================================================
 --
--- Hand-written 2026-08-09 to keep the migration toolchain out of
--- the way. SQLite CHECK constraints on TEXT-as-enum columns are the
--- mechanism — recreate the column without the check to add the new
--- value, then add the new check.
-
--- SQLite doesn't support ALTER TABLE ... ALTER COLUMN for dropping
--- constraints. The standard pattern is:
---   1. Create a new table with the new constraint
---   2. Copy data over
---   3. Drop the old table
---   4. Rename the new table
+-- HISTORY
+-- -------
+-- 2026-08-09: hand-written by Morgan Getkin to add the new enum value
+-- 'llm_bid_draft' to the `usage_events.type` TEXT column. The route
+-- layer (`src/routes/bids.ts` POST /draft-with-llm) records this event
+-- type for per-tier monthly metering of the "Draft with AI" button.
 --
--- For a tiny 6-row enum change on a column that's currently a TEXT
--- with no check constraint (we validate in TypeScript + the route
--- layer), the schema change is a no-op at the D1 level. The Drizzle
--- schema's enum is the source of truth for what values are valid.
-
--- This migration is intentionally a no-op at the SQL level. The
--- enum value is enforced in TypeScript (src/db/schema.ts) and at
--- the application boundary (the LLM route handler only inserts
--- the string 'llm_bid_draft'). D1 stores it as TEXT; no constraint
--- is added or removed.
-SELECT 1;
+-- WHY THIS FILE IS A NO-OP AT THE SQL LEVEL
+-- -----------------------------------------
+-- SQLite (and therefore D1) has no native enum type. D1 stores the
+-- `usage_events.type` column as TEXT. The application validates the
+-- value at the boundary:
+--   - TypeScript enum in `src/db/schema.ts` is the source of truth
+--   - The route handler only ever inserts the string 'llm_bid_draft'
+-- No CHECK constraint exists on the column today, so adding a new
+-- value requires no DDL. The schema is unchanged.
+--
+-- WHY THE FILE STILL EXISTS
+-- -------------------------
+-- The `_journal.json` references this tag (idx 12). The next person
+-- who runs `pnpm db:generate` will see this entry in the journal and
+-- MUST NOT delete the file — the journal is hand-managed (see
+-- migrations/AGENTS.md §"The journal is hand-managed"). Deleting this
+-- file would cause drizzle-kit to treat the migration as missing on
+-- the next run.
+--
+-- If you are reading this because you are tempted to "tidy up" the
+-- no-op migration, please read migrations/AGENTS.md first.
+-- ============================================================================
+--
+-- (No executable SQL below this line — by design. The file is a comment
+-- placeholder so the journal entry continues to resolve.)

@@ -302,4 +302,106 @@ describe('api surface (week 3 + 4)', () => {
     );
     expect(res.status).toBe(401);
   });
+
+  // ---- Lost-bids re-engage (week 11 / QA #4) ----
+  it('POST /api/lost-bids/:id/reengage without session returns 401', async () => {
+    const res = await app.request(
+      '/api/lost-bids/any-bid-id/reengage',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+
+  // ---- Per-org email FROM (v2 of email architecture, 2026-08-10) ----
+  it('PATCH /api/orgs/:id without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ emailFrom: 'Moes Cleaning Co <hello@moes.co>' }),
+      },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+
+  // ---- Per-org Resend domain (Path 1 of §10a, 2026-08-10) ----
+  it('GET /api/orgs/:id/domain without session returns 401', async () => {
+    const res = await app.request('/api/orgs/any-org-id/domain', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(401);
+  });
+  it('POST /api/orgs/:id/domain without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id/domain',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'moescleaning.com' }),
+      },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+  it('DELETE /api/orgs/:id/domain without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id/domain',
+      { method: 'DELETE' },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+  it('POST /api/orgs/:id/test-email without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id/test-email',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+
+  // ---- Path 2 (Tidy-owned subdomain, 2026-08-10) ----
+  it('GET /api/orgs/:id/mail-slug/check without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id/mail-slug/check?slug=moescleaning',
+      { method: 'GET' },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+
+  // ---- Path 3 (per-tenant Cloudflare, 2026-08-10) ----
+  it('GET /api/orgs/:id/connect-cloudflare without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id/connect-cloudflare',
+      { method: 'GET' },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+  it('POST /api/orgs/:id/connect-cloudflare without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id/connect-cloudflare',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ apiToken: 'x', domain: 'y.com' }) },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+  it('DELETE /api/orgs/:id/connect-cloudflare without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id/connect-cloudflare',
+      { method: 'DELETE' },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
+  it('POST /api/orgs/:id/connect-cloudflare/resync without session returns 401', async () => {
+    const res = await app.request(
+      '/api/orgs/any-org-id/connect-cloudflare/resync',
+      { method: 'POST' },
+      TEST_ENV,
+    );
+    expect(res.status).toBe(401);
+  });
 });

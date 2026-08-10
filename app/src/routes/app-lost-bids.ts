@@ -84,23 +84,12 @@ function daysSince(iso: string | Date | null | undefined): number | null {
   return Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-function reEngageSubject(bidTitle: string): string {
-  return `Following up — ${bidTitle}`;
-}
-
-function reEngageBody(bidTitle: string, daysWaiting: number | null): string {
-  const intro =
-    daysWaiting !== null && daysWaiting > 0
-      ? `It's been about ${daysWaiting} days since we sent over the proposal for ${bidTitle}.`
-      : `I wanted to follow up on the proposal for ${bidTitle}.`;
-  return `${intro}
-
-No pressure — I know timing isn't always right. If anything on the scope or pricing stood out as a blocker, I'd love a quick call to see if there's a way I can make it work.
-
-If now's just not the time, that's a fair answer too. Either way, I'd rather hear back than have this sit in your inbox.
-
-When's a good time to talk this week?`;
-}
+// The reEngage subject + body used to live here for the mailto:
+// preview, but the re-engage flow moved server-side (see
+// routes/lost-bids-api.ts) so the page no longer needs the
+// templates. They're now duplicated in lost-bids-api.ts and
+// kept in sync by hand — both files are short, the duplication
+// is intentional, and the page never needs the raw text.
 
 appLostBids.get('/', async (c) => {
   const user = c.get('user');
@@ -201,18 +190,18 @@ appLostBids.get('/', async (c) => {
     const party = partyKey ? partyById[partyKey] : null;
     const partyName = party?.name ?? '—';
     const partyEmail = party?.email ?? null;
+    const partyEditHref = b.customerId
+      ? `/app/customers?edit=${encodeURIComponent(b.customerId)}`
+      : b.prospectId
+        ? `/app/prospects?edit=${encodeURIComponent(b.prospectId)}`
+        : null;
     const daysWaiting = daysSince(b.decidedAt ?? b.updatedAt);
     const lastContact = lastContactByBid[b.id];
     const lastContactLabel = lastContact
       ? `last contact ${formatRelativeDate(new Date(lastContact.sentAt).toISOString())}`
       : 'never contacted';
-    const subject = reEngageSubject(b.title);
-    const body = reEngageBody(b.title, daysWaiting);
-    const mailtoHref = partyEmail
-      ? `mailto:${escapeAttr(partyEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-      : null;
     const visits = b.visitsPerMonth > 1 ? ` · ${b.visitsPerMonth}×/mo` : '';
-    return `<li class="lost-bid-item" data-bid-id="${escape(b.id)}">
+    return `<li class="lost-bid-item" data-bid-id="${escape(b.id)}" data-party-name="${escapeAttr(partyName)}" data-party-email="${escapeAttr(partyEmail ?? '')}">
       <a class="bid-card lost-bid-card" href="/app/bids/${escape(b.id)}" aria-label="Open ${escape(b.title)}">
         <div class="bid-card-info">
           <div class="bid-card-title">${escape(b.title)}</div>
@@ -231,9 +220,9 @@ appLostBids.get('/', async (c) => {
       </a>
       <div class="lost-bid-actions">
         <button type="button" class="btn btn-sm" data-action="reopen-draft"${b.decidedAt ? '' : ' disabled title="Mark this bid lost first"'}>Reopen as draft</button>
-        ${mailtoHref
-          ? `<a class="btn btn-sm btn-primary" href="${escapeAttr(mailtoHref)}">Email ${escape(partyName)}</a>`
-          : `<span class="muted" style="font-size:13px;">no contact email on file</span>`}
+        ${partyEmail
+          ? `<button type="button" class="btn btn-sm btn-primary" data-action="reengage" data-bid-id="${escape(b.id)}">Send re-engage</button>`
+          : `<a class="btn btn-sm" href="${escapeAttr(partyEditHref ?? '#')}">+ Add contact email</a>`}
       </div>
     </li>`;
   };
@@ -264,7 +253,7 @@ appLostBids.get('/', async (c) => {
           ? `<div class="lost-bid-summary">
               <span><strong>${oldestDays}d</strong> oldest is waiting</span>
               <span class="muted">·</span>
-              <span><strong>${escape(formatCents(totalCentsSum))}</strong> total value at stake</span>
+              <span><strong>${escape(formatCents(totalCentsSum))}</strong> per-visit total</span>
             </div>`
           : ''}
       </div>
@@ -286,50 +275,107 @@ appLostBids.get('/', async (c) => {
       ${body}
     </div>
     <script>
-      // One-click "Reopen as draft" for each lost-bid card. Calls the
-      // canonical PATCH /api/bids/:id/status endpoint, then reloads
-      // (the bid disappears from the lost-bids list because its
-      // status is now 'draft'). The bid detail page does the same
-      // dance; we duplicate the fetch here so the lost-bids page
-      // works without round-tripping through /app/bids/:id.
+      // One-click "Reopen as draft" + server-side "Send re-engage".
+      // Both calls live here so the lost-bids page works without
+      // round-tripping through /app/bids/:id. The re-engage flow
+      // replaces the old mailto: link, which failed silently on
+      // machines without a default mail client and couldn't BCC
+      // the operator. The new flow goes through Resend server-side
+      // and writes to email_log so the "last contact" timestamp
+      // updates without a full reload.
       (function () {
         var list = document.querySelector('.bid-list[aria-label="Lost bids"]');
         if (!list) return;
         list.addEventListener('click', function (e) {
-          var btn = e.target.closest('button[data-action="reopen-draft"]');
-          if (!btn) return;
-          var item = btn.closest('.lost-bid-item');
-          if (!item) return;
-          var bidId = item.getAttribute('data-bid-id');
-          if (!bidId) return;
-          if (!confirm('Reopen this lost bid as a draft? Line items and history are preserved — you can edit and re-send.')) return;
-          btn.disabled = true;
-          var oldText = btn.textContent;
-          btn.textContent = 'Reopening…';
-          fetch('/api/bids/' + bidId + '/status', {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'draft' })
-          }).then(function (res) {
-            return res.json().then(function (d) { return { ok: res.ok, body: d }; });
-          }).then(function (r) {
-            if (r.ok) {
-              btn.textContent = 'Reopened';
-              // Fade the card out, then reload so the list re-queries.
-              item.style.transition = 'opacity 200ms';
-              item.style.opacity = '0.3';
-              setTimeout(function () { window.location.reload(); }, 350);
-            } else {
-              btn.textContent = oldText;
-              btn.disabled = false;
-              tidyToast(r.body.message || r.body.error || 'Reopen failed', 'error');
-            }
-          }).catch(function () {
-            btn.textContent = oldText;
-            btn.disabled = false;
-            tidyToast('Network error', 'error');
-          });
+          var reopenBtn = e.target.closest('button[data-action="reopen-draft"]');
+          if (reopenBtn) {
+            var reopenItem = reopenBtn.closest('.lost-bid-item');
+            var bidId = reopenItem && reopenItem.getAttribute('data-bid-id');
+            if (!bidId) return;
+            if (!confirm('Reopen this lost bid as a draft? Line items and history are preserved — you can edit and re-send.')) return;
+            reopenBtn.disabled = true;
+            var oldText = reopenBtn.textContent;
+            reopenBtn.textContent = 'Reopening…';
+            fetch('/api/bids/' + bidId + '/status', {
+              method: 'PATCH',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ status: 'draft' })
+            }).then(function (res) {
+              return res.json().then(function (d) { return { ok: res.ok, body: d }; });
+            }).then(function (r) {
+              if (r.ok) {
+                reopenBtn.textContent = 'Reopened';
+                if (reopenItem) {
+                  reopenItem.style.transition = 'opacity 200ms';
+                  reopenItem.style.opacity = '0.3';
+                  setTimeout(function () { window.location.reload(); }, 350);
+                }
+              } else {
+                reopenBtn.textContent = oldText;
+                reopenBtn.disabled = false;
+                tidyToast(r.body.message || r.body.error || 'Reopen failed', 'error');
+              }
+            }).catch(function () {
+              reopenBtn.textContent = oldText;
+              reopenBtn.disabled = false;
+              tidyToast('Network error', 'error');
+            });
+            return;
+          }
+          var reengageBtn = e.target.closest('button[data-action="reengage"]');
+          if (reengageBtn) {
+            var item = reengageBtn.closest('.lost-bid-item');
+            var rBidId = reengageBtn.getAttribute('data-bid-id') || (item && item.getAttribute('data-bid-id'));
+            if (!rBidId) return;
+            var rItem = reengageBtn.closest('.lost-bid-item');
+            var rParty = rItem ? (rItem.getAttribute('data-party-name') || 'this contact') : 'this contact';
+            reengageBtn.disabled = true;
+            var rOld = reengageBtn.textContent;
+            reengageBtn.textContent = 'Sending…';
+            fetch('/api/lost-bids/' + encodeURIComponent(rBidId) + '/reengage', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: '{}'
+            }).then(function (res) {
+              return res.json().then(function (d) { return { ok: res.ok, body: d }; });
+            }).then(function (r) {
+              if (r.ok) {
+                reengageBtn.textContent = 'Sent ✓';
+                reengageBtn.classList.add('btn-success');
+                // Update the "last contact" line in-place so the
+                // operator sees the immediate effect without
+                // reloading. The exact server timestamp is in
+                // r.body.sentAt (UTC ms); we render a relative
+                // version via the existing formatter.
+                if (rItem) {
+                  var meta = rItem.querySelector('.lost-bid-meta-contact');
+                  if (meta && r.body && r.body.sentAt) {
+                    meta.textContent = 'last contact just now';
+                  }
+                }
+                var bccNote = r.body && r.body.bcc ? ' A copy was sent to ' + r.body.bcc + '.' : ' No forwarding email set, so no copy was sent to you — set one in your profile to keep records.';
+                var fromNote = r.body && r.body.sentFrom ? ' Sent as ' + r.body.sentFrom + '.' : '';
+                tidyToast('Re-engage sent to ' + r.body.sentTo + '.' + fromNote + bccNote, 'success');
+              } else {
+                reengageBtn.textContent = rOld;
+                reengageBtn.disabled = false;
+                // Special handling for the "no contact email" case —
+                // the server returns 422 with a hint to add one.
+                if (r.body && r.body.error === 'no_contact_email') {
+                  tidyToast('No contact email on file. Add one on the customer page, then retry.', 'error');
+                } else {
+                  tidyToast((r.body && (r.body.message || r.body.error)) || 'Send failed', 'error');
+                }
+              }
+            }).catch(function () {
+              reengageBtn.textContent = rOld;
+              reengageBtn.disabled = false;
+              tidyToast('Network error', 'error');
+            });
+            return;
+          }
         });
       })();
     </script>

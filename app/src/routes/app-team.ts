@@ -131,6 +131,9 @@ function renderTeamPage(opts: {
           <span class="eyebrow">Workspace</span>
           <h1 style="margin-top:8px;">Team</h1>
         </div>
+        <div class="action-bar">
+          <a class="btn btn-ghost" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
+        </div>
       </div>
 
       <div class="team-card-wrap">

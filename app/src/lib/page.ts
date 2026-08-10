@@ -516,6 +516,67 @@ a:hover { color: var(--terra-deep); }
   letter-spacing: 0.02em;
 }
 
+/* LLM "Try Draft with AI" — sits inside the Areas card. Smaller than
+   .bid-advanced so it doesn't dominate the form. Default-closed; the
+   summary is a single line of subtle text the operator can expand when
+   they want the AI path. The form is the primary path; LLM is the upgrade. */
+.cream-section .llm-mini,
+.cream-card .llm-mini {
+  margin: 0 0 14px 0;
+  border: 1px dashed rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  background: rgba(167, 139, 250, 0.04);
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.cream-section .llm-mini[open],
+.cream-card .llm-mini[open] {
+  background: rgba(167, 139, 250, 0.08);
+  border-color: rgba(167, 139, 250, 0.4);
+  border-style: solid;
+}
+.cream-section .llm-mini > summary,
+.cream-card .llm-mini > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--ink);
+  user-select: none;
+  border-radius: 8px;
+}
+.cream-section .llm-mini > summary::-webkit-details-marker,
+.cream-card .llm-mini > summary::-webkit-details-marker { display: none; }
+.cream-section .llm-mini > summary::before,
+.cream-card .llm-mini > summary::before {
+  content: '✦';
+  display: inline-block;
+  font-size: 13px;
+  color: #7a5c00;
+  width: 14px;
+  text-align: center;
+  transition: transform 150ms ease;
+}
+.cream-section .llm-mini[open] > summary::before,
+.cream-card .llm-mini[open] > summary::before {
+  transform: rotate(45deg);
+}
+.cream-section .llm-mini > summary:hover,
+.cream-card .llm-mini > summary:hover {
+  color: #5a2ca0;
+}
+.cream-section .llm-mini .llm-mini-label,
+.cream-card .llm-mini .llm-mini-label {
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.cream-section .llm-mini .llm-mini-body,
+.cream-card .llm-mini .llm-mini-body {
+  padding: 4px 14px 14px 14px;
+}
+
 /* Autofilled visual cue — subtle gold-foil underline on the title
    input when Tidy set it for the user. Cleared on first keystroke. */
 .cream-section input.autofilled,
@@ -1958,7 +2019,29 @@ a:hover { color: var(--terra-deep); }
   cursor: pointer; padding: 4px 0;
 }
 .building-card-action:hover { text-decoration: underline; }
+/* Sending-domain status badges on /app/org-settings. Three states:
+   pending (warm yellow), verified (green), failed (red). Used in
+   the multi-tenant email architecture (DESIGN.md §10a) where the
+   operator's Resend domain auto-polls every 30s. */
+.domain-status-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.domain-status-pending { background: rgba(212, 175, 55, 0.18); color: #7a5c00; }
+.domain-status-verified { background: rgba(72, 167, 96, 0.18); color: #1f6f33; }
+.domain-status-failed, .domain-status-temporary_failure { background: rgba(214, 69, 69, 0.18); color: #a42525; }
 .building-card-action-danger { color: var(--danger); }
+/* Building card actions stack vertically on narrow screens so the
+   3-button row (+ Bid, Edit, Delete) doesn't overflow the card
+   width on a 360px phone. Each action grows to fill the row. */
+@media (max-width: 520px) {
+  .building-card-actions { flex-direction: column; align-items: stretch; gap: 4px; }
+  .building-card-action { text-align: right; padding: 6px 0; }
+}
 
 /* --- Invoice card (invoices list) --- */
 .invoice-card {
@@ -2264,7 +2347,7 @@ export function renderShell(opts: {
   const trialBannerHtml = trial && trial.isActive ? renderTrialBanner(trial) : '';
 
   const topbarRight = env === 'signed-in'
-    ? `<div class="user-info">${orgSwitcherHtml}<a class="btn btn-ghost" href="/app/concierge" title="Concierge support">Concierge</a><span class="user-email">${user ? escape(user.email) : ''}</span><button class="btn btn-ghost" data-action="sign-out">Sign out</button></div>`
+    ? `<div class="user-info">${orgSwitcherHtml}<a class="btn btn-ghost" href="/app/profile" title="Your profile (name + forwarding email)">Profile</a><a class="btn btn-ghost" href="/app/org-settings" title="Org settings (name + email FROM address)">Settings</a><a class="btn btn-ghost" href="/app/concierge" title="Concierge support">Concierge</a><span class="user-email">${user ? escape(user.email) : ''}</span><button class="btn btn-ghost" data-action="sign-out">Sign out</button></div>`
     : `<a class="btn btn-ghost" href="/">Back</a>`;
 
   return `<!doctype html>
@@ -2418,7 +2501,7 @@ export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app/bids', label: 'Bids' },
   // Tracking & Billing
   { href: '/app/pipeline', label: 'Pipeline' },
-  { href: '/app/lost-bids', label: 'Lost' },
+  { href: '/app/lost-bids', label: 'Re-engage' },
   { href: '/app/invoices', label: 'Invoices' },
 ];
 
