@@ -643,6 +643,39 @@ appBidDetail.get('/:id', async (c) => {
                 tidyToast('Copied to clipboard', 'success');
               });
             });
+            // Bind revoke buttons. The share list is rendered AFTER
+            // the initial document.querySelectorAll('[data-action]')
+            // binding (line 389) runs, so dynamically-added buttons
+            // miss the initial pass. Bind them here, matching the
+            // copy-share pattern. Without this, clicking Revoke
+            // silently does nothing (no API call, no toast, no reload).
+            shareList.querySelectorAll('[data-action="revoke-share"]').forEach(function (b) {
+              b.addEventListener('click', async function () {
+                var tokenId = b.getAttribute('data-token-id');
+                if (!tokenId) return;
+                if (!confirm('Revoke this share link? The customer will no longer be able to open it.')) return;
+                b.disabled = true;
+                try {
+                  var res = await fetch('/api/bids/' + bidId + '/share/' + tokenId, {
+                    method: 'DELETE',
+                    credentials: 'include',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({})
+                  });
+                  if (res.ok) {
+                    tidyToast('Link revoked', 'success');
+                    setTimeout(function () { window.location.reload(); }, 400);
+                  } else {
+                    var d = await res.json().catch(function () { return {}; });
+                    tidyToast(d.message || 'Revoke failed', 'error');
+                    b.disabled = false;
+                  }
+                } catch (err) {
+                  tidyToast('Network error', 'error');
+                  b.disabled = false;
+                }
+              });
+            });
           })
           .catch(function () { shareCard.style.display = 'none'; });
       })();
