@@ -8,7 +8,7 @@
  * message locked-in for design QA.
  */
 import { describe, it, expect } from 'vitest';
-import { formatTrialCountdownMessage, renderTrialBanner } from '../page';
+import { formatTrialCountdownMessage, renderTrialBanner, renderShell } from '../page';
 
 describe('formatTrialCountdownMessage', () => {
   it('shows N days remaining when daysRemaining >= 2', () => {
@@ -77,5 +77,88 @@ describe('renderTrialBanner', () => {
     });
     expect(html).toContain('3 days remaining');
     expect(html).not.toContain('ends in');
+  });
+});
+
+/**
+ * Tests for the §21 topbar hamburger menu (v0.9.1).
+ *
+ * The 5 topbar items (org picker, Profile, Settings, Concierge, Sign out)
+ * collapse into a single 36x36 button + cream-card popup. The org picker
+ * only renders inside the popup when the user has more than 1 org.
+ */
+describe('renderShell — topbar hamburger (signed-in)', () => {
+  const baseUser = {
+    id: 'user_1',
+    email: 'mo@acmecleaning.com',
+    name: 'Mo Owner',
+    image: null,
+  };
+
+  it('renders the hamburger button + popup for signed-in users', () => {
+    const html = renderShell({
+      title: 'Dashboard',
+      body: '<p>hi</p>',
+      env: 'signed-in',
+      user: baseUser,
+      orgs: [{ id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true }],
+    });
+    expect(html).toContain('class="topbar-hamburger"');
+    expect(html).toContain('aria-label="Open menu"');
+    expect(html).toContain('aria-controls="topbar-menu"');
+    expect(html).toContain('id="topbar-menu"');
+    expect(html).toContain('role="menu"');
+    // The popup starts hidden — the JS toggles it on hamburger click.
+    expect(html).toMatch(/<div class="topbar-menu"[^>]*\bhidden\b/);
+  });
+
+  it('omits the org-switcher section for single-org users', () => {
+    const html = renderShell({
+      title: 'Dashboard',
+      body: '<p>hi</p>',
+      env: 'signed-in',
+      user: baseUser,
+      orgs: [{ id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true }],
+    });
+    // Section 1 (org switcher) is not rendered for single-org users.
+    expect(html).not.toContain('Switch organization');
+    // The 3 quick links are still present.
+    expect(html).toContain('href="/app/profile"');
+    expect(html).toContain('href="/app/org-settings"');
+    expect(html).toContain('href="/app/concierge"');
+    // Sign out is present, with the danger class.
+    expect(html).toContain('data-action="sign-out"');
+    expect(html).toContain('class="topbar-menu-item danger"');
+  });
+
+  it('renders the org-switcher section for multi-org users', () => {
+    const html = renderShell({
+      title: 'Dashboard',
+      body: '<p>hi</p>',
+      env: 'signed-in',
+      user: baseUser,
+      orgs: [
+        { id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true },
+        { id: 'org_b', name: 'Tower Office Group', role: 'admin', isActive: false },
+      ],
+    });
+    // Section 1 label appears.
+    expect(html).toContain('Switch organization');
+    // Both orgs are listed, with the active one marked.
+    expect(html).toContain('data-org-id="org_a"');
+    expect(html).toContain('data-org-id="org_b"');
+    expect(html).toMatch(/class="org-menu-item active"[^>]*data-org-id="org_a"/);
+  });
+
+  it('does not render the hamburger for signed-out users (renders the Back link instead)', () => {
+    const html = renderShell({
+      title: 'Sign in',
+      body: '<p>sign in form</p>',
+      env: 'signed-out',
+      user: null,
+    });
+    expect(html).not.toContain('class="topbar-hamburger"');
+    expect(html).not.toContain('id="topbar-menu"');
+    expect(html).toContain('href="/"');
   });
 });

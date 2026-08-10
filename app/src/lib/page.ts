@@ -157,6 +157,94 @@ a:hover { color: var(--terra-deep); }
 .user-info { display: inline-flex; align-items: center; gap: 16px; }
 .user-email { color: var(--paper-2); font-size: 14px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* §21 — Hamburger menu (topbar right side, signed-in only).
+   The 5 topbar items (org picker, Profile, Settings, Concierge,
+   Sign out) collapse into a single 36x36 button that opens a
+   cream-card popup. Mobile-first, but consistent across breakpoints. */
+.topbar-hamburger-wrap { position: relative; display: inline-flex; align-items: center; }
+.topbar-hamburger {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--rule);
+  background: rgba(245, 239, 230, 0.04);
+  color: var(--paper);
+  display: inline-flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 4px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 200ms ease;
+}
+.topbar-hamburger:hover { background: rgba(245, 239, 230, 0.08); border-color: var(--rule-strong); }
+.topbar-hamburger[aria-expanded="true"] { background: rgba(245, 239, 230, 0.10); border-color: var(--rule-strong); }
+.topbar-hamburger:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent); outline-offset: 3px; }
+.hamburger-line {
+  display: block;
+  width: 16px; height: 2px;
+  background: currentColor;
+  border-radius: 1px;
+  transition: transform 200ms ease, opacity 150ms ease;
+}
+.topbar-hamburger[aria-expanded="true"] .hamburger-line:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+.topbar-hamburger[aria-expanded="true"] .hamburger-line:nth-child(2) { opacity: 0; }
+.topbar-hamburger[aria-expanded="true"] .hamburger-line:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+.topbar-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 10px;
+  width: 280px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.18),
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  z-index: 100;
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+.topbar-menu[hidden] { display: none; }
+.topbar-menu-section { padding: 6px 0; }
+.topbar-menu-label {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.55);
+  padding: 8px 12px 4px;
+}
+.topbar-menu-item {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 150ms ease, color 150ms ease;
+}
+.topbar-menu-item:hover { background: var(--rule); }
+.topbar-menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.topbar-menu-item.danger { color: var(--danger); }
+.topbar-menu-item.danger:hover { background: rgba(199, 90, 60, 0.12); }
+/* Org switcher rows live inside the popup Section 1; reuse the
+   existing .org-menu-item styles but lock the colors for the
+   light popup background (ink + rule work in both contexts). */
+.topbar-menu .org-menu-item { color: var(--ink); }
+.topbar-menu .org-menu-item:hover { background: var(--rule); color: var(--ink); }
+.topbar-menu .org-menu-item.active { background: rgba(102, 51, 153, 0.10); color: var(--ink); }
+.topbar-menu-divider {
+  height: 1px;
+  background: rgba(0, 0, 0, 0.10);
+  margin: 4px 0;
+}
+
 /* Shell */
 .shell { max-width: 1080px; margin: 0 auto; padding: 48px 32px 64px; }
 .shell-narrow { max-width: 720px; margin: 0 auto; padding: 48px 32px 64px; }
@@ -1344,76 +1432,36 @@ a:hover { color: var(--terra-deep); }
 }
 .status-display .status-label { color: var(--paper-3); font-size: 13px; }
 
-/* Org switcher (topbar dropdown) */
-.org-switcher {
-  position: relative;
-  display: inline-flex; align-items: center;
-  margin: 0 12px 0 4px;
-}
-.org-trigger {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 7px 12px;
-  background: var(--ink-2);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  color: var(--paper-2);
-  font-family: inherit; font-size: 13px;
-  cursor: pointer;
-  transition: border-color 200ms ease, color 200ms ease;
-  max-width: 220px;
-}
-.org-trigger:hover { border-color: var(--rule-strong); color: var(--paper); }
-.org-trigger .org-name {
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  max-width: 160px;
-}
-.org-trigger .org-chevron {
-  font-size: 10px; color: var(--paper-3);
-  transition: transform 200ms ease;
-}
-.org-trigger[aria-expanded="true"] .org-chevron { transform: rotate(180deg); }
-.org-trigger .org-role {
-  display: inline-block;
-  font-family: ui-monospace, 'JetBrains Mono', monospace;
-  font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
-  color: var(--paper-3);
-  padding: 2px 6px;
-  background: var(--ink-3);
-  border-radius: 4px;
-  margin-right: 2px;
-}
-.org-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  min-width: 240px;
-  background: var(--ink-2);
-  border: 1px solid var(--rule-strong);
-  border-radius: 12px;
-  padding: 6px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
-  z-index: 100;
-}
+/* Org switcher (rows that live inside §21's hamburger popup Section 1).
+   Uses the .topbar-menu item pattern; the role chip and check icon
+   stay consistent with the legacy look. */
 .org-menu-item {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 9px 12px;
-  border-radius: 6px;
-  color: var(--paper-2);
+  border-radius: 8px;
+  color: var(--ink);
   font-size: 14px;
   cursor: pointer;
   text-decoration: none;
   transition: background 150ms ease, color 150ms ease;
 }
-.org-menu-item:hover { background: var(--rule); color: var(--paper); }
-.org-menu-item.active { background: rgba(224, 120, 86, 0.12); color: var(--paper); }
+.org-menu-item:hover { background: rgba(102, 51, 153, 0.08); }
+.org-menu-item.active { background: rgba(102, 51, 153, 0.10); }
 .org-menu-item .check {
   width: 14px; height: 14px;
-  color: var(--terra);
+  color: var(--primary);
   flex-shrink: 0;
 }
 .org-menu-item:not(.active) .check { visibility: hidden; }
-.org-menu-empty {
-  padding: 12px; color: var(--paper-3); font-size: 13px; text-align: center;
+.org-menu-item .org-role {
+  display: inline-block;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.55);
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 4px;
+  margin-right: 4px;
 }
 
 /* Mobile */
@@ -2365,7 +2413,7 @@ export function renderShell(opts: {
    *  href, so `/app/bids/123` matches `Bids` (not `Dashboard`). */
   currentPath?: string;
 }): string {
-  const { title, body, env, user, topnav, orgs, trial, currentPath } = opts;
+  const { title, body, env, topnav, orgs, trial, currentPath } = opts;
   // Find the topnav item that best matches the current path. Longest href wins,
   // so a path like /app/bids/123 prefers `Bids` over `Dashboard`.
   const activeHref = (() => {
@@ -2378,10 +2426,14 @@ export function renderShell(opts: {
     ? `<nav class="topnav">${topnav.map((n) => `<a href="${escape(n.href)}"${n.href === activeHref ? ' class="active"' : ''}>${escape(n.label)}</a>`).join('')}</nav>`
     : '';
 
-  // Org switcher — only renders if user has orgs.
-  const orgSwitcherHtml = orgs && orgs.length > 0
-    ? renderOrgSwitcher(orgs)
-    : '';
+  // §21 — Hamburger menu. The 5 topbar items (org picker, Profile,
+  // Settings, Concierge, Sign out) collapse into a single button +
+  // popup. The org picker lives inside the popup as Section 1, but
+  // only when the user has more than 1 org — for single-org users
+  // the org name is not visible in the topbar at all (intentional;
+  // the user can always go to /app/org-settings to see it).
+  const hasMultipleOrgs = !!(orgs && orgs.length > 1);
+  const orgMenuItemsHtml = hasMultipleOrgs && orgs ? renderOrgMenuItems(orgs) : '';
 
   // Trial countdown banner — only renders when the org is currently in trial.
   // Hidden for paying customers, expired trials (cron will demote to free),
@@ -2390,7 +2442,31 @@ export function renderShell(opts: {
   const trialBannerHtml = trial && trial.isActive ? renderTrialBanner(trial) : '';
 
   const topbarRight = env === 'signed-in'
-    ? `<div class="user-info">${orgSwitcherHtml}<a class="btn btn-ghost" href="/app/profile" title="Your profile (name + forwarding email)">Profile</a><a class="btn btn-ghost" href="/app/org-settings" title="Org settings (name + email FROM address)">Settings</a><a class="btn btn-ghost" href="/app/concierge" title="Concierge support">Concierge</a><span class="user-email">${user ? escape(user.email) : ''}</span><button class="btn btn-ghost" data-action="sign-out">Sign out</button></div>`
+    ? `<div class="topbar-hamburger-wrap" data-hamburger-wrap>
+        <button class="topbar-hamburger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="topbar-menu">
+          <span class="hamburger-line" aria-hidden="true"></span>
+          <span class="hamburger-line" aria-hidden="true"></span>
+          <span class="hamburger-line" aria-hidden="true"></span>
+        </button>
+        <div class="topbar-menu" id="topbar-menu" role="menu" hidden>
+          ${hasMultipleOrgs ? `
+          <div class="topbar-menu-section" data-org-switcher>
+            <div class="topbar-menu-label">Switch organization</div>
+            ${orgMenuItemsHtml}
+          </div>
+          <div class="topbar-menu-divider" role="separator"></div>
+          ` : ''}
+          <div class="topbar-menu-section">
+            <a class="topbar-menu-item" href="/app/profile" role="menuitem">Profile</a>
+            <a class="topbar-menu-item" href="/app/org-settings" role="menuitem">Settings</a>
+            <a class="topbar-menu-item" href="/app/concierge" role="menuitem">Concierge</a>
+          </div>
+          <div class="topbar-menu-divider" role="separator"></div>
+          <div class="topbar-menu-section">
+            <button class="topbar-menu-item danger" type="button" role="menuitem" data-action="sign-out">Sign out</button>
+          </div>
+        </div>
+      </div>`
     : `<a class="btn btn-ghost" href="/">Back</a>`;
 
   return `<!doctype html>
@@ -2432,51 +2508,44 @@ export function renderShell(opts: {
         window.location.href = '/';
       });
     });
-    // Org switcher
-    document.querySelectorAll('[data-org-switcher]').forEach(function (sw) {
-      var trigger = sw.querySelector('.org-trigger');
-      var menu = sw.querySelector('.org-menu');
-      if (!trigger || !menu) return;
-      trigger.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        var expanded = trigger.getAttribute('aria-expanded') === 'true';
-        trigger.setAttribute('aria-expanded', String(!expanded));
-        menu.hidden = expanded;
-      });
-      document.addEventListener('click', function (ev) {
-        if (!sw.contains(ev.target)) {
-          trigger.setAttribute('aria-expanded', 'false');
-          menu.hidden = true;
+    // Org switcher — wired against the rows inside the hamburger
+    // popup Section 1. The wrapper element is the popup's
+    // topbar-menu-section with a data-org-switcher attribute, and the
+    // clickable rows are links with data-org-id. The popup's own
+    // outside-click handler covers closing; we only handle the
+    // switch POST here.
+    function closeHamburgerPopup() {
+      var trig = document.querySelector('.topbar-hamburger');
+      var pop = document.getElementById('topbar-menu');
+      if (trig) trig.setAttribute('aria-expanded', 'false');
+      if (pop) pop.hidden = true;
+    }
+    document.querySelectorAll('[data-org-id]').forEach(function (item) {
+      item.addEventListener('click', async function (ev) {
+        ev.preventDefault();
+        if (item.classList.contains('active')) {
+          // Clicking the active org is a no-op (other than closing
+          // the popup, if we're in one).
+          closeHamburgerPopup();
+          return;
         }
-      });
-      // Switch on item click.
-      menu.querySelectorAll('[data-org-id]').forEach(function (item) {
-        item.addEventListener('click', async function (ev) {
-          ev.preventDefault();
-          var orgId = item.getAttribute('data-org-id');
-          // If the user clicks the currently-active org, just close the menu.
-          if (item.classList.contains('active')) {
-            trigger.setAttribute('aria-expanded', 'false');
-            menu.hidden = true;
-            return;
+        var orgId = item.getAttribute('data-org-id');
+        try {
+          var res = await fetch('/api/orgs/switch', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ orgId: orgId })
+          });
+          if (res.ok) {
+            window.location.reload();
+          } else {
+            var d = await res.json().catch(function () { return {}; });
+            tidyToast(d.message || d.error || 'Switch failed', 'error');
           }
-          try {
-            var res = await fetch('/api/orgs/switch', {
-              method: 'POST',
-              credentials: 'include',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ orgId: orgId })
-            });
-            if (res.ok) {
-              window.location.reload();
-            } else {
-              var d = await res.json().catch(function () { return {}; });
-              tidyToast(d.message || d.error || 'Switch failed', 'error');
-            }
-          } catch (err) {
-            tidyToast('Network error', 'error');
-          }
-        });
+        } catch (err) {
+          tidyToast('Network error', 'error');
+        }
       });
     });
     // Toast helper
@@ -2496,29 +2565,67 @@ export function renderShell(opts: {
       var c = abs - d * 100;
       return sign + '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' : '') + c;
     };
+    // §21 — Hamburger menu (topbar right side, signed-in only).
+    // Replaces the 5 topbar items (org picker, Profile, Settings,
+    // Concierge, Sign out) with a single button + popup. Outside
+    // click and Escape both close; focus moves to the first menu
+    // item on open and returns to the trigger on close.
+    (function () {
+      var wrap = document.querySelector('[data-hamburger-wrap]');
+      if (!wrap) return;
+      var trigger = wrap.querySelector('.topbar-hamburger');
+      var popup = wrap.querySelector('.topbar-menu');
+      if (!trigger || !popup) return;
+      function openMenu() {
+        popup.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+        var first = popup.querySelector('.topbar-menu-item, .org-menu-item');
+        if (first && typeof first.focus === 'function') first.focus();
+      }
+      function closeMenu(returnFocus) {
+        if (popup.hidden) return;
+        popup.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+        if (returnFocus) trigger.focus();
+      }
+      function toggleMenu() {
+        if (popup.hidden) openMenu(); else closeMenu(false);
+      }
+      trigger.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        toggleMenu();
+      });
+      // Outside-click closes the popup.
+      document.addEventListener('click', function (ev) {
+        if (popup.hidden) return;
+        if (!wrap.contains(ev.target)) closeMenu(false);
+      });
+      // Escape closes the popup and returns focus to the trigger.
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && !popup.hidden) {
+          ev.preventDefault();
+          closeMenu(true);
+        }
+      });
+    })();
   </script>
 </body>
 </html>`;
 }
 
-/** Build the org-switcher HTML. */
-function renderOrgSwitcher(orgs: OrgSummary[]): string {
-  if (orgs.length === 0) return '';
-  const active = orgs.find((o) => o.isActive) ?? orgs[0]!;
-  const menuItems = orgs.map((o) => {
+/** Build the org-switcher menu items that live inside §21's
+ * hamburger popup Section 1. The wrapper is the popup's
+ * `.topbar-menu-section[data-org-switcher]`; the rows are
+ * clickable links that POST to `/api/orgs/switch` (wired in
+ * the topbar script block). */
+function renderOrgMenuItems(orgs: OrgSummary[]): string {
+  return orgs.map((o) => {
     const cls = o.isActive ? 'org-menu-item active' : 'org-menu-item';
     return `<a href="#" class="${cls}" data-org-id="${escape(o.id)}" role="menuitem">` +
       `<span>${escape(o.name)} <span class="org-role">${escape(o.role)}</span></span>` +
       `<svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l3 3 7-7"/></svg>` +
       `</a>`;
   }).join('');
-  return `<div class="org-switcher" data-org-switcher>
-    <button class="org-trigger" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch organization">
-      <span class="org-name">${escape(active.name)}</span>
-      <span class="org-chevron">▾</span>
-    </button>
-    <div class="org-menu" role="menu" hidden>${menuItems}</div>
-  </div>`;
 }
 
 /** Standard topnav for signed-in /app pages.
