@@ -751,8 +751,9 @@
     @media (max-width: 900px) { .bento { grid-template-columns: repeat(2, 1fr); } }
     .bento-card {
       /* v0.9 brand moment: cream surface on dark page, matching the
-         main app's .cream-card. Purple icons stay (the brand spot color
-         on the brand surface). */
+         main app's .cream-card. The lavender border-glow (the same
+         ambient halo the dashboard's module cards use) ties the
+         marketing site to the in-app shell. */
       background: var(--paper);
       border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 16px;
@@ -761,6 +762,9 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      box-shadow:
+        0 0 36px 4px var(--primary-shine),
+        0 4px 12px rgba(0, 0, 0, 0.30);
       justify-content: flex-start;
       gap: 16px;
       min-height: 180px;
@@ -810,17 +814,28 @@
       gap: 16px;
     }
     .price-card {
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
+      /* v0.9 brand moment: white pricing cards with the dashboard's
+         lavender border-glow. Cream surface, dark text — the same
+         differentiation the user is asking for across the page. */
+      background: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 18px;
       padding: 32px 28px;
       display: flex;
       flex-direction: column;
       position: relative;
+      color: var(--ink);
+      box-shadow:
+        0 0 36px 4px var(--primary-shine),
+        0 4px 12px rgba(0, 0, 0, 0.30);
     }
     .price-card.featured {
       border-color: var(--amber);
-      background: linear-gradient(180deg, var(--ink-2) 0%, rgba(102, 51, 153, 0.08) 100%);
+      background: var(--paper);
+      box-shadow:
+        0 0 36px 4px var(--primary-shine),
+        0 0 0 1px var(--amber),
+        0 4px 12px rgba(0, 0, 0, 0.30);
     }
     .price-card.featured::before {
       content: 'Most popular';
@@ -843,7 +858,7 @@
       font-size: 11px;
       letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: var(--paper-3);
+      color: rgba(36, 21, 56, 0.55);
       margin-bottom: 16px;
     }
     .price-amount {
@@ -856,18 +871,18 @@
       font-family: 'Fraunces', serif;
       font-size: 56px;
       font-weight: 500;
-      color: var(--paper);
+      color: var(--ink);
       letter-spacing: -0.03em;
       line-height: 1;
     }
     .price-amount .per {
       font-size: 14px;
-      color: var(--paper-2);
+      color: rgba(36, 21, 56, 0.65);
     }
     .price-annual {
       font-family: 'JetBrains Mono', monospace;
       font-size: 11px;
-      color: var(--paper-3);
+      color: rgba(36, 21, 56, 0.55);
       margin-bottom: 24px;
     }
     .price-features {
@@ -878,7 +893,7 @@
       flex-direction: column;
       gap: 10px;
       font-size: 14px;
-      color: var(--paper-2);
+      color: var(--ink-3);
     }
     .price-features li {
       display: flex;
@@ -903,18 +918,18 @@
       font-weight: 600;
       font-size: 14px;
       text-decoration: none;
-      border: 1px solid var(--rule-strong);
-      color: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.20);
+      color: var(--ink);
       background: transparent;
       transition: all 200ms ease;
     }
-    .price-cta:hover { border-color: var(--paper-2); }
+    .price-cta:hover { border-color: var(--primary); color: var(--primary); }
     .price-card.featured .price-cta {
-      background: var(--terra);
-      border-color: var(--terra);
-      color: var(--ink);
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--on-primary);
     }
-    .price-card.featured .price-cta:hover { background: var(--terra-deep); border-color: var(--terra-deep); }
+    .price-card.featured .price-cta:hover { background: var(--primary-deep); border-color: var(--primary-deep); color: var(--on-primary); }
 
     /* ---------- BETA RECRUITMENT ---------- */
     .beta {
@@ -1087,23 +1102,31 @@
       gap: 32px;
     }
     .mockup-card {
+      /* v0.9 brand moment: white "PDF breakdown" cards. The image
+         area keeps a dark stage so the screenshots stay readable;
+         everything outside the stage is cream with a lavender
+         border-glow. */
       margin: 0;
-      background: var(--ink-2);
-      border: 1px solid var(--rule);
+      background: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 16px;
       overflow: hidden;
       transition: transform 400ms cubic-bezier(0.2, 0.7, 0.2, 1), border-color 400ms ease, box-shadow 400ms ease;
+      box-shadow:
+        0 0 36px 4px var(--primary-shine),
+        0 4px 12px rgba(0, 0, 0, 0.30);
     }
     .mockup-card:hover {
       transform: translateY(-4px);
-      border-color: var(--rule-strong);
-      box-shadow: var(--shadow-2);
+      border-color: rgba(36, 21, 56, 0.18);
+      box-shadow:
+        0 0 48px 6px var(--primary-shine),
+        0 8px 20px rgba(0, 0, 0, 0.35);
     }
     .mockup-card .mockup-img-wrap {
       background:
         radial-gradient(ellipse 70% 60% at 50% 50%, var(--ink-2) 0%, var(--ink) 100%);
       padding: 0;
-      border-bottom: 1px solid var(--rule);
       aspect-ratio: 16/9;
       display: flex;
       align-items: center;
@@ -1146,7 +1169,7 @@
       font-family: 'Fraunces', serif;
       font-size: 24px;
       font-weight: 500;
-      color: var(--paper);
+      color: var(--ink);
       letter-spacing: -0.01em;
       line-height: 1.2;
       display: block;
@@ -1156,7 +1179,7 @@
       font-size: 10px;
       letter-spacing: 0.16em;
       text-transform: uppercase;
-      color: var(--paper-3);
+      color: rgba(36, 21, 56, 0.55);
       display: block;
       margin-top: 16px;
     }
@@ -1201,16 +1224,17 @@
       perspective: 1400px;
     }
     .reengage-card {
-      background: linear-gradient(180deg, rgba(245, 239, 230, 0.04) 0%, rgba(245, 239, 230, 0.02) 100%);
-      border: 1px solid var(--rule-strong);
+      background: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.10);
       border-radius: 18px;
       padding: 24px 26px;
       transform: rotateY(-3deg) rotateX(1.5deg);
       transform-origin: 50% 60%;
+      color: var(--ink);
       box-shadow:
+        0 0 36px 4px var(--primary-shine),
         0 30px 60px rgba(0, 0, 0, 0.45),
-        0 8px 18px rgba(0, 0, 0, 0.3),
-        inset 0 1px 0 rgba(245, 239, 230, 0.08);
+        0 8px 18px rgba(0, 0, 0, 0.3);
     }
     .reengage-card-secondary {
       transform: rotateY(-1.5deg) rotateX(0.8deg) translateX(8px);
@@ -1223,53 +1247,51 @@
       font-family: 'JetBrains Mono', monospace;
       font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
       padding: 4px 10px; border-radius: 999px;
-      background: rgba(199, 90, 60, 0.18);
-      color: #E8A28C;
-      border: 1px solid rgba(199, 90, 60, 0.4);
+      background: rgba(199, 90, 60, 0.15);
+      color: #A04030;
+      border: 1px solid rgba(199, 90, 60, 0.35);
     }
     .reengage-amount {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 14px; color: var(--paper);
+      font-size: 14px; color: var(--ink);
     }
     .reengage-card-label {
       font-family: 'Fraunces', serif;
-      font-size: 19px; font-weight: 500; color: var(--paper);
+      font-size: 19px; font-weight: 500; color: var(--ink);
     }
     .reengage-card-meta {
-      font-size: 12px; color: var(--paper-3);
+      font-size: 12px; color: rgba(36, 21, 56, 0.60);
     }
     .reengage-card-divider {
       height: 1px;
-      background: linear-gradient(90deg, transparent, var(--rule-strong), transparent);
+      background: linear-gradient(90deg, transparent, rgba(36, 21, 56, 0.20), transparent);
       margin: 16px 0 14px;
     }
     .reengage-card-cta { gap: 14px; }
     .reengage-card-cta-text {
-      font-size: 12px; color: var(--paper-3);
+      font-size: 12px; color: rgba(36, 21, 56, 0.60);
       font-style: italic;
     }
     .reengage-reopen {
-      background: linear-gradient(135deg, rgba(167, 139, 250, 0.78) 0%, rgba(167, 139, 250, 0.55) 100%);
-      border: 1px solid rgba(245, 239, 230, 0.2);
-      color: var(--paper);
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-deep) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: var(--on-primary);
       font-family: inherit;
-      font-size: 13px; font-weight: 500;
+      font-size: 13px; font-weight: 600;
       padding: 9px 18px;
       border-radius: 10px;
       cursor: pointer;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
       box-shadow:
-        0 4px 12px rgba(102, 51, 153, 0.4),
+        0 4px 12px rgba(102, 51, 153, 0.35),
         0 1px 2px rgba(0, 0, 0, 0.2),
-        inset 0 1px 0 rgba(255, 255, 255, 0.25),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.15);
+        inset 0 1px 0 rgba(255, 255, 255, 0.15);
       letter-spacing: 0.01em;
     }
     .reengage-reopen:disabled { cursor: default; opacity: 0.95; }
     .reengage-card-cta-hint {
       font-family: 'JetBrains Mono', monospace;
       font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
-      color: var(--paper-3);
+      color: rgba(36, 21, 56, 0.55);
     }
     @media (max-width: 980px) {
       .reengage-grid { grid-template-columns: 1fr; gap: 56px; }
@@ -1724,7 +1746,7 @@
             </ul>
             <a class="price-cta" href="#beta">Apply</a>
           </div>
-          <div class="price-card featured reveal">
+          <div class="price-card reveal">
             <div class="price-tier">Solo</div>
             <div class="price-amount"><span class="num">$24</span><span class="per">/mo</span></div>
             <div class="price-annual">Monthly billing — annual coming in v2</div>
@@ -1737,7 +1759,7 @@
             </ul>
             <a class="price-cta" href="#beta">Apply</a>
           </div>
-          <div class="price-card reveal">
+          <div class="price-card featured reveal">
             <div class="price-tier">Pro</div>
             <div class="price-amount"><span class="num">$59</span><span class="per">/mo</span></div>
             <div class="price-annual">Monthly billing — annual coming in v2</div>
