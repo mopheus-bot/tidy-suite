@@ -48,6 +48,7 @@ import { concierge, conciergePage, adminConcierge } from './routes/concierge';
 import share from './routes/share';
 import pay from './routes/pay';
 import inviteAccept from './routes/invite-accept';
+import eligibility from './routes/eligibility';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -158,6 +159,12 @@ app.route('/share', share);
 app.route('/pay', pay);
 // Public: /invite/:token (team-invite accept page, no auth)
 app.route('/invite', inviteAccept);
+// Public: /api/eligibility/trial — trial-eligibility check for the
+// marketing site's "Start a 14-day trial" CTA. Returns whether the
+// visitor is eligible, the reason, and where to route them. The
+// marketing JS intercepts the trial CTA and routes based on this.
+// See routes/eligibility.ts for the full state machine.
+app.route('/api/eligibility', eligibility);
 
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).
