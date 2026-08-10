@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark light" />
-  <meta name="theme-color" content="#0E0B08" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#241538" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
 
   <title>Tidy — From building walk-through to signed proposal in 20 minutes.</title>
@@ -66,28 +66,35 @@
   <style>
     /* ---------- DESIGN TOKENS ---------- */
     :root[data-theme="dark"] {
-      --ink: #0E0B08;
-      --ink-2: #1A1410;
-      --ink-3: #2A1F1A;
+      /* v0.9 — matches the canonical theme tokens in app/src/lib/page.ts
+         (dark purple --ink, brighter amber, lavender surface wash).
+         Was earth-tone (--ink #0E0B08, --amber #D4A055) until 2026-08-10. */
+      --ink: #241538;
+      --ink-2: #2e1a45;
+      --ink-3: #38234f;
       --paper: #F5EFE6;
       --paper-2: #D4CABA;
-      --paper-3: #8B7E70;
-      /* Primary: RebeccaPurple (#663399). Was terracotta (#E07856) until
-         v0.8. Pairs better with the amber secondary and reads as more
-         "new-age" than warm-clay. */
+      --paper-3: #9A8E80;
+      /* Primary: RebeccaPurple (#663399). The brand accent for buttons,
+         links, focus, active states, badges, and the brand mark. */
       --primary: #663399;
       --primary-deep: #4F2670;
       --primary-glow: rgba(102, 51, 153, 0.12);
+      /* v0.9: surface wash. A lavender top-center wash + a secondary
+         top-right wash, layered over the dark purple --ink. */
+      --primary-shine: rgba(167, 139, 250, 0.14);
+      --primary-shine-2: rgba(196, 132, 252, 0.08);
+      /* Backwards-compatible aliases (renamed to --primary/-deep in v0.8). */
       --terra: var(--primary);
       --terra-deep: var(--primary-deep);
       /* Text/icon color ON the primary button — always cream, in both modes. */
       --on-primary: #F5EFE6;
-      --amber: #D4A055;
+      --amber: #E8B847;
       --rule: rgba(245, 239, 230, 0.12);
       --rule-strong: rgba(245, 239, 230, 0.22);
       --shadow-1: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.25);
       --shadow-2: 0 2px 4px rgba(0,0,0,0.4), 0 24px 64px rgba(0,0,0,0.5);
-      --grain: rgba(255, 220, 180, 0.03);
+      --grain: rgba(167, 139, 250, 0.04);
     }
 
     /* ---------- RESET ---------- */
@@ -110,21 +117,21 @@
       font-size: 17px;
       line-height: 1.6;
       color: var(--paper);
-      background: var(--ink);
+      background:
+        /* v0.9: lavender wash, top-center, soft falloff. */
+        radial-gradient(ellipse 80% 50% at 50% -10%,
+          var(--primary-shine), transparent 60%),
+        /* v0.9: secondary wash, top-right, more diffuse. */
+        radial-gradient(ellipse 60% 50% at 85% 0%,
+          var(--primary-shine-2), transparent 60%),
+        /* v0.9: base — dark indigo-purple, not a flat fill. */
+        var(--ink);
       overflow-x: hidden;
       transition: background-color 400ms ease, color 400ms ease;
-    }
-
-    /* Subtle warm grain on the whole page */
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      background-image:
-        radial-gradient(ellipse 80% 60% at 80% 0%, rgba(224, 120, 86, 0.08), transparent 60%),
-        radial-gradient(ellipse 60% 50% at 0% 100%, rgba(212, 160, 85, 0.04), transparent 60%);
-      z-index: 0;
+      /* v0.9: 1px inner top highlight. Gives the top edge a subtle rim
+         so the page doesn't read as an infinite void of purple. */
+      border-top: 1px solid rgba(167, 139, 250, 0.10);
+      min-height: 100vh;
     }
 
     .wrap {
@@ -292,7 +299,7 @@
       overflow: hidden;
       /* Hero is always a dark island — the cinematic video is dark, so the
          text/scrim/buttons stay light regardless of the global theme. */
-      background: #0E0B08;
+      background: var(--ink);
       color: #F5EFE6;
       isolation: isolate;
     }
@@ -304,14 +311,14 @@
       object-fit: cover;
       z-index: 0;
       opacity: 0.55;
-      filter: contrast(1.05) saturate(0.85) hue-rotate(-8deg);
+      filter: contrast(1.05) saturate(0.9);
     }
     .hero-overlay {
       position: absolute;
       inset: 0;
       background:
-        linear-gradient(180deg, rgba(14, 11, 8, 0.55) 0%, rgba(14, 11, 8, 0.75) 60%, #0E0B08 100%),
-        radial-gradient(ellipse 60% 50% at 30% 60%, transparent 0%, rgba(14, 11, 8, 0.6) 100%);
+        linear-gradient(180deg, rgba(36, 21, 56, 0.55) 0%, rgba(36, 21, 56, 0.75) 60%, var(--ink) 100%),
+        radial-gradient(ellipse 60% 50% at 30% 60%, transparent 0%, rgba(36, 21, 56, 0.6) 100%);
       z-index: 1;
     }
     .hero-inner {
@@ -443,7 +450,7 @@
     /* Hero is always a dark island regardless of theme.
        The cinematic video is dark, so we hard-code light text/UI here. */
     .hero .eyebrow,
-    .hero-eyebrow { color: #D4A055; }
+    .hero-eyebrow { color: var(--amber); }
     .hero-headline { color: #F5EFE6; }
     .hero .lede { color: #D4CABA; }
     .hero-stat-num { color: #F5EFE6; }
@@ -498,7 +505,7 @@
       height: 6px;
       border-radius: 50%;
       background: var(--terra);
-      box-shadow: 0 0 0 4px rgba(224, 120, 86, 0.15);
+      box-shadow: 0 0 0 4px rgba(102, 51, 153, 0.18);
     }
     .trust-item strong {
       color: var(--paper);
@@ -620,7 +627,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(224, 120, 86, 0.12);
+      background: var(--primary-glow);
       color: var(--terra);
       padding: 4px 10px;
       border-radius: 999px;
@@ -808,7 +815,7 @@
     }
     .price-card.featured {
       border-color: var(--terra);
-      background: linear-gradient(180deg, var(--ink-2) 0%, rgba(224, 120, 86, 0.06) 100%);
+      background: linear-gradient(180deg, var(--ink-2) 0%, rgba(102, 51, 153, 0.08) 100%);
     }
     .price-card.featured::before {
       content: 'Most popular';
@@ -922,7 +929,7 @@
       transform: translateX(-50%);
       width: 800px;
       height: 800px;
-      background: radial-gradient(circle, rgba(224, 120, 86, 0.10) 0%, transparent 60%);
+      background: radial-gradient(circle, rgba(102, 51, 153, 0.10) 0%, transparent 60%);
       pointer-events: none;
     }
     .beta-inner { position: relative; max-width: 720px; margin: 0 auto; }
