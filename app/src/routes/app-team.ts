@@ -331,11 +331,11 @@ function renderTeamPage(opts: {
       .btn-amber {
         background: linear-gradient(
           180deg,
-          color-mix(in srgb, #D4A055 85%, transparent) 0%,
-          color-mix(in srgb, #D4A055 65%, transparent) 100%
+          color-mix(in srgb, #E8B847 85%, transparent) 0%,
+          color-mix(in srgb, #E8B847 65%, transparent) 100%
         );
         color: var(--ink);
-        border: 1px solid color-mix(in srgb, #D4A055 60%, transparent);
+        border: 1px solid color-mix(in srgb, #E8B847 60%, transparent);
         border-radius: 14px;
         padding: 10px 22px;
         font-weight: 600; font-size: 15px;

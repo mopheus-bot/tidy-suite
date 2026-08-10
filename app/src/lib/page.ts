@@ -18,29 +18,44 @@ export type { SessionUser, TrialState };
 
 export const PAGE_CSS = `
 :root {
-  --ink: #0E0B08;
-  --ink-2: #1A1410;
-  --ink-3: #2A1F1A;
+  --ink: #241538;
+  --ink-2: #2e1a45;
+  --ink-3: #38234f;
   --paper: #F5EFE6;
   --paper-2: #D4CABA;
   --paper-3: #9A8E80;
   /* Primary: RebeccaPurple. The brand accent for buttons, links, focus,
-     active states, badges, and the brand mark. Was terracotta (#E07856);
-     switched 2026-08-07 to a richer purple that pairs better with amber. */
+     active states, badges, and the brand mark. Was terracotta (#E07856)
+     in v0.6/v0.7; switched 2026-08-07 to a richer purple that pairs
+     better with amber. */
   --primary: #663399;
   --primary-deep: #4F2670;
   --primary-glow: rgba(102, 51, 153, 0.12);
+  /* v0.9: surface wash. The lavender that shows up in the dashboard
+     module-card hover glow (rgba(167, 139, 250, 0.4)) gets brought up
+     to the page level — a soft top-center wash + a secondary top-right
+     wash, layered over the dark purple --ink. See the body rule below. */
+  --primary-shine: rgba(167, 139, 250, 0.14);
+  --primary-shine-2: rgba(196, 132, 252, 0.08);
+  /* v0.9: spot-color yellow, distinct from --amber which keeps the
+     existing warm voice. Reserved for the brand mark (when the logo
+     decision lands), important CTAs, the module-card hover highlight.
+     Currently unused in code — see DESIGN.md §5.1. */
+  --accent-yellow: #E8B847;
   /* Backwards-compatible aliases. Renamed to --primary/-deep in v0.8; the
      old --terra/-deep still resolves so the rest of the stylesheet works
      unchanged while we migrate callers. */
   --terra: var(--primary);
   --terra-deep: var(--primary-deep);
-  --amber: #D4A055;
+  /* v0.9: amber brightens from #D4A055 to #E8B847 so the secondary
+     accent doesn't get swallowed by the new dark-purple background.
+     Pairs warmer with the cream cards too. */
+  --amber: #E8B847;
   --rule: rgba(245, 239, 230, 0.12);
   --rule-strong: rgba(245, 239, 230, 0.22);
   --success: #6B9E6E;
   --danger: #C75A3C;
-  --warn: #D4A055;
+  --warn: #E8B847;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -49,11 +64,20 @@ body {
   font-size: 16px;
   line-height: 1.6;
   color: var(--paper);
-  background: var(--ink);
+  background:
+    /* v0.9: lavender wash, top-center, soft falloff. */
+    radial-gradient(ellipse 80% 50% at 50% -10%,
+      var(--primary-shine), transparent 60%),
+    /* v0.9: secondary wash, top-right, more diffuse. */
+    radial-gradient(ellipse 60% 50% at 85% 0%,
+      var(--primary-shine-2), transparent 60%),
+    /* v0.9: base — dark indigo-purple, not a flat fill. */
+    var(--ink);
+  /* v0.9: 1px inner top highlight. Gives the top edge a subtle "rim"
+     so the page doesn't read as an infinite void of purple. The wash
+     gradients fade above 0%, so the rim sits in the lit area. */
+  border-top: 1px solid rgba(167, 139, 250, 0.10);
   min-height: 100vh;
-  background-image:
-    radial-gradient(ellipse 80% 60% at 80% 0%, rgba(224, 120, 86, 0.06), transparent 60%),
-    radial-gradient(ellipse 60% 50% at 0% 100%, rgba(212, 160, 85, 0.03), transparent 60%);
 }
 h1, h2, h3, h4 {
   font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
@@ -87,7 +111,7 @@ a:hover { color: var(--terra-deep); }
   padding: 18px 32px;
   border-bottom: 1px solid var(--rule);
   position: sticky; top: 0; z-index: 10;
-  background: rgba(14, 11, 8, 0.85);
+  background: rgba(36, 21, 56, 0.85);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -2375,7 +2399,7 @@ export function renderShell(opts: {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#0E0B08" />
+  <meta name="theme-color" content="#241538" />
   <title>${escape(title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

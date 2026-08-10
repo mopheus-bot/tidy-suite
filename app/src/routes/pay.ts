@@ -44,14 +44,14 @@ function formatDate(iso: string | null | undefined): string {
 
 const PUBLIC_CSS = `
   :root {
-    --ink: #0E0B08;
-    --ink-2: #1A1410;
+    --ink: #241538;
+    --ink-2: #2e1a45;
     --paper: #F5EFE6;
     --paper-2: #D4CABA;
     --paper-3: #8B7E70;
     --primary: #663399;
     --primary-deep: #4F2670;
-    --amber: #D4A055;
+    --amber: #E8B847;
     --rule: rgba(245, 239, 230, 0.12);
     --rule-strong: rgba(245, 239, 230, 0.22);
     --success: #6B9E6E;
@@ -320,7 +320,7 @@ function renderShellPublic(body: string, title: string): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#0E0B08" />
+  <meta name="theme-color" content="#241538" />
   <title>${escape(title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

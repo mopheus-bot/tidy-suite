@@ -23,10 +23,11 @@
  *   Multi-page tables are handled by tracking cursorY and breaking to a new
  *   page when needed.
  *
- * Brand: deep ink (#0E0B08) + cream (#F5EFE6) + primary purple (#663399) +
- *        amber (#D4A055). v0.8 (2026-08-07): swapped terracotta for
- *        RebeccaPurple. Customer-facing deliverable, kept in lockstep with
- *        the /app brand.
+ * Brand: deep ink (#241538) + cream (#F5EFE6) + primary purple (#663399) +
+ *        amber (#E8B847). v0.8 (2026-08-07): swapped terracotta for
+ *        RebeccaPurple. v0.9 (2026-08-10): ink shifts to dark indigo-purple
+ *        and amber brightens. Customer-facing deliverable, kept in lockstep
+ *        with the /app brand.
  */
 
 import { PDFDocument, PDFFont, RotationTypes, StandardFonts, rgb, PDFPage } from 'pdf-lib';
