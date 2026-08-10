@@ -305,10 +305,9 @@ orgsSub.route('/:id', orgScoped);
 // Combine under /api/billing + /api/orgs
 const billing = new Hono<AppContext>();
 billing.route('/', api);
-billing.route('/orgs', orgsSub);
 
 export default billing;
-export { appBilling };
+export { appBilling, orgsSub };
 
 // =============================================================================
 // HTML rendering
