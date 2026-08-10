@@ -142,9 +142,18 @@ async function sendDayEmail(
 
   // Compute current health.
   const health = await computeTrialHealth(env.DB, org.id);
-  // Look up the org owner (the first member).
+  // Look up the org owner (the first member). Also pull
+  // `forwardingEmail` so we can BCC a copy of the trial email to
+  // the operator's main inbox — important when the user signed up
+  // with a `scratch.tidyhq.app` address for testing, and they
+  // want the trial email in their real inbox. PR A (§17.1).
   const owner = await db
-    .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email })
+    .select({
+      id: schema.user.id,
+      name: schema.user.name,
+      email: schema.user.email,
+      forwardingEmail: schema.user.forwardingEmail,
+    })
     .from(schema.members)
     .innerJoin(schema.user, eq(schema.members.userId, schema.user.id))
     .where(eq(schema.members.orgId, org.id))
@@ -167,11 +176,20 @@ async function sendDayEmail(
     appUrl: `${baseUrl}/app`,
   });
 
+  // BCC forwarding email if set — keeps a copy in the operator's main
+  // inbox. Don't BCC to the same address as `to` (e.g. if the
+  // forwarding email is the same as the signup email, Resend would
+  // dedupe, but better to be explicit).
+  const bcc = owner[0]!.forwardingEmail && owner[0]!.forwardingEmail !== owner[0]!.email
+    ? [owner[0]!.forwardingEmail]
+    : undefined;
+
   await trySendEmail(env, {
     to: owner[0]!.email,
     subject: message.subject,
     html: message.html,
     text: message.text,
+    bcc,
     tags: [
       { name: 'type', value: eventType },
       { name: 'org', value: org.id },
@@ -216,9 +234,16 @@ async function expireTrial(
     .limit(1);
   if (existing.length > 0) return;
 
-  // Look up the org owner.
+  // Look up the org owner. Also pull `forwardingEmail` so we can
+  // BCC a copy of the trial-expired email — same PR A (§17.1)
+  // operator-BCC pattern as the day-7/12 emails.
   const owner = await db
-    .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email })
+    .select({
+      id: schema.user.id,
+      name: schema.user.name,
+      email: schema.user.email,
+      forwardingEmail: schema.user.forwardingEmail,
+    })
     .from(schema.members)
     .innerJoin(schema.user, eq(schema.members.userId, schema.user.id))
     .where(eq(schema.members.orgId, org.id))
@@ -237,11 +262,16 @@ async function expireTrial(
     orgName: org.name,
     appUrl: `${baseUrl}/app`,
   });
+  // BCC forwarding email if set and not the same as the recipient.
+  const bcc = owner[0]!.forwardingEmail && owner[0]!.forwardingEmail !== owner[0]!.email
+    ? [owner[0]!.forwardingEmail]
+    : undefined;
   await trySendEmail(env, {
     to: owner[0]!.email,
     subject: message.subject,
     html: message.html,
     text: message.text,
+    bcc,
     tags: [
       { name: 'type', value: 'trial_expired' },
       { name: 'org', value: org.id },

@@ -263,6 +263,94 @@ If it didn't, I'd genuinely like to know why — send a Concierge ticket: ${inpu
 
   return { subject, html, text };
 }
+// ----------------------------------------------------------------------------
+// Welcome email (v0.9.1, §17.1 PR A)
+// ----------------------------------------------------------------------------
+
+export type WelcomeEmailInput = {
+  firstName: string;
+  orgName: string;
+  /** When the trial ends. Drives the "X days to land your first bid" line. */
+  trialEndsAt: Date;
+  /** URL to /app/dashboard. Where the CTA points. */
+  appUrl: string;
+};
+
+/**
+ * Day-0 welcome email. Sent immediately after the org is auto-created
+ * by `databaseHooks.user.create.after` in `lib/auth.ts`. Confirms the
+ * 14-day Business trial is live and points the operator at the
+ * dashboard.
+ *
+ * Per §17.1, this is the foundation of the onboarding cadence:
+ *   - Day 0 (now)  → welcome (this template)
+ *   - Day 7        → day7Email (health recap)
+ *   - Day 12       → day12Email (2 days left)
+ *   - Day 14+      → trialExpired (demote to free)
+ *
+ * The BCC for the day-7/12/expired emails is wired separately in cron.ts
+ * using `users.forwardingEmail` — the welcome email here doesn't BCC
+ * because the user has just signed up, so their `forwardingEmail` is
+ * likely empty (they haven't gone to /app/profile to set it yet).
+ */
+export function welcomeEmail(input: WelcomeEmailInput): { subject: string; html: string; text: string } {
+  const subject = `Welcome to Tidy — your 14-day trial is live`;
+  const daysToFirstBid = 14;
+  const trialEndShort = formatShortDate(input.trialEndsAt);
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:30px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">Welcome, ${escapeHtml(input.firstName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;"><strong style="color:${COLORS.paper};">${escapeHtml(input.orgName)}</strong> is live with a 14-day Business trial — no credit card, no "request a demo" gate. You get the full product (bid pipeline, share links, DocuSign envelopes, concierge support) until <strong style="color:${COLORS.paper};">${escapeHtml(trialEndShort)}</strong>.</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">Three steps to land your first bid:</p>
+    <div style="background:${COLORS.ink2};border:1px solid ${COLORS.ink2};border-radius:12px;padding:20px 24px;margin:0 0 24px;">
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:8px 0;color:${COLORS.paper};font-size:15px;">
+        <span style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.14em;color:${COLORS.amber};min-width:20px;padding-top:2px;">01</span>
+        <span><strong style="color:${COLORS.paper};">Add your first customer.</strong> Just a name + email is enough to start.</span>
+      </div>
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:8px 0;color:${COLORS.paper};font-size:15px;">
+        <span style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.14em;color:${COLORS.amber};min-width:20px;padding-top:2px;">02</span>
+        <span><strong style="color:${COLORS.paper};">Build a bid.</strong> The default price profile is tuned for daytime commercial — adjust in <em>Profiles</em> if your work is different.</span>
+      </div>
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:8px 0;color:${COLORS.paper};font-size:15px;">
+        <span style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.14em;color:${COLORS.amber};min-width:20px;padding-top:2px;">03</span>
+        <span><strong style="color:${COLORS.paper};">Send the PDF.</strong> Click "Send" on the bid — we'll email the customer a branded proposal with view tracking.</span>
+      </div>
+    </div>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.appUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Open your dashboard</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">${daysToFirstBid} days is plenty of runway for the first bid to land. Hit a wall? <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">Send a Concierge ticket</a> — the team fixes things in hours, not days.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME} · ${escapeHtml(input.orgName)}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `Welcome, ${input.firstName}.
+
+${input.orgName} is live with a 14-day Business trial — no credit card, no "request a demo" gate. You get the full product (bid pipeline, share links, DocuSign envelopes, concierge support) until ${trialEndShort}.
+
+Three steps to land your first bid:
+
+  01  Add your first customer. Just a name + email is enough to start.
+  02  Build a bid. The default price profile is tuned for daytime commercial — adjust in Profiles if your work is different.
+  03  Send the PDF. Click "Send" on the bid — we'll email the customer a branded proposal with view tracking.
+
+Open your dashboard: ${input.appUrl}
+
+${daysToFirstBid} days is plenty of runway for the first bid to land. Hit a wall? Send a Concierge ticket: ${input.appUrl}/concierge
+The team fixes things in hours, not days.
+
+— ${FROM_NAME} · ${input.orgName}`;
+
+  return { subject, html, text };
+}
 
 export type ConciergeNotificationInput = {
   orgName: string;

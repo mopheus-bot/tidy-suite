@@ -17,6 +17,8 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
+import { trySendEmail } from './email';
+import { welcomeEmail } from './email-templates';
 
 function generateId(): string {
   // Simple ULID-ish id. crypto.randomUUID() is fine for v0.1.
@@ -199,6 +201,38 @@ export function createAuth(env: Env) {
                 });
               } catch (err) {
                 console.error('Failed to record trial_started event', user.id, err);
+              }
+
+              // PR A (§17.1): fire the day-0 welcome email. Best-effort,
+              // fire-and-forget — a failure here doesn't break signup.
+              // The email is intentionally NOT BCC'd to forwardingEmail:
+              // the user just signed up, so they haven't had a chance to
+              // set one yet (forwardingEmail is set on /app/profile). The
+              // day-7/12/expired emails in the cron DO BCC, once the
+              // operator has had a chance to opt in.
+              try {
+                const baseUrl = env.BETTER_AUTH_URL || 'https://tidyhq.app';
+                const message = welcomeEmail({
+                  firstName: user.name,
+                  orgName: `${user.name}'s Cleaning Co.`,
+                  trialEndsAt,
+                  appUrl: `${baseUrl}/app`,
+                });
+                await trySendEmail(env, {
+                  to: user.email,
+                  subject: message.subject,
+                  html: message.html,
+                  text: message.text,
+                  tags: [
+                    { name: 'type', value: 'welcome' },
+                    { name: 'org', value: orgId },
+                  ],
+                });
+              } catch (err) {
+                // trySendEmail already catches + logs internally; this
+                // catch is a belt-and-suspenders for any non-email error
+                // (e.g. a template bug).
+                console.error('Failed to fire welcome email', user.id, err);
               }
             } catch (err) {
               // Log but don't throw. The user is created; they can be retro-org'd manually.
