@@ -82,6 +82,23 @@ directory = "./public"
 binding = "ASSETS"
 not_found_handling = "none"
 
+# Secrets (set via `wrangler secret put`, NOT committed):
+#   - AUTH_SECRET              (required, generate with `openssl rand -base64 48`)
+#   - HUBSPOT_API_KEY          (HubSpot Personal Access Key)
+#   - APOLLO_API_KEY           (Apollo.io X-Api-Key)
+#   - RESEND_API_KEY           (Resend API key)
+#   - STRIPE_SECRET_KEY        (sk_test_... or sk_live_...)
+#   - STRIPE_WEBHOOK_SECRET    (whsec_...)
+#   - INTAKE_TOKEN             (shared secret with the marketing site form)
+#   - INTAKE_ORG_ID            (org ID for marketing-site lead intake)
+#   - MMX_API_KEY              (mmx / MiniMax API key for the "Draft with AI"
+#                                button on the bid form — Level 3)
+#
+# The mmx CLI uses the same key (see `mmx config show` for the local
+# dev value). When MMX_API_KEY is unset, the "Draft with AI" button
+# is hidden and the endpoint returns 503. Tidy continues to work as
+# a calculator + template product without LLM.
+
 # Cron triggers (week 7+). The schedule runs at 14:00 UTC daily,
 # which is after US east-coast business hours and before EU business
 # hours — a reasonable slot to send day-7/day-12 trial emails and

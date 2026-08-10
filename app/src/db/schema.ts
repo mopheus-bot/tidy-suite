@@ -763,6 +763,10 @@ export const usageEvents = sqliteTable(
         'bid_pdf_generated',
         'bid_shared',
         'bid_status_changed',
+        // Level 3 / LLM-SHIFT-PLAN.md: every "Draft with AI" click is
+        // recorded so the route layer can enforce per-tier monthly
+        // metering (Free 3, Solo 25, Pro 100, Business unlimited).
+        'llm_bid_draft',
       ],
     }).notNull(),
     // Free-form metadata. e.g. for `bid_status_changed`: { from: 'sent', to: 'won' }.
