@@ -35,16 +35,33 @@ describe('app', () => {
     expect(json.environment).toBe('test');
   });
 
-  it('GET / returns a 404 (JSON in test harness, HTML in production via ASSETS)', async () => {
-    // In production, GET / is served by Workers Assets from public/index.html.
-    // The notFound handler also tries to serve 404.html from Assets for any
-    // unmatched non-API path. The test harness has no ASSETS binding, so the
-    // Worker falls back to JSON 404. We just verify the status code here.
+  it('GET / returns a 301 redirect to apex (any non-API 404 funnels to the home page)', async () => {
+    // In production, GET / is served by Workers Assets from public/index.html
+    // (the marketing site). When the Worker falls through to the notFound
+    // handler (e.g. because Assets didn't pick up a path), every non-API,
+    // non-app path 301s to tidyhq.app/ — that way visitors hitting a stale
+    // link or typo land on the home page, not a dead end. The API + /app/*
+    // surface still returns JSON 404 (see the other test).
     const res = await app.request('/', { method: 'GET' }, {
       DB: {} as D1Database,
       ENVIRONMENT: 'test',
     });
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('https://tidyhq.app/');
+  });
+
+  it('GET /api/missing returns a 404 JSON (preserves the API contract)', async () => {
+    // The API surface keeps the existing 404 JSON shape so client-side
+    // fetch handlers can rely on it. Only the marketing surface funnels
+    // 404s to the apex.
+    const res = await app.request('/api/missing', { method: 'GET' }, {
+      DB: {} as D1Database,
+      ENVIRONMENT: 'test',
+    });
     expect(res.status).toBe(404);
+    const json = (await res.json()) as { error: string; path: string };
+    expect(json.error).toBe('not_found');
+    expect(json.path).toBe('/api/missing');
   });
 });
 
