@@ -1,0 +1,372 @@
+/**
+ * /app/lost-bids — Lost-bid re-engage queue (cream cards).
+ *
+ * Server-rendered HTML. Lists every bid where status='lost' for the
+ * current org, stalest first (decidedAt asc, nulls last). The point
+ * of the page is the *re-engage* affordance — every card has a
+ *   - "Reopen as draft" button (one-click PATCH /api/bids/:id/status draft)
+ *   - "Email" mailto: link to the customer / prospect contact
+ *   - "Open detail" link
+ *
+ * Why a dedicated page (not just a filter on /app/bids):
+ *   - Stalest-first is the only sort that matters here (re-engage ROI
+ *     decays with time). The bids list has it as a "title Z–A" option
+ *     nobody picks. Lost-bids page makes it the default.
+ *   - The Re-engage + Reopen actions don't fit on the bids list
+ *     (bids list is for browsing, lost-bids page is for action).
+ *   - Operators asked for it (re-engagement is a separate workflow
+ *     from "build a new bid").
+ *
+ * v0.9 (week 11+): the page was the missing "section" the user
+ * remembered from the week 10 Lost re-engagement work (commit 7f18ee2).
+ * The pipeline + bids list filter shipped, the dedicated page didn't.
+ */
+import { Hono } from 'hono';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import { createAuth } from '../lib/auth';
+import * as schema from '../db/schema';
+import type { Env } from '../lib/env';
+import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+
+const appLostBids = new Hono<{
+  Bindings: Env;
+  Variables: { user: SessionUser | null };
+}>();
+
+appLostBids.use('*', async (c, next) => {
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    c.set('user', (session?.user as SessionUser) ?? null);
+  } catch {
+    c.set('user', null);
+  }
+  await next();
+});
+
+// Server-side formatters (the bids list reuses these from list.ts;
+// inlined here so this page is self-contained and we can tweak the
+// copy without touching shared code).
+function formatCents(cents: number): string {
+  if (typeof cents !== 'number' || isNaN(cents)) return '$0.00';
+  return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatRelativeDate(iso: string | Date | null | undefined): string {
+  if (!iso) return '—';
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  const now = Date.now();
+  const diffMs = now - d.getTime();
+  const sec = Math.floor(diffMs / 1000);
+  if (sec < 60) return 'just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 30) return `${day}d ago`;
+  const mon = Math.floor(day / 30);
+  if (mon < 12) return `${mon}mo ago`;
+  return `${Math.floor(mon / 12)}y ago`;
+}
+
+function escapeAttr(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function daysSince(iso: string | Date | null | undefined): number | null {
+  if (!iso) return null;
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  return Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function reEngageSubject(bidTitle: string): string {
+  return `Following up — ${bidTitle}`;
+}
+
+function reEngageBody(bidTitle: string, daysWaiting: number | null): string {
+  const intro =
+    daysWaiting !== null && daysWaiting > 0
+      ? `It's been about ${daysWaiting} days since we sent over the proposal for ${bidTitle}.`
+      : `I wanted to follow up on the proposal for ${bidTitle}.`;
+  return `${intro}
+
+No pressure — I know timing isn't always right. If anything on the scope or pricing stood out as a blocker, I'd love a quick call to see if there's a way I can make it work.
+
+If now's just not the time, that's a fair answer too. Either way, I'd rather hear back than have this sit in your inbox.
+
+When's a good time to talk this week?`;
+}
+
+appLostBids.get('/', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.redirect('/app');
+
+  const db = getDb(c.env.DB);
+  const { orgs: userOrgs } = await loadUserOrgs(c, user);
+  if (userOrgs.length === 0) return c.redirect('/app');
+  const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
+
+  // All lost bids for this org. Stalest first (decidedAt asc, nulls
+  // last — a bid without decidedAt shouldn't be ranked as "freshest").
+  const bids = await db
+    .select()
+    .from(schema.bids)
+    .where(and(eq(schema.bids.orgId, orgId), eq(schema.bids.status, 'lost')))
+    .orderBy(sql`${schema.bids.decidedAt} IS NULL`, asc(schema.bids.decidedAt), desc(schema.bids.updatedAt))
+    .limit(100);
+
+  // Look up customer + prospect names + contact emails (for the
+  // mailto: re-engage action).
+  const customerIds = Array.from(
+    new Set(bids.map((b) => b.customerId).filter((id): id is string => Boolean(id)))
+  );
+  const prospectIds = Array.from(
+    new Set(bids.map((b) => b.prospectId).filter((id): id is string => Boolean(id)))
+  );
+  const partyById: Record<string, { name: string; email: string | null }> = {};
+  if (customerIds.length > 0) {
+    const rows = await db
+      .select({
+        id: schema.customers.id,
+        name: schema.customers.name,
+        email: schema.customers.contactEmail,
+      })
+      .from(schema.customers)
+      .where(and(eq(schema.customers.orgId, orgId), inArray(schema.customers.id, customerIds)));
+    for (const r of rows) partyById[`c:${r.id}`] = { name: r.name, email: r.email };
+  }
+  if (prospectIds.length > 0) {
+    const rows = await db
+      .select({
+        id: schema.prospects.id,
+        name: schema.prospects.name,
+        email: schema.prospects.contactEmail,
+      })
+      .from(schema.prospects)
+      .where(and(eq(schema.prospects.orgId, orgId), inArray(schema.prospects.id, prospectIds)));
+    for (const r of rows) partyById[`p:${r.id}`] = { name: r.name, email: r.email };
+  }
+
+  // Last outbound email per lost bid (from email_log). Inner query
+  // by bidId, joined back in JS. Limited to 100 (matches bids limit).
+  const lastContactByBid: Record<string, { sentAt: number; type: string }> = {};
+  if (bids.length > 0) {
+    const bidIds = bids.map((b) => b.id);
+    const rows = await db
+      .select({
+        bidId: schema.emailLog.bidId,
+        sentAt: schema.emailLog.sentAt,
+        type: schema.emailLog.type,
+      })
+      .from(schema.emailLog)
+      .where(
+        and(
+          eq(schema.emailLog.orgId, orgId),
+          isNotNull(schema.emailLog.bidId),
+          inArray(schema.emailLog.bidId, bidIds),
+        )
+      )
+      .orderBy(desc(schema.emailLog.sentAt));
+    // Dedup to the most recent per bidId.
+    for (const r of rows) {
+      if (!r.bidId) continue;
+      if (lastContactByBid[r.bidId]) continue;
+      const sentAt = r.sentAt instanceof Date ? r.sentAt.getTime() : Number(r.sentAt);
+      lastContactByBid[r.bidId] = { sentAt, type: r.type };
+    }
+  }
+
+  // Summary numbers for the page header.
+  const total = bids.length;
+  const oldest = bids.reduce<string | null>((acc, b) => {
+    const d = b.decidedAt instanceof Date ? b.decidedAt.toISOString() : b.decidedAt;
+    if (!d) return acc;
+    if (!acc) return d;
+    return d < acc ? d : acc;
+  }, null);
+  const oldestDays = oldest ? daysSince(oldest) : null;
+  const totalCentsSum = bids.reduce((s, b) => s + b.totalCents, 0);
+
+  const renderCard = (b: typeof schema.bids.$inferSelect): string => {
+    const partyKey = b.customerId
+      ? `c:${b.customerId}`
+      : b.prospectId
+        ? `p:${b.prospectId}`
+        : null;
+    const party = partyKey ? partyById[partyKey] : null;
+    const partyName = party?.name ?? '—';
+    const partyEmail = party?.email ?? null;
+    const daysWaiting = daysSince(b.decidedAt ?? b.updatedAt);
+    const lastContact = lastContactByBid[b.id];
+    const lastContactLabel = lastContact
+      ? `last contact ${formatRelativeDate(new Date(lastContact.sentAt).toISOString())}`
+      : 'never contacted';
+    const subject = reEngageSubject(b.title);
+    const body = reEngageBody(b.title, daysWaiting);
+    const mailtoHref = partyEmail
+      ? `mailto:${escapeAttr(partyEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+      : null;
+    const visits = b.visitsPerMonth > 1 ? ` · ${b.visitsPerMonth}×/mo` : '';
+    return `<li class="lost-bid-item" data-bid-id="${escape(b.id)}">
+      <a class="bid-card lost-bid-card" href="/app/bids/${escape(b.id)}" aria-label="Open ${escape(b.title)}">
+        <div class="bid-card-info">
+          <div class="bid-card-title">${escape(b.title)}</div>
+          <div class="bid-card-customer">${escape(partyName)}${escape(visits)}</div>
+          <div class="lost-bid-meta">
+            <span class="lost-bid-meta-days">${daysWaiting !== null ? `${daysWaiting}d waiting` : 'never decided'}</span>
+            <span class="lost-bid-meta-sep">·</span>
+            <span class="lost-bid-meta-contact">${escape(lastContactLabel)}</span>
+          </div>
+        </div>
+        <span class="bid-card-status bid-card-status-lost">lost</span>
+        <div>
+          <div class="bid-card-money">${escape(formatCents(b.totalCents))}</div>
+          <div class="bid-card-date" title="${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}">lost ${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}</div>
+        </div>
+      </a>
+      <div class="lost-bid-actions">
+        <button type="button" class="btn btn-sm" data-action="reopen-draft"${b.decidedAt ? '' : ' disabled title="Mark this bid lost first"'}>Reopen as draft</button>
+        ${mailtoHref
+          ? `<a class="btn btn-sm btn-primary" href="${escapeAttr(mailtoHref)}">Email ${escape(partyName)}</a>`
+          : `<span class="muted" style="font-size:13px;">no contact email on file</span>`}
+      </div>
+    </li>`;
+  };
+
+  const body = bids.length === 0
+    ? `<div class="cream-card-sm" style="margin-bottom:16px;">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(0)</span></h2>
+        </div>
+      </div>
+      <div class="table-empty">
+        <h2 style="margin:0 0 8px;font-size:20px;">No lost bids — nothing to re-engage.</h2>
+        <p style="margin:0 0 20px;">When a bid is marked lost it lands here, ordered with the stalest first so the high-ROI re-engages surface to the top. Right now your pipeline is clean (or empty).</p>
+        <div class="action-bar" style="justify-content:center;">
+          <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
+          <a class="btn" href="/app/pipeline">View pipeline</a>
+        </div>
+      </div>`
+    : `<div class="cream-card-sm" style="margin-bottom:16px;">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(${bids.length})</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Sort</span>
+            <span class="muted" style="font-size:13px;">Stalest first (default for re-engage)</span>
+          </div>
+        </div>
+        ${oldestDays !== null
+          ? `<div class="lost-bid-summary">
+              <span><strong>${oldestDays}d</strong> oldest is waiting</span>
+              <span class="muted">·</span>
+              <span><strong>${escape(formatCents(totalCentsSum))}</strong> total value at stake</span>
+            </div>`
+          : ''}
+      </div>
+      <ul class="bid-list" aria-label="Lost bids">${bids.map(renderCard).join('')}</ul>`;
+
+  const pageBody = `
+    <div class="shell">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">Re-engage queue</span>
+          <h1>Lost bids</h1>
+          <p class="page-sub">Bids that didn't close. The stalest ones are at the top — the older the lead, the smaller the re-engage ROI, so work from the top down.</p>
+        </div>
+        <div class="action-bar">
+          <a class="btn" href="/app/bids">← All bids</a>
+          <a class="btn" href="/app/pipeline">Pipeline</a>
+        </div>
+      </div>
+      ${body}
+    </div>
+    <script>
+      // One-click "Reopen as draft" for each lost-bid card. Calls the
+      // canonical PATCH /api/bids/:id/status endpoint, then reloads
+      // (the bid disappears from the lost-bids list because its
+      // status is now 'draft'). The bid detail page does the same
+      // dance; we duplicate the fetch here so the lost-bids page
+      // works without round-tripping through /app/bids/:id.
+      (function () {
+        var list = document.querySelector('.bid-list[aria-label="Lost bids"]');
+        if (!list) return;
+        list.addEventListener('click', function (e) {
+          var btn = e.target.closest('button[data-action="reopen-draft"]');
+          if (!btn) return;
+          var item = btn.closest('.lost-bid-item');
+          if (!item) return;
+          var bidId = item.getAttribute('data-bid-id');
+          if (!bidId) return;
+          if (!confirm('Reopen this lost bid as a draft? Line items and history are preserved — you can edit and re-send.')) return;
+          btn.disabled = true;
+          var oldText = btn.textContent;
+          btn.textContent = 'Reopening…';
+          fetch('/api/bids/' + bidId + '/status', {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ status: 'draft' })
+          }).then(function (res) {
+            return res.json().then(function (d) { return { ok: res.ok, body: d }; });
+          }).then(function (r) {
+            if (r.ok) {
+              btn.textContent = 'Reopened';
+              // Fade the card out, then reload so the list re-queries.
+              item.style.transition = 'opacity 200ms';
+              item.style.opacity = '0.3';
+              setTimeout(function () { window.location.reload(); }, 350);
+            } else {
+              btn.textContent = oldText;
+              btn.disabled = false;
+              tidyToast(r.body.message || r.body.error || 'Reopen failed', 'error');
+            }
+          }).catch(function () {
+            btn.textContent = oldText;
+            btn.disabled = false;
+            tidyToast('Network error', 'error');
+          });
+        });
+      })();
+    </script>
+  `;
+
+  const { orgs } = await loadUserOrgs(c, user);
+  const trial = await getTrialState(c, orgId);
+  return c.html(
+    renderShell({
+      title: 'Lost bids · Tidy',
+      body: pageBody,
+      env: 'signed-in',
+      user,
+      topnav: APP_TOPNAV,
+      currentPath: c.req.path,
+      orgs: orgs as OrgSummary[],
+      trial,
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// One-click reopen-as-draft from the lost-bids page. Same endpoint
+// the bid detail page uses (PATCH /api/bids/:id/status with
+// { status: 'draft' }), just re-exposed here as a thin shim so the
+// page can call /app/lost-bids/:id/reopen without crossing the API
+// boundary (and to keep the client-side script self-contained).
+appLostBids.post('/:id/reopen', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.redirect('/app/sign-in');
+  // The actual status flip is owned by the bids API. Redirect to the
+  // canonical action; the page's client-side script uses fetch()
+  // directly against PATCH /api/bids/:id/status and we don't expect
+  // a real form post here. This route exists so a no-JS form post
+  // degrades to a real action rather than a 404.
+  return c.redirect(`/app/bids/${encodeURIComponent(c.req.param('id') ?? '')}`);
+});
+
+export default appLostBids;

@@ -1683,6 +1683,62 @@ a:hover { color: var(--terra-deep); }
   font-size: 14px; color: rgba(0, 0, 0, 0.5);
 }
 
+/* --- Lost-bid card (re-engage queue) — sits on top of bid-list.
+   The card row is identical to bid-card; below the card we add an
+   actions strip with the re-engage CTAs. --- */
+.lost-bid-item {
+  list-style: none;
+  margin-bottom: 12px;
+}
+.lost-bid-card {
+  /* Inherits bid-card grid. Force the title row to leave room for
+     the meta line underneath (days waiting + last contact). */
+  grid-template-columns: 1fr auto 180px;
+}
+.lost-bid-meta {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.55);
+  margin-top: 4px;
+}
+.lost-bid-meta-days {
+  font-weight: 500;
+  color: var(--danger, #8B0000);
+}
+.lost-bid-meta-sep { opacity: 0.5; }
+.lost-bid-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0 22px 16px 22px;
+  margin-top: -4px;
+  background: var(--paper);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+}
+.lost-bid-actions .btn-sm {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+.lost-bid-summary {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.7);
+  padding: 8px 0 4px;
+}
+.lost-bid-summary strong {
+  color: var(--ink);
+  font-weight: 600;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 14px;
+}
+
 /* --- Building card (buildings list) --- */
 .building-card {
   display: grid;
@@ -2209,6 +2265,7 @@ export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app/bids', label: 'Bids' },
   // Tracking & Billing
   { href: '/app/pipeline', label: 'Pipeline' },
+  { href: '/app/lost-bids', label: 'Lost' },
   { href: '/app/invoices', label: 'Invoices' },
 ];
 
