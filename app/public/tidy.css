@@ -3,51 +3,56 @@
    Loaded by /about, /contact, /privacy, /terms, /404 (and future pages).
    The landing page (/) keeps its own inline styles as the canonical hero
    treatment — this file is the v2 design vocabulary for everything else.
-   Last updated: 2026-08-08
+   Last updated: 2026-08-10 (v0.9 theme sync — dark purple, brighter amber,
+   lavender surface wash; matches app/src/lib/page.ts PAGE_CSS).
    ============================================================================= */
 
 /* ---------- DESIGN TOKENS ---------- */
 :root[data-theme="dark"] {
-  --ink: #0E0B08;
-  --ink-2: #1A1410;
-  --ink-3: #2A1F1A;
+  --ink: #241538;
+  --ink-2: #2e1a45;
+  --ink-3: #38234f;
   --paper: #F5EFE6;
   --paper-2: #D4CABA;
-  --paper-3: #8B7E70;
+  --paper-3: #9A8E80;
   --primary: #663399;
   --primary-deep: #4F2670;
   --primary-glow: rgba(102, 51, 153, 0.12);
+  --primary-shine: rgba(167, 139, 250, 0.14);
+  --primary-shine-2: rgba(196, 132, 252, 0.08);
   --on-primary: #F5EFE6;
-  --amber: #D4A055;
-  --success: #6FBF73;
-  --danger: #E07856;
+  --amber: #E8B847;
+  --success: #6B9E6E;
+  --danger: #C75A3C;
   --rule: rgba(245, 239, 230, 0.12);
   --rule-strong: rgba(245, 239, 230, 0.22);
   --shadow-1: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.25);
   --shadow-2: 0 2px 4px rgba(0,0,0,0.4), 0 24px 64px rgba(0,0,0,0.5);
-  --grain: rgba(255, 220, 180, 0.03);
-  --hero-bg: #0E0B08;
+  --grain: rgba(167, 139, 250, 0.04);
+  --hero-bg: #241538;
 }
 :root[data-theme="light"] {
-  --ink: #F8F4ED;
+  --ink: #F5EFE6;
   --ink-2: #FDF9F2;
   --ink-3: #FFFFFF;
-  --paper: #1A1410;
-  --paper-2: #5A4F45;
-  --paper-3: #6B5F50;
-  --primary: #4F2670;
-  --primary-deep: #3A1A52;
-  --primary-glow: rgba(79, 38, 112, 0.10);
+  --paper: #241538;
+  --paper-2: #4a3a5a;
+  --paper-3: #7a6a8a;
+  --primary: #663399;
+  --primary-deep: #4F2670;
+  --primary-glow: rgba(102, 51, 153, 0.10);
+  --primary-shine: rgba(102, 51, 153, 0.05);
+  --primary-shine-2: rgba(102, 51, 153, 0.03);
   --on-primary: #F5EFE6;
   --amber: #B8842E;
   --success: #2D7A3D;
   --danger: #B8452A;
-  --rule: rgba(26, 20, 16, 0.10);
-  --rule-strong: rgba(26, 20, 16, 0.20);
-  --shadow-1: 0 1px 2px rgba(60,40,20,0.06), 0 8px 24px rgba(60,40,20,0.08);
-  --shadow-2: 0 2px 4px rgba(60,40,20,0.10), 0 24px 64px rgba(60,40,20,0.14);
-  --grain: rgba(60, 40, 20, 0.02);
-  --hero-bg: #140E08;
+  --rule: rgba(36, 21, 56, 0.10);
+  --rule-strong: rgba(36, 21, 56, 0.20);
+  --shadow-1: 0 1px 2px rgba(36,21,56,0.06), 0 8px 24px rgba(36,21,56,0.08);
+  --shadow-2: 0 2px 4px rgba(36,21,56,0.10), 0 24px 64px rgba(36,21,56,0.14);
+  --grain: rgba(36, 21, 56, 0.02);
+  --hero-bg: #241538;
 }
 
 /* ---------- RESET / BASE ---------- */
@@ -70,9 +75,19 @@ body {
   font-size: 17px;
   line-height: 1.6;
   color: var(--paper);
-  background: var(--ink);
+  background:
+    /* v0.9: lavender wash, top-center, soft falloff. */
+    radial-gradient(ellipse 80% 50% at 50% -10%,
+      var(--primary-shine), transparent 60%),
+    /* v0.9: secondary wash, top-right, more diffuse. */
+    radial-gradient(ellipse 60% 50% at 85% 0%,
+      var(--primary-shine-2), transparent 60%),
+    var(--ink);
   overflow-x: hidden;
   transition: background-color 400ms ease, color 400ms ease;
+  /* v0.9: 1px inner top highlight. */
+  border-top: 1px solid rgba(167, 139, 250, 0.10);
+  min-height: 100vh;
 }
 
 /* Subtle warm grain on the whole page (sits behind all content) */
@@ -83,7 +98,7 @@ body::before {
   pointer-events: none;
   background-image:
     radial-gradient(ellipse 80% 60% at 80% 0%, var(--primary-glow), transparent 60%),
-    radial-gradient(ellipse 60% 50% at 0% 100%, rgba(212, 160, 85, 0.04), transparent 60%);
+    radial-gradient(ellipse 60% 50% at 0% 100%, rgba(232, 184, 71, 0.04), transparent 60%);
   z-index: 0;
 }
 
@@ -401,14 +416,14 @@ p { margin: 0; }
   /* Layered atmospheric background — gradient + grain + soft glow. */
   background:
     radial-gradient(ellipse 60% 50% at 30% 30%, rgba(102, 51, 153, 0.25), transparent 60%),
-    radial-gradient(ellipse 50% 60% at 80% 70%, rgba(212, 160, 85, 0.10), transparent 60%),
-    linear-gradient(180deg, #140E08 0%, #0E0B08 100%);
+    radial-gradient(ellipse 50% 60% at 80% 70%, rgba(232, 184, 71, 0.10), transparent 60%),
+    linear-gradient(180deg, #1f1233 0%, var(--ink) 100%);
 }
 .hero-bg::after {
   content: '';
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(circle at 1px 1px, rgba(255, 220, 180, 0.05) 1px, transparent 0);
+  background-image: radial-gradient(circle at 1px 1px, rgba(167, 139, 250, 0.05) 1px, transparent 0);
   background-size: 3px 3px;
   opacity: 0.6;
   mix-blend-mode: overlay;
@@ -418,8 +433,8 @@ p { margin: 0; }
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(180deg, rgba(14, 11, 8, 0.40) 0%, rgba(14, 11, 8, 0.70) 60%, #0E0B08 100%),
-    radial-gradient(ellipse 60% 50% at 30% 60%, transparent 0%, rgba(14, 11, 8, 0.5) 100%);
+    linear-gradient(180deg, rgba(36, 21, 56, 0.40) 0%, rgba(36, 21, 56, 0.70) 60%, var(--ink) 100%),
+    radial-gradient(ellipse 60% 50% at 30% 60%, transparent 0%, rgba(36, 21, 56, 0.5) 100%);
 }
 .hero-inner {
   position: relative;
@@ -470,7 +485,7 @@ p { margin: 0; }
 }
 @keyframes wordIn { to { opacity: 1; transform: translateY(0); } }
 
-.hero .eyebrow { color: #D4A055; }
+.hero .eyebrow { color: var(--amber); }
 .hero .lede { color: #D4CABA; }
 .hero .btn-secondary {
   color: #F5EFE6;
