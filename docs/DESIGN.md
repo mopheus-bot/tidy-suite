@@ -346,61 +346,130 @@ The brand mark also evolved:
 
 ---
 
-## 6. Pricing Tiers (the the authoring agent extension)
+## 6. Pricing Tiers (v0.9.1, locked 2026-08-10)
 
 The the authoring agent engagement model is **mockup → deposit → demo → launch**:
 a one-time website build at a fixed price ($500–$2,500), delivered in 1–2
 weeks, supported by a real local developer. That's the "conversion contract"
 that brings a cleaning company into the TidySuite ecosystem.
 
-Tidy Business is the **subscription extension** of that model. After launch,
+Tidy is the **subscription extension** of that model. After launch,
 the cleaning company subscribes to Tidy to manage the customers their
-new website brings in. The pricing thesis is: **a cleaning company that
+new website brings in. The pricing thesis: **a cleaning company that
 just paid $1,500 for a website is highly motivated to subscribe to the
-$49–$99/mo tool that makes the website pay off.**
+$24–$99/mo tool that makes the website pay off.**
 
-### 6.1 Tiers (week 7+ spec, Stripe not live)
+### 6.1 Tiers (locked 2026-08-10)
 
-| Tier | Price | What you get |
-|---|---|---|
-| **Tidy Free** | $0 | 1 user · 1 price profile · 5 bids/mo · 10 customers · public PDF download (no share links) · the authoring agent referral credit on conversion |
-| **Tidy Business** | $49/mo | Unlimited users · unlimited profiles/bids/customers · branded share links with view tracking · 14-day free trial · Concierge support during trial · CRM (HubSpot) read access |
-| **Tidy Apex** (future) | $99–$149/mo | Business + scheduling · timekeeping · mobile crew app · Stripe-powered invoicing with pay-by-link · white-glove onboarding |
+Four tiers: **Free**, **Solo**, **Pro**, **Business**. Apex is gone
+(deferred to v2; if it returns, it'd be a separate "Enterprise" tier
+with custom workflows). Business is the top tier and the only one
+with white-glove onboarding.
 
-Pricing rationale:
-- **$49/mo Business** = ~$600/yr per seat. Below the cost of a single lost
-  bid from a bad PDF, which a cleaning company loses weekly. ROI is obvious
-  in the first month.
-- **Apex at $99–$149/mo** matches HubSpot Starter ($20/user/mo) + the
-  bid-engine value. The CRM feature justifies the $50 uplift from Business.
-- **Free tier as funnel** — same shape as the authoring agent's free mockup
-  (build a free mockup, convert to paid website build). Tidy Free → Tidy
-  Business uses the same pattern.
+| Tier | Price | Users | Orgs | Profiles | Bids/mo | Customers | AI drafts/mo | DocuSign envelopes/mo | Onboarding |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Free** | $0 | 1 | 1 | 1 | 3 | 5 | 3 | — (share link only) | Self-serve welcome email |
+| **Solo** | $24/mo | 1 | 1 | 1 | 25 | 50 | 25 | 10 (then $0.50/ea) | Self-serve + in-app checklist |
+| **Pro** | $59/mo | 1 | 1 | 3 | 100 | 200 | 100 | 30 (then $0.50/ea) | Self-serve + onboarding email series |
+| **Business** | $99/mo | up to 5 | up to 5 | unlimited | 500 | unlimited | 200 | 100 (then $0.50/ea) | **White-glove + dedicated CSM** |
 
-### 6.2 Free-tier economics
+**14-day Business trial** on signup (not Solo, not Pro — operators go
+straight to Business during the trial, fall back to Free on expiry).
+No trial for Solo or Pro — those are paid directly.
+
+**All tiers get:**
+- Branded share links (with view tracking) on the bid — except Free
+  which is print-and-sign on paper (the fallback in §20.13).
+- OAuth (Google, Apple, Microsoft) sign-in.
+- Tidy brand emails (Path 0 §10a.2).
+
+**Tier-gated features (Solo+):**
+- DocuSign envelopes (with the per-month caps + overage above).
+- Concierge support (24h response, M-F).
+- Per-org `emailFrom` (Path 1 §10a.4) for personal branding.
+- Bid-send email (`bidSent` template).
+- Signed-PDF viewer + signed-PDF download.
+
+**Business-only:**
+- Multi-user (up to 5).
+- Multi-org (up to 5).
+- White-glove onboarding (see §22).
+- Path 3 from-address (`sarah@acmecleaning.com` — the operator's own
+  domain, TidySuite team verifies DKIM/SPF on white-glove call).
+- 200 AI drafts/mo — highest in the table, no unlimited.
+
+**Nobody has unlimited LLM access.** Per-form `bid_sent` events fire
+regardless; the AI-draft count is metered per §10c. The caps above
+are the upper bound for each tier.
+
+**Per-tier feature flags (locked, no scope creep):**
+
+| Feature | Free | Solo | Pro | Business |
+|---|---|---|---|---|
+| Bid calculator | ✓ | ✓ | ✓ | ✓ |
+| PDF generation | ✓ | ✓ | ✓ | ✓ |
+| Share link (print-and-sign) | ✓ | ✓ | ✓ | ✓ |
+| Share link with view tracking | — | ✓ | ✓ | ✓ |
+| Bid-send email | — | ✓ | ✓ | ✓ |
+| DocuSign envelopes (with caps) | — | ✓ (10/mo) | ✓ (30/mo) | ✓ (100/mo) |
+| AI bid drafting (with caps) | ✓ (3/mo) | ✓ (25/mo) | ✓ (100/mo) | ✓ (200/mo) |
+| Concierge support | — | ✓ | ✓ | ✓ + priority |
+| Multi-user (5 max) | — | — | — | ✓ |
+| Multi-org (5 max) | — | — | — | ✓ |
+| OAuth providers | ✓ | ✓ | ✓ | ✓ |
+| Self-serve onboarding | ✓ | ✓ | ✓ | ✓ |
+| White-glove onboarding | — | — | — | ✓ |
+| Path 1 from-address (per-org brand) | — | ✓ | ✓ | ✓ |
+| Path 3 from-address (own domain) | — | — | — | ✓ |
+| Custom workflows | — | — | — | — (defer) |
+| CRM (HubSpot) | — | — | — | — (defer to v2) |
+
+### 6.2 Pricing rationale (v0.9.1)
+
+- **$24/mo Solo** = ~$290/yr per seat. Below the cost of a single lost
+  bid from a bad PDF, which a solo cleaning operator loses weekly. The
+  $24 is the "I want to pay something but not $49" step — softens the
+  jump from $0 to Business.
+- **$59/mo Pro** = ~$710/yr per seat. Same ROI logic as Solo, plus
+  enough DocuSign headroom (30/mo) for a steady-state solo operator
+  pitching ~1 bid per day.
+- **$99/mo Business** = ~$1,200/yr. Covers the cost of white-glove
+  onboarding (1-2 hours of CSM time per customer, ~$50-100 in real
+  cost). Multi-user + multi-org makes it viable for small cleaning
+  companies with 2-5 operators.
+- **$0 Free** = funnel. Same shape as the authoring agent's free mockup.
+  Tidy Free → Tidy Solo or Business (after trial) uses the same
+  pattern.
+- **No unlimited LLM at any tier.** Caps keep server load predictable
+  and prevent abuse. The Business cap of 200/mo is enough for a power
+  user without inviting a customer to run a 100k-draft spam loop.
+
+### 6.3 Free-tier economics (unchanged from v0.8)
 
 - **Cost per free-tier user:** D1 row reads (estimate ~50/day for active
-  bidding), R2 PDF storage (~50KB/active bid × 5 bids/mo = 250KB).
+  bidding), R2 PDF storage (~50KB/active bid × 3 bids/mo = 150KB).
 - **Free tier D1 budget:** 5M reads/day ÷ 100K free users = 50 reads/user/day.
   We have 7 free users in beta; we're using 0.0007% of free D1 reads.
-- **Free tier R2 budget:** 10GB-month ÷ 100K users × 250KB = 25% of free
+- **Free tier R2 budget:** 10GB-month ÷ 100K users × 150KB = 15% of free
   R2. We have 5 PDFs in storage using 0.0005% of free R2.
 - **Verdict:** Free tier is **at least** 100x under budget for the beta.
   No billing trigger risk until ~10K active free users.
 
-### 6.3 What Free does NOT include (the conversion driver)
+### 6.4 What Free does NOT include (the conversion driver)
 
-- No share links (PDFs must be downloaded and emailed manually). Sharing
-  is the conversion mechanism — without it, the free user is just a
-  calculator in a trench coat.
+- No branded share links. Free users get the public PDF download, but
+  no `/share/:token` link with view tracking. The fallback: customer
+  prints and signs on paper (per §20.13).
 - No view tracking. The user can't see if their customer opened the PDF.
-- No concierge support. They're on their own.
-- No CRM. The HubSpot integration is Business+.
-- The 14-day trial of Business unlocks all of the above. The "Free" tier
-  is a fully-functional calculator; "Business" is the closed-loop sales
-  workflow.
+- No Concierge support. They're on their own.
+- No DocuSign envelopes. Print-and-sign is the fallback.
+- No per-org `emailFrom` (Path 1). All Tidy emails come from
+  `Tidy <hello@tidyhq.app>`.
+- The 14-day Business trial unlocks all of the above. The "Free"
+  tier is a fully-functional calculator; "Business" is the closed-loop
+  sales workflow.
 
-### 6.4 From-address tiers (2026-08-10)
+### 6.5 From-address tiers (2026-08-10)
 
 Three paths exist for the email `From:` address on every Tidy-sent
 message (the lost-bids re-engage flow today; bid-sent, invoice-sent,
@@ -408,34 +477,54 @@ trial-expiry, etc. in v2). Tier gating determines which paths an org
 can use. The architectural detail is in §10a.6 (Path 1 + Path 2); this
 section is the tier table.
 
-| Path | What it is | Free | Business | Apex |
-|---|---|---|---|---|
-| **Path 0 — Tidy brand** | `Tidy <hello@tidyhq.app>` (env.RESEND_FROM fallback). Operator never configures anything. | ✓ default | ✓ default | ✓ default |
-| **Path 1 — Personal forwarder at brand domain** | Operator sets `organizations.emailFrom` to any `@tidyhq.app` address (e.g. `Mo <customer@example.com>`). The address is a forwarder to the operator's actual inbox (CF Email Routing catch-all handles this). | — | ✓ | ✓ |
-| **Path 2 — Tidy subdomain** | Operator picks a slug; `emailFrom` is auto-derived as `{Org} <hello@{slug}.tidy.app>`. Requires Tidy to own a wildcard-DKIM apex (separate domain, e.g. `tidy.app`). | — | — | ✓ |
-| **Path 3 — Operator's own domain** | Operator's own `sarah@acmecleaning.com`. TidySuite team verifies their domain in Resend + adds DKIM/SPF records to their zone during white-glove onboarding. | — | — | ✓ |
+| Path | What it is | Free | Solo | Pro | Business |
+|---|---|---|---|---|---|
+| **Path 0 — Tidy brand** | `Tidy <hello@tidyhq.app>` (env.RESEND_FROM fallback). Operator never configures anything. | ✓ default | ✓ default | ✓ default | ✓ default |
+| **Path 1 — Personal forwarder at brand domain** | Operator sets `organizations.emailFrom` to any `@tidyhq.app` address (e.g. `Mo <customer@example.com>`). The address is a forwarder to the operator's actual inbox (CF Email Routing catch-all handles this). | — | ✓ | ✓ | ✓ |
+| **Path 2 — Tidy subdomain** | Operator picks a slug; `emailFrom` is auto-derived as `{Org} <hello@{slug}.tidy.app>`. Requires Tidy to own a wildcard-DKIM apex (separate domain, e.g. `tidy.app`). | — | — | — | — (defer; requires apex domain) |
+| **Path 3 — Operator's own domain** | Operator's own `sarah@acmecleaning.com`. TidySuite team verifies their domain in Resend + adds DKIM/SPF records to their zone during white-glove onboarding. | — | — | — | ✓ |
 
 **Why this shape:**
 
-- **Free = brand only.** The free user doesn't configure anything.
-  Every Tidy email they send (or receive on Tidy's behalf) comes from
-  `Tidy <hello@tidyhq.app>`. Replies still route to the operator's
-  real inbox via the catch-all forwarder (`*@tidyhq.app` →
-  `tidy-test-account@proton.me`). This keeps the brand visible to the
-  operator's customers — they see "Tidy" on every email — and it
-  eliminates the "what address should I use?" config burden for the
-  free user.
-- **Business = Path 1 unlocked.** Operators who want a *personal touch*
+- **Free = brand only.** Every Tidy email they send (or receive on
+  Tidy's behalf) comes from `Tidy <hello@tidyhq.app>`. Replies still
+  route to the operator's real inbox via the catch-all forwarder
+  (`*@tidyhq.app` → `tidy-test-account@proton.me`). This keeps the brand
+  visible to the operator's customers — they see "Tidy" on every
+  email — and it eliminates the "what address should I use?" config
+  burden.
+- **Solo+ = Path 1 unlocked.** Operators who want a *personal touch*
   (their own name in the From header, replies to their own brand
-  forwarder) can set `emailFrom` to anything at `@tidyhq.app`. The
-  conversion-driver: "I want my customers to see *my* name, not
-  Tidy's name on every bid re-engage." No DNS work required, no
-  Resend verification per operator — the apex is already verified.
-- **Apex = Path 2 + Path 3 unlocked.** Path 2 is the Tidy subdomain
-  (auto-issued via wildcard DKIM; no operator DNS work). Path 3 is
-  the operator's own domain (DKIM + SPF added to their zone during
-  white-glove onboarding). Apex buyers are usually multi-crew shops
-  with a real brand presence; they want emails to look 100% theirs.
+  forwarder) can set `emailFrom` to anything at `@tidyhq.app`. No DNS
+  work required, no Resend verification per operator — the apex is
+  already verified.
+- **Business = Path 1 + Path 3 unlocked.** Path 3 is the operator's
+  own domain (DKIM + SPF added to their zone during white-glove
+  onboarding — see §22). Path 2 (Tidy subdomain via apex) is deferred
+  until the apex domain is acquired.
+
+### 6.6 Annual pricing (deferred to v2)
+
+Monthly only for v1. Annual = 20% off is the standard SaaS pattern,
+but it adds a billing-code path (subscription items, proration, mid-cycle
+upgrades) that isn't load-bearing for v1. v2 conversation.
+
+### 6.7 What v1 explicitly does NOT ship (deferred)
+
+- **CRM (HubSpot) integration** — was in Business per the v0.8 doc;
+  deferred to v2. The v0.8 §8 work is aspirational; v1 doesn't ship it.
+  When it returns, it'll be a separate tier (or an Apex-like add-on).
+- **Apex / Enterprise tier** — was in the v0.8 doc; deferred. If it
+  returns, it'd be a custom-priced add-on for cleaning companies
+  with 20+ operators who need scheduled jobs, timekeeping, and
+  Stripe-powered invoicing.
+- **Per-tier feature flags for the implementation layer** — the
+  tier table above is the source of truth, but the route-level
+  enforcement (`requireTier('solo' | 'pro' | 'business')`) needs
+  per-flag middleware beyond the single `requireTier(min)` I shipped
+  in PR G. That's a v2 refactor unless we add it now. v1 can use a
+  helper that checks the org's tier and the feature's minimum tier
+  in one call (e.g., `requireFeature('share_links', 'solo')`).
 
 **The personal `customer@example.com` strategy (locked 2026-08-10):**
 
