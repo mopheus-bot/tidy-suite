@@ -186,7 +186,7 @@ export const organizations = sqliteTable('organizations', {
   // Why local JSON, not a separate table: 4 booleans + 3 timestamps per
   // org, queried once per dashboard load. The JSON is small enough to
   // read+parse in a single D1 row read. See migration 0021.
-  onboardingState: text('onboarding_state').$type<OnboardingState | null>(),
+  onboardingState: text('onboarding_state', { mode: 'json' }).$type<OnboardingState | null>(),
   // Per-org email FROM address (v2 of the email architecture,
   // 2026-08-10). Format: "Name <email@domain>" or just "email@domain".
   // When set, every email Tidy sends on this org's behalf uses this
