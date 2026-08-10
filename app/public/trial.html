@@ -92,7 +92,7 @@
           <div class="trial-step">
             <span class="step-num">Step 02</span>
             <div class="step-title">Sign up &amp; build</div>
-            <p class="step-body">We start the clock on signup. Day 1: full Business features. Day 7: your trial health check. Day 12: nudge email.</p>
+            <p class="step-body">We start the clock on signup. Day 1: full Business features. Day 7: a check-in. Day 12: a heads-up.</p>
           </div>
           <div class="trial-step">
             <span class="step-num">Step 03</span>
@@ -197,7 +197,7 @@
           </div>
         </div>
 
-        <p class="pricing-footnote">No card needed for the trial. Day-7 health check by email. Day-12 nudge. Day-14 convert-or-fall-back-to-Free. · <a href="/pricing" style="color: var(--primary); text-decoration: underline; text-underline-offset: 2px;">See the full pricing comparison</a></p>
+        <p class="pricing-footnote">No card needed. Day 7: a check-in. Day 12: a heads-up. Day 14: convert or fall back to Free. · <a href="/pricing" style="color: var(--primary); text-decoration: underline; text-underline-offset: 2px;">See the full pricing comparison</a></p>
       </div>
     </section>
 
@@ -207,7 +207,7 @@
         <div class="section-head">
           <span class="eyebrow">How the trial works</span>
           <h2>You get 14 days of <em>Business</em>. Then you choose.</h2>
-          <p class="lede">The trial is the conversion engine. We track your trial health from <code>usageEvents</code> — bids created, PDFs generated, bids won, return logins — and the score decides whether we auto-ping you, write you a personal note, or hand the trial to you with a follow-up email.</p>
+          <p class="lede">Behind the scenes, we read the signals — bids you create, PDFs you send, bids you win, days you come back. The more you do, the more we notice. The less you do, the more we reach out.</p>
         </div>
 
         <div class="compare-wrap">
@@ -222,32 +222,32 @@
             <tbody>
               <tr>
                 <td>0 · Signup</td>
-                <td><code>trialEndsAt = now + 14d</code>. All Business features unlock. Welcome email fires.</td>
+                <td>We open the gates. Welcome email goes out.</td>
                 <td>Set the clock. Open every gate.</td>
               </tr>
               <tr>
                 <td>1 · First return</td>
-                <td><code>usageEvents.login_returned</code> fires.</td>
+                <td>We log your return.</td>
                 <td>The trial is active only if you come back.</td>
               </tr>
               <tr>
                 <td>7 · Mid-trial</td>
-                <td>Resend email: "Here's your trial health." HubSpot deal stage bumps to Engaged (≥ 30) or At-Risk (&lt; 30).</td>
-                <td>Halfway checkpoint. Sales motion is data-driven.</td>
+                <td>Email: a check-in. Behind the scenes, we move you to <em>Making progress</em> or <em>Just getting started</em>.</td>
+                <td>Halfway checkpoint. How we show up next depends on this.</td>
               </tr>
               <tr>
                 <td>12 · Trial ending</td>
-                <td>Resend email: "2 days left — anything broken, I'll fix it for you." HubSpot deal stage bumps to Convert-Ready (≥ 70) or Needs-Outreach (&lt; 70).</td>
-                <td>Concierge lever. Personal touch wins conversions.</td>
+                <td>Email: "2 days left — anything broken, I'll fix it for you." We move you to <em>On a roll</em> or <em>Need a hand</em>.</td>
+                <td>Personal touch. We do the work; you say yes or no.</td>
               </tr>
               <tr>
                 <td>14 · Trial end</td>
-                <td>If <code>trialConvertedAt</code> is null, all Business features turn off. You fall back to Free. HubSpot deal = Expired. Resend: "Here's what you built."</td>
+                <td>If you haven't converted, Business features turn off. You land on Free. Email: "Here's what you built."</td>
                 <td>No silent extension. The clock runs out; you choose.</td>
               </tr>
               <tr>
                 <td>Anytime · Manual convert</td>
-                <td>TidySuite team flips <code>trialConvertedAt</code> in the admin (Stripe is v2 — until then, conversion is a manual flag). HubSpot deal = Won.</td>
+                <td>We flip the switch for you (one-click in the app is on the way).</td>
                 <td>For users we walk through onboarding by hand.</td>
               </tr>
             </tbody>
@@ -262,7 +262,7 @@
         <div class="section-head">
           <span class="eyebrow">Trial health score</span>
           <h2>How we decide whether to nudge, write, or stay out of the way.</h2>
-          <p class="lede">A 0–100 score from your last 7 days of activity. The signals are weighted toward the high-value actions — a user who generates a PDF and wins a bid is worth 35 points; a user who only creates a profile is worth 25. The score drives the Resend email cadence and the HubSpot deal stage.</p>
+          <p class="lede">A 0–100 score from your last 7 days. We weight the high-value actions more: a won bid counts for more than a profile. The score decides when we reach out — and how.</p>
         </div>
 
         <div class="compare-wrap">
@@ -282,9 +282,9 @@
               <tr><td><code>bid_status_changed</code> → <code>won</code></td><td class="cell-num">15</td><td>You closed a deal.</td></tr>
               <tr><td><code>login_returned</code> (≥ 1 return after signup day)</td><td class="cell-num">10</td><td>You came back the day after signing up.</td></tr>
               <tr class="section-row"><td colspan="3">Buckets</td></tr>
-              <tr><td>At Risk</td><td class="cell-num">&lt; 30</td><td>HubSpot deal = Needs Outreach. Personal email from the team.</td></tr>
-              <tr><td>Engaged</td><td class="cell-num">30–69</td><td>Trial continues. Day-7 health check email.</td></tr>
-              <tr><td>Convert-Ready</td><td class="cell-num">≥ 70</td><td>Aggressive sales motion. Day-12 personal note.</td></tr>
+              <tr><td>At Risk</td><td class="cell-num">&lt; 30</td><td>We write you a personal note.</td></tr>
+              <tr><td>Engaged</td><td class="cell-num">30–69</td><td>Trial keeps going. Day-7 check-in.</td></tr>
+              <tr><td>Convert-Ready</td><td class="cell-num">≥ 70</td><td>We check in. Day-12 personal note.</td></tr>
             </tbody>
           </table>
         </div>
@@ -306,7 +306,7 @@
           </details>
           <details class="faq-item">
             <summary class="faq-question">Why does only Business have a trial? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">The trial is the conversion engine. Business is the only tier with white-glove onboarding and multi-user / multi-org — the features that justify a real onboarding investment. Solo and Pro are paid directly because they're meant to feel like a step up, not a free trial of something more limited. (This is locked in <code>DESIGN.md §6.1</code> and §7.)</div>
+            <div class="faq-answer">Every new signup gets 14 days of Business. Solo and Pro are paid directly — they're a step up, not a free trial of something smaller. White-glove onboarding and multi-user / multi-org are Business-only because they cost us real time, and we'd rather give them to people who are going to keep them.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">What happens on day 14 if I don't convert? <span class="faq-icon" aria-hidden="true"></span></summary>
@@ -326,7 +326,7 @@
           </details>
           <details class="faq-item">
             <summary class="faq-question">Is there a "convert to paid" button in-app? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Stripe wiring lands in v2. Until then, conversion is a manual flag set by the TidySuite team on the day-12 or day-14 outreach. You'll get an email from <a href="mailto:hello@tidyhq.app">hello@tidyhq.app</a> with a single-click confirmation, and your tier flips to Business in seconds. The in-app <code>/app/billing</code> page with a self-serve Convert button ships with Stripe.</div>
+            <div class="faq-answer">Self-serve billing is on the way. Until it lands, we flip the switch for you — you'll get an email from <a href="mailto:hello@tidyhq.app">hello@tidyhq.app</a> with a single-click confirmation, and your tier flips to Business in seconds. The in-app <code>/app/billing</code> page with a one-click Convert button is the next thing on the list.</div>
           </details>
         </div>
       </div>
