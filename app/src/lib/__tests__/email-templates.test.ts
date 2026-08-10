@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   bidSent,
+  welcomeEmail,
   day7Email,
   day12Email,
   trialExpired,
@@ -62,6 +63,51 @@ describe('bidSent template', () => {
     });
     expect(t.html).toContain('one-time');
     expect(t.html).not.toContain('1 visit');
+  });
+});
+
+describe('welcomeEmail template', () => {
+  it('contains the first name, org name, trial end date, and the 3-step CTA', () => {
+    const t = welcomeEmail({
+      firstName: 'Mike',
+      orgName: "Mike's Cleaning Co.",
+      trialEndsAt: new Date('2026-08-21T00:00:00Z'),
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.subject).toContain('Welcome');
+    expect(t.subject).toContain('14-day');
+    expect(t.html).toContain('Welcome, Mike');
+    // The apostrophe in "Mike's" is HTML-escaped to "&#39;" by the
+    // template's escapeHtml() — assert on a substring without the
+    // apostrophe to avoid coupling to the escape representation.
+    expect(t.html).toContain('Cleaning Co.');
+    expect(t.html).toContain('14-day Business trial');
+    expect(t.html).toContain('Aug 21');
+    expect(t.html).toContain('Add your first customer');
+    expect(t.html).toContain('Build a bid');
+    expect(t.html).toContain('Send the PDF');
+    expect(t.html).toContain('https://tidyhq.app/app');
+    expect(t.html).toContain('Open your dashboard');
+    expect(t.text).toContain('Welcome, Mike');
+    expect(t.text).toContain('Aug 21');
+    expect(t.text).toContain('Open your dashboard: https://tidyhq.app/app');
+  });
+
+  it('does not mention the trial expiring mid-text (no day-7 / day-12 cadence)', () => {
+    // The welcome email is the day-0 entry point. The day-7 / day-12 /
+    // expired emails are separate templates — the welcome should
+    // not mention them by name, otherwise the user gets confused
+    // about which cadence they're in.
+    const t = welcomeEmail({
+      firstName: 'A',
+      orgName: 'B',
+      trialEndsAt: new Date('2026-08-21T00:00:00Z'),
+      appUrl: 'https://tidyhq.app/app',
+    });
+    expect(t.html).not.toContain('day 7');
+    expect(t.html).not.toContain('day 12');
+    expect(t.html).not.toContain('day-7');
+    expect(t.html).not.toContain('day-12');
   });
 });
 
