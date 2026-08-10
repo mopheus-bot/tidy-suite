@@ -55,7 +55,35 @@
       "idx": 7,
       "version": "6",
       "when": 1786182430780,
-      "tag": "0007_productive_paper_doll",
+      "tag": "0007_tidy_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1786182500000,
+      "tag": "0008_team_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1786182600000,
+      "tag": "0009_invoice_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1786182700000,
+      "tag": "0010_zip_code_sort",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1786326000000,
+      "tag": "0011_building_templates",
       "breakpoints": true
     }
   ]

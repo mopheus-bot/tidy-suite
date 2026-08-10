@@ -26,6 +26,17 @@ const appBidsNew = new Hono<{
   Variables: { user: SessionUser | null };
 }>();
 
+// Level 2: parse a JSON-string column from D1. Used to read
+// building_templates.area_defaults (stored as TEXT, parsed on read).
+function safeJsonParse<T>(s: string | null | undefined, fallback: T): T {
+  if (!s) return fallback;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 appBidsNew.use('*', async (c, next) => {
   try {
     const ba = createAuth(c.env);
@@ -44,6 +55,13 @@ type Building = {
   name: string;
   customerId: string | null;
   areas: Array<{ id: string; name: string; sqft: number | null; task: string | null }>;
+  // Level 2: the building's template_segment. Used to surface a
+  // "Use template" prompt in the bid form when the building has no
+  // areas and the operator hasn't picked a template yet.
+  templateSegment: string | null;
+  // The building's total sqft — used to scale the template's
+  // percentage-based area defaults into real numbers.
+  sqft: number | null;
 };
 
 function renderBidBuilder(opts: {
@@ -245,6 +263,79 @@ function renderBidBuilder(opts: {
           });
         }
 
+        // Level 2: parse area_defaults from the building_templates
+        // table (stored as JSON text in D1). Falls back to empty array
+        // if the column is missing or malformed.
+        function safeJson(s) {
+          try { return JSON.parse(s || '[]'); } catch (e) { return []; }
+        }
+
+        // Level 2: when a building with no areas is picked, surface a
+        // "Use template" prompt. The template is resolved against
+        // window.__tidyBuildingTemplates by template_segment key.
+        function maybeShowTemplatePrompt(b) {
+          // Skip if the building has areas, has no template, or
+          // already has rows in the editor.
+          if (!b) return;
+          if (b.areas && b.areas.length > 0) return;
+          if (editor.querySelectorAll('.area-row').length > 0) return;
+          if (!b.templateSegment) return;
+          var templates = window.__tidyBuildingTemplates || [];
+          var t = templates.find(function (x) { return x.segment === b.templateSegment; });
+          if (!t) return;
+          // The prompt lives in a dedicated card below the areas card.
+          // Built on first show, replaced on subsequent shows.
+          var host = document.getElementById('template-prompt-host');
+          if (!host) {
+            host = document.createElement('div');
+            host.id = 'template-prompt-host';
+            host.className = 'card template-prompt-card';
+            var areasCard = editor.closest('.card');
+            if (areasCard && areasCard.parentNode) {
+              areasCard.parentNode.insertBefore(host, areasCard.nextSibling);
+            } else {
+              document.body.appendChild(host);
+            }
+          }
+          var defaults = Array.isArray(t.areaDefaults) ? t.areaDefaults : [];
+          var summary = defaults.map(function (d) { return d.name; }).slice(0, 6).join(', ') || 'areas';
+          host.innerHTML =
+            '<div class="card-label" style="margin:0 0 4px;">✦ ' + escape(t.label) + ' template</div>' +
+            '<div class="card-sub" style="margin:0 0 12px;font-size:13px;color:rgba(0,0,0,0.6);">' + escape(t.hint || ('Pre-fill the typical ' + t.label.toLowerCase() + ' areas.')) + '</div>' +
+            '<div class="template-prompt-defaults">' + escape(summary) + '</div>' +
+            '<div class="template-prompt-actions" style="margin-top:14px;display:flex;gap:8px;">' +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="use-template">Use template</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-action="dismiss-template">No thanks, I\'ll enter my own</button>' +
+            '</div>';
+        }
+
+        function applyTemplate(t) {
+          var defaults = Array.isArray(t.areaDefaults) ? t.areaDefaults : [];
+          // Resolve the building's total sqft (if known) so the
+          // percentage-based defaults become real numbers.
+          var b = (window.__tidyBuildings || []).find(function (x) {
+            return x.id === document.getElementById('f-building').value;
+          });
+          var totalSqft = (b && b.sqft) ? b.sqft : 0;
+          editor.innerHTML = '';
+          defaults.forEach(function (d) {
+            var sqft = totalSqft > 0 ? Math.round(totalSqft * (Number(d.pct) || 0) / 100) : 0;
+            editor.appendChild(makeRow({ name: d.name, sqft: sqft, task: d.task || (tasks[0] || 'general') }));
+          });
+          if (editor.querySelectorAll('.area-row').length === 0) {
+            editor.appendChild(makeRow({ name: '', sqft: 0, task: tasks[0] || 'general' }));
+          }
+          updateAreasJson();
+          updateSummary();
+          scheduleRecalc();
+          // Mark all template-generated rows so the operator can see
+          // which came from Tidy and which they typed.
+          editor.querySelectorAll('.area-row').forEach(function (r) {
+            r.classList.add('autofilled');
+          });
+        }
+        }
+
         function readAreas() {
           var rows = editor.querySelectorAll('.area-row');
           var areas = [];
@@ -359,6 +450,34 @@ function renderBidBuilder(opts: {
           updateAreasJson();
           updateSummary();
           scheduleRecalc();
+          // Level 2: if the building has no areas but has a template,
+          // surface the "Use template" prompt. Only fires when the
+          // building's areas list is empty (skips if the building
+          // already has its own areas).
+          maybeShowTemplatePrompt(found);
+        });
+
+        // Level 2: wire the "Use template" / "Dismiss" buttons inside
+        // the prompt card. Delegated on document so it survives
+        // re-renders of the prompt host.
+        document.addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-action="use-template"], [data-action="dismiss-template"]');
+          if (!btn) return;
+          e.preventDefault();
+          var host = document.getElementById('template-prompt-host');
+          if (!host) return;
+          if (btn.getAttribute('data-action') === 'dismiss-template') {
+            host.parentNode && host.parentNode.removeChild(host);
+            return;
+          }
+          var bid = document.getElementById('f-building').value;
+          var b = (window.__tidyBuildings || []).find(function (x) { return x.id === bid; });
+          if (!b || !b.templateSegment) return;
+          var templates = window.__tidyBuildingTemplates || [];
+          var t = templates.find(function (x) { return x.segment === b.templateSegment; });
+          if (!t) return;
+          applyTemplate(t);
+          host.parentNode && host.parentNode.removeChild(host);
         });
 
         // Live preview.
@@ -538,6 +657,10 @@ appBidsNew.get('/new', async (c) => {
       id: schema.buildings.id,
       name: schema.buildings.name,
       customerId: schema.buildings.customerId,
+      // Level 2: pull templateSegment + sqft so the bid form can
+      // offer the "Use template" prompt.
+      templateSegment: schema.buildings.templateSegment,
+      sqft: schema.buildings.sqft,
     })
     .from(schema.buildings)
     .where(eq(schema.buildings.orgId, orgId))
@@ -563,11 +686,20 @@ appBidsNew.get('/new', async (c) => {
     arr.push({ id: a.id, name: a.name, sqft: a.sqft, task: a.task });
     areasByBuilding.set(a.buildingId, arr);
   }
+  // Level 2: pull all building-layout templates. Used to resolve
+  // the "Use template" prompt in the bid form when a building has
+  // no areas and a template_segment is set.
+  const templateRows = await db
+    .select()
+    .from(schema.buildingTemplates)
+    .orderBy(asc(schema.buildingTemplates.label));
   const buildings = buildingRows.map((b) => ({
     id: b.id,
     name: b.name,
     customerId: b.customerId,
     areas: areasByBuilding.get(b.id) ?? [],
+    templateSegment: b.templateSegment ?? null,
+    sqft: b.sqft ?? null,
   }));
 
   // Editing a draft? `?from=:id` loads that bid's data into the form.
@@ -638,7 +770,21 @@ appBidsNew.get('/new', async (c) => {
     editing,
   });
 
-  // Inject window data BEFORE the closing </body>. The JS reads from window.__tidyBuildings.
+  // Inject window data BEFORE the closing </body>. The JS reads from
+  // window.__tidyBuildings (areas + template + sqft per building) and
+  // window.__tidyBuildingTemplates (Level 2 / LLM-SHIFT-PLAN.md).
+  // The templates are a small fixed set; sending them all client-side
+  // lets the JS resolve the "Use template" prompt without a round-trip.
+  const templatesForClient = templateRows.map((t) => ({
+    segment: t.segment,
+    label: t.label,
+    description: t.description,
+    hint: t.hint,
+    areaDefaults: safeJsonParse<Array<{ name: string; pct: number; task: string; sort_order: number }>>(
+      t.areaDefaults,
+      []
+    ),
+  }));
   const { orgs } = await loadUserOrgs(c, user);
   const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
   const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
@@ -646,6 +792,7 @@ appBidsNew.get('/new', async (c) => {
     title: editing ? 'Edit bid · Tidy' : 'New bid · Tidy',
     body: body.replace('</main>', `
       <script>window.__tidyBuildings = ${JSON.stringify(buildings).replace(/</g, '\\u003c')};</script>
+      <script>window.__tidyBuildingTemplates = ${JSON.stringify(templatesForClient).replace(/</g, '\\u003c')};</script>
     </main>`),
     env: 'signed-in',
     user,

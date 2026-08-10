@@ -45,6 +45,11 @@ type CreateBuildingBody = {
   sqft?: number;
   numRooms?: number;
   segment?: Segment;
+  // Level 2 / LLM-SHIFT-PLAN.md: building-layout template.
+  // References building_templates.segment. Free-form text; the
+  // building form's "Type" dropdown is populated from
+  // /api/building-templates so we don't enforce it server-side.
+  templateSegment?: string;
   notes?: string;
 };
 
@@ -62,6 +67,9 @@ function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: str
   if (r.segment !== undefined && !isSegment(r.segment)) {
     return { error: `segment must be one of: ${SEGMENTS.join(', ')}` };
   }
+  if (r.templateSegment !== undefined && (typeof r.templateSegment !== 'string' || r.templateSegment.length > 64)) {
+    return { error: 'templateSegment must be a string ≤ 64 chars' };
+  }
   if (r.customerId !== undefined && r.prospectId !== undefined) {
     return { error: 'Specify exactly one of customerId or prospectId, not both.' };
   }
@@ -75,11 +83,15 @@ function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: str
   if (typeof r.sqft === 'number') out.sqft = r.sqft;
   if (typeof r.numRooms === 'number') out.numRooms = r.numRooms;
   if (isSegment(r.segment)) out.segment = r.segment;
+  if (typeof r.templateSegment === 'string' && r.templateSegment.length > 0) out.templateSegment = r.templateSegment;
   if (typeof r.notes === 'string') out.notes = r.notes;
   return out;
 }
 
-type UpdateBuildingBody = Partial<Omit<CreateBuildingBody, 'customerId' | 'prospectId'>>;
+type UpdateBuildingBody = Partial<Omit<CreateBuildingBody, 'customerId' | 'prospectId' | 'templateSegment'>> & {
+  // Allow null to clear the building-layout template.
+  templateSegment?: string | null;
+};
 function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
   const r = raw as Record<string, unknown>;
@@ -90,6 +102,7 @@ function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: str
   if (r.segment !== undefined) fake.segment = r.segment;
   if (r.address !== undefined) fake.address = r.address;
   if (r.notes !== undefined) fake.notes = r.notes;
+  if (r.templateSegment !== undefined) fake.templateSegment = r.templateSegment;
   const result = validateCreateBuilding(fake);
   if ('error' in result) return result;
   const out: UpdateBuildingBody = {};
@@ -98,6 +111,14 @@ function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: str
   if (r.sqft !== undefined) out.sqft = result.sqft;
   if (r.numRooms !== undefined) out.numRooms = result.numRooms;
   if (r.segment !== undefined && isSegment(r.segment)) out.segment = r.segment;
+  if (r.templateSegment !== undefined) {
+    // null or empty string = clear. Otherwise = set.
+    if (r.templateSegment === null) {
+      out.templateSegment = null;
+    } else if (typeof r.templateSegment === 'string') {
+      out.templateSegment = r.templateSegment.length > 0 ? r.templateSegment : null;
+    }
+  }
   if (r.notes !== undefined) out.notes = result.notes;
   return out;
 }
@@ -170,6 +191,10 @@ function serializeBuilding(b: typeof schema.buildings.$inferSelect, areas: Array
     sqft: b.sqft,
     numRooms: b.numRooms,
     segment: b.segment,
+    // Level 2: building-layout template. The label is joined at the
+    // route layer when we need it for display (the list view resolves
+    // it via a batched lookup against building_templates).
+    templateSegment: b.templateSegment ?? null,
     notes: b.notes,
     areas: areas.map(serializeArea),
     createdAt: b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
@@ -254,6 +279,8 @@ buildings.post('/', async (c) => {
     sqft: body.sqft ?? null,
     numRooms: body.numRooms ?? null,
     segment: body.segment ?? 'commercial',
+    // Level 2 / LLM-SHIFT-PLAN.md: building-layout template. Nullable.
+    templateSegment: body.templateSegment ?? null,
     notes: body.notes ?? null,
     createdAt: now,
     updatedAt: now,
@@ -303,6 +330,13 @@ buildings.patch('/:id', async (c) => {
   if (body.sqft !== undefined) updates.sqft = body.sqft;
   if (body.numRooms !== undefined) updates.numRooms = body.numRooms;
   if (body.segment !== undefined) updates.segment = body.segment;
+  // Level 2: allow setting OR clearing the template. Empty string or
+  // missing key = leave alone. The PATCH caller sends '' to clear.
+  if (body.templateSegment !== undefined) {
+    updates.templateSegment = (typeof body.templateSegment === 'string' && body.templateSegment.length > 0)
+      ? body.templateSegment
+      : null;
+  }
   if (body.notes !== undefined) updates.notes = body.notes;
 
   await db

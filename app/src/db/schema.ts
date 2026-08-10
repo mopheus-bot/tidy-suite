@@ -21,7 +21,7 @@
  * - Soft-deletes are NOT in v1 (clean deletes; we have CSV export for backup).
  */
 
-import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 // ============================================================================
@@ -343,6 +343,14 @@ export const buildings = sqliteTable(
     segment: text('segment', { enum: ['commercial', 'residential'] })
       .notNull()
       .default('commercial'),
+    // Building-layout template (Level 2 / LLM-SHIFT-PLAN.md §Level 2).
+    // References building_templates.segment. Nullable so existing
+    // buildings don't break. When set + the building has no areas, the
+    // bid builder offers to pre-populate areas from the template.
+    templateSegment: text('template_segment').references(
+      (): AnySQLiteColumn => buildingTemplates.segment,
+      { onDelete: 'set null' }
+    ),
     notes: text('notes'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
@@ -353,6 +361,50 @@ export const buildings = sqliteTable(
     prospectIdx: index('buildings_prospect_idx').on(t.prospectId),
     zipIdx: index('buildings_zip_idx').on(t.orgId, t.zipCode),
   })
+);
+
+/**
+ * Building-layout templates (Level 2 / LLM-SHIFT-PLAN.md §Level 2).
+ * One row per segment (Office, Medical, School, Restaurant, Gym, ...).
+ *
+ * The bid builder uses this table when an operator picks a building
+ * with no areas — it offers to pre-populate from `area_defaults` so
+ * the operator can produce a first bid in <60s with no prior data.
+ *
+ * The `applies_to` field ties a template to the 2-value building
+ * segment ('commercial' / 'residential') that already exists on the
+ * `buildings` table. This keeps the existing 2-value enum intact
+ * (v1's bid-taxonomy discriminator) while adding a more granular
+ * layout descriptor at the template level.
+ *
+ * `area_defaults` is a JSON array of:
+ *   { name: string, pct: number, task: string, sort_order: number }
+ * where `pct` is the percent of the building's total sqft this area
+ * should default to. The operator can override per-area on the form.
+ *
+ * Persisted as a TEXT column (JSON-encoded) because D1 SQLite has no
+ * native JSON type. The app layer parses it on read.
+ */
+export const buildingTemplates = sqliteTable(
+  'building_templates',
+  {
+    segment: text('segment').primaryKey(), // 'office', 'medical', 'school', ...
+    label: text('label').notNull(),         // 'Office', 'Medical-grade', 'School', ...
+    description: text('description'),
+    // 'commercial' / 'residential' / 'both' — which value of
+    // buildings.segment this template is valid for. Filters the
+    // dropdown in the building form.
+    appliesTo: text('applies_to', { enum: ['commercial', 'residential', 'both'] })
+      .notNull()
+      .default('commercial'),
+    // JSON: [{ name, pct, task, sort_order }, ...]
+    areaDefaults: text('area_defaults').notNull(),
+    // Hint shown on the "Use template" card in the bid form.
+    hint: text('hint'),
+    // Audit.
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
+  }
 );
 
 export const areas = sqliteTable(

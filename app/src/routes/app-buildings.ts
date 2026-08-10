@@ -100,6 +100,21 @@ appBuildings.get('/', async (c) => {
     .where(eq(schema.customers.orgId, orgId))
     .orderBy(asc(schema.customers.name));
 
+  // Pull all building-layout templates (Level 2) for the "Building
+  // type" dropdown. Templates are global seed data — not org-scoped.
+  // Each option carries a `data-applies` attribute so the segment-
+  // change handler can filter the dropdown client-side.
+  const allTemplates = await db
+    .select()
+    .from(schema.buildingTemplates)
+    .orderBy(asc(schema.buildingTemplates.label));
+  const templateOptionsHtml = allTemplates
+    .map((t) => `<option value="${escape(t.segment)}" data-applies="${escape(t.appliesTo)}">${escape(t.label)}</option>`)
+    .join('');
+  // A lookup from template_segment -> label for list-view rendering.
+  const templateLabelBySegment: Record<string, string> = {};
+  for (const t of allTemplates) templateLabelBySegment[t.segment] = t.label;
+
   // Pull all buildings with their area counts.
   const filters = [eq(schema.buildings.orgId, orgId)];
   if (q) {
@@ -133,6 +148,8 @@ appBuildings.get('/', async (c) => {
       numRooms: schema.buildings.numRooms,
       segment: schema.buildings.segment,
       customerId: schema.buildings.customerId,
+      // Level 2 / LLM-SHIFT-PLAN.md: building-layout template.
+      templateSegment: schema.buildings.templateSegment,
     })
     .from(schema.buildings)
     .where(and(...filters))
@@ -178,10 +195,18 @@ appBuildings.get('/', async (c) => {
           </div>
           <div class="field">
             <label>Segment</label>
-            <select name="segment">
+            <select name="segment" id="building-segment">
               <option value="commercial" selected>Commercial</option>
               <option value="residential">Residential</option>
             </select>
+          </div>
+          <div class="field">
+            <label>Building type <span class="field-hint" style="margin-left:4px;">(Level 2 template)</span></label>
+            <select name="templateSegment" id="building-template-segment">
+              <option value="">— none (skip template) —</option>
+              ${templateOptionsHtml}
+            </select>
+            <span class="field-hint">Picking a type pre-fills the area template on the next bid.</span>
           </div>
           <div class="field">
             <label>Total sqft</label>
@@ -227,10 +252,12 @@ appBuildings.get('/', async (c) => {
           ${buildingRows.map((b) => {
             const customerName = b.customerId ? customerNameById.get(b.customerId) : null;
             const areaCount = areaCounts.get(b.id) ?? 0;
+            const templateLabel = b.templateSegment ? templateLabelBySegment[b.templateSegment] : null;
             return `<li class="building-card" data-building-id="${escape(b.id)}">
               <div class="building-card-info">
                 <div class="building-card-name">${escape(b.name)}</div>
                 <div class="building-card-address">${b.address ? escape(b.address) : '<span style="color:rgba(0,0,0,0.4)">—</span>'}</div>
+                ${templateLabel ? `<div class="building-card-template">${escape(templateLabel)} template</div>` : ''}
               </div>
               <div>
                 <div style="text-align:center;margin-bottom:6px;">
@@ -341,6 +368,31 @@ appBuildings.get('/', async (c) => {
             btn.disabled = false;
           }
         });
+
+        // Level 2: when the segment dropdown changes, filter the
+        // "Building type" (template) dropdown so the operator only sees
+        // templates that apply to the chosen segment. Options are
+        // marked with data-applies="commercial" or "residential" or
+        // "both" via the data-applies attribute set in the HTML.
+        var segmentSel = document.getElementById('building-segment');
+        var templateSel = document.getElementById('building-template-segment');
+        function filterTemplates() {
+          if (!segmentSel || !templateSel) return;
+          var seg = segmentSel.value;
+          var opts = templateSel.querySelectorAll('option');
+          opts.forEach(function (o) {
+            if (!o.value) return; // keep the "— none —" option visible
+            var applies = o.getAttribute('data-applies') || 'commercial';
+            o.hidden = !(applies === 'both' || applies === seg);
+          });
+          // If the current selection got hidden, clear it.
+          var current = templateSel.querySelector('option[value="' + templateSel.value + '"]');
+          if (current && current.hidden) templateSel.value = '';
+        }
+        if (segmentSel && templateSel) {
+          segmentSel.addEventListener('change', filterTemplates);
+          filterTemplates(); // run once on load
+        }
       })();
     </script>
   `;
