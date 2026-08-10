@@ -147,6 +147,7 @@ this style:**
 | profiles | (legacy) | `app/public/imgs/illus-profiles-2k.png` |
 | **import** | **glass** | `app/public/imgs/illus-import-2k.png` |
 | team | (TBD — modern language, generation pending) | `app/public/imgs/illus-team-2k.png` |
+| **lost** | **premium** (Plan D, picked 2026-08-09) | `app/public/imgs/illus-lost-2k.png` |
 
 **Note on the legacy "vintage" cards:** bids/pipeline/prospects/buildings/profiles
 all use the older vintage language. The user initially said they liked the

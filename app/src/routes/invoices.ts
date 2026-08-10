@@ -12,7 +12,8 @@
  *   POST   /api/invoices/:id/send              — mark as sent (sets sentAt, status='sent')
  *   POST   /api/invoices/:id/payment           — record a manual payment (cash / check / wire)
  *   DELETE /api/invoices/:id/payment/:paymentId — void a payment (refund / failed)
- *   GET    /api/invoices/:id/pdf               — generate / serve invoice PDF
+ *   POST   /api/invoices/:id/pdf               — render the invoice PDF and save it to R2
+ *   GET    /api/invoices/:id/pdf               — serve the saved PDF binary (Content-Type: application/pdf)
  *   POST   /api/invoices/:id/checkout          — create a Stripe checkout session (week 9 chunk 3)
  *   GET    /api/invoices/:id/public            — public read of an invoice (for /pay/:id page)
  *
@@ -801,8 +802,63 @@ invoices.delete('/:id/payment/:paymentId', async (c) => {
   return c.json({ ok: true });
 });
 
-// GET /api/invoices/:id/pdf
-invoices.get('/:id/pdf', async (c) => {
+// POST /api/invoices/:id/pdf — render the invoice PDF and save to R2.
+// GET  /api/invoices/:id/pdf — fetch the saved PDF (binary stream).
+//
+// The PDF is rendered on demand and stored at `invoices/{id}/invoice.pdf`.
+// The invoices.pdfR2Key column tracks the R2 object key so the GET path
+// can serve the bytes without re-rendering on every download.
+//
+// v0.8 fix: previously the GET handler did both generate+JSON, so opening
+// `/api/invoices/:id/pdf` in a new tab returned JSON instead of the PDF.
+// The bid PDF route has had this POST/GET split since week 6 — invoices
+// were an oversight. Mirrored here on 2026-08-09.
+async function renderInvoicePdfBytes(
+  c: any,
+  inv: typeof schema.invoices.$inferSelect,
+  lineRows: Array<typeof schema.invoiceLineItems.$inferSelect>,
+  orgName: string,
+): Promise<Uint8Array> {
+  // Load customer.
+  const db = getDb(c.env.DB);
+  const customerRows = await db
+    .select()
+    .from(schema.customers)
+    .where(eq(schema.customers.id, inv.customerId))
+    .limit(1);
+  if (customerRows.length === 0) throw new Error('customer_not_found');
+  const customer = customerRows[0]!;
+
+  const { renderInvoice } = await import('../lib/pdf');
+  return await renderInvoice({
+    invoiceNumber: inv.invoiceNumber,
+    invoiceDate: (inv.createdAt instanceof Date ? inv.createdAt : new Date(inv.createdAt)).toISOString(),
+    dueDate: inv.dueDate ? (inv.dueDate instanceof Date ? inv.dueDate : new Date(inv.dueDate)).toISOString() : null,
+    status: inv.status,
+    preparedBy: { name: orgName },
+    customer: {
+      name: customer.name,
+      contactName: customer.contactName ?? undefined,
+      address: customer.address ?? undefined,
+      contactEmail: customer.contactEmail ?? undefined,
+      contactPhone: customer.contactPhone ?? undefined,
+    },
+    lineItems: lineRows.map((li) => ({
+      description: li.description,
+      qtyX100: li.qtyX100,
+      rateCents: li.rateCents,
+      totalCents: li.totalCents,
+      sortOrder: li.sortOrder,
+    })),
+    subtotalCents: inv.subtotalCents,
+    taxCents: inv.taxCents,
+    totalCents: inv.totalCents,
+    notes: inv.notes ?? null,
+  });
+}
+
+// POST /api/invoices/:id/pdf — generate the invoice PDF and store in R2.
+invoices.post('/:id/pdf', async (c) => {
   const db = getDb(c.env.DB);
   const org = c.get('org');
   const id = c.req.param('id');
@@ -832,42 +888,18 @@ invoices.get('/:id/pdf', async (c) => {
     .from(schema.organizations)
     .where(eq(schema.organizations.id, org.id))
     .limit(1);
-  // Load customer.
-  const customerRows = await db
-    .select()
-    .from(schema.customers)
-    .where(eq(schema.customers.id, inv.customerId))
-    .limit(1);
-  if (customerRows.length === 0) return c.json({ error: 'customer_not_found' }, 404);
-  const customer = customerRows[0]!;
+  const orgName = orgRows[0]?.name ?? 'Tidy';
 
   // Render the PDF.
-  const { renderInvoice } = await import('../lib/pdf');
-  const bytes = await renderInvoice({
-    invoiceNumber: inv.invoiceNumber,
-    invoiceDate: (inv.createdAt instanceof Date ? inv.createdAt : new Date(inv.createdAt)).toISOString(),
-    dueDate: inv.dueDate ? (inv.dueDate instanceof Date ? inv.dueDate : new Date(inv.dueDate)).toISOString() : null,
-    status: inv.status,
-    preparedBy: { name: orgRows[0]?.name ?? 'Tidy' },
-    customer: {
-      name: customer.name,
-      contactName: customer.contactName ?? undefined,
-      address: customer.address ?? undefined,
-      contactEmail: customer.contactEmail ?? undefined,
-      contactPhone: customer.contactPhone ?? undefined,
-    },
-    lineItems: lineRows.map((li) => ({
-      description: li.description,
-      qtyX100: li.qtyX100,
-      rateCents: li.rateCents,
-      totalCents: li.totalCents,
-      sortOrder: li.sortOrder,
-    })),
-    subtotalCents: inv.subtotalCents,
-    taxCents: inv.taxCents,
-    totalCents: inv.totalCents,
-    notes: inv.notes ?? null,
-  });
+  let bytes: Uint8Array;
+  try {
+    bytes = await renderInvoicePdfBytes(c, inv, lineRows, orgName);
+  } catch (e) {
+    if (e instanceof Error && e.message === 'customer_not_found') {
+      return c.json({ error: 'customer_not_found' }, 404);
+    }
+    throw e;
+  }
 
   // Save to R2.
   if (!c.env.TIDY_ASSETS) {
@@ -897,6 +929,43 @@ invoices.get('/:id/pdf', async (c) => {
     sizeBytes: bytes.byteLength,
     downloadUrl: `/api/invoices/${id}/pdf`,
   });
+});
+
+// GET /api/invoices/:id/pdf — serve the saved PDF binary from R2.
+invoices.get('/:id/pdf', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  const existing = await db
+    .select({ pdfR2Key: schema.invoices.pdfR2Key, invoiceNumber: schema.invoices.invoiceNumber })
+    .from(schema.invoices)
+    .where(and(eq(schema.invoices.id, id), eq(schema.invoices.orgId, org.id)))
+    .limit(1);
+  if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  const { pdfR2Key: key, invoiceNumber } = existing[0]!;
+  if (!key) return c.json({ error: 'no_pdf', message: 'Generate the PDF first via POST /api/invoices/:id/pdf.' }, 404);
+
+  if (!c.env.TIDY_ASSETS) {
+    return c.json({ error: 'r2_not_configured' }, 500);
+  }
+  const obj = await c.env.TIDY_ASSETS.get(key);
+  if (!obj) {
+    return c.json({ error: 'pdf_missing', message: 'The PDF is referenced but not in R2. Regenerate it.' }, 404);
+  }
+
+  // Return the PDF binary with proper headers.
+  const headers = new Headers();
+  headers.set('Content-Type', obj.httpMetadata?.contentType ?? 'application/pdf');
+  headers.set('Content-Length', String(obj.size));
+  const disposition =
+    obj.httpMetadata?.contentDisposition ?? `inline; filename="tidy-invoice-${invoiceNumber}.pdf"`;
+  headers.set('Content-Disposition', disposition);
+  // Allow the browser to embed the PDF in an iframe or open in a new tab.
+  headers.set('Cache-Control', 'private, max-age=60');
+  return new Response(obj.body, { headers });
 });
 
 export default invoices;

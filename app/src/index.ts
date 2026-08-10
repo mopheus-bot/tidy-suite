@@ -31,6 +31,7 @@ import appBids from './routes/app-bids';
 import appBidsNew from './routes/app-bids-new';
 import appBidDetail from './routes/app-bid-detail';
 import appBidsPipeline from './routes/app-bids-pipeline';
+import appLostBids from './routes/app-lost-bids';
 import appImport from './routes/app-import';
 import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
@@ -103,6 +104,10 @@ app.route('/app/bids', appBidDetail);
 // It used to be mounted at /app/bids/pipeline, but that conflicted with the
 // bid-detail route's /:id param — the URL was matching 'pipeline' as a bid id.
 app.route('/app/pipeline', appBidsPipeline);
+// Authenticated: /app/lost-bids — re-engage queue for bids that didn't close.
+// Hardcoded to status='lost' (no other statuses on this page). Stalest-first
+// sort. Per-card Reopen-as-draft + Email re-engage actions. v0.9.
+app.route('/app/lost-bids', appLostBids);
 // Authenticated: /app/import (drag-drop CSV import)
 app.route('/app/import', appImport);
 // Authenticated: /app/profiles (list + create + edit inline)
