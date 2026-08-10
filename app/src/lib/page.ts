@@ -2653,6 +2653,8 @@ export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app/pipeline', label: 'Pipeline' },
   { href: '/app/lost-bids', label: 'Re-engage' },
   { href: '/app/invoices', label: 'Invoices' },
+  // PR C — billing page (subscription tier management).
+  { href: '/app/billing', label: 'Billing' },
 ];
 
 /**
@@ -2665,11 +2667,11 @@ export const APP_TOPNAV: TopNavItem[] = [
  *   - `daysRemaining == 0 && hoursRemaining > 0` → "Trial: ends in N hours"
  *   - `daysRemaining == 0 && hoursRemaining == 0` → "Trial: ends today"
  *
- * The "Upgrade" CTA is intentionally absent in v0.8: the upgrade flow
- * lives inside Tidy (Stripe Checkout, week 10+), and any external
- * contact would leak Tidy business to an unrelated inbox. The banner
- * stays purely informational — countdown + tier — so operators know
- * exactly how much time is left without any false "email us" path.
+ * v0.9.1 PR C — banner now includes a "Choose a plan" CTA pointing
+ * at /app/billing. The upgrade flow is real now (Stripe Checkout
+ * + /api/billing/checkout + webhook). When Stripe is not configured
+ * the page renders the offline notice instead of an openable link,
+ * so the CTA is always safe to click.
  */
 export function renderTrialBanner(trial: TrialState): string {
   const message = formatTrialCountdownMessage(trial.daysRemaining, trial.hoursRemaining);
@@ -2678,6 +2680,7 @@ export function renderTrialBanner(trial: TrialState): string {
       <span class="trial-pill">TRIAL</span>
       <span>You're on the <span class="trial-count">Business</span> trial — <span class="trial-count">${escape(message)}</span>.</span>
     </span>
+    <a class="trial-cta" href="/app/billing">Choose a plan</a>
   </div>`;
 }
 

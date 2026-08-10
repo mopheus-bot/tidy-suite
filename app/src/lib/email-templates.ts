@@ -577,6 +577,78 @@ Open Tidy: ${input.appUrl}
   return { subject, html, text };
 }
 
+/**
+ * PR C (§16) — fired on `customer.subscription.created` (the
+ * moment a paid tier kicks in). Replaces the trialEnded narrative
+ * with "you're a paying customer now." Brief — just confirms the
+ * tier + monthly amount + where to manage it.
+ *
+ * Why this matters: the trialExpired email is the demote signal.
+ * This is the upgrade counterpart. Without it, a new paying
+ * customer gets no "you converted, here's what changed" email.
+ *
+ * Tone: same as the rest of the Tidy voice doc — first-name
+ * casual, no marketing fluff, no "leverage" / "seamless" / etc.
+ */
+export type SubscriptionConfirmedInput = {
+  firstName: string;
+  orgName: string;
+  /** The tier they subscribed to. 'solo' | 'pro' | 'business'. */
+  tier: 'solo' | 'pro' | 'business';
+  /** Display string for the monthly amount, e.g. "$24.00/mo" or "$99.00/mo". */
+  monthlyAmount: string;
+  /** URL to /app/billing where they can switch tiers / cancel. */
+  appUrl: string;
+};
+
+export function subscriptionConfirmed(input: SubscriptionConfirmedInput): { subject: string; html: string; text: string } {
+  const tierLabel = input.tier === 'solo' ? 'Solo'
+    : input.tier === 'pro' ? 'Pro'
+    : 'Business';
+  const subject = `You're on ${tierLabel} — let's keep building`;
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">You're on ${escapeHtml(tierLabel)}, ${escapeHtml(input.firstName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">Your <strong style="color:${COLORS.paper};">${escapeHtml(input.orgName)}</strong> subscription is active at <strong style="color:${COLORS.paper};">${escapeHtml(input.monthlyAmount)}</strong>. From now on, that's the bill — cancel anytime in Stripe, no questions asked.</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">A few things that change with ${escapeHtml(tierLabel)}:</p>
+    <ul style="font-size:15px;color:${COLORS.paper2};margin:0 0 24px;padding-left:20px;line-height:1.6;">
+      <li>Your trial countdown is gone — you're a paying customer now.</li>
+      <li>Concierge support is on (24h response, M-F). Open a ticket from any page.</li>
+      <li>Bid-send email + DocuSign envelopes are live. Click "Send" on a draft bid to fire one.</li>
+    </ul>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.appUrl + '/app/billing')}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Manage your subscription</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">Need to switch tiers or cancel? The billing page has both. Questions? <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">Send a Concierge ticket</a>.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME} · ${escapeHtml(input.orgName)}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `You're on ${tierLabel}, ${input.firstName}.
+
+Your ${input.orgName} subscription is active at ${input.monthlyAmount}. From now on, that's the bill — cancel anytime in Stripe, no questions asked.
+
+A few things that change with ${tierLabel}:
+- Your trial countdown is gone — you're a paying customer now.
+- Concierge support is on (24h response, M-F). Open a ticket from any page.
+- Bid-send email + DocuSign envelopes are live. Click "Send" on a draft bid to fire one.
+
+Manage your subscription: ${input.appUrl}/app/billing
+
+Need to switch tiers or cancel? The billing page has both. Questions? Send a Concierge ticket: ${input.appUrl}/concierge
+
+— ${FROM_NAME} · ${input.orgName}`;
+
+  return { subject, html, text };
+}
+
 export type ConciergeNotificationInput = {
   orgName: string;
   firstName: string;

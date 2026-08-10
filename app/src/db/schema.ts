@@ -775,6 +775,42 @@ export const invoiceReminders = sqliteTable(
   })
 );
 
+/**
+ * PR C (§16.5) — Stripe event idempotency log.
+ *
+ * Stripe retries webhooks on 5xx. To avoid double-processing, the
+ * webhook route writes a `stripe_events` row keyed by `event.id` (the
+ * unique event ID from Stripe) BEFORE doing the work. If the row
+ * already exists, the route returns 200 immediately (Stripe considers
+ * the retry delivered). If the work throws, the row is rolled back
+ * (no entry written), Stripe retries, and the work runs again.
+ *
+ * This is the standard "exactly-once" webhook pattern. We never read
+ * this table from the UI; it's purely an audit + dedup log.
+ *
+ * Nullable org_id: subscription events carry the org id in
+ * `metadata.orgId`, but unrelated events (e.g. `account.updated`)
+ * may not. ON DELETE SET NULL so deleting an org doesn't cascade-
+ * delete the audit trail.
+ */
+export const stripeEvents = sqliteTable(
+  'stripe_events',
+  {
+    /** Stripe event.id (e.g. evt_1abc...). Primary key = dedup key. */
+    id: text('id').primaryKey(),
+    type: text('type').notNull(),
+    orgId: text('org_id').references(() => organizations.id, { onDelete: 'set null' }),
+    /** Raw JSON for debugging. Don't read in hot paths. */
+    payload: text('payload').notNull(),
+    processedAt: integer('processed_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgIdx: index('stripe_events_org_idx').on(t.orgId),
+  })
+);
+
 export const bidShareTokens = sqliteTable(
   'bid_share_tokens',
   {
