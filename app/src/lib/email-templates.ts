@@ -1043,3 +1043,67 @@ Questions? Just reply to this email.
 
   return { subject, html, text };
 }
+
+// ----------------------------------------------------------------------------
+// Password reset (v0.9.1, §18 PR E)
+// ----------------------------------------------------------------------------
+//
+// Fired by better-auth's `emailAndPassword.sendResetPassword`
+// callback. The user clicked "Forgot password?" on /app, typed
+// their email, and the form POST'd /api/auth/forget-password.
+// better-auth generates the token, looks up the user, and calls
+// our callback with { user, url, token }. We compose the email
+// using our brand and link to /app/reset-password?token=...
+// (not better-auth's default reset page — see DESIGN.md §18.6).
+//
+// Tone: short, direct, no marketing. The user is in distress
+// (they can't sign in). The email's job is to give them a
+// working link in 5 seconds.
+
+export type PasswordResetInput = {
+  firstName: string;
+  /** Full reset URL, including the token. `${BETTER_AUTH_URL}/app/reset-password?token=${token}` */
+  resetUrl: string;
+  /** When the link expires. Drives the "X minutes" copy. */
+  expiresInMinutes: number;
+};
+
+export function passwordReset(input: PasswordResetInput): { subject: string; html: string; text: string } {
+  const subject = 'Reset your TidySuite password';
+  const expiresLabel = input.expiresInMinutes >= 60
+    ? `${Math.round(input.expiresInMinutes / 60)} hour${input.expiresInMinutes === 60 ? '' : 's'}`
+    : `${input.expiresInMinutes} minutes`;
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">Reset your password, ${escapeHtml(input.firstName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">Click the link below to set a new password. The link expires in <strong style="color:${COLORS.paper};">${escapeHtml(expiresLabel)}</strong>.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.resetUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Set a new password</a>
+    </p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:0 0 8px;">Or paste this link into your browser:</p>
+    <p style="font-size:12px;color:${COLORS.paper3};word-break:break-all;background:${COLORS.ink2};padding:10px 12px;border-radius:6px;font-family:ui-monospace,monospace;">${escapeHtml(input.resetUrl)}</p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">If you didn't request this, you can safely ignore the email — your password will stay the same.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `Reset your password, ${input.firstName}.
+
+Click the link below to set a new password. The link expires in ${expiresLabel}.
+
+Set a new password: ${input.resetUrl}
+
+If you didn't request this, you can safely ignore the email — your password will stay the same.
+
+— ${FROM_NAME}`;
+
+  return { subject, html, text };
+}

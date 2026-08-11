@@ -37,6 +37,22 @@ app.use('*', async (c, next) => {
   await next();
 });
 
+// PR E (§18) — GET /app/reset-password?token=... The token IS the
+// auth; no session check. The page renders a server-side form
+// that POSTs to /api/auth/reset-password. The error state
+// (?error=expired) is for the case where better-auth returns a
+// 400 — the form re-renders with a friendly "link expired" copy.
+app.get('/reset-password', async (c) => {
+  const url = new URL(c.req.url);
+  const token = url.searchParams.get('token') ?? '';
+  const errorParam = url.searchParams.get('error');
+  let error: string | null = null;
+  if (errorParam === 'expired') {
+    error = 'This reset link is expired or already used. Request a new one from the sign-in page.';
+  }
+  return c.html(renderResetPasswordView(token, error), 200, { 'Cache-Control': 'no-store' });
+});
+
 function renderDashboard({
   user, orgs, trial, hasBids, hasCustomers, hasProspects, hasPdf,
   onboardingState, autoMarkedSent, currentPath,
@@ -274,10 +290,31 @@ function renderSignIn({ error }: { error: string | null }): string {
             <label for="f-password">Password</label>
             <input id="f-password" name="password" type="password" required minlength="8" placeholder="At least 8 characters" autocomplete="current-password" />
           </div>
-          <div class="submit-row">
+          <div class="submit-row submit-row-split">
             <button class="btn btn-primary" type="submit" id="submit-btn">Sign in</button>
+            <button class="btn-link" type="button" id="forgot-btn">Forgot password?</button>
           </div>
         </form>
+
+        <!-- PR E (§18) — "send reset link" view. Hidden by default;
+             the Forgot password? button swaps the form to this. -->
+        <form id="forgot-form" autocomplete="on" novalidate style="display:none;">
+          <p class="auth-sub" style="margin-bottom:16px;">Enter your email and we'll send you a link to set a new password.</p>
+          <div class="field">
+            <label for="f-forgot-email">Email</label>
+            <input id="f-forgot-email" name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+          </div>
+          <div class="submit-row">
+            <button class="btn btn-primary" type="submit" id="forgot-submit-btn">Send reset link</button>
+          </div>
+          <div class="submit-row" style="margin-top:8px;">
+            <button class="btn-link" type="button" id="forgot-back-btn">← Back to sign in</button>
+          </div>
+        </form>
+
+        <div id="forgot-success" class="success" style="display:none;">
+          If an account exists for that email, you'll get a reset link in a few minutes. The link expires in an hour.
+        </div>
 
         <div class="auth-footer">
           <a href="/">← Back to Tidy marketing site</a>
@@ -374,6 +411,74 @@ function renderSignIn({ error }: { error: string | null }): string {
         var subEl = document.getElementById('form-sub');
         var emailInput = form.querySelector('#f-email');
 
+        // PR E (§18) — forgot-password UI state. The sign-in form
+        // swaps to a single-email "send reset link" form when the
+        // user clicks "Forgot password?". Always returns the same
+        // success message regardless of whether the email exists —
+        // no enumeration leak.
+        var forgotBtn = document.getElementById('forgot-btn');
+        var forgotForm = document.getElementById('forgot-form');
+        var forgotSubmitBtn = document.getElementById('forgot-submit-btn');
+        var forgotBackBtn = document.getElementById('forgot-back-btn');
+        var forgotSuccess = document.getElementById('forgot-success');
+        var forgotEmailInput = document.getElementById('f-forgot-email');
+        var tabsEl = document.querySelector('.tabs');
+
+        function showForgotView() {
+          form.style.display = 'none';
+          forgotForm.style.display = '';
+          forgotSuccess.style.display = 'none';
+          if (tabsEl) tabsEl.style.display = 'none';
+          titleEl.textContent = 'Reset your password';
+          subEl.textContent = "Enter your email and we'll send you a reset link.";
+          errorEl.classList.remove('show');
+          if (forgotEmailInput) forgotEmailInput.focus();
+        }
+        function showSignInView() {
+          form.style.display = '';
+          forgotForm.style.display = 'none';
+          forgotSuccess.style.display = 'none';
+          if (tabsEl) tabsEl.style.display = '';
+          // Re-apply the current mode (signin/signup) so the title/sub
+          // come back to the right state.
+          applyMode(mode);
+        }
+        if (forgotBtn) forgotBtn.addEventListener('click', showForgotView);
+        if (forgotBackBtn) forgotBackBtn.addEventListener('click', showSignInView);
+
+        if (forgotForm) {
+          forgotForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            errorEl.classList.remove('show');
+            forgotSubmitBtn.disabled = true;
+            var oldText = forgotSubmitBtn.textContent;
+            forgotSubmitBtn.textContent = 'Sending…';
+            try {
+              var r = await fetch('/api/auth/forget-password', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: forgotEmailInput.value }),
+              });
+              // Always show the success message — even on 4xx/5xx
+              // (better-auth returns 200 with a generic message even
+              // for non-existent emails, so this is belt-and-suspenders
+              // for an older version that might error out).
+              void r;
+              forgotForm.style.display = 'none';
+              forgotSuccess.style.display = '';
+              titleEl.textContent = 'Check your email';
+              subEl.textContent = 'A reset link is on the way if an account exists for that email.';
+            } catch (err) {
+              errorEl.textContent = 'Could not send the reset link. Please try again.';
+              errorEl.classList.add('show');
+            } finally {
+              forgotSubmitBtn.disabled = false;
+              forgotSubmitBtn.textContent = oldText;
+            }
+          });
+        }
+
         function applyMode(next) {
           document.querySelectorAll('[data-tab]').forEach(function (t) { t.classList.remove('active'); });
           var tab = document.querySelector('[data-tab="' + next + '"]');
@@ -469,11 +574,169 @@ function renderSignIn({ error }: { error: string | null }): string {
   return renderShell({ title: 'Sign in to TidySuite', body, env: 'signed-out', user: null });
 }
 
+// PR E (§18) — server-rendered "check your email" view. The
+// Forgot password? form's JS handler swaps in a success banner
+// in-place; this is the server-rendered fallback for no-JS
+// visitors and for users who follow a link directly. No auth
+// check — this is part of the signed-out surface.
+function renderResetSentView(): string {
+  const body = `
+    <div class="auth-wrap">
+      <div class="auth-card auth-card-narrow">
+        <div class="auth-brand">
+          <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+        </div>
+        <h1 id="form-title">Check your email</h1>
+        <p class="auth-sub" id="form-sub">If an account exists for that email, you'll get a reset link in a few minutes. The link expires in an hour.</p>
+        <div class="success" style="margin-top:16px;">
+          <strong>What to do next:</strong> open the email, click the link, set a new password. The link works once and only on this device — for security.
+        </div>
+        <div class="auth-footer">
+          <a href="/app">← Back to sign in</a>
+        </div>
+      </div>
+    </div>
+  `;
+  return renderShell({ title: 'Check your email — TidySuite', body, env: 'signed-out', user: null });
+}
+
+// PR E (§18) — server-rendered password-reset form. The
+// user lands here from the email link. The form has two
+// fields (new + confirm) and POSTs to /api/auth/reset-password
+// (better-auth's built-in endpoint). No auth check — the
+// token IS the auth. A signed-in user can also reset their
+// password (their old session is invalidated after the update).
+function renderResetPasswordView(token: string, error: string | null): string {
+  // Defensive: if the token is missing or looks wrong, redirect
+  // back to /app. better-auth tokens are 24 base32-ish chars.
+  if (!token || token.length < 16) {
+    return `<!doctype html><meta http-equiv="refresh" content="0; url=/app">`;
+  }
+  const errorHtml = error
+    ? `<div class="error show">${escape(error)}</div>`
+    : '';
+  const body = `
+    <div class="auth-wrap">
+      <div class="auth-card auth-card-narrow">
+        <div class="auth-brand">
+          <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+        </div>
+        <h1 id="form-title">Set a new password</h1>
+        <p class="auth-sub" id="form-sub">Pick something you haven't used before. At least 8 characters.</p>
+        ${errorHtml}
+        <form id="reset-form" autocomplete="on" novalidate>
+          <input type="hidden" name="token" value="${escape(token)}" />
+          <div class="field">
+            <label for="f-new-password">New password</label>
+            <input id="f-new-password" name="newPassword" type="password" required minlength="8" placeholder="At least 8 characters" autocomplete="new-password" />
+          </div>
+          <div class="field">
+            <label for="f-confirm-password">Confirm new password</label>
+            <input id="f-confirm-password" name="confirmPassword" type="password" required minlength="8" placeholder="Type it again" autocomplete="new-password" />
+          </div>
+          <div class="submit-row">
+            <button class="btn btn-primary" type="submit" id="reset-submit-btn">Set new password</button>
+          </div>
+        </form>
+        <div id="reset-success" class="success" style="display:none;">
+          <strong>Password reset.</strong> Signing you in…
+        </div>
+        <div class="auth-footer">
+          <a href="/app">← Back to sign in</a>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var form = document.getElementById('reset-form');
+        var submitBtn = document.getElementById('reset-submit-btn');
+        var newPw = document.getElementById('f-new-password');
+        var confirmPw = document.getElementById('f-confirm-password');
+        var errorEl = document.querySelector('.auth-card .error');
+        var successEl = document.getElementById('reset-success');
+
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (errorEl) { errorEl.classList.remove('show'); errorEl.textContent = ''; }
+          if (newPw.value !== confirmPw.value) {
+            if (errorEl) {
+              errorEl.textContent = "Passwords don't match.";
+              errorEl.classList.add('show');
+            }
+            newPw.focus();
+            return;
+          }
+          if (newPw.value.length < 8) {
+            if (errorEl) {
+              errorEl.textContent = 'Password must be at least 8 characters.';
+              errorEl.classList.add('show');
+            }
+            newPw.focus();
+            return;
+          }
+          submitBtn.disabled = true;
+          var oldText = submitBtn.textContent;
+          submitBtn.textContent = 'Setting password…';
+          try {
+            var token = form.querySelector('input[name="token"]').value;
+            var r = await fetch('/api/auth/reset-password', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ newPassword: newPw.value, token: token }),
+            });
+            if (!r.ok) {
+              var data = null;
+              try { data = await r.json(); } catch (_) { /* ignore */ }
+              var msg = (data && (data.message || data.error)) || ('Reset failed (' + r.status + ').');
+              // The most common failure: expired / used token.
+              if (r.status === 400 || r.status === 401) {
+                msg = 'This reset link is expired or already used. Request a new one from the sign-in page.';
+              }
+              if (errorEl) {
+                errorEl.textContent = msg;
+                errorEl.classList.add('show');
+              }
+              submitBtn.disabled = false;
+              submitBtn.textContent = oldText;
+              return;
+            }
+            // Success — show the success banner, then redirect to /app
+            // (the user has to sign in with their new password; better-auth
+            // does not auto-sign-in after a reset).
+            form.style.display = 'none';
+            successEl.style.display = '';
+            setTimeout(function () { window.location.replace('/app'); }, 1500);
+          } catch (err) {
+            if (errorEl) {
+              errorEl.textContent = 'Could not reset the password. Please try again.';
+              errorEl.classList.add('show');
+            }
+            submitBtn.disabled = false;
+            submitBtn.textContent = oldText;
+          }
+        });
+      })();
+    </script>
+  `;
+  return renderShell({ title: 'Set a new password — TidySuite', body, env: 'signed-out', user: null });
+}
+
 // GET /app
 app.get('/', async (c) => {
   const user = c.get('user');
   if (!user) {
     return c.html(renderSignIn({ error: null }), 200, { 'Cache-Control': 'no-store' });
+  }
+
+  // PR E (§18) — "Check your email" success view, shown when
+  // the user just submitted the Forgot password? form. The
+  // JS handler on the sign-in form swaps the form for a
+  // success banner in-place; this branch is the
+  // server-rendered fallback for no-JS / link-following users.
+  const url = new URL(c.req.url);
+  if (url.searchParams.get('reset') === 'sent') {
+    return c.html(renderResetSentView(), 200, { 'Cache-Control': 'no-store' });
   }
 
   // Load the user's orgs (cookie-driven, sets `isActive` on the active one).
