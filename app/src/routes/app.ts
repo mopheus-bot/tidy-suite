@@ -35,6 +35,7 @@ import {
   getBidsByStatusWidget,
   getTodayScheduleWidget,
   getRecentActivityWidget,
+  getProspectsByStageWidget,
   getAiDraftsWidget,
   getInvoicesAgingWidget,
 } from '../lib/dashboard-widgets';
@@ -1027,17 +1028,18 @@ app.get('/', async (c) => {
     // pass to the renderer. The renderer's tier-aware logic hides the
     // AI drafts widget on Free/Solo/Business.
     const tier: Tier = (trial?.tier ?? 'free') as Tier;
-    const [numbers, bidsByStatus, todaySchedule, recentActivity, aiDrafts, invoicesAging] =
+    const [numbers, bidsByStatus, todaySchedule, recentActivity, prospectsByStage, aiDrafts, invoicesAging] =
       await Promise.all([
         getNumbersWidget(c.env, activeOrgId),
         getBidsByStatusWidget(c.env, activeOrgId),
         getTodayScheduleWidget(c.env, activeOrgId),
         getRecentActivityWidget(c.env, activeOrgId),
+        getProspectsByStageWidget(c.env, activeOrgId),
         getAiDraftsWidget(c.env, activeOrgId, tier),
         getInvoicesAgingWidget(c.env, activeOrgId),
       ]);
     const allData: AllWidgetsData = {
-      numbers, bidsByStatus, todaySchedule, recentActivity, aiDrafts, invoicesAging,
+      numbers, bidsByStatus, todaySchedule, recentActivity, prospectsByStage, aiDrafts, invoicesAging,
     };
     const widgetRowHtml = renderDashboardWidgets(allData, tier);
 

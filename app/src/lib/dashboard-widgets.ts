@@ -43,6 +43,7 @@ export const WIDGET_IDS = [
   'recentActivity',
   'aiDrafts',
   'invoicesAging',
+  'prospectsByStage',
 ] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 
@@ -100,6 +101,15 @@ export type RecentActivityWidget = {
   items: RecentActivityItem[];
 };
 
+export type ProspectsByStageWidget = {
+  new: number;
+  contacted: number;
+  quoted: number;
+  won: number;
+  lost: number;
+  total: number;
+};
+
 export type AiDraftsWidget = {
   used: number;
   limit: number;
@@ -123,6 +133,7 @@ export type WidgetPayload =
   | { id: 'bidsByStatus'; data: BidsByStatusWidget }
   | { id: 'todaySchedule'; data: TodayScheduleWidget }
   | { id: 'recentActivity'; data: RecentActivityWidget }
+  | { id: 'prospectsByStage'; data: ProspectsByStageWidget }
   | { id: 'aiDrafts'; data: AiDraftsWidget }
   | { id: 'invoicesAging'; data: InvoicesAgingWidget };
 
@@ -412,6 +423,41 @@ function deriveHref(action: string, targetType: string | null, targetId: string 
 }
 
 // ---------------------------------------------------------------------------
+// Widget 4.5: prospects by stage — bar chart of prospect pipeline
+// ---------------------------------------------------------------------------
+// 5 buckets matching the prospect lifecycle. Same shape as
+// getBidsByStatusWidget so the two bar charts feel like siblings
+// (bids is "what closed", prospects is "what's open"). One query,
+// group by status.
+
+export async function getProspectsByStageWidget(
+  env: Env,
+  orgId: string,
+): Promise<ProspectsByStageWidget> {
+  const db = getDb(env.DB);
+
+  const rows = await db
+    .select({
+      status: schema.prospects.status,
+      n: sql<number>`COUNT(*)`,
+    })
+    .from(schema.prospects)
+    .where(eq(schema.prospects.orgId, orgId))
+    .groupBy(schema.prospects.status);
+
+  const out: ProspectsByStageWidget = {
+    new: 0, contacted: 0, quoted: 0, won: 0, lost: 0, total: 0,
+  };
+  for (const r of rows) {
+    if (r.status in out) {
+      (out as Record<string, number>)[r.status] = r.n;
+      out.total += r.n;
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Widget 5: AI drafts used (Pro+ only)
 // ---------------------------------------------------------------------------
 
@@ -535,6 +581,7 @@ export async function getWidget(
     case 'bidsByStatus':    return { id: 'bidsByStatus', data: await getBidsByStatusWidget(env, orgId) };
     case 'todaySchedule':   return { id: 'todaySchedule', data: await getTodayScheduleWidget(env, orgId) };
     case 'recentActivity':  return { id: 'recentActivity', data: await getRecentActivityWidget(env, orgId) };
+    case 'prospectsByStage': return { id: 'prospectsByStage', data: await getProspectsByStageWidget(env, orgId) };
     case 'aiDrafts':        return { id: 'aiDrafts', data: await getAiDraftsWidget(env, orgId, tier) };
     case 'invoicesAging':   return { id: 'invoicesAging', data: await getInvoicesAgingWidget(env, orgId) };
     default: {

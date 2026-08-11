@@ -32,6 +32,7 @@ import type {
   BidsByStatusWidget,
   TodayScheduleWidget,
   RecentActivityWidget,
+  ProspectsByStageWidget,
   AiDraftsWidget,
   InvoicesAgingWidget,
 } from './dashboard-widgets';
@@ -306,6 +307,67 @@ export function renderRecentActivityWidget(data: RecentActivityWidget): string {
 }
 
 // ---------------------------------------------------------------------------
+// Widget 4.5: prospects by stage (5-bar mini chart, pairs visually
+// with the "Bids by status" widget — same chart family)
+export function renderProspectsByStageWidget(data: ProspectsByStageWidget): string {
+  const isEmpty = data.total === 0;
+  if (isEmpty) {
+    return widgetShell({
+      id: 'prospectsByStage',
+      size: 3,
+      eyebrow: 'Prospects',
+      title: 'Prospects by stage',
+      body: `<div class="dash-empty">
+        <p>No prospects yet.</p>
+        <a class="dash-empty-cta" href="/app/prospects/new">Add a prospect →</a>
+      </div>`,
+      isEmpty: true,
+    });
+  }
+  const buckets: Array<{ key: keyof Omit<ProspectsByStageWidget, 'total'>; label: string; tone: string }> = [
+    { key: 'new',       label: 'New',       tone: 'var(--primary)' },
+    { key: 'contacted', label: 'Contacted', tone: 'var(--primary)' },
+    { key: 'quoted',    label: 'Quoted',    tone: 'var(--amber)' },
+    { key: 'won',       label: 'Won',       tone: 'var(--success)' },
+    { key: 'lost',      label: 'Lost',      tone: 'var(--danger)' },
+  ];
+  const max = Math.max(1, ...buckets.map((b) => data[b.key]));
+  // Mini chart sized for 3-col: shorter bars, tighter padding, vertical labels.
+  const totalH = 56;
+  const barW = 22;
+  const gap = 8;
+  const padX = 8;
+  const svgW = padX * 2 + barW * buckets.length + gap * (buckets.length - 1);
+  const svgH = totalH + 36;
+
+  const bars = buckets.map((b, i) => {
+    const v = data[b.key];
+    const h = Math.max(2, Math.round((v / max) * totalH));
+    const x = padX + i * (barW + gap);
+    const y = totalH - h + 8;
+    return `<g>
+      <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="3" fill="${b.tone}" opacity="0.92" />
+      <text x="${x + barW / 2}" y="${y - 4}" text-anchor="middle" class="dash-bar-num">${v}</text>
+      <text x="${x + barW / 2}" y="${totalH + 22}" text-anchor="middle" class="dash-bar-label">${b.label}</text>
+    </g>`;
+  }).join('');
+
+  const body = `<div class="dash-bars">
+    <svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="${svgH}" role="img" aria-label="Prospects by stage: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
+      <line x1="${padX}" y1="${totalH + 8}" x2="${svgW - padX}" y2="${totalH + 8}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
+      ${bars}
+    </svg>
+  </div>`;
+
+  return widgetShell({
+    id: 'prospectsByStage',
+    size: 3,
+    eyebrow: 'Prospects',
+    title: 'Prospects by stage',
+    body,
+  });
+}
+
 // Widget 5: AI drafts (Pro+ only — hidden otherwise)
 // ---------------------------------------------------------------------------
 
@@ -391,14 +453,25 @@ export type AllWidgetsData = {
   bidsByStatus: BidsByStatusWidget;
   todaySchedule: TodayScheduleWidget;
   recentActivity: RecentActivityWidget;
+  prospectsByStage: ProspectsByStageWidget;
   aiDrafts: AiDraftsWidget;
   invoicesAging: InvoicesAgingWidget;
 };
 
-/** Compose the 6 widgets in the v1 layout. `tier` controls the AI
+/** Compose the 7 widgets in the v2 layout. `tier` controls the AI
  *  drafts visibility — if the org isn't on Pro+, that widget is
- *  hidden and recentActivity expands to 6 cols + invoicesAging to 6
- *  cols (instead of 3 each).
+ *  hidden and the new prospects-by-stage widget takes its 3-col
+ *  slot (extending to 6 cols on row 3) while invoices stays 6 cols
+ *  on row 4.
+ *
+ *  Layout (v2):
+ *    Row 1: numbers (12, full width)
+ *    Row 2: bidsByStatus (6) + todaySchedule (6)
+ *    Row 3-4 (single 2-row grid):
+ *      - recentActivity (6 cols, spans both rows; left column)
+ *      - Row 3 right: aiDrafts (3) + prospectsByStage (3)  — Pro+
+ *        OR prospectsByStage (6) alone — non-Pro+
+ *      - Row 4 right: invoicesAging (6, full right column)
  *
  *  The responsive 1-col stack on mobile is handled in CSS, not here. */
 export function renderDashboardWidgets(
@@ -411,22 +484,31 @@ export function renderDashboardWidgets(
   const bids = renderBidsByStatusWidget(data.bidsByStatus);
   const schedule = renderTodayScheduleWidget(data.todaySchedule);
   const activity = renderRecentActivityWidget(data.recentActivity);
+  const prospects = renderProspectsByStageWidget(data.prospectsByStage);
   const ai = aiVisible ? renderAiDraftsWidget(data.aiDrafts) : '';
   const aging = renderInvoicesAgingWidget(data.invoicesAging);
 
-  // Per DASHBOARD-V2.md §"Data widget row":
-  //   Row A: numbers (12)
-  //   Row B: bidsByStatus (6) + todaySchedule (6)
-  //   Row C: recentActivity (6) + aiDrafts (3, Pro+) + invoicesAging (3)
-  //   Non-Pro+ row C: recentActivity (6) + invoicesAging (6)
-  if (aiVisible) {
-    return `<div class="dash-row">${numbers}</div>
-      <div class="dash-row">${bids}${schedule}</div>
-      <div class="dash-row">${activity}${ai}${aging}</div>`;
-  }
+  // Recent activity spans 2 rows on the left. On the right, row 3
+  // has the small (3-col) widgets and row 4 has invoices (6-col,
+  // matching the right column's full width).
+  //
+  // For non-Pro+ tiers, aiDrafts is hidden and prospectsByStage
+  // takes the full 6 cols on row 3 (no 3-col split). The CSS
+  // adjusts via the `dash-bottom-grid-row3-2up` modifier class.
+  const row3Right = aiVisible
+    ? `${ai}${prospects}`
+    : `<div class="dash-prospects-wide">${prospects}</div>`;
+  const row3Class = aiVisible ? 'dash-bottom-grid' : 'dash-bottom-grid dash-bottom-grid-no-ai';
+
   return `<div class="dash-row">${numbers}</div>
     <div class="dash-row">${bids}${schedule}</div>
-    <div class="dash-row">${activity}${aging}</div>`;
+    <div class="${row3Class}">
+      ${activity}
+      <div class="dash-bottom-grid-right">
+        <div class="dash-bottom-grid-row3">${row3Right}</div>
+        <div class="dash-bottom-grid-row4">${aging}</div>
+      </div>
+    </div>`;
 }
 
 // ---------------------------------------------------------------------------

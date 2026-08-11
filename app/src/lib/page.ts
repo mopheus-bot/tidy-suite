@@ -2954,14 +2954,65 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-empty-cta:hover { background: var(--primary-deep); }
 
+/* v2 layout: row 3-4 is a single 2-row grid. Recent activity spans
+   both rows on the left (6 cols × 2 rows). On the right, row 3 has
+   two 3-col widgets (aiDrafts + prospectsByStage on Pro+) and row
+   4 has invoicesAging taking the full 6 cols. The .dash-bottom-grid
+   container is a 12-col × 2-row grid. */
+.dash-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: auto auto;
+  gap: 24px;
+}
+.dash-bottom-grid > [data-widget-id="recentActivity"] {
+  grid-column: span 6;
+  grid-row: span 2;
+}
+.dash-bottom-grid-right {
+  grid-column: span 6;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 24px;
+  min-height: 0;
+}
+.dash-bottom-grid-row3,
+.dash-bottom-grid-row4 {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 24px;
+  min-height: 0;
+}
+.dash-bottom-grid-row3 .dash-widget {
+  grid-column: span 3;
+}
+.dash-bottom-grid-row4 .dash-widget {
+  grid-column: span 6;
+}
+/* On non-AI tiers, aiDrafts is hidden so prospectsByStage fills
+   the full 6 cols on row 3 instead of 3. The wide wrapper drops the
+   3-col split. */
+.dash-prospects-wide {
+  grid-column: span 6;
+}
+.dash-prospects-wide .dash-widget {
+  grid-column: span 6;
+}
+
 /* Responsive: stack on mobile, 2-col on tablet */
 @media (max-width: 1100px) {
   .dash-widget[data-widget-size="3"]  { grid-column: span 6; }
+  .dash-bottom-grid > [data-widget-id="recentActivity"] { grid-column: span 12; grid-row: auto; }
+  .dash-bottom-grid-right { grid-column: span 12; }
 }
 @media (max-width: 720px) {
   .dash-widget[data-widget-size="6"],
   .dash-widget[data-widget-size="3"],
   .dash-widget[data-widget-size="12"] { grid-column: span 12; }
+  .dash-bottom-grid > [data-widget-id="recentActivity"] { grid-column: span 12; }
+  .dash-bottom-grid-right { grid-column: span 12; }
+  .dash-bottom-grid-row3,
+  .dash-bottom-grid-row4 { grid-template-columns: 1fr; }
   .dash-numbers { grid-template-columns: 1fr; gap: 16px; }
   .dash-sched-item { grid-template-columns: 1fr; gap: 4px; }
   .dash-aging { grid-template-columns: 1fr; }
