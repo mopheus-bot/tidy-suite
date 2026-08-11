@@ -1615,3 +1615,655 @@ function drawInvTableRow(ctx: DrawCtx, cols: InvColSpec[]): void {
 
 // Re-export the renderer as the default export too for convenience.
 export default renderBidProposal;
+
+// =============================================================================
+// Multi-page (long-form) renderers — locked 2026-08-11
+//
+// The single-page v3 templates cap at 16 items (proposal) and 16 items
+// (invoice). Bids/invoices that exceed the cap use these long-form
+// renderers, which flow line items across multiple US Letter pages with
+// a smaller page header on continuation pages, a page-number footer
+// on every page, and the SCOPE/total/sig/From (or PAYMENT TERMS/totals/From)
+// block on the LAST page only.
+//
+// Edge cases captured: 17, 25, 50 items (see sample-bid-long.mjs and
+// sample-invoice-long.mjs for the render harness).
+// =============================================================================
+
+const LONG_TITLE_SIZE = 28;
+const LONG_HEADER_RULE_Y_OFFSET = 28;
+const LONG_BODY_FONT = 10;
+const LONG_SUB_FONT = 8;
+const LONG_FREQ_FONT = 8;
+const LONG_ROW_HEIGHT = 32;       // description + sub + hairline + gap
+const LONG_BOTTOM_BLOCK_RESERVE = 280; // SCOPE+total+sig+From+footer
+
+/**
+ * Multi-page proposal renderer. Same brand language as the 1-page
+ * v3 template, but flows across pages. Used for bids with >16 items
+ * (the v3 one-page template throws at 17+).
+ *
+ * Layout per page:
+ *   - First page: full T monogram + "Cleaning Proposal" title + date
+ *     + customer subtitle + site address (same as v3)
+ *   - Continuation pages: smaller T monogram + "Cleaning Proposal" +
+ *     "(continued)" + page number
+ *   - All pages: page-number footer
+ *   - Last page: SCOPE OF WORK + heavy rule + Monthly Total +
+ *     sig block + From branding + TidySuite footer
+ */
+export async function renderBidProposalLong(input: BidProposalInput): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.setTitle(`Cleaning Proposal — ${input.customer?.name ?? 'Bid'}`);
+  doc.setAuthor(input.preparedBy.name);
+  doc.setProducer('TidySuite');
+  doc.setCreator('TidySuite');
+  doc.setCreationDate(new Date(input.proposalDate));
+
+  const helv = await doc.embedFont(StandardFonts.Helvetica);
+  const helvBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const timesBoldItalic = await doc.embedFont(StandardFonts.TimesRomanBoldItalic);
+
+  const PAGE_WIDTH = 612;
+  const PAGE_HEIGHT = 792;
+  const MARGIN_X = 56;
+  const MARGIN_TOP = 64;
+  const MARGIN_BOTTOM = 56;
+  const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
+
+  const showSubs: ReadonlyArray<'count' | 'sqft' | 'hours' | 'rate'> =
+    input.showSubCategories ?? ['count', 'sqft', 'hours', 'rate'];
+
+  // Two-col split if >8 items (same threshold as v3).
+  const useTwoColumn = input.lineItems.length > 8;
+
+  let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  page.drawRectangle({ x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, color: PAPER });
+  let y = PAGE_HEIGHT - MARGIN_TOP;
+  let pageNumber = 1;
+
+  const drawPageFooter = () => {
+    page.drawText(`Page ${pageNumber}`, {
+      x: PAGE_WIDTH - MARGIN_X - 50, y: MARGIN_BOTTOM - 18,
+      size: 8, font: helv, color: rgb(0.545, 0.494, 0.439),
+    });
+  };
+
+  const drawFirstPageHeader = () => {
+    // T monogram.
+    const monoSize = 22;
+    const monoY = y - monoSize + 4;
+    page.drawRectangle({ x: MARGIN_X, y: monoY, width: monoSize, height: monoSize, color: PRIMARY });
+    const tW = helvBold.widthOfTextAtSize('T', 15);
+    page.drawText('T', {
+      x: MARGIN_X + (monoSize - tW) / 2,
+      y: monoY + (monoSize - 15) / 2 + 2,
+      size: 15, font: helvBold, color: PAPER,
+    });
+    // Title.
+    page.drawText('Cleaning Proposal', {
+      x: MARGIN_X + monoSize + 14, y: monoY + monoSize - LONG_TITLE_SIZE - 2,
+      size: LONG_TITLE_SIZE, font: timesBoldItalic, color: INK,
+    });
+    // Date.
+    const dateStr = formatDate(input.proposalDate);
+    const dateW = helv.widthOfTextAtSize(dateStr, 9);
+    page.drawText(dateStr, {
+      x: PAGE_WIDTH - MARGIN_X - dateW, y: monoY + monoSize - 15,
+      size: 9, font: helv, color: INK_SOFT,
+    });
+    // Purple rule.
+    const ruleY = monoY - LONG_HEADER_RULE_Y_OFFSET;
+    page.drawLine({
+      start: { x: MARGIN_X, y: ruleY },
+      end: { x: PAGE_WIDTH - MARGIN_X, y: ruleY },
+      thickness: 0.75, color: PRIMARY,
+    });
+    y = ruleY - 20;
+    // Customer subtitle.
+    const customerName = input.customer?.name ?? '—';
+    page.drawText(customerName, {
+      x: MARGIN_X, y: y - 14,
+      size: 14, font: helvBold, color: INK,
+    });
+    y -= 14;
+    const siteAddr = input.building?.address ?? input.customer?.address ?? '';
+    if (siteAddr) {
+      page.drawText(siteAddr, {
+        x: MARGIN_X, y: y - 12,
+        size: 10, font: helv, color: INK_SOFT,
+      });
+      y -= 12;
+    }
+    y -= 24; // gap before LINE ITEMS
+  };
+
+  const drawContinuationHeader = () => {
+    // Smaller T monogram (just the square, no big title).
+    const monoSize = 14;
+    const monoY = y - monoSize + 4;
+    page.drawRectangle({ x: MARGIN_X, y: monoY, width: monoSize, height: monoSize, color: PRIMARY });
+    const tW = helvBold.widthOfTextAtSize('T', 10);
+    page.drawText('T', {
+      x: MARGIN_X + (monoSize - tW) / 2,
+      y: monoY + (monoSize - 10) / 2 + 1,
+      size: 10, font: helvBold, color: PAPER,
+    });
+    // Small "Cleaning Proposal (continued)" + page number.
+    page.drawText('Cleaning Proposal (continued)', {
+      x: MARGIN_X + monoSize + 10, y: y - 10,
+      size: 10, font: helvBold, color: INK,
+    });
+    const pnText = `Page ${pageNumber}`;
+    const pnW = helv.widthOfTextAtSize(pnText, 8);
+    page.drawText(pnText, {
+      x: PAGE_WIDTH - MARGIN_X - pnW, y: y - 10,
+      size: 8, font: helv, color: INK_SOFT,
+    });
+    // Small purple rule.
+    const ruleY = monoY - 16;
+    page.drawLine({
+      start: { x: MARGIN_X, y: ruleY },
+      end: { x: PAGE_WIDTH - MARGIN_X, y: ruleY },
+      thickness: 0.5, color: PRIMARY,
+    });
+    y = ruleY - 18;
+  };
+
+  const ensureSpace = (needed: number) => {
+    if (y - needed < MARGIN_BOTTOM) {
+      drawPageFooter();
+      page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+      page.drawRectangle({ x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, color: PAPER });
+      y = PAGE_HEIGHT - MARGIN_TOP;
+      pageNumber++;
+      drawContinuationHeader();
+    }
+  };
+
+  // === First page header ===
+  drawFirstPageHeader();
+
+  // === LINE ITEMS eyebrow ===
+  page.drawText('LINE ITEMS', {
+    x: MARGIN_X, y: y - 9,
+    size: 9, font: helvBold, color: INK_SOFT,
+  });
+  y -= 18;
+
+  // === Line items ===
+  // For multi-page, we use 1-col for the first batch and 2-col for
+  // continuation (if there are enough items to fill a 2-col page).
+  // For simplicity in this initial scaffold, we use the same column
+  // layout throughout: 1-col if ≤8 items, 2-col otherwise.
+  const drawRow = (li: typeof input.lineItems[number], colX: number, colWidth: number) => {
+    const count = li.count ?? 1;
+    const freq = li.freq ?? 'monthly';
+
+    // Main row.
+    page.drawText(li.description, {
+      x: colX, y,
+      size: LONG_BODY_FONT, font: helv, color: INK,
+    });
+    const priceText = formatCents(li.totalCents);
+    const priceW = helv.widthOfTextAtSize(priceText, LONG_BODY_FONT);
+    const priceX = colX + colWidth - priceW;
+    page.drawText(priceText, {
+      x: priceX, y,
+      size: LONG_BODY_FONT, font: helv, color: INK,
+    });
+    const freqW = helv.widthOfTextAtSize(freq, LONG_FREQ_FONT);
+    const freqRightX = useTwoColumn ? colX + colWidth - 50 : colX + colWidth - 90;
+    page.drawText(freq, {
+      x: freqRightX - freqW, y,
+      size: LONG_FREQ_FONT, font: helv, color: INK_SOFT,
+    });
+
+    // Sub-line.
+    const subY = y - 14;
+    const parts: string[] = [];
+    for (const key of showSubs) {
+      if (key === 'count') parts.push(`x${count}`);
+      else if (key === 'sqft') { if (li.sqft > 0) parts.push(`${li.sqft.toLocaleString('en-US')} sqft`); }
+      else if (key === 'hours') parts.push(`${(li.hoursX100 / 100).toFixed(1)} hrs`);
+      else if (key === 'rate') parts.push(`${formatCents(li.rateCentsPerHour)}/hr`);
+    }
+    const subText = parts.join('  ·  ');
+    if (subText) {
+      const subIndent = useTwoColumn ? 8 : 14;
+      page.drawText(subText, {
+        x: colX + subIndent, y: subY,
+        size: LONG_SUB_FONT, font: helv, color: INK_SOFT,
+      });
+    }
+
+    // Hairline.
+    const ruleY = subY - 6;
+    page.drawLine({
+      start: { x: colX, y: ruleY },
+      end: { x: colX + colWidth, y: ruleY },
+      thickness: 0.5, color: HAIRLINE,
+    });
+  };
+
+  if (!useTwoColumn) {
+    // 1-col: draw rows top-to-bottom, page-break when needed.
+    for (let i = 0; i < input.lineItems.length; i++) {
+      // Reserve space for the bottom block on the last page.
+      const isLast = i === input.lineItems.length - 1;
+      const needed = LONG_ROW_HEIGHT + (isLast ? LONG_BOTTOM_BLOCK_RESERVE : 0);
+      ensureSpace(needed);
+      drawRow(input.lineItems[i]!, MARGIN_X, CONTENT_WIDTH);
+      y -= LONG_ROW_HEIGHT;
+    }
+  } else {
+    // 2-col: split items evenly. Draw BOTH columns simultaneously on
+    // the same page (row by row), so they stay aligned. When a page
+    // runs out, break — both columns continue on the next page.
+    const half = Math.ceil(input.lineItems.length / 2);
+    const col1 = input.lineItems.slice(0, half);
+    const col2 = input.lineItems.slice(half);
+    const colGap = 24;
+    const colWidth = (CONTENT_WIDTH - colGap) / 2;
+    const colXLeft = MARGIN_X;
+    const colXRight = MARGIN_X + colWidth + colGap;
+
+    for (let i = 0; i < half; i++) {
+      const isLastLeft = i === col1.length - 1;
+      const isLastRight = i === col2.length - 1;
+      const needed = LONG_ROW_HEIGHT + ((isLastLeft || isLastRight) ? LONG_BOTTOM_BLOCK_RESERVE : 0);
+      ensureSpace(needed);
+      if (col1[i]) drawRow(col1[i]!, colXLeft, colWidth);
+      if (col2[i]) drawRow(col2[i]!, colXRight, colWidth);
+      y -= LONG_ROW_HEIGHT;
+    }
+  }
+
+  // === Bottom block: SCOPE + total + sig + From (on the last page) ===
+  // Heavy rule.
+  page.drawLine({
+    start: { x: MARGIN_X, y },
+    end: { x: PAGE_WIDTH - MARGIN_X, y },
+    thickness: 1.0, color: INK,
+  });
+  y -= 16;
+
+  // SCOPE OF WORK.
+  page.drawText('SCOPE OF WORK', {
+    x: MARGIN_X, y: y - 9,
+    size: 9, font: helvBold, color: INK_SOFT,
+  });
+  y -= 18;
+  const scopeLines = (input.scopeLines ?? [
+    'Janitorial service Mon / Wed / Fri evenings, 6:00 PM – 10:00 PM',
+    'All labor, supplies, and equipment included',
+    'Pricing valid for 30 days from proposal date',
+    'Net 30 invoicing; ACH preferred',
+  ]).slice(0, 4);
+  for (const line of scopeLines) {
+    page.drawText('—  ' + line, {
+      x: MARGIN_X, y: y - 10,
+      size: 9, font: helv, color: INK_SOFT,
+    });
+    y -= 12;
+  }
+  y -= 8;
+
+  // Thin rule.
+  page.drawLine({
+    start: { x: MARGIN_X, y },
+    end: { x: PAGE_WIDTH - MARGIN_X, y },
+    thickness: 0.5, color: HAIRLINE,
+  });
+  y -= 20;
+
+  // Monthly Total.
+  const totalSize = 22;
+  const totalAmountY = y - totalSize;
+  page.drawText('Monthly Total', {
+    x: MARGIN_X, y: totalAmountY + totalSize * 0.78 - 9,
+    size: 11, font: helv, color: INK_SOFT,
+  });
+  const monthlyCents = input.subtotals?.monthlyCents
+    ?? input.lineItems.reduce((s, li) => s + li.totalCents, 0);
+  const totalText = formatCents(monthlyCents);
+  const totalW = timesBoldItalic.widthOfTextAtSize(totalText, totalSize);
+  page.drawText(totalText, {
+    x: PAGE_WIDTH - MARGIN_X - totalW, y: totalAmountY,
+    size: totalSize, font: timesBoldItalic, color: INK,
+  });
+  y = totalAmountY - 20;
+
+  // Sig block.
+  page.drawLine({
+    start: { x: MARGIN_X, y },
+    end: { x: PAGE_WIDTH - MARGIN_X, y },
+    thickness: 0.5, color: HAIRLINE,
+  });
+  y -= 14;
+  page.drawText('ACCEPTED BY', { x: MARGIN_X, y, size: 8, font: helvBold, color: INK_SOFT });
+  page.drawText('DATE', { x: PAGE_WIDTH - MARGIN_X - 130, y, size: 8, font: helvBold, color: INK_SOFT });
+  y -= 22;
+  page.drawLine({
+    start: { x: MARGIN_X + 90, y }, end: { x: MARGIN_X + 290, y },
+    thickness: 0.7, color: INK_2,
+  });
+  page.drawLine({
+    start: { x: PAGE_WIDTH - MARGIN_X - 130, y }, end: { x: PAGE_WIDTH - MARGIN_X, y },
+    thickness: 0.7, color: INK_2,
+  });
+  y -= 20;
+
+  // From branding.
+  const fromParts: string[] = [`From ${input.preparedBy.name}`];
+  if (input.preparedBy.contactEmail) fromParts.push(input.preparedBy.contactEmail);
+  if (input.preparedBy.contactPhone) fromParts.push(input.preparedBy.contactPhone);
+  const fromText = fromParts.join('  ·  ');
+  const fromW = helv.widthOfTextAtSize(fromText, 9);
+  page.drawText(fromText, {
+    x: PAGE_WIDTH - MARGIN_X - fromW, y,
+    size: 9, font: helv, color: INK_SOFT,
+  });
+
+  // Final footer (page number on last page).
+  drawPageFooter();
+
+  return await doc.save();
+}
+
+/**
+ * Multi-page invoice renderer. Same brand language as the 1-page
+ * v3 template, but flows across pages. Used for invoices with >16 items.
+ */
+export async function renderInvoiceLong(input: InvoicePdfInput): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.setTitle(`Invoice ${input.invoiceNumber} — ${input.customer.name}`);
+  doc.setAuthor(input.preparedBy.name);
+  doc.setProducer('TidySuite');
+  doc.setCreator('TidySuite');
+  doc.setCreationDate(new Date(input.invoiceDate));
+
+  const helv = await doc.embedFont(StandardFonts.Helvetica);
+  const helvBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const timesBoldItalic = await doc.embedFont(StandardFonts.TimesRomanBoldItalic);
+
+  const PAGE_WIDTH = 612;
+  const PAGE_HEIGHT = 792;
+  const MARGIN_X = 56;
+  const MARGIN_TOP = 64;
+  const MARGIN_BOTTOM = 56;
+  const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
+
+  const itemCount = input.lineItems.length;
+  // Compact settings for the long-form (same as v3 13-16 branch).
+  const mainSize = 8;
+  const rowHeight = 14; // 3pt pad + 8pt text + 3pt pad
+  const padTop = 3;
+  const padBottom = 3;
+  const lastRowPadBottom = 8;
+  const termsFontSize = 7;
+  const termsLineGap = 10;
+  const totalSize = 18;
+
+  let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  page.drawRectangle({ x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, color: PAPER });
+  let y = PAGE_HEIGHT - MARGIN_TOP;
+  let pageNumber = 1;
+
+  const drawPageFooter = () => {
+    page.drawText(`Page ${pageNumber}`, {
+      x: PAGE_WIDTH - MARGIN_X - 50, y: MARGIN_BOTTOM - 18,
+      size: 8, font: helv, color: rgb(0.545, 0.494, 0.439),
+    });
+  };
+
+  const drawFirstPageHeader = () => {
+    const monoSize = 22;
+    const monoY = y - monoSize + 4;
+    page.drawRectangle({ x: MARGIN_X, y: monoY, width: monoSize, height: monoSize, color: PRIMARY });
+    const tW = helvBold.widthOfTextAtSize('T', 15);
+    page.drawText('T', {
+      x: MARGIN_X + (monoSize - tW) / 2,
+      y: monoY + (monoSize - 15) / 2 + 2,
+      size: 15, font: helvBold, color: PAPER,
+    });
+    page.drawText('Invoice', {
+      x: MARGIN_X + monoSize + 14, y: monoY + monoSize - LONG_TITLE_SIZE - 2,
+      size: LONG_TITLE_SIZE, font: timesBoldItalic, color: INK,
+    });
+    const dateStr = formatDate(input.invoiceDate);
+    const dateW = helv.widthOfTextAtSize(dateStr, 9);
+    page.drawText(dateStr, {
+      x: PAGE_WIDTH - MARGIN_X - dateW, y: monoY + monoSize - 15,
+      size: 9, font: helv, color: INK_SOFT,
+    });
+    const ruleY = monoY - LONG_HEADER_RULE_Y_OFFSET;
+    page.drawLine({
+      start: { x: MARGIN_X, y: ruleY },
+      end: { x: PAGE_WIDTH - MARGIN_X, y: ruleY },
+      thickness: 0.75, color: PRIMARY,
+    });
+    y = ruleY - 20;
+    // BILL TO.
+    page.drawText('BILL TO', { x: MARGIN_X, y: y - 8, size: 8, font: helvBold, color: INK_SOFT });
+    const billY = y - 22;
+    page.drawText(input.customer.name, { x: MARGIN_X, y: billY, size: 13, font: helvBold, color: INK });
+    let custY = billY - 12;
+    for (const field of [input.customer.contactName, input.customer.address, input.customer.contactEmail, input.customer.contactPhone]) {
+      if (field) {
+        page.drawText(field, { x: MARGIN_X, y: custY, size: 10, font: helv, color: INK_SOFT });
+        custY -= 12;
+      }
+    }
+    // Invoice meta (right column).
+    const metaColX = PAGE_WIDTH - MARGIN_X - 200;
+    let metaY = y - 8;
+    const drawMeta = (key: string, value: string, bold = false) => {
+      page.drawText(key.toUpperCase(), { x: metaColX, y: metaY, size: 8, font: helvBold, color: INK_SOFT });
+      const vW = helv.widthOfTextAtSize(value, 11);
+      page.drawText(value, {
+        x: PAGE_WIDTH - MARGIN_X - vW, y: metaY,
+        size: 11, font: bold ? helvBold : helv, color: INK,
+      });
+      metaY -= 14;
+    };
+    drawMeta('Invoice #', input.invoiceNumber, true);
+    drawMeta('Issued', formatDate(input.invoiceDate));
+    if (input.dueDate) drawMeta('Due', formatDate(input.dueDate), true);
+    const statusColor = input.status === 'paid' ? PRIMARY
+      : input.status === 'overdue' ? rgb(0.78, 0.35, 0.24)
+      : input.status === 'sent' ? INK
+      : INK_SOFT;
+    page.drawText('STATUS', { x: metaColX, y: metaY, size: 8, font: helvBold, color: INK_SOFT });
+    const sW = helv.widthOfTextAtSize(input.status.toUpperCase(), 11);
+    page.drawText(input.status.toUpperCase(), {
+      x: PAGE_WIDTH - MARGIN_X - sW, y: metaY,
+      size: 11, font: helvBold, color: statusColor,
+    });
+    y = Math.min(custY, metaY) - 20;
+  };
+
+  const drawContinuationHeader = () => {
+    const monoSize = 14;
+    const monoY = y - monoSize + 4;
+    page.drawRectangle({ x: MARGIN_X, y: monoY, width: monoSize, height: monoSize, color: PRIMARY });
+    const tW = helvBold.widthOfTextAtSize('T', 10);
+    page.drawText('T', {
+      x: MARGIN_X + (monoSize - tW) / 2,
+      y: monoY + (monoSize - 10) / 2 + 1,
+      size: 10, font: helvBold, color: PAPER,
+    });
+    page.drawText('Invoice (continued)', {
+      x: MARGIN_X + monoSize + 10, y: y - 10,
+      size: 10, font: helvBold, color: INK,
+    });
+    const pnText = `Page ${pageNumber}`;
+    const pnW = helv.widthOfTextAtSize(pnText, 8);
+    page.drawText(pnText, {
+      x: PAGE_WIDTH - MARGIN_X - pnW, y: y - 10,
+      size: 8, font: helv, color: INK_SOFT,
+    });
+    const ruleY = monoY - 16;
+    page.drawLine({
+      start: { x: MARGIN_X, y: ruleY },
+      end: { x: PAGE_WIDTH - MARGIN_X, y: ruleY },
+      thickness: 0.5, color: PRIMARY,
+    });
+    y = ruleY - 18;
+  };
+
+  const ensureSpace = (needed: number) => {
+    if (y - needed < MARGIN_BOTTOM) {
+      drawPageFooter();
+      page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+      page.drawRectangle({ x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, color: PAPER });
+      y = PAGE_HEIGHT - MARGIN_TOP;
+      pageNumber++;
+      drawContinuationHeader();
+    }
+  };
+
+  const qtyRightX = MARGIN_X + CONTENT_WIDTH - 200;
+  const rateRightX = MARGIN_X + CONTENT_WIDTH - 100;
+  const totalRightX = MARGIN_X + CONTENT_WIDTH;
+  const descMaxWidth = qtyRightX - MARGIN_X - 10;
+  const DESC_CHAR_LIMIT = 50;
+
+  // === First page header ===
+  drawFirstPageHeader();
+
+  // === LINE ITEMS eyebrow ===
+  page.drawText('LINE ITEMS', {
+    x: MARGIN_X, y: y - 9,
+    size: 9, font: helvBold, color: INK_SOFT,
+  });
+  y -= 14;
+
+  // Header row.
+  page.drawText('DESCRIPTION', { x: MARGIN_X, y: y - 8, size: 8, font: helvBold, color: INK_SOFT });
+  const drawRightHeader = (text: string, xRight: number) => {
+    const w = helvBold.widthOfTextAtSize(text, 8);
+    page.drawText(text, { x: xRight - w, y: y - 8, size: 8, font: helvBold, color: INK_SOFT });
+  };
+  drawRightHeader('QTY', qtyRightX);
+  drawRightHeader('RATE', rateRightX);
+  drawRightHeader('TOTAL', totalRightX);
+  y -= 12;
+  page.drawLine({
+    start: { x: MARGIN_X, y }, end: { x: MARGIN_X + CONTENT_WIDTH, y },
+    thickness: 0.5, color: HAIRLINE,
+  });
+  y -= padTop;
+
+  // === Line items ===
+  const sortedItems = [...input.lineItems].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  for (let i = 0; i < sortedItems.length; i++) {
+    const li = sortedItems[i]!;
+    const isLast = i === sortedItems.length - 1;
+    const thisPadBottom = isLast ? lastRowPadBottom : padBottom;
+    const needed = rowHeight + (isLast ? 240 : 0);
+    ensureSpace(needed);
+    const textY = y - mainSize;
+    // Description with cap.
+    const charCapped = li.description.length > DESC_CHAR_LIMIT
+      ? li.description.slice(0, DESC_CHAR_LIMIT - 1) + '…'
+      : li.description;
+    const descText = truncateToWidth(charCapped, mainSize, helv, descMaxWidth);
+    page.drawText(descText, { x: MARGIN_X, y: textY, size: mainSize, font: helv, color: INK });
+    const qtyText = `${formatQty(li.qtyX100)} hrs`;
+    const qtyW = helv.widthOfTextAtSize(qtyText, mainSize);
+    page.drawText(qtyText, { x: qtyRightX - qtyW, y: textY, size: mainSize, font: helv, color: INK });
+    const rateText = formatCents(li.rateCents);
+    const rateW = helv.widthOfTextAtSize(rateText, mainSize);
+    page.drawText(rateText, { x: rateRightX - rateW, y: textY, size: mainSize, font: helv, color: INK });
+    const totText = formatCents(li.totalCents);
+    const totW = helvBold.widthOfTextAtSize(totText, mainSize);
+    page.drawText(totText, { x: totalRightX - totW, y: textY, size: mainSize, font: helvBold, color: INK });
+    const ruleY = y - mainSize - thisPadBottom;
+    page.drawLine({
+      start: { x: MARGIN_X, y: ruleY },
+      end: { x: MARGIN_X + CONTENT_WIDTH, y: ruleY },
+      thickness: 0.5, color: HAIRLINE,
+    });
+    y = ruleY - padTop;
+  }
+  // Heavy rule below the table.
+  const lastRowY = y + padTop;
+  page.drawLine({
+    start: { x: MARGIN_X, y: lastRowY + 2 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: lastRowY + 2 },
+    thickness: 1.0, color: INK,
+  });
+  y = lastRowY - 10;
+
+  // === Bottom block: PAYMENT TERMS + Subtotal + Total Due + From ===
+  // PAYMENT TERMS.
+  page.drawText('PAYMENT TERMS', { x: MARGIN_X, y: y, size: 9, font: helvBold, color: INK_SOFT });
+  y -= 12;
+  const termsLines = input.paymentTerms ?? [
+    'Payment is due by the due date above.',
+    'A 1.5% per-month late fee applies to overdue balances.',
+    'Please reference the invoice number on your payment.',
+  ];
+  for (const line of termsLines) {
+    page.drawText('—  ' + line, {
+      x: MARGIN_X, y, size: termsFontSize, font: helv, color: INK_SOFT,
+    });
+    y -= termsLineGap;
+  }
+  y -= 8;
+
+  // Thin rule.
+  page.drawLine({
+    start: { x: MARGIN_X, y }, end: { x: PAGE_WIDTH - MARGIN_X, y },
+    thickness: 0.5, color: HAIRLINE,
+  });
+  y -= 16;
+
+  // Subtotal.
+  page.drawText('Subtotal', { x: MARGIN_X, y, size: 9, font: helv, color: INK_SOFT });
+  const subW = helv.widthOfTextAtSize(formatCents(input.subtotalCents), 9);
+  page.drawText(formatCents(input.subtotalCents), {
+    x: totalRightX - subW, y, size: 9, font: helv, color: INK,
+  });
+  y -= 13;
+  if (input.taxCents !== 0) {
+    page.drawText('Tax', { x: MARGIN_X, y, size: 9, font: helv, color: INK_SOFT });
+    const taxW = helv.widthOfTextAtSize(formatCents(input.taxCents), 9);
+    page.drawText(formatCents(input.taxCents), {
+      x: totalRightX - taxW, y, size: 9, font: helv, color: INK,
+    });
+    y -= 13;
+  }
+  y -= 4;
+
+  // Total Due.
+  const totalAmountY = y - totalSize;
+  page.drawText('Total Due', {
+    x: MARGIN_X, y: totalAmountY + totalSize * 0.78 - 9,
+    size: 11, font: helv, color: INK_SOFT,
+  });
+  const totalText = formatCents(input.totalCents);
+  const totalW = timesBoldItalic.widthOfTextAtSize(totalText, totalSize);
+  page.drawText(totalText, {
+    x: totalRightX - totalW, y: totalAmountY,
+    size: totalSize, font: timesBoldItalic, color: INK,
+  });
+  y = totalAmountY - 20;
+
+  // From branding.
+  const fromParts: string[] = [`From ${input.preparedBy.name}`];
+  if (input.preparedBy.contactEmail) fromParts.push(input.preparedBy.contactEmail);
+  if (input.preparedBy.contactPhone) fromParts.push(input.preparedBy.contactPhone);
+  const fromText = fromParts.join('  ·  ');
+  const fromW = helv.widthOfTextAtSize(fromText, 9);
+  page.drawText(fromText, {
+    x: PAGE_WIDTH - MARGIN_X - fromW, y,
+    size: 9, font: helv, color: INK_SOFT,
+  });
+
+  // Final footer.
+  drawPageFooter();
+
+  return await doc.save();
+}
