@@ -406,7 +406,7 @@ async function processOnboardingCadence(
   // Find orgs created in the last 14 days. After 14 days the
   // in-app checklist auto-collapses (§22.7) and we stop sending.
   // No tier filter — Free / Solo / Pro / Business all get this
-  // cadence; only the body shifts by tier (Solo+ see DocuSign
+  // cadence; only the body shifts by tier (Solo+ see native e-sign
   // copy, Free sees print-and-sign copy).
   const cutoff = new Date(todayUtcMidnight.getTime() - 14 * DAY_MS);
   const orgs = await db

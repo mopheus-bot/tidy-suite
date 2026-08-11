@@ -278,15 +278,17 @@ describe('onboardingDay7 template (PR J §22.2)', () => {
       bidsCount: 2,
       appUrl: 'https://tidyhq.app/app',
     });
-    expect(t.subject).toContain('without DocuSign');
+    // Subject reframed 2026-08-11: "How to win a bid for free" — no
+    // DocuSign mention. See docs/PRICING-DECISION-LOG.md §3.2.
+    expect(t.subject).toContain('for free');
     expect(t.html).toContain('free tier');
     expect(t.html).toContain('Print the PDF');
     expect(t.html).toContain('Open your dashboard');
-    expect(t.html).not.toContain('DocuSign envelope');
+    expect(t.html).not.toContain('DocuSign');
     expect(t.text).toContain('Print the PDF');
   });
 
-  it('uses paid-tier copy (DocuSign + share link) when tier is business', () => {
+  it('uses paid-tier copy (native e-sign + share link) when tier is business', () => {
     const t = onboardingDay7({
       firstName: 'Sarah',
       orgName: 'Acme',
@@ -295,11 +297,13 @@ describe('onboardingDay7 template (PR J §22.2)', () => {
       appUrl: 'https://tidyhq.app/app',
     });
     expect(t.subject).toContain('Share your bid');
-    expect(t.html).toContain('DocuSign envelope');
+    // Paid tier now uses native e-sign copy, not DocuSign.
+    expect(t.html).toContain('native e-sign');
     expect(t.html).toContain('share link');
     expect(t.html).toContain('Send your next bid');
     expect(t.html).not.toContain('Print the PDF');
-    expect(t.text).toContain('DocuSign envelope');
+    expect(t.html).not.toContain('DocuSign');
+    expect(t.text).toContain('native e-sign');
   });
 
   it('pluralizes bid count', () => {
@@ -332,7 +336,7 @@ describe('trialRecap template (PR J §22.2 — Business only, day 14)', () => {
     expect(t.html).toContain('4');
     expect(t.html).toContain('convert to Business');
     expect(t.html).toContain('/admin');
-    expect(t.html).toContain('share links, DocuSign envelopes');
+    expect(t.html).toContain('share links, native e-sign');
     expect(t.text).toContain('7');
     expect(t.text).toContain('4');
     expect(t.text).toContain('/admin');
@@ -467,7 +471,7 @@ describe('whiteGloveCheckin template (PR K, §22.3)', () => {
     });
     expect(t.subject).toBe("One week in, Morgan. How's it going?");
     expect(t.html).toContain('One week in, Morgan');
-    expect(t.html).toContain('DocuSign');
+    expect(t.html).toContain('signed bid');
     expect(t.html).toContain('/concierge');
     expect(t.text).toContain('Send a Concierge ticket');
   });

@@ -336,8 +336,8 @@ const TIER_INFO: Record<SubscriptionTier, { name: string; price: string; tagline
     tagline: 'One operator, one crew.',
     features: [
       '25 bids / month',
-      '50 customers',
-      '10 DocuSign envelopes (then $0.50 each)',
+      '20 customers',
+      '1 recurring contract',
       'Bid-send email + share-link view tracking',
       'Concierge support · 24h response, M-F',
     ],
@@ -348,8 +348,9 @@ const TIER_INFO: Record<SubscriptionTier, { name: string; price: string; tagline
     tagline: 'For the operator who wants headroom.',
     features: [
       'Up to 5 users · 1 Team',
-      '100 bids / month · 200 customers',
-      'Unlimited recurring contracts + autopay',
+      '75 bids / month · 50 customers',
+      '50 recurring contracts + autopay',
+      'AI drafting on every bid',
       'Better proposal tracking + the morning brief',
       'Concierge support · 24h response, priority',
     ],
@@ -359,10 +360,10 @@ const TIER_INFO: Record<SubscriptionTier, { name: string; price: string; tagline
     price: '$99/mo',
     tagline: 'Multi-user, multi-Team, white-glove.',
     features: [
-      'Up to 100 users · 1–5 Teams',
-      '500 bids / month · 1,000 customers',
+      'Up to 20 users · 1–5 Teams',
+      '200 bids / month · 150 customers',
       '20 price profiles',
-      'Unlimited recurring contracts + autopay',
+      '250 recurring contracts + autopay',
       'Better proposal tracking + the morning brief',
       'White-glove onboarding (1–2h with the team)',
     ],
@@ -372,10 +373,11 @@ const TIER_INFO: Record<SubscriptionTier, { name: string; price: string; tagline
     price: '$139/mo',
     tagline: 'Up to 20 Teams, dedicated CSM, package deals.',
     features: [
-      'Unlimited bids · unlimited customers',
-      '2,000 AI drafts / month + $0.10/draft overage',
-      'Unlimited users · up to 20 Teams',
-      'Native e-sign (unlimited) · DocuSign on request',
+      '100+ users · up to 20 Teams',
+      '500 bids / month · 500+ customers',
+      '50+ price profiles',
+      'Recurring contracts by request',
+      'AI drafting on every bid',
       'Dedicated CSM · package deals on request',
     ],
   },
@@ -422,7 +424,7 @@ function renderBillingBody(args: RenderBillingArgs): string {
   const subhead = isActiveSubscription
     ? `Your subscription is active. Switch tiers any time — we prorate the difference.`
     : trial?.isActive
-      ? `Your Business trial ends ${trial.daysRemaining === 0 ? 'today' : `in ${trial.daysRemaining} day${trial.daysRemaining === 1 ? '' : 's'}`}. Convert now to keep share links, DocuSign envelopes, and concierge support.`
+      ? `Your Business trial ends ${trial.daysRemaining === 0 ? 'today' : `in ${trial.daysRemaining} day${trial.daysRemaining === 1 ? '' : 's'}`}. Convert now to keep share links, native e-sign, and concierge support.`
       : 'Solo, Pro, or Business — pick the one that fits your crew size.';
 
   const offlineBanner = isStripeLive ? '' : `

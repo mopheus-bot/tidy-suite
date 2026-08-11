@@ -45,7 +45,7 @@ const POINTS: Record<UsageEventType, number> = {
   // for using the AI, they should score higher for shipping bids.
   llm_bid_draft: 0,
   // §20 / PR G: fired by POST /api/bids/:id/send. The operator actually
-  // sent the bid (share-link email for Free, DocuSign envelope for
+  // sent the bid (share-link email for Free, native e-sign envelope for
   // Business+ after PR H). High-intent action; counts the same as
   // the older "bid_shared" event so existing dashboards keep working.
   bid_sent: 20,

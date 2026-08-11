@@ -932,9 +932,11 @@ export const usageEvents = sqliteTable(
         // metering (Free 3, Solo 25, Pro 100, Business unlimited).
         'llm_bid_draft',
         // §20 / PR G: fired by POST /api/bids/:id/send. Records the
-        // share-link email (Free tier) or, after PR H, the DocuSign
+        // share-link email (Free tier) or, after PR H, the native
         // envelope creation (Business+ tier). Both modes count toward
-        // the trial health score.
+        // the trial health score. As of 2026-08-11 the DocuSign path
+        // is dropped in favor of native e-sign only — see
+        // docs/PRICING-DECISION-LOG.md §3.2.
         'bid_sent',
       ],
     }).notNull(),

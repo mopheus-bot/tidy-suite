@@ -284,9 +284,9 @@ export function requireRole(...allowed: Role[]): MiddlewareHandler<AppContext> {
  * with `{ error: 'insufficient_tier', required, current, message }`
  * so the UI can render an upgrade CTA instead of a generic forbidden.
  *
- * Used by §17.2 / PR B (tier-gating) and §20 (DocuSign Path 0/1).
+ * Used by §17.2 / PR B (tier-gating) and §20 (native e-sign Path 0/1).
  * The free tier is "do anything in the calculator"; business+ unlocks
- * share links, DocuSign envelopes, and the bid-send workflow.
+ * share links, native e-sign envelopes, and the bid-send workflow.
  *
  * v0.9.1 (§6) — added 'solo' (rank 1) and 'pro' (rank 2) for the
  * new pricing model. Solo/Pro ship with Stripe in PR C; v1 code
