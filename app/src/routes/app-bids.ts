@@ -178,6 +178,19 @@ function renderBidsList(
               : b.prospectId
                 ? `${prospectNameById[b.prospectId] ?? '—'} (prospect)`
                 : '—';
+            // PR F (§view-tracking) — surface the "viewed" timestamp on the
+            // bid list. The date on the card is "updated" (most recent write);
+            // viewing a bid also bumps updatedAt, so the two would race.
+            // We want a distinct "Last viewed" line so the operator can
+            // tell at-a-glance whether the customer has actually opened
+            // the proposal. Rendered as a small amber-tinged line
+            // below the date when the bid has been viewed at least once.
+            const viewedAtIso = b.viewedAt
+              ? (b.viewedAt instanceof Date ? b.viewedAt.toISOString() : b.viewedAt)
+              : null;
+            const viewedLine = viewedAtIso
+              ? `<div class="bid-card-viewed" title="Last viewed ${escape(formatAbsoluteDate(viewedAtIso))}">👁 viewed ${escape(formatRelativeDate(viewedAtIso))}</div>`
+              : '';
             return `<li><a class="bid-card" href="/app/bids/${escape(b.id)}" aria-label="Open ${escape(b.title)}">
               <div class="bid-card-info">
                 <div class="bid-card-title">${escape(b.title)}</div>
@@ -187,6 +200,7 @@ function renderBidsList(
               <div>
                 <div class="bid-card-money">${formatCentsServer(b.totalCents)}</div>
                 <div class="bid-card-date" title="${escape(formatAbsoluteDate(b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt))}">${escape(formatRelativeDate(b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt))}</div>
+                ${viewedLine}
               </div>
             </a></li>`;
           }).join('')}

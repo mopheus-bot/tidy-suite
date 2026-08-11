@@ -2009,6 +2009,15 @@ a:hover { color: var(--terra-deep); }
   font-size: 12px; color: rgba(0, 0, 0, 0.5);
   margin-top: 2px;
 }
+/* PR F (§view-tracking) — small "viewed N ago" line under the date,
+   amber-tinged so it reads as a positive-engagement signal rather
+   than blending into the muted "updated" timestamp above it. */
+.bid-card-viewed {
+  text-align: right;
+  font-size: 11px; color: #B07A1E;
+  margin-top: 2px;
+  font-weight: 500;
+}
 .bid-card-empty {
   padding: 32px; text-align: center;
   font-size: 14px; color: rgba(0, 0, 0, 0.5);
