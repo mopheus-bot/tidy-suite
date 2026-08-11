@@ -2437,13 +2437,13 @@ a:hover { color: var(--terra-deep); }
    One big cream card with 4 columns inside (Draft, Sent, Viewed, Won).
    Bid chips are small cream rectangles with a colored top bar.
    ============================================================================= */
-.pipeline-shell { max-width: 1180px; }
+.pipeline-shell { max-width: 960px; }
 .pipeline-board {
   background: var(--paper);
   color: var(--ink);
   border: 1px solid #d4af37;
   border-radius: 20px;
-  padding: 40px 32px;
+  padding: 48px 44px;
   box-shadow:
     0 0 90px 24px rgba(167, 139, 250, 0.4),
     0 24px 64px rgba(0, 0, 0, 0.55);
@@ -2885,6 +2885,27 @@ export const APP_TOPNAV: TopNavItem[] = [
 ];
 
 /**
+ * Display names for each tier. Used by the trial banner (and any
+ * other surface that needs to spell out the current tier) so the
+ * label always matches the actual `tier` column. v0.9.1: the
+ * pre-trial signup flow was hardcoded "Business" — when an org
+ * was manually promoted to a non-Business tier (TidySuite team
+ * doing a comp, an early-access promo, a stale trial on a
+ * different tier, etc.), the banner still said "Business". This
+ * map is the single source of truth.
+ */
+export const TIER_DISPLAY_NAME: Record<
+  'free' | 'solo' | 'pro' | 'business' | 'corporate',
+  string
+> = {
+  free: 'Free',
+  solo: 'Solo',
+  pro: 'Pro',
+  business: 'Business',
+  corporate: 'Corporate',
+};
+
+/**
  * Render the trial-countdown banner. Only call this when the trial is
  * currently active (i.e. `trial.isActive === true`).
  *
@@ -2902,10 +2923,11 @@ export const APP_TOPNAV: TopNavItem[] = [
  */
 export function renderTrialBanner(trial: TrialState): string {
   const message = formatTrialCountdownMessage(trial.daysRemaining, trial.hoursRemaining);
+  const tierName = TIER_DISPLAY_NAME[trial.tier] ?? trial.tier;
   return `<div class="trial-banner" role="status" aria-live="polite" data-trial="active" data-trial-ends-at="${trial.trialEndsAt ?? ''}">
     <span class="trial-text">
       <span class="trial-pill">TRIAL</span>
-      <span>You're on the <span class="trial-count">Business</span> trial — <span class="trial-count">${escape(message)}</span>.</span>
+      <span>You're on the <span class="trial-count">${escape(tierName)}</span> trial — <span class="trial-count">${escape(message)}</span>.</span>
     </span>
     <a class="trial-cta" href="/app/billing">Choose a plan</a>
   </div>`;

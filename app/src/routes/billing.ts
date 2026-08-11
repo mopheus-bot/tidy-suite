@@ -35,6 +35,7 @@ import {
   APP_TOPNAV,
   escape,
   renderShell,
+  TIER_DISPLAY_NAME,
   type OrgSummary,
   type SessionUser,
 } from '../lib/page';
@@ -424,7 +425,7 @@ function renderBillingBody(args: RenderBillingArgs): string {
   const subhead = isActiveSubscription
     ? `Your subscription is active. Switch tiers any time — we prorate the difference.`
     : trial?.isActive
-      ? `Your Business trial ends ${trial.daysRemaining === 0 ? 'today' : `in ${trial.daysRemaining} day${trial.daysRemaining === 1 ? '' : 's'}`}. Convert now to keep share links, native e-sign, and concierge support.`
+      ? `Your ${TIER_DISPLAY_NAME[trial.tier] ?? trial.tier} trial ends ${trial.daysRemaining === 0 ? 'today' : `in ${trial.daysRemaining} day${trial.daysRemaining === 1 ? '' : 's'}`}. Convert now to keep share links, native e-sign, and concierge support.`
       : 'Solo, Pro, or Business — pick the one that fits your crew size.';
 
   const offlineBanner = isStripeLive ? '' : `
