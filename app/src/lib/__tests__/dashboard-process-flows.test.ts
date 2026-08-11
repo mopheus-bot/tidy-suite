@@ -1,120 +1,127 @@
 /**
- * Tests for the dashboard v2 process flows (DASHBOARD-V2.md §PR 3).
+ * Tests for the dashboard v2 process flows (DASHBOARD-V2.md §PR 3,
+ * revised 2026-08-11).
  *
- * Pure render + visibility tests. The 3 v1 flows are:
- *   1. Create your next bid (4 steps)
- *   2. Send your first bid (3 steps, tier-aware step 2)
- *   3. Add your team (2 steps)
+ * Pure render tests. The v2 design is a vertical "Playbook" of
+ * 4 always-visible stages (no visibility predicates). The steps
+ * within each stage are tier-aware (the "Send" stage differs
+ * between Free and Pro+).
  */
 import { describe, it, expect } from 'vitest';
 import { renderProcessFlows, PROCESS_FLOWS } from '../dashboard-process-flows';
 
-const NEW_ORG = {
-  bidCount: 0,
-  draftBidCount: 0,
-  sentBidCount: 0,
-  lastBidDaysAgo: 9999,
-  memberCount: 1,
-};
-
-describe('PROCESS_FLOWS catalog', () => {
-  it('has 3 flows in the v1 catalog', () => {
-    expect(PROCESS_FLOWS.length).toBe(3);
+describe('PROCESS_FLOWS catalog (v2 — persistent playbook)', () => {
+  it('has 4 stages in the v2 catalog', () => {
+    expect(PROCESS_FLOWS.length).toBe(4);
   });
 
-  it('every flow has a unique id and visible() predicate', () => {
+  it('every stage has a unique id, title, and steps() function', () => {
     const ids = PROCESS_FLOWS.map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const f of PROCESS_FLOWS) {
-      expect(typeof f.visible).toBe('function');
+      expect(f.title.length).toBeGreaterThan(0);
+      expect(typeof f.steps).toBe('function');
     }
   });
-});
 
-describe('flow visibility', () => {
-  it('create-bid: shows for new orgs (0 bids)', () => {
-    const f = PROCESS_FLOWS.find((x) => x.id === 'create-bid')!;
-    expect(f.visible(NEW_ORG)).toBe(true);
+  it('has the v2 stage order: setup → build → send → track', () => {
+    expect(PROCESS_FLOWS.map((f) => f.id)).toEqual(['setup', 'build', 'send', 'track']);
   });
 
-  it('create-bid: hides once org has 10+ bids AND last bid was recent', () => {
-    const f = PROCESS_FLOWS.find((x) => x.id === 'create-bid')!;
-    expect(f.visible({ ...NEW_ORG, bidCount: 12, lastBidDaysAgo: 1 })).toBe(false);
-    // Re-appears if the last bid is >7 days old
-    expect(f.visible({ ...NEW_ORG, bidCount: 12, lastBidDaysAgo: 14 })).toBe(true);
+  it('setup stage has 3 prereq steps (profile, building, customer)', () => {
+    const f = PROCESS_FLOWS.find((x) => x.id === 'setup')!;
+    const steps = f.steps('corporate');
+    expect(steps).toHaveLength(3);
+    expect(steps[0]!.label).toMatch(/price profile/i);
+    expect(steps[1]!.label).toMatch(/building/i);
+    expect(steps[2]!.label).toMatch(/customer/i);
   });
 
-  it('send-bid: shows when there are draft bids', () => {
-    const f = PROCESS_FLOWS.find((x) => x.id === 'send-bid')!;
-    expect(f.visible({ ...NEW_ORG, draftBidCount: 0 })).toBe(false);
-    expect(f.visible({ ...NEW_ORG, draftBidCount: 2 })).toBe(true);
+  it('build stage has 1 step (the calculator)', () => {
+    const f = PROCESS_FLOWS.find((x) => x.id === 'build')!;
+    expect(f.steps('corporate')).toHaveLength(1);
+    expect(f.steps('corporate')[0]!.label).toMatch(/calculator/i);
   });
 
-  it('add-team: shows only when the org is solo', () => {
-    const f = PROCESS_FLOWS.find((x) => x.id === 'add-team')!;
-    expect(f.visible({ ...NEW_ORG, memberCount: 1 })).toBe(true);
-    expect(f.visible({ ...NEW_ORG, memberCount: 2 })).toBe(false);
-    expect(f.visible({ ...NEW_ORG, memberCount: 5 })).toBe(false);
+  it('track stage has 2 steps (watch pipeline, mark outcome)', () => {
+    const f = PROCESS_FLOWS.find((x) => x.id === 'track')!;
+    const steps = f.steps('corporate');
+    expect(steps).toHaveLength(2);
+    expect(steps[0]!.label).toMatch(/pipeline/i);
+    expect(steps[1]!.label).toMatch(/won|lost|mark/i);
   });
 });
 
 describe('tier-aware step rendering', () => {
-  it('send-bid step 2 differs between Free and Pro+', () => {
-    const f = PROCESS_FLOWS.find((x) => x.id === 'send-bid')!;
+  it('send stage: Free renders 1 step ("Print + sign"); Pro+ renders 1 step ("Send via TidySuite")', () => {
+    const f = PROCESS_FLOWS.find((x) => x.id === 'send')!;
     const freeSteps = f.steps('free');
     const proSteps = f.steps('corporate');
-    expect(freeSteps[1]!.label).toMatch(/print/i);
-    expect(proSteps[1]!.label).toMatch(/send/i);
-    // Step 1 and step 3 are the same across tiers.
-    expect(freeSteps[0]!.label).toBe(proSteps[0]!.label);
-    expect(freeSteps[2]!.label).toBe(proSteps[2]!.label);
+    expect(freeSteps).toHaveLength(1);
+    expect(proSteps).toHaveLength(1);
+    expect(freeSteps[0]!.label).toMatch(/print.*sign/i);
+    expect(proSteps[0]!.label).toMatch(/send via tidyos/i);
   });
 
-  it('create-bid is the same across tiers (4 steps)', () => {
-    const f = PROCESS_FLOWS.find((x) => x.id === 'create-bid')!;
-    expect(f.steps('free')).toHaveLength(4);
-    expect(f.steps('corporate')).toHaveLength(4);
+  it('other stages render identically across tiers (no tier gate)', () => {
+    for (const id of ['setup', 'build', 'track']) {
+      const f = PROCESS_FLOWS.find((x) => x.id === id)!;
+      const freeSteps = f.steps('free');
+      const proSteps = f.steps('corporate');
+      expect(freeSteps.map((s) => s.label)).toEqual(proSteps.map((s) => s.label));
+    }
   });
 });
 
-describe('renderProcessFlows', () => {
-  it('returns empty string when no flows are visible', () => {
-    // All-org-active state: lots of bids (no create-bid), no drafts
-    // (no send-bid), multiple members (no add-team).
-    const html = renderProcessFlows('corporate', {
-      bidCount: 50,
-      draftBidCount: 0,
-      sentBidCount: 0,
-      lastBidDaysAgo: 1,
-      memberCount: 5,
-    });
+describe('renderProcessFlows (the playbook)', () => {
+  it('renders ALL 4 stages always (no visibility filter — persistent)', () => {
+    const html = renderProcessFlows('corporate');
+    for (const f of PROCESS_FLOWS) {
+      expect(html).toContain(`data-flow-id="${f.id}"`);
+    }
+  });
+
+  it('emits 3 ↓ dividers between the 4 stages (4 stages = 3 dividers)', () => {
+    const html = renderProcessFlows('corporate');
+    const dividerCount = (html.match(/dash-flow-divider/g) ?? []).length;
+    expect(dividerCount).toBe(3);
+  });
+
+  it('uses the right aria-label on the section', () => {
+    const html = renderProcessFlows('corporate');
+    expect(html).toContain('aria-label="Tidy playbook"');
+  });
+
+  it('every step renders as an <a class="dash-flow-step-link"> (clickable)', () => {
+    const html = renderProcessFlows('corporate');
+    // The setup stage alone has 3 steps → 3 clickable links.
+    // The other stages add up to 4 more = 7 total.
+    const linkCount = (html.match(/class="dash-flow-step-link"/g) ?? []).length;
+    expect(linkCount).toBe(7);
+  });
+
+  it('the CTA per stage reads as the first step\'s label (e.g. "Add a price profile →")', () => {
+    const html = renderProcessFlows('corporate');
+    expect(html).toContain('Add a price profile →');
+    expect(html).toContain('Open the bid calculator →');
+    expect(html).toContain('Send via TidySuite →');
+    expect(html).toContain('Watch the pipeline →');
+  });
+
+  it('renders tier-specific copy for the "Send" stage CTA', () => {
+    const freeHtml = renderProcessFlows('free');
+    const proHtml = renderProcessFlows('corporate');
+    expect(freeHtml).toContain('Print + sign on paper →');
+    expect(proHtml).toContain('Send via TidySuite →');
+  });
+
+  it('returns empty string when given an empty flows array', () => {
+    const html = renderProcessFlows('corporate', []);
     expect(html).toBe('');
   });
 
-  it('renders only the visible flows', () => {
-    const html = renderProcessFlows('corporate', NEW_ORG);
-    expect(html).toContain('data-flow-id="create-bid"');
-    expect(html).not.toContain('data-flow-id="send-bid"');
-    expect(html).toContain('data-flow-id="add-team"');
-  });
-
-  it('includes the stepper markup for each visible flow', () => {
-    const html = renderProcessFlows('corporate', NEW_ORG);
-    expect(html).toContain('dash-flow-steps');
-    expect(html).toContain('dash-flow-num');
-    expect(html).toContain('dash-flow-arrow');
-  });
-
-  it('includes a primary CTA and a dismiss button per flow', () => {
-    const html = renderProcessFlows('corporate', NEW_ORG);
-    expect(html).toContain('dash-flow-cta');
-    expect(html).toContain('Start →');
-    expect(html).toContain('dash-flow-dismiss');
-  });
-
-  it('escapes flow titles safely', () => {
-    const html = renderProcessFlows('corporate', NEW_ORG);
-    // No raw < or > in titles (they're all controlled copy).
+  it('escapes stage titles safely (XSS)', () => {
+    const html = renderProcessFlows('corporate');
     expect(html).not.toContain('<script>');
   });
 });

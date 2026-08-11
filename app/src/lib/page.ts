@@ -3021,41 +3021,45 @@ a:hover { color: var(--terra-deep); }
 /* =============================================================================
    Dashboard v2 (DASHBOARD-V2.md §PR 3) — process flows + feature cards.
 
-   Both sections render below the widget row. The process flows
-   use a horizontal stepper with numbered nodes + arrows. The
-   feature cards use a 2-up grid (5 rows of 2 + 1 row of 1) with
-   title + 2 buttons.
+   Revised 2026-08-11:
+   - Process flows: vertical "Playbook" stack of 4 stages, each
+     a card with evenly-spaced horizontal steps. ↓ dividers
+     between stages. Persistent (always visible).
+   - Feature cards: 4-up grid (revised from 2-up).
+
+   The process flow stepper uses flex layout: each step gets
+   flex: 1 (equal width) and the arrows are flex: 0 0 24px
+   (fixed). The result: steps are evenly distributed across the
+   card's width regardless of step count.
    ============================================================================= */
 .dash-section {
   margin-top: 32px;
 }
 .dash-section[hidden] { display: none; }
 
-/* Process flows — horizontal stepper */
+/* Process flows — vertical playbook of stages */
 .dash-flow-grid {
   display: flex;
   flex-direction: column;
-  gap: 16px;
 }
 .dash-flow-card {
   background: var(--paper);
   color: var(--ink);
   border: 1px solid rgba(36,21,56,0.10);
   border-radius: 14px;
-  padding: 20px 24px;
+  padding: 24px 28px;
   box-shadow:
     0 0 24px 2px var(--primary-shine),
     0 2px 8px rgba(0,0,0,0.20);
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  align-items: center;
 }
 .dash-flow-head { min-width: 0; }
 .dash-flow-title {
   font-family: 'Fraunces', Georgia, serif;
   font-weight: 500;
-  font-size: 20px;
+  font-size: 22px;
   margin: 0 0 4px;
   color: var(--ink);
   letter-spacing: -0.01em;
@@ -3067,25 +3071,48 @@ a:hover { color: var(--terra-deep); }
   text-transform: uppercase;
   color: rgba(36,21,56,0.55);
 }
+/* The stepper. flex layout: each step = flex: 1, arrows = flex: 0 0
+   24px. Steps distribute evenly across the card. */
 .dash-flow-steps {
   list-style: none;
   padding: 0;
-  margin: 12px 0 0;
+  margin: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 4px;
-  grid-column: 1 / -1;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
 }
+/* Each step is a <li> wrapping an <a>. The <a> takes full height.
+   flex: 1 → all steps equal width, regardless of label length. */
 .dash-flow-step {
-  display: inline-flex;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+.dash-flow-step:not(:last-of-type) {
+  margin-right: 12px;
+}
+.dash-flow-step-link {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 0;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(36,21,56,0.04);
+  border: 1px solid rgba(36,21,56,0.06);
+  text-decoration: none;
+  color: inherit;
+  width: 100%;
+  transition: background 150ms ease, transform 200ms ease, border-color 150ms ease;
+}
+.dash-flow-step-link:hover {
+  background: rgba(102,51,153,0.08);
+  border-color: rgba(102,51,153,0.18);
+  transform: translateY(-1px);
 }
 .dash-flow-num {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: rgba(102,51,153,0.10);
   border: 1px solid rgba(102,51,153,0.18);
@@ -3098,30 +3125,46 @@ a:hover { color: var(--terra-deep); }
   font-weight: 600;
   flex-shrink: 0;
 }
-.dash-flow-body { display: inline-flex; flex-direction: column; }
+.dash-flow-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .dash-flow-label {
   font-size: 13px;
   font-weight: 500;
   color: var(--ink);
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .dash-flow-help {
   font-size: 11px;
   color: rgba(36,21,56,0.55);
   font-style: italic;
-  margin-top: 1px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.dash-flow-arrow {
-  color: rgba(102,51,153,0.35);
-  font-size: 16px;
-  padding: 0 8px;
-  font-weight: 500;
+/* The "↓" divider between stage cards. Centered, generous
+   vertical space, the brand purple. */
+.dash-flow-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 0;
+  color: rgba(102,51,153,0.50);
+  font-size: 28px;
+  line-height: 1;
+  user-select: none;
 }
 .dash-flow-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
+  margin-top: 4px;
 }
 .dash-flow-cta {
   display: inline-block;
@@ -3138,26 +3181,11 @@ a:hover { color: var(--terra-deep); }
   white-space: nowrap;
 }
 .dash-flow-cta:hover { background: var(--primary-deep); }
-.dash-flow-dismiss {
-  background: transparent;
-  border: 0;
-  color: rgba(36,21,56,0.55);
-  font-size: 12px;
-  cursor: pointer;
-  padding: 6px 8px;
-  border-radius: 6px;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: 0.04em;
-}
-.dash-flow-dismiss:hover {
-  background: rgba(36,21,56,0.06);
-  color: var(--ink);
-}
 
-/* Feature cards — 2-up grid */
+/* Feature cards — 4-up grid (revised from 2-up) */
 .dash-feat-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 16px;
 }
 .dash-feat-card {
@@ -3165,15 +3193,15 @@ a:hover { color: var(--terra-deep); }
   color: var(--ink);
   border: 1px solid rgba(36,21,56,0.10);
   border-radius: 14px;
-  padding: 20px 24px;
+  padding: 20px 22px;
   box-shadow:
     0 0 24px 2px var(--primary-shine),
     0 2px 8px rgba(0,0,0,0.20);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   transition: transform 200ms ease, box-shadow 200ms ease;
-  min-height: 140px;
+  min-height: 150px;
 }
 .dash-feat-card:hover {
   transform: translateY(-1px);
@@ -3185,13 +3213,13 @@ a:hover { color: var(--terra-deep); }
 .dash-feat-title {
   font-family: 'Fraunces', Georgia, serif;
   font-weight: 500;
-  font-size: 22px;
+  font-size: 20px;
   margin: 0 0 4px;
   color: var(--ink);
   letter-spacing: -0.01em;
 }
 .dash-feat-sub {
-  font-size: 12px;
+  font-size: 11px;
   color: rgba(36,21,56,0.55);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.04em;
@@ -3199,16 +3227,16 @@ a:hover { color: var(--terra-deep); }
 .dash-feat-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   margin-top: auto;
 }
 .dash-feat-btn {
   display: inline-block;
-  padding: 8px 16px;
+  padding: 7px 12px;
   border-radius: 8px;
   text-decoration: none;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.04em;
@@ -3234,13 +3262,18 @@ a:hover { color: var(--terra-deep); }
   border-color: rgba(36,21,56,0.30);
 }
 
-/* Mobile responsive for the new sections */
+/* Responsive: collapse to 2-up at tablet, 1-up at mobile. */
+@media (max-width: 1000px) {
+  .dash-feat-grid { grid-template-columns: repeat(2, 1fr); }
+}
 @media (max-width: 720px) {
   .dash-feat-grid { grid-template-columns: 1fr; }
-  .dash-flow-card { grid-template-columns: 1fr; }
-  .dash-flow-actions { justify-self: start; }
-  .dash-flow-steps { gap: 6px 0; }
-  .dash-flow-arrow { padding: 0 4px; }
+  /* On mobile, the stepper becomes vertical (steps stack, arrows
+     rotate to point down — same logical direction as the stage
+     dividers). */
+  .dash-flow-steps { flex-direction: column; gap: 8px; }
+  .dash-flow-step:not(:last-of-type) { margin-right: 0; }
+  .dash-flow-step-link { padding: 10px 14px; }
 }
 `;
 
