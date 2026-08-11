@@ -95,6 +95,27 @@ app.get('/reset-password', async (c) => {
  * The page-level event handlers (per-widget refresh) live in the
  * inline <script> at the bottom of this function's output.
  */
+
+/** PR 4b — the edit-mode action bar (Edit dashboard / Cancel /
+ *  Save layout) plus the inline error slot. Exported so the
+ *  per-bar HTML can be tested without spinning up the full
+ *  `renderDashboardV2` context. Returns '' when `canEdit` is
+ *  false (member users never see the bar). */
+export function renderEditBar(canEdit: boolean, isEditMode: boolean): string {
+  if (!canEdit) return '';
+  if (!isEditMode) {
+    return `<div class="dash-edit-bar">
+      <a class="dash-btn dash-btn-sm" href="/app?edit=1">Edit dashboard</a>
+    </div>`;
+  }
+  return `<div class="dash-edit-bar">
+    <span class="dash-edit-hint">Click a widget's <span aria-hidden="true">×</span> to remove it. Click a removed widget to bring it back.</span>
+    <span id="dash-edit-error-slot" role="status" aria-live="polite"></span>
+    <button type="button" class="dash-btn dash-btn-sm" id="dash-cancel-btn">Cancel</button>
+    <button type="button" class="dash-btn dash-btn-sm dash-btn-primary" id="dash-save-btn">Save layout</button>
+  </div>`;
+}
+
 function renderDashboardV2({
   user, orgs, trial, widgetRowHtml,
   featureCardsHtml, processFlowsHtml,
@@ -161,18 +182,8 @@ function renderDashboardV2({
       })}
 
       <main id="main-content" tabindex="-1" aria-label="Dashboard">
-        <section class="dash-grid" aria-label="Dashboard widgets"${isEditMode ? ' data-edit-mode="1"' : ''}>
-          ${canEdit ? `
-            <div class="dash-edit-bar">
-              ${isEditMode
-                ? `<a class="dash-btn dash-btn-sm" href="/app">Done</a>
-                   <span class="dash-edit-hint">Click a widget's <span aria-hidden="true">×</span> to remove it.</span>
-                   <button type="button" class="dash-btn dash-btn-sm dash-btn-primary" id="dash-save-btn">Save layout</button>
-                   <button type="button" class="dash-btn dash-btn-sm" id="dash-cancel-btn">Cancel</button>`
-                : `<a class="dash-btn dash-btn-sm" href="/app?edit=1">Edit dashboard</a>`
-              }
-            </div>
-          ` : ''}
+        <section class="dash-grid" aria-label="Dashboard widgets"${isEditMode ? ` data-edit-mode="1" data-initial-hidden="${escape(JSON.stringify(hiddenWidgets))}"` : ''}>
+          ${renderEditBar(canEdit, isEditMode)}
           ${widgetRowHtml}
         </section>
 
@@ -288,68 +299,125 @@ function renderDashboardV2({
         // PR 4b — Edit Dashboard mode.
         // When the page renders with ?edit=1, each widget
         // section gets a data-edit-mode=1 attribute and a
-        // remove button. Clicking the × visually removes the
-        // widget from the DOM (data-hidden set on the section
-        // + display:none) but doesn't persist. Clicking "Save
-        // layout" collects all hidden ids + the current layout
-        // shape and PUTs to /app/api/dashboard/layout, then
-        // navigates to /app (clean state, no edit=1). "Cancel"
-        // just navigates back to /app — no persistence.
+        // remove button. Clicking the × OR clicking the
+        // hidden-widget placeholder toggles the widget between
+        // visible and "hidden" states. The hidden state keeps
+        // the section in the DOM as a "click to restore"
+        // placeholder (CSS-driven), so the operator can see
+        // what they've removed and undo without leaving
+        // edit mode. Clicking "Save" collects hidden ids +
+        // the current widget shape and PUTs to the layout
+        // endpoint, then navigates to /app. "Cancel" discards.
         (function () {
           var grid = document.querySelector('.dash-grid');
           if (!grid || !grid.hasAttribute('data-edit-mode')) return;
           var saveBtn = document.getElementById('dash-save-btn');
           var cancelBtn = document.getElementById('dash-cancel-btn');
+          var errorSlot = document.getElementById('dash-edit-error-slot');
           if (!saveBtn || !cancelBtn) return;
 
-          // Remove-widget clicks. Toggle a data-hidden attr on
-          // the section + visually hide it. We keep the section
-          // in the DOM so we can later include the id in the
-          // hiddenWidgets[] payload.
-          grid.addEventListener('click', function (ev) {
-            var t = ev.target;
-            if (!(t instanceof Element)) return;
-            var btn = t.closest('[data-widget-remove]');
-            if (!btn) return;
-            var id = btn.getAttribute('data-widget-remove');
-            if (!id) return;
-            var widget = grid.querySelector('[data-widget-id="' + id + '"]');
-            if (!widget) return;
-            if (widget.getAttribute('data-hidden') === '1') {
-              // Restore.
-              widget.removeAttribute('data-hidden');
-            } else {
-              widget.setAttribute('data-hidden', '1');
-            }
-          });
+          // Read the initial hiddenWidgets[] from the data
+          // attribute so we can detect "unsaved changes" for
+          // the beforeunload guard.
+          var initialHidden = [];
+          try {
+            var raw = grid.getAttribute('data-initial-hidden');
+            if (raw) initialHidden = JSON.parse(raw) || [];
+          } catch (e) { /* fall through with [] */ }
+          initialHidden.sort();
 
-          // Cancel — just navigate back. No persistence.
-          cancelBtn.addEventListener('click', function () {
-            window.location.href = '/app';
-          });
+          // PR 4 polish — surface the inline error in the edit
+          // bar instead of an alert(). The slot is in the bar
+          // (role=status, aria-live=polite) so screen readers
+          // hear the failure when it happens.
+          function showError(msg) {
+            if (!errorSlot) { alert(msg); return; }
+            errorSlot.innerHTML = '<span class="dash-edit-error">' + msg + '</span>';
+          }
+          function clearError() {
+            if (errorSlot) errorSlot.innerHTML = '';
+          }
 
-          // Save — collect hidden ids + the current widget shape,
-          // PUT to the layout endpoint, then navigate to /app.
-          saveBtn.addEventListener('click', function () {
-            saveBtn.disabled = true;
-            saveBtn.textContent = 'Saving…';
-            // Hidden widgets = sections with data-hidden="1" PLUS
-            // widgets already hidden server-side (e.g. aiDrafts on
-            // Free tier — already omitted from DOM, no need to
-            // re-send). For the v1 layout we only persist the
-            // current hiddenWidgets[].
+          // Compute the current hiddenWidgets[] (DOM order) and
+          // compare to the initial state. If they differ, the
+          // operator has unsaved changes — warn before unload
+          // and confirm before cancel.
+          function currentHidden() {
             var hidden = [];
             grid.querySelectorAll('[data-hidden="1"]').forEach(function (el) {
               var id = el.getAttribute('data-widget-id');
               if (id) hidden.push(id);
             });
-            // Also keep the ones already in the DOM (from the
-            // server-render) that the user removed previously.
-            // The page already has only the visible ones in the
-            // DOM, so hidden[] is the right list.
-            // For the widgets[] array, snapshot the current
-            // visible widgets in DOM order. v1 ignores this on
-            // render, but v2 will use it. Forward-compat.
+            hidden.sort();
+            return hidden;
+          }
+          function hasUnsavedChanges() {
+            var cur = currentHidden();
+            if (cur.length !== initialHidden.length) return true;
+            for (var i = 0; i < cur.length; i++) {
+              if (cur[i] !== initialHidden[i]) return true;
+            }
+            return false;
+          }
+
+          // PR 4 polish — guard against accidental navigation
+          // (back button, closing the tab, clicking a link)
+          // when the operator has unsaved changes.
+          window.addEventListener('beforeunload', function (e) {
+            if (!hasUnsavedChanges()) return undefined;
+            e.preventDefault();
+            e.returnValue = '';
+            return '';
+          });
+
+          // Toggle widget hidden state. Triggered by the ×
+          // button (explicit affordance) OR by clicking the
+          // hidden-widget placeholder (implicit affordance).
+          // Same event delegation, just on the section element.
+          grid.addEventListener('click', function (ev) {
+            var t = ev.target;
+            if (!(t instanceof Element)) return;
+            // The × button — only valid on visible widgets.
+            var btn = t.closest('[data-widget-remove]');
+            if (btn) {
+              var section = btn.closest('[data-widget-id]');
+              if (!section) return;
+              if (section.getAttribute('data-hidden') !== '1') {
+                section.setAttribute('data-hidden', '1');
+                clearError();
+              }
+              return;
+            }
+            // The placeholder itself — only valid when the
+            // widget is already hidden. Clicking restores it.
+            var section2 = t.closest('[data-widget-id]');
+            if (!section2) return;
+            if (section2.getAttribute('data-hidden') === '1') {
+              section2.removeAttribute('data-hidden');
+              clearError();
+            }
+          });
+
+          // Cancel — discard changes and go back. Confirm if
+          // the operator has unsaved changes.
+          cancelBtn.addEventListener('click', function () {
+            if (hasUnsavedChanges()) {
+              var ok = window.confirm('Discard your dashboard edits?');
+              if (!ok) return;
+            }
+            // Drop the beforeunload guard so the navigation
+            // doesn't re-prompt.
+            window.onbeforeunload = null;
+            window.location.href = '/app';
+          });
+
+          // Save — collect hidden ids + the current widget
+          // shape, PUT to the layout endpoint, navigate to /app.
+          saveBtn.addEventListener('click', function () {
+            clearError();
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Saving…';
+            var hidden = currentHidden();
             var widgets = [];
             grid.querySelectorAll('[data-widget-id]').forEach(function (el, i) {
               var id = el.getAttribute('data-widget-id');
@@ -365,11 +433,16 @@ function renderDashboardV2({
                 if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
                 return r.json();
               })
-              .then(function () { window.location.href = '/app'; })
+              .then(function () {
+                // Drop the beforeunload guard so the
+                // navigation doesn't re-prompt.
+                window.onbeforeunload = null;
+                window.location.href = '/app';
+              })
               .catch(function () {
                 saveBtn.disabled = false;
                 saveBtn.textContent = 'Save layout';
-                alert('Save failed. Please try again.');
+                showError('Save failed — please try again.');
               });
           });
         })();

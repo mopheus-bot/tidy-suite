@@ -2666,7 +2666,9 @@ a:hover { color: var(--terra-deep); }
    widget row. The remove button (×) on each widget is hidden
    by default and only shown when the widget is in edit mode
    (data-edit-mode="1"). Hidden widgets (the operator clicked
-   the ×) get display:none so the grid reflows. */
+   the ×) render as a "click to restore" placeholder in the
+   same grid slot so the operator can see what they've removed
+   and undo it without leaving edit mode. */
 .dash-edit-bar {
   display: flex;
   align-items: center;
@@ -2683,15 +2685,64 @@ a:hover { color: var(--terra-deep); }
   font-size: 11px;
   color: var(--text-muted);
   letter-spacing: 0.04em;
+  flex: 1 1 auto;
+  min-width: 200px;
+}
+.dash-edit-error {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--paper);
+  background: var(--danger);
+  padding: 6px 10px;
+  border-radius: 6px;
+  letter-spacing: 0.02em;
 }
 .dash-widget[data-edit-mode="1"] {
   /* In edit mode, give the widget a dashed purple border so the
-     operator sees it's editable. */
-  border: 1px dashed rgba(102,51,153,0.30);
+     operator sees it's editable. Bumped from 0.30 to 0.45
+     (PR 4 polish) so the dashed edge is clearly visible against
+     the cream background. */
+  border: 1px dashed rgba(102,51,153,0.45);
   border-radius: 14px;
+  position: relative;
 }
+/* PR 4 polish — hidden widgets render as a restore placeholder
+   in their grid slot, not display:none. The operator sees what
+   they removed and can click anywhere on the placeholder to
+   bring the widget back. The body, footer, eyebrow, and title
+   are hidden; a centered restore hint takes their place. The
+   whole section is the click target. */
 .dash-widget[data-hidden="1"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  background: rgba(102,51,153,0.04);
+  border: 1px dashed rgba(102,51,153,0.45);
+  border-radius: 14px;
+  cursor: pointer;
+  color: var(--primary);
+}
+.dash-widget[data-hidden="1"]:hover {
+  background: rgba(102,51,153,0.08);
+}
+.dash-widget[data-hidden="1"] .dash-widget-body,
+.dash-widget[data-hidden="1"] .dash-widget-foot,
+.dash-widget[data-hidden="1"] .dash-widget-head h3,
+.dash-widget[data-hidden="1"] .dash-widget-eyebrow,
+.dash-widget[data-hidden="1"] .dash-widget-remove {
   display: none;
+}
+.dash-widget[data-hidden="1"] .dash-widget-head {
+  margin-bottom: 0;
+}
+.dash-widget[data-hidden="1"] .dash-widget-head::after {
+  content: 'Widget hidden — click to restore';
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--primary);
+  letter-spacing: 0.04em;
+  font-weight: 500;
 }
 .dash-widget-remove {
   /* Hidden by default. Shown only when the parent widget has
@@ -2726,9 +2777,6 @@ a:hover { color: var(--terra-deep); }
    button can absolute-position itself in the top-right corner. */
 .dash-widget-head {
   position: relative;
-}
-
-.dash-widget-head {
   margin-bottom: 16px;
 }
 .dash-widget-eyebrow {
