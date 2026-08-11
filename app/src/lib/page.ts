@@ -1788,6 +1788,7 @@ a:hover { color: var(--terra-deep); }
     0 6px 16px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   transition: transform 200ms ease, box-shadow 200ms ease;
+  position: relative;
 }
 .prospect-card:hover,
 .prospect-card:focus-visible {
@@ -1850,6 +1851,36 @@ a:hover { color: var(--terra-deep); }
 .prospect-action:hover { text-decoration: underline; }
 .prospect-action-danger { color: var(--danger); }
 .prospect-action:disabled { color: var(--paper-3); cursor: not-allowed; text-decoration: none; }
+
+/* Stretched-link overlay: a transparent <button> that covers the whole
+   card. Provides keyboard focus + Enter/Space activation for the
+   "view" action without making the <li> itself a button (which would
+   nest the X delete button — a11y violation). The action buttons sit
+   above via z-index. a11y-sweep 2026-08-11 pass 2. */
+.prospect-card-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  border-radius: inherit;
+  /* visually hidden text but accessible to AT — the aria-label is the
+     accessible name. */
+  color: transparent;
+  font-size: 0;
+  line-height: 0;
+  text-indent: -9999px;
+  overflow: hidden;
+}
+.prospect-card-link:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.prospect-actions { position: relative; z-index: 2; }
 
 /* --- Per-row popup (mirrors the customers popup + the Prospects card) --- */
 .prospect-popup {
