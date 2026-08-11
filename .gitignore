@@ -74,3 +74,6 @@ _audit_screenshots/dashboard-test-*.png
 
 # Competitor research (raw screengrabs + HTML). Not source.
 competitor-screengrabs/
+
+# Stripe test tokens (in docs/tokens.txt) — never commit
+docs/tokens.txt
