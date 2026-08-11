@@ -1152,7 +1152,7 @@ The proposal PDF was rebuilt top-to-bottom on 2026-08-11 to match the TidySuite 
 | 9-16 | 2-column | 9pt | 12/8/14 | 22pt | 4 |
 | 17+ | **throw** "use long-bid template" | — | — | — | — |
 
-**Rule (2026-08-11): after 8 items → 2-column.** This is the v3 hard-cap strategy. The 1-column can't fit more than ~4 items with the 6-bullet SCOPE block + 28pt total + sig + From + footer. The 5-8 compressed branch uses tighter spacing and 4-bullet SCOPE to fit one page. The 9-16 branch splits the table into two columns (8 per column) with tighter font. Anything beyond 16 throws with a clear "use the long-bid template" message — that's a future slice.
+**Rule (2026-08-11): after 8 items → 2-column.** This is the v3 hard-cap strategy. The 1-column can't fit more than ~4 items with the 6-bullet SCOPE block + 28pt total + sig + From + footer. The 5-8 compressed branch uses tighter spacing and 4-bullet SCOPE to fit one page. The 9-16 branch splits the table into two columns (8 per column) with tighter font. The 13-16 sub-branch bumps `itemsEyebrowY` from 540 → 560 so the sig block + From + footer have breathing room at the bottom of the page (without this, the 16-item case lands the sig line at y=118 with From at y=86, only 32pt apart and visually crammed). Anything beyond 16 throws with a clear "use the long-bid template" message — that's a future slice.
 
 **Sample scripts (the design source of truth):**
 - `app/scripts/sample-bid-v3.mjs` — 4 items, canonical v3 1-column (the design lock-in)
@@ -1197,7 +1197,7 @@ Concrete rules:
 ### 10b.5 Files touched (proposal v3, locked 2026-08-11)
 
 - `app/src/lib/pdf.ts` — full rewrite of `renderBidProposal` (v0.9 → v3). The new renderer uses the TidySuite brand tokens (ink `#241538`, paper `#F5EFE6`, primary purple `#663399`, hairline `#C7BEB1`), 32pt Times Bold Italic headline, 2-column adaptive table for >8 items, SCOPE block, sig block, and "From" branding.
-- `app/src/lib/__tests__/pdf.test.ts` — 22 tests covering both proposal and invoice, including: 1-col ≤8, 2-col 9-16, overflow guard at 17+, sub-category toggles, custom scope lines, PAID stamp, tax row.
+- `app/src/lib/__tests__/pdf.test.ts` — 24 tests covering both proposal and invoice, including: 1-col ≤8, 2-col 9-16, invoice 13-16 compact branch, overflow guard at 17+ (proposal) and 17+ (invoice), sub-category toggles, custom scope lines, PAID stamp, tax row.
 - `app/src/db/schema.ts` — added `count INTEGER DEFAULT 1` and `freq TEXT DEFAULT 'monthly'` to `bidLineItems`; added `showSubCategories TEXT` to `bids`.
 - `app/migrations/0025_bid_line_items_count_freq.sql` — `bid_line_items` gets `count` + `freq`.
 - `app/migrations/0026_bids_show_sub_categories.sql` — `bids` gets `show_sub_categories` (JSON array of `count`/`sqft`/`hours`/`rate`).
@@ -1241,7 +1241,7 @@ The invoice PDF was rebuilt on 2026-08-11 to match the proposal v3 brand languag
 **Totals block (right-aligned under the thin rule):**
 - Subtotal (right-aligned amount)
 - Tax (only when `taxCents !== 0`)
-- **Total Due** — big italic serif, the visual hero (28pt for 1-col ≤4, 24pt for 1-col 5-8, 22pt for 2-col 9-16)
+- **Total Due** — big italic serif, the visual hero (28pt for 1-col ≤4, 24pt for 1-col 5-8, 22pt for 1-col 9-12, 18pt for 1-col 13-16)
 
 **Bottom block:**
 - Optional Notes (above From, if `input.notes` is set)
@@ -1254,10 +1254,11 @@ The invoice PDF was rebuilt on 2026-08-11 to match the proposal v3 brand languag
 |------:|--------|----------:|---------|---------------:|
 | 1-4 | 1-column, full v3 | 11pt | 24pt row gap | 28pt |
 | 5-8 | 1-column, compressed | 10pt | 18pt row gap | 24pt |
-| 9-16 | 2-column | 9pt | 14pt row gap | 22pt |
+| 9-12 | 1-column, tight | 9pt | 20pt row gap | 22pt |
+| 13-16 | 1-column, compact | 8pt | 14pt row gap | 18pt |
 | 17+ | **throw** "use a multi-page template" | — | — | — |
 
-**Rule (2026-08-11): after 8 line items → 2 columns.** Same as the proposal, for consistency. The invoice is simpler than the proposal (no sub-line, no SCOPE block, no signature block), so the 8-item threshold fits comfortably. The 9-16 branch splits the table into two columns (8 per column) with tighter font.
+**Rule (2026-08-11): the invoice stays 1-column for ALL item counts.** The invoice has 4 columns (Description + QTY + RATE + TOTAL) which is 2x the proposal's column count. 2-column layouts don't have enough horizontal space for those 4 columns without truncating descriptions aggressively, so the invoice is 1-column throughout. The cap was raised from **12 to 16** on 2026-08-11 after the user pointed out that the 16-item max case had the totals crashing into the From / footer block. The 13-16 branch uses even tighter settings (8pt body, 3pt+3pt padding, 14pt row gap, 7pt PAYMENT TERMS, 18pt Total Due) so 16 items fit on a single page with room for PAYMENT TERMS + Subtotal + Total Due + From + footer below. 17+ throws with a clear "use a multi-page template" message.
 
 **PAID stamp** (top-right, rotated -12°, primary at 22% opacity, 80pt helvBold):
 - Only renders when `status === 'paid'`

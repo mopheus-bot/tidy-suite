@@ -40,7 +40,7 @@ const INVOICE_BASE = {
   taxCents: 0,
 };
 
-const COUNTS = [1, 4, 5, 8, 9, 16];
+const COUNTS = [1, 4, 5, 8, 9, 12, 13, 16];
 
 function buildProposalLineItems(n) {
   return Array.from({ length: n }, (_, i) => ({
