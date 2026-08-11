@@ -112,7 +112,18 @@ export async function trySendEmail(
     const result = await sendEmail(env, message);
     return result.id;
   } catch (err) {
-    console.error('resend: failed to send', { to: message.to, subject: message.subject, err });
+    // Workers' console.error JSON-serializes via JSON.stringify, which
+    // drops Error.message (and stack). Capture the message + status
+    // + body explicitly so the tail log shows the real Resend error
+    // (e.g. "domain not verified" 403). Bug fixed 2026-08-10:
+    // prior `err: {}` made PR K's CRM ping failures look like a
+    // code bug when the actual cause was a Resend 403.
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error('resend: failed to send', {
+      to: message.to,
+      subject: message.subject,
+      err: errMsg,
+    });
     return null;
   }
 }
