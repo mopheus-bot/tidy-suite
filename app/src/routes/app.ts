@@ -309,6 +309,19 @@ function renderSignIn({ error }: { error: string | null }): string {
         // manual refresh. Better than getting stuck.
         function waitForSessionThenNavigate(attempts, delayMs) {
           var tries = 0;
+          // bfcache bypass: append a unique query string to the
+          // navigation target. The bfcache is keyed on the full URL,
+          // so /app?b=1234 is a different cache entry from /app or
+          // /app?b=5678. This forces the browser to fetch a fresh
+          // response from the server instead of restoring the
+          // cached /app HTML (which would show the previous session
+          // state — the "page behind" symptom the user reported on
+          // 2026-08-10). The query param is intentionally named
+          // "b" (bust) and is read+ignored by the server. Belt:
+          // pageshow handler in renderShell reloads if the bfcache
+          // does restore. Suspenders: this URL busting prevents
+          // bfcache restoration in the first place.
+          var navTarget = '/app?b=' + Date.now();
           function attempt() {
             tries++;
             fetch('/api/auth/get-session', {
@@ -319,23 +332,23 @@ function renderSignIn({ error }: { error: string | null }): string {
               .then(function (r) {
                 if (!r.ok) {
                   if (tries < attempts) setTimeout(attempt, delayMs);
-                  else window.location.replace('/app');
+                  else window.location.replace(navTarget);
                   return;
                 }
                 // r.ok but the body may be null (no session yet).
                 // The cookie just hasn't been committed by the browser.
                 return r.json().then(function (data) {
                   if (data && data.session) {
-                    window.location.replace('/app');
+                    window.location.replace(navTarget);
                     return;
                   }
                   if (tries < attempts) setTimeout(attempt, delayMs);
-                  else window.location.replace('/app');
+                  else window.location.replace(navTarget);
                 });
               })
               .catch(function () {
                 if (tries < attempts) setTimeout(attempt, delayMs);
-                else window.location.replace('/app');
+                else window.location.replace(navTarget);
               });
           }
           attempt();
