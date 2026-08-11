@@ -96,4 +96,81 @@ cd app && pnpm test        # ✓ 31 files / 420 tests pass
 
 **Next:** Pass 3 — cream-card text contrast (`.muted`, `.field-hint`, `.card-label`, `.kv-label`). Single CSS file, ~30+ violations.
 
+### Pass 3 — Cream-card text contrast + status pills + button on cream (2026-08-11)
+
+**Status:** ✅ local — typecheck + lint + 420 tests pass; awaiting deploy for live re-verification.
+
+**Files touched:**
+- `app/src/lib/page.ts` — systematic bump of every `rgba(0, 0, 0, 0.5-0.65)` text color on cream surfaces to `0.7-0.78` (passes WCAG 4.5:1). Also added `.cream-card .btn` and `.cream-card .btn-danger` overrides (default `.btn` uses paper text — invisible on cream). Also darkened the `.badge-*` and `.bid-card-status-*` text colors from "tinted-hue" to "darker-tint" so they pass contrast on their own light-tinted backgrounds.
+- `app/src/routes/app-org-settings.ts` — added `text-decoration:underline; text-underline-offset:2px` to the inline Cloudflare dashboard link. axe flagged the link as color-only signal against the surrounding `.field-hint` text; underline distinguishes it without changing contrast.
+
+**Bumped values (cream surfaces):**
+
+| Selector | Old | New | Notes |
+|---|---|---|---|
+| `.muted` | 0.5 | 0.7 | worst offender — was 2.65:1 |
+| `.field-hint` | 0.55 | 0.72 | was 3.2:1 |
+| `.card-label` / `.card-sub` | 0.6 | 0.78 | was 3.8:1 |
+| `.kv-label` | 0.55 | 0.72 | was 3.2:1 |
+| `.table th` (cream) | 0.6 | 0.78 | was 3.8:1 |
+| `.page-sub` | 0.6 | 0.72 | was 3.8:1 |
+| `.filter-group a` | 0.6 | 0.78 | was 3.8:1 |
+| `.status-label` | 0.65 | 0.78 | was 4.5:1 (borderline) |
+| `.area-row .btn-remove` / `.productivity-row .btn-remove` | 0.45 | 0.72 | was 2.2:1 — the × buttons were nearly invisible |
+| `.aging-bucket-label/total` | 0.6 | 0.78 | 3.8:1 |
+| `.sort-form .sort-label` | 0.6 | 0.78 | 3.8:1 |
+| `.footer` | 0.55 | 0.72 | 3.2:1 |
+| `.table-empty p` | 0.65 | 0.78 | 4.5:1 |
+| `.org-menu-item .org-role` | 0.55 | 0.72 | 3.2:1 |
+| `.prospect-contact` | 0.6 | 0.72 | 3.8:1 |
+| `.prospect-popup-line .label` | 0.55 | 0.72 | 3.2:1 |
+| `.prospect-popup-updated` | 0.55 | 0.72 | 3.2:1 |
+| `.bid-card-customer` | 0.6 | 0.72 | 3.8:1 |
+| `.bid-card-date` | 0.5 | 0.7 | 2.65:1 |
+| `.bid-card-empty` | 0.5 | 0.7 | 2.65:1 |
+| `.customer-popup-since` | 0.55 | 0.72 | 3.2:1 |
+| `.pipeline-bid-empty` | 0.35 | 0.7 | 1.6:1 — essentially invisible |
+| `.topbar-menu-label` | 0.55 | 0.72 | 3.2:1 |
+| `.template-prompt-defaults` | 0.55 | 0.72 | 3.2:1 |
+| `.bid-advanced > summary::before` (▸ chevron) | 0.5 | 0.7 | 2.65:1 |
+
+**New rules (added):**
+
+```css
+.cream-section .btn,
+.cream-card .btn,
+.cream-card-sm .btn { color: var(--ink); border-color: rgba(0,0,0,0.18); }
+.cream-card .btn-danger { color: #8B0000; border-color: rgba(139,0,0,0.3); }
+.cream-card .btn-danger:hover { color: #5a0000; background: rgba(199,90,60,0.12); }
+```
+
+The default `.btn` uses `var(--paper)` text for dark backgrounds. On a cream card that's invisible. The Copy / Revoke share-link buttons on `/app/bid-detail` were caught by axe at 4.3:1.
+
+**Status pills:**
+
+```css
+.badge-viewed { ...; color: #2d5a30; }  /* was var(--success) #6B9E6E — 2.07:1 */
+.badge-sent   { ...; color: #7a5c00; }  /* was var(--amber)    — 2.8:1  */
+.badge-lost   { ...; color: #8B0000; }  /* was var(--danger)   — 4.3:1  */
+... (all badges + bid-card-status pills reworked similarly)
+```
+
+The "tinted bg + same-hue text" pattern was the source of these. Switched to "tinted bg + darker-hue text" so the bg carries the status and the text is readable.
+
+**Why this scope (the whole file at once):**
+- The contrast issues are all the same root cause: `rgba(0, 0, 0, <low alpha>)` text on cream surfaces. Fixing one and not the others would leave the same bug class on different selectors.
+- A single CSS-level bump is the most maintainable fix — anyone adding new cream-card text uses the new defaults.
+
+**Verification commands run locally:**
+```bash
+cd app && pnpm typecheck   # ✓
+cd app && pnpm lint        # ✓ (no new errors; 2 pre-existing unrelated)
+cd app && pnpm test        # ✓ 31 files / 420 tests pass
+```
+
+**Awaiting live re-verification:** expected to clear the majority of the remaining `color-contrast` violations on cream-card pages (bid-detail 42, customers 28, prospects 18, admin-concierge 12, profiles 10, etc.). Also clears the 2 `link-in-text-block` violations on `/app/org-settings`.
+
+**Next:** Pass 4 — pricing tier card text contrast (dark mode). 1 marketing HTML file, ~30 violations. Then Pass 5 for the remaining 7 rules (aria-prohibited, heading-order, scrollable-region-focusable, empty-table-header, page-has-heading-one).
+
+
 
