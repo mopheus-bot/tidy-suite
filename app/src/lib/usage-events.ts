@@ -225,3 +225,154 @@ export async function getLlmUsageLastMinute(
   const used = Number(rows[0]?.n ?? 0);
   return { used, limit: LLM_PER_MINUTE_LIMIT, remaining: Math.max(0, LLM_PER_MINUTE_LIMIT - used) };
 }
+
+// ============================================================================
+// PR D (§17.4) — daily rollup helpers
+// ============================================================================
+//
+// `usage_rollups` is a per-(org, day) cache of the raw `usage_events`
+// for that day. The trial-health page can read aggregates (counts per
+// type, distinct active users, current health score) without scanning
+// the raw events table. The cron runs these helpers daily to keep
+// the rollup fresh.
+
+/** Format a Date as a YYYY-MM-DD string in UTC. Matches the rollup's
+ *  `date` column format. */
+export function formatDayKey(d: Date): string {
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Aggregate one (org, day) from raw `usage_events` and return the
+ * fields we'd write to the rollup row. Pure function — no DB writes
+ * here. Used by both `getOrCreateDailyRollup` (single-day upsert) and
+ * the cron's `processUsageRollups` (multi-org pass).
+ *
+ * The `healthScore` here is the same 0–100 rubric as
+ * `computeTrialHealth`, but applied to ONE DAY instead of a 7-day
+ * window. A single day of "all the right events" tops out at the
+ * 100 cap. Useful for showing the operator a daily "what you did
+ * today" pulse on the dashboard.
+ */
+export async function aggregateDay(
+  env: D1Database,
+  orgId: string,
+  dateKey: string
+): Promise<{ counts: Record<string, number>; activeUsers: string[]; healthScore: number }> {
+  const db = getDb(env);
+  // Compute the [start, end) UTC range for the day. We use the
+  // cron's "todayUtcMidnight" convention — every day boundary is
+  // UTC midnight, so dayKey "2026-08-10" means
+  // [2026-08-10T00:00:00Z, 2026-08-11T00:00:00Z).
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const start = new Date(Date.UTC(y!, m! - 1, d!, 0, 0, 0));
+  const end = new Date(Date.UTC(y!, m! - 1, d! + 1, 0, 0, 0));
+
+  const rows = await db
+    .select({
+      type: schema.usageEvents.type,
+      userId: schema.usageEvents.userId,
+    })
+    .from(schema.usageEvents)
+    .where(
+      and(
+        eq(schema.usageEvents.orgId, orgId),
+        gte(schema.usageEvents.createdAt, start),
+        // Upper bound via raw SQL — D1's `lt` is the right operator
+        // and the timestamp is stored as a bigint epoch ms.
+        sql`${schema.usageEvents.createdAt} < ${end.getTime()}`,
+      )
+    );
+
+  const counts: Record<string, number> = {};
+  const userIds = new Set<string>();
+  for (const row of rows) {
+    counts[row.type] = (counts[row.type] ?? 0) + 1;
+    userIds.add(row.userId);
+  }
+
+  let healthScore = 0;
+  for (const [type] of Object.entries(counts)) {
+    const points = POINTS[type as UsageEventType] ?? 0;
+    healthScore += points;
+  }
+  healthScore = Math.min(100, healthScore);
+
+  return { counts, activeUsers: Array.from(userIds), healthScore };
+}
+
+/**
+ * Get the rollup for (orgId, dateKey), aggregating from raw
+ * `usage_events` if no row exists. Idempotent: re-running for the
+ * same (org, day) re-aggregates and overwrites the rollup with
+ * the latest counts. This is the right behavior for a daily cron
+ * that runs after late events arrive.
+ */
+export async function getOrCreateDailyRollup(
+  env: D1Database,
+  orgId: string,
+  dateKey: string
+): Promise<{ id: string; counts: Record<string, number>; activeUsers: string[]; healthScore: number; created: boolean }> {
+  const db = getDb(env);
+  const aggregated = await aggregateDay(env, orgId, dateKey);
+
+  // Look for an existing row.
+  const existing = await db
+    .select({
+      id: schema.usageRollups.id,
+      counts: schema.usageRollups.counts,
+      activeUsers: schema.usageRollups.activeUsers,
+      healthScore: schema.usageRollups.healthScore,
+    })
+    .from(schema.usageRollups)
+    .where(
+      and(
+        eq(schema.usageRollups.orgId, orgId),
+        eq(schema.usageRollups.date, dateKey)
+      )
+    )
+    .limit(1);
+
+  if (existing.length > 0) {
+    // Update in place — re-aggregated counts are authoritative.
+    const row = existing[0]!;
+    await db
+      .update(schema.usageRollups)
+      .set({
+        counts: aggregated.counts,
+        activeUsers: aggregated.activeUsers,
+        healthScore: aggregated.healthScore,
+      })
+      .where(eq(schema.usageRollups.id, row.id));
+    return {
+      id: row.id,
+      counts: aggregated.counts,
+      activeUsers: aggregated.activeUsers,
+      healthScore: aggregated.healthScore,
+      created: false,
+    };
+  }
+
+  // Insert a new row. The unique index `usage_rollups_org_date_idx`
+  // is the race-safety net — if a concurrent process inserted first,
+  // we get a constraint error and the caller can re-read.
+  const id = crypto.randomUUID().replace(/-/g, '');
+  await db.insert(schema.usageRollups).values({
+    id,
+    orgId,
+    date: dateKey,
+    counts: aggregated.counts,
+    activeUsers: aggregated.activeUsers,
+    healthScore: aggregated.healthScore,
+  });
+  return {
+    id,
+    counts: aggregated.counts,
+    activeUsers: aggregated.activeUsers,
+    healthScore: aggregated.healthScore,
+    created: true,
+  };
+}

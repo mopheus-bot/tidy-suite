@@ -31,7 +31,7 @@ import * as schema from './db/schema';
 import type { OnboardingState } from './db/schema';
 import { EMPTY_ONBOARDING } from './db/schema';
 import type { Env } from './lib/env';
-import { computeTrialHealth } from './lib/usage-events';
+import { computeTrialHealth, getOrCreateDailyRollup, formatDayKey } from './lib/usage-events';
 import { trySendEmail } from './lib/email';
 import {
   day7Email,
@@ -73,6 +73,17 @@ export async function handleScheduled(
     await processOnboardingCadence(todayUtcMidnight, env, db);
   } catch (err) {
     console.error('[cron] error processing onboarding cadence:', err);
+  }
+
+  // PR D (§17.4) — daily usage rollups. Re-aggregates the past 7
+  // days for every active org into the `usage_rollups` table. Runs
+  // before the trial-extension check so the health score used for
+  // the extension decision includes today's activity if it landed
+  // before the cron.
+  try {
+    await processUsageRollups(todayUtcMidnight, env, db);
+  } catch (err) {
+    console.error('[cron] error processing usage rollups:', err);
   }
 
   // Find all orgs in trial. The trial is "in progress" if
@@ -145,6 +156,18 @@ async function processOrg(
   // Day 12 email: send once, on day 12.
   if (daysElapsed === 12) {
     await sendDayEmail(org, 'day12_email_sent', 12, env, db, day12Email);
+  }
+  // PR D (§17.4) — auto-extend-once. If the trial is about to
+  // expire today (daysElapsed === 14) AND the org is in
+  // convert_ready (health.score >= 70) AND no prior extension,
+  // extend the trial by 7 days. Runs BEFORE the expire check so
+  // a successful extension skips the demote path for this org.
+  if (daysElapsed === 14) {
+    const extended = await maybeAutoExtendTrial(org, env, db);
+    if (extended) {
+      // Auto-extend succeeded; skip the expire branch this tick.
+      return;
+    }
   }
   // Trial expired: send once, on day 14+.
   if (daysElapsed >= 14 && org.trialEndsAt!.getTime() <= todayUtcMidnight.getTime()) {
@@ -1088,4 +1111,181 @@ async function sendWhiteGloveCheckin(
     .where(eq(schema.organizations.id, org.id));
 
   return true;
+}
+
+// ----------------------------------------------------------------------------
+// PR D (§17.4) — auto-extend-once + daily rollup aggregation
+// ----------------------------------------------------------------------------
+
+/**
+ * Auto-extend the trial by 7 days if the org is at
+ * `daysRemaining = 0` and the trial health bucket is
+ * `convert_ready` (health.score >= 70) and no prior extension
+ * has fired. Idempotency: the `trial_extended` event row is
+ * the marker; we look it up before extending.
+ *
+ * Returns true if the extension fired, false if any of the
+ * conditions weren't met (caller should fall through to the
+ * normal expire path).
+ */
+async function maybeAutoExtendTrial(
+  org: typeof schema.organizations.$inferSelect,
+  env: Env,
+  db: Db
+): Promise<boolean> {
+  // Tier guard — only Business (and Corporate) have trials in v1.
+  // Free / Solo / Pro are direct-paid and never have a trialEndsAt
+  // set, but the outer processOrg already returned early for that.
+  if (org.tier !== 'business' && org.tier !== 'corporate') {
+    return false;
+  }
+
+  // Idempotency: if any trial_extended event exists for this org,
+  // we don't extend again. The §17.4 spec says "extend once" — a
+  // second extension would push the trial past 21 days which is
+  // a different shape of relationship (concierge territory).
+  const prior = await db
+    .select({ id: schema.trialEvents.id })
+    .from(schema.trialEvents)
+    .where(
+      and(
+        eq(schema.trialEvents.orgId, org.id),
+        eq(schema.trialEvents.type, 'trial_extended')
+      )
+    )
+    .limit(1);
+  if (prior.length > 0) {
+    return false;
+  }
+
+  // Health gate: convert_ready only. The spec says score >= 70,
+  // which is exactly the convert_ready bucket boundary.
+  const health = await computeTrialHealth(env.DB, org.id);
+  if (health.bucket !== 'convert_ready') {
+    return false;
+  }
+
+  // The trial must still be in flight. If trialEndsAt is null or
+  // already past, the org is post-trial — auto-extend doesn't
+  // revive a free-tier org back to a trial.
+  if (!org.trialEndsAt) return false;
+  const trialEndsAtMs = org.trialEndsAt instanceof Date
+    ? org.trialEndsAt.getTime()
+    : Number(org.trialEndsAt);
+  // Extend by 7 days from the existing trialEndsAt. If the
+  // existing date is in the past (e.g. cron missed a day and the
+  // trial technically expired yesterday), the new trialEndsAt will
+  // also be in the past — the next cron tick will see that and
+  // demote. That's the right behavior; we don't want to revive
+  // a fully-expired org to a brand-new 7-day trial.
+  const newTrialEndsAt = new Date(trialEndsAtMs + 7 * DAY_MS);
+  const now = new Date();
+
+  await db
+    .update(schema.organizations)
+    .set({ trialEndsAt: newTrialEndsAt, updatedAt: now })
+    .where(eq(schema.organizations.id, org.id));
+
+  // Record the extension event with the relevant context so the
+  // TidySuite team can see the auto-extend in HubSpot / audit logs.
+  await db.insert(schema.trialEvents).values({
+    id: crypto.randomUUID().replace(/-/g, ''),
+    orgId: org.id,
+    type: 'trial_extended',
+    metadata: {
+      fromTrialEndsAt: trialEndsAtMs,
+      toTrialEndsAt: newTrialEndsAt.getTime(),
+      extensionDays: 7,
+      healthScore: health.score,
+      healthBucket: health.bucket,
+      source: 'auto_extend_rule',
+    },
+    createdAt: now,
+  });
+
+  // HubSpot sync — bump the deal stage so the TidySuite team sees
+  // the extension in the pipeline. Same hook the existing trial
+  // emails use.
+  try {
+    await syncTrialStage(
+      env,
+      org.id,
+      org.hubspotContactId,
+      org.hubspotDealId,
+      health.score,
+      false
+    );
+  } catch (err) {
+    // Best-effort — don't fail the extension on HubSpot issues.
+    console.error('[cron] hubspot sync failed for auto-extend', org.id, err);
+  }
+
+  console.log(
+    `[cron] auto-extended trial for org ${org.id} ` +
+    `(health=${health.score} bucket=${health.bucket}, ` +
+    `new trialEndsAt=${newTrialEndsAt.toISOString()})`
+  );
+  return true;
+}
+
+/**
+ * Daily pass that re-aggregates the past 7 days for every active
+ * org into the `usage_rollups` table. Idempotent: a re-run for
+ * the same (org, day) overwrites the row with the latest counts
+ * (which is what we want — late events get included).
+ *
+ * Why 7 days: the trial-health score uses a 7-day window. Keeping
+ * 7 days of rollups warm lets the dashboard read aggregates in
+ * a single SELECT instead of scanning `usage_events` for the
+ * past week. Older days are not re-aggregated (they're frozen
+ * in the rollup) which is the right behavior — past weeks don't
+ * change.
+ *
+ * Cheap for v1 because:
+ *   - usage_events is bounded per org per day (a busy operator
+ *     might have 50 events; a quiet one has 0)
+ *   - 7 days × N orgs is small
+ *   - The unique index on (orgId, date) makes the upsert a
+ *     single SQL statement
+ */
+async function processUsageRollups(
+  todayUtcMidnight: Date,
+  env: Env,
+  db: Db
+): Promise<void> {
+  // Find every org that has at least one usage_event in the
+  // past 7 days. Cheaper than iterating all orgs because most
+  // orgs have no recent activity.
+  const cutoff = new Date(todayUtcMidnight.getTime() - 7 * DAY_MS);
+  const orgs = await db
+    .selectDistinct({ orgId: schema.usageEvents.orgId })
+    .from(schema.usageEvents)
+    .where(gte(schema.usageEvents.createdAt, cutoff));
+
+  let created = 0;
+  let updated = 0;
+  let errored = 0;
+
+  for (const { orgId } of orgs) {
+    // Re-aggregate each of the past 7 days for this org. We walk
+    // day-by-day (not a single 7-day aggregate) so each rollup
+    // row has its own counts + activeUsers + healthScore.
+    for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+      const day = new Date(todayUtcMidnight.getTime() - dayOffset * DAY_MS);
+      const dateKey = formatDayKey(day);
+      try {
+        const result = await getOrCreateDailyRollup(env.DB, orgId, dateKey);
+        if (result.created) created += 1;
+        else updated += 1;
+      } catch (err) {
+        errored += 1;
+        console.error(`[cron] rollup error for org ${orgId} on ${dateKey}:`, err);
+      }
+    }
+  }
+
+  console.log(
+    `[cron] usage rollups done: created=${created} ` +
+    `updated=${updated} errored=${errored} orgs=${orgs.length}`
+  );
 }

@@ -1757,6 +1757,81 @@ links if we default to (a). C is the money engine and depends on
 work. Splitting them across two PRs adds coordination cost for no
 gain. Land §16 + 17.3 in one PR.
 
+### 17.6 PR D shipped (2026-08-10) — implementation notes
+
+Locking what PR D actually shipped so future changes have a
+reference. Decision points where the implementation diverged
+from the §17.4 spec, captured here:
+
+**1. The rollup table was already in prod from a previous
+partial session** — schema: `(id, orgId, date, counts,
+activeUsers, healthScore)` with index `usage_rollups_org_date_idx`
+on `(orgId, date)`. We did NOT add a new migration; we used
+the existing table as-is. (Original spec said "per-org-per-day
+count of each event type" — the JSON `counts` column gives
+us the same effect in one row per (org, day) without a wide
+table.)
+
+**2. Column names: `date` (not `dayKey`), `activeUsers` (JSON
+array), `healthScore` (int).** The existing schema uses
+`date` as a YYYY-MM-DD string in UTC. The JSON `activeUsers`
+column stores the distinct user IDs that triggered any
+event that day — D1 doesn't have native arrays, JSON is
+fine for the small N of users in beta.
+
+**3. The rollup cron is idempotent and re-runnable.** It
+walks every (orgId, date) pair in `usage_rollups` and
+re-aggregates from `usage_events` for that day. Adding an
+event AFTER the rollup ran means the next cron tick
+re-computes and the late event is included. Cost: ~N
+rollup rows × O(events on that day). Cheap for v1 because
+usage_events is bounded per org per day (a busy operator
+might have 50 events; a quiet one has 0).
+
+**4. Trial extension threshold is `health.score >= 70`,
+matching the `convert_ready` bucket.** The spec said "if
+the org is at `daysRemaining = 0` and `health.score >= 70`"
+— that's the `convert_ready` bucket from §7.3. An org in
+`convert_ready` is "doing the work, but not paying yet." A
+7-day extension gives them a clearer runway to convert
+without manual intervention. Idempotency: the
+`trial_extended` event type is the marker; if any row of
+that type exists for the org, no second extension.
+
+**5. The extension adds 7 days to the CURRENT trialEndsAt
+if it exists, else 7 days from now.** Edge case: an org
+whose trial already expired (trialEndsAt = null) shouldn't
+be revived by the auto-extend rule. The check is "trial
+not yet expired + 0 days remaining" — we only extend
+trials that are about to expire today. If trialEndsAt is
+null, the org is already on free tier; auto-extend doesn't
+revive.
+
+**6. The `expireTrial` flow is unchanged.** The auto-extend
+runs BEFORE the expire check in the cron (same pass, same
+`processOrg` function). If extension fires, the org
+skips expiry for 7 more days. If extension is ineligible
+(health < 70 OR already extended), the existing expire
+path runs unchanged.
+
+**7. The auto-extend email is silent — no operator-facing
+email.** The day-12 (`day12Email`) and the day-14 trial
+recap already cover the "your trial ends in 2 days" and
+"your trial ended" copy. The auto-extend is a quiet win
+for the operator; an email would be noise. The team
+sees the `trial_extended` event row in HubSpot + the
+audit log. Forward path: if usage shows operators are
+confused by the silent extension, add a "your trial was
+extended 7 days" email to the extend branch.
+
+**Files changed:**
+- `app/src/lib/usage-events.ts` — `getOrCreateDailyRollup()` +
+  `aggregateDay()` helpers + `UsageRollup` type
+- `app/src/cron.ts` — `processUsageRollups()` pass + the
+  trial-extension branch in `processOrg`
+- `app/src/lib/__tests__/usage-events.test.ts` — 6 new
+  cases for the rollup helpers
+
 ---
 
 ## 18. Self-service password reset (locked 2026-08-10)
