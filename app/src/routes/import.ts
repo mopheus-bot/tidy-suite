@@ -28,7 +28,7 @@
  * 1k inserts in a single transaction. v1 caps at 200 rows per request.
  */
 import { Hono } from 'hono';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
@@ -313,6 +313,16 @@ importRoute.post('/bids-csv', async (c) => {
     // rate seen across the line items as the wage, so the math at
     // least lines up at a glance. Operators can edit the profile
     // after import.
+    //
+    // v0.9.3 (locked 2026-08-10): when the profile already exists
+    // (typically auto-created at signup with the "Daytime commercial"
+    // default), apply the CSV's `profile_region` to the existing row
+    // if the existing region is null. This makes the import useful
+    // for backfilling the region on the default profile without
+    // requiring a separate UI edit. Other profile fields (wage,
+    // overhead, profit, productivity, consumables) are NOT
+    // overwritten — the operator has likely tuned those by hand and
+    // a bulk import shouldn't clobber them.
     const profileName = firstRow.profile_name ?? '';
     let profileId = profileByName.get(profileName);
     if (!profileId && profileName) {
@@ -354,6 +364,17 @@ importRoute.post('/bids-csv', async (c) => {
         updatedAt: now,
       });
       profileByName.set(profileName, profileId);
+    } else if (profileId && firstRow.profile_region) {
+      // Existing profile: only patch `region` if it's currently null
+      // and the CSV supplied a value. Other fields are operator-tuned
+      // and not clobbered.
+      await db
+        .update(schema.priceProfiles)
+        .set({ region: firstRow.profile_region, updatedAt: new Date() })
+        .where(and(
+          eq(schema.priceProfiles.id, profileId),
+          isNull(schema.priceProfiles.region)
+        ));
     }
     if (!profileId) {
       errors.push({ row: 0, error: `Bid "${group.title}" is missing profile_name.` });
