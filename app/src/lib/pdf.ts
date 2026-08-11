@@ -1264,8 +1264,8 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
     : itemCount > 8
     ? { mainSize: 9,  rowGap: 20, padTop: 5, padBottom: 5, lastRowPadBottom: 8, itemsEyebrowY: 490, totalSize: 22, termsGapAfterTable: 16 }
     : itemCount > 4
-    ? { mainSize: 10, rowGap: 24, padTop: 8, padBottom: 8, lastRowPadBottom: 8, itemsEyebrowY: 470, totalSize: 24, termsGapAfterTable: 10 }
-    : { mainSize: 11, rowGap: 28, padTop: 8, padBottom: 8, lastRowPadBottom: 8, itemsEyebrowY: 470, totalSize: 28, termsGapAfterTable: 10 };
+    ? { mainSize: 10, rowGap: 24, padTop: 8, padBottom: 8, lastRowPadBottom: 8, itemsEyebrowY: 470, totalSize: 24, termsGapAfterTable: 16 }
+    : { mainSize: 11, rowGap: 28, padTop: 8, padBottom: 8, lastRowPadBottom: 8, itemsEyebrowY: 470, totalSize: 28, termsGapAfterTable: 16 };
 
   const itemsEyebrowY = invSettings.itemsEyebrowY;
   page.drawText('LINE ITEMS', {
