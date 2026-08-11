@@ -28,7 +28,7 @@ import importRoute from './routes/import';
 import seedRoute from './routes/seed';
 import onboarding from './routes/onboarding';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
-import { crew, crewSignIn } from './routes/crew';
+import { crew } from './routes/crew';
 import bidTemplates from './routes/bid-templates';
 import buildingTemplates from './routes/building-templates';
 import lostBidsApi from './routes/lost-bids-api';
@@ -150,10 +150,12 @@ app.route('/api/orgs/:id/members', teamMembers);
 // Public: invite preview + auth-gated accept.
 app.route('/api/invites', publicInvites);
 // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — crew-side endpoints.
-// /api/crew/invite is auth + owner/admin + corporate.
-// /api/crew/magic-link/request is public (for re-requesting a link).
+// Both routes live in the same sub-app (mounting two sub-apps at
+// the same prefix makes Hono apply the first's middleware to
+// requests matching the second). Auth is per-route:
+//   /api/crew/invite             — auth + owner/admin + corporate
+//   /api/crew/magic-link/request — public (for re-requesting a link)
 app.route('/api/crew', crew);
-app.route('/api/crew', crewSignIn);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
