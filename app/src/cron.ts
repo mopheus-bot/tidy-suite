@@ -402,7 +402,7 @@ async function processOnboardingCadence(
       );
       const state: OnboardingState = org.onboardingState ?? EMPTY_ONBOARDING;
       const emailsSent = state.emailsSent ?? {};
-      const tier = (org.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business';
+      const tier = (org.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate';
 
       // Day 3: send between day 3 and day 4 (covers any cron
       // running at 14:00 UTC, regardless of timezone).
@@ -446,7 +446,7 @@ async function processOnboardingCadence(
  */
 async function sendOnboardingDay3(
   org: { id: string; name: string; tier: string | null },
-  tier: 'free' | 'solo' | 'pro' | 'business',
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate',
   env: Env,
   db: Db,
   todayUtcMidnight: Date
@@ -523,7 +523,7 @@ async function sendOnboardingDay3(
 
 async function sendOnboardingDay7(
   org: { id: string; name: string; tier: string | null },
-  tier: 'free' | 'solo' | 'pro' | 'business',
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate',
   env: Env,
   db: Db
 ): Promise<boolean> {

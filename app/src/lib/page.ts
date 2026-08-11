@@ -116,26 +116,55 @@ a:hover { color: var(--terra-deep); }
   -webkit-backdrop-filter: blur(8px);
 }
 .brand {
-  display: inline-flex; align-items: center; gap: 10px;
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 20px; font-weight: 500; letter-spacing: -0.02em;
-  color: var(--paper); text-decoration: none;
+  display: inline-flex; align-items: baseline; gap: 0;
+  font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 20px; font-weight: 700; letter-spacing: 0.01em;
+  color: var(--amber); text-decoration: none;
+  position: relative; top: 1px;
 }
 .brand-mark {
-  width: 28px; height: 28px;
-  background: var(--terra); border-radius: 5px;
-  display: inline-flex; align-items: center; justify-content: center;
-  color: var(--ink); font-weight: 700; font-size: 16px;
-  font-family: 'Fraunces', Georgia, serif;
+  display: inline-block;
+  color: var(--amber);
+  font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1;
+  background: transparent;
+  width: auto; height: auto; border-radius: 0;
+  letter-spacing: 0.01em;
+}
+.brand-mark .char,
+.brand-wordmark .char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(8px) scale(0.9);
+  filter: blur(2.5px);
+  animation: brandBrush 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.brand-mark .char { animation-delay: 0.05s; }
+.brand-wordmark { display: inline-block; color: var(--amber); font-family: 'Outfit', 'Inter', system-ui, sans-serif; font-weight: 700; font-size: 20px; line-height: 1; letter-spacing: 0.01em; }
+.brand-wordmark .char:nth-child(1) { animation-delay: 0.18s; }
+.brand-wordmark .char:nth-child(2) { animation-delay: 0.28s; }
+.brand-wordmark .char:nth-child(3) { animation-delay: 0.38s; }
+.brand-wordmark .char:nth-child(4) { animation-delay: 0.48s; }
+.brand-wordmark .char:nth-child(5) { animation-delay: 0.58s; }
+@keyframes brandBrush {
+  0%   { opacity: 0; transform: translateY(8px) scale(0.9); filter: blur(2.5px); }
+  100% { opacity: 1; transform: translateY(0)   scale(1);   filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark .char, .brand-wordmark .char {
+    animation: none; opacity: 1; transform: none; filter: none;
+  }
 }
 .topnav { display: inline-flex; align-items: center; gap: 4px; margin-left: 24px; }
 .topnav a {
-  color: var(--paper-3); padding: 6px 12px; border-radius: 14px;
+  color: var(--amber); padding: 6px 12px; border-radius: 14px;
   border: 1px solid transparent;
   font-size: 14px; font-weight: 500;
   transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease;
 }
-.topnav a:hover { color: var(--paper); background: var(--rule); }
+.topnav a:hover { color: #F5D678; background: rgba(232, 184, 71, 0.10); }
 .topnav a.active {
   color: var(--paper);
   background: linear-gradient(
@@ -1030,8 +1059,9 @@ a:hover { color: var(--terra-deep); }
   border-radius: 18px;
   padding: 40px 36px 32px;
 }
-.auth-card .auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
-.auth-card .auth-brand .brand-mark { width: 36px; height: 36px; font-size: 20px; }
+.auth-card .auth-brand { display: inline-flex; align-items: baseline; gap: 0; margin-bottom: 28px; font-family: 'Outfit', 'Inter', system-ui, sans-serif; font-weight: 700; color: var(--amber); font-size: 22px; }
+.auth-card .auth-brand .brand-mark { display: inline-block; background: transparent; color: var(--amber); width: auto; height: auto; border-radius: 0; font-size: 22px; font-weight: 800; line-height: 1; }
+.auth-card .auth-brand .brand-wordmark { display: inline-block; color: var(--amber); font-family: 'Outfit', 'Inter', system-ui, sans-serif; font-weight: 700; font-size: 22px; line-height: 1; }
 .auth-card h1 { font-size: 32px; margin: 0; }
 .auth-card .auth-sub { color: var(--paper-2); font-size: 14px; margin: 8px 0 28px; }
 .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); margin-bottom: 24px; }
@@ -2479,16 +2509,16 @@ export function renderShell(opts: {
   <title>${escape(title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
   <style>${PAGE_CSS}</style>
 </head>
 <body>
   <header class="topbar">
     <div style="display:flex;align-items:center;">
-      <a class="brand" href="/app">
-        <span class="brand-mark">T</span>
-        <span>Tidy</span>
+      <a class="brand" href="/app" aria-label="TidySuite">
+        <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
+        <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
       </a>
       ${navHtml}
     </div>

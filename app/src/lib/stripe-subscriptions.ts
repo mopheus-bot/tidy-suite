@@ -28,7 +28,7 @@ const STRIPE_API_BASE = 'https://api.stripe.com/v1';
 // Types
 // =============================================================================
 
-export type SubscriptionTier = 'solo' | 'pro' | 'business';
+export type SubscriptionTier = 'solo' | 'pro' | 'business' | 'corporate';
 
 export type StripeSubscriptionCheckoutSession = {
   id: string;
@@ -65,10 +65,11 @@ export type StripeCustomer = {
  */
 export function resolvePriceId(env: Env, tier: SubscriptionTier): string | null {
   switch (tier) {
-    case 'solo':     return env.STRIPE_PRICE_SOLO ?? null;
-    case 'pro':      return env.STRIPE_PRICE_PRO ?? null;
-    case 'business': return env.STRIPE_PRICE_BUSINESS ?? null;
-    default:         return null;
+    case 'solo':      return env.STRIPE_PRICE_SOLO ?? null;
+    case 'pro':       return env.STRIPE_PRICE_PRO ?? null;
+    case 'business':  return env.STRIPE_PRICE_BUSINESS ?? null;
+    case 'corporate': return env.STRIPE_PRICE_CORPORATE ?? null;
+    default:          return null;
   }
 }
 

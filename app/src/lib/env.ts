@@ -145,6 +145,14 @@ export interface Env {
    * Stripe Price ID for the Business subscription tier ($99/mo). v0.9.1 PR C.
    */
   STRIPE_PRICE_BUSINESS?: string;
+  /**
+   * Stripe Price ID for the Corporate subscription tier ($229/mo).
+   * Pricing-V2 plan, deployed 2026-08-10. Operator creates the price
+   * in the Stripe dashboard, then `wrangler secret put STRIPE_PRICE_CORPORATE`.
+   * When unset, /api/billing/checkout for tier='corporate' returns 503
+   * with `price_not_configured`.
+   */
+  STRIPE_PRICE_CORPORATE?: string;
 
   // ============================================================================
   // Marketing intake (v0.8 — week 8)

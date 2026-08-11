@@ -461,7 +461,7 @@ export type OnboardingDay7Input = {
   firstName: string;
   orgName: string;
   /** Free tier has no share link — we tell them about print-and-sign. */
-  tier: 'free' | 'solo' | 'pro' | 'business';
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate';
   bidsCount: number;
   appUrl: string;
 };
@@ -594,7 +594,7 @@ export type SubscriptionConfirmedInput = {
   firstName: string;
   orgName: string;
   /** The tier they subscribed to. 'solo' | 'pro' | 'business'. */
-  tier: 'solo' | 'pro' | 'business';
+  tier: 'solo' | 'pro' | 'business' | 'corporate';
   /** Display string for the monthly amount, e.g. "$24.00/mo" or "$99.00/mo". */
   monthlyAmount: string;
   /** URL to /app/billing where they can switch tiers / cancel. */
@@ -604,6 +604,7 @@ export type SubscriptionConfirmedInput = {
 export function subscriptionConfirmed(input: SubscriptionConfirmedInput): { subject: string; html: string; text: string } {
   const tierLabel = input.tier === 'solo' ? 'Solo'
     : input.tier === 'pro' ? 'Pro'
+    : input.tier === 'corporate' ? 'Corporate'
     : 'Business';
   const subject = `You're on ${tierLabel} — let's keep building`;
   const html = `<!doctype html>

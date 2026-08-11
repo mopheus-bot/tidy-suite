@@ -23,7 +23,7 @@ BETTER_AUTH_URL = "https://tidyhq.app"
 HUBSPOT_PORTAL_ID = "000000000"
 RESEND_FROM = "Tidy <hello@tidyhq.app>"
 
-# PR C (§16.3) — Stripe price IDs for the three paid tiers.
+# PR C (§16.3) — Stripe price IDs for the paid tiers.
 # Set these via `wrangler secret put` for prod and via .dev.vars for
 # local. They're public (Stripe price IDs aren't sensitive), but
 # leaving them blank in the committed config is the convention so
@@ -31,15 +31,17 @@ RESEND_FROM = "Tidy <hello@tidyhq.app>"
 #
 # Wired 2026-08-10 against the Tidy sandbox account (test mode).
 # Each price is a recurring monthly subscription in USD:
-#   - Solo:     $24/mo
-#   - Pro:      $59/mo
-#   - Business: $99/mo
+#   - Solo:      $24/mo
+#   - Pro:       $59/mo
+#   - Business:  $99/mo
+#   - Corporate: $229/mo
 # The route layer returns 503 if STRIPE_PRICE_* is unset, so the
 # page renders a "Stripe not configured" notice instead of an
 # openable Checkout link.
 STRIPE_PRICE_SOLO = "price_1U33CF7Kh4w7v1mjvs78ippe"
 STRIPE_PRICE_PRO = "price_1U33CF7Kh4w7v1mjGuFgBRjC"
 STRIPE_PRICE_BUSINESS = "price_1U33CG7Kh4w7v1mjOyTQQDpL"
+STRIPE_PRICE_CORPORATE = "REPLACE_AFTER_STRIPE_PRICE_CORPORATE_CREATE"
 
 # Cloudflare account (TidySuite / tidy-test-account@proton.me).
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
