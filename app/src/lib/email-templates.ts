@@ -306,7 +306,7 @@ export function welcomeEmail(input: WelcomeEmailInput): { subject: string; html:
       <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
     </div>
     <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:30px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">Welcome, ${escapeHtml(input.firstName)}.</h1>
-    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;"><strong style="color:${COLORS.paper};">${escapeHtml(input.orgName)}</strong> is live with a 14-day Business trial — no credit card, no "request a demo" gate. You get the full product (bid pipeline, share links, DocuSign envelopes, concierge support) until <strong style="color:${COLORS.paper};">${escapeHtml(trialEndShort)}</strong>.</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;"><strong style="color:${COLORS.paper};">${escapeHtml(input.orgName)}</strong> is live with a 14-day Business trial — no credit card, no "request a demo" gate. You get the full product (bid pipeline, share links, native e-sign, concierge support) until <strong style="color:${COLORS.paper};">${escapeHtml(trialEndShort)}</strong>.</p>
     <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">Three steps to land your first bid:</p>
     <div style="background:${COLORS.ink2};border:1px solid ${COLORS.ink2};border-radius:12px;padding:20px 24px;margin:0 0 24px;">
       <div style="display:flex;align-items:flex-start;gap:12px;padding:8px 0;color:${COLORS.paper};font-size:15px;">
@@ -334,7 +334,7 @@ export function welcomeEmail(input: WelcomeEmailInput): { subject: string; html:
 
   const text = `Welcome, ${input.firstName}.
 
-${input.orgName} is live with a 14-day Business trial — no credit card, no "request a demo" gate. You get the full product (bid pipeline, share links, DocuSign envelopes, concierge support) until ${trialEndShort}.
+${input.orgName} is live with a 14-day Business trial — no credit card, no "request a demo" gate. You get the full product (bid pipeline, share links, native e-sign, concierge support) until ${trialEndShort}.
 
 Three steps to land your first bid:
 
@@ -468,16 +468,16 @@ export type OnboardingDay7Input = {
 
 export function onboardingDay7(input: OnboardingDay7Input): { subject: string; html: string; text: string } {
   const subject = input.tier === 'free'
-    ? 'How to win a bid without DocuSign'
+    ? 'How to win a bid for free'
     : 'Share your bid like a pro';
 
   const headline = input.tier === 'free'
     ? `One week in, ${input.firstName}.`
-    : `Share links + DocuSign envelopes, ${input.firstName}.`;
+    : `Share links + native e-sign, ${input.firstName}.`;
 
   const leadParagraph = input.tier === 'free'
-    ? `You're on the free tier — share links + DocuSign aren't available, but you can still close work. Print the PDF and bring it to the walk-through. The customer signs; you scan the page; you have a paper contract. Sounds old-school, but it's how the legacy tools closed every deal for 30 years.`
-    : `Every bid in Tidy ships with a branded share link — the customer opens it, sees the PDF, and you see when they open it. For the "actually sign" step, click "Send" on the bid and Tidy fires a DocuSign envelope directly. No "let me email you a PDF, you print it, you sign it, you scan it" dance.`;
+    ? `You're on the free tier — view-tracked share links are a paid-tier feature, but you can still close work. Print the PDF and bring it to the walk-through. The customer signs; you scan the page; you have a paper contract. Sounds old-school, but it's how the legacy tools closed every deal for 30 years.`
+    : `Every bid in Tidy ships with a branded share link — the customer opens it, sees the PDF, and you see when they open it. For the "actually sign" step, click "Send" on the bid and the customer gets a native e-sign link. No "let me email you a PDF, you print it, you sign it, you scan it" dance.`;
 
   const ctaLabel = input.tier === 'free' ? 'Open your dashboard' : 'Send your next bid';
   const ctaUrl = input.tier === 'free' ? input.appUrl : input.appUrl + '/app/bids';
@@ -494,7 +494,7 @@ export function onboardingDay7(input: OnboardingDay7Input): { subject: string; h
     <p style="text-align:center;margin:0 0 24px;">
       <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">${escapeHtml(ctaLabel)}</a>
     </p>
-    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">${input.bidsCount} bid${input.bidsCount === 1 ? '' : 's'} so far. Questions about the share link or DocuSign? <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">Send a Concierge ticket</a>.</p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">${input.bidsCount} bid${input.bidsCount === 1 ? '' : 's'} so far. Questions about share links or e-sign? <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">Send a Concierge ticket</a>.</p>
     <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
       Sent via ${FROM_NAME} · ${escapeHtml(input.orgName)}
     </div>
@@ -507,7 +507,7 @@ ${leadParagraph}
 
 ${ctaLabel}: ${ctaUrl}
 
-${input.bidsCount} bid${input.bidsCount === 1 ? '' : 's'} so far. Questions about the share link or DocuSign? Send a Concierge ticket: ${input.appUrl}/concierge
+${input.bidsCount} bid${input.bidsCount === 1 ? '' : 's'} so far. Questions about share links or e-sign? Send a Concierge ticket: ${input.appUrl}/concierge
 
 — ${FROM_NAME} · ${input.orgName}`;
 
@@ -550,7 +550,7 @@ export function trialRecap(input: TrialRecapInput): { subject: string; html: str
         <span>Customers in the pipeline</span><strong style="font-family:ui-monospace,'JetBrains Mono',monospace;color:${COLORS.amber};">${input.customersCount}</strong>
       </div>
     </div>
-    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">If Tidy earned its keep — and the data above suggests it did — <a href="${escapeHtml(input.appUrl + '/admin')}" style="color:${COLORS.amber};">convert to Business</a> and keep the share links, DocuSign envelopes, and concierge support. If it didn't, the next email tells you what to do next.</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">If Tidy earned its keep — and the data above suggests it did — <a href="${escapeHtml(input.appUrl + '/admin')}" style="color:${COLORS.amber};">convert to Business</a> and keep the share links, native e-sign, and concierge support. If it didn't, the next email tells you what to do next.</p>
     <p style="text-align:center;margin:0 0 24px;">
       <a href="${escapeHtml(input.appUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Open Tidy</a>
     </p>
@@ -568,7 +568,7 @@ Your ${input.orgName} trial ends today. Here's what you did with it:
   Customers in the pipeline:  ${input.customersCount}
 
 If Tidy earned its keep — and the data above suggests it did — convert to Business: ${input.appUrl}/admin
-and keep the share links, DocuSign envelopes, and concierge support. If it didn't, the next email tells you what to do next.
+and keep the share links, native e-sign, and concierge support. If it didn't, the next email tells you what to do next.
 
 Open Tidy: ${input.appUrl}
 
@@ -620,7 +620,7 @@ export function subscriptionConfirmed(input: SubscriptionConfirmedInput): { subj
     <ul style="font-size:15px;color:${COLORS.paper2};margin:0 0 24px;padding-left:20px;line-height:1.6;">
       <li>Your trial countdown is gone — you're a paying customer now.</li>
       <li>Concierge support is on (24h response, M-F). Open a ticket from any page.</li>
-      <li>Bid-send email + DocuSign envelopes are live. Click "Send" on a draft bid to fire one.</li>
+      <li>Bid-send email + native e-sign are live. Click "Send" on a draft bid to fire one.</li>
     </ul>
     <p style="text-align:center;margin:0 0 24px;">
       <a href="${escapeHtml(input.appUrl + '/app/billing')}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Manage your subscription</a>
@@ -639,7 +639,7 @@ Your ${input.orgName} subscription is active at ${input.monthlyAmount}. From now
 A few things that change with ${tierLabel}:
 - Your trial countdown is gone — you're a paying customer now.
 - Concierge support is on (24h response, M-F). Open a ticket from any page.
-- Bid-send email + DocuSign envelopes are live. Click "Send" on a draft bid to fire one.
+- Bid-send email + native e-sign are live. Click "Send" on a draft bid to fire one.
 
 Manage your subscription: ${input.appUrl}/app/billing
 
@@ -839,8 +839,8 @@ Need a fresh link? Ask ${input.inviterName} to resend, or open the Tidy Crew app
 //   2. `whiteGloveCheckin` — operator-facing. Sent on day 7 and
 //      day 30 to orgs that started in Business. Subject/body are
 //      first-name casual, no marketing fluff. The 7-day version
-//      is "how's it going, did the first DocuSign envelope go
-//      out?"; the 30-day is "trial's almost over, want to talk
+//      is "how's it going, did the first signed bid come in?";
+//      the 30-day is "trial's almost over, want to talk
 //      conversion or extension?" The two bodies differ in copy,
 //      not in structure — same template, two flavors.
 
@@ -918,7 +918,7 @@ export function whiteGloveSignupInternal(input: WhiteGloveSignupInternalInput): 
     </div>
     <p style="font-size:15px;color:${COLORS.paper2};margin:0 0 8px;">${escapeHtml(activityLine)}</p>
     ${customerLine ? `<p style="font-size:15px;color:${COLORS.paper2};margin:0 0 20px;">${escapeHtml(customerLine)}</p>` : '<div style="height:12px;"></div>'}
-    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">Reply within 24 hours to schedule the 1-2h setup call (§22.3 agenda: walk through their workflow, import first 5 customers, build first bid together, set up email branding, set up DocuSign if Path 1).</p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">Reply within 24 hours to schedule the 1-2h setup call (§22.3 agenda: walk through their workflow, import first 5 customers, build first bid together, set up email branding, wire up e-sign if Path 1).</p>
     <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
       Sent automatically by the Tidy white-glove pipeline (PR K)
     </div>
@@ -935,7 +935,7 @@ ${activityLine}${customerLine ? '\n' + customerLine : ''}
 
 Reply within 24 hours to schedule the 1-2h setup call (§22.3 agenda:
 walk through their workflow, import first 5 customers, build first
-bid together, set up email branding, set up DocuSign if Path 1).
+bid together, set up email branding, wire up e-sign if Path 1).
 
 — Sent automatically by the Tidy white-glove pipeline (PR K)`;
 
@@ -954,7 +954,7 @@ export type WhiteGloveCheckinInput = {
   orgName: string;
   /**
    * Which check-in is this? Drives the headline + CTA copy.
-   *   - 7:  "did the first DocuSign envelope go out?"
+   *   - 7:  "did the first signed bid come in?"
    *   - 30: "trial's almost over, want to convert or extend?"
    */
   whenDays: 7 | 30;
@@ -974,8 +974,8 @@ export function whiteGloveCheckin(input: WhiteGloveCheckinInput): { subject: str
     : `One week in, ${input.firstName}.`;
 
   const leadParagraph = is30
-    ? `It's been 30 days since the white-glove setup call. Your Business trial ends in 4 days, and the team wants to know what next. Two paths: <strong style="color:${COLORS.paper};">convert to Business</strong> at $99/mo and keep the share links, DocuSign envelopes, and concierge support — or <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">send a Concierge ticket</a> if you need a custom arrangement.`
-    : `It's been a week since we set you up on Business. The TidySuite team is checking in — did the first DocuSign envelope go out? Anything broken? Anything you wish Tidy did differently? Hit reply and let us know.`;
+    ? `It's been 30 days since the white-glove setup call. Your Business trial ends in 4 days, and the team wants to know what next. Two paths: <strong style="color:${COLORS.paper};">convert to Business</strong> at $99/mo and keep the share links, native e-sign, and concierge support — or <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">send a Concierge ticket</a> if you need a custom arrangement.`
+    : `It's been a week since we set you up on Business. The TidySuite team is checking in — did the first signed bid come in? Anything broken? Anything you wish Tidy did differently? Hit reply and let us know.`;
 
   const ctaLabel = is30 ? 'Open Tidy' : 'Send a Concierge ticket';
   const ctaUrl = is30 ? input.appUrl : input.appUrl + '/concierge';

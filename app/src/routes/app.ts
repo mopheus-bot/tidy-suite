@@ -106,7 +106,7 @@ function renderDashboard({
         hasCustomers,
         hasPdf,
         autoMarkedSent,
-        // Free tier doesn't have share link / DocuSign — the
+        // Free tier doesn't have view-tracked share links — the
         // "send" step swaps to "print and sign on paper" copy. v1
         // code only writes tier='free' or 'business', so we can
         // branch on tier='business' (Solo+ ships in PR C).
@@ -873,11 +873,13 @@ function renderOnboardingChecklist({
   // are the real dashboard.
   if (step1 && step2 && step3 && step4) return '';
 
-  // Free tier doesn't have share links / DocuSign. The operator
+  // Free tier doesn't have view-tracked share links. The operator
   // closes the deal by printing the PDF. The "Mark" button copy
-  // and destination reflect this.
+  // and destination reflect this. As of 2026-08-11 the paid-tier
+  // copy is "Sent via TidySuite — auto-tracks the open" (no more
+  // DocuSign) — see docs/PRICING-DECISION-LOG.md §3.2.
   const step4Label = isPaidTier
-    ? { cta: 'Mark as sent', help: 'Sent via DocuSign — auto-tracks the open.' }
+    ? { cta: 'Mark as sent', help: 'Sent via TidySuite — auto-tracks the open.' }
     : { cta: 'I printed and signed', help: "Free tier — no share link. Print the PDF, get it signed, you're done." };
 
   const stepHtml = (

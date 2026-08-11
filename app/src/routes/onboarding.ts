@@ -26,8 +26,10 @@
  * key sets it to true again.
  *
  * The 'sent' step is the only one that has a tier-specific copy
- * (Solo+ → "Sent via DocuSign" vs Free → "Printed and signed").
+ * (Solo+ → "Sent via TidySuite" vs Free → "Printed and signed").
  * We store the same boolean for both tiers; the UI swaps the label.
+ * As of 2026-08-11 the paid-tier copy is "Sent via TidySuite" — no
+ * more DocuSign. See docs/PRICING-DECISION-LOG.md §3.2.
  */
 import { Hono } from 'hono';
 import { createAuth } from '../lib/auth';

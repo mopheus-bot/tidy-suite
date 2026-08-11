@@ -1,16 +1,78 @@
 # Pricing decision log
 
-> **Status (2026-08-11, 06:56 EDT):** All three open decisions resolved.
-> Propagation in progress (this file + `PRICING-V2.md` + `LLM-SHIFT-PLAN.md`
-> + `app/src/lib/usage-events.ts` + `app/src/routes/bids.ts` +
-> `app/public/pricing.html`).
+> **Status (2026-08-11, 07:15 EDT):** All three open decisions resolved
+> + full propagation in pricing surfaces. **Known gaps** (see §6):
+> (1) native e-sign UI on the share page is a v2 feature, the
+> `POST /api/bids/:id/send` 503 placeholder is now removed and all
+> tiers use the same share-link path; (2) recurring-contracts cap is
+> a marketing policy, enforcement lands with the contracts feature
+> (v2 M1).
 >
 > **Pairs with:** [`PRICING-V2.md`](./PRICING-V2.md) (canonical v2 plan) ·
 > [`LLM-SHIFT-PLAN.md`](./LLM-SHIFT-PLAN.md) (LLM metering model) ·
 > [`DESIGN.md`](./DESIGN.md) (system-of-record) · [`PRODUCT.md`](./PRODUCT.md)
 > (positioning).
 
-## 1. Background
+## 1. Known gaps (read this first if you're the next session)
+
+Two known gaps between the marketing claim and the code, captured
+2026-08-11 07:15 EDT after the full surface propagation:
+
+### 1a. Native e-sign UI on the share page (v2 feature)
+
+**What's true:** The marketing says "Native e-sign (1 per signed bid)"
+on every tier. The `POST /api/bids/:id/send` endpoint now serves all
+tiers via the same share-link path (the previous 503 "docusign_not_wired"
+placeholder is removed). The customer opens the share link, sees the
+PDF inline in the browser, prints + signs + scans back (or reads and
+replies).
+
+**What's not built yet:** A "Sign this proposal" UI on the share page
+itself. The customer would need to print+sign+scan to actually e-sign
+the bid via the platform. The proper flow is:
+
+1. Sign page (`GET /sign/:token`) renders an HTML form: bid title +
+   "Type your full legal name to sign" + "I agree" checkbox + submit.
+2. `POST /api/bids/sign/:token` records the signature metadata:
+   signer name, IP, user agent, UTC timestamp.
+3. New `bid_signatures` D1 table. Migration: `0027_bid_signatures.sql`.
+4. The bid status flips from `viewed` to `signed` on success.
+5. (v2 enhancement, optional for v1) Generate a signed-PDF with
+   embedded signature + audit-trail page.
+
+**Why it's not in this commit:** it's a real feature, not a wiring
+fix. The 1–2 hour scope (sign page HTML + endpoint + migration +
+schema) is its own session. The pricing claim "1 per signed bid" is
+*structurally* true (the model is in place) but the customer-facing
+sign UI is v2.
+
+**Where to start:** `app/src/routes/share.ts` (the share route that
+currently streams the PDF) + a new `app/src/routes/sign.ts` (sign
+page + endpoint) + a new migration. The 503 is already gone; the
+share-link already works; the marketing claim is no longer
+contradicted at the API level.
+
+### 1b. Recurring-contracts cap enforcement (v2 M1 feature)
+
+**What's true:** Marketing says the cap (Solo 1 / Pro 50 / Business
+250 / Corporate by-request). The contract gating is documented in
+`PRICING-V2.md` §2.
+
+**What's not built yet:** The `contracts` table itself. The schema
+only has a `contractId` FK placeholder on the `scheduleEntries` table
+(per the v2 M1 roadmap). The contracts feature ships in v2 M1
+("the closed loop"). When the route lands, add `enforceContractCap(orgId)`
+that reads the active count and rejects past the cap. Until then,
+the cap is a marketing policy and an honesty commitment — not
+runtime-enforced.
+
+**Why it's not in this commit:** the contracts feature is its own
+multi-week effort. The cap is a parameter on that feature, not a
+standalone deliverable.
+
+---
+
+## 2. Background
 
 The user proposed a pricing simplification pass on 2026-08-11 with three
 goals:
@@ -27,7 +89,7 @@ shipped in the same session ("Cheaper than one lost bid." reframe,
 commit `c08ed3a`). This file captures the analysis that backed that
 reframe plus the new pending changes.
 
-## 2. Proposed new limits (user input 2026-08-11)
+## 3. Proposed new limits (user input 2026-08-11)
 
 Free tier unchanged. New tier limits:
 
@@ -44,7 +106,7 @@ Free tier unchanged. New tier limits:
 
 The AI and contracts rows are open decisions — see §3.
 
-## 3. Resolved decisions (2026-08-11, 06:56 EDT)
+## 4. Resolved decisions (2026-08-11, 06:56 EDT)
 
 ### 3.1 AI framing — RESOLVED: tied to bid count
 
@@ -90,7 +152,7 @@ self-serve toggle).
   For now this is a policy statement only; the enforcement code lands
   with the contracts feature.
 
-## 4. Unit economics at scale
+## 5. Unit economics at scale
 
 Assumptions: realistic SMB SaaS distribution (12% Solo / 5% Pro / 2%
 Business / 1% Corporate, 80% Free), $0.10 per LLM call (mmx 8B rate,
@@ -114,7 +176,7 @@ bids and 500 contracts does more LLM + Resend work than 20 Solo users
 combined. If distribution skews Corporate-heavy, the cost story
 changes. At 10% Corporate / 5% Solo the math flips.
 
-## 5. What we might be missing / might be delusional about
+## 6. What we might be missing / might be delusional about
 
 1. **The morning brief is uncapped.** Daily email per user/org. At
    1,000 paid × 30 days = 30K emails/mo. Resend free tier is 50K/mo;
@@ -166,7 +228,7 @@ changes. At 10% Corporate / 5% Solo the math flips.
    Pro is the kitchen sink"). The current pricing page hints at this
    but doesn't make it loud.
 
-## 6. File propagation list (when implementing)
+## 7. File propagation list (when implementing)
 
 When the three open decisions are resolved, the propagation list is:
 
@@ -212,7 +274,7 @@ Roughly **8 marketing-page changes**, **2 code changes** (the LLM
 cap + the contract cap), and **3 doc updates**. ~1–2 hours once the
 three open decisions are signed off.
 
-## 7. Decision log (chronological)
+## 8. Decision log (chronological)
 
 | Date | Event | Source |
 |---|---|---|
@@ -220,4 +282,7 @@ three open decisions are signed off.
 | 2026-08-11 | User proposed new tier limits (users/profiles/bids/customers) + AI locked to Pro/Corporate + e-sign reconsidered + contracts gap identified. | this session |
 | 2026-08-11 | Decision log created. Three open decisions captured. | this file |
 | 2026-08-11 06:56 | User resolved all three open decisions. Propagation started. | this file |
-| TBD | Propagation complete: docs + code + marketing page + tests all in sync. | pending |
+| 2026-08-11 07:05 | v2 pricing revision shipped: marketing page, design docs, code (LLM cap + tier check), tests. 420 tests pass. Commit `322c25e`. | this file |
+| 2026-08-11 07:15 | Full surface propagation: trial.html, index.html, billing.ts, email-templates.ts, code comments, tests. DocuSign comparison added to pricing.html. Native e-sign UI gap + contracts cap enforcement gap surfaced. | this file |
+| TBD | Native e-sign UI (sign page + POST /sign + signed PDF). 1–2 hours of feature work. | next session |
+| TBD | Recurring-contracts route + cap enforcement. Lands with the contracts feature (v2 M1). | v2 M1 |

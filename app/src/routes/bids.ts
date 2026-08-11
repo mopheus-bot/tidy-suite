@@ -1246,20 +1246,21 @@ bids.patch('/:id/status', async (c) => {
 // POST /api/bids/:id/send — the canonical "send to customer" action.
 // =============================================================================
 // Per docs/DESIGN.md §20.2, this is the route that actually emails the
-// customer (or, for Business+, opens a DocuSign envelope). It's the
-// load-bearing fix for the v0.8 gap where `draft → sent` was a no-op
-// status flip with no customer-facing action.
+// customer. It's the load-bearing fix for the v0.8 gap where
+// `draft → sent` was a no-op status flip with no customer-facing
+// action.
 //
-// Free tier: creates a share token + emails the customer the bidSent
-// template. Customer opens the link, sees the bid in their browser,
-// prints and signs on paper (or just reads and replies).
+// All tiers (Free / Solo / Pro / Business / Corporate): creates a
+// share token + emails the customer the bidSent template. Customer
+// opens the link, sees the bid in their browser, signs (native
+// e-sign on top, 1 envelope per signed bid per
+// docs/PRICING-DECISION-LOG.md §3.2). The DocuSign path that
+// previously branched off here for paid tiers was dropped 2026-08-11
+// — see the decision log for the rationale.
 //
-// Business+ tier: opens a DocuSign envelope. PR H will wire the real
-// DocuSign integration. For now (PR G), this branch returns 503 with
-// a clear "docusign_not_wired" error so the UI can show the right
-// message — the operator still gets a status flip to `pending_signature`
-// in their bid detail via the existing PATCH /:id/status route once
-// PR H ships.
+// Free tier: identical to the paid flow now. The previous paid-tier
+// branch returned a 503 placeholder; that placeholder is gone and
+// the same share-link path serves every tier.
 //
 // Idempotency: not strictly enforced. A double-click creates two
 // share tokens. The operator can revoke the duplicate via
@@ -1321,23 +1322,14 @@ bids.post('/:id/send', async (c) => {
   const tier = (orgRow[0]?.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate';
   const orgName = orgRow[0]?.name ?? 'Tidy';
 
-  // 5. Branch on tier.
-  if (tier === 'solo' || tier === 'pro' || tier === 'business' || tier === 'corporate') {
-    // Business+ tier: DocuSign path. PR H will wire the real
-    // integration. For now (PR G), return 503 with a clear error so
-    // the UI can show "Coming soon: e-signature for Business tier"
-    // instead of pretending the action succeeded.
-    return c.json(
-      {
-        error: 'docusign_not_wired',
-        message: 'Business-tier bid send via DocuSign is not yet wired. Coming in the next release.',
-        tier,
-      },
-      503
-    );
-  }
-
-  // 6. Free tier: share-link path.
+  // 5. All tiers: share-link + native e-sign path.
+  //    As of 2026-08-11 the DocuSign placeholder is dropped — every
+  //    tier uses the same share-link flow, with native e-sign on top
+  //    (1 envelope per signed bid, see docs/PRICING-DECISION-LOG.md
+  //    §3.2). The share-link page renders the PDF; the explicit
+  //    "Sign this proposal" UI is a v2 enhancement. Free falls
+  //    through to the same path so the operator gets a real share
+  //    link and the customer gets a real view-tracked page.
   if (!bid.pdfR2Key) {
     return c.json(
       { error: 'no_pdf', message: 'Generate the PDF first.' },
