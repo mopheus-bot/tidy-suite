@@ -255,7 +255,7 @@ function renderSignIn({ error }: { error: string | null }): string {
           <span class="brand-mark" aria-hidden="true">T</span>
           <span class="brand-wordmark" aria-hidden="true">idyOS</span>
         </div>
-        <h1 id="form-title">Sign in to Tidy</h1>
+        <h1 id="form-title">Sign in to TidySuite</h1>
         <p class="auth-sub" id="form-sub">Welcome back. Pick up where you left off.</p>
 
         <div class="tabs" role="tablist">
@@ -328,7 +328,7 @@ function renderSignIn({ error }: { error: string | null }): string {
             nameInput.required = false;
             passwordInput.setAttribute('autocomplete', 'current-password');
             submitBtn.textContent = 'Sign in';
-            titleEl.textContent = 'Sign in to Tidy';
+            titleEl.textContent = 'Sign in to TidySuite';
             subEl.textContent = 'Welcome back. Pick up where you left off.';
           }
           errorEl.classList.remove('show');
@@ -396,7 +396,7 @@ function renderSignIn({ error }: { error: string | null }): string {
       })();
     </script>
   `;
-  return renderShell({ title: 'Sign in to Tidy', body, env: 'signed-out', user: null });
+  return renderShell({ title: 'Sign in to TidySuite', body, env: 'signed-out', user: null });
 }
 
 // GET /app

@@ -1,10 +1,14 @@
-# Tidy brand voice
+# TidySuite brand voice
 
-> **Status:** v1 — locked 2026-08-10 by user. Edit freely in this file;
-> new copy on /trial, /pricing, /, /about, /contact, and any future
-> public-facing UI must follow the principles below.
-> **Pairs with:** `DESIGN.md` (brand tokens, palette) · `PRODUCT.md`
-> (positioning) · `ILLUSTRATION_LANGUAGE.md` (visual).
+> **Status:** v2 — locked 2026-08-10 by user. v1 was for the old
+> "Tidy" wordmark (purple monogram, cream "T"); v2 follows the
+> rebrand to "TidySuite" (Outfit sans-serif, brand amber, animated
+> brush-in). Edit freely in this file; new copy on /trial, /pricing,
+> /, /about, /contact, and any future public-facing UI must follow
+> the principles below.
+> **Pairs with:** `DESIGN.md` (brand tokens, palette, the
+> TidySuite wordmark in §5.3) · `PRODUCT.md` (positioning) ·
+> `ILLUSTRATION_LANGUAGE.md` (visual).
 
 The voice was captured from existing approved copy: the landing-page
 hero + feature blocks, the FAQ answers, and the email subject lines
@@ -27,7 +31,7 @@ of truth. When in doubt, look there for how a sentence should sound.
 4. **Sequential, narrative.** "Customers are in. Now for the math." —
    operator's arc, not feature dump.
 
-5. **Specific and concrete.** "5 customers in Tidy" — not
+5. **Specific and concrete.** "5 customers in TidySuite" — not
    "many customers."
 
 6. **Humble about difficulty.** "the math part is the hardest" —
@@ -42,8 +46,8 @@ of truth. When in doubt, look there for how a sentence should sound.
 9. **Terse, declarative feature names.** "Per-user price profiles."
    "Branded PDFs." No adverbs.
 
-10. **Tidy is a tool, not a service.** Talk about what the operator
-    *does* in Tidy, not what Tidy *does* for the operator.
+10. **TidySuite is a tool, not a service.** Talk about what the operator
+    *does* in TidySuite, not what TidySuite *does* for the operator.
 
 ---
 
@@ -89,9 +93,9 @@ during v0.8/v0.9. They are not allowed.
 | HubSpot deal stage | (internal — never say) |
 | `usageEvents` | (internal — never say) |
 | `trialConvertedAt` | (internal — never say) |
-| on the platform | in Tidy |
+| on the platform | in TidySuite |
 | TidySuite team | we (when appropriate) or "the team" |
-| Resend | (just "email" or "Tidy") |
+| Resend | (just "email" or "TidySuite") |
 | cron / webhook | (never say) |
 | unlocked | (just "you get" or "you can") |
 | engagement | (delete, or just "use") |
@@ -104,7 +108,7 @@ during v0.8/v0.9. They are not allowed.
 
 **Headlines (landing page):**
 - "From building walk-through to signed proposal in 20 minutes."
-- "Tidy is the bidding engine all cleaning companies actually want."
+- "TidySuite is the bidding engine all cleaning companies actually want."
 
 **Sharp / direct (landing page):**
 - "You're losing bids to companies with bigger teams."
@@ -147,9 +151,9 @@ during v0.8/v0.9. They are not allowed.
 - "No customers yet, Mo?"
 - "Customers are in. Now for the math."
 - "You sent a bid, Mo."
-- "Your Tidy trial — 1 week in"
-- "2 days left on your Tidy trial"
-- "Your Tidy trial ended — here's what you built"
+- "Your TidySuite trial — 1 week in"
+- "2 days left on your TidySuite trial"
+- "Your TidySuite trial ended — here's what you built"
 
 **Helpful footer (email + in-app):**
 - "Hit a wall? Send a Concierge ticket — we'll fix it."
@@ -168,8 +172,8 @@ Before merging any new public-facing copy, run this checklist:
 - [ ] At least one concrete number or fact per paragraph.
 - [ ] The CTA verb is one of: add, send, build, try, start, open, get.
       Not: leverage, unlock, empower, discover.
-- [ ] Tidy is a tool: copy talks about what the *operator* does, not
-      what Tidy does for them.
+- [ ] TidySuite is a tool: copy talks about what the *operator* does, not
+      what TidySuite does for them.
 - [ ] If something is deferred, it says so plainly: "Not in v1",
       "v2", "on the way". No silent deferrals.
 

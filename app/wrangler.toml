@@ -29,12 +29,12 @@ RESEND_FROM = "Tidy <hello@tidyhq.app>"
 # leaving them blank in the committed config is the convention so
 # the repo doesn't drift from the live Stripe dashboard.
 #
-# Wired 2026-08-10 against the Tidy sandbox account (test mode).
+# Wired 2026-08-10 against the TidySuite sandbox account (test mode).
 # Each price is a recurring monthly subscription in USD:
 #   - Solo:      $24/mo
 #   - Pro:       $59/mo
 #   - Business:  $99/mo
-#   - Corporate: $229/mo
+#   - Corporate: $139/mo  (see docs/PRICING-V2.md for the v2 plan)
 # The route layer returns 503 if STRIPE_PRICE_* is unset, so the
 # page renders a "Stripe not configured" notice instead of an
 # openable Checkout link.
