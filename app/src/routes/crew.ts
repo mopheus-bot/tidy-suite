@@ -13,6 +13,20 @@
  *                                         sends to emails with an existing
  *                                         crew membership. Always returns 200
  *                                         (don't leak whether the email exists).
+ *   POST /api/crew/clock-in            — crew member clocks in. Body: { lat, lng,
+ *                                         buildingId? }. Geofence check via
+ *                                         Haversine. Returns 4xx with distance
+ *                                         if outside the building's radius.
+ *   POST /api/crew/clock-out           — crew member clocks out. Body: { lat, lng? }.
+ *                                         Closes the open time entry. lat/lng
+ *                                         optional at clock-out (geofence only
+ *                                         enforced at clock-in per the M3 spec).
+ *   POST /api/crew/force-clock-in      — office owner/admin. Body: { userId,
+ *                                         buildingId?, notes? }. Creates a
+ *                                         time entry with geofencePass=0 and
+ *                                         an auditLog row. The "GPS denied"
+ *                                         safety valve per Q10 (M3 keeps it,
+ *                                         v3 hardens to "no override ever").
  *
  * Authentication: better-auth's magic-link plugin (configured in
  * src/lib/auth.ts). `disableSignUp: true` is the load-bearing flag —
@@ -24,19 +38,23 @@
  * spec (Q1/Q9). requireTier('corporate') returns 402 with the
  * upsell message if the org is below corporate. The
  * magic-link/request endpoint is public (crew may have lost the
- * invite), so no tier gate there.
+ * invite), so no tier gate there. Clock-in/clock-out/force-clock-in
+ * are also corporate-only — same reasoning.
  */
 import { Hono } from 'hono';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import {
+  generateId,
   requireAuth,
   requireRole,
   requireTier,
   type AppContext,
 } from '../lib/auth-middleware';
 import { createAuth } from '../lib/auth';
+import { haversineMeters, isValidLatLng, formatDistance } from '../lib/geo';
+import { recordEvent } from '../lib/usage-events';
 
 // =============================================================================
 // Validation
@@ -239,6 +257,419 @@ crew.post('/magic-link/request', async (c) => {
     // Still return 200 to the client; the email is best-effort.
   }
   return c.json({ ok: true }, 200);
+});
+
+// =============================================================================
+// Helpers for clock-in/out
+// =============================================================================
+
+/**
+ * Get the open (unclosed) time entry for a crew member in an org.
+ * Returns null if none.
+ */
+async function getOpenTimeEntry(
+  db: ReturnType<typeof getDb>,
+  orgId: string,
+  userId: string
+) {
+  const rows = await db
+    .select()
+    .from(schema.timeEntries)
+    .where(
+      and(
+        eq(schema.timeEntries.orgId, orgId),
+        eq(schema.timeEntries.userId, userId),
+        isNull(schema.timeEntries.clockOutAt)
+      )
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * Run the geofence check. Returns:
+ *   { status: 'pass', distanceM }      — inside the radius
+ *   { status: 'fail', distanceM }      — outside the radius
+ *   { status: 'disabled' }             — radius = 0 (geofence off)
+ *   { status: 'not_configured' }       — building has no lat/lng
+ *   { status: 'no_building' }          — no buildingId provided
+ */
+type GeofenceResult =
+  | { status: 'pass'; distanceM: number }
+  | { status: 'fail'; distanceM: number; radiusM: number; buildingName: string }
+  | { status: 'disabled' }
+  | { status: 'not_configured'; buildingName: string }
+  | { status: 'no_building' };
+
+async function runGeofenceCheck(
+  db: ReturnType<typeof getDb>,
+  orgId: string,
+  buildingId: string | null | undefined,
+  lat: number,
+  lng: number
+): Promise<GeofenceResult> {
+  if (!buildingId) return { status: 'no_building' };
+  const rows = await db
+    .select({
+      id: schema.buildings.id,
+      name: schema.buildings.name,
+      lat: schema.buildings.lat,
+      lng: schema.buildings.lng,
+      radius: schema.buildings.geofenceRadiusM,
+    })
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.orgId, orgId), eq(schema.buildings.id, buildingId)))
+    .limit(1);
+  if (rows.length === 0) return { status: 'no_building' };
+  const b = rows[0]!;
+  if (b.radius === 0) return { status: 'disabled' };
+  if (b.lat == null || b.lng == null) return { status: 'not_configured', buildingName: b.name };
+  const distanceM = haversineMeters(lat, lng, b.lat, b.lng);
+  if (distanceM <= b.radius) return { status: 'pass', distanceM };
+  return { status: 'fail', distanceM, radiusM: b.radius, buildingName: b.name };
+}
+
+// =============================================================================
+// POST /api/crew/clock-in
+// =============================================================================
+
+crew.post('/clock-in', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
+
+  // Tier gate: corporate only. The crew surface is corporate.
+  const orgRow = await getDb(c.env.DB)
+    .select({ tier: schema.organizations.tier })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  if ((orgRow[0]?.tier ?? 'free') !== 'corporate') {
+    return c.json(
+      { error: 'insufficient_tier', message: 'Clock-in is a Corporate feature.' },
+      402
+    );
+  }
+
+  // Verify the user is a crew member of the active org.
+  const db = getDb(c.env.DB);
+  const crewMember = await db
+    .select()
+    .from(schema.members)
+    .where(
+      and(
+        eq(schema.members.orgId, org.id),
+        eq(schema.members.userId, me.id),
+        eq(schema.members.type, 'crew')
+      )
+    )
+    .limit(1);
+  if (crewMember.length === 0) {
+    return c.json({ error: 'not_crew', message: 'You are not a crew member of this org.' }, 403);
+  }
+
+  // Validate body.
+  const body = (await c.req.json().catch(() => null)) as
+    { lat?: unknown; lng?: unknown; buildingId?: unknown; scheduleEntryId?: unknown; notes?: unknown } | null;
+  if (!body) return c.json({ error: 'invalid_body' }, 400);
+  if (typeof body.lat !== 'number' || typeof body.lng !== 'number') {
+    return c.json({ error: 'invalid_gps', message: 'lat and lng are required (numbers).' }, 400);
+  }
+  if (!isValidLatLng(body.lat, body.lng)) {
+    return c.json({ error: 'invalid_gps', message: 'lat/lng are out of range.' }, 400);
+  }
+  const buildingId = typeof body.buildingId === 'string' ? body.buildingId : null;
+  const scheduleEntryId = typeof body.scheduleEntryId === 'string' ? body.scheduleEntryId : null;
+  const notes = typeof body.notes === 'string' ? body.notes.slice(0, 2000) : null;
+
+  // Refuse if the crew is already clocked in.
+  const existing = await getOpenTimeEntry(db, org.id, me.id);
+  if (existing) {
+    return c.json(
+      { error: 'already_clocked_in', message: 'You are already clocked in. Clock out first.' },
+      409
+    );
+  }
+
+  // Geofence check (only when a building is provided).
+  const geo = await runGeofenceCheck(db, org.id, buildingId, body.lat, body.lng);
+  if (geo.status === 'fail') {
+    return c.json(
+      {
+        error: 'outside_geofence',
+        message: `You're ${formatDistance(geo.distanceM)} from ${geo.buildingName}.`,
+        distanceM: Math.round(geo.distanceM),
+        radiusM: geo.radiusM,
+        buildingName: geo.buildingName,
+      },
+      422
+    );
+  }
+  if (geo.status === 'not_configured') {
+    // Building has no lat/lng. Refuse clock-in to be safe.
+    return c.json(
+      {
+        error: 'geofence_not_configured',
+        message: `${geo.buildingName} doesn't have GPS coordinates set. Ask the office to add them, or use the office force-clock-in.`,
+      },
+      422
+    );
+  }
+
+  // Create the time entry.
+  const id = generateId();
+  const now = new Date();
+  const geofencePass = geo.status === 'pass' ? 1 : null; // null = not configured / disabled
+  await db.insert(schema.timeEntries).values({
+    id,
+    orgId: org.id,
+    scheduleEntryId,
+    userId: me.id,
+    buildingId,
+    clockInAt: now,
+    clockOutAt: null,
+    clockInLat: body.lat,
+    clockInLng: body.lng,
+    clockOutLat: null,
+    clockOutLng: null,
+    geofencePass,
+    photoR2Key: null,
+    notes,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  // Record the clock-in as a usage event (lightweight, for the
+  // timesheet aggregation in Task 6).
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: me.id,
+    type: 'bid_created', // (no "crew_clock_in" event type yet; closest signal)
+    metadata: { source: 'crew_clock_in', timeEntryId: id, buildingId, geofencePass },
+  });
+
+  return c.json(
+    {
+      ok: true,
+      timeEntry: {
+        id,
+        clockInAt: now.getTime(),
+        geofencePass,
+        buildingId,
+        scheduleEntryId,
+      },
+    },
+    201
+  );
+});
+
+// =============================================================================
+// POST /api/crew/clock-out
+// =============================================================================
+
+crew.post('/clock-out', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
+
+  // Tier gate.
+  const orgRow = await getDb(c.env.DB)
+    .select({ tier: schema.organizations.tier })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  if ((orgRow[0]?.tier ?? 'free') !== 'corporate') {
+    return c.json({ error: 'insufficient_tier' }, 402);
+  }
+
+  // Verify the user is a crew member.
+  const db = getDb(c.env.DB);
+  const crewMember = await db
+    .select()
+    .from(schema.members)
+    .where(
+      and(
+        eq(schema.members.orgId, org.id),
+        eq(schema.members.userId, me.id),
+        eq(schema.members.type, 'crew')
+      )
+    )
+    .limit(1);
+  if (crewMember.length === 0) {
+    return c.json({ error: 'not_crew' }, 403);
+  }
+
+  // Body: { lat?, lng?, notes? } — lat/lng optional at clock-out
+  // (we don't re-check geofence on exit; that's a v3+ enhancement).
+  const body = (await c.req.json().catch(() => null)) as
+    { lat?: unknown; lng?: unknown; notes?: unknown } | null;
+  const lat = typeof body?.lat === 'number' ? body.lat : null;
+  const lng = typeof body?.lng === 'number' ? body.lng : null;
+  if ((lat == null) !== (lng == null)) {
+    return c.json({ error: 'invalid_gps', message: 'lat and lng must be provided together.' }, 400);
+  }
+  if (lat != null && lng != null && !isValidLatLng(lat, lng)) {
+    return c.json({ error: 'invalid_gps' }, 400);
+  }
+  const notes = typeof body?.notes === 'string' ? body.notes.slice(0, 2000) : null;
+
+  // Find the open entry.
+  const open = await getOpenTimeEntry(db, org.id, me.id);
+  if (!open) {
+    return c.json(
+      { error: 'not_clocked_in', message: 'You are not currently clocked in.' },
+      409
+    );
+  }
+
+  // Close it.
+  const now = new Date();
+  const updateSet: Partial<typeof schema.timeEntries.$inferInsert> = {
+    clockOutAt: now,
+    updatedAt: now,
+  };
+  if (lat != null) updateSet.clockOutLat = lat;
+  if (lng != null) updateSet.clockOutLng = lng;
+  if (notes != null) updateSet.notes = notes;
+
+  await db
+    .update(schema.timeEntries)
+    .set(updateSet)
+    .where(eq(schema.timeEntries.id, open.id));
+
+  return c.json(
+    {
+      ok: true,
+      timeEntry: {
+        id: open.id,
+        clockInAt: open.clockInAt instanceof Date ? open.clockInAt.getTime() : Number(open.clockInAt),
+        clockOutAt: now.getTime(),
+      },
+    },
+    200
+  );
+});
+
+// =============================================================================
+// POST /api/crew/force-clock-in  (office owner/admin)
+// =============================================================================
+//
+// Q10 from the M3 spec: office can force-clock-in a crew member
+// whose GPS is denied (or who forgot to clock in). Creates the
+// time entry with geofencePass=0 and writes an auditLog row.
+//
+// v3 plan: drop this button entirely for a stricter "no override
+// ever" policy. M3 keeps the safety valve per the user's
+// 2026-08-11 sign-off.
+
+crew.post('/force-clock-in', requireRole('owner', 'admin'), requireTier('corporate'), async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
+
+  const body = (await c.req.json().catch(() => null)) as
+    { userId?: unknown; buildingId?: unknown; scheduleEntryId?: unknown; notes?: unknown } | null;
+  if (!body) return c.json({ error: 'invalid_body' }, 400);
+  if (typeof body.userId !== 'string' || body.userId.length === 0) {
+    return c.json({ error: 'userId_required' }, 400);
+  }
+  const buildingId = typeof body.buildingId === 'string' ? body.buildingId : null;
+  const scheduleEntryId = typeof body.scheduleEntryId === 'string' ? body.scheduleEntryId : null;
+  const notes = typeof body.notes === 'string' ? body.notes.slice(0, 2000) : null;
+
+  const db = getDb(c.env.DB);
+
+  // Verify the target user is a crew member of the active org.
+  const targetMember = await db
+    .select()
+    .from(schema.members)
+    .where(
+      and(
+        eq(schema.members.orgId, org.id),
+        eq(schema.members.userId, body.userId),
+        eq(schema.members.type, 'crew')
+      )
+    )
+    .limit(1);
+  if (targetMember.length === 0) {
+    return c.json({ error: 'target_not_crew', message: 'That user is not a crew member of this org.' }, 404);
+  }
+
+  // Refuse if the target is already clocked in.
+  const existing = await getOpenTimeEntry(db, org.id, body.userId);
+  if (existing) {
+    return c.json(
+      { error: 'already_clocked_in', message: 'That crew member is already clocked in.' },
+      409
+    );
+  }
+
+  // Create the forced time entry. geofencePass = 0 means "forced,
+  // GPS not checked" — the audit log row carries the actor.
+  const id = generateId();
+  const now = new Date();
+  await db.insert(schema.timeEntries).values({
+    id,
+    orgId: org.id,
+    scheduleEntryId,
+    userId: body.userId,
+    buildingId,
+    clockInAt: now,
+    clockOutAt: null,
+    clockInLat: null,
+    clockInLng: null,
+    clockOutLat: null,
+    clockOutLng: null,
+    geofencePass: 0,
+    photoR2Key: null,
+    notes,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  // Audit log entry. No enum constraint on action; the
+  // auditLog.action is a free-text field.
+  const auditId = generateId();
+  await db.insert(schema.auditLog).values({
+    id: auditId,
+    orgId: org.id,
+    actorId: me.id,
+    action: 'force_clock_in',
+    targetType: 'time_entry',
+    targetId: id,
+    metadata: {
+      targetUserId: body.userId,
+      buildingId,
+      scheduleEntryId,
+      notes,
+    },
+    createdAt: now,
+  });
+
+  // Instrumentation.
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: me.id,
+    type: 'bid_created', // (no "force_clock_in" event type yet; closest signal)
+    metadata: { source: 'force_clock_in', timeEntryId: id, targetUserId: body.userId },
+  });
+
+  return c.json(
+    {
+      ok: true,
+      timeEntry: {
+        id,
+        clockInAt: now.getTime(),
+        geofencePass: 0,
+        forced: true,
+        auditId,
+      },
+    },
+    201
+  );
 });
 
 export { crew };

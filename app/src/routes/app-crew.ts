@@ -199,6 +199,8 @@ appCrew.get('/', async (c) => {
   // the button is a UI shell that shows the right state (clocked
   // in vs not) but clicking it is a no-op (with a "coming in
   // M3.5" toast).
+  // (Task 5: now fully wired — geolocation + Haversine check
+  // + outside-geofence error UX.)
   const stickyButton = isClockedIn
     ? `
       <div class="crew-sticky" data-state="clocked-in">
@@ -209,7 +211,7 @@ appCrew.get('/', async (c) => {
             <div class="muted" style="font-size:12px;">Tap to clock out</div>
           </div>
         </div>
-        <button class="crew-sticky-btn is-clock-out" id="clock-btn" disabled title="Clock-out ships in Task 5">Clocked in</button>
+        <button class="crew-sticky-btn is-clock-out" id="clock-btn" data-mode="out">Clock out</button>
       </div>
     `
     : entries.length > 0
@@ -222,7 +224,7 @@ appCrew.get('/', async (c) => {
             <div class="muted" style="font-size:12px;">Tap to start your shift</div>
           </div>
         </div>
-        <button class="crew-sticky-btn" id="clock-btn" disabled title="Clock-in ships in Task 5">Clock in</button>
+        <button class="crew-sticky-btn" id="clock-btn" data-mode="in" data-first-entry-building="${escapeAttr(entries[0]!.e.buildingId)}">Clock in</button>
       </div>
     `
       : '';
@@ -245,6 +247,8 @@ appCrew.get('/', async (c) => {
       </div>
 
       ${stickyButton}
+
+      <div id="clock-toast" class="clock-toast" hidden></div>
     </div>
 
     ${bottomNav('today')}
@@ -339,6 +343,29 @@ appCrew.get('/', async (c) => {
         box-shadow: 0 8px 24px rgba(199, 90, 60, 0.4);
       }
       .crew-sticky-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .clock-toast {
+        position: fixed; left: 50%; bottom: 96px;
+        transform: translateX(-50%);
+        background: var(--ink-2);
+        color: var(--paper);
+        border: 1px solid var(--rule);
+        border-radius: 12px;
+        padding: 12px 18px;
+        font-size: 14px;
+        max-width: 360px;
+        z-index: 50;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      }
+      .clock-toast.kind-error {
+        background: rgba(199, 90, 60, 0.18);
+        border-color: #C75A3C;
+        color: #f0b8a8;
+      }
+      .clock-toast.kind-success {
+        background: rgba(107, 158, 110, 0.18);
+        border-color: #6B9E6E;
+        color: #b4d9b6;
+      }
       .crew-bottom-nav {
         position: fixed; left: 0; right: 0; bottom: 0;
         background: rgba(36, 21, 56, 0.92);
