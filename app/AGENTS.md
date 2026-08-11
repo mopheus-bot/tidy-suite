@@ -43,21 +43,54 @@ The pricing surface lives in two places: the marketing page
 (`../docs/PRICING-V2.md`). Tier limits and the metering model are
 captured in **`../docs/PRICING-DECISION-LOG.md`** (created 2026-08-11).
 
+**v2 pricing model locked 2026-08-11. Session closed 2026-08-11
+07:30 EDT.** Three open decisions resolved + full propagation shipped:
+
+- AI drafting: locked to Pro and Corporate only, tied to bid count
+  (Pro=75, Corporate=500). No per-month cap number published.
+- E-sign: native, 1 envelope per signed bid on every tier. DocuSign
+  is dropped from all public-facing copy. The DocuSign integration
+  plan in DESIGN.md §20 is SHELVED — the v2 plan is native e-sign
+  only. See `../docs/PRICING-V2.md` §"Native e-sign policy" and
+  `../docs/DESIGN.md` §20 header.
+- Recurring contracts: capped per tier (Solo 1 / Pro 50 / Business
+  250 / Corporate 1,000+ with "on request" disclaimer).
+
 **Before touching pricing copy, code, or limits:**
 
-1. Read `../docs/PRICING-DECISION-LOG.md` — there are usually
-   **3 open decisions pending user sign-off** (AI framing, e-sign
-   framing, contracts cap). Do not propagate pricing changes until
-   those are resolved.
-2. Read `../docs/PRICING-V2.md` for the canonical rationale.
+1. Read `../docs/PRICING-DECISION-LOG.md` first — the status header
+   and §1 "Known gaps" tell you what's resolved and what's deferred.
+2. Read `../docs/PRICING-V2.md` for the canonical rationale + tier
+   tables. The Corporate "+" floor rule is documented in §"Decisions
+   locked" and in `PRICING-DECISION-LOG.md` §2a.
 3. Cross-check the marketing page tier cards, the comparison table,
-   the "Why these prices" section, AND the FAQ — they all need to
-   stay in sync. FAQ drift is the most common bug.
-4. Read `../docs/LLM-SHIFT-PLAN.md` for the LLM metering model
-   (currently per-month, possibly moving to per-bid).
-5. **Money in cents, never floats.** Tier prices and Stripe price IDs
-   are the canonical source; the marketing page reads from them at
-   build/deploy time when possible.
+   the "Why these prices" section, the "TidySuite e-sign vs DocuSign"
+   section, AND the FAQ — they all need to stay in sync. FAQ drift
+   is the most common bug.
+4. Read `../docs/LLM-SHIFT-PLAN.md` §"Tier-based metering (v2 —
+   revised 2026-08-11)" for the LLM metering model. The cap is the
+   tier's bid count, not a separate monthly allowance.
+5. Read `../docs/DESIGN.md` §6.1 (canonical tier table) and §20
+   header (DocuSign SHELVED, native e-sign v2 plan).
+6. **Money in cents, never floats.** Tier prices and Stripe price
+   IDs are the canonical source; the marketing page reads from
+   them at build/deploy time when possible.
+
+**Known follow-ups (do not block current state):**
+
+- **Native e-sign UI on the share page** (sign form + POST /sign
+  endpoint + `bid_signatures` table migration). Deferred to v2
+  follow-up per user direction 2026-08-11 07:20. See
+  `PRICING-DECISION-LOG.md` §1a.
+- **Recurring-contracts cap enforcement.** The cap is a marketing
+  policy until the contracts feature ships (v2 M1, "the closed
+  loop"). Add `enforceContractCap(orgId)` when the
+  `POST /api/contracts` route lands. See `PRICING-DECISION-LOG.md`
+  §1b.
+- **Specialized Scaled Pricing model for Corporate.** On the v2
+  roadmap. When it ships, the "+" floors stay as base entitlement;
+  the scaled model kicks in for orgs blowing well above the floor.
+  See `PRICING-DECISION-LOG.md` §2a.
 
 ## Deploy
 
