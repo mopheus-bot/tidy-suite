@@ -406,7 +406,7 @@ appLostBids.get('/', async (c) => {
 // boundary (and to keep the client-side script self-contained).
 appLostBids.post('/:id/reopen', async (c) => {
   const user = c.get('user');
-  if (!user) return c.redirect('/app/sign-in');
+  if (!user) return c.redirect('/app');
   // The actual status flip is owned by the bids API. Redirect to the
   // canonical action; the page's client-side script uses fetch()
   // directly against PATCH /api/bids/:id/status and we don't expect

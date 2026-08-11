@@ -9,9 +9,8 @@ import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
-import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
-import { recordEvent } from '../lib/usage-events';
-import { createCheckoutSession, verifyWebhookSignature } from '../lib/stripe';
+import { parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
+import { createCheckoutSession } from '../lib/stripe';
 import type { Env } from '../lib/env';
 
 const stripe = new Hono<{ Bindings: Env }>();
@@ -196,104 +195,18 @@ stripe.post('/invoices/:id/public-checkout', async (c) => {
 });
 
 // =============================================================================
-// POST /api/stripe/webhook — receive Stripe events.
+// POST /api/stripe/webhook — REMOVED in PR C.
 // =============================================================================
-// Events we handle:
-//   - checkout.session.completed: mark the invoice paid
-//   - payment_intent.succeeded: same, in case the session event is missed
+// The webhook used to live here (handle checkout.session.completed to
+// mark invoices paid). It was moved to `routes/stripe-webhook.ts` so
+// that BOTH the subscription events (customer.subscription.*,
+// invoice.payment_*) and the legacy invoice-paid checkout events
+// are handled in one place. The new handler dispatches on metadata
+// shape (subscription checkout has {tidy_org_id, tier}; invoice
+// checkout has {invoiceId}).
 //
-// We DON'T auto-mark `paid` purely on session.completed — we look at
-// payment_status === 'paid' (or payment_intent.status === 'succeeded').
-// If Stripe sends only one of the two events, we still flip the invoice.
-// Idempotency: we record the event.id in a `paymentEvents` audit log
-// (currently just a derived set: we dedupe by checking if a payment row
-// with the same `stripePaymentId` already exists).
-
-stripe.post('/webhook', async (c) => {
-  // Read the raw body BEFORE parsing JSON. Stripe signs the raw bytes.
-  const rawBody = await c.req.text();
-  const sig = c.req.header('stripe-signature');
-
-  const verify = await verifyWebhookSignature(c.env, rawBody, sig);
-  if (!verify.ok) {
-    return c.json({ error: 'invalid_signature', message: verify.error }, 400);
-  }
-  const event = verify.event;
-
-  const db = getDb(c.env.DB);
-
-  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
-    const obj = event.data.object as {
-      id?: string;
-      payment_intent?: string;
-      payment_status?: string;
-      amount_total?: number;
-      metadata?: Record<string, string>;
-    };
-    const invoiceId = obj.metadata?.invoiceId;
-    if (!invoiceId) {
-      return c.json({ ok: true, ignored: true, reason: 'no_invoiceId_in_metadata' });
-    }
-
-    // Only mark paid if Stripe says the payment is actually settled.
-    if (obj.payment_status !== 'paid') {
-      return c.json({ ok: true, ignored: true, reason: 'payment_not_paid', status: obj.payment_status });
-    }
-
-    const inv = await db
-      .select()
-      .from(schema.invoices)
-      .where(eq(schema.invoices.id, invoiceId))
-      .limit(1);
-    if (inv.length === 0) {
-      return c.json({ ok: true, ignored: true, reason: 'invoice_not_found' });
-    }
-    const invoice = inv[0]!;
-    if (invoice.status === 'paid') {
-      return c.json({ ok: true, ignored: true, reason: 'already_paid' });
-    }
-
-    const now = new Date();
-    const paymentId = generateId();
-    // Idempotency: dedupe by stripePaymentId (the payment_intent ID).
-    if (obj.payment_intent) {
-      const existing = await db
-        .select({ id: schema.payments.id })
-        .from(schema.payments)
-        .where(eq(schema.payments.stripePaymentId, obj.payment_intent))
-        .limit(1);
-      if (existing.length > 0) {
-        return c.json({ ok: true, ignored: true, reason: 'payment_already_recorded' });
-      }
-    }
-    await db.insert(schema.payments).values({
-      id: paymentId,
-      invoiceId: invoice.id,
-      stripePaymentId: obj.payment_intent ?? obj.id ?? null,
-      amountCents: obj.amount_total ?? invoice.totalCents,
-      status: 'succeeded',
-      method: 'card',
-      paidAt: now,
-      createdAt: now,
-    });
-    await db
-      .update(schema.invoices)
-      .set({ status: 'paid', paidAt: now, updatedAt: now })
-      .where(eq(schema.invoices.id, invoice.id));
-
-    // Record the conversion event for the trial health score.
-    await recordEvent(c.env.DB, {
-      orgId: invoice.orgId,
-      userId: invoice.orgId, // webhook is anonymous; org-scoped is the best attribution
-      type: 'customer_created',
-      metadata: { source: 'stripe_checkout', invoiceId: invoice.id, paymentId },
-    });
-
-    return c.json({ ok: true, invoiceId: invoice.id, markedPaid: true });
-  }
-
-  // Unknown / unhandled event type — acknowledge so Stripe doesn't retry.
-  return c.json({ ok: true, ignored: true, reason: 'unhandled_event_type', type: event.type });
-});
+// See the index.ts mount-order note for the route-order bug that
+// caused the subscription handler to be silently dropped before
+// the consolidation.
 
 export default stripe;
