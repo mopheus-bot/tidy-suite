@@ -7,11 +7,17 @@
  *   - If no session: show a sign-in form (with a sign-up toggle).
  *   - Sign out: button that calls /api/auth/sign-out, then redirects to /.
  *
+ * v0.9.2 (DASHBOARD-V2.md §PR 2) — for orgs past the transition rule
+ * (≥3 bids OR ≥7 days old), the new widget dashboard renders instead of
+ * the existing module-launcher. First-run orgs still see the friendly
+ * existing flow (the onboarding CTA + module cards). See
+ * `computeDashboardTransition` in `src/lib/dashboard-render.ts`.
+ *
  * All HTML is server-rendered. The form uses progressive enhancement: it
  * works as a plain POST, but JS makes it feel like an SPA (no full reload).
  */
 import { Hono } from 'hono';
-import { eq, and, isNotNull } from 'drizzle-orm';
+import { eq, and, isNotNull, sql } from 'drizzle-orm';
 import { createAuth } from '../lib/auth';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
@@ -19,6 +25,20 @@ import { EMPTY_ONBOARDING, type OnboardingState } from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary, APP_TOPNAV } from '../lib/page';
+import {
+  computeDashboardTransition,
+  renderDashboardWidgets,
+  type AllWidgetsData,
+} from '../lib/dashboard-render';
+import {
+  getNumbersWidget,
+  getBidsByStatusWidget,
+  getTodayScheduleWidget,
+  getRecentActivityWidget,
+  getAiDraftsWidget,
+  getInvoicesAgingWidget,
+} from '../lib/dashboard-widgets';
+import type { Tier } from '../lib/auth-middleware';
 
 const app = new Hono<{
   Bindings: Env;
@@ -52,6 +72,166 @@ app.get('/reset-password', async (c) => {
   }
   return c.html(renderResetPasswordView(token, error), 200, { 'Cache-Control': 'no-store' });
 });
+
+/**
+ * v0.9.2 (DASHBOARD-V2.md §PR 2) — the new widget dashboard.
+ *
+ * Renders for orgs past the transition rule (≥3 bids OR ≥7 days old).
+ * The structure:
+ *   - Same greeting + org card as `renderDashboard` (preserves the
+ *     "Welcome, $name" entry point and the "no organizations yet"
+ *     edge case).
+ *   - The 6 widget row from `renderDashboardWidgets`.
+ *   - The onboarding checklist (only for orgs that haven't completed
+ *     all 4 steps; auto-collapses otherwise).
+ *   - No module-launcher (the old "01 Data / 02 Active Work / 03
+ *     Tracking & Billing" sections) — the new dashboard IS the
+ *     surface for that.
+ *
+ * The page-level event handlers (per-widget refresh) live in the
+ * inline <script> at the bottom of this function's output.
+ */
+function renderDashboardV2({
+  user, orgs, trial, widgetRowHtml,
+  onboardingState, autoMarkedSent, hasCustomers, hasProspects, hasPdf, tier, currentPath,
+}: {
+  user: SessionUser;
+  orgs: OrgSummary[];
+  trial?: import('../lib/page').TrialState;
+  widgetRowHtml: string;
+  onboardingState: OnboardingState;
+  autoMarkedSent: boolean;
+  hasCustomers: boolean;
+  hasProspects: boolean;
+  hasPdf: boolean;
+  tier: Tier;
+  currentPath: string;
+}): string {
+  const orgsList = orgs.length > 0
+    ? orgs.map(o => `
+        <div class="card" style="margin-top:12px;">
+          <div class="card-label">${escape(o.role)}${o.isActive ? ' · active' : ''}</div>
+          <div class="card-value">${escape(o.name)}</div>
+        </div>
+      `).join('')
+    : '<p class="lede" style="color:var(--paper-3); margin-top:12px;">No organizations yet.</p>';
+
+  const body = `
+    <div class="shell">
+      <div class="cream-section" style="margin-top:24px;">
+      <div class="greeting reveal">
+        <span class="eyebrow">Signed in</span>
+        <h1>Welcome, ${escape(user.name)}.</h1>
+        <p class="lede">Your Tidy workspace at a glance.</p>
+      </div>
+
+      <div class="card" style="margin-top:24px;">
+        <div class="card-label">Account</div>
+        <div class="card-value" data-bind-email>${escape(user.email)}</div>
+        <div class="org-row">
+          <span>●</span>
+          <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn btn-sm" href="/app/profile" title="Your name + forwarding email">Your profile</a>
+          <a class="btn btn-sm" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
+        </div>
+        ${orgsList}
+      </div>
+
+      ${renderOnboardingChecklist({
+        state: onboardingState,
+        hasBids: true, // v2: only show the dashboard past the transition rule, so hasBids is effectively true
+        hasCustomers,
+        hasPdf,
+        autoMarkedSent,
+        isPaidTier: tier !== 'free',
+      })}
+
+      <section class="dash-grid" aria-label="Dashboard widgets">
+        ${widgetRowHtml}
+      </section>
+      </div>
+    </div>
+
+    <script>
+      // Per-widget refresh. Each refresh button is wired to fetch
+      // /app/api/dashboard/widgets/:id and replace the widget's
+      // body + timestamp. The 6 widgets are independent — one
+      // failure doesn't affect the others.
+      (function () {
+        var buttons = document.querySelectorAll('[data-widget-refresh]');
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var id = btn.getAttribute('data-widget-refresh');
+            var widget = btn.closest('[data-widget-id]');
+            if (!widget || !id) return;
+            var body = widget.querySelector('[data-widget-body]');
+            var ts = widget.querySelector('[data-widget-ts]');
+            if (!body) return;
+            // Set the "loading" state.
+            var oldText = btn.innerHTML;
+            btn.disabled = true;
+            btn.classList.add('is-loading');
+            if (ts) ts.textContent = 'refreshing…';
+            fetch('/app/api/dashboard/widgets/' + encodeURIComponent(id), {
+              method: 'GET', credentials: 'include',
+              headers: { Accept: 'application/json' },
+            })
+              .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
+              .then(function (payload) {
+                // The endpoint returns a discriminated union { id, data }.
+                // For now, we just trust the existing widget shell's data
+                // shape and re-render the body from it. PR 4 will extract
+                // the per-widget renderers to a shared module so both
+                // the server-render and the per-widget-refresh can call
+                // them. For PR 2, we just re-render the whole page via
+                // a soft reload — simpler + bulletproof.
+                window.location.reload();
+              })
+              .catch(function () {
+                if (ts) ts.textContent = 'refresh failed — click to retry';
+                btn.disabled = false;
+                btn.classList.remove('is-loading');
+              });
+          });
+        });
+
+        // "Updated Xm ago" timestamp updater. Bump the displayed
+        // relative time every 30s. Cheap — pure DOM, no re-fetch.
+        function fmt(epochMs) {
+          var d = new Date(epochMs);
+          var diff = Date.now() - d.getTime();
+          var sec = Math.floor(diff / 1000);
+          if (sec < 60) return 'just now';
+          var min = Math.floor(sec / 60);
+          if (min < 60) return min + 'm ago';
+          var hr = Math.floor(min / 60);
+          if (hr < 24) return hr + 'h ago';
+          return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        }
+        // Anchor "now" to the time the page was rendered. Read the
+        // data-rendered-at attribute from <body>, default to now.
+        var renderedAt = Date.now();
+        var bodyEl = document.body;
+        if (bodyEl) {
+          var v = bodyEl.getAttribute('data-rendered-at');
+          if (v) {
+            var n = Number(v);
+            if (!isNaN(n) && n > 0) renderedAt = n;
+          }
+        }
+        function tickTimestamps() {
+          document.querySelectorAll('[data-widget-ts]').forEach(function (el) {
+            el.textContent = fmt(renderedAt);
+          });
+        }
+        setInterval(tickTimestamps, 30000);
+      })();
+    </script>
+  `;
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, topnav: APP_TOPNAV, currentPath });
+}
 
 function renderDashboard({
   user, orgs, trial, hasBids, hasCustomers, hasProspects, hasPdf,
@@ -758,15 +938,20 @@ app.get('/', async (c) => {
   // 'sent' step via the widget button.
   let onboardingState: OnboardingState = EMPTY_ONBOARDING;
   let autoMarkedSent = false; // derived from bids.sentAt; ignored if org is Free
+  // v0.9.2 (DASHBOARD-V2.md) — for the transition rule + the new
+  // widget dashboard, we also need the org's `createdAt` and the
+  // actual bid count (not just a boolean).
+  let orgCreatedAtMs: number | null = null;
+  let bidCount = 0;
   if (activeOrgId) {
     try {
       const db = getDb(c.env.DB);
-      const bidCount = await db
-        .select({ id: schema.bids.id })
+      const bidCountRow = await db
+        .select({ n: sql<number>`COUNT(*)` })
         .from(schema.bids)
-        .where(eq(schema.bids.orgId, activeOrgId))
-        .limit(1);
-      hasBids = bidCount.length > 0;
+        .where(eq(schema.bids.orgId, activeOrgId));
+      bidCount = bidCountRow[0]?.n ?? 0;
+      hasBids = bidCount > 0;
       const customerCount = await db
         .select({ id: schema.customers.id })
         .from(schema.customers)
@@ -809,9 +994,65 @@ app.get('/', async (c) => {
         ))
         .limit(1);
       autoMarkedSent = sentCount.length > 0;
+
+      // Org's createdAt for the dashboard transition rule. Use the
+      // unixepoch column (INTEGER ms) and coerce to number. Falls
+      // back to "now" if the row is somehow missing — never null
+      // because the org must exist for us to be here.
+      const orgRow = await db
+        .select({ createdAt: schema.organizations.createdAt })
+        .from(schema.organizations)
+        .where(eq(schema.organizations.id, activeOrgId))
+        .limit(1);
+      const raw = orgRow[0]?.createdAt;
+      if (raw) {
+        orgCreatedAtMs = raw instanceof Date ? raw.getTime() : Number(raw);
+      }
     } catch (err) {
       console.error('dashboard: failed to count bids/customers/prospects/onboarding', err);
     }
+  }
+
+  // v0.9.2 (DASHBOARD-V2.md §"First-run transition") — past the
+  // threshold, render the new widget dashboard. Below, the existing
+  // friendly module-launcher flow. `orgCreatedAtMs` is guaranteed
+  // non-null when `activeOrgId` is set (we just queried it).
+  const transition = computeDashboardTransition(
+    bidCount,
+    orgCreatedAtMs ?? Date.now(),
+  );
+
+  if (transition.shouldShowDashboard && activeOrgId) {
+    // New dashboard v2. Fetch all 6 widget payloads in parallel, then
+    // pass to the renderer. The renderer's tier-aware logic hides the
+    // AI drafts widget on Free/Solo/Business.
+    const tier: Tier = (trial?.tier ?? 'free') as Tier;
+    const [numbers, bidsByStatus, todaySchedule, recentActivity, aiDrafts, invoicesAging] =
+      await Promise.all([
+        getNumbersWidget(c.env, activeOrgId),
+        getBidsByStatusWidget(c.env, activeOrgId),
+        getTodayScheduleWidget(c.env, activeOrgId),
+        getRecentActivityWidget(c.env, activeOrgId),
+        getAiDraftsWidget(c.env, activeOrgId, tier),
+        getInvoicesAgingWidget(c.env, activeOrgId),
+      ]);
+    const allData: AllWidgetsData = {
+      numbers, bidsByStatus, todaySchedule, recentActivity, aiDrafts, invoicesAging,
+    };
+    const widgetRowHtml = renderDashboardWidgets(allData, tier);
+
+    return c.html(
+      renderDashboardV2({
+        user, orgs: orgs as OrgSummary[], trial,
+        widgetRowHtml,
+        onboardingState, autoMarkedSent,
+        hasCustomers, hasProspects, hasPdf,
+        tier,
+        currentPath: c.req.path,
+      }),
+      200,
+      { 'Cache-Control': 'no-store' },
+    );
   }
 
   return c.html(

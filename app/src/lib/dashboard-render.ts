@@ -1,0 +1,463 @@
+/**
+ * Dashboard v2 — widget renderers (DASHBOARD-V2.md §PR 2).
+ *
+ * Server-rendered HTML for each of the 6 widgets. The page render in
+ * `src/routes/app.ts` calls the data layer (`src/lib/dashboard-widgets.ts`),
+ * passes the typed payloads here, and gets back HTML strings to slot
+ * into the page. The same shape is also used by the per-widget refresh
+ * endpoint so the client can replace a single widget's inner HTML
+ * without re-rendering the whole page.
+ *
+ * Visual language (DASHBOARD-V2.md §"Data widget row"):
+ *   - 12-col grid, 28px gap.
+ *   - Each widget: 14-16px padding, 12-14px border-radius, paper bg,
+ *     soft 36px purple-shine shadow.
+ *   - Header: eyebrow (JetBrains Mono 10px, uppercase, amber) + title
+ *     (Fraunces 18px serif, weight 500).
+ *   - Body: tabular numerics for KPIs (JetBrains Mono 13px weight 600).
+ *   - Data viz: 4-color brand palette (purple primary, amber secondary,
+ *     success green, danger red).
+ *   - Hover: 1px translateY lift, shadow softens.
+ *   - Per-widget refresh: small "Updated Xm ago · Refresh" affordance
+ *     in bottom-right. Client-side JS hooks the click and fetches
+ *     /app/api/dashboard/widgets/:id, then swaps the widget's content.
+ */
+import { escape } from './page';
+import type { Tier } from './auth-middleware';
+import {
+  isAiDraftingAvailableForTier,
+} from './usage-events';
+import type {
+  NumbersWidget,
+  BidsByStatusWidget,
+  TodayScheduleWidget,
+  RecentActivityWidget,
+  AiDraftsWidget,
+  InvoicesAgingWidget,
+} from './dashboard-widgets';
+
+// ---------------------------------------------------------------------------
+// Widget card shell — wraps every widget in the 12-col + hover pattern.
+// ---------------------------------------------------------------------------
+
+type WidgetSize = 3 | 6 | 12;
+
+function widgetShell(opts: {
+  id: string;
+  size: WidgetSize;
+  eyebrow: string;
+  title: string;
+  body: string;
+  /** Empty-state flag — used by the per-widget refresh JS to skip the
+   *  "Updated Xm ago" timestamp when there's nothing to refresh. */
+  isEmpty?: boolean;
+}): string {
+  return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}">
+    <header class="dash-widget-head">
+      <div class="dash-widget-eyebrow">${escape(opts.eyebrow)}</div>
+      <h3 class="dash-widget-title">${escape(opts.title)}</h3>
+    </header>
+    <div class="dash-widget-body" data-widget-body>
+      ${opts.body}
+    </div>
+    <footer class="dash-widget-foot">
+      <span class="dash-widget-ts" data-widget-ts>just now</span>
+      <button type="button" class="dash-widget-refresh" data-widget-refresh="${escape(opts.id)}" aria-label="Refresh ${escape(opts.title)} widget">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 8a6 6 0 1 1-1.76-4.24"/><polyline points="14 2 14 5 11 5"/>
+        </svg>
+        <span>Refresh</span>
+      </button>
+    </footer>
+  </section>`;
+}
+
+// ---------------------------------------------------------------------------
+// Formatting helpers
+// ---------------------------------------------------------------------------
+
+function formatCentsServer(cents: number): string {
+  const sign = cents < 0 ? '-' : '';
+  const abs = Math.abs(cents);
+  const d = Math.floor(abs / 100);
+  const c = abs - d * 100;
+  return `${sign}$${d.toLocaleString('en-US')}.${(c < 10 ? '0' : '') + c}`;
+}
+
+function formatTimeOfDay(epochMs: number): string {
+  const d = new Date(epochMs);
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+}
+
+function relativeTime(epochMs: number, now: number = Date.now()): string {
+  const diff = now - epochMs;
+  const sec = Math.floor(diff / 1000);
+  if (sec < 60) return 'just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day}d ago`;
+  return new Date(epochMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function statusLabel(s: string): string {
+  return s.replace(/_/g, ' ');
+}
+
+// ---------------------------------------------------------------------------
+// Widget 1: numbers strip (3 KPIs in a row, spans 12 cols)
+// ---------------------------------------------------------------------------
+
+export function renderNumbersWidget(data: NumbersWidget): string {
+  const isEmpty = data.openBids === 0 && data.mtdRevenueCents === 0 && data.wonThisMonth === 0;
+  const body = isEmpty
+    ? `<div class="dash-empty">
+        <p>No active work yet.</p>
+        <a class="dash-empty-cta" href="/app/bids/new">Build your first bid →</a>
+      </div>`
+    : `<div class="dash-numbers">
+        <div class="dash-num">
+          <div class="dash-num-eyebrow">Open bids</div>
+          <div class="dash-num-value">${data.openBids.toLocaleString('en-US')}</div>
+          <div class="dash-num-sub">drafts + sent + viewed</div>
+        </div>
+        <div class="dash-num">
+          <div class="dash-num-eyebrow">Revenue this month</div>
+          <div class="dash-num-value">${escape(formatCentsServer(data.mtdRevenueCents))}</div>
+          <div class="dash-num-sub">paid invoices in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>
+        </div>
+        <div class="dash-num">
+          <div class="dash-num-eyebrow">Won this month</div>
+          <div class="dash-num-value">${data.wonThisMonth.toLocaleString('en-US')}</div>
+          <div class="dash-num-sub">bids closed in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>
+        </div>
+      </div>`;
+
+  return widgetShell({
+    id: 'numbers',
+    size: 12,
+    eyebrow: 'Snapshot',
+    title: 'Where you are right now',
+    body,
+    isEmpty,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Widget 2: bids by status (hand-rolled SVG bar chart)
+// ---------------------------------------------------------------------------
+
+export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
+  const isEmpty = data.total === 0;
+  if (isEmpty) {
+    return widgetShell({
+      id: 'bidsByStatus',
+      size: 6,
+      eyebrow: 'Bids',
+      title: 'Bids by status',
+      body: `<div class="dash-empty">
+        <p>No bids yet.</p>
+        <a class="dash-empty-cta" href="/app/bids/new">Create a bid →</a>
+      </div>`,
+      isEmpty: true,
+    });
+  }
+  const buckets: Array<{ key: keyof Omit<BidsByStatusWidget, 'total'>; label: string; tone: string }> = [
+    { key: 'draft',  label: 'Drafts',  tone: 'var(--primary)' },
+    { key: 'sent',   label: 'Sent',    tone: 'var(--amber)' },
+    { key: 'viewed', label: 'Viewed',  tone: 'var(--amber)' },
+    { key: 'won',    label: 'Won',     tone: 'var(--success)' },
+    { key: 'lost',   label: 'Lost',    tone: 'var(--danger)' },
+  ];
+  const max = Math.max(1, ...buckets.map((b) => data[b.key]));
+  const totalH = 80; // px
+  const barW = 40;   // px
+  const gap = 24;    // px
+  const padX = 12;   // px
+  const svgW = padX * 2 + barW * buckets.length + gap * (buckets.length - 1);
+  const svgH = totalH + 50; // bars + labels
+
+  const bars = buckets.map((b, i) => {
+    const v = data[b.key];
+    const h = Math.max(2, Math.round((v / max) * totalH));
+    const x = padX + i * (barW + gap);
+    const y = totalH - h + 10;
+    return `<g>
+      <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="4" fill="${b.tone}" opacity="0.92" />
+      <text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" class="dash-bar-num">${v}</text>
+      <text x="${x + barW / 2}" y="${totalH + 28}" text-anchor="middle" class="dash-bar-label">${b.label}</text>
+    </g>`;
+  }).join('');
+
+  const body = `<div class="dash-bars">
+    <svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="${svgH}" role="img" aria-label="Bids by status: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
+      <line x1="${padX}" y1="${totalH + 10}" x2="${svgW - padX}" y2="${totalH + 10}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
+      ${bars}
+    </svg>
+    <div class="dash-bars-foot">
+      <span class="dash-bars-total">${data.total} total</span>
+      <a class="dash-bars-cta" href="/app/pipeline">View pipeline →</a>
+    </div>
+  </div>`;
+
+  return widgetShell({
+    id: 'bidsByStatus',
+    size: 6,
+    eyebrow: 'Bids',
+    title: 'Bids by status',
+    body,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Widget 3: today's schedule
+// ---------------------------------------------------------------------------
+
+export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
+  const isEmpty = data.items.length === 0;
+  if (isEmpty) {
+    return widgetShell({
+      id: 'todaySchedule',
+      size: 6,
+      eyebrow: 'Today',
+      title: 'Today’s schedule',
+      body: `<div class="dash-empty">
+        <p>${data.totalToday === 0 ? 'Nothing on the schedule today.' : `${data.totalToday} cancelled or skipped — no active visits.`}</p>
+        <a class="dash-empty-cta" href="/app/schedule/new">Schedule a visit →</a>
+      </div>`,
+      isEmpty: true,
+    });
+  }
+  const items = data.items.map((it) => {
+    const startStr = formatTimeOfDay(it.startAt);
+    const endStr = formatTimeOfDay(it.endAt);
+    const statusClass = `dash-sched-status dash-sched-status-${it.status}`;
+    return `<li class="dash-sched-item" data-status="${escape(it.status)}">
+      <div class="dash-sched-time">${escape(startStr)} – ${escape(endStr)}</div>
+      <div class="dash-sched-body">
+        <div class="dash-sched-building">${escape(it.buildingName)}</div>
+        <div class="dash-sched-crew">${escape(it.crewName)}</div>
+      </div>
+      <div class="${statusClass}">${escape(statusLabel(it.status))}</div>
+    </li>`;
+  }).join('');
+  const body = `<ul class="dash-sched-list" role="list">${items}</ul>
+    <div class="dash-bars-foot">
+      <span class="dash-bars-total">${data.items.length} of ${data.totalToday} today</span>
+      <a class="dash-bars-cta" href="/app/schedule">View schedule →</a>
+    </div>`;
+
+  return widgetShell({
+    id: 'todaySchedule',
+    size: 6,
+    eyebrow: 'Today',
+    title: 'Today’s schedule',
+    body,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Widget 4: recent activity
+// ---------------------------------------------------------------------------
+
+export function renderRecentActivityWidget(data: RecentActivityWidget): string {
+  const isEmpty = data.items.length === 0;
+  if (isEmpty) {
+    return widgetShell({
+      id: 'recentActivity',
+      size: 6,
+      eyebrow: 'Activity',
+      title: 'Recent activity',
+      body: `<div class="dash-empty">
+        <p>No activity yet.</p>
+        <a class="dash-empty-cta" href="/app/import">Import existing bids →</a>
+      </div>`,
+      isEmpty: true,
+    });
+  }
+  const items = data.items.map((it) => {
+    const actor = it.actorName ? `<span class="dash-activity-actor">${escape(it.actorName)}</span>` : '';
+    const href = it.href
+      ? `<a class="dash-activity-link" href="${escape(it.href)}" aria-label="View ${escape(it.label)}">view →</a>`
+      : '';
+    return `<li class="dash-activity-item">
+      <div class="dash-activity-body">
+        <div class="dash-activity-label">${escape(it.label)}</div>
+        <div class="dash-activity-meta">${actor}<span class="dash-activity-ts">${escape(relativeTime(it.ts))}</span></div>
+      </div>
+      ${href}
+    </li>`;
+  }).join('');
+  const body = `<ul class="dash-activity-list" role="list">${items}</ul>
+    <div class="dash-bars-foot">
+      <span class="dash-bars-total">Last ${data.items.length} events</span>
+      <a class="dash-bars-cta" href="/app/audit">View audit log →</a>
+    </div>`;
+
+  return widgetShell({
+    id: 'recentActivity',
+    size: 6,
+    eyebrow: 'Activity',
+    title: 'Recent activity',
+    body,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Widget 5: AI drafts (Pro+ only — hidden otherwise)
+// ---------------------------------------------------------------------------
+
+export function renderAiDraftsWidget(data: AiDraftsWidget): string {
+  if (!data.available) {
+    // Caller (renderDashboardWidgets) should NOT have invoked us on a
+    // non-AI tier. If it did, return an empty string so the 3-col grid
+    // doesn't have a phantom widget.
+    return '';
+  }
+  const isEmpty = data.used === 0;
+  const pct = data.limit > 0 ? Math.min(100, Math.round((data.used / data.limit) * 100)) : 0;
+  const body = isEmpty
+    ? `<div class="dash-empty">
+        <p>No AI drafts yet this month.</p>
+        <a class="dash-empty-cta" href="/app/bids/new">Open the bid calculator →</a>
+      </div>`
+    : `<div class="dash-ai">
+        <div class="dash-ai-eyebrow">${data.used.toLocaleString('en-US')} of ${data.limit.toLocaleString('en-US')}</div>
+        <div class="dash-ai-bar" role="progressbar" aria-valuenow="${data.used}" aria-valuemin="0" aria-valuemax="${data.limit}" aria-label="AI drafts used this month">
+          <div class="dash-ai-bar-fill" style="width: ${pct}%;"></div>
+        </div>
+        <div class="dash-ai-sub">${data.remaining.toLocaleString('en-US')} drafts left this month</div>
+      </div>`;
+
+  return widgetShell({
+    id: 'aiDrafts',
+    size: 3,
+    eyebrow: 'AI',
+    title: 'AI drafts this month',
+    body,
+    isEmpty,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Widget 6: invoices aging
+// ---------------------------------------------------------------------------
+
+export function renderInvoicesAgingWidget(data: InvoicesAgingWidget): string {
+  const isEmpty = data.overdue === 0 && data.dueThisWeek === 0 && data.paidThisMonth === 0;
+  const body = isEmpty
+    ? `<div class="dash-empty">
+        <p>No invoices yet.</p>
+        <a class="dash-empty-cta" href="/app/invoices">See invoices →</a>
+      </div>`
+    : `<div class="dash-aging">
+        <a class="dash-aging-cell dash-aging-overdue" href="/app/invoices?status=overdue">
+          <div class="dash-aging-eyebrow">Overdue</div>
+          <div class="dash-aging-num">${data.overdue.toLocaleString('en-US')}</div>
+        </a>
+        <a class="dash-aging-cell dash-aging-due" href="/app/invoices?status=sent">
+          <div class="dash-aging-eyebrow">Due this week</div>
+          <div class="dash-aging-num">${data.dueThisWeek.toLocaleString('en-US')}</div>
+        </a>
+        <a class="dash-aging-cell dash-aging-paid" href="/app/invoices?status=paid">
+          <div class="dash-aging-eyebrow">Paid this month</div>
+          <div class="dash-aging-num">${data.paidThisMonth.toLocaleString('en-US')}</div>
+        </a>
+      </div>
+      <div class="dash-bars-foot">
+        <span class="dash-bars-total">${escape(formatCentsServer(data.outstandingCents))} outstanding</span>
+        <a class="dash-bars-cta" href="/app/invoices">View invoices →</a>
+      </div>`;
+
+  return widgetShell({
+    id: 'invoicesAging',
+    size: 3,
+    eyebrow: 'Invoices',
+    title: 'Invoices aging',
+    body,
+    isEmpty,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The full dashboard widget row — assembles the 6 widgets in the
+// 12-col positions from DASHBOARD-V2.md §"Data widget row".
+// ---------------------------------------------------------------------------
+
+export type AllWidgetsData = {
+  numbers: NumbersWidget;
+  bidsByStatus: BidsByStatusWidget;
+  todaySchedule: TodayScheduleWidget;
+  recentActivity: RecentActivityWidget;
+  aiDrafts: AiDraftsWidget;
+  invoicesAging: InvoicesAgingWidget;
+};
+
+/** Compose the 6 widgets in the v1 layout. `tier` controls the AI
+ *  drafts visibility — if the org isn't on Pro+, that widget is
+ *  hidden and recentActivity expands to 6 cols + invoicesAging to 6
+ *  cols (instead of 3 each).
+ *
+ *  The responsive 1-col stack on mobile is handled in CSS, not here. */
+export function renderDashboardWidgets(
+  data: AllWidgetsData,
+  tier: Tier,
+): string {
+  const aiVisible = isAiDraftingAvailableForTier(tier);
+
+  const numbers = renderNumbersWidget(data.numbers);
+  const bids = renderBidsByStatusWidget(data.bidsByStatus);
+  const schedule = renderTodayScheduleWidget(data.todaySchedule);
+  const activity = renderRecentActivityWidget(data.recentActivity);
+  const ai = aiVisible ? renderAiDraftsWidget(data.aiDrafts) : '';
+  const aging = renderInvoicesAgingWidget(data.invoicesAging);
+
+  // Per DASHBOARD-V2.md §"Data widget row":
+  //   Row A: numbers (12)
+  //   Row B: bidsByStatus (6) + todaySchedule (6)
+  //   Row C: recentActivity (6) + aiDrafts (3, Pro+) + invoicesAging (3)
+  //   Non-Pro+ row C: recentActivity (6) + invoicesAging (6)
+  if (aiVisible) {
+    return `<div class="dash-row">${numbers}</div>
+      <div class="dash-row">${bids}${schedule}</div>
+      <div class="dash-row">${activity}${ai}${aging}</div>`;
+  }
+  return `<div class="dash-row">${numbers}</div>
+    <div class="dash-row">${bids}${schedule}</div>
+    <div class="dash-row">${activity}${aging}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Transition rule — when does the new dashboard replace the
+// existing module launcher?
+//
+// Per DASHBOARD-V2.md §"First-run transition":
+//   "The new dashboard becomes the home when the org has ≥3 bids OR
+//    has been alive ≥7 days. Below that threshold, the existing module
+//    launcher is the home."
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TRANSITION_BIDS = 3;
+const TRANSITION_AGE_DAYS = 7;
+
+export type TransitionState =
+  | { shouldShowDashboard: true; reason: 'bids' | 'age' }
+  | { shouldShowDashboard: false; reason: 'first_run'; bids: number; orgAgeDays: number };
+
+export function computeDashboardTransition(
+  bidCount: number,
+  orgCreatedAtMs: number,
+  now: number = Date.now(),
+): TransitionState {
+  const orgAgeDays = Math.floor((now - orgCreatedAtMs) / DAY_MS);
+  if (bidCount >= TRANSITION_BIDS) {
+    return { shouldShowDashboard: true, reason: 'bids' };
+  }
+  if (orgAgeDays >= TRANSITION_AGE_DAYS) {
+    return { shouldShowDashboard: true, reason: 'age' };
+  }
+  return { shouldShowDashboard: false, reason: 'first_run', bids: bidCount, orgAgeDays };
+}
