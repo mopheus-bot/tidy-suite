@@ -141,6 +141,34 @@
       "when": 1786404000000,
       "tag": "0019_stripe_events",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1786490000000,
+      "tag": "0020_members_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1786490100000,
+      "tag": "0021_buildings_geofence_radius",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1786490200000,
+      "tag": "0022_schedule_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1786490300000,
+      "tag": "0023_time_entries",
+      "breakpoints": true
     }
   ]
 }

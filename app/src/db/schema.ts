@@ -21,7 +21,7 @@
  * - Soft-deletes are NOT in v1 (clean deletes; we have CSV export for backup).
  */
 
-import { sqliteTable, text, integer, index, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, index, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 // ============================================================================
@@ -231,7 +231,7 @@ export const organizations = sqliteTable('organizations', {
   // 'free' or 'business' (Solo/Pro ship with Stripe in PR C). All
   // new orgs start in 14-day `business` trial; on expiry, they
   // auto-fall-back to `free` unless converted.
-  tier: text('tier', { enum: ['free', 'solo', 'pro', 'business', 'corporate', 'apex'] }).notNull().default('free'),
+  tier: text('tier', { enum: ['free', 'solo', 'pro', 'business', 'corporate'] }).notNull().default('free'),
   // ISO epoch ms. Set on org creation to (now + 14 days). The cron job
   // expires the trial at this time, falling the org back to `free`.
   trialEndsAt: integer('trial_ends_at', { mode: 'timestamp_ms' }),
@@ -264,6 +264,11 @@ export const members = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     role: text('role', { enum: ['owner', 'admin', 'member'] }).notNull().default('owner'),
+    // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — per-membership type.
+    // 'office' gets the full /app dashboard (existing v1 behavior).
+    // 'crew' gets the new /app/crew surface. Default 'office' so
+    // every existing row is preserved. See migration 0020.
+    type: text('type', { enum: ['office', 'crew'] }).notNull().default('office'),
     invitedBy: text('invited_by').references(() => user.id, { onDelete: 'set null' }),
     invitedAt: integer('invited_at', { mode: 'timestamp_ms' }),
     acceptedAt: integer('accepted_at', { mode: 'timestamp_ms' }),
@@ -277,6 +282,7 @@ export const members = sqliteTable(
   (t) => ({
     userOrgIdx: index('members_user_org_idx').on(t.userId, t.orgId),
     orgIdx: index('members_org_idx').on(t.orgId),
+    orgTypeIdx: index('idx_members_org_type').on(t.orgId, t.type),
   })
 );
 
@@ -448,6 +454,11 @@ export const buildings = sqliteTable(
       (): AnySQLiteColumn => buildingTemplates.segment,
       { onDelete: 'set null' }
     ),
+    // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — per-building geofence
+    // radius in meters. Default 200m. Office overrides per-building
+    // in /app/buildings/:id. Range enforced at the app layer
+    // (50m–1000m; 0 = disabled). See migration 0021.
+    geofenceRadiusM: integer('geofence_radius_m').notNull().default(200),
     notes: text('notes'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
@@ -1053,5 +1064,121 @@ export const leadListRuns = sqliteTable(
   },
   (t) => ({
     createdIdx: index('lead_list_runs_created_idx').on(t.createdAt),
+  })
+);
+
+// ============================================================================
+// §J. Crew-side scheduling + timekeeping (M3 — V2-M3-SCHEDULING-TIMEKEEPING.md)
+// ============================================================================
+// First crew-side feature. One row per scheduled job instance
+// (scheduleEntries) + one row per clock-in/out cycle (timeEntries).
+// Recurring contracts materialize the next 30 days of schedule entries
+// on creation + nightly cron. No full RRULE parser in M3.
+
+/**
+ * A scheduled job instance: a specific crew member at a specific
+ * building at a specific time. Recurring contracts materialize
+ * many of these. Status lifecycle:
+ *   scheduled → in_progress → completed
+ *                       ↘  skipped
+ *                       ↘  cancelled
+ *
+ * `contractId` and `recurringRuleId` are nullable + string-typed
+ * (no FK) because:
+ *   - `contracts` ships in M1 (closed loop) — FK landing later.
+ *   - `recurring_rules` is a future table (M3.5+) — same story.
+ * M3 writes them as plain strings; M3.5+ adds the FK columns.
+ */
+export const scheduleEntries = sqliteTable(
+  'schedule_entries',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    buildingId: text('building_id')
+      .notNull()
+      .references(() => buildings.id, { onDelete: 'cascade' }),
+    crewUserId: text('crew_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    startAt: integer('start_at', { mode: 'timestamp_ms' }).notNull(),
+    endAt: integer('end_at', { mode: 'timestamp_ms' }).notNull(),
+    status: text('status', {
+      enum: ['scheduled', 'in_progress', 'completed', 'skipped', 'cancelled'],
+    })
+      .notNull()
+      .default('scheduled'),
+    notes: text('notes'),
+    // FK to contracts (M1). String for now, FK added later.
+    contractId: text('contract_id'),
+    // FK to recurring_rules (M3.5+). String for now, FK added later.
+    recurringRuleId: text('recurring_rule_id'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgDateIdx: index('idx_schedule_entries_org_date').on(t.orgId, t.startAt),
+    crewIdx: index('idx_schedule_entries_crew').on(t.crewUserId, t.startAt),
+    buildingIdx: index('idx_schedule_entries_building').on(t.buildingId, t.startAt),
+  })
+);
+
+/**
+ * A clock-in/out cycle. Created by the crew via /app/crew.
+ * Optionally linked to a schedule_entry (nullable: ad-hoc clock-ins
+ * are allowed for off-schedule work). GPS fields are stored as
+ * REAL for sub-meter accuracy; the geofence check is Haversine on
+ * the server after the client posts lat/lng.
+ *
+ * `geofencePass`:
+ *   1 = inside the geofence at clock-in (passed)
+ *   0 = outside the geofence (failed)
+ *   null = not checked (radius=0 disabled, or force-clock-in)
+ *
+ * `photoR2Key` is in the M3 schema but M3 UI doesn't capture yet —
+ * M4 (checklists + native iOS) wires the camera.
+ */
+export const timeEntries = sqliteTable(
+  'time_entries',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    scheduleEntryId: text('schedule_entry_id').references(
+      (): AnySQLiteColumn => scheduleEntries.id,
+      { onDelete: 'set null' }
+    ),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    buildingId: text('building_id').references(
+      (): AnySQLiteColumn => buildings.id,
+      { onDelete: 'set null' }
+    ),
+    clockInAt: integer('clock_in_at', { mode: 'timestamp_ms' }).notNull(),
+    clockOutAt: integer('clock_out_at', { mode: 'timestamp_ms' }),
+    clockInLat: real('clock_in_lat'),
+    clockInLng: real('clock_in_lng'),
+    clockOutLat: real('clock_out_lat'),
+    clockOutLng: real('clock_out_lng'),
+    geofencePass: integer('geofence_pass'),
+    photoR2Key: text('photo_r2_key'),
+    notes: text('notes'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgUserIdx: index('idx_time_entries_org_user').on(t.orgId, t.userId, t.clockInAt),
+    scheduleIdx: index('idx_time_entries_schedule').on(t.scheduleEntryId),
   })
 );
