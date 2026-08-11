@@ -1207,6 +1207,12 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   //    a single page with room for PAYMENT TERMS + Subtotal + Total
   //    Due + From + footer below.
   //
+  //    Each branch also has a `lastRowPadBottom` (extra padding under
+  //    the last row's text, so the hairline doesn't hug the text) and
+  //    a `termsGapAfterTable` (gap between the heavy rule and the
+  //    PAYMENT TERMS eyebrow). The 13-16 branch bumps both so the
+  //    bottom of the table has room to breathe.
+  //
   //    Branch on line count (locked 2026-08-11, updated 2026-08-11 for 13-16):
   //      1-4 items   → 1-column, full v3   (11pt body, 28pt row, 28pt total)
   //      5-8 items   → 1-column, compressed (10pt body, 24pt row, 24pt total)
@@ -1223,12 +1229,12 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   }
 
   const invSettings = itemCount > 12
-    ? { mainSize: 8, rowGap: 14, padTop: 3, padBottom: 3, itemsEyebrowY: 460, totalSize: 18 }
+    ? { mainSize: 8, rowGap: 14, padTop: 3, padBottom: 3, lastRowPadBottom: 8, itemsEyebrowY: 490, totalSize: 18, termsGapAfterTable: 16 }
     : itemCount > 8
-    ? { mainSize: 9,  rowGap: 20, padTop: 5, padBottom: 5, itemsEyebrowY: 470, totalSize: 22 }
+    ? { mainSize: 9,  rowGap: 20, padTop: 5, padBottom: 5, lastRowPadBottom: 5, itemsEyebrowY: 470, totalSize: 22, termsGapAfterTable: 10 }
     : itemCount > 4
-    ? { mainSize: 10, rowGap: 24, padTop: 8, padBottom: 8, itemsEyebrowY: 470, totalSize: 24 }
-    : { mainSize: 11, rowGap: 28, padTop: 8, padBottom: 8, itemsEyebrowY: 470, totalSize: 28 };
+    ? { mainSize: 10, rowGap: 24, padTop: 8, padBottom: 8, lastRowPadBottom: 8, itemsEyebrowY: 470, totalSize: 24, termsGapAfterTable: 10 }
+    : { mainSize: 11, rowGap: 28, padTop: 8, padBottom: 8, lastRowPadBottom: 8, itemsEyebrowY: 470, totalSize: 28, termsGapAfterTable: 10 };
 
   const itemsEyebrowY = invSettings.itemsEyebrowY;
   page.drawText('LINE ITEMS', {
@@ -1272,9 +1278,19 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   // down the page. The hairline sits at the BOTTOM of each row
   // (i.e. just below the text + padBottom), giving a clean
   // bottom-bordered look.
+  //
+  // The LAST row uses `lastRowPadBottom` (typically larger than
+  // `padBottom`) so the bottom entry has extra breathing room
+  // before the heavy rule + PAYMENT TERMS block — without this
+  // the last row's hairline hugs the text in tight branches like
+  // 13-16 (8pt body, 3pt padding).
   let rowTopY = tableHeaderY - 4 - invSettings.padTop;
   for (let i = 0; i < sortedItems.length; i++) {
     const li = sortedItems[i]!;
+    const isLast = i === sortedItems.length - 1;
+    const thisPadBottom = isLast
+      ? (invSettings.lastRowPadBottom ?? invSettings.padBottom)
+      : invSettings.padBottom;
     const textY = rowTopY - invSettings.mainSize;
     // Description (no truncation — the 1-col layout has full width).
     page.drawText(li.description, {
@@ -1303,7 +1319,7 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
       size: invSettings.mainSize, font: helvBold, color: INK,
     });
     // Hairline at the bottom of the row's padding zone.
-    const ruleY = rowTopY - invSettings.mainSize - invSettings.padBottom;
+    const ruleY = rowTopY - invSettings.mainSize - thisPadBottom;
     page.drawLine({
       start: { x: MARGIN_X, y: ruleY },
       end: { x: MARGIN_X + colWidth, y: ruleY },
@@ -1319,7 +1335,9 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
     end: { x: PAGE_WIDTH - MARGIN_X, y: lastRowY + 2 },
     thickness: 1.0, color: INK,
   });
-  let rowY = lastRowY - 10;
+  // Gap between the heavy rule and the PAYMENT TERMS eyebrow.
+  // Branch-dependent (13-16 uses 16pt for breathing room, others use 10pt).
+  let rowY = lastRowY - invSettings.termsGapAfterTable;
 
   // =====================================================================
   // 7. PAYMENT TERMS block (full width, mirrors the proposal's SCOPE).
