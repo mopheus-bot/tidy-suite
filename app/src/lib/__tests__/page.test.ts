@@ -259,3 +259,43 @@ describe('renderShell — bfcache bypass for state-changing navigations (PR fix)
     expect(bustCount).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('dashboard edit-mode — beforeunload listener removal (PR 4b follow-up)', () => {
+  // The beforeunload guard against accidental navigation
+  // (back button, closing the tab) was originally registered
+  // as an anonymous addEventListener handler. The Save +
+  // Cancel flows tried to drop it by setting
+  // window.onbeforeunload = null, but that only nulls the
+  // LEGACY property — the addEventListener handler was still
+  // attached, so Chrome's "Leave site? Changes you made may
+  // not be saved." popup fired on every post-save navigation.
+  // Locked 2026-08-11 after the user reported the popup on
+  // Save. The fix: name the handler so removeEventListener
+  // can unregister it.
+  const fs = require('fs');
+  const path = require('path');
+  const appTs = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'routes', 'app.ts'),
+    'utf8',
+  );
+
+  it('uses a named function for the beforeunload handler (not anonymous)', () => {
+    // Look for "function beforeUnloadGuard" or "function xxx"
+    // assigned to addEventListener('beforeunload', ...).
+    expect(appTs).toMatch(/function\s+\w+\s*\(\s*\w*\s*\)\s*\{[^}]*hasUnsavedChanges/);
+  });
+
+  it('Save + Cancel paths call removeEventListener for beforeunload', () => {
+    // The Save .then() body AND the Cancel click handler
+    // must call removeEventListener (NOT just onbeforeunload
+    // = null) so the post-save / post-cancel navigation
+    // doesn't re-trigger Chrome's "Changes you made may not
+    // be saved" popup. Locked 2026-08-11.
+    // The saveBtn / cancelBtn closures have nested `});` so a
+    // non-greedy regex would stop too early. Instead, count
+    // removeEventListener calls in the file and assert the
+    // number is ≥ 2 (Save + Cancel).
+    const removeCalls = (appTs.match(/window\.removeEventListener\(['"]beforeunload['"]/g) || []).length;
+    expect(removeCalls).toBeGreaterThanOrEqual(2);
+  });
+});
