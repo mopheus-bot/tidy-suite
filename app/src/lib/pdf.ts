@@ -686,8 +686,28 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
       const count = li.count ?? 1;
       const freq = li.freq ?? 'monthly';
 
+      // Freq column position — right-aligned to a FIXED column position
+      // so all rows line up regardless of price width. Computed BEFORE
+      // the description so the description's truncateToWidth knows how
+      // much room it has. 1-col: -90, 2-col: -50 (tighter so the
+      // narrow sub-column has more room for the description).
+      const freqRightX = useTwoColumn
+        ? colX + colWidth - 50
+        : colX + colWidth - 90;
+
       // ---- Main row: description (left) + price + freq (right). ----
-      page.drawText(li.description, {
+      // Hard 50-char cap on the description (2026-08-11) — same as
+      // the invoice. The 2-col branch especially needs it because the
+      // sub-column is only ~222pt wide and descriptions that run long
+      // would crash into the freq column. The cap also gives a
+      // width-based safety net via truncateToWidth for wide characters.
+      const PROPOSAL_DESC_CHAR_LIMIT = 50;
+      const descMaxWidth = freqRightX - colX - 10; // 10pt gap to freq column
+      const charCapped = li.description.length > PROPOSAL_DESC_CHAR_LIMIT
+        ? li.description.slice(0, PROPOSAL_DESC_CHAR_LIMIT - 1) + '…'
+        : li.description;
+      const descText = truncateToWidth(charCapped, settings.mainSize, helv, descMaxWidth);
+      page.drawText(descText, {
         x: colX, y: mainRowY,
         size: settings.mainSize, font: helv, color: INK,
       });
@@ -702,11 +722,13 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
       // Freq note — right-aligned to a FIXED column position so all
       // rows line up regardless of price width. Was `priceX - freqW - 20`
       // (pushed left by wider prices like "$2,668.00" vs "$58.00").
-      // 2026-08-11: anchored to colX + colWidth - 90 for 1-col, -70 for
-      // 2-col (tighter because the sub-column is narrower).
-      const freqRightX = useTwoColumn
-        ? colX + colWidth - 70
-        : colX + colWidth - 90;
+      // 2026-08-11: anchored to colX + colWidth - 90 for 1-col, -50
+      // for 2-col. The 2-col offset was -70, but the description was
+      // starving for room in the narrow sub-column — user asked to
+      // push the freq closer to the price so the description can use
+      // the freed-up horizontal space. 50pt is just enough to clear
+      // the widest expected price ("$27,500.00" at 9pt ≈ 60pt) with
+      // a 0-10pt breathing gap depending on the actual price.
       const freqW = helv.widthOfTextAtSize(freq, settings.freqSize);
       page.drawText(freq, {
         x: freqRightX - freqW, y: mainRowY,
