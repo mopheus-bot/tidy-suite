@@ -63,7 +63,7 @@ function widgetShell(opts: {
     </div>
     <footer class="dash-widget-foot">
       <span class="dash-widget-ts" data-widget-ts>just now</span>
-      <button type="button" class="dash-widget-refresh" data-widget-refresh="${escape(opts.id)}" aria-label="Refresh ${escape(opts.title)} widget">
+      <button type="button" class="dash-btn dash-btn-sm dash-widget-refresh" data-widget-refresh="${escape(opts.id)}" aria-label="Refresh ${escape(opts.title)} widget">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M14 8a6 6 0 1 1-1.76-4.24"/><polyline points="14 2 14 5 11 5"/>
         </svg>
@@ -116,7 +116,7 @@ export function renderNumbersWidget(data: NumbersWidget): string {
   const body = isEmpty
     ? `<div class="dash-empty">
         <p>No active work yet.</p>
-        <a class="dash-empty-cta" href="/app/bids/new">Build your first bid →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/bids/new">Build your first bid →</a>
       </div>`
     : `<div class="dash-numbers">
         <div class="dash-num">
@@ -160,7 +160,7 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
       title: 'Bids by status',
       body: `<div class="dash-empty">
         <p>No bids yet.</p>
-        <a class="dash-empty-cta" href="/app/bids/new">Create a bid →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/bids/new">Create a bid →</a>
       </div>`,
       isEmpty: true,
     });
@@ -231,7 +231,7 @@ export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
       title: 'Today’s schedule',
       body: `<div class="dash-empty">
         <p>${data.totalToday === 0 ? 'Nothing on the schedule today.' : `${data.totalToday} cancelled or skipped — no active visits.`}</p>
-        <a class="dash-empty-cta" href="/app/schedule/new">Schedule a visit →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/schedule/new">Schedule a visit →</a>
       </div>`,
       isEmpty: true,
     });
@@ -278,7 +278,7 @@ export function renderRecentActivityWidget(data: RecentActivityWidget): string {
       title: 'Recent activity',
       body: `<div class="dash-empty">
         <p>No activity yet.</p>
-        <a class="dash-empty-cta" href="/app/import">Import existing bids →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/import">Import existing bids →</a>
       </div>`,
       isEmpty: true,
     });
@@ -324,7 +324,7 @@ export function renderProspectsByStageWidget(data: ProspectsByStageWidget): stri
       title: 'Prospects by stage',
       body: `<div class="dash-empty">
         <p>No prospects yet.</p>
-        <a class="dash-empty-cta" href="/app/prospects/new">Add a prospect →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/prospects/new">Add a prospect →</a>
       </div>`,
       isEmpty: true,
     });
@@ -393,7 +393,7 @@ export function renderAiDraftsWidget(data: AiDraftsWidget): string {
   const body = isEmpty
     ? `<div class="dash-empty">
         <p>No AI drafts yet this month.</p>
-        <a class="dash-empty-cta" href="/app/bids/new">Open the bid calculator →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/bids/new">Open the bid calculator →</a>
       </div>`
     : `<div class="dash-ai">
         <div class="dash-ai-eyebrow">${data.used.toLocaleString('en-US')} of ${data.limit.toLocaleString('en-US')}</div>
@@ -422,7 +422,7 @@ export function renderInvoicesAgingWidget(data: InvoicesAgingWidget): string {
   const body = isEmpty
     ? `<div class="dash-empty">
         <p>No invoices yet.</p>
-        <a class="dash-empty-cta" href="/app/invoices">See invoices →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/invoices">See invoices →</a>
       </div>`
     : `<div class="dash-aging">
         <a class="dash-aging-cell dash-aging-overdue" href="/app/invoices?status=overdue">

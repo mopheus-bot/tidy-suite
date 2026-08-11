@@ -150,7 +150,7 @@ function stageCardHtml(flow: ProcessFlow, tier: Tier, isLast: boolean): string {
       ${steps.map((s, i) => stepHtml(s, i, steps.length)).join('')}
     </ol>
     <div class="dash-flow-actions">
-      <a class="dash-flow-cta" href="${escapeAttr(flow.ctaHref)}">${escape(firstStepLabel(flow, tier))} →</a>
+      <a class="dash-btn dash-flow-cta" href="${escapeAttr(flow.ctaHref)}">${escape(firstStepLabel(flow, tier))} →</a>
     </div>
   </div>${isLast ? '' : '<div class="dash-flow-divider" aria-hidden="true">↓</div>'}`;
 }

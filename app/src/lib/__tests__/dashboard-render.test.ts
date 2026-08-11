@@ -64,6 +64,19 @@ describe('renderNumbersWidget', () => {
     expect(html).toContain('data-widget-id="numbers"');
   });
 
+  it('empty-state CTA carries the unified .dash-btn base (PR 3.2)', () => {
+    const html = renderNumbersWidget({ openBids: 0, mtdRevenueCents: 0, wonThisMonth: 0 });
+    expect(html).toMatch(/<a class="dash-btn dash-empty-cta"/);
+  });
+
+  it('widget refresh button carries .dash-btn + .dash-btn-sm base (PR 3.2)', () => {
+    const html = renderNumbersWidget({ openBids: 7, mtdRevenueCents: 488_88, wonThisMonth: 2 });
+    // The widget header includes a refresh button. The base
+    // class + .dash-btn-sm modifier must be on it so the
+    // smaller touch target (32px) applies.
+    expect(html).toMatch(/<button[^>]*class="dash-btn dash-btn-sm dash-widget-refresh"/);
+  });
+
   it('renders the three KPIs when there is data', () => {
     const html = renderNumbersWidget({ openBids: 7, mtdRevenueCents: 488_88, wonThisMonth: 2 });
     expect(html).toContain('7');
