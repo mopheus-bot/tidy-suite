@@ -454,7 +454,7 @@ function renderSignIn({ error }: { error: string | null }): string {
             var oldText = forgotSubmitBtn.textContent;
             forgotSubmitBtn.textContent = 'Sending…';
             try {
-              var r = await fetch('/api/auth/forget-password', {
+              var r = await fetch('/api/auth/request-password-reset', {
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },

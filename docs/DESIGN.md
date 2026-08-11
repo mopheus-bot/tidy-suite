@@ -1852,12 +1852,17 @@ binding.
 
 | Route | Purpose |
 |---|---|
-| `POST /api/auth/forget-password` | Takes `{ email }`. Sends a reset email. Always returns 200 (don't leak whether the email exists). |
+| `POST /api/auth/request-password-reset` | Takes `{ email }`. Sends a reset email. Always returns 200 (don't leak whether the email exists). |
 | `POST /api/auth/reset-password` | Takes `{ token, newPassword }`. Verifies the token (issued in the email, TTL 1 hour), updates the user's password hash, marks the verification row consumed. |
 | `GET /app/reset-password?token=...` | The HTML form the email link lands on. Renders a "set new password" form. Server-rendered. |
 
 The routes are handled by better-auth's built-in handlers; we wire
 them up in `app/src/lib/auth.ts` and provide the email template.
+
+**Note on the route name:** the §18 spec said `forget-password` but
+better-auth 1.6.x actually exposes this as `request-password-reset`.
+The sign-in form's JS handler POSTs to the actual path. If
+upgrading better-auth, double-check the path hasn't changed.
 
 ### 18.3 Email template
 
