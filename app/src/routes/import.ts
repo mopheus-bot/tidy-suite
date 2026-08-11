@@ -45,12 +45,37 @@ const REQUIRED_COLUMNS = [
   'line_item_hours', 'line_item_rate_per_hour_cents',
 ];
 
+// Every field on customer / profile / building / bid that the import
+// can apply. Locked 2026-08-10 (user report: "the import needs to
+// apply to all applicable fields"). Each column maps to a schema
+// field on the destination row. Optional columns can be omitted
+// (their fields are nullable in the schema) — the import only
+// applies them when the cell is non-empty.
+//
+//  customer_*        → customers
+//  profile_*         → price_profiles
+//  building_*        → buildings
+//  bid_*             → bids (or customers.notes — see bid_notes alias)
+//  visits_per_month  → bids
+//  line_item_*       → bid_line_items
 const KNOWN_COLUMNS = [
   ...REQUIRED_COLUMNS,
+  // customer fields
   'customer_email', 'customer_phone', 'customer_address',
-  'building_name', 'building_address', 'building_sqft', 'building_num_rooms', 'building_segment',
+  'customer_contact_name', 'customer_notes',
+  // building fields
+  'building_name', 'building_address', 'building_sqft',
+  'building_num_rooms', 'building_segment',
+  'building_template_segment', 'building_notes',
+  // profile fields
+  'profile_region',
+  // bid fields
   'visits_per_month',
-  'bid_status', 'bid_cover_subtitle', 'bid_notes',
+  'bid_status', 'bid_cover_subtitle',
+  // bid_notes is an alias for customer_notes — kept for backward
+  // compatibility with CSVs exported from earlier versions of the
+  // /app/import template. New CSVs should use customer_notes.
+  'bid_notes',
 ];
 
 // =============================================================================
@@ -250,7 +275,14 @@ importRoute.post('/bids-csv', async (c) => {
     }
     const firstRow = group.rows[0]!;
 
-    // Resolve / create the customer.
+    // Resolve / create the customer. Apply all applicable customer
+    // fields from the first row of the group (line item rows
+    // inherit bid-level customer info from row 1).
+    //
+    // Notes sourcing: customer_notes column is the primary source.
+    // bid_notes is a backward-compat alias for older CSVs (the
+    // column was historically misnamed — see KNOWN_COLUMNS comment).
+    const customerNotes = firstRow.customer_notes || firstRow.bid_notes || null;
     let customerId = customerByName.get(group.customer);
     if (!customerId) {
       customerId = generateId();
@@ -259,15 +291,21 @@ importRoute.post('/bids-csv', async (c) => {
         id: customerId,
         orgId: org.id,
         name: group.customer,
+        address: firstRow.customer_address || null,
+        contactName: firstRow.customer_contact_name || null,
         contactEmail: firstRow.customer_email || null,
         contactPhone: firstRow.customer_phone || null,
-        address: firstRow.customer_address || null,
-        notes: firstRow.bid_notes || null,
+        notes: customerNotes,
         createdAt: now,
         updatedAt: now,
       });
       customerByName.set(group.customer, customerId);
     }
+    // Existing customer → leave as-is. The CSV doesn't override
+    // existing customer data — the first import is the source of
+    // truth, and re-imports won't clobber manually-edited fields.
+    // (Re-imports will pick up new LINE ITEMS and a new BID; the
+    // customer row is just resolved by name.)
 
     // Resolve the profile. v0.8 (auto-create): if the named profile
     // doesn't exist, auto-create it with sensible defaults inferred
@@ -308,6 +346,10 @@ importRoute.post('/bids-csv', async (c) => {
           general: 2000,
         },
         consumablesPerSqftCents: 2,
+        // region is a forward-looking column (regional adjustments
+        // land later). Apply it from the CSV if the operator
+        // supplied one — left null otherwise.
+        region: firstRow.profile_region || null,
         createdAt: now,
         updatedAt: now,
       });
@@ -353,6 +395,9 @@ importRoute.post('/bids-csv', async (c) => {
     if (lineItems.length === 0) continue;
 
     // Optional building (resolve by name within the customer).
+    // Apply all applicable building fields: name, address, sqft,
+    // numRooms, segment, templateSegment (Level 2 template key),
+    // and notes.
     const buildingName = firstRow.building_name ?? '';
     let buildingId: string | null = null;
     if (buildingName) {
@@ -363,6 +408,13 @@ importRoute.post('/bids-csv', async (c) => {
         const sqft = parseIntOrNull(firstRow.building_sqft ?? '');
         const numRooms = parseIntOrNull(firstRow.building_num_rooms ?? '');
         const segment = (firstRow.building_segment === 'residential' ? 'residential' : 'commercial') as 'commercial' | 'residential';
+        // templateSegment is a Level 2 building-layout template key
+        // (e.g. 'office', 'medical', 'school'). It must already
+        // exist as a row in building_templates — we don't create
+        // templates via import. If the operator supplied a value
+        // that doesn't match an existing template, the FK will
+        // reject the insert and the row will land in `errors`.
+        const templateSegment = firstRow.building_template_segment || null;
         const now = new Date();
         await db.insert(schema.buildings).values({
           id: buildingId,
@@ -373,6 +425,8 @@ importRoute.post('/bids-csv', async (c) => {
           sqft: sqft ?? null,
           numRooms: numRooms ?? null,
           segment,
+          templateSegment,
+          notes: firstRow.building_notes || null,
           createdAt: now,
           updatedAt: now,
         });
