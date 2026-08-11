@@ -145,6 +145,43 @@ describe('renderBidProposal', () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
+  it('v3: uses 1-column layout for ≤8 line items', async () => {
+    // Threshold locked in 2026-08-11: ≤8 items = single column.
+    // 8 items × 1 column = the canonical v3 design.
+    const input = sampleInput();
+    input.lineItems = Array.from({ length: 8 }, (_, i) => ({
+      description: `Area ${i + 1}`,
+      task: 'general',
+      sqft: 1000,
+      hoursX100: 50,
+      rateCentsPerHour: 2250,
+      totalCents: 1125,
+    }));
+    const bytes = await renderBidProposal(input);
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+  });
+
+  it('v3: uses 2-column layout for 9-16 line items', async () => {
+    // Threshold locked in 2026-08-11: >8 items = 2 columns.
+    // Validates both the boundary (9) and the cap (16).
+    for (const n of [9, 12, 16]) {
+      const input = sampleInput();
+      input.lineItems = Array.from({ length: n }, (_, i) => ({
+        description: `Area ${i + 1}`,
+        task: 'general',
+        sqft: 1000,
+        hoursX100: 50,
+        rateCentsPerHour: 2250,
+        totalCents: 1125,
+      }));
+      const bytes = await renderBidProposal(input);
+      const doc = await PDFDocument.load(bytes);
+      expect(doc.getPageCount()).toBe(1);
+    }
+  });
+
   it('throws a clear error when bid has more than 16 line items (v3 overflow guard)', async () => {
     const input = sampleInput();
     input.lineItems = Array.from({ length: 20 }, (_, i) => ({

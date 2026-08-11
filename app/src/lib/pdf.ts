@@ -542,13 +542,17 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   // =====================================================================
   // 6. "LINE ITEMS" eyebrow — anchored to a fixed y so the rest of
   //    the layout (table → SCOPE → total → sig → From → footer)
-  //    lands at predictable positions.
+  //    lands at predictable positions. The eyebrow Y is set per
+  //    branch in `settings.itemsEyebrowY` (540 for 1-col ≤4 + 2-col
+  //    9-16, 580 for 1-col 5-8 — gives the compressed layout room
+  //    to fit 8 rows + bottom block on a single page).
+  //
+  //    The actual draw is deferred to AFTER the branch block (below)
+  //    so the eyebrow ends up at the correct per-branch y. The
+  //    branch picks `settings.itemsEyebrowY` based on item count and
+  //    re-assigns `itemsEyebrowY` here.
   // =====================================================================
-  const itemsEyebrowY = 540;
-  page.drawText('LINE ITEMS', {
-    x: MARGIN_X, y: itemsEyebrowY,
-    size: 9, font: helvBold, color: INK_SOFT,
-  });
+  let itemsEyebrowY = 540; // overwritten by the branch block
 
   // =====================================================================
   // 7. Line items table.
@@ -584,81 +588,166 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   const showSubs: ReadonlyArray<'count' | 'sqft' | 'hours' | 'rate'> =
     input.showSubCategories ?? ['count', 'sqft', 'hours', 'rate'];
 
-  // Baseline of the first main row.
-  let mainRowY = itemsEyebrowY - 20;
-  // Track the last sub-row baseline so the heavy rule + bottom
-  // block can anchor to it. The loop's mainRowY ends PAST the last
-  // row, so we can't use it for the heavy rule.
-  let lastSubRowY = mainRowY;
+  // =====================================================================
+  // 7. Line items table.
+  //
+  //    Branch on line count (locked in 2026-08-11):
+  //      1-4 items   → 1-column, full v3 design (11pt body, 6-bullet SCOPE, 28pt total)
+  //      5-8 items   → 1-column, compressed (10pt body, 4-bullet SCOPE, 24pt total)
+  //      9-16 items  → 2-column, tight (9pt body, 4-bullet SCOPE, 22pt total)
+  //      > 16 items  → throw (use the long-bid template)
+  //
+  //    The 1-column layouts keep the canonical v3 design language. The
+  //    2-column branch is the v3 hard cap — 16 items × 8 per column
+  //    fits comfortably under the SCOPE + total + sig + From + footer
+  //    stack with no overflow.
+  // =====================================================================
+  const itemCount = input.lineItems.length;
+  const useTwoColumn = itemCount > 8;
+  const useCompressedOneColumn = !useTwoColumn && itemCount > 4;
 
-  for (let i = 0; i < input.lineItems.length; i++) {
-    const li = input.lineItems[i]!;
-    const count = li.count ?? 1;
-    const freq = li.freq ?? 'monthly';
-
-    // ---- Main row: description (left) + price + freq (right). ----
-    page.drawText(li.description, {
-      x: MARGIN_X, y: mainRowY,
-      size: 11, font: helv, color: INK,
-    });
-    // Price, right-aligned.
-    const priceText = formatCents(li.totalCents);
-    const priceW = helv.widthOfTextAtSize(priceText, 11);
-    const priceX = PAGE_WIDTH - MARGIN_X - priceW;
-    page.drawText(priceText, {
-      x: priceX, y: mainRowY,
-      size: 11, font: helv, color: INK,
-    });
-    // Freq note — 10pt helv, INK_SOFT, sitting just LEFT of the price.
-    const freqText = freq;
-    const freqW = helv.widthOfTextAtSize(freqText, 10);
-    page.drawText(freqText, {
-      x: priceX - freqW - 20, y: mainRowY,
-      size: 10, font: helv, color: INK_SOFT,
-    });
-
-    // ---- Sub-line: the math, in the order the operator chose. ----
-    const subRowY = mainRowY - subRowGap;
-    lastSubRowY = subRowY;
-    const parts: string[] = [];
-    for (const key of showSubs) {
-      if (key === 'count') {
-        parts.push(`x${count}`);
-      } else if (key === 'sqft') {
-        if (li.sqft > 0) parts.push(`${li.sqft.toLocaleString('en-US')} sqft`);
-      } else if (key === 'hours') {
-        parts.push(`${(li.hoursX100 / 100).toFixed(1)} hrs`);
-      } else if (key === 'rate') {
-        parts.push(`${formatCents(li.rateCentsPerHour)}/hr`);
+  /**
+   * Layout settings for each branch. Single source of truth for all
+   * the spacing/sizing decisions. Tuned by hand against the page
+   * geometry (US Letter, 72pt margins, ~720pt content height).
+   */
+  const settings = useTwoColumn
+    ? {
+        mainSize: 9, freqSize: 8, subSize: 7,
+        subRowGap: 12, ruleGap: 8, interRowGap: 14, subIndent: 12,
+        itemsEyebrowY: 540,
+        scopeCount: 4, scopeFontSize: 9, scopeLineGap: 12,
+        totalSize: 22,
       }
-    }
-    const subText = parts.join('  ·  ');
-    if (subText) {
-      page.drawText(subText, {
-        x: MARGIN_X + subIndent, y: subRowY,
-        size: 9, font: helv, color: INK_SOFT,
-      });
-    }
+    : useCompressedOneColumn
+    ? {
+        mainSize: 10, freqSize: 9, subSize: 8,
+        subRowGap: 12, ruleGap: 10, interRowGap: 12, subIndent: 14,
+        itemsEyebrowY: 580,
+        scopeCount: 4, scopeFontSize: 9, scopeLineGap: 12,
+        totalSize: 24,
+      }
+    : {
+        mainSize: 11, freqSize: 10, subSize: 9,
+        subRowGap: 16, ruleGap: 16, interRowGap: 18, subIndent: 18,
+        itemsEyebrowY: 540,
+        scopeCount: 6, scopeFontSize: 10, scopeLineGap: 14,
+        totalSize: 28,
+      };
 
-    // ---- Hairline rule between rows (skip on the last). ----
-    const isLast = i === input.lineItems.length - 1;
-    if (!isLast) {
-      const yRule = subRowY - ruleGap;
-      page.drawLine({
-        start: { x: MARGIN_X, y: yRule },
-        end: { x: PAGE_WIDTH - MARGIN_X, y: yRule },
-        thickness: 0.5, color: HAIRLINE,
-      });
-    }
+  /** Draw one column of the line items table. Returns the last sub-row baseline. */
+  function drawColumn(
+    items: typeof input.lineItems,
+    colX: number,
+    colWidth: number,
+    startY: number
+  ): number {
+    let mainRowY = startY;
+    let lastSubRowY = mainRowY;
+    for (let i = 0; i < items.length; i++) {
+      const li = items[i]!;
+      const count = li.count ?? 1;
+      const freq = li.freq ?? 'monthly';
 
-    // ---- Advance to the next row. ----
-    mainRowY = subRowY - ruleGap - interRowGap;
+      // ---- Main row: description (left) + price + freq (right). ----
+      page.drawText(li.description, {
+        x: colX, y: mainRowY,
+        size: settings.mainSize, font: helv, color: INK,
+      });
+      // Price, right-aligned to the column width.
+      const priceText = formatCents(li.totalCents);
+      const priceW = helv.widthOfTextAtSize(priceText, settings.mainSize);
+      const priceX = colX + colWidth - priceW;
+      page.drawText(priceText, {
+        x: priceX, y: mainRowY,
+        size: settings.mainSize, font: helv, color: INK,
+      });
+      // Freq note — sitting just LEFT of the price.
+      const freqW = helv.widthOfTextAtSize(freq, settings.freqSize);
+      page.drawText(freq, {
+        x: priceX - freqW - 20, y: mainRowY,
+        size: settings.freqSize, font: helv, color: INK_SOFT,
+      });
+
+      // ---- Sub-line: the math, in the order the operator chose. ----
+      const subRowY = mainRowY - settings.subRowGap;
+      lastSubRowY = subRowY;
+      const parts: string[] = [];
+      for (const key of showSubs) {
+        if (key === 'count') {
+          parts.push(`x${count}`);
+        } else if (key === 'sqft') {
+          if (li.sqft > 0) parts.push(`${li.sqft.toLocaleString('en-US')} sqft`);
+        } else if (key === 'hours') {
+          parts.push(`${(li.hoursX100 / 100).toFixed(1)} hrs`);
+        } else if (key === 'rate') {
+          parts.push(`${formatCents(li.rateCentsPerHour)}/hr`);
+        }
+      }
+      const subText = parts.join('  ·  ');
+      if (subText) {
+        page.drawText(subText, {
+          x: colX + settings.subIndent, y: subRowY,
+          size: settings.subSize, font: helv, color: INK_SOFT,
+        });
+      }
+
+      // ---- Hairline rule between rows (skip on the last). ----
+      const isLast = i === items.length - 1;
+      if (!isLast) {
+        const yRule = subRowY - settings.ruleGap;
+        page.drawLine({
+          start: { x: colX, y: yRule },
+          end: { x: colX + colWidth, y: yRule },
+          thickness: 0.5, color: HAIRLINE,
+        });
+      }
+
+      // ---- Advance to the next row. ----
+      mainRowY = subRowY - settings.ruleGap - settings.interRowGap;
+    }
+    return lastSubRowY;
+  }
+
+  // Use the per-branch itemsEyebrowY.
+  itemsEyebrowY = settings.itemsEyebrowY;
+  // Now actually draw the eyebrow (deferred from the original site
+  // so the per-branch y is in effect).
+  page.drawText('LINE ITEMS', {
+    x: MARGIN_X, y: itemsEyebrowY,
+    size: 9, font: helvBold, color: INK_SOFT,
+  });
+
+  let heavyRuleY: number;
+  if (!useTwoColumn) {
+    // ---- 1-column layout: full width. ----
+    const colWidth = PAGE_WIDTH - MARGIN_X * 2;
+    const lastSub = drawColumn(
+      input.lineItems,
+      MARGIN_X, colWidth,
+      itemsEyebrowY - 20
+    );
+    heavyRuleY = lastSub - settings.ruleGap;
+  } else {
+    // ---- 2-column layout: half width, tighter sizing. ----
+    const colGap = 24;
+    const colWidth = (PAGE_WIDTH - MARGIN_X * 2 - colGap) / 2;
+    const colXLeft = MARGIN_X;
+    const colXRight = MARGIN_X + colWidth + colGap;
+    const startY = itemsEyebrowY - 20;
+    // Split items as evenly as possible. 16 → 8/8. 9 → 5/4. 10 → 5/5.
+    const half = Math.ceil(input.lineItems.length / 2);
+    const col1 = input.lineItems.slice(0, half);
+    const col2 = input.lineItems.slice(half);
+    const lastSub1 = drawColumn(col1, colXLeft, colWidth, startY);
+    const lastSub2 = drawColumn(col2, colXRight, colWidth, startY);
+    // Heavy rule sits below the LOWER of the two column tails.
+    heavyRuleY = Math.min(lastSub1, lastSub2) - settings.ruleGap;
   }
 
   // =====================================================================
-  // 8. Heavier rule above the SCOPE block.
+  // 8. Heavier rule above the SCOPE block (spans full width).
   // =====================================================================
-  const heavyRuleY = lastSubRowY - ruleGap;
   page.drawLine({
     start: { x: MARGIN_X, y: heavyRuleY },
     end: { x: PAGE_WIDTH - MARGIN_X, y: heavyRuleY },
@@ -669,31 +758,43 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   // 8.5. SCOPE block — fills the middle of the page. Iter 6 (2026-08-11)
   //      added this after the user said the page was "all fucked up"
   //      with the line items in the middle and a big empty zone below.
-  //      Six bullets, 14pt apart, 10pt helv INK_SOFT.
+  //
+  //      Bullet count adapts to the column branch:
+  //        1-col (≤4 items):  6 bullets (full v3)
+  //        1-col (5-8):       4 bullets (compressed)
+  //        2-col (9-16):      4 bullets (compressed)
   // =====================================================================
-  const scopeLines = input.scopeLines ?? [
-    'Janitorial service Mon / Wed / Fri evenings, 6:00 PM – 10:00 PM',
-    'All labor, supplies (soap, paper, liners), and equipment included',
-    'Site walkthrough every 90 days with building contact',
-    'Pricing valid for 30 days from proposal date',
-    '30-day cancellation notice required',
-    'Net 30 invoicing; ACH preferred',
-  ];
-  const scopeEyebrowY = heavyRuleY - 22;
+  const defaultScopeLines = settings.scopeCount === 6
+    ? [
+        'Janitorial service Mon / Wed / Fri evenings, 6:00 PM – 10:00 PM',
+        'All labor, supplies (soap, paper, liners), and equipment included',
+        'Site walkthrough every 90 days with building contact',
+        'Pricing valid for 30 days from proposal date',
+        '30-day cancellation notice required',
+        'Net 30 invoicing; ACH preferred',
+      ]
+    : [
+        'Janitorial service Mon / Wed / Fri evenings, 6:00 PM – 10:00 PM',
+        'All labor, supplies, and equipment included',
+        'Pricing valid for 30 days from proposal date',
+        'Net 30 invoicing; ACH preferred',
+      ];
+  const scopeLines = (input.scopeLines ?? defaultScopeLines).slice(0, settings.scopeCount);
+  const scopeEyebrowY = heavyRuleY - (useTwoColumn || useCompressedOneColumn ? 18 : 22);
   page.drawText('SCOPE OF WORK', {
     x: MARGIN_X, y: scopeEyebrowY,
     size: 9, font: helvBold, color: INK_SOFT,
   });
-  let scopeY = scopeEyebrowY - 14;
+  let scopeY = scopeEyebrowY - settings.scopeLineGap;
   for (const line of scopeLines) {
     page.drawText('—  ' + line, {
       x: MARGIN_X, y: scopeY,
-      size: 10, font: helv, color: INK_SOFT,
+      size: settings.scopeFontSize, font: helv, color: INK_SOFT,
     });
-    scopeY -= 14;
+    scopeY -= settings.scopeLineGap;
   }
   // Thin rule above the total block.
-  const totalRuleY = scopeY - 14;
+  const totalRuleY = scopeY - (useTwoColumn || useCompressedOneColumn ? 10 : 14);
   page.drawLine({
     start: { x: MARGIN_X, y: totalRuleY },
     end: { x: PAGE_WIDTH - MARGIN_X, y: totalRuleY },
@@ -706,12 +807,16 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   //    with the SCOPE block in place, the total naturally lands in
   //    the lower 1/3 of the page, with the signature block + From +
   //    footer stacked beneath.
+  //
+  //    `totalSize` is set per-branch (28pt for 1-col ≤4, 24pt for
+  //    1-col 5-8, 22pt for 2-col 9-16). The label cap-top alignment
+  //    is computed from the actual font size.
   // =====================================================================
-  const totalAmountY = totalRuleY - 28;
-  // Label baseline aligned with the cap-top of the 28pt amount
-  // (cap top is at totalAmountY + 22; for an 11pt label, baseline
-  // = cap top - 9 ≈ totalAmountY + 13).
-  const labelBaseline = totalAmountY + 13;
+  const totalSize = settings.totalSize;
+  const totalAmountY = totalRuleY - (totalSize + 4);
+  // Cap top of the amount is at totalAmountY + (totalSize * 0.78).
+  // Label baseline = cap top - 9 (for an 11pt label) ≈ totalAmountY + totalSize * 0.78 - 9.
+  const labelBaseline = totalAmountY + totalSize * 0.78 - 9;
   page.drawText('Monthly Total', {
     x: MARGIN_X, y: labelBaseline,
     size: 11, font: helv, color: INK_SOFT,
@@ -721,7 +826,6 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   const monthlyCents = input.subtotals?.monthlyCents
     ?? input.lineItems.reduce((s, li) => s + li.totalCents, 0);
   const totalText = formatCents(monthlyCents);
-  const totalSize = 28;
   const totalW = timesBoldItalic.widthOfTextAtSize(totalText, totalSize);
   page.drawText(totalText, {
     x: PAGE_WIDTH - MARGIN_X - totalW, y: totalAmountY,
