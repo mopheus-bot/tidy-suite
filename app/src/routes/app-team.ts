@@ -195,10 +195,6 @@ function renderTeamPage(opts: {
         </table>
       </div>
       ` : ''}
-
-      <div class="footer">
-        <div>Tidy v0.8 · <a href="/">marketing site</a></div>
-      </div>
     </div>
 
     <style>
