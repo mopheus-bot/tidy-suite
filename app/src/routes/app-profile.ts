@@ -97,8 +97,8 @@ function renderProfileBody(user: SessionUser): string {
           <span class="field-hint">Shown to your customers on proposals and emails.</span>
         </div>
         <div class="field" style="margin-top:14px;">
-          <label>Email</label>
-          <input type="email" value="${escape(user.email)}" disabled />
+          <label for="f-email-ro">Email</label>
+          <input id="f-email-ro" type="email" value="${escape(user.email)}" disabled />
           <span class="field-hint">To change your sign-in email, contact support.</span>
         </div>
         <div class="field" style="margin-top:14px;">

@@ -388,6 +388,22 @@ a:hover { color: var(--terra-deep); }
 .cream-section code,
 .cream-card code,
 .cream-card-sm code { background: rgba(0, 0, 0, 0.06); color: var(--ink); }
+
+/* Ghost button on cream surfaces. Default .btn-ghost uses paper-2
+   (light tan) which is unreadable on a cream card — flip to dark
+   with a subtle hover. Matches the design intent (secondary action)
+   without sacrificing contrast. a11y-sweep 2026-08-11 pass 1. */
+.cream-section .btn-ghost,
+.cream-card .btn-ghost,
+.cream-card-sm .btn-ghost {
+  color: var(--ink-3);
+}
+.cream-section .btn-ghost:hover,
+.cream-card .btn-ghost:hover,
+.cream-card-sm .btn-ghost:hover {
+  color: var(--ink);
+  background: rgba(36, 21, 56, 0.06);
+}
 .cream-section h1,
 .cream-card h1,
 .cream-card-sm h1,
