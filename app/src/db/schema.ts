@@ -459,6 +459,12 @@ export const buildings = sqliteTable(
     // in /app/buildings/:id. Range enforced at the app layer
     // (50m–1000m; 0 = disabled). See migration 0021.
     geofenceRadiusM: integer('geofence_radius_m').notNull().default(200),
+    // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — building GPS center.
+    // Both nullable; the geofence check is skipped when either is
+    // null. Office sets via /app/buildings/:id. App-layer validation
+    // (lat ∈ [-90, 90], lng ∈ [-180, 180]). See migration 0024.
+    lat: real('lat'),
+    lng: real('lng'),
     notes: text('notes'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
