@@ -15,41 +15,62 @@
  *     proposal templates with branching layouts), revisit. For v1 the
  *     imperative API is faster to ship and easier to reason about.
  *
- * Layout (US Letter, 612 × 792 pt):
- *   Page 1 — Cover. Big "Proposal" headline, bid title, customer + building,
- *            prepared-by, date, page break.
- *   Page 2+ — Summary (sqft, hours, profile used), then a line-items table,
- *             then totals, then terms.
- *   Multi-page tables are handled by tracking cursorY and breaking to a new
- *   page when needed.
+ * Layout (US Letter, 612 × 792 pt) — v3 redesign (2026-08-11):
+ *   Page 1 — single page. Top to bottom:
+ *     1. T monogram + "Cleaning Proposal" (big italic serif title)
+ *     2. Date in top-right corner
+ *     3. Thin purple rule under the title
+ *     4. Customer subtitle + site address
+ *     5. LINE ITEMS eyebrow
+ *     6. Line items table — main row (description, freq, price) + sub-line
+ *        (count · sqft · hrs · $/hr) with hairline rules between rows
+ *     7. Heavy rule
+ *     8. SCOPE OF WORK eyebrow + 6 bullets
+ *     9. Thin rule
+ *    10. Monthly Total + big italic serif total
+ *    11. ACCEPTED BY / DATE labels + signature lines (between total and From)
+ *    12. From branding (right-aligned, above footer)
+ *    13. Footer: TidySuite · tidyhq.app | Proposal · date
  *
- * Brand: deep ink (#241538) + cream (#F5EFE6) + primary purple (#663399) +
- *        amber (#E8B847). v0.8 (2026-08-07): swapped terracotta for
- *        RebeccaPurple. v0.9 (2026-08-10): ink shifts to dark indigo-purple
- *        and amber brightens. Customer-facing deliverable, kept in lockstep
- *        with the /app brand.
+ * Brand: ink (#241538) + cream (#F5EFE6) + primary purple (#663399).
+ *        Locked in via the v3 sample at app/scripts/sample-bid-v3.mjs.
+ *        Customer-facing deliverable, kept in lockstep with the /app brand.
  */
 
 import { PDFDocument, PDFFont, RotationTypes, StandardFonts, rgb, PDFPage } from 'pdf-lib';
 
-// Brand palette (RGB 0-1, matching the CSS in src/lib/page.ts).
-const INK = rgb(0.055, 0.043, 0.031);
-const INK_2 = rgb(0.102, 0.078, 0.063);
+// Brand palette — v3 (2026-08-11). Locked in via sample-bid-v3.mjs.
+// pdf-lib needs RGB in 0–1 range.
+//   #241538 (ink)        → (0.141, 0.082, 0.220)
+//   #4a3d5c (ink-2)     → (0.290, 0.239, 0.361)  mid-tone for sig lines
+//   #4d4258 (ink-soft)   → (0.302, 0.259, 0.345)  secondary text
+//   #F5EFE6 (paper)      → (0.961, 0.937, 0.902)
+//   #663399 (primary)    → (0.400, 0.200, 0.600)
+//   #c7beb1 (hairline)   → (0.780, 0.745, 0.694)
+const INK = rgb(0.141, 0.082, 0.220);
+const INK_2 = rgb(0.290, 0.239, 0.361);
+const INK_SOFT = rgb(0.302, 0.259, 0.345);
+const PAPER = rgb(0.961, 0.937, 0.902);
+const PRIMARY = rgb(0.400, 0.200, 0.600);
+const HAIRLINE = rgb(0.780, 0.745, 0.694);
+// Backwards-compatible aliases for the v0.8/v0.9 callers. The old
+// palette values aren't used by the v3 renderer but the symbols
+// remain so any external code referencing them still compiles.
 const PAPER_2 = rgb(0.831, 0.792, 0.729);
 const PAPER_3 = rgb(0.545, 0.494, 0.439);
-// Primary brand color — was terracotta (#E07856) until v0.8. Renamed to
-// PRIMARY to match the v0.8 /app palette. pdf-lib needs RGB in 0–1 range.
-// #663399 → (102/255, 51/255, 153/255) = (0.400, 0.200, 0.600).
-const PRIMARY = rgb(0.400, 0.200, 0.600);
-// Backwards-compatible alias. Callers using TERRA get the new purple.
 const TERRA = PRIMARY;
 const AMBER = rgb(0.831, 0.627, 0.333);
-const RULE = rgb(0.85, 0.82, 0.78);
+const RULE = HAIRLINE;
 
 export interface BidProposalInput {
-  /** Bid title. */
-  title: string;
-  /** Optional subtitle, shown under the title on the cover page. */
+  /**
+   * Optional title for the proposal. The v3 redesign always renders
+   * "Cleaning Proposal" as the headline, so this is currently unused
+   * (kept for callers that still pass it). The v3 sample locks the
+   * title to a single phrase for branding consistency.
+   */
+  title?: string;
+  /** Unused in v3; kept for backward compatibility. */
   coverSubtitle?: string | null;
   /** ISO date (e.g. new Date().toISOString()). */
   proposalDate: string;
@@ -59,7 +80,12 @@ export interface BidProposalInput {
     contactEmail?: string;
     contactPhone?: string;
   };
-  /** The customer being proposed to. Optional (a bid can be unbranded). */
+  /**
+   * The customer being proposed to. The v3 redesign shows the
+   * customer's `name` as the subtitle under the title, and the
+   * building's `address` (or customer's `address` as a fallback) as
+   * the site line below. Optional.
+   */
   customer?: {
     name: string;
     contactName?: string;
@@ -67,7 +93,11 @@ export interface BidProposalInput {
     contactEmail?: string;
     contactPhone?: string;
   };
-  /** The building being proposed on. Optional. */
+  /**
+   * The building being proposed on. The v3 redesign uses the
+   * `address` as the site line. Optional — falls back to
+   * `customer.address`.
+   */
   building?: {
     name: string;
     address?: string;
@@ -75,8 +105,12 @@ export interface BidProposalInput {
     numRooms?: number;
     segment?: 'commercial' | 'residential';
   };
-  /** Profile used (for the summary block). */
-  profile: {
+  /**
+   * Unused in v3 (the redesign doesn't render the profile strip);
+   * kept for backward compatibility with the v0.9 caller in
+   * `app/src/routes/bids.ts`.
+   */
+  profile?: {
     name: string;
     wagePerHourCents: number;
     overheadPct: number;
@@ -86,14 +120,30 @@ export interface BidProposalInput {
   /** Bid line items. */
   lineItems: Array<{
     description: string;
-    task: string;
+    task?: string;
     sqft: number;
     hoursX100: number;
     rateCentsPerHour: number;
     totalCents: number;
+    /**
+     * v3 (2026-08-11): number of physical instances of this area
+     * (e.g. 2 restrooms on the floor). Shown as "x1" / "x2" in the
+     * sub-line. Defaults to 1.
+     */
+    count?: number;
+    /**
+     * v3 (2026-08-11): cadence label — "monthly" / "weekly" /
+     * "per visit" / etc. Shown next to the price. Defaults to
+     * "monthly".
+     */
+    freq?: string;
   }>;
-  /** Calculated subtotals. */
-  subtotals: {
+  /**
+   * Unused in v3; kept for backward compatibility. The v3 renderer
+   * derives the monthly total from `subtotals.monthlyCents` (or
+   * sums line items if absent).
+   */
+  subtotals?: {
     laborCents: number;
     consumablesCents: number;
     overheadCents: number;
@@ -101,12 +151,25 @@ export interface BidProposalInput {
     perVisitCents: number;
     monthlyCents: number;
   };
-  /** Visits per month (1 = one-time). */
-  visitsPerMonth: number;
-  /** Optional override for the validity period (default 30 days). */
+  /** Unused in v3; kept for backward compatibility. */
+  visitsPerMonth?: number;
+  /** Unused in v3; kept for backward compatibility. */
   validDays?: number;
-  /** Optional terms block. Defaults to a standard short-terms set. */
+  /** Unused in v3; kept for backward compatibility. */
   terms?: string[];
+  /**
+   * v3 (2026-08-11): override the default SCOPE OF WORK bullets.
+   * If omitted, the 6 standard bullets from the sample render.
+   * Each bullet renders as "—  <text>" in 10pt helv INK_SOFT.
+   */
+  scopeLines?: string[];
+  /**
+   * v3 (2026-08-11): which sub-categories to show in the line item
+   * sub-line. Order is preserved. If omitted, all four render in
+   * the order: count, sqft, hours, rate. Allowed values:
+   * 'count' | 'sqft' | 'hours' | 'rate'.
+   */
+  showSubCategories?: Array<'count' | 'sqft' | 'hours' | 'rate'>;
 }
 
 // =============================================================================
@@ -380,389 +443,363 @@ const P_MAX_LINE_ITEMS = 32;
 
 export async function renderBidProposal(input: BidProposalInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle(`Proposal — ${input.title}`);
+  doc.setTitle(`Cleaning Proposal — ${input.customer?.name ?? 'Bid'}`);
   doc.setAuthor(input.preparedBy.name);
-  doc.setProducer('Tidy');
-  doc.setCreator('Tidy');
+  doc.setProducer('TidySuite');
+  doc.setCreator('TidySuite');
   doc.setCreationDate(new Date(input.proposalDate));
 
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
-  // Courier is monospace; for table numerics.
-  const fontMono = await doc.embedFont(StandardFonts.Courier);
+  // Fonts. The v3 design uses Helvetica for body, Helvetica-Bold for
+  // emphasis, and Times-Roman-Bold-Italic for the headline + monthly
+  // total (the closest standard pdf-lib option to Fraunces — future
+  // polish: embed Fraunces for the brand-exact look).
+  const helv = await doc.embedFont(StandardFonts.Helvetica);
+  const helvBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const timesBoldItalic = await doc.embedFont(StandardFonts.TimesRomanBoldItalic);
 
-  // ONE page. No second-page fallback. The overflow check below will
-  // throw if content is too tall.
+  // One page, US Letter, cream paper background.
   const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-  // Paper background (cream).
   page.drawRectangle({
-    x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT,
-    color: rgb(0.992, 0.984, 0.961), // #FDFBF6
+    x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, color: PAPER,
   });
 
-  // Top brand bar — purple rule across the top.
+  // ----- v3 page geometry. Margins 72pt (1"). -----
+  const MARGIN_X = 72;
+  const MARGIN_TOP = 96;
+  const MARGIN_BOTTOM = 72;
+
+  // =====================================================================
+  // 1. T monogram (top-left) — purple square, cream "T" inside.
+  // =====================================================================
+  const monoSize = 22;
+  const monoY = PAGE_HEIGHT - MARGIN_TOP - monoSize + 4;
   page.drawRectangle({
-    x: 0, y: PAGE_HEIGHT - 4, width: PAGE_WIDTH, height: 4,
-    color: PRIMARY,
+    x: MARGIN_X, y: monoY, width: monoSize, height: monoSize, color: PRIMARY,
+  });
+  const tChar = 'T';
+  const tFontSize = 15;
+  const tW = helvBold.widthOfTextAtSize(tChar, tFontSize);
+  page.drawText(tChar, {
+    x: MARGIN_X + (monoSize - tW) / 2,
+    y: monoY + (monoSize - tFontSize) / 2 + 2,
+    size: tFontSize, font: helvBold, color: PAPER,
   });
 
-  // CursorY starts below the top margin.
-  const ctx: DrawCtx = {
-    doc, page, font, fontBold, fontMono,
-    y: PAGE_HEIGHT - P_MARGIN,
-    pageNumber: 1,
-  };
+  // =====================================================================
+  // 2. "Cleaning Proposal" — big italic serif title.
+  // =====================================================================
+  const titleSize = 32;
+  const titleText = 'Cleaning Proposal';
+  const titleX = MARGIN_X + monoSize + 14;
+  const titleBaselineY = monoY + monoSize - 6;
+  page.drawText(titleText, {
+    x: titleX, y: titleBaselineY - titleSize + 4,
+    size: titleSize, font: timesBoldItalic, color: INK,
+  });
 
-  // -------------------------------------------------------------------
-  // 2. Header strip — monogram + bid title + date
-  // -------------------------------------------------------------------
-  // Monogram (24x24 purple square with white "T") at top-left.
-  // Three-row structure per docs/DESIGN.md §10b.2.
-  //   [ monogram ]   [ PROPOSAL ]                  [ date ]
-  //                 [ bid title           ]        [ cover subtitle ]
-  // The v0.8 layout stacked PROPOSAL/title/date at almost the same y,
-  // which made the title crash into the date on long titles. The v0.9
-  // fix is two distinct y rows separated by 36pt (P_HEADER_HEIGHT).
-  const monoSize = 24;
-  const headerTop = ctx.y;
-  const eyebrowY = headerTop - 9;
-  const titleY = eyebrowY - 36;
-  const monoY = headerTop - 2 - monoSize;
-  page.drawRectangle({
-    x: P_MARGIN, y: monoY, width: monoSize, height: monoSize,
-    color: PRIMARY,
+  // =====================================================================
+  // 3. Date — top-right corner, small gray.
+  // =====================================================================
+  const dateStr = formatDate(input.proposalDate);
+  const dateSize = 9;
+  const dateW = helv.widthOfTextAtSize(dateStr, dateSize);
+  page.drawText(dateStr, {
+    x: PAGE_WIDTH - MARGIN_X - dateW, y: titleBaselineY - 6,
+    size: dateSize, font: helv, color: INK_SOFT,
   });
-  page.drawText('T', {
-    x: P_MARGIN + 7, y: monoY + 5, size: 16, font: fontBold, color: rgb(0.831, 0.792, 0.729),
-  });
-  // "PROPOSAL" eyebrow + bid title to the right of monogram.
-  page.drawText('PROPOSAL', {
-    x: P_MARGIN + monoSize + 10, y: eyebrowY, size: P_FONT_TINY, font: fontBold, color: AMBER,
-  });
-  page.drawText(input.title, {
-    x: P_MARGIN + monoSize + 10, y: titleY, size: P_FONT_TITLE, font: fontBold, color: INK,
-  });
-  // Date on the right, top-aligned with the eyebrow.
-  const dateText = formatDate(input.proposalDate);
-  const dateW = font.widthOfTextAtSize(dateText, P_FONT_BODY);
-  page.drawText(dateText, {
-    x: PAGE_WIDTH - P_MARGIN - dateW, y: eyebrowY, size: P_FONT_BODY, font: font, color: PAPER_3,
-  });
-  // Optional coverSubtitle (small, amber, under date).
-  if (input.coverSubtitle && input.coverSubtitle.trim().length > 0) {
-    const subW = font.widthOfTextAtSize(input.coverSubtitle, P_FONT_SMALL);
-    page.drawText(input.coverSubtitle, {
-      x: PAGE_WIDTH - P_MARGIN - subW, y: titleY, size: P_FONT_SMALL, font: font, color: PRIMARY,
-    });
-  }
-  ctx.y -= P_HEADER_HEIGHT;
 
-  // -------------------------------------------------------------------
-  // 3. Meta strip — 3 columns: prepared-for / prepared-by / site
-  // -------------------------------------------------------------------
-  const metaTop = ctx.y;
-  // Column 1: Prepared for
-  page.drawText('PREPARED FOR', {
-    x: P_MARGIN, y: metaTop - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
-  });
-  if (input.customer) {
-    page.drawText(input.customer.name, {
-      x: P_MARGIN, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: fontBold, color: INK,
-    });
-    let yOffset = P_FONT_TINY + 22;
-    if (input.customer.contactName) {
-      page.drawText(input.customer.contactName, {
-        x: P_MARGIN, y: metaTop - yOffset, size: P_FONT_TINY, font: font, color: INK_2,
-      });
-      yOffset += 11;
-    }
-    if (input.customer.address) {
-      page.drawText(input.customer.address, {
-        x: P_MARGIN, y: metaTop - yOffset, size: P_FONT_TINY, font: font, color: PAPER_3,
-      });
-    }
-  } else {
-    page.drawText('—', {
-      x: P_MARGIN, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: font, color: PAPER_3,
-    });
-  }
-  // Column 2: Prepared by
-  page.drawText('PREPARED BY', {
-    x: P_MARGIN + P_META_COL_2, y: metaTop - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
-  });
-  page.drawText(input.preparedBy.name, {
-    x: P_MARGIN + P_META_COL_2, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: fontBold, color: INK,
-  });
-  let yOffBy = P_FONT_TINY + 22;
-  if (input.preparedBy.contactEmail) {
-    page.drawText(input.preparedBy.contactEmail, {
-      x: P_MARGIN + P_META_COL_2, y: metaTop - yOffBy, size: P_FONT_TINY, font: font, color: INK_2,
-    });
-    yOffBy += 11;
-  }
-  if (input.preparedBy.contactPhone) {
-    page.drawText(input.preparedBy.contactPhone, {
-      x: P_MARGIN + P_META_COL_2, y: metaTop - yOffBy, size: P_FONT_TINY, font: font, color: INK_2,
-    });
-  }
-  // Column 3: Site
-  page.drawText('SITE', {
-    x: P_MARGIN + P_META_COL_3, y: metaTop - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
-  });
-  if (input.building) {
-    page.drawText(input.building.name, {
-      x: P_MARGIN + P_META_COL_3, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: fontBold, color: INK,
-    });
-    let yOffSite = P_FONT_TINY + 22;
-    if (input.building.address) {
-      page.drawText(input.building.address, {
-        x: P_MARGIN + P_META_COL_3, y: metaTop - yOffSite, size: P_FONT_TINY, font: font, color: INK_2,
-      });
-      yOffSite += 11;
-    }
-    const metaBits: string[] = [];
-    if (input.building.segment) metaBits.push(input.building.segment);
-    if (input.building.sqft) metaBits.push(`${input.building.sqft.toLocaleString('en-US')} sqft`);
-    if (input.building.numRooms) metaBits.push(`${input.building.numRooms} rooms`);
-    if (metaBits.length > 0) {
-      page.drawText(metaBits.join(' · '), {
-        x: P_MARGIN + P_META_COL_3, y: metaTop - yOffSite, size: P_FONT_TINY, font: font, color: PAPER_3,
-      });
-    }
-  } else {
-    page.drawText('—', {
-      x: P_MARGIN + P_META_COL_3, y: metaTop - P_FONT_TINY - 12, size: P_FONT_META_VAL, font: font, color: PAPER_3,
-    });
-  }
-  ctx.y -= P_META_HEIGHT;
-
-  // -------------------------------------------------------------------
-  // 4. Profile strip
-  // -------------------------------------------------------------------
-  const validDays = input.validDays ?? 30;
-  const validThrough = formatDatePlusDays(input.proposalDate, validDays);
-  const profileBits: string[] = [
-    `Profile: ${input.profile.name}`,
-    `${input.visitsPerMonth} visit${input.visitsPerMonth === 1 ? '' : 's'}/mo`,
-    `Valid through ${validThrough}`,
-  ];
-  const profileText = profileBits.join('  ·  ');
-  page.drawText(profileText, {
-    x: P_MARGIN, y: ctx.y - P_FONT_SMALL, size: P_FONT_SMALL, font: font, color: INK_2,
-  });
-  ctx.y -= P_PROFILE_HEIGHT;
-
-  // -------------------------------------------------------------------
-  // Hairline rule above the table.
-  // -------------------------------------------------------------------
-  ctx.y -= P_BLOCK_GAP;
+  // =====================================================================
+  // 4. Horizontal purple rule under the title.
+  // =====================================================================
+  const ruleY = monoY - 28;
   page.drawLine({
-    start: { x: P_MARGIN, y: ctx.y },
-    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y },
-    thickness: 0.5, color: RULE,
+    start: { x: MARGIN_X, y: ruleY },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: ruleY },
+    thickness: 0.75, color: PRIMARY,
   });
-  ctx.y -= P_SECTION_GAP;
 
-  // -------------------------------------------------------------------
-  // 5. Line items table
-  // -------------------------------------------------------------------
-  // Header row.
-  const yHeader = ctx.y;
-  page.drawText('DESCRIPTION', { x: P_MARGIN + P_COL_DESC, y: yHeader - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3 });
-  page.drawText('SQFT',       { x: P_MARGIN + P_COL_SQFT, y: yHeader - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3 });
-  page.drawText('HOURS',      { x: P_MARGIN + P_COL_HOURS, y: yHeader - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3 });
-  page.drawText('RATE',       { x: P_MARGIN + P_COL_RATE, y: yHeader - P_FONT_TINY, size: P_FONT_TINY, font: fontBold, color: PAPER_3 });
-  // Total column header is right-aligned.
-  const totalHdrW = fontBold.widthOfTextAtSize('TOTAL', P_FONT_TINY);
-  page.drawText('TOTAL', {
-    x: P_TOTAL_VALUE_RIGHT - totalHdrW, y: yHeader - P_FONT_TINY,
-    size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+  // =====================================================================
+  // 5. Customer subtitle (e.g. "Bayside Tower") + site address.
+  //    The "From" branding moved to the bottom-right above the TidySuite
+  //    mark (per user feedback 2026-08-11).
+  // =====================================================================
+  const subSize = 14;
+  const subBaselineY = ruleY - 16 - subSize;
+  const customerName = input.customer?.name ?? '—';
+  page.drawText(customerName, {
+    x: MARGIN_X, y: subBaselineY,
+    size: subSize, font: helvBold, color: INK,
   });
-  // Underline under the header row.
-  page.drawLine({
-    start: { x: P_MARGIN, y: yHeader - P_FONT_TINY - 3 },
-    end: { x: PAGE_WIDTH - P_MARGIN, y: yHeader - P_FONT_TINY - 3 },
-    thickness: 0.7, color: PAPER_2,
-  });
-  ctx.y = yHeader - P_FONT_TINY - 6;
+  const siteAddr = input.building?.address ?? input.customer?.address ?? '';
+  if (siteAddr) {
+    const siteSize = 10;
+    page.drawText(siteAddr, {
+      x: MARGIN_X, y: subBaselineY - 16,
+      size: siteSize, font: helv, color: INK_SOFT,
+    });
+  }
 
-  // Overflow guard — if the bid has too many line items, fail loudly
-  // rather than silently spilling. See V2-PLAN.md for the long-bid
-  // template that handles > 32 line items.
+  // =====================================================================
+  // 6. "LINE ITEMS" eyebrow — anchored to a fixed y so the rest of
+  //    the layout (table → SCOPE → total → sig → From → footer)
+  //    lands at predictable positions.
+  // =====================================================================
+  const itemsEyebrowY = 540;
+  page.drawText('LINE ITEMS', {
+    x: MARGIN_X, y: itemsEyebrowY,
+    size: 9, font: helvBold, color: INK_SOFT,
+  });
+
+  // =====================================================================
+  // 7. Line items table.
+  //
+  //    Each row: main row (description left, freq + price right),
+  //    then a sub-line (count · sqft · hrs · $/hr) indented 18pt.
+  //    Hairline rules between rows.
+  //
+  //    Spacing (locked in iter 5/6, 2026-08-11):
+  //      subRowGap = 16pt  main → sub baseline
+  //      ruleGap   = 16pt  sub baseline → rule
+  //      interRowGap = 18pt  rule → next main baseline
+  //      subIndent = 18pt
+  // =====================================================================
+  const subRowGap = 16;
+  const ruleGap = 16;
+  const interRowGap = 18;
+  const subIndent = 18;
+
+  // Overflow guard (matches the v2 contract; v3 keeps the single-page
+  // promise). For >16 line items, the long-bid template (v2 long-bid)
+  // is the recommended path.
+  const P_MAX_LINE_ITEMS = 16;
   if (input.lineItems.length > P_MAX_LINE_ITEMS) {
     throw new Error(
-      `Bid has ${input.lineItems.length} line items; the one-page template caps at ${P_MAX_LINE_ITEMS}. ` +
+      `Bid has ${input.lineItems.length} line items; the v3 one-page template caps at ${P_MAX_LINE_ITEMS}. ` +
       `Use the long-bid template (v2) for larger bids.`,
     );
   }
 
-  // Data rows.
-  for (const li of input.lineItems) {
-    const yLine = ctx.y;
-    // Description: wrap if needed. Width = col sqft - col desc - 8 padding.
-    const descLines = wrapText(li.description, font, P_FONT_BODY, P_COL_SQFT - P_COL_DESC - 8);
-    const descHeight = Math.max(descLines.length, 1) * P_LINE_HEIGHT;
-    for (let i = 0; i < descLines.length; i++) {
-      const lineY = yLine - P_FONT_BODY - i * P_LINE_HEIGHT;
-      page.drawText(descLines[i]!, {
-        x: P_MARGIN + P_COL_DESC, y: lineY, size: P_FONT_BODY, font, color: INK,
+  // Sub-category order. Defaults to all four in the canonical order.
+  // The next slice (per-bid toggle UI) will let operators customize.
+  const showSubs: ReadonlyArray<'count' | 'sqft' | 'hours' | 'rate'> =
+    input.showSubCategories ?? ['count', 'sqft', 'hours', 'rate'];
+
+  // Baseline of the first main row.
+  let mainRowY = itemsEyebrowY - 20;
+  // Track the last sub-row baseline so the heavy rule + bottom
+  // block can anchor to it. The loop's mainRowY ends PAST the last
+  // row, so we can't use it for the heavy rule.
+  let lastSubRowY = mainRowY;
+
+  for (let i = 0; i < input.lineItems.length; i++) {
+    const li = input.lineItems[i]!;
+    const count = li.count ?? 1;
+    const freq = li.freq ?? 'monthly';
+
+    // ---- Main row: description (left) + price + freq (right). ----
+    page.drawText(li.description, {
+      x: MARGIN_X, y: mainRowY,
+      size: 11, font: helv, color: INK,
+    });
+    // Price, right-aligned.
+    const priceText = formatCents(li.totalCents);
+    const priceW = helv.widthOfTextAtSize(priceText, 11);
+    const priceX = PAGE_WIDTH - MARGIN_X - priceW;
+    page.drawText(priceText, {
+      x: priceX, y: mainRowY,
+      size: 11, font: helv, color: INK,
+    });
+    // Freq note — 10pt helv, INK_SOFT, sitting just LEFT of the price.
+    const freqText = freq;
+    const freqW = helv.widthOfTextAtSize(freqText, 10);
+    page.drawText(freqText, {
+      x: priceX - freqW - 20, y: mainRowY,
+      size: 10, font: helv, color: INK_SOFT,
+    });
+
+    // ---- Sub-line: the math, in the order the operator chose. ----
+    const subRowY = mainRowY - subRowGap;
+    lastSubRowY = subRowY;
+    const parts: string[] = [];
+    for (const key of showSubs) {
+      if (key === 'count') {
+        parts.push(`x${count}`);
+      } else if (key === 'sqft') {
+        if (li.sqft > 0) parts.push(`${li.sqft.toLocaleString('en-US')} sqft`);
+      } else if (key === 'hours') {
+        parts.push(`${(li.hoursX100 / 100).toFixed(1)} hrs`);
+      } else if (key === 'rate') {
+        parts.push(`${formatCents(li.rateCentsPerHour)}/hr`);
+      }
+    }
+    const subText = parts.join('  ·  ');
+    if (subText) {
+      page.drawText(subText, {
+        x: MARGIN_X + subIndent, y: subRowY,
+        size: 9, font: helv, color: INK_SOFT,
       });
     }
-    // Numerics on the first line of the row.
-    page.drawText(li.sqft.toLocaleString('en-US'), {
-      x: P_MARGIN + P_COL_SQFT, y: yLine - P_FONT_BODY, size: P_FONT_BODY, font: fontMono, color: INK_2,
-    });
-    page.drawText(formatHoursX100(li.hoursX100), {
-      x: P_MARGIN + P_COL_HOURS, y: yLine - P_FONT_BODY, size: P_FONT_BODY, font: fontMono, color: INK_2,
-    });
-    page.drawText(formatCents(li.rateCentsPerHour), {
-      x: P_MARGIN + P_COL_RATE, y: yLine - P_FONT_BODY, size: P_FONT_BODY, font: fontMono, color: INK_2,
-    });
-    const totW = fontMono.widthOfTextAtSize(formatCents(li.totalCents), P_FONT_BODY);
-    page.drawText(formatCents(li.totalCents), {
-      x: P_TOTAL_VALUE_RIGHT - totW, y: yLine - P_FONT_BODY, size: P_FONT_BODY, font: fontMono, color: INK,
-    });
-    // Row height: max(desc wrapped, single line) + a small pad.
-    ctx.y = yLine - descHeight - 2;
+
+    // ---- Hairline rule between rows (skip on the last). ----
+    const isLast = i === input.lineItems.length - 1;
+    if (!isLast) {
+      const yRule = subRowY - ruleGap;
+      page.drawLine({
+        start: { x: MARGIN_X, y: yRule },
+        end: { x: PAGE_WIDTH - MARGIN_X, y: yRule },
+        thickness: 0.5, color: HAIRLINE,
+      });
+    }
+
+    // ---- Advance to the next row. ----
+    mainRowY = subRowY - ruleGap - interRowGap;
   }
 
-  // Underline below table.
+  // =====================================================================
+  // 8. Heavier rule above the SCOPE block.
+  // =====================================================================
+  const heavyRuleY = lastSubRowY - ruleGap;
   page.drawLine({
-    start: { x: P_MARGIN, y: ctx.y + 1 },
-    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y + 1 },
-    thickness: 0.5, color: RULE,
+    start: { x: MARGIN_X, y: heavyRuleY },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: heavyRuleY },
+    thickness: 1.0, color: INK,
   });
-  ctx.y -= P_SECTION_GAP;
 
-  // -------------------------------------------------------------------
-  // 6. Totals block (right-aligned)
-  // -------------------------------------------------------------------
-  // Rule above the per-visit total.
-  page.drawLine({
-    start: { x: P_MARGIN, y: ctx.y },
-    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y },
-    thickness: 0.7, color: PAPER_2,
-  });
-  ctx.y -= P_BLOCK_GAP;
-
-  // Sub-rows: Labor, Consumables, Overhead, Profit.
-  const subRows: Array<[string, number]> = [
-    ['Labor',       input.subtotals.laborCents],
-    ['Consumables', input.subtotals.consumablesCents],
-    ['Overhead',    input.subtotals.overheadCents],
-    ['Profit',      input.subtotals.profitCents],
+  // =====================================================================
+  // 8.5. SCOPE block — fills the middle of the page. Iter 6 (2026-08-11)
+  //      added this after the user said the page was "all fucked up"
+  //      with the line items in the middle and a big empty zone below.
+  //      Six bullets, 14pt apart, 10pt helv INK_SOFT.
+  // =====================================================================
+  const scopeLines = input.scopeLines ?? [
+    'Janitorial service Mon / Wed / Fri evenings, 6:00 PM – 10:00 PM',
+    'All labor, supplies (soap, paper, liners), and equipment included',
+    'Site walkthrough every 90 days with building contact',
+    'Pricing valid for 30 days from proposal date',
+    '30-day cancellation notice required',
+    'Net 30 invoicing; ACH preferred',
   ];
-  for (const [label, cents] of subRows) {
-    page.drawText(label, {
-      x: P_TOTAL_LABEL_X, y: ctx.y - P_FONT_BODY, size: P_FONT_BODY, font, color: INK_2,
-    });
-    const amtW = font.widthOfTextAtSize(formatCents(cents), P_FONT_BODY);
-    page.drawText(formatCents(cents), {
-      x: P_TOTAL_VALUE_RIGHT - amtW, y: ctx.y - P_FONT_BODY, size: P_FONT_BODY, font, color: INK,
-    });
-    ctx.y -= P_LINE_HEIGHT;
-  }
-  ctx.y -= P_BLOCK_GAP;
-
-  // Per-visit total (large, purple).
-  page.drawText('Per visit', {
-    x: P_TOTAL_LABEL_X, y: ctx.y - P_FONT_TOTAL, size: P_FONT_TOTAL, font: fontBold, color: PRIMARY,
+  const scopeEyebrowY = heavyRuleY - 22;
+  page.drawText('SCOPE OF WORK', {
+    x: MARGIN_X, y: scopeEyebrowY,
+    size: 9, font: helvBold, color: INK_SOFT,
   });
-  const perW = fontBold.widthOfTextAtSize(formatCents(input.subtotals.perVisitCents), P_FONT_TOTAL);
-  page.drawText(formatCents(input.subtotals.perVisitCents), {
-    x: P_TOTAL_VALUE_RIGHT - perW, y: ctx.y - P_FONT_TOTAL, size: P_FONT_TOTAL, font: fontBold, color: PRIMARY,
-  });
-  ctx.y -= P_FONT_TOTAL + 4;
-
-  // Monthly (if visits > 1).
-  if (input.visitsPerMonth > 1) {
-    page.drawText(`Monthly (${input.visitsPerMonth} visits)`, {
-      x: P_TOTAL_LABEL_X, y: ctx.y - P_FONT_MONTHLY, size: P_FONT_MONTHLY, font: fontBold, color: INK,
+  let scopeY = scopeEyebrowY - 14;
+  for (const line of scopeLines) {
+    page.drawText('—  ' + line, {
+      x: MARGIN_X, y: scopeY,
+      size: 10, font: helv, color: INK_SOFT,
     });
-    const monW = fontBold.widthOfTextAtSize(formatCents(input.subtotals.monthlyCents), P_FONT_MONTHLY);
-    page.drawText(formatCents(input.subtotals.monthlyCents), {
-      x: P_TOTAL_VALUE_RIGHT - monW, y: ctx.y - P_FONT_MONTHLY, size: P_FONT_MONTHLY, font: fontBold, color: INK,
-    });
-    ctx.y -= P_FONT_MONTHLY + 2;
+    scopeY -= 14;
   }
-
-  // -------------------------------------------------------------------
-  // 7. Terms (compact, 5 lines, 9pt, single line each)
-  // -------------------------------------------------------------------
-  ctx.y -= P_SECTION_GAP;
-  const terms = input.terms ?? [
-    `Valid for ${validDays} days from the proposal date.`,
-    'Pricing assumes the scope above; changes to scope, frequency, or surfaces will be reflected in a revised proposal.',
-    'Invoices are due net 30 from the invoice date unless otherwise agreed in writing.',
-    'Either party may cancel with 30 days written notice.',
-    'Insurance certificates, references, and a sample contract available on request.',
-  ];
-  for (const term of terms) {
-    page.drawText(term, {
-      x: P_MARGIN, y: ctx.y - P_FONT_SMALL, size: P_FONT_SMALL, font, color: INK_2,
-    });
-    ctx.y -= P_LINE_HEIGHT - 1; // 11pt row height for terms
-  }
-
-  // -------------------------------------------------------------------
-  // 7b. Signature block — anchors the bottom area, makes the doc
-  //     signable. Per docs/DESIGN.md §10b.3, the standard legal-doc
-  //     pattern: thin rule above, label, 12pt gap, signature line.
-  //     The v0.8 layout had the rule crossing through the label's
-  //     descenders — 2pt of separation, the line sat on top of the
-  //     label text. The v0.9 fix computes the line position from
-  //     the label baseline (labelBaselineY - 14) so the visual gap
-  //     is consistently ~12pt regardless of font descender depth.
-  // -------------------------------------------------------------------
-  ctx.y -= P_SECTION_GAP;
-  // Thin rule above the signature block, separating the terms above.
+  // Thin rule above the total block.
+  const totalRuleY = scopeY - 14;
   page.drawLine({
-    start: { x: P_MARGIN, y: ctx.y },
-    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y },
-    thickness: 0.5, color: RULE,
+    start: { x: MARGIN_X, y: totalRuleY },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: totalRuleY },
+    thickness: 0.5, color: HAIRLINE,
   });
-  ctx.y -= P_SECTION_GAP;
-  // Labels: "ACCEPTED BY" on the left, "DATE" on the right, same row.
-  const labelBaselineY = ctx.y - P_FONT_TINY;
+
+  // =====================================================================
+  // 9. "Monthly Total" + big italic serif total.
+  //    The total is anchored under the SCOPE block. Iter 6 (2026-08-11):
+  //    with the SCOPE block in place, the total naturally lands in
+  //    the lower 1/3 of the page, with the signature block + From +
+  //    footer stacked beneath.
+  // =====================================================================
+  const totalAmountY = totalRuleY - 28;
+  // Label baseline aligned with the cap-top of the 28pt amount
+  // (cap top is at totalAmountY + 22; for an 11pt label, baseline
+  // = cap top - 9 ≈ totalAmountY + 13).
+  const labelBaseline = totalAmountY + 13;
+  page.drawText('Monthly Total', {
+    x: MARGIN_X, y: labelBaseline,
+    size: 11, font: helv, color: INK_SOFT,
+  });
+  // Derive the monthly total. Prefer subtotals.monthlyCents; fall
+  // back to sum of line items if absent.
+  const monthlyCents = input.subtotals?.monthlyCents
+    ?? input.lineItems.reduce((s, li) => s + li.totalCents, 0);
+  const totalText = formatCents(monthlyCents);
+  const totalSize = 28;
+  const totalW = timesBoldItalic.widthOfTextAtSize(totalText, totalSize);
+  page.drawText(totalText, {
+    x: PAGE_WIDTH - MARGIN_X - totalW, y: totalAmountY,
+    size: totalSize, font: timesBoldItalic, color: INK,
+  });
+
+  // =====================================================================
+  // 10. Signature block — between the total and the "From" / footer.
+  //     Thin rule, then "ACCEPTED BY" (left) + "DATE" (right) labels,
+  //     then signature lines below in INK_2.
+  // =====================================================================
+  const sigRuleY = totalAmountY - 28;
+  page.drawLine({
+    start: { x: MARGIN_X, y: sigRuleY },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: sigRuleY },
+    thickness: 0.5, color: HAIRLINE,
+  });
+  const sigLabelY = sigRuleY - 10;
   page.drawText('ACCEPTED BY', {
-    x: P_MARGIN, y: labelBaselineY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+    x: MARGIN_X, y: sigLabelY,
+    size: 8, font: helvBold, color: INK_SOFT,
   });
   page.drawText('DATE', {
-    x: PAGE_WIDTH - P_MARGIN - 200, y: labelBaselineY, size: P_FONT_TINY, font: fontBold, color: PAPER_3,
+    x: PAGE_WIDTH - MARGIN_X - 130, y: sigLabelY,
+    size: 8, font: helvBold, color: INK_SOFT,
   });
-  // Signature lines: 14pt below the label baseline (≈12pt visual gap
-  // accounting for the 8pt font's descender).
-  const sigLineY = labelBaselineY - 14;
+  const sigLineY = sigLabelY - 16;
   page.drawLine({
-    start: { x: P_MARGIN + 90, y: sigLineY },
-    end: { x: P_MARGIN + 360, y: sigLineY },
+    start: { x: MARGIN_X + 90, y: sigLineY },
+    end: { x: MARGIN_X + 290, y: sigLineY },
     thickness: 0.7, color: INK_2,
   });
   page.drawLine({
-    start: { x: PAGE_WIDTH - P_MARGIN - 130, y: sigLineY },
-    end: { x: PAGE_WIDTH - P_MARGIN, y: sigLineY },
+    start: { x: PAGE_WIDTH - MARGIN_X - 130, y: sigLineY },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: sigLineY },
     thickness: 0.7, color: INK_2,
   });
-  ctx.y = sigLineY - 28; // 28pt of space below the line for the signature ink
 
-  // -------------------------------------------------------------------
-  // 8. Footer
-  // -------------------------------------------------------------------
-  ctx.y = P_MARGIN + 18;
+  // =====================================================================
+  // 11. "From" branding — right-aligned, sits ABOVE the footer rule
+  //     with breathing room on both sides.
+  // =====================================================================
+  const fromParts: string[] = [`From ${input.preparedBy.name}`];
+  if (input.preparedBy.contactEmail) fromParts.push(input.preparedBy.contactEmail);
+  if (input.preparedBy.contactPhone) fromParts.push(input.preparedBy.contactPhone);
+  const fromText = fromParts.join('  ·  ');
+  const fromSize = 9;
+  const fromW = helv.widthOfTextAtSize(fromText, fromSize);
+  const fromY = MARGIN_BOTTOM + 14;
+  page.drawText(fromText, {
+    x: PAGE_WIDTH - MARGIN_X - fromW, y: fromY,
+    size: fromSize, font: helv, color: INK_SOFT,
+  });
+
+  // =====================================================================
+  // 12. Footer — small brand line at the bottom.
+  // =====================================================================
+  const footerY = MARGIN_BOTTOM - 16;
   page.drawLine({
-    start: { x: P_MARGIN, y: ctx.y + 6 },
-    end: { x: PAGE_WIDTH - P_MARGIN, y: ctx.y + 6 },
-    thickness: 0.5, color: RULE,
+    start: { x: MARGIN_X, y: footerY + 10 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: footerY + 10 },
+    thickness: 0.5, color: HAIRLINE,
   });
-  // Left: thank-you.
-  page.drawText('Thank you for the opportunity to bid on this work.', {
-    x: P_MARGIN, y: ctx.y, size: P_FONT_TINY, font: font, color: PAPER_3,
+  page.drawText('TidySuite', {
+    x: MARGIN_X, y: footerY,
+    size: 9, font: helvBold, color: PRIMARY,
   });
-  // Right: brand + URL + page.
-  const footerRight = `TidySuite  ·  tidyhq.app  ·  Page 1 of 1`;
-  const frW = font.widthOfTextAtSize(footerRight, P_FONT_TINY);
-  page.drawText(footerRight, {
-    x: PAGE_WIDTH - P_MARGIN - frW, y: ctx.y, size: P_FONT_TINY, font: font, color: PAPER_3,
+  page.drawText('  ·  tidyhq.app', {
+    x: MARGIN_X + 30, y: footerY,
+    size: 9, font: helv, color: INK_SOFT,
+  });
+  // Right side: "Proposal · <date>" (just the YYYY-MM-DD portion).
+  const dateOnly = input.proposalDate.slice(0, 10);
+  const rightFoot = `Proposal  ·  ${dateOnly}`;
+  const rfW = helv.widthOfTextAtSize(rightFoot, 9);
+  page.drawText(rightFoot, {
+    x: PAGE_WIDTH - MARGIN_X - rfW, y: footerY,
+    size: 9, font: helv, color: INK_SOFT,
   });
 
   return await doc.save();

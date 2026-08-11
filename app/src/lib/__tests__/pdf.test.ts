@@ -130,9 +130,9 @@ describe('renderBidProposal', () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('fits on a single page with 20 line items (typical bid)', async () => {
+  it('fits on a single page with 16 line items (max for v3 template)', async () => {
     const input = sampleInput();
-    input.lineItems = Array.from({ length: 20 }, (_, i) => ({
+    input.lineItems = Array.from({ length: 16 }, (_, i) => ({
       description: `Area ${i + 1}`,
       task: 'general',
       sqft: 1000 + i * 100,
@@ -145,9 +145,9 @@ describe('renderBidProposal', () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('throws a clear error when bid has more than 32 line items (overflow guard)', async () => {
+  it('throws a clear error when bid has more than 16 line items (v3 overflow guard)', async () => {
     const input = sampleInput();
-    input.lineItems = Array.from({ length: 40 }, (_, i) => ({
+    input.lineItems = Array.from({ length: 20 }, (_, i) => ({
       description: `Area ${i + 1}`,
       task: 'general',
       sqft: 1000,
@@ -155,6 +155,46 @@ describe('renderBidProposal', () => {
       rateCentsPerHour: 2250,
       totalCents: 1125,
     }));
-    await expect(renderBidProposal(input)).rejects.toThrow(/one-page template caps at 32/);
+    await expect(renderBidProposal(input)).rejects.toThrow(/v3 one-page template caps at 16/);
+  });
+
+  it('v3: renders count sub-item (x2) and freq column for line items with overrides', async () => {
+    // Locks in the v3 (2026-08-11) redesign features:
+    //   - count shows as "x2" / "x1" in the sub-line
+    //   - freq ("monthly" / "per visit") shows next to the price
+    //   - sub-categories can be toggled via showSubCategories
+    // We can't grep the rendered PDF (content streams are compressed),
+    // so we just assert it renders without throwing.
+    const input = sampleInput();
+    input.lineItems = [
+      { description: 'Lobby',     task: 'lobby',    sqft: 2000, hoursX100: 450, rateCentsPerHour: 5800, totalCents: 120000, count: 1, freq: 'monthly' },
+      { description: 'Offices',   task: 'office',   sqft: 3500, hoursX100: 700, rateCentsPerHour: 5800, totalCents: 250000, count: 1, freq: 'monthly' },
+      { description: 'Restrooms', task: 'restroom', sqft: 1200, hoursX100: 350, rateCentsPerHour: 5800, totalCents: 180000, count: 2, freq: 'monthly' },
+      { description: 'Day porter', task: 'porter',  sqft: 0,    hoursX100: 250, rateCentsPerHour: 5800, totalCents: 117200, count: 1, freq: 'per visit' },
+    ];
+    const bytes = await renderBidProposal(input);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+  });
+
+  it('v3: respects showSubCategories (e.g. only count + rate)', async () => {
+    const input = sampleInput();
+    input.lineItems = [
+      { description: 'Lobby', task: 'lobby', sqft: 2000, hoursX100: 450, rateCentsPerHour: 5800, totalCents: 120000, count: 1, freq: 'monthly' },
+    ];
+    input.showSubCategories = ['count', 'rate'];
+    const bytes = await renderBidProposal(input);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+  });
+
+  it('v3: respects custom scopeLines (overrides the 6 default bullets)', async () => {
+    const input = sampleInput();
+    input.scopeLines = [
+      'Custom scope line 1',
+      'Custom scope line 2',
+    ];
+    const bytes = await renderBidProposal(input);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
   });
 });

@@ -607,6 +607,13 @@ export const bidLineItems = sqliteTable(
     rateCentsPerHour: integer('rate_cents_per_hour').notNull().default(0),
     totalCents: integer('total_cents').notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
+    // v3 proposal redesign (2026-08-11): count = number of physical
+    // instances of this area (e.g. 2 restrooms); shown as "x2" in the
+    // sub-line. freq = cadence label shown next to the price
+    // ("monthly" / "weekly" / "per visit"). Both default to safe
+    // values so existing rows continue to render.
+    count: integer('count').notNull().default(1),
+    freq: text('freq').notNull().default('monthly'),
   },
   (t) => ({
     bidIdx: index('bid_line_items_bid_idx').on(t.bidId),
