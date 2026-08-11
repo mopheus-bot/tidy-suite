@@ -1098,6 +1098,12 @@ a:hover { color: var(--terra-deep); }
 .field-hint { font-size: 12px; color: var(--paper-3); margin-top: 2px; }
 .field-error { font-size: 12px; color: var(--danger); margin-top: 2px; }
 
+/* v3 (2026-08-11): inline checkbox row for the bid PDF sub-category
+   toggles. Used in the quick-edit form on /app/bids/:id. */
+.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--ink); text-transform: none; letter-spacing: 0; font-family: inherit; }
+.check input[type="checkbox"] { width: auto; padding: 0; margin: 0; accent-color: var(--terra); cursor: pointer; }
+.check span { line-height: 1; }
+
 .submit-row { margin-top: 8px; }
 .submit-row .btn { width: 100%; justify-content: center; padding: 14px 18px; font-size: 15px; }
 
