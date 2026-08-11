@@ -75,13 +75,15 @@ const STATUS_PILL: Record<string, { label: string; bg: string; fg: string }> = {
 };
 
 /**
- * The bottom nav for crew pages. Today / Schedule / Me.
- * Renders as a fixed bar on mobile (≤768px), inline on desktop.
+ * The bottom nav for crew pages. Today / Schedule / History / Me
+ * (per the M3 spec §Q11). Renders as a fixed bar at the bottom of
+ * the viewport on mobile (and as an inline row on desktop).
  */
-function bottomNav(active: 'today' | 'schedule' | 'me'): string {
+function bottomNav(active: 'today' | 'schedule' | 'history' | 'me'): string {
   const items: Array<{ key: typeof active; label: string; href: string; icon: string }> = [
     { key: 'today', label: 'Today', href: '/app/crew', icon: '☀' },
     { key: 'schedule', label: 'Schedule', href: '/app/crew/schedule', icon: '◷' },
+    { key: 'history', label: 'History', href: '/app/crew/history', icon: '◐' },
     { key: 'me', label: 'Me', href: '/app/crew/me', icon: '◉' },
   ];
   return `
@@ -249,6 +251,16 @@ appCrew.get('/', async (c) => {
       ${stickyButton}
 
       <div id="clock-toast" class="clock-toast" hidden></div>
+
+      <div id="install-hint" class="install-hint" hidden>
+        <div class="install-hint-body">
+          <div class="install-hint-title">Add Tidy Crew to your home screen</div>
+          <div class="install-hint-sub" id="install-hint-sub">
+            Tap <strong>Share</strong> <span aria-hidden="true">↑</span>, then <strong>Add to Home Screen</strong>.
+          </div>
+        </div>
+        <button class="install-hint-dismiss" id="install-hint-dismiss" aria-label="Dismiss">×</button>
+      </div>
     </div>
 
     ${bottomNav('today')}
@@ -366,6 +378,186 @@ appCrew.get('/', async (c) => {
         border-color: #6B9E6E;
         color: #b4d9b6;
       }
+      .install-hint {
+        position: fixed; left: 16px; right: 16px;
+        top: 16px; z-index: 60;
+        max-width: 480px; margin: 0 auto;
+        background: var(--ink-2);
+        border: 1px solid var(--primary);
+        border-radius: 12px;
+        padding: 14px 16px;
+        display: flex; align-items: center; gap: 12px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      }
+      .install-hint-body { flex: 1; min-width: 0; }
+      .install-hint-title { font-size: 14px; font-weight: 600; color: var(--paper); margin-bottom: 2px; }
+      .install-hint-sub { font-size: 12px; color: var(--paper-2); line-height: 1.4; }
+      .install-hint-dismiss {
+        background: transparent; border: 0;
+        color: var(--paper-3);
+        font-size: 22px; line-height: 1;
+        width: 28px; height: 28px;
+        border-radius: 50%;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .install-hint-dismiss:hover { background: rgba(255, 255, 255, 0.06); color: var(--paper); }
+    </style>
+
+    <script>
+      (function () {
+        var btn = document.getElementById('clock-btn');
+        var toast = document.getElementById('clock-toast');
+
+        function showToast(msg, kind, durationMs) {
+          toast.textContent = msg;
+          toast.className = 'clock-toast kind-' + (kind || '');
+          toast.hidden = false;
+          if (durationMs == null) durationMs = 4000;
+          setTimeout(function () { toast.hidden = true; }, durationMs);
+        }
+
+        function getCurrentPosition() {
+          return new Promise(function (resolve, reject) {
+            if (!navigator.geolocation) {
+              reject(new Error('Geolocation is not supported on this device.'));
+              return;
+            }
+            navigator.geolocation.getCurrentPosition(
+              function (pos) {
+                resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+              },
+              function (err) {
+                var msg = 'Could not get your location.';
+                if (err && err.code === 1) msg = 'Location permission denied. Allow location access to clock in.';
+                else if (err && err.code === 2) msg = 'Location unavailable. Try again outside.';
+                else if (err && err.code === 3) msg = 'Location request timed out. Try again.';
+                reject(new Error(msg));
+              },
+              { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+            );
+          });
+        }
+
+        async function handleClockIn(buildingId) {
+          btn.disabled = true;
+          var oldText = btn.textContent;
+          btn.textContent = 'Locating…';
+          try {
+            var pos = await getCurrentPosition();
+            btn.textContent = 'Clocking in…';
+            var res = await fetch('/api/crew/clock-in', {
+              method: 'POST', credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ lat: pos.lat, lng: pos.lng, buildingId: buildingId })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              showToast('Clocked in ✓', 'success', 2000);
+              setTimeout(function () { window.location.reload(); }, 800);
+            } else if (data.error === 'outside_geofence') {
+              showToast(data.message + ' Get closer and try again.', 'error', 6000);
+              btn.disabled = false; btn.textContent = oldText;
+            } else if (data.error === 'geofence_not_configured') {
+              showToast(data.message, 'error', 8000);
+              btn.disabled = false; btn.textContent = oldText;
+            } else {
+              showToast(data.message || data.error || 'Failed to clock in.', 'error', 5000);
+              btn.disabled = false; btn.textContent = oldText;
+            }
+          } catch (err) {
+            showToast(err && err.message ? err.message : 'Could not get your location.', 'error', 5000);
+            btn.disabled = false; btn.textContent = oldText;
+          }
+        }
+
+        async function handleClockOut() {
+          btn.disabled = true;
+          var oldText = btn.textContent;
+          btn.textContent = 'Clocking out…';
+          var body = {};
+          try {
+            var pos = await getCurrentPosition();
+            body.lat = pos.lat; body.lng = pos.lng;
+          } catch (err) {
+            body.lat = null; body.lng = null;
+          }
+          try {
+            var res = await fetch('/api/crew/clock-out', {
+              method: 'POST', credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(body)
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              showToast('Clocked out ✓', 'success', 2000);
+              setTimeout(function () { window.location.reload(); }, 800);
+            } else {
+              showToast(data.message || data.error || 'Failed to clock out.', 'error', 5000);
+              btn.disabled = false; btn.textContent = oldText;
+            }
+          } catch (err) {
+            showToast('Network error.', 'error', 5000);
+            btn.disabled = false; btn.textContent = oldText;
+          }
+        }
+
+        if (btn) {
+          btn.addEventListener('click', function () {
+            var mode = btn.getAttribute('data-mode');
+            if (mode === 'in') {
+              var buildingId = btn.getAttribute('data-first-entry-building');
+              handleClockIn(buildingId);
+            } else if (mode === 'out') {
+              handleClockOut();
+            }
+          });
+        }
+
+        // ---- Add-to-home-screen hint (M3 spec §Q11) ----
+        var DISMISS_KEY = 'tidy-crew-install-hint-dismissed-v1';
+        var hint = document.getElementById('install-hint');
+        var dismiss = document.getElementById('install-hint-dismiss');
+        var sub = document.getElementById('install-hint-sub');
+
+        function hideInstallHint() {
+          if (hint) hint.hidden = true;
+          try { window.localStorage.setItem(DISMISS_KEY, '1'); } catch (e) { /* ignore */ }
+        }
+        function maybeShowInstallHint() {
+          if (!hint) return;
+          try {
+            if (window.localStorage.getItem(DISMISS_KEY) === '1') return;
+          } catch (e) { /* localStorage blocked; show once */ }
+          // Only show on a touch device (crew uses phones).
+          var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+          if (!isTouch) return;
+          // iOS Safari: detect the "Add to Home Screen" gap.
+          var ua = navigator.userAgent || '';
+          var isiOSSafari = /iPad|iPhone|iPod/.test(ua) &&
+            /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS/.test(ua);
+          if (isiOSSafari) {
+            hint.hidden = false;
+            return;
+          }
+          // Android Chrome: use beforeinstallprompt for one-tap install.
+          window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            if (sub) {
+              sub.innerHTML = '<strong>Install Tidy Crew</strong> for one-tap access from your home screen.';
+              var cta = document.createElement('button');
+              cta.textContent = 'Install';
+              cta.style.cssText = 'background:var(--primary);color:var(--paper);border:0;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;margin-top:6px;';
+              cta.addEventListener('click', function () { e.prompt(); });
+              sub.appendChild(cta);
+            }
+            hint.hidden = false;
+          });
+        }
+        if (dismiss) dismiss.addEventListener('click', hideInstallHint);
+        maybeShowInstallHint();
+      })();
+    </script>
       .crew-bottom-nav {
         position: fixed; left: 0; right: 0; bottom: 0;
         background: rgba(36, 21, 56, 0.92);
@@ -385,6 +577,7 @@ appCrew.get('/', async (c) => {
       .crew-nav-icon { font-size: 18px; line-height: 1; }
       .crew-nav-item.is-active { color: var(--paper); }
       .crew-nav-item.is-active .crew-nav-icon { color: var(--primary); }
+      .crew-bottom-nav { grid-template-columns: repeat(4, 1fr); }
     </style>
   `;
 
@@ -400,6 +593,294 @@ appCrew.get('/', async (c) => {
     }),
     200,
     { 'Cache-Control': 'no-store' }
+  );
+});
+
+// =============================================================================
+// Helper: verify the signed-in user is a crew member of the active
+// org. Used by /schedule, /history, /me. Returns { user, org } or
+// sends a redirect to /app/crew/sign-in.
+// =============================================================================
+
+async function requireCrewContext(c: any) {
+  const user = c.get('user') as SessionUser | null;
+  if (!user) return { redirect: c.redirect('/app/crew/sign-in') };
+  const { orgs } = await loadUserOrgs(c, user);
+  const activeOrg = orgs.find((o: OrgSummary) => o.isActive) ?? orgs[0];
+  if (!activeOrg) return { redirect: c.redirect('/app/crew/sign-in') };
+  const db = getDb(c.env.DB);
+  const crewMember = await db
+    .select()
+    .from(schema.members)
+    .where(
+      and(
+        eq(schema.members.orgId, activeOrg.id),
+        eq(schema.members.userId, user.id),
+        eq(schema.members.type, 'crew')
+      )
+    )
+    .limit(1);
+  if (crewMember.length === 0) {
+    return { redirect: c.redirect('/app/crew/sign-in?next=' + encodeURIComponent(c.req.path)) };
+  }
+  return { user, org: activeOrg, orgs };
+}
+
+// =============================================================================
+// GET /app/crew/schedule — this week (Mon–Sun), all jobs for the
+// signed-in crew member, as a vertical list.
+// =============================================================================
+
+appCrew.get('/schedule', async (c) => {
+  const ctx = await requireCrewContext(c);
+  if ('redirect' in ctx) return ctx.redirect;
+  const { user, org, orgs } = ctx;
+
+  const db = getDb(c.env.DB);
+  const weekStart = startOfDayUtc(Date.now());
+  const dow = weekStart.getUTCDay();
+  const daysSinceMon = (dow + 6) % 7;
+  weekStart.setUTCDate(weekStart.getUTCDate() - daysSinceMon);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+
+  const rows = await db
+    .select({
+      e: schema.scheduleEntries,
+      b: schema.buildings,
+    })
+    .from(schema.scheduleEntries)
+    .innerJoin(schema.buildings, eq(schema.scheduleEntries.buildingId, schema.buildings.id))
+    .where(
+      and(
+        eq(schema.scheduleEntries.orgId, org.id),
+        eq(schema.scheduleEntries.crewUserId, user.id),
+        gte(schema.scheduleEntries.startAt, weekStart),
+        lte(schema.scheduleEntries.startAt, weekEnd)
+      )
+    )
+    .orderBy(schema.scheduleEntries.startAt);
+
+  // Group by day.
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const todayStart = startOfDayUtc(Date.now());
+  const days: Array<{ label: string; isToday: boolean; entries: typeof rows }> = [];
+  for (let i = 0; i < 7; i++) {
+    const dayDate = new Date(weekStart);
+    dayDate.setUTCDate(weekStart.getUTCDate() + i);
+    const dayStart = dayDate.getTime();
+    const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+    const dayEntries = rows.filter((r) => {
+      const startMs = r.e.startAt instanceof Date ? r.e.startAt.getTime() : Number(r.e.startAt);
+      return startMs >= dayStart && startMs < dayEnd;
+    });
+    days.push({
+      label: `${dayNames[dayDate.getUTCDay()]} ${dayDate.getUTCDate()}`,
+      isToday: dayStart === todayStart.getTime(),
+      entries: dayEntries,
+    });
+  }
+
+  const dayBlocks = days.map((d) => {
+    const items = d.entries.length === 0
+      ? `<div class="muted" style="font-size:13px;padding:8px 0;">No jobs.</div>`
+      : d.entries.map((row) => {
+          const e = row.e;
+          const inMs = e.startAt instanceof Date ? e.startAt.getTime() : Number(e.startAt);
+          const outMs = e.endAt instanceof Date ? e.endAt.getTime() : Number(e.endAt);
+          return `
+            <div class="schedule-day-item">
+              <div class="mono" style="font-size:12px;color:var(--paper-2);">${escape(formatTime(inMs))}–${escape(formatTime(outMs))}</div>
+              <div style="font-size:15px;font-weight:500;color:var(--paper);margin-top:2px;">${escape(row.b.name)}</div>
+              ${e.notes ? `<div class="muted" style="font-size:12px;margin-top:4px;">${escape(e.notes)}</div>` : ''}
+            </div>`;
+        }).join('');
+    return `
+      <section class="schedule-day ${d.isToday ? 'is-today' : ''}">
+        <h2 class="schedule-day-label">${escape(d.label)}${d.isToday ? ' · Today' : ''}</h2>
+        ${items}
+      </section>`;
+  }).join('');
+
+  const body = `
+    <div class="crew-shell">
+      <div class="crew-header">
+        <div>
+          <div class="eyebrow" style="color:var(--paper-3);">${escape(org.name)}</div>
+          <h1 class="crew-day-label">This week</h1>
+        </div>
+      </div>
+      <div class="schedule-days">${dayBlocks}</div>
+    </div>
+    ${bottomNav('schedule')}
+    <style>
+      .schedule-days { display: flex; flex-direction: column; gap: 16px; }
+      .schedule-day { background: var(--ink-2); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px; }
+      .schedule-day.is-today { border-color: var(--primary); }
+      .schedule-day-label {
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+        color: var(--paper-3); margin: 0 0 8px;
+      }
+      .schedule-day.is-today .schedule-day-label { color: var(--primary); }
+      .schedule-day-item { padding: 6px 0; border-top: 1px solid var(--rule); }
+      .schedule-day-item:first-child { border-top: 0; }
+    </style>
+  `;
+
+  return c.html(
+    renderShell({
+      title: `Schedule · ${org.name}`,
+      body, env: 'signed-in', user, topnav: APP_TOPNAV, currentPath: c.req.path, orgs,
+    }),
+    200, { 'Cache-Control': 'no-store' }
+  );
+});
+
+// =============================================================================
+// GET /app/crew/me — profile + sign-out
+// =============================================================================
+
+appCrew.get('/me', async (c) => {
+  const ctx = await requireCrewContext(c);
+  if ('redirect' in ctx) return ctx.redirect;
+  const { user, org, orgs } = ctx;
+
+  const body = `
+    <div class="crew-shell">
+      <div class="crew-header">
+        <div>
+          <div class="eyebrow" style="color:var(--paper-3);">${escape(org.name)}</div>
+          <h1 class="crew-day-label">Profile</h1>
+        </div>
+      </div>
+      <div class="cream-card-sm" style="background:var(--ink-2);border:1px solid var(--rule);border-radius:12px;padding:18px 20px;">
+        <div style="font-size:18px;font-weight:500;color:var(--paper);">${escape(user.name)}</div>
+        <div class="muted" style="font-size:13px;margin-top:4px;">${escape(user.email)}</div>
+        <div class="muted" style="font-size:13px;margin-top:8px;">Member of <strong style="color:var(--paper-2);">${escape(org.name)}</strong></div>
+      </div>
+
+      <div class="cream-card-sm" style="background:var(--ink-2);border:1px solid var(--rule);border-radius:12px;padding:18px 20px;margin-top:16px;">
+        <h2 style="margin:0 0 8px;font-size:14px;color:var(--paper);">Sign out</h2>
+        <p class="muted" style="margin:0 0 14px;font-size:13px;">You'll be signed out of Tidy Crew on this device. You can sign back in anytime with your email — no password.</p>
+        <button class="btn-amber" id="signout-btn" style="background:#C75A3C;color:var(--paper);border:0;border-radius:8px;padding:10px 18px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;">Sign out</button>
+      </div>
+    </div>
+    ${bottomNav('me')}
+    <style>
+      .cream-card-sm h2 { font-family: 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+    </style>
+    <script>
+      document.getElementById('signout-btn').addEventListener('click', async function () {
+        var btn = this; btn.disabled = true; btn.textContent = 'Signing out…';
+        try {
+          await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'include' });
+          window.location.href = '/app/crew/sign-in';
+        } catch (err) {
+          btn.disabled = false; btn.textContent = 'Sign out';
+        }
+      });
+    </script>
+  `;
+
+  return c.html(
+    renderShell({
+      title: `Profile · ${org.name}`,
+      body, env: 'signed-in', user, topnav: APP_TOPNAV, currentPath: c.req.path, orgs,
+    }),
+    200, { 'Cache-Control': 'no-store' }
+  );
+});
+
+// =============================================================================
+// GET /app/crew/history — past 30 days of time entries
+// =============================================================================
+
+appCrew.get('/history', async (c) => {
+  const ctx = await requireCrewContext(c);
+  if ('redirect' in ctx) return ctx.redirect;
+  const { user, org, orgs } = ctx;
+
+  const db = getDb(c.env.DB);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  const rows = await db
+    .select({
+      t: schema.timeEntries,
+      b: schema.buildings,
+    })
+    .from(schema.timeEntries)
+    .leftJoin(schema.buildings, eq(schema.timeEntries.buildingId, schema.buildings.id))
+    .where(
+      and(
+        eq(schema.timeEntries.orgId, org.id),
+        eq(schema.timeEntries.userId, user.id),
+        gte(schema.timeEntries.clockInAt, thirtyDaysAgo)
+      )
+    )
+    .orderBy(schema.timeEntries.clockInAt);
+
+  // Sort newest first.
+  const sorted = rows.slice().reverse();
+
+  const totalHours = sorted.reduce((acc, r) => {
+    const inMs = r.t.clockInAt instanceof Date ? r.t.clockInAt.getTime() : Number(r.t.clockInAt);
+    const outMs = r.t.clockOutAt ? (r.t.clockOutAt instanceof Date ? r.t.clockOutAt.getTime() : Number(r.t.clockOutAt)) : Date.now();
+    return acc + (outMs - inMs) / (1000 * 60 * 60);
+  }, 0);
+
+  const items = sorted.length === 0
+    ? `<div class="muted" style="text-align:center;padding:32px 16px;">No time entries in the past 30 days.</div>`
+    : sorted.map((r) => {
+        const inMs = r.t.clockInAt instanceof Date ? r.t.clockInAt.getTime() : Number(r.t.clockInAt);
+        const outMs = r.t.clockOutAt ? (r.t.clockOutAt instanceof Date ? r.t.clockOutAt.getTime() : Number(r.t.clockOutAt)) : null;
+        const hours = ((outMs ?? Date.now()) - inMs) / (1000 * 60 * 60);
+        const dateStr = new Date(inMs).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+        return `
+          <div class="history-item">
+            <div>
+              <div style="font-size:14px;font-weight:500;color:var(--paper);">${escape(r.b?.name ?? '(no building)')}</div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">${escape(dateStr)}</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="mono" style="font-size:13px;color:var(--paper);">${escape(formatTime(inMs))}–${outMs ? escape(formatTime(outMs)) : '<span class="muted">…</span>'}</div>
+              <div class="mono" style="font-size:12px;color:var(--paper-2);margin-top:2px;">${hours.toFixed(2)}h</div>
+            </div>
+          </div>`;
+      }).join('');
+
+  const body = `
+    <div class="crew-shell">
+      <div class="crew-header">
+        <div>
+          <div class="eyebrow" style="color:var(--paper-3);">${escape(org.name)}</div>
+          <h1 class="crew-day-label">Last 30 days</h1>
+        </div>
+        <div class="crew-greeting" style="text-align:right;">
+          <div class="muted" style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;">Total</div>
+          <div style="font-size:22px;font-family:'Fraunces',serif;font-weight:500;color:var(--paper);">${totalHours.toFixed(1)}h</div>
+        </div>
+      </div>
+      <div class="cream-card-sm" style="background:var(--ink-2);border:1px solid var(--rule);border-radius:12px;padding:0;overflow:hidden;">
+        ${items}
+      </div>
+    </div>
+    ${bottomNav('history')}
+    <style>
+      .history-item {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 14px 18px; border-bottom: 1px solid var(--rule);
+      }
+      .history-item:last-child { border-bottom: 0; }
+    </style>
+  `;
+
+  return c.html(
+    renderShell({
+      title: `History · ${org.name}`,
+      body, env: 'signed-in', user, topnav: APP_TOPNAV, currentPath: c.req.path, orgs,
+    }),
+    200, { 'Cache-Control': 'no-store' }
   );
 });
 
