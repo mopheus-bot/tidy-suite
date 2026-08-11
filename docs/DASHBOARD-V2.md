@@ -1,6 +1,6 @@
 # Dashboard v2 — the TidySuite "home" experience
 
-> **Status:** PR 1 (data layer) + PR 2 (visual showcase) + PR 3 (feature cards + process flows) + PR 3.1 (button contrast + bar chart headroom) + **PR 3.2 (button system: unified `.dash-btn` base)** all **shipped 2026-08-11**. PR 4 (edit mode + per-widget refresh wired) + v2 (drag-and-drop) + v3 (per-user override) deferred.
+> **Status:** PR 1 (data layer) + PR 2 (visual showcase) + PR 3 (feature cards + process flows) + PR 3.1 (button contrast + bar chart headroom) + PR 3.2 (button system: unified `.dash-btn` base) + **PR 4 (edit mode + real per-widget partial refresh + layout save)** all **shipped 2026-08-11**. v2 (drag-and-drop) + v3 (per-user override) deferred.
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `PRODUCT.md` §4 (v2 feature inventory) · `DESIGN.md` §6.1 (tiering) · `PRICING-V2.md` (tier mechanics)
 > **Brand:** Tidy / TidySuite. Not TidySuite. TidySuite branding is for the dev's own surfaces (tidyhq.app, demo.tidyhq.app) — the dashboard is the product the user logs into.
@@ -15,7 +15,8 @@
 | **PR 3** | Feature cards row (11) + process flows row (3) + tier-aware step rendering | Shipped | 2026-08-11 | `08ded2a0` |
 | **PR 3.1** | Polish: button text contrast (cream `--on-primary`) + bar chart SVG headroom (16/18px) | Shipped | 2026-08-11 | `08ded2a0` |
 | **PR 3.2** | Polish: button system — single `.dash-btn` base + `.dash-btn-sm` modifier; variants `.dash-feat-btn[-primary/-secondary]`, `.dash-flow-cta`, `.dash-empty-cta`, `.dash-widget-refresh` now only carry color/hover specifics. Consistent padding/border-radius/height/font across all 4 dashboard button families. | Shipped | 2026-08-11 | `471d86d` |
-| **PR 4** | "Edit Dashboard" mode + per-widget partial refresh + layout save | Deferred | — | — |
+| **PR 4a** | Real per-widget partial refresh — `GET /widgets/:id/html` returns body-only HTML, client does `innerHTML` swap on `[data-widget-body]` instead of `window.location.reload()`. The body/shell split: renderXxxWidget returns body only, `widgetShell` wraps it. | Shipped | 2026-08-11 | `12cb1f2` |
+| **PR 4b** | "Edit Dashboard" mode — owner/admin only. `?edit=1` shows the edit chrome (Edit bar + per-widget remove buttons). `PUT /api/dashboard/layout` upserts `hiddenWidgets[]` into `dashboard_layouts`. Render respects hidden widgets (omits from grid). | Shipped | 2026-08-11 | next commit |
 | **v2** | Drag-and-drop widget reordering (GridStack.js) | Deferred | — | — |
 | **v3** | Per-user override on top of org default | Deferred | — | — |
 
