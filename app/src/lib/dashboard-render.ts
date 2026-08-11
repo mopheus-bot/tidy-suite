@@ -57,6 +57,11 @@ export type WidgetShellOpts = {
   /** Empty-state flag — used by the per-widget refresh JS to skip the
    *  "Updated Xm ago" timestamp when there's nothing to refresh. */
   isEmpty?: boolean;
+  /** PR 4b — when true, render a remove button (×) in the widget
+   *  header. The button is hidden by default (CSS), shown only
+   *  in edit mode. Clicking it toggles the widget's hidden state
+   *  in the local edit-mode DOM; the save button commits. */
+  isEditMode?: boolean;
 };
 
 /** Per-widget shell metadata. The renderXxxWidget functions return
@@ -75,10 +80,18 @@ export const WIDGET_META: Record<string, { size: WidgetSize; eyebrow: string; ti
 };
 
 export function widgetShell(opts: WidgetShellOpts): string {
-  return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}">
+  // PR 4b — the remove button only renders in edit mode. When
+  // present, the section carries `data-edit-mode="1"` so the
+  // CSS can show the button (otherwise it's `display: none`).
+  const editAttrs = opts.isEditMode ? ' data-edit-mode="1"' : '';
+  const removeBtn = opts.isEditMode
+    ? `<button type="button" class="dash-widget-remove" data-widget-remove="${escape(opts.id)}" aria-label="Remove ${escape(opts.title)} widget">×</button>`
+    : '';
+  return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}"${editAttrs}>
     <header class="dash-widget-head">
       <div class="dash-widget-eyebrow">${escape(opts.eyebrow)}</div>
       <h3 class="dash-widget-title">${escape(opts.title)}</h3>
+      ${removeBtn}
     </header>
     <div class="dash-widget-body" data-widget-body>
       ${opts.body}
@@ -461,17 +474,23 @@ export function renderWidgetBody(
 export function renderDashboardWidgets(
   data: AllWidgetsData,
   tier: Tier,
+  hiddenWidgets: string[] = [],
+  isEditMode: boolean = false,
 ): string {
   const aiVisible = isAiDraftingAvailableForTier(tier);
+  const isHidden = (id: WidgetId): boolean => hiddenWidgets.includes(id);
 
   // Each renderXxxWidget returns just the body. Wrap each in the
   // shell using WIDGET_META (size, eyebrow, title). This split
   // (PR 4) is what lets the per-widget refresh endpoint return
   // just the body — the shell stays on the page across refreshes.
+  // PR 4b: if the widget is in `hiddenWidgets`, return an empty
+  // string. The grid auto-reflows the remaining items.
   const wrap = (id: WidgetId, body: string): string => {
+    if (isHidden(id)) return '';
     const meta = WIDGET_META[id];
     if (!meta) return body; // shouldn't happen — caller validates
-    return widgetShell({ id, size: meta.size, eyebrow: meta.eyebrow, title: meta.title, body });
+    return widgetShell({ id, size: meta.size, eyebrow: meta.eyebrow, title: meta.title, body, isEditMode });
   };
 
   const numbers = wrap('numbers', renderNumbersWidget(data.numbers));

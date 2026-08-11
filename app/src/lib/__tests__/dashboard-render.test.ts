@@ -245,6 +245,59 @@ describe('renderDashboardWidgets (full row)', () => {
       expect(positions[i]!).toBeGreaterThan(positions[i - 1]!);
     }
   });
+
+  // PR 4b — hiddenWidgets + isEditMode
+
+  it('hiddenWidgets[] omits the named widget from the DOM', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(proData, 'corporate', ['aiDrafts'], false);
+    expect(html).not.toContain('data-widget-id="aiDrafts"');
+    // Other widgets still render.
+    expect(html).toContain('data-widget-id="numbers"');
+    expect(html).toContain('data-widget-id="invoicesAging"');
+  });
+
+  it('multiple hiddenWidgets[] all omitted', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(
+      proData, 'corporate',
+      ['aiDrafts', 'invoicesAging', 'todaySchedule'],
+      false,
+    );
+    expect(html).not.toContain('data-widget-id="aiDrafts"');
+    expect(html).not.toContain('data-widget-id="invoicesAging"');
+    expect(html).not.toContain('data-widget-id="todaySchedule"');
+  });
+
+  it('isEditMode adds data-edit-mode="1" to every widget section + remove button', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(proData, 'corporate', [], true);
+    // Every visible widget has the edit-mode marker.
+    const editModeCount = (html.match(/data-edit-mode="1"/g) ?? []).length;
+    expect(editModeCount).toBeGreaterThanOrEqual(7);
+    // Every widget also has a remove button.
+    const removeCount = (html.match(/data-widget-remove="/g) ?? []).length;
+    expect(removeCount).toBe(7);
+  });
+
+  it('isEditMode=false omits data-edit-mode + remove buttons', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(proData, 'corporate', [], false);
+    expect(html).not.toContain('data-edit-mode="1"');
+    expect(html).not.toContain('data-widget-remove=');
+  });
 });
 
 describe('renderWidgetBody (PR 4 — per-widget refresh)', () => {

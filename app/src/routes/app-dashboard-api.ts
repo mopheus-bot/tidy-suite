@@ -29,12 +29,13 @@
  *   app.ts; the v1 widget API lives here. The two will meet in PR 2.
  */
 import { Hono, type Context } from 'hono';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { createAuth } from '../lib/auth';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import {
+  hasRoleAtLeast,
   loadUserOrgs,
   requireAuth,
   type AppContext,
@@ -230,6 +231,121 @@ dashboardApi.get('/layout', async (c) => {
           : Number(row[0]!.updatedAt),
       updatedBy: row[0]!.updatedBy,
     },
+    200,
+    { 'Cache-Control': 'no-store' },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// PUT /layout — owner/admin only, upserts the layout_json row.
+//
+// PR 4b. The v1 layout shape is documented in DASHBOARD-V2.md §"Data
+// model — dashboard_layouts table". v1 honors only `hiddenWidgets[]`;
+// the `widgets` array (size/position) is captured in the row but
+// the render still uses the hardcoded v1 layout. v2 reads/writes
+// both. Forward-compatible persistence — refuse the request only
+// if the shape is malformed or contains unknown widget ids.
+// ---------------------------------------------------------------------------
+
+/** The v1 layout shape. `widgets` is captured for v2 but the v1
+ *  render only honors `hiddenWidgets`. Future v2: also use
+ *  `widgets[].size` + `widgets[].position` to drive re-ordering. */
+export type LayoutShape = {
+  widgets: Array<{ id: string; size: 3 | 6 | 12; position: number }>;
+  hiddenWidgets: string[];
+};
+
+/** Validate a parsed JSON body. Returns a typed LayoutShape on
+ *  success, or an error string the caller can return as 400.
+ *  Exported for unit testing — the route handler is the only
+ *  caller in production. */
+export function validateLayoutShape(input: unknown):
+  | { ok: true; layout: LayoutShape }
+  | { ok: false; error: string } {
+  if (!input || typeof input !== 'object') {
+    return { ok: false, error: 'layout must be a JSON object' };
+  }
+  const obj = input as Record<string, unknown>;
+  if (!Array.isArray(obj.widgets)) {
+    return { ok: false, error: 'layout.widgets must be an array' };
+  }
+  if (!Array.isArray(obj.hiddenWidgets)) {
+    return { ok: false, error: 'layout.hiddenWidgets must be an array' };
+  }
+  // Validate every widget id. We don't reject sizes outside {3,6,12}
+  // or negative positions — v1 doesn't apply them, and a future
+  // editor might. Just check ids.
+  for (const w of obj.widgets) {
+    if (!w || typeof w !== 'object') {
+      return { ok: false, error: 'layout.widgets[] must be objects' };
+    }
+    const id = (w as Record<string, unknown>).id;
+    if (typeof id !== 'string' || !(WIDGET_IDS as readonly string[]).includes(id)) {
+      return { ok: false, error: `layout.widgets[].id unknown: ${String(id)}` };
+    }
+  }
+  for (const id of obj.hiddenWidgets) {
+    if (typeof id !== 'string' || !(WIDGET_IDS as readonly string[]).includes(id)) {
+      return { ok: false, error: `layout.hiddenWidgets[] unknown: ${String(id)}` };
+    }
+  }
+  return {
+    ok: true,
+    layout: {
+      widgets: obj.widgets as LayoutShape['widgets'],
+      hiddenWidgets: obj.hiddenWidgets as string[],
+    },
+  };
+}
+
+dashboardApi.put('/layout', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'unauthorized' }, 401);
+  const org = await resolveActiveOrg(c);
+  if (!org) return c.json({ error: 'no_active_org' }, 404);
+
+  // Role gate. Only owner + admin can edit the layout; member is
+  // read-only per the spec. The role lives on the ActiveOrg, not
+  // the SessionUser, so we pull from c.get('org').role.
+  const orgRecord = c.get('org');
+  if (!orgRecord || !hasRoleAtLeast(orgRecord.role, 'admin')) {
+    return c.json({ error: 'forbidden', reason: 'owner_or_admin_required' }, 403);
+  }
+
+  // Parse + validate. We accept the full v1 shape (widgets + hidden)
+  // but only the `hiddenWidgets` part is applied to the render in v1.
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_json' }, 400);
+  }
+  const result = validateLayoutShape(body);
+  if (!result.ok) {
+    return c.json({ error: 'invalid_layout_shape', reason: result.error }, 400);
+  }
+  const layout = result.layout;
+  const layoutJson = JSON.stringify(layout);
+
+  // Upsert. The `org_id` primary key gives us free conflict
+  // resolution: if the org has a row, update it; if not, insert.
+  const now = sql`(unixepoch() * 1000)`;
+  await getDb(c.env.DB)
+    .insert(schema.dashboardLayouts)
+    .values({
+      orgId: org.id,
+      layoutJson,
+      updatedBy: user.id,
+      updatedAt: now,
+      createdAt: now,
+    })
+    .onConflictDoUpdate({
+      target: schema.dashboardLayouts.orgId,
+      set: { layoutJson, updatedBy: user.id, updatedAt: now },
+    });
+
+  return c.json(
+    { orgId: org.id, layoutJson, updatedBy: user.id },
     200,
     { 'Cache-Control': 'no-store' },
   );

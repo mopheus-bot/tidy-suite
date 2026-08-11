@@ -2661,6 +2661,73 @@ a:hover { color: var(--terra-deep); }
 .dash-widget[data-widget-size="3"]  { grid-column: span 3; }
 .dash-widget[data-widget-size="12"] { grid-column: span 12; }
 
+/* PR 4b — Edit Dashboard mode.
+   The edit bar (Edit / Save / Cancel buttons) sits above the
+   widget row. The remove button (×) on each widget is hidden
+   by default and only shown when the widget is in edit mode
+   (data-edit-mode="1"). Hidden widgets (the operator clicked
+   the ×) get display:none so the grid reflows. */
+.dash-edit-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--paper);
+  border: 1px solid rgba(36,21,56,0.10);
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.dash-edit-hint {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+.dash-widget[data-edit-mode="1"] {
+  /* In edit mode, give the widget a dashed purple border so the
+     operator sees it's editable. */
+  border: 1px dashed rgba(102,51,153,0.30);
+  border-radius: 14px;
+}
+.dash-widget[data-hidden="1"] {
+  display: none;
+}
+.dash-widget-remove {
+  /* Hidden by default. Shown only when the parent widget has
+     data-edit-mode="1". */
+  display: none;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(199,90,60,0.10);
+  color: var(--danger);
+  border: 0;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease;
+  font-family: inherit;
+}
+.dash-widget-remove:hover {
+  background: var(--danger);
+  color: var(--paper);
+}
+.dash-widget[data-edit-mode="1"] .dash-widget-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* The widget-head needs to be position:relative so the remove
+   button can absolute-position itself in the top-right corner. */
+.dash-widget-head {
+  position: relative;
+}
+
 .dash-widget-head {
   margin-bottom: 16px;
 }

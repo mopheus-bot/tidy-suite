@@ -23,7 +23,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { EMPTY_ONBOARDING, type OnboardingState } from '../db/schema';
 import type { Env } from '../lib/env';
-import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary, APP_TOPNAV } from '../lib/page';
 import {
   computeDashboardTransition,
@@ -40,6 +40,7 @@ import {
   getProspectsByStageWidget,
   getAiDraftsWidget,
   getInvoicesAgingWidget,
+  DEFAULT_LAYOUT_JSON,
 } from '../lib/dashboard-widgets';
 import type { Tier } from '../lib/auth-middleware';
 
@@ -98,6 +99,7 @@ function renderDashboardV2({
   user, orgs, trial, widgetRowHtml,
   featureCardsHtml, processFlowsHtml,
   onboardingState, autoMarkedSent, hasCustomers, hasProspects, hasPdf, tier, currentPath,
+  canEdit, isEditMode, hiddenWidgets,
 }: {
   user: SessionUser;
   orgs: OrgSummary[];
@@ -112,6 +114,9 @@ function renderDashboardV2({
   hasPdf: boolean;
   tier: Tier;
   currentPath: string;
+  canEdit: boolean;
+  isEditMode: boolean;
+  hiddenWidgets: string[];
 }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
@@ -156,7 +161,18 @@ function renderDashboardV2({
       })}
 
       <main id="main-content" tabindex="-1" aria-label="Dashboard">
-        <section class="dash-grid" aria-label="Dashboard widgets">
+        <section class="dash-grid" aria-label="Dashboard widgets"${isEditMode ? ' data-edit-mode="1"' : ''}>
+          ${canEdit ? `
+            <div class="dash-edit-bar">
+              ${isEditMode
+                ? `<a class="dash-btn dash-btn-sm" href="/app">Done</a>
+                   <span class="dash-edit-hint">Click a widget's <span aria-hidden="true">×</span> to remove it.</span>
+                   <button type="button" class="dash-btn dash-btn-sm dash-btn-primary" id="dash-save-btn">Save layout</button>
+                   <button type="button" class="dash-btn dash-btn-sm" id="dash-cancel-btn">Cancel</button>`
+                : `<a class="dash-btn dash-btn-sm" href="/app?edit=1">Edit dashboard</a>`
+              }
+            </div>
+          ` : ''}
           ${widgetRowHtml}
         </section>
 
@@ -268,6 +284,95 @@ function renderDashboardV2({
           });
         }
         setInterval(tickTimestamps, 30000);
+
+        // PR 4b — Edit Dashboard mode.
+        // When the page renders with ?edit=1, each widget
+        // section gets a data-edit-mode=1 attribute and a
+        // remove button. Clicking the × visually removes the
+        // widget from the DOM (data-hidden set on the section
+        // + display:none) but doesn't persist. Clicking "Save
+        // layout" collects all hidden ids + the current layout
+        // shape and PUTs to /app/api/dashboard/layout, then
+        // navigates to /app (clean state, no edit=1). "Cancel"
+        // just navigates back to /app — no persistence.
+        (function () {
+          var grid = document.querySelector('.dash-grid');
+          if (!grid || !grid.hasAttribute('data-edit-mode')) return;
+          var saveBtn = document.getElementById('dash-save-btn');
+          var cancelBtn = document.getElementById('dash-cancel-btn');
+          if (!saveBtn || !cancelBtn) return;
+
+          // Remove-widget clicks. Toggle a data-hidden attr on
+          // the section + visually hide it. We keep the section
+          // in the DOM so we can later include the id in the
+          // hiddenWidgets[] payload.
+          grid.addEventListener('click', function (ev) {
+            var t = ev.target;
+            if (!(t instanceof Element)) return;
+            var btn = t.closest('[data-widget-remove]');
+            if (!btn) return;
+            var id = btn.getAttribute('data-widget-remove');
+            if (!id) return;
+            var widget = grid.querySelector('[data-widget-id="' + id + '"]');
+            if (!widget) return;
+            if (widget.getAttribute('data-hidden') === '1') {
+              // Restore.
+              widget.removeAttribute('data-hidden');
+            } else {
+              widget.setAttribute('data-hidden', '1');
+            }
+          });
+
+          // Cancel — just navigate back. No persistence.
+          cancelBtn.addEventListener('click', function () {
+            window.location.href = '/app';
+          });
+
+          // Save — collect hidden ids + the current widget shape,
+          // PUT to the layout endpoint, then navigate to /app.
+          saveBtn.addEventListener('click', function () {
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Saving…';
+            // Hidden widgets = sections with data-hidden="1" PLUS
+            // widgets already hidden server-side (e.g. aiDrafts on
+            // Free tier — already omitted from DOM, no need to
+            // re-send). For the v1 layout we only persist the
+            // current hiddenWidgets[].
+            var hidden = [];
+            grid.querySelectorAll('[data-hidden="1"]').forEach(function (el) {
+              var id = el.getAttribute('data-widget-id');
+              if (id) hidden.push(id);
+            });
+            // Also keep the ones already in the DOM (from the
+            // server-render) that the user removed previously.
+            // The page already has only the visible ones in the
+            // DOM, so hidden[] is the right list.
+            // For the widgets[] array, snapshot the current
+            // visible widgets in DOM order. v1 ignores this on
+            // render, but v2 will use it. Forward-compat.
+            var widgets = [];
+            grid.querySelectorAll('[data-widget-id]').forEach(function (el, i) {
+              var id = el.getAttribute('data-widget-id');
+              var size = el.getAttribute('data-widget-size');
+              if (id) widgets.push({ id: id, size: parseInt(size || '6', 10), position: i });
+            });
+            fetch('/app/api/dashboard/layout', {
+              method: 'PUT', credentials: 'include',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({ widgets: widgets, hiddenWidgets: hidden }),
+            })
+              .then(function (r) {
+                if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
+                return r.json();
+              })
+              .then(function () { window.location.href = '/app'; })
+              .catch(function () {
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'Save layout';
+                alert('Save failed. Please try again.');
+              });
+          });
+        })();
       })();
     </script>
   `;
@@ -963,7 +1068,40 @@ app.get('/', async (c) => {
   // Load the user's orgs (cookie-driven, sets `isActive` on the active one).
   const { orgs } = await loadUserOrgs(c, user);
   const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
+  const activeOrgRole = orgs.find((o) => o.id === activeOrgId)?.role;
   const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
+
+  // PR 4b — read the org's dashboard layout. The row drives
+  // `hiddenWidgets[]` in the v1 render (size/position is v2).
+  // Default to the v1 spec when the org has no row.
+  let hiddenWidgets: string[] = [];
+  if (activeOrgId) {
+    try {
+      const db = getDb(c.env.DB);
+      const layoutRow = await db
+        .select({ layoutJson: schema.dashboardLayouts.layoutJson })
+        .from(schema.dashboardLayouts)
+        .where(eq(schema.dashboardLayouts.orgId, activeOrgId))
+        .limit(1);
+      const layoutJson = layoutRow[0]?.layoutJson ?? DEFAULT_LAYOUT_JSON;
+      const parsed = JSON.parse(layoutJson) as { hiddenWidgets?: unknown };
+      if (Array.isArray(parsed.hiddenWidgets)) {
+        hiddenWidgets = parsed.hiddenWidgets.filter(
+          (x): x is string => typeof x === 'string',
+        );
+      }
+    } catch (err) {
+      console.error('[dashboard] failed to read layout for org', activeOrgId, err);
+      // Fall through with hiddenWidgets=[] (default layout).
+    }
+  }
+
+  // PR 4b — ?edit=1 toggles the edit-mode chrome. Only owner/admin
+  // can be in edit mode; member gets the same page (the button is
+  // hidden, but the query param alone is also a no-op defense).
+  const isEditMode =
+    new URL(c.req.url).searchParams.get('edit') === '1' &&
+    hasRoleAtLeast(activeOrgRole, 'admin');
 
   // For the first-run onboarding card, count bids + customers in the
   // active org. Cheap COUNT queries; no caching — the dashboard's
@@ -1089,7 +1227,7 @@ app.get('/', async (c) => {
     const allData: AllWidgetsData = {
       numbers, bidsByStatus, todaySchedule, recentActivity, prospectsByStage, aiDrafts, invoicesAging,
     };
-    const widgetRowHtml = renderDashboardWidgets(allData, tier);
+    const widgetRowHtml = renderDashboardWidgets(allData, tier, hiddenWidgets, isEditMode);
 
     // PR 3 — feature cards row (always rendered) and process flows
     // row (persistent, all 4 stages, no visibility predicates).
@@ -1107,6 +1245,9 @@ app.get('/', async (c) => {
         hasCustomers, hasProspects, hasPdf,
         tier,
         currentPath: c.req.path,
+        canEdit: hasRoleAtLeast(activeOrgRole, 'admin'),
+        isEditMode,
+        hiddenWidgets,
       }),
       200,
       { 'Cache-Control': 'no-store' },
