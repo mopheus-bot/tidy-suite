@@ -203,6 +203,70 @@ better-auth 1.x Drizzle SQLite expectations.
 Invites are **not** in v0.8 (deferred). Multi-org exists; invite flow
 doesn't yet. Single-user-per-org is the common case.
 
+### 3.5 Sign-in / sign-out UX contract (locked 2026-08-10)
+
+Three things have to be true for the sign-in and sign-out flows to feel
+right. All three are real bugs we've shipped and re-shipped; locking
+them here so the next pass doesn't re-litigate.
+
+**1. Set-Cookie commit race.** The sign-in `fetch('/api/auth/sign-in/email')`
+returns `Set-Cookie` headers. Browsers commit cookies asynchronously;
+navigating immediately with `window.location.href` can race the commit
+and the next request goes out without the session cookie. The form's
+`waitForSessionThenNavigate(attempts, delayMs)` helper in
+`app/src/routes/app.ts` polls `/api/auth/get-session` until it returns
+**200 with a non-null `data.session`** (NOT just 200 — better-auth
+returns 200 + `null` when no session is readable; verified live
+2026-08-10) before navigating. Hard cap: 20 attempts × 100ms = 2s. The
+non-null check is the load-bearing line; the `r.ok` check alone fires
+on the first poll (200 + null) and the user lands back on the form.
+
+**2. bfcache (back/forward cache).** Safari + Chrome + Firefox cache the
+full HTML response in the bfcache on top-level navigation. The user
+sees the **previous** page state after sign-in or sign-out ("page
+behind"): after sign-in, the form (cached); after sign-out, the
+dashboard (cached, even though the new request has no session).
+`Cache-Control: no-store` on `/app/*` does NOT fully prevent this —
+Chrome + Safari's bfcache implementations ignore it for top-level
+navigations. Two layers of defense:
+
+- **`pageshow` handler in `renderShell`** (`app/src/lib/page.ts`) —
+  every signed-in `/app/*` page AND the sign-in form force-reload on
+  bfcache restoration via `event.persisted`. Belt: makes any cached
+  `/app` page refetch fresh.
+- **URL cache-buster** — the sign-in polling helper navigates to
+  `/app?b=<Date.now()>`; the sign-out handler navigates to `/?b=<Date.now()>`.
+  The bfcache is keyed on the full URL, so different `?b=` values are
+  different cache entries. Suspenders: even if the bfcache somehow
+  restores, the pageshow handler reloads.
+
+Playwright headless tests do NOT reproduce the bfcache case (Playwright
+disables bfcache in new contexts). Regression test:
+`app/scripts/test-bfcache-login.cjs` — full sign-up → sign-out → "Log
+in" → sign-in flow. Must show the form after sign-out + login click
+(not the cached dashboard), and the dashboard after re-signing-in.
+
+**3. No-cache on `/app/*`.** Every `/app/*` response carries
+`Cache-Control: no-store` via a Hono middleware in
+`app/src/index.ts`. Prevents stale 302 redirects from being cached (a
+previous bug — `c.redirect('/app/sign-in')` cached the bad Location
+header and the browser kept redirecting to the dead route even after
+the source was fixed). Also covers the 200 dashboard render, the 302
+redirect, and the 404 from the notFound handler.
+
+**Forward rules:**
+
+- Any future redirect on the `/app/*` surface MUST be a 302 to a route
+  that exists. A redirect to a non-existent route surfaces as a JSON
+  404 from the 404 handler — confusing to users.
+- The `pageshow` handler MUST stay. Don't remove it. bfcache
+  restoration without the reload is a one-render flash of the wrong
+  state — subtle, but it erodes trust every login.
+- The `?b=` URL cache-buster on sign-in and sign-out is a defense-in-
+  depth, not a primary fix. If the bfcache + pageshow handler combo
+  ever stops working, the URL busting will still prevent stale
+  restoration. Keep both.
+
 ---
 
 ## 4. API Surface
