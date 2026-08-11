@@ -1587,6 +1587,11 @@ async function renderBidPdf(
       hoursX100: li.hoursX100,
       rateCentsPerHour: li.rateCentsPerHour,
       totalCents: li.totalCents,
+      // v3 proposal redesign (2026-08-11): pass count + freq
+      // through so the renderer can show "x2" in the sub-line
+      // and "monthly" / "per visit" next to the price.
+      count: li.count,
+      freq: li.freq,
     })),
     subtotals,
   });
