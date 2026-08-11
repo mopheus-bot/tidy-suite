@@ -299,8 +299,9 @@ describe('renderInvoice', () => {
     expect(doc.getPageCount()).toBe(1);
   });
 
-  it('v3: uses 2-column layout for 9-16 line items', async () => {
-    for (const n of [9, 12, 16]) {
+  it('v3: 1-column layout for 9-12 line items (tighter settings)', async () => {
+    // Invoice 9-12 branch: 1-col, 9pt body, 5+5 padding, 22pt total.
+    for (const n of [9, 12]) {
       const input = sampleInvoiceInput();
       input.lineItems = Array.from({ length: n }, (_, i) => ({
         description: `Area ${i + 1}`,
@@ -315,13 +316,33 @@ describe('renderInvoice', () => {
     }
   });
 
-  it('v3: 2-col truncates long descriptions with … so they don\'t collide with QTY', async () => {
-    // The 2-col layout has tight horizontal space. Long descriptions
-    // are truncated with an ellipsis rather than overflowing into the
-    // QTY column. This is the v3 edge-case behavior locked 2026-08-11.
+  it('v3: 1-column compact layout for 13-16 line items (8pt body, tightest settings)', async () => {
+    // Invoice 13-16 branch: 1-col, 8pt body, 3+3 padding, 18pt total.
+    // Added 2026-08-11 after the user pointed out that the 16-item
+    // max case had the totals crashing into the From / footer block.
+    for (const n of [13, 16]) {
+      const input = sampleInvoiceInput();
+      input.lineItems = Array.from({ length: n }, (_, i) => ({
+        description: `Area ${i + 1}`,
+        qtyX100: 100,
+        rateCents: 5800,
+        totalCents: 5800,
+        sortOrder: i,
+      }));
+      const bytes = await renderInvoice(input);
+      const doc = await PDFDocument.load(bytes);
+      expect(doc.getPageCount()).toBe(1);
+    }
+  });
+
+  it('v3: 1-column full-width descriptions, no truncation (even at 12 items)', async () => {
+    // After dropping 2-col (locked 2026-08-11), the invoice has full
+    // page width for descriptions. Even long ones like "Day porter —
+    // daytime coverage (Aug 2026)" render in full at 9pt body in the
+    // 9-12 branch.
     const input = sampleInvoiceInput();
-    input.lineItems = Array.from({ length: 9 }, (_, i) => ({
-      description: 'Day porter — daytime coverage (Aug 2026)', // 42 chars, way too long for 2-col
+    input.lineItems = Array.from({ length: 12 }, (_, i) => ({
+      description: 'Day porter — daytime coverage (Aug 2026)', // 42 chars
       qtyX100: 100,
       rateCents: 5800,
       totalCents: 5800,
@@ -334,6 +355,9 @@ describe('renderInvoice', () => {
   });
 
   it('v3: throws a clear error when invoice has more than 16 line items', async () => {
+    // Cap raised from 12 to 16 on 2026-08-11 — see the 13-16 branch
+    // test above. >16 still throws and tells the caller to use a
+    // multi-page template.
     const input = sampleInvoiceInput();
     input.lineItems = Array.from({ length: 20 }, (_, i) => ({
       description: `Area ${i + 1}`,
@@ -342,7 +366,7 @@ describe('renderInvoice', () => {
       totalCents: 5800,
       sortOrder: i,
     }));
-    await expect(renderInvoice(input)).rejects.toThrow(/v3 one-page template caps at 16/);
+    await expect(renderInvoice(input)).rejects.toThrow(/v3 invoice template caps at 16/);
   });
 
   it('v3: renders the PAID stamp when status is paid', async () => {

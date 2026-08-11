@@ -572,9 +572,10 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   // 6. "LINE ITEMS" eyebrow — anchored to a fixed y so the rest of
   //    the layout (table → SCOPE → total → sig → From → footer)
   //    lands at predictable positions. The eyebrow Y is set per
-  //    branch in `settings.itemsEyebrowY` (540 for 1-col ≤4 + 2-col
-  //    9-16, 580 for 1-col 5-8 — gives the compressed layout room
-  //    to fit 8 rows + bottom block on a single page).
+  //    branch in `settings.itemsEyebrowY` (540 for 1-col ≤4, 580 for
+  //    1-col 5-8, 540 for 2-col 9-12, 560 for 2-col 13-16 — the
+  //    13-16 case moves up 20pt so the sig block + From + footer
+  //    have breathing room at the bottom of the page).
   //
   //    The actual draw is deferred to AFTER the branch block (below)
   //    so the eyebrow ends up at the correct per-branch y. The
@@ -639,12 +640,19 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
    * Layout settings for each branch. Single source of truth for all
    * the spacing/sizing decisions. Tuned by hand against the page
    * geometry (US Letter, 72pt margins, ~720pt content height).
+   *
+   * `itemsEyebrowY` is adaptive for the 2-col branch: 540 for 9-12
+   * (matches the v0 design) and 560 for 13-16 (moved up 20pt so the
+   * sig block + From + footer have breathing room at the bottom of
+   * the page — without this, the 16-item case lands the sig line at
+   * y=118 with From at y=86, only 32pt apart and visually crammed).
    */
+  const itemsEyebrowY2Col = itemCount > 12 ? 560 : 540;
   const settings = useTwoColumn
     ? {
         mainSize: 9, freqSize: 8, subSize: 7,
         subRowGap: 12, ruleGap: 8, interRowGap: 14, subIndent: 12,
-        itemsEyebrowY: 540,
+        itemsEyebrowY: itemsEyebrowY2Col,
         scopeCount: 4, scopeFontSize: 9, scopeLineGap: 12,
         totalSize: 22,
       }
@@ -1178,149 +1186,144 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   drawMetaRow('Status', input.status.toUpperCase(), { color: statusColor, bold: true });
 
   // =====================================================================
-  // 6. LINE ITEMS table — adaptive layout by line count.
+  // 6. LINE ITEMS table — single-column with even vertical spacing.
   //
-  //    Branch on line count (locked 2026-08-11, matches the proposal):
-  //      1-4 items   → 1-column, full v3 design (11pt body, 28pt total)
-  //      5-8 items   → 1-column, compressed   (10pt body, 24pt total)
-  //      9-16 items  → 2-column, tight         (9pt body,  22pt total)
+  //    Decision (locked 2026-08-11, after edge-case review):
+  //    The invoice has 4 columns (Description + QTY + RATE + TOTAL).
+  //    2-column layouts don't have enough horizontal space for those 4
+  //    columns without truncating descriptions aggressively. So the
+  //    invoice stays 1-column for ALL item counts.
+  //
+  //    Each row has even padding above and below the text (8pt + 8pt
+  //    for 1-8 items, 5pt + 5pt for 9-12 items), so the table
+  //    distributes evenly down the page. The proposal still uses
+  //    2-column for >8 items (its 2-col is wider because it only
+  //    has 2 visual columns: description + price).
+  //
+  //    Cap = 16 (raised from 12 on 2026-08-11 after the user pointed
+  //    out that the 16-item max case had the totals crashing into the
+  //    From / footer block). The 13-16 branch uses an even tighter
+  //    table (8pt body, 3+3 padding, 18pt total) so 16 items fit on
+  //    a single page with room for PAYMENT TERMS + Subtotal + Total
+  //    Due + From + footer below.
+  //
+  //    Branch on line count (locked 2026-08-11, updated 2026-08-11 for 13-16):
+  //      1-4 items   → 1-column, full v3   (11pt body, 28pt row, 28pt total)
+  //      5-8 items   → 1-column, compressed (10pt body, 24pt row, 24pt total)
+  //      9-12 items  → 1-column, tight     (9pt body, 20pt row, 22pt total)
+  //      13-16 items → 1-column, compact   (8pt body, 14pt row, 18pt total)
   //      > 16 items  → throw (use a multi-page template — future slice)
-  //
-  //    The invoice is simpler than the proposal (no sub-line, no
-  //    SCOPE block, no signature block), so the 8-item threshold
-  //    fits even more comfortably. Same cap for consistency.
   // =====================================================================
   const itemCount = input.lineItems.length;
   if (itemCount > 16) {
     throw new Error(
-      `Invoice has ${itemCount} line items; the v3 one-page template caps at 16. ` +
+      `Invoice has ${itemCount} line items; the v3 invoice template caps at 16. ` +
       `Use a multi-page template for larger invoices.`,
     );
   }
-  const useTwoColumn = itemCount > 8;
 
-  const invSettings = useTwoColumn
-    ? { mainSize: 9,  rowGap: 14, itemsEyebrowY: 470, totalSize: 22 }
+  const invSettings = itemCount > 12
+    ? { mainSize: 8, rowGap: 14, padTop: 3, padBottom: 3, itemsEyebrowY: 460, totalSize: 18 }
+    : itemCount > 8
+    ? { mainSize: 9,  rowGap: 20, padTop: 5, padBottom: 5, itemsEyebrowY: 470, totalSize: 22 }
     : itemCount > 4
-    ? { mainSize: 10, rowGap: 18, itemsEyebrowY: 470, totalSize: 24 }
-    : { mainSize: 11, rowGap: 24, itemsEyebrowY: 470, totalSize: 28 };
+    ? { mainSize: 10, rowGap: 24, padTop: 8, padBottom: 8, itemsEyebrowY: 470, totalSize: 24 }
+    : { mainSize: 11, rowGap: 28, padTop: 8, padBottom: 8, itemsEyebrowY: 470, totalSize: 28 };
 
-  let itemsEyebrowY = invSettings.itemsEyebrowY;
+  const itemsEyebrowY = invSettings.itemsEyebrowY;
   page.drawText('LINE ITEMS', {
     x: MARGIN_X, y: itemsEyebrowY,
     size: 9, font: helvBold, color: INK_SOFT,
   });
 
-  /** Draw one column of the line items table. Returns the last row baseline. */
-  function drawInvColumn(
-    items: InvoiceLineItem[],
-    colX: number,
-    colWidth: number,
-    startY: number
-  ): number {
-    const sz = invSettings.mainSize;
-    const tableHeaderY = startY - 14;
-    page.drawText('DESCRIPTION', {
-      x: colX, y: tableHeaderY,
+  // Header row.
+  const colWidth = PAGE_WIDTH - MARGIN_X * 2;
+  const tableHeaderY = itemsEyebrowY - 14;
+  page.drawText('DESCRIPTION', {
+    x: MARGIN_X, y: tableHeaderY,
+    size: 8, font: helvBold, color: INK_SOFT,
+  });
+  // Right edges for the 3 numeric columns. All in the 1-col layout.
+  const qtyRightX = MARGIN_X + colWidth - 280;
+  const rateRightX = MARGIN_X + colWidth - 150;
+  const totalRightX = MARGIN_X + colWidth;
+  const drawRightHeader = (text: string, xRight: number) => {
+    const w = helvBold.widthOfTextAtSize(text, 8);
+    page.drawText(text, {
+      x: xRight - w, y: tableHeaderY,
       size: 8, font: helvBold, color: INK_SOFT,
     });
-    // Right edges, scaled to column width. Reserve space for QTY
-    // (~32pt) + RATE (~38pt) + TOTAL (~52pt) + 8pt gaps between
-    // them = 138pt. Description gets the remainder.
-    const RESERVED_FOR_QTY_RATE_TOTAL = 138;
-    const qtyRightX = colX + colWidth - RESERVED_FOR_QTY_RATE_TOTAL + 32;
-    const rateRightX = colX + colWidth - RESERVED_FOR_QTY_RATE_TOTAL + 32 + 46;
-    const totalRightX = colX + colWidth;
-    const descMaxWidth = colWidth - RESERVED_FOR_QTY_RATE_TOTAL - 8;
-    const drawRightHeader = (text: string, xRight: number) => {
-      const w = helvBold.widthOfTextAtSize(text, 8);
-      page.drawText(text, {
-        x: xRight - w, y: tableHeaderY,
-        size: 8, font: helvBold, color: INK_SOFT,
-      });
-    };
-    drawRightHeader('QTY', qtyRightX);
-    drawRightHeader('RATE', rateRightX);
-    drawRightHeader('TOTAL', totalRightX);
-    page.drawLine({
-      start: { x: colX, y: tableHeaderY - 4 },
-      end: { x: colX + colWidth, y: tableHeaderY - 4 },
-      thickness: 0.5, color: HAIRLINE,
-    });
-    let rowY = tableHeaderY - 20;
-    for (let i = 0; i < items.length; i++) {
-      const li = items[i]!;
-      // Truncate the description to fit the available column width,
-      // so it doesn't collide with the QTY column. Adds "..." if
-      // truncated. The 2-col layout has the tightest width, so
-      // most descriptions will get cut.
-      const desc = truncateToWidth(li.description, sz, helv, descMaxWidth);
-      page.drawText(desc, {
-        x: colX, y: rowY,
-        size: sz, font: helv, color: INK,
-      });
-      const qtyText = `${formatQty(li.qtyX100)} hrs`;
-      const qtyW = helv.widthOfTextAtSize(qtyText, sz);
-      page.drawText(qtyText, {
-        x: qtyRightX - qtyW, y: rowY,
-        size: sz, font: helv, color: INK,
-      });
-      const rateText = formatCents(li.rateCents);
-      const rateW = helv.widthOfTextAtSize(rateText, sz);
-      page.drawText(rateText, {
-        x: rateRightX - rateW, y: rowY,
-        size: sz, font: helv, color: INK,
-      });
-      const totText = formatCents(li.totalCents);
-      const totW = helvBold.widthOfTextAtSize(totText, sz);
-      page.drawText(totText, {
-        x: totalRightX - totW, y: rowY,
-        size: sz, font: helvBold, color: INK,
-      });
-      if (i < items.length - 1) {
-        page.drawLine({
-          start: { x: colX, y: rowY - 8 },
-          end: { x: colX + colWidth, y: rowY - 8 },
-          thickness: 0.5, color: HAIRLINE,
-        });
-      }
-      rowY -= invSettings.rowGap;
-    }
-    return rowY;
-  }
+  };
+  drawRightHeader('QTY', qtyRightX);
+  drawRightHeader('RATE', rateRightX);
+  drawRightHeader('TOTAL', totalRightX);
+  // Hairline under the header row.
+  page.drawLine({
+    start: { x: MARGIN_X, y: tableHeaderY - 4 },
+    end: { x: MARGIN_X + colWidth, y: tableHeaderY - 4 },
+    thickness: 0.5, color: HAIRLINE,
+  });
 
   // Sort line items by sortOrder (stable).
   const sortedItems = [...input.lineItems].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
-  let lastRowY: number;
-  const totalRightX = PAGE_WIDTH - MARGIN_X;
-  if (!useTwoColumn) {
-    const colWidth = PAGE_WIDTH - MARGIN_X * 2;
-    lastRowY = drawInvColumn(sortedItems, MARGIN_X, colWidth, invSettings.itemsEyebrowY);
-  } else {
-    const colGap = 24;
-    const colWidth = (PAGE_WIDTH - MARGIN_X * 2 - colGap) / 2;
-    const colXLeft = MARGIN_X;
-    const colXRight = MARGIN_X + colWidth + colGap;
-    const startY = invSettings.itemsEyebrowY;
-    const half = Math.ceil(sortedItems.length / 2);
-    const col1 = sortedItems.slice(0, half);
-    const col2 = sortedItems.slice(half);
-    const lastRow1 = drawInvColumn(col1, colXLeft, colWidth, startY);
-    const lastRow2 = drawInvColumn(col2, colXRight, colWidth, startY);
-    lastRowY = Math.min(lastRow1, lastRow2);
+  // Data rows. Each row has `padTop` pt of breathing above the text
+  // and `padBottom` pt below, so the table distributes evenly
+  // down the page. The hairline sits at the BOTTOM of each row
+  // (i.e. just below the text + padBottom), giving a clean
+  // bottom-bordered look.
+  let rowTopY = tableHeaderY - 4 - invSettings.padTop;
+  for (let i = 0; i < sortedItems.length; i++) {
+    const li = sortedItems[i]!;
+    const textY = rowTopY - invSettings.mainSize;
+    // Description (no truncation — the 1-col layout has full width).
+    page.drawText(li.description, {
+      x: MARGIN_X, y: textY,
+      size: invSettings.mainSize, font: helv, color: INK,
+    });
+    // Qty
+    const qtyText = `${formatQty(li.qtyX100)} hrs`;
+    const qtyW = helv.widthOfTextAtSize(qtyText, invSettings.mainSize);
+    page.drawText(qtyText, {
+      x: qtyRightX - qtyW, y: textY,
+      size: invSettings.mainSize, font: helv, color: INK,
+    });
+    // Rate
+    const rateText = formatCents(li.rateCents);
+    const rateW = helv.widthOfTextAtSize(rateText, invSettings.mainSize);
+    page.drawText(rateText, {
+      x: rateRightX - rateW, y: textY,
+      size: invSettings.mainSize, font: helv, color: INK,
+    });
+    // Total (bold)
+    const totText = formatCents(li.totalCents);
+    const totW = helvBold.widthOfTextAtSize(totText, invSettings.mainSize);
+    page.drawText(totText, {
+      x: totalRightX - totW, y: textY,
+      size: invSettings.mainSize, font: helvBold, color: INK,
+    });
+    // Hairline at the bottom of the row's padding zone.
+    const ruleY = rowTopY - invSettings.mainSize - invSettings.padBottom;
+    page.drawLine({
+      start: { x: MARGIN_X, y: ruleY },
+      end: { x: MARGIN_X + colWidth, y: ruleY },
+      thickness: 0.5, color: HAIRLINE,
+    });
+    // Advance to the next row.
+    rowTopY = ruleY - invSettings.padTop;
   }
   // Heavy rule below the table.
+  const lastRowY = rowTopY + invSettings.padTop;
   page.drawLine({
-    start: { x: MARGIN_X, y: lastRowY + 4 },
-    end: { x: PAGE_WIDTH - MARGIN_X, y: lastRowY + 4 },
+    start: { x: MARGIN_X, y: lastRowY + 2 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: lastRowY + 2 },
     thickness: 1.0, color: INK,
   });
-  let rowY = lastRowY - 14;
+  let rowY = lastRowY - 10;
 
   // =====================================================================
   // 7. PAYMENT TERMS block (full width, mirrors the proposal's SCOPE).
-  //    Eyebrow + 3 bullets at 14pt apart, then a thin rule.
+  //    Eyebrow + 3 bullets. Tighter in 9-16 mode to fit on one page.
   // =====================================================================
   const termsEyebrowY = rowY;
   page.drawText('PAYMENT TERMS', {
@@ -1328,16 +1331,21 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
     size: 9, font: helvBold, color: INK_SOFT,
   });
   const termsLines = input.paymentTerms ?? DEFAULT_INVOICE_TERMS;
-  let termsY = termsEyebrowY - 14;
+  // 13-16 branch uses even tighter terms (7pt / 10pt gap) so the 8pt
+  // body table + 3 terms lines fit between the heavy rule and the
+  // totals block on one page.
+  const termsFontSize = itemCount > 12 ? 7 : itemCount > 8 ? 8 : 10;
+  const termsLineGap = itemCount > 12 ? 10 : itemCount > 8 ? 11 : 14;
+  let termsY = termsEyebrowY - (itemCount > 12 ? 10 : itemCount > 8 ? 12 : 14);
   for (const line of termsLines) {
     page.drawText('—  ' + line, {
       x: MARGIN_X, y: termsY,
-      size: 10, font: helv, color: INK_SOFT,
+      size: termsFontSize, font: helv, color: INK_SOFT,
     });
-    termsY -= 14;
+    termsY -= termsLineGap;
   }
   // Thin rule above the totals block.
-  const totalRuleY = termsY - 14;
+  const totalRuleY = termsY - (itemCount > 12 ? 8 : itemCount > 8 ? 10 : 14);
   page.drawLine({
     start: { x: MARGIN_X, y: totalRuleY },
     end: { x: PAGE_WIDTH - MARGIN_X, y: totalRuleY },
@@ -1347,31 +1355,32 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   // =====================================================================
   // 8. Totals block (right-aligned under the thin rule).
   //    Subtotal / Tax (if non-zero) / Total Due.
-  //    Total Due is the visual hero — 28pt Times Bold Italic.
-  //    Matches the proposal's Monthly Total treatment.
+  //    Total Due is the visual hero — size adapts per branch.
   // =====================================================================
-  let totY = totalRuleY - 16;
+  const totalsFontSize = itemCount > 12 ? 8 : itemCount > 8 ? 9 : 11;
+  const totalsLineGap = itemCount > 12 ? 11 : itemCount > 8 ? 13 : 16;
+  let totY = totalRuleY - (itemCount > 12 ? 11 : itemCount > 8 ? 13 : 16);
   page.drawText('Subtotal', {
     x: MARGIN_X, y: totY,
-    size: 11, font: helv, color: INK_SOFT,
+    size: totalsFontSize, font: helv, color: INK_SOFT,
   });
-  let amtW = helv.widthOfTextAtSize(formatCents(input.subtotalCents), 11);
+  let amtW = helv.widthOfTextAtSize(formatCents(input.subtotalCents), totalsFontSize);
   page.drawText(formatCents(input.subtotalCents), {
     x: totalRightX - amtW, y: totY,
-    size: 11, font: helv, color: INK,
+    size: totalsFontSize, font: helv, color: INK,
   });
-  totY -= 16;
+  totY -= totalsLineGap;
   if (input.taxCents !== 0) {
     page.drawText('Tax', {
       x: MARGIN_X, y: totY,
-      size: 11, font: helv, color: INK_SOFT,
+      size: totalsFontSize, font: helv, color: INK_SOFT,
     });
-    amtW = helv.widthOfTextAtSize(formatCents(input.taxCents), 11);
+    amtW = helv.widthOfTextAtSize(formatCents(input.taxCents), totalsFontSize);
     page.drawText(formatCents(input.taxCents), {
       x: totalRightX - amtW, y: totY,
-      size: 11, font: helv, color: INK,
+      size: totalsFontSize, font: helv, color: INK,
     });
-    totY -= 20;
+    totY -= totalsLineGap + 4;
   } else {
     totY -= 4;
   }
@@ -1380,7 +1389,7 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   const totalLabelY = totalAmountY + (invSettings.totalSize * 0.78 - 9);
   page.drawText('Total Due', {
     x: MARGIN_X, y: totalLabelY,
-    size: 11, font: helv, color: INK_SOFT,
+    size: totalsFontSize, font: helv, color: INK_SOFT,
   });
   const totalText = formatCents(input.totalCents);
   const totalW = timesBoldItalic.widthOfTextAtSize(totalText, invSettings.totalSize);
