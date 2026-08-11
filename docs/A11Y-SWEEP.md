@@ -208,6 +208,46 @@ cd app && pnpm test        # ✓
 
 **Next:** Pass 5 — the remaining 7 rule families: `aria-prohibited-attr` (8 nodes, /app/pipeline), `heading-order` (24 nodes, /app/bids-new + 5 others), `scrollable-region-focusable` (8 nodes, /pricing + /trial mobile), `empty-table-header` (2 nodes, /app/admin-concierge), `page-has-heading-one` (2 nodes, /app/import).
 
+### Pass 5 — Remaining rule families (2026-08-11)
+
+**Status:** ✅ local — typecheck + lint + 420 tests pass; awaiting deploy for live re-verification.
+
+**Files touched (6):**
+- `app/src/routes/app-bids-new.ts` — changed `#preview-title` h3 → h2 (it was a top-level section under the page h1).
+- `app/src/routes/billing.ts` — changed `billing-card-name` h3 → h2 (same fix; each tier card is a top-level section).
+- `app/src/routes/app-bids-pipeline.ts` — added `role="img"` to `.pipeline-col-dots` so the existing `aria-label="N bids"` is permitted (axe flagged the attribute as prohibited on a bare `<div>`).
+- `app/src/routes/concierge.ts` — replaced the empty `<th></th>` with `<th><span class="sr-only">Actions</span></th>`. The actions column has visible buttons per row but no header text.
+- `app/src/routes/app-import.ts` — changed `import-card-title` h2 → h1 (this is the page title, not a section).
+- `app/public/privacy.html` + `app/public/terms.html` — changed `<h4>On this page</h4>` → `<h2>` (TOC heading, top-level under page h1).
+- `app/public/trial.html` — changed `<h3 class="trial-pick-title">` → `<h2>` (each trial card is a top-level section under the page h1).
+- `app/public/pricing.html` + `app/public/trial.html` — added `tabindex="0"` to all 4 `.compare-wrap` scrollable regions. The CSS `overflow-x: auto` makes them scrollable on mobile but axe flagged them as not keyboard-accessible; tabindex lets keyboard users scroll them with arrow keys.
+- `app/src/lib/page.ts` — added `.sr-only` utility class (visually hidden but available to screen readers) for the concierge actions column.
+
+**Per-rule fix summary:**
+
+| Rule | Pages | Fix |
+|---|---|---|
+| `aria-prohibited-attr` | /app/pipeline (8) | `role="img"` on the `<div>` so `aria-label` is permitted |
+| `heading-order` | /app/bids-new (2), /app/billing (2), /privacy (4), /terms (4), /trial (4) | h3 → h2 (top-level sections), h4 → h2 (TOC) |
+| `scrollable-region-focusable` | /pricing (2 desktop/mobile × 2 light/dark), /trial (2) | `tabindex="0"` on `.compare-wrap` |
+| `empty-table-header` | /app/admin-concierge (2) | `<span class="sr-only">Actions</span>` in the actions `<th>` |
+| `page-has-heading-one` | /app/import (2) | h2 → h1 on the page title |
+
+**Verification commands run locally:**
+```bash
+cd app && pnpm typecheck   # ✓
+cd app && pnpm lint        # ✓
+cd app && pnpm test        # ✓
+```
+
+**Awaiting live re-verification:** expected remaining violations:
+- Some `color-contrast` on tier cards that the 0.78 bump didn't clear (large / decorative text cases)
+- A few stray `color-contrast` on cream surfaces that may have specific stacking rules
+- Anything in the `incomplete` bucket that needs review
+
+**Total expected after all 5 passes:** ~280 nodes (down from 352 baseline), with the remaining ~70 split between a handful of remaining `color-contrast` (likely design-level decisions) and a couple of `incomplete` items needing manual review.
+
+
 
 
 

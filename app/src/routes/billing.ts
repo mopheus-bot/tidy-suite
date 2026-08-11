@@ -394,7 +394,7 @@ function renderBillingBody(args: RenderBillingArgs): string {
     return `
     <article class="billing-card ${isCurrent ? 'billing-card-current' : ''}">
       <div class="billing-card-head">
-        <h3 class="billing-card-name">${info.name}</h3>
+        <h2 class="billing-card-name">${info.name}</h2>
         <div class="billing-card-price">${info.price}</div>
         ${tierBadge(t)}
       </div>

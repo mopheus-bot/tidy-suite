@@ -232,7 +232,7 @@ function renderBidBuilder(opts: {
 
           <div class="preview-card" id="preview-card">
             <div class="card-label">Live preview</div>
-            <h3 id="preview-title">—</h3>
+            <h2 id="preview-title" class="preview-title">—</h2>
             <div class="preview-total mono" id="preview-total">$0.00</div>
             <div class="preview-monthly" id="preview-monthly">$0.00/month</div>
             <div class="preview-lines" id="preview-lines"></div>

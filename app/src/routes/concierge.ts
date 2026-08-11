@@ -312,7 +312,7 @@ adminConcierge.get('/', async (c) => {
               <th>Subject</th>
               <th>Org</th>
               <th>Opened</th>
-              <th></th>
+              <th><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>

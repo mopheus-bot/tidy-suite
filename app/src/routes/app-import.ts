@@ -67,7 +67,7 @@ appImport.get('/', async (c) => {
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 5v12"/>
             </svg>
           </div>
-          <h2 class="import-card-title">Import Bids</h2>
+          <h1 class="import-card-title">Import Bids</h1>
           <p class="import-card-subtitle">Drop a CSV to seed customers, buildings, profiles, and bids in one shot.</p>
 
           <div class="dropzone" id="dropzone" tabindex="0">

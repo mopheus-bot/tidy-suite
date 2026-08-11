@@ -105,6 +105,20 @@ a:hover { color: var(--terra-deep); }
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
+/* Visually hidden but available to screen readers. Used for table
+   column labels where the column has no visible header text. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Topbar */
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
