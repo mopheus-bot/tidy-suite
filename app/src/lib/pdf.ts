@@ -1249,9 +1249,14 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
     x: MARGIN_X, y: tableHeaderY,
     size: 8, font: helvBold, color: INK_SOFT,
   });
-  // Right edges for the 3 numeric columns. All in the 1-col layout.
-  const qtyRightX = MARGIN_X + colWidth - 280;
-  const rateRightX = MARGIN_X + colWidth - 150;
+  // Right edges for the 3 numeric columns. Tightened (2026-08-11)
+  // from -280/-150/-0 to -200/-100/-0 so the QTY and RATE columns
+  // don't waste ~80-100pt of dead space each — the description
+  // needs that room to fit at 11pt body without overflowing into
+  // the QTY column (was the 1-item bug). With the new layout the
+  // description gets ~268pt (was ~188pt) before the QTY column.
+  const qtyRightX = MARGIN_X + colWidth - 200;
+  const rateRightX = MARGIN_X + colWidth - 100;
   const totalRightX = MARGIN_X + colWidth;
   const drawRightHeader = (text: string, xRight: number) => {
     const w = helvBold.widthOfTextAtSize(text, 8);
@@ -1285,6 +1290,14 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   // the last row's hairline hugs the text in tight branches like
   // 13-16 (8pt body, 3pt padding).
   let rowTopY = tableHeaderY - 4 - invSettings.padTop;
+  // Hard character limit on line-item descriptions (locked 2026-08-11
+  // after the 1-item invoice showed "Lobby — nightly cleaning (Aug
+  // 2026)" running through the QTY column). The char limit is the
+  // primary cap; `truncateToWidth` is the safety net for unusually
+  // wide characters (em-dashes, capitals, etc.) that would still
+  // overflow at 50 chars.
+  const DESC_CHAR_LIMIT = 50;
+  const descMaxWidth = qtyRightX - MARGIN_X - 10; // 10pt gap to QTY column
   for (let i = 0; i < sortedItems.length; i++) {
     const li = sortedItems[i]!;
     const isLast = i === sortedItems.length - 1;
@@ -1292,8 +1305,15 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
       ? (invSettings.lastRowPadBottom ?? invSettings.padBottom)
       : invSettings.padBottom;
     const textY = rowTopY - invSettings.mainSize;
-    // Description (no truncation — the 1-col layout has full width).
-    page.drawText(li.description, {
+    // Description: hard 50-char cap, then width-based truncation as
+    // a safety net. 50 chars at 11pt ≈ 250pt; the column has 268pt
+    // of room, so 50 chars is the realistic ceiling for 1-4 items
+    // (largest body font). Smaller branches have more slack.
+    const charCapped = li.description.length > DESC_CHAR_LIMIT
+      ? li.description.slice(0, DESC_CHAR_LIMIT - 1) + '…'
+      : li.description;
+    const descText = truncateToWidth(charCapped, invSettings.mainSize, helv, descMaxWidth);
+    page.drawText(descText, {
       x: MARGIN_X, y: textY,
       size: invSettings.mainSize, font: helv, color: INK,
     });
