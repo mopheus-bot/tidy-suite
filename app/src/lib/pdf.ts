@@ -1735,7 +1735,7 @@ export async function renderBidProposalLong(input: BidProposalInput): Promise<Ui
       });
       y -= 12;
     }
-    y -= 24; // gap before LINE ITEMS
+    y -= 36; // gap before LINE ITEMS (extra breathing room — 2026-08-11)
   };
 
   const drawContinuationHeader = () => {
