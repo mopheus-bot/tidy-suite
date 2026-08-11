@@ -97,7 +97,7 @@ function renderColumn(
   return `<div class="pipeline-col">
     <div class="pipeline-col-header">
       <div class="pipeline-col-title">${meta.label}</div>
-      <div class="pipeline-col-dots" aria-label="${count} bid${count === 1 ? '' : 's'}">${dots}</div>
+      <div class="pipeline-col-dots" role="img" aria-label="${count} bid${count === 1 ? '' : 's'}">${dots}</div>
     </div>
     <div class="pipeline-col-cards">${cards}</div>
   </div>`;
