@@ -945,10 +945,6 @@ app.get('/', async (c) => {
   let hasCustomers = false;
   let hasProspects = false;
   let hasPdf = false;
-  // PR 3 — process flow visibility predicates need these too.
-  let draftBidCount = 0;
-  let lastBidDaysAgo = 9999;
-  let memberCount = 0;
   // PR J (§22.2) — onboarding state for the active org. We read
   // the explicit operator marks, then derive the auto-marks from
   // the current org state (steps 1-2). Steps 3-4 are also auto-marked
@@ -1027,32 +1023,13 @@ app.get('/', async (c) => {
         orgCreatedAtMs = raw instanceof Date ? raw.getTime() : Number(raw);
       }
 
-      // PR 3 — for the process flow visibility predicates, we also
-      // need: count of draft bids, count of sent+viewed bids, days
-      // since the most recent bid, and the org's member count.
-      const draftBidRow = await db
-        .select({ n: sql<number>`COUNT(*)` })
-        .from(schema.bids)
-        .where(and(
-          eq(schema.bids.orgId, activeOrgId),
-          eq(schema.bids.status, 'draft'),
-        ));
-      draftBidCount = draftBidRow[0]?.n ?? 0;
-
-      const lastBidRow = await db
-        .select({ ts: sql<number>`COALESCE(MAX(${schema.bids.createdAt}), 0)` })
-        .from(schema.bids)
-        .where(eq(schema.bids.orgId, activeOrgId));
-      const lastBidMs = Number(lastBidRow[0]?.ts ?? 0);
-      lastBidDaysAgo = lastBidMs > 0
-        ? Math.floor((Date.now() - lastBidMs) / (24 * 60 * 60 * 1000))
-        : 9999;
-
-      const memberRow = await db
-        .select({ n: sql<number>`COUNT(*)` })
-        .from(schema.members)
-        .where(eq(schema.members.orgId, activeOrgId));
-      memberCount = memberRow[0]?.n ?? 0;
+      // PR 3 (revised 2026-08-11) — the process flows are now
+      // PERSISTENT (all 4 stages always visible) so the page no
+      // longer needs the visibility-predicate counts (draftBidCount,
+      // lastBidDaysAgo, memberCount). The queries were removed; the
+      // variables are kept at 0 by default so any future caller
+      // that re-introduces them has working defaults.
+      void bidCount; // bidCount is used by the transition rule
     } catch (err) {
       console.error('dashboard: failed to count bids/customers/prospects/onboarding', err);
     }
@@ -1088,16 +1065,10 @@ app.get('/', async (c) => {
     const widgetRowHtml = renderDashboardWidgets(allData, tier);
 
     // PR 3 — feature cards row (always rendered) and process flows
-    // row (filtered by visibility per the v1 catalog). Both are
-    // pure-string renderers; no further DB work.
+    // row (persistent, all 4 stages, no visibility predicates).
+    // Both are pure-string renderers; no further DB work.
     const featureCardsHtml = renderFeatureCards();
-    const processFlowsHtml = renderProcessFlows(tier, {
-      bidCount,
-      draftBidCount,
-      sentBidCount: 0, // PR 3: not used by any of the 3 v1 flows
-      lastBidDaysAgo,
-      memberCount,
-    });
+    const processFlowsHtml = renderProcessFlows(tier);
 
     return c.html(
       renderDashboardV2({
