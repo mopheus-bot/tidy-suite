@@ -52,14 +52,22 @@ function validateEmail(raw: unknown): string | { error: string } {
 }
 
 // =============================================================================
-// /api/crew/invite  (auth + owner/admin + corporate)
+// /api/crew  — single sub-app, auth applied per-route.
+//
+// Why one sub-app (not two mounted at /api/crew): Hono matches by
+// path-prefix at the mount level. If we mount two sub-apps at the
+// same prefix, the FIRST one wins the prefix match, and its
+// `app.use('*', requireAuth)` middleware fires for every request —
+// including the public /magic-link/request path. So we keep both
+// routes in one sub-app and gate auth at the route level.
 // =============================================================================
 
 const crew = new Hono<AppContext>();
-crew.use('*', requireAuth);
 
 // POST /api/crew/invite — office owner/admin invites a crew member.
-crew.post('/invite', requireRole('owner', 'admin'), requireTier('corporate'), async (c) => {
+// Auth + role + tier are stacked middleware; they run in order and
+// each can short-circuit with the appropriate error response.
+crew.post('/invite', requireAuth, requireRole('owner', 'admin'), requireTier('corporate'), async (c) => {
   const org = c.get('org');
   if (!org) return c.json({ error: 'unauthorized' }, 401);
   const me = c.get('user');
@@ -184,22 +192,20 @@ crew.post('/invite', requireRole('owner', 'admin'), requireTier('corporate'), as
 // =============================================================================
 // /api/crew/magic-link/request  (public, rate-limited)
 // =============================================================================
-
-const crewSignIn = new Hono<AppContext>();
+//
 // No requireAuth — the crew member is trying to GET a link so they
 // can sign in. They have no session yet. better-auth's magic-link
 // plugin has its own rate limit (default 5/60s) which is the right
 // backstop; we add an app-layer check that the user is a known
 // crew member to prevent abuse of the email pipeline.
+//
+// Body shape: { email: string }
+// Always returns 200 (whether or not the email was actually sent),
+// to avoid leaking which emails are crew members. The
+// sendMagicLink callback in lib/auth.ts logs internally when it
+// refuses to send to a non-crew user.
 
-/**
- * Body shape: { email: string }
- * Always returns 200 (whether or not the email was actually sent),
- * to avoid leaking which emails are crew members. The
- * sendMagicLink callback in lib/auth.ts logs internally when it
- * refuses to send to a non-crew user.
- */
-crewSignIn.post('/magic-link/request', async (c) => {
+crew.post('/magic-link/request', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { email?: unknown } | null;
   const emailResult = validateEmail(body?.email);
   if (typeof emailResult !== 'string') {
@@ -235,4 +241,4 @@ crewSignIn.post('/magic-link/request', async (c) => {
   return c.json({ ok: true }, 200);
 });
 
-export { crew, crewSignIn };
+export { crew };
