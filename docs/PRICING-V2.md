@@ -4,6 +4,10 @@
 > **Author:** Morgan Getkin (with user sign-off pending)
 > **Pairs with:** `V2-PLAN.md` (v2 feature roadmap M0–M5) · `PRODUCT.md` ·
 > `DESIGN.md` · `BRAND-VOICE.md`
+> **Latest decisions / open items:** see
+> **[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)** (2026-08-11).
+> Three open decisions pending user sign-off: AI framing, e-sign
+> framing, recurring-contracts cap.
 > **Scope:** pricing restructure, trial restructure, refund policy,
 > DocuSign policy, and five new features. The existing M0–M5
 > milestone plan in `V2-PLAN.md` stays — this doc adds the pricing
