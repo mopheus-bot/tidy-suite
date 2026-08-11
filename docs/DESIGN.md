@@ -1104,12 +1104,12 @@ Path 1 shipped 2026-08-10. Path 2 shipped 2026-08-10 (code is domain-agnostic �
 
 The bid proposal and the invoice both render to a single US-Letter PDF via `app/src/lib/pdf.ts`.
 
-- **Invoice**: stable v0.9 layout. Same brand, header, signature block as the proposal.
-- **Proposal**: **v3 redesign (locked 2026-08-11)** — TidySuite brand refresh + adaptive layout by item count. See §10b.6.
+- **Proposal**: **v3 redesign (locked 2026-08-11)** — TidySuite brand refresh + adaptive layout by item count. See §10b.2.
+- **Invoice**: **v3 redesign (locked 2026-08-11)** — TidySuite brand refresh + adaptive layout by item count. Same cap rules as the proposal. See §10b.7.
 
 ### 10b.1 Why one-page
 
-The v1 PDF is a one-page document. Bids with > 16 line items trip a `P_MAX_LINE_ITEMS` guard and throw a clear error directing the operator to the v2 long-bid template. The vast majority of cleaning bids fit (typical bid is 4-12 areas); forcing one page keeps the customer-facing artifact tight and makes the printed/signed copy a single sheet.
+The v1 PDF is a one-page document. Bids with > 16 line items trip a `P_MAX_LINE_ITEMS` guard and throw a clear error directing the operator to the v2 long-bid template. The vast majority of cleaning bids fit (typical bid is 4-12 areas); forcing one page keeps the customer-facing artifact tight and makes the printed/signed copy a single sheet. **Invoices use the same cap (16)** — see §10b.7.
 
 ### 10b.2 Proposal v3 redesign (locked 2026-08-11)
 
@@ -1196,8 +1196,8 @@ Concrete rules:
 
 ### 10b.5 Files touched (proposal v3, locked 2026-08-11)
 
-- `app/src/lib/pdf.ts` — full rewrite of `renderBidProposal` (v0.9 → v3). The new renderer uses the TidySuite brand tokens (ink `#241538`, paper `#F5EFE6`, primary purple `#663399`, hairline `#C7BEB1`), 32pt Times Bold Italic headline, 2-column adaptive table for >8 items, SCOPE block, sig block, and "From" branding. The invoice renderer is unchanged.
-- `app/src/lib/__tests__/pdf.test.ts` — 15 tests, including: 1-col ≤8, 2-col 9-16, overflow guard at 17+, sub-category toggles, custom scope lines.
+- `app/src/lib/pdf.ts` — full rewrite of `renderBidProposal` (v0.9 → v3). The new renderer uses the TidySuite brand tokens (ink `#241538`, paper `#F5EFE6`, primary purple `#663399`, hairline `#C7BEB1`), 32pt Times Bold Italic headline, 2-column adaptive table for >8 items, SCOPE block, sig block, and "From" branding.
+- `app/src/lib/__tests__/pdf.test.ts` — 22 tests covering both proposal and invoice, including: 1-col ≤8, 2-col 9-16, overflow guard at 17+, sub-category toggles, custom scope lines, PAID stamp, tax row.
 - `app/src/db/schema.ts` — added `count INTEGER DEFAULT 1` and `freq TEXT DEFAULT 'monthly'` to `bidLineItems`; added `showSubCategories TEXT` to `bids`.
 - `app/migrations/0025_bid_line_items_count_freq.sql` — `bid_line_items` gets `count` + `freq`.
 - `app/migrations/0026_bids_show_sub_categories.sql` — `bids` gets `show_sub_categories` (JSON array of `count`/`sqft`/`hours`/`rate`).
@@ -1207,6 +1207,65 @@ Concrete rules:
 - `app/scripts/sample-bid-v3-hardcap.mjs` — 16 items in 1 column (overflows; reference for "what doesn't fit").
 - `app/scripts/sample-bid-v3-hardcap-2col.mjs` — 16 items in 2 columns (the hard-cap strategy).
 - `app/src/lib/page.ts` — `.check` class for the inline checkbox row.
+- `app/scripts/sample-invoice-v3.mjs` — invoice v3 design source of truth (4 items, sent status). Set `status: 'paid'` to preview the PAID stamp.
+
+### 10b.6 Invoice v3 redesign (locked 2026-08-11)
+
+The invoice PDF was rebuilt on 2026-08-11 to match the proposal v3 brand language. Same TidySuite brand tokens, same T monogram, same big italic serif headline style, same adaptive layout. Locked in via `app/scripts/sample-invoice-v3.mjs`.
+
+**Top block (same as proposal):**
+- T monogram (22×22 purple square, cream "T")
+- "Invoice" — 32pt Times Bold Italic, ink
+- Issue date in top-right (9pt, ink-soft)
+- Thin purple rule under the title
+
+**Customer + meta block (two columns under the title):**
+- **BILL TO** (left) — customer name, contact, address, email, phone
+- **Invoice meta** (right) — Invoice # / Issued / Due / Status
+  - `paid` → primary (purple), bold
+  - `overdue` → red `#C75A3C`, bold
+  - `sent` → ink, bold
+  - `draft` → ink-soft, bold
+
+**LINE ITEMS table:**
+- Columns: Description (left) · Qty · Rate · Total (right)
+- No sub-line (no math breakdown on invoices — that's the proposal's job)
+- Hairline rules between rows
+- Per-line description; no truncation in 1-col mode (long descriptions fit in 2-col by wrapping; v1 caps the width at 1-col for now)
+
+**PAYMENT TERMS block (full width, mirrors the proposal's SCOPE):**
+- Eyebrow + 3 bullets at 14pt apart
+- Default bullets: due date, late fee, reference number
+- Override via `input.paymentTerms`
+
+**Totals block (right-aligned under the thin rule):**
+- Subtotal (right-aligned amount)
+- Tax (only when `taxCents !== 0`)
+- **Total Due** — big italic serif, the visual hero (28pt for 1-col ≤4, 24pt for 1-col 5-8, 22pt for 2-col 9-16)
+
+**Bottom block:**
+- Optional Notes (above From, if `input.notes` is set)
+- "From" branding (right-aligned, above footer)
+- Footer: TidySuite · tidyhq.app + `Invoice · <number>`
+
+**Adaptive layout by line-item count** (matches the proposal):
+
+| Count | Layout | Body font | Spacing | Total Due size |
+|------:|--------|----------:|---------|---------------:|
+| 1-4 | 1-column, full v3 | 11pt | 24pt row gap | 28pt |
+| 5-8 | 1-column, compressed | 10pt | 18pt row gap | 24pt |
+| 9-16 | 2-column | 9pt | 14pt row gap | 22pt |
+| 17+ | **throw** "use a multi-page template" | — | — | — |
+
+**Rule (2026-08-11): after 8 line items → 2 columns.** Same as the proposal, for consistency. The invoice is simpler than the proposal (no sub-line, no SCOPE block, no signature block), so the 8-item threshold fits comfortably. The 9-16 branch splits the table into two columns (8 per column) with tighter font.
+
+**PAID stamp** (top-right, rotated -12°, primary at 22% opacity, 80pt helvBold):
+- Only renders when `status === 'paid'`
+- Sits over the line items table area (at y=380) so the totals at the bottom stay clean
+- Status field in the meta block also flips to "PAID" in primary (purple), bold
+- Bigger and more visible than the v0.9 stamp (was 64pt at 18% opacity)
+
+### 10b.7 Why the same template for invoices
 
 ### 10b.6 Why the same template for invoices
 
