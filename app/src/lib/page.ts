@@ -2516,7 +2516,7 @@ export function renderShell(opts: {
 <body>
   <header class="topbar">
     <div style="display:flex;align-items:center;">
-      <a class="brand" href="/app" aria-label="TidySuite">
+      <a class="brand" href="/" aria-label="TidySuite home">
         <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
         <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
       </a>
