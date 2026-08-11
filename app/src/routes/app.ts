@@ -30,6 +30,8 @@ import {
   renderDashboardWidgets,
   type AllWidgetsData,
 } from '../lib/dashboard-render';
+import { renderFeatureCards } from '../lib/dashboard-feature-cards';
+import { renderProcessFlows } from '../lib/dashboard-process-flows';
 import {
   getNumbersWidget,
   getBidsByStatusWidget,
@@ -94,12 +96,15 @@ app.get('/reset-password', async (c) => {
  */
 function renderDashboardV2({
   user, orgs, trial, widgetRowHtml,
+  featureCardsHtml, processFlowsHtml,
   onboardingState, autoMarkedSent, hasCustomers, hasProspects, hasPdf, tier, currentPath,
 }: {
   user: SessionUser;
   orgs: OrgSummary[];
   trial?: import('../lib/page').TrialState;
   widgetRowHtml: string;
+  featureCardsHtml: string;
+  processFlowsHtml: string;
   onboardingState: OnboardingState;
   autoMarkedSent: boolean;
   hasCustomers: boolean;
@@ -151,6 +156,14 @@ function renderDashboardV2({
 
       <section class="dash-grid" aria-label="Dashboard widgets">
         ${widgetRowHtml}
+      </section>
+
+      <section class="dash-section" aria-label="Process flows">
+        ${processFlowsHtml}
+      </section>
+
+      <section class="dash-section" aria-label="Feature navigation">
+        ${featureCardsHtml}
       </section>
       </div>
     </div>
@@ -932,6 +945,10 @@ app.get('/', async (c) => {
   let hasCustomers = false;
   let hasProspects = false;
   let hasPdf = false;
+  // PR 3 — process flow visibility predicates need these too.
+  let draftBidCount = 0;
+  let lastBidDaysAgo = 9999;
+  let memberCount = 0;
   // PR J (§22.2) — onboarding state for the active org. We read
   // the explicit operator marks, then derive the auto-marks from
   // the current org state (steps 1-2). Steps 3-4 are also auto-marked
@@ -1009,6 +1026,33 @@ app.get('/', async (c) => {
       if (raw) {
         orgCreatedAtMs = raw instanceof Date ? raw.getTime() : Number(raw);
       }
+
+      // PR 3 — for the process flow visibility predicates, we also
+      // need: count of draft bids, count of sent+viewed bids, days
+      // since the most recent bid, and the org's member count.
+      const draftBidRow = await db
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(schema.bids)
+        .where(and(
+          eq(schema.bids.orgId, activeOrgId),
+          eq(schema.bids.status, 'draft'),
+        ));
+      draftBidCount = draftBidRow[0]?.n ?? 0;
+
+      const lastBidRow = await db
+        .select({ ts: sql<number>`COALESCE(MAX(${schema.bids.createdAt}), 0)` })
+        .from(schema.bids)
+        .where(eq(schema.bids.orgId, activeOrgId));
+      const lastBidMs = Number(lastBidRow[0]?.ts ?? 0);
+      lastBidDaysAgo = lastBidMs > 0
+        ? Math.floor((Date.now() - lastBidMs) / (24 * 60 * 60 * 1000))
+        : 9999;
+
+      const memberRow = await db
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(schema.members)
+        .where(eq(schema.members.orgId, activeOrgId));
+      memberCount = memberRow[0]?.n ?? 0;
     } catch (err) {
       console.error('dashboard: failed to count bids/customers/prospects/onboarding', err);
     }
@@ -1024,7 +1068,7 @@ app.get('/', async (c) => {
   );
 
   if (transition.shouldShowDashboard && activeOrgId) {
-    // New dashboard v2. Fetch all 6 widget payloads in parallel, then
+    // New dashboard v2. Fetch all 7 widget payloads in parallel, then
     // pass to the renderer. The renderer's tier-aware logic hides the
     // AI drafts widget on Free/Solo/Business.
     const tier: Tier = (trial?.tier ?? 'free') as Tier;
@@ -1043,10 +1087,24 @@ app.get('/', async (c) => {
     };
     const widgetRowHtml = renderDashboardWidgets(allData, tier);
 
+    // PR 3 — feature cards row (always rendered) and process flows
+    // row (filtered by visibility per the v1 catalog). Both are
+    // pure-string renderers; no further DB work.
+    const featureCardsHtml = renderFeatureCards();
+    const processFlowsHtml = renderProcessFlows(tier, {
+      bidCount,
+      draftBidCount,
+      sentBidCount: 0, // PR 3: not used by any of the 3 v1 flows
+      lastBidDaysAgo,
+      memberCount,
+    });
+
     return c.html(
       renderDashboardV2({
         user, orgs: orgs as OrgSummary[], trial,
         widgetRowHtml,
+        featureCardsHtml,
+        processFlowsHtml,
         onboardingState, autoMarkedSent,
         hasCustomers, hasProspects, hasPdf,
         tier,

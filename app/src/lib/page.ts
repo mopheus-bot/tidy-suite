@@ -3017,6 +3017,231 @@ a:hover { color: var(--terra-deep); }
   .dash-sched-item { grid-template-columns: 1fr; gap: 4px; }
   .dash-aging { grid-template-columns: 1fr; }
 }
+
+/* =============================================================================
+   Dashboard v2 (DASHBOARD-V2.md §PR 3) — process flows + feature cards.
+
+   Both sections render below the widget row. The process flows
+   use a horizontal stepper with numbered nodes + arrows. The
+   feature cards use a 2-up grid (5 rows of 2 + 1 row of 1) with
+   title + 2 buttons.
+   ============================================================================= */
+.dash-section {
+  margin-top: 32px;
+}
+.dash-section[hidden] { display: none; }
+
+/* Process flows — horizontal stepper */
+.dash-flow-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dash-flow-card {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid rgba(36,21,56,0.10);
+  border-radius: 14px;
+  padding: 20px 24px;
+  box-shadow:
+    0 0 24px 2px var(--primary-shine),
+    0 2px 8px rgba(0,0,0,0.20);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 16px;
+  align-items: center;
+}
+.dash-flow-head { min-width: 0; }
+.dash-flow-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 20px;
+  margin: 0 0 4px;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.dash-flow-subhead {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(36,21,56,0.55);
+}
+.dash-flow-steps {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 4px;
+  grid-column: 1 / -1;
+}
+.dash-flow-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.dash-flow-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(102,51,153,0.10);
+  border: 1px solid rgba(102,51,153,0.18);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.dash-flow-body { display: inline-flex; flex-direction: column; }
+.dash-flow-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.dash-flow-help {
+  font-size: 11px;
+  color: rgba(36,21,56,0.55);
+  font-style: italic;
+  margin-top: 1px;
+}
+.dash-flow-arrow {
+  color: rgba(102,51,153,0.35);
+  font-size: 16px;
+  padding: 0 8px;
+  font-weight: 500;
+}
+.dash-flow-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.dash-flow-cta {
+  display: inline-block;
+  background: var(--primary);
+  color: var(--on-primary);
+  padding: 8px 16px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  transition: background 150ms ease;
+  white-space: nowrap;
+}
+.dash-flow-cta:hover { background: var(--primary-deep); }
+.dash-flow-dismiss {
+  background: transparent;
+  border: 0;
+  color: rgba(36,21,56,0.55);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+}
+.dash-flow-dismiss:hover {
+  background: rgba(36,21,56,0.06);
+  color: var(--ink);
+}
+
+/* Feature cards — 2-up grid */
+.dash-feat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+.dash-feat-card {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid rgba(36,21,56,0.10);
+  border-radius: 14px;
+  padding: 20px 24px;
+  box-shadow:
+    0 0 24px 2px var(--primary-shine),
+    0 2px 8px rgba(0,0,0,0.20);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+  min-height: 140px;
+}
+.dash-feat-card:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 32px 4px var(--primary-shine),
+    0 4px 14px rgba(0,0,0,0.30);
+}
+.dash-feat-head { min-width: 0; }
+.dash-feat-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 22px;
+  margin: 0 0 4px;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.dash-feat-sub {
+  font-size: 12px;
+  color: rgba(36,21,56,0.55);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+}
+.dash-feat-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+.dash-feat-btn {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  white-space: nowrap;
+}
+.dash-feat-btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 1px solid var(--primary);
+}
+.dash-feat-btn-primary:hover {
+  background: var(--primary-deep);
+  border-color: var(--primary-deep);
+}
+.dash-feat-btn-secondary {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid rgba(36,21,56,0.18);
+}
+.dash-feat-btn-secondary:hover {
+  background: rgba(36,21,56,0.04);
+  border-color: rgba(36,21,56,0.30);
+}
+
+/* Mobile responsive for the new sections */
+@media (max-width: 720px) {
+  .dash-feat-grid { grid-template-columns: 1fr; }
+  .dash-flow-card { grid-template-columns: 1fr; }
+  .dash-flow-actions { justify-self: start; }
+  .dash-flow-steps { gap: 6px 0; }
+  .dash-flow-arrow { padding: 0 4px; }
+}
 `;
 
 export function escape(s: string): string {
