@@ -35,15 +35,20 @@ import type {
   ProspectsByStageWidget,
   AiDraftsWidget,
   InvoicesAgingWidget,
+  WidgetPayload,
+  WidgetId,
 } from './dashboard-widgets';
 
 // ---------------------------------------------------------------------------
 // Widget card shell — wraps every widget in the 12-col + hover pattern.
+// Exported so the per-widget refresh endpoint can wrap a body the
+// same way the page render does, and so tests can verify shell +
+// body separately.
 // ---------------------------------------------------------------------------
 
-type WidgetSize = 3 | 6 | 12;
+export type WidgetSize = 3 | 6 | 12;
 
-function widgetShell(opts: {
+export type WidgetShellOpts = {
   id: string;
   size: WidgetSize;
   eyebrow: string;
@@ -52,7 +57,24 @@ function widgetShell(opts: {
   /** Empty-state flag — used by the per-widget refresh JS to skip the
    *  "Updated Xm ago" timestamp when there's nothing to refresh. */
   isEmpty?: boolean;
-}): string {
+};
+
+/** Per-widget shell metadata. The renderXxxWidget functions return
+ *  the body only; `renderDashboardWidgets` uses this table to wrap
+ *  each body in the shell. PR 4 split this so the per-widget
+ *  refresh endpoint can return just the body (no shell) and the
+ *  client does an innerHTML replace. */
+export const WIDGET_META: Record<string, { size: WidgetSize; eyebrow: string; title: string }> = {
+  numbers:         { size: 12, eyebrow: 'Snapshot',   title: 'Where you are right now' },
+  bidsByStatus:    { size: 6,  eyebrow: 'Bids',       title: 'Bids by status' },
+  todaySchedule:   { size: 6,  eyebrow: 'Today',      title: 'Today’s schedule' },
+  recentActivity:  { size: 6,  eyebrow: 'Activity',   title: 'Recent activity' },
+  prospectsByStage: { size: 3, eyebrow: 'Prospects',  title: 'Prospects by stage' },
+  aiDrafts:        { size: 3,  eyebrow: 'AI',         title: 'AI drafts this month' },
+  invoicesAging:   { size: 6,  eyebrow: 'Invoices',   title: 'Invoices aging' },
+};
+
+export function widgetShell(opts: WidgetShellOpts): string {
   return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}">
     <header class="dash-widget-head">
       <div class="dash-widget-eyebrow">${escape(opts.eyebrow)}</div>
@@ -113,7 +135,7 @@ function statusLabel(s: string): string {
 
 export function renderNumbersWidget(data: NumbersWidget): string {
   const isEmpty = data.openBids === 0 && data.mtdRevenueCents === 0 && data.wonThisMonth === 0;
-  const body = isEmpty
+  return isEmpty
     ? `<div class="dash-empty">
         <p>No active work yet.</p>
         <a class="dash-btn dash-empty-cta" href="/app/bids/new">Build your first bid →</a>
@@ -135,15 +157,6 @@ export function renderNumbersWidget(data: NumbersWidget): string {
           <div class="dash-num-sub">bids closed in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>
         </div>
       </div>`;
-
-  return widgetShell({
-    id: 'numbers',
-    size: 12,
-    eyebrow: 'Snapshot',
-    title: 'Where you are right now',
-    body,
-    isEmpty,
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -153,17 +166,10 @@ export function renderNumbersWidget(data: NumbersWidget): string {
 export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
   const isEmpty = data.total === 0;
   if (isEmpty) {
-    return widgetShell({
-      id: 'bidsByStatus',
-      size: 6,
-      eyebrow: 'Bids',
-      title: 'Bids by status',
-      body: `<div class="dash-empty">
+    return `<div class="dash-empty">
         <p>No bids yet.</p>
         <a class="dash-btn dash-empty-cta" href="/app/bids/new">Create a bid →</a>
-      </div>`,
-      isEmpty: true,
-    });
+      </div>`;
   }
   const buckets: Array<{ key: keyof Omit<BidsByStatusWidget, 'total'>; label: string; tone: string }> = [
     { key: 'draft',  label: 'Drafts',  tone: 'var(--primary)' },
@@ -197,7 +203,7 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
     </g>`;
   }).join('');
 
-  const body = `<div class="dash-bars">
+  return `<div class="dash-bars">
     <svg viewBox="0 -${headroom} ${svgW} ${svgH + headroom}" width="100%" height="${svgH}" role="img" aria-label="Bids by status: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
       <line x1="${padX}" y1="${totalH + 10}" x2="${svgW - padX}" y2="${totalH + 10}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
       ${bars}
@@ -207,14 +213,6 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
       <a class="dash-bars-cta" href="/app/pipeline">View pipeline →</a>
     </div>
   </div>`;
-
-  return widgetShell({
-    id: 'bidsByStatus',
-    size: 6,
-    eyebrow: 'Bids',
-    title: 'Bids by status',
-    body,
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -224,17 +222,10 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
 export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
   const isEmpty = data.items.length === 0;
   if (isEmpty) {
-    return widgetShell({
-      id: 'todaySchedule',
-      size: 6,
-      eyebrow: 'Today',
-      title: 'Today’s schedule',
-      body: `<div class="dash-empty">
+    return `<div class="dash-empty">
         <p>${data.totalToday === 0 ? 'Nothing on the schedule today.' : `${data.totalToday} cancelled or skipped — no active visits.`}</p>
         <a class="dash-btn dash-empty-cta" href="/app/schedule/new">Schedule a visit →</a>
-      </div>`,
-      isEmpty: true,
-    });
+      </div>`;
   }
   const items = data.items.map((it) => {
     const startStr = formatTimeOfDay(it.startAt);
@@ -249,19 +240,11 @@ export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
       <div class="${statusClass}">${escape(statusLabel(it.status))}</div>
     </li>`;
   }).join('');
-  const body = `<ul class="dash-sched-list" role="list">${items}</ul>
+  return `<ul class="dash-sched-list" role="list">${items}</ul>
     <div class="dash-bars-foot">
       <span class="dash-bars-total">${data.items.length} of ${data.totalToday} today</span>
       <a class="dash-bars-cta" href="/app/schedule">View schedule →</a>
     </div>`;
-
-  return widgetShell({
-    id: 'todaySchedule',
-    size: 6,
-    eyebrow: 'Today',
-    title: 'Today’s schedule',
-    body,
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -271,17 +254,10 @@ export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
 export function renderRecentActivityWidget(data: RecentActivityWidget): string {
   const isEmpty = data.items.length === 0;
   if (isEmpty) {
-    return widgetShell({
-      id: 'recentActivity',
-      size: 6,
-      eyebrow: 'Activity',
-      title: 'Recent activity',
-      body: `<div class="dash-empty">
+    return `<div class="dash-empty">
         <p>No activity yet.</p>
         <a class="dash-btn dash-empty-cta" href="/app/import">Import existing bids →</a>
-      </div>`,
-      isEmpty: true,
-    });
+      </div>`;
   }
   const items = data.items.map((it) => {
     const actor = it.actorName ? `<span class="dash-activity-actor">${escape(it.actorName)}</span>` : '';
@@ -296,19 +272,11 @@ export function renderRecentActivityWidget(data: RecentActivityWidget): string {
       ${href}
     </li>`;
   }).join('');
-  const body = `<ul class="dash-activity-list" role="list">${items}</ul>
+  return `<ul class="dash-activity-list" role="list">${items}</ul>
     <div class="dash-bars-foot">
       <span class="dash-bars-total">Last ${data.items.length} events</span>
       <a class="dash-bars-cta" href="/app/audit">View audit log →</a>
     </div>`;
-
-  return widgetShell({
-    id: 'recentActivity',
-    size: 6,
-    eyebrow: 'Activity',
-    title: 'Recent activity',
-    body,
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -317,17 +285,10 @@ export function renderRecentActivityWidget(data: RecentActivityWidget): string {
 export function renderProspectsByStageWidget(data: ProspectsByStageWidget): string {
   const isEmpty = data.total === 0;
   if (isEmpty) {
-    return widgetShell({
-      id: 'prospectsByStage',
-      size: 3,
-      eyebrow: 'Prospects',
-      title: 'Prospects by stage',
-      body: `<div class="dash-empty">
+    return `<div class="dash-empty">
         <p>No prospects yet.</p>
         <a class="dash-btn dash-empty-cta" href="/app/prospects/new">Add a prospect →</a>
-      </div>`,
-      isEmpty: true,
-    });
+      </div>`;
   }
   const buckets: Array<{ key: keyof Omit<ProspectsByStageWidget, 'total'>; label: string; tone: string }> = [
     { key: 'new',       label: 'New',       tone: 'var(--primary)' },
@@ -362,20 +323,12 @@ export function renderProspectsByStageWidget(data: ProspectsByStageWidget): stri
     </g>`;
   }).join('');
 
-  const body = `<div class="dash-bars">
+  return `<div class="dash-bars">
     <svg viewBox="0 -${headroom} ${svgW} ${svgH + headroom}" width="100%" height="${svgH}" role="img" aria-label="Prospects by stage: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
       <line x1="${padX}" y1="${totalH + 8}" x2="${svgW - padX}" y2="${totalH + 8}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
       ${bars}
     </svg>
   </div>`;
-
-  return widgetShell({
-    id: 'prospectsByStage',
-    size: 3,
-    eyebrow: 'Prospects',
-    title: 'Prospects by stage',
-    body,
-  });
 }
 
 // Widget 5: AI drafts (Pro+ only — hidden otherwise)
@@ -390,7 +343,7 @@ export function renderAiDraftsWidget(data: AiDraftsWidget): string {
   }
   const isEmpty = data.used === 0;
   const pct = data.limit > 0 ? Math.min(100, Math.round((data.used / data.limit) * 100)) : 0;
-  const body = isEmpty
+  return isEmpty
     ? `<div class="dash-empty">
         <p>No AI drafts yet this month.</p>
         <a class="dash-btn dash-empty-cta" href="/app/bids/new">Open the bid calculator →</a>
@@ -402,15 +355,6 @@ export function renderAiDraftsWidget(data: AiDraftsWidget): string {
         </div>
         <div class="dash-ai-sub">${data.remaining.toLocaleString('en-US')} drafts left this month</div>
       </div>`;
-
-  return widgetShell({
-    id: 'aiDrafts',
-    size: 3,
-    eyebrow: 'AI',
-    title: 'AI drafts this month',
-    body,
-    isEmpty,
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -419,7 +363,7 @@ export function renderAiDraftsWidget(data: AiDraftsWidget): string {
 
 export function renderInvoicesAgingWidget(data: InvoicesAgingWidget): string {
   const isEmpty = data.overdue === 0 && data.dueThisWeek === 0 && data.paidThisMonth === 0;
-  const body = isEmpty
+  return isEmpty
     ? `<div class="dash-empty">
         <p>No invoices yet.</p>
         <a class="dash-btn dash-empty-cta" href="/app/invoices">See invoices →</a>
@@ -442,15 +386,6 @@ export function renderInvoicesAgingWidget(data: InvoicesAgingWidget): string {
         <span class="dash-bars-total">${escape(formatCentsServer(data.outstandingCents))} outstanding</span>
         <a class="dash-bars-cta" href="/app/invoices">View invoices →</a>
       </div>`;
-
-  return widgetShell({
-    id: 'invoicesAging',
-    size: 3,
-    eyebrow: 'Invoices',
-    title: 'Invoices aging',
-    body,
-    isEmpty,
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -467,6 +402,45 @@ export type AllWidgetsData = {
   aiDrafts: AiDraftsWidget;
   invoicesAging: InvoicesAgingWidget;
 };
+
+/** Render the inner body HTML for a single widget. Used by the
+ *  per-widget refresh endpoint (`/widgets/:id/html`) so the client
+ *  can replace just one widget's `[data-widget-body]` content
+ *  without re-rendering the whole page. The widget shell
+ *  (header + footer with refresh button) is stable across refreshes
+ *  — only the body changes — so we keep the shell on the page and
+ *  swap the body inner.
+ *
+ *  Pass the single widget's payload (the union member from
+ *  `WidgetPayload`). The id is the discriminator; the helper
+ *  unwraps `.data` and forwards to the right renderer.
+ *  Unknown id throws — caller should have already validated
+ *  against `WIDGET_IDS` from `dashboard-widgets.ts`.
+ *  `aiDrafts` is hidden on non-Pro+ tiers; callers must not
+ *  invoke for an org that shouldn't see it. */
+export function renderWidgetBody(
+  payload: WidgetPayload,
+  tier: Tier,
+): string {
+  switch (payload.id) {
+    case 'numbers':         return renderNumbersWidget(payload.data);
+    case 'bidsByStatus':    return renderBidsByStatusWidget(payload.data);
+    case 'todaySchedule':   return renderTodayScheduleWidget(payload.data);
+    case 'recentActivity':  return renderRecentActivityWidget(payload.data);
+    case 'prospectsByStage': return renderProspectsByStageWidget(payload.data);
+    case 'aiDrafts':        return isAiDraftingAvailableForTier(tier)
+                                ? renderAiDraftsWidget(payload.data)
+                                : '';
+    case 'invoicesAging':   return renderInvoicesAgingWidget(payload.data);
+    default: {
+      // Exhaustiveness — if a new id is added to WIDGET_IDS without
+      // a case here, TS will fail to compile (the `as never` cast
+      // is the canonical "this should be unreachable" assertion).
+      throw new Error(`renderWidgetBody: unknown widget id: ${(payload as { id: string }).id}`);
+    }
+  }
+}
+
 
 /** Compose the 7 widgets in the v2 layout. `tier` controls the AI
  *  drafts visibility — if the org isn't on Pro+, that widget is
@@ -490,13 +464,23 @@ export function renderDashboardWidgets(
 ): string {
   const aiVisible = isAiDraftingAvailableForTier(tier);
 
-  const numbers = renderNumbersWidget(data.numbers);
-  const bids = renderBidsByStatusWidget(data.bidsByStatus);
-  const schedule = renderTodayScheduleWidget(data.todaySchedule);
-  const activity = renderRecentActivityWidget(data.recentActivity);
-  const prospects = renderProspectsByStageWidget(data.prospectsByStage);
-  const ai = aiVisible ? renderAiDraftsWidget(data.aiDrafts) : '';
-  const aging = renderInvoicesAgingWidget(data.invoicesAging);
+  // Each renderXxxWidget returns just the body. Wrap each in the
+  // shell using WIDGET_META (size, eyebrow, title). This split
+  // (PR 4) is what lets the per-widget refresh endpoint return
+  // just the body — the shell stays on the page across refreshes.
+  const wrap = (id: WidgetId, body: string): string => {
+    const meta = WIDGET_META[id];
+    if (!meta) return body; // shouldn't happen — caller validates
+    return widgetShell({ id, size: meta.size, eyebrow: meta.eyebrow, title: meta.title, body });
+  };
+
+  const numbers = wrap('numbers', renderNumbersWidget(data.numbers));
+  const bids = wrap('bidsByStatus', renderBidsByStatusWidget(data.bidsByStatus));
+  const schedule = wrap('todaySchedule', renderTodayScheduleWidget(data.todaySchedule));
+  const activity = wrap('recentActivity', renderRecentActivityWidget(data.recentActivity));
+  const prospects = wrap('prospectsByStage', renderProspectsByStageWidget(data.prospectsByStage));
+  const ai = aiVisible ? wrap('aiDrafts', renderAiDraftsWidget(data.aiDrafts)) : '';
+  const aging = wrap('invoicesAging', renderInvoicesAgingWidget(data.invoicesAging));
 
   // Recent activity spans 2 rows on the left. On the right, row 3
   // has the small (3-col) widgets and row 4 has invoices (6-col,

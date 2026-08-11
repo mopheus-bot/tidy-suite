@@ -205,24 +205,30 @@ function renderDashboardV2({
             var ts = widget.querySelector('[data-widget-ts]');
             if (!body) return;
             // Set the "loading" state.
-            var oldText = btn.innerHTML;
             btn.disabled = true;
             btn.classList.add('is-loading');
             if (ts) ts.textContent = 'refreshing…';
-            fetch('/app/api/dashboard/widgets/' + encodeURIComponent(id), {
+            // PR 4 — real partial-replace. The /widgets/:id/html
+            // endpoint returns just the new body inner HTML; the
+            // shell (header, footer, refresh button itself) stays
+            // on the page. This is what makes "stale data" go away
+            // without a full page reload.
+            fetch('/app/api/dashboard/widgets/' + encodeURIComponent(id) + '/html', {
               method: 'GET', credentials: 'include',
-              headers: { Accept: 'application/json' },
+              headers: { Accept: 'text/html' },
             })
-              .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
-              .then(function (payload) {
-                // The endpoint returns a discriminated union { id, data }.
-                // For now, we just trust the existing widget shell's data
-                // shape and re-render the body from it. PR 4 will extract
-                // the per-widget renderers to a shared module so both
-                // the server-render and the per-widget-refresh can call
-                // them. For PR 2, we just re-render the whole page via
-                // a soft reload — simpler + bulletproof.
-                window.location.reload();
+              .then(function (r) {
+                if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
+                return r.text();
+              })
+              .then(function (html) {
+                // Swap the body inner. The shell (data-widget-id,
+                // header, footer) is unchanged so any focus, scroll
+                // position, or in-flight state in the shell survives.
+                body.innerHTML = html;
+                if (ts) ts.textContent = 'just now';
+                btn.disabled = false;
+                btn.classList.remove('is-loading');
               })
               .catch(function () {
                 if (ts) ts.textContent = 'refresh failed — click to retry';
