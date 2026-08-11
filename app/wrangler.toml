@@ -29,12 +29,17 @@ RESEND_FROM = "Tidy <hello@tidyhq.app>"
 # leaving them blank in the committed config is the convention so
 # the repo doesn't drift from the live Stripe dashboard.
 #
+# Wired 2026-08-10 against the Tidy sandbox account (test mode).
+# Each price is a recurring monthly subscription in USD:
+#   - Solo:     $24/mo
+#   - Pro:      $59/mo
+#   - Business: $99/mo
 # The route layer returns 503 if STRIPE_PRICE_* is unset, so the
 # page renders a "Stripe not configured" notice instead of an
-# openable Checkout link. Set them when the Stripe account is wired.
-# STRIPE_PRICE_SOLO = "price_xxx_solo_monthly"
-# STRIPE_PRICE_PRO = "price_xxx_pro_monthly"
-# STRIPE_PRICE_BUSINESS = "price_xxx_business_monthly"
+# openable Checkout link.
+STRIPE_PRICE_SOLO = "price_1U33CF7Kh4w7v1mjvs78ippe"
+STRIPE_PRICE_PRO = "price_1U33CF7Kh4w7v1mjGuFgBRjC"
+STRIPE_PRICE_BUSINESS = "price_1U33CG7Kh4w7v1mjOyTQQDpL"
 
 # Cloudflare account (TidySuite / tidy-test-account@proton.me).
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
