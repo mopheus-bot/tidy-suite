@@ -753,6 +753,195 @@ This invite expires in ${input.expiresInDays} days. If you weren't expecting thi
 }
 
 // ----------------------------------------------------------------------------
+// White-glove (v0.9.1, §22.3 PR K)
+// ----------------------------------------------------------------------------
+//
+// Two distinct templates, two distinct audiences:
+//
+//   1. `whiteGloveSignupInternal` — internal ping. Sent to
+//      `tidy-test-account@proton.me` on day 0 (signup or tier-up).
+//      Subject and body are TidySuite-facing, not operator-facing.
+//      Carries the signup email, the org's name + id, and the
+//      first 24 hours of dashboard activity so the team has
+//      context before the setup call.
+//
+//   2. `whiteGloveCheckin` — operator-facing. Sent on day 7 and
+//      day 30 to orgs that started in Business. Subject/body are
+//      first-name casual, no marketing fluff. The 7-day version
+//      is "how's it going, did the first DocuSign envelope go
+//      out?"; the 30-day is "trial's almost over, want to talk
+//      conversion or extension?" The two bodies differ in copy,
+//      not in structure — same template, two flavors.
+
+/**
+ * Internal ping to the TidySuite team inbox on a new Business signup.
+ *
+ * Goes to `tidy-test-account@proton.me` (the canonical the authoring agent
+ * contact address — see brand spec). The team replies within 24
+ * hours to schedule the 1-2 hour setup call (§22.3).
+ *
+ * Body deliberately avoids the operator-facing Tidy voice: this
+ * is internal CRM context, not customer copy. Operator-facing
+ * check-ins use the `whiteGloveCheckin` template below.
+ */
+export type WhiteGloveSignupInternalInput = {
+  orgId: string;
+  orgName: string;
+  /** Operator's signup email. */
+  signupEmail: string;
+  /** Optional — operator's main inbox, set on /app/profile. */
+  forwardingEmail: string | null;
+  /** Operator's first name (for the salutation). */
+  firstName: string;
+  /** Any meaningful dashboard activity in the first 24h. Pre-computed by the cron. */
+  dashboardActivity: {
+    customersCount: number;
+    bidsCount: number;
+    sentBidsCount: number;
+    /** Customer names they've added (top 3). */
+    customerNames: string[];
+  };
+  /** When the trial ends. For the "you have N days to call" line. */
+  trialEndsAt: Date;
+};
+
+export function whiteGloveSignupInternal(input: WhiteGloveSignupInternalInput): { subject: string; html: string; text: string } {
+  const subject = `[Tidy white-glove] new Business signup: ${input.orgName} ${input.orgId}`;
+  const trialEndShort = formatShortDate(input.trialEndsAt);
+  const daysToCall = 1; // §22.3: respond within 24 hours.
+
+  const activity = input.dashboardActivity;
+  const activityLine = (() => {
+    if (activity.customersCount === 0 && activity.sentBidsCount === 0) {
+      return `Activity: no customers, no sent bids yet (just signed up).`;
+    }
+    const parts: string[] = [];
+    if (activity.customersCount > 0) {
+      parts.push(`${activity.customersCount} customer${activity.customersCount === 1 ? '' : 's'}`);
+    }
+    if (activity.sentBidsCount > 0) {
+      parts.push(`${activity.sentBidsCount} sent bid${activity.sentBidsCount === 1 ? '' : 's'}`);
+    } else if (activity.bidsCount > 0) {
+      parts.push(`${activity.bidsCount} draft bid${activity.bidsCount === 1 ? '' : 's'} (none sent)`);
+    }
+    return `Activity: ${parts.join(', ')}.`;
+  })();
+
+  const customerLine = activity.customerNames.length > 0
+    ? `Names so far: ${activity.customerNames.slice(0, 3).join(', ')}${activity.customerNames.length > 3 ? `, +${activity.customerNames.length - 3} more` : ''}.`
+    : '';
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:600px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">Tidy · TidySuite internal</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:24px;line-height:1.2;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">New Business signup</h1>
+    <div style="background:${COLORS.ink2};border:1px solid ${COLORS.ink2};border-radius:12px;padding:18px 22px;margin:0 0 20px;font-family:ui-monospace,'JetBrains Mono',monospace;font-size:13px;color:${COLORS.paper2};">
+      <div style="padding:3px 0;"><strong style="color:${COLORS.paper};">Org:</strong> ${escapeHtml(input.orgName)} (${escapeHtml(input.orgId)})</div>
+      <div style="padding:3px 0;"><strong style="color:${COLORS.paper};">Operator:</strong> ${escapeHtml(input.firstName)} &lt;${escapeHtml(input.signupEmail)}&gt;</div>
+      ${input.forwardingEmail ? `<div style="padding:3px 0;"><strong style="color:${COLORS.paper};">Forwarding:</strong> ${escapeHtml(input.forwardingEmail)}</div>` : ''}
+      <div style="padding:3px 0;"><strong style="color:${COLORS.paper};">Trial ends:</strong> ${escapeHtml(trialEndShort)} (${daysToCall}d to call)</div>
+    </div>
+    <p style="font-size:15px;color:${COLORS.paper2};margin:0 0 8px;">${escapeHtml(activityLine)}</p>
+    ${customerLine ? `<p style="font-size:15px;color:${COLORS.paper2};margin:0 0 20px;">${escapeHtml(customerLine)}</p>` : '<div style="height:12px;"></div>'}
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">Reply within 24 hours to schedule the 1-2h setup call (§22.3 agenda: walk through their workflow, import first 5 customers, build first bid together, set up email branding, set up DocuSign if Path 1).</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent automatically by the Tidy white-glove pipeline (PR K)
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `[Tidy white-glove] new Business signup: ${input.orgName} ${input.orgId}
+
+Org:        ${input.orgName} (${input.orgId})
+Operator:   ${input.firstName} <${input.signupEmail}>
+${input.forwardingEmail ? `Forwarding: ${input.forwardingEmail}\n` : ''}Trial ends:  ${trialEndShort} (${daysToCall}d to call)
+
+${activityLine}${customerLine ? '\n' + customerLine : ''}
+
+Reply within 24 hours to schedule the 1-2h setup call (§22.3 agenda:
+walk through their workflow, import first 5 customers, build first
+bid together, set up email branding, set up DocuSign if Path 1).
+
+— Sent automatically by the Tidy white-glove pipeline (PR K)`;
+
+  return { subject, html, text };
+}
+
+/**
+ * Operator-facing check-in. Sent on day 7 and day 30 to orgs that
+ * started in Business. Same template, two flavors — the day
+ * shifts the headline and the CTA. No tier-gating in the
+ * template: the cron only fires for Business orgs, so the
+ * template can assume paid-tier.
+ */
+export type WhiteGloveCheckinInput = {
+  firstName: string;
+  orgName: string;
+  /**
+   * Which check-in is this? Drives the headline + CTA copy.
+   *   - 7:  "did the first DocuSign envelope go out?"
+   *   - 30: "trial's almost over, want to convert or extend?"
+   */
+  whenDays: 7 | 30;
+  /** Current tier, for the "if you convert" line. */
+  currentTier: 'business' | 'corporate';
+  appUrl: string;
+};
+
+export function whiteGloveCheckin(input: WhiteGloveCheckinInput): { subject: string; html: string; text: string } {
+  const is30 = input.whenDays === 30;
+  const subject = is30
+    ? `Your TidySuite trial ends in 4 days — what next?`
+    : `One week in, ${input.firstName}. How's it going?`;
+
+  const headline = is30
+    ? `Trial's almost over, ${input.firstName}.`
+    : `One week in, ${input.firstName}.`;
+
+  const leadParagraph = is30
+    ? `It's been 30 days since the white-glove setup call. Your Business trial ends in 4 days, and the team wants to know what next. Two paths: <strong style="color:${COLORS.paper};">convert to Business</strong> at $99/mo and keep the share links, DocuSign envelopes, and concierge support — or <a href="${escapeHtml(input.appUrl + '/concierge')}" style="color:${COLORS.amber};">send a Concierge ticket</a> if you need a custom arrangement.`
+    : `It's been a week since we set you up on Business. The TidySuite team is checking in — did the first DocuSign envelope go out? Anything broken? Anything you wish Tidy did differently? Hit reply and let us know.`;
+
+  const ctaLabel = is30 ? 'Open Tidy' : 'Send a Concierge ticket';
+  const ctaUrl = is30 ? input.appUrl : input.appUrl + '/concierge';
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">${headline}</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">${leadParagraph}</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">${escapeHtml(ctaLabel)}</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">${is30 ? 'Questions about the conversion or pricing? Just reply to this email.' : 'Quick reply, even just "all good," keeps us in the loop.'}</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME} · ${escapeHtml(input.orgName)}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `${headline}
+
+${leadParagraph.replace(/<[^>]+>/g, '')}
+
+${ctaLabel}: ${ctaUrl}
+
+${is30 ? 'Questions about the conversion or pricing? Just reply to this email.' : 'Quick reply, even just "all good," keeps us in the loop.'}
+
+— ${FROM_NAME} · ${input.orgName}`;
+
+  return { subject, html, text };
+}
+
+// ----------------------------------------------------------------------------
 // Late-invoice reminders (v0.8, week 10)
 // ----------------------------------------------------------------------------
 

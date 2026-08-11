@@ -51,7 +51,7 @@ import { sql } from 'drizzle-orm';
  * checklist; the operator can also collapse it manually any time.
  */
 export type OnboardingChecklistKey = 'customer' | 'bid' | 'pdf' | 'sent';
-export type OnboardingEmailKey = 'day3' | 'day7' | 'day14';
+export type OnboardingEmailKey = 'day3' | 'day7' | 'day14' | 'day7_checkin' | 'day30_checkin';
 export type OnboardingState = {
   checklist: Partial<Record<OnboardingChecklistKey, boolean>>;
   emailsSent: Partial<Record<OnboardingEmailKey, number>>;
