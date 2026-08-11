@@ -71,8 +71,8 @@ app.get('/:token', async (c) => {
       <div class="auth-shell">
         <div class="auth-card">
           <div class="auth-brand">
-            <span class="brand-mark" aria-hidden="true">T</span>
-            <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+            <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
+            <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
           </div>
           <h1>Invite not found</h1>
           <p class="auth-sub">This invite link is invalid, has been used, or has been cancelled. Ask the person who invited you to send a new one.</p>
@@ -88,8 +88,8 @@ app.get('/:token', async (c) => {
       <div class="auth-shell">
         <div class="auth-card">
           <div class="auth-brand">
-            <span class="brand-mark" aria-hidden="true">T</span>
-            <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+            <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
+            <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
           </div>
           <h1>Invite expired</h1>
           <p class="auth-sub">This invite expired. Ask ${escape(preview.inviterName ?? 'the person who invited you')} to send a new one to ${escape(preview.orgName)}.</p>
@@ -105,8 +105,8 @@ app.get('/:token', async (c) => {
       <div class="auth-shell">
         <div class="auth-card">
           <div class="auth-brand">
-            <span class="brand-mark" aria-hidden="true">T</span>
-            <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+            <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
+            <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
           </div>
           <h1>Already accepted</h1>
           <p class="auth-sub">This invite has been used. If you're a member of ${escape(preview.orgName)}, sign in to access it.</p>
@@ -139,8 +139,8 @@ app.get('/:token', async (c) => {
       <div class="auth-shell">
         <div class="auth-card" style="max-width:480px;">
           <div class="auth-brand">
-            <span class="brand-mark" aria-hidden="true">T</span>
-            <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+            <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
+            <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
           </div>
           <h1>You're invited.</h1>
           <p class="auth-sub">${inviterLine}</p>
