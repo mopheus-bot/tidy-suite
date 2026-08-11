@@ -1101,6 +1101,46 @@ a:hover { color: var(--terra-deep); }
 .submit-row { margin-top: 8px; }
 .submit-row .btn { width: 100%; justify-content: center; padding: 14px 18px; font-size: 15px; }
 
+/* PR E (§18) — Forgot password? link sits next to the sign-in
+   submit button on the same row. The link is text-only (no
+   border / no background) to read as a secondary action. */
+.submit-row-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.submit-row-split .btn { flex: 1; width: auto; }
+.btn-link {
+  background: transparent;
+  border: 0;
+  color: var(--paper-2);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 8px 4px;
+  font-family: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--paper-2) 40%, transparent);
+}
+.btn-link:hover { color: var(--paper); text-decoration-color: var(--paper); }
+.btn-link:disabled { opacity: 0.5; cursor: default; }
+
+/* PR E — success message after the reset link is sent (or the
+   password is reset, on the reset-password page). The same
+   .success class is used by both flows. */
+.success {
+  background: rgba(107, 158, 110, 0.10);
+  border: 1px solid color-mix(in srgb, var(--success) 50%, transparent);
+  color: var(--paper);
+  padding: 16px 18px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  margin-bottom: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
 .error {
   background: rgba(102, 51, 153, 0.12);
   border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);

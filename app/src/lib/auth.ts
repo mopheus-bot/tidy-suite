@@ -18,7 +18,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
 import { trySendEmail } from './email';
-import { welcomeEmail } from './email-templates';
+import { welcomeEmail, passwordReset } from './email-templates';
 import { notifyWhiteGloveSignup } from './crm';
 
 function generateId(): string {
@@ -55,6 +55,47 @@ export function createAuth(env: Env) {
       autoSignIn: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
+      // PR E (§18) — password reset. better-auth generates a
+      // 24-char token, stores it in the `verification` table
+      // (identifier = "reset-password:<token>", value = user.id,
+      // 1-hour TTL by default), and calls this callback with
+      // { user, url, token }. We compose the branded email and
+      // link to our own /app/reset-password page (not better-auth's
+      // default /reset-password page — see DESIGN.md §18.6).
+      //
+      // Note: better-auth's default `url` is
+      // `${baseURL}/reset-password/${token}?callbackURL=...`. We
+      // ignore that and build our own URL pointing at the
+      // branded page. The token is what better-auth uses to
+      // verify the reset on /api/auth/reset-password, so we pass
+      // it through unchanged.
+      sendResetPassword: async ({ user, token }) => {
+        try {
+          const baseUrl = env.BETTER_AUTH_URL || 'https://tidyhq.app';
+          const resetUrl = `${baseUrl}/app/reset-password?token=${encodeURIComponent(token)}`;
+          const message = passwordReset({
+            firstName: user.name,
+            resetUrl,
+            expiresInMinutes: 60,
+          });
+          await trySendEmail(env, {
+            to: user.email,
+            subject: message.subject,
+            html: message.html,
+            text: message.text,
+            tags: [
+              { name: 'type', value: 'password_reset' },
+              { name: 'user', value: user.id },
+            ],
+          });
+        } catch (err) {
+          // Best-effort — the verification row is already in
+          // the DB, so the user can request a fresh link if
+          // this send fails. Don't break the forget-password
+          // response with an exception.
+          console.error('Failed to send password reset email', user.id, err);
+        }
+      },
     },
     ...(googleEnabled
       ? {

@@ -1890,6 +1890,67 @@ inbox is the destination).
 - No email verification on signup (better-auth currently auto-signs in
   on signup; we can revisit when we add OAuth — see §19.6).
 
+### 18.6 PR E shipped (2026-08-10) — implementation notes
+
+Locking what PR E actually shipped. Decision points captured:
+
+**1. better-auth's `emailAndPassword.sendResetPassword` callback
+is the only hook we use.** better-auth 1.6.x exposes this as a
+single callback that fires on `POST /api/auth/forget-password`. It
+receives `{ user, url, token }` and we own the email content.
+The verification row + token generation + `POST /api/auth/reset-password`
+are all better-auth's. We just compose the email body.
+
+**2. We DON'T use better-auth's default reset-password page.**
+better-auth's `GET /reset-password/:token?callbackURL=...`
+endpoint is a redirect shim that adds the token to a callback
+URL. We bypass it entirely: the email link points directly to
+`${BETTER_AUTH_URL}/app/reset-password?token=${token}` (our
+branded page). The form on that page POSTs `{ newPassword, token }`
+to `/api/auth/reset-password`, which better-auth handles as
+usual. Reason: better-auth's default page has no TidySuite branding
+and a "powered by better-auth" footer; not the operator experience
+we want.
+
+**3. Token storage lives in the existing `verification` table.**
+better-auth creates a row with `identifier = "reset-password:<token>"`
+and `value = user.id`. The token is consumed on successful
+password reset. TTL is the better-auth default (1 hour, via
+`emailAndPassword.resetPasswordTokenExpiresIn`).
+
+**4. The reset-password HTML route is mounted at `/app/reset-password`,
+NOT at `/reset-password`.** `/app/*` is the signed-in surface
+per the AGENTS.md routing convention. The route is public (no
+auth required) — the token IS the auth. A signed-in user who
+hits this URL with a valid token can reset their password
+(their old session is invalidated by better-auth after the
+update).
+
+**5. The "Forgot password?" link on the sign-in form is a
+styled text link below the password field.** When clicked,
+it swaps the form for a single-email "send reset link" view
+(no password field). On submit, POSTs to
+`/api/auth/forget-password`. Always returns the same success
+message regardless of whether the email exists (no email
+enumeration).
+
+**6. The reset-password form has a single password field
++ a "confirm password" field.** Client-side validation ensures
+they match. Minimum 8 chars, matching the signup rule.
+
+**7. After a successful reset, the user is redirected to
+`/app?reset=success` and the form shows a "Password reset.
+Sign in." message.** better-auth doesn't auto-sign-in after
+a password reset (the user typed a new password, they should
+authenticate with it).
+
+**Files changed:**
+- `app/src/lib/email-templates.ts` — `passwordReset` template
+- `app/src/lib/auth.ts` — `emailAndPassword.sendResetPassword` callback
+- `app/src/routes/app.ts` — Forgot password link + 2-step form
+  swap + reset-password HTML page at `/app/reset-password`
+- `app/src/lib/__tests__/email-templates.test.ts` — 4 new cases
+
 ---
 
 ## 19. OAuth providers — Google + Apple + Microsoft (locked 2026-08-10)

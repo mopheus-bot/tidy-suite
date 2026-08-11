@@ -20,6 +20,7 @@ import {
   subscriptionConfirmed,
   whiteGloveSignupInternal,
   whiteGloveCheckin,
+  passwordReset,
 } from '../email-templates';
 import type { TrialHealth } from '../usage-events';
 
@@ -483,5 +484,53 @@ describe('whiteGloveCheckin template (PR K, §22.3)', () => {
     expect(t.html).toContain("Trial's almost over");
     expect(t.html).toContain('convert to Business');
     expect(t.text).toContain('Open Tidy');
+  });
+});
+
+describe('passwordReset template (PR E, §18)', () => {
+  it('contains the operator name, reset URL, and expiry line', () => {
+    const t = passwordReset({
+      firstName: 'Morgan',
+      resetUrl: 'https://tidyhq.app/app/reset-password?token=abc123def456',
+      expiresInMinutes: 60,
+    });
+    expect(t.subject).toBe('Reset your TidySuite password');
+    expect(t.html).toContain('Morgan');
+    expect(t.html).toContain('https://tidyhq.app/app/reset-password?token=abc123def456');
+    expect(t.html).toContain('1 hour');
+    expect(t.html).toContain('Set a new password');
+    expect(t.text).toContain('Morgan');
+    expect(t.text).toContain('https://tidyhq.app/app/reset-password?token=abc123def456');
+    expect(t.text).toContain('1 hour');
+    expect(t.text).toContain('Set a new password');
+  });
+
+  it('formats minutes correctly when the expiry is under an hour', () => {
+    const t = passwordReset({
+      firstName: 'A',
+      resetUrl: 'https://tidyhq.app/app/reset-password?token=abc',
+      expiresInMinutes: 30,
+    });
+    expect(t.html).toContain('30 minutes');
+    expect(t.html).not.toContain('30 hour');
+  });
+
+  it('pluralizes hours correctly when the expiry is more than 1 hour', () => {
+    const t = passwordReset({
+      firstName: 'A',
+      resetUrl: 'https://tidyhq.app/app/reset-password?token=abc',
+      expiresInMinutes: 120,
+    });
+    expect(t.html).toContain('2 hours');
+  });
+
+  it('includes the ignore-if-not-you footer', () => {
+    const t = passwordReset({
+      firstName: 'A',
+      resetUrl: 'https://tidyhq.app/app/reset-password?token=abc',
+      expiresInMinutes: 60,
+    });
+    expect(t.html).toContain("If you didn't request this");
+    expect(t.text).toContain('safely ignore');
   });
 });
