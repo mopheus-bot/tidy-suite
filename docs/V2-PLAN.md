@@ -19,11 +19,13 @@ is a deliberate decision funded by what we learn.
 
 ## What's on the v2 list (from PRODUCT.md §4)
 
-> **Tier note (2026-08-10):** the table originally listed these features
-> as **Apex**-tier. Apex is gone — replaced by **Corporate** ($139/mo) in
-> the v0.9 pricing review. The crew-side features below are still v2 work,
-> but their eventual tier is Corporate (or a v2-only add-on) — not Apex.
-> See DESIGN.md §6.1 for the current tier table.
+> **Tier note (locked 2026-08-11):** the table originally listed these features
+> as **Apex**-tier. **Apex is retired — Corporate ($139/mo) IS the new max tier**
+> in the v0.9.1 pricing review. The crew-side features below land on
+> **Corporate** (M3 — scheduling + timekeeping) per
+> `V2-M3-SCHEDULING-TIMEKEEPING.md`. No "Apex-style" tier exists; if a
+> future tier above Corporate lands, it'll be a new name, not a re-introduction
+> of Apex. See DESIGN.md §6.1 for the current tier table.
 
 | # | Feature | Side | Tier (current) |
 |---|---|---|---|

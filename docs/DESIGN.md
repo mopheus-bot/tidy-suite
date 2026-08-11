@@ -494,14 +494,17 @@ new website brings in. The pricing thesis: **a cleaning company that
 just paid $1,500 for a website is highly motivated to subscribe to the
 $24–$99/mo tool that makes the website pay off.**
 
-### 6.1 Tiers (locked 2026-08-10, TidySuite rebrand)
+### 6.1 Tiers (locked 2026-08-11, no Apex)
 
 Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**.
-Apex/Enterprise (originally proposed at $299/mo) is deferred to v2.
-Business and Corporate both get white-glove onboarding; the difference
-is scale (Business caps at 5 users / 5 orgs / 500 bids/mo; Corporate
-unlocks 20+ users, multi-org fleet management, and dedicated CSM
-escalation paths).
+**No Apex tier.** v0.9.1 collapsed the original 3-tier proposal
+($59/$129/$299) into 4 paid tiers ending at **Corporate $139/mo**.
+The original "Apex/Enterprise at $299" is retired. Crew-side features
+(scheduling, timekeeping, native mobile) ship on **Corporate** per
+`V2-M3-SCHEDULING-TIMEKEEPING.md`. Business and Corporate both get
+white-glove onboarding; the difference is scale (Business caps at
+5 users / 5 orgs / 500 bids/mo; Corporate unlocks 20+ users, multi-org
+fleet management, and dedicated CSM escalation paths).
 
 | Tier | Price | Users | Orgs | Profiles | Bids/mo | Customers | AI drafts/mo | DocuSign envelopes/mo | Onboarding |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -655,11 +658,12 @@ upgrades) that isn't load-bearing for v1. v2 conversation.
   deferred to v2. The v0.8 §8 work is aspirational; v1 doesn't ship it.
   When it returns, it'll be a separate Corporate-tier add-on or a v2
   module.
-- **Apex / Enterprise tier** — was in the v0.8 doc; deferred. The
-  v0.9 pricing review collapsed the original 3-tier proposal
-  ($59/$129/$299) into 4 paid tiers ending at **Corporate $139/mo**;
-  Apex-style features (scheduling, timekeeping, native mobile) are
-  now scoped to Corporate-tier or a v2 add-on.
+- **No Apex tier.** The v0.9.1 pricing review collapsed the original
+  3-tier proposal ($59/$129/$299) into 4 paid tiers ending at
+  **Corporate $139/mo**. v1 stops at Corporate. The original
+  "Apex/Enterprise" concept is retired — Corporate IS the new top.
+  Crew-side features (scheduling, timekeeping, native mobile) ship
+  on Corporate per `V2-M3-SCHEDULING-TIMEKEEPING.md`.
 - **Per-tier feature flags for the implementation layer** — the
   tier table above is the source of truth, but the route-level
   enforcement (`requireTier('solo' | 'pro' | 'business')`) needs

@@ -294,7 +294,7 @@ export function requireRole(...allowed: Role[]): MiddlewareHandler<AppContext> {
  * already accepts all 5 so adding new tier checks doesn't require
  * another refactor.
  */
-export type Tier = 'free' | 'solo' | 'pro' | 'business' | 'corporate' | 'apex';
+export type Tier = 'free' | 'solo' | 'pro' | 'business' | 'corporate';
 
 const TIER_RANK: Record<Tier, number> = {
   free: 0,
@@ -302,7 +302,6 @@ const TIER_RANK: Record<Tier, number> = {
   pro: 2,
   business: 3,
   corporate: 4,
-  apex: 5,
 };
 
 export function hasTierAtLeast(actual: string | null | undefined, min: Tier): boolean {
@@ -416,7 +415,7 @@ export async function loadUserOrgs(
  */
 export type TrialState = {
   isActive: boolean;
-  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | 'apex';
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate';
   /** epoch ms. Null when not in trial. */
   trialEndsAt: number | null;
   /** epoch ms. Null when not yet converted. */
@@ -449,7 +448,7 @@ export async function getTrialState(
     return { isActive: false, tier: 'free', trialEndsAt: null, trialConvertedAt: null, daysRemaining: 0, hoursRemaining: 0 };
   }
   const row = rows[0]!;
-  const tier = (row.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate' | 'apex';
+  const tier = (row.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate';
   const trialEndsAt = row.trialEndsAt instanceof Date ? row.trialEndsAt.getTime() : (row.trialEndsAt ?? null);
   const trialConvertedAt = row.trialConvertedAt instanceof Date ? row.trialConvertedAt.getTime() : (row.trialConvertedAt ?? null);
   const now = Date.now();

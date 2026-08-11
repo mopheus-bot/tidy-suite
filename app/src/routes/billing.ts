@@ -321,7 +321,7 @@ export { appBilling };
 // =============================================================================
 
 type RenderBillingArgs = {
-  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | 'apex';
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate';
   trialEndsAt: Date | number | null;
   trialConvertedAt: Date | number | null;
   isStripeLive: boolean;
