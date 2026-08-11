@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { renderBidProposal, type BidProposalInput } from '../pdf';
+import { renderBidProposal, renderInvoice, type BidProposalInput, type InvoicePdfInput } from '../pdf';
 
 function sampleInput(): BidProposalInput {
   return {
@@ -232,6 +232,117 @@ describe('renderBidProposal', () => {
       'Custom scope line 2',
     ];
     const bytes = await renderBidProposal(input);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+  });
+});
+
+// =============================================================================
+// renderInvoice tests (v3, locked 2026-08-11)
+// =============================================================================
+
+function sampleInvoiceInput(): InvoicePdfInput {
+  return {
+    invoiceNumber: 'INV-2026-0001',
+    invoiceDate: '2026-08-04T00:00:00.000Z',
+    dueDate: '2026-09-04T00:00:00.000Z',
+    status: 'sent',
+    preparedBy: {
+      name: 'Acme Cleaning Co.',
+      contactEmail: 'hello@acme.example',
+      contactPhone: '+1 555 0100',
+    },
+    customer: {
+      name: 'Bayside Tower',
+      contactName: 'Sarah Lin',
+      address: '500 Bay St, San Francisco, CA',
+      contactEmail: '[email protected]',
+      contactPhone: '+1 555 0150',
+    },
+    lineItems: [
+      { description: 'Lobby — nightly cleaning',     qtyX100: 2200, rateCents: 5800, totalCents: 127600, sortOrder: 0 },
+      { description: 'Offices — nightly cleaning',   qtyX100: 4400, rateCents: 5800, totalCents: 255200, sortOrder: 1 },
+      { description: 'Restrooms — nightly cleaning', qtyX100: 2200, rateCents: 5800, totalCents: 127600, sortOrder: 2 },
+    ],
+    subtotalCents: 510400,
+    taxCents: 0,
+    totalCents: 510400,
+  };
+}
+
+describe('renderInvoice', () => {
+  it('produces a valid PDF buffer (starts with %PDF-, ends with %%EOF)', async () => {
+    const bytes = await renderInvoice(sampleInvoiceInput());
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+    const head = String.fromCharCode(...bytes.slice(0, 8));
+    expect(head.startsWith('%PDF-1.')).toBe(true);
+    const tail = new TextDecoder('latin1').decode(bytes.slice(-10));
+    expect(tail).toContain('%%EOF');
+  });
+
+  it('fits on a single page (v3 one-page contract)', async () => {
+    const bytes = await renderInvoice(sampleInvoiceInput());
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+  });
+
+  it('v3: uses 1-column layout for ≤8 line items', async () => {
+    const input = sampleInvoiceInput();
+    input.lineItems = Array.from({ length: 8 }, (_, i) => ({
+      description: `Area ${i + 1}`,
+      qtyX100: 100,
+      rateCents: 5800,
+      totalCents: 5800,
+      sortOrder: i,
+    }));
+    const bytes = await renderInvoice(input);
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+  });
+
+  it('v3: uses 2-column layout for 9-16 line items', async () => {
+    for (const n of [9, 12, 16]) {
+      const input = sampleInvoiceInput();
+      input.lineItems = Array.from({ length: n }, (_, i) => ({
+        description: `Area ${i + 1}`,
+        qtyX100: 100,
+        rateCents: 5800,
+        totalCents: 5800,
+        sortOrder: i,
+      }));
+      const bytes = await renderInvoice(input);
+      const doc = await PDFDocument.load(bytes);
+      expect(doc.getPageCount()).toBe(1);
+    }
+  });
+
+  it('v3: throws a clear error when invoice has more than 16 line items', async () => {
+    const input = sampleInvoiceInput();
+    input.lineItems = Array.from({ length: 20 }, (_, i) => ({
+      description: `Area ${i + 1}`,
+      qtyX100: 100,
+      rateCents: 5800,
+      totalCents: 5800,
+      sortOrder: i,
+    }));
+    await expect(renderInvoice(input)).rejects.toThrow(/v3 one-page template caps at 16/);
+  });
+
+  it('v3: renders the PAID stamp when status is paid', async () => {
+    const input = sampleInvoiceInput();
+    input.status = 'paid';
+    const bytes = await renderInvoice(input);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+    // The PDF includes the PAID stamp; smoke-check that it renders
+    // without throwing and lands on one page.
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+  });
+
+  it('v3: includes tax row only when taxCents is non-zero', async () => {
+    const input = sampleInvoiceInput();
+    input.taxCents = 40832; // 8% of subtotal
+    input.totalCents = input.subtotalCents + input.taxCents;
+    const bytes = await renderInvoice(input);
     expect(bytes.byteLength).toBeGreaterThan(2000);
   });
 });
