@@ -135,9 +135,27 @@ export async function computeTrialHealth(
 }
 
 /**
+ * Whether the "Draft with AI" button is available on a given tier.
+ * Locked 2026-08-11: AI is Pro+ only (Pro and Corporate). Free, Solo,
+ * and Business do not have AI drafting. The route layer checks this
+ * BEFORE the cap check and returns 403 ("AI not available on this
+ * tier") for non-Pro/Corporate orgs.
+ *
+ * See PRICING-DECISION-LOG.md §3.1 and LLM-SHIFT-PLAN.md
+ * "Tier-based metering (v2 — revised 2026-08-11)".
+ */
+export function isAiDraftingAvailableForTier(
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | string | null | undefined,
+): boolean {
+  return tier === 'pro' || tier === 'corporate';
+}
+
+/**
  * Tier-based monthly limit for the "Draft with AI" button.
- * LLM-SHIFT-PLAN.md §Level 3. Numbers from the plan doc — adjust as
- * we get real LLM-cost data.
+ * Locked 2026-08-11: the cap is the tier's bid count, not a separate
+ * monthly AI allowance. Pro=75 (tied to 75 bids/mo), Corporate=500
+ * (tied to 500 bids/mo). Free/Solo/Business return 0 (locked out —
+ * see `isAiDraftingAvailableForTier`).
  *
  * The cap is enforced by the /api/bids/draft-with-llm route layer.
  * This function returns the limit for a given tier; the route
@@ -145,12 +163,12 @@ export async function computeTrialHealth(
  */
 export function llmMonthlyLimitForTier(tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | string | null | undefined): number {
   switch (tier) {
-    case 'free':      return 3;
-    case 'solo':      return 25;
-    case 'pro':       return 100;
-    case 'business':  return Number.POSITIVE_INFINITY; // v1 cohort — keep unlimited
-    case 'corporate': return 2000; // pricing-V2 plan
-    default:          return 3; // unknown tier — treat as free
+    case 'free':      return 0;
+    case 'solo':      return 0;
+    case 'pro':       return 75;  // tied to Pro's bid count
+    case 'business':  return 0;
+    case 'corporate': return 500; // tied to Corporate's bid count
+    default:          return 0;    // unknown tier — treat as locked
   }
 }
 

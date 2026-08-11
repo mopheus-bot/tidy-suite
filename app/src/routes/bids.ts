@@ -483,19 +483,41 @@ bids.post('/draft-with-llm', async (c) => {
   //    against a single operator bursting 25 clicks in 10 seconds.
   //    Both are read from the same usage_events table — see
   //    lib/usage-events.ts for the implementation notes.
+  //
+  //    Locked 2026-08-11: AI is Pro+ only. Free, Solo, and Business
+  //    return 403 ("AI not available on this tier") before the cap
+  //    check. Pro and Corporate get a per-month cap tied to their
+  //    bid count (Pro=75, Corporate=500). The marketing claim is
+  //    "tied to your bid count" — there is no separate AI allowance.
   const { draftBidAreas, LlmError } = await import('../lib/llm');
-  const { getLlmUsageThisMonth, getLlmUsageLastMinute, recordEvent } = await import('../lib/usage-events');
+  const {
+    isAiDraftingAvailableForTier,
+    getLlmUsageThisMonth,
+    getLlmUsageLastMinute,
+    recordEvent,
+  } = await import('../lib/usage-events');
   const orgRow = await getDb(env.DB)
     .select({ tier: schema.organizations.tier })
     .from(schema.organizations)
     .where(eq(schema.organizations.id, org.id))
     .limit(1);
   const tier = orgRow[0]?.tier ?? 'free';
+
+  // 3a. Tier check — AI is locked to Pro and Corporate.
+  if (!isAiDraftingAvailableForTier(tier)) {
+    return c.json({
+      error: 'tier_not_eligible',
+      message: `Draft with AI is available on Pro and Corporate. Your current tier is ${tier}. Upgrade to use AI drafting.`,
+      tier,
+    }, 403);
+  }
+
+  // 3b. Cap check — the cap is the tier's bid count.
   const usage = await getLlmUsageThisMonth(env.DB, org.id, tier);
   if (usage.remaining <= 0) {
     return c.json({
       error: 'limit_reached',
-      message: `You've used all ${usage.limit} AI drafts for this month on the ${tier} tier. Limit resets on the 1st.`,
+      message: `You've used all ${usage.limit} AI drafts for this month on the ${tier} tier. The cap is tied to your bid count — upgrade to a higher tier for more capacity.`,
       used: usage.used,
       limit: usage.limit,
     }, 429);

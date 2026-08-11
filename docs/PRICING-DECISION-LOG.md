@@ -1,8 +1,9 @@
 # Pricing decision log
 
-> **Status (2026-08-11):** Analysis complete. Three open decisions pending
-> user sign-off. Do not propagate pricing changes until those three are
-> resolved.
+> **Status (2026-08-11, 06:56 EDT):** All three open decisions resolved.
+> Propagation in progress (this file + `PRICING-V2.md` + `LLM-SHIFT-PLAN.md`
+> + `app/src/lib/usage-events.ts` + `app/src/routes/bids.ts` +
+> `app/public/pricing.html`).
 >
 > **Pairs with:** [`PRICING-V2.md`](./PRICING-V2.md) (canonical v2 plan) ·
 > [`LLM-SHIFT-PLAN.md`](./LLM-SHIFT-PLAN.md) (LLM metering model) ·
@@ -43,60 +44,51 @@ Free tier unchanged. New tier limits:
 
 The AI and contracts rows are open decisions — see §3.
 
-## 3. Open decisions (need user sign-off before propagation)
+## 3. Resolved decisions (2026-08-11, 06:56 EDT)
 
-### 3.1 AI framing — "tied to bid count" vs "unlimited"
+### 3.1 AI framing — RESOLVED: tied to bid count
 
-**Current state:** Per-month cap enforced in
-`app/src/lib/usage-events.ts:llmMonthlyLimitForTier()`. Free=3, Solo=25,
-Pro=100, Business=∞, Corporate=2000.
+**Decision:** AI is locked to Pro and Corporate tiers only. The cap is
+the tier's bid count, not a separate monthly AI allowance. Marketing
+says "tied to your bid count" — no monthly number on the pricing page.
 
-**Proposed:** Lock AI to Pro+ (drop from Free and Business) and meter
-"1 AI draft per bid" instead of monthly. The cost scales linearly with
-bids, which are themselves capped, so the cost story is defensible
-without the "unlimited" marketing claim.
+**Implementation:**
+- `llmMonthlyLimitForTier()` updated: Free=0, Solo=0, Pro=75, Business=0,
+  Corporate=500. The 0 values mean the route layer returns 403 ("AI not
+  available on this tier") rather than 429.
+- The route layer at `app/src/routes/bids.ts:457` enforces the cap.
+- The marketing page drops the "AI drafts / month" row from the
+  comparison table; replaces it with "AI draft on every bid" for Pro
+  and Corporate, "—" elsewhere.
 
-**Open question for user:** "Tied to your bid count" (my recommendation)
-or "Unlimited at Pro and Corporate" (if the marketing punch matters more
-than the cost story)? My take: tie-to-bid-count. "Unlimited" leaves no
-cost lever and bites us when a heavy Corporate user drafts 500 times in
-a week.
+### 3.2 E-sign framing — RESOLVED: tied to bid count, no DocuSign
 
-### 3.2 E-sign framing — "unlimited" vs "tied to bid count"
+**Decision:** Native e-sign is the only e-sign. No DocuSign tier, no
+"DocuSign available on request" line on Corporate. E-sign is tied to
+the bid count (1 envelope per signed bid) and the framing is the
+"native free kit" — it's included, it's free, it's the only option.
 
-**Current state:** "Unlimited" on every tier, in the comparison table
-and the FAQ. Backed by `app/src/lib/email.ts` + the signed-envelope
-storage flow.
+**Implementation:**
+- Drop "DocuSign available on request" from the Corporate tier card.
+- Drop the "Why is there no DocuSign tier?" FAQ. Replace with "Why is
+  e-sign tied to bid count?" — explains the cost structure honestly.
+- Comparison table: e-sign row changes from "Unlimited" to
+  "1 envelope per signed bid" on every tier.
 
-**Proposed:** Keep "unlimited" (it's the DocuSign antidote — the whole
-point) but add a one-liner footnote explaining the cost structure:
-"Unlimited e-sign at every tier; cost is storage-only, not token-based."
+### 3.3 Recurring contracts cap — RESOLVED: add the cap
 
-**Open question for user:** Keep "unlimited" + cost footnote (my
-recommendation), or tie to bid count to match the AI framing? My take:
-keep unlimited. The DocuSign comparison is the operator's existing
-anxiety; don't give that up for internal consistency.
+**Decision:** Solo=1 (unchanged), Pro=50, Business=250,
+Corporate="unlimited — by request" (sales conversation, not a
+self-serve toggle).
 
-### 3.3 Recurring contracts cap — add or punt to v2
-
-**Current state:** "Unlimited recurring contracts" on Pro+ per the
-comparison table. Each contract drives monthly invoicing (1 Resend
-email per active contract + 1 Stripe relay call if autopay is on + D1
-row). PRICING-V2.md §2 confirms the design.
-
-**The hole:** Contracts are the actual scaling cost driver, not bids.
-A Corporate user running 1,000 active contracts does 1,000 Resend
-emails/mo, 1,000 D1 invoice rows, and a non-trivial chunk of the
-Resend free tier *per org*. PRICING-V2.md says "unlimited" but doesn't
-price in the cost.
-
-**Proposed:** Add a contract cap. Solo=1 (already there), Pro=50,
-Business=250, Corporate="unlimited — by request" (i.e. the high end
-becomes a sales conversation, not a self-serve toggle).
-
-**Open question for user:** Add the cap I proposed, or punt to v2 and
-accept the scaling risk? My take: add the cap. The Resend math gets
-ugly fast and the v2 plan doesn't address it.
+**Implementation:**
+- Marketing page: tier card "Limits" lists, comparison table, "Why
+  these prices" cards, FAQ — all updated to reflect the new caps.
+- Code: the contracts table is in v2 (M1 — "the closed loop"). When
+  the contracts creation route ships, add `enforceContractCap(orgId)`
+  that reads the active contract count and rejects POSTs past the cap.
+  For now this is a policy statement only; the enforcement code lands
+  with the contracts feature.
 
 ## 4. Unit economics at scale
 
@@ -227,4 +219,5 @@ three open decisions are signed off.
 | 2026-08-11 | Pricing rationale section on `app/public/pricing.html` rewritten to "Cheaper than one lost bid." value-led frame. Shipped in commit `c08ed3a`. | this session |
 | 2026-08-11 | User proposed new tier limits (users/profiles/bids/customers) + AI locked to Pro/Corporate + e-sign reconsidered + contracts gap identified. | this session |
 | 2026-08-11 | Decision log created. Three open decisions captured. | this file |
-| TBD | Open decisions resolved and propagated globally. | pending |
+| 2026-08-11 06:56 | User resolved all three open decisions. Propagation started. | this file |
+| TBD | Propagation complete: docs + code + marketing page + tests all in sync. | pending |

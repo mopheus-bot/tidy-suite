@@ -1,6 +1,8 @@
 # LLM Shift Plan — Calculator Evolution
 
-> **Status:** v0.9 scope, locked 2026-08-09.
+> **Status:** v0.9 scope (locked 2026-08-09) + v2 metering revision
+> (2026-08-11). See `PRICING-DECISION-LOG.md` §3.1 for the
+> tied-to-bid-count decision.
 > **Author:** Morgan Getkin (with user sign-off).
 > **Pairs with:** `PRODUCT.md` §4 (v2 AI bid review), §6.3 (free-tier conversion),
 > `DESIGN.md` §8 (bidding engine) and the calculator at
@@ -385,14 +387,25 @@ locked.
 button on every bid (which they shouldn't — the form is faster for the
 simple case).
 
-### Tier-based metering (v1.5 launch)
+### Tier-based metering (v2 — revised 2026-08-11)
 
-| Tier | AI drafts/mo |
-|---|---|
-| Free | 3 |
-| Solo | 25 |
-| Pro | 100 |
-| Business | Unlimited |
+The v1.5 metering was per-month: Free=3, Solo=25, Pro=100, Business=∞.
+The 2026-08-11 pricing review revised this in two ways:
+
+1. **AI is locked to Pro and Corporate only.** Free, Solo, and
+   Business do not have AI drafting. The route layer returns 403
+   ("AI not available on this tier") for non-Pro/Corporate orgs.
+2. **The cap is the tier's bid count, not a separate monthly AI
+   allowance.** Pro = 75 (tied to 75 bids/mo), Corporate = 500
+   (tied to 500 bids/mo). The cap IS the bid count.
+
+| Tier | AI drafting | Cap |
+|---|---|---|
+| Free | — | locked |
+| Solo | — | locked |
+| Pro | ✓ | 75 (tied to bid count) |
+| Business | — | locked |
+| Corporate | ✓ | 500 (tied to bid count) |
 
 **Metering is per-form, not per-LLM-call.** One "Draft with AI" click = one
 `llm_bid_draft` event, regardless of how many internal LLM round-trips
@@ -402,11 +415,17 @@ of metering and fires a single `llm_bid_draft` event after all internal
 calls complete. The `usage_events` table already supports arbitrary type
 strings, so the existing schema works — only the event-emission site
 moves. (Locked 2026-08-10: user pushback that the budget should be
-per-form / per-item, not per-call.)
+per-form / per-item, not per-call. Locked 2026-08-11: cap is the bid
+count, not a separate monthly allowance.)
 
-**Why per-form, not per-area or per-call:** the operator thinks in bids,
-not in API round-trips or rows. Per-form keeps the budget simple
-("you have 3 AI drafts this month on Free") and avoids punishing complex
+**Why tied-to-bid-count, not "unlimited":** "Unlimited" leaves no cost
+lever and invites the failure mode where a heavy user drafts 500 times
+in a week. Tying the cap to bid count (which is itself capped) means
+the cost scales linearly with the operator's chosen bid volume, and
+the marketing claim is honest: "AI draft on every bid" — not "unlimited
+AI" (which is a vibe, not a model). The marketing page drops the "AI
+drafts / month" row from the comparison table; the cap is implicit in
+the bid count.
 bids (a 20-area bid shouldn't burn 20× a 1-area bid's worth of budget).
 The LLM does more work for complex bids; that's our cost, not theirs.
 Per-area was considered and rejected because it would push operators
