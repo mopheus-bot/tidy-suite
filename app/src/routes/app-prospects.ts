@@ -24,7 +24,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
-import { readListParams, searchForm, buildHref } from '../lib/list';
+import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { PROSPECT_STATUS_TRANSITIONS, type ProspectStatus } from './prospects';
 
 const appProspects = new Hono<{
@@ -42,6 +42,21 @@ appProspects.use('*', async (c, next) => {
   }
   await next();
 });
+
+const PROSPECT_SORT_OPTIONS = [
+  { value: 'updated-desc', label: 'Recently updated' },
+  { value: 'updated-asc', label: 'Least recently updated' },
+  { value: 'created-desc', label: 'Newest first' },
+  { value: 'created-asc', label: 'Oldest first' },
+  { value: 'name-asc', label: 'Name A–Z' },
+  { value: 'name-desc', label: 'Name Z–A' },
+  { value: 'status-asc', label: 'Status (A–Z)' },
+] as const;
+const PROSPECT_SORT_DEFAULT = 'updated-desc';
+
+function sortDropdown(qs: URLSearchParams, base: string): string {
+  return sharedSortDropdown(qs, base, PROSPECT_SORT_OPTIONS, PROSPECT_SORT_DEFAULT);
+}
 
 const PROSPECT_STATUSES: ProspectStatus[] = ['new', 'contacted', 'quoted', 'won', 'lost'];
 
@@ -204,6 +219,7 @@ appProspects.get('/', async (c) => {
             <span class="eyebrow">Filter</span>
             ${filterLinks}
           </div>
+          ${sortDropdown(qs, '/app/prospects')}
           ${searchForm(qs, '/app/prospects', { placeholder: 'Search name, contact, notes…' })}
         </div>
       </div>
@@ -218,6 +234,7 @@ appProspects.get('/', async (c) => {
             <span class="eyebrow">Filter</span>
             ${filterLinks}
           </div>
+          ${sortDropdown(qs, '/app/prospects')}
           ${searchForm(qs, '/app/prospects', { placeholder: 'Search name, contact, notes…' })}
         </div>
         <ul class="prospect-list" id="prospect-list" aria-label="Prospects">

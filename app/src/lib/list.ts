@@ -165,3 +165,78 @@ export function buildHref(base: string, qs: URLSearchParams, changes: Record<str
   const s = next.toString();
   return `${base}${s ? '?' + s : ''}`;
 }
+
+/**
+ * Sort option shape for `sortDropdown` — a label and a value
+ * formatted as `${field}-${dir}` so the URL stays compact.
+ */
+export type SortOption = { value: string; label: string };
+
+/**
+ * Render the sort dropdown for the list filter bar. Every list page
+ * that wants sort UI calls this with its own `options` (the
+ * category fields it allows sorting on, each paired with the
+ * direction that makes sense for that field).
+ *
+ * The dropdown is a `<select>` inside a `<form method="get">` that
+ * submits on change. The select's value is `${field}-${dir}`;
+ * an inline `<script>` translates that into the separate `sort` +
+ * `dir` hidden inputs the server reads.
+ *
+ * Existing query params (q, status, etc.) are preserved as hidden
+ * inputs so the user doesn't lose their filter when re-sorting.
+ *
+ * Default sort key: if the user hasn't picked one, the dropdown
+ * shows the first option as selected AND the URL has no ?sort=
+ * (so the server uses its own DEFAULT_SORT constant — they MUST
+ * match, otherwise the user sees one label selected but the page
+ * is sorted by something else).
+ */
+export function sortDropdown(
+  qs: URLSearchParams,
+  base: string,
+  options: readonly SortOption[],
+  defaultValue: string
+): string {
+  // Resolve the currently-selected value. The URL's ?sort= + ?dir=
+  // are the source of truth. If absent, fall back to defaultValue.
+  const sortRaw = qs.get('sort');
+  const dirRaw = qs.get('dir');
+  const current = sortRaw
+    ? `${sortRaw}-${dirRaw ?? 'asc'}`
+    : defaultValue;
+  // Hidden inputs preserve the other query params (q, status, etc.)
+  // so a re-sort doesn't drop the user's filter.
+  const hidden: string[] = [];
+  for (const [k, v] of qs.entries()) {
+    if (k === 'sort' || k === 'dir') continue;
+    hidden.push(`<input type="hidden" name="${escape(k)}" value="${escape(v)}" />`);
+  }
+  return `<form class="sort-form" method="get" action="${base}">
+    ${hidden.join('\n    ')}
+    <label class="sort-label">Sort</label>
+    <select name="sort-pair" aria-label="Sort order" onchange="this.form.submit()">
+      ${options.map((o) => `<option value="${escape(o.value)}"${o.value === current ? ' selected' : ''}>${escape(o.label)}</option>`).join('')}
+    </select>
+    <input type="hidden" name="sort" value="" id="sort-pair-sort" />
+    <input type="hidden" name="dir" value="" id="sort-pair-dir" />
+  </form>
+  <script>
+    (function () {
+      // Translate "sort-pair" value into separate sort/dir hidden
+      // inputs before the form submits. The select itself only
+      // carries the combined key; the server reads sort + dir
+      // individually.
+      var form = document.querySelector('form.sort-form');
+      if (!form) return;
+      function sync() {
+        var pair = form.querySelector('select[name="sort-pair"]').value;
+        var parts = pair.split('-');
+        form.querySelector('#sort-pair-sort').value = parts[0] || 'created';
+        form.querySelector('#sort-pair-dir').value = parts[1] || 'desc';
+      }
+      form.addEventListener('submit', sync);
+      form.querySelector('select[name="sort-pair"]').addEventListener('change', sync);
+    })();
+  </script>`;
+}

@@ -26,7 +26,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
-import { readListParams, searchForm, buildHref, type SortDir } from '../lib/list';
+import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
 const appBids = new Hono<{
   Bindings: Env;
@@ -88,10 +88,11 @@ function formatAbsoluteDate(iso: string | null | undefined): string {
 }
 
 /**
- * Render a sort dropdown that submits a GET form on change. Preserves
- * the other URL params (status, q) as hidden inputs.
+ * Sort options for /app/bids. The dropdown is the standard one from
+ * `lib/list.sortDropdown` — this list just enumerates which category
+ * fields the bids table allows sorting on, paired with the direction
+ * that makes sense for each.
  *
- * Options:
  *   created-desc (newest, default)   → sort=created, dir=desc
  *   created-asc  (oldest)            → sort=created, dir=asc
  *   title-asc    (A–Z)               → sort=title,   dir=asc
@@ -99,53 +100,18 @@ function formatAbsoluteDate(iso: string | null | undefined): string {
  *   per_visit-desc (highest)         → sort=per_visit, dir=desc
  *   per_visit-asc  (lowest)          → sort=per_visit, dir=asc
  */
+const BID_SORT_OPTIONS = [
+  { value: 'created-desc', label: 'Newest first' },
+  { value: 'created-asc', label: 'Oldest first' },
+  { value: 'title-asc', label: 'Title A–Z' },
+  { value: 'title-desc', label: 'Title Z–A' },
+  { value: 'per_visit-desc', label: 'Highest amount' },
+  { value: 'per_visit-asc', label: 'Lowest amount' },
+] as const;
+const BID_SORT_DEFAULT = 'created-desc';
+
 function sortDropdown(qs: URLSearchParams, base: string): string {
-  const status = qs.get('status');
-  const q = qs.get('q');
-  const current = `${qs.get('sort') ?? 'created'}-${qs.get('dir') ?? 'desc'}`;
-  const options = [
-    { value: 'created-desc', label: 'Newest first' },
-    { value: 'created-asc', label: 'Oldest first' },
-    { value: 'title-asc', label: 'Title A–Z' },
-    { value: 'title-desc', label: 'Title Z–A' },
-    { value: 'per_visit-desc', label: 'Highest amount' },
-    { value: 'per_visit-asc', label: 'Lowest amount' },
-  ];
-  const hidden: string[] = [];
-  if (status) hidden.push(`<input type="hidden" name="status" value="${escape(status)}" />`);
-  if (q) hidden.push(`<input type="hidden" name="q" value="${escape(q)}" />`);
-  return `<form class="sort-form" method="get" action="${base}">
-    ${hidden.join('\n    ')}
-    <label class="sort-label">Sort</label>
-    <select name="sort-pair" onchange="this.form.submit()" aria-label="Sort order">
-      ${options.map((o) => `<option value="${o.value}"${o.value === current ? ' selected' : ''}>${o.label}</option>`).join('')}
-    </select>
-    <input type="hidden" name="sort" value="" id="sort-pair-sort" />
-    <input type="hidden" name="dir" value="" id="sort-pair-dir" />
-  </form>
-  <script>
-    (function () {
-      // Translate "sort-pair" value into separate sort/dir hidden inputs
-      // before the form submits. The select itself only carries the
-      // combined key; the server reads sort + dir individually.
-      var form = document.querySelector('form.sort-form');
-      if (!form) return;
-      form.addEventListener('submit', function () {
-        var pair = form.querySelector('select[name="sort-pair"]').value;
-        var parts = pair.split('-');
-        form.querySelector('#sort-pair-sort').value = parts[0] || 'created';
-        form.querySelector('#sort-pair-dir').value = parts[1] || 'desc';
-      });
-      // Also run on the onchange path so the hidden inputs are right
-      // at submit time.
-      form.querySelector('select[name="sort-pair"]').addEventListener('change', function () {
-        var pair = this.value;
-        var parts = pair.split('-');
-        form.querySelector('#sort-pair-sort').value = parts[0] || 'created';
-        form.querySelector('#sort-pair-dir').value = parts[1] || 'desc';
-      });
-    })();
-  </script>`;
+  return sharedSortDropdown(qs, base, BID_SORT_OPTIONS, BID_SORT_DEFAULT);
 }
 
 function renderBidsList(

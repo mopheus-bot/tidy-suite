@@ -17,7 +17,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
-import { readListParams, searchForm, type SortDir } from '../lib/list';
+import { readListParams, searchForm, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
 const appBuildings = new Hono<{
   Bindings: Env;
@@ -37,48 +37,26 @@ appBuildings.use('*', async (c, next) => {
 
 type SortField = 'name' | 'address' | 'segment' | 'sqft' | 'created';
 const SORT_FIELDS = ['name', 'address', 'segment', 'sqft', 'created'] as const;
-const DEFAULT_SORT: readonly [SortField, SortDir] = ['name', 'asc'];
+// Default sort: most recent (locked 2026-08-10 — see DESIGN.md §3.5).
+// The dropdown's "Newest first" is the default selection. Most users
+// want to see what they just added; alphabetical is a fallback for
+// when they know what they're looking for.
+const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
 const BASE = '/app/buildings';
 
-/**
- * Sort dropdown — same shape as the bids list.
- */
+const BUILDING_SORT_OPTIONS = [
+  { value: 'created-desc', label: 'Newest first' },
+  { value: 'created-asc', label: 'Oldest first' },
+  { value: 'name-asc', label: 'Name A–Z' },
+  { value: 'name-desc', label: 'Name Z–A' },
+  { value: 'address-asc', label: 'Address (grouped by ZIP)' },
+  { value: 'sqft-desc', label: 'Largest first' },
+  { value: 'sqft-asc', label: 'Smallest first' },
+] as const;
+const BUILDING_SORT_DEFAULT = 'created-desc';
+
 function sortDropdown(qs: URLSearchParams, base: string): string {
-  const q = qs.get('q');
-  const current = `${qs.get('sort') ?? 'name'}-${qs.get('dir') ?? 'asc'}`;
-  const options = [
-    { value: 'name-asc', label: 'Name A–Z' },
-    { value: 'name-desc', label: 'Name Z–A' },
-    { value: 'address-asc', label: 'Address (grouped by ZIP)' },
-    { value: 'sqft-desc', label: 'Largest first' },
-    { value: 'sqft-asc', label: 'Smallest first' },
-    { value: 'created-desc', label: 'Newest first' },
-  ];
-  const hidden: string[] = [];
-  if (q) hidden.push(`<input type="hidden" name="q" value="${escape(q)}" />`);
-  return `<form class="sort-form" method="get" action="${base}">
-    ${hidden.join('\n    ')}
-    <label class="sort-label">Sort</label>
-    <select name="sort-pair" onchange="this.form.submit()" aria-label="Sort order">
-      ${options.map((o) => `<option value="${o.value}"${o.value === current ? ' selected' : ''}>${o.label}</option>`).join('')}
-    </select>
-    <input type="hidden" name="sort" value="" id="sort-pair-sort" />
-    <input type="hidden" name="dir" value="" id="sort-pair-dir" />
-  </form>
-  <script>
-    (function () {
-      var form = document.querySelector('form.sort-form');
-      if (!form) return;
-      function split() {
-        var pair = form.querySelector('select[name="sort-pair"]').value;
-        var parts = pair.split('-');
-        form.querySelector('#sort-pair-sort').value = parts[0] || 'name';
-        form.querySelector('#sort-pair-dir').value = parts[1] || 'asc';
-      }
-      form.addEventListener('submit', split);
-      form.querySelector('select[name="sort-pair"]').addEventListener('change', split);
-    })();
-  </script>`;
+  return sharedSortDropdown(qs, base, BUILDING_SORT_OPTIONS, BUILDING_SORT_DEFAULT);
 }
 
 appBuildings.get('/', async (c) => {

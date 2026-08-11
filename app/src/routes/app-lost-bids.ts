@@ -29,6 +29,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
 
 const appLostBids = new Hono<{
   Bindings: Env;
@@ -100,17 +101,79 @@ appLostBids.get('/', async (c) => {
   if (userOrgs.length === 0) return c.redirect('/app');
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
-  // All lost bids for this org. Stalest first (decidedAt asc, nulls
-  // last — a bid without decidedAt shouldn't be ranked as "freshest").
+  const qs = new URL(c.req.url).searchParams;
+  // Default sort: most recent (locked 2026-08-10). The lost-bids page
+  // also has a "Stalest first" option which is the re-engage-ROI order
+  // — the older the lead, the smaller the re-engage window, so work
+  // from the top down. Both are first-class.
+  const LOST_BID_SORT_OPTIONS = [
+    { value: 'stalest-desc', label: 'Stalest first (re-engage ROI)' },
+    { value: 'stalest-asc', label: 'Freshest losses first' },
+    { value: 'updated-desc', label: 'Recently updated' },
+    { value: 'updated-asc', label: 'Least recently updated' },
+    { value: 'per_visit-desc', label: 'Highest amount' },
+    { value: 'per_visit-asc', label: 'Lowest amount' },
+    { value: 'title-asc', label: 'Title A–Z' },
+  ] as const;
+  type LostBidSortField = 'stalest' | 'updated' | 'per_visit' | 'title';
+  const LOST_BID_SORT_FIELDS = ['stalest', 'updated', 'per_visit', 'title'] as const;
+  const LOST_BID_SORT_DEFAULT = 'stalest-desc';
+  const { q, sort, dir } = readListParams(
+    qs,
+    LOST_BID_SORT_FIELDS as readonly string[],
+    ['stalest', 'desc'] as [string, SortDir]
+  );
+
+  // Build the WHERE clause with optional text search (title + subtitle
+  // + customer/prospect name). We can't easily search across joined
+  // tables in this query, so we do a second-pass customer/prospect
+  // name filter after the row fetch.
+  const filters = [eq(schema.bids.orgId, orgId), eq(schema.bids.status, 'lost' as const)];
+  if (q) {
+    const qPattern = `%${q}%`;
+    filters.push(sql`(${schema.bids.title} LIKE ${qPattern} OR ${schema.bids.coverSubtitle} LIKE ${qPattern})`);
+  }
+
+  // Map the sort key to the right SQL ORDER BY.
+  // 'stalest' is decidedAt asc with nulls last — the re-engage-ROI
+  // sort. The other fields map directly to the column.
+  const orderBy = (() => {
+    if (sort === 'stalest') {
+      // Stalest first when dir='desc' (per-option contract). The
+      // dropdown is "stalest-desc" → decidedAt asc (oldest first).
+      // 'stalest-asc' → decidedAt desc (newest losses first).
+      const base = dir === 'desc' ? asc(schema.bids.decidedAt) : desc(schema.bids.decidedAt);
+      // Always secondary-sort by updatedAt desc as a tiebreaker.
+      return [sql`${schema.bids.decidedAt} IS NULL`, base, desc(schema.bids.updatedAt)];
+    }
+    if (sort === 'updated') {
+      return [dir === 'desc' ? desc(schema.bids.updatedAt) : asc(schema.bids.updatedAt)];
+    }
+    if (sort === 'per_visit') {
+      // bids table has totalCents + visitsPerMonth, not a denormalized
+      // perVisitCents. We compute per-visit at sort time. For high
+      // volume this would want a denormalized column, but the lost-bids
+      // list is capped at 100 rows in the SQL anyway so the JS-side
+      // sort is fine.
+      // Note: this sort is only applied to the SQL ORDER BY for bids
+      // with valid totalCents + visitsPerMonth; bids with visitsPerMonth=0
+      // (one-time / undefined) sort to the end in desc, top in asc.
+      return [dir === 'desc' ? desc(sql`${schema.bids.totalCents} / NULLIF(${schema.bids.visitsPerMonth}, 0)`) : asc(sql`${schema.bids.totalCents} / NULLIF(${schema.bids.visitsPerMonth}, 0)`)];
+    }
+    // 'title' or fallback
+    return [dir === 'desc' ? desc(schema.bids.title) : asc(schema.bids.title)];
+  })();
+
   const bids = await db
     .select()
     .from(schema.bids)
-    .where(and(eq(schema.bids.orgId, orgId), eq(schema.bids.status, 'lost')))
-    .orderBy(sql`${schema.bids.decidedAt} IS NULL`, asc(schema.bids.decidedAt), desc(schema.bids.updatedAt))
+    .where(and(...filters))
+    .orderBy(...orderBy)
     .limit(100);
 
   // Look up customer + prospect names + contact emails (for the
-  // mailto: re-engage action).
+  // mailto: re-engage action). We do this BEFORE the q filter so
+  // we can match against customer/prospect names too.
   const customerIds = Array.from(
     new Set(bids.map((b) => b.customerId).filter((id): id is string => Boolean(id)))
   );
@@ -140,6 +203,24 @@ appLostBids.get('/', async (c) => {
       .where(and(eq(schema.prospects.orgId, orgId), inArray(schema.prospects.id, prospectIds)));
     for (const r of rows) partyById[`p:${r.id}`] = { name: r.name, email: r.email };
   }
+
+  // Second-pass q filter: if the user is searching, also match bids
+  // whose customer or prospect name contains q (the SQL-side search
+  // only checks title + subtitle, since the names live in joined
+  // tables). The name-match is case-insensitive substring.
+  const filteredBids = q
+    ? bids.filter((b) => {
+        const partyKey = b.customerId ? `c:${b.customerId}` : b.prospectId ? `p:${b.prospectId}` : null;
+        const partyName = partyKey ? partyById[partyKey]?.name : null;
+        return partyName && partyName.toLowerCase().includes(q.toLowerCase());
+      })
+    : bids;
+  // Use filteredBids for the rest of the render. (bids itself stays
+  // around for the limit(100) SQL — we just trim in JS for the name
+  // match. The list is already capped at 100; trimming in JS keeps
+  // the URL params stable without re-running the query.)
+  // (We avoid a query re-run because the user might land on the
+  // page from a search URL with stale results otherwise.)
 
   // Last outbound email per lost bid (from email_log). Inner query
   // by bidId, joined back in JS. Limited to 100 (matches bids limit).
@@ -171,7 +252,7 @@ appLostBids.get('/', async (c) => {
   }
 
   // Summary numbers for the page header.
-  const total = bids.length;
+  const total = filteredBids.length;
   const oldest = bids.reduce<string | null>((acc, b) => {
     const d = b.decidedAt instanceof Date ? b.decidedAt.toISOString() : b.decidedAt;
     if (!d) return acc;
@@ -227,15 +308,18 @@ appLostBids.get('/', async (c) => {
     </li>`;
   };
 
-  const body = bids.length === 0
+  const LOST_BID_SORT_DEFAULT_FOR_HELPERS = LOST_BID_SORT_DEFAULT;
+  const body = filteredBids.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(0)</span></h2>
+          ${sharedSortDropdown(qs, '/app/lost-bids', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
+          ${searchForm(qs, '/app/lost-bids', { placeholder: 'Search title or subtitle…' })}
         </div>
       </div>
       <div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">No lost bids — nothing to re-engage.</h2>
-        <p style="margin:0 0 20px;">When a bid is marked lost it lands here, ordered with the stalest first so the high-ROI re-engages surface to the top. Right now your pipeline is clean (or empty).</p>
+        <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No lost bids match that search.' : 'No lost bids — nothing to re-engage.'}</h2>
+        <p style="margin:0 0 20px;">${q ? 'Try a different search term or clear the search.' : 'When a bid is marked lost it lands here, ordered with the stalest first so the high-ROI re-engages surface to the top. Right now your pipeline is clean (or empty).'}</p>
         <div class="action-bar" style="justify-content:center;">
           <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
           <a class="btn" href="/app/pipeline">View pipeline</a>
@@ -243,11 +327,9 @@ appLostBids.get('/', async (c) => {
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
-          <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(${bids.length})</span></h2>
-          <div class="filter-group">
-            <span class="eyebrow">Sort</span>
-            <span class="muted" style="font-size:13px;">Stalest first (default for re-engage)</span>
-          </div>
+          <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(${filteredBids.length})</span></h2>
+          ${sharedSortDropdown(qs, '/app/lost-bids', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
+          ${searchForm(qs, '/app/lost-bids', { placeholder: 'Search title or subtitle…' })}
         </div>
         ${oldestDays !== null
           ? `<div class="lost-bid-summary">
@@ -257,7 +339,7 @@ appLostBids.get('/', async (c) => {
             </div>`
           : ''}
       </div>
-      <ul class="bid-list" aria-label="Lost bids">${bids.map(renderCard).join('')}</ul>`;
+      <ul class="bid-list" aria-label="Lost bids">${filteredBids.map(renderCard).join('')}</ul>`;
 
   const pageBody = `
     <div class="shell">

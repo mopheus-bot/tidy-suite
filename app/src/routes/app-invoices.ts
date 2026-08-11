@@ -19,7 +19,7 @@ import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { buildAgingReport, daysPastDue, agingBucket } from '../lib/late-invoices';
-import { readListParams, searchForm, buildHref, type SortDir } from '../lib/list';
+import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
 const appInvoices = new Hono<{
   Bindings: Env;
@@ -60,46 +60,20 @@ function formatAbsoluteDate(iso: string | null | undefined): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+const INVOICE_SORT_OPTIONS = [
+  { value: 'created-desc', label: 'Newest first' },
+  { value: 'created-asc', label: 'Oldest first' },
+  { value: 'due-asc', label: 'Due soonest' },
+  { value: 'due-desc', label: 'Due latest' },
+  { value: 'age-desc', label: 'Most overdue' },
+  { value: 'total-desc', label: 'Highest total' },
+  { value: 'total-asc', label: 'Lowest total' },
+  { value: 'number-asc', label: 'Invoice # A–Z' },
+] as const;
+const INVOICE_SORT_DEFAULT = 'created-desc';
+
 function sortDropdown(qs: URLSearchParams, base: string): string {
-  const status = qs.get('status');
-  const q = qs.get('q');
-  const current = `${qs.get('sort') ?? 'created'}-${qs.get('dir') ?? 'desc'}`;
-  const options = [
-    { value: 'created-desc', label: 'Newest first' },
-    { value: 'created-asc', label: 'Oldest first' },
-    { value: 'due-asc', label: 'Due soonest' },
-    { value: 'due-desc', label: 'Due latest' },
-    { value: 'age-desc', label: 'Most overdue' },
-    { value: 'total-desc', label: 'Highest total' },
-    { value: 'total-asc', label: 'Lowest total' },
-    { value: 'number-asc', label: 'Invoice # A–Z' },
-  ];
-  const hidden: string[] = [];
-  if (status) hidden.push(`<input type="hidden" name="status" value="${escape(status)}" />`);
-  if (q) hidden.push(`<input type="hidden" name="q" value="${escape(q)}" />`);
-  return `<form class="sort-form" method="get" action="${base}">
-    ${hidden.join('\n    ')}
-    <label class="sort-label">Sort</label>
-    <select name="sort-pair" onchange="this.form.submit()" aria-label="Sort order">
-      ${options.map((o) => `<option value="${o.value}"${o.value === current ? ' selected' : ''}>${o.label}</option>`).join('')}
-    </select>
-    <input type="hidden" name="sort" value="" id="sort-pair-sort" />
-    <input type="hidden" name="dir" value="" id="sort-pair-dir" />
-  </form>
-  <script>
-    (function () {
-      var form = document.querySelector('form.sort-form');
-      if (!form) return;
-      function split() {
-        var pair = form.querySelector('select[name="sort-pair"]').value;
-        var parts = pair.split('-');
-        form.querySelector('#sort-pair-sort').value = parts[0] || 'created';
-        form.querySelector('#sort-pair-dir').value = parts[1] || 'desc';
-      }
-      form.addEventListener('submit', split);
-      form.querySelector('select[name="sort-pair"]').addEventListener('change', split);
-    })();
-  </script>`;
+  return sharedSortDropdown(qs, base, INVOICE_SORT_OPTIONS, INVOICE_SORT_DEFAULT);
 }
 
 appInvoices.get('/', async (c) => {

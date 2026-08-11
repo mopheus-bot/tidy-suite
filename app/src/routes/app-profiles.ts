@@ -6,13 +6,14 @@
  * create form. Set-default and delete are inline buttons.
  */
 import { Hono } from 'hono';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
 
 const appProfiles = new Hono<{
   Bindings: Env;
@@ -122,11 +123,41 @@ appProfiles.get('/', async (c) => {
   if (userOrgs.length === 0) return c.redirect('/app');
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
+  const qs = new URL(c.req.url).searchParams;
+  // Default sort: most recent (locked 2026-08-10). Default profile
+  // first is a sticky constraint (the calculator needs to find a
+  // default), so we always secondary-sort by isDefault desc.
+  const { q, sort, dir } = readListParams(
+    qs,
+    ['name', 'wage', 'created'] as const,
+    ['created', 'desc'] as [string, SortDir]
+  );
+
+  const profileFilters: SQL[] = [eq(schema.priceProfiles.orgId, orgId)];
+  if (q) {
+    const qPattern = `%${q}%`;
+    profileFilters.push(sql`(${schema.priceProfiles.name} LIKE ${qPattern})`);
+  }
+  // isDefault filter (locked 2026-08-10 — surfaced as ?default=1)
+  const defaultOnly = qs.get('default') === '1';
+  if (defaultOnly) profileFilters.push(eq(schema.priceProfiles.isDefault, true));
+
+  // Sort: most-recently-updated by default. Always pin the default
+  // profile to the top of the list (it's what the calculator uses).
+  let orderBy: SQL[] = [asc(schema.priceProfiles.isDefault), desc(schema.priceProfiles.updatedAt)];
+  if (sort === 'name') {
+    orderBy = [asc(schema.priceProfiles.isDefault), dir === 'desc' ? desc(schema.priceProfiles.name) : asc(schema.priceProfiles.name)];
+  } else if (sort === 'wage') {
+    orderBy = [asc(schema.priceProfiles.isDefault), dir === 'desc' ? desc(schema.priceProfiles.wagePerHourCents) : asc(schema.priceProfiles.wagePerHourCents)];
+  } else if (sort === 'created') {
+    orderBy = [asc(schema.priceProfiles.isDefault), dir === 'desc' ? desc(schema.priceProfiles.createdAt) : asc(schema.priceProfiles.createdAt)];
+  }
+
   const profiles = await db
     .select()
     .from(schema.priceProfiles)
-    .where(eq(schema.priceProfiles.orgId, orgId))
-    .orderBy(asc(schema.priceProfiles.isDefault), asc(schema.priceProfiles.name));
+    .where(and(...profileFilters))
+    .orderBy(...orderBy);
 
   const showCreate = c.req.query('new') === '1';
   const editId = c.req.query('edit');
@@ -183,7 +214,28 @@ appProfiles.get('/', async (c) => {
           : '<a class="btn btn-primary" href="/app/profiles?new=1">+ New profile</a>'}
       </div>
 
-      ${showCreate ? createForm : (createForm + profileRows)}
+      ${showCreate ? createForm : `
+      <div class="cream-card-sm" style="margin-bottom:16px;">
+        <div class="filter-bar">
+          <h2 style="margin:0;font-size:18px;">${profiles.length === 1 ? '1 profile' : profiles.length + ' profiles'}</h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            <a class="filter-link${defaultOnly ? '' : ' active'}" href="/app/profiles">All</a>
+            <a class="filter-link${defaultOnly ? ' active' : ''}" href="/app/profiles?default=1">Default only</a>
+          </div>
+          ${sharedSortDropdown(qs, '/app/profiles', [
+            { value: 'created-desc', label: 'Newest first' },
+            { value: 'created-asc', label: 'Oldest first' },
+            { value: 'name-asc', label: 'Name A–Z' },
+            { value: 'name-desc', label: 'Name Z–A' },
+            { value: 'wage-desc', label: 'Highest wage' },
+            { value: 'wage-asc', label: 'Lowest wage' },
+          ], 'created-desc')}
+          ${searchForm(qs, '/app/profiles', { placeholder: 'Search profile name…' })}
+        </div>
+      </div>
+      ${profileRows}
+      `}
     </div>
 
     <style>
