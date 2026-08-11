@@ -2557,6 +2557,415 @@ a:hover { color: var(--terra-deep); }
   padding-bottom: 1px;
 }
 .pipeline-lost-cta:hover { border-bottom-color: var(--paper); }
+
+/* =============================================================================
+   Dashboard v2 (DASHBOARD-V2.md §PR 2) — the widget row.
+
+   Visual language:
+     - 12-col grid, 28px gap.
+     - Each widget: paper bg, 12-14px border-radius, 14-16px padding,
+       soft 36px purple-shine shadow matching the onboarding card style.
+     - Header: eyebrow (JetBrains Mono 10px, uppercase, amber) + title
+       (Fraunces 18px serif, weight 500).
+     - Body: tabular numerics for KPIs (JetBrains Mono 13px weight 600).
+     - 4-color brand palette: purple primary, amber secondary, success
+       green, danger red.
+     - Hover: 1px translateY lift, shadow softens.
+     - Per-widget refresh: small affordance in bottom-right.
+   ============================================================================= */
+.dash-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin-top: 32px;
+}
+.dash-row {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 24px;
+}
+.dash-widget {
+  grid-column: span 12;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid rgba(36,21,56,0.10);
+  border-radius: 14px;
+  padding: 24px 28px;
+  box-shadow:
+    0 0 36px 4px var(--primary-shine),
+    0 4px 12px rgba(0,0,0,0.30);
+  display: flex;
+  flex-direction: column;
+  min-height: 220px;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.dash-widget:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 48px 8px var(--primary-shine),
+    0 6px 18px rgba(0,0,0,0.40);
+}
+.dash-widget[data-widget-size="6"]  { grid-column: span 6; }
+.dash-widget[data-widget-size="3"]  { grid-column: span 3; }
+.dash-widget[data-widget-size="12"] { grid-column: span 12; }
+
+.dash-widget-head {
+  margin-bottom: 16px;
+}
+.dash-widget-eyebrow {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--amber);
+  margin-bottom: 4px;
+}
+.dash-widget-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 22px;
+  margin: 0;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.dash-widget-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dash-widget-foot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(36,21,56,0.06);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: rgba(36,21,56,0.55);
+}
+.dash-widget-ts {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(36,21,56,0.55);
+}
+.dash-widget-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background 150ms ease, color 150ms ease;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+}
+.dash-widget-refresh:hover {
+  background: rgba(102,51,153,0.08);
+  color: var(--primary-deep);
+}
+.dash-widget-refresh:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.dash-widget-refresh.is-loading svg {
+  animation: dash-refresh-spin 800ms linear infinite;
+}
+@keyframes dash-refresh-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* Widget 1 — numbers strip */
+.dash-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  align-items: end;
+  padding: 8px 0 4px;
+}
+.dash-num { display: flex; flex-direction: column; min-width: 0; }
+.dash-num-eyebrow {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(36,21,56,0.55);
+  margin-bottom: 6px;
+}
+.dash-num-value {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 38px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  line-height: 1;
+}
+.dash-num-sub {
+  font-size: 12px;
+  color: rgba(36,21,56,0.55);
+  margin-top: 8px;
+}
+
+/* Widget 2 — bids by status (SVG bar chart) */
+.dash-bars {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: space-between;
+}
+.dash-bars svg { display: block; }
+.dash-bar-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.dash-bar-label {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  fill: rgba(36,21,56,0.55);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.dash-bars-foot {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+.dash-bars-total {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  color: rgba(36,21,56,0.55);
+}
+.dash-bars-cta {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+.dash-bars-cta:hover { color: var(--primary-deep); }
+
+/* Widget 3 — today's schedule */
+.dash-sched-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+.dash-sched-item {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 12px;
+  background: rgba(36,21,56,0.04);
+  border-radius: 8px;
+  border-left: 3px solid var(--primary);
+}
+.dash-sched-item[data-status="completed"] { border-left-color: var(--success); opacity: 0.7; }
+.dash-sched-item[data-status="cancelled"],
+.dash-sched-item[data-status="skipped"] { border-left-color: rgba(36,21,56,0.20); opacity: 0.55; }
+.dash-sched-time {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.dash-sched-building {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-sched-crew {
+  font-size: 12px;
+  color: rgba(36,21,56,0.55);
+  margin-top: 2px;
+}
+.dash-sched-status {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(102,51,153,0.10);
+  color: var(--primary);
+}
+.dash-sched-status-completed { background: rgba(74,158,90,0.12); color: var(--success); }
+.dash-sched-status-cancelled,
+.dash-sched-status-skipped  { background: rgba(36,21,56,0.08); color: rgba(36,21,56,0.55); }
+.dash-sched-status-in_progress { background: rgba(212,175,55,0.18); color: #8a6a0e; }
+
+/* Widget 4 — recent activity */
+.dash-activity-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.dash-activity-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 6px;
+  transition: background 150ms ease;
+}
+.dash-activity-item:hover { background: rgba(36,21,56,0.04); }
+.dash-activity-label {
+  font-size: 13px;
+  color: var(--ink);
+  text-transform: capitalize;
+}
+.dash-activity-meta {
+  font-size: 11px;
+  color: rgba(36,21,56,0.55);
+  margin-top: 2px;
+  display: flex;
+  gap: 8px;
+}
+.dash-activity-actor { font-weight: 500; }
+.dash-activity-ts {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+}
+.dash-activity-link {
+  font-size: 11px;
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+}
+.dash-activity-link:hover { color: var(--primary-deep); }
+
+/* Widget 5 — AI drafts (Pro+ only) */
+.dash-ai { padding: 8px 0 4px; flex: 1; display: flex; flex-direction: column; }
+.dash-ai-eyebrow {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 12px;
+}
+.dash-ai-bar {
+  height: 10px;
+  background: rgba(102,51,153,0.10);
+  border-radius: 5px;
+  overflow: hidden;
+  position: relative;
+}
+.dash-ai-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary) 0%, var(--amber) 100%);
+  border-radius: 5px;
+  transition: width 600ms ease;
+}
+.dash-ai-sub {
+  font-size: 12px;
+  color: rgba(36,21,56,0.55);
+  margin-top: 10px;
+}
+
+/* Widget 6 — invoices aging */
+.dash-aging {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 4px 0 0;
+  flex: 1;
+}
+.dash-aging-cell {
+  background: rgba(36,21,56,0.04);
+  border-radius: 10px;
+  padding: 14px 12px;
+  text-align: left;
+  text-decoration: none;
+  color: inherit;
+  transition: background 150ms ease, transform 200ms ease;
+  display: block;
+}
+.dash-aging-cell:hover {
+  background: rgba(36,21,56,0.08);
+  transform: translateY(-1px);
+}
+.dash-aging-overdue { border-left: 3px solid var(--danger); }
+.dash-aging-due     { border-left: 3px solid var(--amber); }
+.dash-aging-paid    { border-left: 3px solid var(--success); }
+.dash-aging-eyebrow {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: rgba(36,21,56,0.55);
+  margin-bottom: 6px;
+}
+.dash-aging-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1;
+}
+
+/* Empty state (shared by all widgets) */
+.dash-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16px 0;
+  flex: 1;
+}
+.dash-empty p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: rgba(36,21,56,0.55);
+  font-style: italic;
+}
+.dash-empty-cta {
+  display: inline-block;
+  background: var(--primary);
+  color: var(--on-primary);
+  padding: 8px 16px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  transition: background 150ms ease;
+}
+.dash-empty-cta:hover { background: var(--primary-deep); }
+
+/* Responsive: stack on mobile, 2-col on tablet */
+@media (max-width: 1100px) {
+  .dash-widget[data-widget-size="3"]  { grid-column: span 6; }
+}
+@media (max-width: 720px) {
+  .dash-widget[data-widget-size="6"],
+  .dash-widget[data-widget-size="3"],
+  .dash-widget[data-widget-size="12"] { grid-column: span 12; }
+  .dash-numbers { grid-template-columns: 1fr; gap: 16px; }
+  .dash-sched-item { grid-template-columns: 1fr; gap: 4px; }
+  .dash-aging { grid-template-columns: 1fr; }
+}
 `;
 
 export function escape(s: string): string {
@@ -2659,7 +3068,7 @@ export function renderShell(opts: {
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
   <style>${PAGE_CSS}</style>
 </head>
-<body>
+<body data-rendered-at="${Date.now()}">
   <header class="topbar">
     <div style="display:flex;align-items:center;">
       <a class="brand" href="/" aria-label="TidySuite home">
