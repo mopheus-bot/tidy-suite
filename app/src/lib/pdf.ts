@@ -699,10 +699,17 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
         x: priceX, y: mainRowY,
         size: settings.mainSize, font: helv, color: INK,
       });
-      // Freq note — sitting just LEFT of the price.
+      // Freq note — right-aligned to a FIXED column position so all
+      // rows line up regardless of price width. Was `priceX - freqW - 20`
+      // (pushed left by wider prices like "$2,668.00" vs "$58.00").
+      // 2026-08-11: anchored to colX + colWidth - 90 for 1-col, -70 for
+      // 2-col (tighter because the sub-column is narrower).
+      const freqRightX = useTwoColumn
+        ? colX + colWidth - 70
+        : colX + colWidth - 90;
       const freqW = helv.widthOfTextAtSize(freq, settings.freqSize);
       page.drawText(freq, {
-        x: priceX - freqW - 20, y: mainRowY,
+        x: freqRightX - freqW, y: mainRowY,
         size: settings.freqSize, font: helv, color: INK_SOFT,
       });
 
@@ -1081,7 +1088,9 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   });
 
   // =====================================================================
-  // 2. "Invoice" — big italic serif title.
+  // 2. "Invoice" — big italic serif title (Times Bold Italic, the
+  //    closest standard pdf-lib option to Fraunces — future polish:
+  //    embed Fraunces for the brand-exact look).
   // =====================================================================
   const titleSize = 32;
   const titleBaselineY = monoY + monoSize - 6;
@@ -1429,6 +1438,9 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
     x: MARGIN_X, y: totalLabelY,
     size: totalsFontSize, font: helv, color: INK_SOFT,
   });
+  // Big italic serif hero — the closest standard pdf-lib option
+  // to Fraunces (future polish: embed Fraunces for the brand-exact
+  // look).
   const totalText = formatCents(input.totalCents);
   const totalW = timesBoldItalic.widthOfTextAtSize(totalText, invSettings.totalSize);
   page.drawText(totalText, {
