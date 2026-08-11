@@ -1,15 +1,16 @@
 # Pricing & Features V2 Plan
 
-> **Status:** draft, awaiting alignment · 2026-08-10
-> **Author:** Morgan Getkin (with user sign-off pending)
+> **Status:** v2 plan, 2026-08-10 baseline + 2026-08-11 pricing revision
+> **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `V2-PLAN.md` (v2 feature roadmap M0–M5) · `PRODUCT.md` ·
 > `DESIGN.md` · `BRAND-VOICE.md`
-> **Latest decisions / open items:** see
+> **Latest decisions:** see
 > **[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)** (2026-08-11).
-> Three open decisions pending user sign-off: AI framing, e-sign
-> framing, recurring-contracts cap.
+> AI tied to bid count (Pro+ only). E-sign tied to bid count, DocuSign
+> dropped from public surface. Recurring contracts capped
+> (Solo 1 / Pro 50 / Business 250 / Corporate by-request).
 > **Scope:** pricing restructure, trial restructure, refund policy,
-> DocuSign policy, and five new features. The existing M0–M5
+> e-sign policy, and five new features. The existing M0–M5
 > milestone plan in `V2-PLAN.md` stays — this doc adds the pricing
 > envelope around it and a feature-level build order for the new work.
 
@@ -31,15 +32,20 @@ features. This doc captures the aligned state.
 - **Native e-sign replaces DocuSign on the public site** — DocuSign code
   stays in the codebase as an enterprise add-on for procurement-mandated
   deals but is never named in customer-facing copy.
-- **Native e-sign is free and unlimited across all tiers.**
-- **Corporate LLM cap: 2,000 AI drafts/mo** + $0.10/draft overage + 50/day
-  soft cap. Bounded, not unlimited.
+- **Native e-sign is free and tied to bid count across all tiers** —
+  1 envelope per signed bid. The "free kit" framing: included, no
+  per-envelope cost, no DocuSign brand. Tied to the bid count so
+  the cost scales linearly with the operator's actual usage.
+- **AI drafting is locked to Pro and Corporate** — Free, Solo, and
+  Business do not have AI. Pro and Corporate get AI on every bid
+  (tied to bid count, not a separate monthly allowance). No per-month
+  cap number is published.
 - **No refunds** at any tier, monthly or annual. Cancel anytime, keep
   access until end of paid period, then fall to Free.
 - **Solo tier gating for new features** — proposal tracking, manual
-  invoicing, and 1 contract land on Solo. Autopay, unlimited contracts,
-  and the in-app Owner's Dashboard land on Pro+. The morning email goes
-  to all paid tiers.
+  invoicing, and 1 contract land on Solo. Autopay, capped contracts
+  (50/250/by-request), and the in-app Owner's Dashboard land on Pro+.
+  The morning email goes to all paid tiers.
 
 ---
 
@@ -65,15 +71,15 @@ the same pricing page mixes two buying motions. The split lets us:
 | Price | $0 | $24 | $59 |
 | Users | 1 | 1 | up to 5 |
 | Teams | 1 | 1 | 1 |
-| Bids / month | 3 | 25 | 100 |
-| Customers | 5 | 50 | 200 |
+| Bids / month | 3 | 25 | 75 |
+| Customers | 5 | 20 | 50 |
 | Price profiles | 1 | 1 | 3 |
-| AI drafts / month | 3 | 25 | 100 |
-| Native e-sign | unlimited | unlimited | unlimited |
+| AI drafting | — | — | tied to bid count |
+| Native e-sign | 1 per signed bid | 1 per signed bid | 1 per signed bid |
 | Branded share link + view tracking | — | ✓ | ✓ |
 | Bid-send email | — | ✓ | ✓ |
 | Per-org `@tidyhq.app` address | — | ✓ | ✓ |
-| Recurring contracts | — | 1 | unlimited |
+| Recurring contracts | 0 | 1 | 50 |
 | Recurring invoicing — manual | — | ✓ | ✓ |
 | Recurring invoicing — autopay | — | — | ✓ |
 | Better proposal tracking | — | ✓ | ✓ |
@@ -87,19 +93,18 @@ the same pricing page mixes two buying motions. The split lets us:
 | Capability | **Business** | **Corporate** |
 |---|---|---|
 | Price | $99 | $139 |
-| Users | up to 100 | unlimited |
+| Users | up to 20 | 100+ |
 | Teams | 1–5 | up to 20 |
-| Bids / month | 500 | unlimited |
-| Customers | 1,000 | unlimited |
-| Price profiles | 20 | unlimited |
-| AI drafts / month | 200 | 2,000 + overage |
-| Native e-sign | unlimited | unlimited |
-| DocuSign (enterprise add-on) | — | request only |
+| Bids / month | 200 | 500 |
+| Customers | 150 | 500+ |
+| Price profiles | 20 | 50+ |
+| AI drafting | — | tied to bid count |
+| Native e-sign | 1 per signed bid | 1 per signed bid |
 | Branded share link + view tracking | ✓ | ✓ |
 | Bid-send email | ✓ | ✓ |
 | Per-org `@tidyhq.app` address | ✓ | ✓ |
 | Own email domain (DKIM/SPF) | ✓ | ✓ |
-| Recurring contracts | unlimited | unlimited |
+| Recurring contracts | 250 | unlimited — by request |
 | Recurring invoicing — manual + autopay | ✓ | ✓ |
 | Better proposal tracking | ✓ | ✓ |
 | Owner's Dashboard — in-app + email | ✓ | ✓ |
@@ -140,12 +145,13 @@ the same pricing page mixes two buying motions. The split lets us:
   gives you more rooms; Corporate gives you a different tool. The
   deferred-features list in the compare table reflects this: Custom
   workflows and Built-in CRM are Corporate-only, not Business-or-Corporate.
-- **Corporate is new.** $139/mo, up to 20 Teams, unlimited everything
-  except LLM. DocuSign is the only thing that's request-only and
-  gated to Corporate.
+- **Corporate is new.** $139/mo, up to 20 Teams, AI tied to bid
+  count, contracts unlimited-by-request, e-sign tied to bid count.
 - **Path 3 (own email domain) is Business+**, not Business-only-was-already-the-case.
-- **All paid tiers get native e-sign for free, unlimited.** DocuSign
-  is no longer priced into the Solo/Pro/Business envelopes.
+- **All paid tiers get native e-sign for free, tied to bid count.**
+  DocuSign is no longer priced into the Solo/Pro/Business envelopes,
+  and the "DocuSign available on request" line is removed from
+  Corporate.
 
 ---
 
@@ -196,8 +202,7 @@ new model:
   the unused portion).
 - Trial-to-paid conversions (the trial was free; the first paid
   month is the first paid month).
-- Add-on purchases (DocuSign envelopes, additional AI draft overage,
-  future one-time fees).
+- Add-on purchases (future one-time fees, future add-on tiers).
 
 ### What "no refunds" means in practice
 
@@ -229,21 +234,24 @@ No-refunds is the price of $24/mo.
 
 ---
 
-## Native e-sign + DocuSign policy
+## Native e-sign policy (DocuSign removed)
 
 ### The move
 
-- **Ship native e-sign for all tiers, free, unlimited.** Replaces the
-  DocuSign caps (10 / 30 / 100 envelopes/mo) and the $0.50/envelope
-  overage. No envelope count anywhere in v2.
+- **Ship native e-sign for all tiers, free, tied to bid count.**
+  1 envelope per signed bid. Replaces the DocuSign caps
+  (10 / 30 / 100 envelopes/mo) and the $0.50/envelope overage. No
+  envelope count anywhere in v2 — the bid count IS the natural cap.
 - **Drop DocuSign from the public site entirely.** No mention in
   pricing, marketing, or in-app copy. The integration code stays
-  in the codebase as a hidden enterprise add-on — not deleted, just
-  not exposed.
-- **Add a "DocuSign available on request" path** at the Corporate
-  tier for procurement-mandated deals. Sales motion: when a Corporate
-  prospect says "we need DocuSign," the team flips the flag on their
-  org. Never named in marketing.
+  in the codebase as a hidden enterprise add-on for the rare
+  procurement-mandated deal — not deleted, just not exposed.
+- **No "DocuSign available on request" line on Corporate.** The
+  previous v2 plan had a request-only path for procurement-mandated
+  deals; that path is being deprioritized in favor of leaning fully
+  into the native kit. If a Corporate prospect needs DocuSign, it
+  becomes a sales conversation handled by the team directly, not a
+  pricing-page feature.
 
 ### Will this kill trust?
 
@@ -260,7 +268,28 @@ No. Three reasons:
 3. Reference points — HelloSign (Dropbox Sign), PandaDoc, BoldSign,
    SignWell all built native e-sign without DocuSign and survived.
    The DocuSign overage ($0.50/envelope) is a real cost, and the
-   caps are a UX tax on operators. Free unlimited removes both.
+   caps are a UX tax on operators. The "free kit" framing — free
+   as in no per-envelope cost, tied to bid count — removes both.
+
+### Why "tied to bid count" instead of "unlimited"
+
+E-sign is the one feature where the cost is genuinely negligible at
+any realistic scale (storage-only, not token-based). The original
+v2 plan said "unlimited" because the cost story is solid. The 2026-08-11
+pricing review revised this to "tied to bid count" for two reasons:
+
+1. **Consistency with the new AI framing.** If AI is tied to bid
+   count, e-sign should be too — otherwise the cap story is
+   inconsistent and an auditor asks why.
+2. **Honest cost framing.** "1 envelope per signed bid" is more
+   defensible than "unlimited" when the operator asks "but what
+   if I sign 10,000 envelopes." The bid count IS the natural cap
+   in this product; surfacing it makes the model legible.
+
+The DocuSign comparison ("we don't charge per envelope") is preserved
+in the FAQ. We're trading "unlimited" (more aspirational) for "tied
+to your bid count" (more honest) at zero loss of competitive
+positioning.
 
 ### Legal posture (must be in place before GA)
 
@@ -342,7 +371,23 @@ out is a real project. Lock-in by accretion, not by lockfile.
 - Free: 0 contracts.
 - Solo: 1 contract (the tease — operators feel the gap when they
   win a second one).
-- Pro+: unlimited contracts.
+- Pro: 50 contracts. Enough for a solo operator with a handful of
+  steady commercial accounts.
+- Business: 250 contracts. Enough for a 5-location operator with
+  50 accounts per location.
+- Corporate: unlimited — by request. The high end becomes a sales
+  conversation, not a self-serve toggle, because contracts drive
+  monthly invoicing (1 Resend email per active contract + 1 Stripe
+  relay call if autopay is on + D1 row) and the cost scales
+  linearly.
+
+**Why the cap.** Contracts are the actual scaling cost driver, not
+bids. A Corporate user running 1,000 active contracts does 1,000
+Resend emails/mo, 1,000 D1 invoice rows, and a non-trivial chunk of
+the Resend free tier *per org*. "Unlimited" was the v1 default and
+it's the v1 hole — the cap exists to keep the unit economics
+defensible as we scale. See `PRICING-DECISION-LOG.md` §3.3 for the
+full analysis.
 
 **Build order.** 2nd of the 5. The data model blocks invoicing
 autopay and the Owner's Dashboard, so it ships first.
@@ -495,13 +540,14 @@ hash pre- and post-signature), stores both immutably in R2, and
 flips the bid status to `signed` + auto-creates a contract if the
 proposal is recurring.
 
-**Why it matters.** Free, unlimited, no per-envelope cost, no
+**Why it matters.** Free, tied to bid count, no per-envelope cost, no
 DocuSign caps, no DocuSign brand. The UX is identical from the
 customer's perspective. The operator saves the DocuSign cost and
 the envelope-count anxiety. Legal compliance is on us, not DocuSign.
 
-**Tier gating.** All tiers. Free, unlimited. The audit trail is
-visible to everyone (operator + customer download).
+**Tier gating.** All tiers. 1 envelope per signed bid. The bid
+count IS the natural cap. The audit trail is visible to everyone
+(operator + customer download).
 
 **Build order.** 5th of the 5 in build sequence, but can run
 in parallel with #1 (better tracking) since they touch different
