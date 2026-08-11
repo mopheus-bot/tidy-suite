@@ -14,11 +14,13 @@
  */
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { magicLink } from 'better-auth/plugins';
+import { and, desc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
 import { trySendEmail } from './email';
-import { welcomeEmail, passwordReset } from './email-templates';
+import { crewInvite, welcomeEmail, passwordReset } from './email-templates';
 import { notifyWhiteGloveSignup } from './crm';
 
 function generateId(): string {
@@ -107,6 +109,93 @@ export function createAuth(env: Env) {
           },
         }
       : {}),
+    // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — magic-link crew auth.
+    //
+    // The crew invite flow (POST /api/crew/invite) pre-creates the
+    // user + member row, then calls `auth.api.signInMagicLink` to
+    // trigger this callback. The callback looks up the user's most
+    // recent crew membership and sends the crew-branded invite email
+    // (TidySuite amber wordmark, Fraunces heading, "Your sign-in link
+    // to {Org} on Tidy Crew" copy).
+    //
+    // `disableSignUp: true` is the load-bearing flag: random emails
+    // cannot create accounts via the public magic-link endpoint. The
+    // only way to be in the `user` table as a crew member is via the
+    // office invite flow (POST /api/crew/invite, gated to corporate
+    // tier + owner/admin role). Magic links only flow to known crew.
+    //
+    // `expiresIn: 86400` = 24 hours, not the default 5 minutes.
+    // Crew members check email on their phone, possibly in a parking
+    // lot before a shift. 5 minutes is too tight.
+    plugins: [
+      magicLink({
+        expiresIn: 60 * 60 * 24,
+        disableSignUp: true,
+        sendMagicLink: async ({ email, url }) => {
+          try {
+            const db = getDb(env.DB);
+            const userRow = await db
+              .select({ id: schema.user.id })
+              .from(schema.user)
+              .where(eq(schema.user.email, email))
+              .limit(1);
+            if (userRow.length === 0) {
+              console.warn('magic-link: user not found, refusing to send', email);
+              return;
+            }
+            // Most recent crew membership. A user can be crew in
+            // org A and office in org B; the link signs them in, and
+            // the active-org cookie resolves to whichever org they
+            // were viewing. We pick the most recently created crew
+            // row for the email body.
+            const crewRow = await db
+              .select({
+                orgName: schema.organizations.name,
+                inviterName: schema.user.name,
+              })
+              .from(schema.members)
+              .innerJoin(
+                schema.organizations,
+                eq(schema.members.orgId, schema.organizations.id)
+              )
+              .leftJoin(schema.user, eq(schema.members.invitedBy, schema.user.id))
+              .where(
+                and(
+                  eq(schema.members.userId, userRow[0]!.id),
+                  eq(schema.members.type, 'crew')
+                )
+              )
+              .orderBy(desc(schema.members.createdAt))
+              .limit(1);
+            if (crewRow.length === 0) {
+              console.warn('magic-link: user has no crew membership, refusing to send', email);
+              return;
+            }
+            const tpl = crewInvite({
+              inviterName: crewRow[0]!.inviterName ?? 'Your team',
+              orgName: crewRow[0]!.orgName,
+              signInUrl: url,
+              expiresInHours: 24,
+            });
+            await trySendEmail(env, {
+              to: email,
+              subject: tpl.subject,
+              html: tpl.html,
+              text: tpl.text,
+              tags: [
+                { name: 'type', value: 'crew_invite' },
+                { name: 'user', value: userRow[0]!.id },
+              ],
+            });
+          } catch (err) {
+            // Best-effort — the verification row is in the DB; the
+            // crew can request a fresh link from the office (or via
+            // /app/crew/sign-in in Task 4) if this send fails.
+            console.error('Failed to send crew magic link', email, err);
+          }
+        },
+      }),
+    ],
     advanced: {
       cookiePrefix: 'tidy',
       useSecureCookies: env.ENVIRONMENT === 'production',
