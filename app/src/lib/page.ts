@@ -3571,24 +3571,57 @@ export function renderShell(opts: {
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
+    // bfcache (back/forward cache) bypass for state-changing
+    // navigations. The bfcache stores the FULL page state on
+    // top-level navigations; on the next visit to the same URL the
+    // browser restores the cached HTML instead of fetching fresh.
+    // Cache-Control: no-store does NOT fully prevent this — Chrome +
+    // Safari's bfcache implementations ignore it for top-level
+    // navigations. Appending ?b=<ts> makes each navigation a unique
+    // URL, forcing a fresh server fetch. This is the load-bearing
+    // pattern for every state-changing action on Tidy: click Edit,
+    // click Save, click Cancel, sign out, refresh after a 5xx.
+    // Without this, users see "the page is one render behind" —
+    // locked 2026-08-11 after the user reported Save/Cancel/Logout
+    // clicks showing the OLD state. Tested: appending ?b=ts to
+    // every state-changing navigation makes the new state visible
+    // to the user on the very next page load, no hard refresh.
+    function bust(url) {
+      return url + (url.indexOf('?') === -1 ? '?' : '&') + 'b=' + Date.now();
+    }
     // Sign out
     document.querySelectorAll('[data-action="sign-out"]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
         btn.disabled = true;
         try { await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) }); } catch (e) {}
-        // bfcache bypass: append a unique query string to the
-        // navigation target. Without this, the /app page (which the
-        // user was just on, showing the dashboard) sits in the
-        // bfcache. When the user clicks "Log in" on /, the browser
-        // restores the cached /app from bfcache — which still has
-        // the OLD cookies in its DOM and renders the dashboard
-        // even though the new request has no session. Appending
-        // ?b=<ts> to the destination forces a fresh fetch. Locked
-        // 2026-08-10 after the user reported "i can go right back
-        // to my dashboard after i sign out, but my dashboard only"
-        // — the dashboard was the bfcached /app, not a real render.
-        window.location.href = '/?b=' + Date.now();
+        window.location.href = bust('/');
       });
+    });
+    // Delegated click handler for any <a> link whose target is a
+    // state-changing path: the Edit-dashboard link, the back-to-
+    // sign-in links, the "Refresh" link after a 5xx, the post-
+    // signup "go to dashboard" link, etc. The server-rendered href
+    // is the canonical URL; the click handler busts the bfcache
+    // by appending ?b=<ts> right before navigation. The handler
+    // updates window.location directly (not the href) so middle-
+    // click / cmd-click still opens a clean URL in a new tab.
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var a = t.closest && t.closest('a[href]');
+      if (!a) return;
+      // Modifier keys mean "open in new tab" — let the browser
+      // handle that with the original (un-busted) href so the new
+      // tab gets a clean URL.
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+      var href = a.getAttribute('href') || '';
+      // State-changing dashboard paths. Same shape as the JS
+      // navigations in app.ts (Save / Cancel / post-signup) so
+      // every entry to the dashboard bfcache-busts.
+      if (href === '/app' || href.indexOf('/app?edit=') === 0) {
+        ev.preventDefault();
+        window.location.href = bust(href);
+      }
     });
     // Org switcher — wired against the rows inside the hamburger
     // popup Section 1. The wrapper element is the popup's

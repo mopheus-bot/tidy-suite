@@ -408,7 +408,7 @@ function renderDashboardV2({
             // Drop the beforeunload guard so the navigation
             // doesn't re-prompt.
             window.onbeforeunload = null;
-            window.location.href = '/app';
+            window.location.href = '/app?b=' + Date.now();
           });
 
           // Save — collect hidden ids + the current widget
@@ -437,7 +437,7 @@ function renderDashboardV2({
                 // Drop the beforeunload guard so the
                 // navigation doesn't re-prompt.
                 window.onbeforeunload = null;
-                window.location.href = '/app';
+                window.location.href = '/app?b=' + Date.now();
               })
               .catch(function () {
                 saveBtn.disabled = false;
@@ -1105,7 +1105,7 @@ function renderResetPasswordView(token: string, error: string | null): string {
             // does not auto-sign-in after a reset).
             form.style.display = 'none';
             successEl.style.display = '';
-            setTimeout(function () { window.location.replace('/app'); }, 1500);
+            setTimeout(function () { window.location.replace('/app?b=' + Date.now()); }, 1500);
           } catch (err) {
             if (errorEl) {
               errorEl.textContent = 'Could not reset the password. Please try again.';
