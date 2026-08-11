@@ -8,7 +8,7 @@
  * message locked-in for design QA.
  */
 import { describe, it, expect } from 'vitest';
-import { formatTrialCountdownMessage, renderTrialBanner, renderShell } from '../page';
+import { formatTrialCountdownMessage, renderTrialBanner, renderShell, APP_TOPNAV } from '../page';
 
 describe('formatTrialCountdownMessage', () => {
   it('shows N days remaining when daysRemaining >= 2', () => {
@@ -200,5 +200,62 @@ describe('renderShell — topbar hamburger (signed-in)', () => {
     expect(html).not.toContain('class="topbar-hamburger"');
     expect(html).not.toContain('id="topbar-menu"');
     expect(html).toContain('href="/"');
+  });
+});
+
+describe('renderShell — bfcache bypass for state-changing navigations (PR fix)', () => {
+  // The bfcache stores the FULL page state on top-level
+  // navigations; on the next visit to the same URL the browser
+  // restores the cached HTML instead of fetching fresh. Cache-
+  // Control: no-store does NOT fully prevent this for top-level
+  // navigations in Chrome + Safari. The fix is to append ?b=<ts>
+  // to every state-changing navigation so the bfcache key is
+  // unique and the browser fetches fresh. Locked 2026-08-11
+  // after the user reported "the page is one render behind" on
+  // Save / Cancel / Logout clicks.
+  const opts: Parameters<typeof renderShell>[0] = {
+    title: 'Tidy',
+    body: '<main id="main-content"></main>',
+    env: 'signed-in',
+    user: { id: 'u', email: 'm@m', name: 'M', image: null } as any,
+    orgs: [],
+    topnav: APP_TOPNAV,
+    currentPath: '/app',
+  };
+  const html = renderShell(opts);
+
+  it('defines a bust() helper that appends ?b=<ts> to any URL', () => {
+    expect(html).toMatch(/function bust\(url\)/);
+  });
+
+  it('sign-out navigates via bust(\'/\') (was bust(\'/?b=ts\') — normalized)', () => {
+    expect(html).toMatch(/window\.location\.href\s*=\s*bust\(['"]\/['"]\)/);
+  });
+
+  it('includes a delegated click handler for <a href="/app..."> state-change links', () => {
+    // The handler intercepts Edit-dashboard, back-to-sign-in, and
+    // Refresh-after-5xx links. Modifier keys (cmd/ctrl) are
+    // excluded so middle-click opens a clean URL in a new tab.
+    expect(html).toContain("a[href]");
+    expect(html).toContain("'/app?edit='");
+    // Modifier-key guard
+    expect(html).toMatch(/metaKey\s*\|\|\s*ev\.ctrlKey/);
+  });
+
+  it('every state-changing JS navigation uses ?b=<ts> cache-buster', () => {
+    // The dashboard Save + Cancel handlers in app.ts use
+    // '?b=' + Date.now() on their window.location.href. The
+    // post-signup redirect uses '?b=' + Date.now() on its
+    // window.location.replace. All three must be present.
+    // (Tested by reading the source file — renderShell doesn't
+    // own these navigations, app.ts does.)
+    const fs = require('fs');
+    const appTs = fs.readFileSync(
+      require('path').join(__dirname, '..', '..', 'routes', 'app.ts'),
+      'utf8',
+    );
+    const bustCount = (appTs.match(/window\.location\.[a-z]+\s*[=\(].*?\?b='/g) || []).length;
+    // Save, Cancel, post-signup redirect = 3 navigations.
+    expect(bustCount).toBeGreaterThanOrEqual(3);
   });
 });
