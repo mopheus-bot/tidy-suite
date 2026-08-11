@@ -31,6 +31,12 @@ export const PAGE_CSS = `
   --primary: #663399;
   --primary-deep: #4F2670;
   --primary-glow: rgba(102, 51, 153, 0.12);
+  /* Text/icon color for content placed on top of --primary. 8.41:1
+     contrast on --primary (AAA). The cream --paper doubles here.
+     Defined 2026-08-11 — was previously referenced but never
+     defined, so the text fell back to the system default (black) and
+     failed WCAG. */
+  --on-primary: #F5EFE6;
   /* v0.9: surface wash. The lavender that shows up in the dashboard
      module-card hover glow (rgba(167, 139, 250, 0.4)) gets brought up
      to the page level — a soft top-center wash + a secondary top-right

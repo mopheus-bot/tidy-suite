@@ -120,3 +120,50 @@ describe('Primary brand text + buttons on paper (must be AA)', () => {
     expect(contrast(primaryDeep, paper)).toBeGreaterThanOrEqual(7);
   });
 });
+
+describe('Button text on --primary (must be AA — fixed 2026-08-11)', () => {
+  // The "Add New" / "Start →" / "Build your first bid →" buttons all
+  // use var(--primary) as background and var(--on-primary) as text.
+  // Before the fix, --on-primary was referenced but never defined,
+  // so the text fell back to the system default (canvastext ≈ black)
+  // and the contrast on --primary (#663399 purple) was only 2.2:1 —
+  // a WCAG AA fail for normal text and the user's "dark text on the
+  // purple buttons" complaint. The fix defined --on-primary as the
+  // paper cream (#F5EFE6), which is 8.41:1 on --primary (AAA).
+  const paper = hexToRgb(extractVar(PAGE_CSS, '--paper'));
+  const primary = hexToRgb(extractVar(PAGE_CSS, '--primary'));
+  const onPrimary = hexToRgb(extractVar(PAGE_CSS, '--on-primary'));
+
+  it('--on-primary is defined (regression: was missing entirely)', () => {
+    expect(onPrimary).not.toEqual([0, 0, 0] as [number, number, number]);
+  });
+
+  it('--on-primary on --primary ≥ 4.5:1 (AA)', () => {
+    expect(contrast(onPrimary, primary)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('--on-primary on --primary ≥ 7:1 (AAA — preferred for buttons)', () => {
+    expect(contrast(onPrimary, primary)).toBeGreaterThanOrEqual(7);
+  });
+
+  it('--on-primary and --paper are the same value (the button text uses the cream)', () => {
+    expect(onPrimary).toEqual(paper);
+  });
+});
+
+describe('Focus ring on any background (must be visible)', () => {
+  // The :focus-visible style uses --focus-ring (a dark purple) so
+  // it's visible on both paper and dark backgrounds. We don't
+  // contrast-test it against paper (it's a ring, not text), but we
+  // do test that it's defined and not the same as --paper.
+  const paper = hexToRgb(extractVar(PAGE_CSS, '--paper'));
+  const focusRing = hexToRgb(extractVar(PAGE_CSS, '--focus-ring'));
+
+  it('--focus-ring is defined', () => {
+    expect(focusRing).not.toEqual([0, 0, 0] as [number, number, number]);
+  });
+
+  it('--focus-ring is NOT the same as --paper (it must contrast)', () => {
+    expect(focusRing).not.toEqual(paper);
+  });
+});
