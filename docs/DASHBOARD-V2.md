@@ -1,10 +1,21 @@
 # Dashboard v2 — the TidySuite "home" experience
 
-> **Status:** proposal · 2026-08-11
-> **Author:** Morgan Getkin (with user sign-off pending)
+> **Status:** PR 1 (data layer) + PR 2 (visual showcase) **shipped 2026-08-11**. PR 3 (feature cards + process flows) in progress. PR 4 (edit mode + per-widget refresh wired) + v2 (drag-and-drop) + v3 (per-user override) deferred.
+> **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `PRODUCT.md` §4 (v2 feature inventory) · `DESIGN.md` §6.1 (tiering) · `PRICING-V2.md` (tier mechanics)
 > **Brand:** Tidy / TidySuite. Not TidySuite. TidySuite branding is for the dev's own surfaces (tidyhq.app, demo.tidyhq.app) — the dashboard is the product the user logs into.
 > **Assumes:** solo dev, D1/R2/Workers stack unchanged, ships on top of the v1 module-launcher that lives in `app/src/routes/app.ts` today.
+
+## Ship status
+
+| PR | Scope | Status | Deployed | Worker version |
+|---|---|---|---|---|
+| **PR 1** | Data layer (6 fetch functions + 3 endpoints + migration 0027) | Shipped | 2026-08-11 | `a7492b57` |
+| **PR 2** | 7 widget renderers + 2-row grid layout + visual language CSS + tests | Shipped | 2026-08-11 | `9239fc65` |
+| **PR 3** | Feature cards row (11) + process flows row (3) + tier-aware step rendering | In progress | — | — |
+| **PR 4** | "Edit Dashboard" mode + per-widget partial refresh + layout save | Deferred | — | — |
+| **v2** | Drag-and-drop widget reordering (GridStack.js) | Deferred | — | — |
+| **v3** | Per-user override on top of org default | Deferred | — | — |
 
 ## The pitch in one paragraph
 
@@ -27,22 +38,30 @@ Keep what exists. The greeting + trial banner + onboarding checklist (the 4-step
 
 ### Data widget row — the visual showcase
 
-Six widgets. Hand-tuned layout. Every one styled to be the prettiest single piece of UI/UX in the product — generous spacing, strong type hierarchy, soft shadow + brand purple/amber accents, micro-interactions, skeleton + empty states. These ARE the dashboard's selling point. If a new visitor lands on `/app` and isn't immediately charmed, this row is what they see.
+Seven widgets. Hand-tuned layout. Every one styled to be the prettiest single piece of UI/UX in the product — generous spacing, strong type hierarchy, soft shadow + brand purple/amber accents, micro-interactions, skeleton + empty states. These ARE the dashboard's selling point. If a new visitor lands on `/app` and isn't immediately charmed, this row is what they see.
 
 | # | Widget | Tier-gate | Data contract | Size (12-col) |
 |---|---|---|---|---|
-| 1 | **Numbers strip** — three KPIs in a row: Open bids · MTD revenue · Won this month | All | `getOpenBidCount(orgId)` · `getMtdRevenueCents(orgId)` · `getWonThisMonthCount(orgId)` | 12-wide, 3 KPIs inside |
-| 2 | **Bids by status** — bar chart of bids grouped by status (draft / sent / viewed / won / lost) | All | `getBidsByStatus(orgId)` | 6-wide |
-| 3 | **Today's schedule** — list of schedule entries due today (across all crews) | All | `getTodaySchedule(orgId)` (joins schedule_entries + crew users) | 6-wide |
-| 4 | **Recent activity** — last 10 events across bids / invoices / customers (combined) | All | `getRecentActivity(orgId, limit=10)` | 6-wide |
-| 5 | **AI drafts used this month** — progress bar against the tier cap (75 for Pro, 500 for Corporate, hidden otherwise) | **Pro+ only** | `getLlmUsageThisMonth(env, orgId, tier)` from `src/lib/usage-events.ts:200` | 6-wide |
-| 6 | **Invoices aging** — 3 buckets: Overdue · Due this week · Paid this month | All | `getInvoicesAging(orgId)` | 6-wide |
+| 1 | **Numbers strip** — three KPIs in a row: Open bids · MTD revenue · Won this month | All | `getNumbersWidget(env, orgId)` (3 cheap count/sum queries) | 12-wide, 3 KPIs inside |
+| 2 | **Bids by status** — bar chart of bids grouped by status (draft / sent / viewed / won / lost) | All | `getBidsByStatusWidget(env, orgId)` | 6-wide |
+| 3 | **Today's schedule** — list of schedule entries due today (across all crews) | All | `getTodayScheduleWidget(env, orgId)` (joins schedule_entries + users + buildings) | 6-wide |
+| 4 | **Recent activity** — last 10 events across bids / invoices / customers (from audit_log) | All | `getRecentActivityWidget(env, orgId)` | **6-wide, spans 2 rows** |
+| 5 | **Prospects by stage** — 5-bar mini chart (new / contacted / quoted / won / lost). Pairs visually with "Bids by status" — same chart family, same 5-bucket shape. | All | `getProspectsByStageWidget(env, orgId)` | **3-wide** |
+| 6 | **AI drafts used this month** — progress bar against the tier cap (75 for Pro, 500 for Corporate, hidden otherwise) | **Pro+ only** | `getAiDraftsWidget(env, orgId, tier)` | **3-wide** |
+| 7 | **Invoices aging** — 3 buckets: Overdue · Due this week · Paid this month + outstanding-amount footer | All | `getInvoicesAgingWidget(env, orgId)` | **6-wide, own row** |
 
-**Layout** — the 12-col grid:
-- Row A (one row, ~120px tall): widget 1 (numbers strip) spans 12 columns.
-- Row B (~280px tall): widget 2 (bids by status) spans 6 left · widget 3 (today's schedule) spans 6 right.
-- Row C (~280px tall): widget 4 (recent activity) spans 6 left · widget 5 (AI drafts, Pro+ only) spans 3 + widget 6 (invoices aging) spans 3 right. If Pro+ is hidden, widget 4 takes 6 and widget 6 takes 6.
-- Mobile: every widget collapses to full-width. Widget 1 stays at the top; the rest stack.
+**Layout** — the 12-col grid (revised 2026-08-11 after user feedback that the original 3-col strip felt cramped):
+
+- **Row 1** (~140px tall): widget 1 (numbers strip) spans 12 columns.
+- **Row 2** (~280px tall): widget 2 (bids by status) spans 6 left · widget 3 (today's schedule) spans 6 right.
+- **Rows 3-4** (single 12-col × 2-row grid):
+  - **Left column (spans both rows):** widget 4 (recent activity) — 6-wide, 2-rows tall. The list of 10 events has natural room to grow here without looking pinched.
+  - **Right column, row 3:** widget 5 (prospects by stage) 3-wide + widget 6 (AI drafts, Pro+ only) 3-wide. Two same-size neighbors balance visually.
+  - **Right column, row 4:** widget 7 (invoices aging) 6-wide, full right column. The 3 buckets + outstanding-amount footer get the room they need.
+  - **Non-AI tier fallback:** when widget 6 (AI drafts) is hidden, widget 5 (prospects by stage) widens to 6-wide on row 3 — no empty space. The CSS modifier class `.dash-bottom-grid-no-ai` handles this.
+- **Mobile** (≤720px): everything stacks 1-col, recent activity collapses back to a single row at the top of the bottom section.
+
+**Why the v2 layout (vs the v1 spec):** the original spec had all 4 bottom-row widgets on a single 280px row (recent activity 6 + ai drafts 3 + invoices 3). On the live dashboard this looked cramped — invoices felt too skinny, AI drafts felt too long. The v2 layout splits the bottom into 2 rows so the recent activity list (10 events) can be tall and the 3-bucket invoices strip can stretch to 6 cols.
 
 **Widget visual language (v1 spec — this is the pretty part):**
 - 14-16px padding, 12-14px border-radius, paper background, soft 36px purple-shine shadow matching the existing onboarding card style.
@@ -51,7 +70,23 @@ Six widgets. Hand-tuned layout. Every one styled to be the prettiest single piec
 - Loading: skeleton blocks (3px tall, 8% black background, 200ms ease shimmer) where the data will land. Skeleton is a server-rendered fallback AND a client-side after-fetch re-render.
 - Empty: "No data yet — <action> →" with the action linking to the right page. Always show a path forward, never a dead-end "Nothing here."
 - Hover: 1px translateY lift, shadow softens (matching the existing pipeline-card hover).
-- Per-widget refresh: each widget has a small "Updated 2m ago · Refresh" affordance in the bottom-right. Clicking re-fetches just that widget, not the whole page.
+- Per-widget refresh: each widget has a small "Updated 2m ago · Refresh" affordance in the bottom-right. Clicking re-fetches just that widget,not the whole page (full partial-refresh is PR 4; PR 2 uses page reload for safety).
+
+### Future widget library (catalog, deferred)
+
+These widgets were considered during the PR 2 design phase and explicitly deferred. They're not in v1 but the data contracts are well-understood and the renderers would slot into the v2 grid the same way the shipped 7 do. When usage data shows a gap (e.g. operators asking "who's my biggest customer?" or "how's my win rate trending?"), these are the next candidates.
+
+| # | Widget | Why deferred | Tier-gate | Est. size | Data contract |
+|---|---|---|---|---|---|
+| F1 | **Top customers by revenue (MTD)** — leaderboard, top 5 customers ranked by `SUM(invoices.total_cents WHERE paid_at >= start_of_month)`. Dense list fits 3 cols well. Tells the operator who their money is coming from. | Tidy doesn't have a customer-detail view that makes this "click to explore" useful yet. Will land after the customer-detail page (M2). | All | 3 or 6 | `getTopCustomersByMtdRevenue(env, orgId, limit=5)` — `SELECT customers.id, customers.name, SUM(invoices.total_cents) FROM customers LEFT JOIN invoices ON invoices.customer_id = customers.id WHERE customers.org_id = ? AND invoices.status = 'paid' AND invoices.paid_at >= ? GROUP BY customers.id ORDER BY SUM DESC LIMIT 5` |
+| F2 | **Win rate this month** — single big number with a delta ("32% of sent bids this month won, vs 28% last month"). Tighter content, more analytical, less visual. | The KPI is in the numbers strip ("Won this month") but the rate itself isn't visible. Useful for operators optimizing their close rate. | All | 3 | `getWinRateWidget(env, orgId)` — two queries: count(sent+viewed bids this month) and count(won of those). Computes ratio + delta vs last month. |
+| F3 | **Cash flow this month** — paid-in vs outstanding. The current "invoices aging" widget shows overdue/due-this-week/paid-this-month but doesn't surface the *velocity* (how fast invoices get paid). | Couples to the recurring contracts feature (M1). Once contracts is live, "expected MTD" is meaningful. | All | 6 | `getCashFlowWidget(env, orgId)` — sum(invoices.paid_at in MTD) + sum(invoices due this week, not paid) + days-to-pay average. |
+| F4 | **Most active crew (this week)** — leaderboard, top 5 crew by hours logged via time_entries. | Tied to the M3 scheduling + timekeeping surface. Once the crew UI is fleshed out, this is the leaderboard the operator checks. | All | 3 or 6 | `getMostActiveCrew(env, orgId, since=startOfWeek)` — `SELECT user.id, user.name, SUM(time_entries.duration_ms) FROM time_entries JOIN user ON ... GROUP BY user.id ORDER BY SUM DESC LIMIT 5` |
+| F5 | **Schedule this week** — calendar mini-view of the next 7 days. Complements "today's schedule" by giving the operator forward visibility. | Today's schedule is the v1 minimum viable. Once crews depend on it, weekly view is the natural ask. | All | 6 | `getScheduleThisWeek(env, orgId)` — entries where start_at in [now, now+7d], grouped by day. |
+| F6 | **Pipeline velocity** — average days-in-stage for each bid status transition (draft→sent, sent→viewed, viewed→won/lost). | Tied to the pipeline page (already exists). Useful for operators tweaking their close rate, but the data model needs historical stage timestamps that aren't currently captured. | All | 6 | `getPipelineVelocity(env, orgId)` — derived from `bids.sentAt`, `bids.viewedAt`, `bids.decidedAt`. |
+| F7 | **Customer health** — list of top customers ranked by last activity. "When did I last touch this account?" | Couples to customer-detail view (M2). | All | 6 | `getCustomerHealth(env, orgId)` — for each customer, MAX(audit_log.created_at). |
+
+**Selection rule:** when adding the next widget, the operator feedback or support ticket queue picks the candidate. The data contracts above are pre-thought so implementation is mechanical.
 
 ### Feature cards row — "Add New" and "See All" within reach
 
@@ -234,30 +269,33 @@ Same flow, different step. The card looks identical to the user; only the step c
 
 ## Rollout plan — phased ship
 
-I'm proposing 4 PRs, each independently shippable:
+4 PRs, each independently shippable. PR 1 + PR 2 shipped 2026-08-11.
 
-**PR 1 — Data layer + widget shells (foundation).**
-- New `dashboard_layouts` table (migration 0026 or so).
-- New `/app/api/dashboard/widgets/<id>` endpoint with the 6 data fetch functions, returning JSON.
-- Empty widget shells in `app.ts` (or a new `app-dashboard.ts` route) — placeholders, no styling, no data yet. Just the 12-col grid with 6 named regions.
-- No visual changes yet to `/app`. This is invisible prep.
+**PR 1 — Data layer + widget shells (foundation).** ✅ SHIPPED
+- New `dashboard_layouts` table (migration 0027).
+- New `/app/api/dashboard/widgets/<id>` endpoint (and `/widgets` for all in parallel, `/layout` for the org's layout JSON).
+- 6 typed data fetch functions in `src/lib/dashboard-widgets.ts` (later expanded to 7 with `getProspectsByStageWidget` in PR 2).
+- No visual changes yet to `/app`. Invisible prep.
 
-**PR 2 — Widgets styled. The visual showcase.**
-- The 6 widgets, fully styled per the visual language spec.
+**PR 2 — Widgets styled. The visual showcase.** ✅ SHIPPED
+- 7 widgets, fully styled per the visual language spec.
 - Loading skeletons, empty states, hover micro-interactions.
-- The numbers strip, the bar chart, the recent-activity list, the schedule list, the AI progress bar, the invoices-aging bucket.
-- First real ship of the new dashboard. The transition rule is now wired (≥3 bids OR ≥7 days old). Below the threshold, the existing module launcher still wins.
+- The 2-row grid layout (revised after the 3-col-strip-on-a-single-row looked cramped in the live dashboard).
+- The numbers strip, the bids-by-status bar chart, the schedule list, the recent-activity list (now spans 2 rows on the left), the prospects-by-stage mini chart, the AI progress bar, the invoices-aging bucket (now 6-wide on its own row).
+- The transition rule is wired (≥3 bids OR ≥7 days old). Below the threshold, the existing module launcher still wins.
+- Per-widget refresh affordance is rendered but the click handler currently does a page reload (PR 4 wires the proper partial-replace).
 
-**PR 3 — Feature cards row + process flows row.**
+**PR 3 — Feature cards row + process flows row.** ⏳ IN PROGRESS
 - The 11 feature cards (Customers, Buildings, Profiles, Prospects, Bids, Invoices, Schedule, Timesheet, Team, Pipeline, Lost). 2-up grid, full styling.
 - The 3 process flows (Create your next bid, Send your first bid, Add your team). Tier-aware step rendering.
 - The data-model implementation for process-flow visibility (we already have the schema; just the server logic).
+- Updates to `src/lib/page.ts` (CSS for the new surfaces).
 
-**PR 4 — Edit mode (v1) + per-widget refresh.**
+**PR 4 — Edit mode (v1) + per-widget refresh.** Deferred
 - The "Edit Dashboard" button (top-right of the widget row).
 - The edit-mode toggle (resize handles, remove-menus, save/cancel buttons).
 - The PUT `/app/api/dashboard/layout` endpoint.
-- The per-widget "Refresh" affordance in each widget's bottom-right.
+- The per-widget "Refresh" affordance: real partial-replace via the per-widget endpoint (currently page-reloads in PR 2 — fine for the ship, but the proper UX lands in PR 4).
 - The per-widget data fetch (already exists from PR 1) gets its real client-side wiring here.
 
 After PR 4, the dashboard v1 is complete. The visual showcase is done, the feature cards and process flows are in, the edit mode exists for the small things that need editing. v2 starts with drag-and-drop.
