@@ -97,11 +97,22 @@ app.route('/api/customers', customers);
 app.route('/api/prospects', prospects);
 // Protected: invoices CRUD + manual payments + PDF (week 9).
 app.route('/api/invoices', invoices);
-// Protected: Stripe checkout session creator for an invoice + public webhook receiver (week 9).
-app.route('/api/stripe', stripe);
-// PR C (§16) — Stripe subscription webhook. Separate from the invoice
-// webhook above. No auth middleware (signature is the auth).
+// PR C (§16) — Stripe subscription webhook. MUST be mounted BEFORE
+// the general /api/stripe router below: Hono matches in mount order,
+// and the older invoice webhook at /api/stripe/webhook (inside the
+// stripe router) would otherwise win and silently drop subscription
+// events (`customer.subscription.*`, `invoice.payment_*`) by
+// returning `{ignored:true,reason:"unhandled_event_type"}`. Bug
+// found 2026-08-10 by replaying a real subscription.created event
+// against the live Worker — the deployed bundle has the case
+// labels but the live route never reaches them. See the webhook
+// debug memory note in MEMORY.md for the full timeline.
 app.route('/api/stripe/webhook', stripeWebhook);
+// Protected: Stripe checkout session creator for an invoice + the
+// legacy invoice-only webhook receiver (week 9). Mounted AFTER
+// the subscription webhook above so the subscription router wins
+// the path match for /api/stripe/webhook.
+app.route('/api/stripe', stripe);
 // PR C (§16/§17.3) — /app/billing page + POST /api/billing/checkout +
 // POST /api/billing/convert (manual convert). Owner-only on convert.
 app.route('/api/billing', billing);

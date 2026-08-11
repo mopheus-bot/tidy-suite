@@ -58,7 +58,7 @@ appProfile.use('*', async (c, next) => {
 
 appProfile.get('/', async (c) => {
   const user = c.get('user');
-  if (!user) return c.redirect('/app/sign-in');
+  if (!user) return c.redirect('/app');
   const { orgs } = await loadUserOrgs(c, user);
   const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
   const trial = activeOrg ? await getTrialState(c, activeOrg.id) : undefined;

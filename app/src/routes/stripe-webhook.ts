@@ -33,11 +33,12 @@ import { Hono, type Context } from 'hono';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
-import { verifyWebhookSignature, StripeError } from '../lib/stripe';
+import { verifyWebhookSignature } from '../lib/stripe';
 import { extractTidyMetadata, type SubscriptionTier } from '../lib/stripe-subscriptions';
 import { trySendEmail } from '../lib/email';
 import { subscriptionConfirmed } from '../lib/email-templates';
-import { getTrialState } from '../lib/auth-middleware';
+import { generateId } from '../lib/auth-middleware';
+import { recordEvent } from '../lib/usage-events';
 import type { Env } from '../lib/env';
 
 const stripeWebhook = new Hono<{ Bindings: Env }>();
@@ -129,6 +130,26 @@ async function handleCheckoutSessionCompleted(
   obj: Record<string, unknown>,
   meta: { orgId: string; tier: SubscriptionTier } | null
 ) {
+  // Two distinct flows arrive at this handler:
+  //
+  //   1. **Subscription checkout** (PR C, §16): metadata has
+  //      { tidy_org_id, tier }. We record the Stripe customer ID on
+  //      the org; the tier flip happens later on
+  //      `customer.subscription.created`.
+  //
+  //   2. **Invoice checkout** (week 9): metadata has { invoiceId,
+  //      invoiceNumber, orgId, customerId }. We mark the invoice
+  //      paid if `payment_status === 'paid'`.
+  //
+  // We dispatch on the metadata shape. The legacy `routes/stripe.ts`
+  // handler used to do flow (2); it was removed in this PR because
+  // route order caused it to shadow the subscription handler (see
+  // the index.ts mount-order note).
+  const metaRaw = (obj.metadata as Record<string, string> | null | undefined) ?? null;
+  const invoiceId = metaRaw?.invoiceId;
+  if (invoiceId) {
+    return await markInvoicePaid(c, db, eventId, obj, metaRaw!);
+  }
   if (!meta) {
     return c.json({ ok: true, ignored: true, reason: 'no_tidy_metadata', eventId });
   }
@@ -144,6 +165,92 @@ async function handleCheckoutSessionCompleted(
       .where(eq(schema.stripeEvents.id, eventId));
   }
   return c.json({ ok: true, stripeCustomerIdSet: !!customerId, orgId: meta.orgId, eventId });
+}
+
+/**
+ * Mark an invoice paid from a checkout.session.completed event.
+ *
+ * Ported from the legacy `routes/stripe.ts` webhook when consolidating
+ * the two webhooks onto /api/stripe/webhook in PR C. We dedupe on
+ * `payments.stripePaymentId` (= the payment_intent) so Stripe retries
+ * are idempotent.
+ */
+async function markInvoicePaid(
+  c: Context<{ Bindings: Env }>,
+  db: ReturnType<typeof getDb>,
+  eventId: string,
+  obj: Record<string, unknown>,
+  meta: Record<string, string>
+) {
+  const invoiceId = meta.invoiceId;
+  if (!invoiceId) {
+    return c.json({ ok: true, ignored: true, reason: 'no_invoiceId_in_metadata', eventId });
+  }
+  const obj2 = obj as {
+    payment_intent?: string;
+    payment_status?: string;
+    amount_total?: number;
+  };
+  if (obj2.payment_status !== 'paid') {
+    return c.json({ ok: true, ignored: true, reason: 'payment_not_paid', status: obj2.payment_status, eventId });
+  }
+
+  const inv = await db
+    .select()
+    .from(schema.invoices)
+    .where(eq(schema.invoices.id, invoiceId))
+    .limit(1);
+  if (inv.length === 0) {
+    return c.json({ ok: true, ignored: true, reason: 'invoice_not_found', eventId });
+  }
+  const invoice = inv[0]!;
+  if (invoice.status === 'paid') {
+    return c.json({ ok: true, ignored: true, reason: 'already_paid', eventId });
+  }
+
+  // Idempotency: dedupe by stripePaymentId.
+  if (obj2.payment_intent) {
+    const existing = await db
+      .select({ id: schema.payments.id })
+      .from(schema.payments)
+      .where(eq(schema.payments.stripePaymentId, obj2.payment_intent))
+      .limit(1);
+    if (existing.length > 0) {
+      return c.json({ ok: true, ignored: true, reason: 'payment_already_recorded', eventId });
+    }
+  }
+
+  const now = new Date();
+  const paymentId = generateId();
+  await db.insert(schema.payments).values({
+    id: paymentId,
+    invoiceId: invoice.id,
+    stripePaymentId: obj2.payment_intent ?? (obj.id as string | null) ?? null,
+    amountCents: obj2.amount_total ?? invoice.totalCents,
+    status: 'succeeded',
+    method: 'card',
+    paidAt: now,
+    createdAt: now,
+  });
+  await db
+    .update(schema.invoices)
+    .set({ status: 'paid', paidAt: now, updatedAt: now })
+    .where(eq(schema.invoices.id, invoice.id));
+
+  await db
+    .update(schema.stripeEvents)
+    .set({ orgId: invoice.orgId })
+    .where(eq(schema.stripeEvents.id, eventId));
+
+  // Record a customer_created event for the trial health score.
+  await recordEvent(c.env.DB, {
+    orgId: invoice.orgId,
+    userId: invoice.orgId,
+    type: 'customer_created',
+    metadata: { source: 'stripe_checkout', invoiceId: invoice.id, paymentId },
+  });
+
+  return c.json({ ok: true, invoiceId: invoice.id, markedPaid: true, eventId });
 }
 
 async function handleSubscriptionCreated(
@@ -340,12 +447,3 @@ async function tryFireSubscriptionConfirmed(
 // Re-export for tests + named-clarity
 export { stripeWebhook };
 export default stripeWebhook;
-// Re-export to keep the linter happy about the unused StripeError import
-// (it's the type used in the createSubscriptionCheckoutSession throws
-// — not needed here but kept for parity with the rest of the file).
-export type { StripeError };
-// Mark `getTrialState` as used — it's imported for future use (e.g.
-// deciding whether to send the trial recap vs. the subscription
-// confirmed) but not called yet. Reference it once so eslint doesn't
-// strip it.
-void getTrialState;

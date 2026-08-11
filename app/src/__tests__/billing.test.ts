@@ -20,12 +20,16 @@ const TEST_ENV = {
 };
 
 describe('billing routes (PR C §16/§17.3)', () => {
-  it('GET /app/billing without session redirects to sign-in', async () => {
+  it('GET /app/billing without session redirects to /app', async () => {
     const res = await app.request('/app/billing', { method: 'GET' }, TEST_ENV);
     // Hono returns a 302 by default for c.redirect(); the redirect
-    // target is the sign-in page.
+    // target is /app, which renders the sign-in form when there's
+    // no session (the unified dashboard + sign-in entry point).
+    // (Was /app/sign-in historically — that route never existed,
+    // and the 404 handler was eating the redirect and returning
+    // a blank JSON 404 to the user. Fixed 2026-08-10.)
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toContain('/app/sign-in');
+    expect(res.headers.get('location')).toContain('/app');
   });
 
   it('POST /api/billing/checkout without session returns 401', async () => {
