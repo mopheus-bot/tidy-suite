@@ -2704,32 +2704,53 @@ a:hover { color: var(--terra-deep); }
   letter-spacing: 0.04em;
   color: var(--text-muted);
 }
-.dash-widget-refresh {
+/* Dashboard button system (PR 3.2) — single .dash-btn base, variants
+   inherit geometry (padding, border-radius, min-height, font, transition)
+   and only carry color/hover specifics. 4 variants: .dash-empty-cta
+   (primary), .dash-flow-cta (primary), .dash-feat-btn-primary
+   (primary), .dash-feat-btn-secondary (secondary), .dash-widget-refresh
+   (ghost, uses .dash-btn-sm for the smaller touch target). */
+.dash-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
-  border: 0;
-  color: var(--primary);
+  color: var(--ink);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
-  /* min-height: 32px for a comfortable touch target on mobile.
-     The icon + label fit comfortably inside. */
+  user-select: none;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.dash-btn:disabled,
+.dash-btn[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+/* Smaller variant — for icon buttons like widget refresh where a
+   36px target would crowd the widget header. 32px keeps a
+   comfortable touch target on mobile without dominating the row. */
+.dash-btn-sm {
   min-height: 32px;
   padding: 0 10px 0 8px;
   border-radius: 6px;
-  transition: background 150ms ease, color 150ms ease;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: 0.04em;
+}
+.dash-widget-refresh {
+  color: var(--primary);
+  border: 0;
 }
 .dash-widget-refresh:hover {
   background: rgba(102,51,153,0.08);
   color: var(--primary-deep);
-}
-.dash-widget-refresh:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 .dash-widget-refresh.is-loading svg {
   animation: dash-refresh-spin 800ms linear infinite;
@@ -2996,20 +3017,16 @@ a:hover { color: var(--terra-deep); }
   color: var(--text-muted);
   font-style: italic;
 }
-.dash-empty-cta {
-  display: inline-block;
+/* .dash-empty-cta and .dash-flow-cta are visually identical
+   primary buttons; both inherit geometry from .dash-btn. */
+.dash-empty-cta,
+.dash-flow-cta {
   background: var(--primary);
   color: var(--on-primary);
-  padding: 8px 16px;
-  border-radius: 8px;
-  text-decoration: none;
-  font-size: 13px;
-  font-weight: 500;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: 0.04em;
-  transition: background 150ms ease;
+  border-color: var(--primary);
 }
-.dash-empty-cta:hover { background: var(--primary-deep); }
+.dash-empty-cta:hover,
+.dash-flow-cta:hover { background: var(--primary-deep); border-color: var(--primary-deep); }
 
 /* v2 layout: row 3-4 is a single 2-row grid. Recent activity spans
    both rows on the left (6 cols × 2 rows). On the right, row 3 has
@@ -3236,22 +3253,6 @@ a:hover { color: var(--terra-deep); }
   gap: 8px;
   margin-top: 4px;
 }
-.dash-flow-cta {
-  display: inline-block;
-  background: var(--primary);
-  color: var(--on-primary);
-  padding: 8px 16px;
-  border-radius: 8px;
-  text-decoration: none;
-  font-size: 13px;
-  font-weight: 500;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: 0.04em;
-  transition: background 150ms ease;
-  white-space: nowrap;
-}
-.dash-flow-cta:hover { background: var(--primary-deep); }
-
 /* Feature cards — 4-up grid (revised from 2-up) */
 .dash-feat-grid {
   display: grid;
@@ -3301,30 +3302,13 @@ a:hover { color: var(--terra-deep); }
   flex-wrap: wrap;
   margin-top: auto;
 }
-.dash-feat-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* min-height: 36px + min-width: 80px keeps the visual size compact
-     for the 4-up grid while ensuring a comfortable touch target on
-     mobile. (Strict WCAG 2.5.5 target size is 44x44 CSS pixels; we
-     use 36 because the card density would suffer otherwise, and
-     the surrounding card click area extends the effective target.) */
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 8px;
-  text-decoration: none;
-  font-size: 12px;
-  font-weight: 500;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: 0.04em;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
-  white-space: nowrap;
-}
+/* .dash-feat-btn-primary + .dash-feat-btn-secondary inherit
+   geometry from .dash-btn. Comment on min-height lives at
+   .dash-btn. */
 .dash-feat-btn-primary {
   background: var(--primary);
   color: var(--on-primary);
-  border: 1px solid var(--primary);
+  border-color: var(--primary);
 }
 .dash-feat-btn-primary:hover {
   background: var(--primary-deep);
@@ -3333,7 +3317,7 @@ a:hover { color: var(--terra-deep); }
 .dash-feat-btn-secondary {
   background: transparent;
   color: var(--ink);
-  border: 1px solid rgba(36,21,56,0.18);
+  border-color: rgba(36,21,56,0.18);
 }
 .dash-feat-btn-secondary:hover {
   background: rgba(36,21,56,0.04);

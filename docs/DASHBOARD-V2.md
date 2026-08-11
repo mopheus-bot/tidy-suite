@@ -1,6 +1,6 @@
 # Dashboard v2 — the TidySuite "home" experience
 
-> **Status:** PR 1 (data layer) + PR 2 (visual showcase) **shipped 2026-08-11**. PR 3 (feature cards + process flows) in progress. PR 4 (edit mode + per-widget refresh wired) + v2 (drag-and-drop) + v3 (per-user override) deferred.
+> **Status:** PR 1 (data layer) + PR 2 (visual showcase) + PR 3 (feature cards + process flows) + PR 3.1 (button contrast + bar chart headroom) + **PR 3.2 (button system: unified `.dash-btn` base)** all **shipped 2026-08-11**. PR 4 (edit mode + per-widget refresh wired) + v2 (drag-and-drop) + v3 (per-user override) deferred.
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `PRODUCT.md` §4 (v2 feature inventory) · `DESIGN.md` §6.1 (tiering) · `PRICING-V2.md` (tier mechanics)
 > **Brand:** Tidy / TidySuite. Not TidySuite. TidySuite branding is for the dev's own surfaces (tidyhq.app, demo.tidyhq.app) — the dashboard is the product the user logs into.
@@ -12,7 +12,9 @@
 |---|---|---|---|---|
 | **PR 1** | Data layer (6 fetch functions + 3 endpoints + migration 0027) | Shipped | 2026-08-11 | `a7492b57` |
 | **PR 2** | 7 widget renderers + 2-row grid layout + visual language CSS + tests | Shipped | 2026-08-11 | `9239fc65` |
-| **PR 3** | Feature cards row (11) + process flows row (3) + tier-aware step rendering | In progress | — | — |
+| **PR 3** | Feature cards row (11) + process flows row (3) + tier-aware step rendering | Shipped | 2026-08-11 | `08ded2a0` |
+| **PR 3.1** | Polish: button text contrast (cream `--on-primary`) + bar chart SVG headroom (16/18px) | Shipped | 2026-08-11 | `08ded2a0` |
+| **PR 3.2** | Polish: button system — single `.dash-btn` base + `.dash-btn-sm` modifier; variants `.dash-feat-btn[-primary/-secondary]`, `.dash-flow-cta`, `.dash-empty-cta`, `.dash-widget-refresh` now only carry color/hover specifics. Consistent padding/border-radius/height/font across all 4 dashboard button families. | Shipped | 2026-08-11 | next commit |
 | **PR 4** | "Edit Dashboard" mode + per-widget partial refresh + layout save | Deferred | — | — |
 | **v2** | Drag-and-drop widget reordering (GridStack.js) | Deferred | — | — |
 | **v3** | Per-user override on top of org default | Deferred | — | — |

@@ -58,9 +58,21 @@ describe('renderFeatureCards', () => {
   it('uses <a> elements for the buttons (not <span>) so the links work', () => {
     const html = renderFeatureCards();
     // The first card has a primary "Add New" and a secondary "See All".
-    // Both should be rendered as <a href> tags.
-    expect(html).toMatch(/<a class="dash-feat-btn dash-feat-btn-primary"\s+href="\/app\/customers\/new">/);
-    expect(html).toMatch(/<a class="dash-feat-btn dash-feat-btn-secondary"\s+href="\/app\/customers">/);
+    // Both should be rendered as <a href> tags. PR 3.2 added the
+    // .dash-btn base class to all 4 dashboard button variants.
+    expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-primary"\s+href="\/app\/customers\/new">/);
+    expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-secondary"\s+href="\/app\/customers">/);
+  });
+
+  it('every feature card button carries the .dash-btn base (PR 3.2 button system)', () => {
+    const html = renderFeatureCards();
+    // Both primary and secondary CTAs on every card must opt in
+    // to the unified base. If a future variant forgets to add
+    // .dash-btn, this test will catch it.
+    const primaryMatches = html.match(/class="dash-btn dash-feat-btn dash-feat-btn-primary"/g) ?? [];
+    const secondaryMatches = html.match(/class="dash-btn dash-feat-btn dash-feat-btn-secondary"/g) ?? [];
+    expect(primaryMatches.length).toBe(FEATURE_CARDS.length);
+    expect(secondaryMatches.length).toBe(FEATURE_CARDS.length);
   });
 
   it('escapes card titles safely', () => {

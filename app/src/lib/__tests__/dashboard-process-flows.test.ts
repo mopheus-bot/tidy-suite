@@ -108,6 +108,13 @@ describe('renderProcessFlows (the playbook)', () => {
     expect(html).toContain('Watch the pipeline →');
   });
 
+  it('every flow CTA carries the unified .dash-btn base (PR 3.2)', () => {
+    const html = renderProcessFlows('corporate');
+    // 4 stages = 4 CTAs, all must opt in to .dash-btn.
+    const matches = html.match(/<a class="dash-btn dash-flow-cta"/g) ?? [];
+    expect(matches.length).toBe(PROCESS_FLOWS.length);
+  });
+
   it('renders tier-specific copy for the "Send" stage CTA', () => {
     const freeHtml = renderProcessFlows('free');
     const proHtml = renderProcessFlows('corporate');

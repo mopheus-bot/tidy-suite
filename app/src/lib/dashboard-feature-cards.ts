@@ -51,8 +51,8 @@ function featureCardHtml(card: FeatureCard): string {
       ${card.subStat ? `<div class="dash-feat-sub">${escape(card.subStat)}</div>` : ''}
     </div>
     <div class="dash-feat-actions">
-      <a class="dash-feat-btn dash-feat-btn-primary" href="${escapeAttr(card.cta.primaryHref)}">${escape(card.cta.primaryLabel)}</a>
-      <a class="dash-feat-btn dash-feat-btn-secondary" href="${escapeAttr(card.cta.secondaryHref)}">${escape(card.cta.secondaryLabel)} →</a>
+      <a class="dash-btn dash-feat-btn dash-feat-btn-primary" href="${escapeAttr(card.cta.primaryHref)}">${escape(card.cta.primaryLabel)}</a>
+      <a class="dash-btn dash-feat-btn dash-feat-btn-secondary" href="${escapeAttr(card.cta.secondaryHref)}">${escape(card.cta.secondaryLabel)} →</a>
     </div>
   </div>`;
 }
