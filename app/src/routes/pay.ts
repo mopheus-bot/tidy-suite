@@ -84,30 +84,6 @@ const PUBLIC_CSS = `
     font-family: 'Outfit', 'Inter', system-ui, sans-serif;
   }
   .brand-wordmark { display: inline-block; color: var(--amber); font-family: 'Outfit', 'Inter', system-ui, sans-serif; font-weight: 700; font-size: 22px; line-height: 1; letter-spacing: 0.01em; }
-  /* Per-letter brush-in animation — matches the marketing site + sign-in
-     form so the logo brushes in left-to-right on page load. Self-contained
-     here because pay.ts renders without renderShell's bundled CSS. */
-  .brand-mark .char, .brand-wordmark .char {
-    display: inline-block;
-    transform-origin: 50% 50%;
-    animation: brushInPublic 0.45s ease-out 0.18s both;
-  }
-  .brand-mark .char { animation-delay: 0.05s; }
-  .brand-wordmark .char:nth-child(1) { animation-delay: 0.18s; }
-  .brand-wordmark .char:nth-child(2) { animation-delay: 0.28s; }
-  .brand-wordmark .char:nth-child(3) { animation-delay: 0.38s; }
-  .brand-wordmark .char:nth-child(4) { animation-delay: 0.48s; }
-  .brand-wordmark .char:nth-child(5) { animation-delay: 0.58s; }
-  @keyframes brushInPublic {
-    0%   { transform: scale(0.6) translateY(8px); opacity: 0; filter: blur(2px); }
-    60%  { opacity: 1; filter: blur(0); }
-    100% { transform: scale(1) translateY(0); opacity: 1; filter: blur(0); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .brand-mark .char, .brand-wordmark .char {
-      animation: none;
-    }
-  }
   h1 { font-family: 'Fraunces', Georgia, serif; font-size: 32px; margin: 0 0 8px; font-weight: 500; }
   .eyebrow {
     font-family: ui-monospace, 'JetBrains Mono', monospace;
@@ -283,8 +259,8 @@ pay.get('/:id', async (c) => {
   const body = `
     <div class="shell">
       <a class="brand" href="${escape(c.env.STRIPE_PUBLIC_URL ?? 'https://tidyhq.app')}">
-        <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
-        <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span class="brand-wordmark" aria-hidden="true">idyOS</span>
       </a>
       ${banner}
       <h1>Invoice ${escape(inv.invoiceNumber)}</h1>
@@ -364,8 +340,8 @@ function renderError(title: string, message: string): string {
   const body = `
     <div class="shell">
       <a class="brand">
-        <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
-        <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span class="brand-wordmark" aria-hidden="true">idyOS</span>
       </a>
       <h1>${escape(title)}</h1>
       <p class="meta">${escape(message)}</p>
