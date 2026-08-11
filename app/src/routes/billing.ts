@@ -373,10 +373,10 @@ const TIER_INFO: Record<SubscriptionTier, { name: string; price: string; tagline
     price: '$139/mo',
     tagline: 'Up to 20 Teams, dedicated CSM, package deals.',
     features: [
-      '100+ users · up to 20 Teams',
-      '500 bids / month · 500+ customers',
+      '100+ users · 20+ Teams',
+      '500+ bids / month · 1,000+ customers',
       '50+ price profiles',
-      'Recurring contracts by request',
+      '1,000+ recurring contracts (specialized scaled pricing on request)',
       'AI drafting on every bid',
       'Dedicated CSM · package deals on request',
     ],

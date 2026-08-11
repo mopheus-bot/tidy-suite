@@ -94,9 +94,9 @@ the same pricing page mixes two buying motions. The split lets us:
 |---|---|---|
 | Price | $99 | $139 |
 | Users | up to 20 | 100+ |
-| Teams | 1–5 | up to 20 |
-| Bids / month | 200 | 500 |
-| Customers | 150 | 500+ |
+| Teams | 1–5 | 20+ |
+| Bids / month | 200 | 500+ |
+| Customers | 150 | 1,000+ |
 | Price profiles | 20 | 50+ |
 | AI drafting | — | tied to bid count |
 | Native e-sign | 1 per signed bid | 1 per signed bid |
@@ -104,13 +104,22 @@ the same pricing page mixes two buying motions. The split lets us:
 | Bid-send email | ✓ | ✓ |
 | Per-org `@tidyhq.app` address | ✓ | ✓ |
 | Own email domain (DKIM/SPF) | ✓ | ✓ |
-| Recurring contracts | 250 | unlimited — by request |
+| Recurring contracts | 250 | 1,000+ (specialized scaled pricing on request) |
 | Recurring invoicing — manual + autopay | ✓ | ✓ |
 | Better proposal tracking | ✓ | ✓ |
 | Owner's Dashboard — in-app + email | ✓ | ✓ |
 | White-glove onboarding | ✓ (1–2h) | ✓ + dedicated CSM |
 | Concierge support | priority | dedicated + named |
 | Package deals | — | request only |
+
+**Note on Corporate "+" floors.** The numbers shown for Corporate
+(100+ users, 20+ Teams, 500+ bids/mo, 1,000+ customers, 50+ price
+profiles, 1,000+ recurring contracts) are floors — the *minimum*
+included with the $139/mo base price. Real limits are negotiated
+per-org based on actual usage. Specialized scaled pricing on request
+for operators running well above the floor. We don't have a formal
+"scaled pricing model" yet — the Specialized Scaled Pricing model is
+on the v2 roadmap.
 
 ### What changed from v1
 
@@ -121,19 +130,21 @@ the same pricing page mixes two buying motions. The split lets us:
   engineering reasons. The user-facing label becomes "Teams" because
   it's the most direct metaphor — a Team is a group of people working
   together, and an org is a team of operators (Solo: 1 person,
-  Business: up to 100 people, Corporate: unlimited). Every marketing
+  Business: up to 20 people, Corporate: 100+). Every marketing
   surface (pricing, trial, landing, app) uses "Teams" in the
   user-facing copy.
 - **Pro now allows up to 5 users** (was 1 in v1). The 5-user cap
   covers a solo operator with occasional helpers (assistant, partner)
   on a single Team, without crossing into "team management" territory.
   Team management is the Business threshold (1–5 Teams).
-- **Business now allows up to 100 users** (was 5 in v1). Use case:
-  5 locations × 20 staff on one Team, OR 1–5 Teams at any user count
-  up to 100.
-- **Business now caps at 1,000 customers** (was unlimited in v1).
-  The customer cap is now a meaningful Business/Corporate
-  differentiator. Corporate stays unlimited.
+- **Business now caps at 20 users** (was 100 in v0.8). Use case:
+  5 locations × 4 staff on one Team, OR 1–5 Teams at any user count
+  up to 20. The 20-user cap keeps Business honest: 20+ users is
+  Corporate territory.
+- **Business now caps at 150 customers** (was 1,000 in the
+  v0.8 → v0.9 plan). The customer cap is a meaningful Business/
+  Corporate differentiator. Corporate has a 1,000+ customer floor
+  (specialized scaled pricing on request above the floor).
 - **Business now caps at 20 price profiles** (was unlimited in v1).
   20 is enough for the 5-location operator with 2–3 profiles per
   site (daytime, nighttime, weekend). 20+ profiles is corporate-tier
@@ -145,8 +156,9 @@ the same pricing page mixes two buying motions. The split lets us:
   gives you more rooms; Corporate gives you a different tool. The
   deferred-features list in the compare table reflects this: Custom
   workflows and Built-in CRM are Corporate-only, not Business-or-Corporate.
-- **Corporate is new.** $139/mo, up to 20 Teams, AI tied to bid
-  count, contracts unlimited-by-request, e-sign tied to bid count.
+- **Corporate is new.** $139/mo, 20+ Teams, AI tied to bid
+  count, 1,000+ recurring contracts (specialized scaled pricing on
+  request), e-sign tied to bid count.
 - **Path 3 (own email domain) is Business+**, not Business-only-was-already-the-case.
 - **All paid tiers get native e-sign for free, tied to bid count.**
   DocuSign is no longer priced into the Solo/Pro/Business envelopes,
@@ -375,11 +387,12 @@ out is a real project. Lock-in by accretion, not by lockfile.
   steady commercial accounts.
 - Business: 250 contracts. Enough for a 5-location operator with
   50 accounts per location.
-- Corporate: unlimited — by request. The high end becomes a sales
-  conversation, not a self-serve toggle, because contracts drive
-  monthly invoicing (1 Resend email per active contract + 1 Stripe
-  relay call if autopay is on + D1 row) and the cost scales
-  linearly.
+- Corporate: 1,000+ contracts (specialized scaled pricing on
+  request). The high end becomes a sales conversation, not a
+  self-serve toggle, because contracts drive monthly invoicing (1
+  Resend email per active contract + 1 Stripe relay call if autopay
+  is on + D1 row) and the cost scales linearly. Operators running
+  well above 1,000 contracts get a specialized scaled quote.
 
 **Why the cap.** Contracts are the actual scaling cost driver, not
 bids. A Corporate user running 1,000 active contracts does 1,000

@@ -1,12 +1,13 @@
 # Pricing decision log
 
-> **Status (2026-08-11, 07:15 EDT):** All three open decisions resolved
-> + full propagation in pricing surfaces. **Known gaps** (see §6):
-> (1) native e-sign UI on the share page is a v2 feature, the
-> `POST /api/bids/:id/send` 503 placeholder is now removed and all
-> tiers use the same share-link path; (2) recurring-contracts cap is
-> a marketing policy, enforcement lands with the contracts feature
-> (v2 M1).
+> **Status (2026-08-11, 07:25 EDT):** All three open decisions resolved
+> + full propagation in pricing surfaces + **Corporate "+" floor
+> polish**. **Known gaps** (see §1): (a) native e-sign UI on the share
+> page is **deferred to a v2 follow-up** per user direction
+> (2026-08-11 07:20); the `POST /api/bids/:id/send` 503 placeholder
+> is removed and all tiers use the same share-link path; (b)
+> recurring-contracts cap is a marketing policy, enforcement lands
+> with the contracts feature (v2 M1).
 >
 > **Pairs with:** [`PRICING-V2.md`](./PRICING-V2.md) (canonical v2 plan) ·
 > [`LLM-SHIFT-PLAN.md`](./LLM-SHIFT-PLAN.md) (LLM metering model) ·
@@ -18,18 +19,22 @@
 Two known gaps between the marketing claim and the code, captured
 2026-08-11 07:15 EDT after the full surface propagation:
 
-### 1a. Native e-sign UI on the share page (v2 feature)
+### 1a. Native e-sign UI on the share page (DEFERRED to v2 follow-up)
 
-**What's true:** The marketing says "Native e-sign (1 per signed bid)"
-on every tier. The `POST /api/bids/:id/send` endpoint now serves all
-tiers via the same share-link path (the previous 503 "docusign_not_wired"
-placeholder is removed). The customer opens the share link, sees the
-PDF inline in the browser, prints + signs + scans back (or reads and
-replies).
+**Status (2026-08-11, 07:20 EDT):** User explicitly deferred this to
+a follow-up. The 503 is gone, the share-link works, the marketing
+claim is structurally true. The customer-facing "Sign this proposal"
+button is a v2 deliverable, not a current sprint commitment.
 
-**What's not built yet:** A "Sign this proposal" UI on the share page
-itself. The customer would need to print+sign+scan to actually e-sign
-the bid via the platform. The proper flow is:
+**What's true now:** The marketing says "Native e-sign (1 per signed
+bid)" on every tier. The `POST /api/bids/:id/send` endpoint serves
+all tiers via the same share-link path (the previous 503
+"docusign_not_wired" placeholder is removed). The customer opens the
+share link, sees the PDF inline in the browser, prints + signs +
+scans back (or reads and replies).
+
+**What v2 follow-up delivers:** A "Sign this proposal" UI on the
+share page itself. ~1–2 hours of feature work:
 
 1. Sign page (`GET /sign/:token`) renders an HTML form: bid title +
    "Type your full legal name to sign" + "I agree" checkbox + submit.
@@ -37,20 +42,12 @@ the bid via the platform. The proper flow is:
    signer name, IP, user agent, UTC timestamp.
 3. New `bid_signatures` D1 table. Migration: `0027_bid_signatures.sql`.
 4. The bid status flips from `viewed` to `signed` on success.
-5. (v2 enhancement, optional for v1) Generate a signed-PDF with
-   embedded signature + audit-trail page.
+5. (optional) Generate a signed-PDF with embedded signature +
+   audit-trail page.
 
-**Why it's not in this commit:** it's a real feature, not a wiring
-fix. The 1–2 hour scope (sign page HTML + endpoint + migration +
-schema) is its own session. The pricing claim "1 per signed bid" is
-*structurally* true (the model is in place) but the customer-facing
-sign UI is v2.
-
-**Where to start:** `app/src/routes/share.ts` (the share route that
-currently streams the PDF) + a new `app/src/routes/sign.ts` (sign
-page + endpoint) + a new migration. The 503 is already gone; the
-share-link already works; the marketing claim is no longer
-contradicted at the API level.
+**Where to start when this is picked up:** `app/src/routes/share.ts`
+(currently streams the PDF) + a new `app/src/routes/sign.ts` (sign
+page + endpoint) + a new migration.
 
 ### 1b. Recurring-contracts cap enforcement (v2 M1 feature)
 
@@ -88,6 +85,31 @@ The pricing rationale section on `app/public/pricing.html` was already
 shipped in the same session ("Cheaper than one lost bid." reframe,
 commit `c08ed3a`). This file captures the analysis that backed that
 reframe plus the new pending changes.
+
+### 2a. Corporate "+" floor rule (locked 2026-08-11, 07:20 EDT)
+
+**Decision:** All Corporate numbers in customer-facing copy show as
+"+" floors (e.g. "20+ Teams", "500+ bids/mo", "1,000+ customers",
+"50+ price profiles", "1,000+ recurring contracts", "100+ users").
+A disclaimer footnote reads: "Corporate '+' floors are negotiated
+per-org; specialized scaled pricing on request."
+
+**Rationale (user, 2026-08-11):** "for corporate recurring contracts,
+just list 1000+. we'll deal with the specialized scaled pricing model
+later. we can just say plus for everything, all the numbers, for now
+on the corporte tier. and have a disclaimer footnote 'on request'."
+
+**Implication:** No exact upper bound on Corporate. The base $139/mo
+gets you the floor. The high end is a sales conversation, not a
+self-serve toggle. The "specialized scaled pricing model" is on the
+v2 roadmap — see PRICING-V2.md (now reflects this rule).
+
+**Forward:** when the scaled pricing model ships, the "+" floors
+stay as the *base* entitlement; the scaled model is what kicks in
+when an org blows well above the floor. The marketing copy will
+need a small update at that point (probably dropping the
+"specialized" disclaimer in favor of "see the scaled pricing tiers"
+or similar).
 
 ## 3. Proposed new limits (user input 2026-08-11)
 
@@ -283,6 +305,8 @@ three open decisions are signed off.
 | 2026-08-11 | Decision log created. Three open decisions captured. | this file |
 | 2026-08-11 06:56 | User resolved all three open decisions. Propagation started. | this file |
 | 2026-08-11 07:05 | v2 pricing revision shipped: marketing page, design docs, code (LLM cap + tier check), tests. 420 tests pass. Commit `322c25e`. | this file |
-| 2026-08-11 07:15 | Full surface propagation: trial.html, index.html, billing.ts, email-templates.ts, code comments, tests. DocuSign comparison added to pricing.html. Native e-sign UI gap + contracts cap enforcement gap surfaced. | this file |
-| TBD | Native e-sign UI (sign page + POST /sign + signed PDF). 1–2 hours of feature work. | next session |
+| 2026-08-11 07:15 | Full surface propagation: trial.html, index.html, billing.ts, email-templates.ts, code comments, tests. DocuSign comparison added to pricing.html. Native e-sign UI gap + contracts cap enforcement gap surfaced. Commit `cdee53a`. | this file |
+| 2026-08-11 07:20 | Polish pass: Corporate numbers → "+" floors + "on request" disclaimer footnote + FAQ updates + trial page + billing.ts + PRICING-V2.md tier tables + decision log updated. User explicitly deferred native e-sign UI to v2 follow-up. | this file |
+| TBD | Native e-sign UI (sign page + POST /sign + signed PDF). ~1–2 hours of feature work. Deferred to v2 follow-up per user direction. | v2 follow-up |
+| TBD | Specialized Scaled Pricing model for Corporate. v2 roadmap. | v2 |
 | TBD | Recurring-contracts route + cap enforcement. Lands with the contracts feature (v2 M1). | v2 M1 |
