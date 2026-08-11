@@ -15,7 +15,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
-import { readListParams, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
+import { readListParams, sortTh, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
 const appCustomers = new Hono<{
   Bindings: Env;
@@ -33,6 +33,20 @@ appCustomers.use('*', async (c, next) => {
   await next();
 });
 
+const CUSTOMER_SORT_OPTIONS = [
+  { value: 'created-desc', label: 'Newest first' },
+  { value: 'created-asc', label: 'Oldest first' },
+  { value: 'name-asc', label: 'Name A–Z' },
+  { value: 'name-desc', label: 'Name Z–A' },
+  { value: 'address-asc', label: 'Address (grouped by ZIP)' },
+  { value: 'email-asc', label: 'Email A–Z' },
+] as const;
+const CUSTOMER_SORT_DEFAULT = 'created-desc';
+
+function sortDropdown(qs: URLSearchParams, base: string): string {
+  return sharedSortDropdown(qs, base, CUSTOMER_SORT_OPTIONS, CUSTOMER_SORT_DEFAULT);
+}
+
 appCustomers.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
@@ -43,7 +57,10 @@ appCustomers.get('/', async (c) => {
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   const qs = new URL(c.req.url).searchParams;
-  const { q, sort, dir } = readListParams(qs, ['name', 'address', 'contact', 'email', 'phone', 'created'] as const, ['name', 'asc'] as const);
+  // Default sort: most recent (locked 2026-08-10). Most users want
+  // to see what they just added; alphabetical is a fallback for when
+  // they know what they're looking for.
+  const { q, sort, dir } = readListParams(qs, ['name', 'address', 'contact', 'email', 'phone', 'created'] as const, ['created', 'desc'] as const);
 
   // Search across every visible text column — name, address, contact
   // name/email/phone, notes. The search input lives in the same card as
@@ -128,6 +145,7 @@ appCustomers.get('/', async (c) => {
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All customers <span class="muted">(0)</span></h2>
+          ${sortDropdown(qs, '/app/customers')}
           ${searchForm(qs, '/app/customers', { placeholder: 'Search name, address, contact, email…' })}
         </div>
       </div>
@@ -138,6 +156,7 @@ appCustomers.get('/', async (c) => {
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All customers <span class="muted">(${customers.length})</span></h2>
+          ${sortDropdown(qs, '/app/customers')}
           ${searchForm(qs, '/app/customers', { placeholder: 'Search name, address, contact, email…' })}
         </div>
       </div>
