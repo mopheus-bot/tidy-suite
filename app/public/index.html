@@ -376,12 +376,13 @@
       color: #F5EFE6;
       isolation: isolate;
     }
-    .hero-video {
+    .hero-image {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
+      object-position: center;
       z-index: 0;
       opacity: 0.55;
       filter: contrast(1.05) saturate(0.9);
@@ -390,8 +391,8 @@
       position: absolute;
       inset: 0;
       /* Minimal scrim — no purple tint, just enough dark fade at the
-         bottom for text contrast over the cinematic video. The video
-         is the hero; the scrim should disappear. */
+         bottom for text contrast over the hero image. The image is
+         the hero; the scrim should disappear. */
       background: linear-gradient(180deg, transparent 0%, transparent 40%, rgba(0, 0, 0, 0.45) 100%);
       z-index: 1;
     }
@@ -1469,9 +1470,7 @@
   <main id="main">
     <!-- ============ HERO ============ -->
     <section class="hero" id="top" aria-label="Hero">
-      <video class="hero-video" autoplay muted loop playsinline preload="auto" aria-hidden="true">
-        <source src="./videos/hero_loop.mp4" type="video/mp4" />
-      </video>
+      <img class="hero-image" src="./imgs/hero.jpg" alt="Top-down view of professional cleaning tools arranged around a tablet with a softly lit app interface, on a deep purple background." aria-hidden="true" width="1920" height="1072" />
       <div class="hero-overlay"></div>
       <div class="wrap hero-inner">
         <div>
