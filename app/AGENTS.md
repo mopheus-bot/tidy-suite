@@ -36,6 +36,29 @@ See `../docs/PRODUCT.md` for the canonical v1 scope, phasing, and open questions
 8. **NO monogram drift** — Tidy has its own brand. NO the authoring agent marks. NO TidySuite marks either — Tidy IS the brand.
 9. **NO internal jargon on public-facing copy** — anything generated on the marketing site (`app/public/*.html`) must follow the voice in `../docs/BRAND-VOICE.md`. No internal service names (Resend, HubSpot, Stripe, Apollo), no code field names (`usageEvents`, `trialEndsAt`), no "the conversion engine" / "auto-ping" / "deal stage" / "funnel". Read the voice doc before writing any public copy.
 
+## Pricing context
+
+The pricing surface lives in two places: the marketing page
+(`app/public/pricing.html`) and the canonical design doc
+(`../docs/PRICING-V2.md`). Tier limits and the metering model are
+captured in **`../docs/PRICING-DECISION-LOG.md`** (created 2026-08-11).
+
+**Before touching pricing copy, code, or limits:**
+
+1. Read `../docs/PRICING-DECISION-LOG.md` — there are usually
+   **3 open decisions pending user sign-off** (AI framing, e-sign
+   framing, contracts cap). Do not propagate pricing changes until
+   those are resolved.
+2. Read `../docs/PRICING-V2.md` for the canonical rationale.
+3. Cross-check the marketing page tier cards, the comparison table,
+   the "Why these prices" section, AND the FAQ — they all need to
+   stay in sync. FAQ drift is the most common bug.
+4. Read `../docs/LLM-SHIFT-PLAN.md` for the LLM metering model
+   (currently per-month, possibly moving to per-bid).
+5. **Money in cents, never floats.** Tier prices and Stripe price IDs
+   are the canonical source; the marketing page reads from them at
+   build/deploy time when possible.
+
 ## Deploy
 
 Live at `https://tidyhq.app` (apex) + `https://www.tidyhq.app` (subdomain, 301s to apex). The `tidy.tidyhq.app` domain is fully retired — DNS records removed, worker routes cleared, no CNAMEs in the `tidyhq.app` zone match `tidy`. **Never re-add it.** Future hostnames must go through the same setup flow (CF zone → add to worker via `wrangler deploy --domains` → add DNS records).
