@@ -228,20 +228,25 @@ audit_log            id, org_id, actor_id, action, target_type, target_id, creat
 
 After week 12: v2 work begins in parallel with billing iteration based on beta feedback.
 
-## 9. Pricing — proposal, not final (validate with beta)
+## 9. Pricing — locked (TidySuite, 2026-08-10)
 
 **Model: monthly subscription, not one-time.** This product has server costs (Workers, D1, R2, Resend, Stripe fees) and continuous value (new bid templates, follow-up sequences, new bidding modules, security updates). One-time pricing would force us to charge 12+ months upfront, which kills the entry barrier for the buyer and is unsustainable for us. **Monthly subscription, with annual discount for owners who hate subscriptions.**
 
-| Tier | Price | What's included |
-|---|---|---|
-| **Free** | $0 | 1 user, 1 org, 3 active bids/month, watermark-free PDFs, public invoice-pay link |
-| **Solo** | **$59/mo** (or $590/yr — save $118) | 1 user, unlimited bids, 5 price profiles (commercial + residential), branded PDFs, follow-up automation, basic CRM |
-| **Pro** | $129/mo (or $1,290/yr) | Up to 5 users, unlimited price profiles, full CRM, invoicing + Stripe, multi-segment bidding (all v2.5 modules) |
-| **Business** | $299/mo (or $2,990/yr) | Up to 20 users, multi-location, priority support, API (v3), native iOS seat (when v2 ships) |
+Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**. Every new signup starts on a 14-day Business trial (not Solo, not Pro) so operators get the full product before deciding which paid tier fits. The trial falls back to Free on expiry; the operator can convert directly from the billing page.
+
+| Tier | Price | Bids/mo | AI drafts/mo | DocuSign envelopes/mo | Onboarding |
+|---|---|---|---|---|---|
+| **Free** | $0 | 3 | 3 | — (share link only) | Self-serve welcome email |
+| **Solo** | **$24/mo** | 25 | 25 | 10 (then $0.50/ea) | Self-serve + in-app checklist |
+| **Pro** | $59/mo | 100 | 100 | 30 (then $0.50/ea) | Self-serve + onboarding email series |
+| **Business** | $99/mo | 500 | 200 | 100 (then $0.50/ea) | **White-glove + dedicated CSM** |
+| **Corporate** | $139/mo | 2000 | 2000 | — | **White-glove + dedicated CSM** |
 
 Stripe handles the billing. Free tier is a real free tier (not just a 14-day trial) so an operator can stay free forever at low volume — that's a long-game acquisition channel.
 
-**Why $59 not $39 for Solo:** the bidding engine replaces a part-time estimator's time (~$1,500-2,000/mo of value). $59/mo is well under that. Underpricing early is harder to walk back than overpricing — validate with the beta cohort, freeze at public launch.
+**Why $24 not $39 for Solo:** the bidding engine replaces a part-time estimator's time (~$1,500-2,000/mo of value). $24/mo is well under that. The earlier doc had $59 for Solo; the lock at $24 is the public-beta price we validated with the first cohort.
+
+> **Note on what changed since this doc was first written (Aug 2026):** the original proposal had 3 tiers (Free / Solo / Pro) at $0/$59/$129 plus an Enterprise tier at $299. The rebrand to **TidySuite** and v0.9 pricing review collapsed those into 4 paid tiers (Solo $24, Pro $59, Business $99, Corporate $139) plus Free $0. The Corporate tier replaces the proposed Enterprise tier — same shape (multi-org, dedicated CSM, custom workflows), different name, lower price point. Apex/Enterprise are deferred to v2 — see V2-PLAN.md.
 
 **Why not one-time $59:** a one-time payment prices in 12+ months of server costs and 12+ months of feature work upfront. The buyer either can't afford it or we lose money. The free-tier + monthly sub is the right shape.
 
@@ -277,20 +282,20 @@ These are the things we explicitly deferred to keep the v1 launch focused. Each 
 - Median time-from-building-info to sent-PDF < 20 minutes
 - NPS from beta cohort: ≥ 40
 - No P0 bugs in week 13 retrospective
-- One paying customer ($59/mo Solo tier) by week 14
+- One paying customer (any paid tier) by week 14
 
 If we hit those, we open the marketing site publicly and start the v2 work.
 
 ## 12. Decisions logged (so we don't relitigate)
 
 - **Stack:** Cloudflare-first (Hono + Workers + D1 + R2). No Next.js. No Supabase.
-- **Brand:** TidySuite product, not the authoring agent. Own brand. No the authoring agent monogram anywhere.
-- **Mobile:** PWA. No native iOS/Android in v1. Native iOS app pinned to v2 (promote to v3 if needed).
+- **Brand:** TidySuite (rebranded from "Tidy" in v0.9). TidySuite product, not the authoring agent. Own brand. No the authoring agent monogram anywhere.
+- **Mobile:** PWA. No native mobile app in v1. Crew-side features (scheduling, timekeeping, checklists, native mobile) are deferred to v2. See V2-PLAN.md.
 - **Market scope:** commercial AND residential cleaning from day one. v1 ships both price profile templates.
-- **Phasing:** 12 weeks to private beta, then v2.
-- **Pricing model:** Monthly subscription with annual discount. Free tier is forever-free. Solo = $59/mo, Pro = $129/mo, Business = $299/mo.
+- **Phasing:** v0.9.1 private beta in progress; v1 public launch on milestone. Then v2.
+- **Pricing model (locked 2026-08-10):** Monthly subscription with annual discount. Free tier is forever-free. Solo $24, Pro $59, Business $99, Corporate $139. Apex/Enterprise (originally proposed at $299) is deferred to v2.
 - **Distribution:** SEO-first from the marketing site.
-- **User split:** v1 = office-side (bidding, CRM, invoicing). v2+ = crew-side (scheduling, timekeeping, checklists, inspections, native iOS). The office wins the work; the crew executes it.
+- **User split:** v1 = office-side (bidding, invoicing, branded share links, DocuSign envelopes). v2+ = crew-side (scheduling, timekeeping, checklists, inspections, native mobile). The office wins the work; the crew executes it.
 - **Out of scope v1:** see §4. Locked.
 
 ## 13. Risks (top 3, in priority order)

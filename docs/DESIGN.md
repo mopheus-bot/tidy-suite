@@ -494,12 +494,14 @@ new website brings in. The pricing thesis: **a cleaning company that
 just paid $1,500 for a website is highly motivated to subscribe to the
 $24–$99/mo tool that makes the website pay off.**
 
-### 6.1 Tiers (locked 2026-08-10)
+### 6.1 Tiers (locked 2026-08-10, TidySuite rebrand)
 
-Four tiers: **Free**, **Solo**, **Pro**, **Business**. Apex is gone
-(deferred to v2; if it returns, it'd be a separate "Enterprise" tier
-with custom workflows). Business is the top tier and the only one
-with white-glove onboarding.
+Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**.
+Apex/Enterprise (originally proposed at $299/mo) is deferred to v2.
+Business and Corporate both get white-glove onboarding; the difference
+is scale (Business caps at 5 users / 5 orgs / 500 bids/mo; Corporate
+unlocks 20+ users, multi-org fleet management, and dedicated CSM
+escalation paths).
 
 | Tier | Price | Users | Orgs | Profiles | Bids/mo | Customers | AI drafts/mo | DocuSign envelopes/mo | Onboarding |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -507,10 +509,13 @@ with white-glove onboarding.
 | **Solo** | $24/mo | 1 | 1 | 1 | 25 | 50 | 25 | 10 (then $0.50/ea) | Self-serve + in-app checklist |
 | **Pro** | $59/mo | 1 | 1 | 3 | 100 | 200 | 100 | 30 (then $0.50/ea) | Self-serve + onboarding email series |
 | **Business** | $99/mo | up to 5 | up to 5 | unlimited | 500 | unlimited | 200 | 100 (then $0.50/ea) | **White-glove + dedicated CSM** |
+| **Corporate** | $139/mo | up to 20 | up to 20 | unlimited | 2000 | unlimited | 2000 | 500 (then $0.50/ea) | **White-glove + dedicated CSM** |
 
-**14-day Business trial** on signup (not Solo, not Pro — operators go
-straight to Business during the trial, fall back to Free on expiry).
-No trial for Solo or Pro — those are paid directly.
+**14-day Business trial** on signup (not Solo, not Pro, not Corporate —
+operators go straight to Business during the trial, fall back to Free
+on expiry). No trial for Solo, Pro, or Corporate — those are paid
+directly. New tier added 2026-08-10 as part of the TidySuite rebrand;
+see PRICING-V2.md for the full pricing-v2 plan.
 
 **All tiers get:**
 - Branded share links (with view tracking) on the bid — except Free
@@ -563,8 +568,8 @@ are the upper bound for each tier.
 
 - **$24/mo Solo** = ~$290/yr per seat. Below the cost of a single lost
   bid from a bad PDF, which a solo cleaning operator loses weekly. The
-  $24 is the "I want to pay something but not $49" step — softens the
-  jump from $0 to Business.
+  $24 is the "I want to pay something but not $59" step — softens the
+  jump from $0 to Pro.
 - **$59/mo Pro** = ~$710/yr per seat. Same ROI logic as Solo, plus
   enough DocuSign headroom (30/mo) for a steady-state solo operator
   pitching ~1 bid per day.
@@ -648,11 +653,13 @@ upgrades) that isn't load-bearing for v1. v2 conversation.
 
 - **CRM (HubSpot) integration** — was in Business per the v0.8 doc;
   deferred to v2. The v0.8 §8 work is aspirational; v1 doesn't ship it.
-  When it returns, it'll be a separate tier (or an Apex-like add-on).
-- **Apex / Enterprise tier** — was in the v0.8 doc; deferred. If it
-  returns, it'd be a custom-priced add-on for cleaning companies
-  with 20+ operators who need scheduled jobs, timekeeping, and
-  Stripe-powered invoicing.
+  When it returns, it'll be a separate Corporate-tier add-on or a v2
+  module.
+- **Apex / Enterprise tier** — was in the v0.8 doc; deferred. The
+  v0.9 pricing review collapsed the original 3-tier proposal
+  ($59/$129/$299) into 4 paid tiers ending at **Corporate $139/mo**;
+  Apex-style features (scheduling, timekeeping, native mobile) are
+  now scoped to Corporate-tier or a v2 add-on.
 - **Per-tier feature flags for the implementation layer** — the
   tier table above is the source of truth, but the route-level
   enforcement (`requireTier('solo' | 'pro' | 'business')`) needs
@@ -807,7 +814,7 @@ HubSpot dashboard.
 
 ### 8.2 Layer 2 — Product (CRM as a Tidy Business feature) — future
 
-A future Tidy Business tier (or Apex) includes a CRM. The design has
+A future Corporate-tier (or v2 add-on) includes a CRM. The design has
 two options; pick one when we get there:
 
 **Option A: TidySuite-master with segments.** All Tidy CRM data lives in
@@ -1442,7 +1449,7 @@ the bidding routes inherits the test, not just the trust.
 
 Wires Stripe to the existing trial / tier schema so the Free → Business
 conversion is a self-serve, paid flow. Scope A only — no Customer
-Portal polish, no Apex-tier feature gating, no Tidy's own invoicing
+Portal polish, no Corporate-tier feature gating, no Tidy's own invoicing
 replacement. The other two slices (B + C) are deferred to week 10+.
 
 ### 16.1 What "Scope A" means in one paragraph
@@ -1454,7 +1461,7 @@ looks up the org by `stripeCustomerId`, and flips `tier` to `business`
 plus `trialConvertedAt` to the conversion timestamp. On subscription
 cancellation or payment failure (after the dunning window), Tidy flips
 `tier` back to `free` and clears `trialConvertedAt`. That's it — no
-Customer Portal UI, no Apex gating, no Tidy-native invoicing.
+Customer Portal UI, no Corporate gating, no Tidy-native invoicing.
 
 ### 16.2 Schema (no new tables)
 
@@ -1556,10 +1563,11 @@ locally for end-to-end testing before flipping to live.
 
 - **No Customer Portal.** Operators who want to update their card or
   cancel can email TidySuite support. The portal is week 10+ polish.
-- **No Apex-tier feature gating.** Apex is reserved in the schema
-  (`tier` enum) and in the price-ID config, but the route layer treats
-  Business and Apex identically for v1. Adding the gate is its own
-  PR when the Apex launch gets its own design doc section.
+- **No Corporate-tier feature gating.** Corporate is reserved in the
+  schema (`tier` enum) and in the price-ID config, but the route
+  layer treats Business and Corporate identically for v1. Adding
+  the gate is its own PR when the Corporate launch gets its own
+  design doc section.
 - **No Tidy-native invoicing replacement.** §13 has invoicing at
   week 9. Scope A leaves Tidy's own invoice system untouched;
   Stripe handles its own invoices for the subscription.
@@ -1583,7 +1591,7 @@ locally for end-to-end testing before flipping to live.
 The conversion engine is "free signup → 14-day Business trial →
 self-serve convert to a paid tier (Solo $24, Pro $59, Business $99)."
 Scope A is the load-bearing step in that engine. The other slices
-(B: Customer Portal polish, C: Apex
+(B: Customer Portal polish, C: Corporate
 gating) are real but they don't unblock the trial→paid loop. Per
 AGENTS.md "land small, land often," Scope A ships first as a single
 PR; B and C land in their own PRs when we have paying customers
@@ -1674,7 +1682,7 @@ Right now the cron only sends to the org owner's signup email.
 
 ### 17.2 PR B — Tier-gating on routes
 
-**What:** Add a `requireTier('free' | 'business' | 'apex')` middleware
+**What:** Add a `requireTier('free' | 'business' | 'corporate')` middleware
 that reads the active org's tier from D1 and short-circuits with 402
 (Payment Required) if the tier doesn't match. Apply to:
 - `POST /api/bids/:id/share` (Business+)
@@ -2139,7 +2147,7 @@ a lie. The DocuSign flow lands with the tier-gating work, since
 
 **Rule:** `POST /api/bids/:id/send` is allowed for any tier (Free
 gets the share-link-only path, Business+ gets the DocuSign path).
-The DocuSign path requires `tier === 'business' || tier === 'apex'`.
+The DocuSign path requires `tier === 'business' || tier === 'corporate'`.
 The `requireTier('business')` middleware from §17.2 wraps the
 DocuSign-specific code path; the share-link path runs for any tier.
 
@@ -2421,7 +2429,7 @@ Path 0 is available to any tier. Rationale: the value of
 "send-from-your-own-DocuSign-account" is a Business feature, not a
 Free feature. TidySuite is the only one paying for DocuSign on the
 Free tier; if a Free operator wants their own DocuSign, they pay
-$49/mo for Business first.
+$99/mo for Business first.
 
 #### 20.13.4 Schema additions (extending §20.9)
 
@@ -2856,7 +2864,7 @@ once PR C / Stripe lands).
   not managed service. After the 30-day check-in, the operator is
   on the standard Concierge path (§7.4).
 - **Custom integrations.** No HubSpot sync, no QuickBooks export,
-  no Zapier. v2+; would be Apex/Enterprise tier if it returns.
+  no Zapier. v2+; would be Corporate-tier or a v2 add-on.
 - **Phone support.** All Concierge + white-glove is async email
   via the Concierge form. The 1-2h setup call is the only sync
   touchpoint in v1.

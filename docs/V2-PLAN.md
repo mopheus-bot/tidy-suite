@@ -1,6 +1,6 @@
 # V2 Plan — Office-Side First, Crew-Side Second
 
-> **Status:** proposal · 2026-08-10
+> **Status:** proposal · 2026-08-10 (updated 2026-08-10 to reflect TidySuite rebrand + Corporate tier)
 > **Author:** Morgan Getkin (with user sign-off pending)
 > **Pairs with:** `PRODUCT.md` §4 (v2 feature inventory) · `DESIGN.md` §6.1 (tiering)
 > **Assumes:** solo dev, D1/R2/Workers stack unchanged, 4-week milestones.
@@ -12,25 +12,31 @@ them are **office-side** (AI bid review, ACH, customer portal, email/SMS
 sequences, mobile-first bidding mode) and ship on the same shape of code
 as v1 — they're additive on top of the wedge. The other half are
 **crew-side** (scheduling, timekeeping, checklists, inspections, native
-iOS) and require a real product pivot from "office-first" to "office +
+mobile) and require a real product pivot from "office-first" to "office +
 crew daily users." This doc splits v2 into two stages and orders the work
 so the office-side stuff ships first, on revenue, and the crew-side pivot
 is a deliberate decision funded by what we learn.
 
 ## What's on the v2 list (from PRODUCT.md §4)
 
-| # | Feature | Side | Tier (per §6.1) |
+> **Tier note (2026-08-10):** the table originally listed these features
+> as **Apex**-tier. Apex is gone — replaced by **Corporate** ($139/mo) in
+> the v0.9 pricing review. The crew-side features below are still v2 work,
+> but their eventual tier is Corporate (or a v2-only add-on) — not Apex.
+> See DESIGN.md §6.1 for the current tier table.
+
+| # | Feature | Side | Tier (current) |
 |---|---|---|---|
-| 1 | Scheduling (drag-drop week view, route optimization) | crew | **Apex** |
-| 2 | Timekeeping (PWA clock-in, geofence, timesheet) | crew | **Apex** |
-| 3 | Checklists (template-based, photo + signature) | crew | **Apex** |
-| 4 | Inspections / QC (photo + signature, customer-acknowledged) | crew | **Apex** |
+| 1 | Scheduling (drag-drop week view, route optimization) | crew | **Corporate+** (v2) |
+| 2 | Timekeeping (PWA clock-in, geofence, timesheet) | crew | **Corporate+** (v2) |
+| 3 | Checklists (template-based, photo + signature) | crew | **Corporate+** (v2) |
+| 4 | Inspections / QC (photo + signature, customer-acknowledged) | crew | **Corporate+** (v2) |
 | 5 | AI bid review (LLM reads bid + history, suggests adjustments) | office | **Business+** |
-| 6 | Customer portal (self-service dashboard, request service) | office | **Apex** |
+| 6 | Customer portal (self-service dashboard, request service) | office | **Corporate+** (v2) |
 | 7 | Mobile-first bidding mode (on-site measuring PWA) | office | **Business+** |
 | 8 | Email/SMS automation (sequences beyond stale-bid nudge) | office | **Business+** |
 | 9 | ACH payments (lower Stripe fees) | office | **Business+** |
-| 10 | Native iOS app (for crews) | crew | **Apex** |
+| 10 | Native mobile app (for crews) | crew | **Corporate+** (v2) |
 
 Plus v2.5 (content, not code): carpet, window, move-in/out,
 post-construction, disinfecting — five new segment templates, no engine
@@ -72,8 +78,8 @@ events). Both are office-side, both unlock a Business+ sales motion.
   - LLM prompt needs bid JSON + last 5 bids for the same customer
     (history is v1-only, so v2-first is fine)
   - **Effort:** M (1.5–2 weeks)
-- **Marketing:** ACH + AI review are the "Apex vs Business" differentiator
-  once Apex ships; for now they're Business+ upsells from the trial
+- **Marketing:** ACH + AI review are the "Corporate vs Business" differentiator
+  once Corporate lands; for now they're Business+ upsells from the trial
   conversion nudge.
 
 **M0 total: ~3 weeks. Ships both as Business+ features; first v2 work
@@ -84,7 +90,7 @@ to land.**
 **Why second:** v1 ends at "won." M1 extends into the customer
 relationship that the bid earned. Both are office-side but they change
 the *shape* of who uses Tidy daily (the customer's customer, not the
-operator). Both are gateway features to Apex pricing.
+operator). Both are gateway features to Corporate pricing.
 
 - **Email/SMS sequences** — beyond the stale-bid nudge: post-bid thank
   you, post-loss re-engage (already shipped manually), onboarding drips
@@ -100,9 +106,9 @@ operator). Both are gateway features to Apex pricing.
   - "Request service" creates a new bid in `prospect` state (CRM entry)
   - Messaging = simple in-app thread per customer
   - **Effort:** L (3–4 weeks)
-  - **Tier:** Apex-only. This is the moment Apex pricing is justified.
+  - **Tier:** Corporate-only. This is the moment Corporate pricing is justified.
 
-**M1 total: ~7 weeks. Ships the closed loop. Apex pricing becomes
+**M1 total: ~7 weeks. Ships the closed loop. Corporate pricing becomes
 defensible.**
 
 ### M2 — Mobile-first bidding mode (the wedge, again)
@@ -144,7 +150,7 @@ release.
   crew-member invite link, not just org-member email.
 - **Effort:** XL (6–8 weeks) — new user model, new PWA surface, new
   DB tables, geofence API on Cloudflare Workers
-- **Tier:** Apex-only
+- **Tier:** Corporate-only (v2)
 
 ### M4 — Checklists + inspections + native iOS shell
 
@@ -156,7 +162,7 @@ release.
   "schedules the work" surface. Together they complete the crew-side
   product.
 - **Effort:** XL (8–10 weeks) — iOS shell alone is 2–3 weeks
-- **Tier:** Apex-only
+- **Tier:** Corporate-only (v2)
 
 ## v2.5 — segment expansion (content, not code)
 
@@ -175,7 +181,7 @@ allows, or after M4):
 | Milestone | Weeks | Cumulative | What's shippable |
 |---|---|---|---|
 | M0 ACH + AI review | 3 | 3 | Business+ upsell; closes the LLM loop |
-| M1 Sequences + portal | 7 | 10 | Apex pricing defensible |
+| M1 Sequences + portal | 7 | 10 | Corporate pricing defensible |
 | M2 Mobile bidding mode | 3 | 13 | Wedge to the field |
 | M3 Scheduling + timekeeping | 7 | 20 | First crew-side feature |
 | M4 Checklists + inspections + iOS | 9 | 29 | Full crew-side |
@@ -193,9 +199,9 @@ These are the open questions I won't guess on. Pick before M0 starts.
    ≥3 explicit customer requests, not a date. If you want a hard
    date, I'd say 6 months post-Beta-1 launch, not 3.
 2. **Pricing change at M1?** Customer portal is the first true
-   Apex-only feature. M1 is the natural moment to introduce the
-   Apex tier. Alternatively, M1 features go into Business and
-   Apex becomes a future thing (defers revenue capture).
+   Corporate-only feature. M1 is the natural moment to introduce the
+   Corporate tier. Alternatively, M1 features go into Business and
+   Corporate becomes a future thing (defers revenue capture).
 3. **SMS provider?** Resend doesn't do SMS. Twilio adds a binding
    and a new cost line. Options: (a) Twilio, (b) skip SMS in v2
    and do email-only sequences, (c) cheaper alternative (MessageBird,
@@ -230,7 +236,7 @@ primary daily user. v2 is done when:
 - [ ] ≥50% of Business+ orgs have at least 1 active crew member logging
       timekeeping events
 - [ ] Crew-side features account for ≥25% of weekly active user count
-- [ ] Apex tier is ≥10% of paid orgs
+- [ ] Corporate tier is ≥10% of paid orgs
 - [ ] Customer portal is used by ≥30% of won customers (measured by
       `/portal/:token` visits)
 
@@ -242,6 +248,6 @@ If not, the office-side thesis stands and we cut Stage B in half.
 - Lock the gate vs. date decision for Stage B?
 - Lock the M0-first vs. M1-first ordering?
 - Skip SMS in M1, or wire Twilio now?
-- Apex tier at M1, or wait for M3?
+- Corporate tier at M1, or wait for M3?
 - Should I draft the M0 spec doc (ACH + AI bid review in detail) as
   the next artifact, or do you want to amend this milestone plan first?
