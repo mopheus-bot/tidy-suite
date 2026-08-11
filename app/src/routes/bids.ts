@@ -797,7 +797,16 @@ type PatchBidBody = Partial<{
   defaultTask: string;
   minHoursPerVisit: number;
   coverSubtitle: string | null;
+  /**
+   * v3 (2026-08-11): which sub-categories render in the PDF sub-line.
+   * Array of 'count' | 'sqft' | 'hours' | 'rate'. NULL = all four.
+   */
+  showSubCategories: ShowSubCategory[] | null;
 }>;
+
+/** Allowed values for the v3 showSubCategories toggle. */
+const SHOW_SUB_CATEGORIES = ['count', 'sqft', 'hours', 'rate'] as const;
+type ShowSubCategory = (typeof SHOW_SUB_CATEGORIES)[number];
 
 function validatePatchBidBody(raw: unknown): PatchBidBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
@@ -867,6 +876,24 @@ function validatePatchBidBody(raw: unknown): PatchBidBody | { error: string } {
       return { error: 'coverSubtitle must be ≤ 200 chars' };
     }
     out.coverSubtitle = typeof r.coverSubtitle === 'string' ? r.coverSubtitle : null;
+  }
+  if (r.showSubCategories !== undefined) {
+    if (r.showSubCategories === null) {
+      out.showSubCategories = null;
+    } else if (Array.isArray(r.showSubCategories)) {
+      const valid: ShowSubCategory[] = [];
+      for (let i = 0; i < r.showSubCategories.length; i++) {
+        const v = r.showSubCategories[i];
+        if (typeof v !== 'string') return { error: `showSubCategories[${i}] must be a string` };
+        if (!(SHOW_SUB_CATEGORIES as readonly string[]).includes(v)) {
+          return { error: `showSubCategories[${i}] must be one of: ${SHOW_SUB_CATEGORIES.join(', ')}` };
+        }
+        valid.push(v as ShowSubCategory);
+      }
+      out.showSubCategories = valid;
+    } else {
+      return { error: 'showSubCategories must be an array or null' };
+    }
   }
   if (out.customerId !== undefined && out.prospectId !== undefined) {
     return { error: 'Specify exactly one of customerId or prospectId, not both.' };
@@ -1006,6 +1033,13 @@ bids.patch('/:id', async (c) => {
   if (body.priceProfileId !== undefined) updates.priceProfileId = body.priceProfileId;
   if (body.coverSubtitle !== undefined) updates.coverSubtitle = body.coverSubtitle;
   if (body.visitsPerMonth !== undefined) updates.visitsPerMonth = body.visitsPerMonth;
+  if (body.showSubCategories !== undefined) {
+    // Store as JSON-encoded text. NULL = use the v3 default (all four).
+    updates.showSubCategories =
+      body.showSubCategories === null
+        ? null
+        : JSON.stringify(body.showSubCategories);
+  }
   if (Object.keys(updates).length > 1) {
     await db.update(schema.bids).set(updates).where(eq(schema.bids.id, id));
   }
@@ -1594,7 +1628,36 @@ async function renderBidPdf(
       freq: li.freq,
     })),
     subtotals,
+    // v3 (2026-08-11): per-bid toggle for sub-categories. NULL
+    // means "use the v3 default (all four)" — the renderer handles
+    // the fallback. Parse the stored JSON, validate it's a known
+    // value, and pass through.
+    showSubCategories: parseShowSubCategories(bid.showSubCategories),
   });
+}
+
+/**
+ * Parse the JSON-encoded showSubCategories column. Returns the
+ * validated array, or undefined if the column is NULL/invalid (the
+ * renderer then falls back to all four).
+ */
+function parseShowSubCategories(
+  raw: string | null | undefined
+): ShowSubCategory[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return undefined;
+    const valid: ShowSubCategory[] = [];
+    for (const v of parsed) {
+      if (typeof v === 'string' && (SHOW_SUB_CATEGORIES as readonly string[]).includes(v)) {
+        valid.push(v as ShowSubCategory);
+      }
+    }
+    return valid.length > 0 ? valid : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 bids.post('/:id/pdf', async (c) => {

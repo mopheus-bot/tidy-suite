@@ -140,6 +140,25 @@ appBidDetail.get('/:id', async (c) => {
   const totalSqft = lineRows.reduce((s, li) => s + li.sqft, 0);
   const totalHours = lineRows.reduce((s, li) => s + li.hoursX100, 0) / 100;
 
+  // v3 (2026-08-11): per-bid sub-category toggles. NULL = all four on
+  // (the v3 default). Parse the JSON if present.
+  const ALL_SUB_CATEGORIES = ['count', 'sqft', 'hours', 'rate'] as const;
+  let showSubCategories: string[] = [...ALL_SUB_CATEGORIES];
+  if (bid.showSubCategories) {
+    try {
+      const parsed = JSON.parse(bid.showSubCategories);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        showSubCategories = parsed.filter((v): v is string =>
+          typeof v === 'string' && (ALL_SUB_CATEGORIES as readonly string[]).includes(v)
+        );
+        if (showSubCategories.length === 0) showSubCategories = [...ALL_SUB_CATEGORIES];
+      }
+    } catch {
+      // fall through to default
+    }
+  }
+  const isSubOn = (key: string) => showSubCategories.includes(key);
+
   const isDraft = bid.status === 'draft';
 
   const body = `
@@ -191,6 +210,16 @@ appBidDetail.get('/:id', async (c) => {
                     <label for="qe-visits">Visits per month</label>
                     <input id="qe-visits" name="visitsPerMonth" type="number" min="1" max="366" step="1" value="${bid.visitsPerMonth}" required />
                     <span class="field-hint">1 = one-time · 22 = nightly M–F · 30 = daily</span>
+                  </div>
+                  <div class="field">
+                    <label>PDF sub-line details <span style="color:var(--paper-3);text-transform:none;letter-spacing:0;font-size:11px;">(what to show under each line item)</span></label>
+                    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:4px;">
+                      <label class="check"><input type="checkbox" name="sub_count" value="count" ${isSubOn('count') ? 'checked' : ''} /> <span>x count</span></label>
+                      <label class="check"><input type="checkbox" name="sub_sqft" value="sqft" ${isSubOn('sqft') ? 'checked' : ''} /> <span>sqft</span></label>
+                      <label class="check"><input type="checkbox" name="sub_hours" value="hours" ${isSubOn('hours') ? 'checked' : ''} /> <span>hours</span></label>
+                      <label class="check"><input type="checkbox" name="sub_rate" value="rate" ${isSubOn('rate') ? 'checked' : ''} /> <span>rate</span></label>
+                    </div>
+                    <span class="field-hint">Hide the rate for flat-fee quotes, hide count if each line is one-of-a-kind.</span>
                   </div>
                 </div>
               </div>
@@ -323,6 +352,9 @@ appBidDetail.get('/:id', async (c) => {
             title: qeForm.querySelector('#qe-title').value,
             coverSubtitle: qeForm.querySelector('#qe-subtitle').value,
             visitsPerMonth: qeForm.querySelector('#qe-visits').value,
+            showSubCategories: Array.from(
+              qeForm.querySelectorAll('input[name^="sub_"]:checked')
+            ).map(function (el) { return el.value; }),
           };
         }
         function escape(s) {
@@ -339,12 +371,27 @@ appBidDetail.get('/:id', async (c) => {
             qeForm.querySelector('#qe-title').value = qeSnapshot.title;
             qeForm.querySelector('#qe-subtitle').value = qeSnapshot.coverSubtitle;
             qeForm.querySelector('#qe-visits').value = qeSnapshot.visitsPerMonth;
+            // Reset checkboxes to the snapshot.
+            var checkedSet = new Set(qeSnapshot.showSubCategories);
+            qeForm.querySelectorAll('input[name^="sub_"]').forEach(function (el) {
+              el.checked = checkedSet.has(el.value);
+            });
           });
           qeForm.addEventListener('submit', async function (ev) {
             ev.preventDefault();
             var title = qeForm.querySelector('#qe-title').value.trim();
             var coverSubtitle = qeForm.querySelector('#qe-subtitle').value.trim();
             var visitsPerMonth = parseInt(qeForm.querySelector('#qe-visits').value, 10);
+            // v3 (2026-08-11): collect sub-category checkboxes. NULL
+            // if all four are unchecked (= "use the v3 default = all
+            // on" — the renderer handles the fallback). Otherwise
+            // send the array of selected keys.
+            var subChecked = Array.from(
+              qeForm.querySelectorAll('input[name^="sub_"]:checked')
+            ).map(function (el) { return el.value; });
+            var showSubCategories = subChecked.length === 0
+              ? null
+              : (subChecked.length === 4 ? null : subChecked);
             if (!title) {
               tidyToast('Title is required', 'error');
               return;
@@ -365,6 +412,7 @@ appBidDetail.get('/:id', async (c) => {
                   title: title,
                   coverSubtitle: coverSubtitle || null,
                   visitsPerMonth: visitsPerMonth,
+                  showSubCategories: showSubCategories,
                 }),
               });
               var data = await res.json().catch(function () { return {}; });

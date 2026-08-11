@@ -574,6 +574,13 @@ export const bids = sqliteTable(
      * every time they regenerate the PDF.
      */
     coverSubtitle: text('cover_subtitle'),
+    /**
+     * v3 (2026-08-11): per-bid toggle for which sub-categories render
+     * in the proposal PDF line-item sub-line. JSON array of
+     * 'count' | 'sqft' | 'hours' | 'rate'. NULL = all four (default).
+     * Stored as TEXT (JSON-encoded) since SQLite has no array type.
+     */
+    showSubCategories: text('show_sub_categories'),
     // Tracking
     sentAt: integer('sent_at', { mode: 'timestamp_ms' }),
     viewedAt: integer('viewed_at', { mode: 'timestamp_ms' }),
