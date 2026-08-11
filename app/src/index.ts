@@ -35,7 +35,7 @@ import appScheduleNew from './routes/app-schedule-new';
 import appScheduleDetail from './routes/app-schedule-detail';
 import appCrew from './routes/app-crew';
 import appCrewSignIn from './routes/app-crew-sign-in';
-import appTimesheet from './routes/timesheet';
+import appTimesheet, { appTimesheetCsv } from './routes/timesheet';
 import bidTemplates from './routes/bid-templates';
 import buildingTemplates from './routes/building-templates';
 import lostBidsApi from './routes/lost-bids-api';
@@ -177,6 +177,7 @@ app.route('/app/crew', appCrew);
 app.route('/app/crew', appCrewSignIn);
 // M3 — timesheet (HTML) + CSV export. Both gated to corporate tier.
 app.route('/app/timesheet', appTimesheet);
+app.route('/app/timesheet.csv', appTimesheetCsv);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
