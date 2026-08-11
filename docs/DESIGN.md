@@ -492,9 +492,9 @@ Tidy is the **subscription extension** of that model. After launch,
 the cleaning company subscribes to Tidy to manage the customers their
 new website brings in. The pricing thesis: **a cleaning company that
 just paid $1,500 for a website is highly motivated to subscribe to the
-$24–$99/mo tool that makes the website pay off.**
+$24–$139/mo tool that makes the website pay off.**
 
-### 6.1 Tiers (locked 2026-08-11, no Apex)
+### 6.1 Tiers (v2 pricing revision 2026-08-11, no Apex)
 
 Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**.
 **No Apex tier.** v0.9.1 collapsed the original 3-tier proposal
@@ -503,69 +503,100 @@ The original "Apex/Enterprise at $299" is retired. Crew-side features
 (scheduling, timekeeping, native mobile) ship on **Corporate** per
 `V2-M3-SCHEDULING-TIMEKEEPING.md`. Business and Corporate both get
 white-glove onboarding; the difference is scale (Business caps at
-5 users / 5 orgs / 500 bids/mo; Corporate unlocks 20+ users, multi-org
-fleet management, and dedicated CSM escalation paths).
+20 users / 1–5 Teams / 200 bids/mo; Corporate has 100+ users, 20+
+Teams, and dedicated CSM escalation paths).
 
-| Tier | Price | Users | Orgs | Profiles | Bids/mo | Customers | AI drafts/mo | DocuSign envelopes/mo | Onboarding |
+The 2026-08-11 pricing revision (per
+[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)) set three rules:
+
+1. **AI is locked to Pro and Corporate**, tied to bid count (no
+   per-month cap number is published).
+2. **E-sign is native, tied to bid count** (1 envelope per signed bid
+   on every tier). The DocuSign integration described in §20 is
+   **SHELVED** — see §20 header for the v2 plan.
+3. **Recurring contracts are capped per tier** (Solo 1 / Pro 50 /
+   Business 250 / Corporate 1,000+ with "on request" disclaimer).
+
+| Tier | Price | Users | Teams | Profiles | Bids/mo | Customers | Contracts | AI | E-sign | Onboarding |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **Free** | $0 | 1 | 1 | 1 | 3 | 5 | 3 | — (share link only) | Self-serve welcome email |
-| **Solo** | $24/mo | 1 | 1 | 1 | 25 | 50 | 25 | 10 (then $0.50/ea) | Self-serve + in-app checklist |
-| **Pro** | $59/mo | 1 | 1 | 3 | 100 | 200 | 100 | 30 (then $0.50/ea) | Self-serve + onboarding email series |
-| **Business** | $99/mo | up to 5 | up to 5 | unlimited | 500 | unlimited | 200 | 100 (then $0.50/ea) | **White-glove + dedicated CSM** |
-| **Corporate** | $139/mo | up to 20 | up to 20 | unlimited | 2000 | unlimited | 2000 | 500 (then $0.50/ea) | **White-glove + dedicated CSM** |
+| **Free** | $0 | 1 | 1 | 1 | 3 | 5 | — | — | 1/signed bid | Self-serve welcome email |
+| **Solo** | $24/mo | 1 | 1 | 1 | 25 | 20 | 1 | — | 1/signed bid | Self-serve + in-app checklist |
+| **Pro** | $59/mo | up to 5 | 1 | 3 | 75 | 50 | 50 | every bid | 1/signed bid | Self-serve + onboarding email series |
+| **Business** | $99/mo | up to 20 | 1–5 | 20 | 200 | 150 | 250 | — | 1/signed bid | **White-glove (1–2h with the team)** |
+| **Corporate** | $139/mo | 100+ | 20+ | 50+ | 500+ | 1,000+ | 1,000+* | every bid | 1/signed bid | **White-glove + dedicated CSM** |
 
-**14-day Business trial** on signup (not Solo, not Pro, not Corporate —
-operators go straight to Business during the trial, fall back to Free
-on expiry). No trial for Solo, Pro, or Corporate — those are paid
-directly. New tier added 2026-08-10 as part of the TidySuite rebrand;
-see PRICING-V2.md for the full pricing-v2 plan.
+\* Corporate "+" floors are the base entitlement. Real limits are
+negotiated per-org based on actual usage; specialized scaled pricing
+on request for operators running well above the floor. See
+[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) §2a.
+
+**Two kitchen-sink trials** at signup (revised 2026-08-11 from the
+single Business trial):
+
+- **"I'm solo"** → 14 days of **Pro** (kitchen sink for the Solo
+  category). Converts to Pro at $59/mo on day 14.
+- **"I have a team"** → 14 days of **Corporate** (kitchen sink for
+  the Team category). Converts to Corporate at $139/mo on day 14.
+
+Both trials end with convert-or-fall-back-to-Free. No card required
+for either. See [`PRICING-V2.md`](./PRICING-V2.md) §"Trial structure"
+for the full mechanics.
 
 **All tiers get:**
+- Native e-sign (1 envelope per signed bid, every tier — see §20 v2).
 - Branded share links (with view tracking) on the bid — except Free
-  which is print-and-sign on paper (the fallback in §20.13).
+  which is print-and-sign on paper.
 - OAuth (Google, Apple, Microsoft) sign-in.
 - Tidy brand emails (Path 0 §10a.2).
 
 **Tier-gated features (Solo+):**
-- DocuSign envelopes (with the per-month caps + overage above).
 - Concierge support (24h response, M-F).
 - Per-org `emailFrom` (Path 1 §10a.4) for personal branding.
 - Bid-send email (`bidSent` template).
 - Signed-PDF viewer + signed-PDF download.
 
 **Business-only:**
-- Multi-user (up to 5).
-- Multi-org (up to 5).
+- Multi-user (up to 20).
+- Multi-Team (1–5).
 - White-glove onboarding (see §22).
 - Path 3 from-address (`sarah@acmecleaning.com` — the operator's own
   domain, TidySuite team verifies DKIM/SPF on white-glove call).
-- 200 AI drafts/mo — highest in the table, no unlimited.
+
+**Corporate-only:**
+- Multi-entity / multi-Team up to 20+ Teams.
+- Dedicated CSM + named support contact.
+- AI drafting on every bid.
+- v2 roadmap features: custom workflows, built-in CRM.
 
 **Nobody has unlimited LLM access.** Per-form `bid_sent` events fire
-regardless; the AI-draft count is metered per §10c. The caps above
-are the upper bound for each tier.
+regardless. The 2026-08-11 revision locked AI to Pro and Corporate
+only (see [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) §3.1)
+and tied the cap to bid count instead of a separate monthly allowance.
+Per-tier caps are no longer published as a number; the marketing says
+"AI on every bid."
 
 **Per-tier feature flags (locked, no scope creep):**
 
-| Feature | Free | Solo | Pro | Business |
-|---|---|---|---|---|
-| Bid calculator | ✓ | ✓ | ✓ | ✓ |
-| PDF generation | ✓ | ✓ | ✓ | ✓ |
-| Share link (print-and-sign) | ✓ | ✓ | ✓ | ✓ |
-| Share link with view tracking | — | ✓ | ✓ | ✓ |
-| Bid-send email | — | ✓ | ✓ | ✓ |
-| DocuSign envelopes (with caps) | — | ✓ (10/mo) | ✓ (30/mo) | ✓ (100/mo) |
-| AI bid drafting (with caps) | ✓ (3/mo) | ✓ (25/mo) | ✓ (100/mo) | ✓ (200/mo) |
-| Concierge support | — | ✓ | ✓ | ✓ + priority |
-| Multi-user (5 max) | — | — | — | ✓ |
-| Multi-org (5 max) | — | — | — | ✓ |
-| OAuth providers | ✓ | ✓ | ✓ | ✓ |
-| Self-serve onboarding | ✓ | ✓ | ✓ | ✓ |
-| White-glove onboarding | — | — | — | ✓ |
-| Path 1 from-address (per-org brand) | — | ✓ | ✓ | ✓ |
-| Path 3 from-address (own domain) | — | — | — | ✓ |
-| Custom workflows | — | — | — | — (defer) |
-| CRM (HubSpot) | — | — | — | — (defer to v2) |
+| Feature | Free | Solo | Pro | Business | Corporate |
+|---|---|---|---|---|---|
+| Bid calculator | ✓ | ✓ | ✓ | ✓ | ✓ |
+| PDF generation | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Share link (print-and-sign) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Share link with view tracking | — | ✓ | ✓ | ✓ | ✓ |
+| Bid-send email | — | ✓ | ✓ | ✓ | ✓ |
+| Native e-sign (1/signed bid) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| AI bid drafting | — | — | ✓ (every bid) | — | ✓ (every bid) |
+| Concierge support | — | ✓ | priority | priority | dedicated + named |
+| Multi-user | — | — | up to 5 | up to 20 | 100+ |
+| Multi-Team | — | — | — | 1–5 | 20+ |
+| Recurring contracts | — | 1 | 50 | 250 | 1,000+ |
+| OAuth providers | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Self-serve onboarding | ✓ | ✓ | ✓ | ✓ | ✓ |
+| White-glove onboarding | — | — | — | ✓ | ✓ + dedicated |
+| Path 1 from-address (per-org brand) | — | ✓ | ✓ | ✓ | ✓ |
+| Path 3 from-address (own domain) | — | — | — | ✓ | ✓ |
+| Custom workflows | — | — | — | — | v2 roadmap |
+| Built-in CRM | — | — | — | — | v2 roadmap |
 
 ### 6.2 Pricing rationale (v0.9.1)
 
@@ -612,7 +643,7 @@ are the upper bound for each tier.
   tier is a fully-functional calculator; "Business" is the closed-loop
   sales workflow.
 
-### 6.5 From-address tiers (2026-08-10)
+### 6.5 From-address tiers (2026-08-10, updated 2026-08-11)
 
 Three paths exist for the email `From:` address on every Tidy-sent
 message (the lost-bids re-engage flow today; bid-sent, invoice-sent,
@@ -620,12 +651,12 @@ trial-expiry, etc. in v2). Tier gating determines which paths an org
 can use. The architectural detail is in §10a.6 (Path 1 + Path 2); this
 section is the tier table.
 
-| Path | What it is | Free | Solo | Pro | Business |
-|---|---|---|---|---|---|
-| **Path 0 — Tidy brand** | `Tidy <hello@tidyhq.app>` (env.RESEND_FROM fallback). Operator never configures anything. | ✓ default | ✓ default | ✓ default | ✓ default |
-| **Path 1 — Personal forwarder at brand domain** | Operator sets `organizations.emailFrom` to any `@tidyhq.app` address (e.g. `Mo <customer@example.com>`). The address is a forwarder to the operator's actual inbox (CF Email Routing catch-all handles this). | — | ✓ | ✓ | ✓ |
-| **Path 2 — Tidy subdomain** | Operator picks a slug; `emailFrom` is auto-derived as `{Org} <hello@{slug}.tidy.app>`. Requires Tidy to own a wildcard-DKIM apex (separate domain, e.g. `tidy.app`). | — | — | — | — (defer; requires apex domain) |
-| **Path 3 — Operator's own domain** | Operator's own `sarah@acmecleaning.com`. TidySuite team verifies their domain in Resend + adds DKIM/SPF records to their zone during white-glove onboarding. | — | — | — | ✓ |
+| Path | What it is | Free | Solo | Pro | Business | Corporate |
+|---|---|---|---|---|---|---|
+| **Path 0 — Tidy brand** | `Tidy <hello@tidyhq.app>` (env.RESEND_FROM fallback). Operator never configures anything. | ✓ default | ✓ default | ✓ default | ✓ default | ✓ default |
+| **Path 1 — Personal forwarder at brand domain** | Operator sets `organizations.emailFrom` to any `@tidyhq.app` address (e.g. `Mo <customer@example.com>`). The address is a forwarder to the operator's actual inbox (CF Email Routing catch-all handles this). | — | ✓ | ✓ | ✓ | ✓ |
+| **Path 2 — Tidy subdomain** | Operator picks a slug; `emailFrom` is auto-derived as `{Org} <hello@{slug}.tidy.app>`. Requires Tidy to own a wildcard-DKIM apex (separate domain, e.g. `tidy.app`). | — | — | — | — (defer; requires apex domain) | — (defer) |
+| **Path 3 — Operator's own domain** | Operator's own `sarah@acmecleaning.com`. TidySuite team verifies their domain in Resend + adds DKIM/SPF records to their zone during white-glove onboarding. | — | — | — | ✓ | ✓ |
 
 **Why this shape:**
 
@@ -1287,9 +1318,13 @@ The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-c
   handler). The lib is silent; the route is the unit of metering.
 - The `usage_events` schema is unchanged. Only the emission site
   moves.
-- The monthly tier cap (Free 3 / Solo 25 / Pro 100 / Business
-  Unlimited) is unchanged. The cap decrements by exactly 1 per
-  "Draft with AI" click.
+- The 2026-08-11 pricing revision locked AI to Pro and Corporate
+  only and tied the cap to bid count instead of a separate monthly
+  allowance. Per-form metering is unchanged in shape (1
+  `llm_bid_draft` event per "Draft with AI" click); the cap is now
+  the tier's bid count (Pro=75, Corporate=500). Free / Solo /
+  Business get 0 (route layer returns 403 `tier_not_eligible`). See
+  [`PRICING-DECISION-LOG.md` §3.1](./PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
 
 **Why per-form:** operators think in bids, not in API round-trips.
 Per-form keeps the budget simple ("you have 3 AI drafts this month
@@ -2197,7 +2232,84 @@ small PR — see §14 open questions.
   complexity. v2+ conversation.
 - **SSO / SAML** — for enterprise. Week 14+.
 
-## 20. DocuSign integration — bid signing workflow (locked 2026-08-10)
+## 20. Bid e-sign workflow — v2 plan: native, SHELVED: DocuSign
+
+> **Status (2026-08-11):** The DocuSign integration plan below is
+> **SHELVED**. The 2026-08-11 pricing revision swapped the entire
+> e-sign model to native (no DocuSign, on any tier, including a
+> "request only" path for Corporate). The plan and rationale for
+> the v2 native e-sign feature is in
+> [`PRICING-V2.md` §"Native e-sign policy"](./PRICING-V2.md#native-e-sign-policy-docu-sign-removed)
+> and
+> [`PRICING-DECISION-LOG.md` §3.2](./PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
+> The actual sign UI on the share page is a v2 follow-up deliverable
+> (deferred per user direction 2026-08-11 07:20 EDT — see
+> [`PRICING-DECISION-LOG.md` §1a](./PRICING-DECISION-LOG.md#1a-native-e-sign-ui-on-the-share-page-deferred-to-v2-follow-up)).
+>
+> **What's true now (post-2026-08-11):** `POST /api/bids/:id/send`
+> serves all tiers via the same share-link path. The previous 503
+> `docusign_not_wired` placeholder is removed. Customers open the
+> share link, see the PDF inline in the browser, and the operator
+> tracks views. The "1 envelope per signed bid" model is the
+> marketing claim, structurally true at the API level.
+>
+> The DocuSign content below is preserved as a historical reference
+> for the v0.9.1 plan. It is **not the v2 plan** — the v2 plan is
+> native e-sign only, no DocuSign integration.
+
+### 20.0 v2 plan: native e-sign (the actual plan)
+
+**Locked 2026-08-11.** No DocuSign integration. The customer-facing
+e-sign flow lives entirely inside TidySuite:
+
+**Cost model.** 1 envelope per signed bid on every tier. No
+per-envelope cost, no per-seat markup. Storage-only cost (R2) is
+negligible at any realistic scale. The bid count IS the natural
+ceiling — no separate "AI drafts" or "e-sign" meter to manage.
+
+**The "send a bid" flow (v2):**
+
+1. Operator clicks "Send" on a bid (any tier).
+2. `POST /api/bids/:id/send` creates a share token, fires the
+   `bidSent` email to the customer's contact email.
+3. Customer opens `/share/:token` — sees the PDF inline, branded, with
+   view tracking.
+4. **v2 follow-up (deferred):** customer clicks "Sign this proposal"
+   on the share page, types name + "I agree", submits. The signature
+   is recorded (`bid_signatures` table) and the bid status flips
+   from `viewed` to `signed`. **Until the v2 follow-up ships, the
+   customer prints + signs + scans (Free) or replies with intent
+   (paid).**
+
+**Why "tied to bid count" instead of "unlimited":** consistency with
+the AI framing (also bid-count tied), and an honest cap. The bid
+count IS the natural ceiling on e-sign envelopes. Surfacing it
+makes the model legible instead of "vibes-based marketing."
+
+**Why no DocuSign:** the comparison is preserved on the public
+pricing page ("TidySuite e-sign vs DocuSign" section) but DocuSign is
+no longer a product surface. No integrations, no envelopes, no
+fallback path, no "request only" tier. Native is the only path.
+
+**Implementation status:**
+- ✅ Share-link flow works on every tier (Free, Solo, Pro, Business,
+  Corporate). The 503 placeholder is gone.
+- ✅ View tracking works on every tier.
+- ✅ Branded share links with view tracking work on Solo+.
+- ⏳ Sign UI on the share page itself — v2 follow-up.
+- ⏳ `bid_signatures` table + POST /sign endpoint — v2 follow-up.
+- ⏳ Signed-PDF generation with embedded signature + audit trail —
+  v2 follow-up (optional).
+
+**See also:** [`PRICING-V2.md` §"Native e-sign (the DocuSign replacement)"](./PRICING-V2.md#5-native-e-sign-the-docusign-replacement)
+for the broader native e-sign feature spec (5th of the 5 v2
+features, ships after the contracts feature).
+
+---
+
+---
+
+### 20.0 [HISTORICAL — v0.9.1] DocuSign integration
 
 The MVP flow: org creates a bid → operator clicks "Send for signature"
 → customer receives a DocuSign envelope with the bid PDF + a sign-here
@@ -2208,6 +2320,11 @@ operator sees the signed PDF in the bid detail.
 This is the load-bearing automation for the "close the deal" loop.
 Without it, the operator has to print, hand-deliver, and re-scan
 signed copies — friction that loses bids.
+
+> **NOTE:** This entire section is the DocuSign-era plan. The 2026-08-11
+> pricing revision replaced it with native e-sign (see §20 header).
+> The content below is preserved for historical reference only — do
+> not implement.
 
 ### 20.1 Provider choice: DocuSign (with a swap path)
 

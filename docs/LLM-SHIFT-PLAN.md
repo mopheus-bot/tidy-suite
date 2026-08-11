@@ -1,8 +1,9 @@
 # LLM Shift Plan — Calculator Evolution
 
 > **Status:** v0.9 scope (locked 2026-08-09) + v2 metering revision
-> (2026-08-11). See `PRICING-DECISION-LOG.md` §3.1 for the
-> tied-to-bid-count decision.
+> (2026-08-11). **Session closed 2026-08-11 07:30 EDT** — see
+> `PRICING-DECISION-LOG.md` §3.1 for the tied-to-bid-count decision
+> and the audit trail.
 > **Author:** Morgan Getkin (with user sign-off).
 > **Pairs with:** `PRODUCT.md` §4 (v2 AI bid review), §6.3 (free-tier conversion),
 > `DESIGN.md` §8 (bidding engine) and the calculator at

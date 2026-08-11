@@ -1,6 +1,9 @@
 # Pricing & Features V2 Plan
 
-> **Status:** v2 plan, 2026-08-10 baseline + 2026-08-11 pricing revision
+> **Status:** v2 plan, 2026-08-10 baseline + 2026-08-11 pricing revision.
+> **Session closed 2026-08-11 07:30 EDT** — see
+> [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) for the full
+> audit trail.
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `V2-PLAN.md` (v2 feature roadmap M0–M5) · `PRODUCT.md` ·
 > `DESIGN.md` · `BRAND-VOICE.md`
@@ -8,7 +11,8 @@
 > **[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)** (2026-08-11).
 > AI tied to bid count (Pro+ only). E-sign tied to bid count, DocuSign
 > dropped from public surface. Recurring contracts capped
-> (Solo 1 / Pro 50 / Business 250 / Corporate by-request).
+> (Solo 1 / Pro 50 / Business 250 / Corporate 1,000+ with "on request"
+> disclaimer).
 > **Scope:** pricing restructure, trial restructure, refund policy,
 > e-sign policy, and five new features. The existing M0–M5
 > milestone plan in `V2-PLAN.md` stays — this doc adds the pricing

@@ -1,13 +1,22 @@
 # Pricing decision log
 
-> **Status (2026-08-11, 07:25 EDT):** All three open decisions resolved
-> + full propagation in pricing surfaces + **Corporate "+" floor
-> polish**. **Known gaps** (see §1): (a) native e-sign UI on the share
-> page is **deferred to a v2 follow-up** per user direction
-> (2026-08-11 07:20); the `POST /api/bids/:id/send` 503 placeholder
-> is removed and all tiers use the same share-link path; (b)
-> recurring-contracts cap is a marketing policy, enforcement lands
-> with the contracts feature (v2 M1).
+> **Status (2026-08-11, 07:30 EDT):** **SESSION CLOSED.** All
+> pricing surfaces synced, all three open decisions resolved, full
+> propagation shipped, Corporate "+" floor rule applied, design
+> docs (DESIGN.md, PRICING-V2.md, LLM-SHIFT-PLAN.md, AGENTS.md)
+> updated to match. The marketing claim is no longer contradicted
+> at the code level. The 503 placeholder in `bids.ts` is gone.
+> DocuSign is dropped from all public-facing copy. DocuSign
+> integration plan (§20 in DESIGN.md) is SHELVED — the v2 plan is
+> native e-sign only.
+>
+> **Known follow-ups** (see §1): (a) native e-sign UI on the share
+> page (sign form + POST /sign + `bid_signatures` table) is **deferred
+> to a v2 follow-up** per user direction (2026-08-11 07:20). (b)
+> Recurring-contracts cap is a marketing policy, enforcement lands
+> with the contracts feature (v2 M1). (c) Specialized Scaled Pricing
+> model for Corporate is on the v2 roadmap. None of these block
+> the current state of the product.
 >
 > **Pairs with:** [`PRICING-V2.md`](./PRICING-V2.md) (canonical v2 plan) ·
 > [`LLM-SHIFT-PLAN.md`](./LLM-SHIFT-PLAN.md) (LLM metering model) ·
@@ -307,6 +316,7 @@ three open decisions are signed off.
 | 2026-08-11 07:05 | v2 pricing revision shipped: marketing page, design docs, code (LLM cap + tier check), tests. 420 tests pass. Commit `322c25e`. | this file |
 | 2026-08-11 07:15 | Full surface propagation: trial.html, index.html, billing.ts, email-templates.ts, code comments, tests. DocuSign comparison added to pricing.html. Native e-sign UI gap + contracts cap enforcement gap surfaced. Commit `cdee53a`. | this file |
 | 2026-08-11 07:20 | Polish pass: Corporate numbers → "+" floors + "on request" disclaimer footnote + FAQ updates + trial page + billing.ts + PRICING-V2.md tier tables + decision log updated. User explicitly deferred native e-sign UI to v2 follow-up. | this file |
+| 2026-08-11 07:30 | Session close: DESIGN.md §6.1 + §6.5 + §20 updated (DocuSign SHELVED, native e-sign v2 plan added); design docs (PRICING-V2, LLM-SHIFT-PLAN, AGENTS) all reflect v2 model; final commit + deploy. | this file |
 | TBD | Native e-sign UI (sign page + POST /sign + signed PDF). ~1–2 hours of feature work. Deferred to v2 follow-up per user direction. | v2 follow-up |
 | TBD | Specialized Scaled Pricing model for Corporate. v2 roadmap. | v2 |
 | TBD | Recurring-contracts route + cap enforcement. Lands with the contracts feature (v2 M1). | v2 M1 |
