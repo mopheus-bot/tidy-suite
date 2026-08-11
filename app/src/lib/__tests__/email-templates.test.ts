@@ -18,6 +18,8 @@ import {
   onboardingDay7,
   trialRecap,
   subscriptionConfirmed,
+  whiteGloveSignupInternal,
+  whiteGloveCheckin,
 } from '../email-templates';
 import type { TrialHealth } from '../usage-events';
 
@@ -386,5 +388,100 @@ describe('subscriptionConfirmed template (PR C §16 — fired on subscription.cr
       expect(t.subject).toContain(expected);
       expect(t.html).toContain(`You're on ${expected}`);
     }
+  });
+});
+
+describe('whiteGloveSignupInternal template (PR K, §22.3)', () => {
+  it('contains org name, orgId, signup email, and dashboard activity', () => {
+    const t = whiteGloveSignupInternal({
+      orgId: 'org_abc123',
+      orgName: 'Acme Cleaning Co.',
+      signupEmail: 'morgan@acmecleaning.com',
+      forwardingEmail: 'operator@example.com',
+      firstName: 'Morgan',
+      dashboardActivity: {
+        customersCount: 5,
+        bidsCount: 2,
+        sentBidsCount: 1,
+        customerNames: ['Tower 1', 'Tower 2', 'Tower 3', 'Tower 4', 'Tower 5'],
+      },
+      trialEndsAt: new Date('2026-08-24T00:00:00.000Z'),
+    });
+    expect(t.subject).toBe('[Tidy white-glove] new Business signup: Acme Cleaning Co. org_abc123');
+    expect(t.html).toContain('Acme Cleaning Co.');
+    expect(t.html).toContain('org_abc123');
+    expect(t.html).toContain('morgan@acmecleaning.com');
+    expect(t.html).toContain('operator@example.com');
+    expect(t.html).toContain('Aug 24');
+    expect(t.html).toContain('5 customers');
+    expect(t.html).toContain('1 sent bid');
+    expect(t.html).toContain('Tower 1');
+    expect(t.html).toContain('+2 more');
+  });
+
+  it('handles zero-activity state without crashing', () => {
+    const t = whiteGloveSignupInternal({
+      orgId: 'org_xyz',
+      orgName: 'New Co.',
+      signupEmail: 'a@b.com',
+      forwardingEmail: null,
+      firstName: 'A',
+      dashboardActivity: {
+        customersCount: 0,
+        bidsCount: 0,
+        sentBidsCount: 0,
+        customerNames: [],
+      },
+      trialEndsAt: new Date('2026-08-24T00:00:00.000Z'),
+    });
+    expect(t.html).toContain('no customers, no sent bids yet');
+    expect(t.html).not.toContain('Forwarding:');
+    expect(t.html).toContain('org_xyz');
+  });
+
+  it('text version includes the same fields', () => {
+    const t = whiteGloveSignupInternal({
+      orgId: 'org_abc',
+      orgName: 'B',
+      signupEmail: 'a@b.com',
+      forwardingEmail: null,
+      firstName: 'A',
+      dashboardActivity: { customersCount: 1, bidsCount: 0, sentBidsCount: 0, customerNames: ['X'] },
+      trialEndsAt: new Date('2026-08-24T00:00:00.000Z'),
+    });
+    expect(t.text).toContain('[Tidy white-glove] new Business signup: B org_abc');
+    expect(t.text).toContain('a@b.com');
+    expect(t.text).toContain('1 customer');
+  });
+});
+
+describe('whiteGloveCheckin template (PR K, §22.3)', () => {
+  it('day-7 version has the "how is it going" headline and Concierge CTA', () => {
+    const t = whiteGloveCheckin({
+      firstName: 'Morgan',
+      orgName: 'Acme',
+      whenDays: 7,
+      currentTier: 'business',
+      appUrl: 'https://tidyhq.app',
+    });
+    expect(t.subject).toBe("One week in, Morgan. How's it going?");
+    expect(t.html).toContain('One week in, Morgan');
+    expect(t.html).toContain('DocuSign');
+    expect(t.html).toContain('/concierge');
+    expect(t.text).toContain('Send a Concierge ticket');
+  });
+
+  it('day-30 version has the "trial almost over" headline and dashboard CTA', () => {
+    const t = whiteGloveCheckin({
+      firstName: 'Morgan',
+      orgName: 'Acme',
+      whenDays: 30,
+      currentTier: 'business',
+      appUrl: 'https://tidyhq.app',
+    });
+    expect(t.subject).toContain('trial ends in 4 days');
+    expect(t.html).toContain("Trial's almost over");
+    expect(t.html).toContain('convert to Business');
+    expect(t.text).toContain('Open Tidy');
   });
 });

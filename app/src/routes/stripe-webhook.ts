@@ -290,6 +290,17 @@ async function handleSubscriptionCreated(
   // the other system emails: try, don't throw.
   await tryFireSubscriptionConfirmed(c.env, db, meta.orgId, meta.tier);
 
+  // PR K (§22.3): ping the TidySuite team inbox for the white-glove
+  // flow. Same path as the auth hook — treat a Stripe-driven
+  // upgrade the same as a manual one for the team inbox. The
+  // helper itself is best-effort and tier-gated.
+  try {
+    const { notifyWhiteGloveSignup } = await import('../lib/crm');
+    await notifyWhiteGloveSignup(meta.orgId, c.env);
+  } catch (err) {
+    console.error('[stripe-webhook] white-glove ping failed (non-fatal)', meta.orgId, err);
+  }
+
   return c.json({ ok: true, tier: meta.tier, orgId: meta.orgId, eventId });
 }
 

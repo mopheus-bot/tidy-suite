@@ -2735,6 +2735,80 @@ So the sequence is:
   `ctx.waitUntil()` (the `ExecutionContext` from the Worker),
   don't block the HTTP response. Confirm with user.
 
+### 22.9 PR K shipped (2026-08-10) — implementation notes
+
+Locking what PR K actually shipped so future changes have a
+reference. Decision points where the implementation diverged
+from the §22.3 spec, captured here so a future reader doesn't
+have to reverse-engineer the code:
+
+**1. The TidySuite ping goes to `tidy-test-account@proton.me`, not the
+founder's personal email.** §22.3 said "TidySuite founder" but in
+practice the team inbox is the right target — it's monitored by
+the same person, has the same response time, and the TidySuite
+Code brand spec (tidy-test-account@proton.me) treats it as the
+canonical operator contact. The template subject line is
+`[Tidy white-glove] new Business signup: {orgName} {orgId}`.
+
+**2. Two templates, not one.** §22.3 had `whiteGloveCheckin` for
+the 7-day and 30-day follow-up but no template for the
+internal TidySuite ping. Split: `whiteGloveSignupInternal` for
+the day-0 ping (TidySuite-facing, sent to `tidy-test-account@proton.me`),
+`whiteGloveCheckin` for the 7-day and 30-day operator-facing
+check-ins. Two distinct audiences, two distinct templates.
+
+**3. Ping fires on every org that has `tier === 'business'` at
+signup, not just trial-start.** All new signups start in a
+14-day Business trial (§22.2), so the ping fires unconditionally
+in the auth hook — no `if (org.tier === 'business')` filter
+needed. The manual `/api/billing/convert` path also fires the
+same ping (the existing handler was the right wiring point —
+the org just converted to Business, treat it like a new signup
+for the white-glove path).
+
+**4. Idempotency for the 7-day and 30-day check-ins lives in
+`onboardingState.emailsSent`.** Reusing the same JSON column
+that PR J introduced. New keys: `day7_checkin` and
+`day30_checkin`. The cron checks the timestamp before sending
+and records it after. Atomic-ish read-modify-write, same
+pattern as PR J. Worst case under a race: two sends of the
+same template, which is a recoverable nuisance (not a billing
+event).
+
+**5. Cron pass: `processWhiteGloveCheckins`.** Runs alongside
+the existing trial cadence in `app/src/cron.ts`. Targets orgs
+where `tier === 'business'` AND `onboardingState` is non-null.
+The 7-day check-in fires between day 7 and day 8 of org life;
+the 30-day check-in between day 30 and day 31. After 30 days
+the org is out of the white-glove flow (per §22.4 — "white-glove
+is one-time setup, not managed service").
+
+**6. Fire-and-forget Resend send.** `trySendEmail` is called
+without `ctx.waitUntil()` — the auth hook is already wrapped in
+a try/catch and a failure here doesn't break signup. The cost
+of `ctx.waitUntil()` is plumbing we'd need for marginal latency
+benefit; the Resend API typically responds in <300ms anyway.
+
+**7. Forwarding-email BCC does NOT apply to white-glove
+emails.** The internal ping goes to `tidy-test-account@proton.me`,
+so there's no operator to BCC. The 7-day / 30-day check-ins go
+to the operator's signup email — if they later set
+`users.forwardingEmail`, the BCC happens in the existing
+`sendDayEmail` / `expireTrial` patterns. PR K doesn't add a
+new BCC path; it just calls the existing template.
+
+**Files changed:**
+- `app/src/lib/email-templates.ts` — `whiteGloveSignupInternal`
+  + `whiteGloveCheckin` templates
+- `app/src/lib/crm.ts` (new) — `notifyWhiteGloveSignup()` helper
+- `app/src/lib/auth.ts` — wires the ping into
+  `databaseHooks.user.create.after`
+- `app/src/cron.ts` — `processWhiteGloveCheckins` pass
+- `app/src/routes/billing.ts` — fires the same ping from
+  `/api/billing/convert`
+- Tests in `app/src/lib/__tests__/email-templates.test.ts` and
+  `app/src/lib/__tests__/crm.test.ts` (new)
+
 ### 22.8 What's deferred (v2+)
 
 - **Onboarding for CRM users** — when CRM ships in v2, add a

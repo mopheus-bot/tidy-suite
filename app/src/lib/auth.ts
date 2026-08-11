@@ -19,6 +19,7 @@ import * as schema from '../db/schema';
 import type { Env } from './env';
 import { trySendEmail } from './email';
 import { welcomeEmail } from './email-templates';
+import { notifyWhiteGloveSignup } from './crm';
 
 function generateId(): string {
   // Simple ULID-ish id. crypto.randomUUID() is fine for v0.1.
@@ -233,6 +234,19 @@ export function createAuth(env: Env) {
                 // catch is a belt-and-suspenders for any non-email error
                 // (e.g. a template bug).
                 console.error('Failed to fire welcome email', user.id, err);
+              }
+
+              // PR K (§22.3): ping the TidySuite team inbox with the
+              // day-0 white-glove context email. Every new signup is
+              // Business trial (tier='business' above), so no tier
+              // gate here — the helper itself checks tier for safety.
+              // Best-effort, fire-and-forget; a Resend failure doesn't
+              // break signup. The team dedupes by orgId (visible in
+              // the subject line) if the same ping fires twice.
+              try {
+                await notifyWhiteGloveSignup(orgId, env);
+              } catch (err) {
+                console.error('Failed to fire white-glove ping', user.id, err);
               }
             } catch (err) {
               // Log but don't throw. The user is created; they can be retro-org'd manually.

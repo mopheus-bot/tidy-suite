@@ -293,6 +293,19 @@ api.post('/convert', async (c) => {
       updatedAt: now,
     })
     .where(eq(schema.organizations.id, org.id));
+  // PR K (§22.3): when an operator manually converts (Free/Solo/Pro
+  // → Business, or any → Corporate), treat it as a fresh white-glove
+  // signup. The team wants to know about the conversion so they can
+  // offer the setup call to operators who skipped the trial flow.
+  // Best-effort: a CRM failure doesn't 500 the convert endpoint.
+  if (tier === 'business' || tier === 'corporate') {
+    try {
+      const { notifyWhiteGloveSignup } = await import('../lib/crm');
+      await notifyWhiteGloveSignup(org.id, c.env);
+    } catch (err) {
+      console.error('[billing] white-glove ping failed (non-fatal)', org.id, err);
+    }
+  }
   return c.json({ ok: true, tier, trialConvertedAt: now.getTime() });
 });
 

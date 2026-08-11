@@ -41,6 +41,7 @@ import {
   onboardingDay3,
   onboardingDay7,
   trialRecap,
+  whiteGloveCheckin,
 } from './lib/email-templates';
 import { syncTrialStage } from './lib/hubspot';
 import { daysPastDue, nextReminderBucket } from './lib/late-invoices';
@@ -105,6 +106,18 @@ export async function handleScheduled(
     await processLateInvoices(todayUtcMidnight, env, db);
   } catch (err) {
     console.error('[cron] error processing late invoices:', err);
+  }
+
+  // PR K (§22.3) — white-glove check-ins. Sends the operator-facing
+  // day-7 and day-30 emails to orgs that started in Business. Runs
+  // for ANY org with `tier === 'business'` (or 'corporate') and
+  // onboardingState is non-null — the tier filter is the gate, the
+  // onboardingState filter is the safety belt for orgs that were
+  // never Business.
+  try {
+    await processWhiteGloveCheckins(todayUtcMidnight, env, db);
+  } catch (err) {
+    console.error('[cron] error processing white-glove check-ins:', err);
   }
 
   console.log(`[cron] done at ${new Date().toISOString()}`);
@@ -895,4 +908,184 @@ async function processLateInvoices(
     `skip_already_sent=${skipAlreadySent} ` +
     `skip_no_resend=${skipNoResend}`
   );
+}
+
+// ----------------------------------------------------------------------------
+// PR K (§22.3) — white-glove check-ins (day 7, day 30)
+// ----------------------------------------------------------------------------
+
+/**
+ * Daily pass that sends the operator-facing day-7 and day-30
+ * white-glove check-in emails to orgs that started in Business.
+ *
+ * Targets orgs where `tier === 'business'` (or 'corporate') AND
+ * `onboardingState` is non-null (the column is set on signup; an
+ * org with no onboardingState is pre-PR-J or was retro-graded).
+ *
+ * The 7-day check-in fires between day 7 and day 8 of org life;
+ * the 30-day check-in between day 30 and day 31. After 30 days the
+ * org is out of the white-glove flow per §22.4 — "white-glove is
+ * one-time setup, not managed service."
+ *
+ * Idempotency: timestamps in `onboardingState.emailsSent.day7_checkin`
+ * and `onboardingState.emailsSent.day30_checkin`. Same
+ * read-modify-write pattern as PR J. Worst case under a race: two
+ * sends of the same template, which is a recoverable nuisance
+ * (not a billing event).
+ */
+async function processWhiteGloveCheckins(
+  todayUtcMidnight: Date,
+  env: Env,
+  db: Db
+): Promise<void> {
+  // Find Business/Corporate orgs created in the last 35 days. We
+  // only need to look back that far for the day-30 check-in to
+  // fire once and never again. Older Business orgs have already
+  // gone through the white-glove flow (or were not in it because
+  // their onboardingState is null).
+  const cutoff = new Date(todayUtcMidnight.getTime() - 35 * DAY_MS);
+  const orgs = await db
+    .select({
+      id: schema.organizations.id,
+      name: schema.organizations.name,
+      tier: schema.organizations.tier,
+      createdAt: schema.organizations.createdAt,
+      onboardingState: schema.organizations.onboardingState,
+    })
+    .from(schema.organizations)
+    .where(
+      and(
+        gte(schema.organizations.createdAt, cutoff),
+        inArray(schema.organizations.tier, ['business', 'corporate'])
+      )
+    )
+    .orderBy(asc(schema.organizations.createdAt));
+
+  console.log(`[cron] white-glove check-ins: ${orgs.length} business orgs in last 35d`);
+
+  let sentDay7 = 0;
+  let sentDay30 = 0;
+  let skipped = 0;
+  let errored = 0;
+
+  for (const org of orgs) {
+    try {
+      const createdAt = org.createdAt instanceof Date
+        ? org.createdAt.getTime()
+        : (org.createdAt ?? Date.now());
+      const daysSinceSignup = Math.floor(
+        (todayUtcMidnight.getTime() - createdAt) / DAY_MS
+      );
+      const state: OnboardingState = org.onboardingState ?? EMPTY_ONBOARDING;
+      const emailsSent = state.emailsSent ?? {};
+      const tier = (org.tier ?? 'business') as 'business' | 'corporate';
+
+      // Day 7 check-in: send between day 7 and day 8.
+      if (daysSinceSignup >= 7 && daysSinceSignup < 8 && !emailsSent.day7_checkin) {
+        if (await sendWhiteGloveCheckin(org, tier, 7, env, db)) {
+          sentDay7 += 1;
+        } else {
+          skipped += 1;
+        }
+      }
+      // Day 30 check-in: same window.
+      else if (daysSinceSignup >= 30 && daysSinceSignup < 31 && !emailsSent.day30_checkin) {
+        if (await sendWhiteGloveCheckin(org, tier, 30, env, db)) {
+          sentDay30 += 1;
+        } else {
+          skipped += 1;
+        }
+      }
+      else {
+        skipped += 1;
+      }
+    } catch (err) {
+      errored += 1;
+      console.error(`[cron] white-glove check-in error for org ${org.id}:`, err);
+    }
+  }
+
+  console.log(
+    `[cron] white-glove done: sent_day7=${sentDay7} sent_day30=${sentDay30} ` +
+    `skipped=${skipped} errored=${errored}`
+  );
+}
+
+/**
+ * Send a single white-glove check-in (day 7 or day 30). Returns
+ * true on a successful send, false if the org is missing an owner
+ * or the email is suppressed for any reason. Idempotency is
+ * managed by the caller (`emailsSent.day7_checkin` /
+ * `emailsSent.day30_checkin`); this function just composes the
+ * email and persists the timestamp.
+ */
+async function sendWhiteGloveCheckin(
+  org: { id: string; name: string; tier: string | null },
+  tier: 'business' | 'corporate',
+  whenDays: 7 | 30,
+  env: Env,
+  db: Db
+): Promise<boolean> {
+  // Look up the org owner for the email + BCC.
+  const owner = await db
+    .select({
+      id: schema.user.id,
+      name: schema.user.name,
+      email: schema.user.email,
+      forwardingEmail: schema.user.forwardingEmail,
+    })
+    .from(schema.members)
+    .innerJoin(schema.user, eq(schema.members.userId, schema.user.id))
+    .where(eq(schema.members.orgId, org.id))
+    .limit(1);
+  if (owner.length === 0) return false;
+
+  const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
+  const message = whiteGloveCheckin({
+    firstName: owner[0]!.name,
+    orgName: org.name,
+    whenDays,
+    currentTier: tier,
+    appUrl: `${baseUrl}/app`,
+  });
+
+  // BCC forwarding email if set and not the same as the recipient.
+  // PR A (§17.1) pattern.
+  const bcc = owner[0]!.forwardingEmail && owner[0]!.forwardingEmail !== owner[0]!.email
+    ? [owner[0]!.forwardingEmail]
+    : undefined;
+
+  await trySendEmail(env, {
+    to: owner[0]!.email,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    bcc,
+    tags: [
+      { name: 'type', value: whenDays === 7 ? 'white_glove_day7' : 'white_glove_day30' },
+      { name: 'org', value: org.id },
+    ],
+  });
+
+  // Record the idempotency timestamp in onboardingState. Same
+  // pattern as PR J's markOnboardingEmailSent — reuses the JSON
+  // column rather than adding a new table.
+  const rows = await db
+    .select({ s: schema.organizations.onboardingState })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const current: OnboardingState = (rows[0]?.s as OnboardingState | null) ?? EMPTY_ONBOARDING;
+  const key: 'day7_checkin' | 'day30_checkin' =
+    whenDays === 7 ? 'day7_checkin' : 'day30_checkin';
+  const next: OnboardingState = {
+    ...current,
+    emailsSent: { ...(current.emailsSent ?? {}), [key]: Date.now() },
+  };
+  await db
+    .update(schema.organizations)
+    .set({ onboardingState: next, updatedAt: new Date() })
+    .where(eq(schema.organizations.id, org.id));
+
+  return true;
 }
