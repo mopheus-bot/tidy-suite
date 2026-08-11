@@ -2774,6 +2774,11 @@ export const APP_TOPNAV: TopNavItem[] = [
   // Active Work
   { href: '/app/prospects', label: 'Prospects' },
   { href: '/app/bids', label: 'Bids' },
+  // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — crew surface. Both
+  // routes return an upsell card on non-corporate orgs (Q1/Q9
+  // tier gate), so the topnav link is safe to show always.
+  { href: '/app/schedule', label: 'Schedule' },
+  { href: '/app/timesheet', label: 'Timesheet' },
   // Tracking & Billing
   { href: '/app/pipeline', label: 'Pipeline' },
   { href: '/app/lost-bids', label: 'Re-engage' },
