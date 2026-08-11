@@ -2535,7 +2535,18 @@ export function renderShell(opts: {
       btn.addEventListener('click', async function () {
         btn.disabled = true;
         try { await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) }); } catch (e) {}
-        window.location.href = '/';
+        // bfcache bypass: append a unique query string to the
+        // navigation target. Without this, the /app page (which the
+        // user was just on, showing the dashboard) sits in the
+        // bfcache. When the user clicks "Log in" on /, the browser
+        // restores the cached /app from bfcache — which still has
+        // the OLD cookies in its DOM and renders the dashboard
+        // even though the new request has no session. Appending
+        // ?b=<ts> to the destination forces a fresh fetch. Locked
+        // 2026-08-10 after the user reported "i can go right back
+        // to my dashboard after i sign out, but my dashboard only"
+        // — the dashboard was the bfcached /app, not a real render.
+        window.location.href = '/?b=' + Date.now();
       });
     });
     // Org switcher — wired against the rows inside the hamburger
@@ -2638,6 +2649,41 @@ export function renderShell(opts: {
         }
       });
     })();
+
+    // bfcache (back/forward cache) invalidation.
+    //
+    // Symptom this fixes: after sign-in or sign-out, the user sees
+    // the PREVIOUS page state (the form after signing in, the
+    // dashboard after signing out) for one page-render before it
+    // "catches up." A manual refresh clears it; without this, every
+    // login/logout requires a hard refresh.
+    //
+    // Root cause: Safari + Chrome + Firefox all cache the full HTML
+    // response in the bfcache on navigation. window.location.replace
+    // counts as a navigation, so on the next visit to /app the
+    // browser restores the cached HTML (with the old session state)
+    // instead of fetching a new one. Cache-Control: no-store doesn't
+    // fully prevent this — Chrome + Safari's bfcache implementations
+    // ignore it for top-level navigations.
+    //
+    // Fix: detect the bfcache restoration via the 'pageshow' event's
+    // 'event.persisted' flag and force a reload. This makes the
+    // restored page fetch fresh from the server. The reload is cheap
+    // (the page is dynamic, no static assets to re-download), and
+    // the user only sees the cached page for ~1 frame before it
+    // reloads — fast enough to not feel like a flash.
+    //
+    // Locked 2026-08-10 after the user reported "it's like my
+    // login/logout is a page behind" across Chrome, Safari,
+    // Firefox, mobile Safari, and a stranger's laptop in Tampa.
+    // Playwright headless tests do NOT reproduce because Playwright
+    // disables the bfcache by default in new contexts.
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted) {
+        // Page was restored from bfcache — force a fresh fetch.
+        window.location.reload();
+      }
+    });
   </script>
 </body>
 </html>`;
