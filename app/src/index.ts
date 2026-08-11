@@ -29,6 +29,7 @@ import seedRoute from './routes/seed';
 import onboarding from './routes/onboarding';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import { crew } from './routes/crew';
+import { schedule } from './routes/schedule';
 import bidTemplates from './routes/bid-templates';
 import buildingTemplates from './routes/building-templates';
 import lostBidsApi from './routes/lost-bids-api';
@@ -156,6 +157,8 @@ app.route('/api/invites', publicInvites);
 //   /api/crew/invite             — auth + owner/admin + corporate
 //   /api/crew/magic-link/request — public (for re-requesting a link)
 app.route('/api/crew', crew);
+// M3 — office schedule CRUD. All routes gated to corporate tier.
+app.route('/api/schedule', schedule);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
