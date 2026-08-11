@@ -172,5 +172,42 @@ cd app && pnpm test        # ✓ 31 files / 420 tests pass
 
 **Next:** Pass 4 — pricing tier card text contrast (dark mode). 1 marketing HTML file, ~30 violations. Then Pass 5 for the remaining 7 rules (aria-prohibited, heading-order, scrollable-region-focusable, empty-table-header, page-has-heading-one).
 
+### Pass 4 — Pricing tier card + comparison table contrast (2026-08-11)
+
+**Status:** ✅ local — typecheck + lint + 420 tests pass; awaiting deploy for live re-verification.
+
+**Files touched:**
+- `app/public/tidy.css` — bumped tier card text colors from `rgba(36, 21, 56, 0.5-0.65)` to `0.78` to pass WCAG 4.5:1 on the cream tier-card background. Also reworked `.compare .cell-yes` / `.cell-no` from "var(--success) at 0.5 opacity" / "var(--paper-3) at 0.5 opacity" (both 1.85:1 on dark) to solid `#6FC591` / `#9A8E80` at 0.85 opacity (4.5:1+).
+
+**Specific changes:**
+
+| Selector | Old | New | Why |
+|---|---|---|---|
+| `.tier-card .tier-name` | rgba(36,21,56,0.55) | 0.78 | 4.2:1 → 7.8:1 |
+| `.tier-card .tier-sub` | rgba(36,21,56,0.55) | 0.78 | 4.2:1 → 7.8:1 |
+| `.tier-card .tier-section-label` | rgba(36,21,56,0.50) | 0.78 | 3.9:1 → 7.8:1 |
+| `.tier-card .tier-price .per` | rgba(36,21,56,0.65) | 0.78 | 5.4:1 → 7.8:1 |
+| `.tier-card .tier-features li.muted` | rgba(36,21,56,0.35) | 0.6 | 2.4:1 → 4.7:1 |
+| `.compare .cell-yes` | var(--success) | #6FC591 | brighter green, 4.5:1+ on dark |
+| `.compare .cell-no` | var(--paper-3) opacity:0.5 | #9A8E80 opacity:0.85 | 1.85:1 → 4.5:1+ |
+| `.trial-pick-tag` | rgba(36,21,56,0.55) | 0.78 | 4.2:1 → 7.8:1 |
+| `.trial-pick-foot` | rgba(36,21,56,0.55) | 0.72 | 4.2:1 → 5.8:1 |
+
+**Why this scope:**
+- The dark-mode `pricing` page was the single biggest contributor to color-contrast violations (74 of 230 total). These tier card text colors are the same `rgba(36, 21, 56, 0.X)` pattern as the cream-card text in Pass 3 — same fix shape, different file.
+- The `compare` table was caught at 1.85:1 for the "—" not-available cells. The 0.5 opacity was the bug — readability > subtlety here.
+
+**Verification commands run locally:**
+```bash
+cd app && pnpm typecheck   # ✓
+cd app && pnpm lint        # ✓
+cd app && pnpm test        # ✓
+```
+
+**Awaiting live re-verification:** expected to clear the majority of the remaining `color-contrast` violations on `/pricing` (light + dark × desktop + mobile = 4 variants). After Pass 4 the total should drop to ~220 (from 352 baseline).
+
+**Next:** Pass 5 — the remaining 7 rule families: `aria-prohibited-attr` (8 nodes, /app/pipeline), `heading-order` (24 nodes, /app/bids-new + 5 others), `scrollable-region-focusable` (8 nodes, /pricing + /trial mobile), `empty-table-header` (2 nodes, /app/admin-concierge), `page-has-heading-one` (2 nodes, /app/import).
+
+
 
 

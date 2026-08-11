@@ -1591,7 +1591,7 @@ section { padding: 120px 0; position: relative; }
   font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(36, 21, 56, 0.55);
+  color: rgba(36, 21, 56, 0.78);
   margin-bottom: 16px;
 }
 .tier-card .tier-price {
@@ -1610,12 +1610,12 @@ section { padding: 120px 0; position: relative; }
 }
 .tier-card .tier-price .per {
   font-size: 14px;
-  color: rgba(36, 21, 56, 0.65);
+  color: rgba(36, 21, 56, 0.78);
 }
 .tier-card .tier-sub {
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
-  color: rgba(36, 21, 56, 0.55);
+  color: rgba(36, 21, 56, 0.78);
   margin-bottom: 24px;
   min-height: 16px;
 }
@@ -1628,7 +1628,7 @@ section { padding: 120px 0; position: relative; }
   font-size: 10px;
   letter-spacing: 0.20em;
   text-transform: uppercase;
-  color: rgba(36, 21, 56, 0.50);
+  color: rgba(36, 21, 56, 0.78);
   margin: 20px 0 8px;
   padding-bottom: 4px;
   border-bottom: 1px solid rgba(36, 21, 56, 0.10);
@@ -1660,7 +1660,7 @@ section { padding: 120px 0; position: relative; }
   background-repeat: no-repeat;
   margin-top: 2px;
 }
-.tier-card .tier-features li.muted { color: rgba(36, 21, 56, 0.35); }
+.tier-card .tier-features li.muted { color: rgba(36, 21, 56, 0.6); }
 .tier-card .tier-features li.muted::before {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23B5A99B' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><line x1='4' y1='4' x2='12' y2='12'/><line x1='12' y1='4' x2='4' y2='12'/></svg>");
 }
@@ -1727,7 +1727,7 @@ section { padding: 120px 0; position: relative; }
   font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(36, 21, 56, 0.55);
+  color: rgba(36, 21, 56, 0.78);
   margin-bottom: 12px;
 }
 .trial-pick-title {
@@ -1794,7 +1794,7 @@ section { padding: 120px 0; position: relative; }
 }
 .trial-pick-foot {
   font-size: 12px;
-  color: rgba(36, 21, 56, 0.55);
+  color: rgba(36, 21, 56, 0.72);
   margin: 12px 0 0;
   text-align: center;
   line-height: 1.4;
@@ -1882,12 +1882,12 @@ section { padding: 120px 0; position: relative; }
   text-align: left;
 }
 .compare .cell-yes {
-  color: var(--success);
+  color: #6FC591;
   font-weight: 600;
 }
 .compare .cell-no {
-  color: var(--paper-3);
-  opacity: 0.5;
+  color: #9A8E80;
+  opacity: 0.85;
 }
 .compare .cell-num {
   font-family: 'JetBrains Mono', monospace;
