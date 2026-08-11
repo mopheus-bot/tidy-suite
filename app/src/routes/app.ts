@@ -423,7 +423,7 @@ function renderSignIn({ error }: { error: string | null }): string {
               // We use replace() for the final navigation (no back-button
               // state — the sign-in form is the dead end) and force a hard
               // navigation so the GET /app re-evaluates the cookie.
-              waitForSessionThenNavigate(10, 60);
+              waitForSessionThenNavigate(20, 100);
               return;
             }
             var data = {};
