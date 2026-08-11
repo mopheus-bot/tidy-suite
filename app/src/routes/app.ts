@@ -288,15 +288,20 @@ function renderSignIn({ error }: { error: string | null }): string {
     <script>
       (function () {
         // After a successful sign-in, poll /api/auth/get-session until
-        // it returns 200, then navigate to /app. This works around the
-        // Set-Cookie -> next-request commit race that a flat setTimeout
-        // cannot reliably cover (Safari / Firefox with stricter cookie
-        // policies / slow mobile networks can take >80ms).
+        // it returns 200 WITH a non-null session, then navigate to /app.
+        // This works around the Set-Cookie -> next-request commit race
+        // that a flat setTimeout cannot reliably cover (Safari / Firefox
+        // with stricter cookie policies / slow mobile networks can take
+        // >80ms).
         //
-        // NOTE: better-auth exposes the session endpoint at /get-session,
-        // not /session. (Verified 2026-08-10 — /api/auth/session returns
-        // 404, which is why the previous version of this code was polling
-        // a dead URL and falling through to the race-condition fallback.)
+        // IMPORTANT: /api/auth/get-session returns 200 with a null body
+        // when there is no session — NOT 401 or 404. (Verified 2026-08-10
+        // with curl: 200 + "null" before sign-in, 200 + {"session":...}
+        // after.) So a plain r.ok check is not enough: the first poll
+        // attempt can fire before the Set-Cookie has been committed, get
+        // 200 + null, and the user lands back on the sign-in form. We
+        // must read the JSON and check for a non-null session field
+        // before navigating.
         //
         // Bounded: if [attempts] * [delayMs] elapses without a valid
         // session, we still navigate — the worst case is the user
@@ -312,22 +317,25 @@ function renderSignIn({ error }: { error: string | null }): string {
               headers: { Accept: 'application/json' },
             })
               .then(function (r) {
-                if (r.ok) {
-                  window.location.replace('/app');
+                if (!r.ok) {
+                  if (tries < attempts) setTimeout(attempt, delayMs);
+                  else window.location.replace('/app');
                   return;
                 }
-                if (tries < attempts) {
-                  setTimeout(attempt, delayMs);
-                } else {
-                  window.location.replace('/app');
-                }
+                // r.ok but the body may be null (no session yet).
+                // The cookie just hasn't been committed by the browser.
+                return r.json().then(function (data) {
+                  if (data && data.session) {
+                    window.location.replace('/app');
+                    return;
+                  }
+                  if (tries < attempts) setTimeout(attempt, delayMs);
+                  else window.location.replace('/app');
+                });
               })
               .catch(function () {
-                if (tries < attempts) {
-                  setTimeout(attempt, delayMs);
-                } else {
-                  window.location.replace('/app');
-                }
+                if (tries < attempts) setTimeout(attempt, delayMs);
+                else window.location.replace('/app');
               });
           }
           attempt();
@@ -415,7 +423,10 @@ function renderSignIn({ error }: { error: string | null }): string {
               // The 2026-08-10 fix used a flat 80ms setTimeout, but
               // that's brittle — Safari, Firefox with stricter cookie
               // policies, and slow mobile networks all need longer.
-              // Better: poll /api/auth/get-session until it returns 200,
+              // Better: poll /api/auth/get-session until it returns 200
+              // with a non-null session, then navigate. (The endpoint
+              // returns 200 + null when no session exists yet, so a
+              // plain r.ok check is not enough — see the helper.)
               // then navigate. Bounded to ~10 attempts × 60ms = 600ms
               // so we always navigate eventually, and the user is never
               // stuck on the spinner if the session never commits.
