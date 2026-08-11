@@ -11,7 +11,7 @@
  */
 import type { TrialHealth } from './usage-events';
 
-const FROM_NAME = 'Tidy';
+const FROM_NAME = 'TidySuite';
 
 // Palette mirrors src/lib/page.ts (v0.9 — dark purple ink + brighter amber).
 const COLORS = {
@@ -294,7 +294,7 @@ export type WelcomeEmailInput = {
  * likely empty (they haven't gone to /app/profile to set it yet).
  */
 export function welcomeEmail(input: WelcomeEmailInput): { subject: string; html: string; text: string } {
-  const subject = `Welcome to Tidy — your 14-day trial is live`;
+  const subject = `Welcome to TidySuite — your 14-day trial is live`;
   const daysToFirstBid = 14;
   const trialEndShort = formatShortDate(input.trialEndsAt);
 

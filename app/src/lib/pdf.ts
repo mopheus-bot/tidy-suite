@@ -759,7 +759,7 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
     x: P_MARGIN, y: ctx.y, size: P_FONT_TINY, font: font, color: PAPER_3,
   });
   // Right: brand + URL + page.
-  const footerRight = `Tidy  ·  tidyhq.app  ·  Page 1 of 1`;
+  const footerRight = `TidySuite  ·  tidyhq.app  ·  Page 1 of 1`;
   const frW = font.widthOfTextAtSize(footerRight, P_FONT_TINY);
   page.drawText(footerRight, {
     x: PAGE_WIDTH - P_MARGIN - frW, y: ctx.y, size: P_FONT_TINY, font: font, color: PAPER_3,
