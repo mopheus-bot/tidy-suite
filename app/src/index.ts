@@ -55,6 +55,9 @@ import appProspects from './routes/app-prospects';
 import appInvoices from './routes/app-invoices';
 import appInvoiceDetail from './routes/app-invoice-detail';
 import appTeam from './routes/app-team';
+// Dashboard v2 (DASHBOARD-V2.md §PR 1) — the data layer + widget API.
+// The page render in app.ts will start consuming this in PR 2.
+import dashboardApi from './routes/app-dashboard-api';
 import { concierge, conciergePage, adminConcierge } from './routes/concierge';
 import share from './routes/share';
 import pay from './routes/pay';
@@ -223,6 +226,10 @@ app.route('/app/invoices', appInvoices);
 app.route('/app/invoices', appInvoiceDetail);
 // Authenticated: /app/team — list + invite + role change (week 10+).
 app.route('/app/team', appTeam);
+// Dashboard v2 (DASHBOARD-V2.md §PR 1) — the widget data API.
+// Auth: requireAuth (cookie session). All endpoints live under
+// /app/api/dashboard/* and return JSON only.
+app.route('/app/api/dashboard', dashboardApi);
 // Concierge support: API + form (signed-in) + admin (TidySuite team).
 app.route('/api/concierge', concierge);
 app.route('/app/concierge', conciergePage);

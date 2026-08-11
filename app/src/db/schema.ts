@@ -1204,3 +1204,34 @@ export const timeEntries = sqliteTable(
     scheduleIdx: index('idx_time_entries_schedule').on(t.scheduleEntryId),
   })
 );
+
+// ============================================================================
+// §K. Dashboard v2 (DASHBOARD-V2.md) — per-org layout persistence
+// ============================================================================
+// One row per org. The `layout_json` blob stores the v1 widget
+// arrangement + future drag-and-drop state. v1 ships with a fixed
+// default layout (the 6 widgets in the 12-col positions from
+// DASHBOARD-V2.md §"Data widget row") and the v1 PR 1 has no
+// editor — this row exists so the v2 editor lands without a
+// migration. The blob shape is documented in DASHBOARD-V2.md
+// §"Data model" so changes are versioned.
+
+export const dashboardLayouts = sqliteTable(
+  'dashboard_layouts',
+  {
+    orgId: text('org_id')
+      .primaryKey()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    layoutJson: text('layout_json').notNull(),
+    updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    updatedByIdx: index('idx_dashboard_layouts_updated_by').on(t.updatedBy),
+  })
+);
