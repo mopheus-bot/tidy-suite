@@ -78,6 +78,26 @@ app.use('*', async (c, next) => {
   c.res.headers.set('X-Service', 'tidy');
 });
 
+// Cache-Control: no-store for every /app/* response.
+//
+// Why: protected routes do `c.redirect('/app')` when the session is
+// missing. Without no-store, the browser caches the 302 and the
+// cached Location header — so a user who loaded the old
+// `c.redirect('/app/sign-in')` (before commit 8c54f3d) keeps getting
+// redirected to /app/sign-in even after the new code ships, until
+// they hard-refresh. The 404 handler then returns the JSON 404
+// `{"error":"not_found","path":"/app/sign-in"}` they're seeing.
+//
+// Setting no-store on every /app/* response (including redirects and
+// 404s) breaks this cache so the new code path takes effect
+// immediately on the next request. The dashboard, the sign-in form,
+// and all sub-pages are dynamic / auth-gated — none of them should
+// be browser-cached anyway. (Locked 2026-08-10.)
+app.use('/app/*', async (c, next) => {
+  await next();
+  c.res.headers.set('Cache-Control', 'no-store');
+});
+
 // ----- Routes -----
 app.route('/', health);
 // Auth (better-auth catch-all): /api/auth/sign-in, /api/auth/sign-up,
