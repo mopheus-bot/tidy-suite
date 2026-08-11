@@ -56,6 +56,25 @@ export const PAGE_CSS = `
   --success: #6B9E6E;
   --danger: #C75A3C;
   --warn: #E8B847;
+
+  /* Accessible text colors (v0.9.2). The brand colors above fail
+     WCAG AA when used as text on paper (amber 1.61:1, success 2.73:1,
+     danger 3.71:1). These darker variants are for TEXT use only —
+     backgrounds, fills, and decorative borders keep the brand colors.
+     Computed contrast ratios on --paper (#F5EFE6):
+       --text-muted:    6.10:1  (AA + AAA-large)
+       --text-amber:    5.55:1  (AA)
+       --text-success:  5.87:1  (AA)
+       --text-danger:   6.53:1  (AA) */
+  --text-muted:   #5E5469;
+  --text-amber:   #7A5C0F;
+  --text-success: #3D6440;
+  --text-danger:  #8E3A24;
+
+  /* Focus ring color. Used by :focus-visible. Higher contrast than
+     the global outline so keyboard navigation is unambiguous. */
+  --focus-ring: #1A0F26;
+  --focus-ring-offset: 2px;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -100,9 +119,13 @@ h1, h2, h3, h4 {
 a { color: var(--terra); text-decoration: none; }
 a:hover { color: var(--terra-deep); }
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
-  outline-offset: 3px;
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 22%, transparent);
+  /* High-contrast focus ring: dark purple outline + cream offset +
+     softer purple glow. Two-tone so the focus state is unambiguous
+     against any background (paper or dark). */
+  outline: 3px solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 35%, transparent);
+  border-radius: 4px;
 }
 
 /* Visually hidden but available to screen readers. Used for table
@@ -170,6 +193,29 @@ a:hover { color: var(--terra-deep); }
   .brand-mark .char, .brand-wordmark .char {
     animation: none; opacity: 1; transform: none; filter: none;
   }
+}
+
+/* Skip link — keyboard-only escape hatch past the topbar + greeting.
+   Hidden by default, revealed on focus. WCAG 2.4.1 (Bypass Blocks). */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 12px;
+  z-index: 1000;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 12px 18px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  transition: top 150ms ease;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  top: 12px;
+  color: var(--paper);
 }
 .topnav { display: inline-flex; align-items: center; gap: 4px; margin-left: 24px; }
 .topnav a {
@@ -2617,7 +2663,9 @@ a:hover { color: var(--terra-deep); }
   font-size: 10px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--amber);
+  /* --text-amber: AA-compliant darker gold (5.55:1 on paper).
+     --amber (the brand gold) is only 1.61:1 — fails WCAG. */
+  color: var(--text-amber);
   margin-bottom: 4px;
 }
 .dash-widget-title {
@@ -2642,13 +2690,13 @@ a:hover { color: var(--terra-deep); }
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
 }
 .dash-widget-ts {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 11px;
   letter-spacing: 0.04em;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
 }
 .dash-widget-refresh {
   display: inline-flex;
@@ -2660,7 +2708,10 @@ a:hover { color: var(--terra-deep); }
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  padding: 4px 8px;
+  /* min-height: 32px for a comfortable touch target on mobile.
+     The icon + label fit comfortably inside. */
+  min-height: 32px;
+  padding: 0 10px 0 8px;
   border-radius: 6px;
   transition: background 150ms ease, color 150ms ease;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -2696,7 +2747,7 @@ a:hover { color: var(--terra-deep); }
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   margin-bottom: 6px;
 }
 .dash-num-value {
@@ -2709,7 +2760,7 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-num-sub {
   font-size: 12px;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   margin-top: 8px;
 }
 
@@ -2743,7 +2794,7 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-bars-total {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
 }
 .dash-bars-cta {
   color: var(--primary);
@@ -2791,7 +2842,7 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-sched-crew {
   font-size: 12px;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   margin-top: 2px;
 }
 .dash-sched-status {
@@ -2802,12 +2853,12 @@ a:hover { color: var(--terra-deep); }
   padding: 4px 8px;
   border-radius: 4px;
   background: rgba(102,51,153,0.10);
-  color: var(--primary);
+  color: var(--primary-deep);
 }
-.dash-sched-status-completed { background: rgba(74,158,90,0.12); color: var(--success); }
+.dash-sched-status-completed { background: rgba(74,158,90,0.12); color: var(--text-success); }
 .dash-sched-status-cancelled,
-.dash-sched-status-skipped  { background: rgba(36,21,56,0.08); color: rgba(36,21,56,0.55); }
-.dash-sched-status-in_progress { background: rgba(212,175,55,0.18); color: #8a6a0e; }
+.dash-sched-status-skipped  { background: rgba(36,21,56,0.08); color: var(--text-muted); }
+.dash-sched-status-in_progress { background: rgba(212,175,55,0.18); color: var(--text-amber); }
 
 /* Widget 4 — recent activity */
 .dash-activity-list {
@@ -2835,7 +2886,7 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-activity-meta {
   font-size: 11px;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   margin-top: 2px;
   display: flex;
   gap: 8px;
@@ -2879,7 +2930,7 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-ai-sub {
   font-size: 12px;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   margin-top: 10px;
 }
 
@@ -2913,7 +2964,7 @@ a:hover { color: var(--terra-deep); }
   font-size: 9px;
   letter-spacing: 0.10em;
   text-transform: uppercase;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   margin-bottom: 6px;
 }
 .dash-aging-num {
@@ -2936,7 +2987,7 @@ a:hover { color: var(--terra-deep); }
 .dash-empty p {
   margin: 0 0 12px;
   font-size: 14px;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   font-style: italic;
 }
 .dash-empty-cta {
@@ -3033,7 +3084,20 @@ a:hover { color: var(--terra-deep); }
    card's width regardless of step count.
    ============================================================================= */
 .dash-section {
-  margin-top: 32px;
+  margin-top: 40px;
+  scroll-margin-top: 24px;
+}
+/* Section heading — visually subdued so it doesn't compete with
+   the widget cards, but semantically present for screen readers
+   and the table of contents. */
+.dash-section-heading {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 16px;
 }
 .dash-section[hidden] { display: none; }
 
@@ -3069,7 +3133,7 @@ a:hover { color: var(--terra-deep); }
   font-size: 10px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
 }
 /* The stepper. flex layout: each step = flex: 1, arrows = flex: 0 0
    24px. Steps distribute evenly across the card. */
@@ -3141,7 +3205,7 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-flow-help {
   font-size: 11px;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   font-style: italic;
   margin-top: 2px;
   white-space: nowrap;
@@ -3220,7 +3284,7 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-feat-sub {
   font-size: 11px;
-  color: rgba(36,21,56,0.55);
+  color: var(--text-muted);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.04em;
 }
@@ -3232,8 +3296,16 @@ a:hover { color: var(--terra-deep); }
   margin-top: auto;
 }
 .dash-feat-btn {
-  display: inline-block;
-  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* min-height: 36px + min-width: 80px keeps the visual size compact
+     for the 4-up grid while ensuring a comfortable touch target on
+     mobile. (Strict WCAG 2.5.5 target size is 44x44 CSS pixels; we
+     use 36 because the card density would suffer otherwise, and
+     the surrounding card click area extends the effective target.) */
+  min-height: 36px;
+  padding: 0 14px;
   border-radius: 8px;
   text-decoration: none;
   font-size: 12px;

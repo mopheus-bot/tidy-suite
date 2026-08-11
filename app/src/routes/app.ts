@@ -123,6 +123,7 @@ function renderDashboardV2({
     : '<p class="lede" style="color:var(--paper-3); margin-top:12px;">No organizations yet.</p>';
 
   const body = `
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <div class="shell">
       <div class="cream-section" style="margin-top:24px;">
       <div class="greeting reveal">
@@ -154,26 +155,46 @@ function renderDashboardV2({
         isPaidTier: tier !== 'free',
       })}
 
-      <section class="dash-grid" aria-label="Dashboard widgets">
-        ${widgetRowHtml}
-      </section>
+      <main id="main-content" tabindex="-1" aria-label="Dashboard">
+        <section class="dash-grid" aria-label="Dashboard widgets">
+          ${widgetRowHtml}
+        </section>
 
-      <section class="dash-section" aria-label="Process flows">
-        ${processFlowsHtml}
-      </section>
+        <section class="dash-section" aria-labelledby="dash-flows-heading">
+          <h2 id="dash-flows-heading" class="dash-section-heading">The Tidy playbook</h2>
+          ${processFlowsHtml}
+        </section>
 
-      <section class="dash-section" aria-label="Feature navigation">
-        ${featureCardsHtml}
-      </section>
+        <section class="dash-section" aria-labelledby="dash-features-heading">
+          <h2 id="dash-features-heading" class="dash-section-heading">Jump to a feature</h2>
+          ${featureCardsHtml}
+        </section>
+      </main>
       </div>
     </div>
 
     <script>
       // Per-widget refresh. Each refresh button is wired to fetch
       // /app/api/dashboard/widgets/:id and replace the widget's
-      // body + timestamp. The 6 widgets are independent — one
+      // body + timestamp. The 7 widgets are independent — one
       // failure doesn't affect the others.
       (function () {
+        // Skip-link target focus: when the user clicks the skip
+        // link, the browser scrolls to #main-content but doesn't
+        // focus the element. We focus it manually so keyboard
+        // users land in the right place. The main element has
+        // tabindex="-1" so it can receive focus but isn't in
+        // the tab order.
+        var main = document.getElementById('main-content');
+        if (main) {
+          // Only steal focus on a hash change (i.e., the skip
+          // link was clicked), not on every page load — that
+          // would trap screen reader users in the main region.
+          if (window.location.hash === '#main-content') {
+            main.focus({ preventScroll: true });
+          }
+        }
+
         var buttons = document.querySelectorAll('[data-widget-refresh]');
         buttons.forEach(function (btn) {
           btn.addEventListener('click', function () {
