@@ -213,6 +213,35 @@ function formatDatePlusDays(iso: string, days: number): string {
   return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+/**
+ * Truncate `text` so it fits within `maxWidth` pt at the given font
+ * and size. If truncation is needed, appends "…" and cuts at the
+ * last word boundary that fits. Used by the invoice 2-col layout
+ * where description text can otherwise collide with the QTY column.
+ */
+function truncateToWidth(
+  text: string,
+  size: number,
+  font: PDFFont,
+  maxWidth: number
+): string {
+  if (font.widthOfTextAtSize(text, size) <= maxWidth) return text;
+  const ellipsis = '…';
+  // Binary search the longest prefix that fits with the ellipsis.
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidate = text.slice(0, mid).trimEnd() + ellipsis;
+    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return text.slice(0, lo).trimEnd() + ellipsis;
+}
+
 // =============================================================================
 // Low-level text drawing helpers (track cursorY, return new cursorY)
 // =============================================================================
@@ -1195,10 +1224,14 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
       x: colX, y: tableHeaderY,
       size: 8, font: helvBold, color: INK_SOFT,
     });
-    // Right edges, scaled to column width.
-    const qtyRightX = colX + colWidth - 140;
-    const rateRightX = colX + colWidth - 70;
+    // Right edges, scaled to column width. Reserve space for QTY
+    // (~32pt) + RATE (~38pt) + TOTAL (~52pt) + 8pt gaps between
+    // them = 138pt. Description gets the remainder.
+    const RESERVED_FOR_QTY_RATE_TOTAL = 138;
+    const qtyRightX = colX + colWidth - RESERVED_FOR_QTY_RATE_TOTAL + 32;
+    const rateRightX = colX + colWidth - RESERVED_FOR_QTY_RATE_TOTAL + 32 + 46;
     const totalRightX = colX + colWidth;
+    const descMaxWidth = colWidth - RESERVED_FOR_QTY_RATE_TOTAL - 8;
     const drawRightHeader = (text: string, xRight: number) => {
       const w = helvBold.widthOfTextAtSize(text, 8);
       page.drawText(text, {
@@ -1217,7 +1250,12 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
     let rowY = tableHeaderY - 20;
     for (let i = 0; i < items.length; i++) {
       const li = items[i]!;
-      page.drawText(li.description, {
+      // Truncate the description to fit the available column width,
+      // so it doesn't collide with the QTY column. Adds "..." if
+      // truncated. The 2-col layout has the tightest width, so
+      // most descriptions will get cut.
+      const desc = truncateToWidth(li.description, sz, helv, descMaxWidth);
+      page.drawText(desc, {
         x: colX, y: rowY,
         size: sz, font: helv, color: INK,
       });

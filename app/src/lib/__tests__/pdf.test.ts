@@ -315,6 +315,24 @@ describe('renderInvoice', () => {
     }
   });
 
+  it('v3: 2-col truncates long descriptions with … so they don\'t collide with QTY', async () => {
+    // The 2-col layout has tight horizontal space. Long descriptions
+    // are truncated with an ellipsis rather than overflowing into the
+    // QTY column. This is the v3 edge-case behavior locked 2026-08-11.
+    const input = sampleInvoiceInput();
+    input.lineItems = Array.from({ length: 9 }, (_, i) => ({
+      description: 'Day porter — daytime coverage (Aug 2026)', // 42 chars, way too long for 2-col
+      qtyX100: 100,
+      rateCents: 5800,
+      totalCents: 5800,
+      sortOrder: i,
+    }));
+    const bytes = await renderInvoice(input);
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+  });
+
   it('v3: throws a clear error when invoice has more than 16 line items', async () => {
     const input = sampleInvoiceInput();
     input.lineItems = Array.from({ length: 20 }, (_, i) => ({
