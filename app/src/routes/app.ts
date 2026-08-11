@@ -362,13 +362,22 @@ function renderDashboardV2({
 
           // PR 4 polish — guard against accidental navigation
           // (back button, closing the tab, clicking a link)
-          // when the operator has unsaved changes.
-          window.addEventListener('beforeunload', function (e) {
+          // when the operator has unsaved changes. Must be a
+          // NAMED function (not an anonymous inline one) so
+          // we can removeEventListener it after Save/Cancel —
+          // setting window.onbeforeunload = null only nulls
+          // the legacy property, doesn't unregister the
+          // addEventListener handler. Locked 2026-08-11 after
+          // the user reported "not saved, leave" Chrome popup
+          // firing on Save — the listener was still attached
+          // when the post-save navigation fired.
+          function beforeUnloadGuard(e) {
             if (!hasUnsavedChanges()) return undefined;
             e.preventDefault();
             e.returnValue = '';
             return '';
-          });
+          }
+          window.addEventListener('beforeunload', beforeUnloadGuard);
 
           // Toggle widget hidden state. Triggered by the ×
           // button (explicit affordance) OR by clicking the
@@ -405,9 +414,10 @@ function renderDashboardV2({
               var ok = window.confirm('Discard your dashboard edits?');
               if (!ok) return;
             }
-            // Drop the beforeunload guard so the navigation
-            // doesn't re-prompt.
-            window.onbeforeunload = null;
+            // Unregister the beforeunload guard so the
+            // post-cancel navigation doesn't re-prompt.
+            window.removeEventListener('beforeunload', beforeUnloadGuard);
+            window.onbeforeunload = null;  // legacy belt-and-suspenders
             window.location.href = '/app?b=' + Date.now();
           });
 
@@ -434,9 +444,13 @@ function renderDashboardV2({
                 return r.json();
               })
               .then(function () {
-                // Drop the beforeunload guard so the
-                // navigation doesn't re-prompt.
-                window.onbeforeunload = null;
+                // Unregister the beforeunload guard so the
+                // post-save navigation doesn't trigger Chrome's
+                // "not saved, leave" popup. addEventListener was
+                // used, so onbeforeunload=null alone is not
+                // enough — must removeEventListener.
+                window.removeEventListener('beforeunload', beforeUnloadGuard);
+                window.onbeforeunload = null;  // legacy belt-and-suspenders
                 window.location.href = '/app?b=' + Date.now();
               })
               .catch(function () {
