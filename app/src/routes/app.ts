@@ -291,6 +291,47 @@ function renderSignIn({ error }: { error: string | null }): string {
 
     <script>
       (function () {
+        // After a successful sign-in, poll /api/auth/session until it
+        // returns 200, then navigate to /app. This works around the
+        // Set-Cookie → next-request commit race that a flat setTimeout
+        // cannot reliably cover (Safari / Firefox with stricter cookie
+        // policies / slow mobile networks can take >80ms).
+        //
+        // Bounded: if [attempts] * [delayMs] elapses without a valid
+        // session, we still navigate — the worst case is the user
+        // briefly sees the sign-in form, then the dashboard after a
+        // manual refresh. Better than getting stuck.
+        function waitForSessionThenNavigate(attempts, delayMs) {
+          var tries = 0;
+          function attempt() {
+            tries++;
+            fetch('/api/auth/session', {
+              method: 'GET',
+              credentials: 'include',
+              headers: { Accept: 'application/json' },
+            })
+              .then(function (r) {
+                if (r.ok) {
+                  window.location.replace('/app');
+                  return;
+                }
+                if (tries < attempts) {
+                  setTimeout(attempt, delayMs);
+                } else {
+                  window.location.replace('/app');
+                }
+              })
+              .catch(function () {
+                if (tries < attempts) {
+                  setTimeout(attempt, delayMs);
+                } else {
+                  window.location.replace('/app');
+                }
+              });
+          }
+          attempt();
+        }
+
         // Default to signin, but flip to signup if the URL asks
         // (e.g. /app?mode=signup — what the marketing "Sign up" CTA
         // uses). Without this, a fresh visitor clicking Sign up in
@@ -370,14 +411,18 @@ function renderSignIn({ error }: { error: string | null }): string {
               // a blank sign-in form on first navigation and the
               // dashboard only after a manual refresh.
               //
-              // Fix: small setTimeout (80ms) + window.location.replace
-              // (which forces a hard navigation, no back-button state).
-              // The setTimeout gives the browser a tick to commit the
-              // cookies; replace() guarantees the navigation is honored
-              // even if the user is mid-click on something else.
-              setTimeout(function () {
-                window.location.replace('/app');
-              }, 80);
+              // The 2026-08-10 fix used a flat 80ms setTimeout, but
+              // that's brittle — Safari, Firefox with stricter cookie
+              // policies, and slow mobile networks all need longer.
+              // Better: poll /api/auth/session until it returns 200,
+              // then navigate. Bounded to ~10 attempts × 60ms = 600ms
+              // so we always navigate eventually, and the user is never
+              // stuck on the spinner if the session never commits.
+              //
+              // We use replace() for the final navigation (no back-button
+              // state — the sign-in form is the dead end) and force a hard
+              // navigation so the GET /app re-evaluates the cookie.
+              waitForSessionThenNavigate(10, 60);
               return;
             }
             var data = {};
