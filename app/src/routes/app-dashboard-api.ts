@@ -1,17 +1,19 @@
 /**
- * /app/api/dashboard — Dashboard v2 API (DASHBOARD-V2.md §PR 1).
+ * /app/api/dashboard — Dashboard v2 API (DASHBOARD-V2.md §PR 1 + §PR 4).
  *
- * Mounted at `/app/api/dashboard` in src/index.ts. Three endpoints:
+ * Mounted at `/app/api/dashboard` in src/index.ts. Endpoints:
  *
  *   GET  /widgets/:id       — one widget's data (JSON)
+ *   GET  /widgets/:id/html  — one widget's rendered body HTML (PR 4)
  *   GET  /widgets           — all widgets in one call (parallel)
  *   GET  /layout            — the org's current layout_json (or default)
+ *   PUT  /layout            — owner/admin only, upserts the layout
  *
- * PR 1 ships the data layer. The page render in app.ts will eventually
- * call /widgets (all-in-one) on first paint, then /widgets/:id per
- * widget when the operator clicks "Refresh" in the bottom-right of
- * any widget. For now (PR 1) nothing in app.ts calls these endpoints;
- * they're the public API the v2 page will consume.
+ * PR 1 ships the data layer. PR 4 wires the per-widget refresh
+ * endpoint (`/widgets/:id/html`) and the layout PUT endpoint.
+ * The page render in app.ts calls /widgets (all-in-one) on first
+ * paint, then /widgets/:id/html per widget when the operator clicks
+ * "Refresh" in the bottom-right of any widget.
  *
  * Auth model:
  *   - requireAuth (cookie-driven session)
@@ -45,6 +47,7 @@ import {
   type WidgetId,
   type WidgetPayload,
 } from '../lib/dashboard-widgets';
+import { renderWidgetBody } from '../lib/dashboard-render';
 
 const dashboardApi = new Hono<AppContext>();
 
@@ -96,6 +99,52 @@ dashboardApi.get('/widgets/:id', async (c) => {
     return c.json(payload, 200, { 'Cache-Control': 'no-store' });
   } catch (err) {
     console.error(`[dashboard] widget ${id} failed for org ${org.id}`, err);
+    return c.json(
+      { error: 'widget_load_failed', id, message: (err as Error).message },
+      502,
+    );
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /widgets/:id/html — one widget's rendered body HTML.
+//
+// PR 4: this is what the per-widget refresh affordance in the
+// page footer hits. Returns the body inner HTML for the widget
+// (no shell, no <html>/<body> wrapper) so the client can do a
+// direct innerHTML replace on the [data-widget-body] element.
+//
+// Cache-Control: no-store (same as the JSON endpoint — the
+// operator expects fresh data after a refresh click).
+// ---------------------------------------------------------------------------
+
+dashboardApi.get('/widgets/:id/html', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'unauthorized' }, 401);
+  const org = await resolveActiveOrg(c);
+  if (!org) return c.json({ error: 'no_active_org' }, 404);
+
+  const id = c.req.param('id') as WidgetId;
+  if (!WIDGET_IDS.includes(id)) {
+    return c.json(
+      { error: 'unknown_widget', id, allowed: WIDGET_IDS },
+      400,
+    );
+  }
+
+  // aiDrafts is hidden on non-Pro+ tiers. If a client asks for
+  // its HTML on a Free org, return an empty body rather than
+  // rendering the widget — the page wouldn't have shown it.
+  if (id === 'aiDrafts' && org.tier !== 'pro' && org.tier !== 'corporate') {
+    return c.html('', 200, { 'Cache-Control': 'no-store' });
+  }
+
+  try {
+    const payload = await getWidget(id, c.env, org.id, org.tier);
+    const html = renderWidgetBody(payload, org.tier);
+    return c.html(html, 200, { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    console.error(`[dashboard] widget ${id} html render failed for org ${org.id}`, err);
     return c.json(
       { error: 'widget_load_failed', id, message: (err as Error).message },
       502,

@@ -16,6 +16,7 @@ import {
   renderAiDraftsWidget,
   renderInvoicesAgingWidget,
   renderDashboardWidgets,
+  renderWidgetBody,
   computeDashboardTransition,
 } from '../dashboard-render';
 
@@ -61,7 +62,6 @@ describe('renderNumbersWidget', () => {
     const html = renderNumbersWidget({ openBids: 0, mtdRevenueCents: 0, wonThisMonth: 0 });
     expect(html).toContain('dash-empty');
     expect(html).toContain('Build your first bid');
-    expect(html).toContain('data-widget-id="numbers"');
   });
 
   it('empty-state CTA carries the unified .dash-btn base (PR 3.2)', () => {
@@ -69,12 +69,15 @@ describe('renderNumbersWidget', () => {
     expect(html).toMatch(/<a class="dash-btn dash-empty-cta"/);
   });
 
-  it('widget refresh button carries .dash-btn + .dash-btn-sm base (PR 3.2)', () => {
+  it('body-only — does NOT include the shell wrapper (PR 4 split)', () => {
+    // PR 4 split renderers to return body only; widgetShell wraps them.
+    // The body must NOT include data-widget-id or data-widget-refresh.
     const html = renderNumbersWidget({ openBids: 7, mtdRevenueCents: 488_88, wonThisMonth: 2 });
-    // The widget header includes a refresh button. The base
-    // class + .dash-btn-sm modifier must be on it so the
-    // smaller touch target (32px) applies.
-    expect(html).toMatch(/<button[^>]*class="dash-btn dash-btn-sm dash-widget-refresh"/);
+    expect(html).not.toContain('data-widget-id');
+    expect(html).not.toContain('data-widget-refresh');
+    expect(html).toContain('Open bids');
+    expect(html).toContain('Revenue this month');
+    expect(html).toContain('Won this month');
   });
 
   it('renders the three KPIs when there is data', () => {
@@ -164,7 +167,6 @@ describe('renderProspectsByStageWidget', () => {
     expect(html).toContain('Quoted');
     expect(html).toContain('Won');
     expect(html).toContain('Lost');
-    expect(html).toContain('data-widget-id="prospectsByStage"');
   });
 });
 
@@ -242,5 +244,66 @@ describe('renderDashboardWidgets (full row)', () => {
     for (let i = 1; i < positions.length; i++) {
       expect(positions[i]!).toBeGreaterThan(positions[i - 1]!);
     }
+  });
+});
+
+describe('renderWidgetBody (PR 4 — per-widget refresh)', () => {
+  // The helper unwraps the discriminated-union payload and forwards
+  // to the per-widget renderer. These tests lock the dispatch:
+  // each id picks the right renderer, and the result is body-only
+  // (no shell, no <html>).
+
+  it('numbers → renderNumbersWidget output (no shell wrapper)', () => {
+    const html = renderWidgetBody(
+      { id: 'numbers', data: { openBids: 4, mtdRevenueCents: 123_45, wonThisMonth: 1 } },
+      'free',
+    );
+    // Numbers widget body has 3 KPI labels.
+    expect(html).toContain('Open bids');
+    expect(html).toContain('Revenue this month');
+    expect(html).toContain('Won this month');
+    // No shell — the body inner doesn't include data-widget-body,
+    // data-widget-refresh, or the section wrapper.
+    expect(html).not.toContain('data-widget-body');
+    expect(html).not.toContain('data-widget-refresh');
+    expect(html).not.toMatch(/<section[^>]*data-widget-id/);
+  });
+
+  it('bidsByStatus → renderBidsByStatusWidget output', () => {
+    const html = renderWidgetBody(
+      { id: 'bidsByStatus', data: { draft: 0, sent: 0, viewed: 0, won: 0, lost: 0, total: 0 } },
+      'free',
+    );
+    // Empty state when total is 0.
+    expect(html).toContain('No bids yet');
+    expect(html).toContain('dash-btn dash-empty-cta');
+  });
+
+  it('invoicesAging → renderInvoicesAgingWidget output', () => {
+    const html = renderWidgetBody(
+      { id: 'invoicesAging', data: { overdue: 1, dueThisWeek: 2, paidThisMonth: 3, outstandingCents: 50000 } },
+      'free',
+    );
+    expect(html).toContain('Overdue');
+    expect(html).toContain('Due this week');
+    expect(html).toContain('Paid this month');
+  });
+
+  it('aiDrafts on Pro tier → renderAiDraftsWidget output', () => {
+    const html = renderWidgetBody(
+      { id: 'aiDrafts', data: { used: 30, limit: 75, remaining: 45, available: true } },
+      'pro',
+    );
+    expect(html).toContain('30 of 75');
+  });
+
+  it('aiDrafts on Free tier → empty body (widget is hidden on Free)', () => {
+    const html = renderWidgetBody(
+      { id: 'aiDrafts', data: { used: 0, limit: 0, remaining: 0, available: false } },
+      'free',
+    );
+    // The page wouldn't have rendered this widget — return empty
+    // so the client doesn't show stale content.
+    expect(html).toBe('');
   });
 });
