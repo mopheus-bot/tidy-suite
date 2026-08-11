@@ -52,6 +52,7 @@ import share from './routes/share';
 import pay from './routes/pay';
 import inviteAccept from './routes/invite-accept';
 import eligibility from './routes/eligibility';
+import admin from './routes/admin';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -196,6 +197,11 @@ app.route('/app/team', appTeam);
 app.route('/api/concierge', concierge);
 app.route('/app/concierge', conciergePage);
 app.route('/app/admin/concierge', adminConcierge);
+// Admin operations: cron trigger + future ops. Token-authed via
+// X-Admin-Token header (CRON_TRIGGER_SECRET). NOT user-session auth —
+// the cron might need to run while the TidySuite team is offline.
+// See routes/admin.ts for the full rationale.
+app.route('/admin', admin);
 // Public: /share/:token (signed link to a bid PDF, no auth)
 app.route('/share', share);
 // Public: /pay/:invoiceId (customer-facing payment page, no auth)

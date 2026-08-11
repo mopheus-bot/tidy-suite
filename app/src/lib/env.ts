@@ -171,6 +171,29 @@ export interface Env {
    * `wrangler secret put INTAKE_ORG_ID` or as a public var in wrangler.toml.
    */
   INTAKE_ORG_ID?: string;
+
+  // ============================================================================
+  // Admin operations (v0.9.1)
+  // ============================================================================
+
+  /**
+   * Shared secret for admin operations that need to run outside a user
+   * session — currently `POST /admin/cron/trigger` to force-run the
+   * daily cron tick (rollups, trial emails, late-invoice reminders).
+   * The caller passes it as the `X-Admin-Token` header. The endpoint
+   * refuses with 401 if the token is missing or doesn't match.
+   *
+   * Set via `wrangler secret put CRON_TRIGGER_SECRET` (any random
+   * 32+ char string). When unset, the endpoint refuses ALL requests —
+   * a safe default that means "we haven't configured admin access
+   * yet, so nobody can run cron jobs by hand."
+   *
+   * Why a token, not better-auth: the cron might need to run while
+   * the TidySuite team is offline (e.g. a Resend outage recovery at
+   * 2am). Tokens are rotatable without code changes; sessions are
+   * tied to a specific user. v1 admin ops are token-based.
+   */
+  CRON_TRIGGER_SECRET?: string;
 }
 
 export const REQUIRED_BINDINGS: Array<keyof Env> = ['DB', 'AUTH_SECRET'];
