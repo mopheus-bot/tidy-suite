@@ -440,7 +440,7 @@ function renderPath3Card(
             <input id="f-cf-token" name="apiToken" type="password" autocomplete="off" placeholder="cfut_…" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;" />
             <span class="field-hint">
               Get one at
-              <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com/profile/api-tokens</a>
+              <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener" style="text-decoration:underline;text-underline-offset:2px;">dash.cloudflare.com/profile/api-tokens</a>
               → "Create Token" → "Edit zone DNS" template (or custom with Zone:DNS:Edit). Token is encrypted at rest.
             </span>
           </div>
