@@ -253,7 +253,7 @@ appProspects.get('/', async (c) => {
             // treats empty data-prospect-latest-bid-id as "hide the
             // callout."
             return `
-            <li class="prospect-card" data-prospect-id="${escape(p.id)}" tabindex="0" role="button" aria-label="View ${escape(p.name)}"
+            <li class="prospect-card" data-prospect-id="${escape(p.id)}"
                 data-prospect-name="${escape(p.name)}"
                 data-prospect-contact-name="${escape(p.contactName || '')}"
                 data-prospect-email="${escape(p.contactEmail || '')}"
@@ -280,9 +280,10 @@ appProspects.get('/', async (c) => {
                 ` : ''}
               </div>
               <div class="prospect-actions">
-                <button type="button" class="prospect-action" data-action="convert"${p.status === 'won' || p.status === 'lost' ? ' disabled title="Re-engage or move to new first"' : ''}>Convert</button>
-                <button type="button" class="prospect-action prospect-action-danger" data-action="delete">×</button>
+                <button type="button" class="prospect-action" data-action="convert" aria-label="Convert ${escape(p.name)} to customer"${p.status === 'won' || p.status === 'lost' ? ' disabled title="Re-engage or move to new first"' : ''}>Convert</button>
+                <button type="button" class="prospect-action prospect-action-danger" data-action="delete" aria-label="Delete ${escape(p.name)}">×</button>
               </div>
+              <button type="button" class="prospect-card-link" data-prospect-view aria-label="View ${escape(p.name)}"></button>
             </li>`;
           }).join('')}
         </ul>`;
@@ -712,21 +713,23 @@ appProspects.get('/', async (c) => {
           });
 
           // Card click → open popup. Skip if click landed on a status menu button
-          // or a row action (Convert / Delete).
+          // or a row action (Convert / Delete) or the view-button overlay.
           document.addEventListener('click', function (e) {
             if (e.target.closest('[data-action="convert"], [data-action="delete"], [data-action="open-status-menu"], [data-action="transition-status"]')) return;
+            if (e.target.closest('[data-prospect-view]')) return;
             var card = e.target.closest('.prospect-card');
             if (!card) return;
             openPopup(card);
           });
 
-          // Keyboard: Enter/Space on a focused card opens the popup.
-          document.addEventListener('keydown', function (e) {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            var card = document.activeElement && document.activeElement.closest && document.activeElement.closest('.prospect-card');
-            if (!card) return;
-            e.preventDefault();
-            openPopup(card);
+          // View-button click — also opens the popup. The overlay button
+          // is a11y-sweep 2026-08-11 pass 2: provides keyboard focus
+          // without nesting interactive controls inside the row.
+          document.addEventListener('click', function (e) {
+            var viewBtn = e.target.closest('[data-prospect-view]');
+            if (!viewBtn) return;
+            var card = viewBtn.closest('.prospect-card');
+            if (card) openPopup(card);
           });
 
           // Backdrop + close button + ESC

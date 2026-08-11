@@ -171,7 +171,7 @@ appCustomers.get('/', async (c) => {
               ? escape(c2.contactEmail)
               : (c2.contactPhone ? escape(c2.contactPhone) : (c2.contactName ? escape(c2.contactName) : (c2.address ? escape(c2.address) : '—')));
             return `
-            <li class="prospect-card no-status" data-customer-id="${escape(c2.id)}" tabindex="0" role="button" aria-label="View ${escape(c2.name)}"
+            <li class="prospect-card no-status" data-customer-id="${escape(c2.id)}"
                 data-customer-name="${escape(c2.name)}"
                 data-customer-contact-name="${escape(c2.contactName || '')}"
                 data-customer-email="${escape(c2.contactEmail || '')}"
@@ -185,8 +185,9 @@ appCustomers.get('/', async (c) => {
                 <div class="prospect-contact">${contactLine}</div>
               </div>
               <div class="prospect-actions">
-                <button type="button" class="prospect-action prospect-action-danger" data-action="delete">×</button>
+                <button type="button" class="prospect-action prospect-action-danger" data-action="delete" aria-label="Delete ${escape(c2.name)}">×</button>
               </div>
+              <button type="button" class="prospect-card-link" data-customer-view aria-label="View ${escape(c2.name)}"></button>
             </li>`;
           }).join('')}
       </ul>`;
@@ -324,22 +325,24 @@ appCustomers.get('/', async (c) => {
           }
 
           // Row click — open the popup. Skip if the click landed on the
-          // delete button so delete still works.
+          // delete button (or the view-button overlay, which has its own
+          // delegated handler below).
           document.addEventListener('click', function (e) {
             if (e.target.closest('[data-action="delete"]')) return;
-            if (e.target.closest('a, button:not(.customer-popup-close)')) return;
+            if (e.target.closest('[data-customer-view]')) return;
             var row = e.target.closest('[data-customer-id]');
             if (!row) return;
             openPopup(row);
           });
 
-          // Keyboard: Enter/Space on a focused card opens the popup.
-          document.addEventListener('keydown', function (e) {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            var row = document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-customer-id]');
-            if (!row) return;
-            e.preventDefault();
-            openPopup(row);
+          // View-button click — also opens the popup. The overlay button
+          // is a11y-sweep 2026-08-11 pass 2: provides keyboard focus
+          // without nesting interactive controls inside the row.
+          document.addEventListener('click', function (e) {
+            var viewBtn = e.target.closest('[data-customer-view]');
+            if (!viewBtn) return;
+            var row = viewBtn.closest('[data-customer-id]');
+            if (row) openPopup(row);
           });
 
           // Backdrop + close button + ESC

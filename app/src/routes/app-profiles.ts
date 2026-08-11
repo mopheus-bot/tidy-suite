@@ -172,7 +172,7 @@ appProfiles.get('/', async (c) => {
         const tasksSerialized = JSON.stringify(tasks.map(([task, rate]) => ({ task, rate })));
         const editForm = editId === p.id ? renderProfileForm({ mode: 'edit', profile: p }) : '';
         return `
-          <div class="profile-list-card" data-profile-id="${escape(p.id)}" tabindex="0" role="button" aria-label="View ${escape(p.name)}"
+          <div class="profile-list-card" data-profile-id="${escape(p.id)}"
                data-profile-name="${escape(p.name)}"
                data-profile-wage="${dollarsFromCents(p.wagePerHourCents).replace(/[$,]/g, '')}"
                data-profile-overhead="${p.overheadPct}"
@@ -190,10 +190,11 @@ appProfiles.get('/', async (c) => {
               <div class="profile-list-row"><span class="profile-list-label">Consumables:</span><span class="profile-list-value">${dollarsFromCents(p.consumablesPerSqftCents)}<span class="profile-list-unit">/sqft</span></span></div>
             </div>
             <div class="profile-list-actions">
-              <a class="profile-list-action" href="/app/profiles?edit=${encodeURIComponent(p.id)}" data-action="edit">Edit</a>
-              ${p.isDefault ? '' : `<button type="button" class="profile-list-action" data-action="set-default" data-id="${escape(p.id)}">Set default</button>`}
-              <button type="button" class="profile-list-action profile-list-action-danger" data-action="delete" data-id="${escape(p.id)}">Delete</button>
+              <a class="profile-list-action" href="/app/profiles?edit=${encodeURIComponent(p.id)}" data-action="edit" aria-label="Edit ${escape(p.name)}">Edit</a>
+              ${p.isDefault ? '' : `<button type="button" class="profile-list-action" data-action="set-default" data-id="${escape(p.id)}" aria-label="Set ${escape(p.name)} as default">Set default</button>`}
+              <button type="button" class="profile-list-action profile-list-action-danger" data-action="delete" data-id="${escape(p.id)}" aria-label="Delete ${escape(p.name)}">Delete</button>
             </div>
+            <button type="button" class="profile-list-card-link" data-profile-view aria-label="View ${escape(p.name)}"></button>
           </div>
           ${editForm}
         `;
@@ -464,6 +465,33 @@ appProfiles.get('/', async (c) => {
           0 12px 32px rgba(0, 0, 0, 0.5);
         outline: none;
       }
+      /* Stretched-link overlay for the "view" action. Same pattern as
+         .prospect-card-link in lib/page.ts — a transparent button that
+         covers the whole card so the card itself doesn't need
+         role="button" (which would nest the Edit / Set default / Delete
+         controls). a11y-sweep 2026-08-11 pass 2. */
+      .profile-list-card-link {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        margin: 0;
+        cursor: pointer;
+        border-radius: inherit;
+        color: transparent;
+        font-size: 0;
+        line-height: 0;
+        text-indent: -9999px;
+        overflow: hidden;
+      }
+      .profile-list-card-link:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 22%, transparent);
+      }
+      .profile-list-actions { position: relative; z-index: 2; }
       .profile-list-name-row {
         display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
         margin-bottom: 14px;
@@ -805,18 +833,20 @@ appProfiles.get('/', async (c) => {
         document.addEventListener('click', function (e) {
           if (e.target.closest('[data-action="edit"], [data-action="set-default"], [data-action="delete"]')) return;
           if (e.target.closest('[data-pf-action]')) return; // ignore form row buttons
+          if (e.target.closest('[data-profile-view]')) return; // overlay button has its own handler
           var card = e.target.closest('.profile-list-card');
           if (!card) return;
           openProfilePopup(card);
         });
 
-        // Keyboard: Enter/Space on a focused card opens the popup.
-        document.addEventListener('keydown', function (e) {
-          if (e.key !== 'Enter' && e.key !== ' ') return;
-          var card = document.activeElement && document.activeElement.closest && document.activeElement.closest('.profile-list-card');
-          if (!card) return;
-          e.preventDefault();
-          openProfilePopup(card);
+        // View-button click — also opens the popup. The overlay button
+        // is a11y-sweep 2026-08-11 pass 2: provides keyboard focus
+        // without nesting interactive controls inside the card.
+        document.addEventListener('click', function (e) {
+          var viewBtn = e.target.closest('[data-profile-view]');
+          if (!viewBtn) return;
+          var card = viewBtn.closest('.profile-list-card');
+          if (card) openProfilePopup(card);
         });
 
         // Backdrop + close button + ESC
