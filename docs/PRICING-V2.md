@@ -655,7 +655,9 @@ Per V2-PLAN.md, v2 is "done" when:
 - [ ] ≥50% of Business+ orgs have at least 1 active crew member
       logging timekeeping events (gated on M3–M4)
 - [ ] Crew-side features account for ≥25% of WAU
-- [ ] Apex tier (when it ships) is ≥10% of paid orgs
+- [ ] Corporate tier is ≥10% of paid team-tier orgs (was "Apex" in the
+      earlier draft; Apex was retired in the v0.9 pricing review — see
+      DESIGN.md §6.1)
 - [ ] Customer portal is used by ≥30% of won customers
 
 Pricing + new features add:
