@@ -78,6 +78,46 @@ describe('renderTrialBanner', () => {
     expect(html).toContain('3 days remaining');
     expect(html).not.toContain('ends in');
   });
+
+  // v0.9.1 — banner now reads trial.tier instead of hardcoding "Business".
+  // An org manually promoted to corporate (TidySuite comp, early-access
+  // promo, etc.) should see "Corporate", not "Business".
+  it('uses the actual tier name (Corporate) — not a hardcoded "Business"', () => {
+    const html = renderTrialBanner({
+      isActive: true,
+      tier: 'corporate',
+      trialEndsAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+      trialConvertedAt: null,
+      daysRemaining: 7,
+      hoursRemaining: 0,
+    });
+    expect(html).toContain('Corporate');
+    expect(html).not.toContain('Business trial');
+  });
+
+  it('renders the Pro tier name for Pro-tier trials', () => {
+    const html = renderTrialBanner({
+      isActive: true,
+      tier: 'pro',
+      trialEndsAt: Date.now() + 3 * 24 * 60 * 60 * 1000,
+      trialConvertedAt: null,
+      daysRemaining: 3,
+      hoursRemaining: 0,
+    });
+    expect(html).toContain('Pro');
+  });
+
+  it('renders the Solo tier name for Solo-tier trials', () => {
+    const html = renderTrialBanner({
+      isActive: true,
+      tier: 'solo',
+      trialEndsAt: Date.now() + 3 * 24 * 60 * 60 * 1000,
+      trialConvertedAt: null,
+      daysRemaining: 3,
+      hoursRemaining: 0,
+    });
+    expect(html).toContain('Solo');
+  });
 });
 
 /**
