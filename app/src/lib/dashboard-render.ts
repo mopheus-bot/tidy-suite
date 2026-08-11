@@ -177,6 +177,11 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
   const barW = 40;   // px
   const gap = 24;    // px
   const padX = 12;   // px
+  // 18px of headroom above the tallest bar so the value label can
+  // render at y - 6 with its 12px font without getting clipped by
+  // the SVG viewBox. Pre-fix: numbers on the tallest bar were cut
+  // off at the top.
+  const headroom = 18;
   const svgW = padX * 2 + barW * buckets.length + gap * (buckets.length - 1);
   const svgH = totalH + 50; // bars + labels
 
@@ -193,7 +198,7 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
   }).join('');
 
   const body = `<div class="dash-bars">
-    <svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="${svgH}" role="img" aria-label="Bids by status: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
+    <svg viewBox="0 -${headroom} ${svgW} ${svgH + headroom}" width="100%" height="${svgH}" role="img" aria-label="Bids by status: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
       <line x1="${padX}" y1="${totalH + 10}" x2="${svgW - padX}" y2="${totalH + 10}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
       ${bars}
     </svg>
@@ -337,6 +342,11 @@ export function renderProspectsByStageWidget(data: ProspectsByStageWidget): stri
   const barW = 22;
   const gap = 8;
   const padX = 8;
+  // 16px of headroom above the tallest bar so the value label can
+  // render at y - 4 with its 12px font without getting clipped by
+  // the SVG viewBox. Pre-fix: numbers on the tallest bar were cut
+  // off at the top.
+  const headroom = 16;
   const svgW = padX * 2 + barW * buckets.length + gap * (buckets.length - 1);
   const svgH = totalH + 36;
 
@@ -353,7 +363,7 @@ export function renderProspectsByStageWidget(data: ProspectsByStageWidget): stri
   }).join('');
 
   const body = `<div class="dash-bars">
-    <svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="${svgH}" role="img" aria-label="Prospects by stage: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
+    <svg viewBox="0 -${headroom} ${svgW} ${svgH + headroom}" width="100%" height="${svgH}" role="img" aria-label="Prospects by stage: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
       <line x1="${padX}" y1="${totalH + 8}" x2="${svgW - padX}" y2="${totalH + 8}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
       ${bars}
     </svg>
