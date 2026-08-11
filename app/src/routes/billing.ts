@@ -223,8 +223,6 @@ api.post('/checkout', async (c) => {
     session = await createSubscriptionCheckoutSession(c.env, {
       customerId,
       tier,
-      operatorName: user.name,
-      operatorEmail: user.email,
       orgId: org.id,
       successUrl,
       cancelUrl,
