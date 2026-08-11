@@ -248,8 +248,8 @@ function renderSignIn({ error }: { error: string | null }): string {
     <div class="auth-shell">
       <div class="auth-card">
         <div class="auth-brand">
-          <span class="brand-mark" aria-hidden="true">T</span>
-          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+          <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
+          <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
         </div>
         <h1 id="form-title">Sign in to TidySuite</h1>
         <p class="auth-sub" id="form-sub">Welcome back. Pick up where you left off.</p>
