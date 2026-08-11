@@ -457,10 +457,27 @@ appTimesheet.get('/', async (c) => {
 });
 
 // =============================================================================
-// GET /app/timesheet.csv — CSV export (same filters as the HTML page)
+// GET /app/timesheet.csv — CSV export (separate sub-app so the path
+// matches the URL the user actually hits).
 // =============================================================================
 
-appTimesheet.get('/.csv', async (c) => {
+const appTimesheetCsv = new Hono<{
+  Bindings: Env;
+  Variables: { user: SessionUser | null };
+}>();
+
+appTimesheetCsv.use('*', async (c, next) => {
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    c.set('user', (session?.user as SessionUser) ?? null);
+  } catch {
+    c.set('user', null);
+  }
+  await next();
+});
+
+appTimesheetCsv.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.text('Sign in first.', 401);
 
@@ -547,3 +564,4 @@ appTimesheet.get('/.csv', async (c) => {
 });
 
 export default appTimesheet;
+export { appTimesheetCsv };
