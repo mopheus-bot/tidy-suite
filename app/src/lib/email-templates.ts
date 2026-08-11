@@ -753,6 +753,77 @@ This invite expires in ${input.expiresInDays} days. If you weren't expecting thi
 }
 
 // ----------------------------------------------------------------------------
+// Crew invite (M3 — V2-M3-SCHEDULING-TIMEKEEPING.md)
+// ----------------------------------------------------------------------------
+//
+// One-time magic link sent when an office owner/admin invites a crew
+// member. The crew member doesn't have a password; they click the
+// link, get signed in via better-auth's magic-link plugin, and land
+// on /app/crew.
+//
+// Voice: same as the operator-facing Tidy voice (first name casual,
+// direct, no marketing fluff). The crew member is the person doing
+// the cleaning — they're not technical, they're not buying software.
+// "Here's your sign-in link. Click it. You're done."
+//
+// Token TTL: 24 hours (configured in lib/auth.ts magicLink plugin,
+// expiresIn: 86400). Crew check email on their phone, possibly in
+// a parking lot before a shift — 5 minutes (the better-auth default)
+// is too tight.
+
+/**
+ * Magic-link crew sign-in. One-time, 24h TTL. The "Create a
+ * password" line is intentional: most email clients will not show
+ * the link prominently, so we tell the crew member to click the
+ * big button (and not try to type a password on Tidy's sign-in
+ * page, which doesn't exist for crew).
+ */
+export function crewInvite(input: {
+  inviterName: string;
+  orgName: string;
+  signInUrl: string;
+  /** Hours until the magic link expires. */
+  expiresInHours: number;
+}): { subject: string; html: string; text: string } {
+  const subject = `Your sign-in link to ${input.orgName} on Tidy Crew`;
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME} <span style="font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;letter-spacing:0.12em;color:${COLORS.amber};margin-left:6px;">CREW</span></div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">You're on the crew at ${escapeHtml(input.orgName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">${escapeHtml(input.inviterName)} added you to the crew. Tap the button below to sign in — no password needed, this link is your sign-in.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.signInUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Sign in to Tidy Crew</a>
+    </p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:0 0 8px;">Or paste this link into your browser:</p>
+    <p style="font-size:12px;color:${COLORS.paper3};word-break:break-all;background:${COLORS.ink2};padding:10px 12px;border-radius:6px;font-family:ui-monospace,monospace;">${escapeHtml(input.signInUrl)}</p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:24px 0 0;">This link expires in ${input.expiresInHours} hours. If you weren't expecting this, you can safely ignore the email.</p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:12px 0 0;">Need a fresh link? Ask ${escapeHtml(input.inviterName)} to resend, or open the Tidy Crew app on your phone and tap "Send me a sign-in link".</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `You're on the crew at ${input.orgName}.
+
+${input.inviterName} added you to the crew. Tap the button to sign in — no password needed, this link is your sign-in.
+
+Sign in: ${input.signInUrl}
+
+This link expires in ${input.expiresInHours} hours. If you weren't expecting this, you can safely ignore the email.
+
+Need a fresh link? Ask ${input.inviterName} to resend, or open the Tidy Crew app on your phone and tap "Send me a sign-in link".
+
+— ${FROM_NAME}`;
+
+  return { subject, html, text };
+}
+
+// ----------------------------------------------------------------------------
 // White-glove (v0.9.1, §22.3 PR K)
 // ----------------------------------------------------------------------------
 //
