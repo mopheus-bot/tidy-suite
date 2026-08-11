@@ -130,13 +130,13 @@ export async function findOrCreateCustomer(
 // =============================================================================
 
 export type CreateSubscriptionCheckoutInput = {
-  /** Stripe customer ID (from findOrCreateCustomer). */
+  /** Stripe customer ID (from findOrCreateCustomer). The customer's
+   *  email is already attached to the Stripe customer, so we don't
+   *  pass it again — Stripe rejects requests with both `customer`
+   *  and `customer_email`. */
   customerId: string;
   /** Tier the customer chose. Picks the price ID. */
   tier: SubscriptionTier;
-  /** Operator's display name + email — for the Stripe receipt. */
-  operatorName?: string;
-  operatorEmail?: string;
   /** Org ID — copied to metadata for webhook correlation. */
   orgId: string;
   /** Public success URL. Stripe appends ?session_id={CHECKOUT_SESSION_ID}. */
@@ -185,9 +185,12 @@ export async function createSubscriptionCheckoutSession(
   form.append('metadata[tier]', input.tier);
   form.append('subscription_data[metadata][tidy_org_id]', input.orgId);
   form.append('subscription_data[metadata][tier]', input.tier);
-  if (input.operatorEmail) {
-    form.append('customer_email', input.operatorEmail);
-  }
+  // Note: Stripe rejects requests that pass BOTH `customer` (ID)
+  // and `customer_email` (string) — they're mutually exclusive.
+  // The customer's email is already attached to the Stripe customer
+  // (we set it in findOrCreateCustomer), so we don't need
+  // customer_email here. The Stripe receipt lands in the right
+  // inbox automatically.
 
   const headers: Record<string, string> = {
     'Authorization': `Bearer ${env.STRIPE_SECRET_KEY}`,
