@@ -1100,37 +1100,84 @@ Path 1 shipped 2026-08-10. Path 2 shipped 2026-08-10 (code is domain-agnostic �
 
 ---
 
-## 10b. PDF template layout (v0.9, locked 2026-08-10)
+## 10b. PDF template layout
 
-The bid proposal and the invoice both render to a single US-Letter PDF via `app/src/lib/pdf.ts`. The two templates share a common header + signature block, locked in v0.9 after observing layout overlap and signature-line placement bugs in the v0.8 PDF.
+The bid proposal and the invoice both render to a single US-Letter PDF via `app/src/lib/pdf.ts`.
+
+- **Invoice**: stable v0.9 layout. Same brand, header, signature block as the proposal.
+- **Proposal**: **v3 redesign (locked 2026-08-11)** — TidySuite brand refresh + adaptive layout by item count. See §10b.6.
 
 ### 10b.1 Why one-page
 
-The v1 PDF is a one-page document. Bids with > 32 line items trip a `P_MAX_LINE_ITEMS` guard and throw a clear error directing the operator to the v2 long-bid template. The vast majority of cleaning bids fit (typical bid is 4-12 areas); forcing one page keeps the customer-facing artifact tight and makes the printed/signed copy a single sheet. The invoice is always one page by nature.
+The v1 PDF is a one-page document. Bids with > 16 line items trip a `P_MAX_LINE_ITEMS` guard and throw a clear error directing the operator to the v2 long-bid template. The vast majority of cleaning bids fit (typical bid is 4-12 areas); forcing one page keeps the customer-facing artifact tight and makes the printed/signed copy a single sheet.
 
-### 10b.2 Header layout (v0.9, locked)
+### 10b.2 Proposal v3 redesign (locked 2026-08-11)
 
-The header is a three-row structure: **eyebrow above title above date** — three separate vertical bands, with each text element fully inside its own row. The v0.8 layout stacked PROPOSAL/title/date at almost the same y, which caused the title and date to crash into each other on long titles and the PROPOSAL eyebrow to kiss the title baseline. The v0.9 fix:
+The proposal PDF was rebuilt top-to-bottom on 2026-08-11 to match the TidySuite brand and ship the operator's "show your work" ask. Locked in via the `app/scripts/sample-bid-v3.mjs` sample, the design is:
+
+**Top block (header):**
+- T monogram (22×22 purple square, cream "T")
+- "Cleaning Proposal" — 32pt Times Bold Italic, ink color
+- Date in top-right (9pt, ink-soft)
+- Thin purple rule under the title
+
+**Customer block (subtitle):**
+- Customer name — 14pt Helvetica Bold, ink
+- Site address — 10pt Helvetica, ink-soft
+
+**LINE ITEMS table:**
+- Each row: main row + sub-line
+  - Main row: description left, freq + price right (11pt main, 10pt freq, 11pt price)
+  - Sub-line indented 18pt: `x1 · 2,000 sqft · 4.5 hrs · $58.00/hr` (9pt helv, ink-soft)
+  - Hairline rule between rows
+- Sub-categories (`count`, `sqft`, `hours`, `rate`) are toggleable per bid — see `bids.show_sub_categories` JSON column. Default = all four on.
+
+**SCOPE OF WORK block:**
+- Eyebrow + 4-6 bullets, 14pt apart
+- Default bullets cover service schedule, what's included, walkthrough cadence, pricing validity, cancellation, payment terms
+- Override via `input.scopeLines` (and the per-bid scope is also configurable in the bid form — future slice)
+
+**Bottom block (anchored to bottom of page):**
+- "Monthly Total" label + 28pt Times Bold Italic amount, ink
+- Hairline rule, then `ACCEPTED BY` / `DATE` labels + signature lines (INK_2 mid-tone)
+- "From" branding right-aligned (operator name + email + phone) — sits just above the footer rule
+- TidySuite · tidyhq.app + `Proposal · YYYY-MM-DD` footer
+
+**Adaptive layout by line-item count** (locked 2026-08-11):
+
+| Count | Layout | Body font | Spacing | Total size | SCOPE bullets |
+|------:|--------|----------:|---------|-----------:|--------------:|
+| 1-4 | 1-column, full v3 | 11pt | 16/16/18 | 28pt | 6 |
+| 5-8 | 1-column, compressed | 10pt | 12/10/12 | 24pt | 4 |
+| 9-16 | 2-column | 9pt | 12/8/14 | 22pt | 4 |
+| 17+ | **throw** "use long-bid template" | — | — | — | — |
+
+**Rule (2026-08-11): after 8 items → 2-column.** This is the v3 hard-cap strategy. The 1-column can't fit more than ~4 items with the 6-bullet SCOPE block + 28pt total + sig + From + footer. The 5-8 compressed branch uses tighter spacing and 4-bullet SCOPE to fit one page. The 9-16 branch splits the table into two columns (8 per column) with tighter font. Anything beyond 16 throws with a clear "use the long-bid template" message — that's a future slice.
+
+**Sample scripts (the design source of truth):**
+- `app/scripts/sample-bid-v3.mjs` — 4 items, canonical v3 1-column (the design lock-in)
+- `app/scripts/sample-bid-v3-hardcap.mjs` — 16 items, 1-column (overflows, kept as the "what doesn't fit" reference)
+- `app/scripts/sample-bid-v3-hardcap-2col.mjs` — 16 items, 2-column (the hard-cap strategy)
+- `app/scripts/sample-bid-v3.mjs` — the design source of truth
+
+### 10b.3 Header layout (proposal v3, locked 2026-08-11)
+
+The proposal v3 header is intentionally simple: a single "Cleaning Proposal" line with a T monogram, date in the top-right, and a thin purple rule. No eyebrow / title / subtitle stack — that's a v0.9 carryover that didn't match the TidySuite brand. The v3 layout:
 
 ```
-[ monogram ]   [ PROPOSAL ]                  [ date ]
-               [ bid title           ]        [ cover subtitle ]
-─────────────────────────────────────────────────────────────
+[ T ]   Cleaning Proposal                                August 11, 2026
+─────────────────────────────────────────────────────────────────────────
 ```
 
 Concrete rules:
-- Monogram on the left, 24×24 purple square, cream "T". Position: `P_MARGIN, ctx.y - monoSize`.
-- "PROPOSAL" eyebrow (8pt, amber) immediately to the right of the monogram, in row 1.
-- Bid title (18pt, bold, ink) in row 2 directly below the eyebrow, same x. The title row is **the full P_HEADER_HEIGHT** (36pt) below the eyebrow baseline so the title cannot overlap the eyebrow on any title length.
-- Date (10pt, paper-3) on the right side, row 1, right-aligned.
-- Optional coverSubtitle (9pt, primary) on the right side, row 2, right-aligned.
-- The `ctx.y -= P_HEADER_HEIGHT` decrement happens AFTER all four header elements are drawn, so the table starts cleanly at the next band.
+- T monogram (22×22 purple square, cream "T") at the top-left, 72pt from the page edge.
+- "Cleaning Proposal" — 32pt Times Bold Italic, ink color, immediately to the right of the monogram. Position: `MARGIN_X + monoSize + 14` for x, baseline at the monogram's top + `monoSize - 6`.
+- Date (9pt Helvetica, ink-soft) in the top-right, right-aligned, baseline aligned with the title cap.
+- Purple rule (0.75pt, primary) drawn 28pt below the monogram's bottom, spanning the full content width.
 
-All numbers in `app/src/lib/pdf.ts` use the `P_*` constants — `P_HEADER_HEIGHT`, `P_MARGIN`, `P_FONT_TITLE`, `P_FONT_TINY`. Bump a constant to shift the whole doc; no magic numbers in draw calls.
+### 10b.4 Signature block (proposal v3, locked 2026-08-11)
 
-### 10b.3 Signature block (v0.9, locked)
-
-The signature block is the standard legal-doc pattern: **small label at the top, hairline rule below, blank space for the ink, then nothing else.** The v0.8 layout had the rule crossing through the label's bottom edge (2pt of separation, with the rule sitting on top of the label's descenders). The v0.9 fix:
+The v3 signature block is the standard legal-doc pattern, sandwiched between the Monthly Total and the "From" branding:
 
 ```
 ─── (thin rule above the block) ───────────────────────────
@@ -1140,20 +1187,28 @@ _______________________________        ______________________
 ```
 
 Concrete rules:
-- Thin rule (0.5pt, RULE color) drawn 8pt above the labels to separate from the terms block above.
-- "ACCEPTED BY" label (8pt, bold, paper-3) on the left, "DATE" label on the right, both in the SAME row.
-- Signature line: starts 90pt right of the left margin, runs 270pt, drawn 12pt BELOW the label baseline (so the label sits above the line, with clear visual separation).
-- Date line: similar treatment on the right, runs from `PAGE_WIDTH - P_MARGIN - 130` to `PAGE_WIDTH - P_MARGIN`.
-- The block is anchored at a fixed distance from the bottom margin (not a fixed distance from the previous content) so it sits in the same place on every page regardless of how many terms are listed.
+- Thin rule (0.5pt, hairline) drawn 28pt BELOW the total amount baseline.
+- "ACCEPTED BY" label (8pt, bold, ink-soft) on the left, "DATE" label on the right, both in the SAME row.
+- Signature line: starts 90pt right of the left margin, runs 200pt wide, drawn 16pt below the label baseline.
+- Date line: 130pt wide, drawn on the right side.
+- Line color: INK_2 (mid-tone between INK and INK_SOFT) — softer than the heavy rule, but visible against the cream paper.
+- "From" branding sits 30pt below the signature line baseline, right-aligned, 9pt helv ink-soft. Format: `From <name>  ·  <email>  ·  <phone>`.
 
-All signature-block constants live next to the other `P_*` constants in `app/src/lib/pdf.ts`. Same template is applied to the invoice PDF for consistency — the invoice's "ACCEPTED BY" / "DATE" pair (or invoice-equivalent) uses the same vertical geometry.
+### 10b.5 Files touched (proposal v3, locked 2026-08-11)
 
-### 10b.4 Files touched
+- `app/src/lib/pdf.ts` — full rewrite of `renderBidProposal` (v0.9 → v3). The new renderer uses the TidySuite brand tokens (ink `#241538`, paper `#F5EFE6`, primary purple `#663399`, hairline `#C7BEB1`), 32pt Times Bold Italic headline, 2-column adaptive table for >8 items, SCOPE block, sig block, and "From" branding. The invoice renderer is unchanged.
+- `app/src/lib/__tests__/pdf.test.ts` — 15 tests, including: 1-col ≤8, 2-col 9-16, overflow guard at 17+, sub-category toggles, custom scope lines.
+- `app/src/db/schema.ts` — added `count INTEGER DEFAULT 1` and `freq TEXT DEFAULT 'monthly'` to `bidLineItems`; added `showSubCategories TEXT` to `bids`.
+- `app/migrations/0025_bid_line_items_count_freq.sql` — `bid_line_items` gets `count` + `freq`.
+- `app/migrations/0026_bids_show_sub_categories.sql` — `bids` gets `show_sub_categories` (JSON array of `count`/`sqft`/`hours`/`rate`).
+- `app/src/routes/bids.ts` — `renderBidPdf` passes `count`, `freq`, and parsed `showSubCategories` to the renderer. PATCH handler validates + serializes `showSubCategories`.
+- `app/src/routes/app-bid-detail.ts` — quick-edit form gains 4 sub-category checkboxes; wires the JSON to the PATCH body.
+- `app/scripts/sample-bid-v3.mjs` — design source of truth (4 items, canonical v3).
+- `app/scripts/sample-bid-v3-hardcap.mjs` — 16 items in 1 column (overflows; reference for "what doesn't fit").
+- `app/scripts/sample-bid-v3-hardcap-2col.mjs` — 16 items in 2 columns (the hard-cap strategy).
+- `app/src/lib/page.ts` — `.check` class for the inline checkbox row.
 
-- `app/src/lib/pdf.ts` — header layout rework, signature block rework, `P_*` constants added/renamed. ~80 lines of layout, no schema change.
-- `app/src/lib/__tests__/pdf.test.ts` — add tests for: header vertical separation (eyebrow and title baselines differ by ≥ 10pt), signature line vertical separation (line is ≥ 10pt below the label baseline), date right-alignment doesn't collide with the title (assert date x is > 0.5 × PAGE_WIDTH when title is at minimum length).
-
-### 10b.5 Why the same template for invoices
+### 10b.6 Why the same template for invoices
 
 The customer-facing PDF artifact needs to feel like the same product. The invoice and the proposal share a brand mark, header layout, signature block, footer treatment, and totals typography. Two visually different documents would signal "this came from two different systems" — which is true (different routes) but should not be visible. The lockstep is intentional; if we ever want to diverge, that's a v2 conversation.
 
