@@ -252,8 +252,8 @@ function renderSignIn({ error }: { error: string | null }): string {
     <div class="auth-shell">
       <div class="auth-card">
         <div class="auth-brand">
-          <span class="brand-mark">T</span>
-          <span style="font-family:'Fraunces',Georgia,serif;font-size:20px;font-weight:500;letter-spacing:-0.02em;">Tidy</span>
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
         </div>
         <h1 id="form-title">Sign in to Tidy</h1>
         <p class="auth-sub" id="form-sub">Welcome back. Pick up where you left off.</p>

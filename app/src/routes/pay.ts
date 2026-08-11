@@ -72,18 +72,18 @@ const PUBLIC_CSS = `
   }
   .shell { max-width: 640px; margin: 0 auto; padding: 48px 24px 64px; }
   .brand {
-    display: inline-flex; align-items: center; gap: 10px;
-    font-family: 'Fraunces', Georgia, serif;
-    font-size: 20px; font-weight: 500; letter-spacing: -0.02em;
-    color: var(--paper); text-decoration: none; margin-bottom: 32px;
+    display: inline-flex; align-items: baseline; gap: 0;
+    font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+    font-size: 22px; font-weight: 700; letter-spacing: 0.01em;
+    color: var(--amber); text-decoration: none; margin-bottom: 32px;
   }
   .brand-mark {
-    width: 28px; height: 28px;
-    background: var(--primary); border-radius: 5px;
-    display: inline-flex; align-items: center; justify-content: center;
-    color: var(--paper); font-weight: 700; font-size: 16px;
-    font-family: 'Fraunces', Georgia, serif;
+    display: inline-block;
+    background: transparent; width: auto; height: auto; border-radius: 0;
+    color: var(--amber); font-weight: 800; font-size: 22px; line-height: 1;
+    font-family: 'Outfit', 'Inter', system-ui, sans-serif;
   }
+  .brand-wordmark { display: inline-block; color: var(--amber); font-family: 'Outfit', 'Inter', system-ui, sans-serif; font-weight: 700; font-size: 22px; line-height: 1; letter-spacing: 0.01em; }
   h1 { font-family: 'Fraunces', Georgia, serif; font-size: 32px; margin: 0 0 8px; font-weight: 500; }
   .eyebrow {
     font-family: ui-monospace, 'JetBrains Mono', monospace;

@@ -143,13 +143,14 @@ export async function computeTrialHealth(
  * This function returns the limit for a given tier; the route
  * reads the org's tier from the session and looks up the limit.
  */
-export function llmMonthlyLimitForTier(tier: 'free' | 'solo' | 'pro' | 'business' | string | null | undefined): number {
+export function llmMonthlyLimitForTier(tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | string | null | undefined): number {
   switch (tier) {
-    case 'free':     return 3;
-    case 'solo':     return 25;
-    case 'pro':      return 100;
-    case 'business': return Number.POSITIVE_INFINITY; // unlimited
-    default:         return 3; // unknown tier — treat as free
+    case 'free':      return 3;
+    case 'solo':      return 25;
+    case 'pro':       return 100;
+    case 'business':  return Number.POSITIVE_INFINITY; // v1 cohort — keep unlimited
+    case 'corporate': return 2000; // pricing-V2 plan
+    default:          return 3; // unknown tier — treat as free
   }
 }
 
@@ -161,7 +162,7 @@ export function llmMonthlyLimitForTier(tier: 'free' | 'solo' | 'pro' | 'business
 export async function getLlmUsageThisMonth(
   env: D1Database,
   orgId: string,
-  tier: 'free' | 'solo' | 'pro' | 'business' | string | null | undefined,
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | string | null | undefined,
 ): Promise<{ used: number; limit: number; remaining: number }> {
   const limit = llmMonthlyLimitForTier(tier);
   if (limit === Number.POSITIVE_INFINITY) {

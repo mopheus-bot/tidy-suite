@@ -216,40 +216,88 @@ p { margin: 0; }
 
 .brand {
   display: inline-flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: 0;
   text-decoration: none;
-  color: var(--paper);
-  font-family: 'Fraunces', Georgia, serif;
-  font-weight: 500;
+  color: var(--amber);
+  font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+  font-weight: 700;
   font-size: 22px;
-  letter-spacing: -0.02em;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  position: relative;
+  top: 2px;
 }
 .brand-mark {
-  width: 30px;
-  height: 30px;
-  background: var(--primary);
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--on-primary);
+  display: inline-block;
+  color: var(--amber);
+  font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1;
+  background: transparent;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  font-style: normal;
+  letter-spacing: 0.01em;
+}
+.brand-mark .char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(8px) scale(0.9);
+  filter: blur(2.5px);
+  animation: brandBrush 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both;
+}
+.brand-wordmark {
+  display: inline-block;
+  color: var(--amber);
+  font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
   font-weight: 700;
-  font-size: 18px;
-  font-family: 'Fraunces', Georgia, serif;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+.brand-wordmark .char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(8px) scale(0.9);
+  filter: blur(2.5px);
+  animation: brandBrush 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* Per-letter stagger so each character brushes in left-to-right, then holds. */
+.brand-wordmark .char:nth-child(1) { animation-delay: 0.18s; }
+.brand-wordmark .char:nth-child(2) { animation-delay: 0.28s; }
+.brand-wordmark .char:nth-child(3) { animation-delay: 0.38s; }
+.brand-wordmark .char:nth-child(4) { animation-delay: 0.48s; }
+.brand-wordmark .char:nth-child(5) { animation-delay: 0.58s; }
+
+@keyframes brandBrush {
+  0%   { opacity: 0; transform: translateY(8px) scale(0.9); filter: blur(2.5px); }
+  100% { opacity: 1; transform: translateY(0)   scale(1);   filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark .char,
+  .brand-wordmark .char {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
 }
 
 .nav-actions { display: inline-flex; align-items: center; gap: 8px; }
 .nav-link {
-  color: var(--paper-2);
+  color: var(--amber);
   text-decoration: none;
   font-size: 14px;
   padding: 8px 12px;
   border-radius: 6px;
   transition: color 200ms ease, background 200ms ease;
 }
-.nav-link:hover { color: var(--paper); background: var(--rule); }
-.nav-link[aria-current="page"] { color: var(--paper); }
+.nav-link:hover { color: #F5D678; background: rgba(232, 184, 71, 0.10); }
+.nav-link[aria-current="page"] { color: #F5D678; font-weight: 600; }
 
 .theme-toggle {
   background: transparent;
@@ -1532,6 +1580,12 @@ section { padding: 120px 0; position: relative; }
   white-space: nowrap;
   z-index: 1;
 }
+/* Team-trial variant of the highlight tag — same shape, different copy
+ * so the visitor can tell at a glance which kitchen sink they're
+ * looking at. Used on the Corporate card on /pricing + /trial. */
+.tier-card.trial-highlight-team::before {
+  content: '✦  14-day team trial';
+}
 .tier-card .tier-name {
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
@@ -1564,6 +1618,21 @@ section { padding: 120px 0; position: relative; }
   color: rgba(36, 21, 56, 0.55);
   margin-bottom: 24px;
   min-height: 16px;
+}
+/* Section label between the two list sections inside a tier card.
+ * Each card has a "Limits" list and a "Features" list, separated by
+ * a small uppercase mono label. Same visual treatment as the
+ * tier-name so the typography reads as one family. */
+.tier-card .tier-section-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.20em;
+  text-transform: uppercase;
+  color: rgba(36, 21, 56, 0.50);
+  margin: 20px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(36, 21, 56, 0.10);
+  font-weight: 700;
 }
 .tier-card .tier-features {
   list-style: none;
@@ -1619,6 +1688,120 @@ section { padding: 120px 0; position: relative; }
   color: var(--on-primary);
 }
 .tier-card.featured .tier-cta:hover { background: var(--primary-deep); border-color: var(--primary-deep); color: var(--on-primary); }
+
+/* ---------- TRIAL PICKER CARDS (used on /trial) ---------- */
+/* The /trial page is a picker, not a price grid. Two cards side-by-side
+ * (stacked on mobile), each one a "pick this trial" decision. The
+ * `.is-selected` modifier is added by the inline script when the URL
+ * has ?solo=1 or ?team=1 — that card gets the primary outline so the
+ * visitor knows which one the previous page pre-picked. */
+.trial-pick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+.trial-pick-card {
+  background: var(--paper);
+  border: 1px solid rgba(36, 21, 56, 0.10);
+  border-radius: 18px;
+  padding: 32px 28px;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  box-shadow:
+    0 0 36px 4px var(--primary-shine),
+    0 4px 12px rgba(0, 0, 0, 0.30);
+  position: relative;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+.trial-pick-card.is-selected {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 36px 4px var(--primary-shine),
+    0 0 0 1px var(--primary),
+    0 4px 12px rgba(0, 0, 0, 0.30);
+}
+.trial-pick-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(36, 21, 56, 0.55);
+  margin-bottom: 12px;
+}
+.trial-pick-title {
+  font-family: 'Fraunces', serif;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 0 0 8px;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.trial-pick-subtitle {
+  font-size: 14px;
+  color: var(--ink-3);
+  margin: 0 0 20px;
+  line-height: 1.4;
+}
+.trial-pick-features {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-3);
+  flex-grow: 1;
+}
+.trial-pick-features li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.trial-pick-features li::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23663399' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='3 8 7 12 13 4'/></svg>");
+  background-size: contain;
+  background-repeat: no-repeat;
+  margin-top: 3px;
+}
+.trial-pick-cta {
+  margin-top: auto;
+  text-align: center;
+  padding: 14px 24px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  color: var(--on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 200ms ease;
+}
+.trial-pick-cta:hover {
+  background: var(--primary-deep);
+  border-color: var(--primary-deep);
+}
+.trial-pick-foot {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.55);
+  margin: 12px 0 0;
+  text-align: center;
+  line-height: 1.4;
+}
+@media (max-width: 768px) {
+  .trial-pick-grid { grid-template-columns: 1fr; }
+}
 
 /* ---------- COMPARISON TABLE (used on /pricing) ---------- */
 .compare-wrap {

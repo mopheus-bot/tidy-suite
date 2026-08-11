@@ -134,7 +134,7 @@
       title: "You've already used your trial",
       body:
         "Your account is on the Free tier. " +
-        "Upgrade to Solo, Pro, or Business anytime from " +
+        "Upgrade to Solo, Pro, Business, or Corporate anytime from " +
         '<a href="/app/billing">/app/billing</a>.',
     },
     converted: {

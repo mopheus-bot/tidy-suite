@@ -35,11 +35,11 @@
   <meta name="twitter:title" content="Tidy — From building walk-through to signed proposal in 20 minutes." />
   <meta name="twitter:description" content="Tidy is the bidding engine all cleaning companies actually want." />
 
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "45315a6252544888a1f2b2c6a7d92f2a"}'></script>
@@ -222,38 +222,80 @@
 
     .brand {
       display: inline-flex;
-      align-items: center;
-      gap: 10px;
+      align-items: baseline;
+      gap: 0;
       text-decoration: none;
-      color: var(--paper);
-      font-family: 'Fraunces', Georgia, serif;
-      font-weight: 500;
+      color: var(--amber);
+      font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+      font-weight: 700;
       font-size: 22px;
-      letter-spacing: -0.02em;
+      line-height: 1;
+      letter-spacing: 0.01em;
+      position: relative;
+      top: 2px;
     }
     .brand-mark {
-      width: 30px;
-      height: 30px;
-      background: var(--terra);
-      border-radius: 6px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--ink);
+      display: inline-block;
+      color: var(--amber);
+      font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+      font-weight: 800;
+      font-size: 22px;
+      line-height: 1;
+      background: transparent;
+      width: auto;
+      height: auto;
+      border-radius: 0;
+      letter-spacing: 0.01em;
+    }
+    .brand-mark .char {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(8px) scale(0.9);
+      filter: blur(2.5px);
+      animation: brandBrush 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both;
+    }
+    .brand-wordmark {
+      display: inline-block;
+      color: var(--amber);
+      font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
       font-weight: 700;
-      font-size: 18px;
+      font-size: 22px;
+      line-height: 1;
+      letter-spacing: 0.01em;
+    }
+    .brand-wordmark .char {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(8px) scale(0.9);
+      filter: blur(2.5px);
+      animation: brandBrush 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    .brand-wordmark .char:nth-child(1) { animation-delay: 0.18s; }
+    .brand-wordmark .char:nth-child(2) { animation-delay: 0.28s; }
+    .brand-wordmark .char:nth-child(3) { animation-delay: 0.38s; }
+    .brand-wordmark .char:nth-child(4) { animation-delay: 0.48s; }
+    .brand-wordmark .char:nth-child(5) { animation-delay: 0.58s; }
+    @keyframes brandBrush {
+      0%   { opacity: 0; transform: translateY(8px) scale(0.9); filter: blur(2.5px); }
+      100% { opacity: 1; transform: translateY(0)   scale(1);   filter: blur(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .brand-mark .char, .brand-wordmark .char {
+        animation: none; opacity: 1; transform: none; filter: none;
+      }
     }
 
     .nav-actions { display: inline-flex; align-items: center; gap: 8px; }
     .nav-link {
-      color: var(--paper-2);
+      color: var(--amber);
       text-decoration: none;
       font-size: 14px;
       padding: 8px 12px;
       border-radius: 6px;
       transition: color 200ms ease, background 200ms ease;
     }
-    .nav-link:hover { color: var(--paper); background: var(--rule); }
+    .nav-link:hover { color: #F5D678; background: rgba(232, 184, 71, 0.10); }
+    .nav-link[aria-current="page"] { color: #F5D678; font-weight: 600; }
 
     .btn-cta-header {
       background: var(--terra);
@@ -1406,9 +1448,9 @@
 
   <header class="site-header" id="siteHeader">
     <div class="wrap">
-      <a class="brand" href="#top" aria-label="Tidy — home">
-        <span class="brand-mark">T</span>
-        <span>Tidy</span>
+      <a class="brand" href="#top" aria-label="TidySuite — home">
+        <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
+        <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
       </a>
       <div class="nav-actions">
         <a class="nav-link" href="#inside">Inside</a>
@@ -1780,58 +1822,58 @@
           <h2 style="margin-top: 24px;">Public. Transparent.<br>No "request a demo" gate.</h2>
           <p class="lede" style="margin-top: 20px;">The free tier is a real free tier — you can stay free forever at low volume. Pay when Tidy earns its keep.</p>
         </div>
-        <p style="font-size: 13px; color: var(--paper-3); margin-top: -32px; margin-bottom: 32px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.04em;">During private beta, all access is by application. Pick a tier; we'll match you to the right one.</p>
+        <p style="font-size: 13px; color: var(--paper-3); margin-top: -32px; margin-bottom: 32px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.04em;">Two categories, five tiers. Free is a real free tier. The 14-day trial unlocks the kitchen sink for each category. <a href="/pricing" style="color: var(--paper); text-decoration: underline; text-underline-offset: 2px;">See full pricing</a>.</p>
         <div class="pricing">
           <div class="price-card reveal">
             <div class="price-tier">Free</div>
             <div class="price-amount"><span class="num">$0</span><span class="per">/mo</span></div>
             <div class="price-annual">Forever-free at low volume</div>
             <ul class="price-features">
-              <li>1 user · 1 org</li>
+              <li>1 user · 1 Team · 1 price profile</li>
               <li>3 bids / month · 5 customers</li>
-              <li>Print-and-sign PDFs</li>
-              <li>Tidy brand emails</li>
+              <li>Native e-sign (unlimited)</li>
+              <li>Print-and-sign PDFs + Tidy brand emails</li>
             </ul>
-            <a class="price-cta" href="#beta">Apply</a>
+            <a class="price-cta" href="/app?mode=signup&amp;tier=free">Start on Free</a>
           </div>
           <div class="price-card reveal">
             <div class="price-tier">Solo</div>
             <div class="price-amount"><span class="num">$24</span><span class="per">/mo</span></div>
-            <div class="price-annual">Monthly billing — annual coming in v2</div>
+            <div class="price-annual">Monthly billing · annual coming in v2</div>
             <ul class="price-features">
-              <li>1 user · 1 org · 1 price profile</li>
+              <li>1 user · 1 Team · 1 price profile</li>
               <li>25 bids / month · 50 customers</li>
-              <li>10 DocuSign envelopes / month</li>
+              <li>Native e-sign (unlimited)</li>
               <li>Branded share links + view tracking</li>
-              <li>Concierge support (M-F)</li>
+              <li>Concierge support (M–F)</li>
             </ul>
-            <a class="price-cta" href="#beta">Apply</a>
+            <a class="price-cta" href="/app?mode=signup&amp;tier=solo">Start on Solo</a>
           </div>
           <div class="price-card featured reveal">
             <div class="price-tier">Pro</div>
             <div class="price-amount"><span class="num">$59</span><span class="per">/mo</span></div>
             <div class="price-annual">Monthly billing — annual coming in v2</div>
             <ul class="price-features">
-              <li>1 user · 3 price profiles</li>
+              <li>Up to 5 users · 1 Team</li>
               <li>100 bids / month · 200 customers</li>
-              <li>30 DocuSign envelopes / month</li>
-              <li>Everything in Solo</li>
-              <li>Concierge support (priority)</li>
+              <li>100 AI drafts / month</li>
+              <li>Unlimited recurring contracts + autopay</li>
+              <li>The morning brief (in-app + email)</li>
             </ul>
-            <a class="price-cta" href="#beta">Apply</a>
+            <a class="price-cta" href="/pricing">See full pricing</a>
           </div>
           <div class="price-card reveal">
             <div class="price-tier">Business</div>
             <div class="price-amount"><span class="num">$99</span><span class="per">/mo</span></div>
             <div class="price-annual">14-day trial · monthly billing</div>
             <ul class="price-features">
-              <li>Up to 5 users · up to 5 orgs</li>
-              <li>500 bids / month · unlimited customers</li>
-              <li>100 DocuSign envelopes / month</li>
-              <li>White-glove onboarding</li>
+              <li>Up to 100 users · 1–5 Teams</li>
+              <li>500 bids / month · 1,000 customers</li>
+              <li>200 AI drafts / month</li>
+              <li>White-glove onboarding (1–2h with the team)</li>
               <li>Your own email domain (DKIM/SPF verified)</li>
             </ul>
-            <a class="price-cta" href="#beta">Apply</a>
+            <a class="price-cta" href="/pricing">See full pricing</a>
           </div>
         </div>
       </div>
@@ -1918,7 +1960,7 @@
   <footer class="site-footer">
     <div class="wrap">
       <div class="footer-row" style="justify-content:center;gap:8px;">
-        <span style="font-family:'Fraunces',serif;font-size:16px;color:var(--paper);font-weight:500;">Tidy</span>
+        <span style="font-family:'Outfit','Inter',sans-serif;font-size:16px;color:var(--amber);font-weight:700;letter-spacing:0.01em;">TidySuite</span>
         <span style="color:var(--paper-3);">·</span>
         <span style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--paper-3);">© 2026</span>
         <span style="color:var(--paper-3);">·</span>

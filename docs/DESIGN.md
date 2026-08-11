@@ -316,11 +316,74 @@ body {
 
 ### 5.3 Brand mark
 
-- 32×32 SVG, `#663399` square (`rx=6`), cream `#F5EFE6` "T" in Georgia/serif.
-- Same mark in favicon (`public/index.html` link tag + `renderShell` link).
-- The PDF cover footer uses a 6pt purple rule + cream "Tidy" mark.
+- **v0.9.3 (locked 2026-08-10) — Modern sans-serif "TidySuite" with one-time
+  brush-in animation. Applies to ALL pages — marketing, dashboard, auth,
+  pay, invite-accept.**
+  - **Wordmark:** `TidySuite` rendered in **Outfit** (Google Fonts), mixed case
+    (`T` uppercase, `idy` lowercase, `OS` uppercase). Brand amber `#E8B847`.
+    The `T` (brand-mark) is set at weight 800 for slight emphasis; the rest
+    of the wordmark is weight 700. Both at 22px (same size) so the whole
+    word reads as one cohesive word with no visible gap between `T` and
+    `i` (the flex container uses `gap: 0` and `align-items: baseline`).
+  - **One-time animation.** Every character of the wordmark brushes in
+    left-to-right with a per-letter stagger (0.10s between letters) when
+    the page loads, then HOLDS in the final state. Each letter animates
+    from `opacity:0; translateY(8px); scale(0.9); blur(2.5px)` to
+    `opacity:1; translateY(0); scale(1); blur(0)` over 0.9s using
+    `cubic-bezier(0.2, 0.8, 0.2, 1)`. The keyframe uses `both` fill mode
+    so the final state is preserved. No loop, no fade-out, no redraw.
+    Reload the page to see the animation again.
+  - **All navbar items yellow, on every page.** Every `.nav-link` (marketing
+    pages) and `.topnav a` (dashboard) is rendered in `--amber: #E8B847`.
+    Hover state is a brighter `#F5D678` on a low-alpha amber wash. The
+    dashboard's active state (`.topnav a.active`) keeps the purple-gradient
+    pill + cream text for clear visual distinction.
+  - **Applies everywhere:** all 8 marketing pages (`index`, `about`,
+    `contact`, `pricing`, `privacy`, `terms`, `trial`, `404`), the
+    dashboard (`app/src/lib/page.ts` topbar used on every `/app/*` page),
+    sign-in / sign-up (`app/src/routes/app.ts` auth-card), invite-accept
+    (`app/src/routes/invite-accept.ts` — 4 brand instances), and the
+    payment pages (`app/src/routes/pay.ts` — 2 brand instances).
+  - **Favicon:** SVG, 32×32, `--primary-deep: #4F2670` square (`rx=6`) with
+    a heavy Outfit `T` (font-weight 800) in `--amber: #E8B847`.
+  - **Accessibility:** the animation respects `prefers-reduced-motion: reduce`
+    — when the user has motion-reduced, the wordmark renders statically
+    with full opacity and no transforms. Wordmark text is marked
+    `aria-hidden="true"` on the per-letter spans and surfaced via the
+    `aria-label="TidySuite — home"` on the parent `<a class="brand">`.
+  - **Aria-label everywhere:** "TidySuite — home" on every page's brand link
+    (or just "TidySuite" on the dashboard since the wordmark sits inside the
+    app shell).
+  - **Replaces:** the v0.9.2 cursive "tidyos." with looping animation.
+    The user asked for the same warm brand feel but with a modern, heavier
+    sans-serif treatment and a one-time (not looping) reveal.
 
-**v0.9 — Logo decision deferred.** The current "T" monogram is the v0.8 mark and ships in production. The full wordmark + monogram lockup is an open question (see §14). On 2026-08-10 we generated six candidate directions into `_logos-options/` (3 monogram refinements: sparkle, tab, sweep; 3 wordmark lockups: Fraunces serif, modern sans, italic with spark). The actual decision — which monogram accent, which typographic voice for the wordmark, whether to ship a lockup at all or refine the monogram alone — gets made in a follow-up conversation. Until then, the v0.8 monogram is the source of truth in the codebase; no code changes here until the decision lands.
+- **v0.9.2 (superseded 2026-08-10)** — Cursive "tidyos." with looping
+  brush-out animation. Live for ~3 hours before the user asked to swap
+  the font to a modern sans-serif and stop the loop. The Allura cursive
+  + 6.5s loop is no longer in the codebase. Kept here as historical
+  record of the iteration.
+
+- **v0.9.1 — Logo decision deferred.** The current "T" monogram is the v0.8 mark
+  and ships in production. The full wordmark + monogram lockup is an open question
+  (see §14). On 2026-08-10 we generated six candidate directions into
+  `_logos-options/` (3 monogram refinements: sparkle, tab, sweep; 3 wordmark
+  lockups: Fraunces serif, modern sans, italic with spark). The actual decision
+  — which monogram accent, which typographic voice for the wordmark, whether to
+  ship a lockup at all or refine the monogram alone — gets made in a follow-up
+  conversation. Until then, the v0.8 monogram is the source of truth in the
+  codebase; no code changes here until the decision lands.
+
+  **Superseded 2026-08-10** — see v0.9.2 then v0.9.3 above. The
+  `_logos-options/` directions were not selected; the live-animated cursive
+  wordmark (v0.9.2) and then the modern sans-serif TidySuite (v0.9.3) are the
+  chosen direction. The PNGs in `_logos-options/` and the raster
+  `_wordmark-v*.png` / `_tmonogram-v*.png` from the early v0.9.2 candidate
+  round are kept for historical reference but are not the source of truth.
+
+- **v0.8 (frozen, no longer in code):** 32×32 SVG, `#663399` square
+  (`rx=6`), cream `#F5EFE6` "T" in Georgia/serif. Same mark in favicon.
+  The PDF cover footer used a 6pt purple rule + cream "Tidy" mark.
 
 ### 5.4 Earth-tone → purple evolution (v0.5 → v0.9)
 
@@ -343,6 +406,14 @@ The brand mark also evolved:
 - v0.9: **logo decision deferred** — see §5.3. The existing "T" monogram
   is unchanged in code. The wordmark + monogram lockup is in
   `_logos-options/` pending a follow-up conversation.
+- v0.9.2: **cursive "tidyos." with live brush-out animation** — see §5.3.
+  Allura web font, brand amber, per-letter stagger reveal on a 6.5s loop.
+  All nav links flipped to amber. v0.8 monogram replaced everywhere
+  (navbar, favicon). Static raster og.png still TODO.
+- v0.9.3: **modern sans-serif "TidySuite" with one-time brush-in animation** —
+  see §5.3. Outfit web font (weight 700-800), brand amber, same per-letter
+  stagger but plays ONCE on page load and holds (no loop). Same "TidySuite"
+  wordmark across all pages — marketing, dashboard, auth, pay, invite-accept.
 
 ---
 
@@ -1121,7 +1192,7 @@ so repeat reads are 0 CPU.
 | **v0.9 isolation** | **Per-org isolation proof script — §15** | **⏳ Next (this PR)** |
 | **v0.9 LLM** | **Per-form budget (event moved to route layer) + multi-call (areas + metadata + optional profile) — §10c / LLM-SHIFT-PLAN.md §Level 3** | **⏳ Next (this PR)** |
 | **v0.9 empty-bid** | **Re-render form with inline error on missing title** | **⏳ Next (this PR)** |
-| **v0.9 logo** | **Wordmark + monogram lockup decision — §5.3 / §14.6** | **⏳ Deferred (separate conversation)** |
+| **v0.9 logo** | **Modern "TidySuite" + one-time brush-in + amber nav links (all pages) — §5.3** | **✅ Done (2026-08-10)** |
 | 7 (original) | Bid lifecycle: send, view tracking, won/lost, follow-up cron | ⏳ Superseded by v0.8 growth (wider scope) |
 | 8 | CRM: prospect pipeline + customer conversion | ⏳ Future |
 | 9 | Invoicing + Stripe | ⏳ Future |
@@ -1167,14 +1238,15 @@ so repeat reads are 0 CPU.
    a new one and switch the wrapper to `Authorization: Bearer`? Zero
    code change, just secret rotation. (Filed as a follow-up — not
    blocking.)
-6. **Logo / wordmark decision.** The brand mark is currently the v0.8
-   "T" monogram. On 2026-08-10 we generated six candidate directions
-   into `_logos-options/` (3 monogram refinements + 3 wordmark
-   lockups). The actual pick — which monogram accent, which
-   typographic voice, whether to ship a full lockup or refine the
-   monogram alone — is deferred to a follow-up conversation. Until
-   the decision lands, the v0.8 monogram is the source of truth and
-   no code changes here. See §5.3.
+6. **Logo / wordmark decision.** ✅ **Resolved 2026-08-10 — v0.9.3** —
+   modern sans-serif "TidySuite" wordmark in Outfit (Google Fonts), brand
+   amber, with per-letter brush-in animation that plays ONCE on page
+   load and holds (no loop). All navbar links (marketing + dashboard
+   + auth + pay + invite-accept) flipped to amber. v0.8 "T" monogram
+   replaced everywhere (navbar, favicon, auth-card). See §5.3. The
+   `_logos-options/` PNGs are kept as historical reference but are NOT
+   the source of truth. Still TODO: static `og.png` with the new
+   wordmark.
 7. **Two-factor authentication.** Locked out of v0.9.1 (deferred to
    v2+). Tidy targets solo-operator cleaning businesses; the threat
    model is "operator forgets their password," not "enterprise user

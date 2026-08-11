@@ -231,7 +231,7 @@ export const organizations = sqliteTable('organizations', {
   // 'free' or 'business' (Solo/Pro ship with Stripe in PR C). All
   // new orgs start in 14-day `business` trial; on expiry, they
   // auto-fall-back to `free` unless converted.
-  tier: text('tier', { enum: ['free', 'solo', 'pro', 'business', 'apex'] }).notNull().default('free'),
+  tier: text('tier', { enum: ['free', 'solo', 'pro', 'business', 'corporate', 'apex'] }).notNull().default('free'),
   // ISO epoch ms. Set on org creation to (now + 14 days). The cron job
   // expires the trial at this time, falling the org back to `free`.
   trialEndsAt: integer('trial_ends_at', { mode: 'timestamp_ms' }),

@@ -18,11 +18,11 @@
   <meta property="og:site_name" content="Tidy" />
   <meta property="og:image" content="https://tidyhq.app/imgs/og.png" />
 
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23663399'/><text x='50%25' y='58%25' text-anchor='middle' font-family='Georgia,serif' font-size='22' font-weight='700' fill='%23F5EFE6'>T</text></svg>" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/tidy.css" />
 
   <!-- Cloudflare Web Analytics -->
@@ -37,9 +37,9 @@
 
   <header class="site-header" id="siteHeader">
     <div class="wrap">
-      <a class="brand" href="/" aria-label="Tidy — home">
-        <span class="brand-mark">T</span>
-        <span>Tidy</span>
+      <a class="brand" href="/" aria-label="TidySuite — home">
+        <span class="brand-mark" aria-hidden="true"><span class="char">T</span></span>
+        <span class="brand-wordmark" aria-hidden="true"><span class="char">i</span><span class="char">d</span><span class="char">y</span><span class="char">O</span><span class="char">S</span></span>
       </a>
       <div class="nav-actions">
         <a class="nav-link" href="/#features">Features</a>
@@ -126,8 +126,23 @@
               <li>Upload content you don't have the rights to (stolen logos, unlicensed fonts, copyrighted PDFs).</li>
             </ul>
 
-            <h2 id="billing">4. Plans, billing, and refund</h2>
-            <p>Subscription plans (Solo, Pro, Business) are billed monthly or annually in advance. You can cancel at any time and your subscription stays active until the end of the current period. We do not issue refunds for partial months. If we discontinue a plan, we will give at least 60 days' notice and either migrate affected users to a comparable plan or honor existing prepaid terms.</p>
+            <h2 id="billing">4. Plans, billing, and refunds</h2>
+            <p>Tidy has two product categories. <strong>Solo</strong> (Free, Solo, Pro) is for the operator who runs the business alone. <strong>Team</strong> (Business, Corporate) is for the operator who runs staff and multiple locations. All paid plans are billed monthly in advance. Annual billing is on the roadmap.</p>
+
+            <h3>4.1 Trials</h3>
+            <p>New accounts are eligible for one 14-day trial, at the user's choice of either the Solo trial (14 days of Pro) or the Team trial (14 days of Corporate). The trial is free and requires no payment method. On day 14, the trial tier turns off and the account falls to the Free tier unless the user has explicitly converted. Trial extension is at our discretion, normally once, when the trial health score is at or above 70. We may, at our discretion, grant a one-time 7-day extension; further extensions are not available.</p>
+
+            <h3>4.2 No refunds</h3>
+            <p>We do not issue refunds on monthly subscriptions, on annual subscriptions when they ship, on trial-to-paid conversions, or on add-on purchases. The 14-day trial is the refund: by the time the first paid charge hits, the user has had 14 days to use the product. If a user cancels mid-period, the subscription stays active until the end of the current paid period, then the account automatically falls to the Free tier. No data is deleted. We do not prorate, credit, or refund the unused portion of any paid period.</p>
+
+            <h3>4.3 Overage</h3>
+            <p>AI draft overage on the Corporate tier is $0.10 per draft beyond the 2,000/month cap. All other caps (bids, customers, AI drafts on lower tiers) lock the feature at the cap; we do not charge overage and we do not auto-upgrade the plan. A soft daily cap of 50 AI drafts per day applies to the Corporate tier to prevent abuse.</p>
+
+            <h3>4.4 Plan changes</h3>
+            <p>Users can change tiers at any time from the in-app billing page, or by request to support. The cap resets to the new tier's allowance on the day the change takes effect. When annual billing ships, the first annual charge will have a 30-day refund window; subsequent annual charges follow the no-refund policy.</p>
+
+            <h3>4.5 Plan discontinuance</h3>
+            <p>If we discontinue a plan, we give at least 60 days' notice to affected users and either migrate them to a comparable plan or honor existing prepaid terms.</p>
 
             <h2 id="content">5. Your content, your rights</h2>
             <p>You own the data you put into Tidy (bids, customers, prospects, invoices, logos, notes). You grant us a limited license to store, process, and display that data solely for the purpose of providing Tidy to you. We do not claim ownership, do not sublicense, and do not use your data to train AI models.</p>
@@ -158,7 +173,7 @@
   <footer class="site-footer">
     <div class="wrap">
       <div class="footer-row" style="justify-content:center;gap:8px;">
-        <span style="font-family:'Fraunces',serif;font-size:16px;color:var(--paper);font-weight:500;">Tidy</span>
+        <span style="font-family:'Outfit','Inter',sans-serif;font-size:16px;color:var(--amber);font-weight:700;letter-spacing:0.01em;">TidySuite</span>
         <span style="color:var(--paper-3);">·</span>
         <span style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:var(--paper-3);">© 2026</span>
         <span style="color:var(--paper-3);">·</span>

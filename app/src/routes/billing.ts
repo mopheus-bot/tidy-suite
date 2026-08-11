@@ -96,7 +96,7 @@ appBilling.get('/', async (c) => {
   const org = orgRow[0]!;
   const isStripeLive = stripeConfigured(c.env);
   const isActiveSubscription =
-    (org.tier === 'solo' || org.tier === 'pro' || org.tier === 'business') &&
+    (org.tier === 'solo' || org.tier === 'pro' || org.tier === 'business' || org.tier === 'corporate') &&
     !!org.trialConvertedAt;
   const body = renderBillingBody({
     tier: org.tier,
@@ -136,8 +136,8 @@ type CheckoutBody = { tier: SubscriptionTier };
 function validateCheckoutBody(raw: unknown): CheckoutBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
   const r = raw as Record<string, unknown>;
-  if (r.tier !== 'solo' && r.tier !== 'pro' && r.tier !== 'business') {
-    return { error: 'tier must be one of "solo", "pro", "business"' };
+  if (r.tier !== 'solo' && r.tier !== 'pro' && r.tier !== 'business' && r.tier !== 'corporate') {
+    return { error: 'tier must be one of "solo", "pro", "business", "corporate"' };
   }
   return { tier: r.tier };
 }
@@ -262,8 +262,8 @@ function validateConvertBody(raw: unknown): ConvertBody | { error: string } {
   if (typeof raw !== 'object') return { error: 'Body must be a JSON object or null' };
   const r = raw as Record<string, unknown>;
   if (r.tier === undefined) return { tier: 'business' };
-  if (r.tier !== 'solo' && r.tier !== 'pro' && r.tier !== 'business') {
-    return { error: 'tier must be one of "solo", "pro", "business"' };
+  if (r.tier !== 'solo' && r.tier !== 'pro' && r.tier !== 'business' && r.tier !== 'corporate') {
+    return { error: 'tier must be one of "solo", "pro", "business", "corporate"' };
   }
   return { tier: r.tier };
 }
@@ -308,7 +308,7 @@ export { appBilling };
 // =============================================================================
 
 type RenderBillingArgs = {
-  tier: 'free' | 'solo' | 'pro' | 'business' | 'apex';
+  tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | 'apex';
   trialEndsAt: Date | number | null;
   trialConvertedAt: Date | number | null;
   isStripeLive: boolean;
@@ -334,23 +334,36 @@ const TIER_INFO: Record<SubscriptionTier, { name: string; price: string; tagline
     price: '$59/mo',
     tagline: 'For the operator who wants headroom.',
     features: [
-      '100 bids / month',
-      '200 customers',
-      '30 DocuSign envelopes (then $0.50 each)',
-      '3 price profiles',
-      'Concierge support · 24h response, M-F',
+      'Up to 5 users · 1 Team',
+      '100 bids / month · 200 customers',
+      'Unlimited recurring contracts + autopay',
+      'Better proposal tracking + the morning brief',
+      'Concierge support · 24h response, priority',
     ],
   },
   business: {
     name: 'Business',
     price: '$99/mo',
-    tagline: 'Multi-user, multi-org, white-glove.',
+    tagline: 'Multi-user, multi-Team, white-glove.',
     features: [
-      '500 bids / month',
-      'Unlimited customers',
-      '100 DocuSign envelopes (then $0.50 each)',
-      'Up to 5 users + 5 organizations',
-      'White-glove onboarding + dedicated CSM',
+      'Up to 100 users · 1–5 Teams',
+      '500 bids / month · 1,000 customers',
+      '20 price profiles',
+      'Unlimited recurring contracts + autopay',
+      'Better proposal tracking + the morning brief',
+      'White-glove onboarding (1–2h with the team)',
+    ],
+  },
+  corporate: {
+    name: 'Corporate',
+    price: '$139/mo',
+    tagline: 'Up to 20 Teams, dedicated CSM, package deals.',
+    features: [
+      'Unlimited bids · unlimited customers',
+      '2,000 AI drafts / month + $0.10/draft overage',
+      'Unlimited users · up to 20 Teams',
+      'Native e-sign (unlimited) · DocuSign on request',
+      'Dedicated CSM · package deals on request',
     ],
   },
 };
@@ -421,9 +434,10 @@ function renderBillingBody(args: RenderBillingArgs): string {
         ${card('solo')}
         ${card('pro')}
         ${card('business')}
+        ${card('corporate')}
       </div>
       <div class="billing-foot">
-        <p class="muted">Cancel anytime in Stripe. Questions?
+        <p class="muted">Cancel anytime. <strong>No refunds</strong> — you keep access until the end of the current paid period, then the org falls to Free. The 14-day trial is the refund window. Questions?
           <a href="/app/concierge">Send a Concierge ticket</a>.</p>
         ${isActiveSubscription ? `<p class="muted">Need to update your card or billing email? Email
           <a href="mailto:tidy-test-account@proton.me?subject=Update%20my%20Tidy%20billing">tidy-test-account@proton.me</a>
@@ -433,7 +447,8 @@ function renderBillingBody(args: RenderBillingArgs): string {
     <style>
       .billing-offline { padding:14px 18px; margin:16px 0 24px; background:rgba(255,193,7,0.12); border:1px solid rgba(255,193,7,0.4); border-radius:10px; color:var(--ink); font-size:14px; }
       .billing-offline a { color:var(--amber); font-weight:600; }
-      .billing-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; margin-top:24px; }
+      .billing-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:18px; margin-top:24px; }
+      @media (min-width: 1100px) { .billing-grid { grid-template-columns:repeat(4, 1fr); } }
       @media (max-width: 900px) { .billing-grid { grid-template-columns:1fr; } }
       .billing-card { background:var(--paper); border:1px solid rgba(36,21,56,0.10); border-radius:14px; padding:24px 22px; color:var(--ink); box-shadow: 0 0 36px 4px var(--primary-shine), 0 4px 12px rgba(0,0,0,0.30); display:flex; flex-direction:column; }
       .billing-card-current { border-color:var(--amber); box-shadow: 0 0 36px 4px var(--primary-shine), 0 4px 12px rgba(0,0,0,0.30), 0 0 0 2px var(--amber) inset; }
