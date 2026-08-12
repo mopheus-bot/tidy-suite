@@ -1,8 +1,8 @@
 # NAV-RESTRUCTURE.md — Topnav + URL hierarchy + popup pattern
 
-> **Status:** spec, awaiting sign-off · 2026-08-11
-> **Author:** Morgan Getkin (with user sign-off pending)
-> **Pairs with:** `PRODUCT.md` §4 · `DESIGN.md` §6 · `DASHBOARD-V2.md` · `V2-PLAN.md`
+> **Status:** spec, awaiting sign-off · 2026-08-11. Bid Generator tab-subnav update 2026-08-12.
+> **Author:** Morgan Getkin (with user sign-off)
+> **Pairs with:** `PRODUCT.md` §4 · `DESIGN.md` §6 · `DASHBOARD-V2.md` · `V2-PLAN.md` · `BID-GENERATOR.md` (Q11-15: nav override, chooser URL, v1/v2/v3 labels, illustration picks, matchesPrefix)
 > **Brand:** Tidy / TidySuite. Not TidySuite. No TidySuite monogram anywhere.
 > **Audience:** Solo dev, future AI coding agents, future maintainers.
 > **Distribution:** **INTERNAL** — not for client distribution.
@@ -163,6 +163,76 @@ These stay as full pages, not popups:
 - **Brand-mark → / navigation** — that's a redirect to marketing, not a popup.
 - **Cross-tab links** — clicking a customer name in the invoices popup takes you to `/app/pipeline/customers/?customer=:id` (a new page, not a nested popup). Don't nest popups across tabs.
 
+### 3.7 Form-parity refinements (v0.12.18–20, locked 2026-08-12)
+
+The popup pattern in §3 is the structural recipe (one URL, query
+params, inline edit). The form-parity refinements are the visual
+recipe that every entity-popup on `/app/*` now follows. Three
+shipped iterations — all on `tidyhq.app` 2026-08-12 — converged on
+one canonical row layout. See `DESIGN.md` §5.1c for the full CSS
+spec; this section is the "why" and "what to do when adding a new
+popup."
+
+**v0.12.18 — Form-parity v1 (the basics):** the form-section label
+inside the popup flipped from right-aligned to left-aligned (eyebrow
+size: 14px monospace, uppercase, 0.06em letter-spacing). The
+form-section and form-footer inside the popup were compacted for
+visual rhythm. The bid popup's action strip merged INTO the
+form-footer-right (alongside "View full bid →") — the separate
+`entity-popup-actions` div is now omitted via the `renderActions`
+check. The page-side JS still finds every action via
+`querySelectorAll('[data-action^="popup-"]')` so the move didn't
+require JS changes.
+
+**v0.12.19 — Form-parity v2 (right-bound values + "Enter Text" + wider bid):**
+the form-row switched from `grid 1fr auto auto` to `display: flex`
+with `flex: 1 1 auto` on the label and `flex: 0 0 auto; margin-left:
+auto` on the form-mode div. The suffix moved INSIDE the form-mode
+view/create div (rendered before the form-value), so the row reads
+"Wage: $/hr 22.50" instead of "Wage: 22.50 $/hr". The empty-field
+"Enter Text" helper added via `.form-value:empty::before { content:
+'Enter Text'; }`. The bid popup bumped to 960px max-width (default
+720px) because 9-10 form rows + Pricing + 4-8 action buttons
+cramped at 720px. Dashboard "Import" buttons renamed to "Import Data"
+in `app/src/routes/app.ts:168-173` and
+`app/src/lib/dashboard-render.ts:363`.
+
+**v0.12.20 — Form-parity v3 (fixed columns + bigger clickable field + footer spacing):**
+the flex layout was content-sized (the value column was `auto`, so
+long values pushed it wider than short values, making the form look
+uneven). v0.12.20 switched the form-row to a fixed-column grid:
+`grid-template-columns: 35% 1fr`. Every row has the same column
+layout regardless of value text length. The form-value became a
+visibly padded inline-block box (`padding: 6px 12px; min-width: 100px;
+background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.08)`)
+so empty fields are obviously clickable — the "Enter Text" helper
+text sits inside this padded box, extending the clickable area to
+the full 65% column width. The form-mode cell switched from
+`display: flex` to `display: block; text-align: right` (flex
+containers convert inline-block children to block-level flex items
+that fill the column). The form-footer got more even spacing:
+`margin-top: 32px; padding-top: 20px; padding-bottom: 32px` — total
+72px between the last button and the card's bottom edge.
+
+**When you add a new entity-popup, follow the recipe in
+`DESIGN.md` §5.1c.** The full CSS spec is there. The shared helper
+is `renderEntityFieldRow()` in `app/src/lib/entity-popup.ts`, which
+emits the suffix inside the form-mode view/create divs and outputs
+the form-value span. The `readEntityFromCardWithForm()` wrapper (in
+the same file) supports camelCase data-attr lookups; the base
+`readEntityFromCard()` does NOT — use the wrapper for new popups.
+The `FieldRowOpts.inputType` union now includes
+`'datetime-local' | 'date' | 'time'` for schedule entry popups.
+
+**The bespoke popups not on the form-parity pattern:** customers,
+buildings, invoices, and lost-bids still have their own bespoke
+popups (predate the v0.12.18-20 form-parity era). They can be
+migrated to the form-parity helper for consistency — the helper is
+universal and the CSS applies to any `.entity-popup-body` — but
+the migration is deferred. The bid popup is the only one that uses
+the form-parity pattern + a per-entity card width override; the
+others use the form-parity pattern at the default 720px.
+
 ---
 
 ## 4. Inline edit — the default
@@ -292,6 +362,39 @@ Each is a separate commit. The prospects refactor is the reference; subsequent p
 
 ---
 
+## 6a. Pipeline tab-subnav shape (locked 2026-08-12)
+
+The Pipeline tab's sub-nav (the pill bar that sits below the page-head on every Pipeline page) is the SAME on every page in the section. The items are exported as `PIPELINE_SUBNAV_ITEMS` from `app/src/lib/page.ts` and rendered via the `PIPELINE_SUBNAV(currentPath)` helper. Every Pipeline page calls it.
+
+| Label | href | matchesPrefix (active-state override) |
+|---|---|---|
+| Pipeline | `/app/pipeline` | — |
+| **Bid Generator** | `/app/pipeline/bids/generator` | `/app/pipeline/bids` *(so the tab is active on both the chooser AND the bids list)* |
+| Customers | `/app/pipeline/customers` | — |
+| Prospects | `/app/pipeline/prospects` | — |
+| Profiles | `/app/pipeline/profiles` | — |
+| Lost | `/app/pipeline/lost` | — |
+
+**Why "Bid Generator" instead of "Bids":** per the Bid Generator nav override (locked 2026-08-12, see `BID-GENERATOR.md` Q11), the tab now points to the new chooser (`/app/pipeline/bids/generator`). The bids LIST is reachable only via the **"All Bids"** button on the Pipeline page (replaces the old "List view" button).
+
+**Why `matchesPrefix`:** the "Bid Generator" tab points to the chooser, but the bids list (`/app/pipeline/bids`) is part of the same section. Without the override, the active state would fall through to "Pipeline" (the longest prefix match). With `matchesPrefix: '/app/pipeline/bids'`, the active-state matcher uses that prefix instead of the href, so the tab stays lit on BOTH the chooser and the list.
+
+**Matching logic update (2026-08-12):** the `TabSubnavItem` type in `app/src/lib/page.ts` has a new optional `matchesPrefix` field:
+
+```ts
+type TabSubnavItem = {
+  href: string;
+  label: string;
+  matchesPrefix?: string;  // overrides the URL used for active-state matching
+};
+```
+
+`renderTabSubnav` uses `matchesPrefix ?? href` for the longest-prefix-match logic. Other sections (Team, Invoicing/Dashboard) don't use `matchesPrefix` — exact + prefix-with-slash matching is sufficient there.
+
+**Used by:** `app/src/routes/app-bids-pipeline.ts` (kanban), `app/src/routes/app-bids.ts` (bids list), `app/src/routes/app-bid-generator.ts` (chooser), `app/src/routes/app-customers.ts`, `app/src/routes/app-prospects.ts`, `app/src/routes/app-profiles.ts`, `app/src/routes/app-lost-bids.ts`. 7 files total.
+
+---
+
 ## 7. Decisions locked
 
 | # | Decision | Locked by | Date |
@@ -308,15 +411,22 @@ Each is a separate commit. The prospects refactor is the reference; subsequent p
 | 10 | Hamburger: Profile · Settings · Billing · Concierge · Sign out. Billing already moved 2026-08-11. | User 2026-08-11 | 2026-08-11 |
 | 11 | Contracts: deferred to v2 M1. URL forward-compat only (no route registered). | User 2026-08-11 | 2026-08-11 |
 | 12 | All old URLs get 301 redirects to the new URLs. The site stays live throughout. | User 2026-08-11 | 2026-08-11 |
+| 13 | **Pipeline tab-subnav update (2026-08-12):** "Bids" item renamed to **"Bid Generator"** and repointed to `/app/pipeline/bids/generator` (the chooser). Bids list is reachable only via the "All Bids" button on the Pipeline page. `PIPELINE_SUBNAV_ITEMS` extracted to `app/src/lib/page.ts` as the shared constant. `matchesPrefix` field added to `TabSubnavItem` to keep the tab active on both the chooser and the list. | User 2026-08-12 | 2026-08-12 |
+| 14 | **Form-parity refinements (v0.12.18–20, 2026-08-12):** every entity-popup follows one canonical row layout — fixed 35% / 65% grid columns, padded form-value box with "Enter Text" empty-field helper, suffix before value, even form-footer spacing (32/20/32), per-entity max-width (default 720px, bid 960px), action buttons merged into form-footer-right. See `DESIGN.md` §5.1c for the full CSS spec. | User 2026-08-12 | 2026-08-12 |
 
 ## 8. Open questions
 
-None — all decisions locked 2026-08-11. Sign-off is on the model.
+None — all decisions locked 2026-08-12. Sign-off is on the model.
 
 ## 9. Sign-off checklist
 
-- [ ] User confirms 4-tab topnav (`[Pipeline] [Team] [Invoicing] [Dashboard]`).
-- [ ] User confirms the URL hierarchy in §2.
+- [x] User confirms 4-tab topnav (`[Pipeline] [Team] [Invoicing] [Dashboard]`). *(locked 2026-08-11)*
+- [x] User confirms the URL hierarchy in §2. *(locked 2026-08-11)*
+- [x] User confirms the popup pattern in §3 (detail = popup, add = popup, inline edit default). *(locked 2026-08-11)*
+- [x] User confirms the prospects list page as the visual standard. *(locked 2026-08-11)*
+- [x] User confirms the redirect map in §5.3. *(locked 2026-08-11)*
+- [x] User confirms nothing in the current route inventory is "dead" (only `/app/buildings` top-level is killed). *(locked 2026-08-11)*
+- [x] User confirms the Pipeline tab-subnav update (PR 0, 2026-08-12). *(locked 2026-08-12)*
 - [ ] User confirms the popup pattern in §3 (detail = popup, add = popup, inline edit default).
 - [ ] User confirms the prospects list page as the visual standard.
 - [ ] User confirms the redirect map in §5.3.

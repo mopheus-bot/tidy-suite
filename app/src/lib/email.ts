@@ -1,23 +1,45 @@
 /**
- * Resend transactional email wrapper.
+ * Transactional email wrapper (PR Cloudflare Email, 2026-08-12).
  *
- * Per docs/DESIGN.md §10, the Resend module sends:
- *   - `bid_sent` (to the customer) when an operator emails a bid
- *   - `day7_email` (to the trial user) at the mid-trial health checkpoint
- *   - `day12_email` (to the trial user) 2 days before trial ends
- *   - `trial_expired` (to the trial user) when the trial runs out
- *   - `concierge_notification` (to the TidySuite team) when a trial user
- *     opens a Concierge ticket
+ * PR Cloudflare Email rewires the sending path from Resend to the
+ * Cloudflare Email Service Worker binding. The binding is the
+ * preferred path because:
  *
- * Auth: `RESEND_API_KEY` (wrangler secret) + `RESEND_FROM` (var).
- * Free tier: 100 emails/day, 3,000/month. Trial emails per user ~3, so
- * 100 active trials = 300 emails/month — well under 3,000.
+ *   - It's free (no Resend subscription needed; Email Service is
+ *     bundled with the Workers plan we're already on)
+ *   - No API token round-trip — the call is internal to Cloudflare
+ *   - No egress cost, no auth boundary
+ *   - DKIM + SPF are auto-managed by Cloudflare for the onboarded
+ *     domain (tidyhq.app, tidyhq.app)
+ *
+ * Resend is kept wired as a fallback for two cases:
+ *   1. Per-org custom emailFrom (the org's `emailFrom` is set to a
+ *      third-party domain we don't control in our zone). Cloudflare
+ *      Email Service can only send from onboarded domains, so
+ *      third-party domains MUST go through Resend.
+ *   2. Hard fallback if the binding throws — we'd rather Resend
+ *      deliver than drop a bid-sent email.
+ *
+ * Routing logic in `sendEmail()`:
+ *   - Parse the from address → extract domain
+ *   - If the domain is `tidyhq.app` or `tidyhq.app` → use Cloudflare
+ *   - Otherwise (per-org custom) → use Resend
+ *
+ * The per-org domain management API (addResendDomain etc.) stays
+ * live because the per-org feature still routes through Resend.
+ * Operators who want their own custom domain verify it in Resend,
+ * the route layer stores the from address on the org, and the
+ * Resend path is taken automatically.
  */
 import type { Env } from './env';
 
 const RESEND_API_BASE = 'https://api.resend.com';
+/** Domains we control in our Cloudflare zone — eligible for the
+ *  Cloudflare Email Service binding. Other domains (per-org custom)
+ *  fall back to Resend. */
+const CLOUDFLARE_EMAIL_DOMAINS = new Set<string>(['tidyhq.app', 'tidyhq.app']);
 
-export type EmailEnv = Pick<Env, 'RESEND_API_KEY' | 'RESEND_FROM' | 'BETTER_AUTH_URL'>;
+export type EmailEnv = Pick<Env, 'RESEND_API_KEY' | 'RESEND_FROM' | 'BETTER_AUTH_URL' | 'EMAIL'>;
 
 export type EmailMessage = {
   to: string | string[];
@@ -25,54 +47,117 @@ export type EmailMessage = {
   html: string;
   text: string;
   /**
-   * Optional per-call FROM override. Format: "Name <email@domain>"
-   * or just "email@domain". When set, this overrides the env-global
-   * `RESEND_FROM` for this single send. Used by the per-org email
-   * system (v2): each org stores its own FROM and the route layer
-   * passes it through here. When null, falls back to env.RESEND_FROM.
-   *
-   * The org owner is responsible for verifying their domain in
-   * Resend before this can actually deliver; otherwise Resend
-   * returns 422 with a clear "domain not verified" error which the
-   * route surfaces to the operator.
+   * Per-call FROM override. Format: "Name <email@domain>" or
+   * "email@domain". Wins over the env-global `RESEND_FROM`. The
+   * route layer uses this for per-org custom senders; the
+   * `sendEmail` dispatcher inspects the domain to decide whether
+   * to use Cloudflare Email Service or fall back to Resend.
    */
   from?: string;
-  /** Optional reply-to. Defaults to RESEND_FROM (or the per-call `from` if set). */
+  /** Optional reply-to. Defaults to the from address. */
   replyTo?: string;
   /**
-   * Optional BCC list. Used by the lost-bids re-engage flow to keep
-   * a copy in the operator's main inbox. Resend accepts a `bcc`
-   * array alongside `to`. Each entry is a single email address
-   * (no display name in BCC).
+   * Optional BCC list. Each entry is a single email address (no
+   * display name). Used by the lost-bids re-engage flow to keep a
+   * copy in the operator's main inbox.
    */
   bcc?: string[];
-  /** Optional tags for analytics. e.g. [{ name: 'type', value: 'bid_sent' }] */
+  /** Optional tags for analytics. */
   tags?: Array<{ name: string; value: string }>;
 };
 
 export type EmailResult = {
+  /** Provider message id. Cloudflare returns the send id; Resend
+   *  returns its own id. Both are opaque strings the route layer
+   *  stores on the email_log row. */
   id: string;
+  /** Which provider actually sent the email. "cloudflare" or
+   *  "resend". Useful for debugging delivery issues. */
+  provider: 'cloudflare' | 'resend';
 };
 
 /**
- * Send an email via Resend. Throws on non-2xx.
- * Free-tier awareness: every send counts against the 100/day cap.
- * Trial-only templates (bid_sent, day7, day12) should only fire
- * during active trials (the cron handler is responsible for that).
+ * Extract the email address from a From header. Resend and our
+ * internal call sites both use the format "Name <email@domain>"
+ * or just "email@domain". Returns the bare address (lowercased).
+ * Returns null when the input is empty.
  */
-export async function sendEmail(
+function extractAddress(from: string): string | null {
+  const trimmed = from.trim();
+  if (!trimmed) return null;
+  const angleMatch = /<([^>]+)>/.exec(trimmed);
+  if (angleMatch) return angleMatch[1]!.trim().toLowerCase();
+  // No angle brackets — assume the whole string is the address.
+  return trimmed.toLowerCase();
+}
+
+/** Returns true if the from address is on a Cloudflare-onboarded
+ *  domain (the binding is eligible to send from it). */
+function isCloudflareDomain(from: string): boolean {
+  const addr = extractAddress(from);
+  if (!addr) return false;
+  const at = addr.lastIndexOf('@');
+  if (at < 0) return false;
+  const domain = addr.slice(at + 1);
+  return CLOUDFLARE_EMAIL_DOMAINS.has(domain);
+}
+
+/** Parse "Name <email>" into an EmailAddress-like object. */
+function parseFromAddress(from: string): { email: string; name?: string } {
+  const angleMatch = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from);
+  if (angleMatch) {
+    const name = angleMatch[1]!.trim();
+    const email = angleMatch[2]!.trim().toLowerCase();
+    return name ? { email, name } : { email };
+  }
+  return { email: from.trim().toLowerCase() };
+}
+
+/**
+ * Send via Cloudflare Email Service. Throws on binding errors.
+ * Used as the primary path for senders on tidyhq.app / tidyhq.app.
+ */
+async function sendViaCloudflare(
   env: EmailEnv,
+  from: string,
+  message: EmailMessage
+): Promise<EmailResult> {
+  if (!env.EMAIL) {
+    throw new Error('cloudflare-email: EMAIL binding not configured on this Worker');
+  }
+  const { email: fromEmail, name: fromName } = parseFromAddress(from);
+  const toList = Array.isArray(message.to) ? message.to : [message.to];
+  // Cloudflare's EmailAddress type wants `{ email, name? }`. We
+  // build the recipients list with only `email` (no display name
+  // — Tidy emails are operator-to-customer, not operator+cc'd).
+  const result = await env.EMAIL.send({
+    from: fromName ? { email: fromEmail, name: fromName } : fromEmail,
+    to: toList,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    replyTo: message.replyTo,
+    bcc: message.bcc && message.bcc.length > 0 ? message.bcc : undefined,
+  });
+  // Cloudflare returns either `{ messageId }` or similar; the
+  // `EmailSendResult` type's exact shape varies by SDK version.
+  // We defensively read `messageId` || `id` || `''`.
+  const anyResult = result as { messageId?: string; id?: string };
+  return { id: anyResult.messageId ?? anyResult.id ?? '', provider: 'cloudflare' };
+}
+
+/**
+ * Send via Resend. Kept as the fallback for per-org custom domains
+ * (third-party domains not in our Cloudflare zone). Throws on
+ * non-2xx.
+ */
+async function sendViaResend(
+  env: EmailEnv,
+  from: string,
   message: EmailMessage
 ): Promise<EmailResult> {
   const apiKey = env.RESEND_API_KEY;
-  // Per-call `from` wins over the env-global RESEND_FROM. The env
-  // value is still required as a fallback (so the call site can
-  // always pass a non-null `from` to Resend), but in practice the
-  // route layer always sets `from` from the org's config first.
-  const from = message.from || env.RESEND_FROM;
   if (!apiKey) throw new Error('resend: RESEND_API_KEY not configured');
-  if (!from) throw new Error('resend: no from address (set env.RESEND_FROM or pass message.from)');
-
   const res = await fetch(`${RESEND_API_BASE}/emails`, {
     method: 'POST',
     headers: {
@@ -90,36 +175,66 @@ export async function sendEmail(
       tags: message.tags,
     }),
   });
-
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     throw new Error(`resend: ${res.status} ${res.statusText} — ${body.slice(0, 500)}`);
   }
   const data = (await res.json()) as { id: string };
-  return { id: data.id };
+  return { id: data.id, provider: 'resend' };
+}
+
+/**
+ * Send a transactional email. The dispatcher picks Cloudflare
+ * Email Service or Resend based on the from address's domain.
+ * Throws on non-2xx from either provider. Callers can wrap with
+ * `trySendEmail` for fire-and-forget.
+ */
+export async function sendEmail(
+  env: EmailEnv,
+  message: EmailMessage
+): Promise<EmailResult> {
+  const from = message.from || env.RESEND_FROM;
+  if (!from) throw new Error('email: no from address (set env.RESEND_FROM or pass message.from)');
+
+  // Decide the provider. Cloudflare takes the primary path when
+  // the from address is on an onboarded domain. If the binding
+  // throws (e.g. domain disabled, transient), we fall back to
+  // Resend so a single failed call doesn't drop a bid-sent
+  // notification. The error is logged so we can see when this
+  // happens.
+  if (isCloudflareDomain(from)) {
+    try {
+      return await sendViaCloudflare(env, from, message);
+    } catch (cfErr) {
+      const errMsg = cfErr instanceof Error ? cfErr.message : String(cfErr);
+      console.error('cloudflare-email: failed, falling back to Resend', {
+        from,
+        to: message.to,
+        subject: message.subject,
+        err: errMsg,
+      });
+      // Fall through to Resend.
+    }
+  }
+  return await sendViaResend(env, from, message);
 }
 
 /**
  * Best-effort send. Catches errors and logs them — never throws.
- * Used by instrumentation hooks (e.g. fire-and-forget day-7 email).
- * Returns the Resend message id on success, null on failure.
+ * Returns `{ id, provider }` on success, null on failure. The
+ * route layer stores the provider on the email_log row for
+ * future debugging (we want to know which provider actually
+ * delivered).
  */
 export async function trySendEmail(
   env: EmailEnv,
   message: EmailMessage
-): Promise<string | null> {
+): Promise<EmailResult | null> {
   try {
-    const result = await sendEmail(env, message);
-    return result.id;
+    return await sendEmail(env, message);
   } catch (err) {
-    // Workers' console.error JSON-serializes via JSON.stringify, which
-    // drops Error.message (and stack). Capture the message + status
-    // + body explicitly so the tail log shows the real Resend error
-    // (e.g. "domain not verified" 403). Bug fixed 2026-08-10:
-    // prior `err: {}` made PR K's CRM ping failures look like a
-    // code bug when the actual cause was a Resend 403.
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.error('resend: failed to send', {
+    console.error('email: failed to send', {
       to: message.to,
       subject: message.subject,
       err: errMsg,
@@ -129,17 +244,17 @@ export async function trySendEmail(
 }
 
 // ============================================================================
-// Resend domain management (multi-tenant email architecture, §10a)
+// Resend domain management (per-org custom email — multi-tenant architecture)
 // ============================================================================
 //
-// Per-org email FROM (Path 1) requires the operator's domain to be
-// verified in Resend. We add the domain via the Resend API, fetch
-// the DNS records Resend tells us to add, and poll for verification.
-// The operator adds the records in their DNS provider (Cloudflare,
-// Route53, etc.) — see DESIGN.md §10a.4.
+// Per-org custom emailFrom (Path 1 of §10a) requires the operator's
+// domain to be verified in Resend. The dispatcher in `sendEmail`
+// detects third-party domains and falls back to Resend automatically
+// — that's how the per-org custom sender continues to work after the
+// Cloudflare Email migration.
 //
-// All helpers throw on non-2xx so the route layer can surface a
-// meaningful error to the operator.
+// All helpers below throw on non-2xx so the route layer can
+// surface a meaningful error to the operator.
 
 /** A DNS record the operator must add to their domain. */
 export type DnsRecord = {
@@ -149,7 +264,7 @@ export type DnsRecord = {
   type: 'TXT' | 'CNAME' | 'MX';
   /** Record value. */
   value: string;
-  /** TTL in seconds, optional — Resend omits for some records. */
+  /** TTL in seconds, optional. */
   ttl?: string;
   /** Human label: "DKIM", "SPF (send from)", "Return-path MX", etc. */
   label?: string;
@@ -159,22 +274,18 @@ export type DnsRecord = {
 export type ResendDomain = {
   id: string;
   name: string;
-  /** Resend's verification status. We surface this to the operator. */
+  /** Resend's verification status. */
   status: 'pending' | 'verified' | 'failed' | 'temporary_failure';
-  /** The DNS records the operator must add to verify the domain. */
+  /** DNS records the operator must add to verify the domain. */
   records: DnsRecord[];
-  /** Resend's region — informational only. */
+  /** Resend's region — informational. */
   region: string;
   createdAt: string;
 };
 
 /**
  * Add a domain to Resend. Returns the domain with status='pending'
- * and the DNS records the operator must add. Throws on non-2xx.
- *
- * Resend validates the domain name client-side (must be a syntactically
- * valid FQDN, max 253 chars). It does NOT verify the domain at this
- * point — that happens after the operator adds the records.
+ * + the DNS records the operator must add. Throws on non-2xx.
  */
 export async function addResendDomain(env: EmailEnv, name: string): Promise<ResendDomain> {
   const apiKey = env.RESEND_API_KEY;
@@ -194,12 +305,8 @@ export async function addResendDomain(env: EmailEnv, name: string): Promise<Rese
   return (await res.json()) as ResendDomain;
 }
 
-/**
- * Get a single Resend domain by id. Used to poll verification status
- * from /app/org-settings — every 30s while the page is open, the UI
- * re-fetches and flips the badge when status moves to 'verified'.
- * Throws on non-2xx.
- */
+/** Get a single Resend domain by id. Polled by the org-settings
+ *  page to flip the badge when status moves to 'verified'. */
 export async function getResendDomain(env: EmailEnv, id: string): Promise<ResendDomain> {
   const apiKey = env.RESEND_API_KEY;
   if (!apiKey) throw new Error('resend: RESEND_API_KEY not configured');
@@ -213,10 +320,7 @@ export async function getResendDomain(env: EmailEnv, id: string): Promise<Resend
   return (await res.json()) as ResendDomain;
 }
 
-/**
- * List all Resend domains on this account. Used to validate a
- * pasted "domain id" or to bulk-check verification. Throws on non-2xx.
- */
+/** List all Resend domains on this account. */
 export async function listResendDomains(env: EmailEnv): Promise<ResendDomain[]> {
   const apiKey = env.RESEND_API_KEY;
   if (!apiKey) throw new Error('resend: RESEND_API_KEY not configured');
@@ -231,11 +335,7 @@ export async function listResendDomains(env: EmailEnv): Promise<ResendDomain[]> 
   return data.data;
 }
 
-/**
- * Delete a Resend domain by id. Used when the operator wants to
- * remove the per-org custom domain and fall back to the shared
- * sender. Throws on non-2xx.
- */
+/** Delete a Resend domain by id. */
 export async function deleteResendDomain(env: EmailEnv, id: string): Promise<void> {
   const apiKey = env.RESEND_API_KEY;
   if (!apiKey) throw new Error('resend: RESEND_API_KEY not configured');

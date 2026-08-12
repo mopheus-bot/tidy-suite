@@ -1,0 +1,107 @@
+/**
+ * /api/docuseal-webhook — DocuSeal event sink.
+ *
+ * DocuSeal sends POST requests on submission lifecycle events:
+ *   - submission.created      — submission row was created
+ *   - submission.completed    — all submitters signed
+ *   - submission.declined     — a submitter declined
+ *   - submitter.opened        — the recipient opened the signing page
+ *   - submitter.completed     — the recipient signed
+ *
+ * We log the events to emailLog so they land in the Outbound
+ * view. The "completed" event is the success case — when all
+ * submitters have signed, the bid is "contract-ready" (the
+ * operator can then run a follow-up to convert it to a contract
+ * in the future contracts surface).
+ *
+ * The webhook is signed with HMAC-SHA256 keyed by
+ * DOCUSEAL_WEBHOOK_SECRET. We verify the signature in
+ * lib/docuseal.verifyWebhookSignature().
+ *
+ * PR DocuSeal (2026-08-12).
+ */
+import { Hono } from 'hono';
+import { eq, and } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
+import type { Env } from '../lib/env';
+import { verifyWebhookSignature, type DocuSealSubmission } from '../lib/docuseal';
+import { generateId } from '../lib/auth-middleware';
+
+const webhook = new Hono<{ Bindings: Env }>();
+
+webhook.post('/', async (c) => {
+  const raw = await c.req.text();
+  const sig = c.req.header('x-docuseal-signature') ?? c.req.header('X-DocuSeal-Signature') ?? null;
+  const ok = await verifyWebhookSignature(c.env, raw, sig);
+  if (!ok) {
+    return c.json({ error: 'invalid_signature' }, 401);
+  }
+  let payload: DocuSealWebhookPayload;
+  try {
+    payload = JSON.parse(raw);
+  } catch (err) {
+    return c.json({ error: 'invalid_json' }, 400);
+  }
+  const event = payload.event_type ?? payload.event ?? '';
+  const submission = payload.data?.submission ?? payload.submission;
+  if (!submission) {
+    return c.json({ error: 'no_submission' }, 400);
+  }
+
+  // DocuSeal sends external_id in the format `bid:{bidId}`. We use
+  // that to look up the bid + the org. If the external_id is
+  // missing, we still accept the event (for non-bid signatures,
+  // future), just without the org correlation.
+  const externalId: string = submission.external_id ?? '';
+  const bidMatch = /^bid:(.+)$/.exec(externalId);
+  if (!bidMatch) {
+    // Non-bid signature (future contracts surface). Acknowledge
+    // but don't log — the contracts surface will own this.
+    return c.json({ ok: true, ignored: 'non_bid_submission' });
+  }
+  const bidId = bidMatch[1]!;
+
+  const db = getDb(c.env.DB);
+  const bidRow = await db
+    .select({ id: schema.bids.id, orgId: schema.bids.orgId, title: schema.bids.title, customerId: schema.bids.customerId, prospectId: schema.bids.prospectId })
+    .from(schema.bids)
+    .where(eq(schema.bids.id, bidId))
+    .limit(1);
+  const bid = bidRow[0];
+  if (!bid) {
+    return c.json({ error: 'bid_not_found' }, 404);
+  }
+
+  // Map the DocuSeal event to an emailLog row.
+  const submitter = submission.submitters?.[0];
+  const recipientEmail = submitter?.email ?? '';
+  const logType = event === 'submission.completed' || event === 'submitter.completed'
+    ? 'signature_completed'
+    : 'signature_request';
+  const subject = logType === 'signature_completed'
+    ? `✅ Signed: ${bid.title}`
+    : `✍️ Signature requested: ${bid.title}`;
+  await db.insert(schema.emailLog).values({
+    id: generateId(),
+    orgId: bid.orgId,
+    customerId: bid.customerId ?? null,
+    prospectId: bid.prospectId ?? null,
+    bidId: bid.id,
+    type: logType,
+    subject,
+    resendMessageId: String(submission.id ?? ''),
+    sentAt: new Date(),
+  });
+
+  return c.json({ ok: true, logged: logType });
+});
+
+type DocuSealWebhookPayload = {
+  event_type?: string;
+  event?: string;
+  data?: { submission?: DocuSealSubmission };
+  submission?: DocuSealSubmission;
+};
+
+export default webhook;

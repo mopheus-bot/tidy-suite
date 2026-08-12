@@ -28,8 +28,15 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, PIPELINE_SUBNAV, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
+import {
+  renderEntityPopup,
+  renderEntityNameField,
+  renderEntityFieldRow,
+  entityPopupCss,
+  entityPopupScript,
+} from '../lib/entity-popup';
 
 const appLostBids = new Hono<{
   Bindings: Env;
@@ -204,6 +211,20 @@ appLostBids.get('/', async (c) => {
     for (const r of rows) partyById[`p:${r.id}`] = { name: r.name, email: r.email };
   }
 
+  // All customers for the "+ New lost bid" customer dropdown. The
+  // "lost" dropdown doesn't need a search box for v1 — the typical
+  // operator has <50 customers, alphabetical works fine. The list
+  // is fetched separately from partyById because partyById only
+  // loads customers that already have a lost bid attached.
+  const allCustomers = await db
+    .select({ id: schema.customers.id, name: schema.customers.name })
+    .from(schema.customers)
+    .where(eq(schema.customers.orgId, orgId))
+    .orderBy(asc(schema.customers.name));
+  const allCustomerOptions = allCustomers.length === 0
+    ? `<option value="" disabled>No customers yet — create one first</option>`
+    : allCustomers.map((c) => `<option value="${escape(c.id)}">${escape(c.name)}</option>`).join('');
+
   // Second-pass q filter: if the user is searching, also match bids
   // whose customer or prospect name contains q (the SQL-side search
   // only checks title + subtitle, since the names live in joined
@@ -271,19 +292,30 @@ appLostBids.get('/', async (c) => {
     const party = partyKey ? partyById[partyKey] : null;
     const partyName = party?.name ?? '—';
     const partyEmail = party?.email ?? null;
-    const partyEditHref = b.customerId
-      ? `/app/customers?edit=${encodeURIComponent(b.customerId)}`
-      : b.prospectId
-        ? `/app/prospects?edit=${encodeURIComponent(b.prospectId)}`
-        : null;
     const daysWaiting = daysSince(b.decidedAt ?? b.updatedAt);
     const lastContact = lastContactByBid[b.id];
     const lastContactLabel = lastContact
       ? `last contact ${formatRelativeDate(new Date(lastContact.sentAt).toISOString())}`
       : 'never contacted';
     const visits = b.visitsPerMonth > 1 ? ` · ${b.visitsPerMonth}×/mo` : '';
-    return `<li class="lost-bid-item" data-bid-id="${escape(b.id)}" data-party-name="${escapeAttr(partyName)}" data-party-email="${escapeAttr(partyEmail ?? '')}">
-      <a class="bid-card lost-bid-card" href="/app/bids/${escape(b.id)}" aria-label="Open ${escape(b.title)}">
+    const decidedAtMs = b.decidedAt instanceof Date ? b.decidedAt.getTime() : (typeof b.decidedAt === 'number' ? b.decidedAt : (b.decidedAt ? new Date(b.decidedAt).getTime() : 0));
+    // Card layout matches the standard entity-popup pattern:
+    // data-entity-card="lost-bid" + data-entity-id + the data-entity-*
+    // attrs the popup reads. Click opens the popup (handled by the
+    // shared entity-popup infra). The previous inline actions
+    // (Reopen, Re-engage, + Add contact email) move into the
+    // popup's actions row.
+    return `<li class="lost-bid-item" data-bid-id="${escape(b.id)}">
+      <a class="bid-card lost-bid-card" data-entity-card="lost-bid" data-entity-id="${escape(b.id)}"
+         data-entity-name="${escape(b.title)}"
+         data-entity-customerId="${escape(b.customerId ?? '')}"
+         data-entity-customerName="${escapeAttr(partyName)}"
+         data-entity-customerEmail="${escapeAttr(partyEmail ?? '')}"
+         data-entity-totalCents="${b.totalCents}"
+         data-entity-visitsPerMonth="${b.visitsPerMonth}"
+         data-entity-decidedAt="${decidedAtMs}"
+         data-entity-lastContactLabel="${escapeAttr(lastContactLabel)}"
+         href="/app/pipeline/bids/${escape(b.id)}" aria-label="Open ${escape(b.title)}">
         <div class="bid-card-info">
           <div class="bid-card-title">${escape(b.title)}</div>
           <div class="bid-card-customer">${escape(partyName)}${escape(visits)}</div>
@@ -299,20 +331,14 @@ appLostBids.get('/', async (c) => {
           <div class="bid-card-date" title="${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}">lost ${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}</div>
         </div>
       </a>
-      <div class="lost-bid-actions" data-entity-stop>
-        <button type="button" class="btn btn-sm" data-action="reopen-draft"${b.decidedAt ? '' : ' disabled title="Mark this bid lost first"'}>Reopen as draft</button>
-        ${partyEmail
-          ? `<button type="button" class="btn btn-sm btn-primary" data-action="reengage" data-bid-id="${escape(b.id)}">Send re-engage</button>`
-          : `<a class="btn btn-sm" href="${escapeAttr(partyEditHref ?? '#')}">+ Add contact email</a>`}
-      </div>
     </li>`;
   };
 
   const LOST_BID_SORT_DEFAULT_FOR_HELPERS = LOST_BID_SORT_DEFAULT;
   const filterBar = `<div class="filter-bar">
         <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(${filteredBids.length})</span></h2>
-        ${sharedSortDropdown(qs, '/app/lost-bids', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
-        ${searchForm(qs, '/app/lost-bids', { placeholder: 'Search title or subtitle…' })}
+        ${sharedSortDropdown(qs, '/app/pipeline/lost', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
+        ${searchForm(qs, '/app/pipeline/lost', { placeholder: 'Search title or subtitle…' })}
       </div>`;
   const summary = oldestDays !== null
     ? `<div class="lost-bid-summary">
@@ -329,8 +355,8 @@ appLostBids.get('/', async (c) => {
         <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No lost bids match that search.' : 'No lost bids — nothing to re-engage.'}</h2>
         <p style="margin:0 0 20px;">${q ? 'Try a different search term or clear the search.' : 'When a bid is marked lost it lands here, ordered with the stalest first so the high-ROI re-engages surface to the top. Right now your pipeline is clean (or empty).'}</p>
         <div class="action-bar" style="justify-content:center;">
-          <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
-          <a class="btn" href="/app/pipeline">View pipeline</a>
+          <a class="btn btn-primary" href="/app/pipeline/bids/generator">+ New bid</a>
+          <a class="btn btn-ghost" href="/app/pipeline">View pipeline</a>
         </div>
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
@@ -348,121 +374,358 @@ appLostBids.get('/', async (c) => {
           <p class="page-sub">Bids that didn't close. The stalest ones are at the top — the older the lead, the smaller the re-engage ROI, so work from the top down.</p>
         </div>
         <div class="action-bar">
-          <a class="btn" href="/app/pipeline/bids">← All bids</a>
-          <a class="btn" href="/app/pipeline">Pipeline</a>
+          <a class="btn btn-primary" href="#" data-entity-new="lost-bid">+ New lost bid</a>
         </div>
       </div>
-      ${renderTabSubnav(c.req.path, [
-        { href: '/app/pipeline', label: 'Pipeline' },
-        { href: '/app/pipeline/bids', label: 'Bids' },
-        { href: '/app/pipeline/customers', label: 'Customers' },
-        { href: '/app/pipeline/prospects', label: 'Prospects' },
-        { href: '/app/pipeline/profiles', label: 'Profiles' },
-        { href: '/app/pipeline/lost', label: 'Lost' },
-      ])}
+      ${PIPELINE_SUBNAV(c.req.path)}
       ${body}
     </div>
+
+    ${renderEntityPopup({
+      entityName: 'lost-bid',
+      queryParam: 'lost-bid',
+      // apiPrefix is required by the type but is unused — the bid
+      // PATCH endpoint refuses to edit non-draft bids, and lost
+      // bids are never draft. The popup is intentionally read-only
+      // for the title; reopens / re-engages / view-full-bid go
+      // through dedicated actions in the popup's actions row.
+      apiPrefix: '/api/bids',
+      supportsCreate: true,
+      renderBody: ({ mode }) => {
+        if (mode === 'create') {
+          const today = new Date().toISOString().slice(0, 10);
+          return `
+            <form class="entity-popup-create-form" id="lost-bid-create-form" data-entity-popup-form>
+              ${renderEntityNameField({ defaultValue: '', placeholder: 'e.g. Tower B — proposal', maxLength: 200, required: true })}
+              <div class="form-grid">
+                <div class="form-row" data-form-field="customerId">
+                  <span class="form-label">Customer *</span>
+                  <div data-form-mode="view" hidden></div>
+                  <div data-form-mode="create">
+                    <select class="form-input" name="customerId" required autocomplete="off">
+                      <option value="">Pick a customer</option>
+                      ${allCustomerOptions}
+                    </select>
+                  </div>
+                </div>
+                ${renderEntityFieldRow({ field: 'totalCents', label: 'Total per visit (¢)', defaultValue: '0', inputMode: 'numeric', maxLength: 9, placeholder: '0' })}
+                <div class="form-row" data-form-field="decidedAt">
+                  <span class="form-label">Lost on</span>
+                  <div data-form-mode="view" hidden></div>
+                  <div data-form-mode="create">
+                    <input class="form-input" type="date" name="decidedAt" value="${today}" required />
+                  </div>
+                </div>
+              </div>
+              <div class="form-section">
+                ${renderEntityFieldRow({ field: 'notes', label: 'Why did this bid lose? (optional)', inputType: 'textarea', defaultValue: '', maxLength: 2000, placeholder: 'Internal note (saves as cover subtitle)' })}
+              </div>
+              <div class="form-footer">
+                <div class="form-footer-right">
+                  <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+                  <button type="submit" class="btn btn-cta">Add lost bid</button>
+                </div>
+              </div>
+            </form>
+          `;
+        }
+        // View mode — the popup is read-only (the bid PATCH endpoint
+        // refuses non-draft bids, and lost bids are never draft).
+        // v0.12.15: added data-entity-field to every value element
+        // so the shared entity-popup infra's auto-hydration
+        // populates the data from the source card's data-entity-*
+        // attrs. Before this, the popup was empty unless the
+        // bespoke JS below ran successfully — which wasn't
+        // reliable. The shared infra's hydration is a hard
+        // guarantee. A capture-phase click handler in the page
+        // script stops the shared infra's click-to-edit from
+        // activating on these fields (lost bids aren't
+        // editable, and the inline-edit would 409 on PATCH).
+        return `
+          <div data-form-mode="view">
+            <div class="form-name-static" data-entity-field="name" data-popup="title" style="margin-bottom:12px;"></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-row" data-form-field="customerName">
+              <span class="form-label">Customer</span>
+              <span data-form-mode="view"><a class="form-value" data-entity-field="customerName" data-popup="customer-link" href="#">—</a></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="customerEmail">
+              <span class="form-label">Email</span>
+              <span data-form-mode="view">
+                <a class="form-value" data-entity-field="customerEmail" data-popup="customer-email-link" href="#">—</a>
+              </span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="totalCents">
+              <span class="form-label">Per visit</span>
+              <span data-form-mode="view"><span class="form-value mono" data-entity-field="totalCents" data-popup="total-cents">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="visitsPerMonth">
+              <span class="form-label">Visits / month</span>
+              <span data-form-mode="view"><span class="form-value" data-entity-field="visitsPerMonth" data-popup="visits-per-month">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="decidedAt">
+              <span class="form-label">Lost on</span>
+              <span data-form-mode="view"><span class="form-value" data-entity-field="decidedAt" data-popup="decided-at">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="lastContactLabel">
+              <span class="form-label">Last contact</span>
+              <span data-form-mode="view"><span class="form-value" data-entity-field="lastContactLabel" data-popup="last-contact">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+          </div>
+        `;
+      },
+      renderActions: ({ mode }) => {
+        if (mode === 'create') return ''; // Create form has its own footer
+        // View actions — Reopen, Re-engage, View full bid. Email-gated
+        // (re-engage only shows when the customer has an email).
+        return `
+          <div class="entity-popup-actions-row">
+            <button type="button" class="btn btn-primary" data-action="popup-reopen-draft">Reopen as draft</button>
+            <button type="button" class="btn" data-action="popup-reengage" hidden>Send re-engage</button>
+            <a class="btn btn-ghost" data-popup="view-full-bid" href="#">View full bid →</a>
+          </div>
+        `;
+      },
+    })}
+
+    ${entityPopupScript({
+      entityName: 'lost-bid',
+      queryParam: 'lost-bid',
+      apiPrefix: '/api/bids',
+      supportsCreate: true,
+      // The shared infra tries to PATCH on blur, but lost bids are
+      // not editable (the /api/bids PATCH refuses non-draft). Map
+      // the form-side name to the API-side title so a PATCH would
+      // *theoretically* work IF the bid were draft. The popup
+      // doesn't render the title as an input in view mode (no
+      // data-form-mode="view" wrapper), so the PATCH path is
+      // never actually exercised — the map is here for future
+      // use if we ever inline-edit on a "lost-then-reopened" bid.
+      fieldMap: {
+        name: { apiField: 'title' },
+      },
+      renderBody: () => '', // already rendered above; this is a type-required no-op
+      renderActions: () => '', // ditto
+    })}
+
     <script>
-      // One-click "Reopen as draft" + server-side "Send re-engage".
-      // Both calls live here so the lost-bids page works without
-      // round-tripping through /app/bids/:id. The re-engage flow
-      // replaces the old mailto: link, which failed silently on
-      // machines without a default mail client and couldn't BCC
-      // the operator. The new flow goes through Resend server-side
-      // and writes to email_log so the "last contact" timestamp
-      // updates without a full reload.
       (function () {
-        var list = document.querySelector('.bid-list[aria-label="Lost bids"]');
-        if (!list) return;
-        list.addEventListener('click', function (e) {
-          var reopenBtn = e.target.closest('button[data-action="reopen-draft"]');
+        // Hydrate the view-mode fields from the source card on
+        // popup open. The shared entity-popup infra sets the
+        // textContent of any [data-entity-field] span from the
+        // source card's data-entity-* attrs, but several of our
+        // fields use bespoke data-popup= hooks (customerLink,
+        // totalCents formatter, decidedAt formatter, etc.) —
+        // we handle those here.
+        var popup = document.getElementById('entityPopup_lost-bid');
+        if (!popup) return;
+        // v0.12.15: stop the shared infra's click-to-edit from
+        // activating on the view-mode data-entity-field elements.
+        // Lost bids aren't editable (the bid PATCH endpoint
+        // refuses non-draft bids and returns 409), and the
+        // click-to-edit would replace the field text with an
+        // input then 409 on blur. Capture phase so it runs
+        // before the document-level click-to-edit handler.
+        popup.addEventListener('click', function (ev) {
+          var field = ev.target.closest('[data-entity-field]');
+          if (field) ev.stopPropagation();
+        }, true);
+        popup.addEventListener('entity-popup-opened', function (e) {
+          var detail = e.detail || {};
+          if (detail.mode === 'create') return;
+          var card = detail.card;
+          if (!card) return;
+          var bidId = card.getAttribute('data-entity-id') || '';
+          var customerId = card.getAttribute('data-entity-customerId') || '';
+          var customerName = card.getAttribute('data-entity-customerName') || '—';
+          var customerEmail = card.getAttribute('data-entity-customerEmail') || '';
+          var totalCents = parseInt(card.getAttribute('data-entity-totalCents') || '0', 10) || 0;
+          var visitsPerMonth = parseInt(card.getAttribute('data-entity-visitsPerMonth') || '0', 10) || 0;
+          var decidedAtMs = parseInt(card.getAttribute('data-entity-decidedAt') || '0', 10) || 0;
+          var lastContactLabel = card.getAttribute('data-entity-lastContactLabel') || '—';
+          // Title — read-only (the bid PATCH endpoint refuses
+          // non-draft bids, and lost bids are never draft). The
+          // user can reopen as draft, then edit from the bid
+          // detail page.
+          var titleEl = popup.querySelector('[data-popup="title"]');
+          if (titleEl) titleEl.textContent = card.getAttribute('data-entity-name') || 'Untitled bid';
+          // Customer link → customer page (or fallback to #).
+          var customerLink = popup.querySelector('[data-popup="customer-link"]');
+          if (customerLink) {
+            customerLink.textContent = customerName;
+            customerLink.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
+          }
+          // Email link → customer page (the email is on the customer,
+          // not the bid; link out to edit it). If empty, show a
+          // prompt to add one.
+          var emailLink = popup.querySelector('[data-popup="customer-email-link"]');
+          if (emailLink) {
+            if (customerEmail) {
+              emailLink.textContent = customerEmail;
+              emailLink.setAttribute('href', 'mailto:' + customerEmail);
+            } else {
+              emailLink.textContent = 'No email on file — add one on the customer page';
+              emailLink.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
+            }
+          }
+          // Total per visit — format as dollars.
+          var totalEl = popup.querySelector('[data-popup="total-cents"]');
+          if (totalEl) {
+            var d = Math.floor(totalCents / 100);
+            var c = totalCents - d * 100;
+            totalEl.textContent = '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' : '') + c;
+          }
+          // Visits per month.
+          var vpmEl = popup.querySelector('[data-popup="visits-per-month"]');
+          if (vpmEl) {
+            vpmEl.textContent = visitsPerMonth > 1 ? visitsPerMonth + ' visits / month' : 'one-time engagement';
+          }
+          // Decided on — format as YYYY-MM-DD.
+          var decidedEl = popup.querySelector('[data-popup="decided-at"]');
+          if (decidedEl) {
+            if (decidedAtMs > 0) {
+              var d2 = new Date(decidedAtMs);
+              decidedEl.textContent = d2.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+            } else {
+              decidedEl.textContent = 'never decided';
+            }
+          }
+          // Last contact.
+          var lastEl = popup.querySelector('[data-popup="last-contact"]');
+          if (lastEl) {
+            lastEl.textContent = lastContactLabel;
+          }
+          // View full bid link.
+          var viewLink = popup.querySelector('[data-popup="view-full-bid"]');
+          if (viewLink) viewLink.setAttribute('href', '/app/pipeline/bids/' + encodeURIComponent(bidId));
+          // Re-engage visibility: only show when there's an email.
+          var reengageBtn = popup.querySelector('[data-action="popup-reengage"]');
+          if (reengageBtn) reengageBtn.hidden = !customerEmail;
+        });
+
+        // Action handlers — delegated on the popup.
+        popup.addEventListener('click', async function (ev) {
+          var reopenBtn = ev.target.closest('[data-action="popup-reopen-draft"]');
           if (reopenBtn) {
-            var reopenItem = reopenBtn.closest('.lost-bid-item');
-            var bidId = reopenItem && reopenItem.getAttribute('data-bid-id');
+            var bidId = popup.dataset.entityId;
             if (!bidId) return;
             if (!confirm('Reopen this lost bid as a draft? Line items and history are preserved — you can edit and re-send.')) return;
             reopenBtn.disabled = true;
             var oldText = reopenBtn.textContent;
             reopenBtn.textContent = 'Reopening…';
-            fetch('/api/bids/' + bidId + '/status', {
-              method: 'PATCH',
-              credentials: 'include',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ status: 'draft' })
-            }).then(function (res) {
-              return res.json().then(function (d) { return { ok: res.ok, body: d }; });
-            }).then(function (r) {
-              if (r.ok) {
-                reopenBtn.textContent = 'Reopened';
-                if (reopenItem) {
-                  reopenItem.style.transition = 'opacity 200ms';
-                  reopenItem.style.opacity = '0.3';
-                  setTimeout(function () { window.location.reload(); }, 350);
-                }
+            try {
+              var res = await fetch('/api/bids/' + encodeURIComponent(bidId) + '/status', {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ status: 'draft' })
+              });
+              var data = await res.json().catch(function () { return {}; });
+              if (res.ok) {
+                tidyToast('Reopened as draft', 'success');
+                setTimeout(function () { window.location.href = '/app/pipeline/bids/' + encodeURIComponent(bidId); }, 400);
               } else {
                 reopenBtn.textContent = oldText;
                 reopenBtn.disabled = false;
-                tidyToast(r.body.message || r.body.error || 'Reopen failed', 'error');
+                tidyToast(data.message || data.error || 'Reopen failed', 'error');
               }
-            }).catch(function () {
+            } catch (err) {
               reopenBtn.textContent = oldText;
               reopenBtn.disabled = false;
               tidyToast('Network error', 'error');
-            });
+            }
             return;
           }
-          var reengageBtn = e.target.closest('button[data-action="reengage"]');
+          var reengageBtn = ev.target.closest('[data-action="popup-reengage"]');
           if (reengageBtn) {
-            var item = reengageBtn.closest('.lost-bid-item');
-            var rBidId = reengageBtn.getAttribute('data-bid-id') || (item && item.getAttribute('data-bid-id'));
-            if (!rBidId) return;
-            var rItem = reengageBtn.closest('.lost-bid-item');
-            var rParty = rItem ? (rItem.getAttribute('data-party-name') || 'this contact') : 'this contact';
+            var bidId2 = popup.dataset.entityId;
+            if (!bidId2) return;
             reengageBtn.disabled = true;
-            var rOld = reengageBtn.textContent;
+            var oldText2 = reengageBtn.textContent;
             reengageBtn.textContent = 'Sending…';
-            fetch('/api/lost-bids/' + encodeURIComponent(rBidId) + '/reengage', {
+            try {
+              var res2 = await fetch('/api/lost-bids/' + encodeURIComponent(bidId2) + '/reengage', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: '{}'
+              });
+              var data2 = await res2.json().catch(function () { return {}; });
+              if (res2.ok) {
+                reengageBtn.textContent = 'Sent ✓';
+                reengageBtn.classList.add('btn-success');
+                var bccNote = data2.bcc ? ' A copy was sent to ' + data2.bcc + '.' : ' No forwarding email set, so no copy was sent to you — set one in your profile to keep records.';
+                var fromNote = data2.sentFrom ? ' Sent as ' + data2.sentFrom + '.' : '';
+                tidyToast('Re-engage sent to ' + data2.sentTo + '.' + fromNote + bccNote, 'success');
+                setTimeout(function () { window.location.reload(); }, 600);
+              } else {
+                reengageBtn.textContent = oldText2;
+                reengageBtn.disabled = false;
+                if (data2.error === 'no_contact_email') {
+                  tidyToast('No contact email on file. Add one on the customer page, then retry.', 'error');
+                } else {
+                  tidyToast(data2.message || data2.error || 'Send failed', 'error');
+                }
+              }
+            } catch (err) {
+              reengageBtn.textContent = oldText2;
+              reengageBtn.disabled = false;
+              tidyToast('Network error', 'error');
+            }
+            return;
+          }
+        });
+
+        // Create form submit (the form is inside the popup, so
+        // the submit event bubbles up to document; we delegate on
+        // document and check the form's id).
+        document.addEventListener('submit', async function (e) {
+          var form = e.target.closest('#lost-bid-create-form');
+          if (!form) return;
+          e.preventDefault();
+          var submitBtn = form.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Adding…';
+          }
+          var body = {
+            customerId: form.querySelector('[name="customerId"]').value,
+            totalCents: parseInt(form.querySelector('[name="totalCents"]').value, 10) || 0,
+            decidedAt: form.querySelector('[name="decidedAt"]').value,
+            notes: form.querySelector('[name="notes"]').value,
+            title: form.querySelector('[name="name"]').value,
+          };
+          try {
+            var res = await fetch('/api/lost-bids', {
               method: 'POST',
               credentials: 'include',
               headers: { 'content-type': 'application/json' },
-              body: '{}'
-            }).then(function (res) {
-              return res.json().then(function (d) { return { ok: res.ok, body: d }; });
-            }).then(function (r) {
-              if (r.ok) {
-                reengageBtn.textContent = 'Sent ✓';
-                reengageBtn.classList.add('btn-success');
-                // Update the "last contact" line in-place so the
-                // operator sees the immediate effect without
-                // reloading. The exact server timestamp is in
-                // r.body.sentAt (UTC ms); we render a relative
-                // version via the existing formatter.
-                if (rItem) {
-                  var meta = rItem.querySelector('.lost-bid-meta-contact');
-                  if (meta && r.body && r.body.sentAt) {
-                    meta.textContent = 'last contact just now';
-                  }
-                }
-                var bccNote = r.body && r.body.bcc ? ' A copy was sent to ' + r.body.bcc + '.' : ' No forwarding email set, so no copy was sent to you — set one in your profile to keep records.';
-                var fromNote = r.body && r.body.sentFrom ? ' Sent as ' + r.body.sentFrom + '.' : '';
-                tidyToast('Re-engage sent to ' + r.body.sentTo + '.' + fromNote + bccNote, 'success');
-              } else {
-                reengageBtn.textContent = rOld;
-                reengageBtn.disabled = false;
-                // Special handling for the "no contact email" case —
-                // the server returns 422 with a hint to add one.
-                if (r.body && r.body.error === 'no_contact_email') {
-                  tidyToast('No contact email on file. Add one on the customer page, then retry.', 'error');
-                } else {
-                  tidyToast((r.body && (r.body.message || r.body.error)) || 'Send failed', 'error');
-                }
-              }
-            }).catch(function () {
-              reengageBtn.textContent = rOld;
-              reengageBtn.disabled = false;
-              tidyToast('Network error', 'error');
+              body: JSON.stringify(body)
             });
-            return;
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              tidyToast('Lost bid added', 'success');
+              setTimeout(function () { window.location.href = '/app/pipeline/lost?lost-bid=' + encodeURIComponent(data.bid.id) + '&b=' + Date.now(); }, 400);
+            } else {
+              tidyToast(data.message || data.error || 'Failed', 'error');
+              if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Add lost bid';
+              }
+            }
+          } catch (err) {
+            tidyToast('Network error', 'error');
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Add lost bid';
+            }
           }
         });
       })();

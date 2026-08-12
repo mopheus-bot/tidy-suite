@@ -10,6 +10,7 @@
  *
  * Requires: playwright (already in the system PATH).
  */
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { chromium } = require('/usr/local/lib/node_modules/playwright');
 const fs = require('fs');
 const path = require('path');

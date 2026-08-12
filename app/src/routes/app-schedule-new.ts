@@ -157,35 +157,22 @@ appScheduleNew.get('/new', async (c) => {
 
         <div class="form-actions">
           <a class="btn btn-ghost" href="/app/team/schedule">Cancel</a>
-          <button class="btn-amber" type="submit" id="submit-btn">Create entry</button>
+          <button class="btn btn-primary" type="submit" id="submit-btn">Create entry</button>
         </div>
       </form>
     </div>
 
     <style>
       .schedule-new-shell { max-width: 720px; margin: 0 auto; }
+      /* Form layout (v0.12): uses the global .form-input /
+         .form-textarea / .form-select system from page.ts. Inputs
+         without the new class fall back to the pill + glassy look
+         via this scoped override. New code should add the class. */
       .form-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
       .form-row { display: flex; gap: 16px; }
       .form-row .form-field { flex: 1; }
       .form-label { font-size: 13px; font-weight: 500; color: var(--ink); letter-spacing: 0.02em; }
       .form-label-toggle { flex-direction: row; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; cursor: pointer; }
-      .form-field input[type="datetime-local"],
-      .form-field input[type="number"],
-      .form-field select,
-      .form-field textarea {
-        background: rgba(255, 255, 255, 0.7);
-        border: 1px solid rgba(0, 0, 0, 0.15);
-        border-radius: 8px;
-        padding: 10px 14px;
-        color: var(--ink);
-        font-family: inherit;
-        font-size: 15px;
-        outline: none;
-      }
-      .form-field input:focus, .form-field select:focus, .form-field textarea:focus {
-        border-color: var(--primary);
-        background: rgba(255, 255, 255, 0.9);
-      }
       .form-rule { border: 0; border-top: 1px solid rgba(0, 0, 0, 0.1); margin: 24px 0; }
       .recurrence-fields { padding: 8px 0 4px; }
       .day-pills { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -28,7 +28,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, PIPELINE_SUBNAV, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
 import { renderEntityPopup, entityPopupScript, renderEntityFieldRow, renderEntityNameField, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
 
@@ -140,12 +140,18 @@ appProfiles.get('/', async (c) => {
   // separate "Edit productivity" action that opens a fuller
   // sub-form in a future PR). The create mode shows the same
   // list of inputs as the previous /app/profiles?new=1 form.
+  //
+  // Each row carries a 1-based index badge (`.pf-row-index`) so
+  // the user can see at a glance how many tasks they've added,
+  // and the form submit can re-key the names in order even
+  // after reordering. Remove button deletes the row in place.
   const productivityContent = (tasks: Array<{ task: string; rate: number }>) => tasks.map((t, i) => `
     <div class="productivity-row" data-pf-row>
-      <input type="text" data-pf-field="task" name="tasks[${i}][task]" placeholder="Task (e.g. office)" value="${escape(t.task)}" />
-      <input type="number" data-pf-field="rate" name="tasks[${i}][rate]" placeholder="sqft/hr" min="1" step="1" value="${t.rate}" />
+      <span class="pf-row-index" aria-hidden="true">${i + 1}</span>
+      <input type="text" data-pf-field="task" name="tasks[${i}][task]" placeholder="Task (e.g. office)" value="${escape(t.task)}" maxlength="64" autocomplete="off" />
+      <input type="number" data-pf-field="rate" name="tasks[${i}][rate]" placeholder="sqft/hr" min="1" step="1" value="${t.rate}" maxlength="6" inputmode="numeric" />
       <span class="profile-form-suffix">sqft/hr</span>
-      <button type="button" class="profile-form-remove" data-pf-action="remove" aria-label="Remove task">×</button>
+      <button type="button" class="profile-form-remove" data-pf-action="remove" aria-label="Remove task ${i + 1}">×</button>
     </div>
   `).join('');
 
@@ -160,11 +166,58 @@ appProfiles.get('/', async (c) => {
   // Popup config. The same form-parity structure for both
   // view + create modes. Productivity lives in a form-section
   // (its own border-top + label + hint) below the form-grid.
+  //
+  // fieldMap translates the form-side field name (display-friendly,
+  // units a human types) to the API-side field name (wire format,
+  // integer cents) and applies a transform. The PATCH body uses
+  // the API-side names. The view-mode span / card attribute keep
+  // using the form-side names so the UI is unaffected.
+  const profileFieldMap: NonNullable<EntityPopupConfig['fieldMap']> = {
+    wage: {
+      apiField: 'wagePerHourCents',
+      // Form is dollars (e.g. "22.50"); API is integer cents (2250).
+      // Return null on parse failure so the PATCH is aborted and
+      // the input keeps focus for the user to fix.
+      transform: (v) => {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0) return null;
+        return Math.round(n * 100);
+      },
+    },
+    overhead: {
+      apiField: 'overheadPct',
+      transform: (v) => {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0) return null;
+        return Math.round(n);
+      },
+    },
+    profit: {
+      apiField: 'profitPct',
+      transform: (v) => {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0) return null;
+        return Math.round(n);
+      },
+    },
+    consumables: {
+      apiField: 'consumablesPerSqftCents',
+      // Form is dollars per sqft (e.g. "0.02"); API is integer cents
+      // per sqft (2). Same as wage but the typical magnitude is
+      // tiny — round to nearest cent.
+      transform: (v) => {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0) return null;
+        return Math.round(n * 100);
+      },
+    },
+  };
   const profilePopupConfig: EntityPopupConfig = {
     entityName: 'profile',
     queryParam: 'profile',
     apiPrefix: '/api/profiles',
     supportsCreate: true,
+    fieldMap: profileFieldMap,
     renderBody: ({ mode }) => {
       if (mode === 'create') {
         return `
@@ -191,7 +244,7 @@ appProfiles.get('/', async (c) => {
               </label>
               <div class="form-footer-right">
                 <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
-                <button type="submit" class="btn-amber">Create profile</button>
+                <button type="submit" class="btn btn-cta">Create profile</button>
               </div>
             </div>
           </form>
@@ -240,24 +293,17 @@ appProfiles.get('/', async (c) => {
         <a class="btn btn-primary" href="#" data-entity-new="profile">+ New profile</a>
       </div>
 
-      ${renderTabSubnav(c.req.path, [
-        { href: '/app/pipeline', label: 'Pipeline' },
-        { href: '/app/pipeline/bids', label: 'Bids' },
-        { href: '/app/pipeline/customers', label: 'Customers' },
-        { href: '/app/pipeline/prospects', label: 'Prospects' },
-        { href: '/app/pipeline/profiles', label: 'Profiles' },
-        { href: '/app/pipeline/lost', label: 'Lost' },
-      ])}
+      ${PIPELINE_SUBNAV(c.req.path)}
 
       <div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">${profiles.length === 1 ? '1 profile' : profiles.length + ' profiles'}</h2>
           <div class="filter-group">
             <span class="eyebrow">Filter</span>
-            <a class="filter-link${defaultOnly ? '' : ' active'}" href="/app/profiles">All</a>
-            <a class="filter-link${defaultOnly ? ' active' : ''}" href="/app/profiles?default=1">Default only</a>
+            <a class="filter-link${defaultOnly ? '' : ' active'}" href="/app/pipeline/profiles">All</a>
+            <a class="filter-link${defaultOnly ? ' active' : ''}" href="/app/pipeline/profiles?default=1">Default only</a>
           </div>
-          ${sharedSortDropdown(qs, '/app/profiles', [
+          ${sharedSortDropdown(qs, '/app/pipeline/profiles', [
             { value: 'created-desc', label: 'Newest first' },
             { value: 'created-asc', label: 'Oldest first' },
             { value: 'name-asc', label: 'Name A–Z' },
@@ -265,7 +311,7 @@ appProfiles.get('/', async (c) => {
             { value: 'wage-desc', label: 'Highest wage' },
             { value: 'wage-asc', label: 'Lowest wage' },
           ], 'created-desc')}
-          ${searchForm(qs, '/app/profiles', { placeholder: 'Search profile name…' })}
+          ${searchForm(qs, '/app/pipeline/profiles', { placeholder: 'Search profile name…' })}
         </div>
         <ul class="prospect-list" id="profile-list" aria-label="Profiles">
           ${profileRows}
@@ -301,6 +347,126 @@ appProfiles.get('/', async (c) => {
         font-size: 12px; color: rgba(0, 0, 0, 0.55);
         font-family: ui-monospace, 'JetBrains Mono', monospace;
         white-space: nowrap;
+      }
+
+      /* Create-mode productivity row. Same rounded-pill aesthetic
+         as the rest of the form-row inputs. The task field takes
+         the leading flex, the rate is a small fixed-width number
+         input, the suffix is muted, and the remove button is a
+         ghost icon on the trailing edge. */
+      .productivity-grid {
+        display: flex; flex-direction: column;
+        gap: 8px;
+        margin: 0 0 10px;
+      }
+      .productivity-row {
+        display: flex; align-items: center; gap: 10px;
+        padding: 6px;
+        background: rgba(255, 255, 255, 0.55);
+        border: 1px solid rgba(0, 0, 0, 0.08);
+        border-radius: 12px;
+        transition: border-color 150ms ease, background 150ms ease;
+      }
+      .productivity-row:focus-within {
+        border-color: #5a2ca0;
+        background: rgba(255, 255, 255, 0.85);
+      }
+      .productivity-row input[data-pf-field="task"] {
+        flex: 1; min-width: 0;
+        background: transparent;
+        border: 0;
+        padding: 8px 12px;
+        font-size: 15px;
+        color: var(--ink);
+        font-family: inherit;
+        outline: none;
+        border-radius: 8px;
+      }
+      .productivity-row input[data-pf-field="task"]::placeholder {
+        color: rgba(0, 0, 0, 0.35);
+        font-style: italic;
+      }
+      .productivity-row input[data-pf-field="rate"] {
+        flex: 0 0 110px;
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid rgba(0, 0, 0, 0.1);
+        border-radius: 999px;
+        padding: 8px 14px;
+        font-size: 15px;
+        color: var(--ink);
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        text-align: right;
+        outline: none;
+        transition: border-color 150ms ease, background 150ms ease;
+      }
+      .productivity-row input[data-pf-field="rate"]:focus {
+        border-color: #5a2ca0;
+        background: #fff;
+      }
+      .productivity-row input[data-pf-field="rate"]::-webkit-outer-spin-button,
+      .productivity-row input[data-pf-field="rate"]::-webkit-inner-spin-button {
+        -webkit-appearance: none; margin: 0;
+      }
+      .productivity-row .profile-form-suffix {
+        font-size: 12px;
+        color: rgba(0, 0, 0, 0.5);
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        padding-right: 4px;
+      }
+      .profile-form-remove {
+        flex: 0 0 32px;
+        width: 32px; height: 32px;
+        background: transparent;
+        border: 1px solid transparent;
+        color: rgba(0, 0, 0, 0.45);
+        border-radius: 8px;
+        font-size: 18px; line-height: 1;
+        cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center;
+        transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+      }
+      .profile-form-remove:hover {
+        background: rgba(199, 90, 60, 0.12);
+        color: var(--danger);
+        border-color: rgba(199, 90, 60, 0.25);
+      }
+      .profile-form-remove:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 1px;
+      }
+      .profile-form-add {
+        background: transparent;
+        border: 1px dashed rgba(0, 0, 0, 0.25);
+        color: rgba(0, 0, 0, 0.6);
+        font-size: 13px; font-weight: 500;
+        padding: 8px 14px;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+      }
+      .profile-form-add:hover {
+        background: rgba(102, 51, 153, 0.06);
+        border-color: var(--primary);
+        color: var(--primary);
+      }
+      .profile-form-add:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 1px;
+      }
+      /* Number-stepper hint: small inline count badge so the user
+         sees how many tasks they've added. */
+      .productivity-row .pf-row-index {
+        flex: 0 0 22px;
+        height: 22px;
+        font-size: 11px;
+        color: rgba(0, 0, 0, 0.4);
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        text-align: center;
+        line-height: 22px;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.04);
       }
     </style>
 
@@ -348,21 +514,83 @@ appProfiles.get('/', async (c) => {
             var oldText = submitBtn.textContent;
             submitBtn.textContent = 'Creating…';
           }
-          // Collect productivity rows
+          // Collect productivity rows. Skip empty rows (the user
+          // added a row but hasn't typed anything yet). Reject
+          // duplicate task names — the API stores productivity as
+          // a map (task → rate) so duplicates would silently
+          // overwrite and the user would only see the last one.
           var tasks = [];
+          var seen = {};
+          var dupTask = null;
           form.querySelectorAll('[data-pf-row]').forEach(function (row) {
             var task = row.querySelector('[data-pf-field="task"]').value.trim();
             var rate = Number(row.querySelector('[data-pf-field="rate"]').value);
+            if (!task && !rate) return; // empty row, skip
+            if (task) {
+              if (seen[task.toLowerCase()]) {
+                dupTask = task;
+                return;
+              }
+              seen[task.toLowerCase()] = true;
+            }
             if (task && rate > 0) tasks.push({ task: task, rate: rate });
           });
+          if (dupTask) {
+            if (window.tidyToast) tidyToast('Duplicate task name: ' + dupTask + ' — task names must be unique', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+            return;
+          }
+          if (tasks.length === 0) {
+            if (window.tidyToast) tidyToast('Add at least one productivity task', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+            return;
+          }
           var productivity = {};
           tasks.forEach(function (t) { productivity[t.task] = t.rate; });
+          // Client-side validation that mirrors the API checks in
+          // /app/profiles (validateCreateBody). The user gets a
+          // specific message instead of a generic "Failed" toast.
+          var nameVal = form.querySelector('input[name="name"]').value.trim();
+          if (nameVal.length === 0) {
+            if (window.tidyToast) tidyToast('Profile name is required', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+            return;
+          }
+          if (nameVal.length > 100) {
+            if (window.tidyToast) tidyToast('Profile name must be ≤ 100 characters', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+            return;
+          }
+          var wageDollars = Number(form.querySelector('input[name="wage"]').value);
+          if (!Number.isFinite(wageDollars) || wageDollars < 0) {
+            if (window.tidyToast) tidyToast('Wage must be a non-negative number', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+            return;
+          }
+          var overheadPct = Number(form.querySelector('input[name="overhead"]').value);
+          if (!Number.isFinite(overheadPct) || overheadPct < 0 || overheadPct > 100) {
+            if (window.tidyToast) tidyToast('Overhead must be 0–100%', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+            return;
+          }
+          var profitPct = Number(form.querySelector('input[name="profit"]').value);
+          if (!Number.isFinite(profitPct) || profitPct < 0 || profitPct > 100) {
+            if (window.tidyToast) tidyToast('Profit must be 0–100%', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+            return;
+          }
+          var consumablesDollars = Number(form.querySelector('input[name="consumables"]').value);
+          if (!Number.isFinite(consumablesDollars) || consumablesDollars < 0) {
+            if (window.tidyToast) tidyToast('Consumables must be a non-negative number', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+            return;
+          }
           var body = {
-            name: form.querySelector('input[name="name"]').value.trim(),
-            wagePerHourCents: Math.round(Number(form.querySelector('input[name="wage"]').value) * 100),
-            overheadPct: Number(form.querySelector('input[name="overhead"]').value),
-            profitPct: Number(form.querySelector('input[name="profit"]').value),
-            consumablesPerSqftCents: Math.round(Number(form.querySelector('input[name="consumables"]').value) * 100),
+            name: nameVal,
+            wagePerHourCents: Math.round(wageDollars * 100),
+            overheadPct: Math.round(overheadPct),
+            profitPct: Math.round(profitPct),
+            consumablesPerSqftCents: Math.round(consumablesDollars * 100),
             productivity: productivity,
             isDefault: form.querySelector('input[name="isDefault"]')?.checked || false,
           };
@@ -387,6 +615,68 @@ appProfiles.get('/', async (c) => {
           } catch (err) {
             if (window.tidyToast) tidyToast('Network error', 'error');
             if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
+          }
+        });
+
+        // Productivity row add/remove (create mode only). The
+        // remove button is on each row; the add button is at the
+        // bottom of the productivity grid. Re-index after every
+        // mutation so the badges + name keys stay aligned.
+        document.addEventListener('click', function (e) {
+          var addBtn = e.target.closest('[data-pf-action="add"]');
+          if (addBtn) {
+            var grid = addBtn.parentElement.querySelector('[data-pf-list]');
+            if (!grid) return;
+            var i = grid.querySelectorAll('[data-pf-row]').length;
+            // Cap at 32 tasks to keep the API payload sane and the
+            // form usable. If the user hits the cap, show a hint.
+            if (i >= 32) {
+              if (window.tidyToast) tidyToast('Productivity list is capped at 32 tasks', 'warn');
+              return;
+            }
+            var row = document.createElement('div');
+            row.className = 'productivity-row';
+            row.setAttribute('data-pf-row', '');
+            row.innerHTML =
+              '<span class="pf-row-index" aria-hidden="true">' + (i + 1) + '</span>' +
+              '<input type="text" data-pf-field="task" name="tasks[' + i + '][task]" placeholder="Task (e.g. office)" maxlength="64" autocomplete="off" />' +
+              '<input type="number" data-pf-field="rate" name="tasks[' + i + '][rate]" placeholder="sqft/hr" min="1" step="1" maxlength="6" inputmode="numeric" />' +
+              '<span class="profile-form-suffix">sqft/hr</span>' +
+              '<button type="button" class="profile-form-remove" data-pf-action="remove" aria-label="Remove task ' + (i + 1) + '">×</button>';
+            grid.appendChild(row);
+            // Focus the new task input for fast data entry.
+            var ti = row.querySelector('input[data-pf-field="task"]');
+            if (ti) ti.focus();
+            return;
+          }
+          var rmBtn = e.target.closest('[data-pf-action="remove"]');
+          if (rmBtn) {
+            var row2 = rmBtn.closest('[data-pf-row]');
+            if (!row2) return;
+            var grid2 = row2.parentElement;
+            var total = grid2.querySelectorAll('[data-pf-row]').length;
+            // Don't let the user remove the last row — keeps the
+            // affordance discoverable. Show a hint instead.
+            if (total <= 1) {
+              if (window.tidyToast) tidyToast('At least one task is required (clear the values to start over)', 'warn');
+              return;
+            }
+            row2.remove();
+            // Re-index badges + name keys + aria labels so the
+            // form submit doesn't see gaps.
+            var rows = grid2.querySelectorAll('[data-pf-row]');
+            rows.forEach(function (r, idx) {
+              var idx1 = idx + 1;
+              var badge = r.querySelector('.pf-row-index');
+              if (badge) badge.textContent = String(idx1);
+              var taskInp = r.querySelector('input[data-pf-field="task"]');
+              if (taskInp) taskInp.setAttribute('name', 'tasks[' + idx + '][task]');
+              var rateInp = r.querySelector('input[data-pf-field="rate"]');
+              if (rateInp) rateInp.setAttribute('name', 'tasks[' + idx + '][rate]');
+              var rBtn = r.querySelector('button[data-pf-action="remove"]');
+              if (rBtn) rBtn.setAttribute('aria-label', 'Remove task ' + idx1);
+            });
+            return;
           }
         });
 

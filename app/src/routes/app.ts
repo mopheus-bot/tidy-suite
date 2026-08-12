@@ -165,11 +165,11 @@ function renderDashboardV2({
             <span class="account-org-name" data-account-org-name data-account-org-id="${escape(activeOrg.id)}" tabindex="0" role="textbox" aria-label="Organization name (click to edit)">${escape(activeOrg.name)}</span>
           </div>
           <div class="account-card-actions">
-            <a class="icon-pill" href="/app/import" aria-label="Import bids from a CSV" title="Import bids from a CSV">
+            <a class="icon-pill" href="/app/import" aria-label="Import Data" title="Import Data">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 5v12"/>
               </svg>
-              <span>Import</span>
+              <span>Import Data</span>
             </a>
             <a class="icon-pill" href="/app?edit=1" aria-label="Edit dashboard layout" title="Edit dashboard layout — drag widgets to reorder, drag the corner to resize">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -972,8 +972,8 @@ function renderDashboardV2({
           function runSearch() {
             var q = (input.value || '').trim();
             lastQuery = q;
-            if (q.length < 2) {
-              setEmpty('Type 2+ characters to search customers, prospects, bids, and invoices.');
+            if (q.length < 1) {
+              setEmpty('Start typing to search customers, prospects, bids, invoices, crew, buildings, and price profiles.');
               return;
             }
             var reqId = ++lastReq;
@@ -1014,7 +1014,7 @@ function renderDashboardV2({
           // clear returns to the same hint instead of an empty
           // container.
           if (!(input.value || '').trim()) {
-            setEmpty('Type 2+ characters to search customers, prospects, bids, and invoices.');
+            setEmpty('Start typing to search customers, prospects, bids, invoices, crew, buildings, and price profiles.');
           }
         })();
       })();

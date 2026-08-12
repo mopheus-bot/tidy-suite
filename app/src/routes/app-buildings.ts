@@ -42,7 +42,13 @@ const SORT_FIELDS = ['name', 'address', 'segment', 'sqft', 'created'] as const;
 // want to see what they just added; alphabetical is a fallback for
 // when they know what they're looking for.
 const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
-const BASE = '/app/buildings';
+// Note: the /app/buildings top-level route is killed per
+// NAV-RESTRUCTURE.md §5.1 — buildings live inside customers at
+// /app/pipeline/customers?building=:id. This file is no longer
+// registered as a route (only imported by src/index.ts as a
+// dead import). The BASE is kept here as /app/pipeline/customers
+// so the page renders correctly if the route is ever revived.
+const BASE = '/app/pipeline/customers';
 
 const BUILDING_SORT_OPTIONS = [
   { value: 'created-desc', label: 'Newest first' },
@@ -167,26 +173,26 @@ appBuildings.get('/', async (c) => {
         <div class="profile-grid">
           <div class="field">
             <label>Name *</label>
-            <input type="text" name="name" required maxlength="200" placeholder="e.g. Tower B — 1500 Broadway" />
+            <input type="text" name="name" required maxlength="200" placeholder="e.g. Tower B — 1500 Broadway" autocomplete="off" />
           </div>
           <div class="field">
             <label>Address</label>
-            <input type="text" name="address" maxlength="500" />
+            <input type="text" name="address" maxlength="500" autocomplete="street-address" />
           </div>
           <div class="field">
             <label>Customer</label>
-            <select name="customerId">${customerOptions}</select>
+            <select name="customerId" autocomplete="off">${customerOptions}</select>
           </div>
           <div class="field">
             <label>Segment</label>
-            <select name="segment" id="building-segment">
+            <select name="segment" id="building-segment" autocomplete="off">
               <option value="commercial" selected>Commercial</option>
               <option value="residential">Residential</option>
             </select>
           </div>
           <div class="field">
             <label>Building type <span class="field-hint" style="margin-left:4px;">(Level 2 template)</span></label>
-            <select name="templateSegment" id="building-template-segment">
+            <select name="templateSegment" id="building-template-segment" autocomplete="off">
               <option value="">— none (skip template) —</option>
               ${templateOptionsHtml}
             </select>
@@ -194,20 +200,20 @@ appBuildings.get('/', async (c) => {
           </div>
           <div class="field">
             <label>Total sqft</label>
-            <input type="number" name="sqft" min="0" step="1" placeholder="e.g. 25000" />
+            <input type="number" name="sqft" min="0" max="999999999" step="1" inputmode="numeric" placeholder="e.g. 25000" />
           </div>
           <div class="field">
             <label># rooms</label>
-            <input type="number" name="numRooms" min="0" step="1" placeholder="e.g. 47" />
+            <input type="number" name="numRooms" min="0" max="999999" step="1" inputmode="numeric" placeholder="e.g. 47" />
           </div>
         </div>
         <div class="field">
           <label>Notes</label>
-          <textarea name="notes" rows="3" maxlength="2000" placeholder="Internal notes"></textarea>
+          <textarea name="notes" rows="3" maxlength="2000" placeholder="Internal notes" autocomplete="off"></textarea>
         </div>
         <div style="margin-top:16px;display:flex;gap:8px;align-items:center;">
-          <button type="submit" class="btn btn-primary">Create building</button>
-          <a class="btn btn-ghost" href="/app/buildings">Cancel</a>
+          <button type="submit" class="btn btn-cta">Create building</button>
+          <a class="btn btn-ghost" href="/app/pipeline/customers">Cancel</a>
           <span class="field-hint" data-status></span>
         </div>
       </form>`
@@ -223,33 +229,33 @@ appBuildings.get('/', async (c) => {
             <div class="card-label" style="margin:0;">Edit building</div>
             <div class="card-sub">${escape(editingBuilding.name)}</div>
           </div>
-          <a class="btn btn-ghost" href="/app/buildings">Cancel</a>
+          <a class="btn btn-ghost" href="/app/pipeline/customers">Cancel</a>
         </div>
         <div class="profile-grid">
           <div class="field">
             <label>Name *</label>
-            <input type="text" name="name" required maxlength="200" value="${escape(editingBuilding.name)}" />
+            <input type="text" name="name" required maxlength="200" value="${escape(editingBuilding.name)}" autocomplete="off" />
           </div>
           <div class="field">
             <label>Address</label>
-            <input type="text" name="address" maxlength="500" value="${escape(editingBuilding.address ?? '')}" />
+            <input type="text" name="address" maxlength="500" value="${escape(editingBuilding.address ?? '')}" autocomplete="street-address" />
           </div>
           <div class="field">
             <label>Customer</label>
-            <select name="customerId">${customers.length === 0
+            <select name="customerId" autocomplete="off">${customers.length === 0
               ? '<option value="">— no customers yet —</option>'
               : '<option value="">— none —</option>' + customers.map((c2) => `<option value="${escape(c2.id)}"${c2.id === editingBuilding.customerId ? ' selected' : ''}>${escape(c2.name)}</option>`).join('')}</select>
           </div>
           <div class="field">
             <label>Segment</label>
-            <select name="segment" id="building-edit-segment">
+            <select name="segment" id="building-edit-segment" autocomplete="off">
               <option value="commercial"${editingBuilding.segment === 'commercial' ? ' selected' : ''}>Commercial</option>
               <option value="residential"${editingBuilding.segment === 'residential' ? ' selected' : ''}>Residential</option>
             </select>
           </div>
           <div class="field">
             <label>Building type <span class="field-hint" style="margin-left:4px;">(Level 2 template)</span></label>
-            <select name="templateSegment" id="building-edit-template-segment">
+            <select name="templateSegment" id="building-edit-template-segment" autocomplete="off">
               <option value=""${!editingBuilding.templateSegment ? ' selected' : ''}>— none (skip template) —</option>
               ${allTemplates.map((t) => `<option value="${escape(t.segment)}" data-applies="${escape(t.appliesTo)}"${t.segment === editingBuilding.templateSegment ? ' selected' : ''}>${escape(t.label)}</option>`).join('')}
             </select>
@@ -259,20 +265,20 @@ appBuildings.get('/', async (c) => {
           </div>
           <div class="field">
             <label>Total sqft</label>
-            <input type="number" name="sqft" min="0" step="1" value="${editingBuilding.sqft ?? ''}" />
+            <input type="number" name="sqft" min="0" max="999999999" step="1" inputmode="numeric" value="${editingBuilding.sqft ?? ''}" />
           </div>
           <div class="field">
             <label># rooms</label>
-            <input type="number" name="numRooms" min="0" step="1" value="${editingBuilding.numRooms ?? ''}" />
+            <input type="number" name="numRooms" min="0" max="999999" step="1" inputmode="numeric" value="${editingBuilding.numRooms ?? ''}" />
           </div>
         </div>
         <div class="field">
           <label>Notes</label>
-          <textarea name="notes" rows="3" maxlength="2000">${escape(editingBuilding.notes ?? '')}</textarea>
+          <textarea name="notes" rows="3" maxlength="2000" autocomplete="off">${escape(editingBuilding.notes ?? '')}</textarea>
         </div>
         <div style="margin-top:16px;display:flex;gap:8px;align-items:center;">
-          <button type="submit" class="btn btn-primary">Save changes</button>
-          <a class="btn btn-ghost" href="/app/buildings">Cancel</a>
+          <button type="submit" class="btn btn-cta">Save changes</button>
+          <a class="btn btn-ghost" href="/app/pipeline/customers">Cancel</a>
           <span class="field-hint" data-status></span>
         </div>
       </form>`
@@ -309,10 +315,10 @@ appBuildings.get('/', async (c) => {
                 ${templateLabel
                   ? `<div class="building-card-template">
                        ${escape(templateLabel)} template
-                       <a class="building-card-template-action" href="/app/buildings?edit=${encodeURIComponent(b.id)}" title="Change template">Change</a>
+                       <a class="building-card-template-action" href="/app/pipeline/customers?building=${encodeURIComponent(b.id)}&edit=template" title="Change template">Change</a>
                      </div>`
                   : `<div class="building-card-template building-card-template-missing">
-                       <a class="building-card-template-action" href="/app/buildings?edit=${encodeURIComponent(b.id)}" title="Pick a layout template">+ Pick template</a>
+                       <a class="building-card-template-action" href="/app/pipeline/customers?building=${encodeURIComponent(b.id)}&edit=template" title="Pick a layout template">+ Pick template</a>
                      </div>`}
               </div>
               <div>
@@ -327,8 +333,8 @@ appBuildings.get('/', async (c) => {
                 <div class="building-card-stats">${b.sqft ? `${b.sqft.toLocaleString('en-US')} sqft` : '<span style="color:rgba(0,0,0,0.4)">—</span>'}</div>
                 <div class="building-card-stats-label">${areaCount} ${areaCount === 1 ? 'area' : 'areas'}</div>
                 <div class="building-card-actions">
-                  <a class="building-card-action" href="/app/bids/new?buildingId=${encodeURIComponent(b.id)}">+ Bid</a>
-                  <a class="building-card-action" href="/app/buildings?edit=${encodeURIComponent(b.id)}">Edit</a>
+                  <a class="building-card-action" href="/app/pipeline/bids/generator?buildingId=${encodeURIComponent(b.id)}">+ Bid</a>
+                  <a class="building-card-action" href="/app/pipeline/customers?building=${encodeURIComponent(b.id)}&edit=1">Edit</a>
                   <button type="button" class="building-card-action building-card-action-danger" data-action="delete">Delete</button>
                 </div>
               </div>
@@ -344,7 +350,7 @@ appBuildings.get('/', async (c) => {
           <h1>Buildings</h1>
           <p class="page-sub">Job sites with rooms, sqft, surfaces. Use them in bids.</p>
         </div>
-        <a class="btn btn-primary" href="/app/buildings?new=1">+ New building</a>
+        <a class="btn btn-primary" href="/app/pipeline/customers?new=building">+ New building</a>
       </div>
 
       ${createForm}
@@ -354,11 +360,52 @@ appBuildings.get('/', async (c) => {
 
     <script>
       (function () {
+        // Pre-flight validation for the building create + edit forms.
+        // Mirrors the server-side checks in /api/buildings (validateBuilding):
+        //   - name required, ≤ 200 chars
+        //   - address optional, ≤ 500 chars
+        //   - sqft, numRooms: optional, non-negative integers, ≤ 9 digits
+        //   - notes: optional, ≤ 2000 chars
+        // Returns a list of human-readable errors. The submit handler
+        // bails if any are returned.
+        function validateBuildingForm(form) {
+          var errors = [];
+          var nameVal = (form.querySelector('input[name="name"]').value || '').trim();
+          if (nameVal.length === 0) errors.push('Building name is required');
+          if (nameVal.length > 200) errors.push('Building name must be ≤ 200 characters');
+          var addrVal = (form.querySelector('input[name="address"]').value || '').trim();
+          if (addrVal.length > 500) errors.push('Address must be ≤ 500 characters');
+          var sqftRaw = form.querySelector('input[name="sqft"]').value;
+          if (sqftRaw !== '' && sqftRaw !== null && sqftRaw !== undefined) {
+            var sqftN = Number(sqftRaw);
+            if (!Number.isFinite(sqftN) || sqftN < 0) errors.push('Total sqft must be a non-negative number');
+            if (sqftN > 999999999) errors.push('Total sqft looks too large (max 9 digits)');
+            if (!Number.isInteger(sqftN)) errors.push('Total sqft must be a whole number');
+          }
+          var roomsRaw = form.querySelector('input[name="numRooms"]').value;
+          if (roomsRaw !== '' && roomsRaw !== null && roomsRaw !== undefined) {
+            var roomsN = Number(roomsRaw);
+            if (!Number.isFinite(roomsN) || roomsN < 0) errors.push('# rooms must be a non-negative number');
+            if (roomsN > 999999) errors.push('# rooms looks too large (max 6 digits)');
+            if (!Number.isInteger(roomsN)) errors.push('# rooms must be a whole number');
+          }
+          var notesVal = form.querySelector('textarea[name="notes"]').value || '';
+          if (notesVal.length > 2000) errors.push('Notes must be ≤ 2000 characters');
+          return errors;
+        }
+
         var form = document.getElementById('building-create-form');
         if (form) {
           form.addEventListener('submit', async function (e) {
             e.preventDefault();
             var submitBtn = form.querySelector('button[type="submit"]');
+            // Client-side validation. Skip the network round-trip
+            // if we can see the input is bad.
+            var errs = validateBuildingForm(form);
+            if (errs.length > 0) {
+              tidyToast(errs[0], 'error');
+              return;
+            }
             submitBtn.disabled = true;
             submitBtn.textContent = 'Creating…';
             // Number inputs must be parsed as numbers, not strings --
@@ -389,7 +436,7 @@ appBuildings.get('/', async (c) => {
               var data = await res.json();
               if (res.ok) {
                 tidyToast('Building created', 'success');
-                setTimeout(function () { window.location.href = '/app/buildings'; }, 400);
+                setTimeout(function () { window.location.href = '/app/pipeline/customers'; }, 400);
               } else {
                 tidyToast(data.message || data.error || 'Failed', 'error');
                 submitBtn.disabled = false;
@@ -410,6 +457,12 @@ appBuildings.get('/', async (c) => {
           editForm.addEventListener('submit', async function (e) {
             e.preventDefault();
             var submitBtn = editForm.querySelector('button[type="submit"]');
+            // Same pre-flight validation as the create form.
+            var errs = validateBuildingForm(editForm);
+            if (errs.length > 0) {
+              tidyToast(errs[0], 'error');
+              return;
+            }
             submitBtn.disabled = true;
             submitBtn.textContent = 'Saving…';
             var buildingId = editForm.getAttribute('data-building-id');
@@ -455,14 +508,13 @@ appBuildings.get('/', async (c) => {
                     headers: { 'content-type': 'application/json' },
                     body: JSON.stringify(body)
                   });
-                  var d3 = res3.json().catch(function () { return {}; });
+                  var d3 = await res3.json().catch(function () { return {}; });
                   if (res3.ok) {
                     tidyToast('Building updated — areas replaced with template defaults', 'success');
-                    setTimeout(function () { window.location.href = '/app/buildings'; }, 400);
+                    setTimeout(function () { window.location.href = '/app/pipeline/customers'; }, 400);
                     return;
                   }
-                  var d3b = await d3;
-                  tidyToast((d3b && (d3b.message || d3b.error)) || 'Failed', 'error');
+                  tidyToast((d3 && (d3.message || d3.error)) || 'Failed', 'error');
                 } else {
                   tidyToast('Save canceled — template not changed', 'error');
                 }
@@ -472,7 +524,7 @@ appBuildings.get('/', async (c) => {
               }
               if (res2.ok) {
                 tidyToast('Building updated', 'success');
-                setTimeout(function () { window.location.href = '/app/buildings'; }, 400);
+                setTimeout(function () { window.location.href = '/app/pipeline/customers'; }, 400);
               } else {
                 tidyToast(d2.message || d2.error || 'Failed', 'error');
                 submitBtn.disabled = false;

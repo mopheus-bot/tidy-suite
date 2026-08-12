@@ -57,7 +57,7 @@ appImport.get('/', async (c) => {
     <div class="shell import-shell">
       <div class="page-head" style="margin-bottom:8px;">
         <div></div>
-        <a class="btn btn-ghost" href="/app/bids">← Back to bids</a>
+        <a class="btn btn-ghost" href="/app/pipeline/bids">← Back to bids</a>
       </div>
 
       <div class="import-card-wrap">

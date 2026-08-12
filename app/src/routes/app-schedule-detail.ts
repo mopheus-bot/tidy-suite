@@ -156,7 +156,7 @@ appScheduleDetail.get('/:id', async (c) => {
           <button class="btn btn-ghost" id="cancel-entry" type="button" style="color:var(--danger);">Cancel this entry</button>
           <div style="flex:1;"></div>
           <a class="btn btn-ghost" href="/app/team/schedule">Done</a>
-          <button class="btn-amber" type="submit" id="save-btn">Save changes</button>
+          <button class="btn btn-primary" type="submit" id="save-btn">Save changes</button>
         </div>
       </form>
 
@@ -165,23 +165,15 @@ appScheduleDetail.get('/:id', async (c) => {
 
     <style>
       .schedule-detail-shell { max-width: 720px; margin: 0 auto; }
+      /* Form layout (v0.12): uses the global .form-input /
+         .form-textarea / .form-select system from page.ts. The
+         form fields without the new class still get the pill +
+         glassy look via the cream-context override at the top of
+         page.ts. */
       .form-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
       .form-row { display: flex; gap: 16px; }
       .form-row .form-field { flex: 1; }
       .form-label { font-size: 13px; font-weight: 500; color: var(--ink); letter-spacing: 0.02em; }
-      .form-field input, .form-field select, .form-field textarea {
-        background: rgba(255, 255, 255, 0.7);
-        border: 1px solid rgba(0, 0, 0, 0.15);
-        border-radius: 8px;
-        padding: 10px 14px;
-        color: var(--ink);
-        font-family: inherit; font-size: 15px;
-        outline: none;
-      }
-      .form-field input:focus, .form-field select:focus, .form-field textarea:focus {
-        border-color: var(--primary);
-        background: rgba(255, 255, 255, 0.9);
-      }
       .form-status { margin: 12px 0; padding: 10px 14px; border-radius: 8px; font-size: 14px; }
       .form-status.success { background: rgba(107, 158, 110, 0.18); color: #2f5d33; }
       .form-status.error { background: rgba(199, 90, 60, 0.18); color: #6b2a18; }

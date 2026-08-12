@@ -882,7 +882,7 @@ async function processLateInvoices(
         // future attempt with the secret configured doesn't re-send
         // the day-1 reminder (the bucket is the idempotency unit,
         // not "did the email actually go out").
-        const messageId = await trySendEmail(env, {
+        const sendResult = await trySendEmail(env, {
           to: customer[0]!.contactEmail!,
           subject: message.subject,
           html: message.html,
@@ -900,7 +900,7 @@ async function processLateInvoices(
           orgId,
           invoiceId: inv.id,
           dayBucket: bucket,
-          resendMessageId: messageId,
+          resendMessageId: sendResult?.id ?? null,
           sentAt: new Date(),
         });
 
@@ -913,7 +913,7 @@ async function processLateInvoices(
           customerId: inv.customerId,
           type: 'invoice_reminder',
           subject: message.subject,
-          resendMessageId: messageId,
+          resendMessageId: sendResult?.id ?? null,
           sentAt: new Date(),
         });
 

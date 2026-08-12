@@ -1,5 +1,5 @@
 /**
- * /app/invoices/:id — Invoice detail page.
+ * /app/outbound/invoices/:id — Invoice detail page.
  *
  * Server-rendered HTML. Shows the invoice with line items, payments
  * history, and an action bar (Send, Mark paid, Mark void, Generate PDF,
@@ -80,7 +80,7 @@ appInvoiceDetail.get('/:id', async (c) => {
     return c.html(
       renderShell({
         title: 'Not found · Tidy',
-        body: `<div class="shell-narrow"><span class="eyebrow">404</span><h1>Invoice not found</h1><p style="color:var(--paper-2);margin:16px 0 24px;">This invoice may have been deleted or doesn't belong to your org.</p><a class="btn" href="/app/invoices">← Back to invoices</a></div>`,
+        body: `<div class="shell-narrow"><span class="eyebrow">404</span><h1>Invoice not found</h1><p style="color:var(--paper-2);margin:16px 0 24px;">This invoice may have been deleted or doesn't belong to your org.</p><a class="btn" href="/app/outbound/invoices">← Back to invoices</a></div>`,
         env: 'signed-in',
         user,
         topnav: APP_TOPNAV,
@@ -139,7 +139,7 @@ appInvoiceDetail.get('/:id', async (c) => {
           <p class="page-sub">${customer ? escape(customer.name) : 'No customer'} · Total ${formatCentsServer(inv.totalCents)}</p>
         </div>
         <div class="action-bar">
-          <a class="btn" href="/app/invoices">← All invoices</a>
+          <a class="btn" href="/app/outbound/invoices">← All invoices</a>
           ${inv.status === 'draft' ? `<button class="btn btn-primary" data-action="send">Send</button>` : ''}
           ${inv.status === 'sent' || inv.status === 'overdue' ? `<button class="btn btn-primary" data-action="record-payment">Record payment</button>` : ''}
           ${inv.status === 'sent' || inv.status === 'overdue' ? `<button class="btn" data-action="mark-paid">Mark as paid</button>` : ''}
@@ -190,7 +190,7 @@ appInvoiceDetail.get('/:id', async (c) => {
 
           <div class="detail-section">
             <h2>Line items</h2>
-            ${lineRows.length === 0 ? '<p style="color:var(--paper-3);">No line items.</p>' : `
+            ${lineRows.length === 0 ? '<p style="color:rgba(0,0,0,0.6);">No line items.</p>' : `
             <table class="table">
               <thead>
                 <tr>
@@ -215,11 +215,11 @@ appInvoiceDetail.get('/:id', async (c) => {
               <tfoot>
                 ${inv.taxCents > 0 ? `
                 <tr>
-                  <td colspan="3" style="text-align:right;color:var(--paper-2);">Subtotal</td>
+                  <td colspan="3" style="text-align:right;color:rgba(0,0,0,0.7);">Subtotal</td>
                   <td class="mono" style="text-align:right;">${formatCentsServer(inv.subtotalCents)}</td>
                 </tr>
                 <tr>
-                  <td colspan="3" style="text-align:right;color:var(--paper-2);">Tax</td>
+                  <td colspan="3" style="text-align:right;color:rgba(0,0,0,0.7);">Tax</td>
                   <td class="mono" style="text-align:right;">${formatCentsServer(inv.taxCents)}</td>
                 </tr>` : ''}
                 <tr>
@@ -232,7 +232,7 @@ appInvoiceDetail.get('/:id', async (c) => {
 
           <div class="detail-section">
             <h2>Payments</h2>
-            ${paymentRows.length === 0 ? '<p style="color:var(--paper-3);">No payments yet.</p>' : `
+            ${paymentRows.length === 0 ? '<p style="color:rgba(0,0,0,0.6);">No payments yet.</p>' : `
             <table class="table">
               <thead>
                 <tr>
@@ -259,7 +259,7 @@ appInvoiceDetail.get('/:id', async (c) => {
         </div>
 
         <div>
-          <div class="card" style="margin-bottom:20px;">
+          <div class="cream-card-sm" style="margin-bottom:20px;">
             <div class="card-label">Customer</div>
             ${customer ? `
               <div class="card-value">${escape(customer.name)}</div>
@@ -267,14 +267,14 @@ appInvoiceDetail.get('/:id', async (c) => {
               ${customer.address ? `<div class="card-sub">${escape(customer.address)}</div>` : ''}
               ${customer.contactEmail ? `<div class="card-sub"><a href="mailto:${escape(customer.contactEmail)}">${escape(customer.contactEmail)}</a></div>` : ''}
               ${customer.contactPhone ? `<div class="card-sub mono">${escape(customer.contactPhone)}</div>` : ''}
-            ` : '<div class="card-sub" style="color:var(--paper-3)">No customer attached.</div>'}
+            ` : '<div class="card-sub" style="color:rgba(0,0,0,0.6)">No customer attached.</div>'}
           </div>
-          ${bidTitle ? `<div class="card" style="margin-bottom:20px;">
+          ${bidTitle ? `<div class="cream-card-sm" style="margin-bottom:20px;">
             <div class="card-label">From bid</div>
             <div class="card-value" style="font-size:16px;">${escape(bidTitle)}</div>
-            <div class="card-sub"><a href="/app/bids/${escape(inv.bidId ?? '')}">View bid →</a></div>
+            <div class="card-sub"><a href="/app/pipeline/bids/${escape(inv.bidId ?? '')}">View bid →</a></div>
           </div>` : ''}
-          ${inv.notes ? `<div class="card" style="margin-bottom:20px;">
+          ${inv.notes ? `<div class="cream-card-sm" style="margin-bottom:20px;">
             <div class="card-label">Notes</div>
             <div class="card-sub" style="white-space:pre-wrap;">${escape(inv.notes)}</div>
           </div>` : ''}
@@ -283,7 +283,7 @@ appInvoiceDetail.get('/:id', async (c) => {
 
       <div class="footer">
         <div>Invoice ID: <span class="mono">${escape(inv.id)}</span></div>
-        <div><a href="/app/invoices">All invoices</a></div>
+        <div><a href="/app/outbound/invoices">All invoices</a></div>
       </div>
       </div>
     </div>
@@ -343,7 +343,7 @@ appInvoiceDetail.get('/:id', async (c) => {
               btn.disabled = true;
               try {
                 var res5 = await fetch('/api/invoices/' + invoiceId, { method: 'DELETE', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
-                if (res5.ok) { tidyToast('Deleted', 'success'); setTimeout(function () { window.location.href = '/app/invoices'; }, 500); }
+                if (res5.ok) { tidyToast('Deleted', 'success'); setTimeout(function () { window.location.href = '/app/outbound/invoices'; }, 500); }
                 else { var d5 = await res5.json().catch(function () { return {}; }); tidyToast(d5.message || 'Failed', 'error'); btn.disabled = false; }
               } catch (e) { tidyToast('Network error', 'error'); btn.disabled = false; }
             } else if (action === 'copy-pay-link') {

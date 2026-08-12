@@ -119,7 +119,7 @@ export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
     id: 'invoices',
     title: 'Invoices',
     subStat: '',
-    cta: { primaryLabel: '+ Add New', primaryHref: '/app/money?new=1', secondaryLabel: 'See All', secondaryHref: '/app/money' },
+    cta: { primaryLabel: '+ Add New', primaryHref: '/app/outbound/invoices?new=1', secondaryLabel: 'See All', secondaryHref: '/app/outbound/invoices' },
   },
   {
     id: 'schedule',

@@ -83,7 +83,7 @@ function renderBidBuilder(opts: {
    *  summary (e.g. "5 of 25 AI drafts this month"). */
   llmUsageSummary?: string;
 }): string {
-  const { profiles, customers, buildings, initial, submitLabel, formAction = '/app/bids/new', editing, hasLlmKey = false, llmUsageSummary = '' } = opts;
+  const { profiles, customers, buildings, initial, submitLabel, formAction = '/app/pipeline/bids/new', editing, hasLlmKey = false, llmUsageSummary = '' } = opts;
   const isEditing = Boolean(editing);
   const finalSubmitLabel = submitLabel ?? (isEditing ? 'Save changes' : 'Save as draft');
   const pageEyebrow = isEditing ? 'Editing draft' : 'New bid';
@@ -131,14 +131,14 @@ function renderBidBuilder(opts: {
           <h1>${escape(pageTitle)}</h1>
           <p class="page-sub">${escape(pageSub)}</p>
         </div>
-        <a class="btn btn-ghost" href="/app/bids">${isEditing ? '← Back to bid' : '← Back to bids'}</a>
+        <a class="btn btn-ghost" href="/app/pipeline/bids">${isEditing ? '← Back to bid' : '← Back to bids'}</a>
       </div>
 
       <div class="cream-section" style="margin-top:24px;">
       <form id="bid-form" action="${escape(formAction)}" method="post" novalidate>
         <div class="bid-builder">
           <div>
-            <div class="card" style="margin-bottom:24px;">
+            <div class="cream-card-sm" style="margin-bottom:24px;">
               <div class="field-row">
                 <div class="field" style="flex:2;">
                   <label for="f-building">Building</label>
@@ -156,7 +156,7 @@ function renderBidBuilder(opts: {
               </div>
             </div>
 
-            <div class="card" style="margin-bottom:24px;">
+            <div class="cream-card-sm" style="margin-bottom:24px;">
               <div class="field">
                 <label for="f-title">Bid title</label>
                 <input id="f-title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — proposal" value="${escape(initial?.title ?? '')}" />
@@ -164,7 +164,7 @@ function renderBidBuilder(opts: {
               </div>
             </div>
 
-            <div class="card">
+            <div class="cream-card">
               <details class="llm-mini" id="llm-draft-section">
                 <summary>
                   <span class="llm-mini-label">✦ Try Draft with AI</span>
@@ -200,7 +200,7 @@ function renderBidBuilder(opts: {
                 <span class="bid-advanced-label">Advanced</span>
                 <span class="field-hint">Price profile, frequency, cover subtitle</span>
               </summary>
-              <div class="card" style="margin-top:12px;">
+              <div class="cream-card-sm" style="margin-top:12px;">
                 <div class="field">
                   <label for="f-profile">Price profile</label>
                   <select id="f-profile" name="profileId" required>
@@ -211,7 +211,7 @@ function renderBidBuilder(opts: {
                 <div class="field-row" style="margin-top:16px;">
                   <div class="field">
                     <label for="f-visits">Visits per month</label>
-                    <input id="f-visits" name="visitsPerMonth" type="number" min="1" max="100" value="${initial?.visitsPerMonth ?? 22}" />
+                    <input id="f-visits" name="visitsPerMonth" type="number" min="1" max="100" step="1" inputmode="numeric" value="${initial?.visitsPerMonth ?? 22}" />
                     <span class="field-hint">22 = nightly M–F. 1 = one-time. Default is nightly commercial.</span>
                   </div>
                 </div>
@@ -225,7 +225,7 @@ function renderBidBuilder(opts: {
 
             <div style="margin-top:24px;display:flex;gap:12px;align-items:center;">
               <button type="submit" class="btn btn-primary" id="save-btn">${escape(finalSubmitLabel)}</button>
-              <a class="btn btn-ghost" href="/app/bids">Cancel</a>
+              <a class="btn btn-ghost" href="/app/pipeline/bids">Cancel</a>
               <span class="field-hint" id="save-status"></span>
             </div>
           </div>
@@ -271,7 +271,7 @@ function renderBidBuilder(opts: {
           }).join('');
           row.innerHTML =
             '<input type="text" data-field="name" placeholder="Area name (e.g. Lobby)" value="' + escape(area.name || '') + '" />' +
-            '<input type="number" data-field="sqft" placeholder="Sq ft" min="0" step="1" value="' + (area.sqft || 0) + '" />' +
+            '<input type="number" data-field="sqft" placeholder="Sq ft" min="0" max="999999999" step="1" inputmode="numeric" value="' + (area.sqft || 0) + '" />' +
             '<select data-field="task">' + (taskOpts || '<option value="general">general</option>') + '</select>' +
             '<button type="button" class="btn-remove" data-action="remove" aria-label="Remove area">×</button>';
           return row;
@@ -333,7 +333,7 @@ function renderBidBuilder(opts: {
             '<div class="template-prompt-defaults">' + escape(summary) + '</div>' +
             '<div class="template-prompt-actions" style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
               '<button type="button" class="btn btn-primary btn-sm" data-action="use-template">Use template</button>' +
-              '<button type="button" class="btn btn-ghost btn-sm" data-action="dismiss-template">No thanks, I\'ll enter my own</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-action="dismiss-template">No thanks, I\\'ll enter my own</button>' +
               '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:rgba(0,0,0,0.6);margin-left:auto;cursor:pointer;">' +
                 '<input type="checkbox" data-action="hide-template-for-building" />' +
                 'Do not show for this building' +
@@ -388,7 +388,6 @@ function renderBidBuilder(opts: {
           editor.querySelectorAll('.area-row').forEach(function (r) {
             r.classList.add('autofilled');
           });
-        }
         }
 
         function readAreas() {
@@ -870,7 +869,7 @@ function renderBidBuilder(opts: {
               saveBtn.textContent = '${escape(finalSubmitLabel)}';
               return;
             }
-            window.location.href = '/app/bids/' + data.bid.id;
+            window.location.href = '/app/pipeline/bids/' + data.bid.id;
           } catch (err) {
             tidyToast('Network error', 'error');
             saveBtn.disabled = false;

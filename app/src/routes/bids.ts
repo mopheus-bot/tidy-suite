@@ -1370,7 +1370,7 @@ bids.post('/:id/send', async (c) => {
     fromOperatorName: user.name,
     fromOrgName: orgName,
   });
-  const messageId = await trySendEmail(c.env, {
+  const sendResult = await trySendEmail(c.env, {
     to: customer.contactEmail!,
     subject: message.subject,
     html: message.html,
@@ -1402,7 +1402,7 @@ bids.post('/:id/send', async (c) => {
     metadata: {
       bidId: id,
       mode: 'share_link',
-      resendMessageId: messageId,
+      resendMessageId: sendResult?.id ?? null,
       shareTokenId: tokenRowId,
     },
   });
@@ -1417,7 +1417,7 @@ bids.post('/:id/send', async (c) => {
     mode: 'share_link' as const,
     shareUrl,
     shareTokenId: tokenRowId,
-    resendMessageId: messageId,
+    resendMessageId: sendResult?.id ?? null,
     bid: serializeBid(updated[0]!, lineRows),
   }, 201);
 });

@@ -480,7 +480,7 @@ export function onboardingDay7(input: OnboardingDay7Input): { subject: string; h
     : `Every bid in Tidy ships with a branded share link — the customer opens it, sees the PDF, and you see when they open it. For the "actually sign" step, click "Send" on the bid and the customer gets a native e-sign link. No "let me email you a PDF, you print it, you sign it, you scan it" dance.`;
 
   const ctaLabel = input.tier === 'free' ? 'Open your dashboard' : 'Send your next bid';
-  const ctaUrl = input.tier === 'free' ? input.appUrl : input.appUrl + '/app/bids';
+  const ctaUrl = input.tier === 'free' ? input.appUrl : input.appUrl + '/app/pipeline/bids';
 
   const html = `<!doctype html>
 <html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>

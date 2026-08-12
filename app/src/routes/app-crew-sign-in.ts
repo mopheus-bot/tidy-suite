@@ -51,7 +51,7 @@ appCrewSignIn.get('/sign-in', async (c) => {
             <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" style="width:100%; box-sizing:border-box; background: rgba(255,255,255,0.06); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; color: var(--paper); font-family: inherit; font-size: 16px; outline: none;" />
           </div>
           <div id="form-status" class="form-status" hidden></div>
-          <button class="btn-amber" type="submit" id="submit-btn" style="width:100%; padding: 14px 20px; border: 0; border-radius: 12px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;">Send me a sign-in link</button>
+          <button class="btn btn-cta" type="submit" id="submit-btn" style="width:100%; padding: 14px 20px; border: 0; border-radius: 12px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;">Send me a sign-in link</button>
         </form>
 
         <p class="muted" style="margin: 24px 0 0; font-size: 13px; text-align: center;">Don't have access yet? Ask your team lead to add you to the crew.</p>

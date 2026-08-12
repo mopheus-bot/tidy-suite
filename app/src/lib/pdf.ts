@@ -1388,7 +1388,7 @@ export async function renderInvoice(input: InvoicePdfInput): Promise<Uint8Array>
   });
   // Gap between the heavy rule and the PAYMENT TERMS eyebrow.
   // Branch-dependent (13-16 uses 16pt for breathing room, others use 10pt).
-  let rowY = lastRowY - invSettings.termsGapAfterTable;
+  const rowY = lastRowY - invSettings.termsGapAfterTable;
 
   // =====================================================================
   // 7. PAYMENT TERMS block (full width, mirrors the proposal's SCOPE).

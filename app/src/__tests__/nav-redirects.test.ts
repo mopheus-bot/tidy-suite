@@ -1,9 +1,9 @@
 /**
- * NAV-RESTRUCTURE PR 2 (2026-08-11): the URL move.
- *
- * The new canonical URLs are /app/pipeline/* and /app/money/*. The
- * legacy URLs (/app/customers, /app/bids, /app/invoices, etc.) 301
- * to the new canonical. The redirect is 301 (permanent) so the
+ * NAV-RESTRUCTURE PR 2 (2026-08-11) + PR 5 (2026-08-12): the URL
+ * moves. The new canonical URLs are /app/pipeline/* (PR 2),
+ * /app/team/* (PR 4), and /app/outbound/* (PR 5). The legacy URLs
+ * (/app/customers, /app/bids, /app/invoices, /app/money) 301 to
+ * the new canonical. The redirect is 301 (permanent) so the
  * browser caches it for future visits.
  *
  * These tests hit the actual Hono app via app.request() and verify
@@ -81,17 +81,40 @@ describe('NAV-RESTRUCTURE PR 2 — URL redirects (2026-08-11)', () => {
     expect(res.headers.get('Location')).toBe('/app/pipeline/lost');
   });
 
-  // /app/invoices → /app/money
-  it('GET /app/invoices redirects 301 to /app/money', async () => {
+  // /app/invoices → /app/outbound/invoices (PR 2 + PR 5: the
+  // /app/money canonical was further moved to /app/outbound/invoices
+  // when the Outbound section was created in PR 5)
+  it('GET /app/invoices redirects 301 to /app/outbound/invoices', async () => {
     const res = await app.request('/app/invoices', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/money');
+    expect(res.headers.get('Location')).toBe('/app/outbound/invoices');
   });
 
-  it('GET /app/invoices/:id redirects 301 to /app/money/invoices/:id', async () => {
+  it('GET /app/invoices/:id redirects 301 to /app/outbound/invoices/:id', async () => {
     const res = await app.request('/app/invoices/inv_321', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/money/invoices/inv_321');
+    expect(res.headers.get('Location')).toBe('/app/outbound/invoices/inv_321');
+  });
+
+  // /app/money → /app/outbound/invoices (PR 2 → PR 5 rename: when
+  // the Outbound section was created, the invoice list moved from
+  // /app/money to /app/outbound/invoices)
+  it('GET /app/money redirects 301 to /app/outbound/invoices', async () => {
+    const res = await app.request('/app/money', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/outbound/invoices');
+  });
+
+  it('GET /app/money/invoices redirects 301 to /app/outbound/invoices', async () => {
+    const res = await app.request('/app/money/invoices', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/outbound/invoices');
+  });
+
+  it('GET /app/money/invoices/:id redirects 301 to /app/outbound/invoices/:id', async () => {
+    const res = await app.request('/app/money/invoices/inv_321', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/outbound/invoices/inv_321');
   });
 
   // /app/buildings → /app/pipeline/customers (buildings are a sub-resource)
@@ -116,8 +139,13 @@ describe('NAV-RESTRUCTURE PR 2 — URL redirects (2026-08-11)', () => {
     expect(res.status).not.toBe(301);
   });
 
-  it('GET /app/money is the new canonical (NOT a 301)', async () => {
-    const res = await app.request('/app/money', { method: 'GET' }, TEST_ENV);
+  it('GET /app/outbound is the new canonical (NOT a 301)', async () => {
+    const res = await app.request('/app/outbound', { method: 'GET' }, TEST_ENV);
+    expect(res.status).not.toBe(301);
+  });
+
+  it('GET /app/outbound/invoices is the new canonical (NOT a 301)', async () => {
+    const res = await app.request('/app/outbound/invoices', { method: 'GET' }, TEST_ENV);
     expect(res.status).not.toBe(301);
   });
 

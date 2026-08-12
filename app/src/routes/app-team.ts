@@ -29,6 +29,14 @@ import {
 } from '../lib/page';
 import { readSort, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
+import {
+  renderEntityPopup,
+  renderEntityFieldRow,
+  renderEntityNameField,
+  renderEntitySelectRow,
+  entityPopupCss,
+  entityPopupScript,
+} from '../lib/entity-popup';
 
 const app = new Hono<{ Bindings: AppContext['Bindings']; Variables: { user: SessionUser | null } }>();
 
@@ -143,112 +151,95 @@ function renderTeamPage(opts: {
         { href: '/app/team/timesheet', label: 'Timesheet' },
       ])}
 
-      <div class="team-card-wrap">
-        <div class="team-card">
-          <div class="team-section">
-            <div class="team-section-head">
-              <h2 style="margin:0;font-size:18px;">Team members <span class="muted">(${members.length})</span></h2>
-              <p class="team-section-hint">${members.length === 1 ? 'Just you for now. Invite a teammate to get started.' : 'Click a role to change it. Owners have full access; admins can manage bids and invoices.'}</p>
-            </div>
-            <ul class="team-members" id="team-members" aria-label="Team members">
-              ${members.map((m, i) => {
-                const isSelf = m.userId === user.id;
-                const isLastOwner = m.role === 'owner' && members.filter((x) => x.role === 'owner').length === 1;
-                const initial = (m.user?.name ?? '?').trim().charAt(0).toUpperCase();
-                const canRemove = isOwner && !isLastOwner && !isSelf;
-                return `
-              <li class="team-row" data-member-id="${escapeAttr(m.id)}" data-user-id="${escapeAttr(m.userId)}">
+      <div class="cream-section" style="margin-top:24px;">
+        <div class="cream-card-sm" style="margin-bottom:16px;">
+          <div class="filter-bar">
+            <h2 style="margin:0;font-size:18px;">Team members <span class="muted">(${members.length})</span></h2>
+            ${isOwnerOrAdmin ? `<a class="btn btn-primary" href="#" data-entity-new="invite">+ Invite teammate</a>` : ''}
+          </div>
+          ${members.length === 0
+            ? `<p class="muted" style="padding:24px 0;text-align:center;">No team members yet.</p>`
+            : `<p class="muted" style="margin:4px 0 12px;font-size:13px;">Click a member to see their details, change their role, or remove them.</p>
+          <ul class="team-member-list" id="team-member-list" aria-label="Team members">
+            ${members.map((m) => {
+              const isSelf = m.userId === user.id;
+              const isLastOwner = m.role === 'owner' && members.filter((x) => x.role === 'owner').length === 1;
+              const initial = (m.user?.name ?? '?').trim().charAt(0).toUpperCase();
+              const canRemove = isOwner && !isLastOwner && !isSelf;
+              return `
+              <li class="team-member-card" data-entity-card="member"
+                  data-entity-id="${escapeAttr(m.userId)}"
+                  data-entity-orgId="${escapeAttr(org.id)}"
+                  data-entity-name="${escapeAttr(m.user?.name ?? '(unknown)')}"
+                  data-entity-email="${escapeAttr(m.user?.email ?? '')}"
+                  data-entity-role="${escapeAttr(m.role)}"
+                  data-entity-acceptedAt="${m.acceptedAt ?? ''}"
+                  data-entity-isSelf="${isSelf ? '1' : '0'}"
+                  data-entity-isLastOwner="${isLastOwner ? '1' : '0'}"
+                  data-entity-canRemove="${canRemove ? '1' : '0'}">
                 <span class="team-avatar" aria-hidden="true">${escape(initial)}</span>
-                <span class="team-name">${escape(m.user?.name ?? '(unknown)')}${isSelf ? ' <span class="team-self">you</span>' : ''}</span>
-                <span class="team-role-pill${isOwner ? ' team-role-editable' : ''}"${isOwner ? ' data-user-id="' + escapeAttr(m.userId) + '" data-current-role="' + escapeAttr(m.role) + '" title="Click to change role"' : ''}>${escape(m.role)}</span>
-                <span class="team-email">${escape(m.user?.email ?? '')}</span>
-                ${canRemove ? `<button class="team-remove" data-user-id="${escapeAttr(m.userId)}" data-user-name="${escapeAttr(m.user?.name ?? '')}" title="Remove ${escapeAttr(m.user?.name ?? '')}" aria-label="Remove">×</button>` : '<span class="team-row-spacer"></span>'}
+                <div class="team-member-info">
+                  <div class="team-member-name">${escape(m.user?.name ?? '(unknown)')}${isSelf ? ' <span class="team-self">you</span>' : ''}</div>
+                  <div class="team-member-email">${escape(m.user?.email ?? '')}</div>
+                </div>
+                <span class="team-role-pill team-role-${escapeAttr(m.role)}">${escape(m.role)}</span>
+                <button type="button" class="team-card-link" aria-label="View ${escapeAttr(m.user?.name ?? 'member')}"></button>
               </li>`;
-              }).join('')}
-            </ul>
-          </div>
-
-          ${isOwnerOrAdmin ? `
-          <div class="team-section team-section-invite">
-            <div class="team-section-head">
-              <h2 style="margin:0;font-size:18px;">Invite a teammate</h2>
-              <p class="team-section-hint">They'll get an email with a sign-up link valid for 7 days. They join under your active organization.</p>
-            </div>
-            <form id="invite-form" class="team-invite-form">
-              <div class="team-invite-inputs">
-                <div class="team-field">
-                  <input id="invite-email" type="email" required placeholder="teammate@company.com" autocomplete="off" />
-                </div>
-                <div class="team-field team-field-role">
-                  <select id="invite-role" aria-label="Role">
-                    <option value="member" selected>Member</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                </div>
-              </div>
-              <div class="team-invite-action">
-                <span class="field-hint" id="invite-status"></span>
-                <button class="btn-amber" type="submit" id="invite-submit">Invite Member</button>
-              </div>
-            </form>
-          </div>
-          ` : `
-          <div class="team-section team-section-invite">
-            <p class="team-no-invite">Only owners and admins can invite teammates. Ask your owner to add someone.</p>
-          </div>
-          `}
+            }).join('')}
+          </ul>`}
         </div>
-      </div>
 
-      ${invites.length > 0 ? `
-      <div class="cream-card-sm" style="margin-top:24px;">
-        <h2 style="margin:0 0 12px;font-size:18px;">Pending invites <span class="muted">(${invites.length})</span></h2>
-        <table class="table" id="invites-table">
-          <thead>
-            <tr>
-              ${sortTh('name', 'Email', sort, dir, qs, [], 'left', '/app/team')}
-              ${sortTh('role', 'Role', sort, dir, qs, [], 'left', '/app/team').replace(/<th /, '<th style="width:100px;" ')}
-              ${sortTh('joined', 'Expires', sort, dir, qs, NUMERIC_TEAM_FIELDS, 'left', '/app/team').replace(/<th /, '<th style="width:140px;" ')}
-              <th style="width:180px;text-align:right;">Actions</th>
-            </tr>
-          </thead>
-          <tbody>${invitesRows}</tbody>
-        </table>
+        ${invites.length > 0 ? `
+        <div class="cream-card-sm">
+          <h2 style="margin:0 0 12px;font-size:18px;">Pending invites <span class="muted">(${invites.length})</span></h2>
+          <ul class="team-invite-list" id="team-invite-list" aria-label="Pending invites">
+            ${invites.map((i) => {
+              const expiresMs = typeof i.expiresAt === 'number' ? i.expiresAt : (i.expiresAt ? new Date(i.expiresAt as string).getTime() : 0);
+              return `
+              <li class="team-invite-card" data-entity-card="invite"
+                  data-entity-id="${escapeAttr(i.id)}"
+                  data-entity-orgId="${escapeAttr(org.id)}"
+                  data-entity-email="${escapeAttr(i.email)}"
+                  data-entity-role="${escapeAttr(i.role)}"
+                  data-entity-expiresAt="${expiresMs}">
+                <span class="team-avatar team-avatar-invite" aria-hidden="true">✉</span>
+                <div class="team-member-info">
+                  <div class="team-member-name mono">${escape(i.email)}</div>
+                  <div class="team-member-email">expires ${escape(formatDate(i.expiresAt))}</div>
+                </div>
+                <span class="team-role-pill team-role-${escapeAttr(i.role)}">${escape(i.role)}</span>
+                <button type="button" class="team-card-link" aria-label="View invite for ${escapeAttr(i.email)}"></button>
+              </li>`;
+            }).join('')}
+          </ul>
+        </div>
+        ` : ''}
       </div>
-      ` : ''}
     </div>
 
     <style>
-      .team-shell { max-width: 720px; margin: 0 auto; }
-      .team-card-wrap {
-        display: flex; justify-content: center;
-        padding: 32px 0;
-      }
-      .team-card {
+      .team-member-list, .team-invite-list { list-style: none; padding: 0; margin: 0; }
+      .team-member-card, .team-invite-card {
         position: relative;
-        width: 100%;
-        background: var(--paper);
-        color: var(--ink);
-        border: 1px solid #d4af37;
-        border-radius: 20px;
-        padding: 36px 40px;
-        box-shadow:
-          0 0 90px 24px rgba(167, 139, 250, 0.4),
-          0 24px 64px rgba(0, 0, 0, 0.55);
-        display: flex; flex-direction: column;
-      }
-      .team-members {
-        list-style: none; padding: 0; margin: 0;
-      }
-      .team-row {
         display: grid;
-        grid-template-columns: 44px 1.4fr 0.9fr 1.6fr 24px;
+        grid-template-columns: 44px 1fr auto;
         align-items: center;
         gap: 16px;
-        padding: 18px 0;
-        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+        padding: 14px 12px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+        cursor: pointer;
+        transition: background 150ms ease;
       }
-      .team-row:last-child { border-bottom: 0; }
+      .team-member-card:last-child, .team-invite-card:last-child { border-bottom: 0; }
+      .team-member-card:hover, .team-invite-card:hover { background: rgba(102, 51, 153, 0.04); }
+      .team-card-link {
+        position: absolute; inset: 0;
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+        opacity: 0;
+        z-index: 1;
+      }
       .team-avatar {
         width: 40px; height: 40px;
         background: rgba(167, 139, 250, 0.22);
@@ -261,132 +252,129 @@ function renderTeamPage(opts: {
           inset 0 2px 3px rgba(255, 255, 255, 0.6);
         flex-shrink: 0;
       }
-      .team-name {
-        font-size: 17px; font-weight: 500; color: var(--ink);
+      .team-avatar-invite { background: rgba(232, 184, 71, 0.2); color: #8b6914; font-size: 18px; }
+      .team-member-name {
+        font-size: 15px; font-weight: 500; color: var(--ink);
         font-family: 'Inter', system-ui, sans-serif;
       }
       .team-self { color: rgba(0, 0, 0, 0.4); font-size: 13px; font-weight: 400; }
+      .team-member-email {
+        font-size: 13px; color: rgba(0, 0, 0, 0.6);
+        margin-top: 2px;
+        font-family: 'Inter', system-ui, sans-serif;
+      }
       .team-role-pill {
         display: inline-flex; align-items: center; justify-content: center;
         padding: 6px 14px;
-        background: rgba(167, 139, 250, 0.22);
-        color: #5a2ca0;
         border-radius: 999px;
-        font-size: 14px; font-weight: 500;
+        font-size: 13px; font-weight: 500;
         width: fit-content;
         text-transform: capitalize;
       }
-      .team-role-pill.team-role-editable {
-        cursor: pointer;
-        transition: background 150ms ease;
-      }
-      .team-role-pill.team-role-editable:hover {
-        background: rgba(167, 139, 250, 0.4);
-      }
-      .team-row-spacer { width: 24px; }
-      .team-remove {
-        background: transparent;
-        border: 0;
-        color: rgba(0, 0, 0, 0.35);
-        font-size: 20px; line-height: 1;
-        width: 24px; height: 24px;
-        border-radius: 50%;
-        cursor: pointer;
-        display: inline-flex; align-items: center; justify-content: center;
-        transition: background 150ms ease, color 150ms ease;
-        font-family: inherit;
-      }
-      .team-remove:hover { background: rgba(199, 90, 60, 0.15); color: var(--danger); }
-      .team-role-select {
-        padding: 4px 8px;
-        background: rgba(255, 255, 255, 0.85);
-        border: 1px solid rgba(0, 0, 0, 0.2);
-        border-radius: 999px;
-        color: #5a2ca0;
-        font-size: 14px; font-weight: 500;
-        font-family: inherit;
-        outline: none;
-        text-transform: capitalize;
-      }
-      .team-email {
-        font-size: 15px; color: var(--ink); opacity: 0.85;
-        font-family: 'Inter', system-ui, sans-serif;
-        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      }
-      .team-section + .team-section { margin-top: 24px; padding-top: 24px; border-top: 1px solid rgba(0, 0, 0, 0.1); }
-      .team-section-head { margin-bottom: 14px; }
-      .team-section-head h2 { font-family: 'Fraunces', Georgia, serif; color: var(--ink); }
-      .team-section-hint { margin: 6px 0 0; font-size: 13px; color: rgba(0, 0, 0, 0.6); }
-      .team-invite-form {
-        display: flex; flex-direction: column; gap: 16px;
-      }
-      .team-invite-inputs {
-        display: flex; gap: 12px;
-      }
-      .team-field { flex: 1; min-width: 0; }
-      .team-field-role { flex: 0 0 140px; }
-      .team-field input,
-      .team-field select {
-        width: 100%;
-        background: rgba(255, 255, 255, 0.6);
-        border: 1px solid rgba(0, 0, 0, 0.12);
-        border-radius: 8px;
-        padding: 10px 14px;
-        color: var(--ink);
-        font-size: 15px;
-        font-family: inherit;
-        outline: none;
-      }
-      .team-field input:focus,
-      .team-field select:focus {
-        border-color: #5a2ca0;
-        background: rgba(255, 255, 255, 0.85);
-      }
-      .team-invite-action {
-        display: flex; align-items: center; justify-content: flex-end; gap: 16px;
-      }
-      .team-invite-action .field-hint { color: rgba(0, 0, 0, 0.55); font-size: 14px; }
-      .btn-amber {
-        background: linear-gradient(
-          180deg,
-          color-mix(in srgb, #E8B847 85%, transparent) 0%,
-          color-mix(in srgb, #E8B847 65%, transparent) 100%
-        );
-        color: var(--ink);
-        border: 1px solid color-mix(in srgb, #E8B847 60%, transparent);
-        border-radius: 14px;
-        padding: 10px 22px;
-        font-weight: 600; font-size: 15px;
-        font-family: inherit;
-        cursor: pointer;
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.25),
-          inset 0 -1px 0 rgba(0, 0, 0, 0.15),
-          0 8px 20px rgba(0, 0, 0, 0.3),
-          0 2px 4px rgba(0, 0, 0, 0.18);
-        backdrop-filter: blur(12px) saturate(140%);
-        -webkit-backdrop-filter: blur(12px) saturate(140%);
-        text-shadow: 0 1px 2px rgba(255, 255, 255, 0.15);
-        transition: transform 200ms ease, box-shadow 200ms ease;
-      }
-      .btn-amber:hover {
-        transform: translateY(-1px);
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.32),
-          inset 0 -1px 0 rgba(0, 0, 0, 0.18),
-          0 10px 24px rgba(0, 0, 0, 0.36),
-          0 3px 6px rgba(0, 0, 0, 0.22);
-      }
-      .btn-amber:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
-      .team-no-invite {
-        margin: 24px 0 0;
-        padding: 16px 0 0;
-        border-top: 1px solid rgba(0, 0, 0, 0.1);
-        color: rgba(0, 0, 0, 0.55);
-        font-size: 14px;
-        text-align: center;
-      }
+      .team-role-owner { background: rgba(199, 90, 60, 0.2); color: #8B0000; }
+      .team-role-admin { background: rgba(167, 139, 250, 0.22); color: #5a2ca0; }
+      .team-role-member { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.7); }
     </style>
+
+    ${renderEntityPopup({
+      entityName: 'member',
+      queryParam: 'member',
+      apiPrefix: '/api/orgs',
+      supportsCreate: false, // members are invited, not created directly
+      renderBody: () => `
+        <div data-form-mode="view">
+          <div class="form-name-static" data-popup="member-name" style="margin-bottom:12px;"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row" data-form-field="email">
+            <span class="form-label">Email</span>
+            <span data-form-mode="view"><span class="form-value mono" data-popup="member-email">—</span></span>
+            <span data-form-mode="create" hidden></span>
+          </div>
+          <div class="form-row" data-form-field="role">
+            <span class="form-label">Role</span>
+            <span data-form-mode="view">
+              <select class="form-input" id="member-role-select" data-popup="member-role-select" autocomplete="off" disabled style="width:auto;display:inline-block;padding:4px 10px;font-size:14px;font-weight:500;">
+                <option value="owner">Owner</option>
+                <option value="admin">Admin</option>
+                <option value="member">Member</option>
+              </select>
+            </span>
+            <span data-form-mode="create" hidden></span>
+          </div>
+          <div class="form-row" data-form-field="acceptedAt">
+            <span class="form-label">Joined</span>
+            <span data-form-mode="view"><span class="form-value" data-popup="member-joined">—</span></span>
+            <span data-form-mode="create" hidden></span>
+          </div>
+        </div>
+      `,
+      renderActions: () => `
+        <div class="entity-popup-actions-row">
+          <button type="button" class="btn btn-danger" data-action="popup-remove-member" hidden>Remove from team</button>
+          <button type="button" class="btn btn-ghost" data-popup="member-self-note" hidden>You cannot remove yourself. Ask another owner.</button>
+        </div>
+      `,
+    })}
+
+    ${renderEntityPopup({
+      entityName: 'invite',
+      queryParam: 'invite',
+      apiPrefix: '/api/orgs',
+      supportsCreate: true, // "+ Invite teammate" creates a new invite
+      renderBody: ({ mode }) => {
+        if (mode === 'create') {
+          return `
+            <form class="entity-popup-create-form" id="invite-create-form" data-entity-popup-form>
+              <h2 class="entity-popup-create-title">Invite a teammate</h2>
+              <p class="muted" style="margin:0 0 16px;font-size:13px;">They'll get an email with a sign-up link valid for 7 days.</p>
+              ${renderEntityFieldRow({ field: 'email', label: 'Email *', inputType: 'email', defaultValue: '', maxLength: 200, required: true, placeholder: 'teammate@company.com' })}
+              ${renderEntitySelectRow({
+                field: 'role',
+                label: 'Role',
+                defaultValue: 'member',
+                required: true,
+                options: [
+                  { value: 'member', label: 'Member' },
+                  { value: 'admin', label: 'Admin' },
+                ],
+              })}
+              <div class="form-footer">
+                <div class="form-footer-right">
+                  <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+                  <button type="submit" class="btn btn-cta">Send invite</button>
+                </div>
+              </div>
+            </form>
+          `;
+        }
+        return `
+          <div data-form-mode="view">
+            <div class="form-name-static" data-popup="invite-email" style="margin-bottom:12px;"></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-row" data-form-field="role">
+              <span class="form-label">Role</span>
+              <span data-form-mode="view"><span class="form-value" data-popup="invite-role">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="expiresAt">
+              <span class="form-label">Expires</span>
+              <span data-form-mode="view"><span class="form-value" data-popup="invite-expires">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+          </div>
+        `;
+      },
+      renderActions: () => `
+        <div class="entity-popup-actions-row">
+          <button type="button" class="btn btn-danger" data-action="popup-cancel-invite">Cancel invite</button>
+        </div>
+      `,
+    })}
+
+    ${entityPopupScript({ entityName: 'member', queryParam: 'member', apiPrefix: '/api/orgs', supportsCreate: false, renderBody: () => '', renderActions: () => '' })}
+    ${entityPopupScript({ entityName: 'invite', queryParam: 'invite', apiPrefix: '/api/orgs', supportsCreate: true, renderBody: () => '', renderActions: () => '' })}
 
     <script>
       (function () {
@@ -401,152 +389,106 @@ function renderTeamPage(opts: {
           }
         }
 
-        // ---- Invite form ----
-        var inviteForm = document.getElementById('invite-form');
-        if (inviteForm) {
-          inviteForm.addEventListener('submit', async function (e) {
-            e.preventDefault();
-            var btn = document.getElementById('invite-submit');
-            var status = document.getElementById('invite-status');
-            var email = document.getElementById('invite-email').value.trim();
-            var role = document.getElementById('invite-role').value;
-            if (!email) return;
-            btn.disabled = true;
-            var oldText = btn.textContent;
-            btn.textContent = 'Sending…';
-            status.textContent = '';
-            try {
-              var res = await fetch('/api/orgs/' + orgId + '/invites', {
-                method: 'POST', credentials: 'include',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ email: email, role: role })
-              });
-              var data = await res.json();
-              if (res.ok) {
-                toast('Invite sent to ' + email, 'success');
-                status.textContent = 'Sent ✓';
-                inviteForm.reset();
-                setTimeout(function () { window.location.reload(); }, 600);
+        // ---- Member popup hydration (run on open) ----
+        var memberPopup = document.getElementById('entityPopup_member');
+        if (memberPopup) {
+          memberPopup.addEventListener('entity-popup-opened', function (e) {
+            var detail = e.detail || {};
+            if (detail.mode === 'create') return;
+            var card = detail.card;
+            if (!card) return;
+            var name = card.getAttribute('data-entity-name') || '—';
+            var email = card.getAttribute('data-entity-email') || '—';
+            var role = card.getAttribute('data-entity-role') || 'member';
+            var acceptedAt = card.getAttribute('data-entity-acceptedAt') || '';
+            var isSelf = card.getAttribute('data-entity-isSelf') === '1';
+            var isLastOwner = card.getAttribute('data-entity-isLastOwner') === '1';
+            var canRemove = card.getAttribute('data-entity-canRemove') === '1';
+            // Name pill (read-only).
+            var nameEl = memberPopup.querySelector('[data-popup="member-name"]');
+            if (nameEl) nameEl.textContent = name;
+            // Email.
+            var emailEl = memberPopup.querySelector('[data-popup="member-email"]');
+            if (emailEl) emailEl.textContent = email;
+            // Role select (auto-save on change).
+            var roleSel = memberPopup.querySelector('[data-popup="member-role-select"]');
+            if (roleSel) {
+              roleSel.value = role;
+              // Only owners can change roles. Non-owners see a
+              // disabled select. Self + last owner is also
+              // disabled (server enforces, but client reflects).
+              roleSel.disabled = !isOwner || isLastOwner;
+              // Replace any previous change handler.
+              roleSel.onchange = async function () {
+                var newRole = roleSel.value;
+                if (newRole === role) return;
+                if (!confirm('Change ' + name + "'s role to " + newRole + '?')) {
+                  roleSel.value = role;
+                  return;
+                }
+                var userId = card.getAttribute('data-entity-id');
+                roleSel.disabled = true;
+                try {
+                  var res = await fetch('/api/orgs/' + encodeURIComponent(orgId) + '/members/' + encodeURIComponent(userId) + '/role', {
+                    method: 'PATCH', credentials: 'include',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ role: newRole })
+                  });
+                  var data = await res.json().catch(function () { return {}; });
+                  if (res.ok) {
+                    toast('Role updated', 'success');
+                    setTimeout(function () { window.location.reload(); }, 400);
+                  } else {
+                    toast(data.message || 'Failed', 'error');
+                    roleSel.value = role;
+                    roleSel.disabled = !isOwner || isLastOwner;
+                  }
+                } catch (err) {
+                  toast('Network error', 'error');
+                  roleSel.value = role;
+                  roleSel.disabled = !isOwner || isLastOwner;
+                }
+              };
+            }
+            // Joined date.
+            var joinedEl = memberPopup.querySelector('[data-popup="member-joined"]');
+            if (joinedEl) {
+              if (acceptedAt) {
+                var d = new Date(parseInt(acceptedAt, 10) || 0);
+                joinedEl.textContent = isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
               } else {
-                toast(data.message || data.error || 'Failed', 'error');
-                status.textContent = data.message || data.error || 'Failed';
+                joinedEl.textContent = '—';
               }
-            } catch (err) {
-              toast('Network error', 'error');
-            } finally {
-              btn.disabled = false;
-              btn.textContent = oldText;
             }
+            // Remove button visibility: owners can remove (except self
+            // and last owner). Non-owners see a self-note if they're
+            // looking at themselves; otherwise no actions.
+            var removeBtn = memberPopup.querySelector('[data-action="popup-remove-member"]');
+            var selfNote = memberPopup.querySelector('[data-popup="member-self-note"]');
+            if (removeBtn) removeBtn.hidden = !canRemove;
+            if (selfNote) selfNote.hidden = !(isSelf && !isOwner);
           });
-        }
 
-        // ---- Role change — click role pill in the card to convert to a select ----
-        document.addEventListener('click', function (e) {
-          var pill = e.target.closest('.team-role-editable');
-          if (!pill) return;
-          if (pill.querySelector('select')) return; // already editing
-          var userId = pill.getAttribute('data-user-id');
-          var current = pill.getAttribute('data-current-role');
-          var sel = document.createElement('select');
-          sel.className = 'team-role-select';
-          sel.setAttribute('data-user-id', userId);
-          sel.setAttribute('data-old-role', current);
-          ['owner', 'admin', 'member'].forEach(function (r) {
-            var opt = document.createElement('option');
-            opt.value = r; opt.textContent = r.charAt(0).toUpperCase() + r.slice(1);
-            if (r === current) opt.selected = true;
-            sel.appendChild(opt);
-          });
-          pill.replaceWith(sel);
-          sel.focus();
-          sel.addEventListener('change', async function () { await changeRole(sel); });
-          sel.addEventListener('blur', function () {
-            // If still a select (no change happened), revert to pill.
-            if (sel.parentNode) {
-              var newPill = document.createElement('span');
-              newPill.className = 'team-role-pill team-role-editable';
-              newPill.setAttribute('data-user-id', userId);
-              newPill.setAttribute('data-current-role', sel.value);
-              newPill.textContent = sel.value;
-              sel.replaceWith(newPill);
-            }
-          });
-        });
-
-        async function changeRole(sel) {
-          if (!isOwner) return;
-          var targetUserId = sel.getAttribute('data-user-id');
-          var newRole = sel.value;
-          var oldRole = sel.getAttribute('data-old-role') || sel.value;
-          if (newRole === oldRole) return;
-          if (!confirm('Change role to ' + newRole + '?')) {
-            sel.value = oldRole;
-            return;
-          }
-          try {
-            var res = await fetch('/api/orgs/' + orgId + '/members/' + targetUserId + '/role', {
-              method: 'PATCH', credentials: 'include',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ role: newRole })
-            });
-            var data = await res.json().catch(function () { return {}; });
-            if (res.ok) {
-              toast('Role updated', 'success');
-              setTimeout(function () { window.location.reload(); }, 400);
-            } else {
-              toast(data.message || 'Failed', 'error');
-              sel.value = oldRole;
-            }
-          } catch (err) {
-            toast('Network error', 'error');
-            sel.value = oldRole;
-          }
-        }
-
-        // ---- Remove member — small × on each card row (owners only) ----
-        document.addEventListener('click', async function (e) {
-          var btn = e.target.closest('.team-remove');
-          if (!btn) return;
-          var targetUserId = btn.getAttribute('data-user-id');
-          var name = btn.getAttribute('data-user-name') || 'this member';
-          if (targetUserId === meId) { toast('You cannot remove yourself. Ask another owner.', 'error'); return; }
-          if (!confirm('Remove ' + name + ' from this org? They will lose access immediately.')) return;
-          btn.disabled = true;
-          try {
-            var res = await fetch('/api/orgs/' + orgId + '/members/' + targetUserId, {
-              method: 'DELETE', credentials: 'include',
-              headers: { 'content-type': 'application/json' }
-            });
-            var data = await res.json().catch(function () { return {}; });
-            if (res.ok) {
-              toast('Member removed', 'success');
-              setTimeout(function () { window.location.reload(); }, 400);
-            } else {
-              toast(data.message || 'Failed', 'error');
-              btn.disabled = false;
-            }
-          } catch (err) {
-            toast('Network error', 'error');
-            btn.disabled = false;
-          }
-        });
-
-        // ---- Cancel invite (DELETE) ----
-        document.querySelectorAll('.btn-cancel-invite').forEach(function (btn) {
-          btn.addEventListener('click', async function () {
-            var inviteId = btn.getAttribute('data-invite-id');
-            if (!confirm('Cancel this invite?')) return;
+          // Remove member handler.
+          memberPopup.addEventListener('click', async function (e) {
+            var btn = e.target.closest('[data-action="popup-remove-member"]');
+            if (!btn) return;
+            var userId = memberPopup.dataset.entityId;
+            if (!userId) return;
+            var nameEl = memberPopup.querySelector('[data-popup="member-name"]');
+            var name = nameEl ? nameEl.textContent : 'this member';
+            if (!confirm('Remove ' + name + ' from this org? They will lose access immediately.')) return;
             btn.disabled = true;
             try {
-              var res = await fetch('/api/orgs/' + orgId + '/invites/' + inviteId, {
+              var res = await fetch('/api/orgs/' + encodeURIComponent(orgId) + '/members/' + encodeURIComponent(userId), {
                 method: 'DELETE', credentials: 'include',
                 headers: { 'content-type': 'application/json' }
               });
+              var data = await res.json().catch(function () { return {}; });
               if (res.ok) {
-                toast('Invite cancelled', 'success');
+                toast('Member removed', 'success');
                 setTimeout(function () { window.location.reload(); }, 400);
               } else {
-                var data = await res.json().catch(function () { return {}; });
                 toast(data.message || 'Failed', 'error');
                 btn.disabled = false;
               }
@@ -555,16 +497,103 @@ function renderTeamPage(opts: {
               btn.disabled = false;
             }
           });
-        });
+        }
 
-        // ---- Copy invite link ----
-        document.querySelectorAll('.btn-copy-invite').forEach(function (btn) {
-          btn.addEventListener('click', async function () {
-            // We don't have the token client-side (the API doesn't return
-            // it after creation for security — it was in the POST
-            // response only). Surface a hint instead.
-            toast('Ask the inviter to resend the email — the link includes a one-time token.', 'info');
+        // ---- Invite popup hydration (run on open) ----
+        var invitePopup = document.getElementById('entityPopup_invite');
+        if (invitePopup) {
+          invitePopup.addEventListener('entity-popup-opened', function (e) {
+            var detail = e.detail || {};
+            if (detail.mode === 'create') return;
+            var card = detail.card;
+            if (!card) return;
+            var email = card.getAttribute('data-entity-email') || '—';
+            var role = card.getAttribute('data-entity-role') || 'member';
+            var expiresAt = parseInt(card.getAttribute('data-entity-expiresAt') || '0', 10) || 0;
+            // Email pill.
+            var emailEl = invitePopup.querySelector('[data-popup="invite-email"]');
+            if (emailEl) emailEl.textContent = email;
+            // Role.
+            var roleEl = invitePopup.querySelector('[data-popup="invite-role"]');
+            if (roleEl) roleEl.textContent = role.charAt(0).toUpperCase() + role.slice(1);
+            // Expires.
+            var expiresEl = invitePopup.querySelector('[data-popup="invite-expires"]');
+            if (expiresEl) {
+              if (expiresAt > 0) {
+                var d = new Date(expiresAt);
+                expiresEl.textContent = d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+              } else {
+                expiresEl.textContent = '—';
+              }
+            }
           });
+
+          // Cancel invite handler.
+          invitePopup.addEventListener('click', async function (e) {
+            var btn = e.target.closest('[data-action="popup-cancel-invite"]');
+            if (!btn) return;
+            var inviteId = invitePopup.dataset.entityId;
+            if (!inviteId) return;
+            if (!confirm('Cancel this invite?')) return;
+            btn.disabled = true;
+            try {
+              var res = await fetch('/api/orgs/' + encodeURIComponent(orgId) + '/invites/' + encodeURIComponent(inviteId), {
+                method: 'DELETE', credentials: 'include',
+                headers: { 'content-type': 'application/json' }
+              });
+              var data = await res.json().catch(function () { return {}; });
+              if (res.ok) {
+                toast('Invite cancelled', 'success');
+                setTimeout(function () { window.location.reload(); }, 400);
+              } else {
+                toast(data.message || 'Failed', 'error');
+                btn.disabled = false;
+              }
+            } catch (err) {
+              toast('Network error', 'error');
+              btn.disabled = false;
+            }
+          });
+        }
+
+        // ---- Create invite form submit ----
+        document.addEventListener('submit', async function (e) {
+          var form = e.target.closest('#invite-create-form');
+          if (!form) return;
+          e.preventDefault();
+          var submitBtn = form.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Sending…';
+          }
+          var body = {
+            email: form.querySelector('[name="email"]').value.trim(),
+            role: form.querySelector('[name="role"]').value,
+          };
+          try {
+            var res = await fetch('/api/orgs/' + encodeURIComponent(orgId) + '/invites', {
+              method: 'POST', credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(body)
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              toast('Invite sent to ' + body.email, 'success');
+              setTimeout(function () { window.location.href = '/app/team?b=' + Date.now(); }, 400);
+            } else {
+              toast(data.message || data.error || 'Failed', 'error');
+              if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Send invite';
+              }
+            }
+          } catch (err) {
+            toast('Network error', 'error');
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Send invite';
+            }
+          }
         });
       })();
     </script>
