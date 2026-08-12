@@ -17,6 +17,8 @@ import type { SessionUser, TrialState } from './auth-middleware';
 export type { SessionUser, TrialState };
 
 import { entityPopupCss } from './entity-popup';
+import { renderOrgPickerDialog, orgPickerScript, orgPickerCss, type OrgPickerRow } from './org-picker';
+import { renderAppFooter, appFooterCss } from './app-footer';
 
 export const PAGE_CSS = `
 :root {
@@ -34,11 +36,14 @@ export const PAGE_CSS = `
   --primary-deep: #4F2670;
   --primary-glow: rgba(102, 51, 153, 0.12);
   /* Text/icon color for content placed on top of --primary. 8.41:1
-     contrast on --primary (AAA). The cream --paper doubles here.
-     Defined 2026-08-11 — was previously referenced but never
-     defined, so the text fell back to the system default (black) and
-     failed WCAG. */
-  --on-primary: #F5EFE6;
+     contrast on --primary (AAA). Was #F5EFE6 (cream) pre-v0.10;
+     the user (2026-08-12, polish pass) said "text needs to be white
+     on those dark purple buttons" — white reads as crisper against
+     the dark purple than cream does, and matches the "lifted
+     glass marble" feel of the v0.10 button system. The cream token
+     is still around for any place that needs the warmer tone, but
+     no v0.10 surface uses it. */
+  --on-primary: #FFFFFF;
   /* v0.9: surface wash. The lavender that shows up in the dashboard
      module-card hover glow (rgba(167, 139, 250, 0.4)) gets brought up
      to the page level — a soft top-center wash + a secondary top-right
@@ -83,6 +88,38 @@ export const PAGE_CSS = `
      the global outline so keyboard navigation is unambiguous. */
   --focus-ring: #1A0F26;
   --focus-ring-offset: 2px;
+
+  /* ===== v0.10 button + input system (locked 2026-08-12) =====
+     The headline system: pill, glassy, slight extrusion, glow.
+     Four button variants (cta / primary / secondary / alternate),
+     one input recipe that works on both dark and cream surfaces.
+     See .btn-* rules below and lib/buttons.ts / lib/forms.ts. */
+  /* Lighter purple — the secondary variant. Pairs with --primary
+     (#663399) for "primary action" vs "secondary action" contrast.
+     ~60% lightness match, hand-picked 2026-08-12. */
+  --primary-soft: #8a5cc4;
+  --primary-soft-deep: #7146A8;
+  /* Full pill radius. Use this everywhere; the only square corners
+     in the system should be on bento cards, layout containers,
+     and table rows. */
+  --btn-radius: 9999px;
+  /* Per-variant outer glow. The default is "calm" (small radius,
+     mid alpha); hover brightens the radius. The glow color is the
+     variant's accent — amber for cta, primary purple for primary,
+     lavender for secondary, cream for alternate. */
+  --btn-cta-glow: rgba(232, 184, 71, 0.32);
+  --btn-primary-glow: rgba(102, 51, 153, 0.28);
+  --btn-secondary-glow: rgba(167, 139, 250, 0.35);
+  --btn-alternate-glow: rgba(245, 239, 230, 0.18);
+  /* Input pill — translucent white surface that picks up the
+     background color underneath. The cream cards and the dark
+     page both work because the input is "lifted" off whatever
+     it's on. The focus state always picks up a 3px purple ring,
+     consistent with the global search widget. */
+  --input-pill-bg: rgba(255, 255, 255, 0.75);
+  --input-pill-border: rgba(0, 0, 0, 0.10);
+  --input-pill-focus: #5a2ca0;
+  --input-pill-focus-ring: rgba(102, 51, 153, 0.55);
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -258,41 +295,34 @@ a:hover { color: var(--terra-deep); }
   padding: 8px 18px;
   border-radius: 9px;
   border: 1px solid transparent;
-  color: var(--amber);
+  /* v0.11.2 (2026-08-12): nav text follows the same grey → cream
+     → amber pattern as the button system. Default is paper-2 grey
+     (neutral), hover is paper cream (interactive), and the active
+     tab is the brand amber — a "you are here" signal that ties
+     the active nav to the CTA amber (the same accent used for
+     money / subscription buttons). The previous purple-pill
+     active state was louder than the page's primary buttons; the
+     amber-text active is consistent with the system and quieter
+     by comparison. */
+  color: var(--paper-2);
   font-size: 14px;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease, text-shadow 200ms ease, transform 100ms ease;
+  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, transform 100ms ease;
 }
 .tab-segmented a:hover {
-  color: #F5D678;
-  background: rgba(102, 51, 153, 0.12);
+  color: var(--paper);
+  background: rgba(245, 239, 230, 0.06);
 }
 .tab-segmented a:active { transform: translateY(1px); }
 .tab-segmented a.active {
-  color: var(--paper);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--primary) 80%, transparent) 0%,
-    color-mix(in srgb, var(--primary) 60%, transparent) 100%
-  );
-  border: 1px solid rgba(245, 239, 230, 0.22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.20),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
-    0 4px 12px rgba(0, 0, 0, 0.32),
-    0 1px 3px rgba(0, 0, 0, 0.18);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  color: var(--amber);
+  font-weight: 600;
+  text-shadow: 0 0 16px rgba(232, 184, 71, 0.25);
 }
 .tab-segmented a.active:hover {
-  /* On the active segment, hover is subtle — just brighten the
-     gradient a touch and lift the shadow. */
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--primary) 85%, transparent) 0%,
-    color-mix(in srgb, var(--primary) 65%, transparent) 100%
-  );
+  color: #F5D678;
 }
 .tab-segmented a:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
@@ -339,24 +369,14 @@ a:hover { color: var(--terra-deep); }
 }
 .tab-subnav a:active { transform: translateY(1px); }
 .tab-subnav a.active {
-  color: var(--paper);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--primary) 80%, transparent) 0%,
-    color-mix(in srgb, var(--primary) 60%, transparent) 100%
-  );
-  border: 1px solid rgba(245, 239, 230, 0.22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.20),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
-    0 4px 12px rgba(0, 0, 0, 0.32),
-    0 1px 3px rgba(0, 0, 0, 0.18);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  /* v0.11.2: amber text, no purple pill — matches the topbar
+     nav and the button system's "you are here" treatment. */
+  color: var(--amber);
+  font-weight: 600;
+  text-shadow: 0 0 16px rgba(232, 184, 71, 0.25);
 }
 .tab-subnav a.active:hover {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--primary) 85%, transparent) 0%,
+  color: #F5D678;
     color-mix(in srgb, var(--primary) 65%, transparent) 100%
   );
 }
@@ -825,40 +845,205 @@ a:hover { color: var(--terra-deep); }
 .form-row .form-value:empty:hover::before {
   color: rgba(102, 51, 153, 0.6);
 }
-.form-row .form-input {
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  border-radius: 999px;
+/* v0.12.17: hide the "Click to edit" placeholder inside an
+   entity popup. The popup's value spans are display-only (a
+   capture-phase click handler in the page script stops the
+   shared infra's click-to-edit from activating), so the
+   placeholder is misleading — it suggests the field is
+   inline-editable when it isn't. Empty popup fields just show
+   as empty (or whatever the initial '—' content is), not the
+   italic "Click to edit" prompt. */
+.entity-popup-body .form-value:empty::before { content: none; }
+/* === INPUTS (v0.10 — locked 2026-08-12) ===
+   Same anatomy as buttons: top highlight, bottom inner shadow,
+   drop shadow, glassmorphic blur. Always pill. Works on both
+   dark and cream surfaces via translucent white background.
+   On focus, the input picks up a 3px purple ring (consistent with
+   the global search widget at .dash-search-input-wrap). The view-
+   mode span (.form-value) keeps the existing dashed purple
+   underline on hover — that affordance is the "click to edit"
+   signal and is the gold standard from the new prospects popup.
+   The .form-name / .form-name-static classes are the purple pill
+   the user wanted to keep — they live below this block and
+   retain their existing color. */
+
+/* === SELECT + SEARCH (v0.12, locked 2026-08-12) ===
+   Companion to the input system above. The four siblings
+   (.form-input, .form-textarea, .form-select, .form-search) share
+   the same base — pill shape, glassmorphic cream bg, dark text,
+   purple focus ring + glow. The v0.10 button system has the same
+   anatomy (top highlight, bottom inner shadow, drop shadow,
+   glassmorphic blur) so inputs and buttons are visually siblings.
+   Focus state: NEVER a dark purple background. Always light
+   surface (white) + 3px purple ring + soft purple glow. The
+   dark-purple focus (var(--ink-3) on .search-form input:focus) was
+   a v0.8 leftover that read as "selected" on a cream surface.
+   These four classes supersede the legacy .field input,
+   .search-form input, .filter-field input, and .picker-search
+   styles — they were each independently tuned, now they all
+   point to one canonical system. */
+.form-input,
+.form-textarea,
+.form-select,
+.form-search {
+  display: block;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.85);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 9999px;
   padding: 10px 18px;
   color: var(--ink);
-  font-size: 17px;
   font-family: inherit;
-  outline: none;
-  width: 100%;
-  text-align: left;
-}
-.form-row .form-input:focus {
-  background: rgba(255, 255, 255, 0.95);
-  border-color: #5a2ca0;
-}
-.form-row .form-textarea {
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  border-radius: 16px;
-  padding: 12px 18px;
-  color: var(--ink);
   font-size: 15px;
-  font-family: inherit;
-  outline: none;
-  width: 100%;
+  font-weight: 500;
   text-align: left;
-  resize: vertical;
-  min-height: 80px;
+  outline: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  /* 3-layer shadow stack: top highlight (the glass edge), bottom
+     inner shadow (the underside of the extrusion), drop shadow
+     (the weight on the surface). Mirrors the v0.10 button system
+     minus the variant glow — inputs don't carry a colored glow,
+     they pick up the purple focus ring instead. */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.50),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.08);
+  transition:
+    background 200ms ease,
+    border-color 200ms ease,
+    box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.form-row .form-textarea:focus {
+.form-input:hover,
+.form-textarea:hover,
+.form-select:hover,
+.form-search:hover {
   background: rgba(255, 255, 255, 0.95);
-  border-color: #5a2ca0;
+  border-color: color-mix(in srgb, var(--primary) 28%, transparent);
 }
+.form-input:focus,
+.form-textarea:focus,
+.form-select:focus,
+.form-search:focus,
+.form-input:focus-visible,
+.form-textarea:focus-visible,
+.form-select:focus-visible,
+.form-search:focus-visible {
+  background: #ffffff;
+  border-color: var(--primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.50),
+    0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent),
+    0 0 28px var(--primary-glow),
+    0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+/* Textarea — rounded (not pill) so multi-line text has somewhere
+   to wrap. Otherwise the same as the input. */
+.form-textarea {
+  border-radius: 18px;
+  min-height: 84px;
+  padding: 14px 18px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* Select — pill + custom chevron. The browser's default arrow is
+   ugly on every platform (different size on Windows / Mac /
+   Linux, often wrong color). The chevron is an inline SVG that
+   matches the brand's deep-purple. Inverted when focused
+   (chevron points up) to mirror the open state. The padding-right
+   reserves space for the chevron; the bg position centers it
+   vertically. */
+.form-select {
+  padding-right: 44px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235a2ca0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M1 1.5l5 5 5-5'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 18px center;
+  background-size: 12px 8px;
+  background-color: rgba(255, 255, 255, 0.85);
+}
+.form-select:focus,
+.form-select:focus-visible {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235a2ca0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M1 6.5l5-5 5 5'/></svg>");
+}
+/* The native <option> elements inherit the page bg + dark text
+   on most browsers, which is what we want — no need to style
+   them. The drop-panel chrome (scrollbar, hover) is browser-
+   default, which is also fine. The select's *trigger* is the
+   styled part; the options just need to be readable. */
+
+/* Search — slightly smaller than the standard input, with a
+   magnifying-glass icon on the left. Sits in a filter bar / search
+   form. Two background images stack: the SVG icon, then the
+   chevron would be on the right (not used for search). The icon
+   flips from grey to deep purple on focus to match the brand. */
+.form-search {
+  font-size: 14px;
+  padding: 8px 14px 8px 38px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgba(0,0,0,0.45)' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><circle cx='7' cy='7' r='5'/><path d='M11 11l3 3'/></svg>");
+  background-repeat: no-repeat;
+  background-position: left 12px center;
+  background-size: 16px 16px;
+  background-color: rgba(255, 255, 255, 0.85);
+}
+.form-search:focus,
+.form-search:focus-visible {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235a2ca0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='7' cy='7' r='5'/><path d='M11 11l3 3'/></svg>");
+}
+
+/* Placeholder + disabled + invalid. */
+.form-input::placeholder,
+.form-textarea::placeholder,
+.form-search::placeholder { color: rgba(0, 0, 0, 0.4); }
+/* Native select with no value selected shows the first option
+   in muted text — that's the "invalid" pseudo-class. Without
+   this, the first option text would render in the dark ink color
+   on cream, which is fine but inconsistent with the placeholder
+   hue. Match the placeholder. */
+.form-select:invalid { color: rgba(0, 0, 0, 0.4); }
+.form-select option { color: var(--ink); }
+
+.form-input:disabled,
+.form-textarea:disabled,
+.form-select:disabled,
+.form-search:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Date / number input tweaks. The date input uses the browser's
+   native calendar picker indicator; color it to match the
+   brand so the picker icon doesn't look out of place. */
+input[type="date"].form-input,
+input[type="date"].form-search,
+.form-input[type="date"],
+.form-search[type="date"] {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+}
+.form-input[type="date"]::-webkit-calendar-picker-indicator,
+.form-search[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 0.5;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+  filter: hue-rotate(0deg);
+}
+.form-input[type="date"]:hover::-webkit-calendar-picker-indicator,
+.form-search[type="date"]:hover::-webkit-calendar-picker-indicator { opacity: 0.9; }
+
+/* When the form-input lives inside a form-row, the row already
+   provides the label/suffix grid — the input just fills the
+   value column. This is a layout-only rule; the visual styles
+   come from the global .form-input block above. */
+.form-row .form-input,
+.form-row .form-textarea,
+.form-row .form-select,
+.form-row .form-search { width: 100%; }
 /* Form-section — a sub-block inside a form body with its own
    border-top separator and a label. Used for things like the
    "Productivity" sub-grid in the profile form. */
@@ -940,13 +1125,26 @@ a:hover { color: var(--terra-deep); }
 .form-footer .form-footer-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 /* Apply form-grid inside an entity-popup body — the popup
    already has its own padding + cream card background, so the
-   form-grid sits inside without re-declaring the card. */
+   form-grid sits inside without re-declaring the card. v0.12.17
+   (2026-08-12): the user wanted the editable fields "fixed to
+   the right" — the previous layout had the value in the middle
+   column (1fr | 2.6fr | auto) which put the value off-center and
+   the label text right-aligned in a 1fr column, so both the
+   label and the value sat near the middle of the popup. New
+   layout: label on the left (1fr), value fixed to the right
+   (auto), suffix fixed to the right of the value (auto). The
+   label text is now left-aligned (the .form-label override
+   below) so it sits at the left edge of the popup, not near
+   the center. The row reads as a clean "label — value" pair
+   with the value pinned to the right. */
 .entity-popup-body .form-grid { margin: 0; }
 .entity-popup-body .form-row {
-  /* In a popup, the column proportions are tighter. The label
-     gets less width, the value gets more. */
-  grid-template-columns: minmax(100px, 1fr) minmax(0, 2.5fr) auto;
-  padding: 12px 0;
+  grid-template-columns: 1fr auto auto;
+  gap: 20px;
+  padding: 14px 0;
+}
+.entity-popup-body .form-row .form-label {
+  text-align: left;
 }
 
 /* Per-customer buildings widget (inside the customer popup's
@@ -1014,21 +1212,54 @@ a:hover { color: var(--terra-deep); }
 .cream-card .onboard-eyebrow,
 .cream-card-sm .onboard-eyebrow { color: #5a2ca0; }
 
-/* Search form input on cream: keep dark input, but make it work */
+/* Search form on cream: the v0.12 .form-search class carries
+   the visual. The container .search-form sets width: 220px on
+   the input; the cream override below makes the search input
+   look right when it's nested in a cream context (the dark-page
+   .search-form input rule doesn't apply because the page now has
+   cream backgrounds). Un-migrated search inputs (without the
+   .form-search class) fall back to a cream-toned pill so they
+   don't break the visual. */
 .cream-section .search-form input[type="search"],
 .cream-card .search-form input[type="search"],
 .cream-card-sm .search-form input[type="search"] {
-  background: rgba(0, 0, 0, 0.06);
-  border-color: rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.85);
   color: var(--ink);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 9999px;
+  padding: 8px 14px 8px 38px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgba(0,0,0,0.45)' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><circle cx='7' cy='7' r='5'/><path d='M11 11l3 3'/></svg>");
+  background-repeat: no-repeat;
+  background-position: left 12px center;
+  background-size: 16px 16px;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}
+.cream-section .search-form input[type="search"]:focus,
+.cream-card .search-form input[type="search"]:focus,
+.cream-card-sm .search-form input[type="search"]:focus {
+  background-color: #ffffff;
+  border-color: var(--primary);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235a2ca0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='7' cy='7' r='5'/><path d='M11 11l3 3'/></svg>");
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent),
+    0 0 28px var(--primary-glow);
 }
 .cream-section .search-form input[type="search"]::placeholder,
 .cream-card .search-form input[type="search"]::placeholder,
 .cream-card-sm .search-form input[type="search"]::placeholder { color: rgba(0, 0, 0, 0.4); }
 
-/* Form inputs inside cream contexts: dark-on-dark was a dark-mode design
-   choice. Inside cream, the dark input sticks out like a hole. Flip to a
-   subtle cream-toned input that blends with the card. */
+/* Form inputs inside cream contexts: legacy .field markup.
+   The new .form-input / .form-textarea / .form-select / .form-search
+   system (v0.12) is the source of truth. These legacy rules
+   force any un-migrated <div class="field"><input></div> markup
+   to match the new pill + glassy look. Without this, a page
+   that still uses the old .field wrapper would render flat
+   dark-tinted inputs that break the visual system. */
 .cream-section .field input,
 .cream-card .field input,
 .cream-card-sm .field input,
@@ -1038,16 +1269,47 @@ a:hover { color: var(--terra-deep); }
 .cream-section .field textarea,
 .cream-card .field textarea,
 .cream-card-sm .field textarea {
-  background: rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.85);
   color: var(--ink);
-  border-color: rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 9999px;
+  padding: 10px 18px;
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.50),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.06),
+    0 2px 6px rgba(0, 0, 0, 0.06);
+  transition:
+    background 200ms ease,
+    border-color 200ms ease,
+    box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.cream-section .field input::placeholder,
-.cream-card .field input::placeholder,
-.cream-card-sm .field input::placeholder,
-.cream-section .field textarea::placeholder,
-.cream-card .field textarea::placeholder,
-.cream-card-sm .field textarea::placeholder { color: rgba(0, 0, 0, 0.4); }
+.cream-section .field select,
+.cream-card .field select,
+.cream-card-sm .field select {
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235a2ca0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M1 1.5l5 5 5-5'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 18px center;
+  background-size: 12px 8px;
+}
+.cream-section .field input:hover,
+.cream-card .field input:hover,
+.cream-card-sm .field input:hover,
+.cream-section .field select:hover,
+.cream-card .field select:hover,
+.cream-card-sm .field select:hover,
+.cream-section .field textarea:hover,
+.cream-card .field textarea:hover,
+.cream-card-sm .field textarea:hover {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: color-mix(in srgb, var(--primary) 28%, transparent);
+}
 .cream-section .field input:focus,
 .cream-card .field input:focus,
 .cream-card-sm .field input:focus,
@@ -1057,10 +1319,25 @@ a:hover { color: var(--terra-deep); }
 .cream-section .field textarea:focus,
 .cream-card .field textarea:focus,
 .cream-card-sm .field textarea:focus {
-  outline: none;
+  background: #ffffff;
   border-color: var(--primary);
-  background: rgba(0, 0, 0, 0.03);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.50),
+    0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent),
+    0 0 28px var(--primary-glow),
+    0 2px 6px rgba(0, 0, 0, 0.08);
 }
+.cream-section .field select:focus,
+.cream-card .field select:focus,
+.cream-card-sm .field select:focus {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235a2ca0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M1 6.5l5-5 5 5'/></svg>");
+}
+.cream-section .field input::placeholder,
+.cream-card .field input::placeholder,
+.cream-card-sm .field input::placeholder,
+.cream-section .field textarea::placeholder,
+.cream-card .field textarea::placeholder,
+.cream-card-sm .field textarea::placeholder { color: rgba(0, 0, 0, 0.4); }
 
 /* Area rows in cream form contexts (bid builder line items, invoice create) */
 .cream-section .area-row input,
@@ -1517,146 +1794,407 @@ a:hover { color: var(--terra-deep); }
   margin-top: 12px;
 }
 
-/* Buttons */
+/* === BUTTONS (v0.10 → v0.11) ===
+   v0.11 (2026-08-12) refactor: the .btn base now carries the full
+   default visual (pill + glassy + bulge + glow + white text) so
+   plain <button class="btn"> is visible by default. Variants
+   (cta / primary / secondary / ghost / danger) override only the
+   color, glow, and surface treatment that make them different.
+   The cream surface override uses :not() to exclude variants
+   so the variant bg wins on cream cards instead of the cream
+   default.
+
+   Variants:
+   - .btn         → default neutral (white-translucent on dark,
+                     dark-tinted on cream) — the fallback
+   - .btn-cta     → amber, dark text — money / subscriptions
+   - .btn-primary → primary purple, white text — primary actions
+   - .btn-secondary → lighter purple, white text — secondary actions
+                     ("obviously pressable but inactive" tabs)
+   - .btn-ghost   → text only, no fill — tertiary (Cancel, "View...")
+   - .btn-danger  → red text/border, white text on hover — destructive
+   Plus a semantic alias .btn-alternate (inherits from .btn; the
+   visual is the neutral default — self-documenting in the HTML).
+
+   Render via lib/buttons.ts renderButton() for new code. The class
+   names also work directly: <button class="btn btn-primary">Save</button>.
+
+   Anatomy (visualized for primary):
+     ┌──────────────────────────────┐ ← top edge highlight (inset)
+     │  ↑ top face (glass + gradient) │  bulge = glass + lit top
+     │  label + icon                  │
+     │  ↓ bottom face (darker)      │  underside = inset shadow
+     └──────────────────────────────┘ ← drop shadow (the weight)
+     ░░░░ pill glow ░░░░░░░░░░░░░░░  (0 0 Npx variant-glow)
+
+   On hover: gradient deepens, glow brightens, button lifts -1px.
+   On active: shadow collapses, button flattens, glow dims.
+   On focus-visible: 3px purple ring (consistent with inputs).
+   Disabled: 0.5 opacity, no pointer events. */
 .btn {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 11px 18px;
-  border-radius: 8px;
-  font-weight: 600; font-size: 14px;
-  border: 1px solid var(--rule-strong);
-  background: transparent;
-  color: var(--paper);
-  cursor: pointer;
-  text-decoration: none;
-  transition: all 200ms ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: var(--btn-radius);
   font-family: inherit;
-}
-.btn:hover { border-color: var(--paper-2); }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-primary {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--primary) 78%, transparent) 0%,
-    color-mix(in srgb, var(--primary) 55%, transparent) 100%
-  );
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  /* v0.11.1 → v0.11.3 (2026-08-12): text is var(--paper) cream at
+     rest AND on hover. The earlier paper-2 grey at rest blended
+     in too much on the dark page; cream at rest keeps the text
+     readable without becoming a high-emphasis button. The
+     variants (.btn-primary / .btn-secondary / .btn-cta /
+     .btn-danger) override this on hover because they have a
+     colored bg that needs its own contrast pair. The .btn-ghost
+     is the same — cream at rest, cream on hover. The "warming
+     up" effect is gone: the text stays cream, the bg deepens
+     and the glow brightens on hover instead. */
   color: var(--paper);
-  border: 1px solid rgba(245, 239, 230, 0.2);
-  border-radius: 14px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--paper) 35%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 18%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--paper) 28%, transparent);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-    0 10px 28px rgba(0, 0, 0, 0.42),
-    0 2px 6px rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    0 6px 20px rgba(0, 0, 0, 0.30),
+    0 2px 5px rgba(0, 0, 0, 0.18),
+    0 0 20px var(--btn-alternate-glow);
+  transition: background 200ms ease, transform 200ms ease,
+              box-shadow 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
+              border-color 200ms ease, color 200ms ease;
 }
-.btn-primary:hover {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--primary) 88%, transparent) 0%,
-    color-mix(in srgb, var(--primary) 68%, transparent) 100%
-  );
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 3px;
+}
+.btn:hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--paper) 50%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 28%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--paper) 40%, transparent);
+  /* Color is set explicitly so the global a:hover rule (which
+     uses var(--primary)) doesn't bleed into anchor buttons on
+     hover. Without this, <a class="btn"> buttons change text to
+     purple on hover instead of just lifting. (Bug found 2026-08-12
+     on /app/pipeline/bids — "Download PDF" and "All Bids" both
+     rendered as .btn (anchor) and the hover flipped text to
+     purple.) The variant :hover rules (primary / secondary / cta /
+     danger) re-affirm their own color so the warming-up cream
+     doesn't override the white-on-purple / dark-on-amber / etc.
+     contrast pairs they need. */
+  color: var(--paper);
   transform: translateY(-1px);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 -1px 0 rgba(0, 0, 0, 0.25),
-    0 14px 36px rgba(0, 0, 0, 0.5),
-    0 4px 8px rgba(0, 0, 0, 0.3);
+    0 10px 28px rgba(0, 0, 0, 0.40),
+    0 3px 7px rgba(0, 0, 0, 0.22),
+    0 0 32px var(--btn-alternate-glow);
 }
-.btn-primary:active { transform: translateY(0); }
-.btn-ghost { border: 0; padding: 8px 12px; color: var(--paper-2); }
-.btn-ghost:hover { color: var(--paper); background: var(--rule); }
-/* The .btn-ghost base color is paper-2 (a light tan) for the dark
-   page. The cream cards and popups use .btn-ghost too — on a
-   cream surface the tan is nearly invisible. Darker text + a
-   subtle hover ring fixes the contrast without changing the
-   button's geometry. */
+.btn:active {
+  transform: translateY(0);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--paper) 28%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 14%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--paper) 22%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 3px 10px rgba(0, 0, 0, 0.25),
+    0 1px 3px rgba(0, 0, 0, 0.16),
+    0 0 12px var(--btn-alternate-glow);
+}
+.btn-sm { padding: 7px 14px; font-size: 13px; }
+.btn-lg { padding: 14px 28px; font-size: 16px; }
+
+/* === CTA — amber, for money / subscriptions. Dark text on amber
+   gradient for AA contrast. Overrides the default: bg, border, color,
+   text-shadow, glow. === */
+.btn-cta {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--amber) 95%, transparent) 0%,
+    color-mix(in srgb, var(--amber) 70%, transparent) 100%);
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--amber) 50%, transparent);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.20),
+    0 8px 24px rgba(0, 0, 0, 0.35),
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    0 0 28px var(--btn-cta-glow);
+}
+.btn-cta:hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--amber) 100%, transparent) 0%,
+    color-mix(in srgb, var(--amber) 82%, transparent) 100%);
+  /* Re-affirm the dark text on amber — otherwise the inherited
+     .btn:hover (color: #FFFFFF) would flip the text to white on
+     the bright amber bg, killing the AA contrast. */
+  color: var(--ink);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.40),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 3px 8px rgba(0, 0, 0, 0.28),
+    0 0 42px var(--btn-cta-glow);
+}
+.btn-cta:active {
+  transform: translateY(0);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--amber) 88%, transparent) 0%,
+    color-mix(in srgb, var(--amber) 62%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 4px 12px rgba(0, 0, 0, 0.30),
+    0 1px 3px rgba(0, 0, 0, 0.18),
+    0 0 16px var(--btn-cta-glow);
+}
+
+/* === PRIMARY — purple, for primary actions (Save, Continue, navbar,
+   in-tab). White text on purple gradient. Overrides the default:
+   bg, border, glow. === */
+.btn-primary {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 90%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 65%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 8px 24px rgba(0, 0, 0, 0.40),
+    0 2px 6px rgba(0, 0, 0, 0.25),
+    0 0 28px var(--btn-primary-glow);
+}
+.btn-primary:hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 100%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 78%, transparent) 100%);
+  /* Re-affirm white text — without this, the inherited .btn:hover
+     color (var(--paper) cream) would override white, which is fine
+     on dark but slightly low-contrast on the purple bg. The
+     explicit white keeps the AA contrast pair stable across both
+     dark and cream surfaces. */
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 12px 32px rgba(0, 0, 0, 0.50),
+    0 3px 8px rgba(0, 0, 0, 0.30),
+    0 0 42px var(--btn-primary-glow);
+}
+.btn-primary:active {
+  transform: translateY(0);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 80%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 55%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 4px 12px rgba(0, 0, 0, 0.32),
+    0 1px 3px rgba(0, 0, 0, 0.20),
+    0 0 16px var(--btn-primary-glow);
+}
+
+/* === SECONDARY — lighter purple, for secondary actions ("obviously
+   pressable but inactive" tabs, less important buttons). White text
+   on the lighter purple gradient (4.65:1 contrast, AA).
+   Overrides the default: bg, border, glow. === */
+.btn-secondary {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary-soft) 92%, transparent) 0%,
+    color-mix(in srgb, var(--primary-soft) 70%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--primary-soft) 45%, transparent);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.40),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+    0 6px 20px rgba(0, 0, 0, 0.30),
+    0 2px 5px rgba(0, 0, 0, 0.18),
+    0 0 24px var(--btn-secondary-glow);
+}
+.btn-secondary:hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary-soft) 100%, transparent) 0%,
+    color-mix(in srgb, var(--primary-soft) 80%, transparent) 100%);
+  /* Re-affirm white text — see .btn-primary:hover comment. */
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 10px 28px rgba(0, 0, 0, 0.40),
+    0 3px 7px rgba(0, 0, 0, 0.22),
+    0 0 38px var(--btn-secondary-glow);
+}
+.btn-secondary:active {
+  transform: translateY(0);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary-soft) 84%, transparent) 0%,
+    color-mix(in srgb, var(--primary-soft) 60%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--primary-soft) 40%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.12),
+    0 3px 10px rgba(0, 0, 0, 0.25),
+    0 1px 3px rgba(0, 0, 0, 0.16),
+    0 0 14px var(--btn-secondary-glow);
+}
+
+/* === GHOST — borderless, no background, text only. Turns the
+   visual off. Tertiary actions (Cancel, "View pipeline", etc.). === */
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  text-shadow: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  /* v0.11.3: cream at rest (was paper-2 grey). The grey blended
+     in too much — cream reads better on the dark page and on
+     cream surfaces without becoming a high-emphasis button. */
+  color: var(--paper);
+  padding: 8px 12px;
+}
+.btn-ghost:hover {
+  color: var(--paper);
+  background: var(--rule);
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+/* === DANGER — destructive actions (Mark as Lost, Delete, Revoke).
+   v0.11.1 (2026-08-12): refactored from a minimal "red text + red
+   border on transparent" style to the full v0.10 button treatment
+   (pill + glassy + bulge + glow + white text), so the user can
+   never confuse a destructive action with a neutral one. Same
+   shape / hover / active recipe as primary/secondary, just red.
+   The cream surface override is no longer needed — the red
+   gradient + white text reads on both surfaces. === */
+.btn-danger {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--danger) 90%, transparent) 0%,
+    color-mix(in srgb, var(--danger) 65%, transparent) 100%);
+  color: #FFFFFF;
+  border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 8px 24px rgba(0, 0, 0, 0.40),
+    0 2px 6px rgba(0, 0, 0, 0.25),
+    0 0 28px rgba(199, 90, 60, 0.35);
+}
+.btn-danger:hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--danger) 100%, transparent) 0%,
+    color-mix(in srgb, var(--danger) 78%, transparent) 100%);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 12px 32px rgba(0, 0, 0, 0.50),
+    0 3px 8px rgba(0, 0, 0, 0.30),
+    0 0 42px rgba(199, 90, 60, 0.45);
+}
+.btn-danger:active {
+  transform: translateY(0);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--danger) 80%, transparent) 0%,
+    color-mix(in srgb, var(--danger) 55%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.20),
+    0 4px 12px rgba(0, 0, 0, 0.32),
+    0 1px 3px rgba(0, 0, 0, 0.20),
+    0 0 16px rgba(199, 90, 60, 0.25);
+}
+
+/* === ALTERNATE — semantic alias. The class is self-documenting in
+   the HTML ("I chose the neutral fallback on purpose") and inherits
+   its visual from the .btn base. No CSS needed. Existing
+   .btn-alternate HTML classes continue to render correctly. === */
+
+/* === Cream surface override for the DEFAULT .btn (no variant) ===
+   The :not() selector excludes the variant classes so the
+   variant's own bg wins on cream cards (otherwise the
+   white-translucent default would be invisible on cream). The
+   default falls back to a dark-tinted gradient on cream so the
+   button still has weight and contrast. */
+.cream-card .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger),
+.cream-section .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger),
+.cream-card-sm .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger),
+.entity-popup-card .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger),
+.picker-dialog .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger),
+.quick-create-dialog .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger) {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--ink) 28%, var(--paper)) 0%,
+    color-mix(in srgb, var(--ink) 16%, var(--paper)) 100%);
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+}
+.cream-card .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger):hover,
+.cream-section .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger):hover,
+.cream-card-sm .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger):hover,
+.entity-popup-card .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger):hover,
+.picker-dialog .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger):hover,
+.quick-create-dialog .btn:not(.btn-primary):not(.btn-secondary):not(.btn-cta):not(.btn-ghost):not(.btn-danger):hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--ink) 36%, var(--paper)) 0%,
+    color-mix(in srgb, var(--ink) 22%, var(--paper)) 100%);
+  border-color: color-mix(in srgb, var(--ink) 32%, transparent);
+}
+
+/* Ghost on cream — dark text, no fill, so it reads on the cream bg. */
 .entity-popup-card .btn-ghost,
 .cream-card .btn-ghost,
 .cream-section .btn-ghost,
-.cream-card-sm .btn-ghost {
+.cream-card-sm .btn-ghost,
+.picker-dialog .btn-ghost,
+.quick-create-dialog .btn-ghost {
   color: rgba(0, 0, 0, 0.7);
   font-weight: 500;
 }
 .entity-popup-card .btn-ghost:hover,
 .cream-card .btn-ghost:hover,
 .cream-section .btn-ghost:hover,
-.cream-card-sm .btn-ghost:hover {
+.cream-card-sm .btn-ghost:hover,
+.picker-dialog .btn-ghost:hover,
+.quick-create-dialog .btn-ghost:hover {
   color: var(--ink);
   background: rgba(36, 21, 56, 0.06);
 }
-.btn-danger { color: var(--danger); border-color: rgba(199, 90, 60, 0.3); }
-.btn-danger:hover { color: var(--paper); background: rgba(199, 90, 60, 0.15); border-color: var(--danger); }
-.btn-sm { padding: 7px 12px; font-size: 13px; }
-/* Purple pill — the brand-primary CTA on cream surfaces (dashboard
-   org card, etc.). Filled with the brand purple gradient, cream
-   text, purple rim, soft purple glow. Inherits geometry from .btn
-   and .btn-sm. */
-.btn-purple-pill {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--primary) 90%, transparent) 0%,
-    color-mix(in srgb, var(--primary) 75%, transparent) 100%
-  );
-  color: var(--on-primary);
-  border: 1px solid color-mix(in srgb, var(--primary) 60%, transparent);
-  border-radius: 999px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.20),
-    0 0 16px 2px color-mix(in srgb, var(--primary) 25%, transparent),
-    0 2px 6px rgba(0, 0, 0, 0.18);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  text-decoration: none;
-  transition: transform 150ms ease, box-shadow 200ms ease, background 200ms ease;
-}
-.btn-purple-pill:hover {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--primary) 100%, transparent) 0%,
-    color-mix(in srgb, var(--primary) 80%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-    0 0 22px 4px color-mix(in srgb, var(--primary) 32%, transparent),
-    0 3px 8px rgba(0, 0, 0, 0.24);
-  transform: translateY(-1px);
-  color: var(--on-primary);
-}
-.btn-purple-pill:active { transform: translateY(0); }
-.btn-purple-pill:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 
-/* Default .btn uses paper (light) text for the dark page. On a cream
-   surface, that text is invisible — flip to ink. a11y-sweep 2026-08-11
-   pass 3. */
-.cream-section .btn,
-.cream-card .btn,
-.cream-card-sm .btn {
-  color: var(--ink);
-  border-color: rgba(0, 0, 0, 0.18);
-}
-.cream-section .btn:hover,
-.cream-card .btn:hover,
-.cream-card-sm .btn:hover { border-color: var(--ink); }
-.cream-section .btn-danger,
-.cream-card .btn-danger,
-.cream-card-sm .btn-danger {
-  color: #8B0000;
-  border-color: rgba(139, 0, 0, 0.3);
-}
-.cream-section .btn-danger:hover,
-.cream-card .btn-danger:hover,
-.cream-card-sm .btn-danger:hover {
-  color: #5a0000;
-  background: rgba(199, 90, 60, 0.12);
-  border-color: #8B0000;
-}
+/* Danger on cream — removed in v0.11.1. The full red button
+   treatment (.btn-danger above) reads correctly on both dark
+   and cream surfaces, so no surface-specific override is
+   needed. The cream override previously here set dark red text
+   on transparent; with the new gradient bg, that override would
+   have made the text invisible. */
 
 /* Footer */
 .footer {
@@ -1861,22 +2399,13 @@ a:hover { color: var(--terra-deep); }
 .filter-group a:hover { color: var(--paper); background: var(--rule); }
 .filter-group a.active { color: var(--paper); background: var(--ink-3); border: 1px solid var(--rule); }
 
-/* Search form */
+/* Search form — the v0.12 search input (.form-search) carries
+   the visual. The container is just an inline-flex so the Search
+   button sits next to the input. Width: 220px is the v0.8 default;
+   the new global .form-search has width: 100%, so we override to
+   220px here for the compact filter-bar variant. */
 .search-form { display: inline-flex; align-items: center; gap: 8px; }
-.search-form input[type="search"] {
-  background: var(--ink-2);
-  color: var(--paper);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  padding: 9px 12px;
-  font-size: 14px;
-  font-family: inherit;
-  width: 220px;
-  outline: none;
-  transition: border-color .15s, background .15s;
-}
-.search-form input[type="search"]:focus { border-color: var(--terra); background: var(--ink-3); }
-.search-form input[type="search"]::placeholder { color: var(--paper-3); }
+.search-form .form-search { width: 220px; }
 .search-form .btn { padding: 9px 14px; font-size: 13px; }
 .table-empty {
   /* Cream island on the dark page — the dashboard's design language
@@ -2701,25 +3230,89 @@ a:hover { color: var(--terra-deep); }
 }
 
 /* Action buttons (Re-engage, Convert to customer) — inline at
-   the right of the form-footer. */
+   the right of the form-footer. v0.12.12 — switched the primary
+   variant to the full v0.10 button anatomy: gradient + glassy +
+   base 28px btn-primary-glow (alpha 0.28, not the dim 0.12
+   primary-glow) + drop shadow. The v0.12.11 hover went DARKER
+   on hover (--primary → --primary-deep) which read as "pressed"
+   instead of "hoverable" — opposite of the v0.10 spec. New
+   hover: brighter gradient top face + larger glow (28px → 42px)
+   + bigger drop shadow + -1px lift. Default already carries the
+   base glow + drop shadow so the button has visible weight on
+   the cream surface. Padding + font stay compact (smaller than
+   the v0.10 .btn) because these live in a popup footer where
+   space is tight. */
 .prospect-popup-action {
+  display: inline-flex; align-items: center; justify-content: center;
   background: transparent;
   border: 0;
   color: var(--ink);
-  padding: 6px 14px;
+  padding: 8px 16px;
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
-  border-radius: 8px;
+  border-radius: 9999px;
   cursor: pointer;
-  transition: background 150ms ease;
+  text-decoration: none;
+  transition:
+    background 200ms ease,
+    color 200ms ease,
+    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 200ms ease;
 }
-.prospect-popup-action:hover { background: rgba(102, 51, 153, 0.08); }
+.prospect-popup-action:hover {
+  background: rgba(102, 51, 153, 0.10);
+  color: var(--primary-deep);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(102, 51, 153, 0.12);
+}
+.prospect-popup-action:active { transform: translateY(0); box-shadow: none; }
+.prospect-popup-action:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.prospect-popup-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
 .prospect-popup-action-primary {
-  background: var(--primary);
-  color: var(--on-primary, #F5EFE6);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 92%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 70%, transparent) 100%);
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.20),
+    0 6px 18px rgba(102, 51, 153, 0.36),
+    0 2px 4px rgba(0, 0, 0, 0.18),
+    0 0 28px var(--btn-primary-glow);
 }
-.prospect-popup-action-primary:hover { background: var(--primary-deep); }
+.prospect-popup-action-primary:hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 100%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 80%, transparent) 100%);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
+    0 10px 26px rgba(102, 51, 153, 0.50),
+    0 3px 6px rgba(0, 0, 0, 0.25),
+    0 0 42px var(--btn-primary-glow);
+}
+.prospect-popup-action-primary:active {
+  transform: translateY(0);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 80%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 55%, transparent) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+    0 2px 6px rgba(102, 51, 153, 0.28),
+    0 0 16px var(--btn-primary-glow);
+}
 
 /* =============================================================================
    Bid / Building / Invoice list cards.
@@ -2786,6 +3379,11 @@ a:hover { color: var(--terra-deep); }
 .bid-card-status-viewed { background: rgba(167, 139, 250, 0.55); color: #3d1a7a; }
 .bid-card-status-won { background: rgba(111, 191, 115, 0.4); color: #1f5a2a; }
 .bid-card-status-lost { background: rgba(199, 90, 60, 0.28); color: #6b0000; }
+/* PDF status accent on the bid popup (v0.12.13). The form-value
+   class already styles the text — these just add the green/grey
+   pill so "Ready" vs "Not generated" is scannable. */
+.bid-pdf-ready { color: #1f5a2a; font-weight: 500; }
+.bid-pdf-missing { color: rgba(0, 0, 0, 0.45); }
 .bid-card-money {
   text-align: right;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -3104,27 +3702,91 @@ a:hover { color: var(--terra-deep); }
 }
 .prospect-popup-latest-bid-link:hover { text-decoration: underline; }
 
+/* Prospect popup action (v0.12.12, secondary context). Same v0.10
+   anatomy as the primary set above but with a lavender-tinted
+   default for the "re-engage from latest bid" CTA inside the
+   latest-bid callout. Hover brightens to a more saturated
+   lavender + -1px lift + larger lavender glow. */
 .prospect-popup-action {
-  background: transparent; border: 0;
-  color: #5a2ca0; font-size: 14px;
-  font-family: inherit; text-decoration: none;
-  cursor: pointer; padding: 6px 12px;
-  border-radius: 8px;
-}
-.prospect-popup-action:hover { background: rgba(167, 139, 250, 0.15); }
-.prospect-popup-action-primary {
-  background: linear-gradient(135deg, rgba(167, 139, 250, 0.78) 0%, rgba(167, 139, 250, 0.55) 100%);
-  border: 1px solid rgba(245, 239, 230, 0.2);
-  color: var(--paper);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(180deg,
+    rgba(167, 139, 250, 0.18) 0%,
+    rgba(167, 139, 250, 0.10) 100%);
+  border: 0;
+  color: #5a2ca0;
+  padding: 8px 16px;
+  font-family: inherit; font-size: 14px; font-weight: 500;
+  border-radius: 9999px;
+  cursor: pointer; text-decoration: none;
   box-shadow:
-    0 4px 12px rgba(102, 51, 153, 0.4),
-    0 1px 2px rgba(0, 0, 0, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.15);
-  font-weight: 500;
+    inset 0 1px 0 rgba(255, 255, 255, 0.40),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
+    0 4px 12px rgba(167, 139, 250, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.10),
+    0 0 24px var(--btn-secondary-glow);
+  transition:
+    background 200ms ease, color 200ms ease,
+    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 200ms ease;
 }
-.prospect-popup-action-primary:hover { filter: brightness(1.08); }
+.prospect-popup-action:hover {
+  background: linear-gradient(180deg,
+    rgba(167, 139, 250, 0.32) 0%,
+    rgba(167, 139, 250, 0.18) 100%);
+  color: var(--primary-deep);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.50),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.10),
+    0 8px 20px rgba(167, 139, 250, 0.40),
+    0 2px 4px rgba(0, 0, 0, 0.14),
+    0 0 36px var(--btn-secondary-glow);
+}
+.prospect-popup-action:active {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.06),
+    0 2px 6px rgba(167, 139, 250, 0.22),
+    0 0 14px var(--btn-secondary-glow);
+}
+.prospect-popup-action:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.prospect-popup-action-primary {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 92%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 70%, transparent) 100%);
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.20),
+    0 6px 18px rgba(102, 51, 153, 0.36),
+    0 2px 4px rgba(0, 0, 0, 0.18),
+    0 0 28px var(--btn-primary-glow);
+}
+.prospect-popup-action-primary:hover {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 100%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 80%, transparent) 100%);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
+    0 10px 26px rgba(102, 51, 153, 0.50),
+    0 3px 6px rgba(0, 0, 0, 0.25),
+    0 0 42px var(--btn-primary-glow);
+}
+.prospect-popup-action-primary:active {
+  transform: translateY(0);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary) 80%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 55%, transparent) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+    0 2px 6px rgba(102, 51, 153, 0.28),
+    0 0 16px var(--btn-primary-glow);
+}
 
 /* =============================================================================
    Pipeline kanban (matches the Pipeline dashboard card image).
@@ -4548,11 +5210,319 @@ a:hover { color: var(--terra-deep); }
   .dash-flow-step-link { padding: 10px 14px; }
 }
 
+/* =============================================================================
+   Bid Generator landing page (2026-08-12) — the v1/v2/v3 chooser.
+
+   Three cream cards in a 1-up / 2-up / 3-up grid depending on
+   viewport. The card visual reuses .cream-card-sm as a base; the
+   chooser adds a version pill, a tier label, a Fraunces title, an
+   Inter description, and a CTA button at the bottom.
+
+   Tier gating: when the active org's tier is below the option's
+   minTier, the card is faded and the CTA becomes a purple
+   "Upgrade to <tier>" link to /app/billing?from=bid-generator&option=vN.
+   Per docs/BID-GENERATOR.md §6:
+     v1 → all tiers
+     v2 → Pro + Corporate (LLM drafting)
+     v3 → Solo+ (programmatic chat)
+   ============================================================================= */
+.bid-generator-cream {
+  margin-top: 8px;
+}
+.bid-generator-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 0 0 24px;
+}
+@media (max-width: 960px) {
+  .bid-generator-grid { grid-template-columns: 1fr; }
+}
+.bg-card {
+  /* Cream card on a cream section — no extra border or shadow
+     beyond what .cream-section's children get. The chooser cards
+     sit FLUSH inside the section, not lifted. */
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 16px;
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: relative;
+  transition: border-color 200ms ease, transform 200ms ease, background 200ms ease;
+  overflow: hidden;
+}
+/* Hero image at the top of the card. Bleeds to the card edges via
+   negative margins (matches the .bg-card padding). 16:9, object-fit
+   cover so the underlying illustration always fills. The 1px
+   border-bottom is the cream-section → image edge; gives the
+   image a defined bottom edge instead of bleeding into the text. */
+.bg-card-image-wrap {
+  margin: -24px -26px 4px;
+  border-radius: 16px 16px 0 0;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: rgba(0, 0, 0, 0.04);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+.bg-card-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+.bg-card:hover {
+  border-color: rgba(167, 139, 250, 0.4);
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.4);
+}
+.bg-card:focus-within {
+  border-color: var(--primary);
+}
+/* Gated: faded, the "Open..." CTA flips to an upgrade link. */
+.bg-card--gated {
+  opacity: 0.72;
+  background: rgba(0, 0, 0, 0.02);
+}
+.bg-card--gated:hover {
+  opacity: 0.92;
+}
+.bg-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bg-card-version {
+  /* v1 / v2 / v3 — the build order pill. Mono uppercase,
+     lavender on a low-alpha lavender wash. */
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  font-weight: 600;
+  color: var(--primary);
+  background: rgba(167, 139, 250, 0.18);
+  border-radius: 999px;
+  padding: 4px 10px;
+  text-transform: uppercase;
+}
+.bg-card-tier {
+  /* The "All tiers" / "Pro + Corporate" / "Solo +" pill. */
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  padding: 4px 10px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.bg-card-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 0;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+.bg-card-desc {
+  color: rgba(0, 0, 0, 0.72);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+  flex: 1;
+}
+.bg-card-foot {
+  margin-top: 4px;
+}
+.bg-card-cta {
+  width: 100%;
+  justify-content: center;
+}
+/* The gated CTA — purple pill (NOT the primary amber button).
+   The amber button is reserved for "open this thing now" actions;
+   the purple pill signals "this is an upsell, not a direct path." */
+.bg-card-cta--gated {
+  background: rgba(167, 139, 250, 0.12);
+  color: var(--primary);
+  border: 1px solid rgba(102, 51, 153, 0.3);
+  font-weight: 600;
+}
+.bg-card-cta--gated:hover {
+  background: rgba(167, 139, 250, 0.2);
+  color: var(--primary);
+  border-color: rgba(102, 51, 153, 0.5);
+}
+.bid-generator-foot {
+  text-align: center;
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+.bid-generator-foot a {
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: none;
+}
+.bid-generator-foot a:hover {
+  text-decoration: underline;
+  color: var(--primary);
+}
+
+/* Back-link — the small "← Back to <parent>" link that sits above
+   the page-head on sub-pages (e.g. /app/pipeline/bids, which is
+   inside the Pipeline section but isn't a tab destination). The
+   subnav lives only on the 6 tab destinations; sub-pages get a
+   back-link instead. Per user 2026-08-12. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--paper-2);
+  text-decoration: none;
+  margin: 0 0 12px 0;
+  padding: 4px 0;
+  transition: color 150ms ease, transform 150ms ease;
+}
+.back-link:hover {
+  color: var(--paper);
+  transform: translateX(-2px);
+}
+.back-link:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* Dashboard refresh 2026-08-12 — the .icon-circle button.
+ * 56x56 purple-tinted circle with a centered SVG icon, 3D inset
+ * shadow stack, and a hover lift. Factored from the .import-card-icon
+ * in app-import.ts so the Account card's Import + Edit Dashboard
+ * pencil buttons share the same recipe. */
+.icon-circle {
+  display: inline-flex;
+  align-items: center; justify-content: center;
+  width: 56px; height: 56px;
+  background: rgba(167, 139, 250, 0.22);
+  color: #5a2ca0;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  text-decoration: none;
+  flex-shrink: 0;
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6),
+    0 1px 2px rgba(0, 0, 0, 0.15);
+  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+.icon-circle:hover {
+  background: rgba(167, 139, 250, 0.32);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 2px 3px rgba(255, 255, 255, 0.7),
+    0 4px 8px rgba(0, 0, 0, 0.2);
+}
+.icon-circle:active {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.15),
+    0 1px 2px rgba(0, 0, 0, 0.1);
+}
+.icon-circle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.icon-circle svg {
+  width: 28px; height: 28px;
+}
+
+/* Inline-editable org name on the dashboard Account card.
+ * Matches the form-value span pattern from entity-popup so the
+ * dashed purple underline + click-to-edit affordance is consistent. */
+.account-org-name {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: text;
+  border-bottom: 1px dashed transparent;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 4px;
+  display: inline-block;
+  transition: border-color 150ms ease, background 150ms ease;
+  letter-spacing: -0.01em;
+}
+.account-org-name:hover {
+  border-bottom-color: rgba(102, 51, 153, 0.5);
+}
+.account-org-name:focus {
+  outline: none;
+  background: rgba(102, 51, 153, 0.08);
+}
+.account-org-name-input {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+  border-radius: 6px;
+  padding: 2px 8px;
+  margin: -2px -4px;
+  width: 100%;
+  max-width: 480px;
+  letter-spacing: -0.01em;
+}
+.account-org-name-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+/* Account card layout — left side is the editable name, right side
+ * is a small cluster of icon-circle buttons. The grid keeps both
+ * sides vertically aligned regardless of name length. */
+.account-card-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 20px;
+  align-items: center;
+  margin-top: 8px;
+}
+.account-card-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
 /* NAV-RESTRUCTURE PR 3 (2026-08-11) — the shared entity-popup
  * styles (dialog wrapper, slide-in animation, depth shadow,
  * backdrop). The body content is styled by the page (e.g.
  * .prospect-popup-card or its replacement). */
 ${entityPopupCss()}
+
+/* Dashboard refresh 2026-08-12 — the org picker dialog (modal
+ * switcher). Mounted in renderShell on every signed-in /app/* page.
+ * Two modes: 'simple' (shell) and 'rich' (org-settings). The CSS
+ * is shared; the rich mode just unlocks the .org-picker-stats
+ * sub-row per the simple/rich render in lib/org-picker.ts. */
+${orgPickerCss()}
+
+/* Dashboard refresh 2026-08-12 — the app footer (horizontal text
+ * link row, pipe-separated). Mounted in renderShell on every
+ * signed-in /app/* page. */
+${appFooterCss()}
 `;
 
 export function escape(s: string): string {
@@ -4561,7 +5531,25 @@ export function escape(s: string): string {
 
 export type TopNavItem = { href: string; label: string; active?: boolean };
 
-export type TabSubnavItem = { href: string; label: string };
+export type TabSubnavItem = {
+  href: string;
+  label: string;
+  /**
+   * Optional override for the URL used to compute the active state.
+   * When set, the item is "active" when the currentPath === this
+   * prefix OR starts with `prefix + '/'`. Use this when the tab's
+   * href points to one URL (e.g. a chooser at /app/.../bids/generator)
+   * but the section also includes sibling pages at the same prefix
+   * (e.g. the bids list at /app/.../bids) that should also highlight
+   * this tab.
+   *
+   * Per Bid Generator (2026-08-12) — the "Bid Generator" tab points
+   * at the chooser (/app/.../bids/generator) but should be active
+   * on the bids list too (/app/.../bids). matchesPrefix:'/app/.../bids'
+   * covers both URLs.
+   */
+  matchesPrefix?: string;
+};
 
 /**
  * Render the `<nav class="tab-subnav">` component that sits on
@@ -4589,15 +5577,18 @@ export type TabSubnavItem = { href: string; label: string };
  *   ])
  */
 export function renderTabSubnav(currentPath: string, items: TabSubnavItem[]): string {
-  // Best-match = longest href that is a prefix of currentPath
-  // (or exact match). Same logic as the topnav match.
+  // Best-match = longest match-prefix that is a prefix of currentPath
+  // (or exact match). Uses `matchesPrefix` when set, else `href`.
+  // Same longest-match logic as the topnav, so a path like
+  // /app/pipeline/customers prefers Customers over Pipeline.
   let activeIdx = -1;
   let bestLen = -1;
   for (let i = 0; i < items.length; i++) {
-    const href = items[i]!.href;
-    if (currentPath === href || currentPath.startsWith(href + '/')) {
-      if (href.length > bestLen) {
-        bestLen = href.length;
+    const it = items[i]!;
+    const matchOn = it.matchesPrefix ?? it.href;
+    if (currentPath === matchOn || currentPath.startsWith(matchOn + '/')) {
+      if (matchOn.length > bestLen) {
+        bestLen = matchOn.length;
         activeIdx = i;
       }
     }
@@ -4608,6 +5599,33 @@ export function renderTabSubnav(currentPath: string, items: TabSubnavItem[]): st
   }).join('');
   return `<nav class="tab-subnav" aria-label="Section pages">${links}</nav>`;
 }
+
+/**
+ * Shared Pipeline tab-subnav items. Used by every page in the
+ * Pipeline section (the kanban, the bids list, the chooser,
+ * customers, prospects, profiles, lost). The "Bid Generator"
+ * tab points at the chooser; matchesPrefix makes it active on
+ * the bids list too (since the list is a sibling at the same
+ * /app/pipeline/bids/ prefix).
+ *
+ * Per Bid Generator spec (2026-08-12) and the user's tab-subnav
+ * rule: the section's tab list is the same on every page.
+ */
+export const PIPELINE_SUBNAV_ITEMS: TabSubnavItem[] = [
+  { href: '/app/pipeline', label: 'Pipeline' },
+  // Bid Generator is the new entry point (replaces the old "Bids"
+  // tab). matchesPrefix keeps it active on both the chooser AND
+  // the bids list, since the list is part of the same section.
+  { href: '/app/pipeline/bids/generator', label: 'Bid Generator', matchesPrefix: '/app/pipeline/bids' },
+  { href: '/app/pipeline/customers', label: 'Customers' },
+  { href: '/app/pipeline/prospects', label: 'Prospects' },
+  { href: '/app/pipeline/profiles', label: 'Profiles' },
+  { href: '/app/pipeline/lost', label: 'Lost' },
+];
+
+/** Render the shared Pipeline tab-subnav. Pass the current request path. */
+export const PIPELINE_SUBNAV = (currentPath: string): string =>
+  renderTabSubnav(currentPath, PIPELINE_SUBNAV_ITEMS);
 
 export type OrgSummary = {
   id: string;
@@ -4648,12 +5666,15 @@ export function renderShell(opts: {
 
   // §21 — Hamburger menu. The 5 topbar items (org picker, Profile,
   // Settings, Concierge, Sign out) collapse into a single button +
-  // popup. The org picker lives inside the popup as Section 1, but
-  // only when the user has more than 1 org — for single-org users
-  // the org name is not visible in the topbar at all (intentional;
-  // the user can always go to /app/org-settings to see it).
-  const hasMultipleOrgs = !!(orgs && orgs.length > 1);
-  const orgMenuItemsHtml = hasMultipleOrgs && orgs ? renderOrgMenuItems(orgs) : '';
+  // popup. The org picker lives inside the popup as Section 1.
+  // Dashboard refresh 2026-08-12: the inline org list is replaced
+  // by a single "Switch organization" menu item that opens the
+  // org picker dialog. The dialog itself is mounted by renderShell
+  // (see pickerDialogAndScript below).
+  const hasOrgs = !!(orgs && orgs.length > 0);
+  // No-op placeholder; the inline list is gone. Kept as a string
+  // var so the rest of the function reads cleanly.
+  const orgMenuItemsHtml = '';
 
   // Trial countdown banner — only renders when the org is currently in trial.
   // Hidden for paying customers, expired trials (cron will demote to free),
@@ -4684,10 +5705,9 @@ export function renderShell(opts: {
             ${(topnav ?? []).map((n) => `<a class="topbar-menu-item${n.href === activeHref ? ' active' : ''}" href="${escape(n.href)}" role="menuitem"${n.href === activeHref ? ' aria-current="page"' : ''}>${escape(n.label)}</a>`).join('')}
           </div>
           <div class="topbar-menu-divider topbar-menu-divider--mobile-only" role="separator"></div>
-          ${hasMultipleOrgs ? `
+          ${hasOrgs ? `
           <div class="topbar-menu-section" data-org-switcher>
-            <div class="topbar-menu-label">Switch organization</div>
-            ${orgMenuItemsHtml}
+            <button class="topbar-menu-item" type="button" role="menuitem" data-action="open-org-picker" data-org-picker-target="orgPickerDialog">Switch organization</button>
           </div>
           <div class="topbar-menu-divider" role="separator"></div>
           ` : ''}
@@ -4734,6 +5754,7 @@ export function renderShell(opts: {
   <main>
     ${body}
   </main>
+  ${env === 'signed-in' ? renderAppFooter() : ''}
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
     // bfcache (back/forward cache) bypass for state-changing
@@ -4788,44 +5809,20 @@ export function renderShell(opts: {
         window.location.href = bust(href);
       }
     });
-    // Org switcher — wired against the rows inside the hamburger
-    // popup Section 1. The wrapper element is the popup's
-    // topbar-menu-section with a data-org-switcher attribute, and the
-    // clickable rows are links with data-org-id. The popup's own
-    // outside-click handler covers closing; we only handle the
-    // switch POST here.
-    function closeHamburgerPopup() {
-      var trig = document.querySelector('.topbar-hamburger');
-      var pop = document.getElementById('topbar-menu');
-      if (trig) trig.setAttribute('aria-expanded', 'false');
-      if (pop) pop.hidden = true;
-    }
-    document.querySelectorAll('[data-org-id]').forEach(function (item) {
-      item.addEventListener('click', async function (ev) {
-        ev.preventDefault();
-        if (item.classList.contains('active')) {
-          // Clicking the active org is a no-op (other than closing
-          // the popup, if we're in one).
-          closeHamburgerPopup();
-          return;
-        }
-        var orgId = item.getAttribute('data-org-id');
-        try {
-          var res = await fetch('/api/orgs/switch', {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ orgId: orgId })
-          });
-          if (res.ok) {
-            window.location.reload();
-          } else {
-            var d = await res.json().catch(function () { return {}; });
-            tidyToast(d.message || d.error || 'Switch failed', 'error');
-          }
-        } catch (err) {
-          tidyToast('Network error', 'error');
-        }
+    // Org switcher — Dashboard refresh 2026-08-12. The inline
+    // org list in the hamburger was replaced by a single
+    // "Switch organization" menu item that opens the
+    // org picker dialog. The dialog's own script (mounted by
+    // renderShell) handles the row-click + POST + reload. We
+    // only close the hamburger popup here when the menu item
+    // is clicked, so the user doesn't see the hamburger sheet
+    // stacked under the dialog on mobile.
+    document.querySelectorAll('[data-action="open-org-picker"]').forEach(function (trig) {
+      trig.addEventListener('click', function () {
+        var trig2 = document.querySelector('.topbar-hamburger');
+        var pop = document.getElementById('topbar-menu');
+        if (trig2) trig2.setAttribute('aria-expanded', 'false');
+        if (pop) pop.hidden = true;
       });
     });
     // Toast helper
@@ -4951,23 +5948,10 @@ export function renderShell(opts: {
       }
     });
   </script>
+  ${env === 'signed-in' && orgs && orgs.length > 0 ? renderOrgPickerDialog({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
+  ${env === 'signed-in' && orgs && orgs.length > 0 ? orgPickerScript({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
 </body>
 </html>`;
-}
-
-/** Build the org-switcher menu items that live inside §21's
- * hamburger popup Section 1. The wrapper is the popup's
- * `.topbar-menu-section[data-org-switcher]`; the rows are
- * clickable links that POST to `/api/orgs/switch` (wired in
- * the topbar script block). */
-function renderOrgMenuItems(orgs: OrgSummary[]): string {
-  return orgs.map((o) => {
-    const cls = o.isActive ? 'org-menu-item active' : 'org-menu-item';
-    return `<a href="#" class="${cls}" data-org-id="${escape(o.id)}" role="menuitem">` +
-      `<span>${escape(o.name)} <span class="org-role">${escape(o.role)}</span></span>` +
-      `<svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l3 3 7-7"/></svg>` +
-      `</a>`;
-  }).join('');
 }
 
 /** Standard topnav for signed-in /app pages.

@@ -18,11 +18,18 @@ describe('renderEditBar (PR 4b + PR 4 polish)', () => {
     expect(renderEditBar(false, true)).toBe('');
   });
 
-  it('renders the "Edit dashboard" link for editors in view mode', () => {
+  it('renders empty string in view mode (the pencil icon-circle on the Account card is the trigger)', () => {
+    // Dashboard refresh 2026-08-12: the "Edit dashboard" link
+    // moved to the pencil icon-circle on the Account card
+    // (the Account card sits at the top of /app, right side
+    // of the org name). The edit bar in view mode now renders
+    // nothing so the widget grid starts immediately below the
+    // widgets' eyebrow text.
     const html = renderEditBar(true, false);
-    expect(html).toContain('class="dash-edit-bar"');
-    expect(html).toContain('Edit dashboard');
-    expect(html).toContain('href="/app?edit=1"');
+    expect(html).toBe('');
+    expect(html).not.toContain('class="dash-edit-bar"');
+    expect(html).not.toContain('Edit dashboard');
+    expect(html).not.toContain('href="/app?edit=1"');
   });
 
   it('view mode does NOT include Save / Cancel / error slot', () => {
