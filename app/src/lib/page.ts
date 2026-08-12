@@ -1122,7 +1122,7 @@ input[type="date"].form-search,
   flex-wrap: wrap;
 }
 .form-footer .form-footer-left { display: flex; align-items: center; gap: 8px; }
-.form-footer .form-footer-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.form-footer .form-footer-right { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 /* Apply form-grid inside an entity-popup body — the popup
    already has its own padding + cream card background, so the
    form-grid sits inside without re-declaring the card. v0.12.17
@@ -1138,13 +1138,203 @@ input[type="date"].form-search,
    the center. The row reads as a clean "label — value" pair
    with the value pinned to the right. */
 .entity-popup-body .form-grid { margin: 0; }
+/* v0.12.20 (2026-08-12) — form-row uses a fixed-column grid
+   (35% label / 1fr value) so the columns are the SAME WIDTH
+   across every row. No more staggered columns: previously
+   the value column was sized to its content (auto), so long
+   values like "Daytime commercials" pushed the value column
+   wider than short values like "20". That made the form
+   look uneven — the labels and values drifted around row to
+   row. With the fixed 35% / 1fr grid, the label column is
+   always 35% of the row and the value column is always the
+   remaining 65%. The "Enter Text" helper text (in the value
+   column when empty) extends the clickable area to the full
+   65% column — a large target for the user to click and
+   trigger the inline-edit flow. The previous v0.12.19 flex
+   layout worked but the columns were content-sized, which
+   caused the same staggered-column problem. */
 .entity-popup-body .form-row {
-  grid-template-columns: 1fr auto auto;
+  display: grid;
+  grid-template-columns: 35% 1fr;
   gap: 20px;
   padding: 14px 0;
+  align-items: center;
 }
 .entity-popup-body .form-row .form-label {
   text-align: left;
+}
+/* The form-mode view/create divs AND the bid popup's wrapper
+   span (which has no class) both fill the value column. v0.12.20
+   uses display: block + text-align: right (NOT flex) because
+   flex containers convert inline-block children to block-level
+   flex items, which then fill the full container width. The
+   form-value is display: inline-block with width: fit-content +
+   max-width: 100% so it sizes to its content (the "Enter Text"
+   helper or the actual value text + padding) and stays within
+   the column. text-align: right on the cell right-binds the
+   inline-block form-value to the right edge. min-height: 38px
+   + padding: 4px 0 makes the value cell a comfortable click
+   target even when the value is short or empty. */
+.entity-popup-body .form-row [data-form-mode],
+.entity-popup-body .form-row > span:not(.form-label):not(.form-suffix) {
+  display: block;
+  text-align: right;
+  min-height: 38px;
+  padding: 4px 0;
+  /* The two children (suffix + form-value) need a small gap. With
+     display: block + text-align: right, the children are inline
+     and flow right-to-left on the right side. Add a right margin
+     on the suffix to space it from the value. */
+}
+/* Suffix sits to the LEFT of the value. In the inline flow with
+   text-align: right, the suffix is the first inline child and
+   the value is the second. A small right margin on the suffix
+   spaces it from the value. */
+.entity-popup-body .form-row [data-form-mode] .form-suffix,
+.entity-popup-body .form-row > span:not(.form-label):not(.form-suffix) .form-suffix {
+  margin-right: 4px;
+}
+/* v0.12.20 (2026-08-12) — the form-value (and the create-mode
+   input) is a larger clickable area. padding: 6px 12px +
+   min-width: 100px + border-radius: 6px make the empty field
+   visibly clickable — the "Enter Text" helper text sits inside
+   this padded box, so the user sees a substantial target to
+   click rather than a thin text string. The form-value is
+   inline-block so the padding + border-radius apply (inline
+   spans ignore vertical padding and have no box). The
+   background + border are very subtle on a populated field
+   (transparent) so they don't compete visually with the data;
+   on hover (or on the empty :empty::before state) the
+   background tints so the user knows it's clickable. */
+.entity-popup-body .form-row .form-value {
+  display: inline-block;
+  /* v0.12.20 (2026-08-12) — width: fit-content keeps the form-value
+     sized to its content (text + padding) regardless of the
+     container's width. Without this, an inline-block child of a
+     flex container becomes a block-level flex item that fills
+     the column. With fit-content, the form-value is the exact
+     width of its content — "22.50" is ~50px, "Daytime commercials"
+     is ~150px, "Enter Text" is ~70px — and all are right-aligned
+     to the same edge. max-width: 100% keeps long values from
+     overflowing the cell. */
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 6px;
+  min-width: 100px;
+  text-align: right;
+  /* v0.12.20 (2026-08-12) — subtle default background + border so
+     the "Enter Text" helper text (or any empty field) is visibly
+     a clickable area. Previously the form-value was transparent
+     so the "Enter Text" text floated with no visual affordance.
+     The default bg is a barely-there gray that reads as "this is
+     a field you can click"; the hover state tints purple to
+     signal interactivity. */
+  background: rgba(0, 0, 0, 0.02);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.entity-popup-body .form-row .form-value:hover {
+  background: rgba(167, 139, 250, 0.10);
+  border-color: rgba(102, 51, 153, 0.30);
+}
+.entity-popup-body .form-row .form-value:focus,
+.entity-popup-body .form-row .form-value:focus-within {
+  background: #fff;
+  border-color: var(--primary);
+  outline: none;
+}
+/* v0.12.19 (2026-08-12) — the suffix (e.g. "$/hr", "%") is now a
+   child of the form-mode view/create div (rendered INSIDE the
+   form-value wrapper), with the form-value span coming after it.
+   The form-mode div uses display: flex + justify-content: flex-end
+   so both the suffix and the value sit at the right of the row.
+   The form-value (the actual data) is the LAST child, so it's
+   the rightmost item. The suffix is the FIRST child (or absent
+   if the field has no unit), styled muted so it doesn't compete
+   with the value visually. */
+.entity-popup-body .form-row .form-suffix {
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.5);
+  font-weight: 500;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+/* v0.12.20 (2026-08-12) — empty field helper text. When a
+   data field has no value (the form-value span is empty),
+   show "Enter Text" as a muted italic helper, right-bound
+   so it sits where the value would. The "Enter Text" sits
+   inside the padded .form-value box (above), extending the
+   clickable area to the full 65% column width. The user can
+   see the helper text and click anywhere in the field to
+   trigger inline-edit. Previously the form-value empty state
+   showed nothing (the entity-popup override had content: none
+   on :empty::before). The "Enter Text" prompt nudges the user
+   toward click-to-edit — clicking the helper text still
+   triggers the same inline-edit flow as clicking a real value. */
+.entity-popup-body .form-value:empty::before {
+  content: 'Enter Text';
+  color: rgba(0, 0, 0, 0.35);
+  font-style: italic;
+  font-weight: 400;
+}
+.entity-popup-body .form-value:empty:hover::before {
+  color: rgba(102, 51, 153, 0.6);
+}
+/* v0.12.18 (2026-08-12) — form-section inside the popup.
+   The base .form-section-label is right-aligned (it's used in
+   full-page forms where the label sits next to a value, same
+   as form-row's label). Inside the popup the row layout flips
+   (label on the left, value on the right) but the form-section
+   label is OUTSIDE a row — the right-alignment looked "stuck
+   on" against the rest of the left-aligned form. Fix: scope
+   the override to .entity-popup-body so the form-section-label
+   left-aligns inside popups and keeps its right-aligned
+   behavior in the full-page forms (price profile create page,
+   etc.) where it actually reads well.
+   Also shrink the section title to an eyebrow size (14px,
+   uppercase, 0.06em letter-spacing) so the section reads as
+   a "label" of the rows below it, not as a competing
+   primary heading — the form-name pill above is the visual
+   title, the section title is a category. */
+.entity-popup-body .form-section-label {
+  text-align: left;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.55);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  margin: 0 0 8px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+}
+.entity-popup-body .form-section-hint { text-align: left; }
+/* v0.12.20 (2026-08-12) — even spacing around the form-footer.
+   The layout the user wants: bottom of page content -> spacing
+   -> footer buttons -> spacing -> actual bottom of page. So
+   the form-footer needs:
+   - margin-top: 32px (clear separation from the last form-row
+     or Pricing section above)
+   - padding-top: 20px (the border-top + breathing room between
+     the divider and the first row of buttons)
+   - padding-bottom: 32px (clear separation between the buttons
+     and the bottom of the popup card)
+   The form-section also gets a touch more margin-top (24px) so
+   the section header (e.g. "PRICING") is visually distinct from
+   the form rows above. The full-page form-section / form-footer
+   keep their original 20px/24px values (the profile create page
+   has more breathing room in its own context). */
+.entity-popup-body .form-section {
+  margin-top: 24px;
+  padding-top: 14px;
+}
+.entity-popup-body .form-footer {
+  margin-top: 32px;
+  padding-top: 20px;
+  padding-bottom: 32px;
+}
+.entity-popup-body + .entity-popup-actions {
+  margin-top: 12px;
+  padding-top: 12px;
 }
 
 /* Per-customer buildings widget (inside the customer popup's
@@ -4108,6 +4298,14 @@ input[type="date"].form-search,
 .dash-search-hit-kind[data-kind="prospect"]  { background: rgba(212, 175, 55, 0.18); color: #6b4f00; }
 .dash-search-hit-kind[data-kind="bid"]       { background: rgba(91, 158, 232, 0.18); color: #1c4a85; }
 .dash-search-hit-kind[data-kind="invoice"]   { background: rgba(111, 191, 115, 0.20); color: #1f5a2a; }
+/* v0.12 — added member/building/profile to the search so each
+   new entity kind needs its own color. Building uses a neutral
+   ink tint (subdued; buildings are mostly contextual), member
+   uses the crew/team amber, and profile uses the same blue as
+   bid (both are quote-context tools). */
+.dash-search-hit-kind[data-kind="member"]    { background: rgba(232, 184, 71, 0.20); color: #7A5C0F; }
+.dash-search-hit-kind[data-kind="building"]  { background: rgba(0, 0, 0, 0.10);      color: rgba(0, 0, 0, 0.78); }
+.dash-search-hit-kind[data-kind="profile"]   { background: rgba(91, 158, 232, 0.18); color: #1c4a85; }
 .dash-search-hit-label {
   font-family: 'Fraunces', Georgia, serif;
   font-size: 15px;
