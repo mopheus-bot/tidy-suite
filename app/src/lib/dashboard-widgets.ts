@@ -136,8 +136,8 @@ export type InvoicesAgingWidget = {
  *  client-side JS handles the debounced fetch + result
  *  rendering. */
 export type GlobalSearchHit = {
-  /** The entity kind: customer | building | prospect | bid | invoice. */
-  kind: 'customer' | 'building' | 'prospect' | 'bid' | 'invoice';
+  /** The entity kind: customer | building | prospect | bid | invoice | member | profile. */
+  kind: 'customer' | 'building' | 'prospect' | 'bid' | 'invoice' | 'member' | 'profile';
   /** Stable id for the deep-link href. */
   id: string;
   /** Primary label (e.g. customer name, bid title). */
@@ -440,12 +440,12 @@ function prettifyAuditAction(action: string, targetType: string | null): string 
 function deriveHref(action: string, targetType: string | null, targetId: string | null): string | null {
   if (!targetType || !targetId) return null;
   switch (targetType) {
-    case 'bid':       return `/app/bids/${targetId}`;
+    case 'bid':       return `/app/pipeline/bids/${targetId}`;
     case 'invoice':   return `/app/outbound/invoices/${targetId}`;
-    case 'customer':  return `/app/customers/${targetId}`;
-    case 'building':  return `/app/buildings/${targetId}`;
-    case 'prospect':  return `/app/prospects/${targetId}`;
-    case 'profile':   return `/app/profiles`;
+    case 'customer':  return `/app/pipeline/customers/${targetId}`;
+    case 'building':  return `/app/pipeline/customers?building=${targetId}`;
+    case 'prospect':  return `/app/pipeline/prospects/${targetId}`;
+    case 'profile':   return `/app/pipeline/profiles`;
     case 'org':       return `/app/org-settings`;
     case 'member':    return `/app/team`;
     case 'crew':      return `/app/team`;
@@ -600,14 +600,19 @@ export async function getInvoicesAgingWidget(
 // ---------------------------------------------------------------------------
 // Phase B v2 — global search.
 //
-// Searches across the org's customers, prospects, bids, and
-// invoices (no buildings or crews yet — those are nested under
-// customers / team respectively, and the user lands there from
-// the parent deep-link). The query is a plain `LIKE %q%` against
-// the relevant display fields. D1's `LIKE` is case-insensitive
-// for ASCII by default; the OR-of-LIKEs is wrapped in a single
-// query per entity kind so the cost is bounded by the number of
-// entity kinds (5), not rows.
+// Searches across the org's customers, prospects, bids, invoices,
+// team members, buildings, and price profiles. (2026-08-12: added
+// members / buildings / profiles — the user asked "well everything
+// really, right?" so the dashboard search now covers every
+// top-level entity in the org. Schedule entries and the per-bid
+// line items are intentionally NOT searched here — they're
+// already reachable from the bid / schedule detail pages, and
+// adding them would clutter the dropdown with too many low-value
+// hits.) The query is a plain `LIKE %q%` against the relevant
+// display fields. D1's `LIKE` is case-insensitive for ASCII by
+// default; the OR-of-LIKEs is wrapped in a single query per
+// entity kind so the cost is bounded by the number of entity
+// kinds (7), not rows.
 // ---------------------------------------------------------------------------
 
 export async function getGlobalSearchResults(
@@ -617,13 +622,13 @@ export async function getGlobalSearchResults(
   limit: number = 5,
 ): Promise<GlobalSearchHit[]> {
   const q = query.trim();
-  if (q.length < 2) return []; // don't search on 0/1 chars
+  if (q.length < 1) return []; // 0 chars: don't search; 1+ chars: search
   const db = getDb(env.DB);
   const pattern = `%${q}%`;
 
-  // Fire 4 searches in parallel. Each returns up to `limit` rows.
+  // Fire 7 searches in parallel. Each returns up to `limit` rows.
   // We dedupe by (kind, id) at the bottom.
-  const [customers, prospects, bids, invoices] = await Promise.all([
+  const [customers, prospects, bids, invoices, members, buildings, profiles] = await Promise.all([
     db
       .select({
         id: schema.customers.id,
@@ -702,6 +707,74 @@ export async function getGlobalSearchResults(
         ),
       )
       .limit(limit),
+
+    // Team members — JOIN user ⨝ members by org. The user table
+    // has the display name + email; the members table filters by
+    // org and (optionally) by type. We search all members
+    // regardless of type so a query like "M" or "office" finds
+    // both office and crew members.
+    db
+      .select({
+        id: schema.user.id,
+        name: schema.user.name,
+        email: schema.user.email,
+        type: schema.members.type,
+        role: schema.members.role,
+      })
+      .from(schema.members)
+      .innerJoin(schema.user, eq(schema.members.userId, schema.user.id))
+      .where(
+        and(
+          eq(schema.members.orgId, orgId),
+          or(
+            like(schema.user.name, pattern),
+            like(schema.user.email, pattern),
+          ),
+        ),
+      )
+      .limit(limit),
+
+    // Buildings — a building is the address-level entity a bid
+    // targets. Search by name + address; the result links to the
+    // parent customer/prospect detail (the building doesn't have
+    // its own /app/building/:id page yet).
+    db
+      .select({
+        id: schema.buildings.id,
+        name: schema.buildings.name,
+        address: schema.buildings.address,
+        customerId: schema.buildings.customerId,
+        prospectId: schema.buildings.prospectId,
+      })
+      .from(schema.buildings)
+      .where(
+        and(
+          eq(schema.buildings.orgId, orgId),
+          or(
+            like(schema.buildings.name, pattern),
+            like(schema.buildings.address, pattern),
+          ),
+        ),
+      )
+      .limit(limit),
+
+    // Price profiles — the org's "wage / overhead / profit" presets
+    // used by the bid calculator. Search by name; default profile
+    // gets a "(default)" tag in the sublabel.
+    db
+      .select({
+        id: schema.priceProfiles.id,
+        name: schema.priceProfiles.name,
+        isDefault: schema.priceProfiles.isDefault,
+      })
+      .from(schema.priceProfiles)
+      .where(
+        and(
+          eq(schema.priceProfiles.orgId, orgId),
+          like(schema.priceProfiles.name, pattern),
+        ),
+      )
+      .limit(limit),
   ]);
 
   const hits: GlobalSearchHit[] = [];
@@ -745,6 +818,44 @@ export async function getGlobalSearchResults(
       label: i.invoiceNumber || `Invoice ${i.id.slice(0, 8)}`,
       sublabel: [i.status, dollars].filter(Boolean).join(' · '),
       href: `/app/outbound/invoices/${encodeURIComponent(i.id)}`,
+    });
+  }
+  for (const m of members) {
+    if (!m.name) continue;
+    const role = m.role ? ` · ${m.role}` : '';
+    const kind = m.type === 'crew' ? 'Crew' : 'Team';
+    hits.push({
+      kind: 'member',
+      id: m.id,
+      label: m.name,
+      sublabel: `${kind}${role} · ${m.email}`,
+      href: `/app/team`,
+    });
+  }
+  for (const b of buildings) {
+    if (!b.name) continue;
+    const sub = b.address || 'Building';
+    const parentHref = b.customerId
+      ? `/app/pipeline/customers/${encodeURIComponent(b.customerId)}`
+      : b.prospectId
+        ? `/app/pipeline/prospects/${encodeURIComponent(b.prospectId)}`
+        : '/app/pipeline/customers';
+    hits.push({
+      kind: 'building',
+      id: b.id,
+      label: b.name,
+      sublabel: sub,
+      href: parentHref,
+    });
+  }
+  for (const p of profiles) {
+    if (!p.name) continue;
+    hits.push({
+      kind: 'profile',
+      id: p.id,
+      label: p.name,
+      sublabel: p.isDefault ? 'Price profile · default' : 'Price profile',
+      href: '/app/pipeline/profiles',
     });
   }
   return hits;

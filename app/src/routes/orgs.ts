@@ -589,10 +589,17 @@ orgs.post('/:id/test-email', async (c) => {
   if (!org) return c.json({ error: 'not_found' }, 404);
 
   const env = c.env as unknown as Env;
-  if (!env.RESEND_API_KEY) {
+  // PR Cloudflare Email (2026-08-12): the dispatcher in sendEmail()
+  // picks Cloudflare Email Service when the from address is on an
+  // onboarded domain (tidyhq.app, tidyhq.app), and Resend otherwise
+  // (per-org custom domains). We accept either path being wired;
+  // the actual provider is decided at send-time.
+  const cloudflareReady = Boolean(env.EMAIL);
+  const resendReady = Boolean(env.RESEND_API_KEY);
+  if (!cloudflareReady && !resendReady) {
     return c.json({
-      error: 'resend_not_configured',
-      message: 'Email is not configured on this environment. Set RESEND_API_KEY to enable sending.',
+      error: 'email_not_configured',
+      message: 'Email is not configured on this environment. Set up the Cloudflare Email Service binding or RESEND_API_KEY.',
     }, 500);
   }
   const from = org.emailFrom || env.RESEND_FROM;

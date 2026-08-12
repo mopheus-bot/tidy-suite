@@ -104,33 +104,72 @@ function validateCreateBody(raw: unknown): CreateBody | { error: string } {
 type UpdateBody = Partial<Omit<CreateBody, 'isDefault'>>;
 
 function validateUpdateBody(raw: unknown): UpdateBody | { error: string } {
+  // PR polish (2026-08-12) — the previous version reused
+  // validateCreateBody which requires ALL fields (including
+  // name). That meant a PATCH of just wagePerHourCents would
+  // 400 with "name is required". The update validator now
+  // validates each provided field independently so partial
+  // updates (the only kind a PATCH should accept) work.
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
   const r = raw as Record<string, unknown>;
-  // Build a fresh CreateBody-like object with only the provided fields.
-  const partial: Record<string, unknown> = {};
-  if (r.name !== undefined) partial.name = r.name;
-  if (r.wagePerHourCents !== undefined) partial.wagePerHourCents = r.wagePerHourCents;
-  if (r.overheadPct !== undefined) partial.overheadPct = r.overheadPct;
-  if (r.profitPct !== undefined) partial.profitPct = r.profitPct;
-  if (r.productivity !== undefined) partial.productivity = r.productivity;
-  if (r.consumablesPerSqftCents !== undefined) partial.consumablesPerSqftCents = r.consumablesPerSqftCents;
-  if (r.region !== undefined) partial.region = r.region;
+  const out: UpdateBody = {};
+  let hasAny = false;
 
-  // Re-validate via the same path.
-  if (Object.keys(partial).length === 0) return { error: 'No fields to update' };
+  if (r.name !== undefined) {
+    if (typeof r.name !== 'string' || r.name.trim().length === 0) {
+      return { error: 'name must be a non-empty string' };
+    }
+    if (r.name.length > 100) return { error: 'name must be ≤ 100 chars' };
+    out.name = r.name;
+    hasAny = true;
+  }
 
-  // Re-use create validator; ensure the result doesn't accidentally set name = empty.
-  const validated = validateCreateBody({ ...partial, isDefault: false });
-  if ('error' in validated) return validated;
-  const out: UpdateBody = {
-    name: validated.name,
-    wagePerHourCents: validated.wagePerHourCents,
-    overheadPct: validated.overheadPct,
-    profitPct: validated.profitPct,
-    productivity: validated.productivity,
-    consumablesPerSqftCents: validated.consumablesPerSqftCents,
-  };
-  if (validated.region !== undefined) out.region = validated.region;
+  if (r.wagePerHourCents !== undefined) {
+    if (typeof r.wagePerHourCents !== 'number' || r.wagePerHourCents < 0 || !Number.isInteger(r.wagePerHourCents)) {
+      return { error: 'wagePerHourCents must be a non-negative integer (cents)' };
+    }
+    out.wagePerHourCents = r.wagePerHourCents;
+    hasAny = true;
+  }
+
+  if (r.overheadPct !== undefined) {
+    if (typeof r.overheadPct !== 'number' || r.overheadPct < 0 || r.overheadPct > 100) {
+      return { error: 'overheadPct must be between 0 and 100' };
+    }
+    out.overheadPct = r.overheadPct;
+    hasAny = true;
+  }
+
+  if (r.profitPct !== undefined) {
+    if (typeof r.profitPct !== 'number' || r.profitPct < 0 || r.profitPct > 100) {
+      return { error: 'profitPct must be between 0 and 100' };
+    }
+    out.profitPct = r.profitPct;
+    hasAny = true;
+  }
+
+  if (r.consumablesPerSqftCents !== undefined) {
+    if (typeof r.consumablesPerSqftCents !== 'number' || r.consumablesPerSqftCents < 0 || !Number.isInteger(r.consumablesPerSqftCents)) {
+      return { error: 'consumablesPerSqftCents must be a non-negative integer' };
+    }
+    out.consumablesPerSqftCents = r.consumablesPerSqftCents;
+    hasAny = true;
+  }
+
+  if (r.productivity !== undefined) {
+    const prod = validateProductivity(r.productivity);
+    if ('error' in prod) return prod;
+    out.productivity = prod;
+    hasAny = true;
+  }
+
+  if (r.region !== undefined) {
+    if (typeof r.region !== 'string') return { error: 'region must be a string' };
+    out.region = r.region;
+    hasAny = true;
+  }
+
+  if (!hasAny) return { error: 'No fields to update' };
   return out;
 }
 

@@ -146,8 +146,22 @@ describe('Button text on --primary (must be AA — fixed 2026-08-11)', () => {
     expect(contrast(onPrimary, primary)).toBeGreaterThanOrEqual(7);
   });
 
-  it('--on-primary and --paper are the same value (the button text uses the cream)', () => {
-    expect(onPrimary).toEqual(paper);
+  it('--on-primary reads as the cream OR as white on the purple', () => {
+    // The button text on --primary is one of two on-brand choices:
+    // --paper (cream) at 8.41:1, or pure white at 7.32:1. Both pass
+    // AAA. The footer polish (2026-08-12) preferred white because
+    // the cream read muddy on the dark-tinted cream-section auto-flip
+    // bg. The contrast test above is the source of truth — this is
+    // just a guard that the token is one of the two on-brand picks.
+    const white: [number, number, number] = [255, 255, 255];
+    const matches = onPrimary[0] === 255 && onPrimary[1] === 255 && onPrimary[2] === 255
+      || onPrimary[0] === paper[0] && onPrimary[1] === paper[1] && onPrimary[2] === paper[2];
+    expect(matches).toBe(true);
+    // Sanity check: one of them must be true (otherwise the token
+    // is some other color we don't have a brand reason for).
+    const isWhite = onPrimary[0] === white[0] && onPrimary[1] === white[1] && onPrimary[2] === white[2];
+    const isPaper = onPrimary[0] === paper[0] && onPrimary[1] === paper[1] && onPrimary[2] === paper[2];
+    expect(isWhite || isPaper).toBe(true);
   });
 });
 

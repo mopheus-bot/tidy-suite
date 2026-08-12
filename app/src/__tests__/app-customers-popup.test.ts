@@ -20,6 +20,7 @@
  * it locks the integration of the shared infra into the customers
  * page.
  */
+/* eslint-disable @typescript-eslint/no-require-imports */
 import { describe, it, expect } from 'vitest';
 
 describe('app-customers popup pattern (NAV-RESTRUCTURE PR 3, 2026-08-11)', () => {

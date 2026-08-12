@@ -161,6 +161,15 @@ says "tied to your bid count" — no monthly number on the pricing page.
 the bid count (1 envelope per signed bid) and the framing is the
 "native free kit" — it's included, it's free, it's the only option.
 
+**Update (2026-08-12):** DocuSeal is the signature provider (PR
+DocuSeal). We pay $20/mo for the unlimited-envelopes plan (locked
+in 2026-08-12, the second "fixed cost" in our stack after Stripe
+corporate at $139/mo) and pass it through at no per-envelope fee.
+Marketing copy updated to reflect the fixed-cost message: e-sign is
+"$0 (unlimited — fixed $20/mo provider cost, baked in)". The
+"unlimited" framing is now defensible because we genuinely pay a
+flat rate for unlimited envelopes on DocuSeal's $20/mo tier.
+
 **Implementation:**
 - Drop "DocuSign available on request" from the Corporate tier card.
 - Drop the "Why is there no DocuSign tier?" FAQ. Replace with "Why is

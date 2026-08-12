@@ -124,7 +124,7 @@ describe('list helpers — sortTh', () => {
     expect(html).toMatch(/<th[^>]+class="sort-th"/);
     expect(html).toMatch(/aria-sort="none"/);
     expect(html).toContain('>Title<');
-    expect(html).toContain('href="/app/bids?sort=title&dir=asc"');
+    expect(html).toContain('href="/app/pipeline/bids?sort=title&dir=asc"');
   });
 
   it('emits aria-sort="ascending" + up arrow when sorted ASC', () => {

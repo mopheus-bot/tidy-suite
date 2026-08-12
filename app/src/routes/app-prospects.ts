@@ -23,10 +23,10 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, PIPELINE_SUBNAV, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { PROSPECT_STATUS_TRANSITIONS, type ProspectStatus } from './prospects';
-import { renderEntityPopup, entityPopupScript, entityPopupCss, type EntityPopupConfig } from '../lib/entity-popup';
+import { renderEntityPopup, entityPopupScript, entityPopupCss, renderEntityNameField, renderEntityFieldRow, renderEntitySelectRow, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
 
 const appProspects = new Hono<{
   Bindings: Env;
@@ -172,9 +172,9 @@ appProspects.get('/', async (c) => {
   void showCreate;
 
   const filterLinks = [
-    `<a href="${buildHref('/app/prospects', qs, { status: null })}"${validStatus === null ? ' class="active"' : ''}>All</a>`,
+    `<a href="${buildHref('/app/pipeline/prospects', qs, { status: null })}"${validStatus === null ? ' class="active"' : ''}>All</a>`,
     ...PROSPECT_STATUSES.map(
-      (s) => `<a href="${buildHref('/app/prospects', qs, { status: s })}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
+      (s) => `<a href="${buildHref('/app/pipeline/prospects', qs, { status: s })}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
     ),
   ].join('');
 
@@ -189,8 +189,8 @@ appProspects.get('/', async (c) => {
             <span class="eyebrow">Filter</span>
             ${filterLinks}
           </div>
-          ${sortDropdown(qs, '/app/prospects')}
-          ${searchForm(qs, '/app/prospects', { placeholder: 'Search name, contact, notes…' })}
+          ${sortDropdown(qs, '/app/pipeline/prospects')}
+          ${searchForm(qs, '/app/pipeline/prospects', { placeholder: 'Search name, contact, notes…' })}
         </div>
       </div>
       <div class="table-empty">
@@ -204,8 +204,8 @@ appProspects.get('/', async (c) => {
             <span class="eyebrow">Filter</span>
             ${filterLinks}
           </div>
-          ${sortDropdown(qs, '/app/prospects')}
-          ${searchForm(qs, '/app/prospects', { placeholder: 'Search name, contact, notes…' })}
+          ${sortDropdown(qs, '/app/pipeline/prospects')}
+          ${searchForm(qs, '/app/pipeline/prospects', { placeholder: 'Search name, contact, notes…' })}
         </div>
         <ul class="prospect-list" id="prospect-list" aria-label="Prospects">
           ${prospectRows.map((p) => {
@@ -269,14 +269,7 @@ appProspects.get('/', async (c) => {
         <a class="btn btn-primary" href="#" data-entity-new="prospect">+ New prospect</a>
       </div>
 
-      ${renderTabSubnav(c.req.path, [
-        { href: '/app/pipeline', label: 'Pipeline' },
-        { href: '/app/pipeline/bids', label: 'Bids' },
-        { href: '/app/pipeline/customers', label: 'Customers' },
-        { href: '/app/pipeline/prospects', label: 'Prospects' },
-        { href: '/app/pipeline/profiles', label: 'Profiles' },
-        { href: '/app/pipeline/lost', label: 'Lost' },
-      ])}
+      ${PIPELINE_SUBNAV(c.req.path)}
 
       ${tableBody}
     </div>
@@ -318,101 +311,99 @@ appProspects.get('/', async (c) => {
         if (mode === 'create') {
           return `
             <form class="entity-popup-create-form" id="prospect-create-form" data-entity-popup-form>
-              <h2 id="entityPopup_prospectTitle" class="entity-popup-create-title">New prospect</h2>
-              <div class="profile-grid">
-                <div class="field">
-                  <label>Company / prospect name *</label>
-                  <input type="text" name="name" required maxlength="200" placeholder="e.g. Tower Office Group" autofocus />
-                </div>
-                <div class="field">
-                  <label>Source</label>
-                  <select name="source">
-                    <option value="manual" selected>Manual</option>
-                    <option value="web_form">Web form</option>
-                    <option value="referral">Referral</option>
-                    {/* 'Import' is removed — prospects are created
-                       manually or via the web form / referral
-                       path. The 'import' source is reserved for
-                       bulk CSV imports which go through /app/import
-                       and don't create prospects one-by-one. */}
-                  </select>
-                </div>
-                <div class="field">
-                  <label>Contact name</label>
-                  <input type="text" name="contactName" maxlength="200" />
-                </div>
-                <div class="field">
-                  <label>Contact email</label>
-                  <input type="email" name="contactEmail" maxlength="200" />
-                </div>
-                <div class="field">
-                  <label>Contact phone</label>
-                  <input type="text" name="contactPhone" maxlength="50" />
-                </div>
+              ${renderEntityNameField({ defaultValue: '', placeholder: 'e.g. Tower Office Group', maxLength: 200, required: true })}
+              <div class="form-grid">
+                ${renderEntitySelectRow({
+                  field: 'source',
+                  label: 'Source',
+                  value: 'manual',
+                  defaultValue: 'manual',
+                  options: [
+                    { value: 'manual', label: 'Manual' },
+                    { value: 'web_form', label: 'Web form' },
+                    { value: 'referral', label: 'Referral' },
+                    // 'Import' is removed — prospects are created
+                    // manually or via the web form / referral path.
+                    // The 'import' source is reserved for bulk CSV
+                    // imports which go through /app/import and don't
+                    // create prospects one-by-one.
+                  ],
+                })}
+                ${renderEntityFieldRow({ field: 'contactName', label: 'Contact name', defaultValue: '', maxLength: 200 })}
+                ${renderEntityFieldRow({ field: 'contactEmail', label: 'Email', inputType: 'email', defaultValue: '', maxLength: 200 })}
+                ${renderEntityFieldRow({ field: 'contactPhone', label: 'Phone', defaultValue: '', maxLength: 50 })}
               </div>
-              <div class="field">
-                <label>Notes</label>
-                <textarea name="notes" rows="3" maxlength="2000" placeholder="Internal notes (e.g. source, follow-up dates)"></textarea>
+              <div class="form-section">
+                ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', defaultValue: '', maxLength: 2000, placeholder: 'Internal notes (e.g. source, follow-up dates)' })}
               </div>
-              <div class="entity-popup-create-actions">
-                <button type="submit" class="btn btn-primary">Add prospect</button>
-                <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+              <div class="form-footer">
+                <div class="form-footer-right">
+                  <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+                  <button type="submit" class="btn btn-cta">Add prospect</button>
+                </div>
               </div>
             </form>
           `;
         }
-        // View mode — bespoke body with the existing structure (header,
-        // contact, status, notes, latest-bid callout, actions). The
-        // simple text fields use data-entity-field so the shared
-        // script hydrates them from the source card's data-entity-*
-        // attrs; the bespoke fields (avatar, status pill, latest-bid
-        // callout) are populated by the page's own script block
-        // below using the source card's data-prospect-latest-bid-*
-        // attrs.
+        // View mode — uses the form-parity pattern (form-grid +
+        // form-row + form-name pill + form-section for sub-blocks).
+        // Same as the customers popup: label / inline-editable
+        // value / suffix. Bespoke bits (avatar initial, status pill,
+        // latest-bid callout) are populated by the page's script
+        // below using data-popup="<name>" hooks.
+        //
+        // Empty fields are NOT hidden anymore. The previous
+        // hideIfEmpty made the user unable to click into a missing
+        // field to add info. The form-value:empty::before CSS
+        // renders 'Click to edit' in the empty span, so empty
+        // fields are obvious without being blockers.
         return `
           <div class="prospect-popup-header">
             <span class="prospect-popup-avatar" data-popup="avatar" aria-hidden="true"></span>
-            <h2 class="prospect-popup-name" id="entityPopup_prospectTitle" data-entity-field="name" data-popup="name"></h2>
             <span class="prospect-popup-status" data-popup="status"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-contact-name" data-popup="contactName">
-            <span class="entity-popup-field-label">Contact</span>
-            <span class="entity-popup-field-value" data-entity-field="contactName"></span>
+          ${renderEntityNameField({ value: '' })}
+          <div class="form-grid">
+            ${renderEntityFieldRow({ field: 'contactName', label: 'Contact name', value: '' })}
+            ${renderEntityFieldRow({ field: 'contactEmail', label: 'Email', value: '' })}
+            ${renderEntityFieldRow({ field: 'contactPhone', label: 'Phone', value: '' })}
+            ${renderEntitySelectRow({
+              field: 'source',
+              label: 'Source',
+              value: '',
+              options: [
+                { value: 'manual', label: 'Manual' },
+                { value: 'web_form', label: 'Web form' },
+                { value: 'referral', label: 'Referral' },
+              ],
+            })}
           </div>
-          <div class="entity-popup-field prospect-popup-line" data-popup="contactEmail">
-            <span class="entity-popup-field-label">Email</span>
-            <span class="entity-popup-field-value" data-entity-field="contactEmail"></span>
-          </div>
-          <div class="entity-popup-field prospect-popup-line" data-popup="contactPhone">
-            <span class="entity-popup-field-label">Phone</span>
-            <span class="entity-popup-field-value" data-entity-field="contactPhone"></span>
-          </div>
-          <div class="entity-popup-field prospect-popup-source-row" data-popup="source">
-            <span class="entity-popup-field-label">Source</span>
-            <span class="entity-popup-field-value" data-entity-field="source"></span>
-          </div>
-          <div class="entity-popup-field prospect-popup-notes-wrap" data-popup="notes">
-            <span class="entity-popup-field-label">Notes</span>
-            <span class="entity-popup-field-value" data-entity-field="notes"></span>
+          <div class="form-section">
+            ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', value: '' })}
           </div>
           <div class="prospect-popup-latest-bid" data-popup="latest-bid" hidden>
-            <span class="prospect-popup-latest-bid-label">Latest bid</span>
-            <span class="prospect-popup-latest-bid-status" data-popup="latest-bid-status"></span>
-            <span class="prospect-popup-latest-bid-amount" data-popup="latest-bid-amount"></span>
-            <span class="prospect-popup-latest-bid-date" data-popup="latest-bid-date"></span>
-            <a class="prospect-popup-latest-bid-link" data-popup="latest-bid-link" href="#">Open →</a>
+            <div class="form-section-label">Latest bid</div>
+            <div class="prospect-popup-latest-bid-row">
+              <span class="prospect-popup-latest-bid-status" data-popup="latest-bid-status"></span>
+              <span class="prospect-popup-latest-bid-amount" data-popup="latest-bid-amount"></span>
+              <span class="prospect-popup-latest-bid-date" data-popup="latest-bid-date"></span>
+            </div>
+            <a class="prospect-popup-latest-bid-link" data-popup="latest-bid-link" href="#">Open bid →</a>
           </div>
-          <div class="prospect-popup-updated" data-popup="updated"></div>
+          <div class="form-footer">
+            <div class="prospect-popup-updated" data-popup="updated"></div>
+            <div class="form-footer-right">
+              <button class="prospect-popup-action" type="button" data-action="popup-reengage">Re-engage</button>
+              <button class="prospect-popup-action prospect-popup-action-primary" type="button" data-action="popup-convert">Convert to customer</button>
+            </div>
+          </div>
         `;
       },
       renderActions: ({ mode }) => {
-        if (mode === 'create') return '';
-        // View-mode actions: Convert to customer + Re-engage. Both
-        // delegate to the page's existing handlers (data-action).
-        return `
-          <button class="prospect-popup-action" type="button" data-action="popup-convert">Convert to customer</button>
-          <button class="prospect-popup-action prospect-popup-action-primary" type="button" data-action="popup-reengage">Re-engage</button>
-        `;
+        // Actions live in the form-footer inside the body now
+        // (form-parity pattern). Returning '' here keeps the
+        // shared infra from rendering a separate actions row.
+        return '';
       },
     } satisfies EntityPopupConfig)}
 
@@ -458,30 +449,29 @@ appProspects.get('/', async (c) => {
             statusEl.className = 'prospect-popup-status prospect-popup-status-' + status;
           }
 
-          // For the field rows, the shared infra set the textContent
-          // of [data-entity-field]; the [data-popup="<name>"] spans
-          // are the visual containers (with the label inside the
-          // body HTML). We just hide rows that have an empty value.
-          function hideIfEmpty(fieldName) {
-            var value = (popup.querySelector('[data-entity-field="' + fieldName + '"]') || {}).textContent || '';
-            var el = popup.querySelector('[data-popup="' + fieldName + '"]');
-            if (!el) return;
-            el.style.display = value ? '' : 'none';
+          // For the form-parity field rows, the shared infra already
+          // set the textContent of every [data-entity-field] from
+          // the source card's data-entity-* attrs. Empty fields show
+          // the 'Click to edit' placeholder via the form-value:empty
+          // CSS, so we no longer hide them — the user can always
+          // click into a missing field to add info. (Previously
+          // a hideIfEmpty helper ran here but it blocked the
+          // click-to-edit affordance.)
+          //
+          // Source: pretty-print the enum to its label form. The
+          // card stores data-entity-source as a lowercase enum
+          // ("manual" / "web_form" / "referral"); the view-mode
+          // span would otherwise show the raw value. Match the
+          // labels in renderEntitySelectRow above so the view
+          // matches the create-mode dropdown.
+          var SOURCE_LABELS = { manual: 'Manual', web_form: 'Web form', referral: 'Referral' };
+          var sourceSpan = popup.querySelector('[data-entity-field="source"]');
+          if (sourceSpan) {
+            var srcVal = sourceSpan.textContent || '';
+            if (srcVal && SOURCE_LABELS[srcVal]) {
+              sourceSpan.textContent = SOURCE_LABELS[srcVal];
+            }
           }
-          hideIfEmpty('contactName');
-          hideIfEmpty('contactEmail');
-          hideIfEmpty('contactPhone');
-          // Source: the value comes in lowercase ("manual"); the
-          // body HTML has the uppercase label baked in. We just
-          // set the textContent to the value (the [data-entity-field="source"]
-          // span holds the value, the [data-popup="source"] span
-          // is hidden when empty).
-          var sourceEl = popup.querySelector('[data-popup="source"]');
-          if (sourceEl) {
-            var sVal = (popup.querySelector('[data-entity-field="source"]') || {}).textContent || '';
-            sourceEl.style.display = sVal ? '' : 'none';
-          }
-          hideIfEmpty('notes');
 
           // Latest-bid callout.
           var latestBidEl = popup.querySelector('[data-popup="latest-bid"]');

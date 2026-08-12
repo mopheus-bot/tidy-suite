@@ -34,7 +34,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
 const appTimesheet = new Hono<{
@@ -229,7 +229,7 @@ appTimesheet.get('/', async (c) => {
             <div class="cream-card" style="padding:32px;text-align:center;">
               <h2 style="margin:0 0 8px;font-size:22px;">Timesheet is a Corporate feature</h2>
               <p style="margin:0 0 20px;color:rgba(0,0,0,0.65);">Upgrade to Corporate to see your crew's hours, total cost, and export to CSV for payroll.</p>
-              <a class="btn-amber" href="/app/billing" style="display:inline-block;text-decoration:none;">View plans</a>
+              <a class="btn btn-cta" href="/app/billing" style="display:inline-block;text-decoration:none;">View plans</a>
             </div>
           </div>
         `,
@@ -312,34 +312,52 @@ appTimesheet.get('/', async (c) => {
         <div>
           <span class="eyebrow">Crew</span>
           <h1 style="margin-top:8px;">Timesheet</h1>
+          <p class="page-sub">${totals.count === 0 ? 'Track crew hours, geofence-verified.' : `${totals.count} ${totals.count === 1 ? 'entry' : 'entries'} · ${totals.hours.toFixed(2)} hours · ${escape(formatCents(totals.costCents))} cost.`}</p>
         </div>
         <div class="action-bar">
-          <a class="btn btn-ghost" href="/app/team/timesheet.csv?from=${fromMs}&to=${toMs}${crewQuery ? `&crew=${escapeAttr(crewQuery)}` : ''}${buildingQuery ? `&building=${escapeAttr(buildingQuery)}` : ''}">Export CSV</a>
+          <a class="btn" href="/app/team/timesheet.csv?from=${fromMs}&to=${toMs}${crewQuery ? `&crew=${escapeAttr(crewQuery)}` : ''}${buildingQuery ? `&building=${escapeAttr(buildingQuery)}` : ''}">Export CSV</a>
         </div>
       </div>
 
-      <form class="filter-bar" method="get" action="/app/team/timesheet">
-        <div class="filter-field">
-          <label for="from">From</label>
-          <input id="from" name="from" type="date" value="${formatDateUtc(fromMs)}" />
-        </div>
-        <div class="filter-field">
-          <label for="to">To</label>
-          <input id="to" name="to" type="date" value="${formatDateUtc(toMs - 24 * 60 * 60 * 1000)}" />
-        </div>
-        <div class="filter-field">
-          <label for="crew">Crew</label>
-          <select id="crew" name="crew">${crewOptions}</select>
-        </div>
-        <div class="filter-field">
-          <label for="building">Building</label>
-          <select id="building" name="building">${buildingOptions}</select>
-        </div>
-        <div class="filter-actions">
-          <button class="btn-amber" type="submit">Apply</button>
-          <a class="btn btn-ghost" href="/app/team/timesheet">Reset</a>
-        </div>
-      </form>
+      ${renderTabSubnav('/app/team/timesheet', [
+        { href: '/app/team', label: 'Members' },
+        { href: '/app/team/schedule', label: 'Schedule' },
+        { href: '/app/team/timesheet', label: 'Timesheet' },
+      ])}
+
+      <div class="cream-section" style="margin-top:24px;">
+      <div class="cream-card-sm" style="margin-bottom:16px;">
+        <form class="filter-bar" method="get" action="/app/team/timesheet">
+          <div class="filter-field">
+            <label for="from">From</label>
+            <div class="filter-field-input-wrap">
+              <input id="from" name="from" type="date" value="${formatDateUtc(fromMs)}" />
+            </div>
+          </div>
+          <div class="filter-field">
+            <label for="to">To</label>
+            <div class="filter-field-input-wrap">
+              <input id="to" name="to" type="date" value="${formatDateUtc(toMs - 24 * 60 * 60 * 1000)}" />
+            </div>
+          </div>
+          <div class="filter-field">
+            <label for="crew">Crew</label>
+            <div class="filter-field-input-wrap">
+              <select id="crew" name="crew">${crewOptions}</select>
+            </div>
+          </div>
+          <div class="filter-field">
+            <label for="building">Building</label>
+            <div class="filter-field-input-wrap">
+              <select id="building" name="building">${buildingOptions}</select>
+            </div>
+          </div>
+          <div class="filter-actions">
+            <button class="btn btn-cta" type="submit">Apply</button>
+            <a class="btn btn-ghost" href="/app/team/timesheet">Reset</a>
+          </div>
+        </form>
+      </div>
 
       <div class="cream-card" style="padding:0;overflow:hidden;">
         ${rows.length === 0 ? `
@@ -386,30 +404,94 @@ appTimesheet.get('/', async (c) => {
           </table>
         `}
       </div>
+      </div>
     </div>
 
     <style>
       .timesheet-shell { max-width: 1200px; margin: 0 auto; }
       .filter-bar {
-        display: flex; align-items: end; gap: 12px;
-        margin-bottom: 20px; flex-wrap: wrap;
-        background: var(--ink-2);
-        border: 1px solid var(--rule);
-        border-radius: 12px;
-        padding: 16px 20px;
+        display: flex; align-items: end; gap: 14px;
+        margin: 0; flex-wrap: wrap;
       }
-      .filter-field { display: flex; flex-direction: column; gap: 4px; }
-      .filter-field label { font-size: 12px; color: var(--paper-3); font-family: 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.04em; text-transform: uppercase; }
-      .filter-field input, .filter-field select {
-        background: rgba(255, 255, 255, 0.06); color: var(--paper);
-        border: 1px solid var(--rule); border-radius: 8px;
-        padding: 8px 12px; font-family: inherit; font-size: 14px;
+      /* Filter field — pill-style input with a tiny leading icon
+         accent. On-brand: cream surface, JetBrains Mono eyebrow
+         label, primary purple focus ring. */
+      .filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 140px; }
+      .filter-field label {
+        font-size: 10px;
+        color: rgba(0, 0, 0, 0.55);
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        font-weight: 600;
+        padding-left: 4px;
+      }
+      .filter-field-input-wrap {
+        position: relative;
+        display: flex; align-items: center;
+      }
+      .filter-field-input-wrap::before {
+        content: '';
+        position: absolute;
+        left: 12px; top: 50%;
+        transform: translateY(-50%);
+        width: 6px; height: 6px;
+        border-radius: 50%;
+        background: var(--primary);
+        opacity: 0.45;
+        transition: opacity 150ms ease, transform 150ms ease;
+        pointer-events: none;
+      }
+      .filter-field-input-wrap:focus-within::before {
+        opacity: 1;
+        transform: translateY(-50%) scale(1.4);
+      }
+      .filter-field input,
+      .filter-field select {
+        background: #fff;
+        color: var(--ink);
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 999px;
+        padding: 9px 14px 9px 28px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 500;
         outline: none;
+        width: 100%;
+        transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+        appearance: none;
+        -webkit-appearance: none;
       }
-      .filter-field input:focus, .filter-field select:focus {
+      .filter-field select {
+        background-image:
+          linear-gradient(45deg, transparent 50%, rgba(0,0,0,0.5) 50%),
+          linear-gradient(135deg, rgba(0,0,0,0.5) 50%, transparent 50%);
+        background-position:
+          calc(100% - 16px) 50%,
+          calc(100% - 11px) 50%;
+        background-size: 5px 5px, 5px 5px;
+        background-repeat: no-repeat;
+        padding-right: 30px;
+      }
+      .filter-field input:focus,
+      .filter-field select:focus {
         border-color: var(--primary);
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15);
       }
-      .filter-actions { display: flex; gap: 8px; margin-left: auto; }
+      .filter-field input::placeholder { color: rgba(0, 0, 0, 0.4); }
+      .filter-field input[type="date"] {
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-size: 13px;
+        color: var(--ink);
+      }
+      .filter-field input[type="date"]::-webkit-calendar-picker-indicator {
+        opacity: 0.5;
+        cursor: pointer;
+        transition: opacity 150ms ease;
+      }
+      .filter-field input[type="date"]:hover::-webkit-calendar-picker-indicator { opacity: 0.8; }
+      .filter-actions { display: flex; gap: 8px; margin-left: auto; align-items: center; }
       .timesheet-table {
         width: 100%; border-collapse: collapse;
         font-size: 14px;

@@ -1,5 +1,5 @@
 /**
- * /app/money — Invoice list (cream cards).
+ * /app/outbound/invoices — Invoice list (cream cards).
  *
  * Server-rendered HTML. List of invoices with status filter pills.
  * The "+ New invoice" button shows an inline create form (customer
@@ -20,11 +20,30 @@ import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { buildAgingReport, daysPastDue, agingBucket } from '../lib/late-invoices';
 import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
+import {
+  renderEntityPopup,
+  renderEntityFieldRow,
+  renderEntityNameField,
+  entityPopupCss,
+  entityPopupScript,
+} from '../lib/entity-popup';
 
 const appInvoices = new Hono<{
   Bindings: Env;
   Variables: { user: SessionUser | null };
 }>();
+
+// escapeAttr is used for embedding free-form strings into data-attrs
+// (data-entity-customerName, etc.). The shared `escape` HTML-escapes
+// only — for attribute values we need the extra `"` <-> `&quot;`
+// mapping to prevent breaking out of the attribute.
+function escapeAttr(s: string): string {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
 
 appInvoices.use('*', async (c, next) => {
   try {
@@ -43,7 +62,7 @@ type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 type SortField = 'number' | 'customer' | 'status' | 'total' | 'due' | 'age' | 'created';
 const SORT_FIELDS = ['number', 'customer', 'status', 'total', 'due', 'age', 'created'] as const;
 const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
-const BASE = '/app/money';
+const BASE = '/app/outbound/invoices';
 
 function formatCentsServer(cents: number): string {
   const sign = cents < 0 ? '-' : '';
@@ -160,18 +179,17 @@ appInvoices.get('/', async (c) => {
     customerNameById = Object.fromEntries(customerRows.map((c2) => [c2.id, c2.name]));
   }
 
-  const showCreate = c.req.query('new') === '1';
-  let customerOptions = '';
-  if (showCreate) {
-    const allCustomers = await db
-      .select({ id: schema.customers.id, name: schema.customers.name })
-      .from(schema.customers)
-      .where(eq(schema.customers.orgId, orgId))
-      .orderBy(asc(schema.customers.name));
-    customerOptions = allCustomers.length === 0
-      ? `<option value="" disabled>No customers yet — create one first</option>`
-      : allCustomers.map((c2) => `<option value="${escape(c2.id)}">${escape(c2.name)}</option>`).join('');
-  }
+  // All customers for the "+ New invoice" customer dropdown in the
+  // create popup. Computed unconditionally (the create popup needs
+  // the options regardless of the ?new=1 query).
+  const allCustomers = await db
+    .select({ id: schema.customers.id, name: schema.customers.name })
+    .from(schema.customers)
+    .where(eq(schema.customers.orgId, orgId))
+    .orderBy(asc(schema.customers.name));
+  const customerOptions = allCustomers.length === 0
+    ? `<option value="" disabled>No customers yet — create one first</option>`
+    : allCustomers.map((c2) => `<option value="${escape(c2.id)}">${escape(c2.name)}</option>`).join('');
 
   const filterLinks = [
     `<a href="${buildHref(BASE, qs, { status: null })}"${validStatus === null ? ' class="active"' : ''}>All</a>`,
@@ -179,42 +197,6 @@ appInvoices.get('/', async (c) => {
       (s) => `<a href="${buildHref(BASE, qs, { status: s })}"${validStatus === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`
     ),
   ].join('');
-
-  const createForm = showCreate
-    ? `<form class="cream-card-sm" id="invoice-create-form" style="margin-top:24px;">
-        <div class="profile-grid">
-          <div class="field">
-            <label>Customer *</label>
-            <select name="customerId" required>
-              <option value="">Pick a customer</option>
-              ${customerOptions}
-            </select>
-          </div>
-          <div class="field">
-            <label>Due date (optional)</label>
-            <input type="date" name="dueDate" />
-          </div>
-          <div class="field">
-            <label>Tax (cents, optional)</label>
-            <input type="number" name="taxCents" min="0" step="1" value="0" />
-            <span class="field-hint">0 = no tax for now. Set per line item if needed.</span>
-          </div>
-        </div>
-        <div class="field">
-          <label>Notes (optional, shown on the PDF)</label>
-          <textarea name="notes" rows="2" maxlength="2000" placeholder="e.g. Net 30 · Thanks for the Q3 work"></textarea>
-        </div>
-        <div class="field">
-          <label>Line items *</label>
-          <div id="line-items" class="areas-editor"></div>
-          <button type="button" class="add-row" id="add-line">+ Add line item</button>
-        </div>
-        <div style="margin-top:16px;display:flex;gap:8px;align-items:center;">
-          <button type="submit" class="btn btn-primary">Create draft invoice</button>
-          <a class="btn btn-ghost" href="/app/money">Cancel</a>
-        </div>
-      </form>`
-    : '';
 
   const filterBar = `<div class="filter-bar">
         <h2 style="margin:0;font-size:18px;">All invoices <span class="muted">(${rows.length})</span></h2>
@@ -239,6 +221,8 @@ appInvoices.get('/', async (c) => {
           ${rows.map((inv) => {
             const customerName = customerNameById[inv.customerId] ?? '—';
             const dpd = daysPastDue(inv.dueDate, new Date());
+            const issuedAt = inv.createdAt instanceof Date ? inv.createdAt.getTime() : (typeof inv.createdAt === 'number' ? inv.createdAt : (inv.createdAt ? new Date(inv.createdAt as string).getTime() : 0));
+            const dueAt = inv.dueDate instanceof Date ? inv.dueDate.getTime() : (typeof inv.dueDate === 'number' ? inv.dueDate : (inv.dueDate ? new Date(inv.dueDate as string).getTime() : 0));
             const ageLine = (() => {
               if (dpd === null) return `<span style="color:rgba(0,0,0,0.5);">No due date</span>`;
               if (dpd <= 0) return `<span style="color:rgba(0,0,0,0.55);">${dpd === 0 ? 'due today' : `due in ${-dpd}d`} · ${escape(formatAbsoluteDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate))}</span>`;
@@ -246,7 +230,20 @@ appInvoices.get('/', async (c) => {
               const cls = bucket === '1-30' ? 'invoice-card-age-warn' : 'invoice-card-age-bad';
               return `<span class="${cls}">${dpd}d late · ${escape(formatAbsoluteDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate))}</span>`;
             })();
-            return `<li><a class="invoice-card" href="/app/money/invoices/${escape(inv.id)}" aria-label="Open invoice ${escape(inv.invoiceNumber)}">
+            return `<li><a class="invoice-card" data-entity-card="invoice" data-entity-id="${escape(inv.id)}"
+                  data-entity-number="${escapeAttr(inv.invoiceNumber)}"
+                  data-entity-customerId="${escape(inv.customerId ?? '')}"
+                  data-entity-customerName="${escapeAttr(customerName)}"
+                  data-entity-status="${escapeAttr(inv.status)}"
+                  data-entity-totalCents="${inv.totalCents}"
+                  data-entity-subtotalCents="${inv.subtotalCents}"
+                  data-entity-taxCents="${inv.taxCents}"
+                  data-entity-issuedAt="${issuedAt}"
+                  data-entity-dueAt="${dueAt}"
+                  data-entity-dpd="${dpd === null ? '' : dpd}"
+                  data-entity-hasPdf="${inv.pdfR2Key ? '1' : '0'}"
+                  data-entity-notes="${escapeAttr(inv.notes ?? '')}"
+                  href="/app/outbound/invoices/${escape(inv.id)}" aria-label="Open invoice ${escape(inv.invoiceNumber)}">
               <div class="invoice-card-info">
                 <div class="invoice-card-number">${escape(inv.invoiceNumber)}</div>
                 <div class="invoice-card-customer">${escape(customerName)}</div>
@@ -256,7 +253,7 @@ appInvoices.get('/', async (c) => {
                 <div class="invoice-card-money">${formatCentsServer(inv.totalCents)}</div>
                 <div class="invoice-card-age">${ageLine}</div>
               </div>
-            </a>${inv.status === 'draft' ? `<div style="margin:-4px 22px 12px;display:flex;justify-content:flex-end;"><button class="building-card-action building-card-action-danger" data-action="delete" data-invoice-id="${escape(inv.id)}">Delete</button></div>` : ''}</li>`;
+            </a></li>`;
           }).join('')}
         </ul>
       </div>`;
@@ -269,13 +266,16 @@ appInvoices.get('/', async (c) => {
           <h1>Invoices</h1>
           <p class="page-sub">Send branded invoices. Manual payments or Stripe checkout.</p>
         </div>
-        <a class="btn btn-primary" href="/app/money?new=1">+ New invoice</a>
+        <a class="btn btn-primary" href="#" data-entity-new="invoice">+ New invoice</a>
       </div>
 
       ${renderTabSubnav(c.req.path, [
-        { href: '/app/money', label: 'Invoices' },
+        { href: '/app/outbound', label: 'Emails' },
+        { href: '/app/outbound/invoices', label: 'Invoicing' },
+        { href: '/app/outbound/contracts', label: 'Contracts' },
       ])}
 
+      <div class="cream-section" style="margin-top:24px;">
       ${aging.totalOverdueCount > 0 ? `
       <div class="aging-summary">
         <div class="aging-head">
@@ -290,7 +290,7 @@ appInvoices.get('/', async (c) => {
             const bucket = aging.buckets[b];
             const label = b === '1-30' ? '1–30 days' : b === '31-60' ? '31–60 days' : '90+ days';
             return `
-              <a class="aging-bucket aging-bucket-${b === '1-30' ? 'early' : b === '31-60' ? 'mid' : 'late'}" href="/app/money?status=overdue">
+              <a class="aging-bucket aging-bucket-${b === '1-30' ? 'early' : b === '31-60' ? 'mid' : 'late'}" href="/app/outbound/invoices?status=overdue">
                 <div class="aging-bucket-label">${label}</div>
                 <div class="aging-bucket-count">${bucket.count}</div>
                 <div class="aging-bucket-total">${formatCentsServer(bucket.totalCents)}</div>
@@ -301,115 +301,411 @@ appInvoices.get('/', async (c) => {
       </div>
       ` : ''}
 
-      ${createForm}
       ${cardBody}
+      </div>
     </div>
+
+    ${renderEntityPopup({
+      entityName: 'invoice',
+      queryParam: 'invoice',
+      apiPrefix: '/api/invoices',
+      supportsCreate: true,
+      renderBody: ({ mode }) => {
+        if (mode === 'create') {
+          return `
+            <form class="entity-popup-create-form" id="invoice-create-form" data-entity-popup-form>
+              <h2 class="entity-popup-create-title">New invoice</h2>
+              <p class="muted" style="margin:0 0 16px;font-size:13px;">Create a draft invoice. Add line items below; the customer sees them on the PDF.</p>
+              <div class="form-grid">
+                <div class="form-row" data-form-field="customerId">
+                  <span class="form-label">Customer *</span>
+                  <div data-form-mode="view" hidden></div>
+                  <div data-form-mode="create">
+                    <select class="form-select" name="customerId" required autocomplete="off">
+                      <option value="">Pick a customer</option>
+                      ${customerOptions}
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row" data-form-field="dueDate">
+                  <span class="form-label">Due date (optional)</span>
+                  <div data-form-mode="view" hidden></div>
+                  <div data-form-mode="create">
+                    <input class="form-input" type="date" name="dueDate" autocomplete="off" />
+                  </div>
+                </div>
+                <div class="form-row" data-form-field="taxCents">
+                  <span class="form-label">Tax (¢, optional)</span>
+                  <div data-form-mode="view" hidden></div>
+                  <div data-form-mode="create">
+                    <input class="form-input mono" type="text" name="taxCents" inputmode="numeric" value="0" maxlength="9" />
+                  </div>
+                </div>
+              </div>
+              <div class="form-section">
+                ${renderEntityFieldRow({ field: 'notes', label: 'Notes (optional, shown on the PDF)', inputType: 'textarea', defaultValue: '', maxLength: 2000, placeholder: 'e.g. Net 30 · Thanks for the Q3 work' })}
+              </div>
+              <div class="form-section">
+                <div class="form-section-label">Line items *</div>
+                <div class="form-section-hint">At least one line item required. Add a description, quantity, and rate (in cents).</div>
+                <div id="line-items" class="areas-editor"></div>
+                <button type="button" class="add-row" id="add-line">+ Add line item</button>
+              </div>
+              <div class="form-footer">
+                <div class="form-footer-right">
+                  <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+                  <button type="submit" class="btn btn-cta">Create draft invoice</button>
+                </div>
+              </div>
+            </form>
+          `;
+        }
+        // View mode: invoice summary. The shared infra copies the
+        // card's data-entity-* values into the data-entity-field
+        // spans on open. v0.12.15: added data-entity-field to every
+        // value element so the shared entity-popup infra's
+        // auto-hydration populates the data from the source card's
+        // data-entity-* attrs. The bespoke JS below still does the
+        // formatting (CSS classes, currency, due-date display) on
+        // top of the raw hydration. A capture-phase click handler
+        // in the page script stops the shared infra's click-to-
+        // edit from activating — the invoice popup is a summary,
+        // not a form. Operators edit via the detail page.
+        return `
+          <div data-form-mode="view">
+            <div class="form-name-static" data-entity-field="number" data-popup="invoice-number" style="margin-bottom:12px;"></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-row" data-form-field="customerName">
+              <span class="form-label">Customer</span>
+              <span data-form-mode="view"><a class="form-value" data-entity-field="customerName" data-popup="customer-link" href="#">—</a></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="status">
+              <span class="form-label">Status</span>
+              <span data-form-mode="view"><span class="form-value" data-entity-field="status" data-popup="status-pill">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="totalCents">
+              <span class="form-label">Total</span>
+              <span data-form-mode="view"><span class="form-value mono" data-entity-field="totalCents" data-popup="total-cents">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="issuedAt">
+              <span class="form-label">Issued</span>
+              <span data-form-mode="view"><span class="form-value" data-entity-field="issuedAt" data-popup="issued-at">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="dueAt">
+              <span class="form-label">Due</span>
+              <span data-form-mode="view"><span class="form-value" data-entity-field="dueAt" data-popup="due-at">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+            <div class="form-row" data-form-field="notes">
+              <span class="form-label">Notes</span>
+              <span data-form-mode="view"><span class="form-value" data-entity-field="notes" data-popup="notes">—</span></span>
+              <span data-form-mode="create" hidden></span>
+            </div>
+          </div>
+        `;
+      },
+      renderActions: () => `
+        <div class="entity-popup-actions-row">
+          <button type="button" class="btn btn-primary" data-action="popup-send" hidden>Send</button>
+          <button type="button" class="btn" data-action="popup-mark-paid" hidden>Mark as paid</button>
+          <button type="button" class="btn" data-action="popup-record-payment" hidden>Record payment</button>
+          <button type="button" class="btn" data-action="popup-void" hidden>Void</button>
+          <button type="button" class="btn" data-action="popup-generate-pdf" hidden>Generate PDF</button>
+          <a class="btn" data-popup="download-pdf" href="#" target="_blank" rel="noopener" hidden>Download PDF</a>
+          <button type="button" class="btn" data-action="popup-copy-pay-link" hidden>Copy payment link</button>
+          <button type="button" class="btn btn-danger" data-action="popup-delete" hidden>Delete</button>
+          <a class="btn btn-ghost" data-popup="view-full" href="#">View full invoice →</a>
+        </div>
+      `,
+    })}
+
+    ${entityPopupScript({ entityName: 'invoice', queryParam: 'invoice', apiPrefix: '/api/invoices', supportsCreate: true, renderBody: () => '', renderActions: () => '' })}
 
     <script>
       (function () {
-        function escape(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+        // ---- View popup hydration (run on open) ----
+        var invoicePopup = document.getElementById('entityPopup_invoice');
+        if (invoicePopup) {
+          // v0.12.15: stop the shared infra's click-to-edit from
+          // activating on the view-mode data-entity-field elements.
+          // The invoice popup is a summary, not an edit form —
+          // operators edit on the detail page. Capture phase so
+          // it runs before the document-level click-to-edit handler.
+          invoicePopup.addEventListener('click', function (ev) {
+            var field = ev.target.closest('[data-entity-field]');
+            if (field) ev.stopPropagation();
+          }, true);
+          invoicePopup.addEventListener('entity-popup-opened', function (e) {
+            var detail = e.detail || {};
+            if (detail.mode === 'create') {
+              // Seed the line items editor with one empty row.
+              var container = document.getElementById('line-items');
+              if (container && container.children.length === 0) addLineRow();
+              return;
+            }
+            var card = detail.card;
+            if (!card) return;
+            var invoiceId = card.getAttribute('data-entity-id') || '';
+            var number = card.getAttribute('data-entity-number') || '';
+            var customerId = card.getAttribute('data-entity-customerId') || '';
+            var customerName = card.getAttribute('data-entity-customerName') || '—';
+            var status = card.getAttribute('data-entity-status') || 'draft';
+            var totalCents = parseInt(card.getAttribute('data-entity-totalCents') || '0', 10) || 0;
+            var issuedAt = parseInt(card.getAttribute('data-entity-issuedAt') || '0', 10) || 0;
+            var dueAt = parseInt(card.getAttribute('data-entity-dueAt') || '0', 10) || 0;
+            var dpd = card.getAttribute('data-entity-dpd');
+            var hasPdf = card.getAttribute('data-entity-hasPdf') === '1';
+            var notes = card.getAttribute('data-entity-notes') || '';
 
-        // Line items editor (add/remove rows).
-        var lineItemsContainer = document.getElementById('line-items');
-        var addLineBtn = document.getElementById('add-line');
-        if (lineItemsContainer && addLineBtn) {
-          function addLineRow() {
-            var row = document.createElement('div');
-            row.className = 'area-row';
-            row.innerHTML =
-              '<input type="text" name="li_description" placeholder="Description" />' +
-              '<input type="number" name="li_qty" min="0.01" step="0.01" value="1" />' +
-              '<input type="number" name="li_rate" min="0" step="1" placeholder="Rate (cents)" />' +
-              '<button type="button" class="btn-remove" title="Remove line">×</button>';
-            row.querySelector('.btn-remove').addEventListener('click', function () { row.remove(); });
-            lineItemsContainer.appendChild(row);
-          }
-          addLineBtn.addEventListener('click', addLineRow);
-          // Start with one empty row.
-          addLineRow();
-        }
+            // Number pill (read-only).
+            var numberEl = invoicePopup.querySelector('[data-popup="invoice-number"]');
+            if (numberEl) numberEl.textContent = number;
 
-        var form = document.getElementById('invoice-create-form');
-        if (form) {
-          form.addEventListener('submit', async function (e) {
-            e.preventDefault();
-            var submitBtn = form.querySelector('button[type="submit"]');
-            submitBtn.disabled = true;
-            submitBtn.textContent = 'Creating…';
-            // Collect line items.
-            var lineItems = [];
-            var rowErr = null;
-            form.querySelectorAll('.area-row').forEach(function (row) {
-              var desc = row.querySelector('[name="li_description"]').value.trim();
-              var qty = parseFloat(row.querySelector('[name="li_qty"]').value);
-              var rate = parseInt(row.querySelector('[name="li_rate"]').value, 10);
-              if (!desc) { rowErr = 'Every line item needs a description.'; return; }
-              if (isNaN(qty) || qty < 0) { rowErr = 'Qty must be a positive number.'; return; }
-              if (isNaN(rate) || rate < 0) { rowErr = 'Rate must be a non-negative integer (cents).'; return; }
-              lineItems.push({
-                description: desc,
-                qtyX100: Math.round(qty * 100),
-                rateCents: rate,
-                totalCents: Math.round(qty * rate),
-              });
-            });
-            if (rowErr) { tidyToast(rowErr, 'error'); submitBtn.disabled = false; submitBtn.textContent = 'Create draft invoice'; return; }
-            if (lineItems.length === 0) { tidyToast('Add at least one line item.', 'error'); submitBtn.disabled = false; submitBtn.textContent = 'Create draft invoice'; return; }
-            var body = {
-              customerId: form.querySelector('[name="customerId"]').value,
-              lineItems: lineItems,
-            };
-            var dueDate = form.querySelector('[name="dueDate"]').value;
-            if (dueDate) body.dueDate = new Date(dueDate).getTime();
-            var taxCents = parseInt(form.querySelector('[name="taxCents"]').value, 10);
-            if (!isNaN(taxCents) && taxCents > 0) body.taxCents = taxCents;
-            var notes = form.querySelector('[name="notes"]').value.trim();
-            if (notes) body.notes = notes;
-            try {
-              var res = await fetch('/api/invoices', {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify(body)
-              });
-              var data = await res.json();
-              if (res.ok) {
-                tidyToast('Invoice created', 'success');
-                setTimeout(function () { window.location.href = '/app/money/invoices/' + data.invoice.id; }, 500);
+            // Customer link.
+            var customerEl = invoicePopup.querySelector('[data-popup="customer-link"]');
+            if (customerEl) {
+              customerEl.textContent = customerName;
+              customerEl.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
+            }
+
+            // Status pill (with color matching the card).
+            var statusEl = invoicePopup.querySelector('[data-popup="status-pill"]');
+            if (statusEl) {
+              statusEl.textContent = status;
+              statusEl.setAttribute('class', 'invoice-card-status invoice-card-status-' + status);
+            }
+
+            // Total — format as dollars.
+            var totalEl = invoicePopup.querySelector('[data-popup="total-cents"]');
+            if (totalEl) {
+              var d = Math.floor(totalCents / 100);
+              var c = totalCents - d * 100;
+              totalEl.textContent = '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' : '') + c;
+            }
+
+            // Issued date.
+            var issuedEl = invoicePopup.querySelector('[data-popup="issued-at"]');
+            if (issuedEl) {
+              if (issuedAt > 0) {
+                var di = new Date(issuedAt);
+                issuedEl.textContent = di.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
               } else {
-                tidyToast(data.message || data.error || 'Failed', 'error');
-                submitBtn.disabled = false;
-                submitBtn.textContent = 'Create draft invoice';
+                issuedEl.textContent = '—';
+              }
+            }
+
+            // Due date (with days-late / due-today indicator).
+            var dueEl = invoicePopup.querySelector('[data-popup="due-at"]');
+            if (dueEl) {
+              if (dueAt > 0) {
+                var dd = new Date(dueAt);
+                var dueStr = dd.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+                if (dpd === '' || dpd === null) {
+                  dueEl.textContent = dueStr;
+                } else {
+                  var dpdNum = parseInt(dpd, 10);
+                  if (dpdNum <= 0) {
+                    dueEl.textContent = dueStr + (dpdNum === 0 ? ' · due today' : ' · due in ' + (-dpdNum) + 'd');
+                  } else {
+                    dueEl.textContent = dueStr + ' · ' + dpdNum + 'd late';
+                    dueEl.style.color = dpdNum > 30 ? 'var(--danger)' : 'var(--amber)';
+                  }
+                }
+              } else {
+                dueEl.textContent = 'No due date';
+                dueEl.style.color = 'rgba(0,0,0,0.5)';
+              }
+            }
+
+            // Notes.
+            var notesEl = invoicePopup.querySelector('[data-popup="notes"]');
+            if (notesEl) notesEl.textContent = notes || '—';
+
+            // Action visibility based on status + hasPdf.
+            var actions = invoicePopup.querySelector('[data-entity-popup-actions="view"]');
+            if (actions) {
+              var sendBtn = actions.querySelector('[data-action="popup-send"]');
+              var markPaidBtn = actions.querySelector('[data-action="popup-mark-paid"]');
+              var recordPaymentBtn = actions.querySelector('[data-action="popup-record-payment"]');
+              var voidBtn = actions.querySelector('[data-action="popup-void"]');
+              var generatePdfBtn = actions.querySelector('[data-action="popup-generate-pdf"]');
+              var downloadPdfLink = actions.querySelector('[data-popup="download-pdf"]');
+              var copyPayLinkBtn = actions.querySelector('[data-action="popup-copy-pay-link"]');
+              var deleteBtn = actions.querySelector('[data-action="popup-delete"]');
+              var viewFullLink = actions.querySelector('[data-popup="view-full"]');
+              if (sendBtn) sendBtn.hidden = status !== 'draft';
+              if (markPaidBtn) markPaidBtn.hidden = !(status === 'sent' || status === 'overdue');
+              if (recordPaymentBtn) recordPaymentBtn.hidden = !(status === 'sent' || status === 'overdue');
+              if (voidBtn) voidBtn.hidden = (status === 'void' || status === 'paid');
+              if (generatePdfBtn) generatePdfBtn.hidden = false; // always available
+              if (downloadPdfLink) {
+                downloadPdfLink.hidden = !hasPdf;
+                if (hasPdf) downloadPdfLink.setAttribute('href', '/api/invoices/' + encodeURIComponent(invoiceId) + '/pdf');
+              }
+              if (copyPayLinkBtn) copyPayLinkBtn.hidden = (status === 'draft' || status === 'void');
+              if (deleteBtn) deleteBtn.hidden = status !== 'draft';
+              if (viewFullLink) viewFullLink.setAttribute('href', '/app/outbound/invoices/' + encodeURIComponent(invoiceId));
+            }
+          });
+
+          // ---- Action handlers (delegated on the popup) ----
+          invoicePopup.addEventListener('click', async function (ev) {
+            var btn = ev.target.closest('[data-action^="popup-"]');
+            if (!btn) return;
+            var action = btn.getAttribute('data-action').replace('popup-', '');
+            var invoiceId = invoicePopup.dataset.entityId;
+            if (!invoiceId) return;
+            btn.disabled = true;
+            var oldText = btn.textContent;
+            try {
+              if (action === 'send') {
+                btn.textContent = 'Sending…';
+                var res = await fetch('/api/invoices/' + encodeURIComponent(invoiceId) + '/send', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' });
+                var data = await res.json().catch(function () { return {}; });
+                if (res.ok) { tidyToast('Invoice sent', 'success'); setTimeout(function () { window.location.reload(); }, 500); }
+                else { tidyToast(data.message || data.error || 'Failed', 'error'); btn.disabled = false; btn.textContent = oldText; }
+              } else if (action === 'mark-paid') {
+                btn.textContent = 'Marking…';
+                var totalCents = parseInt((document.querySelector('[data-entity-id="' + invoiceId + '"]') || {}).getAttribute?.('data-entity-totalCents') || '0', 10) || 0;
+                if (!confirm('Mark this invoice as paid in full? This records a $' + (totalCents / 100).toFixed(2) + ' payment as "other" (manual).')) {
+                  btn.disabled = false; btn.textContent = oldText; return;
+                }
+                var res2 = await fetch('/api/invoices/' + encodeURIComponent(invoiceId) + '/payment', {
+                  method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ amountCents: totalCents, method: 'other' })
+                });
+                var d2 = await res2.json().catch(function () { return {}; });
+                if (res2.ok) { tidyToast('Marked as paid', 'success'); setTimeout(function () { window.location.reload(); }, 500); }
+                else { tidyToast(d2.message || 'Failed', 'error'); btn.disabled = false; btn.textContent = oldText; }
+              } else if (action === 'record-payment') {
+                btn.textContent = 'Recording…';
+                var totalCents2 = parseInt((document.querySelector('[data-entity-id="' + invoiceId + '"]') || {}).getAttribute?.('data-entity-totalCents') || '0', 10) || 0;
+                var amount = prompt('Payment amount in cents (e.g. ' + totalCents2 + ' for full):', String(totalCents2));
+                if (amount === null) { btn.disabled = false; btn.textContent = oldText; return; }
+                var amountCents = parseInt(amount, 10);
+                if (isNaN(amountCents) || amountCents < 1) { tidyToast('Invalid amount', 'error'); btn.disabled = false; btn.textContent = oldText; return; }
+                var res3 = await fetch('/api/invoices/' + encodeURIComponent(invoiceId) + '/payment', {
+                  method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ amountCents: amountCents, method: 'other' })
+                });
+                var d3 = await res3.json().catch(function () { return {}; });
+                if (res3.ok) { tidyToast('Payment recorded', 'success'); setTimeout(function () { window.location.reload(); }, 500); }
+                else { tidyToast(d3.message || 'Failed', 'error'); btn.disabled = false; btn.textContent = oldText; }
+              } else if (action === 'void') {
+                btn.textContent = 'Voiding…';
+                if (!confirm("Void this invoice? You can't undo in v1.")) { btn.disabled = false; btn.textContent = oldText; return; }
+                var res4 = await fetch('/api/invoices/' + encodeURIComponent(invoiceId), {
+                  method: 'PATCH', credentials: 'include', headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ status: 'void' })
+                });
+                var d4 = await res4.json().catch(function () { return {}; });
+                if (res4.ok) { tidyToast('Voided', 'success'); setTimeout(function () { window.location.reload(); }, 500); }
+                else { tidyToast(d4.message || 'Failed', 'error'); btn.disabled = false; btn.textContent = oldText; }
+              } else if (action === 'generate-pdf') {
+                btn.textContent = 'Rendering…';
+                var res5 = await fetch('/api/invoices/' + encodeURIComponent(invoiceId) + '/pdf', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' });
+                var d5 = await res5.json().catch(function () { return {}; });
+                if (res5.ok) { tidyToast('PDF generated', 'success'); window.open('/api/invoices/' + encodeURIComponent(invoiceId) + '/pdf', '_blank'); setTimeout(function () { window.location.reload(); }, 700); }
+                else { tidyToast(d5.message || 'Failed', 'error'); btn.disabled = false; btn.textContent = oldText; }
+              } else if (action === 'delete') {
+                btn.textContent = 'Deleting…';
+                if (!confirm('Delete this draft invoice?')) { btn.disabled = false; btn.textContent = oldText; return; }
+                var res6 = await fetch('/api/invoices/' + encodeURIComponent(invoiceId), { method: 'DELETE', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' });
+                if (res6.ok) { tidyToast('Deleted', 'success'); setTimeout(function () { window.location.href = '/app/outbound/invoices'; }, 500); }
+                else { var d6 = await res6.json().catch(function () { return {}; }); tidyToast(d6.message || 'Failed', 'error'); btn.disabled = false; btn.textContent = oldText; }
+              } else if (action === 'copy-pay-link') {
+                var url = window.location.origin + '/pay/' + invoiceId;
+                try { await navigator.clipboard.writeText(url); tidyToast('Payment link copied', 'success'); btn.disabled = false; btn.textContent = oldText; }
+                catch (e) { tidyToast('Copy failed: ' + url, 'error'); btn.disabled = false; btn.textContent = oldText; }
               }
             } catch (err) {
               tidyToast('Network error', 'error');
-              submitBtn.disabled = false;
-              submitBtn.textContent = 'Create draft invoice';
+              btn.disabled = false;
+              btn.textContent = oldText;
             }
           });
         }
 
-        // Delete (drafts only).
-        document.addEventListener('click', async function (ev) {
-          var btn = ev.target.closest('[data-action="delete"][data-invoice-id]');
-          if (!btn) return;
-          var id = btn.getAttribute('data-invoice-id');
-          if (!id) return;
-          if (!confirm('Delete this draft invoice?')) return;
-          btn.disabled = true;
+        // ---- Line items editor (used by the create popup) ----
+        function addLineRow() {
+          var container = document.getElementById('line-items');
+          if (!container) return;
+          var row = document.createElement('div');
+          row.className = 'area-row';
+          row.innerHTML =
+            '<input class="form-input" type="text" name="li_description" placeholder="Description" maxlength="200" autocomplete="off" style="flex:2;" />' +
+            '<input class="form-input" type="text" name="li_qty" inputmode="decimal" value="1" placeholder="Qty" style="flex:1;" />' +
+            '<input class="form-input" type="text" name="li_rate" inputmode="numeric" placeholder="Rate (¢)" style="flex:1;" />' +
+            '<button type="button" class="btn-remove" title="Remove line" aria-label="Remove line item">×</button>';
+          row.querySelector('.btn-remove').addEventListener('click', function () { row.remove(); });
+          container.appendChild(row);
+        }
+        document.addEventListener('click', function (ev) {
+          var addBtn = ev.target.closest('#add-line');
+          if (addBtn) addLineRow();
+        });
+
+        // ---- Create form submit (popup) ----
+        document.addEventListener('submit', async function (e) {
+          var form = e.target.closest('#invoice-create-form');
+          if (!form) return;
+          e.preventDefault();
+          var submitBtn = form.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Creating…';
+          }
+          var lineItems = [];
+          var rowErr = null;
+          form.querySelectorAll('.area-row').forEach(function (row) {
+            var desc = row.querySelector('[name="li_description"]').value.trim();
+            var qty = parseFloat(row.querySelector('[name="li_qty"]').value);
+            var rate = parseInt(row.querySelector('[name="li_rate"]').value, 10);
+            if (!desc) { rowErr = 'Every line item needs a description.'; return; }
+            if (isNaN(qty) || qty < 0) { rowErr = 'Qty must be a positive number.'; return; }
+            if (isNaN(rate) || rate < 0) { rowErr = 'Rate must be a non-negative integer (cents).'; return; }
+            lineItems.push({
+              description: desc,
+              qtyX100: Math.round(qty * 100),
+              rateCents: rate,
+              totalCents: Math.round(qty * rate),
+            });
+          });
+          if (rowErr) { tidyToast(rowErr, 'error'); if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Create draft invoice'; } return; }
+          if (lineItems.length === 0) { tidyToast('Add at least one line item.', 'error'); if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Create draft invoice'; } return; }
+          var body = {
+            customerId: form.querySelector('[name="customerId"]').value,
+            lineItems: lineItems,
+          };
+          var dueDate = form.querySelector('[name="dueDate"]').value;
+          if (dueDate) body.dueDate = new Date(dueDate).getTime();
+          var taxCents = parseInt(form.querySelector('[name="taxCents"]').value, 10);
+          if (!isNaN(taxCents) && taxCents > 0) body.taxCents = taxCents;
+          var notes = form.querySelector('[name="notes"]').value.trim();
+          if (notes) body.notes = notes;
           try {
-            var res = await fetch('/api/invoices/' + id, { method: 'DELETE', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
+            var res = await fetch('/api/invoices', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(body)
+            });
+            var data = await res.json().catch(function () { return {}; });
             if (res.ok) {
-              tidyToast('Deleted', 'success');
-              setTimeout(function () { window.location.reload(); }, 400);
+              tidyToast('Invoice created', 'success');
+              setTimeout(function () { window.location.href = '/app/outbound/invoices/' + data.invoice.id + '?b=' + Date.now(); }, 500);
             } else {
-              var data = await res.json().catch(function () { return {}; });
-              tidyToast(data.message || 'Failed', 'error');
-              btn.disabled = false;
+              tidyToast(data.message || data.error || 'Failed', 'error');
+              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Create draft invoice'; }
             }
           } catch (err) {
             tidyToast('Network error', 'error');
-            btn.disabled = false;
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Create draft invoice'; }
           }
         });
       })();

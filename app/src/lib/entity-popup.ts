@@ -90,6 +90,22 @@ export type EntityPopupConfig = {
   /** Render the popup action buttons (footer). Called with (mode,
    *  entity). The page's renderer is responsible for the buttons. */
   renderActions?: (opts: { mode: 'view' | 'create'; entity: Record<string, string> | null }) => string;
+  /** Field name + transform map for the inline-edit PATCH body.
+   *  Maps the form's data-entity-field name to the API's field
+   *  name. Without this map, the PATCH body uses the form field
+   *  name verbatim (which is correct when the form fields match
+   *  the API — e.g. customers/prospects). For entities like
+   *  price profiles where the form uses display-friendly names
+   *  ("wage") but the API uses technical names
+   *  ("wagePerHourCents"), the map is required for the inline
+   *  edit to persist anything.
+   *
+   *  The transform function takes the form-side value (e.g.
+   *  "22.50" for wage in dollars) and returns the API-side value
+   *  (e.g. 2250 for wagePerHourCents in cents). If the value
+   *  can't be parsed, the patch is aborted (returns null) so the
+   *  server never receives a half-converted body. */
+  fieldMap?: Record<string, { apiField: string; transform?: (formValue: string) => unknown }>;
 };
 
 // ---------------------------------------------------------------------------
@@ -143,9 +159,21 @@ export function renderEntityPopup(config: EntityPopupConfig): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Returns the CSS string for the popup. Called once in the page
- * render. Idempotent — the CSS is the same for every entity type;
- * the per-entity styling is via the data-entity-popup="<name>"
+ * Returns the raw CSS string for the popup (NOT wrapped in a
+ * <style> tag). The caller is responsible for putting the output
+ * inside a <style> block:
+ *
+ *   - page.ts includes it in PAGE_CSS, which is wrapped in
+ *     <style>${PAGE_CSS}</style> by the page shell. EVERY page
+ *     that uses renderShell gets the popup styles for free.
+ *   - Do NOT call this from a route's body template literal —
+ *     it will render as visible text on the page. (This was the
+ *     v0.12.15 bug: four route files were dumping
+ *     `${entityPopupCss()}` into the body and the user saw the
+ *     CSS as a giant block of text on the pipeline page.)
+ *
+ * Idempotent — the CSS is the same for every entity type; the
+ * per-entity styling is via the data-entity-popup="<name>"
  * attribute.
  */
 export function entityPopupCss(): string {
@@ -176,7 +204,7 @@ export function entityPopupCss(): string {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 540px;
+  max-width: 720px;
   max-height: calc(100vh - 48px);
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
@@ -184,7 +212,12 @@ export function entityPopupCss(): string {
   color: var(--ink);
   border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
-  padding: 32px 36px 28px;
+  /* v0.12.20 (2026-08-12) — extra bottom padding so the
+     form-footer's padding-bottom: 32px has somewhere to land.
+     Layout: content -> spacing -> footer -> spacing -> bottom.
+     40px on the bottom + 32px inside the form-footer = 72px
+     between the last button and the card's bottom edge. */
+  padding: 32px 40px 40px;
   box-shadow:
     0 0 60px 12px rgba(167, 139, 250, 0.22),
     0 24px 64px rgba(0, 0, 0, 0.5),
@@ -198,6 +231,18 @@ export function entityPopupCss(): string {
 @media (prefers-reduced-motion: reduce) {
   .entity-popup-backdrop,
   .entity-popup-card { animation: none; }
+}
+/* v0.12.19 (2026-08-12) — per-entity card widths. The bid
+   popup has 9-10 form rows + a Pricing section + a footer with
+   4-8 action buttons. At the default 720px max-width the popup
+   scrolls vertically on most laptops (1080p) and the rows are
+   cramped horizontally. Bumping the bid popup to 960px gives
+   the rows breathing room and keeps the popup under a single
+   viewport on most desktop screens. Other popups (prospects,
+   customers, schedule, etc.) stay at 720px — they have fewer
+   rows and look fine at the default width. */
+[data-entity-popup="bid"] .entity-popup-card {
+  max-width: 960px;
 }
 .entity-popup-close {
   position: absolute;
@@ -335,6 +380,26 @@ export function entityPopupScript(config: EntityPopupConfig): string {
   const apiPrefix = config.apiPrefix;
   const updateUrl = config.updateUrl !== false; // default true
   const id = `entityPopup_${entityName}`;
+  // fieldMap is JSON-serializable, but the transform functions are
+  // not (closures). We pre-stringify the data and rehydrate it
+  // inside the script so the transformer closures can be defined
+  // inline. Each transform is keyed by form-field-name and the
+  // function body is serialized as a string + eval'd inside the
+  // script. The page never gets to inject arbitrary code here —
+  // the fieldMap is hard-coded by the page author, not user input.
+  // (We could push the transforms to a shared registry if we end
+  // up with more than 2-3 entities that need them; v1 just inlines.)
+  const fieldMapSerial: Record<string, { apiField: string; transformSrc: string | null }> = {};
+  if (config.fieldMap) {
+    for (const formField of Object.keys(config.fieldMap)) {
+      const entry = config.fieldMap[formField];
+      if (!entry) continue;
+      fieldMapSerial[formField] = {
+        apiField: entry.apiField,
+        transformSrc: entry.transform ? entry.transform.toString() : null,
+      };
+    }
+  }
   // The JS is wrapped in a <script> tag so the browser executes it.
   // See the comment on the function above.
   return `<script>
@@ -343,6 +408,14 @@ export function entityPopupScript(config: EntityPopupConfig): string {
   var queryParam = ${JSON.stringify(queryParam)};
   var apiPrefix = ${JSON.stringify(apiPrefix)};
   var updateUrl = ${JSON.stringify(updateUrl)};
+  var fieldMapSerial = ${JSON.stringify(fieldMapSerial)};
+  // Rehydrate transform functions from their source. The keys are
+  // hard-coded by the page author, so the eval'd code is trusted.
+  var fieldMap = {};
+  Object.keys(fieldMapSerial).forEach(function (k) {
+    var e = fieldMapSerial[k];
+    fieldMap[k] = { apiField: e.apiField, transform: e.transformSrc ? eval('(' + e.transformSrc + ')') : null };
+  });
   var popup = document.getElementById(${JSON.stringify(id)});
   if (!popup) return;
   var lastFocus = null;
@@ -392,9 +465,44 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     return entity;
   }
 
+  // Read the entity with the FORM's camelCase field names as the
+  // keys. HTML attribute names are case-insensitive — the DOM
+  // lowercases them — so card.getAttribute on a camelCase data
+  // attribute (e.g. "data-entity-buildingId") still returns the
+  // value, but the underlying attr.name is lowercased to
+  // "data-entity-buildingid". The naive readEntityFromCard above
+  // stores the value under the lowercased key, which then fails
+  // the lookup entity["buildingId"] (camelCase, used by the
+  // form's data-entity-field spans). Fix: walk the form's view-
+  // mode body's data-entity-field names (which the renderEntity
+  // helpers keep in their original camelCase) and re-key the
+  // entity with the camelCase names. This way the page's HTML
+  // can use either casing for its data-entity-* attrs and the
+  // shared hydration always finds the value.
+  function readEntityFromCardWithForm() {
+    var card = popup._lastCard;
+    if (!card) return {};
+    var entity = readEntityFromCard(card);
+    var viewBody = popup.querySelector('[data-entity-popup-body="view"]');
+    if (!viewBody) return entity;
+    var lcToOrig = {};
+    viewBody.querySelectorAll('[data-entity-field]').forEach(function (el) {
+      var name = el.getAttribute('data-entity-field');
+      if (name) lcToOrig[name.toLowerCase()] = name;
+    });
+    var fixed = { id: entity.id };
+    Object.keys(entity).forEach(function (k) {
+      var orig = lcToOrig[k.toLowerCase()] || k;
+      fixed[orig] = entity[k];
+    });
+    return fixed;
+  }
+
   // ----- Open / close -----
   function openPopup(card, pushUrl) {
-    var entity = readEntityFromCard(card);
+    // Stash the card so the entity-reading helper can find it.
+    popup._lastCard = card;
+    var entity = readEntityFromCardWithForm();
     // Stash the entity id on the popup so inline-edit handlers
     // (and bespoke page-side handlers) know what to PATCH.
     popup.dataset.entityId = entity.id;
@@ -581,15 +689,33 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     // add a data-form-type attribute if we get more textareas.
     var isName = span.classList.contains('form-name-static');
     var isTextarea = !isName && (fieldName === 'notes' || fieldName === 'description');
+    // Numeric fields get inputmode=decimal on mobile so the user
+    // gets the number pad. The fieldMap carries the wire type, but
+    // the inline edit only sees the field name — so we use a
+    // hand-rolled heuristic. Add a field here when a new entity
+    // gets a numeric field that should be inline-edited.
+    var numericFields = {
+      wage: 1, overhead: 1, profit: 1, consumables: 1,
+      sqft: 1, numRooms: 1, visitsPerMonth: 1, rate: 1, hours: 1,
+    };
+    var isNumeric = !isTextarea && !isName && numericFields[fieldName] === 1;
     var input;
     if (isTextarea) {
       input = document.createElement('textarea');
       input.rows = 3;
       input.className = 'entity-popup-inline-input entity-popup-inline-textarea form-textarea';
+      // Textarea fields (notes, description) have a 2000-char cap
+      // matching the create-mode form.
+      input.maxLength = 2000;
     } else if (isName) {
       input = document.createElement('input');
       input.type = 'text';
       input.className = 'entity-popup-inline-input form-name';
+    } else if (isNumeric) {
+      input = document.createElement('input');
+      input.type = 'text';
+      input.inputMode = 'decimal';
+      input.className = 'entity-popup-inline-input form-input';
     } else {
       input = document.createElement('input');
       input.type = 'text';
@@ -598,7 +724,24 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     input.value = original;
     input.setAttribute('data-original', original);
     input.setAttribute('data-entity-input-for', fieldName);
-    input.placeholder = 'Click to edit';
+    // Match the create-mode maxlength for the common fields so the
+    // user can't exceed the API cap. The fieldMap / API returns a
+    // 400 if exceeded — a soft client-side cap is friendlier.
+    var maxLengthByField = {
+      name: 200, contactName: 200, contactEmail: 200, contactPhone: 50,
+      address: 500, notes: 2000, description: 2000,
+      wage: 8, overhead: 4, profit: 4, consumables: 8,
+      sqft: 9, numRooms: 6, visitsPerMonth: 4, rate: 6, hours: 6,
+    };
+    if (maxLengthByField[fieldName]) input.maxLength = maxLengthByField[fieldName];
+    // Apply the right autocomplete hint so password managers and
+    // mobile keyboards work correctly.
+    if (fieldName === 'contactEmail' || /email/i.test(fieldName)) input.autocomplete = 'email';
+    else if (fieldName === 'contactPhone' || /phone/i.test(fieldName)) input.autocomplete = 'tel';
+    else if (fieldName === 'name') input.autocomplete = 'name';
+    else if (fieldName === 'address') input.autocomplete = 'street-address';
+    else input.autocomplete = 'off';
+    input.placeholder = isNumeric ? '0' : 'Click to edit';
     span.dataset.editing = '1';
     span.style.display = 'none';
     span.parentNode.insertBefore(input, span.nextSibling);
@@ -647,6 +790,44 @@ export function entityPopupScript(config: EntityPopupConfig): string {
       input.remove();
       return;
     }
+    // Translate the form-side field name + value to the API-side
+    // (via the optional fieldMap on the config). For customers /
+    // prospects the form fields already match the API, so fieldMap
+    // is undefined and we PATCH { <fieldName>: newValue } verbatim.
+    // For profiles the form uses "wage" (dollars) but the API uses
+    // "wagePerHourCents" (cents) — the fieldMap carries the
+    // translate + the transform function.
+    var apiField = fieldName;
+    var apiValue = newValue;
+    if (typeof fieldMap === 'object' && fieldMap && fieldMap[fieldName]) {
+      var entry = fieldMap[fieldName];
+      apiField = entry.apiField;
+      if (typeof entry.transform === 'function') {
+        try {
+          var transformed = entry.transform(newValue);
+          // A return value of null means "abort the PATCH" (the
+          // value couldn't be parsed cleanly, e.g. "abc" for a
+          // number). Show the error toast and keep the input open
+          // so the user can fix it.
+          if (transformed === null) {
+            input.disabled = false;
+            input.focus();
+            if (typeof window.tidyToast === 'function') {
+              window.tidyToast('Invalid value for ' + (entry.apiField || fieldName), 'error');
+            }
+            return;
+          }
+          apiValue = transformed;
+        } catch (err) {
+          input.disabled = false;
+          input.focus();
+          if (typeof window.tidyToast === 'function') {
+            window.tidyToast('Invalid value for ' + (entry.apiField || fieldName), 'error');
+          }
+          return;
+        }
+      }
+    }
     input.disabled = true;
     try {
       var res = await fetch(apiPrefix + '/' + encodeURIComponent(entityId), {
@@ -655,7 +836,7 @@ export function entityPopupScript(config: EntityPopupConfig): string {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify((function () {
           var body = {};
-          body[fieldName] = newValue;
+          body[apiField] = apiValue;
           return body;
         })())
       });
@@ -665,6 +846,8 @@ export function entityPopupScript(config: EntityPopupConfig): string {
         span.dataset.editing = '0';
         span.style.display = '';
         // Update the source card so the list reflects the change.
+        // Use the FORM-side field name for the card attr (the card
+        // stores the display form, not the API wire value).
         var card = document.querySelector('[data-entity-card="' + entityName + '"][data-entity-id="' + entityId.replace(/"/g, '\\\\"') + '"]');
         if (card) {
           var cardAttrName = 'data-entity-' + fieldName;
@@ -788,17 +971,70 @@ export type FieldRowOpts = {
   /** Trailing suffix (e.g. "$/hr", "%", "¢/sqft"). */
   suffix?: string;
   /** Input type for create mode. Default 'text'. */
-  inputType?: 'text' | 'email' | 'tel' | 'url' | 'number' | 'textarea';
+  inputType?: 'text' | 'email' | 'tel' | 'url' | 'number' | 'textarea' | 'datetime-local' | 'date' | 'time';
   /** Placeholder for create mode. */
   placeholder?: string;
   /** Max length for the input. */
   maxLength?: number;
   /** Whether the field is required. Default false. */
   required?: boolean;
+  /** Override the auto-derived inputmode. Most callers should let
+   *  the helper derive it from `inputType` — this is only for the
+   *  cases where the field is text-shaped but the user types
+   *  digits (e.g. zip code, employee ID, square footage). */
+  inputMode?: 'text' | 'numeric' | 'decimal' | 'tel' | 'email' | 'url' | 'search';
+  /** Override the auto-derived autocomplete hint. Most callers
+   *  should let the helper derive it. */
+  autoComplete?: string;
+  /** Min value (number inputs only). */
+  min?: number;
+  /** Max value (number inputs only). */
+  max?: number;
+  /** Step (number inputs only). Default 'any' for type=number. */
+  step?: number | 'any';
 };
 
+/** Derive the right `inputmode` from an input type. Returns the
+ *  hint that mobile keyboards should use. Falls back to 'text'. */
+function deriveInputMode(inputType: FieldRowOpts['inputType']): NonNullable<FieldRowOpts['inputMode']> {
+  switch (inputType) {
+    case 'email':   return 'email';
+    case 'tel':     return 'tel';
+    case 'url':     return 'url';
+    case 'number':  return 'decimal';
+    default:        return 'text';
+  }
+}
+
+/** Derive a sensible `autocomplete` hint from the field name +
+ *  type. Returns the empty string when there's no good hint. */
+function deriveAutoComplete(field: string, inputType: FieldRowOpts['inputType']): string {
+  const f = field.toLowerCase();
+  if (inputType === 'email' || f === 'email' || f.includes('email')) return 'email';
+  if (inputType === 'tel' || f === 'phone' || f.includes('phone')) return 'tel';
+  if (f === 'name' || f === 'contactname' || f.endsWith('name')) return 'name';
+  if (f === 'address' || f.endsWith('address')) return 'street-address';
+  if (f === 'city') return 'address-level2';
+  if (f === 'state' || f === 'region') return 'address-level1';
+  if (f === 'zip' || f === 'zipcode' || f === 'postal') return 'postal-code';
+  if (f === 'country') return 'country-name';
+  if (f === 'company' || f === 'organization') return 'organization';
+  if (f === 'notes' || f === 'description' || f === 'comment') return 'off';
+  return 'off';
+}
+
 /** One form row. The view-mode span carries data-entity-field so
- *  the shared script's inline-edit handler can find it on click. */
+ *  the shared script's inline-edit handler can find it on click.
+ *  v0.12.19 (2026-08-12): the suffix is rendered INSIDE the
+ *  form-mode view + create divs (and BEFORE the value), so the
+ *  value is the rightmost item in the row. Previously the suffix
+ *  was a sibling of the form-mode divs — that placed the value
+ *  in the middle of the row with the suffix to its right, which
+ *  read as "22.50 $/hr" (suffix after value) and put the data
+ *  in the middle instead of fully on the right. With the suffix
+ *  inline, the row reads as "Wage: $/hr 22.50" (suffix unit
+ *  first, value last) — the user data is fully right-bound,
+ *  matching the dashboard / prospects / schedule popups. */
 export function renderEntityFieldRow(opts: FieldRowOpts): string {
   const suffix = opts.suffix ? `<span class="form-suffix">${escape(opts.suffix)}</span>` : '';
   const label = opts.label
@@ -807,22 +1043,64 @@ export function renderEntityFieldRow(opts: FieldRowOpts): string {
 
   // View-mode span (no input — the shared script swaps it on click).
   // data-entity-field matches the convention the shared script
-  // reads; the click-to-edit hydration comes for free.
+  // reads; the click-to-edit hydration comes for free. Suffix
+  // appears FIRST so the value is the rightmost item in the row.
   const viewMode = `
+    ${suffix}
     <span class="form-value" data-entity-field="${escape(opts.field)}" data-popup="${escape(opts.field)}" tabindex="0">${escape(opts.value ?? '')}</span>
   `;
-  // Create-mode input. Same field name, type from opts.
+  // Create-mode input. Same field name, type from opts. Suffix
+  // mirrors the view-mode order so the input keeps its left-side
+  // unit label as the value grows.
   const inputType = opts.inputType ?? 'text';
-  const createMode = inputType === 'textarea'
-    ? `<textarea class="form-textarea" name="${escape(opts.field)}"${opts.placeholder ? ` placeholder="${escape(opts.placeholder)}"` : ''}${opts.maxLength ? ` maxlength="${opts.maxLength}"` : ''}${opts.required ? ' required' : ''}>${escape(opts.defaultValue ?? '')}</textarea>`
-    : `<input class="form-input" type="${inputType}" name="${escape(opts.field)}" value="${escape(opts.defaultValue ?? '')}"${opts.placeholder ? ` placeholder="${escape(opts.placeholder)}"` : ''}${opts.maxLength ? ` maxlength="${opts.maxLength}"` : ''}${opts.required ? ' required' : ''} />`;
+  const inputMode = opts.inputMode ?? deriveInputMode(inputType);
+  const autoComplete = opts.autoComplete ?? deriveAutoComplete(opts.field, inputType);
+  const acAttr = autoComplete ? ` autocomplete="${autoComplete}"` : ' autocomplete="off"';
+  const imAttr = inputMode ? ` inputmode="${inputMode}"` : '';
+  const numAttrs = inputType === 'number'
+    ? `${opts.min !== undefined ? ` min="${opts.min}"` : ''}${opts.max !== undefined ? ` max="${opts.max}"` : ''}${opts.step !== undefined ? ` step="${opts.step}"` : ` step="any"`}`
+    : '';
+  const createInput = inputType === 'textarea'
+    ? `<textarea class="form-textarea" name="${escape(opts.field)}"${opts.placeholder ? ` placeholder="${escape(opts.placeholder)}"` : ''}${opts.maxLength ? ` maxlength="${opts.maxLength}"` : ''}${opts.required ? ' required' : ''}${acAttr}>${escape(opts.defaultValue ?? '')}</textarea>`
+    : `<input class="form-input" type="${inputType}" name="${escape(opts.field)}" value="${escape(opts.defaultValue ?? '')}"${opts.placeholder ? ` placeholder="${escape(opts.placeholder)}"` : ''}${opts.maxLength ? ` maxlength="${opts.maxLength}"` : ''}${opts.required ? ' required' : ''}${acAttr}${imAttr}${numAttrs} />`;
 
   return `
     <div class="form-row" data-form-field="${escape(opts.field)}">
       ${label}
       <div data-form-mode="view">${viewMode}</div>
+      <div data-form-mode="create" hidden>${createInput}${suffix}</div>
+    </div>
+  `;
+}
+
+/** A form-row with a <select> instead of an input. Used for enum
+ *  fields like prospect.source ('manual' / 'web_form' / 'referral').
+ *  The view-mode span shows the current value (e.g. "web_form");
+ *  the create-mode select has the same options with the current
+ *  value pre-selected. Inline edit swaps the view span for a
+ *  select on click; the user picks; on blur the new value PATCHes.
+ *  v1 doesn't support click-to-edit on selects (the user has to
+ *  open the dropdown to commit), but the data-entity-field attr
+ *  is set so future infra (or the page's bespoke handler) can hook
+ *  in. */
+export interface SelectRowOption {
+  value: string;
+  label: string;
+}
+export function renderEntitySelectRow(opts: { field: string; label: string; options: SelectRowOption[]; value?: string; defaultValue?: string; required?: boolean; }): string {
+  const value = opts.value ?? '';
+  const viewMode = `<span class="form-value" data-entity-field="${escape(opts.field)}" data-popup="${escape(opts.field)}" tabindex="0">${escape(value)}</span>`;
+  const defaultValue = opts.defaultValue ?? value;
+  const optionsHtml = opts.options.map((o) => {
+    const selected = o.value === defaultValue;
+    return `<option value="${escape(o.value)}"${selected ? ' selected' : ''}>${escape(o.label)}</option>`;
+  }).join('');
+  const createMode = `<select class="form-select" name="${escape(opts.field)}"${opts.required ? ' required' : ''}>${optionsHtml}</select>`;
+  return `
+    <div class="form-row" data-form-field="${escape(opts.field)}">
+      <span class="form-label">${escape(opts.label)}</span>
+      <div data-form-mode="view">${viewMode}</div>
       <div data-form-mode="create" hidden>${createMode}</div>
-      ${suffix}
     </div>
   `;
 }

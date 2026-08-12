@@ -25,8 +25,10 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
+import { renderEntityPopup, entityPopupScript } from '../lib/entity-popup';
+import { bidPopupConfig } from '../lib/bid-popup';
 
 const appBids = new Hono<{
   Bindings: Env;
@@ -124,9 +126,12 @@ function renderBidsList(
     qs: URLSearchParams;
     customerNameById: Record<string, string>;
     prospectNameById: Record<string, string>;
+    buildingNameById: Record<string, string>;
+    profileNameById: Record<string, string>;
+    lineItemCountById: Record<string, number>;
   }
 ): string {
-  const { bids, status, q, qs, customerNameById, prospectNameById } = opts;
+  const { bids, status, q, qs, customerNameById, prospectNameById, buildingNameById, profileNameById, lineItemCountById } = opts;
 
   const filterLinks = [
     `<a href="${buildHref(BASE, qs, { status: null })}"${status === null ? ' class="active"' : ''}>All</a>`,
@@ -153,7 +158,7 @@ function renderBidsList(
           ? `Nothing matches &ldquo;${escape(q)}&rdquo;${status ? ` in ${status}` : ''}.`
           : 'Build your first bid to see it here — or import a sample CSV to see the full pipeline populate.'}</p>
         <div class="action-bar" style="justify-content:center;">
-          <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
+          <a class="btn btn-primary" href="/app/pipeline/bids/generator">+ New bid</a>
           <a class="btn" href="/app/import">Import CSV</a>
           ${status === null && !q ? '<a class="btn" href="/app/pipeline">View pipeline</a>' : ''}
           ${q || status ? `<a class="btn" href="${BASE}">Clear filters</a>` : ''}
@@ -177,7 +182,33 @@ function renderBidsList(
             const viewedLine = viewedAtIso
               ? `<div class="bid-card-viewed" title="Last viewed ${escape(formatAbsoluteDate(viewedAtIso))}">👁 viewed ${escape(formatRelativeDate(viewedAtIso))}</div>`
               : '';
-            return `<li><a class="bid-card" href="/app/bids/${escape(b.id)}" aria-label="Open ${escape(b.title)}">
+            const updatedAtMs = b.updatedAt instanceof Date ? b.updatedAt.getTime() : Number(b.updatedAt);
+            // v0.12.14 — entity-popup pattern. The card carries every
+            // field the popup body needs as data-entity-* attrs, so
+            // the shared infra hydrates the popup on open without a
+            // separate fetch. Click opens the shared bid popup
+            // (lib/bid-popup.ts) — same body as the pipeline view,
+            // same bespoke status transitions + PDF / share / invoice
+            // / send-for-signature actions. The href stays for
+            // right-click / screen readers — the shared click handler
+            // calls preventDefault.
+            return `<li><a class="bid-card" href="/app/pipeline/bids/${escape(b.id)}"
+              aria-label="Open ${escape(b.title)}"
+              data-entity-card="bid"
+              data-entity-id="${escape(b.id)}"
+              data-entity-name="${escape(b.title)}"
+              data-entity-customerId="${escape(b.customerId ?? '')}"
+              data-entity-customerName="${escape(partyName)}"
+              data-entity-profileId="${escape(b.priceProfileId ?? '')}"
+              data-entity-profileName="${escape(profileNameById[b.priceProfileId ?? ''] ?? '')}"
+              data-entity-buildingId="${escape(b.buildingId ?? '')}"
+              data-entity-buildingName="${escape(buildingNameById[b.buildingId ?? ''] ?? '')}"
+              data-entity-status="${escape(bidStatus)}"
+              data-entity-totalCents="${b.totalCents}"
+              data-entity-visitsPerMonth="${b.visitsPerMonth}"
+              data-entity-lineItemCount="${lineItemCountById[b.id] ?? 0}"
+              data-entity-hasPdf="${b.pdfR2Key ? '1' : '0'}"
+              data-entity-updatedAt="${updatedAtMs}">
               <div class="bid-card-info">
                 <div class="bid-card-title">${escape(b.title)}</div>
                 <div class="bid-card-customer">${escape(partyName)}${escape(visits)}</div>
@@ -195,6 +226,7 @@ function renderBidsList(
 
   return `
     <div class="shell">
+      <a class="back-link" href="/app/pipeline">← Back to Pipeline</a>
       <div class="page-head">
         <div>
           <span class="eyebrow">${bids.length} ${bids.length === 1 ? 'bid' : 'bids'}${q ? ` matching &ldquo;${escape(q)}&rdquo;` : ''}${status ? ` · ${status}` : ''}</span>
@@ -202,21 +234,400 @@ function renderBidsList(
           <p class="page-sub">Build, save, and send bids to prospects.</p>
         </div>
         <div class="action-bar">
-          <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
+          <a class="btn btn-primary" href="/app/pipeline/bids/generator">+ New bid</a>
           <a class="btn" href="/app/import">Import CSV</a>
-          <a class="btn" href="/app/pipeline">Pipeline</a>
         </div>
       </div>
-      ${renderTabSubnav('/app/pipeline/bids', [
-        { href: '/app/pipeline', label: 'Pipeline' },
-        { href: '/app/pipeline/bids', label: 'Bids' },
-        { href: '/app/pipeline/customers', label: 'Customers' },
-        { href: '/app/pipeline/prospects', label: 'Prospects' },
-        { href: '/app/pipeline/profiles', label: 'Profiles' },
-        { href: '/app/pipeline/lost', label: 'Lost' },
-      ])}
       ${body}
     </div>
+
+    ${renderEntityPopup(bidPopupConfig())}
+
+    ${entityPopupScript(bidPopupConfig())}
+
+    <script>
+      (function () {
+        // ---------------------------------------------------------------
+        // Bid-popup bespoke bits (v0.12.14). The shared entity-popup
+        // infra handles the chrome (open/close, URL state, click-
+        // to-edit). This page-side script hydrates the data-popup
+        // hooks in the bid popup body:
+        //   - title (id is the same, the body uses form-name-static)
+        //   - status pill (color + label)
+        //   - per-visit + monthly formatting
+        //   - PDF link actions (Download / Open / Generate)
+        //   - action visibility per status
+        //   - status transitions (Mark sent/won/lost, Reopen)
+        //   - create-invoice + share + send-for-signature + duplicate
+        // The list view updates the source card in place after a
+        // status change (move it to the right filter-pill group, or
+        // hide it if a status filter is active and the new status
+        // doesn't match).
+        // ---------------------------------------------------------------
+        var popup = document.getElementById('entityPopup_bid');
+        if (!popup) return;
+
+        var STATUS_LABELS = { draft: 'Draft', sent: 'Sent', viewed: 'Viewed', won: 'Won', lost: 'Lost' };
+        var STATUS_BG = {
+          draft:  'rgba(0, 0, 0, 0.10)',
+          sent:   'rgba(212, 175, 55, 0.30)',
+          viewed: 'rgba(167, 139, 250, 0.55)',
+          won:    'rgba(111, 191, 115, 0.40)',
+          lost:   'rgba(199, 90, 60, 0.28)',
+        };
+        var STATUS_FG = {
+          draft:  'rgba(0, 0, 0, 0.78)',
+          sent:   '#6b4f00',
+          viewed: '#3d1a7a',
+          won:    '#1f5a2a',
+          lost:   '#6b0000',
+        };
+
+        function formatMoney(c) {
+          if (c == null || c === '') return '—';
+          var n = Number(c);
+          if (!isFinite(n)) return '—';
+          var sign = n < 0 ? '-' : '';
+          var abs = Math.abs(n);
+          var d = Math.floor(abs / 100);
+          var ce = abs - d * 100;
+          return sign + '$' + d.toLocaleString('en-US') + '.' + (ce < 10 ? '0' : '') + ce;
+        }
+
+        function setBusy(action, on) {
+          var btn = popup.querySelector('[data-action="' + action + '"]');
+          if (!btn) return;
+          if (on) {
+            btn.dataset._oldText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Working…';
+          } else {
+            btn.disabled = false;
+            if (btn.dataset._oldText) {
+              btn.textContent = btn.dataset._oldText;
+              delete btn.dataset._oldText;
+            }
+          }
+        }
+
+        // ----- View-mode hydration -----
+        popup.addEventListener('entity-popup-opened', function (ev) {
+          if (!ev.detail || ev.detail.mode !== 'view') return;
+          var card = ev.detail.card;
+          if (!card) return;
+          var status = card.getAttribute('data-entity-status') || 'draft';
+          var totalCents = card.getAttribute('data-entity-totalCents') || '0';
+          var visits = parseInt(card.getAttribute('data-entity-visitsPerMonth') || '1', 10) || 1;
+          var hasPdf = card.getAttribute('data-entity-hasPdf') === '1';
+          var updatedAt = card.getAttribute('data-entity-updatedAt') || '';
+          var customerId = card.getAttribute('data-entity-customerId') || '';
+          var profileId = card.getAttribute('data-entity-profileId') || '';
+          var buildingId = card.getAttribute('data-entity-buildingId') || '';
+
+          // Status pill (data-popup="status-pill" mirrors the
+          // data-entity-field="status" textContent from the shared
+          // hydration; we override the bg/fg with the brand palette).
+          var statusSpan = popup.querySelector('[data-popup="status-pill"]');
+          if (statusSpan) {
+            statusSpan.textContent = STATUS_LABELS[status] || status;
+            statusSpan.style.background = STATUS_BG[status] || '';
+            statusSpan.style.color = STATUS_FG[status] || '';
+          }
+
+          // Per-visit: from totalCents. Monthly: per-visit × visits.
+          var perVisitEl = popup.querySelector('[data-popup="per-visit"]');
+          if (perVisitEl) perVisitEl.textContent = formatMoney(totalCents);
+          var monthlyEl = popup.querySelector('[data-popup="monthly"]');
+          if (monthlyEl) monthlyEl.textContent = formatMoney(Math.round(Number(totalCents) * visits));
+
+          // PDF row: "Ready" + download link, or "Not generated"
+          var pdfEl = popup.querySelector('[data-popup="pdf-status"]');
+          if (pdfEl) {
+            pdfEl.textContent = hasPdf ? 'Ready' : 'Not generated';
+            pdfEl.style.color = hasPdf ? '#1f5a2a' : 'rgba(0,0,0,0.55)';
+          }
+
+          // Line item count (pretty: "3 line items" / "1 line item" / "0 line items")
+          var lineCount = parseInt(card.getAttribute('data-entity-lineItemCount') || '0', 10) || 0;
+          var lineEl = popup.querySelector('[data-popup="line-item-count"]');
+          if (lineEl) {
+            lineEl.textContent = lineCount + (lineCount === 1 ? ' line item' : ' line items');
+          }
+
+          // Customer link: bind to the customer detail page if known
+          var custLink = popup.querySelector('[data-popup="customer-link"]');
+          if (custLink) {
+            if (customerId) {
+              custLink.setAttribute('href', '/app/pipeline/customers/' + encodeURIComponent(customerId));
+              custLink.style.color = 'var(--primary)';
+            } else {
+              custLink.removeAttribute('href');
+            }
+          }
+
+          // Updated: "Updated Aug 12, 5h ago"
+          var updEl = popup.querySelector('[data-popup="updated"]');
+          if (updEl) {
+            updEl.textContent = updatedAt ? ('Updated ' + new Date(Number(updatedAt)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) : 'Updated —';
+          }
+
+          // Action visibility per status
+          var bidId = card.getAttribute('data-entity-id');
+          // "View full bid →"
+          var viewFull = popup.querySelector('[data-popup="action-view-full"]');
+          if (viewFull) viewFull.setAttribute('href', '/app/pipeline/bids/' + encodeURIComponent(bidId));
+          // "Open in builder" — drafts only
+          var openBuilder = popup.querySelector('[data-popup="action-open-builder"]');
+          if (openBuilder) {
+            openBuilder.setAttribute('href', '/app/pipeline/bids/new?from=' + encodeURIComponent(bidId));
+            openBuilder.hidden = (status !== 'draft');
+          }
+          // Download PDF — only if hasPdf
+          var downloadEl = popup.querySelector('[data-popup="action-download-pdf"]');
+          if (downloadEl) {
+            downloadEl.setAttribute('href', '/api/bids/' + encodeURIComponent(bidId) + '/pdf');
+            downloadEl.hidden = !hasPdf;
+          }
+          // Status transitions
+          setActionHidden('popup-mark-sent', status !== 'draft');
+          setActionHidden('popup-mark-won', status === 'won' || status === 'lost');
+          setActionHidden('popup-mark-lost', status === 'lost' || status === 'won');
+          setActionHidden('popup-reopen-draft', status !== 'lost' && status !== 'won');
+          // PDF / share / invoice / signature — only valid for sent+
+          var sentOrLater = (status === 'sent' || status === 'viewed' || status === 'won');
+          setActionHidden('popup-create-invoice', !sentOrLater);
+          setActionHidden('popup-generate-pdf', sentOrLater && hasPdf);
+          setActionHidden('popup-create-share', !sentOrLater);
+          setActionHidden('popup-send-for-signature', !sentOrLater);
+          // Duplicate + delete — always available
+          setActionHidden('popup-duplicate', false);
+          setActionHidden('popup-delete', status === 'won' || status === 'lost');
+        });
+
+        function setActionHidden(action, hidden) {
+          var el = popup.querySelector('[data-action="' + action + '"]');
+          if (el) el.hidden = hidden;
+        }
+
+        // ----- Action handlers (status transitions, PDF, share, etc.) -----
+        popup.addEventListener('click', function (ev) {
+          var t = ev.target.closest('[data-action]');
+          if (!t || !popup.contains(t)) return;
+          var action = t.getAttribute('data-action');
+          if (!action) return;
+          var bidId = popup.dataset.entityId;
+          if (!bidId) return;
+          if (action === 'popup-duplicate') {
+            handleDuplicate(bidId, action);
+          } else if (action === 'popup-mark-sent' || action === 'popup-mark-won' || action === 'popup-mark-lost') {
+            handleStatusChange(bidId, action);
+          } else if (action === 'popup-reopen-draft') {
+            handleStatusChange(bidId, action, 'draft');
+          } else if (action === 'popup-create-invoice') {
+            handleCreateInvoice(bidId, action);
+          } else if (action === 'popup-generate-pdf') {
+            handleGeneratePdf(bidId, action);
+          } else if (action === 'popup-create-share') {
+            handleCreateShare(bidId, action);
+          } else if (action === 'popup-send-for-signature') {
+            handleSendForSignature(bidId, action);
+          } else if (action === 'popup-delete') {
+            handleDelete(bidId, action);
+          }
+        });
+
+        function handleDuplicate(bidId, action) {
+          if (!confirm('Duplicate this bid?')) return;
+          setBusy(action, true);
+          fetch('/api/bids/' + encodeURIComponent(bidId) + '/duplicate', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: '{}',
+          }).then(function (r) {
+            if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+            return r.json();
+          }).then(function (data) {
+            var newId = data && (data.id || (data.bid && data.bid.id));
+            if (newId) {
+              window.location.href = '/app/pipeline/bids?bid=' + encodeURIComponent(newId);
+            } else {
+              window.location.reload();
+            }
+          }).catch(function (e) {
+            setBusy(action, false);
+            alert('Duplicate failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        function handleStatusChange(bidId, action, override) {
+          var nextStatus = override || (action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost');
+          var confirmText = nextStatus === 'sent'
+            ? 'Mark this bid as sent? The customer can now see the share link.'
+            : nextStatus === 'won'
+              ? 'Mark this bid as won? This is final — you can\u2019t undo in v1.'
+              : nextStatus === 'lost'
+                ? 'Mark this bid as lost? You can reopen it as a draft later from this popup.'
+                : 'Reopen this bid as a draft? The previous status is recorded in the bid history.';
+          if (!confirm(confirmText)) return;
+          setBusy(action, true);
+          fetch('/api/bids/' + encodeURIComponent(bidId) + '/status', {
+            method: 'PATCH', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ status: nextStatus }),
+          }).then(function (r) {
+            if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+            return r.json();
+          }).then(function (data) {
+            // Update the source card in place: flip the status pill,
+            // move to a different filter group if one is active,
+            // re-open the popup with the new state.
+            updateCardInPlace(bidId, nextStatus, data);
+            // Reopen the popup with the new card state (so the
+            // user sees the updated status pill + action visibility).
+            var card = document.querySelector('[data-entity-card="bid"][data-entity-id="' + bidId + '"]');
+            if (card) {
+              // Re-trigger the open so the bespoke listener re-runs
+              // with the new attrs.
+              popup.openPopup(card, false);
+            }
+          }).catch(function (e) {
+            setBusy(action, false);
+            alert('Status change failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        function handleCreateInvoice(bidId, action) {
+          if (!confirm('Create an invoice from this bid?')) return;
+          setBusy(action, true);
+          fetch('/api/invoices/from-bid/' + encodeURIComponent(bidId), {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: '{}',
+          }).then(function (r) {
+            if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+            return r.json();
+          }).then(function (data) {
+            var newId = data && (data.id || (data.invoice && data.invoice.id));
+            if (newId) {
+              window.location.href = '/app/outbound/invoices?invoice=' + encodeURIComponent(newId);
+            } else {
+              window.location.reload();
+            }
+          }).catch(function (e) {
+            setBusy(action, false);
+            alert('Invoice creation failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        function handleGeneratePdf(bidId, action) {
+          if (!confirm('Generate a PDF for this bid?')) return;
+          setBusy(action, true);
+          fetch('/api/bids/' + encodeURIComponent(bidId) + '/pdf', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: '{}',
+          }).then(function (r) {
+            if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+            return r.json();
+          }).then(function () {
+            setBusy(action, false);
+            // Reload to refresh the hasPdf attr.
+            window.location.reload();
+          }).catch(function (e) {
+            setBusy(action, false);
+            alert('PDF generation failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        function handleCreateShare(bidId, action) {
+          if (!confirm('Create a shareable link for this bid?')) return;
+          setBusy(action, true);
+          fetch('/api/bids/' + encodeURIComponent(bidId) + '/share', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: '{}',
+          }).then(function (r) {
+            if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+            return r.json();
+          }).then(function (data) {
+            setBusy(action, false);
+            var shareToken = data && (data.token || data.shareToken || (data.share && data.share.token));
+            if (shareToken) {
+              var url = window.location.origin + '/share/bid/' + encodeURIComponent(shareToken);
+              navigator.clipboard && navigator.clipboard.writeText(url);
+              alert('Share link copied to clipboard:\\n' + url);
+            } else {
+              window.location.reload();
+            }
+          }).catch(function (e) {
+            setBusy(action, false);
+            alert('Share failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        function handleSendForSignature(bidId, action) {
+          if (!confirm('Send this bid for e-signature? This will email the customer.')) return;
+          setBusy(action, true);
+          fetch('/api/bids/' + encodeURIComponent(bidId) + '/send-for-signature', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: '{}',
+          }).then(function (r) {
+            if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+            return r.json();
+          }).then(function () {
+            setBusy(action, false);
+            window.location.reload();
+          }).catch(function (e) {
+            setBusy(action, false);
+            alert('Send for signature failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        function handleDelete(bidId, action) {
+          if (!confirm('Delete this bid? This is final.')) return;
+          setBusy(action, true);
+          fetch('/api/bids/' + encodeURIComponent(bidId), {
+            method: 'DELETE', credentials: 'include',
+            headers: { Accept: 'application/json' },
+          }).then(function (r) {
+            if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+            // Remove the source card from the list
+            var card = document.querySelector('[data-entity-card="bid"][data-entity-id="' + bidId + '"]');
+            if (card && card.parentElement) card.parentElement.remove();
+            popup.closePopup(false);
+          }).catch(function (e) {
+            setBusy(action, false);
+            alert('Delete failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        // ----- Update card in place after a status change -----
+        // The server returns the updated bid. Flip the card's
+        // data-entity-status attr + the status pill's class so the
+        // popup reflects the new state on re-open. If a status
+        // filter is active and the new status doesn't match, the
+        // list view's filter reload handles it via the URL — but
+        // for a no-filter list view, the card stays in place.
+        function updateCardInPlace(bidId, newStatus, data) {
+          var card = document.querySelector('[data-entity-card="bid"][data-entity-id="' + bidId + '"]');
+          if (!card) return;
+          card.setAttribute('data-entity-status', newStatus);
+          // Update the visible status pill on the card
+          var pill = card.querySelector('.bid-card-status');
+          if (pill) {
+            pill.textContent = newStatus;
+            pill.className = 'bid-card-status bid-card-status-' + newStatus;
+          }
+          // If a status filter is active and the new status doesn't match,
+          // remove the card from the list (the user is filtering).
+          var activeStatus = new URLSearchParams(window.location.search).get('status');
+          if (activeStatus && activeStatus !== newStatus) {
+            if (card.parentElement) card.parentElement.remove();
+          }
+        }
+      })();
+    </script>
   `;
 }
 
@@ -263,15 +674,26 @@ appBids.get('/', async (c) => {
     .limit(100);
 
   // Customer + prospect name lookup (batched) so the cards show real
-  // names instead of "(prospect)" or "—".
+  // names instead of "(prospect)" or "—". Also lookup building +
+  // price-profile names so the popup can show them in the view body
+  // (the data-entity-buildingName / profileName attrs on each card
+  // are read by the shared entity-popup's hydration).
   const customerIds = Array.from(
     new Set(bids.map((b) => b.customerId).filter((id): id is string => Boolean(id)))
   );
   const prospectIds = Array.from(
     new Set(bids.map((b) => b.prospectId).filter((id): id is string => Boolean(id)))
   );
+  const buildingIds = Array.from(
+    new Set(bids.map((b) => b.buildingId).filter((id): id is string => Boolean(id)))
+  );
+  const profileIds = Array.from(
+    new Set(bids.map((b) => b.priceProfileId).filter((id): id is string => Boolean(id)))
+  );
   const customerNameById: Record<string, string> = {};
   const prospectNameById: Record<string, string> = {};
+  const buildingNameById: Record<string, string> = {};
+  const profileNameById: Record<string, string> = {};
   if (customerIds.length > 0 || prospectIds.length > 0) {
     if (customerIds.length > 0) {
       const cRows = await db
@@ -288,8 +710,36 @@ appBids.get('/', async (c) => {
       for (const p of pRows) prospectNameById[p.id] = p.name;
     }
   }
+  if (buildingIds.length > 0) {
+    const bRows = await db
+      .select({ id: schema.buildings.id, name: schema.buildings.name })
+      .from(schema.buildings)
+      .where(eq(schema.buildings.orgId, orgId));
+    for (const b2 of bRows) buildingNameById[b2.id] = b2.name;
+  }
+  if (profileIds.length > 0) {
+    const pRows = await db
+      .select({ id: schema.priceProfiles.id, name: schema.priceProfiles.name })
+      .from(schema.priceProfiles)
+      .where(eq(schema.priceProfiles.orgId, orgId));
+    for (const p2 of pRows) profileNameById[p2.id] = p2.name;
+  }
+  // Line item count per bid (for the popup's "Line items" field).
+  // JOIN through bids to filter by orgId (bid_line_items doesn't
+  // have its own org_id column — the org is via the parent bid).
+  const lineItemCountById: Record<string, number> = {};
+  if (bids.length > 0) {
+    const liRows = await db
+      .select({ bidId: schema.bidLineItems.bidId })
+      .from(schema.bidLineItems)
+      .innerJoin(schema.bids, eq(schema.bids.id, schema.bidLineItems.bidId))
+      .where(eq(schema.bids.orgId, orgId));
+    for (const li of liRows) {
+      lineItemCountById[li.bidId] = (lineItemCountById[li.bidId] ?? 0) + 1;
+    }
+  }
 
-  const body = renderBidsList({ bids, status: validStatus, q, sort, dir, qs, customerNameById, prospectNameById });
+  const body = renderBidsList({ bids, status: validStatus, q, sort, dir, qs, customerNameById, prospectNameById, buildingNameById, profileNameById, lineItemCountById });
   const { orgs } = await loadUserOrgs(c, user);
   const trial = await getTrialState(c, orgId);
   return c.html(

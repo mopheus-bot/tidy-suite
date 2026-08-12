@@ -227,7 +227,7 @@ describe('renderGlobalSearchWidget', () => {
     expect(html).toContain('data-search-results');
     // The empty hint is shown so the user knows the search hasn't
     // been triggered yet.
-    expect(html).toContain('Type 2+ characters');
+    expect(html).toContain('Start typing to search');
   });
 
   it('renders one hit per result with kind pill + label + sublabel', () => {

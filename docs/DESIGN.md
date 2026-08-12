@@ -371,6 +371,360 @@ body {
 
 **Tuning lever:** the alpha on `--primary-shine` and `--primary-shine-2` is the brightness dial. Too high (>0.20) and the page looks like a night club; too low (<0.06) and the wash is invisible. The values above (0.14 / 0.08) are the starting point — adjust in the build, not on paper. The same wash is reused on the topbar (which is `rgba(36, 21, 56, 0.85)` over the body bg, with `backdrop-filter: blur(8px)` to pick up the wash through the glass).
 
+### 5.1b Page structure (v0.12, locked 2026-08-12)
+
+The cream card is the design system's primary surface. Every page on
+`/app/*` lifts its content onto cream; the dark page background only
+shows through the topbar, the gutter around the shell, and the dialog
+backdrops. The class hierarchy is fixed — do not freelance.
+
+| Class | When to use | Visual |
+|---|---|---|
+| `.cream-section` | Page-level wrapper. The whole content area is one big cream card. Use on long pages with multiple sub-cards (bid detail, invoice detail, org settings, profiles list). | `--paper` bg, gold 1px rim, soft purple wash, 32/36px padding, full bleed inside `.shell`. |
+| `.cream-card` | A single dominant card on a page. Use on narrow forms and detail pages where one card IS the page content (schedule-new, schedule-detail, sign-in flow, invite-accept, pay, intake). | Same as cream-section but 36/40px padding. May set `max-width` inline for narrow forms. |
+| `.cream-card-sm` | A sub-card inside a cream parent. Use for alert banners, summary cards, inline forms, "per visit" / "linked" cards, empty-state CTAs. | `--paper` bg, gold 1px rim, smaller wash, 18/22px padding, 14px radius. |
+| `.entity-popup-card` | Detail popups for a customer / building / prospect / profile. Modal/overlay style with header. | Cream card variant tuned for popups; uses the same nested color rules as the others. |
+| `.picker-dialog` / `.quick-create-dialog` | Native `<dialog>` popovers for selecting or quickly creating a building / customer / profile from inside the bid workspace (and any future picker flow). | Cream card behind a transparent padding ring (the click-outside target). See §11 picker dialogs. |
+
+**Deprecated — do not use:**
+
+- `.card` (the dark `--ink-2` card). It was the v0.8 default and now
+  fights the cream system. Any HTML still using `class="card"` is
+  migration debt. Grep target: `class="card"` in `app/src/routes/*.ts`.
+  Convert to `cream-card-sm` for sub-cards, `cream-card` for dominant
+  single cards, or `entity-popup-card` for popups.
+
+**Nested color rules (the "parent-cream-card functionality"):**
+
+When a class from the table above wraps a child element, the child's
+colors auto-flip to dark-on-cream so the nesting stays readable. This
+is what makes the system feel like one cohesive surface rather than a
+stack of disconnected cards. The rules live in
+`app/src/lib/page.ts` §"Cream-card variant system" and cover, at minimum:
+
+- Headings: `h1`, `h2` → `var(--ink)`
+- Labels: `.field label`, `.card-label`, `.kv-label` → dark
+- Body text: `.card-value`, `.card-sub`, `.kv-value`, `.muted`,
+  `.field-hint`, `.lede`, `.page-sub` → dark-tinted
+- Code: `<code>` → dark on subtle ink wash
+- Tables: `.table`, `.table th`, `.table td` → cream-toned bg,
+  dark text
+- Buttons: `.btn-ghost` → dark text (was light-tan, invisible on
+  cream); the v0.11 pill system adds its own cream override
+- Filter pills: `.filter-group a`, `.filter-group a.active` →
+  dark + purple active wash
+- Eyebrow: `.eyebrow` → `#5a2ca0` (deeper purple, readable on cream)
+
+**The two intentional exceptions (do not migrate to cream):**
+
+- `app-crew.ts` and `app-crew-sign-in.ts` use `cream-card-sm` with a
+  dark inline override (`background:var(--ink-2); border:1px solid
+  var(--rule)`). That's the crew sign-in flow on a phone — dark
+  surface for outdoor readability. The class name is a hook, the
+  visual is intentionally not cream.
+- `app-import.ts` uses its own `import-card` / `dropzone` classes for
+  the CSV upload flow. Cream-tinted when active, but the dropzone
+  visual is its own thing.
+
+**The three public dark surfaces (intentionally NOT on the cream system):**
+
+These are customer-facing / public routes, not `/app/*` admin. They
+ship their own complete dark CSS and assume a dark page background.
+Do not migrate them to cream — they live in a different visual
+register by design (admin is cream, public is dark).
+
+- `app/src/routes/pay.ts` — the customer payment page. Uses its own
+  `.card`, `.amount`, `.line-item`, `.totals`, `.btn`, `.status-*`
+  classes tuned for the dark surface. Different audience (the
+  customer paying the invoice) than the /app admin.
+- `app/src/routes/share.ts` — the public bid-share landing page.
+  Customer opens the operator's share link, sees a branded bid
+  overview. Dark by design.
+- `app/src/routes/app-crew-sign-in.ts` — already noted above; the
+  same customer-facing dark surface, on mobile.
+
+When a new public surface ships, default to dark unless the page is
+clearly an `/app/*` admin view. The cream system is an admin thing;
+the public surface is its own thing.
+
+**When you add a new page:**
+
+1. Decide: cream-section (long page, multiple sub-cards) or
+   cream-card (narrow form, one dominant card).
+2. Wrap your content in the chosen class inside `.shell`.
+3. For sub-sections inside a cream-section, use `cream-card-sm`.
+4. For detail popups (entity detail overlays), use
+   `entity-popup-card`.
+5. For picker/quick-create dialogs, use `.picker-dialog` /
+   `.quick-create-dialog` (see §11).
+6. Grep your new file for `class="card"` — if you find any, migrate
+   them before merging.
+
+### 5.1c Entity-popup form-parity pattern (v0.12.18–20, locked 2026-08-12)
+
+Every entity-popup on `/app/*` follows one canonical row layout. The
+pattern is the same whether the popup is for a customer, profile,
+prospect, bid, schedule entry, invoice, or building — same column
+widths, same field affordance, same footer spacing. The visual
+recipe is locked; do not freelance.
+
+**Three iterations, one pattern.** v0.12.18 fixed the form-section
+label and compacted spacing. v0.12.19 right-bound the values and
+added the "Enter Text" empty-field helper. v0.12.20 fixed the column
+widths and made the clickable field a visibly padded box. All three
+shipped on `tidyhq.app` 2026-08-12. Net effect: every popup is now
+visually identical, content-driven, and easy to scan.
+
+#### 5.1c.1 The form-row grid (35% / 1fr)
+
+The form-row is a CSS grid with `grid-template-columns: 35% 1fr`,
+`gap: 20px`, `align-items: center`. The label column is always 35% of
+the row width; the value column is always the remaining 65%. No more
+staggered columns: previously the value column was sized to its
+content (auto), so a long value like "Daytime commercials" pushed the
+value column wider than a short value like "20", and the labels
+drifted row to row.
+
+```css
+.entity-popup-body .form-row {
+  display: grid;
+  grid-template-columns: 35% 1fr;
+  gap: 20px;
+  padding: 14px 0;
+  align-items: center;
+}
+```
+
+#### 5.1c.2 The form-value box (the clickable field)
+
+The form-value is a padded inline-block box with a subtle background
++ border, so empty fields are visibly a clickable area — the "Enter
+Text" helper text sits inside this box, not floating in space. On
+hover the box tints purple; on focus (click-to-edit active) the box
+turns white with a purple border.
+
+```css
+.entity-popup-body .form-row .form-value {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 6px;
+  min-width: 100px;
+  text-align: right;
+  background: rgba(0, 0, 0, 0.02);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.entity-popup-body .form-row .form-value:hover {
+  background: rgba(167, 139, 250, 0.10);
+  border-color: rgba(102, 51, 153, 0.30);
+}
+.entity-popup-body .form-row .form-value:focus,
+.entity-popup-body .form-row .form-value:focus-within {
+  background: #fff;
+  border-color: var(--primary);
+  outline: none;
+}
+```
+
+**Why `width: fit-content`:** without it, an inline-block child of a
+flex container becomes a block-level flex item that fills the column.
+With `fit-content`, the form-value is the exact width of its content
+— "22.50" is ~50px, "Daytime commercials" is ~150px, "Enter Text" is
+~70px — and all are right-aligned to the same edge. `max-width: 100%`
+keeps long values from overflowing the cell.
+
+#### 5.1c.3 The value cell (display: block, NOT flex)
+
+The form-mode view/create div AND the bid popup's wrapper span
+(which has no class) both use `display: block; text-align: right;
+min-height: 38px; padding: 4px 0`. They do NOT use flex: flex
+containers convert inline-block children to block-level flex items
+that fill the column. The form-value is `display: inline-block` with
+`width: fit-content`; in a block + text-align: right cell, the
+inline-block form-value is right-aligned and sized to its content.
+
+**Bug pinned (do not repeat):** the first attempt kept
+`display: flex; justify-content: flex-end` on the cell, which made
+the form-value fill the entire 65% column. "Pinewood Bank" was
+rendering in a 450px box instead of a 120px box. Fix: switch the
+cell to `display: block; text-align: right` and add `width: fit-content`
+on the form-value.
+
+#### 5.1c.4 Suffix BEFORE value (swap keys and values)
+
+The suffix (e.g. "$/hr", "%") is a child of the form-mode view/create
+div, rendered INSIDE the wrapper, and comes BEFORE the form-value in
+the DOM. The row reads as "Wage: $/hr 22.50" instead of
+"Wage: 22.50 $/hr". The suffix is muted (50% alpha) and monospace so
+it doesn't compete with the value visually.
+
+```css
+.entity-popup-body .form-row .form-suffix {
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.5);
+  font-weight: 500;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+```
+
+#### 5.1c.5 "Enter Text" helper for empty fields
+
+When the form-value span is empty (no data), show "Enter Text" as a
+muted italic helper, right-bound to sit where the value would be. The
+helper text sits INSIDE the padded `.form-value` box (5.1c.2), so
+the empty field is a substantial clickable area — not a thin floating
+text. Clicking "Enter Text" triggers the same inline-edit flow as
+clicking a real value.
+
+```css
+.entity-popup-body .form-value:empty::before {
+  content: 'Enter Text';
+  color: rgba(0, 0, 0, 0.35);
+  font-style: italic;
+  font-weight: 400;
+}
+.entity-popup-body .form-value:empty:hover::before {
+  color: rgba(102, 51, 153, 0.6);
+}
+```
+
+The rule is universal: any `.form-value:empty` in any entity-popup
+gets the helper. The server-rendered HTML no longer emits `—`
+placeholders for empty values; the CSS handles the empty state.
+
+#### 5.1c.6 Form-footer spacing (even rhythm at the bottom)
+
+The user wanted: bottom of page content → spacing → footer buttons →
+spacing → actual bottom of page. So the form-footer gets:
+
+- `margin-top: 32px` (was 16px) — clear separation from the last
+  form-row or Pricing section above.
+- `padding-top: 20px` (was 14px) — breathing room between the
+  `border-top` divider and the first row of buttons.
+- `padding-bottom: 32px` (was 0) — clear separation between the
+  buttons and the bottom of the popup card.
+
+The form-section gets `margin-top: 24px` (was 14px) so the section
+header (e.g. "PRICING") is visually distinct from the form rows above.
+The entity-popup-card padding-bottom is bumped to 40px (was 28px) so
+the footer's `padding-bottom: 32px` lands with breathing room.
+
+```css
+.entity-popup-body .form-section { margin-top: 24px; padding-top: 14px; }
+.entity-popup-body .form-footer {
+  margin-top: 32px;
+  padding-top: 20px;
+  padding-bottom: 32px;
+}
+.entity-popup-card { padding: 32px 40px 40px; }
+```
+
+Total bottom spacing: 32px (form-footer padding-bottom) + 40px
+(card padding-bottom) = 72px between the last button and the card's
+bottom edge. The form-footer-right uses `flex-wrap: wrap;
+justify-content: flex-end` so 4-8 action buttons wrap cleanly to
+multiple rows on narrower popups.
+
+**The full-page form (e.g. profile-create page) is unchanged.** The
+scoped `.entity-popup-body` prefix keeps the spacing rules inside
+popups only — the full-page forms keep their original 16/14px values
+because they have more vertical breathing room in their own context.
+
+#### 5.1c.7 Per-entity card widths
+
+The entity-popup-card default max-width is 720px. The bid popup is
+wider (960px) because it has 9-10 form rows + a Pricing section + a
+footer with 4-8 action buttons; at 720px the popup scrolled
+vertically on most laptops and the rows were cramped. The override:
+
+```css
+[data-entity-popup="bid"] .entity-popup-card { max-width: 960px; }
+```
+
+All other popups (prospects, customers, schedule, profile, invoice,
+building, lost-bid) stay at the 720px default. The shared
+`bidPopupConfig()` in `app/src/lib/bid-popup.ts` is what uses the
+`data-entity-popup="bid"` attribute to trigger the wider rule.
+
+#### 5.1c.8 Action buttons live inside the form-footer
+
+The bid popup's per-status action buttons (Mark as sent, Mark as won,
+Mark as lost, Delete, Re-engage, etc.) all live inside the
+`form-footer-right` div alongside the "View full bid →" navigation
+link. The separate `entity-popup-actions` div below the form-footer
+is omitted (returns `''` from `BID_POPUP_ACTIONS()`). This creates a
+single divider, single button row — the previous double-divider
+visual (form-footer border-top + actions border-top) was visually
+noisy.
+
+The page-side JS still finds every action via
+`querySelectorAll('[data-action^="popup-"]')` and
+`[data-popup^="action-"]` — moving the buttons from a separate div
+into the form-footer-right doesn't change how the JS locates them.
+`flex-wrap: wrap; justify-content: flex-end` on the form-footer-right
+keeps the buttons tidy when there are 4-8 of them.
+
+#### 5.1c.9 Form-section label inside the popup
+
+The base `.form-section-label` is right-aligned (used in full-page
+forms where it sits next to a value, same as form-row's label).
+Inside the popup the row layout flips (label on the left, value on
+the right) but the form-section label is OUTSIDE a row — the
+right-alignment looked "stuck on" against the left-aligned form. Fix:
+scope the override to `.entity-popup-body` so the form-section label
+left-aligns inside popups and keeps its right-aligned behavior in
+the full-page forms where it actually reads well.
+
+```css
+.entity-popup-body .form-section-label {
+  text-align: left;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.55);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  margin: 0 0 8px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+}
+```
+
+The section title is shrunk to an eyebrow size (14px, uppercase,
+0.06em letter-spacing, JetBrains Mono) so it reads as a "label" of
+the rows below, not a competing primary heading — the form-name pill
+above is the visual title, the section title is a category.
+
+#### 5.1c.10 CSS-in-template-literal gotcha
+
+**Do not put backticks in CSS comments inside TypeScript template
+literals.** The TS parser interprets the backtick as the end of the
+template literal and then tries to parse the rest of the CSS as
+TypeScript code. The compiler produces 5+ "expected ';'" errors
+that look like CSS issues but are actually TS parser errors. Use
+plain words in comments: "grid-column 2" instead of
+"`grid-column: 2`".
+
+#### 5.1c.11 Files
+
+- `app/src/lib/page.ts` — the grid + form-value + footer + form-section
+  rules. Source of truth for every pop-up row layout.
+- `app/src/lib/entity-popup.ts` — the `.entity-popup-card` padding
+  (32/40/40), the per-entity `[data-entity-popup="bid"]` width
+  override (960px), and the `readEntityFromCardWithForm()` wrapper
+  that supports camelCase data-attr lookups.
+- `app/src/lib/bid-popup.ts` — shared `bidPopupConfig()` used by
+  `app-bids-pipeline.ts`, `app-bids.ts`, and `app-lost-bids.ts`. The
+  popup body has 9-10 form rows + a Pricing section + a footer with
+  4-8 action buttons. The lost-bids popup has its own bespoke shape
+  (create mode + "Lost on" date + "Last contact" + "Re-engage"
+  actions) and does NOT use the shared config — it stays as a
+  separate `lost-bid` entity.
+- `app/src/routes/app-bids-pipeline.ts` — page-side
+  `rehydrateFromCard` removes the `—` placeholders for empty
+  customerName/profileName/buildingName (the CSS picks it up).
+
 ### 5.2 Typography
 
 - **Headings:** Fraunces (serif, opsz 9..144, weight 500–600)
@@ -513,7 +867,11 @@ The 2026-08-11 pricing revision (per
    per-month cap number is published).
 2. **E-sign is native, tied to bid count** (1 envelope per signed bid
    on every tier). The DocuSign integration described in §20 is
-   **SHELVED** — see §20 header for the v2 plan.
+   **SHELVED** — see §20 header for the v2 plan. The signature
+   provider is DocuSeal; we pay $20/mo for the unlimited plan
+   (locked in 2026-08-12) and pass it through at no per-envelope
+   fee. Fixed cost, no surprises — the line item on this page is
+   the only number the user ever defends.
 3. **Recurring contracts are capped per tier** (Solo 1 / Pro 50 /
    Business 250 / Corporate 1,000+ with "on request" disclaimer).
 
@@ -2234,10 +2592,19 @@ small PR — see §14 open questions.
 
 ## 20. Bid e-sign workflow — v2 plan: native, SHELVED: DocuSign
 
-> **Status (2026-08-11):** The DocuSign integration plan below is
-> **SHELVED**. The 2026-08-11 pricing revision swapped the entire
-> e-sign model to native (no DocuSign, on any tier, including a
-> "request only" path for Corporate). The plan and rationale for
+> **Status (2026-08-12):** DocuSeal is now wired (PR DocuSeal,
+> 2026-08-12). The native e-sign flow uses DocuSeal as the signature
+> provider — `POST /api/bids/:id/send-for-signature` creates a
+> DocuSeal submission with the bid PDF, the customer signs in
+> DocuSeal's hosted signing page, and the `POST /api/docuseal-webhook`
+> event sink logs `signature_request` + `signature_completed` to
+> the Outbound view. We pay $20/mo for the unlimited-envelopes plan
+> (locked in 2026-08-12) and pass it through at no per-envelope fee.
+>
+> **Prior status (2026-08-11):** The DocuSign integration plan below
+> was **SHELVED**. The 2026-08-11 pricing revision swapped the
+> entire e-sign model to native (no DocuSign, on any tier, including
+> a "request only" path for Corporate). The plan and rationale for
 > the v2 native e-sign feature is in
 > [`PRICING-V2.md` §"Native e-sign policy"](./PRICING-V2.md#native-e-sign-policy-docu-sign-removed)
 > and
@@ -2246,12 +2613,16 @@ small PR — see §14 open questions.
 > (deferred per user direction 2026-08-11 07:20 EDT — see
 > [`PRICING-DECISION-LOG.md` §1a](./PRICING-DECISION-LOG.md#1a-native-e-sign-ui-on-the-share-page-deferred-to-v2-follow-up)).
 >
-> **What's true now (post-2026-08-11):** `POST /api/bids/:id/send`
-> serves all tiers via the same share-link path. The previous 503
-> `docusign_not_wired` placeholder is removed. Customers open the
-> share link, see the PDF inline in the browser, and the operator
-> tracks views. The "1 envelope per signed bid" model is the
-> marketing claim, structurally true at the API level.
+> **What's true now (post-2026-08-12):** Two paths exist for sending
+> a bid for signature: (1) the share link — the customer opens the
+> share link, sees the PDF inline in the browser, and the operator
+> tracks views; (2) the DocuSeal path — the operator clicks
+> "✍️ Send for signature" on the bid detail page, the bid PDF +
+> recipient info goes to DocuSeal, DocuSeal emails the customer a
+> signing link, the customer signs in DocuSeal's hosted UI, and
+> the webhook fires back to mark the bid as signed. The "1 envelope
+> per signed bid" marketing claim is structurally true: there's no
+> per-envelope charge to us, so we don't pass one to the user.
 >
 > The DocuSign content below is preserved as a historical reference
 > for the v0.9.1 plan. It is **not the v2 plan** — the v2 plan is

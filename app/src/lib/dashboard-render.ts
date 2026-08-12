@@ -186,7 +186,7 @@ export function renderNumbersWidget(data: NumbersWidget): string {
   return isEmpty
     ? `<div class="dash-empty">
         <p>No active work yet.</p>
-        <a class="dash-btn dash-empty-cta" href="/app/bids/new">Build your first bid →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/pipeline/bids/generator">Build your first bid →</a>
       </div>`
     : `<div class="dash-numbers">
         <div class="dash-num">
@@ -216,7 +216,7 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
   if (isEmpty) {
     return `<div class="dash-empty">
         <p>No bids yet.</p>
-        <a class="dash-btn dash-empty-cta" href="/app/bids/new">Create a bid →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/pipeline/bids/generator">Create a bid →</a>
       </div>`;
   }
   const buckets: Array<{ key: keyof Omit<BidsByStatusWidget, 'total'>; label: string; tone: string }> = [
@@ -360,7 +360,7 @@ export function renderRecentActivityWidget(
   if (isEmpty) {
     return `<div class="dash-empty">
         <p>No activity yet.</p>
-        <a class="dash-btn dash-empty-cta" href="/app/import">Import existing bids →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/import">Import Data</a>
       </div>`;
   }
   // Compact / normal / expanded data hint from the widget's
@@ -466,7 +466,7 @@ export function renderProspectsByStageWidget(data: ProspectsByStageWidget): stri
   if (isEmpty) {
     return `<div class="dash-empty">
         <p>No prospects yet.</p>
-        <a class="dash-btn dash-empty-cta" href="/app/prospects/new">Add a prospect →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/pipeline/prospects?new=1">Add a prospect →</a>
       </div>`;
   }
   const buckets: Array<{ key: keyof Omit<ProspectsByStageWidget, 'total'>; label: string; tone: string }> = [
@@ -525,7 +525,7 @@ export function renderAiDraftsWidget(data: AiDraftsWidget): string {
   return isEmpty
     ? `<div class="dash-empty">
         <p>No AI drafts yet this month.</p>
-        <a class="dash-btn dash-empty-cta" href="/app/bids/new">Open the bid calculator →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/pipeline/bids/generator">Open the bid calculator →</a>
       </div>`
     : `<div class="dash-ai">
         <div class="dash-ai-eyebrow">${data.used.toLocaleString('en-US')} of ${data.limit.toLocaleString('en-US')}</div>
@@ -583,7 +583,7 @@ export function renderGlobalSearchWidget(data: GlobalSearchWidget): string {
   // initial render — the JS populates them). The input is always
   // present; the results container is empty.
   const resultsHtml = data.results.length === 0
-    ? `<div class="dash-search-empty" data-search-empty>Type 2+ characters to search customers, prospects, bids, and invoices.</div>`
+    ? `<div class="dash-search-empty" data-search-empty>Start typing to search customers, prospects, bids, invoices, crew, buildings, and price profiles.</div>`
     : data.results.map((r) => `
         <a class="dash-search-hit" href="${escape(r.href)}" data-search-kind="${escape(r.kind)}">
           <span class="dash-search-hit-kind" data-kind="${escape(r.kind)}">${escape(r.kind)}</span>
@@ -596,7 +596,7 @@ export function renderGlobalSearchWidget(data: GlobalSearchWidget): string {
         <circle cx="11" cy="11" r="7"/>
         <line x1="21" y1="21" x2="16.65" y2="16.65"/>
       </svg>
-      <input type="search" class="dash-search-input" data-search-input placeholder="Search customers, prospects, bids, invoices…" aria-label="Search" autocomplete="off" value="${escape(data.query)}" />
+      <input type="search" class="dash-search-input" data-search-input placeholder="Start typing to search…" aria-label="Search" autocomplete="off" value="${escape(data.query)}" />
     </div>
     <div class="dash-search-results" data-search-results aria-live="polite">
       ${resultsHtml}

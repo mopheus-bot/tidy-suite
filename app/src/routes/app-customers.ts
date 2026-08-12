@@ -25,7 +25,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, PIPELINE_SUBNAV, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { renderEntityPopup, entityPopupScript, renderEntityFieldRow, renderEntityNameField, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
 
@@ -271,7 +271,7 @@ appCustomers.get('/', async (c) => {
                 ${sinceTag}
               </div>
               <div class="prospect-actions" data-entity-stop>
-                <a class="prospect-action" href="/app/bids/new?customer=${encodeURIComponent(c2.id)}" aria-label="New bid for ${escape(c2.name)}" data-entity-stop>+ Bid</a>
+                <a class="prospect-action" href="/app/pipeline/bids/generator?customer=${encodeURIComponent(c2.id)}" aria-label="New bid for ${escape(c2.name)}" data-entity-stop>+ Bid</a>
                 <button type="button" class="prospect-action prospect-action-danger" data-action="delete" aria-label="Delete ${escape(c2.name)}">×</button>
               </div>
               <button type="button" class="prospect-card-link" aria-label="View ${escape(c2.name)}"></button>
@@ -307,7 +307,7 @@ appCustomers.get('/', async (c) => {
             <div class="form-footer">
               <div class="form-footer-right">
                 <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
-                <button type="submit" class="btn-amber">Create customer</button>
+                <button type="submit" class="btn btn-cta">Create customer</button>
               </div>
             </div>
           </form>
@@ -359,14 +359,7 @@ appCustomers.get('/', async (c) => {
         <a class="btn btn-primary" href="#" data-entity-new="customer">+ New customer</a>
       </div>
 
-      ${renderTabSubnav(c.req.path, [
-        { href: '/app/pipeline', label: 'Pipeline' },
-        { href: '/app/pipeline/bids', label: 'Bids' },
-        { href: '/app/pipeline/customers', label: 'Customers' },
-        { href: '/app/pipeline/prospects', label: 'Prospects' },
-        { href: '/app/pipeline/profiles', label: 'Profiles' },
-        { href: '/app/pipeline/lost', label: 'Lost' },
-      ])}
+      ${PIPELINE_SUBNAV(c.req.path)}
 
       ${buildingRedirectBanner}
       ${tableBody}

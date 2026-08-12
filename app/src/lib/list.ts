@@ -111,7 +111,7 @@ export function sortLink<F extends string>(
  * element with a link inside, an aria-sort attribute, and an arrow
  * indicator. Right-align is supported for number columns.
  *
- * @param base  URL prefix for the link (e.g. '/app/bids'). The sort
+ * @param base  URL prefix for the link (e.g. '/app/pipeline/bids'). The sort
  *              query string is appended to this.
  */
 export function sortTh<F extends string>(
@@ -122,7 +122,7 @@ export function sortTh<F extends string>(
   qs: URLSearchParams,
   numericFields: readonly F[] = [],
   align: 'left' | 'right' = 'left',
-  base: string = '/app/bids'
+  base: string = '/app/pipeline/bids'
 ): string {
   const link = sortLink(qs, field, currentSort, currentDir, numericFields);
   const cls = ['sort-th', align === 'right' ? 'sort-th-right' : ''].filter(Boolean).join(' ');
@@ -144,7 +144,7 @@ export function searchForm(qs: URLSearchParams, base: string, opts: { placeholde
   if (sort) hidden.push(`<input type="hidden" name="sort" value="${escape(sort)}" />`);
   if (dir) hidden.push(`<input type="hidden" name="dir" value="${escape(dir)}" />`);
   return `<form class="search-form" method="get" action="${base}" role="search">
-    <input type="search" name="q" value="${escape(q)}" placeholder="${escape(opts.placeholder ?? 'Search…')}" aria-label="Search" autocomplete="off" />
+    <input class="form-search" type="search" name="q" value="${escape(q)}" placeholder="${escape(opts.placeholder ?? 'Search…')}" aria-label="Search" autocomplete="off" />
     ${hidden.join('\n    ')}
     <button class="btn" type="submit">Search</button>
     ${q ? `<a class="btn" href="${opts.clearHref ?? buildHref(base, qs, { q: '' })}">Clear</a>` : ''}

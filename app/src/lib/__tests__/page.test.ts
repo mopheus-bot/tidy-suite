@@ -260,8 +260,10 @@ describe('renderShell — bfcache bypass for state-changing navigations (PR fix)
     // window.location.replace. All three must be present.
     // (Tested by reading the source file — renderShell doesn't
     // own these navigations, app.ts does.)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const fs = require('fs');
     const appTs = fs.readFileSync(
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       require('path').join(__dirname, '..', '..', 'routes', 'app.ts'),
       'utf8',
     );
@@ -283,7 +285,9 @@ describe('dashboard edit-mode — beforeunload listener removal (PR 4b follow-up
   // Locked 2026-08-11 after the user reported the popup on
   // Save. The fix: name the handler so removeEventListener
   // can unregister it.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const fs = require('fs');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const path = require('path');
   const appTs = fs.readFileSync(
     path.join(__dirname, '..', '..', 'routes', 'app.ts'),

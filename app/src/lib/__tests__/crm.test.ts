@@ -117,16 +117,16 @@ vi.mock('../../db/client', () => ({
   getDb: () => ({ select: selectMock }),
 }));
 
-// Mock the Resend wrapper. The real `trySendEmail` returns a
-// message id or null. We capture every send for inspection and
-// return a fake id. The signature is `Promise<string | null>` so
-// the override has to match.
+// Mock the email wrapper. The real `trySendEmail` returns an
+// `EmailResult` ({ id, provider }) or null. We capture every send
+// for inspection and return a fake id. The signature is
+// `Promise<EmailResult | null>` so the override has to match.
 const trySendEmailMock = vi.fn(async (
   _env: unknown,
   msg: { to: string; subject: string; html: string; text: string }
-): Promise<string | null> => {
+): Promise<{ id: string; provider: 'cloudflare' | 'resend' } | null> => {
   mockState.sentEmails.push({ to: msg.to, subject: msg.subject, body: msg.text });
-  return 'msg_test_abc';
+  return { id: 'msg_test_abc', provider: 'resend' };
 });
 vi.mock('../email', () => ({
   trySendEmail: (env: unknown, msg: unknown) =>

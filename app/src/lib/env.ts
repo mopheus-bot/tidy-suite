@@ -28,6 +28,14 @@ export interface Env {
 
   /** R2 bucket for binary assets: generated bid PDFs, future logos, photos. Bound in wrangler.toml as TIDY_ASSETS. */
   TIDY_ASSETS?: R2Bucket;
+
+  /**
+   * Cloudflare Email Service binding (PR Cloudflare Email, 2026-08-12).
+   * The Worker calls `env.EMAIL.send({...})` to send transactional
+   * email from a verified domain (currently tidyhq.app + tidyhq.app).
+   * See wrangler.toml [[send_email]] block.
+   */
+  EMAIL?: SendEmail;
   /**
    * Cloudflare Workers Assets binding for the marketing site (public/).
    * Bound in wrangler.toml [assets] as ASSETS. Fetch the URL of the
@@ -153,6 +161,37 @@ export interface Env {
    * with `price_not_configured`.
    */
   STRIPE_PRICE_CORPORATE?: string;
+
+  // ============================================================================
+  // DocuSeal (PR DocuSeal, 2026-08-12)
+  // ============================================================================
+
+  /**
+   * DocuSeal X-Auth-Token. The TidySuite team account; the key lives
+   * in docs/tokens.txt. When unset, the "Send for signature" button
+   * on bid detail is hidden (the page renders an "Outbound signature
+   * not configured" notice instead).
+   */
+  DOCUSEAL_API_KEY?: string;
+  /**
+   * DocuSeal template ID to use for bid signatures. The template
+   * defines the PDF (a default bid proposal) + the single signer
+   * field layout. Operator uploads the template once in the
+   * DocuSeal dashboard, then pastes the ID here.
+   */
+  DOCUSEAL_TEMPLATE_ID?: string;
+  /**
+   * DocuSeal API base URL. Default https://api.docuseal.com (the
+   * hosted cloud). Set to the self-hosted URL when running an
+   * on-prem DocuSeal.
+   */
+  DOCUSEAL_BASE_URL?: string;
+  /**
+   * Webhook signing secret. DocuSeal sends X-DocuSeal-Signature
+   * (HMAC-SHA256 of the body keyed by this secret) on every event.
+   * Unset = dev mode, the signature check is bypassed.
+   */
+  DOCUSEAL_WEBHOOK_SECRET?: string;
 
   // ============================================================================
   // Marketing intake (v0.8 — week 8)

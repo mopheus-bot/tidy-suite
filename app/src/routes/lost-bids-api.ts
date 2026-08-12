@@ -226,6 +226,62 @@ lostBidsApi.post('/:id/reengage', async (c) => {
   }
 });
 
+// POST /api/lost-bids — create a minimal lost bid entry from the
+// "Add new" popup on the lost-bids page. The form has only the
+// essentials: title, customer, total per visit, and lost date. The
+// server fills in the rest (orgId, status='lost', visitsPerMonth=1,
+// line items = empty array). The operator can flesh it out later
+// from the bid detail page.
+lostBidsApi.post('/', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'unauthorized' }, 401);
+  const orgId = c.get('org').id;
+  const body = await c.req.json().catch(() => ({}));
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const customerId = typeof body.customerId === 'string' ? body.customerId : '';
+  const totalCentsRaw = body.totalCents;
+  const totalCents = typeof totalCentsRaw === 'number'
+    ? Math.max(0, Math.min(99999999, Math.round(totalCentsRaw)))
+    : typeof totalCentsRaw === 'string' && totalCentsRaw.trim() !== ''
+      ? Math.max(0, Math.min(99999999, Math.round(Number(totalCentsRaw))))
+      : 0;
+  const decidedAtRaw = typeof body.decidedAt === 'string' ? body.decidedAt : '';
+  const decidedAt = decidedAtRaw
+    ? (() => {
+        const parsed = new Date(decidedAtRaw);
+        return isNaN(parsed.getTime()) ? Date.now() : parsed.getTime();
+      })()
+    : Date.now();
+  const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 2000) : '';
+  if (!title) return c.json({ error: 'title_required', message: 'Title is required.' }, 400);
+  if (!customerId) return c.json({ error: 'customer_required', message: 'Customer is required.' }, 400);
+
+  const db = getDb(c.env.DB);
+  // Verify the customer belongs to this org (defense-in-depth — the
+  // FK is also enforced by Drizzle, but an explicit check gives a
+  // friendlier error message if the FK fails).
+  const custRow = await db
+    .select({ id: schema.customers.id })
+    .from(schema.customers)
+    .where(and(eq(schema.customers.orgId, orgId), eq(schema.customers.id, customerId)))
+    .limit(1);
+  if (!custRow[0]) return c.json({ error: 'customer_not_found', message: 'Customer not found in this org.' }, 404);
+
+  const id = generateId();
+  await db.insert(schema.bids).values({
+    id,
+    orgId,
+    customerId,
+    title: title.slice(0, 200),
+    status: 'lost' as const,
+    totalCents,
+    visitsPerMonth: 1,
+    coverSubtitle: notes || null,
+    decidedAt: new Date(decidedAt),
+  });
+  return c.json({ ok: true, bid: { id, title, customerId, totalCents, decidedAt, status: 'lost' } });
+});
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')

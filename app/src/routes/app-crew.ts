@@ -763,7 +763,7 @@ appCrew.get('/me', async (c) => {
       <div class="cream-card-sm" style="background:var(--ink-2);border:1px solid var(--rule);border-radius:12px;padding:18px 20px;margin-top:16px;">
         <h2 style="margin:0 0 8px;font-size:14px;color:var(--paper);">Sign out</h2>
         <p class="muted" style="margin:0 0 14px;font-size:13px;">You'll be signed out of Tidy Crew on this device. You can sign back in anytime with your email — no password.</p>
-        <button class="btn-amber" id="signout-btn" style="background:#C75A3C;color:var(--paper);border:0;border-radius:8px;padding:10px 18px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;">Sign out</button>
+        <button class="btn btn-cta" id="signout-btn" style="background:#C75A3C;color:var(--paper);border:0;border-radius:8px;padding:10px 18px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;">Sign out</button>
       </div>
     </div>
     ${bottomNav('me')}
