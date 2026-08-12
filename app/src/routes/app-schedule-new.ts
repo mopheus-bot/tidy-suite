@@ -1,9 +1,13 @@
 /**
- * /app/schedule/new — Create a new schedule entry.
+ * /app/team/schedule/new — Create a new schedule entry.
  *
  * One-off OR recurring. For recurring, the office picks days of the
  * week + a number of weeks (1–8); the API materializes N rows
  * sharing a `recurringRuleId`.
+ *
+ * Mounted at /app/team/schedule/new (the people surface) since
+ * NAV-RESTRUCTURE PR 4 (2026-08-11). Legacy /app/schedule/new
+ * requests 301 to the new path (see src/index.ts:333).
  *
  * Server-rendered. Submits via fetch to /api/schedule/entries.
  */
@@ -288,7 +292,7 @@ appScheduleNew.get('/new', async (c) => {
                 ? 'Created ' + (data.entryCount || 'several') + ' entries. Redirecting…'
                 : 'Entry created. Redirecting…';
               showStatus(msg, 'success');
-              setTimeout(function () { window.location.href = '/app/schedule'; }, 600);
+              setTimeout(function () { window.location.href = '/app/team/schedule'; }, 600);
             } else {
               showStatus(data.message || data.error || 'Failed to create entry.', 'error');
               submit.disabled = false; submit.textContent = oldText;

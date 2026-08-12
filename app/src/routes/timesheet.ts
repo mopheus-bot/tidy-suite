@@ -1,17 +1,21 @@
 /**
- * /app/timesheet + /app/timesheet.csv + /api/timesheet — M3 office-side
- * timesheet view.
+ * /app/team/timesheet + /app/team/timesheet.csv + /api/timesheet —
+ * M3 office-side timesheet view.
+ *
+ * Per NAV-RESTRUCTURE PR 4 (2026-08-11), the office-side M3
+ * surfaces moved from /app/timesheet to /app/team/timesheet.
+ * The crew surface (magic-link auth) stays at /app/crew.
  *
  * Office view of crew time entries. Filter by date range, crew
  * member, building. Totals row at the bottom. CSV export at
- * /app/timesheet.csv.
+ * /app/team/timesheet.csv.
  *
  * URL shape (HTML):
- *   /app/timesheet                                — this week, all crew
- *   /app/timesheet?from=&to=&crew=&building=     — filtered
+ *   /app/team/timesheet                                — this week, all crew
+ *   /app/team/timesheet?from=&to=&crew=&building=     — filtered
  *
  * URL shape (CSV):
- *   /app/timesheet.csv?from=&to=&crew=&building=  — same filters
+ *   /app/team/timesheet.csv?from=&to=&crew=&building=  — same filters
  *
  * Cost calculation: hours × wage. Wage comes from the org's
  * default price profile (`priceProfiles.wagePerHourCents`).
@@ -188,7 +192,7 @@ async function loadTimesheetRows(opts: {
 }
 
 // =============================================================================
-// GET /app/timesheet
+// GET /app/team/timesheet  (mounted at /app/team/timesheet, see src/index.ts:192)
 // =============================================================================
 
 appTimesheet.get('/', async (c) => {
@@ -457,7 +461,8 @@ appTimesheet.get('/', async (c) => {
 });
 
 // =============================================================================
-// GET /app/timesheet.csv — CSV export (separate sub-app so the path
+// GET /app/team/timesheet.csv — CSV export (mounted at /app/team/timesheet.csv,
+// separate sub-app so the path with .csv suffix parses correctly)
 // matches the URL the user actually hits).
 // =============================================================================
 

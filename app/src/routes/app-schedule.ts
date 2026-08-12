@@ -1,18 +1,23 @@
 /**
- * /app/schedule — Office schedule week view (M3).
+ * /app/team/schedule — Office schedule week view (M3).
  *
- * Server-rendered HTML. Shows the schedule for a 7-day window
- * (default: this week, Mon–Sun) as a 7-column grid. Each column is
- * a day; entries are cards within the column.
+ * Server-rendered HTML. Mounted at /app/team/schedule (the people
+ * surface) since NAV-RESTRUCTURE PR 4 (2026-08-11). Legacy
+ * /app/schedule and /app/schedule/* requests 301 to the new path
+ * (see src/index.ts:332-334).
+ *
+ * Shows the schedule for a 7-day window (default: this week,
+ * Mon–Sun) as a 7-column grid. Each column is a day; entries are
+ * cards within the column.
  *
  * URL shape:
- *   /app/schedule                       — this week
- *   /app/schedule?from=<epoch_ms>       — week containing that date
- *   /app/schedule?crew=<user_id>        — filter by crew member
+ *   /app/team/schedule                       — this week
+ *   /app/team/schedule?from=<epoch_ms>       — week containing that date
+ *   /app/team/schedule?crew=<user_id>        — filter by crew member
  *
  * Interactions (server-rendered, no JS framework):
- *   - Click an entry card → /app/schedule/:id (edit)
- *   - Click "+ New" → /app/schedule/new
+ *   - Click an entry card → /app/team/schedule/:id (edit)
+ *   - Click "+ New" → /app/team/schedule/new
  *   - Click "‹ Prev" / "Next ›" → shifts the week by 7 days
  *   - Filter dropdown submits via GET to re-render
  */
@@ -315,7 +320,7 @@ function renderSchedulePage(opts: {
 }
 
 // =============================================================================
-// GET /app/schedule
+// GET /app/team/schedule  (mounted at /app/team/schedule, see src/index.ts:179)
 // =============================================================================
 
 appSchedule.get('/', async (c) => {
