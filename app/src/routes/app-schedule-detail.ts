@@ -1,6 +1,10 @@
 /**
- * /app/schedule/:id — Edit a single schedule entry, or manage its
- * recurring series if it's part of one.
+ * /app/team/schedule/:id — Edit a single schedule entry, or manage
+ * its recurring series if it's part of one.
+ *
+ * Mounted at /app/team/schedule/:id (the people surface) since
+ * NAV-RESTRUCTURE PR 4 (2026-08-11). Legacy /app/schedule/:id
+ * requests 301 to the new path (see src/index.ts:334).
  *
  * Server-rendered. Reads the entry, renders an edit form, supports:
  *   - One-off update (PATCH /api/schedule/entries/:id)
@@ -48,7 +52,7 @@ appScheduleDetail.get('/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');
   const id = c.req.param('id');
-  if (!id) return c.redirect('/app/schedule');
+  if (!id) return c.redirect('/app/team/schedule');
 
   const { orgs } = await loadUserOrgs(c, user);
   const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
@@ -253,7 +257,7 @@ appScheduleDetail.get('/:id', async (c) => {
             });
             if (res.ok) {
               showStatus('Entry cancelled.', 'success');
-              setTimeout(function () { window.location.href = '/app/schedule'; }, 600);
+              setTimeout(function () { window.location.href = '/app/team/schedule'; }, 600);
             } else {
               var data = await res.json().catch(function () { return {}; });
               showStatus(data.message || 'Failed to cancel.', 'error');
@@ -275,7 +279,7 @@ appScheduleDetail.get('/:id', async (c) => {
               });
               if (res.ok) {
                 showStatus('Series cancelled.', 'success');
-                setTimeout(function () { window.location.href = '/app/schedule'; }, 600);
+                setTimeout(function () { window.location.href = '/app/team/schedule'; }, 600);
               } else {
                 var data = await res.json().catch(function () { return {}; });
                 showStatus(data.message || 'Failed to cancel series.', 'error');

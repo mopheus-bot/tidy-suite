@@ -69,8 +69,12 @@ function featureCardHtml(card: FeatureCard): string {
  *  /app/bids, /app/invoices, /app/lost-bids, /app/prospects,
  *  /app/profiles, /app/buildings) 301 to the new canonical.
  *
- *  Schedule + Timesheet stay on /app/schedule + /app/crew until M3
- *  ships (then they move to /app/team/schedule + /app/team/timesheet).
+ *  Schedule moved to /app/team/schedule (NAV-RESTRUCTURE PR 4,
+ *  2026-08-11). The Timesheet card still points at /app/crew
+ *  (the magic-link clock-in surface, which is the primary use case
+ *  for the card). The office-side timesheet lives at
+ *  /app/team/timesheet.
+ *
  *  The Buildings card stays as a sub-resource entry point — it points
  *  at the customers list (where buildings now live) and the "Add
  *  New" CTA opens the customer-add form. Future PR: remove the
