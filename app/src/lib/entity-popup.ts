@@ -398,11 +398,31 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     // Stash the entity id on the popup so inline-edit handlers
     // (and bespoke page-side handlers) know what to PATCH.
     popup.dataset.entityId = entity.id;
+    // The form-parity helpers (renderEntityFieldRow /
+    // renderEntityNameField) render BOTH the view-mode span and
+    // the create-mode input inside each form-row, with a
+    // data-form-mode attribute on each. We need to flip the
+    // visibility per popup body: in the view body, only the
+    // view-mode spans should be visible; in the create body,
+    // only the create-mode inputs. The per-field hidden attr
+    // is the source of truth; we toggle it here when the body
+    // mode changes.
+    function setMode(body, mode) {
+      if (!body) return;
+      body.querySelectorAll('[data-form-mode]').forEach(function (el) {
+        if (el.getAttribute('data-form-mode') === mode) {
+          el.removeAttribute('hidden');
+        } else {
+          el.setAttribute('hidden', '');
+        }
+      });
+    }
     // Hydrate the view-mode body with the entity's data. Each
     // [data-entity-field="<name>"] span gets its textContent set
     // to the value of data-entity-<name> on the source card.
     var body = popup.querySelector('[data-entity-popup-body="view"]');
     if (body) {
+      setMode(body, 'view');
       body.querySelectorAll('[data-entity-field]').forEach(function (el) {
         var name = el.getAttribute('data-entity-field');
         var value = entity[name] || '';
@@ -459,6 +479,20 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     var viewBody = popup.querySelector('[data-entity-popup-body="view"]');
     var viewActions = popup.querySelector('[data-entity-popup-actions="view"]');
     var createActions = popup.querySelector('[data-entity-popup-actions="create"]');
+    // Flip the per-field view/create visibility inside the
+    // create body. Without this, the form renders with the
+    // view-mode spans showing (so users see "Click to edit"
+    // placeholders instead of the real inputs). Mirror of
+    // setMode(body, 'view') in openPopup above.
+    if (createBody) {
+      createBody.querySelectorAll('[data-form-mode]').forEach(function (el) {
+        if (el.getAttribute('data-form-mode') === 'create') {
+          el.removeAttribute('hidden');
+        } else {
+          el.setAttribute('hidden', '');
+        }
+      });
+    }
     if (viewBody) viewBody.hidden = true;
     if (createBody) createBody.hidden = false;
     if (viewActions) viewActions.hidden = true;
