@@ -874,6 +874,33 @@ a:hover { color: var(--terra-deep); }
   padding: 12px 0;
 }
 
+/* Per-customer buildings widget (inside the customer popup's
+   "Buildings" sub-section). Compact list of buildings for the
+   current customer — name + sqft + segment. The "+ Add building"
+   button below uses the .profile-form-add style (dashed pill). */
+.customer-buildings-list {
+  list-style: none; padding: 0; margin: 0 0 8px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.customer-building-item {
+  display: flex; align-items: baseline; gap: 12px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.customer-building-name {
+  font-weight: 500; color: var(--ink);
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.customer-building-meta {
+  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+
 /* Status display + utility containers on cream */
 .cream-section .status-display,
 .cream-card .status-display,
