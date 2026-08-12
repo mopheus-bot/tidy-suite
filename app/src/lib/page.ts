@@ -106,6 +106,47 @@ body {
   border-top: 1px solid rgba(167, 139, 250, 0.10);
   min-height: 100vh;
 }
+/* Cream page surface — a fully cream background with paper-grain
+   texture. Used on the list pages (customers, prospects, profiles,
+   etc.) where the user wants the warmth of cream everywhere, not
+   just on the floating cards. The dark topbar sits on top of this
+   cream surface and the rest of the page is warm cream + ink text.
+
+   Opt-in: pages add data-cream-page="1" on the body via renderShell,
+   or set <body class="cream-page"> directly. The class is sticky —
+   the body has to opt in explicitly.
+
+   The transition from dark-page to cream-page is the same
+   scrolling experience; the body just gets a different background
+   and the default text color flips to ink so the page-sub, muted,
+   and any inline text remain readable. */
+body.cream-page {
+  color: var(--ink);
+  background:
+    /* Paper-grain texture — a faint repeating gradient that reads
+       as warm paper without being a literal noise image. The
+       gradient overlay is ~3% opacity so it's barely perceptible
+       on its own but gives the surface a non-flat feel. */
+    radial-gradient(circle at 25% 25%, rgba(212, 175, 55, 0.025) 0%, transparent 35%),
+    radial-gradient(circle at 75% 75%, rgba(167, 139, 250, 0.018) 0%, transparent 40%),
+    /* Soft top wash — gives the page a subtle warm "lit" feel at
+       the top edge. */
+    linear-gradient(180deg, rgba(212, 175, 55, 0.04) 0%, transparent 30%),
+    /* Base cream — slightly warmer than the cards so the cards
+       stand out by being a touch lighter + having a gold rim. */
+    #f1eadb;
+  border-top: 1px solid rgba(0, 0, 0, 0.04);
+}
+/* When the body is cream, the page-sub + lede + muted text flip
+   from their dark-page defaults (which assumed a paper-on-ink
+   background) to a cream-friendly dark-ink-with-opacity. The
+   .eyebrow stays amber because the brand amber reads well on
+   both backgrounds. */
+body.cream-page .page-sub,
+body.cream-page .lede {
+  color: rgba(0, 0, 0, 0.65);
+}
+body.cream-page .muted { color: rgba(0, 0, 0, 0.55); }
 h1, h2, h3, h4 {
   font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
   font-weight: 500;
@@ -1280,6 +1321,27 @@ a:hover { color: var(--terra-deep); }
 .btn-primary:active { transform: translateY(0); }
 .btn-ghost { border: 0; padding: 8px 12px; color: var(--paper-2); }
 .btn-ghost:hover { color: var(--paper); background: var(--rule); }
+/* The .btn-ghost base color is paper-2 (a light tan) for the dark
+   page. On a cream surface (the popup body, the cream-page
+   background) the tan is nearly invisible. Darker text + a subtle
+   hover ring fixes the contrast without changing the button's
+   geometry. */
+.entity-popup-card .btn-ghost,
+.cream-card .btn-ghost,
+.cream-section .btn-ghost,
+.cream-card-sm .btn-ghost,
+body.cream-page .btn-ghost {
+  color: rgba(0, 0, 0, 0.7);
+  font-weight: 500;
+}
+.entity-popup-card .btn-ghost:hover,
+.cream-card .btn-ghost:hover,
+.cream-section .btn-ghost:hover,
+.cream-card-sm .btn-ghost:hover,
+body.cream-page .btn-ghost:hover {
+  color: var(--ink);
+  background: rgba(36, 21, 56, 0.06);
+}
 .btn-danger { color: var(--danger); border-color: rgba(199, 90, 60, 0.3); }
 .btn-danger:hover { color: var(--paper); background: rgba(199, 90, 60, 0.15); border-color: var(--danger); }
 .btn-sm { padding: 7px 12px; font-size: 13px; }
@@ -3712,6 +3774,11 @@ export function renderShell(opts: {
    *  class. Matching is exact OR prefix-with-slash; ties are broken by longest
    *  href, so `/app/bids/123` matches `Bids` (not `Dashboard`). */
   currentPath?: string;
+  /** When true (default), the body renders with the cream-page background
+   *  (warm cream with paper-grain texture, ink text). Set to false for
+   *  pages that should keep the dark indigo-purple page background
+   *  (e.g. the dashboard, where the widget cards float on dark). */
+  creamPage?: boolean;
 }): string {
   const { title, body, env, topnav, orgs, trial, currentPath } = opts;
   // Find the topnav item that best matches the current path. Longest href wins,
@@ -3799,7 +3866,7 @@ export function renderShell(opts: {
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
   <style>${PAGE_CSS}</style>
 </head>
-<body data-rendered-at="${Date.now()}">
+<body data-rendered-at="${Date.now()}"${opts.creamPage === false ? '' : ' class="cream-page"'}>
   <header class="topbar">
     <div style="display:flex;align-items:center;">
       <a class="brand" href="/app" aria-label="TidySuite — Dashboard">

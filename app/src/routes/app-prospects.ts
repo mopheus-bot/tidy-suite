@@ -330,7 +330,11 @@ appProspects.get('/', async (c) => {
                     <option value="manual" selected>Manual</option>
                     <option value="web_form">Web form</option>
                     <option value="referral">Referral</option>
-                    <option value="import">Import</option>
+                    {/* 'Import' is removed — prospects are created
+                       manually or via the web form / referral
+                       path. The 'import' source is reserved for
+                       bulk CSV imports which go through /app/import
+                       and don't create prospects one-by-one. */}
                   </select>
                 </div>
                 <div class="field">
