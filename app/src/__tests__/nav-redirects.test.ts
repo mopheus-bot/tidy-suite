@@ -130,4 +130,49 @@ describe('NAV-RESTRUCTURE PR 2 — URL redirects (2026-08-11)', () => {
     const res = await app.request('/app/team', { method: 'GET' }, TEST_ENV);
     expect(res.status).not.toBe(301);
   });
+
+  // Query string preservation (PR 2 polish, 2026-08-11).
+  // When a legacy URL is hit with a filter / sort / status query
+  // param, the redirect must preserve it so the user lands on the
+  // new URL with the same view they had. The /app/buildings/:id
+  // redirect is the explicit exception — it REPLACES the query
+  // string with ?building=:id (the popup-pattern path for PR 3).
+  it('GET /app/bids?status=draft&sort=created-desc preserves the query string on redirect', async () => {
+    const res = await app.request('/app/bids?status=draft&sort=created-desc', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/bids?status=draft&sort=created-desc');
+  });
+
+  it('GET /app/customers?new=1 preserves the query string on redirect', async () => {
+    const res = await app.request('/app/customers?new=1', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/customers?new=1');
+  });
+
+  it('GET /app/prospects?status=new preserves the query string on redirect', async () => {
+    const res = await app.request('/app/prospects?status=new', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/prospects?status=new');
+  });
+
+  it('GET /app/lost-bids preserves the query string on redirect', async () => {
+    const res = await app.request('/app/lost-bids?someFilter=x', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/lost?someFilter=x');
+  });
+
+  // /app/buildings/:id is the explicit exception — the source URL's
+  // query string is REPLACED with ?building=:id (the popup-pattern
+  // path for PR 3). Other query params on the source URL are dropped.
+  it('GET /app/buildings/:id REPLACES the query string with ?building=:id', async () => {
+    const res = await app.request('/app/buildings/bld_999?someOtherParam=ignored', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/customers?building=bld_999');
+  });
+
+  it('GET /app/buildings/:id (no source query string) just appends ?building=:id', async () => {
+    const res = await app.request('/app/buildings/bld_999', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/customers?building=bld_999');
+  });
 });

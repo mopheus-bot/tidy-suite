@@ -100,6 +100,25 @@ appCustomers.get('/', async (c) => {
     .orderBy(order, asc(schema.customers.address));
 
   const showCreate = c.req.query('new') === '1';
+  // NAV-RESTRUCTURE PR 2 (2026-08-11) — when the user lands on this
+  // page via a 301 redirect from /app/buildings/:id, the URL carries
+  // a ?building=<id> query param. The top-level buildings list is
+  // gone; buildings now live inside a customer page. We surface a
+  // banner so the user understands why they were redirected. PR 3
+  // (popup pattern) replaces this with a real "open the building
+  // popup" path — for now, the banner is the explicit signal.
+  const redirectedBuildingId = c.req.query('building');
+  const buildingRedirectBanner = redirectedBuildingId
+    ? `<div class="cream-card-sm" style="margin-bottom:16px;border-left:3px solid var(--amber);padding:12px 16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:600;color:var(--ink);">Building ${escape(redirectedBuildingId)} now lives inside a customer page</div>
+            <div style="font-size:13px;color:rgba(0,0,0,0.65);margin-top:2px;">Pick a customer below to find the building — or create a new customer if it's a fresh relationship.</div>
+          </div>
+          <a class="btn btn-ghost" href="/app/pipeline/customers" style="text-decoration:none;font-size:13px;">Dismiss</a>
+        </div>
+      </div>`
+    : '';
 
   const createForm = showCreate
     ? `<form class="cream-card-sm" id="customer-create-form" style="margin-top:24px;">
@@ -203,6 +222,7 @@ appCustomers.get('/', async (c) => {
         <a class="btn btn-primary" href="/app/customers?new=1">+ New customer</a>
       </div>
 
+      ${buildingRedirectBanner}
       ${createForm}
       ${tableBody}
     </div>
