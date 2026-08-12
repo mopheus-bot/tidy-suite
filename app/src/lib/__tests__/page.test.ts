@@ -152,7 +152,13 @@ describe('renderShell — topbar hamburger (signed-in)', () => {
     expect(html).toMatch(/<div class="topbar-menu"[^>]*\bhidden\b/);
   });
 
-  it('omits the org-switcher section for single-org users', () => {
+  it('renders the org-switcher trigger for single-org users (the picker is a useful display, not just a switcher)', () => {
+    // Dashboard refresh 2026-08-12: the inline org list in the
+    // hamburger was replaced by a single "Switch organization"
+    // menu item that opens the org picker dialog. The item
+    // renders for single-org users too — the picker shows the
+    // active org as confirmation, even though there's nothing
+    // to switch to.
     const html = renderShell({
       title: 'Dashboard',
       body: '<p>hi</p>',
@@ -160,8 +166,12 @@ describe('renderShell — topbar hamburger (signed-in)', () => {
       user: baseUser,
       orgs: [{ id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true }],
     });
-    // Section 1 (org switcher) is not rendered for single-org users.
-    expect(html).not.toContain('Switch organization');
+    expect(html).toContain('Switch organization');
+    // The trigger is a button wired to open the picker dialog.
+    expect(html).toContain('data-action="open-org-picker"');
+    expect(html).toContain('data-org-picker-target="orgPickerDialog"');
+    // The simple picker dialog is mounted at the bottom of the page.
+    expect(html).toContain('id="orgPickerDialog"');
     // The 3 quick links are still present.
     expect(html).toContain('href="/app/profile"');
     expect(html).toContain('href="/app/org-settings"');
@@ -182,12 +192,13 @@ describe('renderShell — topbar hamburger (signed-in)', () => {
         { id: 'org_b', name: 'Tower Office Group', role: 'admin', isActive: false },
       ],
     });
-    // Section 1 label appears.
+    // Section 1 label appears (same as single-org now — the
+    // picker is always reachable from the hamburger).
     expect(html).toContain('Switch organization');
-    // Both orgs are listed, with the active one marked.
+    // The picker dialog has rows for both orgs.
     expect(html).toContain('data-org-id="org_a"');
     expect(html).toContain('data-org-id="org_b"');
-    expect(html).toMatch(/class="org-menu-item active"[^>]*data-org-id="org_a"/);
+    expect(html).toMatch(/data-org-id="org_a"[\s\S]*?class="org-picker-row active"|class="org-picker-row active"[\s\S]*?data-org-id="org_a"/);
   });
 
   it('does not render the hamburger for signed-out users (renders the Back link instead)', () => {
@@ -323,13 +334,13 @@ describe('renderShell — segmented topnav (NAV-RESTRUCTURE PR 1, 2026-08-11)', 
     currentPath,
   });
 
-  it('APP_TOPNAV has exactly 4 items: Dashboard, Pipeline, Team, Invoicing', () => {
+  it('APP_TOPNAV has exactly 4 items: Dashboard, Pipeline, Teams, Outbound', () => {
     expect(APP_TOPNAV).toHaveLength(4);
     expect(APP_TOPNAV.map((n) => n.label)).toEqual([
       'Dashboard',
       'Pipeline',
-      'Team',
-      'Invoicing',
+      'Teams',
+      'Outbound',
     ]);
   });
 
@@ -339,15 +350,16 @@ describe('renderShell — segmented topnav (NAV-RESTRUCTURE PR 1, 2026-08-11)', 
     expect(html).toContain('href="/app"');
     expect(html).toContain('href="/app/pipeline"');
     expect(html).toContain('href="/app/team"');
-    // Per NAV-RESTRUCTURE PR 2 (2026-08-11), the Invoicing tab now
-    // points at /app/money (the new canonical URL).
-    expect(html).toContain('href="/app/money"');
+    // Per NAV-RESTRUCTURE PR 5 (2026-08-12), the Invoicing tab was
+    // rolled up into the Outbound section. The topnav Outbound
+    // tab points at /app/outbound (the default emails view).
+    expect(html).toContain('href="/app/outbound"');
     // Order is preserved in the rendered HTML.
     const tabOrder = [
       html.indexOf('href="/app"'),
       html.indexOf('href="/app/pipeline"'),
       html.indexOf('href="/app/team"'),
-      html.indexOf('href="/app/money"'),
+      html.indexOf('href="/app/outbound"'),
     ];
     expect(tabOrder).toEqual([...tabOrder].sort((a, b) => a - b));
   });
@@ -375,8 +387,9 @@ describe('renderShell — segmented topnav (NAV-RESTRUCTURE PR 1, 2026-08-11)', 
     expect(html).toContain('class="topbar-menu-section topbar-menu-section--mobile-only"');
     expect(html).toContain('Sections');
     // The 4 tabs appear inside the mobile-only section.
-    // Per NAV-RESTRUCTURE PR 2 (2026-08-11), Invoicing points at /app/money.
-    expect(html).toMatch(/topbar-menu-section--mobile-only[\s\S]*href="\/app"[\s\S]*href="\/app\/pipeline"[\s\S]*href="\/app\/team"[\s\S]*href="\/app\/money"/);
+    // Per NAV-RESTRUCTURE PR 5 (2026-08-12), the Invoicing tab
+    // is now Outbound → /app/outbound.
+    expect(html).toMatch(/topbar-menu-section--mobile-only[\s\S]*href="\/app"[\s\S]*href="\/app\/pipeline"[\s\S]*href="\/app\/team"[\s\S]*href="\/app\/outbound"/);
   });
 
   it('CSS hides the mobile-only section on desktop (segmented control is the primary nav)', () => {

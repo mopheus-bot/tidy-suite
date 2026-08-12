@@ -30,7 +30,7 @@
  * Non-owners get a read-only view of the same fields.
  */
 import { Hono } from 'hono';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { createAuth } from '../lib/auth';
@@ -44,6 +44,7 @@ import {
 import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
 import { getResendDomain, type DnsRecord, type ResendDomain } from '../lib/email';
 import { buildMailFromSlug } from '../lib/mail-slug';
+import { renderOrgPickerDialog, orgPickerScript, type OrgPickerRow } from '../lib/org-picker';
 
 const appOrgSettings = new Hono<{
   Bindings: AppContext['Bindings'];
@@ -70,6 +71,38 @@ appOrgSettings.get('/', async (c) => {
   const trial = await getTrialState(c, activeOrg.id);
 
   const db = getDb(c.env.DB);
+  // Dashboard refresh 2026-08-12 — the org-settings page hosts
+  // the RICH version of the org picker. Per-org bid / customer /
+  // prospect counts are 3 COUNT(*) queries — affordable on a
+  // settings page (the user is here intentionally), not on the
+  // dashboard's hot path. The simple picker in the shell does
+  // NOT compute these.
+  const orgPickerRows: OrgPickerRow[] = await Promise.all(orgs.map(async (o): Promise<OrgPickerRow> => {
+    if (orgs.length === 1) {
+      // Single-org user: skip the count queries entirely. The
+      // picker still renders (with the active row) but the
+      // rich stats row would just show "0 bids · 0 customers"
+      // which is noise.
+      return { ...o };
+    }
+    try {
+      const [bidCountRow, customerCountRow, prospectCountRow] = await Promise.all([
+        db.select({ n: sql<number>`COUNT(*)` }).from(schema.bids).where(eq(schema.bids.orgId, o.id)),
+        db.select({ n: sql<number>`COUNT(*)` }).from(schema.customers).where(eq(schema.customers.orgId, o.id)),
+        db.select({ n: sql<number>`COUNT(*)` }).from(schema.prospects).where(eq(schema.prospects.orgId, o.id)),
+      ]);
+      return {
+        ...o,
+        bidCount: bidCountRow[0]?.n ?? 0,
+        customerCount: customerCountRow[0]?.n ?? 0,
+        prospectCount: prospectCountRow[0]?.n ?? 0,
+      };
+    } catch (err) {
+      console.error('[org-settings] failed to count org', o.id, err);
+      return { ...o };
+    }
+  }));
+
   const orgRows = await db
     .select({
       id: schema.organizations.id,
@@ -124,7 +157,7 @@ appOrgSettings.get('/', async (c) => {
   const path3 = path3Enabled
     ? await getPath3Status(c.env as unknown as Parameters<typeof getPath3Status>[0], activeOrg.id)
     : { connected: false, zoneId: null, accountId: null, zoneActive: null, resendStatus: null, resendDomainName: null };
-  const body = renderOrgSettingsBody(org, domain, domainError, fallbackFrom, isOwner, mailDomain, mailFromPrefix, path2ActiveFrom, path3Enabled, path3);
+  const body = renderOrgSettingsBody(org, domain, domainError, fallbackFrom, isOwner, mailDomain, mailFromPrefix, path2ActiveFrom, path3Enabled, path3, orgPickerRows);
   return c.html(
     renderShell({
       title: 'Org settings · Tidy',
@@ -152,7 +185,19 @@ function renderOrgSettingsBody(
   path2ActiveFrom: string,
   path3Enabled: boolean,
   path3: { connected: boolean; zoneId: string | null; accountId: string | null; resendStatus: string | null; resendDomainName: string | null },
+  orgPickerRows: OrgPickerRow[],
 ): string {
+  // The rich org picker lives ONLY on the settings page (per
+  // the dashboard refresh scope 2026-08-12). The dialog uses a
+  // distinct ID ("orgPickerDialogRich") so it doesn't collide
+  // with the shell's "orgPickerDialog" simple picker.
+  const orgPickerDialog = orgPickerRows.length > 1
+    ? renderOrgPickerDialog({ orgs: orgPickerRows, mode: 'rich', id: 'orgPickerDialogRich' }) +
+      orgPickerScript({ orgs: orgPickerRows, mode: 'rich', id: 'orgPickerDialogRich' })
+    : '';
+  const switchOrgButton = orgPickerRows.length > 1
+    ? `<button type="button" class="btn btn-sm" data-action="open-org-picker" data-org-picker-target="orgPickerDialogRich">Switch organization</button>`
+    : '';
   return `
     <div class="shell">
       <div class="page-head">
@@ -161,12 +206,14 @@ function renderOrgSettingsBody(
           <h1>Org settings</h1>
           <p class="page-sub">Org name shows on bids. Email FROM is who every Tidy-sent email comes from for this org (re-engage today; bid_sent, invoice_sent as we add them).</p>
         </div>
+        ${switchOrgButton}
       </div>
       ${isOwner
         ? renderOwnerForm(org, domain, domainError, fallbackFrom, mailDomain, mailFromPrefix, path2ActiveFrom)
         : renderReadOnlyView(org, domain, domainError, fallbackFrom)}
       ${isOwner ? renderPath3Card(org, path3Enabled, path3) : ''}
     </div>
+    ${orgPickerDialog}
     <script>
       (function () {
         var form = document.getElementById('org-settings-form');

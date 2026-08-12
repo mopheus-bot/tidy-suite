@@ -30,7 +30,14 @@ import {
   renderDashboardWidgets,
   type AllWidgetsData,
 } from '../lib/dashboard-render';
-import { renderFeatureCards } from '../lib/dashboard-feature-cards';
+// import { renderFeatureCards } from '../lib/dashboard-feature-cards';
+// Dashboard refresh 2026-08-12: the 11 feature cards are dead.
+// The footer (renderAppFooter in the shell) is the sole "Jump
+// to a list" surface now. The catalog + renderer stay in
+// dashboard-feature-cards.ts as orphaned code; a future PR can
+// either delete the file or repurpose the catalog for a
+// different surface (e.g. a settings-page "configure your
+// workspace" panel).
 import { renderProcessFlows } from '../lib/dashboard-process-flows';
 import {
   getNumbersWidget,
@@ -99,23 +106,23 @@ app.get('/reset-password', async (c) => {
  * inline <script> at the bottom of this function's output.
  */
 
-/** PR 4b — the edit-mode action bar (Edit dashboard / Cancel /
- *  Save layout) plus the inline error slot. Exported so the
- *  per-bar HTML can be tested without spinning up the full
- *  `renderDashboardV2` context. Returns '' when `canEdit` is
- *  false (member users never see the bar). */
+/** PR 4b — the edit-mode action bar (Cancel / Save layout) plus
+ *  the inline error slot. The "Edit dashboard" trigger moved to
+ *  the pencil icon-circle on the dashboard's Account card
+ *  (Dashboard refresh 2026-08-12), so the not-in-edit-mode bar
+ *  renders nothing — the pencil is the entry point. When in edit
+ *  mode, the bar shows the hint text + Cancel + Save.
+ *
+ *  Returns '' when `canEdit` is false (member users never see
+ *  the bar). */
 export function renderEditBar(canEdit: boolean, isEditMode: boolean): string {
   if (!canEdit) return '';
   if (!isEditMode) {
-    return `<div class="dash-edit-bar">
-      <span class="dash-edit-hint">Customize the layout — drag widgets to reorder, drag the bottom-right handle to resize.</span>
-      <a class="dash-btn dash-btn-sm dash-btn-primary" href="/app?edit=1" data-edit-link>
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M11.5 2.5l2 2-8 8H3.5v-2l8-8z"/>
-        </svg>
-        <span>Edit dashboard</span>
-      </a>
-    </div>`;
+    // Pencil icon-circle on the Account card is the entry point.
+    // The bar intentionally renders nothing in this state so the
+    // widget grid starts immediately below the widgets' eyebrow
+    // text without a stale "Edit dashboard" affordance.
+    return '';
   }
   return `<div class="dash-edit-bar">
     <span class="dash-edit-hint">Click a widget's <span aria-hidden="true">×</span> to remove it. Click a removed widget to bring it back. Drag to reorder; drag the corner to resize.</span>
@@ -127,7 +134,7 @@ export function renderEditBar(canEdit: boolean, isEditMode: boolean): string {
 
 function renderDashboardV2({
   user, orgs, trial, widgetRowHtml,
-  featureCardsHtml, processFlowsHtml,
+  processFlowsHtml,
   onboardingState, autoMarkedSent, hasCustomers, hasProspects, hasPdf, tier, currentPath,
   canEdit, isEditMode, layout,
 }: {
@@ -135,7 +142,6 @@ function renderDashboardV2({
   orgs: OrgSummary[];
   trial?: import('../lib/page').TrialState;
   widgetRowHtml: string;
-  featureCardsHtml: string;
   processFlowsHtml: string;
   onboardingState: OnboardingState;
   autoMarkedSent: boolean;
@@ -148,14 +154,131 @@ function renderDashboardV2({
   isEditMode: boolean;
   layout: LayoutShape;
 }): string {
-  const orgsList = orgs.length > 0
-    ? orgs.map(o => `
-        <div class="card" style="margin-top:12px;">
-          <div class="card-label">${escape(o.role)}${o.isActive ? ' · active' : ''}</div>
-          <div class="card-value">${escape(o.name)}</div>
+  const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
+  const accountCardBody = activeOrg
+    ? `<div class="cream-card-sm" style="margin-top:24px;">
+        <div class="card-label">Account</div>
+        <div class="card-value" data-bind-email style="margin-bottom:12px;">${escape(user.email)}</div>
+        <div class="account-card-row">
+          <div>
+            <div class="eyebrow" style="margin-bottom:4px;">Organization</div>
+            <span class="account-org-name" data-account-org-name data-account-org-id="${escape(activeOrg.id)}" tabindex="0" role="textbox" aria-label="Organization name (click to edit)">${escape(activeOrg.name)}</span>
+          </div>
+          <div class="account-card-actions">
+            <a class="icon-circle" href="/app/import" aria-label="Import bids from a CSV" title="Import bids from a CSV">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 5v12"/>
+              </svg>
+            </a>
+            <a class="icon-circle" href="/app?edit=1" aria-label="Edit dashboard layout" title="Edit dashboard layout — drag widgets to reorder, drag the corner to resize">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11.5 2.5l2 2-8 8H3.5v-2l8-8z"/>
+              </svg>
+            </a>
+          </div>
         </div>
-      `).join('')
-    : '<p class="lede" style="color:var(--paper-3); margin-top:12px;">No organizations yet.</p>';
+      </div>
+      <script>
+        // Inline edit for the active org name. Click the name ->
+        // input -> blur saves (PATCH /api/orgs/:id). Esc cancels.
+        // Dashboard refresh 2026-08-12. The entity-popup's
+        // inline-edit script is scoped to its own dialog, so the
+        // dashboard's free-floating name needs its own handler.
+        (function () {
+          var span = document.querySelector('[data-account-org-name]');
+          if (!span) return;
+          var maxLength = 100;
+          span.addEventListener('click', function () { startEdit(span); });
+          span.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              startEdit(span);
+            }
+          });
+          function startEdit(target) {
+            if (target.dataset.editing === '1') return;
+            var original = target.textContent || '';
+            var orgId = target.getAttribute('data-account-org-id');
+            if (!orgId) return;
+            var input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'account-org-name-input';
+            input.value = original;
+            input.maxLength = maxLength;
+            input.setAttribute('data-original', original);
+            target.dataset.editing = '1';
+            target.style.display = 'none';
+            target.parentNode.insertBefore(input, target.nextSibling);
+            input.focus();
+            input.select();
+            input.addEventListener('blur', function () { commit(input, target, orgId); });
+            input.addEventListener('keydown', function (ev) {
+              if (ev.key === 'Escape') { ev.preventDefault(); cancel(input, target); }
+              else if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); }
+            });
+          }
+          async function commit(input, target, orgId) {
+            if (input.dataset.cancelled === '1') { input.remove(); return; }
+            var newValue = (input.value || '').trim();
+            var original = input.getAttribute('data-original') || '';
+            if (newValue === original) {
+              target.dataset.editing = '0';
+              target.style.display = '';
+              input.remove();
+              return;
+            }
+            if (!newValue) {
+              if (typeof window.tidyToast === 'function') {
+                window.tidyToast('Organization name is required', 'error');
+              }
+              input.focus();
+              return;
+            }
+            input.disabled = true;
+            try {
+              var res = await fetch('/api/orgs/' + encodeURIComponent(orgId), {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ name: newValue })
+              });
+              var d = res.ok ? null : await res.json().catch(function () { return {}; });
+              if (res.ok) {
+                target.textContent = newValue;
+                target.dataset.editing = '0';
+                target.style.display = '';
+                input.remove();
+                if (typeof window.tidyToast === 'function') {
+                  window.tidyToast('Saved', 'success');
+                }
+              } else {
+                if (typeof window.tidyToast === 'function') {
+                  window.tidyToast((d && (d.message || d.error)) || 'Save failed', 'error');
+                }
+                input.disabled = false;
+                input.focus();
+              }
+            } catch (err) {
+              if (typeof window.tidyToast === 'function') {
+                window.tidyToast('Network error', 'error');
+              }
+              input.disabled = false;
+              input.focus();
+            }
+          }
+          function cancel(input, target) {
+            input.dataset.cancelled = '1';
+            target.dataset.editing = '0';
+            target.style.display = '';
+            input.remove();
+          }
+        })();
+      </script>`
+    : `<div class="cream-card-sm" style="margin-top:24px;">
+        <div class="card-label">Account</div>
+        <div class="card-value" data-bind-email>${escape(user.email)}</div>
+        <p class="card-sub" style="margin-top:8px;">No organization yet.</p>
+      </div>`;
 
   const body = `
     <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -167,20 +290,7 @@ function renderDashboardV2({
         <p class="lede">Your Tidy workspace at a glance.</p>
       </div>
 
-      <div class="card" style="margin-top:24px;">
-        <div class="card-label">Account</div>
-        <div class="card-value" data-bind-email>${escape(user.email)}</div>
-        <div class="org-row">
-          <span>●</span>
-          <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
-        </div>
-        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <a class="btn btn-sm btn-purple-pill" href="/app/import" title="Import bids from a CSV (drag-drop importer)">Import Data</a>
-          <a class="btn btn-sm" href="/app/profile" title="Your name + forwarding email">Your profile</a>
-          <a class="btn btn-sm" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
-        </div>
-        ${orgsList}
-      </div>
+      ${accountCardBody}
 
       ${renderOnboardingChecklist({
         state: onboardingState,
@@ -200,11 +310,6 @@ function renderDashboardV2({
         <section class="dash-section" aria-labelledby="dash-flows-heading">
           <h2 id="dash-flows-heading" class="dash-section-heading">The Tidy playbook</h2>
           ${processFlowsHtml}
-        </section>
-
-        <section class="dash-section" aria-labelledby="dash-features-heading">
-          <h2 id="dash-features-heading" class="dash-section-heading">Jump to a feature</h2>
-          ${featureCardsHtml}
         </section>
       </main>
       </div>
@@ -957,7 +1062,7 @@ function renderDashboard({
           <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
         </div>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <a class="btn btn-sm btn-purple-pill" href="/app/import" title="Import bids from a CSV (drag-drop importer)">Import Data</a>
+          <a class="btn btn-sm btn-primary" href="/app/import" title="Import bids from a CSV (drag-drop importer)">Import Data</a>
           <a class="btn btn-sm" href="/app/profile" title="Your name + forwarding email">Your profile</a>
           <a class="btn btn-sm" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
         </div>
@@ -983,15 +1088,15 @@ function renderDashboard({
           <span class="modules-section-title">Data</span>
         </h2>
         <div class="modules modules-3x3">
-          <a class="module" href="/app/customers">
+          <a class="module" href="/app/pipeline/customers">
             <img src="/imgs/illus-customers-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Customers</h3>
           </a>
-          <a class="module" href="/app/buildings">
+          <a class="module" href="/app/pipeline/customers">
             <img src="/imgs/illus-buildings-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Buildings</h3>
           </a>
-          <a class="module" href="/app/profiles">
+          <a class="module" href="/app/pipeline/profiles">
             <img src="/imgs/illus-profiles-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Price Profiles</h3>
           </a>
@@ -1012,11 +1117,11 @@ function renderDashboard({
           <span class="modules-section-title">Active Work</span>
         </h2>
         <div class="modules modules-3x3">
-          <a class="module" href="/app/prospects">
+          <a class="module" href="/app/pipeline/prospects">
             <img src="/imgs/illus-prospects-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Prospects</h3>
           </a>
-          <a class="module" href="/app/bids">
+          <a class="module" href="/app/pipeline/bids">
             <img src="/imgs/illus-bids-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Bids</h3>
           </a>
@@ -1033,11 +1138,11 @@ function renderDashboard({
             <img src="/imgs/illus-pipeline-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Pipeline</h3>
           </a>
-          <a class="module" href="/app/lost-bids">
+          <a class="module" href="/app/pipeline/lost">
             <img src="/imgs/illus-lost-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Lost</h3>
           </a>
-          <a class="module" href="/app/money">
+          <a class="module" href="/app/outbound/invoices">
             <img src="/imgs/illus-invoices-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Invoices</h3>
           </a>
@@ -1054,7 +1159,7 @@ function renderDashboard({
         <p class="lede" style="margin:0 0 24px; max-width:620px;">A sample CSV with <strong>22 realistic commercial-cleaning bids</strong> across 5 price profiles (daytime commercial, night janitorial, medical-grade, daycare-safe, residential common areas) — office, medical, school, restaurant, gym, bank, church, co-working, apartments, daycare, and more. Customers, buildings, and profiles are <strong>auto-created</strong> on import. Drag it in to see the kanban, the PDF proposals, and the customer history populate instantly.</p>
         <div class="onboard-cta">
           <a class="btn btn-primary" href="/app/import">Import sample data</a>
-          <a class="btn" href="/app/bids/new">Or build a bid manually →</a>
+          <a class="btn" href="/app/pipeline/bids/generator">Or build a bid manually →</a>
         </div>
         <div class="onboard-meta">No card required. 14-day trial, full Business tier.</div>
       </div>
@@ -1806,17 +1911,18 @@ app.get('/', async (c) => {
     };
     const widgetRowHtml = renderDashboardWidgets(allData, tier, layout, isEditMode);
 
-    // PR 3 — feature cards row (always rendered) and process flows
-    // row (persistent, all 4 stages, no visibility predicates).
-    // Both are pure-string renderers; no further DB work.
-    const featureCardsHtml = renderFeatureCards();
+    // PR 3 — process flows row (persistent, all 4 stages, no
+    // visibility predicates). Pure-string renderer; no further
+    // DB work. The 11 feature cards (FEATURE_CARDS) were killed
+    // in the dashboard refresh 2026-08-12 — the footer
+    // (renderAppFooter in the shell) is the sole "Jump to a
+    // list" surface now.
     const processFlowsHtml = renderProcessFlows(tier);
 
     return c.html(
       renderDashboardV2({
         user, orgs: orgs as OrgSummary[], trial,
         widgetRowHtml,
-        featureCardsHtml,
         processFlowsHtml,
         onboardingState, autoMarkedSent,
         hasCustomers, hasProspects, hasPdf,
