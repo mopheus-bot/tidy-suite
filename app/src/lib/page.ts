@@ -5014,7 +5014,14 @@ input[type="date"].form-search,
   flex-direction: column;
   gap: 16px;
 }
-.dash-flow-head { min-width: 0; }
+.dash-flow-head {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dash-flow-head-text { min-width: 0; flex: 1; }
 .dash-flow-title {
   font-family: 'Fraunces', Georgia, serif;
   font-weight: 500;
@@ -5030,6 +5037,14 @@ input[type="date"].form-search,
   text-transform: uppercase;
   color: var(--text-muted);
 }
+.dash-flow-cta-circle {
+  /* On the playbook head, the icon-circle is a smaller sibling
+   * of the Account card's 56x56 — the playbook sits in a narrower
+   * column, so 48x48 reads better. Tighter to the card edge. */
+  width: 48px; height: 48px;
+  flex-shrink: 0;
+}
+.dash-flow-cta-circle svg { width: 24px; height: 24px; }
 /* The stepper. flex layout: each step = flex: 1, arrows = flex: 0 0
    24px. Steps distribute evenly across the card. */
 .dash-flow-steps {
@@ -5443,7 +5458,7 @@ input[type="date"].form-search,
   outline-offset: 3px;
 }
 .icon-circle svg {
-  width: 28px; height: 28px;
+  width: 32px; height: 32px;
 }
 
 /* Inline-editable org name on the dashboard Account card.

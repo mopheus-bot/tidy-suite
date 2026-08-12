@@ -65,11 +65,11 @@ const flowSetup: ProcessFlow = {
   title: 'Set up your workspace',
   subhead: '3 prereqs · before you can build a bid',
   steps: () => [
-    { label: 'Add a price profile', href: '/app/profiles/new',  help: 'Templates for the type of work' },
-    { label: 'Add a building',        href: '/app/buildings/new', help: 'Address + sqft + rooms' },
-    { label: 'Add a customer',        href: '/app/customers/new', help: 'Name + email + phone' },
+    { label: 'Add a price profile', href: '/app/pipeline/profiles?new=1',  help: 'Templates for the type of work' },
+    { label: 'Add a building',        href: '/app/pipeline/customers?new=building', help: 'Address + sqft + rooms (inside a customer)' },
+    { label: 'Add a customer',        href: '/app/pipeline/customers?new=1', help: 'Name + email + phone' },
   ],
-  ctaHref: '/app/profiles/new',
+  ctaHref: '/app/pipeline/profiles?new=1',
 };
 
 /** Stage 2: Build your bid. The main action — open the
@@ -80,9 +80,9 @@ const flowBuild: ProcessFlow = {
   title: 'Build your bid',
   subhead: '1 step · the workloading math',
   steps: () => [
-    { label: 'Open the bid calculator', href: '/app/bids/new', help: 'Workloading math' },
+    { label: 'Open the bid calculator', href: '/app/pipeline/bids/generator', help: 'Workloading math' },
   ],
-  ctaHref: '/app/bids/new',
+  ctaHref: '/app/pipeline/bids/generator',
 };
 
 /** Stage 3: Send the bid. Tier-aware — Free is print+sign on
@@ -94,12 +94,12 @@ const flowSend: ProcessFlow = {
   subhead: '1 step · close the loop',
   steps: (tier) => tier === 'free'
     ? [
-        { label: 'Print + sign on paper', href: '/app/bids', help: 'Free tier — no share link' },
+        { label: 'Print + sign on paper', href: '/app/pipeline/bids', help: 'Free tier — no share link' },
       ]
     : [
-        { label: 'Send via TidySuite', href: '/app/bids', help: 'Customer gets a tracked link' },
+        { label: 'Send via TidySuite', href: '/app/pipeline/bids', help: 'Customer gets a tracked link' },
       ],
-  ctaHref: '/app/bids',
+  ctaHref: '/app/pipeline/bids',
 };
 
 /** Stage 4: Track & close. The follow-through — watch the
@@ -110,7 +110,7 @@ const flowTrack: ProcessFlow = {
   subhead: '2 steps · see views, mark outcomes',
   steps: () => [
     { label: 'Watch the pipeline',  href: '/app/pipeline', help: 'See who opened your bid' },
-    { label: 'Mark as won or lost',  href: '/app/bids',    help: 'Close the loop' },
+    { label: 'Mark as won or lost',  href: '/app/pipeline/bids',    help: 'Close the loop' },
   ],
   ctaHref: '/app/pipeline',
 };
@@ -143,8 +143,13 @@ function stageCardHtml(flow: ProcessFlow, tier: Tier, isLast: boolean): string {
   const steps = flow.steps(tier);
   return `<div class="dash-flow-card" data-flow-id="${flow.id}">
     <div class="dash-flow-head">
-      <h3 class="dash-flow-title">${escape(flow.title)}</h3>
-      <div class="dash-flow-subhead">${escape(flow.subhead)}</div>
+      <div class="dash-flow-head-text">
+        <h3 class="dash-flow-title">${escape(flow.title)}</h3>
+        <div class="dash-flow-subhead">${escape(flow.subhead)}</div>
+      </div>
+      <a class="icon-circle dash-flow-cta-circle" href="${escapeAttr(flow.ctaHref)}" aria-label="${escape(flow.title)} — ${escape(firstStepLabel(flow, tier))}" title="${escape(flow.title)}: ${escape(firstStepLabel(flow, tier))}">
+        ${flowIcon(flow.id)}
+      </a>
     </div>
     <ol class="dash-flow-steps" role="list">
       ${steps.map((s, i) => stepHtml(s, i, steps.length)).join('')}
@@ -153,6 +158,39 @@ function stageCardHtml(flow: ProcessFlow, tier: Tier, isLast: boolean): string {
       <a class="dash-btn dash-flow-cta" href="${escapeAttr(flow.ctaHref)}">${escape(firstStepLabel(flow, tier))} →</a>
     </div>
   </div>${isLast ? '' : '<div class="dash-flow-divider" aria-hidden="true">↓</div>'}`;
+}
+
+/** Per-stage icon for the icon-circle button. Themed by stage so
+ *  the 4 cards are visually distinct at a glance: setup = + (add),
+ *  build = → (go to calculator), send = ↑ (send), track = ✓ (mark).
+ *  All paths centered in a 24×24 viewBox. */
+function flowIcon(flowId: string): string {
+  switch (flowId) {
+    case 'setup':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"/>
+        <line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>`;
+    case 'build':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="5" y1="12" x2="19" y2="12"/>
+        <polyline points="13 6 19 12 13 18"/>
+      </svg>`;
+    case 'send':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="19" x2="12" y2="5"/>
+        <polyline points="6 11 12 5 18 11"/>
+      </svg>`;
+    case 'track':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>`;
+    default:
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="5" y1="12" x2="19" y2="12"/>
+        <polyline points="13 6 19 12 13 18"/>
+      </svg>`;
+  }
 }
 
 /** The CTA label is the first step's label so the CTA reads
