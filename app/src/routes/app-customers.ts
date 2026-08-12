@@ -11,7 +11,7 @@
  *   /app/pipeline/customers?new=1                 — create popup
  *
  * The popup server-renders a body + actions, the client hydrates the
- * body from the source card's data-customer-* attrs, and inline-edit
+ * body from the source card's data-entity-* attrs, and inline-edit
  * on blur PATCHes the field. Refresh restores state. Back button
  * closes. Share-link works.
  *
@@ -163,13 +163,13 @@ appCustomers.get('/', async (c) => {
               : (c2.contactPhone ? escape(c2.contactPhone) : (c2.contactName ? escape(c2.contactName) : (c2.address ? escape(c2.address) : '—')));
             return `
             <li class="prospect-card no-status" data-entity-card="customer" data-entity-id="${escape(c2.id)}"
-                data-customer-name="${escape(c2.name)}"
-                data-customer-contact-name="${escape(c2.contactName || '')}"
-                data-customer-email="${escape(c2.contactEmail || '')}"
-                data-customer-phone="${escape(c2.contactPhone || '')}"
-                data-customer-address="${escape(c2.address || '')}"
-                data-customer-notes="${escape(c2.notes || '')}"
-                data-customer-since="${escape(since)}">
+                data-entity-name="${escape(c2.name)}"
+                data-entity-contact-name="${escape(c2.contactName || '')}"
+                data-entity-email="${escape(c2.contactEmail || '')}"
+                data-entity-phone="${escape(c2.contactPhone || '')}"
+                data-entity-address="${escape(c2.address || '')}"
+                data-entity-notes="${escape(c2.notes || '')}"
+                data-entity-since="${escape(since)}">
               <span class="prospect-avatar" aria-hidden="true">${escape(initial)}</span>
               <div class="prospect-info">
                 <div class="prospect-name">${escape(c2.name)}</div>
@@ -300,12 +300,12 @@ appCustomers.get('/', async (c) => {
           if (!card) return;
           var avatar = document.querySelector('.entity-popup-card [data-popup="avatar"]');
           if (avatar) {
-            var name = card.getAttribute('data-customer-name') || '';
+            var name = card.getAttribute('data-entity-name') || '';
             avatar.textContent = (name.trim().charAt(0) || '?').toUpperCase();
           }
           var since = document.querySelector('.entity-popup-card [data-popup="since"]');
           if (since) {
-            var sinceText = card.getAttribute('data-customer-since') || '';
+            var sinceText = card.getAttribute('data-entity-since') || '';
             since.textContent = sinceText ? 'Customer since ' + sinceText : '';
             since.style.display = sinceText ? '' : 'none';
           }
