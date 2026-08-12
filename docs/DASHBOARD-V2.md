@@ -19,6 +19,7 @@
 | **PR 4b** | "Edit Dashboard" mode — owner/admin only. `?edit=1` shows the edit chrome (Edit bar + per-widget remove buttons). `PUT /api/dashboard/layout` upserts `hiddenWidgets[]` into `dashboard_layouts`. Render respects hidden widgets (omits from grid). | Shipped | 2026-08-11 | `eab99ee` |
 | **PR 4 polish** | Hidden-state placeholder (click to restore on the same grid slot), inline save error, unsaved-changes guard via `beforeunload`, `?edit=1` page is no-store, layout pre-populated from `dashboard_layouts` row. Removed redundant "Done" link. | Shipped | 2026-08-11 | `dd1c37b` |
 | **PR 4 deploy** | bfcache-bust every state-changing nav (`?b=<ts>` on Save / Cancel / Edit / Logout / post-signup redirect / post-reset redirect) + delegated click handler for state-changing `<a href="/app...">` links. removeEventListener the named `beforeUnloadGuard` before navigating on Save + Cancel. `purge-cache.mjs` gracefully degrades on auth errors so future deploys don't fail when the cache-purge token expires. | Shipped | 2026-08-11 | `a1959fb` + `6839511` + `6969905` |
+| **PR 5** | **Dashboard refresh 2026-08-12** — Account card redesigned (`cream-card-sm` + inline-editable org name + 2 icon-pills on the right: "Import" and "Edit Dashboard"). The 11 feature cards killed — the new app footer is the sole "Jump to a list" surface. Process flows: 4 themed icon-circles (+/→/↑/✓) added to each card head as quick-go affordances. New "lavender-pill" button style (rgba(167, 139, 250, 0.22) bg + #5a2ca0 text + 9999px pill border-radius + inset highlight + glow lift) spread to every primary action: widget empty-state CTAs, playbook bottom CTAs, onboarding checklist step CTAs, footer. Pencil icon upgraded to Heroicons `pencil-square` (32×32, centered in 56×56 circle). New `lib/org-picker.ts` (modal org switcher, two modes: `simple` in shell + `rich` on settings page). | Shipped | 2026-08-12 | `0ca4aef` + `8b8be6f` |
 | **v2** | Drag-and-drop widget reordering (GridStack.js) | Deferred | — | — |
 | **v3** | Per-user override on top of org default | Deferred | — | — |
 
@@ -456,3 +457,95 @@ The layout's `position` field is captured for forward-compat but does NOT change
 1. **Regenerate the `CFUT_TOKEN` in `app/.dev.vars`** — the current token returned 401 from Cloudflare's `purge_cache` endpoint on 2026-08-11. The deploy script no longer fails on this (it warns and continues), but the marketing surface cache is stale until the new token is in place. Steps: https://dash.cloudflare.com/profile/api-tokens → "Create Token" → "Edit Cloudflare Pages" or custom with `Zone:Cache:Edit` scope on `tidyhq.app` → paste the new token as `CFUT_TOKEN=...` in `app/.dev.vars`.
 2. **v2 (drag-and-drop, GridStack.js)** is the natural next step. The `dashboard_layouts` table is already wired to persist `widgets[].position` + `widgets[].size` — the PUT endpoint already accepts them, the render only honors `hiddenWidgets[]` today. v2 = add the position/size read in `renderDashboardWidgets` + add the GridStack.js init to the Edit Dashboard mode.
 3. **bfcache + beforeunload are now standardized** in the codebase. Any future state-changing JS navigation in the dashboard should follow the `bust()` + `removeEventListener('beforeunload', beforeUnloadGuard)` pattern documented in `~/.morgan/agents/morgan/memory/MEMORY.md` (the cross-agent machine-wide rule).
+
+## Dashboard refresh — 2026-08-12 (post-v2 polish)
+
+A second pass of feedback after the v2 polish flagged the remaining staleness: the Account card layout was heavy, the 11 feature cards were visual noise on a screen that already has the data widgets + playbook, the buttons across the page didn't share a single visual language, and the pencil icon was too small + not centered. This refresh lands all four fixes in one pass. The widget library + edit mode + bfcache work from v2 stays intact.
+
+### Account card
+
+The "Welcome, X" section of `/app`. Used to be `class="card"` (dark `--ink-2`) with an Account label, email, "X organizations" line, 3 buttons (Import Data / Your profile / Org settings), and a per-org sub-card list. Re-skinned to `cream-card-sm` with a tighter layout:
+
+```
+┌──────────────────────────────────────────┐
+│ ACCOUNT                                   │
+│ mo@…                                       │
+│ ORGANIZATION                              │
+│ Mo's Cleaning Co.            [⬇ Import]  │  ← inline-editable org name
+│                              [✎ Edit…]  │  ← icon-pill buttons
+└──────────────────────────────────────────┘
+```
+
+- **Org name is inline-editable.** Click the name → input field with the same font → blur saves (PATCH `/api/orgs/:id`). Same shape as the customer/prospect inline-edit pattern. Esc cancels, Enter saves.
+- **The 2 icon-pills on the right are the primary actions:** download-arrow → `/app/import`, pencil → `/app?edit=1`. Both use the new **icon-pill** visual (lavender tint, purple text, 56×56-tall pill with `9999px` border-radius, inset highlight + glow lift). Same lavender family as the rest of the page's buttons.
+- **The 3-button row is gone.** Profile lives in the hamburger; Org settings is now a pencil-shaped hint (the Edit Dashboard pencil) plus the dedicated `/app/org-settings` page. The sub-card per-org list is gone too — the org picker dialog (see below) is the single switcher.
+
+### Org picker
+
+Replaces the inline org-switcher list in the hamburger. Two modes:
+
+| Mode | Mounted on | Content per row | Trigger |
+|---|---|---|---|
+| `simple` | Every signed-in `/app/*` page (mounted in `renderShell`) | avatar initial + org name + role chip + active check | Hamburger → "Switch organization" item |
+| `rich` | Only `/app/org-settings` (single-org user: button hidden) | + bid/customer/prospect count sub-stats (3 `COUNT(*)` queries by org, skipped for single-org users) | "Switch organization" button in the page head |
+
+Both use the same `<dialog>` + `showModal()` pattern as the bid-workspace pickers. Click row → POST `/api/orgs/switch` → cache-bust + reload. The new-org creation path stays in `/app/org-settings` (no "+ New org" trigger in the picker — per the user's call, the picker is a switcher, not a creator).
+
+### App footer (new)
+
+Replaces the 11 feature cards. Mounted in `renderShell` on every signed-in `/app/*` page, after `</main>`. 11 rounded pill buttons in a centered, gapped row:
+
+```
+Customers · Buildings · Profiles · Prospects · Bids · Invoices · Schedule · Timesheet · Team · Pipeline · Lost
+```
+
+Reuses the global `.btn` class (pill + glassy translucent bg + inset highlight + box-shadow glow + hover lift). On the cream section, the auto-flip tints the bg dark; the text is white (`#FFFFFF !important` to override the .btn default `var(--paper)` cream). Mobile: tighter padding, smaller gap.
+
+### The lavender-pill button style (new global visual)
+
+Replaces the stale RebeccaPurple primary buttons across the page. Same lavender family as the Account card's icon-pills:
+
+| Property | Value |
+|---|---|
+| Background | `rgba(167, 139, 250, 0.22)` (rest), `rgba(167, 139, 250, 0.32)` (hover) |
+| Text | `#5a2ca0` |
+| Border-radius | `9999px` (full pill) |
+| Padding | `6px 14px` (small) / `0 22px 0 14px` (icon-pill, 56px tall) |
+| Inset highlight | `inset 0 -2px 4px rgba(0,0,0,0.08), inset 0 2px 3px rgba(255,255,255,0.5)` |
+| Box-shadow | `0 1px 2px rgba(0,0,0,0.12)` (rest), `0 4px 8px rgba(0,0,0,0.15)` (hover) |
+| Transition | `transform 120ms ease, box-shadow 120ms ease, background 120ms ease` |
+| Hover transform | `translateY(-1px)` |
+
+Applied to:
+- `.dash-empty-cta` (every widget empty-state CTA — "Build your first bid →", "Create a bid →", "Schedule a visit →", "Add a prospect →", "See invoices →", "Import existing bids →")
+- `.dash-flow-cta` (every playbook bottom CTA — "Add a price profile →", "Open the bid calculator →", "Send via TidySuite →", "Watch the pipeline →")
+- `.onb-cta` (every onboarding step CTA — "Add customer", "Build a bid", "Generate PDF", "Mark as sent")
+- `.app-footer-link` (every footer pill)
+- `.icon-pill` (Account card primary actions)
+- `.onb-marker` (the 32×32 step indicator circles — lavender tint, deeper lavender when done)
+
+The class names stayed; the CSS got rewritten. No HTML churn. The `!important` overrides win over the cream-section `.btn` auto-flip so the dark-tinted gradient is replaced by the lavender tint. Result: every primary action on the dashboard reads as one button family, not four competing variants.
+
+### Playbook card heads (small new affordance)
+
+Each of the 4 Tidy playbook cards now has an icon-circle button on the right of the head. Themed by stage action:
+- Setup = `+` (add the prereqs)
+- Build = `→` (go to the calculator)
+- Send = `↑` (send the bid)
+- Track = `✓` (mark outcomes)
+
+48×48, smaller than the Account card's 56×56. Same `.icon-circle` lavender visual. Links to the first step of each stage (same href as the bottom CTA).
+
+### Pencil icon fix
+
+The original pencil SVG path (`M11.5 2.5l2 2-8 8H3.5v-2l8-8z`) drew a parallelogram in the upper-left quadrant of the 24×24 viewBox, so the visible content sat at (8.5, 7.5) while the viewBox center is (12, 12). Replaced with the Heroicons `pencil-square` outline that fills the viewBox evenly. The `.icon-circle svg` size went from 28×28 to 32×32 so the pencil reads as a pencil at a glance.
+
+### Feature cards: dead
+
+`lib/dashboard-feature-cards.ts` is orphaned. The `renderFeatureCards()` call is removed from `renderDashboardV2`. The 11-card grid section is gone. The "Jump to a feature" heading is gone. The app footer is the sole "Jump to a list" surface now. The catalog + renderer stay in the file so a future PR can repurpose the catalog or delete the file.
+
+### Operational notes for the next session
+
+- **The "first 14 days" onboarding checklist** is also re-skinned to the lavender family. The 4 step markers (32×32 circles with 1/2/3/4 or a checkmark) moved from filled RebeccaPurple to lavender-tint, with a deeper-lavender done state. Stale-but-fixed alongside the rest.
+- **The legacy `renderDashboard` function** in `app/src/routes/app.ts` is still dead code (per the v0.9.2 transition-rule removal in `dashboard-render.ts:114`). Left untouched. If you want to delete it, follow the unused-orphan rule — grep for callers first.
+- **The `onb-cta` button** is the only `.btn` (not `.dash-btn`) CTA on the dashboard now. The override CSS is in `renderOnboardingChecklist`'s inline `<style>` block in `app/src/routes/app.ts:2094-2110` — keep it there, don't lift it to PAGE_CSS (it's a per-page concern).
