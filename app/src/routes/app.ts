@@ -1557,10 +1557,14 @@ app.get('/', async (c) => {
     }
   }
 
-  // v0.9.2 (DASHBOARD-V2.md §"First-run transition") — past the
-  // threshold, render the new widget dashboard. Below, the existing
-  // friendly module-launcher flow. `orgCreatedAtMs` is guaranteed
-  // non-null when `activeOrgId` is set (we just queried it).
+  // v0.9.2 (2026-08-11) — the transition gate is removed
+  // (TRANSITION_BIDS = TRANSITION_AGE_DAYS = 0). Every signed-in
+  // org gets the v2 widget dashboard. The `orgCreatedAtMs ?? Date.now()`
+  // fallback is kept only because the function signature requires a
+  // number; the value is unused now that both thresholds are 0.
+  // (If we ever raise the thresholds again, fix the fallback — it
+  // silently makes `orgAgeDays = 0` for any org with a missing
+  // createdAt, which would block the age transition.)
   const transition = computeDashboardTransition(
     bidCount,
     orgCreatedAtMs ?? Date.now(),

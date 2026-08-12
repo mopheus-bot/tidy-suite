@@ -24,17 +24,28 @@ const NOW = Date.now();
 const ONE_HOUR_AGO = NOW - 60 * 60 * 1000;
 
 describe('computeDashboardTransition', () => {
-  it('returns first_run when bids < 3 AND org is < 7 days old', () => {
+  // v0.9.2 (2026-08-11) — the transition gate is removed. The new
+  // widget dashboard is the surface for every signed-in org, no matter
+  // the bid count or org age. The empty-state per widget is the
+  // "no data" copy, not a separate dashboard layout. The
+  // TRANSITION_BIDS / TRANSITION_AGE_DAYS constants are kept at 0
+  // so the function still returns the canonical shape and the page
+  // can call it without a special case, but the threshold is never
+  // the gate.
+  it('always returns the v2 dashboard (no threshold gate)', () => {
     const state = computeDashboardTransition(0, NOW - 1 * 24 * 60 * 60 * 1000, NOW);
-    expect(state.shouldShowDashboard).toBe(false);
-    if (!state.shouldShowDashboard) {
-      expect(state.reason).toBe('first_run');
-      expect(state.bids).toBe(0);
-      expect(state.orgAgeDays).toBe(1);
+    expect(state.shouldShowDashboard).toBe(true);
+    if (state.shouldShowDashboard) {
+      expect(state.reason).toBe('bids'); // 0 >= 0 hits the bids branch
     }
   });
 
-  it('transitions to dashboard once bids reach 3', () => {
+  it('returns the v2 dashboard with 0 bids and a brand-new org (1 day)', () => {
+    const state = computeDashboardTransition(0, NOW - 1 * 24 * 60 * 60 * 1000, NOW);
+    expect(state.shouldShowDashboard).toBe(true);
+  });
+
+  it('returns the v2 dashboard with bids', () => {
     const state = computeDashboardTransition(3, NOW - 1 * 24 * 60 * 60 * 1000, NOW);
     expect(state.shouldShowDashboard).toBe(true);
     if (state.shouldShowDashboard) {
@@ -42,11 +53,11 @@ describe('computeDashboardTransition', () => {
     }
   });
 
-  it('transitions to dashboard once org is ≥7 days old', () => {
+  it('returns the v2 dashboard with an old org', () => {
     const state = computeDashboardTransition(0, NOW - 7 * 24 * 60 * 60 * 1000, NOW);
     expect(state.shouldShowDashboard).toBe(true);
     if (state.shouldShowDashboard) {
-      expect(state.reason).toBe('age');
+      expect(state.reason).toBe('bids'); // 0 >= 0 still hits the bids branch first
     }
   });
 

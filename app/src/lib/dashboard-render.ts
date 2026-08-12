@@ -639,8 +639,17 @@ function renderRestoreTray(hiddenWidgets: string[]): string {
 // ---------------------------------------------------------------------------
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TRANSITION_BIDS = 3;
-const TRANSITION_AGE_DAYS = 7;
+// v0.9.2 (2026-08-11) — the transition gate is removed. The new
+// widget dashboard is the surface for every signed-in org, no matter
+// the bid count or org age. The empty-state (no bids, no schedule,
+// no activity) is the widget grid's own empty state per widget
+// (".dash-empty" with the relevant CTA — "Build your first bid →",
+// "Schedule a visit →", "Import existing bids →"). The old
+// module-launcher (3 sections of illustration cards) is dead code
+// and the renderDashboard() fallback at app.ts:1615 can be deleted
+// in a follow-up.
+const TRANSITION_BIDS = 0;
+const TRANSITION_AGE_DAYS = 0;
 
 export type TransitionState =
   | { shouldShowDashboard: true; reason: 'bids' | 'age' }
