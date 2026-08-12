@@ -60,8 +60,11 @@ describe('renderFeatureCards', () => {
     // The first card has a primary "Add New" and a secondary "See All".
     // Both should be rendered as <a href> tags. PR 3.2 added the
     // .dash-btn base class to all 4 dashboard button variants.
-    expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-primary"\s+href="\/app\/customers\/new">/);
-    expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-secondary"\s+href="\/app\/customers">/);
+    // Per NAV-RESTRUCTURE PR 2 (2026-08-11), the canonical URLs are
+    // now /app/pipeline/* and /app/money/*. The "Add New" CTA for
+    // customers is the list page with ?new=1 to open the inline form.
+    expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-primary"\s+href="\/app\/pipeline\/customers\?new=1">/);
+    expect(html).toMatch(/<a class="dash-btn dash-feat-btn dash-feat-btn-secondary"\s+href="\/app\/pipeline\/customers">/);
   });
 
   it('every feature card button carries the .dash-btn base (PR 3.2 button system)', () => {

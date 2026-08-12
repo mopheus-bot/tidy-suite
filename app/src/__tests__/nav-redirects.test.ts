@@ -1,0 +1,133 @@
+/**
+ * NAV-RESTRUCTURE PR 2 (2026-08-11): the URL move.
+ *
+ * The new canonical URLs are /app/pipeline/* and /app/money/*. The
+ * legacy URLs (/app/customers, /app/bids, /app/invoices, etc.) 301
+ * to the new canonical. The redirect is 301 (permanent) so the
+ * browser caches it for future visits.
+ *
+ * These tests hit the actual Hono app via app.request() and verify
+ * the redirect map. No session is needed because the redirect is a
+ * leaf route — it fires before any auth check on the underlying
+ * route handler.
+ */
+import { describe, it, expect } from 'vitest';
+import { app } from '../index';
+
+const TEST_ENV = {
+  DB: {} as D1Database,
+  AUTH_SECRET: 'test-secret',
+  BETTER_AUTH_URL: 'http://localhost:8787',
+  ENVIRONMENT: 'test' as const,
+};
+
+describe('NAV-RESTRUCTURE PR 2 — URL redirects (2026-08-11)', () => {
+  // /app/customers → /app/pipeline/customers
+  it('GET /app/customers redirects 301 to /app/pipeline/customers', async () => {
+    const res = await app.request('/app/customers', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/customers');
+  });
+
+  it('GET /app/customers/:id redirects 301 to /app/pipeline/customers/:id', async () => {
+    const res = await app.request('/app/customers/cust_123', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/customers/cust_123');
+  });
+
+  // /app/prospects → /app/pipeline/prospects
+  it('GET /app/prospects redirects 301 to /app/pipeline/prospects', async () => {
+    const res = await app.request('/app/prospects', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/prospects');
+  });
+
+  it('GET /app/prospects/:id redirects 301 to /app/pipeline/prospects/:id', async () => {
+    const res = await app.request('/app/prospects/pros_456', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/prospects/pros_456');
+  });
+
+  // /app/bids → /app/pipeline/bids (with sub-routes)
+  it('GET /app/bids redirects 301 to /app/pipeline/bids', async () => {
+    const res = await app.request('/app/bids', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/bids');
+  });
+
+  it('GET /app/bids/new redirects 301 to /app/pipeline/bids/new', async () => {
+    const res = await app.request('/app/bids/new', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/bids/new');
+  });
+
+  it('GET /app/bids/:id redirects 301 to /app/pipeline/bids/:id', async () => {
+    const res = await app.request('/app/bids/bid_789', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/bids/bid_789');
+  });
+
+  // /app/profiles → /app/pipeline/profiles
+  it('GET /app/profiles redirects 301 to /app/pipeline/profiles', async () => {
+    const res = await app.request('/app/profiles', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/profiles');
+  });
+
+  // /app/lost-bids → /app/pipeline/lost
+  it('GET /app/lost-bids redirects 301 to /app/pipeline/lost', async () => {
+    const res = await app.request('/app/lost-bids', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/lost');
+  });
+
+  // /app/invoices → /app/money
+  it('GET /app/invoices redirects 301 to /app/money', async () => {
+    const res = await app.request('/app/invoices', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/money');
+  });
+
+  it('GET /app/invoices/:id redirects 301 to /app/money/invoices/:id', async () => {
+    const res = await app.request('/app/invoices/inv_321', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/money/invoices/inv_321');
+  });
+
+  // /app/buildings → /app/pipeline/customers (buildings are a sub-resource)
+  it('GET /app/buildings redirects 301 to /app/pipeline/customers', async () => {
+    const res = await app.request('/app/buildings', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/customers');
+  });
+
+  it('GET /app/buildings/:id redirects 301 to /app/pipeline/customers?building=:id', async () => {
+    const res = await app.request('/app/buildings/bld_654', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/pipeline/customers?building=bld_654');
+  });
+
+  // The new canonical URLs themselves are NOT redirects — they're
+  // the actual route handlers. They may render (200), require auth
+  // (401), or whatever the underlying handler does. They should
+  // NOT be 301 redirects.
+  it('GET /app/pipeline/customers is the new canonical (NOT a 301)', async () => {
+    const res = await app.request('/app/pipeline/customers', { method: 'GET' }, TEST_ENV);
+    expect(res.status).not.toBe(301);
+  });
+
+  it('GET /app/money is the new canonical (NOT a 301)', async () => {
+    const res = await app.request('/app/money', { method: 'GET' }, TEST_ENV);
+    expect(res.status).not.toBe(301);
+  });
+
+  it('GET /app/pipeline is unchanged (NOT a 301)', async () => {
+    const res = await app.request('/app/pipeline', { method: 'GET' }, TEST_ENV);
+    expect(res.status).not.toBe(301);
+  });
+
+  it('GET /app/team is unchanged (NOT a 301)', async () => {
+    const res = await app.request('/app/team', { method: 'GET' }, TEST_ENV);
+    expect(res.status).not.toBe(301);
+  });
+});

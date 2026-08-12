@@ -62,43 +62,60 @@ function featureCardHtml(card: FeatureCard): string {
 // ---------------------------------------------------------------------------
 
 /** The 11 v1 cards in display order. v2 (drag-and-drop) can re-order
- *  these but the v1 default is fixed. */
+ *  these but the v1 default is fixed.
+ *
+ *  Per NAV-RESTRUCTURE.md §2 (2026-08-11, PR 2), the canonical URLs
+ *  are now /app/pipeline/* and /app/money/*. Old URLs (/app/customers,
+ *  /app/bids, /app/invoices, /app/lost-bids, /app/prospects,
+ *  /app/profiles, /app/buildings) 301 to the new canonical.
+ *
+ *  Schedule + Timesheet stay on /app/schedule + /app/crew until M3
+ *  ships (then they move to /app/team/schedule + /app/team/timesheet).
+ *  The Buildings card stays as a sub-resource entry point — it points
+ *  at the customers list (where buildings now live) and the "Add
+ *  New" CTA opens the customer-add form. Future PR: remove the
+ *  Buildings card once a dedicated "Buildings" entry point exists
+ *  inside the customer popup (PR 3 popup pattern). */
 export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
   {
     id: 'customers',
     title: 'Customers',
     subStat: '',
-    cta: { primaryLabel: '+ Add New', primaryHref: '/app/customers/new', secondaryLabel: 'See All', secondaryHref: '/app/customers' },
+    cta: { primaryLabel: '+ Add New', primaryHref: '/app/pipeline/customers?new=1', secondaryLabel: 'See All', secondaryHref: '/app/pipeline/customers' },
   },
   {
     id: 'buildings',
     title: 'Buildings',
     subStat: '',
-    cta: { primaryLabel: '+ Add New', primaryHref: '/app/buildings/new', secondaryLabel: 'See All', secondaryHref: '/app/buildings' },
+    // Buildings live inside customers in the new structure. The
+    // card points at the customers list as a "where to find them"
+    // entry point. The "Add New" CTA adds a customer (you add
+    // buildings from inside the customer popup in PR 3).
+    cta: { primaryLabel: '+ Add New', primaryHref: '/app/pipeline/customers?new=1', secondaryLabel: 'See All', secondaryHref: '/app/pipeline/customers' },
   },
   {
     id: 'profiles',
     title: 'Price Profiles',
     subStat: '',
-    cta: { primaryLabel: '+ Add New', primaryHref: '/app/profiles/new', secondaryLabel: 'See All', secondaryHref: '/app/profiles' },
+    cta: { primaryLabel: '+ Add New', primaryHref: '/app/pipeline/profiles?new=1', secondaryLabel: 'See All', secondaryHref: '/app/pipeline/profiles' },
   },
   {
     id: 'prospects',
     title: 'Prospects',
     subStat: '',
-    cta: { primaryLabel: '+ Add New', primaryHref: '/app/prospects/new', secondaryLabel: 'See All', secondaryHref: '/app/prospects' },
+    cta: { primaryLabel: '+ Add New', primaryHref: '/app/pipeline/prospects?new=1', secondaryLabel: 'See All', secondaryHref: '/app/pipeline/prospects' },
   },
   {
     id: 'bids',
     title: 'Bids',
     subStat: '',
-    cta: { primaryLabel: '+ Add New', primaryHref: '/app/bids/new', secondaryLabel: 'See All', secondaryHref: '/app/bids' },
+    cta: { primaryLabel: '+ Add New', primaryHref: '/app/pipeline/bids/new', secondaryLabel: 'See All', secondaryHref: '/app/pipeline/bids' },
   },
   {
     id: 'invoices',
     title: 'Invoices',
     subStat: '',
-    cta: { primaryLabel: '+ Add New', primaryHref: '/app/invoices', secondaryLabel: 'See All', secondaryHref: '/app/invoices' },
+    cta: { primaryLabel: '+ Add New', primaryHref: '/app/money?new=1', secondaryLabel: 'See All', secondaryHref: '/app/money' },
   },
   {
     id: 'schedule',
@@ -135,7 +152,7 @@ export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
     subStat: '',
     // Lost is a derived view of bids in status='lost'. No add —
     // you reopen a lost bid from the bid detail page.
-    cta: { primaryLabel: 'Open', primaryHref: '/app/lost-bids', secondaryLabel: 'See All', secondaryHref: '/app/lost-bids' },
+    cta: { primaryLabel: 'Open', primaryHref: '/app/pipeline/lost', secondaryLabel: 'See All', secondaryHref: '/app/pipeline/lost' },
   },
 ];
 

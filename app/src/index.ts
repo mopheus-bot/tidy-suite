@@ -196,36 +196,99 @@ app.route('/api/building-templates', buildingTemplates);
 app.route('/api/lost-bids', lostBidsApi);
 // Authenticated HTML app: sign-in form (signed out) or dashboard (signed in).
 app.route('/app', appPage);
-// Authenticated: /app/bids (list, /app/bids, /app/bids/new, /app/bids/:id).
-// All bid HTML routes mount at /app/bids and use internal /, /new, /:id paths.
-app.route('/app/bids', appBids);
-app.route('/app/bids', appBidsNew);
-app.route('/app/bids', appBidDetail);
+// Authenticated: /app/pipeline/bids (list, /new, /:id). All bid HTML
+// routes mount at /app/pipeline/bids and use internal /, /new, /:id
+// paths. The legacy /app/bids/* URLs are 301'd below in
+// NAV-RESTRUCTURE §5.3 redirect map (PR 2, 2026-08-11).
+app.route('/app/pipeline/bids', appBids);
+app.route('/app/pipeline/bids', appBidsNew);
+app.route('/app/pipeline/bids', appBidDetail);
 // Pipeline is a top-level page (kanban view of bid lifecycle) at /app/pipeline.
 // It used to be mounted at /app/bids/pipeline, but that conflicted with the
 // bid-detail route's /:id param — the URL was matching 'pipeline' as a bid id.
 app.route('/app/pipeline', appBidsPipeline);
-// Authenticated: /app/lost-bids — re-engage queue for bids that didn't close.
-// Hardcoded to status='lost' (no other statuses on this page). Stalest-first
-// sort. Per-card Reopen-as-draft + Email re-engage actions. v0.9.
-app.route('/app/lost-bids', appLostBids);
+// Authenticated: /app/pipeline/lost — re-engage queue for bids that
+// didn't close. Renamed from /app/lost-bids in NAV-RESTRUCTURE PR 2
+// (2026-08-11). Old URL 301's below.
+app.route('/app/pipeline/lost', appLostBids);
 app.route('/app/profile', appProfile);
 app.route('/app/org-settings', appOrgSettings);
 // Authenticated: /app/import (drag-drop CSV import)
 app.route('/app/import', appImport);
-// Authenticated: /app/profiles (list + create + edit inline)
-app.route('/app/profiles', appProfiles);
-// Authenticated: /app/customers (list + create)
-app.route('/app/customers', appCustomers);
-// Authenticated: /app/buildings (list + create)
-app.route('/app/buildings', appBuildings);
-// Authenticated: /app/prospects (list + create + convert)
-app.route('/app/prospects', appProspects);
-// Authenticated: /app/invoices (list + create)
-app.route('/app/invoices', appInvoices);
-app.route('/app/invoices', appInvoiceDetail);
+// Authenticated: /app/pipeline/profiles (list + create + edit inline).
+// Renamed from /app/profiles in NAV-RESTRUCTURE PR 2 (2026-08-11).
+app.route('/app/pipeline/profiles', appProfiles);
+// Authenticated: /app/pipeline/customers (list + create). Renamed
+// from /app/customers in NAV-RESTRUCTURE PR 2 (2026-08-11). Buildings
+// are sub-resources of customers; the top-level /app/buildings is
+// killed and 301's to /app/pipeline/customers.
+app.route('/app/pipeline/customers', appCustomers);
+// Authenticated: /app/pipeline/prospects (list + create + convert).
+// Renamed from /app/prospects in NAV-RESTRUCTURE PR 2 (2026-08-11).
+app.route('/app/pipeline/prospects', appProspects);
+// Authenticated: /app/money (list + create + invoice detail).
+// Renamed from /app/invoices in NAV-RESTRUCTURE PR 2 (2026-08-11).
+// When contracts ship (v2 M1), /app/money/contracts mounts here too.
+app.route('/app/money', appInvoices);
+app.route('/app/money/invoices', appInvoiceDetail);
 // Authenticated: /app/team — list + invite + role change (week 10+).
+// No URL change in NAV-RESTRUCTURE PR 2.
 app.route('/app/team', appTeam);
+
+// ----- NAV-RESTRUCTURE PR 2 (2026-08-11): 301 redirects for legacy URLs.
+//
+// The new canonical URLs are /app/pipeline/* and /app/money/* (per
+// docs/NAV-RESTRUCTURE.md §2). The legacy /app/{customers,buildings,
+// prospects,profiles,bids,lost-bids,invoices,buildings/*} URLs are
+// deprecated; they 301 to the new canonical URL. The redirect is
+// always 301 (permanent) so the browser caches it for future visits.
+//
+// No DB query, no template render — pure header + Location response.
+// The /app/* Cache-Control: no-store middleware above also runs on
+// these redirects; that's intentional (per the lock at line ~95 the
+// middleware's purpose is to bust the entire /app/* surface cache
+// after deploys, which includes redirect responses).
+function navRedirect(c: any, to: string) {
+  return c.redirect(to, 301);
+}
+
+// /app/customers → /app/pipeline/customers (list)
+app.get('/app/customers', (c) => navRedirect(c, '/app/pipeline/customers'));
+// /app/customers/:id → /app/pipeline/customers/:id (preserved as separate
+// route in PR 2; PR 3 collapses detail to a popup on the list page).
+app.get('/app/customers/:id', (c) => navRedirect(c, `/app/pipeline/customers/${c.req.param('id')}`));
+
+// /app/prospects → /app/pipeline/prospects
+app.get('/app/prospects', (c) => navRedirect(c, '/app/pipeline/prospects'));
+app.get('/app/prospects/:id', (c) => navRedirect(c, `/app/pipeline/prospects/${c.req.param('id')}`));
+
+// /app/bids → /app/pipeline/bids (with sub-routes preserved in PR 2)
+app.get('/app/bids', (c) => navRedirect(c, '/app/pipeline/bids'));
+app.get('/app/bids/new', (c) => navRedirect(c, '/app/pipeline/bids/new'));
+app.get('/app/bids/:id', (c) => navRedirect(c, `/app/pipeline/bids/${c.req.param('id')}`));
+
+// /app/profiles → /app/pipeline/profiles
+app.get('/app/profiles', (c) => navRedirect(c, '/app/pipeline/profiles'));
+
+// /app/lost-bids → /app/pipeline/lost
+app.get('/app/lost-bids', (c) => navRedirect(c, '/app/pipeline/lost'));
+
+// /app/invoices → /app/money (list)
+app.get('/app/invoices', (c) => navRedirect(c, '/app/money'));
+// /app/invoices/:id → /app/money/invoices/:id (detail — collapses to a
+// popup in PR 3, but for PR 2 it stays as a separate route).
+app.get('/app/invoices/:id', (c) => navRedirect(c, `/app/money/invoices/${c.req.param('id')}`));
+
+// /app/buildings → /app/pipeline/customers (buildings are a sub-resource
+// of customers in the new structure; the top-level buildings list is
+// gone — operators add buildings from inside a customer page).
+app.get('/app/buildings', (c) => navRedirect(c, '/app/pipeline/customers'));
+// /app/buildings/:id → /app/pipeline/customers?building=:id. The list
+// page reads the query param and surfaces a "Building <id> is now
+// inside a customer page" hint. PR 3's popup pattern handles the
+// proper "open the building popup" path.
+app.get('/app/buildings/:id', (c) => navRedirect(c, `/app/pipeline/customers?building=${c.req.param('id')}`));
+
 // Dashboard v2 (DASHBOARD-V2.md §PR 1) — the widget data API.
 // Auth: requireAuth (cookie session). All endpoints live under
 // /app/api/dashboard/* and return JSON only.
