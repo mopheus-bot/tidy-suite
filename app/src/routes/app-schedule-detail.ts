@@ -76,7 +76,7 @@ appScheduleDetail.get('/:id', async (c) => {
           <div class="shell" style="max-width:720px;margin:0 auto;">
             <div class="page-head"><h1>Entry not found</h1></div>
             <p class="muted">This schedule entry doesn't exist or belongs to a different org.</p>
-            <a class="btn btn-ghost" href="/app/schedule">← Back to schedule</a>
+            <a class="btn btn-ghost" href="/app/team/schedule">← Back to schedule</a>
           </div>
         `,
         env: 'signed-in',
@@ -120,7 +120,7 @@ appScheduleDetail.get('/:id', async (c) => {
           <p class="muted" style="margin:4px 0 0;">${escape(r.u.name)} · ${escape(toDatetimeLocal(startMs))} → ${escape(toDatetimeLocal(endMs))}</p>
         </div>
         <div class="action-bar">
-          <a class="btn btn-ghost" href="/app/schedule">‹ Back to week</a>
+          <a class="btn btn-ghost" href="/app/team/schedule">‹ Back to week</a>
         </div>
       </div>
 
@@ -151,7 +151,7 @@ appScheduleDetail.get('/:id', async (c) => {
         <div class="form-actions">
           <button class="btn btn-ghost" id="cancel-entry" type="button" style="color:var(--danger);">Cancel this entry</button>
           <div style="flex:1;"></div>
-          <a class="btn btn-ghost" href="/app/schedule">Done</a>
+          <a class="btn btn-ghost" href="/app/team/schedule">Done</a>
           <button class="btn-amber" type="submit" id="save-btn">Save changes</button>
         </div>
       </form>

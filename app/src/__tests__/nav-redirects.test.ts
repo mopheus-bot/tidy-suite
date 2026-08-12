@@ -175,4 +175,56 @@ describe('NAV-RESTRUCTURE PR 2 — URL redirects (2026-08-11)', () => {
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/pipeline/customers?building=bld_999');
   });
+
+  // ----- NAV-RESTRUCTURE PR 4 (2026-08-11): M3 mounts moved to /app/team/* -----
+  // M3 (scheduling + timekeeping) was originally going to live at
+  // /app/schedule and /app/timesheet. Per NAV-RESTRUCTURE PR 4, the
+  // office-side M3 surfaces moved under /app/team/* (the people
+  // surface). The crew surface (magic-link auth, /app/crew/*) stays
+  // at /app/crew — different user, different auth.
+
+  it('GET /app/schedule redirects 301 to /app/team/schedule', async () => {
+    const res = await app.request('/app/schedule', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/team/schedule');
+  });
+
+  it('GET /app/schedule/new redirects 301 to /app/team/schedule/new', async () => {
+    const res = await app.request('/app/schedule/new', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/team/schedule/new');
+  });
+
+  it('GET /app/schedule/:id redirects 301 to /app/team/schedule/:id', async () => {
+    const res = await app.request('/app/schedule/sch_42', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/team/schedule/sch_42');
+  });
+
+  it('GET /app/timesheet redirects 301 to /app/team/timesheet', async () => {
+    const res = await app.request('/app/timesheet', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/team/timesheet');
+  });
+
+  it('GET /app/timesheet.csv redirects 301 to /app/team/timesheet.csv (preserves ?from / ?to)', async () => {
+    const res = await app.request('/app/timesheet.csv?from=100&to=200', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/team/timesheet.csv?from=100&to=200');
+  });
+
+  it('GET /app/team/schedule is the new canonical (NOT a 301)', async () => {
+    const res = await app.request('/app/team/schedule', { method: 'GET' }, TEST_ENV);
+    expect(res.status).not.toBe(301);
+  });
+
+  it('GET /app/team/timesheet is the new canonical (NOT a 301)', async () => {
+    const res = await app.request('/app/team/timesheet', { method: 'GET' }, TEST_ENV);
+    expect(res.status).not.toBe(301);
+  });
+
+  it('GET /app/crew is unchanged (crew surface, different auth, NOT a 301)', async () => {
+    const res = await app.request('/app/crew', { method: 'GET' }, TEST_ENV);
+    expect(res.status).not.toBe(301);
+  });
 });

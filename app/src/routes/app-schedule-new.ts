@@ -97,7 +97,7 @@ appScheduleNew.get('/new', async (c) => {
           <h1 style="margin-top:8px;">New entry</h1>
         </div>
         <div class="action-bar">
-          <a class="btn btn-ghost" href="/app/schedule">‹ Back to week</a>
+          <a class="btn btn-ghost" href="/app/team/schedule">‹ Back to week</a>
         </div>
       </div>
 
@@ -152,7 +152,7 @@ appScheduleNew.get('/new', async (c) => {
         <div id="form-status" class="form-status" hidden></div>
 
         <div class="form-actions">
-          <a class="btn btn-ghost" href="/app/schedule">Cancel</a>
+          <a class="btn btn-ghost" href="/app/team/schedule">Cancel</a>
           <button class="btn-amber" type="submit" id="submit-btn">Create entry</button>
         </div>
       </form>

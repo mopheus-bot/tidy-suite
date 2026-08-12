@@ -237,7 +237,7 @@ export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
   if (isEmpty) {
     return `<div class="dash-empty">
         <p>${data.totalToday === 0 ? 'Nothing on the schedule today.' : `${data.totalToday} cancelled or skipped — no active visits.`}</p>
-        <a class="dash-btn dash-empty-cta" href="/app/schedule/new">Schedule a visit →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/team/schedule/new">Schedule a visit →</a>
       </div>`;
   }
   const items = data.items.map((it) => {
@@ -256,7 +256,7 @@ export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
   return `<ul class="dash-sched-list" role="list">${items}</ul>
     <div class="dash-bars-foot">
       <span class="dash-bars-total">${data.items.length} of ${data.totalToday} today</span>
-      <a class="dash-bars-cta" href="/app/schedule">View schedule →</a>
+      <a class="dash-bars-cta" href="/app/team/schedule">View schedule →</a>
     </div>`;
 }
 

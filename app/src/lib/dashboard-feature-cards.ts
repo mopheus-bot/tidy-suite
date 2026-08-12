@@ -121,7 +121,9 @@ export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
     id: 'schedule',
     title: 'Schedule',
     subStat: '',
-    cta: { primaryLabel: '+ Schedule', primaryHref: '/app/schedule/new', secondaryLabel: 'See All', secondaryHref: '/app/schedule' },
+    // Per NAV-RESTRUCTURE PR 4 (2026-08-11), the office-side
+    // schedule moved from /app/schedule to /app/team/schedule.
+    cta: { primaryLabel: '+ Schedule', primaryHref: '/app/team/schedule/new', secondaryLabel: 'See All', secondaryHref: '/app/team/schedule' },
   },
   {
     id: 'timesheet',
