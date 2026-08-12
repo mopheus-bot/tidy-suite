@@ -299,6 +299,78 @@ a:hover { color: var(--terra-deep); }
   outline-offset: 3px;
 }
 
+/* NAV-RESTRUCTURE tab sub-nav (2026-08-11) — a horizontal pill
+   bar that sits on each topnav tab's landing page (Pipeline /
+   Team / Invoicing / Dashboard) and shows the sub-pages for that
+   section. Sits below the page-head, above the page body. On
+   mobile it stacks the same way the topnav's mobile sheet does.
+   The active item gets the same primary-gradient treatment as
+   the topnav's active segment. */
+.tab-subnav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 24px 0;
+  padding: 4px;
+  background: rgba(245, 239, 230, 0.04);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.tab-subnav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 16px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  color: var(--paper-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease, text-shadow 200ms ease, transform 100ms ease;
+}
+.tab-subnav a:hover {
+  color: var(--paper);
+  background: rgba(245, 239, 230, 0.06);
+}
+.tab-subnav a:active { transform: translateY(1px); }
+.tab-subnav a.active {
+  color: var(--paper);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 80%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 60%, transparent) 100%
+  );
+  border: 1px solid rgba(245, 239, 230, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
+    0 4px 12px rgba(0, 0, 0, 0.32),
+    0 1px 3px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.tab-subnav a.active:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 85%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 65%, transparent) 100%
+  );
+}
+.tab-subnav a:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .tab-subnav {
+    width: 100%;
+    overflow-x: auto;
+  }
+}
+
 /* §21 — Hamburger menu (topbar right side, signed-in only).
    The 5 topbar items (org picker, Profile, Settings, Concierge,
    Sign out) collapse into a single 36x36 button that opens a
@@ -3538,6 +3610,54 @@ export function escape(s: string): string {
 }
 
 export type TopNavItem = { href: string; label: string; active?: boolean };
+
+export type TabSubnavItem = { href: string; label: string };
+
+/**
+ * Render the `<nav class="tab-subnav">` component that sits on
+ * each topnav tab's landing page (Pipeline / Team / Invoicing /
+ * Dashboard) and shows the sub-pages for that section.
+ *
+ * The sub-nav is a horizontal pill bar with the sub-page labels as
+ * links. The active item (the one whose href best-matches the
+ * current path) gets the `.active` class.
+ *
+ * Per NAV-RESTRUCTURE.md line 257 (2026-08-11) — the tab sub-nav
+ * was originally planned as part of PR 1 (topnav + mobile sheet)
+ * but was deferred to a follow-up because PR 1's scope was
+ * already large. The popup refactor stream (PR 3.x) creates
+ * multiple sub-pages that all need this nav, so the deferred
+ * work has to land now.
+ *
+ * Example:
+ *   renderTabSubnav('/app/pipeline/customers', [
+ *     { href: '/app/pipeline/bids', label: 'Bids' },
+ *     { href: '/app/pipeline/customers', label: 'Customers' },
+ *     { href: '/app/pipeline/prospects', label: 'Prospects' },
+ *     { href: '/app/pipeline/profiles', label: 'Profiles' },
+ *     { href: '/app/pipeline/lost', label: 'Lost' },
+ *   ])
+ */
+export function renderTabSubnav(currentPath: string, items: TabSubnavItem[]): string {
+  // Best-match = longest href that is a prefix of currentPath
+  // (or exact match). Same logic as the topnav match.
+  let activeIdx = -1;
+  let bestLen = -1;
+  for (let i = 0; i < items.length; i++) {
+    const href = items[i]!.href;
+    if (currentPath === href || currentPath.startsWith(href + '/')) {
+      if (href.length > bestLen) {
+        bestLen = href.length;
+        activeIdx = i;
+      }
+    }
+  }
+  const links = items.map((it, i) => {
+    const isActive = i === activeIdx;
+    return `<a href="${escape(it.href)}"${isActive ? ' class="active"' : ''}>${escape(it.label)}</a>`;
+  }).join('');
+  return `<nav class="tab-subnav" aria-label="Section pages">${links}</nav>`;
+}
 
 export type OrgSummary = {
   id: string;

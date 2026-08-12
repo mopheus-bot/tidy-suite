@@ -23,7 +23,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { PROSPECT_STATUS_TRANSITIONS, type ProspectStatus } from './prospects';
 import { renderEntityPopup, entityPopupScript, entityPopupCss, type EntityPopupConfig } from '../lib/entity-popup';
@@ -268,6 +268,15 @@ appProspects.get('/', async (c) => {
         </div>
         <a class="btn btn-primary" href="#" data-entity-new="prospect">+ New prospect</a>
       </div>
+
+      ${renderTabSubnav(c.req.path, [
+        { href: '/app/pipeline', label: 'Pipeline' },
+        { href: '/app/pipeline/bids', label: 'Bids' },
+        { href: '/app/pipeline/customers', label: 'Customers' },
+        { href: '/app/pipeline/prospects', label: 'Prospects' },
+        { href: '/app/pipeline/profiles', label: 'Profiles' },
+        { href: '/app/pipeline/lost', label: 'Lost' },
+      ])}
 
       ${tableBody}
     </div>

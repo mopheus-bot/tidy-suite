@@ -25,6 +25,7 @@ import {
   type SessionUser,
   type OrgSummary,
   APP_TOPNAV,
+  renderTabSubnav,
 } from '../lib/page';
 import { readSort, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
@@ -135,6 +136,12 @@ function renderTeamPage(opts: {
           <a class="btn btn-ghost" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
         </div>
       </div>
+
+      ${renderTabSubnav('/app/team', [
+        { href: '/app/team', label: 'Members' },
+        { href: '/app/team/schedule', label: 'Schedule' },
+        { href: '/app/team/timesheet', label: 'Timesheet' },
+      ])}
 
       <div class="team-card-wrap">
         <div class="team-card">

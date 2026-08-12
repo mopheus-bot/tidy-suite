@@ -17,7 +17,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { buildAgingReport, daysPastDue, agingBucket } from '../lib/late-invoices';
 import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
@@ -278,6 +278,10 @@ appInvoices.get('/', async (c) => {
         </div>
         <a class="btn btn-primary" href="/app/invoices?new=1">+ New invoice</a>
       </div>
+
+      ${renderTabSubnav(c.req.path, [
+        { href: '/app/money', label: 'Invoices' },
+      ])}
 
       ${aging.totalOverdueCount > 0 ? `
       <div class="aging-summary">

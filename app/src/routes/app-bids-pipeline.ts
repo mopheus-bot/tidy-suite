@@ -21,7 +21,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appBidsPipeline = new Hono<{
   Bindings: Env;
@@ -165,6 +165,15 @@ appBidsPipeline.get('/', async (c) => {
           <a class="btn btn-primary" href="/app/bids/new">+ New bid</a>
         </div>
       </div>
+
+      ${renderTabSubnav(c.req.path, [
+        { href: '/app/pipeline', label: 'Pipeline' },
+        { href: '/app/pipeline/bids', label: 'Bids' },
+        { href: '/app/pipeline/customers', label: 'Customers' },
+        { href: '/app/pipeline/prospects', label: 'Prospects' },
+        { href: '/app/pipeline/profiles', label: 'Profiles' },
+        { href: '/app/pipeline/lost', label: 'Lost' },
+      ])}
 
       ${totalLost > 0 ? `
       <div class="pipeline-lost-link">
