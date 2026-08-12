@@ -290,6 +290,29 @@ describe('entity-popup — entityPopupCss', () => {
     const css = entityPopupCss();
     expect(css).toContain('@media (max-width: 600px)');
   });
+
+  it('includes generic .entity-popup-field styles (label + value rows)', () => {
+    // Per NAV-RESTRUCTURE PR 3 polish (2026-08-11), the shared
+    // infra provides the field row styling so pages don't reinvent
+    // it. The page renders a container <div class="entity-popup-field"
+    // data-popup="<name>"> with a <span class="entity-popup-field-label">
+    // and a <span class="entity-popup-field-value" data-entity-field>.
+    const css = entityPopupCss();
+    expect(css).toContain('.entity-popup-field');
+    expect(css).toContain('.entity-popup-field-label');
+    expect(css).toContain('.entity-popup-field-value');
+    // The value gets a dashed underline on hover to signal editability.
+    expect(css).toMatch(/\.entity-popup-field-value:hover/);
+    expect(css).toMatch(/border-bottom-color/);
+  });
+
+  it('includes create-mode form styles (.entity-popup-create-form, .entity-popup-create-actions)', () => {
+    // The create-mode form is rendered inside the popup. The shared
+    // infra provides the form + actions styling.
+    const css = entityPopupCss();
+    expect(css).toContain('.entity-popup-create-form');
+    expect(css).toContain('.entity-popup-create-actions');
+  });
 });
 
 describe('entity-popup — prospects page refactor (NAV-RESTRUCTURE PR 3)', () => {

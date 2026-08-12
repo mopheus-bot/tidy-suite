@@ -233,6 +233,74 @@ export function entityPopupCss(): string {
   .entity-popup { padding: 12px; }
   .entity-popup-card { padding: 24px 20px 20px; }
 }
+/* Generic field row inside the popup body. The page renders a
+ * container <div data-popup="<name>" class="entity-popup-field"> with
+ * a <span class="entity-popup-field-label">Label</span> and a
+ * <span class="entity-popup-field-value" data-entity-field="<name>">.
+ * The value span is inline-editable (the shared infra handles the
+ * click-to-edit + blur-to-save). */
+.entity-popup-field {
+  display: flex; gap: 8px;
+  margin: 0 0 6px;
+  align-items: baseline;
+}
+.entity-popup-field-label {
+  display: inline-block;
+  min-width: 80px;
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 12px; font-weight: 500;
+  letter-spacing: 0.04em; text-transform: uppercase;
+  flex-shrink: 0;
+}
+.entity-popup-field-value {
+  color: var(--ink);
+  font-size: 16px;
+  cursor: text;
+  border-bottom: 1px dashed transparent;
+  padding: 1px 2px;
+  margin: -1px -2px;
+  border-radius: 3px;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+.entity-popup-field-value:hover {
+  border-bottom-color: rgba(102, 51, 153, 0.5);
+}
+.entity-popup-field-value:focus {
+  outline: none;
+  background: rgba(102, 51, 153, 0.08);
+}
+.entity-popup-field-input {
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+  border-radius: 4px;
+  padding: 2px 6px;
+  width: 100%;
+}
+.entity-popup-field-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+/* The create-mode form: a vertical stack of fields with a
+ * create-actions row at the bottom. */
+.entity-popup-create-form .field {
+  margin-bottom: 12px;
+}
+.entity-popup-create-actions {
+  margin-top: 20px;
+  display: flex; gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+.entity-popup-create-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 22px; font-weight: 600;
+  margin: 0 0 16px;
+  color: var(--ink);
+}
 `;
 }
 
@@ -322,7 +390,9 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     // Stash the entity id on the popup so inline-edit handlers
     // (and bespoke page-side handlers) know what to PATCH.
     popup.dataset.entityId = entity.id;
-    // Hydrate the view-mode body with the entity's data.
+    // Hydrate the view-mode body with the entity's data. Each
+    // [data-entity-field="<name>"] span gets its textContent set
+    // to the value of data-entity-<name> on the source card.
     var body = popup.querySelector('[data-entity-popup-body="view"]');
     if (body) {
       body.querySelectorAll('[data-entity-field]').forEach(function (el) {
@@ -333,10 +403,6 @@ export function entityPopupScript(config: EntityPopupConfig): string {
         } else {
           el.textContent = value;
         }
-      });
-      body.querySelectorAll('[data-entity-attr]').forEach(function (el) {
-        var name = el.getAttribute('data-entity-attr');
-        el.setAttribute(name, entity[name] || '');
       });
     }
     // Show view, hide create.

@@ -223,7 +223,7 @@ appProspects.get('/', async (c) => {
             // treats empty data-prospect-latest-bid-id as "hide the
             // callout."
             return `
-            <li class="prospect-card" data-entity-card="prospect" data-entity-id="${escape(p.id)}" data-prospect-id="${escape(p.id)}"
+            <li class="prospect-card" data-entity-card="prospect" data-entity-id="${escape(p.id)}"
                 data-entity-name="${escape(p.name)}"
                 data-entity-contact-name="${escape(p.contactName || '')}"
                 data-entity-email="${escape(p.contactEmail || '')}"
@@ -300,157 +300,7 @@ appProspects.get('/', async (c) => {
       .status-menu-item:hover { background: var(--rule); color: var(--paper); }
     </style>
 
-    <script>
-      (function () {
-        function escape(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-
-        var form = document.getElementById('prospect-create-form');
-        if (form) {
-          form.addEventListener('submit', async function (e) {
-            e.preventDefault();
-            var submitBtn = form.querySelector('button[type="submit"]');
-            submitBtn.disabled = true;
-            submitBtn.textContent = 'Adding…';
-            var body = {};
-            form.querySelectorAll('input, textarea, select').forEach(function (i) {
-              if (i.name && i.value) body[i.name] = i.value;
-            });
-            try {
-              var res = await fetch('/api/prospects', {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify(body)
-              });
-              var data = await res.json();
-              if (res.ok) {
-                tidyToast('Prospect added', 'success');
-                setTimeout(function () { window.location.href = '/app/prospects'; }, 400);
-              } else {
-                tidyToast(data.message || data.error || 'Failed', 'error');
-                submitBtn.disabled = false;
-                submitBtn.textContent = 'Add prospect';
-              }
-            } catch (err) {
-              tidyToast('Network error', 'error');
-              submitBtn.disabled = false;
-              submitBtn.textContent = 'Add prospect';
-            }
-          });
-        }
-
-        // Status dropdown open/close.
-        document.addEventListener('click', function (ev) {
-          var openBtn = ev.target.closest('[data-action="open-status-menu"]');
-          if (openBtn) {
-            ev.stopPropagation();
-            var wrap = openBtn.closest('[data-status-wrap]');
-            var menu = wrap && wrap.querySelector('[data-status-menu]');
-            if (!menu) return;
-            // Close all other menus first.
-            document.querySelectorAll('[data-status-menu]').forEach(function (m) { if (m !== menu) m.hidden = true; });
-            menu.hidden = !menu.hidden;
-            return;
-          }
-          // Click outside closes all.
-          document.querySelectorAll('[data-status-menu]').forEach(function (m) { m.hidden = true; });
-        });
-
-        // Status transition pick.
-        document.addEventListener('click', async function (ev) {
-          var item = ev.target.closest('[data-action="transition-status"]');
-          if (!item) return;
-          var row = item.closest('tr[data-prospect-id]');
-          if (!row) return;
-          var id = row.getAttribute('data-prospect-id');
-          var next = item.getAttribute('data-next');
-          if (!id || !next) return;
-          item.disabled = true;
-          try {
-            var res = await fetch('/api/prospects/' + id, {
-              method: 'PATCH',
-              credentials: 'include',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ status: next })
-            });
-            var data = await res.json().catch(function () { return {}; });
-            if (res.ok) {
-              tidyToast('Status updated to ' + next, 'success');
-              setTimeout(function () { window.location.reload(); }, 300);
-            } else {
-              tidyToast(data.message || data.error || 'Failed', 'error');
-              item.disabled = false;
-            }
-          } catch (err) {
-            tidyToast('Network error', 'error');
-            item.disabled = false;
-          }
-        });
-
-        // Convert to customer.
-        document.addEventListener('click', async function (ev) {
-          var btn = ev.target.closest('[data-action="convert"]');
-          if (!btn) return;
-          var row = btn.closest('tr[data-prospect-id]');
-          if (!row) return;
-          var id = row.getAttribute('data-prospect-id');
-          if (!id) return;
-          if (!confirm('Convert this prospect to a customer? This will mark the prospect as Won and create a customer record.')) return;
-          btn.disabled = true;
-          var oldText = btn.textContent;
-          btn.textContent = 'Converting…';
-          try {
-            var res = await fetch('/api/prospects/' + id + '/convert', {
-              method: 'POST',
-              credentials: 'include',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({})
-            });
-            var data = await res.json();
-            if (res.ok) {
-              tidyToast('Converted to customer', 'success');
-              setTimeout(function () { window.location.href = '/app/customers'; }, 500);
-            } else {
-              tidyToast(data.message || data.error || 'Failed', 'error');
-              btn.disabled = false;
-              btn.textContent = oldText;
-            }
-          } catch (err) {
-            tidyToast('Network error', 'error');
-            btn.disabled = false;
-            btn.textContent = oldText;
-          }
-        });
-
-        // Delete.
-        document.addEventListener('click', async function (ev) {
-          var btn = ev.target.closest('[data-action="delete"]');
-          if (!btn) return;
-          var row = btn.closest('tr[data-prospect-id]');
-          if (!row) return;
-          var id = row.getAttribute('data-prospect-id');
-          if (!id) return;
-          if (!confirm('Delete this prospect?')) return;
-          btn.disabled = true;
-          try {
-            var res = await fetch('/api/prospects/' + id, { method: 'DELETE', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
-            if (res.ok) {
-              tidyToast('Deleted', 'success');
-              setTimeout(function () { window.location.reload(); }, 400);
-            } else {
-              var data = await res.json().catch(function () { return {}; });
-              tidyToast(data.message || 'Failed', 'error');
-              btn.disabled = false;
-            }
-          } catch (err) {
-            tidyToast('Network error', 'error');
-            btn.disabled = false;
-          }
-        });
-      })();
-    </script>
-
-    <div class="prospect-popup-wrap">${renderEntityPopup({
+    ${renderEntityPopup({
       entityName: 'prospect',
       queryParam: 'prospect',
       apiPrefix: '/api/prospects',
@@ -512,25 +362,25 @@ appProspects.get('/', async (c) => {
             <h2 class="prospect-popup-name" id="entityPopup_prospectTitle" data-entity-field="name" data-popup="name"></h2>
             <span class="prospect-popup-status" data-popup="status"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-contact-name">
+          <div class="entity-popup-field prospect-popup-contact-name" data-popup="contact-name">
             <span class="entity-popup-field-label">Contact</span>
-            <span class="entity-popup-field-value" data-entity-field="contact-name" data-popup="contact-name"></span>
+            <span class="entity-popup-field-value" data-entity-field="contact-name"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-line">
+          <div class="entity-popup-field prospect-popup-line" data-popup="email">
             <span class="entity-popup-field-label">Email</span>
-            <span class="entity-popup-field-value" data-entity-field="email" data-popup="email"></span>
+            <span class="entity-popup-field-value" data-entity-field="email"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-line">
+          <div class="entity-popup-field prospect-popup-line" data-popup="phone">
             <span class="entity-popup-field-label">Phone</span>
-            <span class="entity-popup-field-value" data-entity-field="phone" data-popup="phone"></span>
+            <span class="entity-popup-field-value" data-entity-field="phone"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-line">
+          <div class="entity-popup-field prospect-popup-source-row" data-popup="source">
             <span class="entity-popup-field-label">Source</span>
-            <span class="entity-popup-field-value" data-entity-field="source" data-popup="source"></span>
+            <span class="entity-popup-field-value" data-entity-field="source"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-notes-wrap">
+          <div class="entity-popup-field prospect-popup-notes-wrap" data-popup="notes">
             <span class="entity-popup-field-label">Notes</span>
-            <span class="entity-popup-field-value" data-entity-field="notes" data-popup="notes"></span>
+            <span class="entity-popup-field-value" data-entity-field="notes"></span>
           </div>
           <div class="prospect-popup-latest-bid" data-popup="latest-bid" hidden>
             <span class="prospect-popup-latest-bid-label">Latest bid</span>
@@ -551,7 +401,7 @@ appProspects.get('/', async (c) => {
           <button class="prospect-popup-action prospect-popup-action-primary" type="button" data-action="popup-reengage">Re-engage</button>
         `;
       },
-    } satisfies EntityPopupConfig)}</div>
+    } satisfies EntityPopupConfig)}
 
     <script>
       (function () {
