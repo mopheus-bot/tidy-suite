@@ -167,7 +167,8 @@ function renderDashboardV2({
           <span>●</span>
           <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
         </div>
-        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <a class="btn btn-sm btn-purple-pill" href="/app/import" title="Import bids from a CSV (drag-drop importer)">Import Data</a>
           <a class="btn btn-sm" href="/app/profile" title="Your name + forwarding email">Your profile</a>
           <a class="btn btn-sm" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
         </div>
@@ -751,7 +752,8 @@ function renderDashboard({
           <span>●</span>
           <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
         </div>
-        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <a class="btn btn-sm btn-purple-pill" href="/app/import" title="Import bids from a CSV (drag-drop importer)">Import Data</a>
           <a class="btn btn-sm" href="/app/profile" title="Your name + forwarding email">Your profile</a>
           <a class="btn btn-sm" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
         </div>
