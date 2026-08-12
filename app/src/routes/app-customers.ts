@@ -164,8 +164,14 @@ appCustomers.get('/', async (c) => {
     `<a href="${buildHref('/app/pipeline/customers', qs, { contact: 'no-contact' })}"${validContactFilter === 'no-contact' ? ' class="active"' : ''}>No contact</a>`,
   ].join('');
 
-  // The filter-bar lives in its own cream card; the list cards stand on
-  // their own below it. Same pattern as the prospects refactor.
+  // The list-page container pattern (locked 2026-08-12 per the
+  // prospects list-page structural review): ONE outer cream card
+  // that contains BOTH the filter bar at the top AND the list of
+  // cards inside. The individual list-item cards (`.prospect-card`)
+  // still have their own gold rim + purple halo so they pop inside
+  // the parent, but the parent itself is a single cream card.
+  // The prospects page follows this same pattern — the customers
+  // page was the odd one out (filter card + separate list cards).
   const tableBody = customers.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
@@ -177,10 +183,10 @@ appCustomers.get('/', async (c) => {
           ${sortDropdown(qs, '/app/pipeline/customers')}
           ${searchForm(qs, '/app/pipeline/customers', { placeholder: 'Search name, address, contact, email…' })}
         </div>
-      </div>
-      <div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">${validContactFilter === 'no-contact' ? 'No customers without contact info yet.' : 'No customers yet'}</h2>
-        <p style="margin:0 0 20px;">${validContactFilter === 'no-contact' ? 'Try a different filter or add a new customer.' : 'Add a customer to start tracking them.'}</p>
+        <div class="table-empty" style="padding:24px 8px 8px;">
+          <h2 style="margin:0 0 8px;font-size:20px;">${validContactFilter === 'no-contact' ? 'No customers without contact info yet.' : 'No customers yet'}</h2>
+          <p style="margin:0 0 20px;">${validContactFilter === 'no-contact' ? 'Try a different filter or add a new customer.' : 'Add a customer to start tracking them.'}</p>
+        </div>
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
@@ -192,8 +198,7 @@ appCustomers.get('/', async (c) => {
           ${sortDropdown(qs, '/app/pipeline/customers')}
           ${searchForm(qs, '/app/pipeline/customers', { placeholder: 'Search name, address, contact, email…' })}
         </div>
-      </div>
-      <ul class="prospect-list" id="customer-list" aria-label="Customers">
+        <ul class="prospect-list" id="customer-list" aria-label="Customers">
         ${customers.map((c2) => {
             const since = formatMonth(c2.createdAt);
             const initial = (c2.name || '?').trim().charAt(0).toUpperCase();
@@ -236,7 +241,8 @@ appCustomers.get('/', async (c) => {
               <button type="button" class="prospect-card-link" aria-label="View ${escape(c2.name)}"></button>
             </li>`;
           }).join('')}
-      </ul>`;
+        </ul>
+      </div>`;
 
   // Popup config — same shape as prospects, just renamed for customers.
   const customerPopupConfig: EntityPopupConfig = {
