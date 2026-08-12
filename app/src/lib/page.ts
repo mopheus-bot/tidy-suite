@@ -809,6 +809,12 @@ a:hover { color: var(--terra-deep); }
   font-size: 13px; color: rgba(0, 0, 0, 0.5);
   margin-bottom: 14px;
 }
+/* The hidden HTML attribute should always win over the author
+   stylesheet display values (form-section, form-row, etc. all
+   set display: block by default, which would override the hidden
+   attribute). Without this rule, the empty-state hint would
+   stay visible even after the JS sets .hidden = true. */
+[hidden] { display: none !important; }
 /* Form-name — the purple-pill name/title at the top of a form
    (the "e.g. Standard" placeholder on the price profile new
    form). The view-mode title on the customer/profile popups
