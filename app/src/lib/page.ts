@@ -16,6 +16,8 @@ import type { SessionUser, TrialState } from './auth-middleware';
 
 export type { SessionUser, TrialState };
 
+import { entityPopupCss } from './entity-popup';
+
 export const PAGE_CSS = `
 :root {
   --ink: #241538;
@@ -3524,6 +3526,12 @@ a:hover { color: var(--terra-deep); }
   .dash-flow-step:not(:last-of-type) { margin-right: 0; }
   .dash-flow-step-link { padding: 10px 14px; }
 }
+
+/* NAV-RESTRUCTURE PR 3 (2026-08-11) — the shared entity-popup
+ * styles (dialog wrapper, slide-in animation, depth shadow,
+ * backdrop). The body content is styled by the page (e.g.
+ * .prospect-popup-card or its replacement). */
+${entityPopupCss()}
 `;
 
 export function escape(s: string): string {

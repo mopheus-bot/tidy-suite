@@ -1,0 +1,579 @@
+/**
+ * Shared entity-popup infrastructure.
+ *
+ * Per NAV-RESTRUCTURE.md §3 (2026-08-11), every list page surfaces
+ * detail and create through a modal popup (not a separate URL). This
+ * module provides the shared parts:
+ *
+ *   - The dialog wrapper HTML (backdrop + cream card + close button)
+ *   - The CSS for the dialog (sliding animation, depth shadow,
+ *     responsive sizing)
+ *   - The client-side JS: click-to-open, query-param activation,
+ *     inline edit on blur, Escape / backdrop / close-button to
+ *     dismiss, focus management
+ *   - The "create" mode (empty fields, "Create" CTA instead of
+ *     "Save")
+ *
+ * Each page (e.g. `appProspects`, `appCustomers`) provides:
+ *
+ *   - The data-attribute-encoded cards (so the popup can read the
+ *     data without a separate fetch)
+ *   - The popup's BODY HTML (rendered server-side, then hydrated
+ *     client-side when the card is clicked)
+ *   - The popup's ACTION HTML (footer buttons: convert, re-engage,
+ *     save, etc.)
+ *   - A `saveField` callback (how to PATCH a single field on the
+ *     entity when the user blurs an inline-edit input)
+ *   - A `createEntity` callback (how to POST a new entity when
+ *     the user submits the create form)
+ *
+ * The shared infra is intentionally simple. It does NOT manage the
+ * full form state for create mode (the page renders the form, the
+ * page reads the form values on submit). It DOES manage the open /
+ * close / dismiss / focus / query-param-activation.
+ *
+ * @example
+ *   // In the page route:
+ *   const config: EntityPopupConfig = {
+ *     entityName: 'prospect',
+ *     queryParam: 'prospect',
+ *     apiPrefix: '/api/prospects',
+ *     supportsCreate: true,
+ *     renderBody: ({ mode, entity }) => renderProspectBody(mode, entity),
+ *     renderActions: ({ mode, entity }) => renderProspectActions(mode, entity),
+ *   };
+ *   // In the rendered HTML:
+ *   // - the cards have data-entity-card="prospect" + data-entity-id="<id>" + data-prospect-name="..." etc.
+ *   // - the popup is rendered with renderEntityPopup(config)
+ *   // - the script is rendered with entityPopupScript(config)
+ */
+// Local escape helper. The page.ts `escape` is not imported here to
+// avoid a circular import (entity-popup.ts is imported by page.ts
+// for the shared CSS).
+function escape(s: string): string {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    const m: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return m[c] || c;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type EntityPopupConfig = {
+  /** Singular entity name. Used in CSS classes, data attrs, query param.
+   *  E.g. 'prospect', 'customer', 'building'. */
+  entityName: string;
+  /** Query param that activates the popup. Default: entityName. */
+  queryParam?: string;
+  /** API endpoint prefix. Default: `/api/${entityPlural}`.
+   *  E.g. '/api/prospects' -> PATCH /api/prospects/:id for inline save. */
+  apiPrefix: string;
+  /** Plural entity name (used for the API POST when creating).
+   *  Default: entityName + 's'. Override for irregular plurals. */
+  entityPlural?: string;
+  /** Whether the popup supports creating new entities. When true, the
+   *  page renders a form in the body for the "create" mode (the
+   *  popup's body and actions render differently in create mode). */
+  supportsCreate?: boolean;
+  /** Whether to update the URL query string when the popup opens /
+   *  closes. Default: true. When false, the popup is purely a
+   *  click-driven transient surface (no back-button / refresh
+   *  interaction). */
+  updateUrl?: boolean;
+  /** Render the popup body. Called with (mode, entity) where
+   *  entity is null in create mode and a record of data-attrs in
+   *  view mode. The page's renderer is responsible for the HTML
+   *  structure of each field. */
+  renderBody: (opts: { mode: 'view' | 'create'; entity: Record<string, string> | null }) => string;
+  /** Render the popup action buttons (footer). Called with (mode,
+   *  entity). The page's renderer is responsible for the buttons. */
+  renderActions?: (opts: { mode: 'view' | 'create'; entity: Record<string, string> | null }) => string;
+};
+
+// ---------------------------------------------------------------------------
+// Server-side: render the dialog HTML
+// ---------------------------------------------------------------------------
+
+/**
+ * Render the popup's dialog HTML. The popup is a <div
+ * data-entity-popup="<entityName>"> with a backdrop, a cream card,
+ * a close button, and slots for the body and actions.
+ *
+ * The page's `renderBody` and `renderActions` are called twice
+ * (once for view, once for create) — the JS shows the right one
+ * based on the popup's mode.
+ */
+export function renderEntityPopup(config: EntityPopupConfig): string {
+  const queryParam = config.queryParam ?? config.entityName;
+  const id = `entityPopup_${config.entityName}`;
+  const viewBody = config.renderBody({ mode: 'view', entity: null });
+  const createBody = config.supportsCreate
+    ? config.renderBody({ mode: 'create', entity: null })
+    : '';
+  const viewActions = config.renderActions
+    ? config.renderActions({ mode: 'view', entity: null })
+    : '';
+  const createActions = config.renderActions && config.supportsCreate
+    ? config.renderActions({ mode: 'create', entity: null })
+    : '';
+  return `
+<div class="entity-popup" id="${id}" data-entity-popup="${escape(config.entityName)}" data-entity-query-param="${escape(queryParam)}" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="${id}Title" hidden>
+  <div class="entity-popup-backdrop" data-entity-popup-close></div>
+  <div class="entity-popup-card" role="document">
+    <button class="entity-popup-close" type="button" data-entity-popup-close aria-label="Close">&times;</button>
+    <div class="entity-popup-body entity-popup-body-view" data-entity-popup-body="view">
+      ${viewBody}
+    </div>
+    ${viewActions ? `<div class="entity-popup-actions entity-popup-actions-view" data-entity-popup-actions="view">${viewActions}</div>` : ''}
+    ${config.supportsCreate ? `
+    <div class="entity-popup-body entity-popup-body-create" data-entity-popup-body="create" hidden>
+      ${createBody}
+    </div>
+    ${createActions ? `<div class="entity-popup-actions entity-popup-actions-create" data-entity-popup-actions="create" hidden>${createActions}</div>` : ''}
+    ` : ''}
+  </div>
+</div>
+`;
+}
+
+// ---------------------------------------------------------------------------
+// Server-side: render the popup's CSS
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the CSS string for the popup. Called once in the page
+ * render. Idempotent — the CSS is the same for every entity type;
+ * the per-entity styling is via the data-entity-popup="<name>"
+ * attribute.
+ */
+export function entityPopupCss(): string {
+  return `
+.entity-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.entity-popup[hidden] { display: none; }
+.entity-popup-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: entity-popup-backdrop-in 200ms ease;
+}
+@keyframes entity-popup-backdrop-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.entity-popup-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 540px;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  padding: 32px 36px 28px;
+  box-shadow:
+    0 0 60px 12px rgba(167, 139, 250, 0.22),
+    0 24px 64px rgba(0, 0, 0, 0.5),
+    0 4px 12px rgba(0, 0, 0, 0.3);
+  animation: entity-popup-card-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes entity-popup-card-in {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entity-popup-backdrop,
+  .entity-popup-card { animation: none; }
+}
+.entity-popup-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px; height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+.entity-popup-close:hover { background: rgba(0, 0, 0, 0.12); }
+.entity-popup-close:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.entity-popup-body { margin-top: 8px; }
+.entity-popup-body-create[hidden] { display: none; }
+.entity-popup-actions {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.entity-popup-actions[hidden] { display: none; }
+@media (max-width: 600px) {
+  .entity-popup { padding: 12px; }
+  .entity-popup-card { padding: 24px 20px 20px; }
+}
+`;
+}
+
+// ---------------------------------------------------------------------------
+// Client-side: render the popup's JS
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the JS that wires up the popup: click-to-open on
+ * data-entity-card, query-param activation (e.g. ?prospect=123
+ * opens the popup on load), Escape / backdrop / close button to
+ * dismiss, focus management, the data hydration from card
+ * data-attrs, and the inline-edit + save flow.
+ *
+ * The page's renderer is responsible for the data attrs on the
+ * cards AND for what happens when the user saves (the JS here
+ * fires a PATCH to the API prefix + /:id; the page can also wire
+ * its own save handler via `data-entity-save-url` on the field).
+ */
+export function entityPopupScript(config: EntityPopupConfig): string {
+  const entityName = config.entityName;
+  const queryParam = config.queryParam ?? config.entityName;
+  const apiPrefix = config.apiPrefix;
+  const updateUrl = config.updateUrl !== false; // default true
+  const id = `entityPopup_${entityName}`;
+  // Note: this JS is embedded in the page's renderShell output and
+  // runs after DOMContentLoaded. The popup element is rendered
+  // server-side and lives in the DOM by the time the script runs.
+  return `
+(function () {
+  var entityName = ${JSON.stringify(entityName)};
+  var queryParam = ${JSON.stringify(queryParam)};
+  var apiPrefix = ${JSON.stringify(apiPrefix)};
+  var updateUrl = ${JSON.stringify(updateUrl)};
+  var popup = document.getElementById(${JSON.stringify(id)});
+  if (!popup) return;
+  var lastFocus = null;
+
+  // ----- URL <-> popup state -----
+  function getQueryParam() {
+    var params = new URLSearchParams(window.location.search);
+    return params.get(queryParam);
+  }
+  function setQueryParam(value) {
+    if (!updateUrl) return;
+    var url = new URL(window.location.href);
+    if (value) {
+      url.searchParams.set(queryParam, value);
+    } else {
+      url.searchParams.delete(queryParam);
+    }
+    // bfcache bypass: append ?b=<ts> to state-changing navigations
+    // (per dashboard v1 PR 4 deploy recipe).
+    if (url.toString() !== window.location.href) {
+      url.searchParams.set('b', String(Date.now()));
+    }
+    window.history.pushState({}, '', url.toString());
+  }
+  // On bfcache restore, reload so we don't render stale state.
+  window.addEventListener('pageshow', function (e) {
+    if (e.persisted) window.location.reload();
+  });
+  window.addEventListener('popstate', function () {
+    var v = getQueryParam();
+    if (v) {
+      var card = document.querySelector('[data-entity-card="' + entityName + '"][data-entity-id="' + v.replace(/"/g, '\\\\"') + '"]');
+      if (card) openPopup(card, false);
+    } else {
+      closePopup(false);
+    }
+  });
+
+  // ----- Read entity data from a card's data-attrs -----
+  function readEntityFromCard(card) {
+    var entity = { id: card.getAttribute('data-entity-id') || '' };
+    for (var i = 0; i < card.attributes.length; i++) {
+      var attr = card.attributes[i];
+      var m = attr.name.match(/^data-entity-(.+)$/);
+      if (m) entity[m[1]] = attr.value;
+    }
+    return entity;
+  }
+
+  // ----- Open / close -----
+  function openPopup(card, pushUrl) {
+    var entity = readEntityFromCard(card);
+    // Stash the entity id on the popup so inline-edit handlers
+    // (and bespoke page-side handlers) know what to PATCH.
+    popup.dataset.entityId = entity.id;
+    // Hydrate the view-mode body with the entity's data.
+    var body = popup.querySelector('[data-entity-popup-body="view"]');
+    if (body) {
+      body.querySelectorAll('[data-entity-field]').forEach(function (el) {
+        var name = el.getAttribute('data-entity-field');
+        var value = entity[name] || '';
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+          el.value = value;
+        } else {
+          el.textContent = value;
+        }
+      });
+      body.querySelectorAll('[data-entity-attr]').forEach(function (el) {
+        var name = el.getAttribute('data-entity-attr');
+        el.setAttribute(name, entity[name] || '');
+      });
+    }
+    // Show view, hide create.
+    var viewBody = popup.querySelector('[data-entity-popup-body="view"]');
+    var createBody = popup.querySelector('[data-entity-popup-body="create"]');
+    var viewActions = popup.querySelector('[data-entity-popup-actions="view"]');
+    var createActions = popup.querySelector('[data-entity-popup-actions="create"]');
+    if (viewBody) viewBody.hidden = false;
+    if (createBody) createBody.hidden = true;
+    if (viewActions) viewActions.hidden = false;
+    if (createActions) createActions.hidden = true;
+    popup.hidden = false;
+    popup.setAttribute('aria-hidden', 'false');
+    lastFocus = document.activeElement;
+    // Focus the first focusable element inside the popup.
+    var first = popup.querySelector('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])');
+    if (first && typeof first.focus === 'function') first.focus();
+    if (pushUrl !== false) setQueryParam(entity.id);
+    // Fire a custom event so the page can run bespoke hydration
+    // (avatar, status pill, latest-bid callout, etc.) after the
+    // shared infra has populated the simple fields. The event
+    // bubbles so multiple listeners (e.g. multiple pages / scripts)
+    // can react. detail: { card, entity, mode: 'view' }.
+    try {
+      popup.dispatchEvent(new CustomEvent('entity-popup-opened', { bubbles: true, detail: { card: card, entity: entity, mode: 'view' } }));
+    } catch (err) { /* CustomEvent may not exist on very old browsers; not a real concern on CF Workers. */ }
+  }
+  function closePopup(returnFocus) {
+    if (popup.hidden) return;
+    popup.hidden = true;
+    popup.setAttribute('aria-hidden', 'true');
+    if (returnFocus !== false && lastFocus && typeof lastFocus.focus === 'function') {
+      lastFocus.focus();
+    }
+    if (updateUrl) {
+      var url = new URL(window.location.href);
+      if (url.searchParams.has(queryParam)) {
+        url.searchParams.delete(queryParam);
+        url.searchParams.set('b', String(Date.now()));
+        window.history.pushState({}, '', url.toString());
+      }
+    }
+  }
+  function openCreatePopup() {
+    var createBody = popup.querySelector('[data-entity-popup-body="create"]');
+    var viewBody = popup.querySelector('[data-entity-popup-body="view"]');
+    var viewActions = popup.querySelector('[data-entity-popup-actions="view"]');
+    var createActions = popup.querySelector('[data-entity-popup-actions="create"]');
+    if (viewBody) viewBody.hidden = true;
+    if (createBody) createBody.hidden = false;
+    if (viewActions) viewActions.hidden = true;
+    if (createActions) createActions.hidden = false;
+    popup.hidden = false;
+    popup.setAttribute('aria-hidden', 'false');
+    lastFocus = document.activeElement;
+    var first = popup.querySelector('[data-entity-popup-body="create"] input, textarea, select');
+    if (first && typeof first.focus === 'function') first.focus();
+    if (updateUrl) {
+      var url = new URL(window.location.href);
+      url.searchParams.set(queryParam, 'new');
+      url.searchParams.set('b', String(Date.now()));
+      window.history.pushState({}, '', url.toString());
+    }
+    // Fire a custom event so the page can run bespoke create-mode
+    // setup (e.g. bind form-submit handlers, focus the first
+    // field, pre-fill defaults). detail: { mode: 'create' }.
+    try {
+      popup.dispatchEvent(new CustomEvent('entity-popup-opened', { bubbles: true, detail: { mode: 'create' } }));
+    } catch (err) { /* CustomEvent may not exist on very old browsers; not a real concern on CF Workers. */ }
+  }
+
+  // ----- Card click -> open popup -----
+  document.addEventListener('click', function (ev) {
+    var card = ev.target.closest('[data-entity-card="' + entityName + '"]');
+    if (!card) return;
+    // Allow inner controls (status pills, action buttons) to
+    // handle their own clicks first.
+    if (ev.target.closest('[data-entity-stop]')) return;
+    ev.preventDefault();
+    openPopup(card, true);
+  });
+
+  // ----- "New" button click -> open create popup -----
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-entity-new="' + entityName + '"]');
+    if (!btn) return;
+    ev.preventDefault();
+    openCreatePopup();
+  });
+
+  // ----- Close button / backdrop / Escape -----
+  popup.addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-entity-popup-close]')) {
+      ev.preventDefault();
+      closePopup(true);
+    }
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !popup.hidden) {
+      ev.preventDefault();
+      closePopup(true);
+    }
+  });
+
+  // ----- Inline edit: click on [data-entity-field] -> input -> blur saves -----
+  function startInlineEdit(span) {
+    if (span.dataset.editing === '1') return;
+    var fieldName = span.getAttribute('data-entity-field');
+    if (!fieldName) return;
+    var entityId = popup.dataset.entityId;
+    if (!entityId) return;
+    var original = span.textContent || '';
+    var input = document.createElement(span.tagName === 'DIV' ? 'textarea' : 'input');
+    if (input.tagName === 'TEXTAREA') {
+      input.rows = 3;
+    } else {
+      input.type = 'text';
+    }
+    input.value = original;
+    input.className = 'entity-popup-inline-input';
+    input.setAttribute('data-original', original);
+    span.dataset.editing = '1';
+    span.style.display = 'none';
+    span.parentNode.insertBefore(input, span.nextSibling);
+    input.focus();
+    input.select();
+  }
+  async function commitInlineEdit(input) {
+    var span = input.previousElementSibling;
+    if (!span || !span.classList.contains('entity-popup-field')) {
+      // Cleanup: remove the input if the structure is unexpected.
+      input.remove();
+      return;
+    }
+    var fieldName = span.getAttribute('data-entity-field');
+    var entityId = popup.dataset.entityId;
+    var newValue = input.value;
+    var original = input.getAttribute('data-original') || '';
+    input.disabled = true;
+    try {
+      var res = await fetch(apiPrefix + '/' + encodeURIComponent(entityId), {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify((function () {
+          var body = {};
+          body[fieldName] = newValue;
+          return body;
+        })())
+      });
+      var data = res.ok ? null : (await res.json().catch(function () { return {}; }));
+      if (res.ok) {
+        span.textContent = newValue;
+        span.dataset.editing = '0';
+        span.style.display = '';
+        // Update the source card so the list reflects the change.
+        var card = document.querySelector('[data-entity-card="' + entityName + '"][data-entity-id="' + entityId.replace(/"/g, '\\\\"') + '"]');
+        if (card) {
+          var cardAttrName = 'data-entity-' + fieldName;
+          card.setAttribute(cardAttrName, newValue);
+        }
+        input.remove();
+        if (typeof window.tidyToast === 'function') {
+          window.tidyToast('Saved', 'success');
+        }
+      } else {
+        if (typeof window.tidyToast === 'function') {
+          window.tidyToast((data && (data.message || data.error)) || 'Save failed', 'error');
+        }
+        input.disabled = false;
+        input.focus();
+      }
+    } catch (err) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast('Network error', 'error');
+      }
+      input.disabled = false;
+      input.focus();
+    }
+  }
+  document.addEventListener('click', function (ev) {
+    var span = ev.target.closest('[data-entity-field]');
+    if (span && !span.querySelector('input, textarea')) {
+      startInlineEdit(span);
+    }
+  });
+  document.addEventListener('blur', function (ev) {
+    if (ev.target.classList && ev.target.classList.contains('entity-popup-inline-input')) {
+      commitInlineEdit(ev.target);
+    }
+  }, true);
+  document.addEventListener('keydown', function (ev) {
+    if (ev.target.classList && ev.target.classList.contains('entity-popup-inline-input')) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        var span = ev.target.previousElementSibling;
+        if (span) {
+          span.dataset.editing = '0';
+          span.style.display = '';
+        }
+        ev.target.remove();
+      } else if (ev.key === 'Enter' && ev.target.tagName !== 'TEXTAREA') {
+        ev.preventDefault();
+        ev.target.blur();
+      }
+    }
+  });
+
+  // ----- Activate on initial URL query param -----
+  var initial = getQueryParam();
+  if (initial) {
+    if (initial === 'new') {
+      openCreatePopup();
+    } else {
+      var initialCard = document.querySelector('[data-entity-card="' + entityName + '"][data-entity-id="' + initial.replace(/"/g, '\\\\"') + '"]');
+      if (initialCard) {
+        openPopup(initialCard, false);
+      } else {
+        // The card isn't on this page (e.g. opened from a deep link
+        // in a different filter view). Fall back to a generic
+        // "unknown entity" view in the popup. The page can
+        // override this by listening for the data-entity-popup-open
+        // event.
+        var viewBody = popup.querySelector('[data-entity-popup-body="view"]');
+        if (viewBody) viewBody.hidden = false;
+        popup.hidden = false;
+        popup.setAttribute('aria-hidden', 'false');
+      }
+    }
+  }
+
+  // Expose open/close on the popup element so the page can call
+  // them from its own handlers (e.g. after creating a new entity
+  // and getting the ID back, open the popup for the new entity).
+  popup.openPopup = openPopup;
+  popup.openCreatePopup = openCreatePopup;
+  popup.closePopup = closePopup;
+})();
+`;
+}
