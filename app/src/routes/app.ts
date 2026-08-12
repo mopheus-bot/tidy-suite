@@ -42,6 +42,7 @@ import {
   getInvoicesAgingWidget,
   DEFAULT_LAYOUT_JSON,
 } from '../lib/dashboard-widgets';
+import type { LayoutShape } from './app-dashboard-api';
 import type { Tier } from '../lib/auth-middleware';
 
 const app = new Hono<{
@@ -85,7 +86,8 @@ app.get('/reset-password', async (c) => {
  *   - Same greeting + org card as `renderDashboard` (preserves the
  *     "Welcome, $name" entry point and the "no organizations yet"
  *     edge case).
- *   - The 6 widget row from `renderDashboardWidgets`.
+ *   - The 7 widget row from `renderDashboardWidgets` (free-form
+ *     grid; PR 5 v2).
  *   - The onboarding checklist (only for orgs that haven't completed
  *     all 4 steps; auto-collapses otherwise).
  *   - No module-launcher (the old "01 Data / 02 Active Work / 03
@@ -120,7 +122,7 @@ function renderDashboardV2({
   user, orgs, trial, widgetRowHtml,
   featureCardsHtml, processFlowsHtml,
   onboardingState, autoMarkedSent, hasCustomers, hasProspects, hasPdf, tier, currentPath,
-  canEdit, isEditMode, hiddenWidgets,
+  canEdit, isEditMode, layout,
 }: {
   user: SessionUser;
   orgs: OrgSummary[];
@@ -137,7 +139,7 @@ function renderDashboardV2({
   currentPath: string;
   canEdit: boolean;
   isEditMode: boolean;
-  hiddenWidgets: string[];
+  layout: LayoutShape;
 }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
@@ -182,7 +184,7 @@ function renderDashboardV2({
       })}
 
       <main id="main-content" tabindex="-1" aria-label="Dashboard">
-        <section class="dash-grid" aria-label="Dashboard widgets"${isEditMode ? ` data-edit-mode="1" data-initial-hidden="${escape(JSON.stringify(hiddenWidgets))}"` : ''}>
+        <section class="dash-grid" aria-label="Dashboard widgets"${isEditMode ? ` data-edit-mode="1" data-initial-hidden="${escape(JSON.stringify(layout.hiddenWidgets))}" data-initial-widgets="${escape(JSON.stringify(layout.widgets))}"` : ''}>
           ${renderEditBar(canEdit, isEditMode)}
           ${widgetRowHtml}
         </section>
@@ -316,15 +318,24 @@ function renderDashboardV2({
           var errorSlot = document.getElementById('dash-edit-error-slot');
           if (!saveBtn || !cancelBtn) return;
 
-          // Read the initial hiddenWidgets[] from the data
-          // attribute so we can detect "unsaved changes" for
-          // the beforeunload guard.
+          // Read the initial state from the data attributes so
+          // we can detect "unsaved changes" for the beforeunload
+          // guard + the Cancel confirmation. Phase B v2 added
+          // widgets[] tracking (id + size + position) so drag +
+          // resize changes are also caught — the v1 guard only
+          // watched hidden toggles.
           var initialHidden = [];
           try {
-            var raw = grid.getAttribute('data-initial-hidden');
-            if (raw) initialHidden = JSON.parse(raw) || [];
+            var rawH = grid.getAttribute('data-initial-hidden');
+            if (rawH) initialHidden = JSON.parse(rawH) || [];
           } catch (e) { /* fall through with [] */ }
           initialHidden.sort();
+
+          var initialWidgets = [];
+          try {
+            var rawW = grid.getAttribute('data-initial-widgets');
+            if (rawW) initialWidgets = JSON.parse(rawW) || [];
+          } catch (e) { /* fall through with [] */ }
 
           // PR 4 polish — surface the inline error in the edit
           // bar instead of an alert(). The slot is in the bar
@@ -351,12 +362,41 @@ function renderDashboardV2({
             hidden.sort();
             return hidden;
           }
+          // Current VISIBLE widgets in DOM order (the order the
+          // save flow will send). Skips placeholders (data-hidden)
+          // because hidden widgets are captured separately in
+          // currentHidden(). This is what the drag-and-drop mutates.
+          function currentWidgets() {
+            var arr = [];
+            grid.querySelectorAll('[data-widget-id]:not([data-hidden="1"])').forEach(function (el, i) {
+              var id = el.getAttribute('data-widget-id');
+              var size = el.getAttribute('data-widget-size');
+              if (id) arr.push({ id: id, size: parseInt(size || '6', 10), position: i });
+            });
+            return arr;
+          }
+          // Same-length + same id+size at each position. We ignore
+          // the position field on initialWidgets (it's the original
+          // render order, which may not match the current DOM
+          // order if the user dragged). We just care that the
+          // SET of (id, size) is the same AND in the same order.
+          function widgetsEqual(a, b) {
+            if (a.length !== b.length) return false;
+            for (var i = 0; i < a.length; i++) {
+              if (a[i].id !== b[i].id) return false;
+              if (a[i].size !== b[i].size) return false;
+            }
+            return true;
+          }
           function hasUnsavedChanges() {
+            // Hidden toggles (× button, restore-tray click).
             var cur = currentHidden();
             if (cur.length !== initialHidden.length) return true;
             for (var i = 0; i < cur.length; i++) {
               if (cur[i] !== initialHidden[i]) return true;
             }
+            // Drag reorder + resize (Phase B v2).
+            if (!widgetsEqual(currentWidgets(), initialWidgets)) return true;
             return false;
           }
 
@@ -381,8 +421,10 @@ function renderDashboardV2({
 
           // Toggle widget hidden state. Triggered by the ×
           // button (explicit affordance) OR by clicking the
-          // hidden-widget placeholder (implicit affordance).
-          // Same event delegation, just on the section element.
+          // hidden-widget placeholder (implicit affordance) OR
+          // by clicking a tray item in the restore tray below
+          // the grid (Phase A v2). All three paths converge on
+          // the same set/remove data-hidden logic.
           grid.addEventListener('click', function (ev) {
             var t = ev.target;
             if (!(t instanceof Element)) return;
@@ -395,6 +437,31 @@ function renderDashboardV2({
                 section.setAttribute('data-hidden', '1');
                 clearError();
               }
+              return;
+            }
+            // The restore tray item (Phase A v2). Clicking
+            // restores the widget — finds the in-grid
+            // placeholder by id and removes data-hidden on it.
+            var trayBtn = t.closest('[data-tray-restore]');
+            if (trayBtn) {
+              var id = trayBtn.getAttribute('data-tray-restore');
+              if (!id) return;
+              var placeholder = grid.querySelector('[data-widget-id="' + id.replace(/"/g, '\\"') + '"][data-hidden="1"]');
+              if (placeholder) {
+                placeholder.removeAttribute('data-hidden');
+              }
+              // Remove the tray item + decrement the count.
+              trayBtn.remove();
+              var countEl = grid.querySelector('[data-tray-count]');
+              if (countEl) {
+                var n = Math.max(0, parseInt(countEl.textContent || '0', 10) - 1);
+                countEl.textContent = String(n);
+                if (n === 0) {
+                  var tray = grid.querySelector('.dash-tray');
+                  if (tray) tray.remove();
+                }
+              }
+              clearError();
               return;
             }
             // The placeholder itself — only valid when the
@@ -459,6 +526,184 @@ function renderDashboardV2({
                 showError('Save failed — please try again.');
               });
           });
+
+          // Phase B v2 — drag-and-drop. The user can drag any
+          // widget cell to reorder, or drag the bottom-right
+          // resize handle to change the column span (3, 6, or 12).
+          //
+          // Why hand-rolled (no library): the grid has a fixed
+          // 12-col layout, no resize-to-arbitrary, no nested
+          // containers. GridStack.js is overkill and would add
+          // ~50KB. Pointer Events work for mouse + touch + pen
+          // with a single set of handlers. The data-widget-id +
+          // data-widget-size attrs + DOM order drive the next
+          // save, so no separate "model" is needed. The outer
+          // hasUnsavedChanges() (now extended to compare widget
+          // order + size to the initial state via
+          // data-initial-widgets) catches accidental tab close.
+          (function () {
+            var dashGrid = grid.querySelector('.dash-grid-v2');
+            if (!dashGrid) return;
+
+            // ---- Drag (reorder) ----
+            // The grid is display: grid with grid-template-columns:
+            // repeat(12, 1fr). Reordering is just rearranging the
+            // DOM children. CSS Grid auto-flows; the visual update
+            // is instant.
+            var dragState = null;
+
+            dashGrid.addEventListener('pointerdown', function (ev) {
+              if (ev.button !== undefined && ev.button !== 0) return; // primary only
+              var target = ev.target;
+              if (!(target instanceof Element)) return;
+              var cell = target.closest('.dash-widget');
+              if (!cell) return;
+              // Don't initiate drag from interactive children
+              // (× button, refresh button, resize handle, links).
+              if (target.closest('button, a, [data-widget-resize]')) return;
+              // Don't drag placeholders.
+              if (cell.getAttribute('data-hidden') === '1') return;
+              // Capture so we get all subsequent pointer events.
+              try { cell.setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
+              ev.preventDefault();
+              cell.setAttribute('data-dragging', '1');
+              // Find the cell's current position in DOM order.
+              var cells = Array.prototype.slice.call(dashGrid.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
+              dragState = {
+                pointerId: ev.pointerId,
+                cell: cell,
+                startIndex: cells.indexOf(cell),
+                rect: cell.getBoundingClientRect(),
+              };
+            });
+
+            dashGrid.addEventListener('pointermove', function (ev) {
+              if (!dragState || ev.pointerId !== dragState.pointerId) return;
+              // Visual feedback — translate the cell to follow the
+              // pointer. The CSS dims the cell while dragging, so
+              // the user sees a "ghost" + the original position.
+              var dx = ev.clientX - dragState.rect.left;
+              var dy = ev.clientY - dragState.rect.top;
+              var cell = dragState.cell;
+              cell.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+              cell.style.zIndex = '50';
+
+              // Compute the target index. We use the pointer's
+              // midpoint vs each other cell's center to decide.
+              var cells = Array.prototype.slice.call(dashGrid.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
+              var midpoint = ev.clientY;
+              var newIndex = dragState.startIndex;
+              for (var i = 0; i < cells.length; i++) {
+                if (cells[i] === cell) continue;
+                var r = cells[i].getBoundingClientRect();
+                if (midpoint < r.top + r.height / 2) { newIndex = i; break; }
+                newIndex = i + 1;
+              }
+              // Reorder DOM (insert before cells[newIndex] or append).
+              if (newIndex >= cells.length) {
+                dashGrid.appendChild(cell);
+              } else if (cells[newIndex] !== cell) {
+                dashGrid.insertBefore(cell, cells[newIndex]);
+              }
+            });
+
+            function endDrag(ev) {
+              if (!dragState || ev.pointerId !== dragState.pointerId) return;
+              var cell = dragState.cell;
+              cell.style.transform = '';
+              cell.style.zIndex = '';
+              cell.removeAttribute('data-dragging');
+              try { cell.releasePointerCapture(dragState.pointerId); } catch (_) { /* ignore */ }
+              dragState = null;
+              // No explicit "dirty" flag needed: the outer
+              // hasUnsavedChanges() recomputes from the DOM
+              // order (via currentWidgets) on every beforeunload.
+            }
+            dashGrid.addEventListener('pointerup', endDrag);
+            dashGrid.addEventListener('pointercancel', endDrag);
+
+            // ---- Resize (3 / 6 / 12 col span) ----
+            var resizeState = null;
+
+            dashGrid.addEventListener('pointerdown', function (ev) {
+              if (ev.button !== undefined && ev.button !== 0) return;
+              var target = ev.target;
+              if (!(target instanceof Element)) return;
+              var handle = target.closest('[data-widget-resize]');
+              if (!handle) return;
+              var cell = handle.closest('.dash-widget');
+              if (!cell || cell.getAttribute('data-hidden') === '1') return;
+              try { cell.setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
+              ev.preventDefault();
+              cell.setAttribute('data-resizing', '1');
+              var gridRect = dashGrid.getBoundingClientRect();
+              resizeState = {
+                pointerId: ev.pointerId,
+                cell: cell,
+                startX: ev.clientX,
+                startSize: parseInt(cell.getAttribute('data-widget-size') || '6', 10),
+                cellWidth: (gridRect.width - 11 * 24) / 12, // gap 24px, 11 gaps between 12 cols
+              };
+            });
+
+            dashGrid.addEventListener('pointermove', function (ev) {
+              if (!resizeState || ev.pointerId !== resizeState.pointerId) return;
+              var dx = ev.clientX - resizeState.startX;
+              var cellsDelta = Math.round(dx / resizeState.cellWidth);
+              var newSize = resizeState.startSize + cellsDelta;
+              // Snap to {3, 6, 12}. Clamp to [3, 12].
+              var allowed = [3, 6, 12];
+              var snapped = allowed[0];
+              for (var i = 0; i < allowed.length; i++) {
+                if (Math.abs(newSize - allowed[i]) < Math.abs(newSize - snapped)) {
+                  snapped = allowed[i];
+                }
+              }
+              snapped = Math.max(3, Math.min(12, snapped));
+              var cell = resizeState.cell;
+              if (parseInt(cell.getAttribute('data-widget-size') || '6', 10) !== snapped) {
+                cell.setAttribute('data-widget-size', String(snapped));
+              }
+            });
+
+            function endResize(ev) {
+              if (!resizeState || ev.pointerId !== resizeState.pointerId) return;
+              var cell = resizeState.cell;
+              cell.removeAttribute('data-resizing');
+              try { cell.releasePointerCapture(resizeState.pointerId); } catch (_) { /* ignore */ }
+              resizeState = null;
+            }
+            dashGrid.addEventListener('pointerup', endResize);
+            dashGrid.addEventListener('pointercancel', endResize);
+
+            // Keyboard support for the resize handle — Enter / arrow
+            // keys cycle the size. The handle is a role=button
+            // tabindex=0 element per the renderer; this gives it
+            // parity with the drag affordance.
+            dashGrid.addEventListener('keydown', function (ev) {
+              var t = ev.target;
+              if (!(t instanceof Element)) return;
+              var handle = t.closest('[data-widget-resize]');
+              if (!handle) return;
+              var cell = handle.closest('.dash-widget');
+              if (!cell) return;
+              var cur = parseInt(cell.getAttribute('data-widget-size') || '6', 10);
+              var next = cur;
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                next = cur === 12 ? 3 : (cur === 3 ? 6 : 12);
+                ev.preventDefault();
+              } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
+                next = cur === 3 ? 6 : (cur === 6 ? 12 : 12);
+                ev.preventDefault();
+              } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
+                next = cur === 12 ? 6 : (cur === 6 ? 3 : 3);
+                ev.preventDefault();
+              }
+              if (next !== cur) {
+                cell.setAttribute('data-widget-size', String(next));
+              }
+            });
+          })();
         })();
       })();
     </script>
@@ -1158,10 +1403,19 @@ app.get('/', async (c) => {
   const activeOrgRole = orgs.find((o) => o.id === activeOrgId)?.role;
   const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
 
-  // PR 4b — read the org's dashboard layout. The row drives
-  // `hiddenWidgets[]` in the v1 render (size/position is v2).
-  // Default to the v1 spec when the org has no row.
-  let hiddenWidgets: string[] = [];
+  // PR 4b → Phase B v2 — read the org's dashboard layout. The row
+  // drives BOTH `hiddenWidgets[]` (the v1 render concern) AND
+  // `widgets[].{id,size,position}` (the v2 free-form drag-and-drop
+  // concern). The render in `renderDashboardWidgets` is defensive
+  // about stale layouts: missing widgets get appended, unknown ids
+  // get skipped, positions get sorted. Default to the v2 7-widget
+  // spec when the org has no row.
+  let layout: LayoutShape;
+  try {
+    layout = JSON.parse(DEFAULT_LAYOUT_JSON);
+  } catch {
+    layout = { widgets: [], hiddenWidgets: [] };
+  }
   if (activeOrgId) {
     try {
       const db = getDb(c.env.DB);
@@ -1171,15 +1425,31 @@ app.get('/', async (c) => {
         .where(eq(schema.dashboardLayouts.orgId, activeOrgId))
         .limit(1);
       const layoutJson = layoutRow[0]?.layoutJson ?? DEFAULT_LAYOUT_JSON;
-      const parsed = JSON.parse(layoutJson) as { hiddenWidgets?: unknown };
-      if (Array.isArray(parsed.hiddenWidgets)) {
-        hiddenWidgets = parsed.hiddenWidgets.filter(
-          (x): x is string => typeof x === 'string',
-        );
+      const parsed = JSON.parse(layoutJson) as {
+        widgets?: Array<{ id?: unknown; size?: unknown; position?: unknown }>;
+        hiddenWidgets?: unknown;
+      };
+      // Coerce the raw JSON into a typed LayoutShape. The validator
+      // in app-dashboard-api.ts does the strict validation; here we
+      // just normalize what's already in the row (the row's shape
+      // was validated at write-time, so we trust it).
+      const ws: Array<{ id: string; size: 3 | 6 | 12; position: number }> = [];
+      if (Array.isArray(parsed.widgets)) {
+        for (const w of parsed.widgets) {
+          if (!w || typeof w !== 'object') continue;
+          if (typeof w.id !== 'string') continue;
+          const size = (w.size === 3 || w.size === 6 || w.size === 12) ? w.size : 6;
+          const position = typeof w.position === 'number' ? w.position : 0;
+          ws.push({ id: w.id, size, position });
+        }
       }
+      const hs = Array.isArray(parsed.hiddenWidgets)
+        ? parsed.hiddenWidgets.filter((x): x is string => typeof x === 'string')
+        : [];
+      layout = { widgets: ws, hiddenWidgets: hs };
     } catch (err) {
       console.error('[dashboard] failed to read layout for org', activeOrgId, err);
-      // Fall through with hiddenWidgets=[] (default layout).
+      // Fall through with the default layout.
     }
   }
 
@@ -1314,7 +1584,7 @@ app.get('/', async (c) => {
     const allData: AllWidgetsData = {
       numbers, bidsByStatus, todaySchedule, recentActivity, prospectsByStage, aiDrafts, invoicesAging,
     };
-    const widgetRowHtml = renderDashboardWidgets(allData, tier, hiddenWidgets, isEditMode);
+    const widgetRowHtml = renderDashboardWidgets(allData, tier, layout, isEditMode);
 
     // PR 3 — feature cards row (always rendered) and process flows
     // row (persistent, all 4 stages, no visibility predicates).
@@ -1334,7 +1604,7 @@ app.get('/', async (c) => {
         currentPath: c.req.path,
         canEdit: hasRoleAtLeast(activeOrgRole, 'admin'),
         isEditMode,
-        hiddenWidgets,
+        layout,
       }),
       200,
       { 'Cache-Control': 'no-store' },

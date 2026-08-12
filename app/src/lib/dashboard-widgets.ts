@@ -417,7 +417,7 @@ function deriveHref(action: string, targetType: string | null, targetId: string 
     case 'org':       return `/app/org-settings`;
     case 'member':    return `/app/team`;
     case 'crew':      return `/app/team`;
-    case 'schedule_entry': return `/app/schedule/${targetId}`;
+    case 'schedule_entry': return `/app/team/schedule/${targetId}`;
     default:          return null;
   }
 }
@@ -604,15 +604,30 @@ export async function getWidget(
 // ---------------------------------------------------------------------------
 
 /** The default layout used when an org has no `dashboard_layouts` row.
- *  Mirrors the v1 12-col positions in DASHBOARD-V2.md §"Data widget row". */
+ *  Phase B v2 — free-form grid. The `position` field is the render
+ *  order (0-indexed), and `size` is the widget width in 12-col units.
+ *  All 7 widgets are visible by default. The `prospectsByStage`
+ *  widget was added in PR 2 (was a 6-widget default in PR 1 + PR 4).
+ *
+ *  Layout sketch:
+ *    Row 1: numbers (12)
+ *    Row 2: bidsByStatus (6) + todaySchedule (6)
+ *    Row 3: recentActivity (6) + aiDrafts (3) + prospectsByStage (3)
+ *    Row 4: invoicesAging (6) + (gap, user can drag a widget here)
+ *
+ *  The free-form 12-col grid is a 12-track CSS grid; the user can
+ *  re-arrange via drag-and-drop in Edit mode (Phase B v2). The
+ *  render function reads `position` to order widgets and `size` to
+ *  set the grid-column span. */
 export const DEFAULT_LAYOUT_JSON = JSON.stringify({
   widgets: [
-    { id: 'numbers',         size: 12, position: 0 },
-    { id: 'bidsByStatus',    size: 6,  position: 1 },
-    { id: 'todaySchedule',   size: 6,  position: 2 },
-    { id: 'recentActivity',  size: 6,  position: 3 },
-    { id: 'aiDrafts',        size: 3,  position: 4 },
-    { id: 'invoicesAging',   size: 3,  position: 5 },
+    { id: 'numbers',          size: 12, position: 0 },
+    { id: 'bidsByStatus',     size: 6,  position: 1 },
+    { id: 'todaySchedule',    size: 6,  position: 2 },
+    { id: 'recentActivity',   size: 6,  position: 3 },
+    { id: 'aiDrafts',         size: 3,  position: 4 },
+    { id: 'prospectsByStage', size: 3,  position: 5 },
+    { id: 'invoicesAging',    size: 6,  position: 6 },
   ],
   hiddenWidgets: [],
 });
