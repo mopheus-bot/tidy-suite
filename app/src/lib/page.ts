@@ -223,15 +223,49 @@ a:hover { color: var(--terra-deep); }
   top: 12px;
   color: var(--paper);
 }
-.topnav { display: inline-flex; align-items: center; gap: 4px; margin-left: 24px; }
-.topnav a {
-  color: var(--amber); padding: 6px 12px; border-radius: 14px;
-  border: 1px solid transparent;
-  font-size: 14px; font-weight: 500;
-  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease;
+/* Topnav — segmented control (4 high-level sections).
+ * The 4 tabs sit inside a single rounded container with a subtle
+ * purple-tinted background. The active segment gets a primary-gradient
+ * fill with a soft inner highlight. Inactive segments are transparent
+ * with amber text, lifting to a low-alpha primary tint on hover.
+ *
+ * On mobile (<=768px) the segmented control is hidden — the
+ * hamburger button becomes the primary nav and the 4 sections
+ * appear in the merged sheet. See the .topbar-menu-section--mobile-only
+ * class below.
+ *
+ * Per NAV-RESTRUCTURE.md section 1 (2026-08-11). */
+.tab-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 24px;
+  padding: 4px;
+  background: rgba(36, 21, 56, 0.6);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
-.topnav a:hover { color: #F5D678; background: rgba(232, 184, 71, 0.10); }
-.topnav a.active {
+.tab-segmented a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 18px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  color: var(--amber);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease, text-shadow 200ms ease;
+}
+.tab-segmented a:hover {
+  color: #F5D678;
+  background: rgba(102, 51, 153, 0.12);
+}
+.tab-segmented a.active {
   color: var(--paper);
   background: linear-gradient(
     180deg,
@@ -244,9 +278,11 @@ a:hover { color: var(--terra-deep); }
     inset 0 -1px 0 rgba(0, 0, 0, 0.22),
     0 4px 12px rgba(0, 0, 0, 0.32),
     0 1px 3px rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.tab-segmented a:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 3px;
 }
 
 .user-info { display: inline-flex; align-items: center; gap: 16px; }
@@ -1652,18 +1688,44 @@ a:hover { color: var(--terra-deep); }
   margin-right: 4px;
 }
 
-/* Mobile */
-@media (max-width: 600px) {
+/* Mobile (≤768px) — the segmented control collapses; the
+   hamburger button becomes the primary nav and opens a
+   full-height sheet containing the 4 sections + account items. */
+@media (max-width: 768px) {
   .greeting h1 { font-size: 32px; }
   .page-head h1 { font-size: 32px; }
   .shell, .shell-narrow { padding: 32px 20px 48px; }
   .topbar { padding: 14px 20px; }
   .user-email { display: none; }
-  .topnav { display: none; }
+  .tab-segmented { display: none; }
+  .topbar-hamburger { width: 40px; height: 40px; }
+  /* The hamburger menu is a full-height sheet on mobile.
+     Slides from the right, fills the viewport height,
+     scrolls if content overflows. */
+  .topbar-menu {
+    position: fixed;
+    top: 0; right: 0;
+    width: min(100%, 360px);
+    height: 100vh;
+    height: 100dvh;
+    margin-top: 0;
+    border-radius: 0;
+    border-left: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+    border-top: 0; border-right: 0; border-bottom: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .topbar-menu-section--mobile-only { display: block; }
+  .topbar-menu-divider--mobile-only { display: block; }
   .preview-card { position: static; }
   .area-row { grid-template-columns: 1fr; }
   .field-row { flex-direction: column; }
 }
+/* Sections that ONLY render on mobile (the 4 topnav sections
+   inside the merged sheet). Hidden on desktop because the
+   segmented control is the primary nav. */
+.topbar-menu-section--mobile-only { display: none; }
+.topbar-menu-divider--mobile-only { display: none; }
 
 /* Trial countdown banner (v0.8, week 7) */
 .trial-banner {
@@ -2631,11 +2693,6 @@ a:hover { color: var(--terra-deep); }
   gap: 24px;
   margin-top: 32px;
 }
-.dash-row {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 24px;
-}
 .dash-widget {
   grid-column: span 12;
   background: var(--paper);
@@ -3143,65 +3200,17 @@ a:hover { color: var(--terra-deep); }
 .dash-empty-cta:hover,
 .dash-flow-cta:hover { background: var(--primary-deep); border-color: var(--primary-deep); }
 
-/* v2 layout: row 3-4 is a single 2-row grid. Recent activity spans
-   both rows on the left (6 cols × 2 rows). On the right, row 3 has
-   two 3-col widgets (aiDrafts + prospectsByStage on Pro+) and row
-   4 has invoicesAging taking the full 6 cols. The .dash-bottom-grid
-   container is a 12-col × 2-row grid. */
-.dash-bottom-grid {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  grid-template-rows: auto auto;
-  gap: 24px;
-}
-.dash-bottom-grid > [data-widget-id="recentActivity"] {
-  grid-column: span 6;
-  grid-row: span 2;
-}
-.dash-bottom-grid-right {
-  grid-column: span 6;
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-  gap: 24px;
-  min-height: 0;
-}
-.dash-bottom-grid-row3,
-.dash-bottom-grid-row4 {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 24px;
-  min-height: 0;
-}
-.dash-bottom-grid-row3 .dash-widget {
-  grid-column: span 3;
-}
-.dash-bottom-grid-row4 .dash-widget {
-  grid-column: span 6;
-}
-/* On non-AI tiers, aiDrafts is hidden so prospectsByStage fills
-   the full 6 cols on row 3 instead of 3. The wide wrapper drops the
-   3-col split. */
-.dash-prospects-wide {
-  grid-column: span 6;
-}
-.dash-prospects-wide .dash-widget {
-  grid-column: span 6;
-}
-
-/* Responsive: stack on mobile, 2-col on tablet */
+/* Responsive: stack on mobile, 2-col on tablet. Phase B v2
+   switched to a free-form grid; each widget's column span comes
+   from its data-widget-size attribute (see .dash-grid-v2 above).
+   On mobile every widget goes full-width regardless of size. */
 @media (max-width: 1100px) {
   .dash-widget[data-widget-size="3"]  { grid-column: span 6; }
-  .dash-bottom-grid > [data-widget-id="recentActivity"] { grid-column: span 12; grid-row: auto; }
-  .dash-bottom-grid-right { grid-column: span 12; }
 }
 @media (max-width: 720px) {
   .dash-widget[data-widget-size="6"],
   .dash-widget[data-widget-size="3"],
   .dash-widget[data-widget-size="12"] { grid-column: span 12; }
-  .dash-bottom-grid > [data-widget-id="recentActivity"] { grid-column: span 12; }
-  .dash-bottom-grid-right { grid-column: span 12; }
-  .dash-bottom-grid-row3,
-  .dash-bottom-grid-row4 { grid-template-columns: 1fr; }
   .dash-numbers { grid-template-columns: 1fr; gap: 16px; }
   .dash-sched-item { grid-template-columns: 1fr; gap: 4px; }
   .dash-aging { grid-template-columns: 1fr; }
@@ -3494,7 +3503,7 @@ export function renderShell(opts: {
     return match?.href;
   })();
   const navHtml = topnav && topnav.length > 0
-    ? `<nav class="topnav">${topnav.map((n) => `<a href="${escape(n.href)}"${n.href === activeHref ? ' class="active"' : ''}>${escape(n.label)}</a>`).join('')}</nav>`
+    ? `<nav class="tab-segmented" role="navigation" aria-label="Primary">${topnav.map((n) => `<a href="${escape(n.href)}"${n.href === activeHref ? ' class="active"' : ''}>${escape(n.label)}</a>`).join('')}</nav>`
     : '';
 
   // §21 — Hamburger menu. The 5 topbar items (org picker, Profile,
@@ -3512,6 +3521,15 @@ export function renderShell(opts: {
   // JS countdown — not wired yet.
   const trialBannerHtml = trial && trial.isActive ? renderTrialBanner(trial) : '';
 
+  // The hamburger menu is "merged" on mobile (4 sections + account items
+  // in one sheet) and "account-only" on desktop (the 4 topnav tabs are
+  // in the segmented control, so the hamburger doesn't repeat them).
+  // The .topbar-menu-section--mobile-only + .topbar-menu-divider--mobile-only
+  // classes are hidden on desktop via CSS; on mobile they show.
+  //
+  // Per NAV-RESTRUCTURE.md §1 (2026-08-11): the 4 sections in the merged
+  // sheet mirror the topnav's segmented control, with the active section
+  // highlighted via aria-current="page".
   const topbarRight = env === 'signed-in'
     ? `<div class="topbar-hamburger-wrap" data-hamburger-wrap>
         <button class="topbar-hamburger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="topbar-menu">
@@ -3520,6 +3538,11 @@ export function renderShell(opts: {
           <span class="hamburger-line" aria-hidden="true"></span>
         </button>
         <div class="topbar-menu" id="topbar-menu" role="menu" hidden>
+          <div class="topbar-menu-section topbar-menu-section--mobile-only">
+            <div class="topbar-menu-label">Sections</div>
+            ${(topnav ?? []).map((n) => `<a class="topbar-menu-item" href="${escape(n.href)}" role="menuitem"${n.href === activeHref ? ' aria-current="page"' : ''}>${escape(n.label)}</a>`).join('')}
+          </div>
+          <div class="topbar-menu-divider topbar-menu-divider--mobile-only" role="separator"></div>
           ${hasMultipleOrgs ? `
           <div class="topbar-menu-section" data-org-switcher>
             <div class="topbar-menu-label">Switch organization</div>
@@ -3558,7 +3581,7 @@ export function renderShell(opts: {
 <body data-rendered-at="${Date.now()}">
   <header class="topbar">
     <div style="display:flex;align-items:center;">
-      <a class="brand" href="/" aria-label="TidySuite home">
+      <a class="brand" href="/app" aria-label="TidySuite — Dashboard">
         <span class="brand-mark" aria-hidden="true">T</span>
         <span class="brand-wordmark" aria-hidden="true">idyOS</span>
       </a>
@@ -3781,40 +3804,35 @@ function renderOrgMenuItems(orgs: OrgSummary[]): string {
 
 /** Standard topnav for signed-in /app pages.
  *
- * Ordered to match the dashboard's three grouped sections (Data /
- * Active Work / Tracking & Billing). Import is intentionally not in
- * the topnav — it's a one-time setup action, accessed via the
- * dashboard card or the action bar on the bids list. Billing
- * lives in the hamburger menu (with Profile, Settings, Concierge) —
- * it gets visited when the user is already making a deliberate
- * account-level decision, not as part of the day-to-day flow.
+ * Four high-level sections, rendered as a segmented control. Each
+ * tab is a domain, not a single page — Pipeline is the workflow
+ * hub (kanban, customers, prospects, bids, profiles, lost), Team
+ * is the people surface (members, schedule, timesheet, M3), and
+ * Invoicing is the money surface (invoices, future contracts).
+ * The Dashboard is also a tab (in-app home) AND the brand mark
+ * target — both point to /app.
  *
- *   Data              →  Customers, Buildings, Profiles, Team
- *   Active Work       →  Prospects, Bids
- *   Tracking & Billing →  Pipeline, Invoices
+ * Sub-pages (customers, prospects, bids, etc.) are reachable from
+ * inside each section's landing page via sub-nav, dashboard cards,
+ * and contextual links — they're not in the topnav. The topnav is
+ * the "I know what I'm doing" surface; the dashboard is the "what
+ * should I be doing?" surface.
+ *
+ * Per NAV-RESTRUCTURE.md §1 (2026-08-11):
+ *   1. Dashboard
+ *   2. Pipeline
+ *   3. Team
+ *   4. Invoicing
+ *
+ * The Invoicing tab currently points to /app/invoices (the
+ * invoices list) — the URL move to /app/money/* is PR 2 of
+ * NAV-RESTRUCTURE. The tab label and visual are forward-compatible.
  */
 export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app', label: 'Dashboard' },
-  // Data
-  { href: '/app/customers', label: 'Customers' },
-  { href: '/app/buildings', label: 'Buildings' },
-  { href: '/app/profiles', label: 'Profiles' },
-  { href: '/app/team', label: 'Team' },
-  // Active Work
-  { href: '/app/prospects', label: 'Prospects' },
-  { href: '/app/bids', label: 'Bids' },
-  // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — crew surface. Both
-  // routes return an upsell card on non-corporate orgs (Q1/Q9
-  // tier gate), so the topnav link is safe to show always.
-  { href: '/app/schedule', label: 'Schedule' },
-  { href: '/app/timesheet', label: 'Timesheet' },
-  // Tracking & Billing
   { href: '/app/pipeline', label: 'Pipeline' },
-  { href: '/app/lost-bids', label: 'Re-engage' },
-  { href: '/app/invoices', label: 'Invoices' },
-  // Billing moved to the hamburger menu (Profile/Settings/Concierge
-  // section). Tier management is a deliberate account-level action,
-  // not part of the day-to-day operator flow.
+  { href: '/app/team', label: 'Team' },
+  { href: '/app/invoices', label: 'Invoicing' },
 ];
 
 /**

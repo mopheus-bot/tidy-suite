@@ -299,3 +299,92 @@ describe('dashboard edit-mode — beforeunload listener removal (PR 4b follow-up
     expect(removeCalls).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('renderShell — segmented topnav (NAV-RESTRUCTURE PR 1, 2026-08-11)', () => {
+  // PR 1 of NAV-RESTRUCTURE.md collapses the 12-item topnav to a
+  // 4-tab segmented control. The hamburger gains a mobile-only
+  // "Sections" section that mirrors the segmented control for the
+  // mobile merged sheet. The brand mark links to /app (the in-app
+  // dashboard) for signed-in users, not / (the marketing landing).
+
+  const baseUser = {
+    id: 'user_1',
+    email: 'mo@acmecleaning.com',
+    name: 'Mo Owner',
+    image: null,
+  };
+  const baseOpts = (currentPath: string): Parameters<typeof renderShell>[0] => ({
+    title: 'Dashboard',
+    body: '<p>hi</p>',
+    env: 'signed-in',
+    user: baseUser,
+    orgs: [{ id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true }],
+    topnav: APP_TOPNAV,
+    currentPath,
+  });
+
+  it('APP_TOPNAV has exactly 4 items: Dashboard, Pipeline, Team, Invoicing', () => {
+    expect(APP_TOPNAV).toHaveLength(4);
+    expect(APP_TOPNAV.map((n) => n.label)).toEqual([
+      'Dashboard',
+      'Pipeline',
+      'Team',
+      'Invoicing',
+    ]);
+  });
+
+  it('renders the segmented control nav with the 4 tabs in order', () => {
+    const html = renderShell(baseOpts('/app/pipeline'));
+    expect(html).toContain('class="tab-segmented"');
+    expect(html).toContain('href="/app"');
+    expect(html).toContain('href="/app/pipeline"');
+    expect(html).toContain('href="/app/team"');
+    expect(html).toContain('href="/app/invoices"');
+    // Order is preserved in the rendered HTML.
+    const tabOrder = [
+      html.indexOf('href="/app"'),
+      html.indexOf('href="/app/pipeline"'),
+      html.indexOf('href="/app/team"'),
+      html.indexOf('href="/app/invoices"'),
+    ];
+    expect(tabOrder).toEqual([...tabOrder].sort((a, b) => a - b));
+  });
+
+  it('marks the active tab with .active based on currentPath', () => {
+    const html = renderShell(baseOpts('/app/team'));
+    expect(html).toMatch(/href="\/app\/team" class="active"/);
+    expect(html).not.toMatch(/href="\/app\/pipeline" class="active"/);
+  });
+
+  it('brand mark links to /app (not /) for the in-app home', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).toMatch(/<a class="brand" href="\/app"/);
+    // The brand href is /app, not / (the marketing landing).
+    // The negative check looks for href="/" specifically (the slash
+    // followed by a closing quote), not href="/app" which also
+    // starts with /.
+    expect(html).not.toMatch(/<a class="brand" href="\/"/);
+  });
+
+  it('hamburger includes a mobile-only "Sections" section mirroring the segmented control', () => {
+    const html = renderShell(baseOpts('/app/team'));
+    // The mobile-only section is rendered server-side; CSS hides it
+    // on desktop and shows it on mobile (the merged sheet).
+    expect(html).toContain('class="topbar-menu-section topbar-menu-section--mobile-only"');
+    expect(html).toContain('Sections');
+    // The 4 tabs appear inside the mobile-only section.
+    expect(html).toMatch(/topbar-menu-section--mobile-only[\s\S]*href="\/app"[\s\S]*href="\/app\/pipeline"[\s\S]*href="\/app\/team"[\s\S]*href="\/app\/invoices"/);
+  });
+
+  it('CSS hides the mobile-only section on desktop (segmented control is the primary nav)', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).toMatch(/\.topbar-menu-section--mobile-only\s*\{\s*display:\s*none/);
+  });
+
+  it('mobile breakpoint (<=768px) hides the segmented control and converts the hamburger to a sheet', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.tab-segmented\s*\{\s*display:\s*none/);
+    expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.topbar-menu\s*\{[\s\S]*position:\s*fixed/);
+    expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.topbar-menu-section--mobile-only\s*\{\s*display:\s*block/);
+  });
+});
