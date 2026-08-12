@@ -310,11 +310,11 @@ appTimesheet.get('/', async (c) => {
           <h1 style="margin-top:8px;">Timesheet</h1>
         </div>
         <div class="action-bar">
-          <a class="btn btn-ghost" href="/app/timesheet.csv?from=${fromMs}&to=${toMs}${crewQuery ? `&crew=${escapeAttr(crewQuery)}` : ''}${buildingQuery ? `&building=${escapeAttr(buildingQuery)}` : ''}">Export CSV</a>
+          <a class="btn btn-ghost" href="/app/team/timesheet.csv?from=${fromMs}&to=${toMs}${crewQuery ? `&crew=${escapeAttr(crewQuery)}` : ''}${buildingQuery ? `&building=${escapeAttr(buildingQuery)}` : ''}">Export CSV</a>
         </div>
       </div>
 
-      <form class="filter-bar" method="get" action="/app/timesheet">
+      <form class="filter-bar" method="get" action="/app/team/timesheet">
         <div class="filter-field">
           <label for="from">From</label>
           <input id="from" name="from" type="date" value="${formatDateUtc(fromMs)}" />
@@ -333,7 +333,7 @@ appTimesheet.get('/', async (c) => {
         </div>
         <div class="filter-actions">
           <button class="btn-amber" type="submit">Apply</button>
-          <a class="btn btn-ghost" href="/app/timesheet">Reset</a>
+          <a class="btn btn-ghost" href="/app/team/timesheet">Reset</a>
         </div>
       </form>
 

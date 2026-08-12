@@ -144,7 +144,7 @@ function renderSchedulePage(opts: {
       : dayEntries.map((e) => {
           const pill = STATUS_PILL[e.status] ?? STATUS_PILL.scheduled!;
           return `
-            <a class="entry-card status-${e.status}" href="/app/schedule/${escapeAttr(e.id)}" data-entry-id="${escapeAttr(e.id)}">
+            <a class="entry-card status-${e.status}" href="/app/team/schedule/${escapeAttr(e.id)}" data-entry-id="${escapeAttr(e.id)}">
               <div class="entry-time">${escape(formatTime(e.startAt))}–${escape(formatTime(e.endAt))}</div>
               <div class="entry-building">${escape(e.buildingName)}</div>
               <div class="entry-crew">${escape(e.crewName)}</div>
@@ -180,18 +180,18 @@ function renderSchedulePage(opts: {
           <h1 style="margin-top:8px;">Schedule</h1>
         </div>
         <div class="action-bar">
-          <a class="btn btn-amber" href="/app/schedule/new">+ New entry</a>
+          <a class="btn btn-amber" href="/app/team/schedule/new">+ New entry</a>
         </div>
       </div>
 
       <div class="schedule-toolbar">
         <div class="week-nav">
-          <a class="btn btn-ghost btn-icon" href="/app/schedule?from=${prevWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Previous week">‹</a>
+          <a class="btn btn-ghost btn-icon" href="/app/team/schedule?from=${prevWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Previous week">‹</a>
           <div class="week-range">${escape(formatWeekRange(weekStart, weekEnd))}</div>
-          <a class="btn btn-ghost btn-icon" href="/app/schedule?from=${nextWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Next week">›</a>
-          <a class="btn btn-ghost btn-today" href="/app/schedule${crewFilter ? `?crew=${escapeAttr(crewFilter)}` : ''}">Today</a>
+          <a class="btn btn-ghost btn-icon" href="/app/team/schedule?from=${nextWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Next week">›</a>
+          <a class="btn btn-ghost btn-today" href="/app/team/schedule${crewFilter ? `?crew=${escapeAttr(crewFilter)}` : ''}">Today</a>
         </div>
-        <form class="crew-filter" method="get" action="/app/schedule">
+        <form class="crew-filter" method="get" action="/app/team/schedule">
           <label class="muted" for="crew-filter">Crew:</label>
           <select id="crew-filter" name="crew" onchange="this.form.submit()">${crewOptions}</select>
         </form>

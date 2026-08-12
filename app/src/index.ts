@@ -168,19 +168,29 @@ app.route('/api/invites', publicInvites);
 app.route('/api/crew', crew);
 // M3 — office schedule CRUD. All routes gated to corporate tier.
 app.route('/api/schedule', schedule);
-// M3 — schedule HTML pages: week view (/app/schedule), create
-// (/app/schedule/new), detail/edit (/app/schedule/:id).
-app.route('/app/schedule', appSchedule);
-app.route('/app/schedule', appScheduleNew);
-app.route('/app/schedule', appScheduleDetail);
+// M3 — schedule HTML pages: week view (/app/team/schedule), create
+// (/app/team/schedule/new), detail/edit (/app/team/schedule/:id).
+// Per NAV-RESTRUCTURE PR 4 (2026-08-11), the office-side schedule
+// + timesheet routes mount under /app/team/* (the people surface).
+// The crew surface (magic-link auth, /app/crew/*) stays at /app/crew
+// because the field worker is a different user with different auth.
+// The legacy /app/schedule/* and /app/timesheet* URLs are 301'd
+// below in the NAV-RESTRUCTURE redirect block.
+app.route('/app/team/schedule', appSchedule);
+app.route('/app/team/schedule', appScheduleNew);
+app.route('/app/team/schedule', appScheduleDetail);
 // M3 — crew landing page + sign-in. /app/crew is the magic-link
 // callback destination. /app/crew/sign-in lets a crew member
-// request a fresh sign-in link by email.
+// request a fresh sign-in link by email. Stays at /app/crew
+// (different auth from the office-side /app/team/).
 app.route('/app/crew', appCrew);
 app.route('/app/crew', appCrewSignIn);
 // M3 — timesheet (HTML) + CSV export. Both gated to corporate tier.
-app.route('/app/timesheet', appTimesheet);
-app.route('/app/timesheet.csv', appTimesheetCsv);
+// Per NAV-RESTRUCTURE PR 4, the office-side timesheet is at
+// /app/team/timesheet (the people surface). The crew-side clock-in
+// is at /app/crew (different user, different auth).
+app.route('/app/team/timesheet', appTimesheet);
+app.route('/app/team/timesheet.csv', appTimesheetCsv);
 // Public marketing-site intake (week 8). Token-gated, no session.
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
@@ -309,6 +319,21 @@ app.get('/app/buildings', (c) => navRedirect(c, '/app/pipeline/customers'));
 app.get('/app/buildings/:id', (c) =>
   navRedirect(c, '/app/pipeline/customers', { replaceQuery: `building=${c.req.param('id')}` })
 );
+
+// ----- NAV-RESTRUCTURE PR 4 (2026-08-11): 301 redirects for M3 URLs.
+//
+// M3 (scheduling + timekeeping) was originally going to live at
+// /app/schedule and /app/timesheet. Per NAV-RESTRUCTURE, the
+// office-side M3 surfaces moved under /app/team/* (the people
+// surface). The crew surface (magic-link auth, /app/crew/*) stays
+// at /app/crew because the field worker is a different user. The
+// legacy /app/schedule/* and /app/timesheet* URLs are deprecated;
+// they 301 to the new canonical. Query strings are preserved.
+app.get('/app/schedule', (c) => navRedirect(c, '/app/team/schedule'));
+app.get('/app/schedule/new', (c) => navRedirect(c, '/app/team/schedule/new'));
+app.get('/app/schedule/:id', (c) => navRedirect(c, `/app/team/schedule/${c.req.param('id')}`));
+app.get('/app/timesheet', (c) => navRedirect(c, '/app/team/timesheet'));
+app.get('/app/timesheet.csv', (c) => navRedirect(c, '/app/team/timesheet.csv'));
 
 // Dashboard v2 (DASHBOARD-V2.md §PR 1) — the widget data API.
 // Auth: requireAuth (cookie session). All endpoints live under
