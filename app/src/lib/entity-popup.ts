@@ -319,6 +319,15 @@ export function entityPopupCss(): string {
  * cards AND for what happens when the user saves (the JS here
  * fires a PATCH to the API prefix + /:id; the page can also wire
  * its own save handler via `data-entity-save-url` on the field).
+ *
+ * Returns a <script>-wrapped string. The page templates it into
+ * the body and the browser executes it. Without the wrapper the
+ * string is HTML text and the browser shows it as source code
+ * instead of running it. (NAV-RESTRUCTURE PR 3.1, 2026-08-11 —
+ * fixed in the same pass that refactored app-customers to the
+ * popup pattern. The PR 3 prospects refactor was missing the
+ * <script> wrapper and the popup was silently broken — clicks
+ * didn't open it.)
  */
 export function entityPopupScript(config: EntityPopupConfig): string {
   const entityName = config.entityName;
@@ -326,10 +335,9 @@ export function entityPopupScript(config: EntityPopupConfig): string {
   const apiPrefix = config.apiPrefix;
   const updateUrl = config.updateUrl !== false; // default true
   const id = `entityPopup_${entityName}`;
-  // Note: this JS is embedded in the page's renderShell output and
-  // runs after DOMContentLoaded. The popup element is rendered
-  // server-side and lives in the DOM by the time the script runs.
-  return `
+  // The JS is wrapped in a <script> tag so the browser executes it.
+  // See the comment on the function above.
+  return `<script>
 (function () {
   var entityName = ${JSON.stringify(entityName)};
   var queryParam = ${JSON.stringify(queryParam)};
@@ -641,5 +649,5 @@ export function entityPopupScript(config: EntityPopupConfig): string {
   popup.openCreatePopup = openCreatePopup;
   popup.closePopup = closePopup;
 })();
-`;
+</script>`;
 }
