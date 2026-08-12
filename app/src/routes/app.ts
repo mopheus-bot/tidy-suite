@@ -2094,15 +2094,51 @@ function renderOnboardingChecklist({
       .onb-close:hover { background:rgba(36,21,56,0.06); color:var(--ink); }
       .onb-list { list-style:none; padding:0; margin:0; display:grid; gap:12px; }
       .onb-step { display:grid; grid-template-columns:32px 1fr; gap:12px; align-items:flex-start; padding:12px; border-radius:8px; }
-      .onb-step.onb-done .onb-marker { background:var(--primary); color:var(--on-primary); }
-      .onb-marker { width:32px; height:32px; border-radius:50%; background:rgba(102,51,153,0.10); border:1px solid rgba(102,51,153,0.18); display:inline-flex; align-items:center; justify-content:center; color:var(--primary); font-family:'JetBrains Mono',ui-monospace,monospace; font-size:12px; font-weight:600; }
-      .onb-step.onb-done .onb-marker { background:rgba(102,51,153,0.18); }
-      .onb-step.onb-done .onb-marker { background:var(--primary); color:var(--on-primary); }
+      /* Lavender pill style (2026-08-12 refresh) — same visual
+       * identity as the Account card's icon-pill / the new
+       * widget + playbook CTAs. The marker is the lavender-tint
+       * circle by default; the done state is the deeper lavender
+       * with a checkmark SVG inside, so completed steps are
+       * visually distinct from pending ones. */
+      .onb-marker {
+        width:32px; height:32px; border-radius:50%;
+        background: rgba(167, 139, 250, 0.22);
+        border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+        color: #5a2ca0;
+        display:inline-flex; align-items:center; justify-content:center;
+        font-family:'JetBrains Mono',ui-monospace,monospace; font-size:12px; font-weight:600;
+        box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.08), inset 0 2px 3px rgba(255, 255, 255, 0.5);
+      }
+      .onb-step.onb-done .onb-marker {
+        background: rgba(167, 139, 250, 0.55);
+        color: var(--on-primary, #fff);
+      }
       .onb-num { font-family:'JetBrains Mono',ui-monospace,monospace; }
       .onb-label { font-weight:600; font-size:15px; margin-bottom:2px; }
       .onb-sub { font-size:13px; color:var(--ink-3); line-height:1.5; }
-      .onb-cta { margin-top:8px; background:var(--primary); color:var(--on-primary); border:0; }
-      .onb-cta:hover { background:var(--primary-deep); }
+      /* Lavender pill CTA — matches the widget + playbook CTAs. */
+      .onb-cta {
+        margin-top:8px;
+        background: rgba(167, 139, 250, 0.22) !important;
+        color: #5a2ca0 !important;
+        border: 0 !important;
+        border-radius: 9999px !important;
+        padding: 6px 14px !important;
+        font-weight: 600 !important;
+        box-shadow:
+          inset 0 -2px 4px rgba(0, 0, 0, 0.08),
+          inset 0 2px 3px rgba(255, 255, 255, 0.5),
+          0 1px 2px rgba(0, 0, 0, 0.12) !important;
+        transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+      }
+      .onb-cta:hover {
+        background: rgba(167, 139, 250, 0.32) !important;
+        transform: translateY(-1px);
+        box-shadow:
+          inset 0 -2px 4px rgba(0, 0, 0, 0.08),
+          inset 0 2px 3px rgba(255, 255, 255, 0.6),
+          0 4px 8px rgba(0, 0, 0, 0.15) !important;
+      }
       .onb-cta:disabled { opacity:0.6; cursor:default; }
       .onb-help { font-size:12px; color:rgba(36,21,56,0.55); margin-top:6px; font-style:italic; }
       .onb-step.onb-done .onb-label { text-decoration:line-through; color:rgba(36,21,56,0.55); }
