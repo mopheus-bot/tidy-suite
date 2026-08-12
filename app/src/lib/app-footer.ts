@@ -103,17 +103,15 @@ export function appFooterCss(): string {
   font-size: 13px;
 }
 /* The footer button reuses the global .btn class (the pill /
- * glassy / slight-extrusion / glow system), then overrides the
- * text color to our brand grey (var(--text-muted) = #5E5469 — the
- * desaturated purple-grey used for muted text across the app,
- * from .dash-flow-subhead / .card-sub / etc). The !important is
- * a defensive override of the .btn default color: var(--paper)
- * (cream) on the dark-tinted cream-section auto-flip bg would
- * otherwise win, leaving the text invisible. We also kill the
- * dark text-shadow that the cream-section .btn rule adds so the
- * grey text reads cleanly. */
+ * glassy / slight-extrusion / glow system). The user wanted
+ * white text on the dark-tinted cream-section auto-flip bg
+ * (the .btn's default cream/off-white isn't bright enough on
+ * the gradient). The !important overrides the .btn default
+ * color so the white wins. We keep the text-shadow: none so
+ * the white reads cleanly without the dark under-glow the
+ * .btn class adds. */
 .app-footer-link {
-  color: var(--text-muted) !important;
+  color: #FFFFFF !important;
   text-shadow: none !important;
   font-weight: 500;
   font-size: 12px;
@@ -121,7 +119,8 @@ export function appFooterCss(): string {
   letter-spacing: 0.01em;
 }
 .app-footer-link:hover {
-  color: var(--ink) !important;
+  color: #FFFFFF !important;
+  opacity: 0.85;
 }
 .app-footer-link:focus-visible {
   outline: 2px solid var(--primary);
