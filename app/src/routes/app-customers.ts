@@ -178,7 +178,7 @@ appCustomers.get('/', async (c) => {
               <div class="prospect-actions" data-entity-stop>
                 <button type="button" class="prospect-action prospect-action-danger" data-action="delete" aria-label="Delete ${escape(c2.name)}">×</button>
               </div>
-              <button type="button" class="prospect-card-link" data-entity-stop aria-label="View ${escape(c2.name)}"></button>
+              <button type="button" class="prospect-card-link" aria-label="View ${escape(c2.name)}"></button>
             </li>`;
           }).join('')}
       </ul>`;

@@ -253,7 +253,7 @@ appProspects.get('/', async (c) => {
                 <button type="button" class="prospect-action" data-action="convert" aria-label="Convert ${escape(p.name)} to customer"${p.status === 'won' || p.status === 'lost' ? ' disabled title="Re-engage or move to new first"' : ''}>Convert</button>
                 <button type="button" class="prospect-action prospect-action-danger" data-action="delete" aria-label="Delete ${escape(p.name)}">×</button>
               </div>
-              <button type="button" class="prospect-card-link" data-entity-stop aria-label="View ${escape(p.name)}"></button>
+              <button type="button" class="prospect-card-link" aria-label="View ${escape(p.name)}"></button>
             </li>`;
           }).join('')}
         </ul>`;
