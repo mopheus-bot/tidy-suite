@@ -3923,7 +3923,9 @@ export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app', label: 'Dashboard' },
   { href: '/app/pipeline', label: 'Pipeline' },
   { href: '/app/team', label: 'Team' },
-  { href: '/app/invoices', label: 'Invoicing' },
+  // PR 2 (2026-08-11): the canonical URL is now /app/money. The
+  // /app/invoices legacy URL 301's to /app/money in src/index.ts.
+  { href: '/app/money', label: 'Invoicing' },
 ];
 
 /**

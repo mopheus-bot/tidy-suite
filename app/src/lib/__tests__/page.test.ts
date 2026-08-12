@@ -339,13 +339,15 @@ describe('renderShell — segmented topnav (NAV-RESTRUCTURE PR 1, 2026-08-11)', 
     expect(html).toContain('href="/app"');
     expect(html).toContain('href="/app/pipeline"');
     expect(html).toContain('href="/app/team"');
-    expect(html).toContain('href="/app/invoices"');
+    // Per NAV-RESTRUCTURE PR 2 (2026-08-11), the Invoicing tab now
+    // points at /app/money (the new canonical URL).
+    expect(html).toContain('href="/app/money"');
     // Order is preserved in the rendered HTML.
     const tabOrder = [
       html.indexOf('href="/app"'),
       html.indexOf('href="/app/pipeline"'),
       html.indexOf('href="/app/team"'),
-      html.indexOf('href="/app/invoices"'),
+      html.indexOf('href="/app/money"'),
     ];
     expect(tabOrder).toEqual([...tabOrder].sort((a, b) => a - b));
   });
@@ -373,7 +375,8 @@ describe('renderShell — segmented topnav (NAV-RESTRUCTURE PR 1, 2026-08-11)', 
     expect(html).toContain('class="topbar-menu-section topbar-menu-section--mobile-only"');
     expect(html).toContain('Sections');
     // The 4 tabs appear inside the mobile-only section.
-    expect(html).toMatch(/topbar-menu-section--mobile-only[\s\S]*href="\/app"[\s\S]*href="\/app\/pipeline"[\s\S]*href="\/app\/team"[\s\S]*href="\/app\/invoices"/);
+    // Per NAV-RESTRUCTURE PR 2 (2026-08-11), Invoicing points at /app/money.
+    expect(html).toMatch(/topbar-menu-section--mobile-only[\s\S]*href="\/app"[\s\S]*href="\/app\/pipeline"[\s\S]*href="\/app\/team"[\s\S]*href="\/app\/money"/);
   });
 
   it('CSS hides the mobile-only section on desktop (segmented control is the primary nav)', () => {
