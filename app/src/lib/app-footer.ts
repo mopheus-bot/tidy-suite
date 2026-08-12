@@ -52,17 +52,26 @@ export const APP_FOOTER_LINKS: ReadonlyArray<FooterLink> = [
   { label: 'Lost',       href: '/app/pipeline/lost' },
 ];
 
-/** Render the footer as a flat list of pipe-separated text links.
- *  Returns '' when the caller passes an empty list (defensive — the
- *  shell should never pass an empty list). */
+/** Render the footer as a row of ROUNDED PILL BUTTONS, centered,
+ *  with gap between them, in muted grey text on cream. The buttons
+ *  use the global `.btn` class so they pick up the same pill /
+ *  glassy / slight-extrusion / glow system as every other button
+ *  in the app (per DESIGN.md §5.1b — the .btn class is the
+ *  "headline system"). A scoped override in CSS drops the text
+ *  to grey (instead of cream) and the padding to a tighter rhythm
+ *  so the row reads as a footer, not a CTA bar.
+ *
+ *  The pipe separators are gone — the gap on the flex container
+ *  is the visual rhythm. The aria-label is unchanged ("Quick
+ *  navigation") so screen readers still announce the nav landmark.
+ *
+ *  Returns '' when the caller passes an empty list (defensive —
+ *  the shell should never pass an empty list). */
 export function renderAppFooter(links: ReadonlyArray<FooterLink> = APP_FOOTER_LINKS): string {
   if (links.length === 0) return '';
-  const items = links.map((l, i) => {
-    // The separator is rendered as its own <span> so screen readers
-    // can hide it (aria-hidden) while the visual pipe stays.
-    const sep = i > 0 ? `<span class="app-footer-sep" aria-hidden="true">|</span>` : '';
-    return `${sep}<a class="app-footer-link" href="${escape(l.href)}">${escape(l.label)}</a>`;
-  }).join('');
+  const items = links.map((l) =>
+    `<a class="btn app-footer-link" href="${escape(l.href)}">${escape(l.label)}</a>`
+  ).join('');
   return `<nav class="app-footer" aria-label="Quick navigation">
     ${items}
   </nav>`;
@@ -83,43 +92,45 @@ function escape(s: string): string {
 export function appFooterCss(): string {
   return `
 .app-footer {
-  margin-top: 48px;
-  padding: 18px 0 8px;
+  margin-top: 56px;
+  padding: 20px 0 8px;
   border-top: 1px solid rgba(36, 21, 56, 0.10);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
+  justify-content: center;
+  gap: 10px 12px;
   font-size: 13px;
 }
+/* The footer button reuses the global .btn class (the pill /
+ * glassy / slight-extrusion / glow system), then overrides the
+ * text color to muted grey (not the default cream), trims the
+ * padding so the row reads as a footer not a CTA bar, and
+ * keeps the font weight light. The cream-section auto-flip for
+ * .btn still applies (dark-tinted gradient on cream), so the
+ * buttons get the same look as every other pill button on every
+ * other page — just with grey text. */
 .app-footer-link {
-  color: var(--ink);
-  text-decoration: none;
+  color: rgba(0, 0, 0, 0.55);
   font-weight: 500;
-  padding: 2px 4px;
-  border-radius: 4px;
-  transition: color 120ms ease, background 120ms ease;
+  font-size: 12px;
+  padding: 6px 14px;
+  letter-spacing: 0.01em;
 }
 .app-footer-link:hover {
-  color: var(--primary-deep);
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  color: var(--ink);
 }
 .app-footer-link:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.app-footer-sep {
-  color: rgba(36, 21, 56, 0.30);
-  user-select: none;
-  font-weight: 400;
-}
 @media (max-width: 600px) {
   .app-footer {
-    font-size: 14px;
-    line-height: 1.8;
+    gap: 8px 10px;
+  }
+  .app-footer-link {
+    font-size: 13px;
+    padding: 7px 12px;
   }
 }
 `;
