@@ -28,7 +28,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
 
 const appLostBids = new Hono<{
@@ -299,7 +299,7 @@ appLostBids.get('/', async (c) => {
           <div class="bid-card-date" title="${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}">lost ${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}</div>
         </div>
       </a>
-      <div class="lost-bid-actions">
+      <div class="lost-bid-actions" data-entity-stop>
         <button type="button" class="btn btn-sm" data-action="reopen-draft"${b.decidedAt ? '' : ' disabled title="Mark this bid lost first"'}>Reopen as draft</button>
         ${partyEmail
           ? `<button type="button" class="btn btn-sm btn-primary" data-action="reengage" data-bid-id="${escape(b.id)}">Send re-engage</button>`
@@ -309,13 +309,21 @@ appLostBids.get('/', async (c) => {
   };
 
   const LOST_BID_SORT_DEFAULT_FOR_HELPERS = LOST_BID_SORT_DEFAULT;
+  const filterBar = `<div class="filter-bar">
+        <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(${filteredBids.length})</span></h2>
+        ${sharedSortDropdown(qs, '/app/lost-bids', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
+        ${searchForm(qs, '/app/lost-bids', { placeholder: 'Search title or subtitle…' })}
+      </div>`;
+  const summary = oldestDays !== null
+    ? `<div class="lost-bid-summary">
+        <span><strong>${oldestDays}d</strong> oldest is waiting</span>
+        <span class="muted">·</span>
+        <span><strong>${escape(formatCents(totalCentsSum))}</strong> per-visit total</span>
+      </div>`
+    : '';
   const body = filteredBids.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
-        <div class="filter-bar">
-          <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(0)</span></h2>
-          ${sharedSortDropdown(qs, '/app/lost-bids', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
-          ${searchForm(qs, '/app/lost-bids', { placeholder: 'Search title or subtitle…' })}
-        </div>
+        ${filterBar}
       </div>
       <div class="table-empty">
         <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No lost bids match that search.' : 'No lost bids — nothing to re-engage.'}</h2>
@@ -326,20 +334,10 @@ appLostBids.get('/', async (c) => {
         </div>
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
-        <div class="filter-bar">
-          <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(${filteredBids.length})</span></h2>
-          ${sharedSortDropdown(qs, '/app/lost-bids', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
-          ${searchForm(qs, '/app/lost-bids', { placeholder: 'Search title or subtitle…' })}
-        </div>
-        ${oldestDays !== null
-          ? `<div class="lost-bid-summary">
-              <span><strong>${oldestDays}d</strong> oldest is waiting</span>
-              <span class="muted">·</span>
-              <span><strong>${escape(formatCents(totalCentsSum))}</strong> per-visit total</span>
-            </div>`
-          : ''}
-      </div>
-      <ul class="bid-list" aria-label="Lost bids">${filteredBids.map(renderCard).join('')}</ul>`;
+        ${filterBar}
+        ${summary}
+        <ul class="bid-list lost-bid-list" aria-label="Lost bids">${filteredBids.map(renderCard).join('')}</ul>
+      </div>`;
 
   const pageBody = `
     <div class="shell">
@@ -350,10 +348,18 @@ appLostBids.get('/', async (c) => {
           <p class="page-sub">Bids that didn't close. The stalest ones are at the top — the older the lead, the smaller the re-engage ROI, so work from the top down.</p>
         </div>
         <div class="action-bar">
-          <a class="btn" href="/app/bids">← All bids</a>
+          <a class="btn" href="/app/pipeline/bids">← All bids</a>
           <a class="btn" href="/app/pipeline">Pipeline</a>
         </div>
       </div>
+      ${renderTabSubnav(c.req.path, [
+        { href: '/app/pipeline', label: 'Pipeline' },
+        { href: '/app/pipeline/bids', label: 'Bids' },
+        { href: '/app/pipeline/customers', label: 'Customers' },
+        { href: '/app/pipeline/prospects', label: 'Prospects' },
+        { href: '/app/pipeline/profiles', label: 'Profiles' },
+        { href: '/app/pipeline/lost', label: 'Lost' },
+      ])}
       ${body}
     </div>
     <script>

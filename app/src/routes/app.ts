@@ -833,7 +833,7 @@ function renderDashboard({
             <img src="/imgs/illus-lost-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Lost</h3>
           </a>
-          <a class="module" href="/app/invoices">
+          <a class="module" href="/app/money">
             <img src="/imgs/illus-invoices-2k.png" alt="" loading="lazy" />
             <h3 class="module-title">Invoices</h3>
           </a>

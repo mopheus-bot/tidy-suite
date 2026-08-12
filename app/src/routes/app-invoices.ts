@@ -1,5 +1,5 @@
 /**
- * /app/invoices — Invoice list (cream cards).
+ * /app/money — Invoice list (cream cards).
  *
  * Server-rendered HTML. List of invoices with status filter pills.
  * The "+ New invoice" button shows an inline create form (customer
@@ -43,7 +43,7 @@ type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 type SortField = 'number' | 'customer' | 'status' | 'total' | 'due' | 'age' | 'created';
 const SORT_FIELDS = ['number', 'customer', 'status', 'total', 'due', 'age', 'created'] as const;
 const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
-const BASE = '/app/invoices';
+const BASE = '/app/money';
 
 function formatCentsServer(cents: number): string {
   const sign = cents < 0 ? '-' : '';
@@ -211,39 +211,31 @@ appInvoices.get('/', async (c) => {
         </div>
         <div style="margin-top:16px;display:flex;gap:8px;align-items:center;">
           <button type="submit" class="btn btn-primary">Create draft invoice</button>
-          <a class="btn btn-ghost" href="/app/invoices">Cancel</a>
+          <a class="btn btn-ghost" href="/app/money">Cancel</a>
         </div>
       </form>`
     : '';
 
+  const filterBar = `<div class="filter-bar">
+        <h2 style="margin:0;font-size:18px;">All invoices <span class="muted">(${rows.length})</span></h2>
+        <div class="filter-group">
+          <span class="eyebrow">Filter</span>
+          ${filterLinks}
+        </div>
+        ${sortDropdown(qs, BASE)}
+        ${searchForm(qs, BASE, { placeholder: 'Search invoice # or customer…' })}
+      </div>`;
   const cardBody = rows.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
-        <div class="filter-bar">
-          <h2 style="margin:0;font-size:18px;">All invoices <span class="muted">(0)</span></h2>
-          <div class="filter-group">
-            <span class="eyebrow">Filter</span>
-            ${filterLinks}
-          </div>
-          ${sortDropdown(qs, BASE)}
-          ${searchForm(qs, BASE, { placeholder: 'Search invoice # or customer…' })}
-        </div>
+        ${filterBar}
       </div>
       <div class="table-empty">
         <h2 style="margin:0 0 8px;font-size:20px;">${validStatus ? `No ${validStatus} invoices.` : 'No invoices yet'}</h2>
         <p style="margin:0 0 20px;">${validStatus ? 'Try a different status or create a new invoice.' : 'Create one from a won bid, or build it manually.'}</p>
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
-        <div class="filter-bar">
-          <h2 style="margin:0;font-size:18px;">All invoices <span class="muted">(${rows.length})</span></h2>
-          <div class="filter-group">
-            <span class="eyebrow">Filter</span>
-            ${filterLinks}
-          </div>
-          ${sortDropdown(qs, BASE)}
-          ${searchForm(qs, BASE, { placeholder: 'Search invoice # or customer…' })}
-        </div>
-      </div>
-      <ul class="invoice-list" aria-label="Invoices">
+        ${filterBar}
+        <ul class="invoice-list" aria-label="Invoices">
           ${rows.map((inv) => {
             const customerName = customerNameById[inv.customerId] ?? '—';
             const dpd = daysPastDue(inv.dueDate, new Date());
@@ -254,7 +246,7 @@ appInvoices.get('/', async (c) => {
               const cls = bucket === '1-30' ? 'invoice-card-age-warn' : 'invoice-card-age-bad';
               return `<span class="${cls}">${dpd}d late · ${escape(formatAbsoluteDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate))}</span>`;
             })();
-            return `<li><a class="invoice-card" href="/app/invoices/${escape(inv.id)}" aria-label="Open invoice ${escape(inv.invoiceNumber)}">
+            return `<li><a class="invoice-card" href="/app/money/invoices/${escape(inv.id)}" aria-label="Open invoice ${escape(inv.invoiceNumber)}">
               <div class="invoice-card-info">
                 <div class="invoice-card-number">${escape(inv.invoiceNumber)}</div>
                 <div class="invoice-card-customer">${escape(customerName)}</div>
@@ -266,7 +258,8 @@ appInvoices.get('/', async (c) => {
               </div>
             </a>${inv.status === 'draft' ? `<div style="margin:-4px 22px 12px;display:flex;justify-content:flex-end;"><button class="building-card-action building-card-action-danger" data-action="delete" data-invoice-id="${escape(inv.id)}">Delete</button></div>` : ''}</li>`;
           }).join('')}
-        </ul>`;
+        </ul>
+      </div>`;
 
   const body = `
     <div class="shell">
@@ -276,7 +269,7 @@ appInvoices.get('/', async (c) => {
           <h1>Invoices</h1>
           <p class="page-sub">Send branded invoices. Manual payments or Stripe checkout.</p>
         </div>
-        <a class="btn btn-primary" href="/app/invoices?new=1">+ New invoice</a>
+        <a class="btn btn-primary" href="/app/money?new=1">+ New invoice</a>
       </div>
 
       ${renderTabSubnav(c.req.path, [
@@ -297,7 +290,7 @@ appInvoices.get('/', async (c) => {
             const bucket = aging.buckets[b];
             const label = b === '1-30' ? '1–30 days' : b === '31-60' ? '31–60 days' : '90+ days';
             return `
-              <a class="aging-bucket aging-bucket-${b === '1-30' ? 'early' : b === '31-60' ? 'mid' : 'late'}" href="/app/invoices?status=overdue">
+              <a class="aging-bucket aging-bucket-${b === '1-30' ? 'early' : b === '31-60' ? 'mid' : 'late'}" href="/app/money?status=overdue">
                 <div class="aging-bucket-label">${label}</div>
                 <div class="aging-bucket-count">${bucket.count}</div>
                 <div class="aging-bucket-total">${formatCentsServer(bucket.totalCents)}</div>
@@ -382,7 +375,7 @@ appInvoices.get('/', async (c) => {
               var data = await res.json();
               if (res.ok) {
                 tidyToast('Invoice created', 'success');
-                setTimeout(function () { window.location.href = '/app/invoices/' + data.invoice.id; }, 500);
+                setTimeout(function () { window.location.href = '/app/money/invoices/' + data.invoice.id; }, 500);
               } else {
                 tidyToast(data.message || data.error || 'Failed', 'error');
                 submitBtn.disabled = false;
