@@ -19,14 +19,14 @@
  * src/index.ts:283-286.
  */
 import { Hono } from 'hono';
-import { and, asc, desc, eq, like, or } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, like, or, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
-import { readListParams, searchForm, sortDropdown as sharedSortDropdown } from '../lib/list';
+import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { renderEntityPopup, entityPopupScript, type EntityPopupConfig } from '../lib/entity-popup';
 
 const appCustomers = new Hono<{
@@ -82,6 +82,13 @@ appCustomers.get('/', async (c) => {
   // they know what they're looking for.
   const { q, sort, dir } = readListParams(qs, ['name', 'address', 'contact', 'email', 'phone', 'created'] as const, ['created', 'desc'] as const);
 
+  // Contact filter: ?contact=all | has-email | no-contact. Same
+  // shape as the prospects status filter — gives the filter row
+  // a real second pill to match the visual pattern.
+  const contactFilter = qs.get('contact') ?? 'all';
+  const validContactFilter: 'all' | 'has-email' | 'no-contact' =
+    contactFilter === 'has-email' || contactFilter === 'no-contact' ? contactFilter : 'all';
+
   // Search across every visible text column — name, address, contact
   // name/email/phone, notes.
   const filters = [eq(schema.customers.orgId, orgId)];
@@ -95,6 +102,20 @@ appCustomers.get('/', async (c) => {
         like(schema.customers.contactPhone, `%${q}%`),
         like(schema.customers.notes, `%${q}%`),
       )!
+    );
+  }
+  if (validContactFilter === 'has-email') {
+    // Has at least one of email/phone/contactName (a real contact).
+    filters.push(
+      or(
+        isNotNull(schema.customers.contactName),
+        isNotNull(schema.customers.contactEmail),
+        isNotNull(schema.customers.contactPhone),
+      )!
+    );
+  } else if (validContactFilter === 'no-contact') {
+    filters.push(
+      sql`${schema.customers.contactName} IS NULL AND ${schema.customers.contactEmail} IS NULL AND ${schema.customers.contactPhone} IS NULL`,
     );
   }
 
@@ -133,23 +154,41 @@ appCustomers.get('/', async (c) => {
       </div>`
     : '';
 
+  // Filter pills — same pattern as the prospects status filter.
+  // 3 pills: All / Has contact / No contact. The contact filter
+  // matches the visual rhythm of the prospects page (which has
+  // 5 status pills) without inventing a fake status field.
+  const contactFilterLinks = [
+    `<a href="${buildHref('/app/pipeline/customers', qs, { contact: null })}"${validContactFilter === 'all' ? ' class="active"' : ''}>All</a>`,
+    `<a href="${buildHref('/app/pipeline/customers', qs, { contact: 'has-email' })}"${validContactFilter === 'has-email' ? ' class="active"' : ''}>Has contact</a>`,
+    `<a href="${buildHref('/app/pipeline/customers', qs, { contact: 'no-contact' })}"${validContactFilter === 'no-contact' ? ' class="active"' : ''}>No contact</a>`,
+  ].join('');
+
   // The filter-bar lives in its own cream card; the list cards stand on
   // their own below it. Same pattern as the prospects refactor.
   const tableBody = customers.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All customers <span class="muted">(0)</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            ${contactFilterLinks}
+          </div>
           ${sortDropdown(qs, '/app/pipeline/customers')}
           ${searchForm(qs, '/app/pipeline/customers', { placeholder: 'Search name, address, contact, email…' })}
         </div>
       </div>
       <div class="table-empty">
-        <h2 style="margin:0 0 8px;font-size:20px;">No customers yet</h2>
-        <p style="margin:0 0 20px;">Add a customer to start tracking them.</p>
+        <h2 style="margin:0 0 8px;font-size:20px;">${validContactFilter === 'no-contact' ? 'No customers without contact info yet.' : 'No customers yet'}</h2>
+        <p style="margin:0 0 20px;">${validContactFilter === 'no-contact' ? 'Try a different filter or add a new customer.' : 'Add a customer to start tracking them.'}</p>
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">All customers <span class="muted">(${customers.length})</span></h2>
+          <div class="filter-group">
+            <span class="eyebrow">Filter</span>
+            ${contactFilterLinks}
+          </div>
           ${sortDropdown(qs, '/app/pipeline/customers')}
           ${searchForm(qs, '/app/pipeline/customers', { placeholder: 'Search name, address, contact, email…' })}
         </div>
@@ -176,6 +215,7 @@ appCustomers.get('/', async (c) => {
                 <div class="prospect-contact">${contactLine}</div>
               </div>
               <div class="prospect-actions" data-entity-stop>
+                <a class="prospect-action" href="/app/bids/new?customer=${encodeURIComponent(c2.id)}" aria-label="New bid for ${escape(c2.name)}" data-entity-stop>+ Bid</a>
                 <button type="button" class="prospect-action prospect-action-danger" data-action="delete" aria-label="Delete ${escape(c2.name)}">×</button>
               </div>
               <button type="button" class="prospect-card-link" aria-label="View ${escape(c2.name)}"></button>
