@@ -4937,16 +4937,48 @@ input[type="date"].form-search,
   color: var(--text-muted);
   font-style: italic;
 }
-/* .dash-empty-cta and .dash-flow-cta are visually identical
-   primary buttons; both inherit geometry from .dash-btn. */
+/* .dash-empty-cta and .dash-flow-cta are the lavender-pill
+   variant of the .dash-btn base. Dashboard refresh 2026-08-12:
+   these used to be the filled RebeccaPurple primary (var(--primary)
+   + var(--on-primary)); the user asked for the same visual
+   identity as the Account card's icon-pill (lavender tint +
+   purple text + pill border-radius + inset highlight + glow).
+   The !important overrides win over the cream-section .dash-btn
+   auto-flip rule so the dark-tinted gradient is replaced by the
+   lavender tint. */
 .dash-empty-cta,
 .dash-flow-cta {
-  background: var(--primary);
-  color: var(--on-primary);
-  border-color: var(--primary);
+  background: rgba(167, 139, 250, 0.22) !important;
+  color: #5a2ca0 !important;
+  border-color: transparent !important;
+  border-radius: 9999px !important;
+  padding: 6px 14px !important;
+  font-weight: 600 !important;
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.08),
+    inset 0 2px 3px rgba(255, 255, 255, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.12) !important;
+  text-shadow: none !important;
+  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
 }
 .dash-empty-cta:hover,
-.dash-flow-cta:hover { background: var(--primary-deep); border-color: var(--primary-deep); }
+.dash-flow-cta:hover {
+  background: rgba(167, 139, 250, 0.32) !important;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.08),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6),
+    0 4px 8px rgba(0, 0, 0, 0.15) !important;
+}
+.dash-empty-cta:active,
+.dash-flow-cta:active {
+  transform: translateY(0);
+}
+.dash-empty-cta:focus-visible,
+.dash-flow-cta:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
 
 /* Responsive: stack on mobile, 2-col on tablet. Phase B v2
    switched to a free-form grid; each widget's column span comes

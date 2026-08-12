@@ -104,21 +104,24 @@ export function appFooterCss(): string {
 }
 /* The footer button reuses the global .btn class (the pill /
  * glassy / slight-extrusion / glow system), then overrides the
- * text color to muted grey (not the default cream), trims the
- * padding so the row reads as a footer not a CTA bar, and
- * keeps the font weight light. The cream-section auto-flip for
- * .btn still applies (dark-tinted gradient on cream), so the
- * buttons get the same look as every other pill button on every
- * other page — just with grey text. */
+ * text color to our brand grey (var(--text-muted) = #5E5469 — the
+ * desaturated purple-grey used for muted text across the app,
+ * from .dash-flow-subhead / .card-sub / etc). The !important is
+ * a defensive override of the .btn default color: var(--paper)
+ * (cream) on the dark-tinted cream-section auto-flip bg would
+ * otherwise win, leaving the text invisible. We also kill the
+ * dark text-shadow that the cream-section .btn rule adds so the
+ * grey text reads cleanly. */
 .app-footer-link {
-  color: rgba(0, 0, 0, 0.55);
+  color: var(--text-muted) !important;
+  text-shadow: none !important;
   font-weight: 500;
   font-size: 12px;
   padding: 6px 14px;
   letter-spacing: 0.01em;
 }
 .app-footer-link:hover {
-  color: var(--ink);
+  color: var(--ink) !important;
 }
 .app-footer-link:focus-visible {
   outline: 2px solid var(--primary);
