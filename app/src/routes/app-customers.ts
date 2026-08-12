@@ -200,6 +200,17 @@ appCustomers.get('/', async (c) => {
             const contactLine = c2.contactEmail
               ? escape(c2.contactEmail)
               : (c2.contactPhone ? escape(c2.contactPhone) : (c2.contactName ? escape(c2.contactName) : (c2.address ? escape(c2.address) : '—')));
+            // Build the secondary line(s) inside .prospect-info —
+            // address under the email, and a "Since <month>" tag
+            // for visual weight (the prospects card has the
+            // colored status pill in the same column; the customers
+            // card needs SOMETHING in that slot for visual parity).
+            const addressLine = c2.address
+              ? `<div class="prospect-secondary">${escape(c2.address)}</div>`
+              : '';
+            const sinceTag = since
+              ? `<span class="prospect-since" title="Customer since ${escape(since)}">${escape(since)}</span>`
+              : '';
             return `
             <li class="prospect-card no-status" data-entity-card="customer" data-entity-id="${escape(c2.id)}"
                 data-entity-name="${escape(c2.name)}"
@@ -213,6 +224,10 @@ appCustomers.get('/', async (c) => {
               <div class="prospect-info">
                 <div class="prospect-name">${escape(c2.name)}</div>
                 <div class="prospect-contact">${contactLine}</div>
+                ${addressLine}
+              </div>
+              <div class="prospect-meta">
+                ${sinceTag}
               </div>
               <div class="prospect-actions" data-entity-stop>
                 <a class="prospect-action" href="/app/bids/new?customer=${encodeURIComponent(c2.id)}" aria-label="New bid for ${escape(c2.name)}" data-entity-stop>+ Bid</a>

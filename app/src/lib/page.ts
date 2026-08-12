@@ -2135,9 +2135,14 @@ a:hover { color: var(--terra-deep); }
     0 10px 24px rgba(0, 0, 0, 0.5);
   outline: none;
 }
-/* Variant for customers (no status pill, only delete action) — collapses the
-   status column so the action sits flush right. */
-.prospect-card.no-status { grid-template-columns: 48px 1fr 32px; }
+/* Variant for customers (no status pill) — 4 columns: avatar / info
+   (name + contact + address) / meta (since tag) / actions. The
+   actions column is wide enough so '+ Bid' + the delete × fit on
+   one line, the meta column carries the 'Since <month>' tag
+   (the visual weight that the prospects card's status pill
+   provides), and the info column gets the address as a third
+   line under the contact email. */
+.prospect-card.no-status { grid-template-columns: 48px 1fr auto 180px; }
 .prospect-avatar {
   width: 44px; height: 44px;
   background: rgba(167, 139, 250, 0.22);
@@ -2158,6 +2163,31 @@ a:hover { color: var(--terra-deep); }
 .prospect-contact {
   font-size: 14px; color: rgba(0, 0, 0, 0.72);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Third line on a card (e.g. address under email on the customers
+   card). Smaller, more muted than the contact line. */
+.prospect-secondary {
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.55);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  margin-top: 2px;
+  font-style: italic;
+}
+/* Meta column on a card (e.g. "Since Aug 2026" on the customers
+   card). Small, pill-shaped, in the same color family as the
+   prospects status pills. The visual weight gives the customers
+   card parity with the prospects card's status pill column. */
+.prospect-meta { display: flex; align-items: center; justify-content: center; }
+.prospect-since {
+  display: inline-flex; align-items: center;
+  padding: 4px 12px;
+  background: rgba(167, 139, 250, 0.18);
+  color: #5a2ca0;
+  border-radius: 999px;
+  font-size: 12px; font-weight: 500;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 .prospect-status-pill {
   background: rgba(167, 139, 250, 0.22);
