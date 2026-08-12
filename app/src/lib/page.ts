@@ -3530,6 +3530,7 @@ export function renderShell(opts: {
           <div class="topbar-menu-section">
             <a class="topbar-menu-item" href="/app/profile" role="menuitem">Profile</a>
             <a class="topbar-menu-item" href="/app/org-settings" role="menuitem">Settings</a>
+            <a class="topbar-menu-item" href="/app/billing" role="menuitem">Billing</a>
             <a class="topbar-menu-item" href="/app/concierge" role="menuitem">Concierge</a>
           </div>
           <div class="topbar-menu-divider" role="separator"></div>
@@ -3783,7 +3784,10 @@ function renderOrgMenuItems(orgs: OrgSummary[]): string {
  * Ordered to match the dashboard's three grouped sections (Data /
  * Active Work / Tracking & Billing). Import is intentionally not in
  * the topnav — it's a one-time setup action, accessed via the
- * dashboard card or the action bar on the bids list.
+ * dashboard card or the action bar on the bids list. Billing
+ * lives in the hamburger menu (with Profile, Settings, Concierge) —
+ * it gets visited when the user is already making a deliberate
+ * account-level decision, not as part of the day-to-day flow.
  *
  *   Data              →  Customers, Buildings, Profiles, Team
  *   Active Work       →  Prospects, Bids
@@ -3808,8 +3812,9 @@ export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app/pipeline', label: 'Pipeline' },
   { href: '/app/lost-bids', label: 'Re-engage' },
   { href: '/app/invoices', label: 'Invoices' },
-  // PR C — billing page (subscription tier management).
-  { href: '/app/billing', label: 'Billing' },
+  // Billing moved to the hamburger menu (Profile/Settings/Concierge
+  // section). Tier management is a deliberate account-level action,
+  // not part of the day-to-day operator flow.
 ];
 
 /**
