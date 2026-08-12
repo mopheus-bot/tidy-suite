@@ -34,14 +34,14 @@ RESEND_FROM = "Tidy <hello@tidyhq.app>"
 #   - Solo:      $24/mo
 #   - Pro:       $59/mo
 #   - Business:  $99/mo
-#   - Corporate: $139/mo  (see docs/PRICING-V2.md for the v2 plan)
+#   - Corporate: $139/mo  (created 2026-08-12, prod_V3e3J7xoYdfXXq)
 # The route layer returns 503 if STRIPE_PRICE_* is unset, so the
 # page renders a "Stripe not configured" notice instead of an
 # openable Checkout link.
 STRIPE_PRICE_SOLO = "price_1U33CF7Kh4w7v1mjvs78ippe"
 STRIPE_PRICE_PRO = "price_1U33CF7Kh4w7v1mjGuFgBRjC"
 STRIPE_PRICE_BUSINESS = "price_1U33CG7Kh4w7v1mjOyTQQDpL"
-STRIPE_PRICE_CORPORATE = "REPLACE_AFTER_STRIPE_PRICE_CORPORATE_CREATE"
+STRIPE_PRICE_CORPORATE = "price_1U3WlE7Kh4w7v1mj2A4fpHAI"
 
 # Cloudflare account (TidySuite / tidy-test-account@proton.me).
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
@@ -147,3 +147,16 @@ not_found_handling = "none"
 # expire trials. See src/cron.ts.
 [triggers]
 crons = ["0 14 * * *"]
+
+# PR Cloudflare Email (2026-08-12): switch the transactional email
+# pipeline from Resend to Cloudflare Email Service. tidyhq.app is
+# enabled as a sending domain (see `wrangler email sending list`).
+# The Workers binding is preferred over the REST API because it
+# doesn't need an API token + the request is internal to Cloudflare
+# (no egress cost, no auth boundary). Resend stays wired as a
+# fallback for per-org custom domains (the org's emailFrom might
+# be a third-party domain we don't control in our zone — Cloudflare
+# Email Service can only send from onboarded domains). See
+# src/lib/email.ts:sendEmail for the dispatch logic.
+[[send_email]]
+name = "EMAIL"

@@ -18,6 +18,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { docusealConfigured } from '../lib/docuseal';
 
 const appBidDetail = new Hono<{
   Bindings: Env;
@@ -87,7 +88,7 @@ appBidDetail.get('/:id', async (c) => {
     return c.html(
       renderShell({
         title: 'Not found · Tidy',
-        body: `<div class="shell-narrow"><span class="eyebrow">404</span><h1>Bid not found</h1><p style="color:var(--paper-2);margin:16px 0 24px;">This bid may have been deleted or doesn't belong to your org.</p><a class="btn" href="/app/bids">← Back to bids</a></div>`,
+        body: `<div class="shell-narrow"><span class="eyebrow">404</span><h1>Bid not found</h1><p style="color:var(--paper-2);margin:16px 0 24px;">This bid may have been deleted or doesn't belong to your org.</p><a class="btn" href="/app/pipeline/bids">← Back to bids</a></div>`,
         env: 'signed-in',
         user,
         topnav: APP_TOPNAV,
@@ -169,24 +170,25 @@ appBidDetail.get('/:id', async (c) => {
           <h1 style="margin-top:8px;">${escape(bid.title)}</h1>
         </div>
         <div class="action-bar">
-          <a class="btn" href="/app/bids">← All bids</a>
-          ${isDraft ? `<a class="btn" href="/app/bids/new?from=${encodeURIComponent(bid.id)}">Open in builder</a>` : ''}
+          <a class="btn" href="/app/pipeline/bids">← All bids</a>
+          ${isDraft ? `<a class="btn" href="/app/pipeline/bids/new?from=${encodeURIComponent(bid.id)}">Open in builder</a>` : ''}
           <button class="btn" data-action="duplicate">Duplicate</button>
           ${bid.status === 'draft' ? `<button class="btn btn-primary" data-action="mark-sent">Mark as sent</button>` : ''}
           ${bid.status === 'sent' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
           ${bid.status === 'viewed' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
           ${bid.status === 'won' ? `<button class="btn btn-primary" data-action="create-invoice">Create invoice</button>` : ''}
-          ${bid.status === 'lost' ? `<a class="btn" href="/app/bids?status=lost">← All lost bids</a><button class="btn btn-primary" data-action="reopen-draft">Reopen as draft</button>` : ''}
+          ${bid.status === 'lost' ? `<a class="btn" href="/app/pipeline/bids?status=lost">← All lost bids</a><button class="btn btn-primary" data-action="reopen-draft">Reopen as draft</button>` : ''}
           <button class="btn btn-primary" data-action="generate-pdf"${lineRows.length === 0 ? ' disabled title="Add line items first"' : ''}>${bid.pdfR2Key ? 'Regenerate PDF' : 'Generate PDF'}</button>
           ${bid.pdfR2Key ? `<a class="btn" href="/api/bids/${escape(bid.id)}/pdf" target="_blank" rel="noopener">Download PDF</a>` : ''}
           ${bid.pdfR2Key ? `<button class="btn" data-action="create-share">Share with customer</button>` : ''}
+          ${bid.pdfR2Key ? `<button class="btn btn-cta" data-action="send-for-signature"${!docusealConfigured ? ' disabled title="DocuSeal not configured on this server (ask the TidySuite team to set DOCUSEAL_API_KEY + DOCUSEAL_TEMPLATE_ID)"' : ''}>✍️ Send for signature</button>` : ''}
           ${isDraft ? `<button class="btn btn-danger" data-action="delete">Delete</button>` : ''}
         </div>
       </div>
 
       <div class="cream-section" style="margin-top:24px;">
       ${isDraft
-        ? `<div class="card" id="quick-edit-card" style="margin-bottom:24px;">
+        ? `<div class="cream-card" id="quick-edit-card" style="margin-bottom:24px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px;">
               <div>
                 <div class="card-label">Quick edit</div>
@@ -226,7 +228,7 @@ appBidDetail.get('/:id', async (c) => {
               <div class="inline-edit-actions">
                 <button class="btn btn-primary" type="submit" id="qe-save">Save</button>
                 <button class="btn" type="button" id="qe-revert">Revert</button>
-                <a class="btn" href="/app/bids/new?from=${encodeURIComponent(bid.id)}">Full builder →</a>
+                <a class="btn" href="/app/pipeline/bids/new?from=${encodeURIComponent(bid.id)}">Full builder →</a>
                 <span class="inline-edit-meta">Line items and profile are edited in the builder.</span>
               </div>
             </form>
@@ -242,7 +244,7 @@ appBidDetail.get('/:id', async (c) => {
             }</span>
           </div>`}
 
-      <div class="card" id="share-card" style="margin-bottom:24px;display:none;">
+      <div class="cream-card" id="share-card" style="margin-bottom:24px;display:none;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px;">
           <div>
             <div class="card-label">Share links</div>
@@ -306,13 +308,13 @@ appBidDetail.get('/:id', async (c) => {
         </div>
 
         <div>
-          <div class="card" style="margin-bottom:20px;">
+          <div class="cream-card-sm" style="margin-bottom:20px;">
             <div class="card-label">Per visit</div>
             <div class="card-value mono">${formatCentsServer(bid.totalCents)}</div>
             <div class="card-sub">${bid.visitsPerMonth > 1 ? `${formatCentsServer(bid.totalCents * bid.visitsPerMonth)} / month (${bid.visitsPerMonth} visits)` : 'one-time engagement'}</div>
           </div>
 
-          <div class="card">
+          <div class="cream-card-sm">
             <div class="card-label">Linked</div>
             <div class="kv-grid" style="margin-top:8px;">
               <div class="kv">
@@ -334,7 +336,7 @@ appBidDetail.get('/:id', async (c) => {
 
       <div class="footer">
         <div>Bid ID: <span class="mono">${escape(bid.id)}</span></div>
-        <div><a href="/app/bids">All bids</a></div>
+        <div><a href="/app/pipeline/bids">All bids</a></div>
       </div>
       </div>
     </div>
@@ -449,7 +451,7 @@ appBidDetail.get('/:id', async (c) => {
                 var data = await res.json();
                 if (res.ok && data.bid) {
                   tidyToast('Duplicated as new draft', 'success');
-                  setTimeout(function () { window.location.href = '/app/bids/' + data.bid.id; }, 600);
+                  setTimeout(function () { window.location.href = '/app/pipeline/bids/' + data.bid.id; }, 600);
                 } else {
                   tidyToast(data.message || 'Duplicate failed', 'error');
                   btn.disabled = false;
@@ -470,7 +472,7 @@ appBidDetail.get('/:id', async (c) => {
                 });
                 if (res2.ok) {
                   tidyToast('Deleted', 'success');
-                  setTimeout(function () { window.location.href = '/app/bids'; }, 500);
+                  setTimeout(function () { window.location.href = '/app/pipeline/bids'; }, 500);
                 } else {
                   var data2 = await res2.json().catch(function () { return {}; });
                   tidyToast(data2.message || 'Delete failed', 'error');
@@ -600,6 +602,40 @@ appBidDetail.get('/:id', async (c) => {
                 btn.disabled = false;
                 btn.textContent = oldText2;
               }
+            } else if (action === 'send-for-signature') {
+              // DocuSeal signature request (PR DocuSeal, 2026-08-12).
+              // The server creates the DocuSeal submission + emails
+              // the recipient the signing link. We log to Outbound
+              // + open the signing URL in a new tab so the operator
+              // can confirm the request landed.
+              btn.disabled = true;
+              var oldTextSig = btn.textContent;
+              btn.textContent = 'Sending…';
+              try {
+                var resSig = await fetch('/api/bids/' + bidId + '/send-for-signature', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({})
+                });
+                var dataSig = await resSig.json().catch(function () { return {}; });
+                if (resSig.ok) {
+                  tidyToast('Signature request sent to ' + (dataSig.recipient?.email || 'recipient'), 'success');
+                  // Open the DocuSeal-hosted signing URL in a new tab
+                  // so the operator can verify the email landed.
+                  // (The recipient will also get their own email.)
+                  if (dataSig.signingUrl) window.open(dataSig.signingUrl, '_blank', 'noopener');
+                  setTimeout(function () { window.location.reload(); }, 800);
+                } else {
+                  tidyToast(dataSig.message || 'Signature request failed', 'error');
+                  btn.disabled = false;
+                  btn.textContent = oldTextSig;
+                }
+              } catch (err) {
+                tidyToast('Network error', 'error');
+                btn.disabled = false;
+                btn.textContent = oldTextSig;
+              }
             } else if (action === 'revoke-share') {
               var tokenId = btn.getAttribute('data-token-id');
               if (!tokenId) return;
@@ -635,7 +671,7 @@ appBidDetail.get('/:id', async (c) => {
                 var dInv = await resInv.json();
                 if (resInv.ok) {
                   tidyToast('Draft invoice created', 'success');
-                  setTimeout(function () { window.location.href = '/app/invoices/' + dInv.invoice.id; }, 500);
+                  setTimeout(function () { window.location.href = '/app/outbound/invoices/' + dInv.invoice.id; }, 500);
                 } else {
                   tidyToast(dInv.message || dInv.error || 'Failed', 'error');
                   btn.disabled = false;
@@ -666,7 +702,7 @@ appBidDetail.get('/:id', async (c) => {
               var exp = new Date(s.expiresAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
               var lastSeen = s.lastViewedAt ? new Date(s.lastViewedAt).toLocaleString() : 'never';
               var revoked = !!s.revokedAt;
-              return '<div class="card" style="margin-bottom:8px;padding:14px 18px;' + (revoked ? 'opacity:0.5;' : '') + '">' +
+              return '<div class="cream-card-sm" style="margin-bottom:8px;padding:14px 18px;' + (revoked ? 'opacity:0.5;' : '') + '">' +
                 '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">' +
                   '<div style="min-width:0;flex:1;">' +
                     (s.label ? '<div style="font-weight:500;margin-bottom:4px;">' + escape(s.label) + '</div>' : '') +

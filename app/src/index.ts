@@ -18,6 +18,10 @@ import profiles from './routes/profiles';
 import customers from './routes/customers';
 import buildings from './routes/buildings';
 import bids from './routes/bids';
+import bidSignature from './routes/bid-signature';
+import bidPdfPreview from './routes/bid-pdf-preview';
+import bidDraftFromPreview from './routes/bid-draft-from-preview';
+import docusealWebhook from './routes/docuseal-webhook';
 import prospects from './routes/prospects';
 import intake from './routes/intake';
 import invoices from './routes/invoices';
@@ -44,16 +48,19 @@ import appBids from './routes/app-bids';
 import appBidsNew from './routes/app-bids-new';
 import appBidDetail from './routes/app-bid-detail';
 import appBidsPipeline from './routes/app-bids-pipeline';
+import appBidGenerator from './routes/app-bid-generator';
+import appBidWorkspace from './routes/app-bid-workspace';
 import appLostBids from './routes/app-lost-bids';
 import appProfile from './routes/app-profile';
 import appOrgSettings from './routes/app-org-settings';
 import appImport from './routes/app-import';
 import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
-import appBuildings from './routes/app-buildings';
+// import appBuildings from './routes/app-buildings'; // dead — /app/buildings is killed; lives inside /app/pipeline/customers
 import appProspects from './routes/app-prospects';
 import appInvoices from './routes/app-invoices';
 import appInvoiceDetail from './routes/app-invoice-detail';
+import appOutbound from './routes/app-outbound';
 import appTeam from './routes/app-team';
 // Dashboard v2 (DASHBOARD-V2.md §PR 1) — the data layer + widget API.
 // The page render in app.ts will start consuming this in PR 2.
@@ -134,12 +141,22 @@ app.route('/api/invoices', invoices);
 // and the older invoice webhook at /api/stripe/webhook (inside the
 // stripe router) would otherwise win and silently drop subscription
 // events (`customer.subscription.*`, `invoice.payment_*`) by
+// short-circuiting on the unmatched-path 404. Mount the
+// DocuSeal webhook in the same "mount-before-the-general-router"
+// pattern: Hono matches in mount order, and the catch-all
+// handlers below would otherwise drop DocuSeal's /api/docuseal-webhook
+// path before our event handler sees it.
 // returning `{ignored:true,reason:"unhandled_event_type"}`. Bug
 // found 2026-08-10 by replaying a real subscription.created event
 // against the live Worker — the deployed bundle has the case
 // labels but the live route never reaches them. See the webhook
 // debug memory note in MEMORY.md for the full timeline.
 app.route('/api/stripe/webhook', stripeWebhook);
+// PR DocuSeal (2026-08-12) — DocuSeal event sink. Mounted here
+// (not under the catch-all /api/stripe router) so DocuSeal's
+// X-DocuSeal-Signature header reaches our handler, not a Stripe
+// one. Signature is verified inside the route.
+app.route('/api/docuseal-webhook', docusealWebhook);
 // Protected: Stripe checkout session creator for an invoice + the
 // legacy invoice-only webhook receiver (week 9). Mounted AFTER
 // the subscription webhook above so the subscription router wins
@@ -195,8 +212,22 @@ app.route('/app/team/timesheet.csv', appTimesheetCsv);
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
 app.route('/api/buildings', buildings);
+// Protected: bid PDF preview (PR 1c, 2026-08-12) — stateless PDF
+// render for the Bid Generator workspace. Mounted BEFORE /api/bids
+// because the latter contains `/:id/pdf` which would otherwise match
+// `pdf` as a bid id (same route-order lesson as the chooser fix
+// earlier today).
+app.route('/api/bids/pdf/preview', bidPdfPreview);
+// Protected: bid auto-save from the workspace (PR 1d, 2026-08-12).
+// Mounted BEFORE /api/bids for the same route-order reason as the PDF
+// preview endpoint (the latter contains /:id/pdf which would otherwise
+// match `draft-from-preview` as a bid id).
+app.route('/api/bids/draft-from-preview', bidDraftFromPreview);
 // Protected: bids + calculate (week 4).
 app.route('/api/bids', bids);
+// Protected: bid signature requests (PR DocuSeal, 2026-08-12).
+// Mounted at /api/bids so the path is /api/bids/:id/send-for-signature.
+app.route('/api/bids', bidSignature);
 // Protected: bid templates (week 5).
 app.route('/api/bid-templates', bidTemplates);
 // Protected: building-layout templates (Level 2 / LLM-SHIFT-PLAN.md).
@@ -210,8 +241,28 @@ app.route('/app', appPage);
 // routes mount at /app/pipeline/bids and use internal /, /new, /:id
 // paths. The legacy /app/bids/* URLs are 301'd below in
 // NAV-RESTRUCTURE §5.3 redirect map (PR 2, 2026-08-11).
+//
+// Route order matters: appBidDetail's /:id catch-all would otherwise
+// match literal sub-paths like /generator or /workspace as bid ids
+// (bug fixed 2026-08-12 after the chooser URL showed
+// "Bid not found"). All literal sub-paths must be registered BEFORE
+// the :id catch-all.
 app.route('/app/pipeline/bids', appBids);
 app.route('/app/pipeline/bids', appBidsNew);
+// Bid Generator landing page — the v1/v2/v3 chooser (per
+// docs/BID-GENERATOR.md and user spec 2026-08-12). The "Bid Generator"
+// tab-subnav item in the Pipeline page points at this route. v1 lands
+// on the new workspace (PR 1b). v2/v3 are placeholders until PR 2 / PR 3
+// ship the AI-draft and chat pages.
+app.route('/app/pipeline/bids/generator', appBidGenerator);
+// Bid Generator workspace (PR 1a, 2026-08-12) — the three-column
+// shell. Lands the chooser's v1 option (Build manually). The
+// /app/pipeline/bids/new route above is the OLD multi-step form,
+// kept for the bid detail's "Open in builder" link (editing flow).
+// The new workspace is the CREATE flow from the chooser. They
+// converge in PR 1b/1c when the inline edit + live PDF preview land.
+app.route('/app/pipeline/bids/workspace', appBidWorkspace);
+// :id catch-all MUST come after all literal sub-paths above.
 app.route('/app/pipeline/bids', appBidDetail);
 // Pipeline is a top-level page (kanban view of bid lifecycle) at /app/pipeline.
 // It used to be mounted at /app/bids/pipeline, but that conflicted with the
@@ -236,11 +287,17 @@ app.route('/app/pipeline/customers', appCustomers);
 // Authenticated: /app/pipeline/prospects (list + create + convert).
 // Renamed from /app/prospects in NAV-RESTRUCTURE PR 2 (2026-08-11).
 app.route('/app/pipeline/prospects', appProspects);
-// Authenticated: /app/money (list + create + invoice detail).
-// Renamed from /app/invoices in NAV-RESTRUCTURE PR 2 (2026-08-11).
-// When contracts ship (v2 M1), /app/money/contracts mounts here too.
-app.route('/app/money', appInvoices);
-app.route('/app/money/invoices', appInvoiceDetail);
+// Authenticated: /app/outbound/* (Outbound section — PR 5 of
+// NAV-RESTRUCTURE). The Outbound section groups everything the
+// office sends out: emails (bid follow-ups, invoice reminders,
+// re-engagement), invoicing, and the planned contracts surface
+// (v2 M1). The list of emails is at /app/outbound (default), the
+// invoice list is at /app/outbound/invoices, and the contracts
+// stub is at /app/outbound/contracts. The /app/invoices legacy
+// URL 301s to /app/outbound/invoices below.
+app.route('/app/outbound', appOutbound);
+app.route('/app/outbound/invoices', appInvoices);
+app.route('/app/outbound/invoices', appInvoiceDetail);
 // Authenticated: /app/team — list + invite + role change (week 10+).
 // No URL change in NAV-RESTRUCTURE PR 2.
 app.route('/app/team', appTeam);
@@ -300,11 +357,17 @@ app.get('/app/profiles', (c) => navRedirect(c, '/app/pipeline/profiles'));
 // /app/lost-bids → /app/pipeline/lost
 app.get('/app/lost-bids', (c) => navRedirect(c, '/app/pipeline/lost'));
 
-// /app/invoices → /app/money (list)
-app.get('/app/invoices', (c) => navRedirect(c, '/app/money'));
-// /app/invoices/:id → /app/money/invoices/:id (detail — collapses to a
+// /app/invoices → /app/outbound/invoices (list)
+app.get('/app/invoices', (c) => navRedirect(c, '/app/outbound/invoices'));
+// /app/invoices/:id → /app/outbound/invoices/:id (detail — collapses to a
 // popup in PR 3, but for PR 2 it stays as a separate route).
-app.get('/app/invoices/:id', (c) => navRedirect(c, `/app/money/invoices/${c.req.param('id')}`));
+app.get('/app/invoices/:id', (c) => navRedirect(c, `/app/outbound/invoices/${c.req.param('id')}`));
+// /app/money → /app/outbound/invoices (PR 2 → PR 5 rename: the
+// invoice list moved from /app/money to /app/outbound/invoices
+// when the Outbound section was created).
+app.get('/app/money', (c) => navRedirect(c, '/app/outbound/invoices'));
+app.get('/app/money/invoices', (c) => navRedirect(c, '/app/outbound/invoices'));
+app.get('/app/money/invoices/:id', (c) => navRedirect(c, `/app/outbound/invoices/${c.req.param('id')}`));
 
 // /app/buildings → /app/pipeline/customers (buildings are a sub-resource
 // of customers in the new structure; the top-level buildings list is
