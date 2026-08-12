@@ -1211,6 +1211,48 @@ a:hover { color: var(--terra-deep); }
 .btn-danger { color: var(--danger); border-color: rgba(199, 90, 60, 0.3); }
 .btn-danger:hover { color: var(--paper); background: rgba(199, 90, 60, 0.15); border-color: var(--danger); }
 .btn-sm { padding: 7px 12px; font-size: 13px; }
+/* Purple pill — the brand-primary CTA on cream surfaces (dashboard
+   org card, etc.). Filled with the brand purple gradient, cream
+   text, purple rim, soft purple glow. Inherits geometry from .btn
+   and .btn-sm. */
+.btn-purple-pill {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 90%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 75%, transparent) 100%
+  );
+  color: var(--on-primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 60%, transparent);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.20),
+    0 0 16px 2px color-mix(in srgb, var(--primary) 25%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.18);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition: transform 150ms ease, box-shadow 200ms ease, background 200ms ease;
+}
+.btn-purple-pill:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 100%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 80%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 0 22px 4px color-mix(in srgb, var(--primary) 32%, transparent),
+    0 3px 8px rgba(0, 0, 0, 0.24);
+  transform: translateY(-1px);
+  color: var(--on-primary);
+}
+.btn-purple-pill:active { transform: translateY(0); }
+.btn-purple-pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 
 /* Default .btn uses paper (light) text for the dark page. On a cream
    surface, that text is invisible — flip to ink. a11y-sweep 2026-08-11
