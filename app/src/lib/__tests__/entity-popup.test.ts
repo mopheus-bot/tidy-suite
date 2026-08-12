@@ -343,3 +343,37 @@ describe('entity-popup — prospects page refactor (NAV-RESTRUCTURE PR 3)', () =
     expect(html).toContain('id="entityPopup_prospect"');
   });
 });
+
+describe('entity-popup — entityPopupScript wrapper (NAV-RESTRUCTURE PR 3.1, 2026-08-11)', () => {
+  // The PR 3 prospects refactor was missing the <script> tag
+  // wrapper. The returned JS was templated directly into the body
+  // and the browser showed it as source code instead of executing
+  // it. The popup was silently broken — clicks didn't open it.
+  // These tests lock the wrapper so this can't regress.
+
+  it('returns a string wrapped in a <script> tag', () => {
+    const config: EntityPopupConfig = {
+      entityName: 'prospect',
+      queryParam: 'prospect',
+      apiPrefix: '/api/prospects',
+      renderBody: () => '',
+    };
+    const out = entityPopupScript(config);
+    expect(out.trimStart().startsWith('<script>')).toBe(true);
+    expect(out.trimEnd().endsWith('</script>')).toBe(true);
+  });
+
+  it('contains the IIFE inside the <script> tag', () => {
+    const config: EntityPopupConfig = {
+      entityName: 'prospect',
+      queryParam: 'prospect',
+      apiPrefix: '/api/prospects',
+      renderBody: () => '',
+    };
+    const out = entityPopupScript(config);
+    // The IIFE opener is the first non-whitespace after <script>.
+    const body = out.replace(/^\s*<script>\s*/, '').replace(/\s*<\/script>\s*$/, '');
+    expect(body.trimStart().startsWith('(function () {')).toBe(true);
+    expect(body.trimEnd().endsWith('})();')).toBe(true);
+  });
+});
