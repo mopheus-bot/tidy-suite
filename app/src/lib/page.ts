@@ -689,6 +689,191 @@ a:hover { color: var(--terra-deep); }
 .cream-card .lede,
 .cream-card-sm .lede { color: rgba(0, 0, 0, 0.7); }
 
+/* --- Form parity (form-grid + form-card) ---------------------------
+ * The "new" form (e.g. /app/pipeline/profiles?new=1) has a
+ * beautiful layout: purple-pill name at the top, label + input
+ * + suffix rows separated by thin lines, amber CTAs at the
+ * bottom, productivity sub-section with its own border-top.
+ *
+ * NAV-RESTRUCTURE PR 3 (form parity, 2026-08-12) — the
+ * user wants the create-mode popups and the view-mode popups
+ * to use this same structure. The "new profile" form was the
+ * reference; everything else should match.
+ *
+ * The CSS is in the shared PAGE_CSS so the entity-popup
+ * infra can use it without each page re-declaring the styles.
+ * The popup body keeps the entity-popup-card (the cream
+ * dialog shell) but the inside uses these form-row rules. */
+
+/* Form-grid — the canonical row layout. Two columns: label on the
+   left, value (input or text) on the right. Optional suffix at the
+   end of the value column. 16px vertical padding, 1px hairline
+   separator below (except :last-of-type). */
+.form-grid { margin: 0 0 20px; }
+.form-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.form-row:last-of-type { border-bottom: 0; }
+.form-row .form-label {
+  font-size: 18px; color: var(--ink);
+  text-align: right;
+  font-weight: 500;
+}
+.form-row .form-suffix {
+  font-size: 15px; color: rgba(0, 0, 0, 0.55);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* Form-row text value (the view-mode body — when the user clicks
+   to edit, it gets swapped to an input). Same height as the
+   input via padding so the row doesn't jump. */
+.form-row .form-value {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-family: inherit;
+  padding: 10px 18px;
+  text-align: left;
+  border-radius: 999px;
+  cursor: text;
+  border-bottom: 1px dashed transparent;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+.form-row .form-value:hover {
+  border-bottom-color: rgba(102, 51, 153, 0.4);
+  background: rgba(167, 139, 250, 0.06);
+}
+.form-row .form-value:focus {
+  outline: none;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #5a2ca0;
+  border-bottom-color: #5a2ca0;
+  padding: 9px 17px;
+}
+.form-row .form-input {
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 999px;
+  padding: 10px 18px;
+  color: var(--ink);
+  font-size: 17px;
+  font-family: inherit;
+  outline: none;
+  width: 100%;
+  text-align: left;
+}
+.form-row .form-input:focus {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: #5a2ca0;
+}
+.form-row .form-textarea {
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 16px;
+  padding: 12px 18px;
+  color: var(--ink);
+  font-size: 15px;
+  font-family: inherit;
+  outline: none;
+  width: 100%;
+  text-align: left;
+  resize: vertical;
+  min-height: 80px;
+}
+.form-row .form-textarea:focus {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: #5a2ca0;
+}
+/* Form-section — a sub-block inside a form body with its own
+   border-top separator and a label. Used for things like the
+   "Productivity" sub-grid in the profile form. */
+.form-section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.form-section-label {
+  display: block;
+  font-size: 18px; color: var(--ink); font-weight: 500;
+  margin: 0 0 4px; text-align: right;
+}
+.form-section-hint {
+  display: block;
+  text-align: right;
+  font-size: 13px; color: rgba(0, 0, 0, 0.5);
+  margin-bottom: 14px;
+}
+/* Form-name — the purple-pill name/title at the top of a form
+   (the "e.g. Standard" placeholder on the price profile new
+   form). The view-mode title on the customer/profile popups
+   uses the same pill so the visual identity is consistent. */
+.form-name {
+  display: block;
+  width: 100%;
+  background: rgba(167, 139, 250, 0.22);
+  color: #5a2ca0;
+  border: 0;
+  border-radius: 999px;
+  padding: 14px 28px;
+  font-size: 22px;
+  font-weight: 500;
+  text-align: center;
+  font-family: 'Fraunces', Georgia, serif;
+  margin: 0 0 24px;
+  outline: none;
+  text-transform: capitalize;
+}
+.form-name::placeholder { color: rgba(90, 44, 160, 0.4); font-style: italic; }
+.form-name:focus {
+  background: rgba(167, 139, 250, 0.32);
+  box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.25);
+}
+/* Form-name as a non-editable title (view mode). Same pill,
+   no input affordance, no focus state. */
+.form-name-static {
+  display: block;
+  width: 100%;
+  background: rgba(167, 139, 250, 0.22);
+  color: #5a2ca0;
+  border-radius: 999px;
+  padding: 14px 28px;
+  font-size: 22px;
+  font-weight: 500;
+  text-align: center;
+  font-family: 'Fraunces', Georgia, serif;
+  margin: 0 0 24px;
+}
+/* Form-footer — the bottom row with the "is default" checkbox on
+   the left and the Cancel / Save buttons on the right. */
+.form-footer {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.form-footer .form-footer-left { display: flex; align-items: center; gap: 8px; }
+.form-footer .form-footer-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* Apply form-grid inside an entity-popup body — the popup
+   already has its own padding + cream card background, so the
+   form-grid sits inside without re-declaring the card. */
+.entity-popup-body .form-grid { margin: 0; }
+.entity-popup-body .form-row {
+  /* In a popup, the column proportions are tighter. The label
+     gets less width, the value gets more. */
+  grid-template-columns: minmax(100px, 1fr) minmax(0, 2.5fr) auto;
+  padding: 12px 0;
+}
+
 /* Status display + utility containers on cream */
 .cream-section .status-display,
 .cream-card .status-display,

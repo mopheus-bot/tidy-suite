@@ -27,7 +27,7 @@ import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
-import { renderEntityPopup, entityPopupScript, type EntityPopupConfig } from '../lib/entity-popup';
+import { renderEntityPopup, entityPopupScript, renderEntityFieldRow, renderEntityNameField, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
 
 const appCustomers = new Hono<{
   Bindings: Env;
@@ -251,82 +251,55 @@ appCustomers.get('/', async (c) => {
     apiPrefix: '/api/customers',
     supportsCreate: true,
     renderBody: ({ mode }) => {
+      // NAV-RESTRUCTURE PR 3 form parity (2026-08-12). The
+      // create-mode + view-mode bodies use the SAME form-row
+      // structure that the new profile form uses (the canonical
+      // "new" form the user pointed to). The shared script
+      // swaps the view-mode span for an input on click; the
+      // structure is identical for create mode.
       if (mode === 'create') {
         return `
           <form class="entity-popup-create-form" id="customer-create-form" data-entity-popup-form>
-            <h2 id="entityPopup_customerTitle" class="entity-popup-create-title">New customer</h2>
-            <div class="profile-grid">
-              <div class="field">
-                <label>Name *</label>
-                <input type="text" name="name" required maxlength="200" placeholder="e.g. Tower Office Group" autofocus />
-              </div>
-              <div class="field">
-                <label>Address</label>
-                <input type="text" name="address" maxlength="500" placeholder="1500 Broadway, NYC" />
-              </div>
-              <div class="field">
-                <label>Contact name</label>
-                <input type="text" name="contactName" maxlength="200" />
-              </div>
-              <div class="field">
-                <label>Contact email</label>
-                <input type="email" name="contactEmail" maxlength="200" />
-              </div>
-              <div class="field">
-                <label>Contact phone</label>
-                <input type="text" name="contactPhone" maxlength="50" />
-              </div>
+            ${renderEntityNameField({ defaultValue: '', placeholder: 'e.g. Tower Office Group', maxLength: 200, required: true })}
+            <div class="form-grid">
+              ${renderEntityFieldRow({ field: 'address', label: 'Address', defaultValue: '', placeholder: '1500 Broadway, NYC', maxLength: 500 })}
+              ${renderEntityFieldRow({ field: 'contact-name', label: 'Contact name', defaultValue: '', maxLength: 200 })}
+              ${renderEntityFieldRow({ field: 'email', label: 'Email', inputType: 'email', defaultValue: '', maxLength: 200 })}
+              ${renderEntityFieldRow({ field: 'phone', label: 'Phone', inputType: 'tel', defaultValue: '', maxLength: 50 })}
+              ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', defaultValue: '', maxLength: 2000, placeholder: 'Internal notes (e.g. contract start, key contacts)' })}
             </div>
-            <div class="field">
-              <label>Notes</label>
-              <textarea name="notes" rows="3" maxlength="2000" placeholder="Internal notes (e.g. contract start, key contacts)"></textarea>
-            </div>
-            <div class="entity-popup-create-actions">
-              <button type="submit" class="btn btn-primary">Create customer</button>
-              <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+            <div class="form-footer">
+              <div class="form-footer-right">
+                <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+                <button type="submit" class="btn-amber">Create customer</button>
+              </div>
             </div>
           </form>
         `;
       }
-      // View mode — header (avatar + name) + the inline-editable
-      // fields. Notes is its own wider block at the bottom.
+      // View mode — same row structure. The form-row span is
+      // inline-editable on click (the shared script handles the
+      // swap). Notes uses a textarea-style form-row.
       return `
-        <div class="prospect-popup-header">
-          <span class="prospect-popup-avatar" data-popup="avatar" aria-hidden="true"></span>
-          <h2 class="prospect-popup-name" id="entityPopup_customerTitle" data-entity-field="name" data-popup="name"></h2>
-        </div>
-        <div class="entity-popup-field prospect-popup-contact-name" data-popup="contact-name">
-          <span class="entity-popup-field-label">Contact</span>
-          <span class="entity-popup-field-value" data-entity-field="contact-name"></span>
-        </div>
-        <div class="entity-popup-field prospect-popup-line" data-popup="email">
-          <span class="entity-popup-field-label">Email</span>
-          <span class="entity-popup-field-value" data-entity-field="email"></span>
-        </div>
-        <div class="entity-popup-field prospect-popup-line" data-popup="phone">
-          <span class="entity-popup-field-label">Phone</span>
-          <span class="entity-popup-field-value" data-entity-field="phone"></span>
-        </div>
-        <div class="entity-popup-field prospect-popup-line" data-popup="address">
-          <span class="entity-popup-field-label">Address</span>
-          <span class="entity-popup-field-value" data-entity-field="address"></span>
-        </div>
-        <div class="entity-popup-field prospect-popup-notes-wrap" data-popup="notes">
-          <span class="entity-popup-field-label">Notes</span>
-          <span class="entity-popup-field-value" data-entity-field="notes"></span>
-        </div>
-        <div class="prospect-popup-updated" data-popup="since"></div>
-      `;
-    },
-    renderActions: ({ mode }) => {
-      if (mode === 'create') return '';
-      // View-mode: just the delete button on the right.
-      return `
-        <div class="entity-popup-actions">
-          <button type="button" class="btn btn-ghost" style="color:var(--danger);" data-action="delete" data-entity-popup-close>Delete customer</button>
+        <div data-form-mode="view">
+          ${renderEntityNameField({ value: '' })}
+          <div class="form-grid">
+            ${renderEntityFieldRow({ field: 'address', label: 'Address', value: '' })}
+            ${renderEntityFieldRow({ field: 'contact-name', label: 'Contact name', value: '' })}
+            ${renderEntityFieldRow({ field: 'email', label: 'Email', value: '' })}
+            ${renderEntityFieldRow({ field: 'phone', label: 'Phone', value: '' })}
+            ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', value: '' })}
+          </div>
+          <div class="form-footer">
+            <div class="form-footer-right">
+              <span class="form-suffix" data-popup="since"></span>
+              <button type="button" class="btn btn-ghost" style="color:var(--danger);" data-action="delete" data-entity-popup-close>Delete</button>
+            </div>
+          </div>
         </div>
       `;
     },
+    renderActions: () => '',
   };
 
   const body = `
@@ -368,11 +341,9 @@ appCustomers.get('/', async (c) => {
           if (detail.mode === 'create') return;
           var card = detail.card;
           if (!card) return;
-          var avatar = document.querySelector('.entity-popup-card [data-popup="avatar"]');
-          if (avatar) {
-            var name = card.getAttribute('data-entity-name') || '';
-            avatar.textContent = (name.trim().charAt(0) || '?').toUpperCase();
-          }
+          // Set the "Customer since" suffix in the form-footer.
+          // The form-name pill is set automatically by the shared
+          // script from the source card's data-entity-name.
           var since = document.querySelector('.entity-popup-card [data-popup="since"]');
           if (since) {
             var sinceText = card.getAttribute('data-entity-since') || '';
