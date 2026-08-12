@@ -8,7 +8,7 @@
  * v0.4 (week 4): bidding engine v1 — calculator + draft bids + bid list/get/delete.
  * CRM, invoicing land in weeks 5–10.
  */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Env } from './lib/env';
 import health from './routes/health';
 import auth from './routes/auth';
@@ -248,8 +248,25 @@ app.route('/app/team', appTeam);
 // these redirects; that's intentional (per the lock at line ~95 the
 // middleware's purpose is to bust the entire /app/* surface cache
 // after deploys, which includes redirect responses).
-function navRedirect(c: any, to: string) {
-  return c.redirect(to, 301);
+//
+// Query string preservation: c.redirect(to, 301) does NOT preserve
+// the request's query string, so the helper below appends the
+// original ?qs onto the Location when present. This matters for
+// filters like /app/bids?status=draft — without preservation the
+// user would land on the unfiltered list. /app/buildings/:id
+// explicitly REPLACES the query string with ?building=:id (the
+// popup-pattern path for PR 3) and drops any other params.
+function navRedirect(c: Context, to: string, opts?: { replaceQuery?: string }) {
+  let location = to;
+  if (opts?.replaceQuery !== undefined) {
+    // Explicit override: ignore the request's query string.
+    location = to + (opts.replaceQuery ? `?${opts.replaceQuery}` : '');
+  } else {
+    // Default: preserve the request's query string.
+    const qs = c.req.url.split('?')[1];
+    if (qs) location = `${to}?${qs}`;
+  }
+  return c.redirect(location, 301);
 }
 
 // /app/customers → /app/pipeline/customers (list)
@@ -284,10 +301,14 @@ app.get('/app/invoices/:id', (c) => navRedirect(c, `/app/money/invoices/${c.req.
 // gone — operators add buildings from inside a customer page).
 app.get('/app/buildings', (c) => navRedirect(c, '/app/pipeline/customers'));
 // /app/buildings/:id → /app/pipeline/customers?building=:id. The list
-// page reads the query param and surfaces a "Building <id> is now
-// inside a customer page" hint. PR 3's popup pattern handles the
-// proper "open the building popup" path.
-app.get('/app/buildings/:id', (c) => navRedirect(c, `/app/pipeline/customers?building=${c.req.param('id')}`));
+// page reads the ?building query param and surfaces a banner
+// "Building <id> is now inside a customer page" (see app-customers.ts).
+// Any other query params on the source URL are dropped — the
+// building-id target IS the relevant state. PR 3's popup pattern
+// handles the proper "open the building popup" path.
+app.get('/app/buildings/:id', (c) =>
+  navRedirect(c, '/app/pipeline/customers', { replaceQuery: `building=${c.req.param('id')}` })
+);
 
 // Dashboard v2 (DASHBOARD-V2.md §PR 1) — the widget data API.
 // Auth: requireAuth (cookie session). All endpoints live under
