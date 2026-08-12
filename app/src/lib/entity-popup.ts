@@ -516,6 +516,17 @@ export function entityPopupScript(config: EntityPopupConfig): string {
   });
 
   // ----- Inline edit: click on [data-entity-field] -> input -> blur saves -----
+  //
+  // The click → input → blur → PATCH flow. The view-mode span has
+  // data-entity-field="<name>"; the shared infra swaps it for a
+  // real <input>/<textarea> on click, then saves on blur. Escape
+  // cancels (revert the value), Enter saves (single-line only).
+  //
+  // Style note (PR polish, 2026-08-12): the input picks up the
+  // .form-input / .form-name / .form-textarea class so it visually
+  // matches the create-mode form fields. The view-mode span uses
+  // a dashed purple underline on hover so the "click to edit"
+  // affordance is obvious without the input being an eyesore.
   function startInlineEdit(span) {
     if (span.dataset.editing === '1') return;
     var fieldName = span.getAttribute('data-entity-field');
@@ -523,15 +534,37 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     var entityId = popup.dataset.entityId;
     if (!entityId) return;
     var original = span.textContent || '';
-    var input = document.createElement(span.tagName === 'DIV' ? 'textarea' : 'input');
-    if (input.tagName === 'TEXTAREA') {
+    // Decide input type + classes based on which view-mode span
+    // this is. The name field uses .form-name-static (purple pill,
+    // Fraunces serif). Regular fields use .form-value (cream
+    // rounded, Inter). The notes field renders as a textarea via
+    // inputType="textarea" — we detect it by the source span
+    // being a <div> with data-entity-field, but a more reliable
+    // signal is the data-popup attribute (set on every form-parity
+    // helper) plus a class match. We pick textarea when the
+    // source span class is .form-value AND the field name is
+    // 'notes' (the only multi-line view-mode field in v1). v2 can
+    // add a data-form-type attribute if we get more textareas.
+    var isName = span.classList.contains('form-name-static');
+    var isTextarea = !isName && (fieldName === 'notes' || fieldName === 'description');
+    var input;
+    if (isTextarea) {
+      input = document.createElement('textarea');
       input.rows = 3;
-    } else {
+      input.className = 'entity-popup-inline-input entity-popup-inline-textarea form-textarea';
+    } else if (isName) {
+      input = document.createElement('input');
       input.type = 'text';
+      input.className = 'entity-popup-inline-input form-name';
+    } else {
+      input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'entity-popup-inline-input form-input';
     }
     input.value = original;
-    input.className = 'entity-popup-inline-input';
     input.setAttribute('data-original', original);
+    input.setAttribute('data-entity-input-for', fieldName);
+    input.placeholder = 'Click to edit';
     span.dataset.editing = '1';
     span.style.display = 'none';
     span.parentNode.insertBefore(input, span.nextSibling);
@@ -539,16 +572,47 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     input.select();
   }
   async function commitInlineEdit(input) {
-    var span = input.previousElementSibling;
-    if (!span || !span.classList.contains('entity-popup-field')) {
-      // Cleanup: remove the input if the structure is unexpected.
+    // If cancelInlineEdit flagged this input, the typed value
+    // is being thrown away — don't PATCH, just remove the input.
+    if (input.dataset && input.dataset.cancelled === '1') {
       input.remove();
+      return;
+    }
+    // The view-mode span is the input's previousElementSibling in
+    // the DOM (startInlineEdit inserts the input directly after
+    // the span). The original code checked span.classList.contains
+    // ('entity-popup-field') which never matched because the
+    // form-parity helpers use .form-value / .form-name-static —
+    // so EVERY blur silently destroyed the input without saving.
+    // Check by data-entity-field instead (universal across both
+    // legacy .entity-popup-field and form-parity .form-value
+    // spans). This is the production fix.
+    var span = input.previousElementSibling;
+    if (!span || !span.hasAttribute('data-entity-field')) {
+      // Defensive: remove the orphan input, restore the span if
+      // we can find it (the previousElementSibling might have
+      // been the wrong node if the DOM was mutated by another
+      // handler between blur events).
+      var fallback = popup.querySelector('[data-entity-field="' + (input.getAttribute('data-entity-input-for') || '') + '"]');
+      input.remove();
+      if (fallback) {
+        fallback.style.display = '';
+        fallback.dataset.editing = '0';
+      }
       return;
     }
     var fieldName = span.getAttribute('data-entity-field');
     var entityId = popup.dataset.entityId;
     var newValue = input.value;
     var original = input.getAttribute('data-original') || '';
+    // No-op: same value, no PATCH. Still close the input cleanly.
+    if (newValue === original) {
+      span.textContent = original;
+      span.dataset.editing = '0';
+      span.style.display = '';
+      input.remove();
+      return;
+    }
     input.disabled = true;
     try {
       var res = await fetch(apiPrefix + '/' + encodeURIComponent(entityId), {
@@ -591,6 +655,20 @@ export function entityPopupScript(config: EntityPopupConfig): string {
       input.focus();
     }
   }
+  function cancelInlineEdit(input) {
+    // Mark the input as cancelled BEFORE removing it. The blur
+    // handler fires when we remove the input from the DOM (the
+    // input loses focus), and the blur handler would otherwise
+    // commit the typed value. Setting a flag tells commitInlineEdit
+    // to bail.
+    input.dataset.cancelled = '1';
+    var span = input.previousElementSibling;
+    if (span && span.hasAttribute('data-entity-field')) {
+      span.dataset.editing = '0';
+      span.style.display = '';
+    }
+    input.remove();
+  }
   document.addEventListener('click', function (ev) {
     var span = ev.target.closest('[data-entity-field]');
     if (span && !span.querySelector('input, textarea')) {
@@ -606,12 +684,7 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     if (ev.target.classList && ev.target.classList.contains('entity-popup-inline-input')) {
       if (ev.key === 'Escape') {
         ev.preventDefault();
-        var span = ev.target.previousElementSibling;
-        if (span) {
-          span.dataset.editing = '0';
-          span.style.display = '';
-        }
-        ev.target.remove();
+        cancelInlineEdit(ev.target);
       } else if (ev.key === 'Enter' && ev.target.tagName !== 'TEXTAREA') {
         ev.preventDefault();
         ev.target.blur();

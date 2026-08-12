@@ -254,9 +254,9 @@ appCustomers.get('/', async (c) => {
             return `
             <li class="prospect-card no-status" data-entity-card="customer" data-entity-id="${escape(c2.id)}"
                 data-entity-name="${escape(c2.name)}"
-                data-entity-contact-name="${escape(c2.contactName || '')}"
-                data-entity-email="${escape(c2.contactEmail || '')}"
-                data-entity-phone="${escape(c2.contactPhone || '')}"
+                data-entity-contactName="${escape(c2.contactName || '')}"
+                data-entity-contactEmail="${escape(c2.contactEmail || '')}"
+                data-entity-contactPhone="${escape(c2.contactPhone || '')}"
                 data-entity-address="${escape(c2.address || '')}"
                 data-entity-notes="${escape(c2.notes || '')}"
                 data-entity-since="${escape(since)}"
@@ -299,9 +299,9 @@ appCustomers.get('/', async (c) => {
             ${renderEntityNameField({ defaultValue: '', placeholder: 'e.g. Tower Office Group', maxLength: 200, required: true })}
             <div class="form-grid">
               ${renderEntityFieldRow({ field: 'address', label: 'Address', defaultValue: '', placeholder: '1500 Broadway, NYC', maxLength: 500 })}
-              ${renderEntityFieldRow({ field: 'contact-name', label: 'Contact name', defaultValue: '', maxLength: 200 })}
-              ${renderEntityFieldRow({ field: 'email', label: 'Email', inputType: 'email', defaultValue: '', maxLength: 200 })}
-              ${renderEntityFieldRow({ field: 'phone', label: 'Phone', inputType: 'tel', defaultValue: '', maxLength: 50 })}
+              ${renderEntityFieldRow({ field: 'contactName', label: 'Contact name', defaultValue: '', maxLength: 200 })}
+              ${renderEntityFieldRow({ field: 'contactEmail', label: 'Email', inputType: 'email', defaultValue: '', maxLength: 200 })}
+              ${renderEntityFieldRow({ field: 'contactPhone', label: 'Phone', inputType: 'tel', defaultValue: '', maxLength: 50 })}
               ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', defaultValue: '', maxLength: 2000, placeholder: 'Internal notes (e.g. contract start, key contacts)' })}
             </div>
             <div class="form-footer">
@@ -325,9 +325,9 @@ appCustomers.get('/', async (c) => {
           ${renderEntityNameField({ value: '' })}
           <div class="form-grid">
             ${renderEntityFieldRow({ field: 'address', label: 'Address', value: '' })}
-            ${renderEntityFieldRow({ field: 'contact-name', label: 'Contact name', value: '' })}
-            ${renderEntityFieldRow({ field: 'email', label: 'Email', value: '' })}
-            ${renderEntityFieldRow({ field: 'phone', label: 'Phone', value: '' })}
+            ${renderEntityFieldRow({ field: 'contactName', label: 'Contact name', value: '' })}
+            ${renderEntityFieldRow({ field: 'contactEmail', label: 'Email', value: '' })}
+            ${renderEntityFieldRow({ field: 'contactPhone', label: 'Phone', value: '' })}
             ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', value: '' })}
           </div>
           <div class="form-section" data-popup="buildings-section" hidden>

@@ -225,9 +225,9 @@ appProspects.get('/', async (c) => {
             return `
             <li class="prospect-card" data-entity-card="prospect" data-entity-id="${escape(p.id)}"
                 data-entity-name="${escape(p.name)}"
-                data-entity-contact-name="${escape(p.contactName || '')}"
-                data-entity-email="${escape(p.contactEmail || '')}"
-                data-entity-phone="${escape(p.contactPhone || '')}"
+                data-entity-contactName="${escape(p.contactName || '')}"
+                data-entity-contactEmail="${escape(p.contactEmail || '')}"
+                data-entity-contactPhone="${escape(p.contactPhone || '')}"
                 data-entity-status="${escape(p.status)}"
                 data-entity-source="${escape(p.source)}"
                 data-entity-notes="${escape(p.notes || '')}"
@@ -375,17 +375,17 @@ appProspects.get('/', async (c) => {
             <h2 class="prospect-popup-name" id="entityPopup_prospectTitle" data-entity-field="name" data-popup="name"></h2>
             <span class="prospect-popup-status" data-popup="status"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-contact-name" data-popup="contact-name">
+          <div class="entity-popup-field prospect-popup-contact-name" data-popup="contactName">
             <span class="entity-popup-field-label">Contact</span>
-            <span class="entity-popup-field-value" data-entity-field="contact-name"></span>
+            <span class="entity-popup-field-value" data-entity-field="contactName"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-line" data-popup="email">
+          <div class="entity-popup-field prospect-popup-line" data-popup="contactEmail">
             <span class="entity-popup-field-label">Email</span>
-            <span class="entity-popup-field-value" data-entity-field="email"></span>
+            <span class="entity-popup-field-value" data-entity-field="contactEmail"></span>
           </div>
-          <div class="entity-popup-field prospect-popup-line" data-popup="phone">
+          <div class="entity-popup-field prospect-popup-line" data-popup="contactPhone">
             <span class="entity-popup-field-label">Phone</span>
-            <span class="entity-popup-field-value" data-entity-field="phone"></span>
+            <span class="entity-popup-field-value" data-entity-field="contactPhone"></span>
           </div>
           <div class="entity-popup-field prospect-popup-source-row" data-popup="source">
             <span class="entity-popup-field-label">Source</span>
@@ -468,9 +468,9 @@ appProspects.get('/', async (c) => {
             if (!el) return;
             el.style.display = value ? '' : 'none';
           }
-          hideIfEmpty('contact-name');
-          hideIfEmpty('email');
-          hideIfEmpty('phone');
+          hideIfEmpty('contactName');
+          hideIfEmpty('contactEmail');
+          hideIfEmpty('contactPhone');
           // Source: the value comes in lowercase ("manual"); the
           // body HTML has the uppercase label baked in. We just
           // set the textContent to the value (the [data-entity-field="source"]

@@ -756,6 +756,21 @@ a:hover { color: var(--terra-deep); }
   border-bottom-color: #5a2ca0;
   padding: 9px 17px;
 }
+/* Empty placeholder hint — shows "Click to edit" in muted text
+   when the view-mode span has no value. Helps the user discover
+   that the field is editable. The text is rendered by the
+   inline-edit script (startInlineEdit sets a placeholder on the
+   <input>), but for the empty-span case, the cursor + dashed
+   underline on hover carries the affordance. */
+.form-row .form-value:empty::before {
+  content: 'Click to edit';
+  color: rgba(0, 0, 0, 0.35);
+  font-style: italic;
+  font-weight: 400;
+}
+.form-row .form-value:empty:hover::before {
+  color: rgba(102, 51, 153, 0.6);
+}
 .form-row .form-input {
   background: rgba(255, 255, 255, 0.75);
   border: 1px solid rgba(0, 0, 0, 0.1);
