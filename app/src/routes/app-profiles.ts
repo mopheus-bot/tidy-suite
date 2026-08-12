@@ -1,9 +1,25 @@
 /**
- * /app/profiles — Price profile list + create + edit (inline).
+ * /app/pipeline/profiles — Price profile list + popup (PR 3.2).
  *
- * Server-rendered HTML. Each profile row expands into an edit form when
- * "Edit" is clicked. There's a "+ New profile" button that shows an inline
- * create form. Set-default and delete are inline buttons.
+ * NAV-RESTRUCTURE PR 3.2 (2026-08-12) — refactored to the popup
+ * pattern. The list is the only URL; the detail view AND the
+ * new-profile form are popups on that URL, activated by query
+ * param:
+ *
+ *   /app/pipeline/profiles                          — the list
+ *   /app/pipeline/profiles?profile=prf_123         — detail popup
+ *   /app/pipeline/profiles?new=1                   — create popup
+ *
+ * The popup uses the form-parity style (the same structure as
+ * the previous /app/profiles?new=1 form — purple-pill name at
+ * the top, label + value + suffix rows, productivity sub-section
+ * with its own border-top, footer with action buttons). The
+ * productivity sub-section is bespoke (the per-task list of
+ * {task, rate} pairs) — the rest of the form is the shared
+ * form-row helper.
+ *
+ * Old /app/profiles?new=1 URL still works (301-redirected to
+ * /app/pipeline/profiles?new=1) — see src/index.ts.
  */
 import { Hono } from 'hono';
 import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
@@ -12,8 +28,9 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
+import { renderEntityPopup, entityPopupScript, renderEntityFieldRow, renderEntityNameField, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
 
 const appProfiles = new Hono<{
   Bindings: Env;
@@ -37,83 +54,6 @@ function dollarsFromCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-function renderProfileForm(opts: {
-  mode: 'create' | 'edit';
-  profile?: Profile;
-}): string {
-  const p = opts.profile;
-  const name = p?.name ?? '';
-  const wage = p?.wagePerHourCents ?? 2250;
-  const overhead = p?.overheadPct ?? 20;
-  const profit = p?.profitPct ?? 15;
-  const consumables = p?.consumablesPerSqftCents ?? 2;
-  const productivity = p?.productivity ?? { office: 2500, restroom: 800, general: 1500 };
-  const isDefault = p?.isDefault ?? false;
-  const action = opts.mode === 'create' ? '/app/profiles' : `/app/profiles/${p!.id}`;
-  const submitLabel = opts.mode === 'create' ? 'Create profile' : 'Save changes';
-
-  // Render the productivity rows.
-  const productivityRows = Object.entries(productivity)
-    .map(([task, sqftPerHour]) => `
-      <div class="productivity-row">
-        <input type="text" data-pf-field="task" placeholder="Task (e.g. office)" value="${escape(task)}" />
-        <input type="number" data-pf-field="rate" placeholder="sqft/hr" min="1" step="1" value="${sqftPerHour}" />
-        <span class="profile-form-suffix">sqft/hr</span>
-        <button type="button" class="profile-form-remove" data-pf-action="remove" aria-label="Remove task">×</button>
-      </div>
-    `).join('');
-
-  return `
-    <form class="profile-form-card" data-profile-form="${opts.mode}" data-action="${escape(action)}" data-mode="${opts.mode}">
-      <input type="text" name="name" required maxlength="100" class="profile-form-name" placeholder="e.g. Standard" value="${escape(name)}" />
-
-      <div class="profile-form-rows">
-        <div class="profile-form-row">
-          <label>Wage:</label>
-          <input type="number" name="wageDollars" min="0" step="0.01" value="${(wage / 100).toFixed(2)}" />
-          <span class="profile-form-suffix">$/hr</span>
-        </div>
-        <div class="profile-form-row">
-          <label>Overhead:</label>
-          <input type="number" name="overheadPct" min="0" max="100" step="1" value="${overhead}" />
-          <span class="profile-form-suffix">%</span>
-        </div>
-        <div class="profile-form-row">
-          <label>Profit:</label>
-          <input type="number" name="profitPct" min="0" max="100" step="1" value="${profit}" />
-          <span class="profile-form-suffix">%</span>
-        </div>
-        <div class="profile-form-row">
-          <label>Consumables:</label>
-          <input type="number" name="consumablesCents" min="0" step="1" value="${consumables}" />
-          <span class="profile-form-suffix">¢/sqft</span>
-        </div>
-      </div>
-
-      <div class="profile-form-section">
-        <label class="profile-form-section-label">Productivity (sqft/hr by task)</label>
-        <span class="profile-form-section-hint">Drives the bid calculator: hours = sqft ÷ rate.</span>
-        <div class="productivity-grid" data-pf-list>
-          ${productivityRows}
-        </div>
-        <button type="button" class="profile-form-add" data-pf-action="add">+ Add task rate</button>
-      </div>
-
-      <div class="profile-form-footer">
-        <label class="profile-form-default">
-          <input type="checkbox" name="isDefault" value="true"${isDefault ? ' checked' : ''} />
-          <span>Set as org default</span>
-        </label>
-        <div class="profile-form-actions">
-          <button type="button" class="profile-form-cancel" data-pf-action="cancel">Cancel</button>
-          <button type="submit" class="btn-amber">${escape(submitLabel)}</button>
-        </div>
-      </div>
-      <span class="profile-form-status" data-pf-status></span>
-    </form>
-  `;
-}
-
 appProfiles.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
@@ -124,9 +64,6 @@ appProfiles.get('/', async (c) => {
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   const qs = new URL(c.req.url).searchParams;
-  // Default sort: most recent (locked 2026-08-10). Default profile
-  // first is a sticky constraint (the calculator needs to find a
-  // default), so we always secondary-sort by isDefault desc.
   const { q, sort, dir } = readListParams(
     qs,
     ['name', 'wage', 'created'] as const,
@@ -138,7 +75,6 @@ appProfiles.get('/', async (c) => {
     const qPattern = `%${q}%`;
     profileFilters.push(sql`(${schema.priceProfiles.name} LIKE ${qPattern})`);
   }
-  // isDefault filter (locked 2026-08-10 — surfaced as ?default=1)
   const defaultOnly = qs.get('default') === '1';
   if (defaultOnly) profileFilters.push(eq(schema.priceProfiles.isDefault, true));
 
@@ -159,26 +95,30 @@ appProfiles.get('/', async (c) => {
     .where(and(...profileFilters))
     .orderBy(...orderBy);
 
-  const showCreate = c.req.query('new') === '1';
-  const editId = c.req.query('edit');
-
+  // The profile-list row HTML. Each card has data-entity-card="profile"
+  // + data-entity-id + data-entity-* attrs so the popup script can
+  // hydrate the popup body from the source card.
   const profileRows = profiles.length === 0
-    ? `<div class="table-empty">
+    ? `<div class="table-empty" style="padding:24px 8px 8px;">
         <h2 style="margin:0 0 8px;font-size:20px;">No profiles yet</h2>
         <p style="margin:0 0 20px;">A price profile drives the calculator. Create one to start bidding.</p>
       </div>`
     : profiles.map((p) => {
-        const tasks = Object.entries(p.productivity);
-        const tasksSerialized = JSON.stringify(tasks.map(([task, rate]) => ({ task, rate })));
-        const editForm = editId === p.id ? renderProfileForm({ mode: 'edit', profile: p }) : '';
+        const tasks = Object.entries(p.productivity || {});
+        const tasksJson = JSON.stringify(tasks.map(([task, rate]) => ({ task, rate: Number(rate) })));
+        const wageDollars = (p.wagePerHourCents / 100).toFixed(2);
+        const consumablesDollars = (p.consumablesPerSqftCents / 100).toFixed(2);
+        // Productivity text: comma-separated task/rate pairs
+        const tasksText = tasks.map(([t, r]) => `${t}: ${r}`).join(', ');
         return `
-          <div class="profile-list-card" data-profile-id="${escape(p.id)}"
-               data-profile-name="${escape(p.name)}"
-               data-profile-wage="${dollarsFromCents(p.wagePerHourCents).replace(/[$,]/g, '')}"
-               data-profile-overhead="${p.overheadPct}"
-               data-profile-profit="${p.profitPct}"
-               data-profile-consumables="${(p.consumablesPerSqftCents / 100).toFixed(2)}"
-               data-profile-tasks='${escape(tasksSerialized)}'>
+          <li class="profile-list-card prospect-card no-status" data-entity-card="profile" data-entity-id="${escape(p.id)}"
+              data-entity-name="${escape(p.name)}"
+              data-entity-wage="${escape(wageDollars)}"
+              data-entity-overhead="${p.overheadPct}"
+              data-entity-profit="${p.profitPct}"
+              data-entity-consumables="${escape(consumablesDollars)}"
+              data-entity-is-default="${p.isDefault ? '1' : '0'}"
+              data-profile-tasks='${escape(tasksJson)}'>
             <div class="profile-list-name-row">
               <span class="profile-list-pill">${escape(p.name)}</span>
               ${p.isDefault ? '<span class="profile-list-default">DEFAULT</span>' : ''}
@@ -189,33 +129,126 @@ appProfiles.get('/', async (c) => {
               <div class="profile-list-row"><span class="profile-list-label">Profit:</span><span class="profile-list-value">${p.profitPct}<span class="profile-list-unit">%</span></span></div>
               <div class="profile-list-row"><span class="profile-list-label">Consumables:</span><span class="profile-list-value">${dollarsFromCents(p.consumablesPerSqftCents)}<span class="profile-list-unit">/sqft</span></span></div>
             </div>
-            <div class="profile-list-actions">
-              <a class="profile-list-action" href="/app/profiles?edit=${encodeURIComponent(p.id)}" data-action="edit" aria-label="Edit ${escape(p.name)}">Edit</a>
-              ${p.isDefault ? '' : `<button type="button" class="profile-list-action" data-action="set-default" data-id="${escape(p.id)}" aria-label="Set ${escape(p.name)} as default">Set default</button>`}
-              <button type="button" class="profile-list-action profile-list-action-danger" data-action="delete" data-id="${escape(p.id)}" aria-label="Delete ${escape(p.name)}">Delete</button>
-            </div>
-            <button type="button" class="profile-list-card-link" data-profile-view aria-label="View ${escape(p.name)}"></button>
-          </div>
-          ${editForm}
-        `;
+            <div class="profile-list-tasks" data-popup="profile-tasks">${escape(tasksText) || '<span class="muted">No productivity rates</span>'}</div>
+            <button type="button" class="prospect-card-link" aria-label="View ${escape(p.name)}"></button>
+          </li>`;
       }).join('');
 
-  const createForm = showCreate ? renderProfileForm({ mode: 'create' }) : '';
+  // Productivity sub-section content. The view-mode body shows
+  // the task list as a read-only list (the per-task rates are
+  // not inline-editable in v1 — editing productivity is a
+  // separate "Edit productivity" action that opens a fuller
+  // sub-form in a future PR). The create mode shows the same
+  // list of inputs as the previous /app/profiles?new=1 form.
+  const productivityContent = (tasks: Array<{ task: string; rate: number }>) => tasks.map((t, i) => `
+    <div class="productivity-row" data-pf-row>
+      <input type="text" data-pf-field="task" name="tasks[${i}][task]" placeholder="Task (e.g. office)" value="${escape(t.task)}" />
+      <input type="number" data-pf-field="rate" name="tasks[${i}][rate]" placeholder="sqft/hr" min="1" step="1" value="${t.rate}" />
+      <span class="profile-form-suffix">sqft/hr</span>
+      <button type="button" class="profile-form-remove" data-pf-action="remove" aria-label="Remove task">×</button>
+    </div>
+  `).join('');
+
+  // Default tasks shown in the create form (matches the previous
+  // /app/profiles?new=1 defaults).
+  const defaultProductivity = [
+    { task: 'office', rate: 2500 },
+    { task: 'restroom', rate: 800 },
+    { task: 'general', rate: 1500 },
+  ];
+
+  // Popup config. The same form-parity structure for both
+  // view + create modes. Productivity lives in a form-section
+  // (its own border-top + label + hint) below the form-grid.
+  const profilePopupConfig: EntityPopupConfig = {
+    entityName: 'profile',
+    queryParam: 'profile',
+    apiPrefix: '/api/profiles',
+    supportsCreate: true,
+    renderBody: ({ mode }) => {
+      if (mode === 'create') {
+        return `
+          <form class="entity-popup-create-form" id="profile-create-form" data-entity-popup-form>
+            ${renderEntityNameField({ defaultValue: '', placeholder: 'e.g. Standard', maxLength: 100, required: true })}
+            <div class="form-grid">
+              ${renderEntityFieldRow({ field: 'wage', label: 'Wage', inputType: 'number', defaultValue: '22.50', suffix: '$/hr' })}
+              ${renderEntityFieldRow({ field: 'overhead', label: 'Overhead', inputType: 'number', defaultValue: '20', suffix: '%' })}
+              ${renderEntityFieldRow({ field: 'profit', label: 'Profit', inputType: 'number', defaultValue: '15', suffix: '%' })}
+              ${renderEntityFieldRow({ field: 'consumables', label: 'Consumables', inputType: 'number', defaultValue: '0.02', suffix: '$/sqft' })}
+            </div>
+            <div class="form-section">
+              <div class="form-section-label">Productivity</div>
+              <div class="form-section-hint">Drives the bid calculator: hours = sqft ÷ rate.</div>
+              <div class="productivity-grid" data-pf-list>
+                ${productivityContent(defaultProductivity)}
+              </div>
+              <button type="button" class="profile-form-add" data-pf-action="add">+ Add task rate</button>
+            </div>
+            <div class="form-footer">
+              <label class="profile-form-default" style="display:flex;align-items:center;gap:8px;">
+                <input type="checkbox" name="isDefault" value="true" />
+                <span>Set as org default</span>
+              </label>
+              <div class="form-footer-right">
+                <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+                <button type="submit" class="btn-amber">Create profile</button>
+              </div>
+            </div>
+          </form>
+        `;
+      }
+      // View mode — the same form-row structure, the productivity
+      // is read-only (the per-task rates are shown in a list).
+      return `
+        <div data-form-mode="view">
+          ${renderEntityNameField({ value: '' })}
+          <div class="form-grid">
+            ${renderEntityFieldRow({ field: 'wage', label: 'Wage', value: '', suffix: '$/hr' })}
+            ${renderEntityFieldRow({ field: 'overhead', label: 'Overhead', value: '', suffix: '%' })}
+            ${renderEntityFieldRow({ field: 'profit', label: 'Profit', value: '', suffix: '%' })}
+            ${renderEntityFieldRow({ field: 'consumables', label: 'Consumables', value: '', suffix: '$/sqft' })}
+          </div>
+          <div class="form-section">
+            <div class="form-section-label">Productivity</div>
+            <div class="form-section-hint">Drives the bid calculator: hours = sqft ÷ rate.</div>
+            <ul class="profile-productivity-list" data-popup="profile-productivity"></ul>
+          </div>
+          <div class="form-footer">
+            <label class="profile-form-default" style="display:flex;align-items:center;gap:8px;">
+              <input type="checkbox" name="isDefault" value="true" data-entity-field="is-default" />
+              <span>Set as org default</span>
+            </label>
+            <div class="form-footer-right">
+              <button type="button" class="btn btn-ghost" data-action="set-default">Set default</button>
+              <button type="button" class="btn btn-ghost" style="color:var(--danger);" data-action="delete">Delete</button>
+            </div>
+          </div>
+        </div>
+      `;
+    },
+    renderActions: () => '',
+  };
 
   const body = `
     <div class="shell">
       <div class="page-head">
         <div>
-          <span class="eyebrow">${showCreate ? 'New profile' : profiles.length + ' ' + (profiles.length === 1 ? 'profile' : 'profiles')}</span>
-          <h1>${showCreate ? 'New price profile' : 'Price Profiles'}</h1>
-          ${showCreate ? '' : '<p class="page-sub">Tune the calculator. Wage, overhead, profit, productivity by task.</p>'}
+          <span class="eyebrow">${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'}</span>
+          <h1>Price Profiles</h1>
+          <p class="page-sub">Tune the calculator. Wage, overhead, profit, productivity by task.</p>
         </div>
-        ${showCreate
-          ? '<a class="btn btn-ghost" href="/app/profiles">← Back to profiles</a>'
-          : '<a class="btn btn-primary" href="/app/profiles?new=1">+ New profile</a>'}
+        <a class="btn btn-primary" href="#" data-entity-new="profile">+ New profile</a>
       </div>
 
-      ${showCreate ? createForm : `
+      ${renderTabSubnav(c.req.path, [
+        { href: '/app/pipeline', label: 'Pipeline' },
+        { href: '/app/pipeline/bids', label: 'Bids' },
+        { href: '/app/pipeline/customers', label: 'Customers' },
+        { href: '/app/pipeline/prospects', label: 'Prospects' },
+        { href: '/app/pipeline/profiles', label: 'Profiles' },
+        { href: '/app/pipeline/lost', label: 'Lost' },
+      ])}
+
       <div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">${profiles.length === 1 ? '1 profile' : profiles.length + ' profiles'}</h2>
@@ -234,657 +267,198 @@ appProfiles.get('/', async (c) => {
           ], 'created-desc')}
           ${searchForm(qs, '/app/profiles', { placeholder: 'Search profile name…' })}
         </div>
+        <ul class="prospect-list" id="profile-list" aria-label="Profiles">
+          ${profileRows}
+        </ul>
       </div>
-      ${profileRows}
-      `}
     </div>
 
+    ${renderEntityPopup(profilePopupConfig)}
+
     <style>
-      /* --- Price-profile form card (matches the Price Profiles dashboard image) --- */
-      .profile-form-card {
-        position: relative;
-        width: 100%;
-        max-width: 640px;
-        margin: 32px auto;
-        background: var(--paper);
-        color: var(--ink);
-        border: 1px solid #d4af37;
-        border-radius: 20px;
-        padding: 40px 48px;
-        box-shadow:
-          0 0 90px 24px rgba(167, 139, 250, 0.4),
-          0 24px 64px rgba(0, 0, 0, 0.55);
-        display: flex; flex-direction: column;
-      }
-      .profile-form-name {
-        display: block;
-        width: 100%;
-        background: rgba(167, 139, 250, 0.22);
-        color: #5a2ca0;
-        border: 0;
-        border-radius: 999px;
-        padding: 14px 28px;
-        font-size: 22px;
-        font-weight: 500;
-        text-align: center;
-        font-family: 'Fraunces', Georgia, serif;
-        margin: 0 0 24px;
-        outline: none;
-        text-transform: capitalize;
-      }
-      .profile-form-name::placeholder { color: rgba(90, 44, 160, 0.4); font-style: italic; }
-      .profile-form-name:focus {
-        background: rgba(167, 139, 250, 0.32);
-        box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.25);
-      }
-      .profile-form-rows { margin: 0 0 20px; }
-      .profile-form-row {
-        display: grid;
-        grid-template-columns: 1fr 160px 60px;
-        align-items: center;
-        gap: 16px;
-        padding: 16px 0;
-        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-      }
-      .profile-form-row:last-of-type { border-bottom: 0; }
-      .profile-form-row label {
-        font-size: 18px; color: var(--ink);
-        text-align: right;
-        font-weight: 500;
-      }
-      .profile-form-row input {
-        background: rgba(255, 255, 255, 0.75);
-        border: 1px solid rgba(0, 0, 0, 0.1);
-        border-radius: 999px;
-        padding: 10px 18px;
-        color: var(--ink);
-        font-size: 17px;
-        font-family: inherit;
-        outline: none;
-        width: 100%;
-        text-align: left;
-      }
-      .profile-form-row input:focus {
-        background: rgba(255, 255, 255, 0.95);
-        border-color: #5a2ca0;
-      }
-      .profile-form-suffix {
-        font-size: 15px; color: rgba(0, 0, 0, 0.55);
-        font-weight: 500;
-      }
-      .profile-form-section {
-        margin-top: 20px;
-        padding-top: 20px;
-        border-top: 1px solid rgba(0, 0, 0, 0.08);
-      }
-      .profile-form-section-label {
-        display: block;
-        font-size: 18px; color: var(--ink); font-weight: 500;
-        margin: 0 0 4px; text-align: right;
-      }
-      .profile-form-section-hint {
-        display: block;
-        text-align: right;
-        font-size: 13px; color: rgba(0, 0, 0, 0.5);
-        margin-bottom: 14px;
-      }
-      .productivity-row {
-        display: grid;
-        grid-template-columns: 1fr 110px 70px 32px;
-        gap: 10px;
-        align-items: center;
-        margin-bottom: 8px;
-      }
-      .productivity-row input {
-        background: rgba(255, 255, 255, 0.75);
-        border: 1px solid rgba(0, 0, 0, 0.1);
-        border-radius: 999px;
-        padding: 8px 14px;
-        color: var(--ink);
-        font-size: 14px;
-        font-family: inherit;
-        outline: none;
-        width: 100%;
-      }
-      .productivity-row input:focus {
-        background: rgba(255, 255, 255, 0.95);
-        border-color: #5a2ca0;
-      }
-      .profile-form-add {
-        background: transparent;
-        border: 1px dashed rgba(0, 0, 0, 0.25);
-        color: rgba(0, 0, 0, 0.6);
-        border-radius: 999px;
-        padding: 8px 16px;
-        font-size: 14px; font-family: inherit;
-        cursor: pointer;
-        margin-top: 4px;
-        transition: all 150ms ease;
-      }
-      .profile-form-add:hover {
-        border-color: #5a2ca0;
-        color: #5a2ca0;
-        background: rgba(167, 139, 250, 0.08);
-      }
-      .profile-form-remove {
-        background: transparent;
-        border: 0;
-        color: rgba(0, 0, 0, 0.35);
-        font-size: 18px; line-height: 1;
-        width: 24px; height: 24px;
-        border-radius: 50%;
-        cursor: pointer;
-        display: inline-flex; align-items: center; justify-content: center;
-        font-family: inherit;
-        transition: background 150ms ease, color 150ms ease;
-      }
-      .profile-form-remove:hover { background: rgba(199, 90, 60, 0.15); color: var(--danger); }
-      .profile-form-footer {
-        margin-top: 24px;
-        padding-top: 20px;
-        border-top: 1px solid rgba(0, 0, 0, 0.08);
-        display: flex; align-items: center; justify-content: space-between;
-        gap: 16px; flex-wrap: wrap;
-      }
-      .profile-form-default {
-        display: inline-flex; align-items: center; gap: 8px;
-        font-size: 15px; color: var(--ink);
-        cursor: pointer;
-      }
-      .profile-form-default input { width: auto; margin: 0; }
-      .profile-form-actions {
-        display: inline-flex; align-items: center; gap: 12px;
-      }
-      .profile-form-cancel {
-        background: transparent;
-        border: 0;
-        color: rgba(0, 0, 0, 0.55);
-        font-size: 15px;
-        font-family: inherit;
-        padding: 10px 16px;
-        cursor: pointer;
-        border-radius: 8px;
-      }
-      .profile-form-cancel:hover { color: var(--ink); }
-      .profile-form-status { display: none; margin-top: 12px; color: rgba(0, 0, 0, 0.6); font-size: 14px; }
-      .profile-form-status.show { display: block; }
-
-      .btn-amber {
-        background: linear-gradient(
-          180deg,
-          color-mix(in srgb, #E8B847 85%, transparent) 0%,
-          color-mix(in srgb, #E8B847 65%, transparent) 100%
-        );
-        color: var(--ink);
-        border: 1px solid color-mix(in srgb, #E8B847 60%, transparent);
-        border-radius: 14px;
-        padding: 10px 22px;
-        font-weight: 600; font-size: 15px;
-        font-family: inherit;
-        cursor: pointer;
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.25),
-          inset 0 -1px 0 rgba(0, 0, 0, 0.15),
-          0 8px 20px rgba(0, 0, 0, 0.3),
-          0 2px 4px rgba(0, 0, 0, 0.18);
-        backdrop-filter: blur(12px) saturate(140%);
-        -webkit-backdrop-filter: blur(12px) saturate(140%);
-        text-shadow: 0 1px 2px rgba(255, 255, 255, 0.15);
-        transition: transform 200ms ease, box-shadow 200ms ease;
-      }
-      .btn-amber:hover {
-        transform: translateY(-1px);
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.32),
-          inset 0 -1px 0 rgba(0, 0, 0, 0.18),
-          0 10px 24px rgba(0, 0, 0, 0.36),
-          0 3px 6px rgba(0, 0, 0, 0.22);
-      }
-      .btn-amber:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
-
-      /* --- Price-profile list cards (compact version of the form/popup) --- */
-      .profile-list-card {
-        position: relative;
-        background: var(--paper);
-        color: var(--ink);
-        border: 1px solid #d4af37;
-        border-radius: 16px;
-        padding: 22px 28px;
-        margin-bottom: 16px;
-        box-shadow:
-          0 0 50px 12px rgba(167, 139, 250, 0.28),
-          0 8px 24px rgba(0, 0, 0, 0.4);
-        cursor: pointer;
-        transition: transform 200ms ease, box-shadow 200ms ease;
-      }
-      .profile-list-card:hover,
-      .profile-list-card:focus-visible {
-        transform: translateY(-1px);
-        box-shadow:
-          0 0 60px 16px rgba(167, 139, 250, 0.4),
-          0 12px 32px rgba(0, 0, 0, 0.5);
-        outline: none;
-      }
-      /* Stretched-link overlay for the "view" action. Same pattern as
-         .prospect-card-link in lib/page.ts — a transparent button that
-         covers the whole card so the card itself doesn't need
-         role="button" (which would nest the Edit / Set default / Delete
-         controls). a11y-sweep 2026-08-11 pass 2. */
-      .profile-list-card-link {
-        position: absolute;
-        inset: 0;
-        z-index: 1;
-        background: transparent;
-        border: 0;
-        padding: 0;
-        margin: 0;
-        cursor: pointer;
-        border-radius: inherit;
-        color: transparent;
-        font-size: 0;
-        line-height: 0;
-        text-indent: -9999px;
-        overflow: hidden;
-      }
-      .profile-list-card-link:focus-visible {
-        outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
-        outline-offset: 2px;
-        box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 22%, transparent);
-      }
-      .profile-list-actions { position: relative; z-index: 2; }
-      .profile-list-name-row {
-        display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-        margin-bottom: 14px;
-      }
-      .profile-list-pill {
-        display: inline-flex; align-items: center;
-        background: rgba(167, 139, 250, 0.22);
-        color: #5a2ca0;
-        border-radius: 999px;
-        padding: 8px 18px;
-        font-family: 'Fraunces', Georgia, serif;
-        font-size: 18px; font-weight: 500;
-        text-transform: capitalize;
-      }
-      .profile-list-default {
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-        font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
-        color: var(--amber);
-        background: rgba(212, 160, 85, 0.18);
-        padding: 4px 10px;
-        border-radius: 999px;
-      }
-      .profile-list-rows {
-        display: grid; grid-template-columns: 1fr 1fr;
-        gap: 6px 32px;
-      }
-      .profile-list-row {
-        display: flex; align-items: baseline; gap: 8px;
-        font-size: 15px; color: var(--ink);
-        padding: 4px 0;
-      }
-      .profile-list-label { color: var(--ink); opacity: 0.7; min-width: 100px; }
-      .profile-list-value { font-weight: 500; }
-      .profile-list-unit { opacity: 0.55; font-weight: 400; font-size: 13px; margin-left: 2px; }
-      .profile-list-actions {
-        margin-top: 14px;
-        padding-top: 12px;
-        border-top: 1px solid rgba(0, 0, 0, 0.08);
-        display: flex; gap: 14px; flex-wrap: wrap;
-      }
-      .profile-list-action {
-        background: transparent; border: 0;
-        color: #5a2ca0;
-        font-size: 13px; font-family: inherit;
-        text-decoration: none;
-        cursor: pointer;
-        padding: 4px 0;
-      }
-      .profile-list-action:hover { text-decoration: underline; }
-      .profile-list-action-danger { color: var(--danger); }
-      .profile-list-action-danger:hover { color: var(--danger); }
-
-      /* --- Price-profile popup (mirrors the customers popup + the price-profiles card) --- */
-      .profile-popup {
-        position: fixed; inset: 0; z-index: 1000;
-        display: none;
-        align-items: center; justify-content: center;
-        padding: 24px;
-      }
-      .profile-popup[aria-hidden="false"] { display: flex; }
-      .profile-popup-backdrop {
-        position: absolute; inset: 0;
-        background: rgba(0, 0, 0, 0.7);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-      }
-      .profile-popup-card {
-        position: relative;
-        max-width: 640px; width: 100%;
-        background: var(--paper);
-        color: var(--ink);
-        border: 1px solid #d4af37;
-        border-radius: 20px;
-        padding: 40px 44px;
-        box-shadow:
-          0 0 90px 24px rgba(167, 139, 250, 0.4),
-          0 24px 64px rgba(0, 0, 0, 0.55);
-        transform: scale(0.96); opacity: 0;
-        transition: transform 200ms ease, opacity 200ms ease;
-        display: flex; flex-direction: column;
-      }
-      .profile-popup[aria-hidden="false"] .profile-popup-card {
-        transform: scale(1); opacity: 1;
-      }
-      .profile-popup-pill {
-        display: block;
-        width: 100%;
-        background: rgba(167, 139, 250, 0.22);
-        color: #5a2ca0;
-        border-radius: 999px;
-        padding: 14px 28px;
-        font-size: 22px; font-weight: 500;
-        text-align: center;
-        font-family: 'Fraunces', Georgia, serif;
-        margin: 0 0 24px;
-        text-transform: capitalize;
-      }
-      .profile-popup-rows { margin: 0 0 20px; }
-      .profile-popup-row {
-        display: grid;
-        grid-template-columns: 1fr 160px 60px;
-        align-items: center;
-        gap: 16px;
-        padding: 14px 0;
-        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-      }
-      .profile-popup-row:last-of-type { border-bottom: 0; }
-      .profile-popup-row .profile-list-label { font-size: 17px; opacity: 0.85; }
-      .profile-popup-value { font-size: 17px; font-weight: 500; text-align: left; }
-      .profile-popup-tasks {
-        margin-top: 16px;
-        padding-top: 20px;
-        border-top: 1px solid rgba(0, 0, 0, 0.08);
-      }
-      .profile-popup-tasks-label {
-        display: block;
-        font-size: 16px; font-weight: 500; color: var(--ink);
-        margin: 0 0 10px; opacity: 0.85;
-      }
-      .profile-popup-tasks-list {
+      /* Productivity sub-section list (view mode). Same row layout
+         as the per-customer buildings widget — cream rounded
+         list items, name + meta. The view-mode is read-only; the
+         create-mode uses the .productivity-grid below. */
+      .profile-productivity-list {
         list-style: none; padding: 0; margin: 0;
-        display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px;
+        display: flex; flex-direction: column; gap: 6px;
       }
-      .profile-popup-tasks-list li {
-        display: flex; justify-content: space-between;
-        font-size: 15px; color: var(--ink);
-        padding: 4px 0;
+      .profile-productivity-item {
+        display: flex; align-items: baseline; gap: 12px;
+        padding: 8px 12px;
+        background: rgba(255, 255, 255, 0.6);
+        border: 1px solid rgba(0, 0, 0, 0.08);
+        border-radius: 10px;
+        font-size: 14px;
       }
-      .profile-popup-tasks-list li .task-name { text-transform: capitalize; opacity: 0.85; }
-      .profile-popup-tasks-list li .task-rate { font-weight: 500; }
-      .profile-popup-tasks-list li .task-rate::after { content: ' sqft/hr'; font-size: 12px; opacity: 0.5; }
-      .profile-popup-tasks-empty { color: rgba(0, 0, 0, 0.5); font-style: italic; font-size: 14px; }
-      .profile-popup-close {
-        position: absolute; top: 14px; right: 14px; z-index: 2;
-        width: 32px; height: 32px;
-        background: rgba(0, 0, 0, 0.55);
-        border: 0; border-radius: 50%;
-        color: var(--paper); font-size: 18px; line-height: 1;
-        cursor: pointer;
-        display: flex; align-items: center; justify-content: center;
-        font-family: inherit;
+      .profile-productivity-task {
+        font-weight: 500; color: var(--ink);
+        flex: 1; min-width: 0;
+        text-transform: capitalize;
       }
-      .profile-popup-close:hover { background: rgba(0, 0, 0, 0.75); }
+      .profile-productivity-rate {
+        font-size: 12px; color: rgba(0, 0, 0, 0.55);
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        white-space: nowrap;
+      }
     </style>
 
     <script>
       (function () {
-        function escape(s) {
-          return String(s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-          });
-        }
-
-        // Inline add/remove for productivity rows.
-        document.addEventListener('click', function (e) {
-          var t = e.target;
-          if (!t) return;
-          if (t.getAttribute('data-pf-action') === 'add') {
-            var form = t.closest('[data-profile-form]');
-            if (!form) return;
-            var list = form.querySelector('[data-pf-list]');
-            var row = document.createElement('div');
-            row.className = 'productivity-row';
-            row.innerHTML =
-              '<input type="text" data-pf-field="task" placeholder="Task (e.g. window)" />' +
-              '<input type="number" data-pf-field="rate" placeholder="sqft/hr" min="1" step="1" />' +
-              '<button type="button" class="btn-remove" data-pf-action="remove" aria-label="Remove">×</button>';
-            list.appendChild(row);
-            row.querySelector('input').focus();
-          } else if (t.getAttribute('data-pf-action') === 'remove') {
-            var row2 = t.closest('.productivity-row');
-            if (row2) row2.parentNode.removeChild(row2);
-          } else if (t.getAttribute('data-pf-action') === 'cancel') {
-            var form2 = t.closest('[data-profile-form]');
-            if (!form2) return;
-            if (form2.getAttribute('data-mode') === 'edit') {
-              // Edit cancel: reload to drop the inline form.
-              window.location.href = '/app/profiles';
+        // Productivity list (view mode) — read from the source
+        // card's data-profile-tasks JSON attribute.
+        document.addEventListener('entity-popup-opened', function (ev) {
+          var detail = ev.detail || {};
+          if (detail.mode === 'create') return;
+          var card = detail.card;
+          if (!card) return;
+          var tasksJson = card.getAttribute('data-profile-tasks') || '[]';
+          var tasks = [];
+          try { tasks = JSON.parse(tasksJson); } catch (e) {}
+          var list = document.querySelector('.entity-popup-card [data-popup="profile-productivity"]');
+          if (list) {
+            if (tasks.length === 0) {
+              list.innerHTML = '<li class="profile-productivity-item"><span class="profile-productivity-task muted">No productivity rates.</span></li>';
             } else {
-              // Create cancel: hide form, redirect to plain list.
-              window.location.href = '/app/profiles';
+              list.innerHTML = tasks.map(function (t) {
+                return '<li class="profile-productivity-item">' +
+                  '<span class="profile-productivity-task">' + escape(t.task) + '</span>' +
+                  '<span class="profile-productivity-rate">' + t.rate + ' sqft/hr</span>' +
+                '</li>';
+              }).join('');
             }
+          }
+          // Set the default checkbox state
+          var defaultCb = document.querySelector('.entity-popup-card input[data-entity-field="is-default"]');
+          if (defaultCb) {
+            defaultCb.checked = card.getAttribute('data-entity-is-default') === '1';
+            defaultCb.disabled = card.getAttribute('data-entity-is-default') === '1';
           }
         });
 
-        // Collect productivity from the form.
-        function collectProductivity(form) {
-          var out = {};
-          var rows = form.querySelectorAll('.productivity-row');
-          rows.forEach(function (r) {
-            var t = r.querySelector('[data-pf-field="task"]').value.trim();
-            var rate = parseInt(r.querySelector('[data-pf-field="rate"]').value, 10) || 0;
-            if (t && rate > 0) out[t] = rate;
-          });
-          return out;
-        }
-
-        // Wire up form submit.
+        // Create form submit (delegated; form lives inside the popup)
         document.addEventListener('submit', async function (e) {
-          var form = e.target;
-          if (!form.matches || !form.matches('[data-profile-form]')) return;
+          var form = e.target.closest('#profile-create-form');
+          if (!form) return;
           e.preventDefault();
-          var status = form.querySelector('[data-pf-status]');
           var submitBtn = form.querySelector('button[type="submit"]');
-          submitBtn.disabled = true;
-          var oldText = submitBtn.textContent;
-          submitBtn.textContent = 'Saving…';
-          status.textContent = '';
-
-          var wageDollars = parseFloat(form.querySelector('input[name="wageDollars"]').value) || 0;
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            var oldText = submitBtn.textContent;
+            submitBtn.textContent = 'Creating…';
+          }
+          // Collect productivity rows
+          var tasks = [];
+          form.querySelectorAll('[data-pf-row]').forEach(function (row) {
+            var task = row.querySelector('[data-pf-field="task"]').value.trim();
+            var rate = Number(row.querySelector('[data-pf-field="rate"]').value);
+            if (task && rate > 0) tasks.push({ task: task, rate: rate });
+          });
+          var productivity = {};
+          tasks.forEach(function (t) { productivity[t.task] = t.rate; });
           var body = {
             name: form.querySelector('input[name="name"]').value.trim(),
-            wagePerHourCents: Math.round(wageDollars * 100),
-            overheadPct: parseInt(form.querySelector('input[name="overheadPct"]').value, 10) || 0,
-            profitPct: parseInt(form.querySelector('input[name="profitPct"]').value, 10) || 0,
-            consumablesPerSqftCents: parseInt(form.querySelector('input[name="consumablesCents"]').value, 10) || 0,
-            productivity: collectProductivity(form),
-            isDefault: form.querySelector('input[name="isDefault"]').checked,
+            wagePerHourCents: Math.round(Number(form.querySelector('input[name="wage"]').value) * 100),
+            overheadPct: Number(form.querySelector('input[name="overhead"]').value),
+            profitPct: Number(form.querySelector('input[name="profit"]').value),
+            consumablesPerSqftCents: Math.round(Number(form.querySelector('input[name="consumables"]').value) * 100),
+            productivity: productivity,
+            isDefault: form.querySelector('input[name="isDefault"]')?.checked || false,
           };
-          var mode = form.getAttribute('data-mode');
-          var url = mode === 'create' ? '/api/profiles' : '/api/profiles/' + form.getAttribute('data-action').split('/').pop();
-          var method = mode === 'create' ? 'POST' : 'PATCH';
-
           try {
-            var res = await fetch(url, {
-              method: method,
-              credentials: 'include',
+            var res = await fetch('/api/profiles', {
+              method: 'POST', credentials: 'include',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify(body)
+              body: JSON.stringify(body),
             });
-            var data = await res.json();
-            if (!res.ok) {
-              tidyToast(data.message || data.error || 'Save failed', 'error');
-              submitBtn.disabled = false;
-              submitBtn.textContent = oldText;
-              return;
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok) {
+              if (window.tidyToast) tidyToast('Profile created', 'success');
+              var newId = (data && data.profile && data.profile.id) || '';
+              var target = '/app/pipeline/profiles' + (newId ? '?profile=' + encodeURIComponent(newId) : '');
+              setTimeout(function () {
+                window.location.href = target + (target.indexOf('?') === -1 ? '?' : '&') + 'b=' + Date.now();
+              }, 400);
+            } else {
+              if (window.tidyToast) tidyToast(data.message || data.error || 'Failed', 'error');
+              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
             }
-            tidyToast(mode === 'create' ? 'Profile created' : 'Saved', 'success');
-            setTimeout(function () { window.location.href = '/app/profiles'; }, 400);
           } catch (err) {
-            tidyToast('Network error', 'error');
-            submitBtn.disabled = false;
-            submitBtn.textContent = oldText;
+            if (window.tidyToast) tidyToast('Network error', 'error');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldText; }
           }
         });
 
-        // Per-row set-default / delete.
+        // Delete + set-default actions (view mode)
         document.addEventListener('click', async function (e) {
-          var btn = e.target.closest('[data-action]');
-          if (!btn) return;
-          var action = btn.getAttribute('data-action');
-          var id = btn.getAttribute('data-id');
-          if (!id) return;
-          if (action === 'set-default') {
+          var btn = e.target.closest('[data-action="delete"]');
+          if (btn && !btn.closest('.entity-popup-card')) return; // ignore list-row delete
+          if (btn) {
+            var popup = document.querySelector('.entity-popup[aria-hidden="false"]');
+            if (!popup) return;
+            var id = popup.getAttribute('data-entity-id') || '';
+            if (!id) {
+              var sp = new URLSearchParams(window.location.search);
+              id = sp.get('profile') || '';
+            }
+            if (!id) return;
+            if (!confirm('Delete this profile? Bids using it will fall back to the org default.')) return;
             btn.disabled = true;
             try {
-              var res = await fetch('/api/profiles/' + id + '/default', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
+              var res = await fetch('/api/profiles/' + encodeURIComponent(id), {
+                method: 'DELETE', credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+              });
               if (res.ok) {
-                tidyToast('Default updated', 'success');
-                setTimeout(function () { window.location.reload(); }, 400);
+                if (window.tidyToast) tidyToast('Profile deleted', 'success');
+                setTimeout(function () { window.location.href = '/app/pipeline/profiles?b=' + Date.now(); }, 400);
               } else {
                 var d = await res.json().catch(function () { return {}; });
-                tidyToast(d.message || 'Failed', 'error');
+                if (window.tidyToast) tidyToast(d.message || 'Failed', 'error');
                 btn.disabled = false;
               }
             } catch (err) {
-              tidyToast('Network error', 'error');
+              if (window.tidyToast) tidyToast('Network error', 'error');
               btn.disabled = false;
             }
-          } else if (action === 'delete') {
-            if (!confirm('Delete this profile? This cannot be undone.')) return;
-            btn.disabled = true;
+            return;
+          }
+          var setBtn = e.target.closest('[data-action="set-default"]');
+          if (setBtn) {
+            var popup2 = document.querySelector('.entity-popup[aria-hidden="false"]');
+            if (!popup2) return;
+            var id2 = popup2.getAttribute('data-entity-id') || '';
+            if (!id2) {
+              var sp2 = new URLSearchParams(window.location.search);
+              id2 = sp2.get('profile') || '';
+            }
+            if (!id2) return;
+            setBtn.disabled = true;
             try {
-              var res2 = await fetch('/api/profiles/' + id, { method: 'DELETE', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
+              var res2 = await fetch('/api/profiles/' + encodeURIComponent(id2) + '/default', {
+                method: 'POST', credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+              });
               if (res2.ok) {
-                tidyToast('Deleted', 'success');
-                setTimeout(function () { window.location.reload(); }, 400);
+                if (window.tidyToast) tidyToast('Set as default', 'success');
+                setTimeout(function () { window.location.href = '/app/pipeline/profiles?profile=' + encodeURIComponent(id2) + '&b=' + Date.now(); }, 400);
               } else {
                 var d2 = await res2.json().catch(function () { return {}; });
-                tidyToast(d2.message || 'Failed', 'error');
-                btn.disabled = false;
+                if (window.tidyToast) tidyToast(d2.message || 'Failed', 'error');
+                setBtn.disabled = false;
               }
             } catch (err) {
-              tidyToast('Network error', 'error');
-              btn.disabled = false;
+              if (window.tidyToast) tidyToast('Network error', 'error');
+              setBtn.disabled = false;
             }
           }
         });
+
+        function escape(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
       })();
-
-      // ----- Price-profile detail popup -----
-      var profilePopup = document.getElementById('profilePopup');
-      if (profilePopup) {
-        var ppName = profilePopup.querySelector('[data-popup="name"]');
-        var ppWage = profilePopup.querySelector('[data-popup="wage"]');
-        var ppOverhead = profilePopup.querySelector('[data-popup="overhead"]');
-        var ppProfit = profilePopup.querySelector('[data-popup="profit"]');
-        var ppConsumables = profilePopup.querySelector('[data-popup="consumables"]');
-        var ppTasks = profilePopup.querySelector('[data-popup="tasks"]');
-
-        function showOrHidePopup(el, html) {
-          if (html) { el.style.display = ''; el.innerHTML = html; }
-          else { el.style.display = 'none'; el.innerHTML = ''; }
-        }
-
-        function openProfilePopup(card) {
-          ppName.textContent = card.getAttribute('data-profile-name') || '';
-          ppWage.innerHTML = '$' + (card.getAttribute('data-profile-wage') || '0') + '<span class="profile-list-unit">/hr</span>';
-          ppOverhead.innerHTML = (card.getAttribute('data-profile-overhead') || '0') + '<span class="profile-list-unit">%</span>';
-          ppProfit.innerHTML = (card.getAttribute('data-profile-profit') || '0') + '<span class="profile-list-unit">%</span>';
-          ppConsumables.innerHTML = '$' + (card.getAttribute('data-profile-consumables') || '0') + '<span class="profile-list-unit">/sqft</span>';
-
-          try {
-            var tasks = JSON.parse(card.getAttribute('data-profile-tasks') || '[]');
-          } catch (e) { var tasks = []; }
-          if (tasks.length === 0) {
-            showOrHidePopup(ppTasks, '<span class="profile-popup-tasks-empty">No task rates set.</span>');
-          } else {
-            showOrHidePopup(ppTasks,
-              '<span class="profile-popup-tasks-label">Productivity (sqft/hr by task)</span>' +
-              '<ul class="profile-popup-tasks-list">' +
-              tasks.map(function (t) {
-                return '<li><span class="task-name">' + escape(t.task) + '</span><span class="task-rate">' + escape(String(t.rate)) + '</span></li>';
-              }).join('') +
-              '</ul>'
-            );
-          }
-
-          profilePopup.setAttribute('aria-hidden', 'false');
-          var closeBtn = profilePopup.querySelector('.profile-popup-close');
-          if (closeBtn) closeBtn.focus();
-        }
-
-        function closeProfilePopup() {
-          profilePopup.setAttribute('aria-hidden', 'true');
-        }
-
-        // Card click → open popup. Skip if click landed on Edit / Set default / Delete.
-        document.addEventListener('click', function (e) {
-          if (e.target.closest('[data-action="edit"], [data-action="set-default"], [data-action="delete"]')) return;
-          if (e.target.closest('[data-pf-action]')) return; // ignore form row buttons
-          if (e.target.closest('[data-profile-view]')) return; // overlay button has its own handler
-          var card = e.target.closest('.profile-list-card');
-          if (!card) return;
-          openProfilePopup(card);
-        });
-
-        // View-button click — also opens the popup. The overlay button
-        // is a11y-sweep 2026-08-11 pass 2: provides keyboard focus
-        // without nesting interactive controls inside the card.
-        document.addEventListener('click', function (e) {
-          var viewBtn = e.target.closest('[data-profile-view]');
-          if (!viewBtn) return;
-          var card = viewBtn.closest('.profile-list-card');
-          if (card) openProfilePopup(card);
-        });
-
-        // Backdrop + close button + ESC
-        profilePopup.addEventListener('click', function (e) {
-          if (e.target.closest('[data-profile-popup-close]')) closeProfilePopup();
-        });
-        document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape' && profilePopup.getAttribute('aria-hidden') === 'false') closeProfilePopup();
-        });
-      }
     </script>
-
-    <div class="profile-popup" id="profilePopup" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="profilePopupName">
-      <div class="profile-popup-backdrop" data-profile-popup-close></div>
-      <div class="profile-popup-card">
-        <button class="profile-popup-close" data-profile-popup-close aria-label="Close">×</button>
-        <div class="profile-popup-pill" id="profilePopupName" data-popup="name"></div>
-        <div class="profile-popup-rows">
-          <div class="profile-popup-row">
-            <span class="profile-list-label">Wage:</span>
-            <span class="profile-popup-value" data-popup="wage"></span>
-          </div>
-          <div class="profile-popup-row">
-            <span class="profile-list-label">Overhead:</span>
-            <span class="profile-popup-value" data-popup="overhead"></span>
-          </div>
-          <div class="profile-popup-row">
-            <span class="profile-list-label">Profit:</span>
-            <span class="profile-popup-value" data-popup="profit"></span>
-          </div>
-          <div class="profile-popup-row">
-            <span class="profile-list-label">Consumables:</span>
-            <span class="profile-popup-value" data-popup="consumables"></span>
-          </div>
-        </div>
-        <div class="profile-popup-tasks" data-popup="tasks"></div>
-      </div>
-    </div>
+    ${entityPopupScript(profilePopupConfig)}
   `;
 
   const { orgs } = await loadUserOrgs(c, user);
@@ -904,48 +478,6 @@ appProfiles.get('/', async (c) => {
     200,
     { 'Cache-Control': 'no-store' }
   );
-});
-
-// POST /app/profiles — handles the no-JS form submission for create.
-appProfiles.post('/', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.redirect('/app');
-
-  const db = getDb(c.env.DB);
-  const { orgs: userOrgs } = await loadUserOrgs(c, user);
-  if (userOrgs.length === 0) return c.redirect('/app');
-  const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
-
-  const form = await c.req.formData();
-  const name = String(form.get('name') ?? '').trim();
-  const wageDollars = parseFloat(String(form.get('wageDollars') ?? '0')) || 0;
-  const overheadPct = parseInt(String(form.get('overheadPct') ?? '0'), 10) || 0;
-  const profitPct = parseInt(String(form.get('profitPct') ?? '0'), 10) || 0;
-  const consumablesCents = parseInt(String(form.get('consumablesCents') ?? '0'), 10) || 0;
-  const productivityJson = String(form.get('productivity') ?? '{}');
-  let productivity: Record<string, number> = {};
-  try { productivity = JSON.parse(productivityJson); } catch { /* ignore */ }
-
-  if (!name) return c.text('name is required', 400);
-
-  const id = crypto.randomUUID().replace(/-/g, '');
-  const now = new Date();
-  await db.insert(schema.priceProfiles).values({
-    id,
-    orgId,
-    name,
-    isDefault: false,
-    wagePerHourCents: Math.round(wageDollars * 100),
-    overheadPct,
-    profitPct,
-    productivity,
-    consumablesPerSqftCents: consumablesCents,
-    region: null,
-    createdAt: now,
-    updatedAt: now,
-  });
-
-  return c.redirect('/app/profiles', 303);
 });
 
 export default appProfiles;
