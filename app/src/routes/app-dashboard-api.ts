@@ -45,6 +45,7 @@ import {
   WIDGET_IDS,
   DEFAULT_LAYOUT_JSON,
   getWidget,
+  getGlobalSearchResults,
   type WidgetId,
   type WidgetPayload,
 } from '../lib/dashboard-widgets';
@@ -140,9 +141,32 @@ dashboardApi.get('/widgets/:id/html', async (c) => {
     return c.html('', 200, { 'Cache-Control': 'no-store' });
   }
 
+  // Phase B v2 — data-density hints. The client passes the
+  // widget's current data-widget-size (3, 6, 9, or 12) and
+  // data-widget-height (short, medium, or tall) as query
+  // params, and the renderer picks compact / normal / expanded
+  // data accordingly. This is how the widget "auto-updates as
+  // soon as it can fit when resizing" — the user resizes, the
+  // JS refetches this endpoint with the new params, the
+  // body inner HTML is replaced with the new data. No
+  // overflow / scrollbar — the widget body always fits.
+  //
+  // Phase B v2 polish: 4 sizes instead of 3. The 9-col size
+  // gives finer control for widgets in the middle row (e.g.,
+  // an "invoices + activity" combo) without forcing the user
+  // to commit to the full 12-col width.
+  const sizeParam = parseInt(c.req.query('size') || '6', 10);
+  const size: 3 | 6 | 9 | 12 =
+    sizeParam === 3 || sizeParam === 6 || sizeParam === 9 || sizeParam === 12
+      ? sizeParam
+      : 6;
+  const heightParam = c.req.query('height') || 'medium';
+  const height: 'short' | 'medium' | 'tall' =
+    heightParam === 'short' || heightParam === 'medium' || heightParam === 'tall' ? heightParam : 'medium';
+
   try {
     const payload = await getWidget(id, c.env, org.id, org.tier);
-    const html = renderWidgetBody(payload, org.tier);
+    const html = renderWidgetBody(payload, org.tier, { size, height });
     return c.html(html, 200, { 'Cache-Control': 'no-store' });
   } catch (err) {
     console.error(`[dashboard] widget ${id} html render failed for org ${org.id}`, err);
@@ -251,7 +275,7 @@ dashboardApi.get('/layout', async (c) => {
  *  render only honors `hiddenWidgets`. Future v2: also use
  *  `widgets[].size` + `widgets[].position` to drive re-ordering. */
 export type LayoutShape = {
-  widgets: Array<{ id: string; size: 3 | 6 | 12; position: number }>;
+  widgets: Array<{ id: string; size: 3 | 6 | 9 | 12; position: number }>;
   hiddenWidgets: string[];
 };
 
@@ -297,6 +321,36 @@ export function validateLayoutShape(input: unknown):
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Phase B v2 — GET /search?q=...
+//
+// Org-wide search across customers, prospects, bids, and
+// invoices. Powers the global-search dashboard widget. The
+// client-side JS debounces input + calls this endpoint. Returns
+// at most 5 hits per entity kind (so 20 total max) — enough to
+// fill the dropdown without flooding it. Empty query → empty
+// hits. Query < 2 chars → empty hits (don't LIKE on 1 char).
+// ---------------------------------------------------------------------------
+
+dashboardApi.get('/search', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'unauthorized' }, 401);
+  const org = await resolveActiveOrg(c);
+  if (!org) return c.json({ error: 'no_active_org' }, 404);
+  const q = c.req.query('q') || '';
+  const limit = Math.min(parseInt(c.req.query('limit') || '5', 10) || 5, 10);
+  try {
+    const hits = await getGlobalSearchResults(c.env, org.id, q, limit);
+    return c.json({ q, hits }, 200, { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    console.error('[dashboard] search failed for org', org.id, err);
+    return c.json(
+      { error: 'search_failed', message: (err as Error).message },
+      502,
+    );
+  }
+});
 
 dashboardApi.put('/layout', async (c) => {
   const user = c.get('user');

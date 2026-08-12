@@ -34,10 +34,13 @@ import type {
   NumbersWidget,
   BidsByStatusWidget,
   TodayScheduleWidget,
+  TodayScheduleItem,
   RecentActivityWidget,
+  RecentActivityItem,
   ProspectsByStageWidget,
   AiDraftsWidget,
   InvoicesAgingWidget,
+  GlobalSearchWidget,
   WidgetPayload,
   WidgetId,
 } from './dashboard-widgets';
@@ -88,6 +91,7 @@ export const WIDGET_META: Record<WidgetId, { size: WidgetSize; eyebrow: string; 
   prospectsByStage: { size: 3, eyebrow: 'Prospects',  title: 'Prospects by stage' },
   aiDrafts:        { size: 3,  eyebrow: 'AI',         title: 'AI drafts this month' },
   invoicesAging:   { size: 6,  eyebrow: 'Invoices',   title: 'Invoices aging' },
+  globalSearch:    { size: 12, eyebrow: 'Global search', title: 'Global search' },
 };
 
 export function widgetShell(opts: WidgetShellOpts): string {
@@ -104,7 +108,20 @@ export function widgetShell(opts: WidgetShellOpts): string {
   const removeBtn = opts.isEditMode
     ? `<button type="button" class="dash-widget-remove" data-widget-remove="${escape(opts.id)}" aria-label="Remove ${escape(opts.title)} widget">×</button>`
     : '';
-  return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}"${editAttrs}${hiddenAttr}>
+  // Resize handle — visible only in edit mode. The user drags this
+  // to change the widget's column span AND/OR height. The JS
+  // snaps the width to {3, 6, 12} (clamped to [3, 12]) and the
+  // height to {short, medium, tall} so the layout stays pretty.
+  // The default size for the widget is in WIDGET_META; the
+  // resize is a per-widget override that's persisted in the
+  // layout. The handle is in the bottom-right corner with
+  // cursor: nwse-resize so the user can drag diagonally to
+  // resize both axes, or mostly horizontal/vertical to resize
+  // just one.
+  const resizeHandle = opts.isEditMode && !opts.hidden
+    ? `<div class="dash-widget-resize" data-widget-resize="${escape(opts.id)}" role="button" tabindex="0" aria-label="Resize ${escape(opts.title)} widget" title="Drag to resize — 3/6/12 cols, short/medium/tall height"></div>`
+    : '';
+  return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}" data-widget-height="medium"${editAttrs}${hiddenAttr}>
     <header class="dash-widget-head">
       <div class="dash-widget-eyebrow">${escape(opts.eyebrow)}</div>
       <h3 class="dash-widget-title">${escape(opts.title)}</h3>
@@ -122,7 +139,7 @@ export function widgetShell(opts: WidgetShellOpts): string {
         <span>Refresh</span>
       </button>
     </footer>
-    ${opts.isEditMode && !opts.hidden ? `<div class="dash-widget-resize" data-widget-resize="${escape(opts.id)}" role="button" tabindex="0" aria-label="Resize ${escape(opts.title)} widget" title="Drag to resize"></div>` : ''}
+    ${resizeHandle}
   </section>`;
 }
 
@@ -250,7 +267,10 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
 // Widget 3: today's schedule
 // ---------------------------------------------------------------------------
 
-export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
+export function renderTodayScheduleWidget(
+  data: TodayScheduleWidget,
+  opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
+): string {
   const isEmpty = data.items.length === 0;
   if (isEmpty) {
     return `<div class="dash-empty">
@@ -258,7 +278,21 @@ export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
         <a class="dash-btn dash-empty-cta" href="/app/team/schedule/new">Schedule a visit →</a>
       </div>`;
   }
-  const items = data.items.map((it) => {
+  // SIZE-FIT: if the actual data has fewer items than the
+  // density cap, show ALL of them. Prevents the
+  // "showing 5 but counting 8 with white space" symptom.
+  const cap = itemCountOf(densityOf(opts));
+  const count = Math.min(cap, data.items.length);
+  const size = opts.size ?? 6;
+  // Per-size column profile. Larger widgets show more columns
+  // per row (the data-status column is hidden at size 3, the
+  // address line is shown at size 9+, and at size 12 we
+  // prepend a "hours per crew" bar chart so the wider widget
+  // has more value than just more rows).
+  const crewChart = size === 12
+    ? renderScheduleHoursChart(data.items)
+    : '';
+  const items = data.items.slice(0, count).map((it) => {
     const startStr = formatTimeOfDay(it.startAt);
     const endStr = formatTimeOfDay(it.endAt);
     const statusClass = `dash-sched-status dash-sched-status-${it.status}`;
@@ -271,18 +305,57 @@ export function renderTodayScheduleWidget(data: TodayScheduleWidget): string {
       <div class="${statusClass}">${escape(statusLabel(it.status))}</div>
     </li>`;
   }).join('');
-  return `<ul class="dash-sched-list" role="list">${items}</ul>
+  return `<div class="dash-sched" data-size="${size}" data-height="${opts.height ?? 'medium'}">
+    ${crewChart}
+    <ul class="dash-sched-list" role="list">${items}</ul>
     <div class="dash-bars-foot">
       <span class="dash-bars-total">${data.items.length} of ${data.totalToday} today</span>
       <a class="dash-bars-cta" href="/app/team/schedule">View schedule →</a>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Schedule hours chart — only rendered at size 12. Sums the
+// hours each crew has scheduled today, then draws a small
+// horizontal bar chart. The "what does a bigger widget look
+// like" upgrade.
+// ---------------------------------------------------------------------------
+
+function renderScheduleHoursChart(items: TodayScheduleItem[]): string {
+  // Aggregate hours by crew.
+  const crewHours = new Map<string, number>();
+  for (const it of items) {
+    const hours = Math.max(0, (it.endAt - it.startAt) / (60 * 60 * 1000));
+    crewHours.set(it.crewName, (crewHours.get(it.crewName) ?? 0) + hours);
+  }
+  if (crewHours.size === 0) return '';
+  const sorted = Array.from(crewHours.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4); // top 4 crews
+  const maxH = Math.max(0.1, ...sorted.map(([, h]) => h));
+  const rows = sorted.map(([name, hours], i) => {
+    const pct = Math.round((hours / maxH) * 100);
+    return `<div class="dash-sched-chart-row" data-rank="${i + 1}">
+      <span class="dash-sched-chart-name">${escape(name)}</span>
+      <span class="dash-sched-chart-bar"><span style="width:${pct}%"></span></span>
+      <span class="dash-sched-chart-hours">${hours.toFixed(1)}h</span>
     </div>`;
+  }).join('');
+  return `<div class="dash-sched-chart" aria-label="Hours per crew today">
+    <span class="dash-sched-chart-label">Hours by crew</span>
+    ${rows}
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------
 // Widget 4: recent activity
 // ---------------------------------------------------------------------------
 
-export function renderRecentActivityWidget(data: RecentActivityWidget): string {
+export function renderRecentActivityWidget(
+  data: RecentActivityWidget,
+  opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
+): string {
   const isEmpty = data.items.length === 0;
   if (isEmpty) {
     return `<div class="dash-empty">
@@ -290,7 +363,35 @@ export function renderRecentActivityWidget(data: RecentActivityWidget): string {
         <a class="dash-btn dash-empty-cta" href="/app/import">Import existing bids →</a>
       </div>`;
   }
-  const items = data.items.map((it) => {
+  // Compact / normal / expanded data hint from the widget's
+  // current size + height. See densityOf for the matrix.
+  //
+  // SIZE-FIT DEFAULT: if the actual data has fewer items than
+  // the density cap, show ALL of them. This prevents the
+  // "showing 5 but counting 8 with a lot of white space"
+  // symptom — the widget is sized to its content, not to a
+  // fixed number, so showing fewer than the cap is the
+  // correct behavior.
+  const cap = itemCountOf(densityOf(opts));
+  const count = Math.min(cap, data.items.length);
+  // Per-size column profile. Larger widgets get more columns
+  // per item, so a 3-col widget shows just the label while a
+  // 12-col widget shows the full meta + a deep link. The
+  // data-density-mods class is used by the CSS to flip the
+  // grid columns per size.
+  const size = opts.size ?? 6;
+  const mods = `data-size="${size}" data-height="${opts.height ?? 'medium'}"`;
+  // Activity timeline (last 7 days). Only render at size 12
+  // (the "expanded" view) — the chart is the "what does a
+  // bigger widget look like" upgrade. We bucket events by
+  // day (oldest first) and emit a 7-bar sparkline SVG.
+  const timeline = size === 12
+    ? renderActivityTimeline(data.items)
+    : '';
+  const items = data.items.slice(0, count).map((it) => {
+    // Per-size column data. We render the same DOM and let
+    // the CSS pick which columns are visible. This keeps the
+    // server render pure-string.
     const actor = it.actorName ? `<span class="dash-activity-actor">${escape(it.actorName)}</span>` : '';
     const href = it.href
       ? `<a class="dash-activity-link" href="${escape(it.href)}" aria-label="View ${escape(it.label)}">view →</a>`
@@ -303,11 +404,58 @@ export function renderRecentActivityWidget(data: RecentActivityWidget): string {
       ${href}
     </li>`;
   }).join('');
-  return `<ul class="dash-activity-list" role="list">${items}</ul>
+  return `<div class="dash-activity" ${mods}>
+    ${timeline}
+    <ul class="dash-activity-list" role="list">${items}</ul>
     <div class="dash-bars-foot">
       <span class="dash-bars-total">Last ${data.items.length} events</span>
       <a class="dash-bars-cta" href="/app/audit">View audit log →</a>
-    </div>`;
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Activity timeline (sparkline). 7 bars, oldest on the left,
+// height proportional to the event count for that day. Only
+// rendered at size 12 (the "expanded" view). Pure SVG, no JS.
+// ---------------------------------------------------------------------------
+
+function renderActivityTimeline(items: RecentActivityItem[]): string {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  // 7 buckets: [6 days ago ... today]. We compute the count
+  // for each, then normalize against the max so the tallest
+  // bar fills ~70% of the 32px height.
+  const buckets = new Array(7).fill(0);
+  for (const it of items) {
+    const d = Math.floor((now - it.ts) / day);
+    if (d >= 0 && d < 7) buckets[6 - d]!++;
+  }
+  const max = Math.max(1, ...buckets);
+  const w = 100; // SVG width units (viewBox)
+  const h = 32;  // SVG height units
+  const barGap = 4;
+  const barW = (w - 6 * barGap) / 7;
+  const bars = buckets.map((c, i) => {
+    const bh = Math.max(2, (c / max) * (h - 4));
+    const x = i * (barW + barGap);
+    const y = h - bh;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="var(--primary)" fill-opacity="${0.35 + 0.45 * (c / max)}" />`;
+  }).join('');
+  const today = new Date(now);
+  const labels: string[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today.getTime() - i * day);
+    labels.push(d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 1));
+  }
+  const labelEls = labels.map((lbl, i) => {
+    const x = i * (barW + barGap) + barW / 2;
+    return `<text x="${x.toFixed(1)}" y="${(h + 10).toFixed(1)}" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" fill="var(--text-muted)">${lbl}</text>`;
+  }).join('');
+  return `<div class="dash-activity-timeline" aria-label="Last 7 days of activity">
+    <span class="dash-activity-timeline-label">Last 7 days</span>
+    <svg class="dash-activity-timeline-svg" viewBox="0 0 ${w} ${h + 12}" preserveAspectRatio="none" role="img" aria-hidden="true">${bars}${labelEls}</svg>
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -397,26 +545,63 @@ export function renderInvoicesAgingWidget(data: InvoicesAgingWidget): string {
   return isEmpty
     ? `<div class="dash-empty">
         <p>No invoices yet.</p>
-        <a class="dash-btn dash-empty-cta" href="/app/invoices">See invoices →</a>
+        <a class="dash-btn dash-empty-cta" href="/app/outbound/invoices">See invoices →</a>
       </div>`
     : `<div class="dash-aging">
-        <a class="dash-aging-cell dash-aging-overdue" href="/app/invoices?status=overdue">
+        <a class="dash-aging-cell dash-aging-overdue" href="/app/outbound/invoices?status=overdue">
           <div class="dash-aging-eyebrow">Overdue</div>
           <div class="dash-aging-num">${data.overdue.toLocaleString('en-US')}</div>
         </a>
-        <a class="dash-aging-cell dash-aging-due" href="/app/invoices?status=sent">
+        <a class="dash-aging-cell dash-aging-due" href="/app/outbound/invoices?status=sent">
           <div class="dash-aging-eyebrow">Due this week</div>
           <div class="dash-aging-num">${data.dueThisWeek.toLocaleString('en-US')}</div>
         </a>
-        <a class="dash-aging-cell dash-aging-paid" href="/app/invoices?status=paid">
+        <a class="dash-aging-cell dash-aging-paid" href="/app/outbound/invoices?status=paid">
           <div class="dash-aging-eyebrow">Paid this month</div>
           <div class="dash-aging-num">${data.paidThisMonth.toLocaleString('en-US')}</div>
         </a>
       </div>
       <div class="dash-bars-foot">
         <span class="dash-bars-total">${escape(formatCentsServer(data.outstandingCents))} outstanding</span>
-        <a class="dash-bars-cta" href="/app/money">View invoices →</a>
+        <a class="dash-bars-cta" href="/app/outbound/invoices">View invoices →</a>
       </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Phase B v2 — Widget 8: global search.
+//
+// Glassmorphic search bar that searches across customers, prospects,
+// bids, and invoices. The initial server render emits the search
+// input + an empty results container; the client-side JS
+// (app.ts) debounces user input and fetches /app/api/dashboard/search
+// to populate the results. The widget body sizes to its content
+// naturally — the input + a few result rows fit without scroll.
+// ---------------------------------------------------------------------------
+
+export function renderGlobalSearchWidget(data: GlobalSearchWidget): string {
+  // Render the results that the server knows about (none on
+  // initial render — the JS populates them). The input is always
+  // present; the results container is empty.
+  const resultsHtml = data.results.length === 0
+    ? `<div class="dash-search-empty" data-search-empty>Type 2+ characters to search customers, prospects, bids, and invoices.</div>`
+    : data.results.map((r) => `
+        <a class="dash-search-hit" href="${escape(r.href)}" data-search-kind="${escape(r.kind)}">
+          <span class="dash-search-hit-kind" data-kind="${escape(r.kind)}">${escape(r.kind)}</span>
+          <span class="dash-search-hit-label">${escape(r.label)}</span>
+          <span class="dash-search-hit-sub">${escape(r.sublabel)}</span>
+        </a>`).join('');
+  return `<div class="dash-search">
+    <div class="dash-search-input-wrap">
+      <svg class="dash-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      <input type="search" class="dash-search-input" data-search-input placeholder="Search customers, prospects, bids, invoices…" aria-label="Search" autocomplete="off" value="${escape(data.query)}" />
+    </div>
+    <div class="dash-search-results" data-search-results aria-live="polite">
+      ${resultsHtml}
+    </div>
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -432,6 +617,7 @@ export type AllWidgetsData = {
   prospectsByStage: ProspectsByStageWidget;
   aiDrafts: AiDraftsWidget;
   invoicesAging: InvoicesAgingWidget;
+  globalSearch: GlobalSearchWidget;
 };
 
 /** Render the inner body HTML for a single widget. Used by the
@@ -448,21 +634,61 @@ export type AllWidgetsData = {
  *  Unknown id throws — caller should have already validated
  *  against `WIDGET_IDS` from `dashboard-widgets.ts`.
  *  `aiDrafts` is hidden on non-Pro+ tiers; callers must not
- *  invoke for an org that shouldn't see it. */
+ *  invoke for an org that shouldn't see it.
+ *
+ *  `opts.size` + `opts.height` are the data-density hints
+ *  (see densityOf). List-based widgets honor them to pick
+ *  compact / normal / expanded data. Other widgets ignore them. */
+
+/** Density hint derived from the widget's data-widget-size +
+ *  data-widget-height. Controls how much data the list-based
+ *  widgets show (todaySchedule, recentActivity). The visual size
+ *  of the widget is determined by its content; the density is a
+ *  HINT for the renderer to pick compact / normal / expanded data.
+ *
+ *  - size 3 (any height)             → compact  (3 items)
+ *  - size 6, height short            → compact  (3 items)
+ *  - size 6, height medium (default) → normal   (6 items)
+ *  - size 6, height tall             → expanded (10 items)
+ *  - size 9, height short            → normal   (6 items)
+ *  - size 9, height medium           → expanded (10 items)
+ *  - size 9, height tall             → expanded (10 items)
+ *  - size 12, height short           → normal   (6 items)
+ *  - size 12, height medium          → expanded (10 items)
+ *  - size 12, height tall            → expanded (10 items) */
+function densityOf(opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' }): 'compact' | 'normal' | 'expanded' {
+  const size = opts.size ?? 6;
+  const height = opts.height ?? 'medium';
+  if (size === 3) return 'compact';
+  if (size === 6 && height === 'short') return 'compact';
+  if (size === 6 && height === 'tall') return 'expanded';
+  if (size === 12 && height === 'short') return 'normal';
+  if (size === 12) return 'expanded';
+  if (size === 9 && height === 'short') return 'normal';
+  if (size === 9) return 'expanded';
+  return 'normal';
+}
+
+function itemCountOf(d: 'compact' | 'normal' | 'expanded'): number {
+  return d === 'compact' ? 3 : d === 'normal' ? 6 : 10;
+}
+
 export function renderWidgetBody(
   payload: WidgetPayload,
   tier: Tier,
+  opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
 ): string {
   switch (payload.id) {
     case 'numbers':         return renderNumbersWidget(payload.data);
     case 'bidsByStatus':    return renderBidsByStatusWidget(payload.data);
-    case 'todaySchedule':   return renderTodayScheduleWidget(payload.data);
-    case 'recentActivity':  return renderRecentActivityWidget(payload.data);
+    case 'todaySchedule':   return renderTodayScheduleWidget(payload.data, opts);
+    case 'recentActivity':  return renderRecentActivityWidget(payload.data, opts);
     case 'prospectsByStage': return renderProspectsByStageWidget(payload.data);
     case 'aiDrafts':        return isAiDraftingAvailableForTier(tier)
                                 ? renderAiDraftsWidget(payload.data)
                                 : '';
     case 'invoicesAging':   return renderInvoicesAgingWidget(payload.data);
+    case 'globalSearch':    return renderGlobalSearchWidget(payload.data);
     default: {
       // Exhaustiveness — if a new id is added to WIDGET_IDS without
       // a case here, TS will fail to compile (the `as never` cast
@@ -473,14 +699,34 @@ export function renderWidgetBody(
 }
 
 
-/** Compose the dashboard widget row in a free-form 12-col grid.
+/** Compose the dashboard widget row in the v1 hand-placed
+ *  12-col layout.
  *
- *  Phase B v2: the grid is no longer hand-placed. The render
- *  reads `layout.widgets[].position` (0-indexed render order) +
- *  `layout.widgets[].size` (3 / 6 / 12 col span) and emits each
- *  widget as a `grid-column: span N` cell. The user re-arranges
- *  in Edit mode via drag-and-drop (the data-widget-id + data-
- *  widget-size attributes + DOM order drive the next save).
+ *  Layout (v1 + v2 widget set, see DASHBOARD-V2.md §PR 2):
+ *    Row 1: numbers (12, full width)
+ *    Row 2: bidsByStatus (6) + todaySchedule (6)
+ *    Row 3-4: bottom grid (12-col × 2-row):
+ *      - recentActivity (6 cols, spans both rows; left column)
+ *      - Right side (6 cols, 2 rows):
+ *          Row 3: aiDrafts (3) + prospectsByStage (3)  — Pro+
+ *                 OR prospectsByStage (6) alone — non-Pro+
+ *          Row 4: invoicesAging (6, full right column)
+ *
+ *  This is the v1 structure restored. The bottom 2-row grid is
+ *  what makes the layout feel right: aiDrafts and prospectsByStage
+ *  are 3-col "small" widgets stacked side-by-side, and invoicesAging
+ *  is 6-col "wide" sitting perfectly underneath them. A free-form
+ *  12-col auto-flowing grid can't replicate this because the
+ *  asymmetric recentActivity-spans-2-rows + right-side-2-rows
+ *  structure needs explicit row assignments. The CSS at
+ *  .dash-bottom-grid in page.ts does that.
+ *
+ *  Sizes: each widget has a PREDETERMINED DEFAULT from
+ *  WIDGET_META. The user CAN resize in edit mode (drag the
+ *  bottom-right handle to snap to {3, 6, 12} col spans), and
+ *  the resize is persisted as a per-widget override in the
+ *  layout. The render honors the override when it's a valid
+ *  3/6/12; otherwise it falls back to the WIDGET_META default.
  *
  *  Tier handling:
  *    - `aiDrafts` is hidden on non-Pro+ tiers. If the layout
@@ -495,15 +741,6 @@ export function renderWidgetBody(
  *      (data-hidden="1"). A restore tray below the grid lists
  *      every hidden widget for quick-glance discoverability.
  *
- *  Migration:
- *    The function is defensive about stale layouts. If a layout
- *    references an unknown widget id, the cell is skipped. If a
- *    known widget is missing from the layout, it gets appended
- *    at the end (using WIDGET_META size) so new widgets show up
- *    for orgs that have an old row. This is how v2 ships the
- *    prospectsByStage addition to existing orgs without a
- *    forced re-save.
- *
  *  The responsive 1-col stack on mobile is handled in CSS, not here. */
 export function renderDashboardWidgets(
   data: AllWidgetsData,
@@ -514,63 +751,91 @@ export function renderDashboardWidgets(
   const aiVisible = isAiDraftingAvailableForTier(tier);
   const hiddenSet = new Set(layout.hiddenWidgets);
 
-  // Build a Map<id, {size, position}> from the layout, applying
-  // the free-form rules. Filter out unknown ids + the aiDrafts
+  // Build a Map<id, size> from the layout. The size is the user's
+  // resize override if it's a valid 3/6/12, otherwise the
+  // WIDGET_META default. Filter out unknown ids + the aiDrafts
   // cell on non-AI tiers. If a known widget is missing from the
-  // layout, append it at the end with its WIDGET_META size.
-  const byId = new Map<WidgetId, { size: 3 | 6 | 12; position: number }>();
+  // layout, append it with the WIDGET_META size.
+  const byId = new Map<WidgetId, 3 | 6 | 12>();
   for (const w of layout.widgets) {
     if (!(WIDGET_IDS as readonly string[]).includes(w.id)) continue;
     if (w.id === 'aiDrafts' && !aiVisible) continue;
-    byId.set(w.id as WidgetId, { size: w.size, position: w.position });
+    const meta = WIDGET_META[w.id as WidgetId];
+    const size: 3 | 6 | 12 =
+      (w.size === 3 || w.size === 6 || w.size === 12) ? w.size : meta.size;
+    byId.set(w.id as WidgetId, size);
   }
   for (const id of WIDGET_IDS) {
     if (id === 'aiDrafts' && !aiVisible) continue;
     if (!byId.has(id)) {
-      // New widget not in the persisted layout — append at the
-      // end using the WIDGET_META default size. This is how
-      // prospectsByStage lands for orgs that have a v1 row.
       const meta = WIDGET_META[id];
-      if (meta) {
-        byId.set(id, { size: meta.size, position: 1_000 + WIDGET_IDS.indexOf(id) });
-      }
+      byId.set(id, meta.size);
     }
   }
 
-  // Sort by position for render order.
-  const ordered = Array.from(byId.entries()).sort((a, b) => a[1].position - b[1].position);
-
-  // Render each widget. In edit mode, hidden widgets get the
-  // placeholder shell (so the user can click to restore); in
-  // normal mode they're omitted. Visible widgets honor the
-  // size from the layout.
-  const cells: string[] = [];
-  for (const [id, { size }] of ordered) {
+  // Helper: render a widget's shell, with hidden state.
+  // Hidden widgets are omitted in normal mode and rendered as a
+  // "click to restore" placeholder in edit mode.
+  const wrap = (id: WidgetId, body: string): string => {
     const meta = WIDGET_META[id];
-    if (!meta) continue;
-    const body = renderWidgetBodyById(id, data);
+    const size = byId.get(id)!;
     if (hiddenSet.has(id)) {
       if (isEditMode) {
-        cells.push(widgetShell({
+        return widgetShell({
           id, size, eyebrow: meta.eyebrow,
           title: meta.title, body: '', isEditMode, hidden: true,
-        }));
+        });
       }
-      // normal mode: omit
-      continue;
+      return '';
     }
-    cells.push(widgetShell({ id, size, eyebrow: meta.eyebrow, title: meta.title, body, isEditMode }));
-  }
+    return widgetShell({ id, size, eyebrow: meta.eyebrow, title: meta.title, body, isEditMode });
+  };
+
+  // Row 1: global search (12, full width). The glassmorphic
+  // search bar lives at the top of the dashboard so the user
+  // can search the org without scrolling. It returns no inner
+  // data from the per-widget endpoint — the search results
+  // come from /app/api/dashboard/search on user input.
+  const search = wrap('globalSearch', renderGlobalSearchWidget(data.globalSearch));
+
+  // Row 2: numbers (12, full width).
+  const numbers = wrap('numbers', renderNumbersWidget(data.numbers));
+
+  // Row 3: bidsByStatus (6) + todaySchedule (6).
+  const bids = wrap('bidsByStatus', renderBidsByStatusWidget(data.bidsByStatus));
+  const schedule = wrap('todaySchedule', renderTodayScheduleWidget(data.todaySchedule));
+
+  // Row 3-4: bottom grid.
+  // - Left: recentActivity spans both rows (6 cols × 2 rows).
+  // - Right: row 3 has aiDrafts (3) + prospectsByStage (3) on
+  //   Pro+ tiers, OR prospectsByStage (6) alone on non-Pro+.
+  //   Row 4 has invoicesAging (6, full right column).
+  const activity = wrap('recentActivity', renderRecentActivityWidget(data.recentActivity));
+  const prospects = wrap('prospectsByStage', renderProspectsByStageWidget(data.prospectsByStage));
+  const ai = aiVisible ? wrap('aiDrafts', renderAiDraftsWidget(data.aiDrafts)) : '';
+  const aging = wrap('invoicesAging', renderInvoicesAgingWidget(data.invoicesAging));
+
+  const row3Right = aiVisible
+    ? `${ai}${prospects}`
+    : `<div class="dash-prospects-wide">${prospects}</div>`;
+  const row3Class = aiVisible ? 'dash-bottom-grid' : 'dash-bottom-grid dash-bottom-grid-no-ai';
 
   // Phase A v2 — restore tray (only in edit mode + hidden widgets).
   const tray = isEditMode && layout.hiddenWidgets.length > 0
     ? renderRestoreTray(layout.hiddenWidgets)
     : '';
 
-  return `<div class="dash-grid-v2"${isEditMode ? ' data-dash-grid="1"' : ''}>
-    ${cells.join('\n    ')}
-    ${tray}
-  </div>`;
+  return `<div class="dash-row">${search}</div>
+    <div class="dash-row">${numbers}</div>
+    <div class="dash-row">${bids}${schedule}</div>
+    <div class="${row3Class}">
+      ${activity}
+      <div class="dash-bottom-grid-right">
+        <div class="dash-bottom-grid-row3">${row3Right}</div>
+        <div class="dash-bottom-grid-row4">${aging}</div>
+      </div>
+    </div>
+    ${tray}`;
 }
 
 /** Internal — dispatch by id to the right body renderer. Centralized
@@ -587,6 +852,7 @@ function renderWidgetBodyById(id: WidgetId, data: AllWidgetsData): string {
     case 'prospectsByStage': return renderProspectsByStageWidget(data.prospectsByStage);
     case 'aiDrafts':         return renderAiDraftsWidget(data.aiDrafts);
     case 'invoicesAging':    return renderInvoicesAgingWidget(data.invoicesAging);
+    case 'globalSearch':     return renderGlobalSearchWidget(data.globalSearch);
   }
 }
 

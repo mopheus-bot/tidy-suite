@@ -22,7 +22,7 @@
  *  - The functions are pure with respect to `env.DB`; no module-level
  *    state, no caching. Per-widget caching is a v2 concern.
  */
-import { and, eq, gte, lte, sql, desc, inArray, or } from 'drizzle-orm';
+import { and, eq, gte, like, lte, sql, desc, inArray, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
@@ -44,6 +44,7 @@ export const WIDGET_IDS = [
   'aiDrafts',
   'invoicesAging',
   'prospectsByStage',
+  'globalSearch',
 ] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 
@@ -127,6 +128,36 @@ export type InvoicesAgingWidget = {
   outstandingCents: number;
 };
 
+/** Phase B v2 — Global search widget. A single search box
+ *  that searches across the org's customers, buildings,
+ *  prospects, bids, and invoices. The widget body is a
+ *  glassmorphic search input with a results dropdown below.
+ *  The server-side render just emits the input; the
+ *  client-side JS handles the debounced fetch + result
+ *  rendering. */
+export type GlobalSearchHit = {
+  /** The entity kind: customer | building | prospect | bid | invoice. */
+  kind: 'customer' | 'building' | 'prospect' | 'bid' | 'invoice';
+  /** Stable id for the deep-link href. */
+  id: string;
+  /** Primary label (e.g. customer name, bid title). */
+  label: string;
+  /** Optional secondary line (e.g. "Bid #abc · $4,200"). */
+  sublabel: string;
+  /** Deep-link href to the entity detail page. */
+  href: string;
+};
+
+export type GlobalSearchWidget = {
+  /** Empty on the initial server render — the client-side JS
+   *  populates this as the user types. The route returns an
+   *  empty array; the per-widget endpoint also returns an
+   *  empty array (search results come from /api/dashboard/search). */
+  results: GlobalSearchHit[];
+  /** The initial query the widget should display (usually empty). */
+  query: string;
+};
+
 /** Discriminated union. The route returns one of these by widget id. */
 export type WidgetPayload =
   | { id: 'numbers'; data: NumbersWidget }
@@ -135,7 +166,8 @@ export type WidgetPayload =
   | { id: 'recentActivity'; data: RecentActivityWidget }
   | { id: 'prospectsByStage'; data: ProspectsByStageWidget }
   | { id: 'aiDrafts'; data: AiDraftsWidget }
-  | { id: 'invoicesAging'; data: InvoicesAgingWidget };
+  | { id: 'invoicesAging'; data: InvoicesAgingWidget }
+  | { id: 'globalSearch'; data: GlobalSearchWidget };
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -409,7 +441,7 @@ function deriveHref(action: string, targetType: string | null, targetId: string 
   if (!targetType || !targetId) return null;
   switch (targetType) {
     case 'bid':       return `/app/bids/${targetId}`;
-    case 'invoice':   return `/app/invoices/${targetId}`;
+    case 'invoice':   return `/app/outbound/invoices/${targetId}`;
     case 'customer':  return `/app/customers/${targetId}`;
     case 'building':  return `/app/buildings/${targetId}`;
     case 'prospect':  return `/app/prospects/${targetId}`;
@@ -566,6 +598,159 @@ export async function getInvoicesAgingWidget(
 }
 
 // ---------------------------------------------------------------------------
+// Phase B v2 — global search.
+//
+// Searches across the org's customers, prospects, bids, and
+// invoices (no buildings or crews yet — those are nested under
+// customers / team respectively, and the user lands there from
+// the parent deep-link). The query is a plain `LIKE %q%` against
+// the relevant display fields. D1's `LIKE` is case-insensitive
+// for ASCII by default; the OR-of-LIKEs is wrapped in a single
+// query per entity kind so the cost is bounded by the number of
+// entity kinds (5), not rows.
+// ---------------------------------------------------------------------------
+
+export async function getGlobalSearchResults(
+  env: Env,
+  orgId: string,
+  query: string,
+  limit: number = 5,
+): Promise<GlobalSearchHit[]> {
+  const q = query.trim();
+  if (q.length < 2) return []; // don't search on 0/1 chars
+  const db = getDb(env.DB);
+  const pattern = `%${q}%`;
+
+  // Fire 4 searches in parallel. Each returns up to `limit` rows.
+  // We dedupe by (kind, id) at the bottom.
+  const [customers, prospects, bids, invoices] = await Promise.all([
+    db
+      .select({
+        id: schema.customers.id,
+        name: schema.customers.name,
+        contactName: schema.customers.contactName,
+      })
+      .from(schema.customers)
+      .where(
+        and(
+          eq(schema.customers.orgId, orgId),
+          or(
+            like(schema.customers.name, pattern),
+            like(schema.customers.contactName, pattern),
+            like(schema.customers.contactEmail, pattern),
+            like(schema.customers.contactPhone, pattern),
+          ),
+        ),
+      )
+      .limit(limit),
+
+    db
+      .select({
+        id: schema.prospects.id,
+        name: schema.prospects.name,
+        status: schema.prospects.status,
+      })
+      .from(schema.prospects)
+      .where(
+        and(
+          eq(schema.prospects.orgId, orgId),
+          or(
+            like(schema.prospects.name, pattern),
+            like(schema.prospects.contactName, pattern),
+            like(schema.prospects.contactEmail, pattern),
+          ),
+        ),
+      )
+      .limit(limit),
+
+    db
+      .select({
+        id: schema.bids.id,
+        title: schema.bids.title,
+        status: schema.bids.status,
+        totalCents: schema.bids.totalCents,
+      })
+      .from(schema.bids)
+      .where(
+        and(
+          eq(schema.bids.orgId, orgId),
+          or(
+            like(schema.bids.title, pattern),
+            like(schema.bids.id, pattern),
+            like(schema.bids.coverSubtitle, pattern),
+          ),
+        ),
+      )
+      .limit(limit),
+
+    db
+      .select({
+        id: schema.invoices.id,
+        invoiceNumber: schema.invoices.invoiceNumber,
+        status: schema.invoices.status,
+        totalCents: schema.invoices.totalCents,
+      })
+      .from(schema.invoices)
+      .where(
+        and(
+          eq(schema.invoices.orgId, orgId),
+          or(
+            like(schema.invoices.invoiceNumber, pattern),
+            like(schema.invoices.notes, pattern),
+            like(schema.invoices.id, pattern),
+          ),
+        ),
+      )
+      .limit(limit),
+  ]);
+
+  const hits: GlobalSearchHit[] = [];
+  for (const c of customers) {
+    if (!c.name) continue;
+    hits.push({
+      kind: 'customer',
+      id: c.id,
+      label: c.name,
+      sublabel: c.contactName ? `Contact: ${c.contactName}` : 'Customer',
+      href: `/app/pipeline/customers/${encodeURIComponent(c.id)}`,
+    });
+  }
+  for (const p of prospects) {
+    if (!p.name) continue;
+    hits.push({
+      kind: 'prospect',
+      id: p.id,
+      label: p.name,
+      sublabel: p.status ? `Stage: ${p.status}` : 'Prospect',
+      href: `/app/pipeline/prospects/${encodeURIComponent(p.id)}`,
+    });
+  }
+  for (const b of bids) {
+    if (!b.title) continue;
+    const dollars = b.totalCents ? `$${(b.totalCents / 100).toFixed(0)}` : '';
+    hits.push({
+      kind: 'bid',
+      id: b.id,
+      label: b.title,
+      sublabel: [b.status, dollars].filter(Boolean).join(' · '),
+      href: `/app/pipeline/bids/${encodeURIComponent(b.id)}`,
+    });
+  }
+  for (const i of invoices) {
+    if (!i.invoiceNumber && !i.id) continue;
+    const dollars = i.totalCents ? `$${(i.totalCents / 100).toFixed(0)}` : '';
+    hits.push({
+      kind: 'invoice',
+      id: i.id,
+      label: i.invoiceNumber || `Invoice ${i.id.slice(0, 8)}`,
+      sublabel: [i.status, dollars].filter(Boolean).join(' · '),
+      href: `/app/outbound/invoices/${encodeURIComponent(i.id)}`,
+    });
+  }
+  return hits;
+}
+
+// ---------------------------------------------------------------------------
 // Dispatcher — used by the route layer.
 // ---------------------------------------------------------------------------
 
@@ -584,6 +769,7 @@ export async function getWidget(
     case 'prospectsByStage': return { id: 'prospectsByStage', data: await getProspectsByStageWidget(env, orgId) };
     case 'aiDrafts':        return { id: 'aiDrafts', data: await getAiDraftsWidget(env, orgId, tier) };
     case 'invoicesAging':   return { id: 'invoicesAging', data: await getInvoicesAgingWidget(env, orgId) };
+    case 'globalSearch':    return { id: 'globalSearch', data: { results: [], query: '' } };
     default: {
       // Exhaustiveness check. The cast to `never` will fail the type
       // checker if WidgetId gets a new value and this switch is not
@@ -610,24 +796,29 @@ export async function getWidget(
  *  widget was added in PR 2 (was a 6-widget default in PR 1 + PR 4).
  *
  *  Layout sketch:
- *    Row 1: numbers (12)
- *    Row 2: bidsByStatus (6) + todaySchedule (6)
- *    Row 3: recentActivity (6) + aiDrafts (3) + prospectsByStage (3)
- *    Row 4: invoicesAging (6) + (gap, user can drag a widget here)
+ *    Row 1: globalSearch (12, glassmorphic)
+ *    Row 2: numbers (12)
+ *    Row 3: bidsByStatus (6) + todaySchedule (6)
+ *    Row 4: recentActivity (6) + aiDrafts (3) + prospectsByStage (3)
+ *    Row 5: invoicesAging (6) + (gap, user can drag a widget here)
  *
  *  The free-form 12-col grid is a 12-track CSS grid; the user can
- *  re-arrange via drag-and-drop in Edit mode (Phase B v2). The
- *  render function reads `position` to order widgets and `size` to
- *  set the grid-column span. */
+ *  REORDER via drag-and-drop in Edit mode (Phase B v2) but cannot
+ *  resize — the `size` values here are documentation, not the
+ *  source of truth. The render uses WIDGET_META.size (in
+ *  `src/lib/dashboard-render.ts`) for every cell. The `position`
+ *  field is the source of truth for render order and is the only
+ *  field the user can mutate. */
 export const DEFAULT_LAYOUT_JSON = JSON.stringify({
   widgets: [
-    { id: 'numbers',          size: 12, position: 0 },
-    { id: 'bidsByStatus',     size: 6,  position: 1 },
-    { id: 'todaySchedule',    size: 6,  position: 2 },
-    { id: 'recentActivity',   size: 6,  position: 3 },
-    { id: 'aiDrafts',         size: 3,  position: 4 },
-    { id: 'prospectsByStage', size: 3,  position: 5 },
-    { id: 'invoicesAging',    size: 6,  position: 6 },
+    { id: 'globalSearch',     size: 12, position: 0 },
+    { id: 'numbers',          size: 12, position: 1 },
+    { id: 'bidsByStatus',     size: 6,  position: 2 },
+    { id: 'todaySchedule',    size: 6,  position: 3 },
+    { id: 'recentActivity',   size: 6,  position: 4 },
+    { id: 'aiDrafts',         size: 3,  position: 5 },
+    { id: 'prospectsByStage', size: 3,  position: 6 },
+    { id: 'invoicesAging',    size: 6,  position: 7 },
   ],
   hiddenWidgets: [],
 });

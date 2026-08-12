@@ -353,6 +353,104 @@ Before PR 1 starts:
 
 **Dashboard v1 is feature-complete per this spec.** All 7 widgets, 11 feature cards, 4 process flows, edit mode + layout save, real per-widget partial refresh — all shipped and live at `tidyhq.app/app`. Test count: 527 (was 485 at session start). 6 commits pushed to `origin/main`. Live deploy status: `pnpm deploy` succeeds (Worker ships, cache-purge gracefully degrades on auth errors).
 
+## v2 polish — 2026-08-12 close-out
+
+The original 7-widget library shipped in a v1 release (2026-08-11).
+This v2 pass was a full UI/UX polish + resize-system rebuild
+triggered by a 3-axis design critique: the buttons were off-brand,
+the resize snapped to 3 sizes with inconsistent feel, and the
+list-based widgets sized to a fixed item count instead of
+hugging the data.
+
+### What changed
+
+| Area | Before | After |
+|---|---|---|
+| Search widget | 1 size, no label, glassmorphic but no focus ring | "Global search" label, focus state = 3px purple oval pill (not rectangular text-field ring) |
+| Edit bar buttons | Square outlined, no visual hierarchy | Purple-pill Save + ghost-pill Cancel + 9999px-radius refresh; "Edit dashboard" = primary pill with pencil icon |
+| Remove × | Loud `--danger` red × on every widget (default state) | Neutral muted × in low-alpha ink bg, turns red on hover only |
+| Restore placeholder | Random red × on loud red-on-cream bg | "Hidden — click to restore" with small purple dot, soft dashed border |
+| Width sizes | 3 sizes `{3, 6, 12}` | 4 sizes `{3, 6, 9, 12}` — 9-col fills the "half-row + third-row" in-between |
+| Height step interval | 60px | 80px — each step feels deliberate, not jittery |
+| Per-size columns | Same DOM at every size | `data-size` + `data-height` attrs on the body; CSS flips grid columns per size (3-col hides status + deep link, 6-col is standard, 9+ opens up) |
+| Charts at size 12 | None | Activity gets a 7-day SVG sparkline above the list; schedule gets an "Hours by crew" bar chart (top 4 crews, purple→amber gradient) |
+| Activity widget default | 5 items shown, 8 total, white space (user-reported bug) | `Math.min(cap, data.items.length)` — shows ALL data when total < cap, widget hugs content (no scroll, no min-height, no white space) |
+
+### Resize step intervals (locked)
+
+Each step is a fixed pixel size, snapped cleanly:
+
+- **Width:** 4 locked widths `{3, 6, 9, 12}`. Each step = exactly one `cellWidth` (computed at drag start from `.dash-row` container width minus `11 * 28px` gap). Drag 1 cell-width → next snap. No half-steps.
+- **Height:** 3 locked heights `{short, medium, tall}`. Each step = 80px. Drag 80px → next snap. No jittery half-steps.
+
+The drag handle stays in the bottom-right corner with `cursor: nwse-resize` so the user can drag diagonally (both axes) or mostly horizontal/vertical (one axis). Keyboard parity: arrows on the focused handle cycle both axes, Enter/Space jumps to the next step.
+
+### What the size 12 "expanded" view looks like
+
+Focused views become more useful at larger sizes — the user gets
+charts + more items, not just more whitespace.
+
+- **Activity:** 7-day SVG sparkline (oldest → today, bars sized by event count, weekday labels M-T-W-T-F-S-S). Below the chart, the activity list (10 items, expanded density).
+- **Today's schedule:** "Hours by crew" bar chart (top 4 crews by hours today, purple→amber gradient bar per crew, hours decimal). Below the chart, the schedule list (10 items).
+
+Charts are pure SVG / pure HTML, no JS — the data is computed server-side at render time.
+
+### No-scroll rule (locked)
+
+The user's hard rule: "we should NEVER scroll within a widget like that. EVER. that defeats the ENTIRE purpose."
+
+- `.dash-widget-body` has no `overflow: auto/scroll`. The widget body sizes to its content.
+- Height variants (`short` / `medium` / `tall`) are data-density hints passed via `?height=` to the per-widget endpoint, NOT visual constraints. No `min-height` / `max-height` on the body.
+- The widget refetches its body when the user resizes, with the new size + height params. The renderer picks `compact (3)` / `normal (6)` / `expanded (10)` items via `densityOf(opts)`.
+
+### Density matrix (locked)
+
+```text
+size 3  + any height            → compact  (3 items)
+size 6  + short                 → compact  (3)
+size 6  + medium (default)      → normal   (6)
+size 6  + tall                  → expanded (10)
+size 9  + short                 → normal   (6)
+size 9  + medium                → expanded (10)
+size 9  + tall                  → expanded (10)
+size 12 + short                 → normal   (6)
+size 12 + medium                → expanded (10)  + chart
+size 12 + tall                  → expanded (10)  + chart
+```
+
+Default opts (no size/height) → `size 6, medium` → `normal` (6).
+
+### Default-layout (`DEFAULT_LAYOUT_JSON`)
+
+```js
+[
+  { id: 'globalSearch',     size: 12, position: 0 },
+  { id: 'numbers',          size: 12, position: 1 },
+  { id: 'bidsByStatus',     size: 6,  position: 2 },
+  { id: 'todaySchedule',    size: 6,  position: 3 },
+  { id: 'recentActivity',   size: 6,  position: 4 },
+  { id: 'aiDrafts',         size: 3,  position: 5 },
+  { id: 'prospectsByStage', size: 3,  position: 6 },
+  { id: 'invoicesAging',    size: 6,  position: 7 },
+]
+```
+
+The layout's `position` field is captured for forward-compat but does NOT change the visual order — the v1 hand-placed row structure (search / numbers / bids+schedule / activity-spans-2-rows + right-side-2-rows) is fixed by the CSS.
+
+### Operational notes for v2
+
+1. **`CFUT_TOKEN` still expired.** Same as the v1 close-out — Worker ships fine, only marketing-surface cache is stale. Regenerate the token at https://dash.cloudflare.com/profile/api-tokens (scope: `Zone:Cache:Edit` on `tidyhq.app`) and paste as `CFUT_TOKEN=...` in `app/.dev.vars`.
+2. **The verify script (`scripts/verify-dashboard-v2.cjs`) is the canary.** Per the cross-agent memory rule "post-deploy: always run a non-headless browser smoke test in the same session" — `pnpm deploy` alone is NOT enough. Run the Playwright verify script after every deploy that touches a JS-heavy dashboard surface. The dashGrid regression (caught by this script on 2026-08-12) would have shipped undetected otherwise.
+3. **The Chromium focus-ring gotcha** (cross-agent memory rule) is in `~/.morgan/agents/morgan/memory/MEMORY.md`. When adding a new custom-styled input, add `box-shadow: none; appearance: none; -webkit-appearance: none; border-radius: 9999px;` to the base rule and `:focus { outline: none !important; box-shadow: none !important; border-color: transparent !important; }` to the focus state. Otherwise the browser draws a 5px purple rectangular ring on top of your custom ring.
+
+### Close-out stats
+
+- **Live:** `https://tidyhq.app/app` (version `0a3532a7-19cc-44b0-bc50-699250eede97` at session close).
+- **Tests:** 642 passing (was 527 at v1 close). 5 new tests for the v2 polish.
+- **Typecheck:** clean.
+- **Verify script:** 18/18 pass in non-headless Playwright (v1 structure + glassmorphic + focus state + 4-size matrix + brand buttons + non-red remove).
+
+
 **Operational notes for the next session picking this up:**
 
 1. **Regenerate the `CFUT_TOKEN` in `app/.dev.vars`** — the current token returned 401 from Cloudflare's `purge_cache` endpoint on 2026-08-11. The deploy script no longer fails on this (it warns and continues), but the marketing surface cache is stale until the new token is in place. Steps: https://dash.cloudflare.com/profile/api-tokens → "Create Token" → "Edit Cloudflare Pages" or custom with `Zone:Cache:Edit` scope on `tidyhq.app` → paste the new token as `CFUT_TOKEN=...` in `app/.dev.vars`.

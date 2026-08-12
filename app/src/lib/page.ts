@@ -371,6 +371,60 @@ a:hover { color: var(--terra-deep); }
   }
 }
 
+/* btn-amber — the global primary CTA. Was previously defined only
+   on /app/team, which meant every other page (schedule-new,
+   timesheet Apply, profile Create, etc.) rendered the button
+   unstyled. The single source of truth lives here now. */
+.btn-amber {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #E8B847 85%, transparent) 0%,
+    color-mix(in srgb, #E8B847 65%, transparent) 100%
+  );
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, #E8B847 60%, transparent);
+  border-radius: 14px;
+  padding: 10px 22px;
+  font-weight: 600; font-size: 15px;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+    0 8px 20px rgba(0, 0, 0, 0.3),
+    0 2px 4px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.15);
+  transition: transform 200ms ease, box-shadow 200ms ease, background 200ms ease;
+}
+.btn-amber:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #E8B847 95%, transparent) 0%,
+    color-mix(in srgb, #E8B847 75%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 10px 24px rgba(0, 0, 0, 0.36),
+    0 3px 6px rgba(0, 0, 0, 0.22);
+}
+.btn-amber:active { transform: translateY(0); }
+.btn-amber:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.btn-amber:focus-visible {
+  outline: 2px solid color-mix(in srgb, #E8B847 90%, transparent);
+  outline-offset: 3px;
+}
+
 /* §21 — Hamburger menu (topbar right side, signed-in only).
    The 5 topbar items (org picker, Profile, Settings, Concierge,
    Sign out) collapse into a single 36x36 button that opens a
@@ -2586,53 +2640,86 @@ a:hover { color: var(--terra-deep); }
     inset 0 -2px 4px rgba(0, 0, 0, 0.1),
     inset 0 2px 3px rgba(255, 255, 255, 0.6);
 }
-.prospect-popup-name {
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 32px; font-weight: 700; line-height: 1.1;
-  margin: 0; color: var(--ink);
-  letter-spacing: -0.01em;
-  flex: 1;
+.prospect-popup-header {
+  display: flex; align-items: center; gap: 16px; margin-bottom: 8px;
 }
 .prospect-popup-status {
   display: inline-flex; align-items: center;
-  background: rgba(167, 139, 250, 0.4);
-  color: #5a2ca0;
   border-radius: 999px;
   padding: 6px 14px;
   font-size: 13px; font-weight: 500;
   text-transform: capitalize;
-  flex-shrink: 0;
-  margin-top: 12px;
+  margin-left: auto;
 }
-.prospect-popup-contact-name {
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 18px; font-weight: 400; color: var(--ink);
-  margin: 0 0 16px; opacity: 0.85;
-  padding-left: 72px;
+.prospect-popup-status-new       { background: rgba(167, 139, 250, 0.4); color: #5a2ca0; }
+.prospect-popup-status-contacted { background: rgba(91, 158, 232, 0.35); color: #1c4a85; }
+.prospect-popup-status-quoted   { background: rgba(212, 175, 55, 0.4); color: #6b4f00; }
+.prospect-popup-status-won      { background: rgba(111, 191, 115, 0.4); color: #1f5a2a; }
+.prospect-popup-status-lost     { background: rgba(199, 90, 60, 0.3); color: #6b0000; }
+
+/* Latest-bid callout — compact row with status pill + amount + age. */
+.prospect-popup-latest-bid {
+  margin-top: 4px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  display: flex; flex-direction: column; gap: 8px;
 }
-.prospect-popup-line {
-  font-size: 16px; color: var(--ink); line-height: 1.5;
-  margin: 0 0 6px; padding-left: 72px;
+.prospect-popup-latest-bid-row {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
 }
-.prospect-popup-line .label {
-  display: inline-block; min-width: 100px;
-  color: rgba(0, 0, 0, 0.72);
+.prospect-popup-latest-bid-status {
+  display: inline-block;
+  text-transform: capitalize;
+  font-size: 12px; font-weight: 500;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(0, 0, 0, 0.78);
 }
-.prospect-popup-divider {
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
-  margin: 16px 0;
-  padding-left: 72px;
+.prospect-popup-latest-bid-amount {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 16px; font-weight: 500;
+  color: var(--ink);
 }
-.prospect-popup-notes {
-  font-size: 16px; color: var(--ink); line-height: 1.5;
-  margin: 0 0 4px; padding-left: 72px;
+.prospect-popup-latest-bid-date {
+  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  margin-left: auto;
 }
-.prospect-popup-notes strong { font-weight: 700; }
+.prospect-popup-latest-bid-link {
+  font-size: 13px;
+  color: var(--primary);
+  text-decoration: none;
+}
+.prospect-popup-latest-bid-link:hover { text-decoration: underline; }
+
+/* "Updated <date>" line in the form-footer. Small, muted. */
 .prospect-popup-updated {
-  margin-top: 16px;
-  font-size: 14px; color: rgba(0, 0, 0, 0.72);
-  padding-left: 72px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.55);
 }
+
+/* Action buttons (Re-engage, Convert to customer) — inline at
+   the right of the form-footer. */
+.prospect-popup-action {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  padding: 6px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+.prospect-popup-action:hover { background: rgba(102, 51, 153, 0.08); }
+.prospect-popup-action-primary {
+  background: var(--primary);
+  color: var(--on-primary, #F5EFE6);
+}
+.prospect-popup-action-primary:hover { background: var(--primary-deep); }
 
 /* =============================================================================
    Bid / Building / Invoice list cards.
@@ -3186,6 +3273,285 @@ a:hover { color: var(--terra-deep); }
   gap: 24px;
   margin-top: 32px;
 }
+/* v1 hand-placed layout. The bottom 2-row grid is the key —
+   recentActivity spans both rows on the left (6 cols × 2 rows),
+   and the right side is a 6-col × 2-row grid with aiDrafts (3)
+   + prospectsByStage (3) on row 3 and invoicesAging (6) on row 4.
+   This is what the v1 review meant by "invoices fit in perfectly
+   underneath both" — invoicesAging is the same width as the
+   aiDrafts+prospectsByStage pair stacked above it. A free-form
+   12-col auto-flow grid can't reproduce this without explicit row
+   assignments, which is why the v1 hand-placed structure is
+   back. Drag-and-drop is scoped per-container (see the JS in
+   app.ts); the user can swap widgets WITHIN a row but the row
+   structure itself is fixed by the CSS. */
+
+/* Phase B v2 — global search widget. Glassmorphic search bar
+   with fully rounded ends (the "liquid glass" look — frosted
+   blur, semi-transparent surface, soft border, glow shadow).
+   The input is centered with a magnifying-glass icon on the
+   left and a clear button on the right. Results drop in below
+   as a list of deep-linkable hits grouped by entity kind. */
+.dash-search {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dash-search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  /* Fully rounded — the "pill" / "liquid glass" shape. */
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  /* The wrap's border is part of the resting state. On focus
+     we DON'T change border-color (we just add the 3px ring via
+     box-shadow on :focus-within) — otherwise the user sees two
+     outlines: the 1px rectangular border AND the 3px oval
+     ring. Keep the border neutral always. */
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    0 8px 32px rgba(36, 21, 56, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  padding: 0 18px;
+  transition: box-shadow 200ms ease, border-color 200ms ease;
+}
+.dash-search-input-wrap:focus-within {
+  /* ONLY the 3px oval ring on focus. The wrap's border stays
+     its resting white-translucent color. Adding a 1px purple
+     border-color change here would create a redundant
+     rectangular outline (the 1px border is rectangular even
+     though the wrap is 9999px-radius) — the user wants only
+     the oval pill ring, so we keep the focus state to one
+     visual signal: the 3px box-shadow ring. */
+  box-shadow:
+    0 0 0 3px rgba(102, 51, 153, 0.55),
+    0 12px 40px rgba(102, 51, 153, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.dash-search-icon {
+  flex-shrink: 0;
+  color: var(--primary);
+  margin-right: 12px;
+  opacity: 0.75;
+}
+.dash-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  border: 0;
+  outline: 0;
+  /* Chromium / Edge / WebKit add a 5px purple box-shadow focus
+     ring on form controls via :focus-visible — outline: 0 alone
+     doesn't suppress it. We kill it explicitly here AND in
+     the :focus / :focus-visible selectors below, so the user
+     only sees the 3px oval ring on the wrap (no redundant
+     rectangular outline on the input itself). */
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  padding: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  /* If anything leaks, follow the pill shape so it never
+     looks rectangular. */
+  border-radius: 9999px;
+}
+.dash-search-input:focus,
+.dash-search-input:focus-visible,
+.dash-search-input:focus-within {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+.dash-search-input::placeholder {
+  color: var(--text-muted);
+  font-style: italic;
+}
+/* The native search clear button on webkit/edge — we restyle it
+   to fit the glassmorphic look. */
+.dash-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: var(--text-muted);
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 4l8 8M12 4l-8 8' stroke='black' stroke-width='2' fill='none' stroke-linecap='round'/></svg>") center / contain no-repeat;
+  cursor: pointer;
+  opacity: 0.6;
+}
+.dash-search-input::-webkit-search-cancel-button:hover {
+  opacity: 1;
+  background: var(--primary);
+}
+
+.dash-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* The results container is also glassmorphic + fully rounded,
+     matching the input. It appears below the input when there
+     are results. */
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  padding: 8px;
+  box-shadow: 0 4px 16px rgba(36, 21, 56, 0.06);
+}
+.dash-search-empty {
+  padding: 12px 16px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
+}
+.dash-search-hit {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.5);
+  text-decoration: none;
+  color: var(--ink);
+  transition: background 150ms ease, transform 150ms ease;
+}
+.dash-search-hit:hover {
+  background: rgba(255, 255, 255, 0.85);
+  transform: translateY(-1px);
+}
+.dash-search-hit-kind {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  font-weight: 600;
+  text-align: center;
+  background: rgba(102, 51, 153, 0.12);
+  color: var(--primary);
+}
+.dash-search-hit-kind[data-kind="customer"]  { background: rgba(102, 51, 153, 0.14); color: #5a2ca0; }
+.dash-search-hit-kind[data-kind="prospect"]  { background: rgba(212, 175, 55, 0.18); color: #6b4f00; }
+.dash-search-hit-kind[data-kind="bid"]       { background: rgba(91, 158, 232, 0.18); color: #1c4a85; }
+.dash-search-hit-kind[data-kind="invoice"]   { background: rgba(111, 191, 115, 0.20); color: #1f5a2a; }
+.dash-search-hit-label {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-search-hit-sub {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.dash-row {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 28px;
+}
+.dash-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: auto auto;
+  gap: 28px;
+}
+.dash-bottom-grid > [data-widget-id="recentActivity"] {
+  grid-column: span 6;
+  grid-row: span 2;
+}
+.dash-bottom-grid-right {
+  grid-column: span 6;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 28px;
+  min-height: 0;
+}
+.dash-bottom-grid-row3,
+.dash-bottom-grid-row4 {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 28px;
+  min-height: 0;
+}
+.dash-bottom-grid-row3 .dash-widget { grid-column: span 3; }
+.dash-bottom-grid-row4 .dash-widget { grid-column: span 6; }
+/* On non-AI tiers, aiDrafts is hidden so prospectsByStage fills
+   the full 6 cols on row 3 instead of 3. The wide wrapper drops
+   the 3-col split. */
+.dash-prospects-wide {
+  grid-column: span 6;
+}
+.dash-prospects-wide .dash-widget { grid-column: span 6; }
+
+/* Phase B v2 — resize handle. A small bottom-right corner on
+   every visible widget in edit mode. The cursor flips to
+   nwse-resize on hover (the standard "resize from corner"
+   affordance). The user drags it to change the column span;
+   the JS snaps to {3, 6, 12} and clamps to [3, 12]. The
+   data-resizing=1 attr (set during the drag) gives the
+   widget a primary-colored outline so the operator sees the
+   change in real time. The visual triangle is rendered with
+   two CSS borders on a CSS after pseudo so it scales crisply. */
+.dash-widget-resize {
+  display: none;
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  cursor: nwse-resize;
+  background: rgba(102,51,153,0.12);
+  border-radius: 4px;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  z-index: 5;
+  transition: background 120ms ease;
+}
+.dash-widget-resize::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--primary);
+  border-bottom: 2px solid var(--primary);
+  opacity: 0.7;
+}
+.dash-widget-resize:hover {
+  background: rgba(102,51,153,0.22);
+}
+.dash-widget-resize:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.dash-row .dash-widget-resize,
+.dash-bottom-grid-row3 .dash-widget-resize,
+.dash-bottom-grid-row4 .dash-widget-resize {
+  display: inline-flex;
+}
+.dash-row .dash-widget[data-resizing="1"],
+.dash-bottom-grid-row3 .dash-widget[data-resizing="1"],
+.dash-bottom-grid-row4 .dash-widget[data-resizing="1"] {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 .dash-widget {
   grid-column: span 12;
   background: var(--paper);
@@ -3198,7 +3564,10 @@ a:hover { color: var(--terra-deep); }
     0 4px 12px rgba(0,0,0,0.30);
   display: flex;
   flex-direction: column;
-  min-height: 220px;
+  /* The widget sizes to its content — no min-height or
+     max-height. data-widget-height is a data-density hint
+     for the per-widget endpoint, not a visual constraint.
+     See the .dash-widget-body rule above. */
   transition: transform 200ms ease, box-shadow 200ms ease;
 }
 .dash-widget:hover {
@@ -3209,6 +3578,7 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-widget[data-widget-size="6"]  { grid-column: span 6; }
 .dash-widget[data-widget-size="3"]  { grid-column: span 3; }
+.dash-widget[data-widget-size="9"]  { grid-column: span 9; }
 .dash-widget[data-widget-size="12"] { grid-column: span 12; }
 
 /* PR 4b — Edit Dashboard mode.
@@ -3222,13 +3592,14 @@ a:hover { color: var(--terra-deep); }
 .dash-edit-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
-  padding: 12px 14px;
+  padding: 14px 18px;
   background: var(--paper);
   border: 1px solid rgba(36,21,56,0.10);
-  border-radius: 12px;
-  margin-bottom: 16px;
+  border-radius: 14px;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 8px rgba(36, 21, 56, 0.04);
 }
 .dash-edit-hint {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -3237,6 +3608,7 @@ a:hover { color: var(--terra-deep); }
   letter-spacing: 0.04em;
   flex: 1 1 auto;
   min-width: 200px;
+  line-height: 1.5;
 }
 .dash-edit-error {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -3267,14 +3639,16 @@ a:hover { color: var(--terra-deep); }
   align-items: center;
   justify-content: center;
   min-height: 88px;
-  background: rgba(102,51,153,0.04);
-  border: 1px dashed rgba(102,51,153,0.45);
+  background: rgba(102, 51, 153, 0.03);
+  border: 1px dashed rgba(102, 51, 153, 0.32);
   border-radius: 14px;
   cursor: pointer;
   color: var(--primary);
+  transition: background 150ms ease, border-color 150ms ease;
 }
 .dash-widget[data-hidden="1"]:hover {
-  background: rgba(102,51,153,0.08);
+  background: rgba(102, 51, 153, 0.08);
+  border-color: rgba(102, 51, 153, 0.55);
 }
 .dash-widget[data-hidden="1"] .dash-widget-body,
 .dash-widget[data-hidden="1"] .dash-widget-foot,
@@ -3285,9 +3659,22 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-widget[data-hidden="1"] .dash-widget-head {
   margin-bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dash-widget[data-hidden="1"] .dash-widget-head::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(102, 51, 153, 0.12);
+  position: relative;
+  flex-shrink: 0;
 }
 .dash-widget[data-hidden="1"] .dash-widget-head::after {
-  content: 'Widget hidden — click to restore';
+  content: 'Hidden — click to restore';
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 12px;
   color: var(--primary);
@@ -3296,22 +3683,25 @@ a:hover { color: var(--terra-deep); }
 }
 .dash-widget-remove {
   /* Hidden by default. Shown only when the parent widget has
-     data-edit-mode="1". */
+     data-edit-mode="1". The × used to be red (--danger) which
+     screamed "warning" on every widget — too loud. Now it's a
+     neutral cream pill that turns red on hover only when the
+     user is actively aiming to remove. */
   display: none;
   position: absolute;
   top: 10px;
   right: 10px;
-  background: rgba(199,90,60,0.10);
-  color: var(--danger);
+  background: rgba(36, 21, 56, 0.06);
+  color: var(--text-muted);
   border: 0;
   border-radius: 50%;
   width: 24px;
   height: 24px;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 150ms ease;
+  transition: background 150ms ease, color 150ms ease;
   font-family: inherit;
 }
 .dash-widget-remove:hover {
@@ -3352,7 +3742,26 @@ a:hover { color: var(--terra-deep); }
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* CRITICAL: no overflow, ever. The widget sizes to its content.
+     Scrolling within a widget defeats the whole point of
+     resizing — the user resizes to see more or less, not to
+     trigger a scrollbar. If the content does not fit at the
+     current size, the widget refetches a different amount of
+     data (see the per-widget endpoint size= and height= params
+     plus the client-side refetch on resize). */
 }
+
+/* Phase B v2 — data-density hint. The data-widget-height
+   attribute is a HINT for how much data the widget should
+   fetch, not a visual constraint. The widget body sizes to
+   its content naturally. The three buckets (short/medium/tall)
+   are passed to the per-widget endpoint as ?height= and the
+   widget renders compact / normal / expanded data
+   respectively. No min-height or max-height — the widget
+   body fits the content. */
+.dash-widget[data-widget-height="short"]  { /* data hint: compact  */ }
+.dash-widget[data-widget-height="medium"] { /* data hint: normal   */ }
+.dash-widget[data-widget-height="tall"]   { /* data hint: expanded */ }
 .dash-widget-foot {
   margin-top: 14px;
   padding-top: 12px;
@@ -3406,15 +3815,72 @@ a:hover { color: var(--terra-deep); }
    comfortable touch target on mobile without dominating the row. */
 .dash-btn-sm {
   min-height: 32px;
-  padding: 0 10px 0 8px;
-  border-radius: 6px;
+  padding: 0 12px;
+  /* Pill radius for the brand-new dashboard buttons. The icon
+     button variant (.dash-btn-icon) overrides to 6px for the
+     square touch target. */
+  border-radius: 999px;
 }
+/* Icon button — square touch target with the same geometry as
+   .dash-btn-sm but rounded corners. Used for the widget refresh
+   icon (the icon-only square version). */
+.dash-btn-icon {
+  border-radius: 6px;
+  padding: 0 8px;
+}
+/* Primary CTA — the brand purple pill on cream surfaces. Used by
+   the "Edit dashboard" / "Save layout" buttons. Filled purple
+   with cream text, soft purple glow, fully rounded. The .dash-btn
+   geometry (font, letter-spacing, transition) is inherited. */
+.dash-btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+  border-radius: 999px;
+  padding: 0 16px;
+  box-shadow:
+    0 0 0 0 rgba(102, 51, 153, 0),
+    0 4px 12px rgba(102, 51, 153, 0.20);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.dash-btn-primary:hover {
+  background: var(--primary-deep);
+  border-color: var(--primary-deep);
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 4px rgba(102, 51, 153, 0.12),
+    0 6px 16px rgba(102, 51, 153, 0.28);
+}
+.dash-btn-primary:active {
+  transform: translateY(0);
+}
+/* Ghost cancel — outlined neutral for the Cancel / Discard button
+   next to the primary save. Subtle but legible. */
+.dash-btn-ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: rgba(36, 21, 56, 0.18);
+  border-radius: 999px;
+  padding: 0 14px;
+  font-weight: 500;
+}
+.dash-btn-ghost:hover {
+  background: rgba(36, 21, 56, 0.04);
+  border-color: rgba(36, 21, 56, 0.30);
+}
+/* Refresh button — a small inline pill that sits in the widget
+   footer. The dashed-border-when-hovering pattern from the old
+   refresh looked noisy; we use a soft purple-tinted hover. */
 .dash-widget-refresh {
-  color: var(--primary);
+  color: var(--text-muted);
   border: 0;
+  border-radius: 999px;
+  padding: 0 10px;
+  font-weight: 500;
 }
 .dash-widget-refresh:hover {
-  background: rgba(102,51,153,0.08);
+  background: rgba(102, 51, 153, 0.08);
   color: var(--primary-deep);
 }
 .dash-widget-refresh.is-loading svg {
@@ -3597,6 +4063,133 @@ a:hover { color: var(--terra-deep); }
   letter-spacing: 0.04em;
 }
 .dash-activity-link:hover { color: var(--primary-deep); }
+
+/* Activity timeline (7-day sparkline). Only rendered at size
+   12. The 7 bars are pure SVG with weekday labels; the
+   wrapper is a flex row so the label sits to the left of the
+   chart. */
+.dash-activity-timeline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: rgba(102, 51, 153, 0.04);
+  border: 1px solid rgba(102, 51, 153, 0.10);
+  border-radius: 10px;
+}
+.dash-activity-timeline-label {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  font-weight: 500;
+}
+.dash-activity-timeline-svg {
+  flex: 1;
+  height: 44px;
+  min-width: 0;
+}
+
+/* Schedule hours chart (top-N crews by hours today). Only
+   rendered at size 12. A small flex-column of rows; each row
+   has the crew name, a horizontal bar (purple), and the hours
+   total. */
+.dash-sched-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  background: rgba(102, 51, 153, 0.04);
+  border: 1px solid rgba(102, 51, 153, 0.10);
+  border-radius: 10px;
+}
+.dash-sched-chart-label {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+.dash-sched-chart-row {
+  display: grid;
+  grid-template-columns: 100px 1fr 50px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.dash-sched-chart-name {
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-sched-chart-bar {
+  display: block;
+  height: 6px;
+  background: rgba(102, 51, 153, 0.10);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.dash-sched-chart-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary) 0%, var(--amber) 100%);
+  border-radius: 3px;
+  transition: width 200ms ease;
+}
+.dash-sched-chart-hours {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+  letter-spacing: 0.04em;
+}
+
+/* Per-size column profile. Larger widgets get more columns
+   per row so the wider geometry actually shows more info, not
+   just more whitespace. The CSS uses [data-size="N"] on the
+   widget body wrapper to flip the grid-template-columns.
+   - size 3: hide status, drop the meta line, keep just the
+     building + time (3-col widget is too narrow for status)
+   - size 6: standard — time + body + status
+   - size 9: same as 6 but the building row gets a 2-line
+     layout (building + address line) when one is available
+   - size 12: same as 9 plus the chart shown above the list */
+.dash-sched[data-size="3"] .dash-sched-item {
+  grid-template-columns: 80px 1fr;
+  padding: 8px 10px;
+}
+.dash-sched[data-size="3"] .dash-sched-status {
+  display: none;
+}
+.dash-sched[data-size="9"] .dash-sched-item,
+.dash-sched[data-size="12"] .dash-sched-item {
+  grid-template-columns: 130px 1fr auto;
+  padding: 10px 14px;
+}
+.dash-sched[data-size="3"] .dash-sched-time {
+  font-size: 12px;
+}
+
+/* Activity widget per-size profile. The activity item is a
+   flex row (body + link); at size 3 we drop the link so the
+   item stays compact. */
+.dash-activity[data-size="3"] .dash-activity-item {
+  padding: 6px 8px;
+}
+.dash-activity[data-size="3"] .dash-activity-link {
+  display: none;
+}
+.dash-activity[data-size="3"] .dash-activity-meta {
+  font-size: 10px;
+  margin-top: 1px;
+}
 
 /* Widget 5 — AI drafts (Pro+ only) */
 .dash-ai { padding: 8px 0 4px; flex: 1; display: flex; flex-direction: column; }
@@ -4029,7 +4622,7 @@ export function renderShell(opts: {
   env: 'signed-in' | 'signed-out';
   user: SessionUser | null;
   topnav?: TopNavItem[];
-  /** User's orgs with `isActive` flag. If provided, the org switcher renders in the topbar. */
+  /** User's orgs with isActive flag. If provided, the org switcher renders in the topbar. */
   orgs?: OrgSummary[];
   /** Trial state for the active org. When `isActive: true`, a countdown banner
    *  renders between the topbar and the page body. Hidden otherwise. */
@@ -4042,7 +4635,7 @@ export function renderShell(opts: {
 }): string {
   const { title, body, env, topnav, orgs, trial, currentPath } = opts;
   // Find the topnav item that best matches the current path. Longest href wins,
-  // so a path like /app/bids/123 prefers `Bids` over `Dashboard`.
+  // so a path like /app/bids/123 prefers Bids over Dashboard.
   const activeHref = (() => {
     if (!topnav || topnav.length === 0 || !currentPath) return undefined;
     const sorted = [...topnav].sort((a, b) => b.href.length - a.href.length);
@@ -4064,7 +4657,7 @@ export function renderShell(opts: {
 
   // Trial countdown banner — only renders when the org is currently in trial.
   // Hidden for paying customers, expired trials (cron will demote to free),
-  // and never-trialled orgs. Keep `data-trial` for the (future) cookie-free
+  // and never-trialled orgs. Keep data-trial for the (future) cookie-free
   // JS countdown — not wired yet.
   const trialBannerHtml = trial && trial.isActive ? renderTrialBanner(trial) : '';
 
@@ -4406,10 +4999,15 @@ function renderOrgMenuItems(orgs: OrgSummary[]): string {
 export const APP_TOPNAV: TopNavItem[] = [
   { href: '/app', label: 'Dashboard' },
   { href: '/app/pipeline', label: 'Pipeline' },
-  { href: '/app/team', label: 'Team' },
-  // PR 2 (2026-08-11): the canonical URL is now /app/money. The
-  // /app/invoices legacy URL 301's to /app/money in src/index.ts.
-  { href: '/app/money', label: 'Invoicing' },
+  { href: '/app/team', label: 'Teams' },
+  // NAV-RESTRUCTURE PR 5 (2026-08-12): "Invoicing" rolled up into
+  // the new Outbound section. The Outbound tab groups everything
+  // the office sends out — emails (bid follow-ups, invoice
+  // reminders, re-engagement), invoicing, and the planned
+  // contracts surface. The legacy /app/money URL 301s to
+  // /app/outbound/invoices in src/index.ts so existing
+  // bookmarks + integrations keep working.
+  { href: '/app/outbound', label: 'Outbound' },
 ];
 
 /**
