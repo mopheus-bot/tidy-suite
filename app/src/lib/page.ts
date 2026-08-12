@@ -151,7 +151,8 @@ a:hover { color: var(--terra-deep); }
 /* Topbar */
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 18px 32px;
+  min-height: 64px;
+  padding: 12px 32px;
   border-bottom: 1px solid var(--rule);
   position: sticky; top: 0; z-index: 10;
   background: rgba(36, 21, 56, 0.85);
@@ -241,9 +242,10 @@ a:hover { color: var(--terra-deep); }
   gap: 2px;
   margin-left: 24px;
   padding: 4px;
-  background: rgba(36, 21, 56, 0.6);
+  background: rgba(36, 21, 56, 0.7);
   border: 1px solid var(--rule);
   border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(245, 239, 230, 0.04);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -259,34 +261,41 @@ a:hover { color: var(--terra-deep); }
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease, text-shadow 200ms ease;
+  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease, text-shadow 200ms ease, transform 100ms ease;
 }
 .tab-segmented a:hover {
   color: #F5D678;
   background: rgba(102, 51, 153, 0.12);
 }
+.tab-segmented a:active { transform: translateY(1px); }
 .tab-segmented a.active {
   color: var(--paper);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--primary) 78%, transparent) 0%,
-    color-mix(in srgb, var(--primary) 55%, transparent) 100%
+    color-mix(in srgb, var(--primary) 80%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 60%, transparent) 100%
   );
-  border: 1px solid rgba(245, 239, 230, 0.2);
+  border: 1px solid rgba(245, 239, 230, 0.22);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
     0 4px 12px rgba(0, 0, 0, 0.32),
     0 1px 3px rgba(0, 0, 0, 0.18);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.tab-segmented a.active:hover {
+  /* On the active segment, hover is subtle — just brighten the
+     gradient a touch and lift the shadow. */
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 85%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 65%, transparent) 100%
+  );
 }
 .tab-segmented a:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
   outline-offset: 3px;
 }
-
-.user-info { display: inline-flex; align-items: center; gap: 16px; }
-.user-email { color: var(--paper-2); font-size: 14px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* §21 — Hamburger menu (topbar right side, signed-in only).
    The 5 topbar items (org picker, Profile, Settings, Concierge,
@@ -335,8 +344,34 @@ a:hover { color: var(--terra-deep); }
   z-index: 100;
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
+  transform-origin: top right;
+  animation: topbar-menu-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .topbar-menu[hidden] { display: none; }
+@keyframes topbar-menu-in {
+  from { opacity: 0; transform: scale(0.96) translateY(-6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topbar-menu { animation: none; }
+}
+/* Backdrop overlay — only rendered on mobile when the sheet is open.
+   The .topbar-menu-backdrop is a sibling of the menu; the JS adds/
+   removes it. Desktop uses outside-click instead. */
+.topbar-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 99;
+  animation: topbar-backdrop-in 200ms ease;
+}
+@keyframes topbar-backdrop-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topbar-menu-backdrop { animation: none; }
+}
 .topbar-menu-section { padding: 6px 0; }
 .topbar-menu-label {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -364,6 +399,24 @@ a:hover { color: var(--terra-deep); }
 .topbar-menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .topbar-menu-item.danger { color: var(--danger); }
 .topbar-menu-item.danger:hover { background: rgba(199, 90, 60, 0.12); }
+/* The active section in the merged sheet (e.g. when the user is
+   on /app/team and the hamburger shows "Team" highlighted).
+   The segmented control on desktop is the primary indicator; the
+   active class here mirrors the same visual on mobile. */
+.topbar-menu-item.active {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font-weight: 600;
+}
+.topbar-menu-item.active::before {
+  content: '';
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  margin-right: 8px;
+  flex-shrink: 0;
+}
 /* Org switcher rows live inside the popup Section 1; reuse the
    existing .org-menu-item styles but lock the colors for the
    light popup background (ink + rule work in both contexts). */
@@ -1695,13 +1748,13 @@ a:hover { color: var(--terra-deep); }
   .greeting h1 { font-size: 32px; }
   .page-head h1 { font-size: 32px; }
   .shell, .shell-narrow { padding: 32px 20px 48px; }
-  .topbar { padding: 14px 20px; }
-  .user-email { display: none; }
+  .topbar { padding: 12px 20px; }
   .tab-segmented { display: none; }
   .topbar-hamburger { width: 40px; height: 40px; }
   /* The hamburger menu is a full-height sheet on mobile.
-     Slides from the right, fills the viewport height,
-     scrolls if content overflows. */
+     Slides in from the right; the desktop popup animation
+     flips to a translateX transform on mobile. The sheet
+     shadows the page content for depth. */
   .topbar-menu {
     position: fixed;
     top: 0; right: 0;
@@ -1714,6 +1767,16 @@ a:hover { color: var(--terra-deep); }
     border-top: 0; border-right: 0; border-bottom: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    transform-origin: right center;
+    animation: topbar-sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    box-shadow: -16px 0 48px rgba(0, 0, 0, 0.45);
+  }
+  @keyframes topbar-sheet-in {
+    from { transform: translateX(100%); }
+    to   { transform: translateX(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .topbar-menu { animation: none; }
   }
   .topbar-menu-section--mobile-only { display: block; }
   .topbar-menu-divider--mobile-only { display: block; }
@@ -1736,7 +1799,7 @@ a:hover { color: var(--terra-deep); }
   border-bottom: 1px solid rgba(212, 160, 85, 0.35);
   color: var(--paper);
   font-size: 14px;
-  position: sticky; top: 65px; z-index: 9;
+  position: sticky; top: 64px; z-index: 9;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -3532,6 +3595,7 @@ export function renderShell(opts: {
   // highlighted via aria-current="page".
   const topbarRight = env === 'signed-in'
     ? `<div class="topbar-hamburger-wrap" data-hamburger-wrap>
+        <div class="topbar-menu-backdrop" data-hamburger-backdrop hidden></div>
         <button class="topbar-hamburger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="topbar-menu">
           <span class="hamburger-line" aria-hidden="true"></span>
           <span class="hamburger-line" aria-hidden="true"></span>
@@ -3540,7 +3604,7 @@ export function renderShell(opts: {
         <div class="topbar-menu" id="topbar-menu" role="menu" hidden>
           <div class="topbar-menu-section topbar-menu-section--mobile-only">
             <div class="topbar-menu-label">Sections</div>
-            ${(topnav ?? []).map((n) => `<a class="topbar-menu-item" href="${escape(n.href)}" role="menuitem"${n.href === activeHref ? ' aria-current="page"' : ''}>${escape(n.label)}</a>`).join('')}
+            ${(topnav ?? []).map((n) => `<a class="topbar-menu-item${n.href === activeHref ? ' active' : ''}" href="${escape(n.href)}" role="menuitem"${n.href === activeHref ? ' aria-current="page"' : ''}>${escape(n.label)}</a>`).join('')}
           </div>
           <div class="topbar-menu-divider topbar-menu-divider--mobile-only" role="separator"></div>
           ${hasMultipleOrgs ? `
@@ -3709,15 +3773,34 @@ export function renderShell(opts: {
     // Concierge, Sign out) with a single button + popup. Outside
     // click and Escape both close; focus moves to the first menu
     // item on open and returns to the trigger on close.
+    //
+    // On mobile, the popup is a full-height sheet (slides in from
+    // the right, see the @media (max-width: 768px) block above).
+    // A backdrop is rendered behind the sheet; clicking the
+    // backdrop closes the menu.
     (function () {
       var wrap = document.querySelector('[data-hamburger-wrap]');
       if (!wrap) return;
       var trigger = wrap.querySelector('.topbar-hamburger');
       var popup = wrap.querySelector('.topbar-menu');
+      var backdrop = wrap.querySelector('[data-hamburger-backdrop]');
       if (!trigger || !popup) return;
       function openMenu() {
         popup.hidden = false;
         trigger.setAttribute('aria-expanded', 'true');
+        if (backdrop) {
+          backdrop.hidden = false;
+          // aria-modal on the sheet so screen readers know focus
+          // is contained while the sheet is open. The desktop
+          // popup is a transient dropdown (not a modal), but
+          // the mobile sheet is a full-height surface that
+          // takes over the viewport, so aria-modal applies.
+          if (window.matchMedia && window.matchMedia('(max-width: 768px)').matches) {
+            popup.setAttribute('aria-modal', 'true');
+          } else {
+            popup.removeAttribute('aria-modal');
+          }
+        }
         var first = popup.querySelector('.topbar-menu-item, .org-menu-item');
         if (first && typeof first.focus === 'function') first.focus();
       }
@@ -3725,6 +3808,8 @@ export function renderShell(opts: {
         if (popup.hidden) return;
         popup.hidden = true;
         trigger.setAttribute('aria-expanded', 'false');
+        popup.removeAttribute('aria-modal');
+        if (backdrop) backdrop.hidden = true;
         if (returnFocus) trigger.focus();
       }
       function toggleMenu() {
@@ -3734,6 +3819,12 @@ export function renderShell(opts: {
         ev.stopPropagation();
         toggleMenu();
       });
+      // Backdrop click closes the menu (mobile).
+      if (backdrop) {
+        backdrop.addEventListener('click', function () {
+          closeMenu(false);
+        });
+      }
       // Outside-click closes the popup.
       document.addEventListener('click', function (ev) {
         if (popup.hidden) return;

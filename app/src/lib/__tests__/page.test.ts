@@ -387,4 +387,43 @@ describe('renderShell — segmented topnav (NAV-RESTRUCTURE PR 1, 2026-08-11)', 
     expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.topbar-menu\s*\{[\s\S]*position:\s*fixed/);
     expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.topbar-menu-section--mobile-only\s*\{\s*display:\s*block/);
   });
+
+  it('mobile sheet has a slide-in animation (translateX) and a depth shadow', () => {
+    const html = renderShell(baseOpts('/app'));
+    // Slide-in from the right.
+    expect(html).toMatch(/@keyframes topbar-sheet-in\s*\{[\s\S]*transform:\s*translateX\(100%\)/);
+    // Depth shadow on the sheet.
+    expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.topbar-menu[\s\S]*box-shadow:\s*-16px 0 48px/);
+    // Respects prefers-reduced-motion.
+    expect(html).toMatch(/@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*\.topbar-menu\s*\{[\s\S]*animation:\s*none/);
+  });
+
+  it('hamburger includes a backdrop element for mobile outside-click-to-close', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).toContain('data-hamburger-backdrop');
+    expect(html).toMatch(/class="topbar-menu-backdrop"[^>]*\bhidden\b/);
+  });
+
+  it('hamburger sheet marks the active section with .active (matches the segmented control indicator)', () => {
+    const html = renderShell(baseOpts('/app/team'));
+    // /app/team is the current path, so the Team section in the
+    // sheet has the .active class + aria-current="page".
+    expect(html).toMatch(/topbar-menu-section--mobile-only[\s\S]*class="topbar-menu-item active"[^>]*aria-current="page"[^>]*>Team/);
+    // Other sections in the sheet are not active.
+    expect(html).not.toMatch(/class="topbar-menu-item active"[^>]*>Pipeline/);
+  });
+
+  it('JS opens the sheet with aria-modal on mobile (focus containment for screen readers)', () => {
+    const html = renderShell(baseOpts('/app'));
+    // The hamburger IIFE checks window.matchMedia('(max-width: 768px)')
+    // and toggles aria-modal accordingly.
+    expect(html).toMatch(/matchMedia\(['"]\(max-width:\s*768px\)['"]\)/);
+    expect(html).toContain("popup.setAttribute('aria-modal', 'true')");
+    expect(html).toContain("popup.removeAttribute('aria-modal')");
+  });
+
+  it('topbar has a stable min-height of 64px (visual consistency regardless of content)', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).toMatch(/\.topbar\s*\{[\s\S]*min-height:\s*64px/);
+  });
 });
