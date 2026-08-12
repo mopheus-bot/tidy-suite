@@ -140,7 +140,6 @@ function renderDashboardV2({
   canEdit: boolean;
   isEditMode: boolean;
   layout: LayoutShape;
-  creamPage?: boolean;
 }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
@@ -1612,11 +1611,6 @@ app.get('/', async (c) => {
         canEdit: hasRoleAtLeast(activeOrgRole, 'admin'),
         isEditMode,
         layout,
-        // Dashboard keeps the dark indigo-purple background
-        // (the widget cards float on it). Only the list pages
-        // (customers, prospects, profiles, etc.) opt into
-        // the cream-page surface.
-        creamPage: false,
       }),
       200,
       { 'Cache-Control': 'no-store' },
