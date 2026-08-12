@@ -165,15 +165,17 @@ function renderDashboardV2({
             <span class="account-org-name" data-account-org-name data-account-org-id="${escape(activeOrg.id)}" tabindex="0" role="textbox" aria-label="Organization name (click to edit)">${escape(activeOrg.name)}</span>
           </div>
           <div class="account-card-actions">
-            <a class="icon-circle" href="/app/import" aria-label="Import bids from a CSV" title="Import bids from a CSV">
+            <a class="icon-pill" href="/app/import" aria-label="Import bids from a CSV" title="Import bids from a CSV">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 5v12"/>
               </svg>
+              <span>Import</span>
             </a>
-            <a class="icon-circle" href="/app?edit=1" aria-label="Edit dashboard layout" title="Edit dashboard layout — drag widgets to reorder, drag the corner to resize">
+            <a class="icon-pill" href="/app?edit=1" aria-label="Edit dashboard layout" title="Edit dashboard layout — drag widgets to reorder, drag the corner to resize">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"/>
               </svg>
+              <span>Edit Dashboard</span>
             </a>
           </div>
         </div>

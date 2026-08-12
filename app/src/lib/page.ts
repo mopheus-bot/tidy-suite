@@ -5461,6 +5461,71 @@ input[type="date"].form-search,
   width: 32px; height: 32px;
 }
 
+/* Icon-pill — the .icon-circle shape extended horizontally with
+ * an optional text label. Same lavender visual identity (the
+ * cream-card-suitable tint, the inset highlights, the glow
+ * lift) but with auto width + rounded pill ends so the icon
+ * and label sit side by side. Used on the Account card's two
+ * primary actions (Import + Edit Dashboard) where the icon
+ * alone didn't carry enough semantic weight — the text label
+ * tells the operator what the button does without needing the
+ * title/aria-label hint.
+ *
+ * The pill height matches the icon-circle (56px) so the two
+ * actions sit visually balanced in the Account card row. The
+ * border-radius is half the height (28px) so the ends are
+ * perfect semicircles — the same visual rhythm as a full
+ * circle, just stretched. The SVG inside is slightly smaller
+ * (28x28 vs the circle's 32x32) so the icon + text feel
+ * proportional, not icon-dominant. */
+.icon-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 22px 0 14px;
+  background: rgba(167, 139, 250, 0.22);
+  color: #5a2ca0;
+  border-radius: 28px;
+  border: 0;
+  cursor: pointer;
+  text-decoration: none;
+  flex-shrink: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6),
+    0 1px 2px rgba(0, 0, 0, 0.15);
+  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+.icon-pill:hover {
+  background: rgba(167, 139, 250, 0.32);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 2px 3px rgba(255, 255, 255, 0.7),
+    0 4px 8px rgba(0, 0, 0, 0.2);
+}
+.icon-pill:active {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.15),
+    0 1px 2px rgba(0, 0, 0, 0.1);
+}
+.icon-pill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.icon-pill svg {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
 /* Inline-editable org name on the dashboard Account card.
  * Matches the form-value span pattern from entity-popup so the
  * dashed purple underline + click-to-edit affordance is consistent. */
