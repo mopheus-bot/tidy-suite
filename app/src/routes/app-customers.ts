@@ -136,6 +136,41 @@ appCustomers.get('/', async (c) => {
     .where(and(...filters))
     .orderBy(order, asc(schema.customers.address));
 
+  // Fetch buildings for all customers on this page in a single
+  // query, then bucket by customerId. The popup's "full overview"
+  // renders this list as a per-customer buildings widget (the
+  // user's pick over "manage buildings" alone — full overview
+  // beats a single-resource drill-down). The data is encoded on
+  // each customer card as data-customer-buildings (JSON) so the
+  // popup can read it on click without a separate API call.
+  const customerIds = customers.map(c => c.id);
+  const buildingsByCustomerId: Record<string, Array<{ id: string; name: string; address: string | null; sqft: number | null; segment: string | null }>> = {};
+  if (customerIds.length > 0) {
+    const { inArray } = await import('drizzle-orm');
+    const buildingRows = await db
+      .select({
+        id: schema.buildings.id,
+        customerId: schema.buildings.customerId,
+        name: schema.buildings.name,
+        address: schema.buildings.address,
+        sqft: schema.buildings.sqft,
+        segment: schema.buildings.segment,
+      })
+      .from(schema.buildings)
+      .where(inArray(schema.buildings.customerId, customerIds));
+    for (const b of buildingRows) {
+      if (!b.customerId) continue;
+      if (!buildingsByCustomerId[b.customerId]) buildingsByCustomerId[b.customerId] = [];
+      buildingsByCustomerId[b.customerId]!.push({
+        id: b.id,
+        name: b.name,
+        address: b.address,
+        sqft: b.sqft,
+        segment: b.segment,
+      });
+    }
+  }
+
   // Banner — when the user lands on this page via a 301 from
   // /app/buildings/:id, the URL carries a ?building=<id> query
   // param. Surface a banner so they understand why they were
@@ -224,7 +259,8 @@ appCustomers.get('/', async (c) => {
                 data-entity-phone="${escape(c2.contactPhone || '')}"
                 data-entity-address="${escape(c2.address || '')}"
                 data-entity-notes="${escape(c2.notes || '')}"
-                data-entity-since="${escape(since)}">
+                data-entity-since="${escape(since)}"
+                data-customer-buildings="${escape(JSON.stringify(buildingsByCustomerId[c2.id] || []))}">
               <span class="prospect-avatar" aria-hidden="true">${escape(initial)}</span>
               <div class="prospect-info">
                 <div class="prospect-name">${escape(c2.name)}</div>
@@ -279,7 +315,11 @@ appCustomers.get('/', async (c) => {
       }
       // View mode — same row structure. The form-row span is
       // inline-editable on click (the shared script handles the
-      // swap). Notes uses a textarea-style form-row.
+      // swap). Notes uses a textarea-style form-row. Below the
+      // contact fields, a "Buildings" sub-section (per-customer
+      // buildings widget, the user's pick for the customer full
+      // overview) renders the customer's buildings server-side
+      // from data-customer-buildings on the source card.
       return `
         <div data-form-mode="view">
           ${renderEntityNameField({ value: '' })}
@@ -289,6 +329,12 @@ appCustomers.get('/', async (c) => {
             ${renderEntityFieldRow({ field: 'email', label: 'Email', value: '' })}
             ${renderEntityFieldRow({ field: 'phone', label: 'Phone', value: '' })}
             ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', value: '' })}
+          </div>
+          <div class="form-section" data-popup="buildings-section" hidden>
+            <div class="form-section-label">Buildings</div>
+            <div class="form-section-hint" data-popup="buildings-empty">No buildings yet for this customer.</div>
+            <ul class="customer-buildings-list" data-popup="buildings-list" hidden></ul>
+            <button type="button" class="profile-form-add" data-popup="buildings-add">+ Add building</button>
           </div>
           <div class="form-footer">
             <div class="form-footer-right">
@@ -350,7 +396,41 @@ appCustomers.get('/', async (c) => {
             since.textContent = sinceText ? 'Customer since ' + sinceText : '';
             since.style.display = sinceText ? '' : 'none';
           }
+          // Render the per-customer buildings widget. The card
+          // carries data-customer-buildings as a JSON array of
+          // {id, name, address, sqft, segment}. The widget is
+          // a sub-section below the contact fields.
+          var buildingsJson = card.getAttribute('data-customer-buildings') || '[]';
+          var buildings = [];
+          try { buildings = JSON.parse(buildingsJson); } catch (e) {}
+          var section = document.querySelector('.entity-popup-card [data-popup="buildings-section"]');
+          var list = document.querySelector('.entity-popup-card [data-popup="buildings-list"]');
+          var empty = document.querySelector('.entity-popup-card [data-popup="buildings-empty"]');
+          if (section) {
+            section.hidden = false;
+            if (buildings.length === 0) {
+              if (empty) empty.hidden = false;
+              if (list) list.hidden = true;
+            } else {
+              if (empty) empty.hidden = true;
+              if (list) {
+                list.hidden = false;
+                list.innerHTML = buildings.map(function (b) {
+                  var sqft = b.sqft ? b.sqft.toLocaleString('en-US') + ' sqft' : '';
+                  var seg = b.segment || '';
+                  var meta = [sqft, seg].filter(Boolean).join(' · ');
+                  return '<li class="customer-building-item" data-building-id="' + b.id + '">' +
+                    '<span class="customer-building-name">' + escape(b.name) + '</span>' +
+                    (meta ? '<span class="customer-building-meta">' + escape(meta) + '</span>' : '') +
+                  '</li>';
+                }).join('');
+              }
+            }
+          }
         });
+
+        // Helper: escape for innerHTML safety
+        function escape(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
         // ----- Create-mode form submit (delegated; form lives inside the popup) -----
         document.addEventListener('submit', async function (e) {
