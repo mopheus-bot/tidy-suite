@@ -145,43 +145,57 @@ function renderTeamPage(opts: {
 
       <div class="team-card-wrap">
         <div class="team-card">
-          <ul class="team-members" id="team-members" aria-label="Team members">
-            ${members.map((m, i) => {
-              const isSelf = m.userId === user.id;
-              const isLastOwner = m.role === 'owner' && members.filter((x) => x.role === 'owner').length === 1;
-              const initial = (m.user?.name ?? '?').trim().charAt(0).toUpperCase();
-              const canRemove = isOwner && !isLastOwner && !isSelf;
-              return `
-            <li class="team-row" data-member-id="${escapeAttr(m.id)}" data-user-id="${escapeAttr(m.userId)}">
-              <span class="team-avatar" aria-hidden="true">${escape(initial)}</span>
-              <span class="team-name">${escape(m.user?.name ?? '(unknown)')}${isSelf ? ' <span class="team-self">you</span>' : ''}</span>
-              <span class="team-role-pill${isOwner ? ' team-role-editable' : ''}"${isOwner ? ' data-user-id="' + escapeAttr(m.userId) + '" data-current-role="' + escapeAttr(m.role) + '" title="Click to change role"' : ''}>${escape(m.role)}</span>
-              <span class="team-email">${escape(m.user?.email ?? '')}</span>
-              ${canRemove ? `<button class="team-remove" data-user-id="${escapeAttr(m.userId)}" data-user-name="${escapeAttr(m.user?.name ?? '')}" title="Remove ${escapeAttr(m.user?.name ?? '')}" aria-label="Remove">×</button>` : '<span class="team-row-spacer"></span>'}
-            </li>`;
-            }).join('')}
-          </ul>
+          <div class="team-section">
+            <div class="team-section-head">
+              <h2 style="margin:0;font-size:18px;">Team members <span class="muted">(${members.length})</span></h2>
+              <p class="team-section-hint">${members.length === 1 ? 'Just you for now. Invite a teammate to get started.' : 'Click a role to change it. Owners have full access; admins can manage bids and invoices.'}</p>
+            </div>
+            <ul class="team-members" id="team-members" aria-label="Team members">
+              ${members.map((m, i) => {
+                const isSelf = m.userId === user.id;
+                const isLastOwner = m.role === 'owner' && members.filter((x) => x.role === 'owner').length === 1;
+                const initial = (m.user?.name ?? '?').trim().charAt(0).toUpperCase();
+                const canRemove = isOwner && !isLastOwner && !isSelf;
+                return `
+              <li class="team-row" data-member-id="${escapeAttr(m.id)}" data-user-id="${escapeAttr(m.userId)}">
+                <span class="team-avatar" aria-hidden="true">${escape(initial)}</span>
+                <span class="team-name">${escape(m.user?.name ?? '(unknown)')}${isSelf ? ' <span class="team-self">you</span>' : ''}</span>
+                <span class="team-role-pill${isOwner ? ' team-role-editable' : ''}"${isOwner ? ' data-user-id="' + escapeAttr(m.userId) + '" data-current-role="' + escapeAttr(m.role) + '" title="Click to change role"' : ''}>${escape(m.role)}</span>
+                <span class="team-email">${escape(m.user?.email ?? '')}</span>
+                ${canRemove ? `<button class="team-remove" data-user-id="${escapeAttr(m.userId)}" data-user-name="${escapeAttr(m.user?.name ?? '')}" title="Remove ${escapeAttr(m.user?.name ?? '')}" aria-label="Remove">×</button>` : '<span class="team-row-spacer"></span>'}
+              </li>`;
+              }).join('')}
+            </ul>
+          </div>
 
           ${isOwnerOrAdmin ? `
-          <form id="invite-form" class="team-invite-form">
-            <div class="team-invite-inputs">
-              <div class="team-field">
-                <input id="invite-email" type="email" required placeholder="teammate@company.com" autocomplete="off" />
-              </div>
-              <div class="team-field team-field-role">
-                <select id="invite-role" aria-label="Role">
-                  <option value="member" selected>Member</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </div>
+          <div class="team-section team-section-invite">
+            <div class="team-section-head">
+              <h2 style="margin:0;font-size:18px;">Invite a teammate</h2>
+              <p class="team-section-hint">They'll get an email with a sign-up link valid for 7 days. They join under your active organization.</p>
             </div>
-            <div class="team-invite-action">
-              <span class="field-hint" id="invite-status"></span>
-              <button class="btn-amber" type="submit" id="invite-submit">Invite Member</button>
-            </div>
-          </form>
+            <form id="invite-form" class="team-invite-form">
+              <div class="team-invite-inputs">
+                <div class="team-field">
+                  <input id="invite-email" type="email" required placeholder="teammate@company.com" autocomplete="off" />
+                </div>
+                <div class="team-field team-field-role">
+                  <select id="invite-role" aria-label="Role">
+                    <option value="member" selected>Member</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+              </div>
+              <div class="team-invite-action">
+                <span class="field-hint" id="invite-status"></span>
+                <button class="btn-amber" type="submit" id="invite-submit">Invite Member</button>
+              </div>
+            </form>
+          </div>
           ` : `
-          <p class="team-no-invite">Only owners and admins can invite teammates. Ask your owner to add someone.</p>
+          <div class="team-section team-section-invite">
+            <p class="team-no-invite">Only owners and admins can invite teammates. Ask your owner to add someone.</p>
+          </div>
           `}
         </div>
       </div>
@@ -299,10 +313,11 @@ function renderTeamPage(opts: {
         font-family: 'Inter', system-ui, sans-serif;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
+      .team-section + .team-section { margin-top: 24px; padding-top: 24px; border-top: 1px solid rgba(0, 0, 0, 0.1); }
+      .team-section-head { margin-bottom: 14px; }
+      .team-section-head h2 { font-family: 'Fraunces', Georgia, serif; color: var(--ink); }
+      .team-section-hint { margin: 6px 0 0; font-size: 13px; color: rgba(0, 0, 0, 0.6); }
       .team-invite-form {
-        margin-top: 24px;
-        padding-top: 24px;
-        border-top: 1px solid rgba(0, 0, 0, 0.1);
         display: flex; flex-direction: column; gap: 16px;
       }
       .team-invite-inputs {

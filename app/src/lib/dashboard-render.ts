@@ -415,7 +415,7 @@ export function renderInvoicesAgingWidget(data: InvoicesAgingWidget): string {
       </div>
       <div class="dash-bars-foot">
         <span class="dash-bars-total">${escape(formatCentsServer(data.outstandingCents))} outstanding</span>
-        <a class="dash-bars-cta" href="/app/invoices">View invoices →</a>
+        <a class="dash-bars-cta" href="/app/money">View invoices →</a>
       </div>`;
 }
 

@@ -25,7 +25,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
 const appBids = new Hono<{
@@ -50,7 +50,7 @@ type SortField = 'title' | 'status' | 'per_visit' | 'created';
 const STATUSES: BidStatus[] = ['draft', 'sent', 'viewed', 'won', 'lost'];
 const SORT_FIELDS = ['title', 'status', 'per_visit', 'created'] as const;
 const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
-const BASE = '/app/bids';
+const BASE = '/app/pipeline/bids';
 
 function formatCentsServer(cents: number): string {
   const sign = cents < 0 ? '-' : '';
@@ -133,17 +133,19 @@ function renderBidsList(
     ...STATUSES.map((s) => `<a href="${buildHref(BASE, qs, { status: s })}"${status === s ? ' class="active"' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</a>`),
   ].join('');
 
+  const filterBar = `<div class="filter-bar">
+        <h2 style="margin:0;font-size:18px;">All bids <span class="muted">(${bids.length})</span></h2>
+        <div class="filter-group">
+          <span class="eyebrow">Filter</span>
+          ${filterLinks}
+        </div>
+        ${sortDropdown(qs, BASE)}
+        ${searchForm(qs, BASE, { placeholder: 'Search title or subtitle…' })}
+      </div>`;
+
   const body = bids.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
-        <div class="filter-bar">
-          <h2 style="margin:0;font-size:18px;">All bids <span class="muted">(0)</span></h2>
-          <div class="filter-group">
-            <span class="eyebrow">Filter</span>
-            ${filterLinks}
-          </div>
-          ${sortDropdown(qs, BASE)}
-          ${searchForm(qs, BASE, { placeholder: 'Search title or subtitle…' })}
-        </div>
+        ${filterBar}
       </div>
       <div class="table-empty">
         <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No matches' : (status ? `No ${status} bids` : 'No bids yet')}</h2>
@@ -159,17 +161,8 @@ function renderBidsList(
         <p class="field-hint" style="margin-top:14px;">Sample CSV: <code class="mono">app/fixtures/sample-bids.csv</code> · 12 realistic commercial-cleaning bids across all 5 statuses.</p>
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
-        <div class="filter-bar">
-          <h2 style="margin:0;font-size:18px;">All bids <span class="muted">(${bids.length})</span></h2>
-          <div class="filter-group">
-            <span class="eyebrow">Filter</span>
-            ${filterLinks}
-          </div>
-          ${sortDropdown(qs, BASE)}
-          ${searchForm(qs, BASE, { placeholder: 'Search title or subtitle…' })}
-        </div>
-      </div>
-      <ul class="bid-list" aria-label="Bids">
+        ${filterBar}
+        <ul class="bid-list" aria-label="Bids">
           ${bids.map((b) => {
             const bidStatus = b.status as BidStatus;
             const visits = b.visitsPerMonth > 1 ? ` · ${b.visitsPerMonth}×/mo` : '';
@@ -178,13 +171,6 @@ function renderBidsList(
               : b.prospectId
                 ? `${prospectNameById[b.prospectId] ?? '—'} (prospect)`
                 : '—';
-            // PR F (§view-tracking) — surface the "viewed" timestamp on the
-            // bid list. The date on the card is "updated" (most recent write);
-            // viewing a bid also bumps updatedAt, so the two would race.
-            // We want a distinct "Last viewed" line so the operator can
-            // tell at-a-glance whether the customer has actually opened
-            // the proposal. Rendered as a small amber-tinged line
-            // below the date when the bid has been viewed at least once.
             const viewedAtIso = b.viewedAt
               ? (b.viewedAt instanceof Date ? b.viewedAt.toISOString() : b.viewedAt)
               : null;
@@ -204,7 +190,8 @@ function renderBidsList(
               </div>
             </a></li>`;
           }).join('')}
-        </ul>`;
+        </ul>
+      </div>`;
 
   return `
     <div class="shell">
@@ -220,7 +207,14 @@ function renderBidsList(
           <a class="btn" href="/app/pipeline">Pipeline</a>
         </div>
       </div>
-
+      ${renderTabSubnav('/app/pipeline/bids', [
+        { href: '/app/pipeline', label: 'Pipeline' },
+        { href: '/app/pipeline/bids', label: 'Bids' },
+        { href: '/app/pipeline/customers', label: 'Customers' },
+        { href: '/app/pipeline/prospects', label: 'Prospects' },
+        { href: '/app/pipeline/profiles', label: 'Profiles' },
+        { href: '/app/pipeline/lost', label: 'Lost' },
+      ])}
       ${body}
     </div>
   `;

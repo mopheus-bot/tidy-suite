@@ -2380,6 +2380,71 @@ a:hover { color: var(--terra-deep); }
    provides), and the info column gets the address as a third
    line under the contact email. */
 .prospect-card.no-status { grid-template-columns: 48px 1fr auto 180px; }
+
+/* Profile list card (PR 3.5 polish 2026-08-12) — different layout
+   from customers/prospects because the content is a stat block
+   (Wage | Overhead | Profit | Consumables + productivity list),
+   not a contact/avatar row. Override the prospect-card grid with
+   a block layout so the inner rows handle their own positioning. */
+.profile-list-card {
+  display: block;
+  padding: 18px 22px;
+}
+.profile-list-name-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.profile-list-pill {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 18px; font-weight: 500;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.profile-list-default {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px; letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #5a2ca0;
+  background: rgba(167, 139, 250, 0.18);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.profile-list-rows {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px 20px;
+  margin-bottom: 12px;
+}
+.profile-list-row {
+  display: flex; flex-direction: column; gap: 2px;
+  min-width: 0;
+}
+.profile-list-label {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.10em;
+  color: rgba(0, 0, 0, 0.55);
+  font-weight: 500;
+}
+.profile-list-value {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 15px; font-weight: 500;
+  color: var(--ink);
+}
+.profile-list-unit {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px; color: rgba(0, 0, 0, 0.6);
+  margin-left: 2px;
+}
+.profile-list-tasks {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.7);
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  word-break: break-word;
+}
+@media (max-width: 720px) {
+  .profile-list-rows { grid-template-columns: repeat(2, 1fr); }
+}
 .prospect-avatar {
   width: 44px; height: 44px;
   background: rgba(167, 139, 250, 0.22);
@@ -2668,17 +2733,27 @@ a:hover { color: var(--terra-deep); }
   color: var(--danger, #8B0000);
 }
 .lost-bid-meta-sep { opacity: 0.5; }
+/* PR 3.3 polish (2026-08-12) — the actions strip is now the FOOTER of
+   the card (not a sibling card), nested inside the parent cream card.
+   Strip the outer border, attach to the card with a thin top divider. */
+.lost-bid-card { border-radius: 14px 14px 0 0; margin-bottom: 0; }
+.lost-bid-item { margin-bottom: 14px; }
+.lost-bid-item:last-child { margin-bottom: 0; }
 .lost-bid-actions {
   display: flex;
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
-  padding: 0 22px 16px 22px;
-  margin-top: -4px;
+  padding: 12px 22px 14px 22px;
   background: var(--paper);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-top: none;
-  border-radius: 0 0 12px 12px;
+  border: 1px solid #d4af37;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0 0 14px 14px;
+  box-shadow:
+    0 0 36px 8px rgba(167, 139, 250, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.35);
+  position: relative;
+  z-index: 1;
 }
 .lost-bid-actions .btn-sm {
   font-size: 13px;
