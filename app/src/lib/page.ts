@@ -2105,38 +2105,12 @@ a:hover { color: var(--terra-deep); }
 }
 .prospect-actions { position: relative; z-index: 2; }
 
-/* --- Per-row popup (mirrors the customers popup + the Prospects card) --- */
-.prospect-popup {
-  position: fixed; inset: 0; z-index: 1000;
-  display: none;
-  align-items: center; justify-content: center;
-  padding: 24px;
-}
-.prospect-popup[aria-hidden="false"] { display: flex; }
-.prospect-popup-backdrop {
-  position: absolute; inset: 0;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-.prospect-popup-card {
-  position: relative;
-  max-width: 640px; width: 100%;
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid #d4af37;
-  border-radius: 20px;
-  padding: 40px 44px;
-  box-shadow:
-    0 0 90px 24px rgba(167, 139, 250, 0.4),
-    0 24px 64px rgba(0, 0, 0, 0.55);
-  transform: scale(0.96); opacity: 0;
-  transition: transform 200ms ease, opacity 200ms ease;
-  display: flex; flex-direction: column;
-}
-.prospect-popup[aria-hidden="false"] .prospect-popup-card {
-  transform: scale(1); opacity: 1;
-}
+/* --- Per-row popup body (the wrapper / backdrop / close button
+ *  are now provided by the shared entity-popup infra in
+ *  src/lib/entity-popup.ts, exported as entityPopupCss() and
+ *  injected at the bottom of PAGE_CSS). The body classes below
+ *  style the prospects-specific content (header, avatar, status
+ *  pill, latest-bid callout, etc.). */
 .prospect-popup-header {
   display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px;
 }
@@ -2198,17 +2172,6 @@ a:hover { color: var(--terra-deep); }
   font-size: 14px; color: rgba(0, 0, 0, 0.72);
   padding-left: 72px;
 }
-.prospect-popup-close {
-  position: absolute; top: 14px; right: 14px; z-index: 2;
-  width: 32px; height: 32px;
-  background: rgba(0, 0, 0, 0.55);
-  border: 0; border-radius: 50%;
-  color: var(--paper); font-size: 18px; line-height: 1;
-  cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  font-family: inherit;
-}
-.prospect-popup-close:hover { background: rgba(0, 0, 0, 0.75); }
 
 /* =============================================================================
    Bid / Building / Invoice list cards.
@@ -2583,12 +2546,6 @@ a:hover { color: var(--terra-deep); }
 }
 .prospect-popup-latest-bid-link:hover { text-decoration: underline; }
 
-.prospect-popup-actions {
-  margin-top: 20px;
-  display: flex; gap: 12px; align-items: center; justify-content: flex-end;
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
-  padding-top: 16px;
-}
 .prospect-popup-action {
   background: transparent; border: 0;
   color: #5a2ca0; font-size: 14px;
