@@ -651,3 +651,99 @@ export function entityPopupScript(config: EntityPopupConfig): string {
 })();
 </script>`;
 }
+
+// ---------------------------------------------------------------------------
+// Form-parity helpers (NAV-RESTRUCTURE PR 3, 2026-08-12).
+//
+// The "new profile" form is the canonical form layout. The user wants
+// every popup (create + view, customers + profiles + buildings + bids +
+// invoices) to use the same structure: a purple-pill name at the top,
+// label + value + optional suffix rows separated by hairlines, an
+// optional sub-section (with its own border-top), and a footer with
+// the action buttons.
+//
+// These helpers produce HTML that uses the .form-grid / .form-row /
+// .form-name CSS that lives in page.ts. Locked here so the
+// structural contract is consistent across all subsequent popup
+// refactors.
+// ---------------------------------------------------------------------------
+
+export type FieldRowOpts = {
+  /** Field id (e.g. "name", "email"). Becomes data-entity-field on the
+   *  value span + the form input's name. */
+  field: string;
+  /** Display label (e.g. "Name", "Email"). Empty string hides the label. */
+  label: string;
+  /** Display value for view mode. Ignored in create mode. */
+  value?: string;
+  /** Default value for create mode (placeholder if no value). */
+  defaultValue?: string;
+  /** Trailing suffix (e.g. "$/hr", "%", "¢/sqft"). */
+  suffix?: string;
+  /** Input type for create mode. Default 'text'. */
+  inputType?: 'text' | 'email' | 'tel' | 'url' | 'number' | 'textarea';
+  /** Placeholder for create mode. */
+  placeholder?: string;
+  /** Max length for the input. */
+  maxLength?: number;
+  /** Whether the field is required. Default false. */
+  required?: boolean;
+};
+
+/** One form row. The view-mode span carries data-entity-field so
+ *  the shared script's inline-edit handler can find it on click. */
+export function renderEntityFieldRow(opts: FieldRowOpts): string {
+  const suffix = opts.suffix ? `<span class="form-suffix">${escape(opts.suffix)}</span>` : '';
+  const label = opts.label
+    ? `<span class="form-label">${escape(opts.label)}</span>`
+    : '<span></span>';
+
+  // View-mode span (no input — the shared script swaps it on click).
+  // data-entity-field matches the convention the shared script
+  // reads; the click-to-edit hydration comes for free.
+  const viewMode = `
+    <span class="form-value" data-entity-field="${escape(opts.field)}" data-popup="${escape(opts.field)}" tabindex="0">${escape(opts.value ?? '')}</span>
+  `;
+  // Create-mode input. Same field name, type from opts.
+  const inputType = opts.inputType ?? 'text';
+  const createMode = inputType === 'textarea'
+    ? `<textarea class="form-textarea" name="${escape(opts.field)}"${opts.placeholder ? ` placeholder="${escape(opts.placeholder)}"` : ''}${opts.maxLength ? ` maxlength="${opts.maxLength}"` : ''}${opts.required ? ' required' : ''}>${escape(opts.defaultValue ?? '')}</textarea>`
+    : `<input class="form-input" type="${inputType}" name="${escape(opts.field)}" value="${escape(opts.defaultValue ?? '')}"${opts.placeholder ? ` placeholder="${escape(opts.placeholder)}"` : ''}${opts.maxLength ? ` maxlength="${opts.maxLength}"` : ''}${opts.required ? ' required' : ''} />`;
+
+  return `
+    <div class="form-row" data-form-field="${escape(opts.field)}">
+      ${label}
+      <div data-form-mode="view">${viewMode}</div>
+      <div data-form-mode="create" hidden>${createMode}</div>
+      ${suffix}
+    </div>
+  `;
+}
+
+/** The purple-pill name/title at the top of a form. In view mode
+ *  it's a static div; in create mode it's an input. The form
+ *  name in view mode is also the popup title (data-popup="name"
+ *  matches the legacy data-entity-field="name" slot). */
+export function renderEntityNameField(opts: { value?: string; defaultValue?: string; placeholder?: string; maxLength?: number; required?: boolean; }): string {
+  const viewMode = `<div class="form-name-static" data-entity-field="name" data-popup="name">${escape(opts.value ?? '')}</div>`;
+  const createMode = `<input class="form-name" type="text" name="name" value="${escape(opts.defaultValue ?? '')}"${opts.placeholder ? ` placeholder="${escape(opts.placeholder)}"` : ''}${opts.maxLength ? ` maxlength="${opts.maxLength}"` : ''}${opts.required ? ' required' : ''} />`;
+  return `
+    <div data-form-mode="view">${viewMode}</div>
+    <div data-form-mode="create" hidden>${createMode}</div>
+  `;
+}
+
+/** A form-section block (sub-block with its own border-top, label,
+ *  hint, and content). Used for things like the productivity
+ *  sub-grid on the profile form. */
+export function renderEntityFormSection(opts: { label?: string; hint?: string; content: string; }): string {
+  const label = opts.label ? `<div class="form-section-label">${escape(opts.label)}</div>` : '';
+  const hint = opts.hint ? `<div class="form-section-hint">${escape(opts.hint)}</div>` : '';
+  return `
+    <div class="form-section">
+      ${label}
+      ${hint}
+      ${opts.content}
+    </div>
+  `;
+}
