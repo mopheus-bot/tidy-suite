@@ -40,15 +40,17 @@ describe('renderEditBar (PR 4b + PR 4 polish)', () => {
     expect(html).toContain('dash-edit-error-slot');
   });
 
-  it('Save button is primary, Cancel is plain dash-btn (PR 4 polish — visual hierarchy)', () => {
+  it('Save button is primary, Cancel is a ghost pill (PR 4 polish — visual hierarchy)', () => {
     // The polish pass locked: Save is dash-btn-primary (filled
-    // purple), Cancel is plain dash-btn (transparent, ink
-    // color, light border). The previous design also had a
-    // "Done" link that did the same thing as Cancel — dropped
-    // in the polish pass because it was confusing.
+    // purple pill), Cancel is dash-btn-ghost (outlined neutral
+    // pill). The previous design also had a "Done" link that
+    // did the same thing as Cancel — dropped in the polish pass
+    // because it was confusing. Both buttons are now rounded
+    // pills (border-radius: 9999px) to match the rest of the
+    // brand button system.
     const html = renderEditBar(true, true);
     expect(html).toMatch(/<button[^>]*class="dash-btn dash-btn-sm dash-btn-primary"[^>]*id="dash-save-btn"/);
-    expect(html).toMatch(/<button[^>]*class="dash-btn dash-btn-sm"[^>]*id="dash-cancel-btn"/);
+    expect(html).toMatch(/<button[^>]*class="dash-btn dash-btn-sm dash-btn-ghost"[^>]*id="dash-cancel-btn"/);
   });
 
   it('edit mode does NOT include the old "Done" link (PR 4 polish — removed)', () => {

@@ -40,6 +40,7 @@ import {
   getProspectsByStageWidget,
   getAiDraftsWidget,
   getInvoicesAgingWidget,
+  getGlobalSearchResults,
   DEFAULT_LAYOUT_JSON,
 } from '../lib/dashboard-widgets';
 import type { LayoutShape } from './app-dashboard-api';
@@ -107,13 +108,19 @@ export function renderEditBar(canEdit: boolean, isEditMode: boolean): string {
   if (!canEdit) return '';
   if (!isEditMode) {
     return `<div class="dash-edit-bar">
-      <a class="dash-btn dash-btn-sm" href="/app?edit=1">Edit dashboard</a>
+      <span class="dash-edit-hint">Customize the layout — drag widgets to reorder, drag the bottom-right handle to resize.</span>
+      <a class="dash-btn dash-btn-sm dash-btn-primary" href="/app?edit=1" data-edit-link>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11.5 2.5l2 2-8 8H3.5v-2l8-8z"/>
+        </svg>
+        <span>Edit dashboard</span>
+      </a>
     </div>`;
   }
   return `<div class="dash-edit-bar">
-    <span class="dash-edit-hint">Click a widget's <span aria-hidden="true">×</span> to remove it. Click a removed widget to bring it back.</span>
+    <span class="dash-edit-hint">Click a widget's <span aria-hidden="true">×</span> to remove it. Click a removed widget to bring it back. Drag to reorder; drag the corner to resize.</span>
     <span id="dash-edit-error-slot" role="status" aria-live="polite"></span>
-    <button type="button" class="dash-btn dash-btn-sm" id="dash-cancel-btn">Cancel</button>
+    <button type="button" class="dash-btn dash-btn-sm dash-btn-ghost" id="dash-cancel-btn">Cancel</button>
     <button type="button" class="dash-btn dash-btn-sm dash-btn-primary" id="dash-save-btn">Save layout</button>
   </div>`;
 }
@@ -532,101 +539,147 @@ function renderDashboardV2({
           // widget cell to reorder, or drag the bottom-right
           // resize handle to change the column span (3, 6, or 12).
           //
+          // v1 hand-placed structure: the widgets are spread
+          // across multiple sub-containers (.dash-row, .dash-
+          // bottom-grid-row3, .dash-bottom-grid-row4). The drag
+          // is scoped per-container — the user can swap widgets
+          // WITHIN a row but the row structure itself is fixed
+          // by the CSS. This matches the v1 hand-placed visual
+          // (recentActivity left, ai+prospects row 3 right,
+          // invoices row 4 right) while still letting the user
+          // customize within each row.
+          //
           // Why hand-rolled (no library): the grid has a fixed
           // 12-col layout, no resize-to-arbitrary, no nested
           // containers. GridStack.js is overkill and would add
           // ~50KB. Pointer Events work for mouse + touch + pen
-          // with a single set of handlers. The data-widget-id +
-          // data-widget-size attrs + DOM order drive the next
-          // save, so no separate "model" is needed. The outer
-          // hasUnsavedChanges() (now extended to compare widget
-          // order + size to the initial state via
-          // data-initial-widgets) catches accidental tab close.
+          // with a single set of handlers.
           (function () {
-            var dashGrid = grid.querySelector('.dash-grid-v2');
-            if (!dashGrid) return;
+            // Per-container drag targets. Each is a separate
+            // drag scope — the user can reorder widgets within a
+            // row but can't drag across rows (the v1 row structure
+            // is fixed by the CSS).
+            var containers = grid.querySelectorAll(
+              '.dash-row, .dash-bottom-grid-row3, .dash-bottom-grid-row4'
+            );
+            if (containers.length === 0) return;
 
-            // ---- Drag (reorder) ----
-            // The grid is display: grid with grid-template-columns:
-            // repeat(12, 1fr). Reordering is just rearranging the
-            // DOM children. CSS Grid auto-flows; the visual update
-            // is instant.
-            var dragState = null;
+            containers.forEach(function (container) {
+              var dragState = null;
 
-            dashGrid.addEventListener('pointerdown', function (ev) {
-              if (ev.button !== undefined && ev.button !== 0) return; // primary only
-              var target = ev.target;
-              if (!(target instanceof Element)) return;
-              var cell = target.closest('.dash-widget');
-              if (!cell) return;
-              // Don't initiate drag from interactive children
-              // (× button, refresh button, resize handle, links).
-              if (target.closest('button, a, [data-widget-resize]')) return;
-              // Don't drag placeholders.
-              if (cell.getAttribute('data-hidden') === '1') return;
-              // Capture so we get all subsequent pointer events.
-              try { cell.setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
-              ev.preventDefault();
-              cell.setAttribute('data-dragging', '1');
-              // Find the cell's current position in DOM order.
-              var cells = Array.prototype.slice.call(dashGrid.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
-              dragState = {
-                pointerId: ev.pointerId,
-                cell: cell,
-                startIndex: cells.indexOf(cell),
-                rect: cell.getBoundingClientRect(),
-              };
+              container.addEventListener('pointerdown', function (ev) {
+                if (ev.button !== undefined && ev.button !== 0) return;
+                var target = ev.target;
+                if (!(target instanceof Element)) return;
+                var cell = target.closest('.dash-widget');
+                if (!cell) return;
+                if (target.closest('button, a, [data-widget-resize]')) return;
+                if (cell.getAttribute('data-hidden') === '1') return;
+                try { cell.setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
+                ev.preventDefault();
+                cell.setAttribute('data-dragging', '1');
+                var cells = Array.prototype.slice.call(container.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
+                dragState = {
+                  pointerId: ev.pointerId,
+                  cell: cell,
+                  startIndex: cells.indexOf(cell),
+                  rect: cell.getBoundingClientRect(),
+                };
+              });
+
+              container.addEventListener('pointermove', function (ev) {
+                if (!dragState || ev.pointerId !== dragState.pointerId) return;
+                var dx = ev.clientX - dragState.rect.left;
+                var dy = ev.clientY - dragState.rect.top;
+                var cell = dragState.cell;
+                cell.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+                cell.style.zIndex = '50';
+                var cells = Array.prototype.slice.call(container.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
+                var midpoint = ev.clientY;
+                var newIndex = dragState.startIndex;
+                for (var i = 0; i < cells.length; i++) {
+                  if (cells[i] === cell) continue;
+                  var r = cells[i].getBoundingClientRect();
+                  if (midpoint < r.top + r.height / 2) { newIndex = i; break; }
+                  newIndex = i + 1;
+                }
+                if (newIndex >= cells.length) {
+                  container.appendChild(cell);
+                } else if (cells[newIndex] !== cell) {
+                  container.insertBefore(cell, cells[newIndex]);
+                }
+              });
+
+              function endDrag(ev) {
+                if (!dragState || ev.pointerId !== dragState.pointerId) return;
+                var cell = dragState.cell;
+                cell.style.transform = '';
+                cell.style.zIndex = '';
+                cell.removeAttribute('data-dragging');
+                try { cell.releasePointerCapture(dragState.pointerId); } catch (_) { /* ignore */ }
+                dragState = null;
+              }
+              container.addEventListener('pointerup', endDrag);
+              container.addEventListener('pointercancel', endDrag);
             });
 
-            dashGrid.addEventListener('pointermove', function (ev) {
-              if (!dragState || ev.pointerId !== dragState.pointerId) return;
-              // Visual feedback — translate the cell to follow the
-              // pointer. The CSS dims the cell while dragging, so
-              // the user sees a "ghost" + the original position.
-              var dx = ev.clientX - dragState.rect.left;
-              var dy = ev.clientY - dragState.rect.top;
-              var cell = dragState.cell;
-              cell.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
-              cell.style.zIndex = '50';
-
-              // Compute the target index. We use the pointer's
-              // midpoint vs each other cell's center to decide.
-              var cells = Array.prototype.slice.call(dashGrid.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
-              var midpoint = ev.clientY;
-              var newIndex = dragState.startIndex;
-              for (var i = 0; i < cells.length; i++) {
-                if (cells[i] === cell) continue;
-                var r = cells[i].getBoundingClientRect();
-                if (midpoint < r.top + r.height / 2) { newIndex = i; break; }
-                newIndex = i + 1;
-              }
-              // Reorder DOM (insert before cells[newIndex] or append).
-              if (newIndex >= cells.length) {
-                dashGrid.appendChild(cell);
-              } else if (cells[newIndex] !== cell) {
-                dashGrid.insertBefore(cell, cells[newIndex]);
-              }
-            });
-
-            function endDrag(ev) {
-              if (!dragState || ev.pointerId !== dragState.pointerId) return;
-              var cell = dragState.cell;
-              cell.style.transform = '';
-              cell.style.zIndex = '';
-              cell.removeAttribute('data-dragging');
-              try { cell.releasePointerCapture(dragState.pointerId); } catch (_) { /* ignore */ }
-              dragState = null;
-              // No explicit "dirty" flag needed: the outer
-              // hasUnsavedChanges() recomputes from the DOM
-              // order (via currentWidgets) on every beforeunload.
-            }
-            dashGrid.addEventListener('pointerup', endDrag);
-            dashGrid.addEventListener('pointercancel', endDrag);
-
-            // ---- Resize (3 / 6 / 12 col span) ----
+            // ---- Resize (horizontal + vertical) ----
+            // The user drags the .dash-widget-resize handle in
+            // the bottom-right corner. The cursor is nwse-resize
+            // (CSS) so the user can drag diagonally to resize
+            // both axes, or mostly horizontal/vertical to resize
+            // just one. Both axes snap independently:
+            //   - width: {3, 6, 12} col span, min 3 max 12
+            //   - height: {short, medium, tall}, with tight min
+            //     and capped max per data-widget-height variant
+            //     in page.ts. The widget body has overflow:auto
+            //     so content scrolls if it overflows.
+            //
+            // Hard edge case protection:
+            //   - Too small: min-height per variant (180/260/380)
+            //     ensures the widget never looks cramped.
+            //   - Too much: max-height per variant (220/340/520)
+            //     caps the widget so it never looks empty.
+            //   - The widget body has overflow:auto so content
+            //     scrolls if the widget is shorter than the
+            //     content needs.
+            //
+            // The resize is wired to the page-level grid (not per-
+            // container) because the cellWidth calculation needs
+            // the full 12-col grid width. Per-container would
+            // give a different cellWidth for the 6-col right side
+            // vs the 12-col top rows, which is confusing.
             var resizeState = null;
+            // 4 sizes — the user gets more granular control over
+            // widget width. Each step is a fixed cellWidth
+            // (computed at drag start from the .dash-row
+            // container). 9-col is the "in-between" width that
+            // fits a half-row + a third-row combo.
+            var ALLOWED_SIZES = [3, 6, 9, 12];
+            var HEIGHT_PRESETS = ['short', 'medium', 'tall'];
+            // 80px per height step. Wider than the old 60px so
+            // the user feels a deliberate click; not so wide
+            // that 3-step drag is a workout.
+            var ROW_HEIGHT = 80; // px per height-preset step
 
-            dashGrid.addEventListener('pointerdown', function (ev) {
+            function pickAllowed(newSize) {
+              var snapped = ALLOWED_SIZES[0];
+              for (var i = 0; i < ALLOWED_SIZES.length; i++) {
+                if (Math.abs(newSize - ALLOWED_SIZES[i]) < Math.abs(newSize - snapped)) {
+                  snapped = ALLOWED_SIZES[i];
+                }
+              }
+              return Math.max(3, Math.min(12, snapped));
+            }
+
+            function pickHeight(currentName, delta) {
+              var idx = HEIGHT_PRESETS.indexOf(currentName);
+              if (idx < 0) idx = 1; // default to medium
+              var newIdx = Math.max(0, Math.min(HEIGHT_PRESETS.length - 1, idx + delta));
+              return HEIGHT_PRESETS[newIdx];
+            }
+
+            grid.addEventListener('pointerdown', function (ev) {
               if (ev.button !== undefined && ev.button !== 0) return;
               var target = ev.target;
               if (!(target instanceof Element)) return;
@@ -637,33 +690,43 @@ function renderDashboardV2({
               try { cell.setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
               ev.preventDefault();
               cell.setAttribute('data-resizing', '1');
-              var gridRect = dashGrid.getBoundingClientRect();
+              // Use the widest container (a .dash-row at the top)
+              // as the reference for cellWidth so the math is
+              // consistent regardless of which row the widget
+              // is in. The grid-template-columns is the same
+              // (repeat(12, 1fr)) across all containers, so any
+              // 12-col container gives the same cellWidth.
+              var ref = grid.querySelector('.dash-row') || grid;
+              var gridRect = ref.getBoundingClientRect();
               resizeState = {
                 pointerId: ev.pointerId,
                 cell: cell,
                 startX: ev.clientX,
+                startY: ev.clientY,
                 startSize: parseInt(cell.getAttribute('data-widget-size') || '6', 10),
-                cellWidth: (gridRect.width - 11 * 24) / 12, // gap 24px, 11 gaps between 12 cols
+                startHeight: cell.getAttribute('data-widget-height') || 'medium',
+                cellWidth: (gridRect.width - 11 * 28) / 12, // 28px gap × 11 inter-column gaps
               };
             });
 
-            dashGrid.addEventListener('pointermove', function (ev) {
+            grid.addEventListener('pointermove', function (ev) {
               if (!resizeState || ev.pointerId !== resizeState.pointerId) return;
+              // Horizontal delta → width (snap to {3, 6, 12}).
               var dx = ev.clientX - resizeState.startX;
               var cellsDelta = Math.round(dx / resizeState.cellWidth);
-              var newSize = resizeState.startSize + cellsDelta;
-              // Snap to {3, 6, 12}. Clamp to [3, 12].
-              var allowed = [3, 6, 12];
-              var snapped = allowed[0];
-              for (var i = 0; i < allowed.length; i++) {
-                if (Math.abs(newSize - allowed[i]) < Math.abs(newSize - snapped)) {
-                  snapped = allowed[i];
-                }
-              }
-              snapped = Math.max(3, Math.min(12, snapped));
+              var snappedSize = pickAllowed(resizeState.startSize + cellsDelta);
+              // Vertical delta → height (snap to {short, medium, tall}).
+              // Each preset step is ~60px.
+              var dy = ev.clientY - resizeState.startY;
+              var heightDelta = Math.round(dy / ROW_HEIGHT);
+              var snappedHeight = pickHeight(resizeState.startHeight, heightDelta);
               var cell = resizeState.cell;
-              if (parseInt(cell.getAttribute('data-widget-size') || '6', 10) !== snapped) {
-                cell.setAttribute('data-widget-size', String(snapped));
+              if (parseInt(cell.getAttribute('data-widget-size') || '6', 10) !== snappedSize) {
+                cell.setAttribute('data-widget-size', String(snappedSize));
+              }
+              var curHeight = cell.getAttribute('data-widget-height') || 'medium';
+              if (curHeight !== snappedHeight) {
+                cell.setAttribute('data-widget-height', snappedHeight);
               }
             });
 
@@ -672,39 +735,180 @@ function renderDashboardV2({
               var cell = resizeState.cell;
               cell.removeAttribute('data-resizing');
               try { cell.releasePointerCapture(resizeState.pointerId); } catch (_) { /* ignore */ }
+              // Phase B v2 — auto-update. If the size or height
+              // actually changed, refetch the widget body from
+              // the per-widget endpoint with the new params so
+              // the renderer picks compact / normal / expanded
+              // data. This is the "auto-updates as soon as it
+              // can fit when resizing" the user asked for — no
+              // overflow, no scrollbar, just more (or less)
+              // data for the new size.
+              var endSize = cell.getAttribute('data-widget-size');
+              var endHeight = cell.getAttribute('data-widget-height') || 'medium';
+              if (endSize !== resizeState.startSize || endHeight !== resizeState.startHeight) {
+                refetchWidgetBody(cell);
+              }
               resizeState = null;
             }
-            dashGrid.addEventListener('pointerup', endResize);
-            dashGrid.addEventListener('pointercancel', endResize);
 
-            // Keyboard support for the resize handle — Enter / arrow
-            // keys cycle the size. The handle is a role=button
-            // tabindex=0 element per the renderer; this gives it
-            // parity with the drag affordance.
-            dashGrid.addEventListener('keydown', function (ev) {
+            // Per-widget refetch with the new density params.
+            // Mirrors the per-widget refresh button click handler
+            // but reads size + height from the cell's data-*
+            // attributes (set by the resize JS) instead of using
+            // the current time.
+            function refetchWidgetBody(cell) {
+              var id = cell.getAttribute('data-widget-id');
+              var size = cell.getAttribute('data-widget-size') || '6';
+              var height = cell.getAttribute('data-widget-height') || 'medium';
+              var body = cell.querySelector('[data-widget-body]');
+              var ts = cell.querySelector('[data-widget-ts]');
+              if (!id || !body) return;
+              if (ts) ts.textContent = 'refreshing…';
+              fetch('/app/api/dashboard/widgets/' + encodeURIComponent(id) + '/html?size=' + encodeURIComponent(size) + '&height=' + encodeURIComponent(height), {
+                method: 'GET', credentials: 'include',
+                headers: { Accept: 'text/html' },
+              })
+                .then(function (r) {
+                  if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
+                  return r.text();
+                })
+                .then(function (html) {
+                  body.innerHTML = html;
+                  if (ts) ts.textContent = 'just now';
+                })
+                .catch(function () {
+                  if (ts) ts.textContent = 'refresh failed — click to retry';
+                });
+            }
+            grid.addEventListener('pointerup', endResize);
+            grid.addEventListener('pointercancel', endResize);
+
+            // Keyboard parity on the resize handle. The handle is
+            // a role=button tabindex=0 element; arrows cycle the
+            // size within the {3, 6, 12} set, vertical arrows
+            // cycle the height within {short, medium, tall}, and
+            // Enter / Space jump to the next size + next height.
+            grid.addEventListener('keydown', function (ev) {
               var t = ev.target;
               if (!(t instanceof Element)) return;
               var handle = t.closest('[data-widget-resize]');
               if (!handle) return;
               var cell = handle.closest('.dash-widget');
               if (!cell) return;
-              var cur = parseInt(cell.getAttribute('data-widget-size') || '6', 10);
-              var next = cur;
+              var cell2 = cell;
+              var curSize = parseInt(cell2.getAttribute('data-widget-size') || '6', 10);
+              var curHeight = cell2.getAttribute('data-widget-height') || 'medium';
+              var idxSize = ALLOWED_SIZES.indexOf(curSize);
+              var idxHeight = HEIGHT_PRESETS.indexOf(curHeight);
+              var nextSize = curSize;
+              var nextHeight = curHeight;
               if (ev.key === 'Enter' || ev.key === ' ') {
-                next = cur === 12 ? 3 : (cur === 3 ? 6 : 12);
+                nextSize = ALLOWED_SIZES[(idxSize + 1) % ALLOWED_SIZES.length];
+                nextHeight = HEIGHT_PRESETS[(idxHeight + 1) % HEIGHT_PRESETS.length];
                 ev.preventDefault();
               } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
-                next = cur === 3 ? 6 : (cur === 6 ? 12 : 12);
+                nextSize = ALLOWED_SIZES[Math.min(idxSize + 1, ALLOWED_SIZES.length - 1)];
+                nextHeight = HEIGHT_PRESETS[Math.min(idxHeight + 1, HEIGHT_PRESETS.length - 1)];
                 ev.preventDefault();
               } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
-                next = cur === 12 ? 6 : (cur === 6 ? 3 : 3);
+                nextSize = ALLOWED_SIZES[Math.max(idxSize - 1, 0)];
+                nextHeight = HEIGHT_PRESETS[Math.max(idxHeight - 1, 0)];
                 ev.preventDefault();
               }
-              if (next !== cur) {
-                cell.setAttribute('data-widget-size', String(next));
-              }
+              if (nextSize !== curSize) cell2.setAttribute('data-widget-size', String(nextSize));
+              if (nextHeight !== curHeight) cell2.setAttribute('data-widget-height', nextHeight);
             });
           })();
+        })();
+
+        // Phase B v2 — global search widget. The
+        // [data-search-input] lives inside the glassmorphic
+        // pill at the top of the dashboard. As the user types,
+        // we debounce 180ms then fetch
+        // /app/api/dashboard/search?q=… and render the hits
+        // into [data-search-results]. We track the request id
+        // and only render the latest response, so a slow
+        // early request can never overwrite a faster later
+        // one. Escape clears the input; ArrowDown focuses
+        // the first hit. The empty state and the "no
+        // matches" state are kept distinct so the user
+        // knows whether the search ran.
+        (function () {
+          var input = document.querySelector('[data-search-input]');
+          var results = document.querySelector('[data-search-results]');
+          if (!input || !results) return;
+          var debounceId = null;
+          var lastReq = 0;
+          var lastQuery = '';
+          function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+              return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+            });
+          }
+          function setEmpty(msg) {
+            results.innerHTML = '<div class="dash-search-empty" data-search-empty>' + esc(msg) + '</div>';
+          }
+          function renderHits(hits) {
+            if (!hits || hits.length === 0) {
+              setEmpty('No matches for "' + lastQuery + '".');
+              return;
+            }
+            var html = hits.map(function (h) {
+              return '<a class="dash-search-hit" href="' + esc(h.href) + '" data-search-kind="' + esc(h.kind) + '">'
+                + '<span class="dash-search-hit-kind" data-kind="' + esc(h.kind) + '">' + esc(h.kind) + '</span>'
+                + '<span class="dash-search-hit-label">' + esc(h.label) + '</span>'
+                + '<span class="dash-search-hit-sub">' + esc(h.sublabel || '') + '</span>'
+                + '</a>';
+            }).join('');
+            results.innerHTML = html;
+          }
+          function runSearch() {
+            var q = (input.value || '').trim();
+            lastQuery = q;
+            if (q.length < 2) {
+              setEmpty('Type 2+ characters to search customers, prospects, bids, and invoices.');
+              return;
+            }
+            var reqId = ++lastReq;
+            fetch('/app/api/dashboard/search?q=' + encodeURIComponent(q) + '&limit=5', {
+              method: 'GET', credentials: 'include',
+              headers: { Accept: 'application/json' },
+            })
+              .then(function (r) {
+                if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
+                return r.json();
+              })
+              .then(function (data) {
+                if (reqId !== lastReq) return; // stale
+                renderHits(data && data.hits ? data.hits : []);
+              })
+              .catch(function () {
+                if (reqId !== lastReq) return; // stale
+                setEmpty('Search failed — try again.');
+              });
+          }
+          input.addEventListener('input', function () {
+            if (debounceId) clearTimeout(debounceId);
+            debounceId = setTimeout(runSearch, 180);
+          });
+          input.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape') {
+              input.value = '';
+              if (debounceId) { clearTimeout(debounceId); debounceId = null; }
+              runSearch();
+              ev.preventDefault();
+            } else if (ev.key === 'ArrowDown') {
+              var first = results.querySelector('.dash-search-hit');
+              if (first) { first.focus(); ev.preventDefault(); }
+            }
+          });
+          // Initial empty state — the renderer shows the same
+          // copy on first paint; we set it here so an Escape
+          // clear returns to the same hint instead of an empty
+          // container.
+          if (!(input.value || '').trim()) {
+            setEmpty('Type 2+ characters to search customers, prospects, bids, and invoices.');
+          }
         })();
       })();
     </script>
@@ -1399,16 +1603,16 @@ app.get('/', async (c) => {
     return c.html(renderResetSentView(), 200, { 'Cache-Control': 'no-store' });
   }
 
-  // Load the user's orgs (cookie-driven, sets `isActive` on the active one).
+  // Load the user's orgs (cookie-driven, sets isActive on the active one).
   const { orgs } = await loadUserOrgs(c, user);
   const activeOrgId = orgs.find((o) => o.isActive)?.id ?? orgs[0]?.id;
   const activeOrgRole = orgs.find((o) => o.id === activeOrgId)?.role;
   const trial = activeOrgId ? await getTrialState(c, activeOrgId) : undefined;
 
   // PR 4b → Phase B v2 — read the org's dashboard layout. The row
-  // drives BOTH `hiddenWidgets[]` (the v1 render concern) AND
-  // `widgets[].{id,size,position}` (the v2 free-form drag-and-drop
-  // concern). The render in `renderDashboardWidgets` is defensive
+  // drives BOTH hiddenWidgets[] (the v1 render concern) AND
+  // widgets[].{id,size,position} (the v2 free-form drag-and-drop
+  // concern). The render in renderDashboardWidgets is defensive
   // about stale layouts: missing widgets get appended, unknown ids
   // get skipped, positions get sorted. Default to the v2 7-widget
   // spec when the org has no row.
@@ -1477,7 +1681,7 @@ app.get('/', async (c) => {
   let onboardingState: OnboardingState = EMPTY_ONBOARDING;
   let autoMarkedSent = false; // derived from bids.sentAt; ignored if org is Free
   // v0.9.2 (DASHBOARD-V2.md) — for the transition rule + the new
-  // widget dashboard, we also need the org's `createdAt` and the
+  // widget dashboard, we also need the org's createdAt and the
   // actual bid count (not just a boolean).
   let orgCreatedAtMs: number | null = null;
   let bidCount = 0;
@@ -1561,11 +1765,11 @@ app.get('/', async (c) => {
 
   // v0.9.2 (2026-08-11) — the transition gate is removed
   // (TRANSITION_BIDS = TRANSITION_AGE_DAYS = 0). Every signed-in
-  // org gets the v2 widget dashboard. The `orgCreatedAtMs ?? Date.now()`
+  // org gets the v2 widget dashboard. The orgCreatedAtMs ?? Date.now()
   // fallback is kept only because the function signature requires a
   // number; the value is unused now that both thresholds are 0.
   // (If we ever raise the thresholds again, fix the fallback — it
-  // silently makes `orgAgeDays = 0` for any org with a missing
+  // silently makes orgAgeDays = 0 for any org with a missing
   // createdAt, which would block the age transition.)
   const transition = computeDashboardTransition(
     bidCount,
@@ -1577,7 +1781,7 @@ app.get('/', async (c) => {
     // pass to the renderer. The renderer's tier-aware logic hides the
     // AI drafts widget on Free/Solo/Business.
     const tier: Tier = (trial?.tier ?? 'free') as Tier;
-    const [numbers, bidsByStatus, todaySchedule, recentActivity, prospectsByStage, aiDrafts, invoicesAging] =
+    const [numbers, bidsByStatus, todaySchedule, recentActivity, prospectsByStage, aiDrafts, invoicesAging, globalSearch] =
       await Promise.all([
         getNumbersWidget(c.env, activeOrgId),
         getBidsByStatusWidget(c.env, activeOrgId),
@@ -1586,9 +1790,19 @@ app.get('/', async (c) => {
         getProspectsByStageWidget(c.env, activeOrgId),
         getAiDraftsWidget(c.env, activeOrgId, tier),
         getInvoicesAgingWidget(c.env, activeOrgId),
+        // The search widget renders an empty state on initial paint
+        // (the client-side JS populates results as the user types).
+        // We pass an empty query so the fetcher returns [] without
+        // hitting the DB — a noop cost on every render.
+        getGlobalSearchResults(c.env, activeOrgId, '', 5),
       ]);
     const allData: AllWidgetsData = {
       numbers, bidsByStatus, todaySchedule, recentActivity, prospectsByStage, aiDrafts, invoicesAging,
+      // The search widget data shape is { results, query }. The
+      // server-side fetch returns an empty array (initial query is
+      // empty, so the fetcher short-circuits). The client-side JS
+      // populates `results` as the user types.
+      globalSearch: { results: globalSearch, query: '' },
     };
     const widgetRowHtml = renderDashboardWidgets(allData, tier, layout, isEditMode);
 
