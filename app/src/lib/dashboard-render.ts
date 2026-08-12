@@ -27,6 +27,9 @@ import type { Tier } from './auth-middleware';
 import {
   isAiDraftingAvailableForTier,
 } from './usage-events';
+import {
+  WIDGET_IDS,
+} from './dashboard-widgets';
 import type {
   NumbersWidget,
   BidsByStatusWidget,
@@ -38,6 +41,7 @@ import type {
   WidgetPayload,
   WidgetId,
 } from './dashboard-widgets';
+import type { LayoutShape } from '../routes/app-dashboard-api';
 
 // ---------------------------------------------------------------------------
 // Widget card shell — wraps every widget in the 12-col + hover pattern.
@@ -62,6 +66,13 @@ export type WidgetShellOpts = {
    *  in edit mode. Clicking it toggles the widget's hidden state
    *  in the local edit-mode DOM; the save button commits. */
   isEditMode?: boolean;
+  /** Phase A v2 — when true, the section is rendered as a "click
+   *  to restore" placeholder. The CSS at `.dash-widget[data-hidden="1"]`
+   *  hides the body/footer/eyebrow/title and shows a centered
+   *  "Widget hidden — click to restore" hint. The section stays
+   *  in the grid so the operator can see what they removed and
+   *  click anywhere to bring the widget back. */
+  hidden?: boolean;
 };
 
 /** Per-widget shell metadata. The renderXxxWidget functions return
@@ -69,7 +80,7 @@ export type WidgetShellOpts = {
  *  each body in the shell. PR 4 split this so the per-widget
  *  refresh endpoint can return just the body (no shell) and the
  *  client does an innerHTML replace. */
-export const WIDGET_META: Record<string, { size: WidgetSize; eyebrow: string; title: string }> = {
+export const WIDGET_META: Record<WidgetId, { size: WidgetSize; eyebrow: string; title: string }> = {
   numbers:         { size: 12, eyebrow: 'Snapshot',   title: 'Where you are right now' },
   bidsByStatus:    { size: 6,  eyebrow: 'Bids',       title: 'Bids by status' },
   todaySchedule:   { size: 6,  eyebrow: 'Today',      title: 'Today’s schedule' },
@@ -84,10 +95,16 @@ export function widgetShell(opts: WidgetShellOpts): string {
   // present, the section carries `data-edit-mode="1"` so the
   // CSS can show the button (otherwise it's `display: none`).
   const editAttrs = opts.isEditMode ? ' data-edit-mode="1"' : '';
+  // Phase A v2 — when the widget is hidden, the section carries
+  // `data-hidden="1"` so the existing CSS placeholder rule kicks
+  // in on first paint. The client JS toggles this attribute on
+  // click; we set it on render so the section looks right before
+  // any user interaction.
+  const hiddenAttr = opts.hidden ? ' data-hidden="1"' : '';
   const removeBtn = opts.isEditMode
     ? `<button type="button" class="dash-widget-remove" data-widget-remove="${escape(opts.id)}" aria-label="Remove ${escape(opts.title)} widget">×</button>`
     : '';
-  return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}"${editAttrs}>
+  return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}"${editAttrs}${hiddenAttr}>
     <header class="dash-widget-head">
       <div class="dash-widget-eyebrow">${escape(opts.eyebrow)}</div>
       <h3 class="dash-widget-title">${escape(opts.title)}</h3>
@@ -105,6 +122,7 @@ export function widgetShell(opts: WidgetShellOpts): string {
         <span>Refresh</span>
       </button>
     </footer>
+    ${opts.isEditMode && !opts.hidden ? `<div class="dash-widget-resize" data-widget-resize="${escape(opts.id)}" role="button" tabindex="0" aria-label="Resize ${escape(opts.title)} widget" title="Drag to resize"></div>` : ''}
   </section>`;
 }
 
@@ -455,73 +473,159 @@ export function renderWidgetBody(
 }
 
 
-/** Compose the 7 widgets in the v2 layout. `tier` controls the AI
- *  drafts visibility — if the org isn't on Pro+, that widget is
- *  hidden and the new prospects-by-stage widget takes its 3-col
- *  slot (extending to 6 cols on row 3) while invoices stays 6 cols
- *  on row 4.
+/** Compose the dashboard widget row in a free-form 12-col grid.
  *
- *  Layout (v2):
- *    Row 1: numbers (12, full width)
- *    Row 2: bidsByStatus (6) + todaySchedule (6)
- *    Row 3-4 (single 2-row grid):
- *      - recentActivity (6 cols, spans both rows; left column)
- *      - Row 3 right: aiDrafts (3) + prospectsByStage (3)  — Pro+
- *        OR prospectsByStage (6) alone — non-Pro+
- *      - Row 4 right: invoicesAging (6, full right column)
+ *  Phase B v2: the grid is no longer hand-placed. The render
+ *  reads `layout.widgets[].position` (0-indexed render order) +
+ *  `layout.widgets[].size` (3 / 6 / 12 col span) and emits each
+ *  widget as a `grid-column: span N` cell. The user re-arranges
+ *  in Edit mode via drag-and-drop (the data-widget-id + data-
+ *  widget-size attributes + DOM order drive the next save).
+ *
+ *  Tier handling:
+ *    - `aiDrafts` is hidden on non-Pro+ tiers. If the layout
+ *      references it, we omit the cell but keep the row count
+ *      consistent. The user can show it again by upgrading.
+ *
+ *  Hidden widgets:
+ *    - Normal mode (`/app`): hidden widgets are OMITTED from the
+ *      grid. Clean view.
+ *    - Edit mode (`/app?edit=1`): hidden widgets render as a
+ *      "click to restore" placeholder in the same grid slot
+ *      (data-hidden="1"). A restore tray below the grid lists
+ *      every hidden widget for quick-glance discoverability.
+ *
+ *  Migration:
+ *    The function is defensive about stale layouts. If a layout
+ *    references an unknown widget id, the cell is skipped. If a
+ *    known widget is missing from the layout, it gets appended
+ *    at the end (using WIDGET_META size) so new widgets show up
+ *    for orgs that have an old row. This is how v2 ships the
+ *    prospectsByStage addition to existing orgs without a
+ *    forced re-save.
  *
  *  The responsive 1-col stack on mobile is handled in CSS, not here. */
 export function renderDashboardWidgets(
   data: AllWidgetsData,
   tier: Tier,
-  hiddenWidgets: string[] = [],
+  layout: LayoutShape,
   isEditMode: boolean = false,
 ): string {
   const aiVisible = isAiDraftingAvailableForTier(tier);
-  const isHidden = (id: WidgetId): boolean => hiddenWidgets.includes(id);
+  const hiddenSet = new Set(layout.hiddenWidgets);
 
-  // Each renderXxxWidget returns just the body. Wrap each in the
-  // shell using WIDGET_META (size, eyebrow, title). This split
-  // (PR 4) is what lets the per-widget refresh endpoint return
-  // just the body — the shell stays on the page across refreshes.
-  // PR 4b: if the widget is in `hiddenWidgets`, return an empty
-  // string. The grid auto-reflows the remaining items.
-  const wrap = (id: WidgetId, body: string): string => {
-    if (isHidden(id)) return '';
+  // Build a Map<id, {size, position}> from the layout, applying
+  // the free-form rules. Filter out unknown ids + the aiDrafts
+  // cell on non-AI tiers. If a known widget is missing from the
+  // layout, append it at the end with its WIDGET_META size.
+  const byId = new Map<WidgetId, { size: 3 | 6 | 12; position: number }>();
+  for (const w of layout.widgets) {
+    if (!(WIDGET_IDS as readonly string[]).includes(w.id)) continue;
+    if (w.id === 'aiDrafts' && !aiVisible) continue;
+    byId.set(w.id as WidgetId, { size: w.size, position: w.position });
+  }
+  for (const id of WIDGET_IDS) {
+    if (id === 'aiDrafts' && !aiVisible) continue;
+    if (!byId.has(id)) {
+      // New widget not in the persisted layout — append at the
+      // end using the WIDGET_META default size. This is how
+      // prospectsByStage lands for orgs that have a v1 row.
+      const meta = WIDGET_META[id];
+      if (meta) {
+        byId.set(id, { size: meta.size, position: 1_000 + WIDGET_IDS.indexOf(id) });
+      }
+    }
+  }
+
+  // Sort by position for render order.
+  const ordered = Array.from(byId.entries()).sort((a, b) => a[1].position - b[1].position);
+
+  // Render each widget. In edit mode, hidden widgets get the
+  // placeholder shell (so the user can click to restore); in
+  // normal mode they're omitted. Visible widgets honor the
+  // size from the layout.
+  const cells: string[] = [];
+  for (const [id, { size }] of ordered) {
     const meta = WIDGET_META[id];
-    if (!meta) return body; // shouldn't happen — caller validates
-    return widgetShell({ id, size: meta.size, eyebrow: meta.eyebrow, title: meta.title, body, isEditMode });
-  };
+    if (!meta) continue;
+    const body = renderWidgetBodyById(id, data);
+    if (hiddenSet.has(id)) {
+      if (isEditMode) {
+        cells.push(widgetShell({
+          id, size, eyebrow: meta.eyebrow,
+          title: meta.title, body: '', isEditMode, hidden: true,
+        }));
+      }
+      // normal mode: omit
+      continue;
+    }
+    cells.push(widgetShell({ id, size, eyebrow: meta.eyebrow, title: meta.title, body, isEditMode }));
+  }
 
-  const numbers = wrap('numbers', renderNumbersWidget(data.numbers));
-  const bids = wrap('bidsByStatus', renderBidsByStatusWidget(data.bidsByStatus));
-  const schedule = wrap('todaySchedule', renderTodayScheduleWidget(data.todaySchedule));
-  const activity = wrap('recentActivity', renderRecentActivityWidget(data.recentActivity));
-  const prospects = wrap('prospectsByStage', renderProspectsByStageWidget(data.prospectsByStage));
-  const ai = aiVisible ? wrap('aiDrafts', renderAiDraftsWidget(data.aiDrafts)) : '';
-  const aging = wrap('invoicesAging', renderInvoicesAgingWidget(data.invoicesAging));
+  // Phase A v2 — restore tray (only in edit mode + hidden widgets).
+  const tray = isEditMode && layout.hiddenWidgets.length > 0
+    ? renderRestoreTray(layout.hiddenWidgets)
+    : '';
 
-  // Recent activity spans 2 rows on the left. On the right, row 3
-  // has the small (3-col) widgets and row 4 has invoices (6-col,
-  // matching the right column's full width).
-  //
-  // For non-Pro+ tiers, aiDrafts is hidden and prospectsByStage
-  // takes the full 6 cols on row 3 (no 3-col split). The CSS
-  // adjusts via the `dash-bottom-grid-row3-2up` modifier class.
-  const row3Right = aiVisible
-    ? `${ai}${prospects}`
-    : `<div class="dash-prospects-wide">${prospects}</div>`;
-  const row3Class = aiVisible ? 'dash-bottom-grid' : 'dash-bottom-grid dash-bottom-grid-no-ai';
+  return `<div class="dash-grid-v2"${isEditMode ? ' data-dash-grid="1"' : ''}>
+    ${cells.join('\n    ')}
+    ${tray}
+  </div>`;
+}
 
-  return `<div class="dash-row">${numbers}</div>
-    <div class="dash-row">${bids}${schedule}</div>
-    <div class="${row3Class}">
-      ${activity}
-      <div class="dash-bottom-grid-right">
-        <div class="dash-bottom-grid-row3">${row3Right}</div>
-        <div class="dash-bottom-grid-row4">${aging}</div>
-      </div>
-    </div>`;
+/** Internal — dispatch by id to the right body renderer. Centralized
+ *  here so `renderDashboardWidgets` doesn't have to repeat the switch
+ *  (the existing `renderWidgetBody` already does this for the
+ *  per-widget refresh endpoint, but it requires a discriminated
+ *  union payload, which is awkward for the layout-driven call). */
+function renderWidgetBodyById(id: WidgetId, data: AllWidgetsData): string {
+  switch (id) {
+    case 'numbers':          return renderNumbersWidget(data.numbers);
+    case 'bidsByStatus':     return renderBidsByStatusWidget(data.bidsByStatus);
+    case 'todaySchedule':    return renderTodayScheduleWidget(data.todaySchedule);
+    case 'recentActivity':   return renderRecentActivityWidget(data.recentActivity);
+    case 'prospectsByStage': return renderProspectsByStageWidget(data.prospectsByStage);
+    case 'aiDrafts':         return renderAiDraftsWidget(data.aiDrafts);
+    case 'invoicesAging':    return renderInvoicesAgingWidget(data.invoicesAging);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Phase A v2 — restore tray.
+//
+// Renders below the dashboard grid in edit mode when there are
+// hidden widgets. Each item is a clickable card; clicking calls
+// the same restore action as clicking the in-grid placeholder
+// (removes data-hidden on the corresponding section). The tray
+// is a discoverability aid: the operator sees at a glance that
+// they have hidden widgets and how many, without scanning the
+// grid for placeholder cards.
+// ---------------------------------------------------------------------------
+
+function renderRestoreTray(hiddenWidgets: string[]): string {
+  // Filter to known widget ids only — `hiddenWidgets` is user-supplied
+  // (from the persisted row) and could in theory contain stale ids
+  // (e.g. a future widget that's been removed from WIDGET_IDS). The
+  // type guard narrows the result to WidgetId so the WIDGET_META
+  // access below is safe.
+  const validIds = hiddenWidgets.filter((id): id is WidgetId =>
+    (WIDGET_IDS as readonly string[]).includes(id),
+  );
+  const items = validIds
+    .map((id) => {
+      const meta = WIDGET_META[id];
+      return `<button type="button" class="dash-tray-item" data-tray-restore="${escape(id)}" aria-label="Add ${escape(meta.title)} back to dashboard">
+        <span class="dash-tray-item-eyebrow">${escape(meta.eyebrow)}</span>
+        <span class="dash-tray-item-title">${escape(meta.title)}</span>
+        <span class="dash-tray-item-add" aria-hidden="true">+ Add back</span>
+      </button>`;
+    })
+    .join('');
+  return `<div class="dash-tray" role="region" aria-label="Removed widgets">
+    <h3 class="dash-tray-title">Removed widgets (<span data-tray-count>${validIds.length}</span>)</h3>
+    <p class="dash-tray-hint">Click any widget to add it back to your dashboard, then Save layout.</p>
+    <div class="dash-tray-items">${items}</div>
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------

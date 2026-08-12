@@ -215,14 +215,35 @@ describe('renderDashboardWidgets (full row)', () => {
     invoicesAging: { overdue: 0, dueThisWeek: 0, paidThisMonth: 0, outstandingCents: 0 },
   };
 
+  // Build a LayoutShape with the default 7-widget order. Tests can
+  // override widgets[] or hiddenWidgets[] to assert specific render
+  // shapes.
+  function makeLayout(overrides: {
+    widgets?: Array<{ id: string; size: 3 | 6 | 12; position: number }>;
+    hiddenWidgets?: string[];
+  } = {}): { widgets: Array<{ id: string; size: 3 | 6 | 12; position: number }>; hiddenWidgets: string[] } {
+    return {
+      widgets: overrides.widgets ?? [
+        { id: 'numbers',          size: 12, position: 0 },
+        { id: 'bidsByStatus',     size: 6,  position: 1 },
+        { id: 'todaySchedule',    size: 6,  position: 2 },
+        { id: 'recentActivity',   size: 6,  position: 3 },
+        { id: 'aiDrafts',         size: 3,  position: 4 },
+        { id: 'prospectsByStage', size: 3,  position: 5 },
+        { id: 'invoicesAging',    size: 6,  position: 6 },
+      ],
+      hiddenWidgets: overrides.hiddenWidgets ?? [],
+    };
+  }
+
   it('hides the AI drafts widget on non-AI tiers', () => {
-    const html = renderDashboardWidgets(fullData, 'free');
+    const html = renderDashboardWidgets(fullData, 'free', makeLayout());
     expect(html).not.toContain('data-widget-id="aiDrafts"');
   });
 
   it('includes the AI drafts widget on Pro+ tiers', () => {
     const proData = { ...fullData, aiDrafts: { used: 5, limit: 75, remaining: 70, available: true } };
-    const html = renderDashboardWidgets(proData, 'pro');
+    const html = renderDashboardWidgets(proData, 'pro', makeLayout());
     expect(html).toContain('data-widget-id="aiDrafts"');
   });
 
@@ -232,11 +253,8 @@ describe('renderDashboardWidgets (full row)', () => {
       prospectsByStage: { new: 1, contacted: 1, quoted: 1, won: 1, lost: 1, total: 5 },
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
     };
-    const html = renderDashboardWidgets(proData, 'corporate');
-    // The actual rendered order. recentActivity leads the bottom 2-row
-    // grid (left, spans both rows); aiDrafts and prospectsByStage are
-    // the row-3 right-side pair; invoicesAging is the row-4 right-side
-    // widget taking the full 6 cols.
+    const html = renderDashboardWidgets(proData, 'corporate', makeLayout());
+    // Render order is the position-sorted order from the layout.
     const order = ['numbers', 'bidsByStatus', 'todaySchedule', 'recentActivity', 'aiDrafts', 'prospectsByStage', 'invoicesAging'];
     const positions = order.map((id) => html.indexOf(`data-widget-id="${id}"`));
     // Every position is found and strictly increasing.
@@ -247,27 +265,96 @@ describe('renderDashboardWidgets (full row)', () => {
   });
 
   // PR 4b — hiddenWidgets + isEditMode
+  // Phase A v2 — in edit mode, hidden widgets render as a
+  // "click to restore" placeholder IN the grid (so the user can
+  // add them back) PLUS a tray below the grid (for discoverability).
+  // In normal mode, hidden widgets are still omitted (clean view).
 
-  it('hiddenWidgets[] omits the named widget from the DOM', () => {
+  it('hiddenWidgets[] omits the named widget from the DOM in normal mode', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
     };
-    const html = renderDashboardWidgets(proData, 'corporate', ['aiDrafts'], false);
+    const html = renderDashboardWidgets(proData, 'corporate', makeLayout({ hiddenWidgets: ['aiDrafts'] }), false);
     expect(html).not.toContain('data-widget-id="aiDrafts"');
     // Other widgets still render.
     expect(html).toContain('data-widget-id="numbers"');
     expect(html).toContain('data-widget-id="invoicesAging"');
+    // No tray in normal mode.
+    expect(html).not.toContain('dash-tray');
   });
 
-  it('multiple hiddenWidgets[] all omitted', () => {
+  it('hiddenWidgets[] in edit mode renders the widget as a placeholder (not omitted)', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(proData, 'corporate', makeLayout({ hiddenWidgets: ['aiDrafts'] }), true);
+    // The section IS in the DOM (so the user can click to restore),
+    // but it carries data-hidden="1" so the CSS turns it into a
+    // compact "click to restore" card.
+    expect(html).toContain('data-widget-id="aiDrafts"');
+    expect(html).toMatch(/data-widget-id="aiDrafts"[^>]*data-hidden="1"|data-hidden="1"[^>]*data-widget-id="aiDrafts"/);
+    // Other widgets still render normally (no data-hidden).
+    expect(html).toContain('data-widget-id="numbers"');
+    expect(html).not.toMatch(/data-widget-id="numbers"[^>]*data-hidden="1"/);
+  });
+
+  it('hiddenWidgets[] in edit mode renders a restore tray below the grid', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
     };
     const html = renderDashboardWidgets(
       proData, 'corporate',
-      ['aiDrafts', 'invoicesAging', 'todaySchedule'],
+      makeLayout({ hiddenWidgets: ['aiDrafts', 'invoicesAging', 'todaySchedule'] }),
+      true,
+    );
+    // Tray container.
+    expect(html).toContain('class="dash-tray"');
+    expect(html).toContain('aria-label="Removed widgets"');
+    // Tray title + count.
+    expect(html).toContain('Removed widgets (');
+    expect(html).toContain('<span data-tray-count>3</span>');
+    // Tray items for each hidden widget.
+    expect(html).toContain('data-tray-restore="aiDrafts"');
+    expect(html).toContain('data-tray-restore="invoicesAging"');
+    expect(html).toContain('data-tray-restore="todaySchedule"');
+  });
+
+  it('hiddenWidgets[] in edit mode skips unknown widget ids in the tray', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(
+      proData, 'corporate',
+      makeLayout({ hiddenWidgets: ['aiDrafts', 'notARealWidget'] }),
+      true,
+    );
+    // Tray count is 1 (unknown id skipped).
+    expect(html).toContain('<span data-tray-count>1</span>');
+    expect(html).toContain('data-tray-restore="aiDrafts"');
+    expect(html).not.toContain('data-tray-restore="notARealWidget"');
+  });
+
+  it('hiddenWidgets[] in edit mode renders NO tray when the list is empty', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(proData, 'corporate', makeLayout(), true);
+    expect(html).not.toContain('class="dash-tray"');
+  });
+
+  it('multiple hiddenWidgets[] in normal mode all omitted', () => {
+    const proData = {
+      ...fullData,
+      aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
+    };
+    const html = renderDashboardWidgets(
+      proData, 'corporate',
+      makeLayout({ hiddenWidgets: ['aiDrafts', 'invoicesAging', 'todaySchedule'] }),
       false,
     );
     expect(html).not.toContain('data-widget-id="aiDrafts"');
@@ -275,12 +362,12 @@ describe('renderDashboardWidgets (full row)', () => {
     expect(html).not.toContain('data-widget-id="todaySchedule"');
   });
 
-  it('isEditMode adds data-edit-mode="1" to every widget section + remove button', () => {
+  it('isEditMode adds data-edit-mode="1" to every visible widget + remove button', () => {
     const proData = {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
     };
-    const html = renderDashboardWidgets(proData, 'corporate', [], true);
+    const html = renderDashboardWidgets(proData, 'corporate', makeLayout(), true);
     // Every visible widget has the edit-mode marker.
     const editModeCount = (html.match(/data-edit-mode="1"/g) ?? []).length;
     expect(editModeCount).toBeGreaterThanOrEqual(7);
@@ -294,9 +381,98 @@ describe('renderDashboardWidgets (full row)', () => {
       ...fullData,
       aiDrafts: { used: 5, limit: 75, remaining: 70, available: true },
     };
-    const html = renderDashboardWidgets(proData, 'corporate', [], false);
+    const html = renderDashboardWidgets(proData, 'corporate', makeLayout(), false);
     expect(html).not.toContain('data-edit-mode="1"');
     expect(html).not.toContain('data-widget-remove=');
+  });
+
+  // Phase B v2 — free-form grid. The render honors widgets[].size
+  // for the grid-column span and widgets[].position for render order.
+
+  it('honors widgets[].size — each cell uses its own size, not the WIDGET_META default', () => {
+    const html = renderDashboardWidgets(fullData, 'corporate', makeLayout({
+      widgets: [
+        { id: 'numbers',          size: 6,  position: 0 },  // was 12, now 6
+        { id: 'bidsByStatus',     size: 12, position: 1 },  // was 6, now 12
+        { id: 'todaySchedule',    size: 6,  position: 2 },
+        { id: 'recentActivity',   size: 3,  position: 3 },  // was 6, now 3
+        { id: 'aiDrafts',         size: 6,  position: 4 },  // was 3, now 6
+        { id: 'prospectsByStage', size: 3,  position: 5 },
+        { id: 'invoicesAging',    size: 6,  position: 6 },
+      ],
+    }), false);
+    // The size attribute on the section reflects the layout's size.
+    expect(html).toMatch(/data-widget-id="numbers"[^>]*data-widget-size="6"|data-widget-size="6"[^>]*data-widget-id="numbers"/);
+    expect(html).toMatch(/data-widget-id="bidsByStatus"[^>]*data-widget-size="12"|data-widget-size="12"[^>]*data-widget-id="bidsByStatus"/);
+    expect(html).toMatch(/data-widget-id="recentActivity"[^>]*data-widget-size="3"|data-widget-size="3"[^>]*data-widget-id="recentActivity"/);
+  });
+
+  it('honors widgets[].position — the render order is the position-sorted order', () => {
+    const html = renderDashboardWidgets(fullData, 'corporate', makeLayout({
+      widgets: [
+        { id: 'invoicesAging',    size: 6, position: 0 },  // moved to the front
+        { id: 'bidsByStatus',     size: 6, position: 1 },
+        { id: 'numbers',          size: 12, position: 2 },
+        { id: 'todaySchedule',    size: 6, position: 3 },
+        { id: 'recentActivity',   size: 6, position: 4 },
+        { id: 'aiDrafts',         size: 3, position: 5 },
+        { id: 'prospectsByStage', size: 3, position: 6 },
+      ],
+    }), false);
+    // invoicesAging is first (position 0), numbers is third (position 2).
+    const invoicesPos = html.indexOf('data-widget-id="invoicesAging"');
+    const numbersPos = html.indexOf('data-widget-id="numbers"');
+    const bidsPos = html.indexOf('data-widget-id="bidsByStatus"');
+    expect(invoicesPos).toBeGreaterThan(0);
+    expect(invoicesPos).toBeLessThan(bidsPos);
+    expect(bidsPos).toBeLessThan(numbersPos);
+  });
+
+  it('appends widgets missing from the layout (migration path for new widgets)', () => {
+    // Layout without prospectsByStage. The render should still emit
+    // it at the end (using WIDGET_META.size) so existing orgs see
+    // new widgets without needing a forced re-save.
+    const html = renderDashboardWidgets(fullData, 'corporate', {
+      widgets: [
+        { id: 'numbers',          size: 12, position: 0 },
+        { id: 'bidsByStatus',     size: 6,  position: 1 },
+        { id: 'todaySchedule',    size: 6,  position: 2 },
+        { id: 'recentActivity',   size: 6,  position: 3 },
+        { id: 'aiDrafts',         size: 3,  position: 4 },
+        { id: 'invoicesAging',    size: 6,  position: 5 },
+      ],
+      hiddenWidgets: [],
+    }, false);
+    // prospectsByStage is appended at the end (after invoicesAging).
+    const invoicesPos = html.indexOf('data-widget-id="invoicesAging"');
+    const prospectsPos = html.indexOf('data-widget-id="prospectsByStage"');
+    expect(invoicesPos).toBeGreaterThan(0);
+    expect(prospectsPos).toBeGreaterThan(invoicesPos);
+  });
+
+  it('omits aiDrafts on non-AI tiers even if the layout references it', () => {
+    const html = renderDashboardWidgets(fullData, 'free', makeLayout(), false);
+    expect(html).not.toContain('data-widget-id="aiDrafts"');
+  });
+
+  it('skips unknown widget ids in the layout (forward-compat)', () => {
+    const html = renderDashboardWidgets(fullData, 'corporate', {
+      widgets: [
+        { id: 'numbers',          size: 12, position: 0 },
+        { id: 'notARealWidget',   size: 6,  position: 1 },  // unknown
+        { id: 'bidsByStatus',     size: 6,  position: 2 },
+        { id: 'todaySchedule',    size: 6,  position: 3 },
+        { id: 'recentActivity',   size: 6,  position: 4 },
+        { id: 'aiDrafts',         size: 3,  position: 5 },
+        { id: 'prospectsByStage', size: 3,  position: 6 },
+        { id: 'invoicesAging',    size: 6,  position: 7 },
+      ],
+      hiddenWidgets: [],
+    }, false);
+    expect(html).not.toContain('data-widget-id="notARealWidget"');
+    // The known widgets still all render.
+    expect(html).toContain('data-widget-id="numbers"');
+    expect(html).toContain('data-widget-id="invoicesAging"');
   });
 });
 
