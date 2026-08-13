@@ -693,6 +693,28 @@ appBidsPipeline.get('/', async (c) => {
           rehydrateFromCard(currentCard);
         });
 
+        // Load-time check: if the popup is already open (e.g.
+        // ?bid=ID in the URL on initial render triggered an
+        // auto-open in the shared infra's <script> block that
+        // runs BEFORE this IIFE), re-hydrate now. Without this,
+        // the URL auto-open path shows raw card attrs (raw
+        // integer cents, raw epoch ms) instead of the formatted
+        // display — the entity-popup-opened event already fired
+        // before this listener attached. Same fix as the invoice
+        // popup (app-invoices.ts) and the lost-bid popup
+        // (app-lost-bids.ts).
+        if (!bidPopup.hidden) {
+          var initialSp = new URLSearchParams(window.location.search);
+          var initialId = initialSp.get('bid') || '';
+          if (initialId) {
+            var initialCard = document.querySelector('[data-entity-card="bid"][data-entity-id="' + initialId.replace(/"/g, '\\"') + '"]');
+            if (initialCard) {
+              currentCard = initialCard;
+              rehydrateFromCard(currentCard);
+            }
+          }
+        }
+
         // Stop the shared infra's click-to-edit from activating on
         // data-entity-field elements inside the bid popup. The bid
         // popup is display-only — no inline edit (the bid PATCH

@@ -4149,6 +4149,24 @@ input[type="date"].form-search,
   max-width: 100%;
   min-width: 0;
 }
+/* v0.12.24 (2026-08-13) — invoice popup form-parity Status
+   wrapper. Mirrors the .bid-card-status wrapper rule in the bid
+   popup: the form-value is a gray pill (min-width 100px,
+   padding 6px 12px), the inner invoice-card-status pill carries
+   the per-state bg + fg. The :has() selector targets the
+   form-value that contains the status pill so the wrapper trims
+   its right padding (4px) — keeps the inner pill tight against
+   the right edge, matching the visual weight of every other
+   form-value in the popup. Modern selector (Safari 15.4+,
+   Chrome 105+, Firefox 121+) — Tidy targets modern browsers per
+   DESIGN.md §14. */
+.entity-popup-body .form-value:has(> .invoice-card-status) {
+  padding: 4px 4px 4px 8px;
+  min-width: 0;
+}
+.entity-popup-body .form-value > .invoice-card-status {
+  vertical-align: middle;
+}
 .invoice-card-status-draft { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.7); }
 .invoice-card-status-sent { background: rgba(212, 175, 55, 0.22); color: #7a5c00; }
 .invoice-card-status-paid { background: rgba(111, 191, 115, 0.3); /* v0.12.23 (Pass 8 a11y) — was #2d7a3d which is 3.82:1 on the light-green badge bg (#cde1c4) — fails AA. Bump to #1f5a2a for 4.7:1. */ color: #1f5a2a; }

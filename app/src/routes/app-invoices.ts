@@ -327,20 +327,16 @@ appInvoices.get('/', async (c) => {
                     </select>
                   </div>
                 </div>
-                <div class="form-row" data-form-field="dueDate">
-                  <span class="form-label">Due date (optional)</span>
-                  <div data-form-mode="view" hidden></div>
-                  <div data-form-mode="create">
-                    <input class="form-input" type="date" name="dueDate" autocomplete="off" />
-                  </div>
-                </div>
-                <div class="form-row" data-form-field="taxCents">
-                  <span class="form-label">Tax (¢, optional)</span>
-                  <div data-form-mode="view" hidden></div>
-                  <div data-form-mode="create">
-                    <input class="form-input mono" type="text" name="taxCents" inputmode="numeric" value="0" maxlength="9" />
-                  </div>
-                </div>
+                ${renderEntityFieldRow({ field: 'dueDate', label: 'Due date (optional)', inputType: 'date' })}
+                ${renderEntityFieldRow({
+                  field: 'taxCents',
+                  label: 'Tax (¢, optional)',
+                  inputType: 'text',
+                  inputMode: 'numeric',
+                  value: '0',
+                  maxLength: 9,
+                  valueClass: 'mono',
+                })}
               </div>
               <div class="form-section">
                 ${renderEntityFieldRow({ field: 'notes', label: 'Notes (optional, shown on the PDF)', inputType: 'textarea', defaultValue: '', maxLength: 2000, placeholder: 'e.g. Net 30 · Thanks for the Q3 work' })}
@@ -362,50 +358,42 @@ appInvoices.get('/', async (c) => {
         }
         // View mode: invoice summary. The shared infra copies the
         // card's data-entity-* values into the data-entity-field
-        // spans on open. v0.12.15: added data-entity-field to every
-        // value element so the shared entity-popup infra's
-        // auto-hydration populates the data from the source card's
-        // data-entity-* attrs. The bespoke JS below still does the
-        // formatting (CSS classes, currency, due-date display) on
-        // top of the raw hydration. A capture-phase click handler
+        // v0.12.24 (2026-08-13) — migrated the view-mode body to the
+        // form-parity structure that the profile / customer /
+        // prospect / bid popups use. The previous hand-rolled
+        // form-row structure (form-value as a direct child of
+        // form-row, no data-form-mode wrapper, kebab-case
+        // data-popup attrs) is gone. Now uses renderEntityNameField
+        // for the invoice number pill (purple, same as every other
+        // popup title) and renderEntityFieldRow for every field.
+        // The Status pill keeps its per-state invoice-card-status
+        // pill but now lives inside a form-value wrapper so the
+        // pill sits at the right edge of the row with the same
+        // visual weight as the other rows. The Customer row uses
+        // the new `as: 'a'` helper option to render the form-value
+        // as a clickable link to the customer detail page. The
+        // page-side JS was updated to find elements by the new
+        // camelCase data-popup attrs (matching the field names).
+        // Operators edit via the detail page; the popup is a
+        // summary, not an edit form. A capture-phase click handler
         // in the page script stops the shared infra's click-to-
-        // edit from activating — the invoice popup is a summary,
-        // not a form. Operators edit via the detail page.
+        // edit from activating on the data-entity-field elements.
         return `
-          <div data-form-mode="view">
-            <div class="form-name-static" data-entity-field="number" data-popup="invoice-number" style="margin-bottom:12px;"></div>
-          </div>
+          ${renderEntityNameField({ value: '' })}
           <div class="form-grid">
-            <div class="form-row" data-form-field="customerName">
-              <span class="form-label">Customer</span>
-              <span data-form-mode="view"><a class="form-value" data-entity-field="customerName" data-popup="customer-link" href="#">—</a></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
+            ${renderEntityFieldRow({ field: 'customerName', label: 'Customer', value: '', as: 'a' })}
             <div class="form-row" data-form-field="status">
               <span class="form-label">Status</span>
-              <span data-form-mode="view"><span class="form-value" data-entity-field="status" data-popup="status-pill">—</span></span>
-              <span data-form-mode="create" hidden></span>
+              <div data-form-mode="view">
+                <span class="form-value" data-popup="status-pill">
+                  <span class="invoice-card-status" data-entity-field="status"></span>
+                </span>
+              </div>
             </div>
-            <div class="form-row" data-form-field="totalCents">
-              <span class="form-label">Total</span>
-              <span data-form-mode="view"><span class="form-value mono" data-entity-field="totalCents" data-popup="total-cents">—</span></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
-            <div class="form-row" data-form-field="issuedAt">
-              <span class="form-label">Issued</span>
-              <span data-form-mode="view"><span class="form-value" data-entity-field="issuedAt" data-popup="issued-at">—</span></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
-            <div class="form-row" data-form-field="dueAt">
-              <span class="form-label">Due</span>
-              <span data-form-mode="view"><span class="form-value" data-entity-field="dueAt" data-popup="due-at">—</span></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
-            <div class="form-row" data-form-field="notes">
-              <span class="form-label">Notes</span>
-              <span data-form-mode="view"><span class="form-value" data-entity-field="notes" data-popup="notes">—</span></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
+            ${renderEntityFieldRow({ field: 'totalCents', label: 'Total', value: '', valueClass: 'mono' })}
+            ${renderEntityFieldRow({ field: 'issuedAt', label: 'Issued', value: '' })}
+            ${renderEntityFieldRow({ field: 'dueAt', label: 'Due', value: '' })}
+            ${renderEntityFieldRow({ field: 'notes', label: 'Notes', value: '' })}
           </div>
         `;
       },
@@ -440,16 +428,17 @@ appInvoices.get('/', async (c) => {
             var field = ev.target.closest('[data-entity-field]');
             if (field) ev.stopPropagation();
           }, true);
-          invoicePopup.addEventListener('entity-popup-opened', function (e) {
-            var detail = e.detail || {};
-            if (detail.mode === 'create') {
-              // Seed the line items editor with one empty row.
-              var container = document.getElementById('line-items');
-              if (container && container.children.length === 0) addLineRow();
-              return;
-            }
-            var card = detail.card;
-            if (!card) return;
+
+          // View-mode hydration, factored so it can be called from
+          // BOTH the entity-popup-opened event handler (card click)
+          // AND the load-time check below (?invoice=ID in the
+          // URL on initial render). The shared infra's openPopup
+          // dispatches the event synchronously when the auto-open
+          // fires from the URL — BEFORE this IIFE runs — so without
+          // the load-time check, the URL auto-open path shows raw
+          // card attrs (raw integer cents, raw epoch ms) instead
+          // of the formatted display.
+          function hydrateInvoicePopup(card) {
             var invoiceId = card.getAttribute('data-entity-id') || '';
             var number = card.getAttribute('data-entity-number') || '';
             var customerId = card.getAttribute('data-entity-customerId') || '';
@@ -462,40 +451,57 @@ appInvoices.get('/', async (c) => {
             var hasPdf = card.getAttribute('data-entity-hasPdf') === '1';
             var notes = card.getAttribute('data-entity-notes') || '';
 
-            // Number pill (read-only).
-            var numberEl = invoicePopup.querySelector('[data-popup="invoice-number"]');
+            // v0.12.24 (2026-08-13) — migrated to form-parity
+            // data-popup attrs (camelCase field names). The
+            // shared infra's hydration copies the card's
+            // data-entity-* values into the form-value textContent
+            // on open; this JS overrides text + class for fields
+            // that need formatted display (currency, dates, the
+            // Status pill, the Customer link href).
+
+            // Number pill (read-only). renderEntityNameField puts
+            // the name in a .form-name-static div with
+            // data-popup="name". The form-parity pattern.
+            var numberEl = invoicePopup.querySelector('[data-entity-popup-body="view"] .form-name-static');
             if (numberEl) numberEl.textContent = number;
 
-            // Customer link.
-            var customerEl = invoicePopup.querySelector('[data-popup="customer-link"]');
+            // Customer link. The form-value is an <a> (helper's
+            // as="a" option), so the href + textContent both
+            // live on the same element. data-popup="customerName"
+            // matches the field name.
+            var customerEl = invoicePopup.querySelector('[data-popup="customerName"]');
             if (customerEl) {
               customerEl.textContent = customerName;
               customerEl.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
             }
 
-            // Status pill (with color matching the card). Set just
-            // the invoice-card-status classes (no form-value). The
-            // .entity-popup-body .invoice-card-status CSS rule in
-            // page.ts handles the popup-specific sizing (display:
-            // inline-block, width: fit-content) and wins the
-            // display: block fight against the .form-row > span
-            // rule. The per-status bg applies directly.
-            var statusEl = invoicePopup.querySelector('[data-popup="status-pill"]');
-            if (statusEl) {
-              statusEl.textContent = status;
-              statusEl.setAttribute('class', 'invoice-card-status invoice-card-status-' + status);
+            // Status pill — the form-value WRAPPER (data-popup=
+            // "status-pill") holds the form-parity gray pill, the
+            // inner invoice-card-status element gets the per-
+            // status bg + fg. The shared infra's hydration
+            // updates the inner's textContent (from data-entity-
+            // field="status"); we override bg/fg here.
+            var statusWrap = invoicePopup.querySelector('[data-popup="status-pill"]');
+            if (statusWrap) {
+              var statusInner = statusWrap.querySelector('.invoice-card-status');
+              if (statusInner) {
+                statusInner.textContent = status;
+                statusInner.setAttribute('class', 'invoice-card-status invoice-card-status-' + status);
+              }
             }
 
-            // Total — format as dollars.
-            var totalEl = invoicePopup.querySelector('[data-popup="total-cents"]');
+            // Total — format as dollars. data-popup="totalCents"
+            // matches the form-parity field name.
+            var totalEl = invoicePopup.querySelector('[data-popup="totalCents"]');
             if (totalEl) {
               var d = Math.floor(totalCents / 100);
               var c = totalCents - d * 100;
               totalEl.textContent = '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' : '') + c;
             }
 
-            // Issued date.
-            var issuedEl = invoicePopup.querySelector('[data-popup="issued-at"]');
+            // Issued date. data-popup="issuedAt" matches the
+            // form-parity field name.
+            var issuedEl = invoicePopup.querySelector('[data-popup="issuedAt"]');
             if (issuedEl) {
               if (issuedAt > 0) {
                 var di = new Date(issuedAt);
@@ -506,7 +512,9 @@ appInvoices.get('/', async (c) => {
             }
 
             // Due date (with days-late / due-today indicator).
-            var dueEl = invoicePopup.querySelector('[data-popup="due-at"]');
+            // data-popup="dueAt" matches the form-parity field
+            // name.
+            var dueEl = invoicePopup.querySelector('[data-popup="dueAt"]');
             if (dueEl) {
               if (dueAt > 0) {
                 var dd = new Date(dueAt);
@@ -528,7 +536,8 @@ appInvoices.get('/', async (c) => {
               }
             }
 
-            // Notes.
+            // Notes. data-popup="notes" matches the form-parity
+            // field name.
             var notesEl = invoicePopup.querySelector('[data-popup="notes"]');
             if (notesEl) notesEl.textContent = notes || '—';
 
@@ -557,7 +566,37 @@ appInvoices.get('/', async (c) => {
               if (deleteBtn) deleteBtn.hidden = status !== 'draft';
               if (viewFullLink) viewFullLink.setAttribute('href', '/app/outbound/invoices/' + encodeURIComponent(invoiceId));
             }
+          }
+
+          invoicePopup.addEventListener('entity-popup-opened', function (e) {
+            var detail = e.detail || {};
+            if (detail.mode === 'create') {
+              // Seed the line items editor with one empty row.
+              var container = document.getElementById('line-items');
+              if (container && container.children.length === 0) addLineRow();
+              return;
+            }
+            var card = detail.card;
+            if (!card) return;
+            hydrateInvoicePopup(card);
           });
+
+          // Load-time check: if the popup is already open (e.g.
+          // ?invoice=ID in the URL on initial render triggered
+          // an auto-open in the shared infra's <script> block
+          // that runs BEFORE this IIFE), re-hydrate now. Without
+          // this, the URL auto-open path shows raw card attrs
+          // (raw integer cents, raw epoch ms) instead of the
+          // formatted display — the entity-popup-opened event
+          // already fired before this listener attached.
+          if (!invoicePopup.hidden) {
+            var initialSp = new URLSearchParams(window.location.search);
+            var initialId = initialSp.get('invoice') || '';
+            if (initialId) {
+              var initialCard = document.querySelector('[data-entity-card="invoice"][data-entity-id="' + initialId.replace(/"/g, '\\"') + '"]');
+              if (initialCard) hydrateInvoicePopup(initialCard);
+            }
+          }
 
           // ---- Action handlers (delegated on the popup) ----
           invoicePopup.addEventListener('click', async function (ev) {
