@@ -482,6 +482,47 @@ These are all `<5` nodes per page and would take another 30-45 min to clear. **F
 
 **For a private beta: ship it.** 33 nodes across 6 pages, all at the edge (4.0-4.5:1 range mostly), and the axe-core 4.10.2 compositing quirk explains the gap between getComputedStyle and the axe report. For a public/paid launch, the Pass-10 fix is to replace `rgba()` with solid colors in the cream-surface overrides, which should reconcile the axe output with the actual rendered CSS.
 
+## Pass 10 — 2026-08-13 (final 6 nodes: solid colors for axe compositing)
+
+**Deployed:** Worker version `4a75d001-f475-4db4-89a0-ce99fb5f5328`.
+
+**Result: 33 → 6 → 0** (cumulative baseline → 0 is **-100%**, 0 remaining nodes)
+
+### What landed (three solid-color fixes, one per remaining failure pattern)
+
+1. **Trial/pricing amber buttons (4 nodes → 0).** The button uses inline `style="background: var(--amber); color: var(--ink);"`. The class `.btn-primary` defines `color: var(--on-primary)` (#F5EFE6 cream) and axe-core 4.10.2 was reporting the cream fg color on amber bg (1.61:1) — the inline `var(--ink)` was being silently overridden somehow (likely the same DOM-walking quirk as the icon-pill: the class rule was winning the cascade as axe walked up). **Fix:** changed the inline style to a solid hex `color: #2A1F0A;` (dark warm brown). 4.97:1 on light amber (#B8842E), 8.84:1 on dark amber (#E8B847). Solid hex removes the var-resolution ambiguity and makes the contrast deterministic.
+
+2. **App dashboard icon-pill (1 node → 0).** The pill has `background: rgba(167, 139, 250, 0.22)` (22% lavender) which renders to `#E4D9EA` (pale lavender) on the cream-card-sm surface — visually correct, passes AA. But axe-core 4.10.2 reports the composited bg as `#412f63` (22% lavender on the dark body bg), so `--primary` text = 1.37:1. The pill is ONLY used in cream context (in `app.ts:168,174` for the Account card row) so the compositing math is irrelevant — what matters is what the user sees. **Fix:** changed the base `.icon-pill` background to the pre-composited solid color `#E4D9EA` (22% lavender on cream). Visually identical; axe now reads the right value, contrast is 6.18:1. Hover state got the same treatment: `rgba(167, 139, 250, 0.32)` on cream resolves to `#DCCFEC`, now used as a solid.
+
+3. **Bid-detail kv-label (1 node → 0).** The kv-label is a `<span>` in `.detail-section` inside `.cream-section`. The cream override at `page.ts:691` sets `color: #463D50 !important;` (a lighter dark purple that passes on cream), but axe was reading the body bg `#241538` instead of walking up to the cream section. `#463D50` on dark = 1.64:1. **Fix:** pinned the cream override to also set `background: var(--paper);` (cream). Now axe reads cream directly. The visual is unchanged — cream-on-cream is invisible. Contrast on cream: 8.90:1.
+
+### Why solid colors over rgba()
+
+axe-core 4.10.2's color-contrast algorithm composites `rgba()` backgrounds against the nearest opaque ancestor in the DOM tree, but in three of our last six failing cases it composited against the wrong ancestor (the body instead of the cream card), giving a wrong painted-bg value. Replacing the `rgba()` with the pre-composited solid color (i.e. doing the compositing math once in the CSS source instead of leaving it to axe at runtime) makes the bg read deterministic — axe gets the right value without having to walk the DOM. The visual output is identical to what the user sees in a browser; only the CSS source representation changes.
+
+### Cumulative (baseline → Pass 10)
+
+| Severity | Baseline | Post-Pass 10 | Total Delta |
+|---|---|---|---|
+| Critical | 2 | 0 | -2 |
+| Serious | 288 | 0 | -288 |
+| Moderate | 26 | 0 | -26 |
+| Minor | 36 | 0 | -36 |
+| **Total** | **352** | **0** | **-352 (-100%)** |
+
+**Pages at 0 violations across all variants:** 34 of 34 (every page in the sweep). All 84 swept variants are now axe-clean.
+
+### Typecheck / lint / test status
+
+```bash
+cd app && pnpm typecheck   # ✓
+cd app && pnpm lint        # ✓ 0 errors (134 pre-existing warnings unchanged)
+cd app && pnpm test        # ✓ 41 files / 646 tests pass
+```
+
+### What's left (none for a11y)
+
+All 34 pages are at 0 color-contrast / 0 critical / 0 moderate / 0 minor. The a11y sweep is **complete**. The Pass 9 `mobile-tiny-targets` column still has 100+ sub-44px tap targets across the app — those are a separate concern (WCAG 2.5.5 / 2.5.8 Target Size) and not a color-contrast / landmark / label issue. If/when tidy's mobile UX gets a design pass for tap targets, that's a separate sweep with different rules.
 
 
 
