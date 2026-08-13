@@ -972,6 +972,20 @@ a:hover { color: var(--terra-deep); }
 .form-search {
   display: block;
   width: 100%;
+  /* a11y:Pass 11 (2026-08-13) — min-height: 32px for the mobile
+     tap-target (WCAG 2.5.8 AA: 24×24, AAA: 44×44 — 32px is the
+     AA-comfortable middle). The 10px 18px padding + 15px font
+     + 1px border is ~38px tall on desktop, but Safari + Chrome
+     on iOS collapse the intrinsic min-height to 17-19px on
+     the native <select> + <input type="date"> + <input
+     type="datetime-local"> controls when the page loads before
+     the font is ready. Pinning min-height: 32px keeps the
+     tap target on the right side of AA across every browser,
+     every form control type, every viewport. The 32px value
+     matches the .prospect-action / .building-card-action
+     pass-11 floor — every form control on the app is now 32px
+     tall minimum, no per-element exception. */
+  min-height: 32px;
   background: rgba(255, 255, 255, 0.85);
   -webkit-backdrop-filter: blur(12px) saturate(150%);
   backdrop-filter: blur(12px) saturate(150%);
@@ -1872,6 +1886,18 @@ input[type="date"].form-search,
   background: rgba(0, 0, 0, 0.06);
   border-color: rgba(0, 0, 0, 0.12);
   color: var(--ink);
+  /* a11y:Pass 11 (2026-08-13) — min-height: 32px to match the
+     .form-input floor. The sort dropdown is a native <select>
+     in a toolbar context, so it doesn't use the .form-select
+     class — gets the min-height directly here. The cream-
+     card-sm surface is the list-page filter bar (customers,
+     prospects, profiles, bids, buildings) where the sweep
+     flagged the sort <select> at 175×19. */
+  min-height: 32px;
+  padding: 4px 30px 4px 10px;
+  font-size: 14px;
+  border-radius: 8px;
+  font-family: inherit;
 }
 
 /* Aging buckets + summary on cream */
@@ -3278,6 +3304,44 @@ input[type="date"].form-search,
   cursor: pointer;
   transition: transform 200ms ease, box-shadow 200ms ease;
   position: relative;
+  /* a11y:Pass 11 (2026-08-13) — the 100px actions column was
+     sized for the old 8×24 × buttons. The Pass-11 min-width
+     32px floor made the actions column grow beyond its 100px
+     track on narrow viewports, which overflows the card.
+     Two changes:
+     1. The actions column is now sized to its content (no
+        fixed track width), so the column always fits its
+        buttons.
+     2. On viewports below 640px wide (covers phones in
+        portrait), the card flips to a 2-row layout —
+        avatar + info + status on row 1, the actions row
+        on row 2 right-aligned. The 4-column grid is
+        designed for desktop where every column has
+        breathing room; on phone the actions wrapping was
+        always going to happen. The 2-row layout is the
+        same pattern the buildings card already uses
+        (.building-card-actions stacks on viewports below
+        520px). */
+  grid-template-columns: 48px 1fr 110px auto;
+}
+/* a11y:Pass 11 — phone-portrait layout for the customers +
+   prospects cards. Row 1 keeps avatar | info | status (the
+   primary identity of the row). Row 2 carries the actions
+   right-aligned. The + Bid link + × delete button + the
+   status pill still all hit the AA tap-target floor on row 2. */
+@media (max-width: 640px) {
+  .prospect-card {
+    grid-template-columns: 48px 1fr auto;
+    grid-template-areas:
+      'avatar info status'
+      'actions actions actions';
+    row-gap: 12px;
+  }
+  .prospect-card .prospect-avatar { grid-area: avatar; }
+  .prospect-card .prospect-info { grid-area: info; }
+  .prospect-card .prospect-meta,
+  .prospect-card .prospect-status-pill { grid-area: status; justify-self: end; }
+  .prospect-card .prospect-actions { grid-area: actions; justify-content: flex-end; }
 }
 .prospect-card:hover,
 .prospect-card:focus-visible {
@@ -3439,32 +3503,38 @@ input[type="date"].form-search,
 }
 .prospect-action {
   background: transparent; border: 0;
-  /* v0.12.23 (Pass 8 a11y) — was #5a2ca0 (a dark purple). It
-     works on the cream customer card (9.7:1, ok) but the mobile
-     sweep hit it on the dark page bg at 1.85:1. The Pass-8 first
-     attempt used --primary-soft everywhere but that went the
-     other way: 4.16:1 on cream (fails) and 3.55:1 on dark
-     (fails). The right fix is context-aware: dark purple on
-     cream surfaces, light purple on the dark page bg. The
-     cream-card override below covers the customer card; the
-     page-level default here covers the dark surface. */
-  /* v0.12.23 (Pass 10 a11y) — bumped from --primary-soft to
-     --on-primary (white). The Pass-8 cream override (below)
-     was overriding the default to --primary on cream surfaces,
-     but axe was still seeing --primary on the dark page bg
-     (where the override doesn't apply). White on the dark
-     composited lavender (#412f63) = 9.5:1; on cream the
-     override sets the text to --primary. */
+  /* a11y:Pass 11 (2026-08-13) — bump from 'padding: 4px 0;' to a
+     pill shape (6px 10px) with min-width 32px + min-height 32px
+     so the mobile tap-target is 32×32 (the WCAG 2.5.8 AA
+     minimum is 24×24 — 32×32 sits between AA and AAA, the
+     sweet spot for a destructive control where the icon/glyph
+     has to read as "destructive" not "primary"). The '×' and
+     'Convert' / 'Re-engage' text labels were rendering at
+     8×24 / sub-24px because the transparent + zero-vertical-
+     padding default collapsed the button to its content width.
+     The cream-card action row (where these buttons live) has
+     12-18px between cards; 32px tall buttons fit comfortably
+     in the row without re-flowing. */
   color: var(--on-primary); font-size: 13px;
   font-family: inherit; text-decoration: none;
-  cursor: pointer; padding: 4px 0;
+  cursor: pointer; padding: 6px 10px;
+  min-width: 32px; min-height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 6px;
+  transition: background 120ms ease;
 }
+.prospect-action:hover { background: rgba(255, 255, 255, 0.10); text-decoration: none; }
+.prospect-action:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  text-decoration: none;
+}
+.prospect-action-danger { color: var(--danger); }
+.prospect-action-danger:hover { background: rgba(199, 90, 60, 0.12); }
+.prospect-action:disabled { color: var(--paper-3); cursor: not-allowed; text-decoration: none; }
 .cream-card .prospect-action,
 .cream-card-sm .prospect-action,
 .cream-section .prospect-action { color: var(--primary); }
-.prospect-action:hover { text-decoration: underline; }
-.prospect-action-danger { color: var(--danger); }
-.prospect-action:disabled { color: var(--paper-3); cursor: not-allowed; text-decoration: none; }
 
 /* Stretched-link overlay: a transparent <button> that covers the whole
    card. Provides keyboard focus + Enter/Space activation for the
@@ -3980,11 +4050,30 @@ input[type="date"].form-search,
 }
 .building-card-action {
   background: transparent; border: 0;
+  /* a11y:Pass 11 (2026-08-13) — bump from 'padding: 4px 0;' to a
+     pill shape (6px 10px) with min-width 32px + min-height 32px
+     so the mobile tap-target is 32×32 (the WCAG 2.5.8 AA
+     minimum is 24×24 — 32×32 sits between AA and AAA). The
+     'Delete' text label was rendering at 8×24 because the
+     transparent + zero-vertical-padding default collapsed the
+     button to its content width. The cream-card action row
+     (where these buttons live) has 12-18px between cards;
+     32px tall buttons fit comfortably in the row without
+     re-flowing. */
   color: #5a2ca0; font-size: 13px;
   font-family: inherit; text-decoration: none;
-  cursor: pointer; padding: 4px 0;
+  cursor: pointer; padding: 6px 10px;
+  min-width: 32px; min-height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 6px;
+  transition: background 120ms ease;
 }
-.building-card-action:hover { text-decoration: underline; }
+.building-card-action:hover { background: rgba(102, 51, 153, 0.10); text-decoration: none; }
+.building-card-action:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  text-decoration: none;
+}
 /* Sending-domain status badges on /app/org-settings. Three states:
    pending (warm yellow), verified (green), failed (red). Used in
    the multi-tenant email architecture (DESIGN.md §10a) where the

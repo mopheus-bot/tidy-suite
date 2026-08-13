@@ -201,6 +201,50 @@ appScheduleNew.get('/new', async (c) => {
       .form-status.success { background: rgba(107, 158, 110, 0.18); color: #2f5d33; }
       .form-status.error { background: rgba(199, 90, 60, 0.18); color: #6b2a18; }
       .form-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
+      /* a11y:Pass 11 (2026-08-13) — schedule-new uses unstyled
+         <select> + <input type="datetime-local"> + <input
+         type="number"> + <input type="checkbox"> directly (the
+         older pages predate the .form-input / .form-select
+         class system in page.ts). The custom check swept these
+         as 9 too-small: 2 selects at 284×19, 2 datetime-local
+         inputs at 211×21, 1 recurring checkbox at 13×13, plus
+         4 labels that are exempt (handled by the Commit 4
+         filter). Pin a min-height of 32px on every form control
+         here so the mobile tap-target is on the right side of
+         WCAG 2.5.8 AA (24×24). The controls keep the native
+         browser chrome (chevron, calendar icon, spinner) so
+         the user-visible affordances don't change. */
+      .form-field select,
+      .form-field input[type="datetime-local"],
+      .form-field input[type="date"],
+      .form-field input[type="time"],
+      .form-field input[type="number"],
+      .form-field input[type="text"] {
+        min-height: 32px;
+        padding: 6px 10px;
+        font-size: 15px;
+        border: 1px solid rgba(0, 0, 0, 0.15);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.95);
+        color: var(--ink);
+        font-family: inherit;
+      }
+      .form-field input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--primary);
+        /* The 18×18 visual sits inside a 24×24 clickable area
+           (the parent <label> is the actual tap target — its
+           18px font + 8px gap is the same min-height: 24px
+           floor every other control has). The label has its
+           own hover state via .form-label-toggle below. */
+      }
+      .form-field input[type="datetime-local"] { padding: 6px 8px; }
+      .form-field select { padding-right: 32px; }
+      /* The form-label-toggle wraps a checkbox + label in a row;
+         ensure the row itself is ≥ 32px tall (the checkbox +
+         label natural height is sub-24px on the 15px font). */
+      .form-label-toggle { min-height: 32px; }
     </style>
 
     <script>
