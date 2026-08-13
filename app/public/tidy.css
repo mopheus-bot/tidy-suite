@@ -1858,6 +1858,16 @@ section { padding: 120px 0; position: relative; }
   color: var(--paper);
 }
 .compare thead th.featured-col .col-tier { /* v0.12.23 (Pass 6 a11y) — was var(--amber) (#E8B847), 2.73:1 on cream. Use --text-amber (#7A5C0F) which is 5.55:1. */ color: var(--text-amber); }
+.compare thead th .compare-sub {
+  display: block;
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--paper-3);
+  margin-top: 2px;
+}
 .compare thead th:first-child {
   text-align: left;
   width: 40%;

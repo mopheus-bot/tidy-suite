@@ -234,7 +234,7 @@ After week 12: v2 work begins in parallel with billing iteration based on beta f
 
 Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**. Every new signup starts on a 14-day Business trial (not Solo, not Pro) so operators get the full product before deciding which paid tier fits. The trial falls back to Free on expiry; the operator can convert directly from the billing page.
 
-| Tier | Price | Bids/mo | AI drafts/mo | DocuSign envelopes/mo | Onboarding |
+| Tier | Price | Bids/mo | AI drafts/mo | E-sign envelopes/mo | Onboarding |
 |---|---|---|---|---|---|
 | **Free** | $0 | 3 | 3 | — (share link only) | Self-serve welcome email |
 | **Solo** | **$24/mo** | 25 | 25 | 10 (then $0.50/ea) | Self-serve + in-app checklist |
@@ -267,8 +267,8 @@ Stripe handles the billing. Free tier is a real free tier (not just a 14-day tri
 
 These are the things we explicitly deferred to keep the v1 launch focused. Each one has a clear "when" trigger.
 
-- **Beta form (mailto → real form).** The marketing site v0.1 uses a `mailto:` link for the "Apply for the beta" CTA. The real form posts to a Cloudflare Worker → writes to a `beta_applications` D1 table → sends a transactional email via Resend → creates a CRM prospect. Ship in week 11 alongside the marketing site polish. (See `marketing/index.html` line: `mailto:hello@tidyhq.app?subject=...` in the `#beta` section.)
-- **2 missing mockup images.** The "Inside Tidy" section is missing 2 of 4 intended product screenshots: bidding calculator and invoice. The PDF and pipeline are present. Add when daily image-gen quota allows.
+- **Beta form (mailto → real form).** The marketing site v0.1 used a `mailto:` link for the "Apply for the beta" CTA. **Done 2026-08-13.** Real form now posts to `/api/intake/prospect` (Worker → D1 → Resend → CRM prospect) with a rotated intake token. See `tidy/app/public/index.html` for the form, `tidy/app/src/routes/intake.ts` for the route.
+- **Inside Tidy mockup images.** All 4 intended product screenshots are now live (PDF, pipeline, bidding calculator, invoice). The bidding-calculator mockup was refreshed 2026-08-13 — the original `illus-bids-2k-tilted.png` (Acme Corp, Roofing labor) was replaced with a TidySuite-brand, janitorial-content version (Bayside Tower, SF, $5,840/mo, three line items). See `app/public/imgs/` for the canonical set.
 - **Real domain + SSL.** Deployed at `tidy-tidy.surge.sh` for demo. Real domain + Cloudflare Pages migration when we name the product.
 - **SEO content (blog, schema-rich content marketing).** Sub-questions in §10.2.
 - **Native iOS app** (v2 — see §4).
@@ -295,7 +295,7 @@ If we hit those, we open the marketing site publicly and start the v2 work.
 - **Phasing:** v0.9.1 private beta in progress; v1 public launch on milestone. Then v2.
 - **Pricing model (locked 2026-08-10):** Monthly subscription with annual discount. Free tier is forever-free. Solo $24, Pro $59, Business $99, Corporate $139. Apex/Enterprise (originally proposed at $299) is deferred to v2.
 - **Distribution:** SEO-first from the marketing site.
-- **User split:** v1 = office-side (bidding, invoicing, branded share links, DocuSign envelopes). v2+ = crew-side (scheduling, timekeeping, checklists, inspections, native mobile). The office wins the work; the crew executes it.
+- **User split:** v1 = office-side (bidding, invoicing, branded share links, DocuSeal e-sign envelopes). v2+ = crew-side (scheduling, timekeeping, checklists, inspections, native mobile). The office wins the work; the crew executes it.
 - **Out of scope v1:** see §4. Locked.
 
 ## 13. Risks (top 3, in priority order)
