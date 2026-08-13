@@ -48,11 +48,15 @@ captured in **`../docs/PRICING-DECISION-LOG.md`** (created 2026-08-11).
 
 - AI drafting: locked to Pro and Corporate only, tied to bid count
   (Pro=75, Corporate=500). No per-month cap number published.
-- E-sign: native, 1 envelope per signed bid on every tier. DocuSign
-  is dropped from all public-facing copy. The DocuSign integration
-  plan in DESIGN.md §20 is SHELVED — the v2 plan is native e-sign
-  only. See `../docs/PRICING-V2.md` §"Native e-sign policy" and
-  `../docs/DESIGN.md` §20 header.
+- E-sign: **DocuSeal** is the v1 e-sign provider (wired up
+  2026-08-12 per `../docs/DOCUSEAL.md`). 1 envelope per signed bid
+  on every tier, no per-envelope fee. The DocuSign path in
+  `../docs/DESIGN.md` §20 is fully removed as of 2026-08-13 — the
+  comparison section on `pricing.html` is still "TidySuite vs
+  DocuSign" (fair pricing comparison), but the underlying
+  provider is DocuSeal, not DocuSign. Native e-sign remains the
+  v2 plan. See `../docs/PRICING-DECISION-LOG.md` §1a and
+  `../docs/DOCUSEAL.md`.
 - Recurring contracts: capped per tier (Solo 1 / Pro 50 / Business
   250 / Corporate 1,000+ with "on request" disclaimer).
 
@@ -71,7 +75,8 @@ captured in **`../docs/PRICING-DECISION-LOG.md`** (created 2026-08-11).
    revised 2026-08-11)" for the LLM metering model. The cap is the
    tier's bid count, not a separate monthly allowance.
 5. Read `../docs/DESIGN.md` §6.1 (canonical tier table) and §20
-   header (DocuSign SHELVED, native e-sign v2 plan).
+   header (DocuSeal v1, native e-sign v2 plan — DocuSign removed
+   2026-08-13).
 6. **Money in cents, never floats.** Tier prices and Stripe price
    IDs are the canonical source; the marketing page reads from
    them at build/deploy time when possible.

@@ -520,9 +520,94 @@ cd app && pnpm lint        # ✓ 0 errors (134 pre-existing warnings unchanged)
 cd app && pnpm test        # ✓ 41 files / 646 tests pass
 ```
 
-### What's left (none for a11y)
+### What's left (none for a11y, color/landmark/label axis)
 
-All 34 pages are at 0 color-contrast / 0 critical / 0 moderate / 0 minor. The a11y sweep is **complete**. The Pass 9 `mobile-tiny-targets` column still has 100+ sub-44px tap targets across the app — those are a separate concern (WCAG 2.5.5 / 2.5.8 Target Size) and not a color-contrast / landmark / label issue. If/when tidy's mobile UX gets a design pass for tap targets, that's a separate sweep with different rules.
+All 34 pages are at 0 color-contrast / 0 critical / 0 moderate / 0 minor. The Pass 9 `mobile-tiny-targets` column flagged 248 sub-24px elements across the app (actually 248 in the raw data, not "100+" as the rough note said) — those are a separate concern (WCAG 2.5.5 / 2.5.8 Target Size) and not a color-contrast / landmark / label issue. **Pass 11 below scopes the mobile-tap-target pass.**
+
+---
+
+## Pass 11 — 2026-08-13 (mobile tap-targets: WCAG 2.5.5 / 2.5.8)
+
+**Status:** 🚧 scoped, awaiting implementation. **Author:** Morgan Getkin.
+
+**Scope:** the 248 mobile-tiny-targets elements flagged by the custom check in `_audit_sweep_2026-08-11/scripts/sweep.mjs` (the `r.checks.touchTargets` block). The custom check measures any element matching `a, button, input, select, textarea, [role="..."], label` smaller than 24×24 on the mobile viewport. **WCAG 2.5.8 (AA) is the bar: 24×24 minimum, with the inline-text-link exemption (parent text block is the tap target).**
+
+### Breakdown of the 248 elements (extracted from the raw sweep)
+
+| Tag | Count | Disposition |
+|---|---|---|
+| `a` (anchors) | 131 | Mostly inline text links (footer/header nav, in-line email). WCAG 2.5.8 exempts "inline text links" — the surrounding text block is the tap target. Verify the parent block is ≥ 24×24 (most are 44px-tall footer cells; need spot check). |
+| `label` | 70 | **False positive** — labels aren't actually interactive. The associated `<input>` is the real tap target. Filter `label` out of the custom check. |
+| `button` "×" | 31 | **THE REAL WORK.** Card delete buttons in list pages. 13 on `app-buildings`, 13 on `app-customers`, 5 on `app-prospects`. All 8×24. **Single CSS rule:** pad to 32×32 (or 24×24 for the strict AA bar). |
+| `select` | 9 | Borderline — chevron icon is 19px tall, but the whole select is the tap target. Add `min-height: 24px` to `.form-select`. |
+| `input` | 7 | 2×2 hidden inputs on `app-bid-detail` (4, **false positive** — filter `type="hidden"` in the custom check), 211×21 inputs on `app-schedule-new` (2, **real**), 13×13 checkbox on `app-schedule-new` (1, **real**). |
+
+### Implementation plan (4 commits, ~2-3 hours total)
+
+#### Commit 1 — Card delete buttons (31 violations → 0)
+
+**File:** `app/public/tidy.css` (or `app/src/lib/page.ts` if the rule is shared)
+
+**Selector:** whatever class the `×` button uses on the list cards — likely `.list-card-delete` or per-page (`.building-card-delete`, `.customer-card-delete`, `.prospect-card-delete`). Search for `textContent === '×'` in `app/src/routes/app-buildings.ts`, `app-customers.ts`, `app-prospects.ts` to confirm.
+
+**Change:** add `padding: 0 8px; min-width: 32px; min-height: 32px;` (or use a 32×32 SVG icon-pill with a centered × glyph). 32×32 sits between AA (24) and AAA (44) — good middle ground for a destructive control where the icon needs to read as "destructive" not "primary."
+
+**Verification:** re-run sweep, confirm 31 → 0 on these three pages.
+
+#### Commit 2 — Form inputs on `app-schedule-new` (3 violations → 0)
+
+**File:** `app/src/routes/app-schedule-new.ts`
+
+**Change:** add `min-height: 24px` to the form inputs. The 13×13 is likely a checkbox without proper padding or a custom toggle — add `width: 18px; height: 18px;` or wrap in a 24×24 label.
+
+**Verification:** re-run sweep, confirm 3 → 0 on `app-schedule-new`.
+
+#### Commit 3 — Form-select chevrons (9 violations → 0)
+
+**File:** `app/src/lib/page.ts`
+
+**Change:** add `min-height: 24px` to `.form-select`. Native `<select>` chevron is browser-rendered; the chevron's vertical size follows the select's height. With 24px+ on the select, the chevron gets ≥ 24px.
+
+**Verification:** re-run sweep, confirm 9 → 0 across `app-bids`, `app-buildings`, `app-customers`, `app-invoices`, `app-lost-bids`.
+
+#### Commit 4 — Fix the custom check + verify inline-text-link exemption (170 false positives → 0 in re-sweep)
+
+**File:** `_audit_sweep_2026-08-11/scripts/sweep.mjs`
+
+**Change:** update the `querySelectorAll` to exclude `label` and `input[type="hidden"]`. The associated `<input>` (for labels) and the form control (for hidden inputs) are the real tap targets — they're checked separately.
+
+Re-run the sweep. **Expected new baseline:** ~248 - 70 (label) - 4 (hidden) = ~174.
+
+For the remaining ~174 anchor + 5 select (already fixed in Commit 3) + 2 input violations, audit each: is the parent block ≥ 24×24? If yes, the inline-text-link exemption applies and the violation is cleared. If no, the parent needs padding (e.g. footer cell from 36px to 44px).
+
+**Verification:** re-run sweep, confirm 248 → ~0 (or as close as the inline-text-link exemption allows). Update `reports/top-issues.md` with the new totals.
+
+### Cumulative after Pass 11 (target)
+
+| Axis | Pre-Pass 11 | Post-Pass 11 | Delta |
+|---|---|---|---|
+| Color-contrast (axe) | 0 | 0 | 0 |
+| Critical / Serious / Moderate / Minor (axe) | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | 0 |
+| Mobile tap-targets (< 24px) | 248 | ~0 (after re-sweep with the filter) | -248 |
+| **Pages at 0 violations across all axe axes** | 34/34 | 34/34 | 0 |
+
+### Why this is Pass 11 and not part of Pass 10
+
+Passes 1-10 were the color-contrast / landmark / label / focus / heading-order axis. The custom mobile-tiny-targets check is a different axis (WCAG 2.5.5 / 2.5.8 Target Size) with a different rule and a different fix pattern. Mixing them in the same pass would have made Pass 10 unreviewable — the fix-patterns are unrelated (CSS pre-compositing vs. CSS padding/min-height). Keeping them in separate passes matches the prior pattern (Pass 1, 2, 3, …, 10 each had a single focus area).
+
+### Risk
+
+**Commit 1 (the × button padding):** the × button is inside a flex row with a `gap` and a hover state. Adding `padding: 0 8px` may visually grow the row slightly. Mitigate by using `min-width: 32px; min-height: 32px;` (only sets a floor, doesn't change the default size) and verifying visually on `/app/buildings` and `/app/customers` (light + dark) before deploying.
+
+**Commit 4 (the custom check filter):** filtering `label` and `input[type="hidden"]` is correct per the spec, but a future regression where a `<label>` IS the interactive control (e.g. a label-only toggle) would no longer be flagged. Mitigate by writing a comment in the script that says "labels are NOT interactive; the associated input is. If a label is genuinely a control, it's a role mismatch and axe-core's `aria-prohibited` or `role-allowed` rule will catch it."
+
+### Estimated time
+
+- Commit 1: 30 min (1 CSS rule, 3 visual checks)
+- Commit 2: 20 min (1 page touch, 1 visual check)
+- Commit 3: 15 min (1 CSS rule, re-sweep)
+- Commit 4: 30 min (script edit, re-sweep, parent-block audit, doc update)
+- **Total: ~1.5–2 hours.**
 
 
 
