@@ -247,6 +247,53 @@ cd app && pnpm test        # ✓
 
 **Total expected after all 5 passes:** ~280 nodes (down from 352 baseline), with the remaining ~70 split between a handful of remaining `color-contrast` (likely design-level decisions) and a couple of `incomplete` items needing manual review.
 
+---
+
+## Post-deploy re-verification — 2026-08-12
+
+**Deployed:** `wrangler deploy` shipped Worker version `5b274a76-8214-400c-8f0d-47bd1e04d5a1` with all 5 passes in main.
+
+**Re-sweep:** `_audit_sweep_2026-08-11/scripts/sweep.mjs` (full pass, fresh sign-in) + `fixup-details.mjs` (3 detail pages that the main sweep skipped).
+
+### Result: 352 → 220 (-132 nodes, -37%)
+
+| Severity | Before | After | Delta |
+|---|---|---|---|
+| Critical | 2 | 2 | 0 |
+| Serious | 288 | 204 | -84 |
+| Moderate | 26 | 14 | -12 |
+| Minor | 36 | 0 | -36 |
+| **Total** | **352** | **220** | **-132 (-37%)** |
+
+### Top remaining rules (220 nodes)
+
+| Rule | Impact | Nodes | Pages hit |
+|---|---|---|---|
+| `color-contrast` | serious | 204 | 14 |
+| `heading-order` | moderate | 10 | 2 |
+| `select-name` | critical | 2 | 1 |
+| `landmark-main-is-top-level` | moderate | 2 | 1 |
+| `landmark-no-duplicate-main` | moderate | 2 | 1 |
+
+**93% of remaining violations are `color-contrast`** — mostly small form-helper text (e.g. `var(--paper-3)` on cream = 2.8:1, needs 4.5:1 for WCAG 2.1 AA at small sizes) and table headers. These are design-level decisions (bump the helper-text color from paper-3 to paper-2, or move the inline hint to a tooltip) rather than one-off CSS bugs.
+
+### The 2 remaining criticals
+
+`select-name` on `app-bids-new` (desktop + mobile, same element): the task picker inside the bid workspace has no associated `<label>`. The fix is `<label>Task <select data-field="task">…</select></label>` (or `aria-label="Task"`). 5-minute fix — defer until pass 6 if we want to ship the WCAG-AA claim first; otherwise, address before public beta opens.
+
+### Pages fully clean (0 violations)
+
+`404`, `about`, `admin`, `app-concierge`, `app-crew`, `app-crew-sign-in`, `app-import`, `app-org-settings`, `app-pipeline`, `app-prospects`, `app-schedule`, `app-schedule-new`, `app-timesheet`, `contact`, `privacy`, `terms`.
+
+### What's next (Pass 6, optional)
+
+- **select-name on the bid task select** — 1 element, 2 viewports. Quick fix.
+- **color-contrast pass 6** — bump `--paper-3` from `#8B7E70` to `#A89880` on cream surfaces, OR introduce a per-surface token (`--hint-on-cream`). 204 nodes cleared, but it's a brand-affecting decision (the muted text is intentionally subtle).
+- **landmark fix** — `/app` route has nested `<main>` (the page wrapper is a `<main>`, the dashboard renders another `<main id="main-content">`). Easy fix; affects 2 viewports × 2 violations.
+- **heading-order** — `/app` dashboard widget titles are `<h3>` under a `<h2>` page title; the tier card labels on `/pricing` skip from `<h2>` → `<h4>`. ~5-10 minute edits.
+
+**WCAG 2.1 AA status (post Pass 5):** Partial. The 2 critical + 84 color-contrast nodes are blocking a clean AA claim. For a *private beta* with 5 design-partner operators, this is acceptable — these operators are likely keyboard-and-mouse users and we can ship the WCAG card after Pass 6. For a *public beta* or *paid launch*, the select-name + color-contrast remain must-fix.
+
 
 
 

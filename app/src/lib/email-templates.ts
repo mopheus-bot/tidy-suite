@@ -129,6 +129,117 @@ Sent via ${FROM_NAME}`;
   return { subject, html, text };
 }
 
+// ----------------------------------------------------------------------------
+// Stale-bid follow-up (v0.12.23, §22.6) — days 3, 7, 14 after bid sent
+// ----------------------------------------------------------------------------
+//
+// Fired by the cron in `src/cron.ts` for bids still in 'sent' or 'viewed'
+// state. The cron uses the `bids_followups` table to ensure each (bid,
+// day_bucket) pair only fires once. Three buckets (3, 7, 14) share one
+// template — the copy just shifts tone. Idempotency lives in D1; this
+// function is pure: same input → same output.
+//
+// Recipients are the bid's customer contact (NOT the operator). The
+// operator is the "from" — they already wrote the bid, the customer
+// is the one who needs to look at it. Voice: friendly reminder, not
+// sales pressure. The whole point of Tidy is that the operator
+// doesn't have to babysit the bid — this email keeps the conversation
+// warm without nagging.
+
+export type BidFollowupInput = {
+  firstName: string;
+  bidTitle: string;
+  totalCents: number;
+  visitsPerMonth: number;
+  shareUrl: string;
+  /** Cadence bucket — '3' | '7' | '14'. Drives the copy. */
+  bucket: '3' | '7' | '14';
+  /** Days since the bid was sent (drives the subject line). */
+  daysSince: number;
+  fromOperatorName: string;
+  fromOrgName: string;
+};
+
+export function bidFollowup(input: BidFollowupInput): { subject: string; html: string; text: string } {
+  const subject = (() => {
+    switch (input.bucket) {
+      case '3':  return `Quick follow-up on the proposal from ${input.fromOrgName}`;
+      case '7':  return `Following up — proposal from ${input.fromOrgName}`;
+      case '14': return `Last note on the proposal from ${input.fromOrgName}`;
+    }
+  })();
+  const headline = (() => {
+    switch (input.bucket) {
+      case '3':  return `Hi ${input.firstName}, just checking in.`;
+      case '7':  return `Hi ${input.firstName}, still interested?`;
+      case '14': return `${input.firstName}, last note on this.`;
+    }
+  })();
+  const leadParagraph = (() => {
+    switch (input.bucket) {
+      case '3':
+        return `${input.fromOperatorName} sent you a proposal ${input.daysSince} days ago and wanted to make sure it landed in your inbox. The link below opens the full PDF — no login, no signup.`;
+      case '7':
+        return `It's been a week since ${input.fromOperatorName} sent over the proposal. If you have questions about the scope, the price, or the schedule, just hit reply — they read every email personally.`;
+      case '14':
+        return `${input.fromOperatorName} has been holding this proposal open for you, but we don't want to keep nudging if the timing's off. The link below stays good for another two weeks — use it when you're ready, or hit reply to talk it through.`;
+    }
+  })();
+  const ctaLabel = (() => {
+    switch (input.bucket) {
+      case '3':  return 'Open the proposal';
+      case '7':  return 'Reopen the proposal';
+      case '14': return 'View the proposal';
+    }
+  })();
+
+  const visitLine = input.visitsPerMonth > 1
+    ? `${money(input.totalCents)} / visit · ${money(input.totalCents * input.visitsPerMonth)} / month (${input.visitsPerMonth} visits)`
+    : `${money(input.totalCents)} one-time`;
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:26px;line-height:1.2;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">${headline}</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">${escapeHtml(input.bidTitle)}</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 24px;">${leadParagraph}</p>
+    <div style="background:${COLORS.ink2};border:1px solid ${COLORS.ink2};border-radius:12px;padding:18px 22px;margin:0 0 24px;">
+      <div style="font-family:ui-monospace,'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:${COLORS.paper3};margin-bottom:6px;">Proposal total</div>
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:28px;color:${COLORS.paper};letter-spacing:-0.01em;">${escapeHtml(visitLine)}</div>
+    </div>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.shareUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">${escapeHtml(ctaLabel)}</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">Questions? Just reply to this email — ${escapeHtml(input.fromOperatorName)} will get back to you personally.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent by ${escapeHtml(input.fromOperatorName)} · ${escapeHtml(input.fromOrgName)} via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `${headline.replace(/<[^>]+>/g, '')}
+
+${input.bidTitle}
+
+${leadParagraph.replace(/<[^>]+>/g, '')}
+
+Proposal total: ${visitLine}
+
+Open the proposal: ${input.shareUrl}
+
+Questions? Just reply to this email.
+
+— ${input.fromOperatorName}
+${input.fromOrgName}
+Sent via ${FROM_NAME}`;
+
+  return { subject, html, text };
+}
+
 export type TrialHealthInput = {
   firstName: string;
   orgName: string;

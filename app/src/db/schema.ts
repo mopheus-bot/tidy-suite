@@ -807,6 +807,46 @@ export const invoiceReminders = sqliteTable(
 );
 
 /**
+ * v0.12.23 (week 12) — Stale-bid follow-up idempotency table.
+ *
+ * Per-bid, per-day-bucket log that the stale-bid cron uses to never
+ * duplicate a follow-up email. The unique index on (bid_id, day_bucket)
+ * is the idempotency guard.
+ *
+ * Modeled on `invoice_reminders` (above) — same shape, same pattern.
+ * Kept separate from `email_log` (write-only audit log, per-org
+ * chronological) because follow-up idempotency is a per-bid,
+ * per-bucket read pattern.
+ *
+ * Cadence: 3, 7, 14 days after `bids.sentAt` (and only for bids still
+ * in 'sent' or 'viewed' state — won, lost, and draft bids are skipped).
+ * The cron (`src/cron.ts`) drives the cadence; this table is the
+ * "we already sent day-N for this bid" guard.
+ */
+export const bidsFollowups = sqliteTable(
+  'bids_followups',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    bidId: text('bid_id')
+      .notNull()
+      .references(() => bids.id, { onDelete: 'cascade' }),
+    /** Cadence: 3, 7, 14 days after the bid was sent. */
+    dayBucket: text('day_bucket', { enum: ['3', '7', '14'] }).notNull(),
+    resendMessageId: text('resend_message_id'),
+    sentAt: integer('sent_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    bidBucketIdx: uniqueIndex('bids_followups_bid_bucket_idx').on(t.bidId, t.dayBucket),
+    orgSentIdx: index('bids_followups_org_sent_idx').on(t.orgId, t.sentAt),
+  })
+);
+
+/**
  * PR C (§16.5) — Stripe event idempotency log.
  *
  * Stripe retries webhooks on 5xx. To avoid double-processing, the
