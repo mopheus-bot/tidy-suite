@@ -524,10 +524,19 @@ appLostBids.get('/', async (c) => {
           var field = ev.target.closest('[data-entity-field]');
           if (field) ev.stopPropagation();
         }, true);
-        popup.addEventListener('entity-popup-opened', function (e) {
-          var detail = e.detail || {};
-          if (detail.mode === 'create') return;
-          var card = detail.card;
+        // v0.12.25 (2026-08-13) — factor the view-mode hydration
+        // into a named function so it can be called from BOTH
+        // the entity-popup-opened event handler (card click)
+        // AND the load-time check below (?lost-bid=ID in the
+        // URL on initial render). The shared infra's openPopup
+        // dispatches the event synchronously when the auto-open
+        // fires from the URL — BEFORE this IIFE runs — so
+        // without the load-time check, the URL auto-open path
+        // shows raw card attrs (raw integer cents, raw epoch
+        // ms) instead of the formatted display. Same fix as the
+        // bid pipeline popup (app-bids-pipeline.ts) and the
+        // invoice popup (app-invoices.ts).
+        function hydrateLostBidPopup(card) {
           if (!card) return;
           var bidId = card.getAttribute('data-entity-id') || '';
           var customerId = card.getAttribute('data-entity-customerId') || '';
@@ -606,7 +615,30 @@ appLostBids.get('/', async (c) => {
           // Re-engage visibility: only show when there's an email.
           var reengageBtn = popup.querySelector('[data-action="popup-reengage"]');
           if (reengageBtn) reengageBtn.hidden = !customerEmail;
+        }
+
+        popup.addEventListener('entity-popup-opened', function (e) {
+          var detail = e.detail || {};
+          if (detail.mode === 'create') return;
+          hydrateLostBidPopup(detail.card);
         });
+
+        // Load-time check: if the popup is already open (e.g.
+        // ?lost-bid=ID in the URL on initial render triggered
+        // an auto-open in the shared infra's <script> block
+        // that runs BEFORE this IIFE), re-hydrate now. Without
+        // this, the URL auto-open path shows raw card attrs
+        // (raw integer cents, raw epoch ms) instead of the
+        // formatted display. Same fix as the bid pipeline
+        // popup and the invoice popup.
+        if (!popup.hidden) {
+          var initialSp = new URLSearchParams(window.location.search);
+          var initialId = initialSp.get('lost-bid') || '';
+          if (initialId) {
+            var initialCard = document.querySelector('[data-entity-card="lost-bid"][data-entity-id="' + initialId.replace(/"/g, '\\"') + '"]');
+            if (initialCard) hydrateLostBidPopup(initialCard);
+          }
+        }
 
         // Action handlers — delegated on the popup.
         popup.addEventListener('click', async function (ev) {
