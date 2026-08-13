@@ -1238,6 +1238,24 @@ input[type="date"].form-search,
   background: rgba(167, 139, 250, 0.10);
   border-color: rgba(102, 51, 153, 0.30);
 }
+.entity-popup-body .form-row [data-form-mode] .form-input,
+.entity-popup-body .form-row [data-form-mode] .form-textarea,
+.entity-popup-body .form-row [data-form-mode] .form-select {
+  /* v0.12.22 (2026-08-12) — right-bound the editable inputs in
+     popups to match the read-only form-value (which uses
+     width: fit-content + text-align: right via the cell). The
+     canonical .form-input is display: block + width: 100% (fills
+     the cell). Inside the popup we want a tight pill at the right
+     edge of the value cell, not a full-width bar. min-width: 240px
+     gives a comfortable clickable area for short fields; max-width:
+     100% keeps long values from overflowing the cell. The brand
+     pill (border-radius: 9999px, glassy bg, purple focus) is
+     preserved from the canonical rule. */
+  display: inline-block;
+  width: fit-content;
+  min-width: 240px;
+  max-width: 100%;
+}
 .entity-popup-body .form-row .form-value:focus,
 .entity-popup-body .form-row .form-value:focus-within {
   background: #fff;
@@ -3562,25 +3580,20 @@ input[type="date"].form-search,
   font-size: 13px; font-weight: 500;
   padding: 6px 14px;
   border-radius: 999px;
-  display: inline-block;
-  /* v0.12.21 (2026-08-12) — override the form-value defaults that
-     don't fit a status pill. The status pill should size to its
-     content (not be forced to 100px wide by form-value's
-     min-width: 100px), and the hover bg should not tint purple
-     (form-value is for clickable editable fields, not read-only
-     status pills). The selectors are .entity-popup-body .bid-card-status
-     to bump specificity past form-value (which is .entity-popup-body
-     .form-row .form-value). */
-}
-.entity-popup-body .bid-card-status {
+  /* v0.12.22 (2026-08-12) — display: inline-block !important wins
+     the specificity fight against the .form-row > span rule
+     (0,4,1 vs our 0,1,0). Without it, the status pill fills the
+     entire value cell (display: block wins) and renders as a
+     full-width colored bar instead of a compact pill. width:
+     fit-content + max-width: 100% + min-width: 0 size the pill
+     to its content and bound it to the cell. !important on the
+     display property is the legitimate use case here — we're
+     overriding a single high-specificity selector with a single
+     targeted override, not cascading overrides down the file. */
+  display: inline-block !important;
   width: fit-content;
   max-width: 100%;
   min-width: 0;
-  padding: 6px 14px;
-}
-.entity-popup-body .bid-card-status:hover {
-  background-color: inherit;
-  border-color: rgba(0, 0, 0, 0.08);
 }
 .bid-card-status-draft { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.78); }
 .bid-card-status-sent { background: rgba(212, 175, 55, 0.3); color: #6b4f00; }
@@ -3858,21 +3871,14 @@ input[type="date"].form-search,
   font-size: 13px; font-weight: 500;
   padding: 6px 14px;
   border-radius: 999px;
-  display: inline-block;
-  /* v0.12.21 (2026-08-12) — same fix as .bid-card-status. The
-     .entity-popup-body selector bumps specificity past form-value
-     so the read-only status pill overrides the editable-field
-     defaults (width: fit-content, min-width: 0, no purple hover). */
-}
-.entity-popup-body .invoice-card-status {
+  /* v0.12.22 (2026-08-12) — same !important-on-display fix as
+     .bid-card-status. The .form-row > span rule's display: block
+     (specificity 0,4,1) would otherwise win and stretch the pill
+     full-width. */
+  display: inline-block !important;
   width: fit-content;
   max-width: 100%;
   min-width: 0;
-  padding: 6px 14px;
-}
-.entity-popup-body .invoice-card-status:hover {
-  background-color: inherit;
-  border-color: rgba(0, 0, 0, 0.08);
 }
 .invoice-card-status-draft { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.7); }
 .invoice-card-status-sent { background: rgba(212, 175, 55, 0.22); color: #7a5c00; }
