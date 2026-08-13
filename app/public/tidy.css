@@ -1660,7 +1660,7 @@ section { padding: 120px 0; position: relative; }
   background-repeat: no-repeat;
   margin-top: 2px;
 }
-.tier-card .tier-features li.muted { color: rgba(36, 21, 56, 0.6); }
+.tier-card .tier-features li.muted { /* v0.12.23 (Pass 6 a11y) — was rgba(36,21,56,0.6), 4.32:1 on cream. Bump to 0.72 for 5.5:1. */ color: rgba(36, 21, 56, 0.72); }
 .tier-card .tier-features li.muted::before {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23B5A99B' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><line x1='4' y1='4' x2='12' y2='12'/><line x1='12' y1='4' x2='4' y2='12'/></svg>");
 }
@@ -1853,7 +1853,7 @@ section { padding: 120px 0; position: relative; }
   background: color-mix(in srgb, var(--amber) 14%, var(--ink-2));
   color: var(--paper);
 }
-.compare thead th.featured-col .col-tier { color: var(--amber); }
+.compare thead th.featured-col .col-tier { /* v0.12.23 (Pass 6 a11y) — was var(--amber) (#E8B847), 2.73:1 on cream. Use --text-amber (#7A5C0F) which is 5.55:1. */ color: var(--text-amber); }
 .compare thead th:first-child {
   text-align: left;
   width: 40%;

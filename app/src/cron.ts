@@ -1378,7 +1378,6 @@ async function processStaleBids(
   let skipAlreadySent = 0;
   let skipNoToken = 0;
   let skipNoCustomer = 0;
-  let skipNoResend = 0;
   let errored = 0;
 
   for (const bid of candidates) {

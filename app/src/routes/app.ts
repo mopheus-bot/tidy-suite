@@ -303,8 +303,11 @@ function renderDashboardV2({
         isPaidTier: tier !== 'free',
       })}
 
-      <main id="main-content" tabindex="-1" aria-label="Dashboard">
-        <section class="dash-grid" aria-label="Dashboard widgets"${isEditMode ? ` data-edit-mode="1" data-initial-hidden="${escape(JSON.stringify(layout.hiddenWidgets))}" data-initial-widgets="${escape(JSON.stringify(layout.widgets))}"` : ''}>
+      <!-- v0.12.23 (Pass 6 a11y) — removed the inner <main id="main-content">.
+           renderShell now puts id="main-content" on the outer <main>; nesting
+           a second <main> inside the body was the landmark-no-duplicate-main
+           + landmark-main-is-top-level violation. -->
+      <section class="dash-grid" aria-label="Dashboard widgets"${isEditMode ? ` data-edit-mode="1" data-initial-hidden="${escape(JSON.stringify(layout.hiddenWidgets))}" data-initial-widgets="${escape(JSON.stringify(layout.widgets))}"` : ''}>
           ${renderEditBar(canEdit, isEditMode)}
           ${widgetRowHtml}
         </section>
@@ -313,7 +316,6 @@ function renderDashboardV2({
           <h2 id="dash-flows-heading" class="dash-section-heading">The Tidy playbook</h2>
           ${processFlowsHtml}
         </section>
-      </main>
       </div>
     </div>
 

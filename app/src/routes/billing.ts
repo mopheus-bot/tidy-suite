@@ -470,7 +470,7 @@ function renderBillingBody(args: RenderBillingArgs): string {
       .billing-card-current { border-color:var(--amber); box-shadow: 0 0 36px 4px var(--primary-shine), 0 4px 12px rgba(0,0,0,0.30), 0 0 0 2px var(--amber) inset; }
       .billing-card-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:6px; }
       .billing-card-name { font-family:'Fraunces',Georgia,serif; font-weight:500; font-size:22px; margin:0; letter-spacing:-0.02em; }
-      .billing-card-price { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:18px; color:var(--amber); font-weight:600; }
+      .billing-card-price { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:18px; /* v0.12.23 (Pass 6 a11y) — was var(--amber) (#E8B847), 1.61:1 on --paper. Use --text-amber (#7A5C0F) which is 5.55:1 — passes AA. */ color: var(--text-amber); font-weight:600; }
       .tier-active-pill { font-family:'JetBrains Mono',ui-monospace,monospace; font-size:10px; letter-spacing:0.16em; text-transform:uppercase; color:var(--on-primary); background:var(--primary); padding:3px 8px; border-radius:6px; }
       .billing-card-tagline { font-size:13px; color:rgba(36,21,56,0.65); margin:0 0 14px; font-style:italic; }
       .billing-card-features { list-style:none; padding:0; margin:0 0 18px; font-size:14px; line-height:1.55; color:var(--ink); }

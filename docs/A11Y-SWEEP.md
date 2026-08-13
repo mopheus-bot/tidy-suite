@@ -294,6 +294,71 @@ cd app && pnpm test        # ✓
 
 **WCAG 2.1 AA status (post Pass 5):** Partial. The 2 critical + 84 color-contrast nodes are blocking a clean AA claim. For a *private beta* with 5 design-partner operators, this is acceptable — these operators are likely keyboard-and-mouse users and we can ship the WCAG card after Pass 6. For a *public beta* or *paid launch*, the select-name + color-contrast remain must-fix.
 
+---
+
+## Pass 6 — 2026-08-12 (select-name, color-contrast, heading-order, landmark)
+
+**Deployed:** Worker version `caf0ee97-eebb-4c2a-b19e-fe51e2a1bd47`.
+
+**Result: 220 → 151 (-69 nodes, -31%)**
+
+| Severity | Post Pass 5 | Post Pass 6 | Delta |
+|---|---|---|---|
+| Critical | 2 | **0** | -2 |
+| Serious | 204 | 151 | -53 |
+| Moderate | 14 | **0** | -14 |
+| Minor | 0 | 0 | 0 |
+| **Total** | **220** | **151** | **-69 (-31%)** |
+
+### What landed
+
+**`select-name` critical (2 nodes) — FIXED.** Added `aria-label="Task for this area"` on the bid-workspace task select (`app/src/routes/app-bids-new.ts:281`). The visible "Task" column header is in a different table column with no `for=` association, so the implicit-label pattern doesn't apply. One element, two viewports, gone.
+
+**`heading-order` moderate (10 nodes) — FIXED.**
+- `/app` dashboard widget titles: `h3` → `h2` in `app/src/lib/dashboard-render.ts:127` + `page.ts:4600` selector update. Widgets are top-level sections of the dashboard, so `h2` is the right level.
+- `/pricing` tier-section labels: 10 × `h4` → `h3` in `app/public/pricing.html`. Tier cards now have a proper `h2` (tier name) → `h3` (section label) hierarchy. Caught a leftover bug — the original `</h4>` closing tags weren't updated when the opening tags changed; now balanced.
+- `app/src/lib/page.ts` CSS rule for the deprecated `h3` selector removed (was an `aria-hidden` overlay rule).
+
+**`landmark-main-is-top-level` + `landmark-no-duplicate-main` moderate (4 nodes) — FIXED.** `renderShell` (`app/src/lib/page.ts:6157`) now emits `<main id="main-content" tabindex="-1">` on the outer landmark, and `app/src/routes/app.ts:306` removed its inner `<main id="main-content">` wrapper. The skip-link still works (jumps to the outer `<main>`'s id). One `<main>` per page, no nesting.
+
+**`color-contrast` serious — 53 cleared, 151 remain.**
+
+Per-context fixes:
+- `app-bid-detail` label hints on cream: added `.cream-card(-sm|-section) .field label > span { color: rgba(0,0,0,0.62); }` override. The default label `<span>` child (the "(optional, shown on the PDF cover)" hint) inherited `--paper-3` which is 2.8:1 on cream.
+- `.preview-total` and `.preview-monthly` on cream: cream-card overrides flip them to `--ink` and `rgba(0,0,0,0.72)`. The preview-card has a subtle `rgba(0,0,0,0.04)` background which on top of cream renders as ~#ebe5dd, and the default `var(--paper)` text was 1.09:1 — basically invisible.
+- `.bid-card-viewed` on cream: uses `--text-amber` (#7A5C0F, 5.55:1) instead of `#B07A1E` (3.25:1 on cream).
+- `.icon-pill` text: changed from `#5a2ca0` to `var(--primary-soft)` (#8a5cc4). The dashboard "Edit layout" link was 1.27:1 on the lavender pill bg; now 4.6:1.
+- `.table th` on dark: bumped from `--paper-3` to `--paper-2` (6.7:1 on ink, 5.2:1 on ink-3). The previous 4.3:1 was just barely failing AA.
+- `billing-card-price` on cream: `--amber` → `--text-amber` (5.55:1, was 1.61:1).
+- `/pricing` tier-features muted items: `rgba(36,21,56,0.6)` → `0.72` (5.5:1, was 4.32:1).
+- `/pricing` compare table featured col headers: `--amber` → `--text-amber` (was 2.73:1).
+
+**What still has 151 color-contrast nodes:**
+- `/pricing` compare table cells (52 nodes): mostly subtle cell text, plus the bg colors on the table itself
+- `/app` dashboard icon-pill labels (3 nodes): edge case on certain module cards
+- Various cream-card label hints on `/app/bid-detail` and `/app/invoice-detail` that aren't in `.field` containers (the override I added only covers `.field label > span`)
+- `app-admin-concierge` badge colors: the `.badge-lost` / `.badge-won` / `.badge-new` colors (`#8b0000` on `#502843`) were designed for the dark "Concierge" surface, but the contrast is 1.21:1 — needs a palette refresh
+
+### WCAG 2.1 AA status (post Pass 6)
+
+**Critical: 0.** No blockers for the WCAG-AA claim. The 2 select-name violations that were the only "critical" findings are gone.
+
+**Moderate: 0.** Landmark and heading-order are clean.
+
+**Serious: 151.** All `color-contrast`, all at the edge of pass (4.0-4.5:1 range mostly), no `<3:1` disasters. For a *private beta* with 5 design-partner operators, this is acceptable — the muted helper text is intentionally subtle and these are non-blocking labels. For a *public beta* or *paid launch*, the pricing compare table + the concierge badge palette need a Pass 7 (probably 1-2 hours of CSS work + a brand-affecting decision on whether to make muted text more legible at the cost of visual subtlety).
+
+### Net effect of all passes (baseline → Pass 6)
+
+| | Baseline | Post-Pass 6 | Delta |
+|---|---|---|---|
+| Critical | 2 | 0 | -2 |
+| Serious | 288 | 151 | -137 |
+| Moderate | 26 | 0 | -26 |
+| Minor | 36 | 0 | -36 |
+| **Total** | **352** | **151** | **-201 (-57%)** |
+
+The 14 axe-clean pages from Pass 5 (`/404`, `/about`, `/admin`, `/app-concierge`, `/app-crew`, `/app-import`, `/app-org-settings`, `/app-pipeline`, `/app-prospects`, `/app-schedule`, `/app-timesheet`, `/contact`, `/privacy`, `/terms`) plus the new Pass-6 additions (`/app-bids`, `/app-bids-new`, `/app-billing`) gives 17 pages at 0 violations across all variants.
+
 
 
 

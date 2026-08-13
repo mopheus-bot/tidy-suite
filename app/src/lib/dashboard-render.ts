@@ -124,7 +124,12 @@ export function widgetShell(opts: WidgetShellOpts): string {
   return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}" data-widget-height="medium"${editAttrs}${hiddenAttr}>
     <header class="dash-widget-head">
       <div class="dash-widget-eyebrow">${escape(opts.eyebrow)}</div>
-      <h3 class="dash-widget-title">${escape(opts.title)}</h3>
+      <!-- v0.12.23 (Pass 6 a11y) — h3 → h2. The page h1 is the
+           dashboard title; widget titles are top-level sections
+           of the dashboard, so h2 is the correct level. The
+           previous h3 skipped from h1 to h3, which fails
+           heading-order on /app. -->
+      <h2 class="dash-widget-title">${escape(opts.title)}</h2>
       ${removeBtn}
     </header>
     <div class="dash-widget-body" data-widget-body>
