@@ -511,9 +511,24 @@ appBidsPipeline.get('/', async (c) => {
 
           var statusEl = bidPopup.querySelector('[data-popup="status-pill"]');
           if (statusEl) {
-            var sLabel = status.charAt(0).toUpperCase() + status.slice(1);
-            statusEl.textContent = sLabel;
-            statusEl.setAttribute('class', 'bid-card-status bid-card-status-' + status);
+            // Preserve form-value (don't wipe it) so the entity-popup
+            // CSS rules apply — width: fit-content keeps the pill
+            // sized to its content, text-align: right binds it to the
+            // right edge of the form-row's value cell, and the subtle
+            // 1px border + hover bg give it a clear clickable area.
+            // Without form-value, the .form-row > span rule's
+            // display: block (higher specificity than .bid-card-status)
+            // wins and the pill fills the full value cell — looking
+            // like a status bar, not a status pill. Bug found
+            // 2026-08-12 on the docuseal polish pass.
+            //
+            // The .bid-card-status-<status> rule (CSS class added
+            // below) overrides the form-value bg with the
+            // per-status color, so the cream/grey default bg never
+            // shows. text-transform: capitalize in the CSS handles
+            // the capitalization (no need to do it in JS).
+            statusEl.textContent = status;
+            statusEl.setAttribute('class', 'form-value bid-card-status bid-card-status-' + status);
           }
           var visitsEl = bidPopup.querySelector('[data-popup="visits-per-month"]');
           if (visitsEl) {
