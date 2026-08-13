@@ -2701,6 +2701,17 @@ input[type="date"].form-search,
 .badge-overdue { background: rgba(199, 90, 60, 0.24); color: #8B0000; }
 .badge-void { background: rgba(139, 126, 112, 0.22); color: #4a4035; }
 
+/* v0.12.23 (Pass 7) — concierge ticket-status badges. The concierge
+   inbox at /app/admin/concierge was previously reusing the bid-status
+   badges (badge-lost for "open", badge-sent for "in progress",
+   badge-won for "resolved") — wrong semantically, AND the bid-status
+   badge-lost has 1.21:1 contrast against the concierge page bg.
+   These three are dedicated to support tickets with proper
+   contrast on the concierge surface. */
+.badge-ticket-open { background: rgba(232, 184, 71, 0.18); color: var(--text-amber); }
+.badge-ticket-progress { background: rgba(102, 51, 153, 0.18); color: var(--primary-soft); }
+.badge-ticket-resolved { background: rgba(107, 158, 110, 0.22); color: var(--text-success); }
+
 /* Aging report (v0.8, week 10). The summary banner on /app/invoices. */
 .aging-summary {
   margin-bottom: 24px;

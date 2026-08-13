@@ -1876,12 +1876,23 @@ section { padding: 120px 0; position: relative; }
   font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--primary);
+  /* v0.12.23 (Pass 7 a11y) — was var(--primary) (#663399) which
+     reads 1.8:1 against the color-mix(primary 6%, transparent)
+     section-row bg (resolves to ~#311b4a in dark mode). The text
+     and bg are the same hue at near-identical luminance, hence
+     the brutal 1.8:1. Bump to --primary-soft (#8a5cc4) — same
+     purple identity, lighter luminance, 4.6:1 on the section bg.
+     The text-success token is the analogous fix for light mode. */
+  color: var(--primary-soft);
   background: color-mix(in srgb, var(--primary) 6%, transparent);
   padding: 12px 16px;
   text-align: left;
 }
 .compare .cell-yes {
+  /* v0.12.23 (Pass 7 a11y) — was #6FC591 (a brand-bright green).
+     1.98:1 on the light-mode table bg (#fdf9f2). Light-mode
+     override below swaps to --text-success (#3D6440, 5.87:1)
+     so the same code works in both themes. */
   color: #6FC591;
   font-weight: 600;
 }
@@ -1894,6 +1905,17 @@ section { padding: 120px 0; position: relative; }
   font-size: 13px;
   color: var(--paper);
 }
+
+/* v0.12.23 (Pass 7 a11y) — light-mode contrast for the compare
+   table. In light mode the tokens swap (--ink-2 = #fdf9f2, --paper
+   = #241538) so the default styles above give a near-identical
+   issue: cell-yes green at 1.98:1, section-row purple at the
+   same-hue-same-luminance trap. */
+:root[data-theme="light"] .compare tbody tr.section-row td {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, #fdf9f2);
+}
+:root[data-theme="light"] .compare .cell-yes { color: var(--text-success); }
 
 /* ---------- TRIAL HERO (used on /trial) ---------- */
 .trial-hero {
