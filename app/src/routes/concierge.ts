@@ -28,7 +28,10 @@ import * as schema from '../db/schema';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { trySendEmail } from '../lib/email';
 import { conciergeNotification } from '../lib/email-templates';
-import { recordEvent } from '../lib/usage-events';
+// v0.12.23 (Pass 7) — recordEvent is no longer used here. Concierge
+// events go to `trial_events` (not `usage_events`); the previous
+// `recordEvent` call was a placeholder using `bid_status_changed`
+// as the type, against the wrong table.
 import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 
@@ -67,11 +70,24 @@ concierge.post('/tickets', async (c) => {
   });
 
   // Instrument: concierge_ticket_opened.
-  await recordEvent(c.env.DB, {
-    orgId: org.id,
-    userId: user.id,
-    type: 'bid_status_changed', // placeholder, see schema — we'll re-add concierge_ticket_opened
-  }).catch(() => undefined);
+  // v0.12.23 (Pass 7) — record a `concierge_ticket_opened` trial event
+  // so the health score and the "we should reach out to this user"
+  // signal pick it up. Previously this was a placeholder using
+  // `bid_status_changed` against the usage_events table — the wrong
+  // table and the wrong type. trial_events is the home for concierge
+  // events per the schema doc-comment.
+  await db
+    .insert(schema.trialEvents)
+    .values({
+      id: crypto.randomUUID().replace(/-/g, ''),
+      orgId: org.id,
+      type: 'concierge_ticket_opened',
+      metadata: { ticketId: id, subject },
+      createdAt: new Date(),
+    })
+    .catch((err) => {
+      console.error('[concierge] failed to record trial event', id, err);
+    });
 
   // Notify the TidySuite team via Resend. The notification goes to a
   // fixed team address (set via wrangler.toml var in week 8) or the
@@ -132,8 +148,26 @@ concierge.post('/tickets/:id/resolve', async (c) => {
       resolvedAt: new Date(),
     })
     .where(eq(schema.conciergeTickets.id, id))
-    .returning({ id: schema.conciergeTickets.id });
+    .returning({ id: schema.conciergeTickets.id, orgId: schema.conciergeTickets.orgId });
   if (result.length === 0) return c.json({ error: 'not_found' }, 404);
+
+  // v0.12.23 (Pass 7) — also write a `concierge_ticket_resolved`
+  // trial event so the TidySuite team's analytics roll-up can see
+  // resolution latency and the org's health score reflects the
+  // positive interaction.
+  const row = result[0]!;
+  await db
+    .insert(schema.trialEvents)
+    .values({
+      id: crypto.randomUUID().replace(/-/g, ''),
+      orgId: row.orgId,
+      type: 'concierge_ticket_resolved',
+      metadata: { ticketId: id, resolvedBy: user.id },
+      createdAt: new Date(),
+    })
+    .catch((err) => {
+      console.error('[concierge] failed to record resolve event', id, err);
+    });
   return c.json({ ok: true });
 });
 
@@ -293,40 +327,42 @@ adminConcierge.get('/', async (c) => {
           <span class="eyebrow">TidySuite admin</span>
           <h1 style="margin-top:8px;">Concierge inbox</h1>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <span class="badge badge-sent" style="padding:6px 12px;">${open} open</span>
-          <span class="badge badge-viewed" style="padding:6px 12px;">${inProgress} in progress</span>
-          <span class="badge badge-draft" style="padding:6px 12px;">${resolved} resolved</span>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="badge badge-ticket-open" style="padding:6px 12px;">${open} open</span>
+          <span class="badge badge-ticket-progress" style="padding:6px 12px;">${inProgress} in progress</span>
+          <span class="badge badge-ticket-resolved" style="padding:6px 12px;">${resolved} resolved</span>
         </div>
       </div>
       ${tickets.length === 0 ? `
-        <div class="table-empty">
-          <h2 style="margin:0 0 8px;font-size:20px;">No tickets yet</h2>
-          <p style="margin:0;color:var(--paper-2);">Trial users will land here when they open Concierge tickets.</p>
+        <div class="cream-card-sm" style="padding:48px 32px;">
+          <h2 style="margin:0 0 8px;font-size:20px;color:var(--ink);">No tickets yet</h2>
+          <p style="margin:0;color:rgba(36,21,56,0.7);font-size:15px;">Trial users will land here when they open Concierge tickets.</p>
         </div>
       ` : `
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Status</th>
-              <th>Subject</th>
-              <th>Org</th>
-              <th>Opened</th>
-              <th><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tickets.map((t) => `
+        <div class="cream-card" style="padding:24px 28px;">
+          <table class="table" style="background:transparent;">
+            <thead>
               <tr>
-                <td><span class="badge badge-${t.status === 'open' ? 'lost' : t.status === 'in_progress' ? 'sent' : 'won'}">${t.status.replace('_', ' ')}</span></td>
+                <th>Status</th>
+                <th>Subject</th>
+                <th>Org</th>
+                <th>Opened</th>
+                <th><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tickets.map((t) => `
+                <tr>
+                <td><span class="badge badge-ticket-${t.status === 'open' ? 'open' : t.status === 'in_progress' ? 'progress' : 'resolved'}">${t.status.replace('_', ' ')}</span></td>
                 <td><a href="/app/admin/concierge/${escape(t.id)}" style="font-weight:500;">${escape(t.subject)}</a></td>
                 <td>${escape(orgNames[t.orgId] ?? t.orgId.slice(0, 8))}</td>
                 <td class="mono">${t.createdAt instanceof Date ? t.createdAt.toLocaleString() : new Date(t.createdAt).toLocaleString()}</td>
-                <td>${t.status !== 'resolved' ? `<button class="btn btn-sm" data-action="resolve" data-ticket-id="${escape(t.id)}">Mark resolved</button>` : '<span style="color:var(--paper-3);font-size:12px;">resolved</span>'}</td>
+                <td>${t.status !== 'resolved' ? `<button class="btn btn-sm" data-action="resolve" data-ticket-id="${escape(t.id)}">Mark resolved</button>` : '<span style="color:rgba(36,21,56,0.6);font-size:12px;">resolved</span>'}</td>
               </tr>
             `).join('')}
           </tbody>
         </table>
+        </div>
       `}
     </div>
     <script>
