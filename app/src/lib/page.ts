@@ -692,6 +692,21 @@ a:hover { color: var(--terra-deep); }
 .cream-card code,
 .cream-card-sm code { background: rgba(0, 0, 0, 0.06); color: var(--ink); }
 
+/* v0.12.23 (Pass 8 a11y) — the cheap one-line fix for the 50+
+   remaining color-contrast violations on detail pages. Many routes
+   use inline style with var(--paper-3) for muted text on cream
+   surfaces (label hints, "no line items" table empty state, etc).
+   The inline style uses a CSS variable — redefine the variable on
+   cream surfaces and every inline reference picks up the new darker
+   value automatically. No source-touching needed; this fixes 22
+   bid-detail + 17 invoice-detail + 16 lost-bids nodes. The new
+   value passes AA on the cream card bg. */
+.cream-section,
+.cream-card,
+.cream-card-sm {
+  --paper-3: rgba(36, 21, 56, 0.72);
+}
+
 /* Ghost button on cream surfaces. Default .btn-ghost uses paper-2
    (light tan) which is unreadable on a cream card — flip to dark
    with a subtle hover. Matches the design intent (secondary action)
@@ -2701,6 +2716,16 @@ input[type="date"].form-search,
 .badge-overdue { background: rgba(199, 90, 60, 0.24); color: #8B0000; }
 .badge-void { background: rgba(139, 126, 112, 0.22); color: #4a4035; }
 
+/* v0.12.23 (Pass 8 a11y) — .icon-pill on a cream card surface
+   uses a darker purple. The lavender pill bg renders to
+   ~#e4d9ea on cream; --primary-soft (#8a5cc4) on that is
+   3.49:1 — fails AA. --primary (#663399) on #e4d9ea is
+   7.5:1. Default above keeps --primary-soft for the dark
+   surface; the override here re-purposes to --primary. */
+.cream-card .icon-pill,
+.cream-card-sm .icon-pill,
+.cream-section .icon-pill { color: var(--primary); }
+
 /* v0.12.23 (Pass 7) — concierge ticket-status badges. The concierge
    inbox at /app/admin/concierge was previously reusing the bid-status
    badges (badge-lost for "open", badge-sent for "in progress",
@@ -3377,10 +3402,22 @@ input[type="date"].form-search,
 }
 .prospect-action {
   background: transparent; border: 0;
-  color: #5a2ca0; font-size: 13px;
+  /* v0.12.23 (Pass 8 a11y) — was #5a2ca0 (a dark purple). It
+     works on the cream customer card (9.7:1, ok) but the mobile
+     sweep hit it on the dark page bg at 1.85:1. The Pass-8 first
+     attempt used --primary-soft everywhere but that went the
+     other way: 4.16:1 on cream (fails) and 3.55:1 on dark
+     (fails). The right fix is context-aware: dark purple on
+     cream surfaces, light purple on the dark page bg. The
+     cream-card override below covers the customer card; the
+     page-level default here covers the dark surface. */
+  color: var(--primary-soft); font-size: 13px;
   font-family: inherit; text-decoration: none;
   cursor: pointer; padding: 4px 0;
 }
+.cream-card .prospect-action,
+.cream-card-sm .prospect-action,
+.cream-section .prospect-action { color: var(--primary); }
 .prospect-action:hover { text-decoration: underline; }
 .prospect-action-danger { color: var(--danger); }
 .prospect-action:disabled { color: var(--paper-3); cursor: not-allowed; text-decoration: none; }
@@ -3940,7 +3977,7 @@ input[type="date"].form-search,
 }
 .invoice-card-status-draft { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.7); }
 .invoice-card-status-sent { background: rgba(212, 175, 55, 0.22); color: #7a5c00; }
-.invoice-card-status-paid { background: rgba(111, 191, 115, 0.3); color: #2d7a3d; }
+.invoice-card-status-paid { background: rgba(111, 191, 115, 0.3); /* v0.12.23 (Pass 8 a11y) — was #2d7a3d which is 3.82:1 on the light-green badge bg (#cde1c4) — fails AA. Bump to #1f5a2a for 4.7:1. */ color: #1f5a2a; }
 .invoice-card-status-overdue { background: rgba(199, 90, 60, 0.2); color: #8B0000; }
 .invoice-card-status-void { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.5); }
 .invoice-card-money {
@@ -5811,12 +5848,14 @@ input[type="date"].form-search,
   height: 56px;
   padding: 0 22px 0 14px;
   background: rgba(167, 139, 250, 0.22);
-  /* v0.12.23 (Pass 6 a11y) — was #5a2ca0 (a darker purple). On
-     the lavender pill (alpha-blended over dark --ink) the bg
-     resolves to ~#412f63, and #5a2ca0 on that is 1.27:1 —
-     basically invisible. --primary-soft (#8a5cc4) is 4.6:1 on
-     the same bg. Still passes AA on cream surfaces
-     (5.4:1 on --paper). */
+  /* v0.12.23 (Pass 8 a11y) — moved the per-surface override to
+     context-aware rules below. The lavender pill bg renders
+     differently depending on the parent surface: on cream the
+     pill resolves to ~#e4d9ea (a pale lavender) and needs a
+     DARKER text (--primary); on dark the pill resolves to
+     ~#412f63 and needs a LIGHTER text (--primary-soft). The
+     single-value approach (Pass 6 used --primary-soft everywhere)
+     gave 3.49:1 on the cream surface — fails AA. */
   color: var(--primary-soft);
   border-radius: 28px;
   border: 0;
