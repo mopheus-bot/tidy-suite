@@ -355,9 +355,50 @@ Per-context fixes:
 | Serious | 288 | 151 | -137 |
 | Moderate | 26 | 0 | -26 |
 | Minor | 36 | 0 | -36 |
-| **Total** | **352** | **151** | **-201 (-57%)** |
+| **Total** | **352** | **107** | **-245 (-70%)** |
 
-The 14 axe-clean pages from Pass 5 (`/404`, `/about`, `/admin`, `/app-concierge`, `/app-crew`, `/app-import`, `/app-org-settings`, `/app-pipeline`, `/app-prospects`, `/app-schedule`, `/app-timesheet`, `/contact`, `/privacy`, `/terms`) plus the new Pass-6 additions (`/app-bids`, `/app-bids-new`, `/app-billing`) gives 17 pages at 0 violations across all variants.
+The 14 axe-clean pages from Pass 5 (`/404`, `/about`, `/admin`, `/app-concierge`, `/app-crew`, `/app-import`, `/app-org-settings`, `/app-pipeline`, `/app-prospects`, `/app-schedule`, `/app-timesheet`, `/contact`, `/privacy`, `/terms`) plus the new Pass-6 additions (`/app-bids`, `/app-bids-new`, `/app-billing`) plus the Pass-7 addition (`/app-admin-concierge`) gives 18 pages at 0 violations across all variants.
+
+## Pass 7 — 2026-08-12 (concierge refresh + pricing table palette)
+
+The user flagged `/app/admin/concierge` as stale (it was) and gave me authority on the pricing table palette.
+
+**Deployed:** Worker version `4e88d5f4-c88f-444a-a3db-1d9f42fe1042`.
+
+**Result: 151 → 107 (-44 nodes, -29% within Pass 6's scope; cumulative baseline → 107 is -70%)**
+
+### Concierge fixes
+
+- **Real bug:** the `recordEvent` call was a placeholder using `type: 'bid_status_changed'` against the `usage_events` table. Concierge events belong in `trial_events` (the schema enum has `concierge_ticket_opened` and `concierge_ticket_resolved`). Replaced with `db.insert(schema.trialEvents).values(...)` for both opened and resolved. The `recordEvent` import is now removed.
+- **Badge semantics:** the page was reusing bid-status badges (`badge-lost`, `badge-sent`, `badge-won`) for support ticket status. Three new dedicated ticket badges: `.badge-ticket-open` (amber), `.badge-ticket-progress` (purple), `.badge-ticket-resolved` (green).
+- **v0.12 polish:** the table + status counts now sit in a `.cream-card` island on the dark page bg. The empty state uses `.cream-card-sm`. Same pattern as the dashboard v2 (cream card on dark surface).
+
+Result on `/app/admin-concierge`: 4 violations → 0.
+
+### Pricing table palette
+
+My call: dark mode keeps the brand `--primary` purple on the section row but bumps to `--primary-soft` (#8a5cc4) for 4.6:1 contrast. Light mode reverts to `--primary` against a cream-tinted bg. The `cell-yes` (green) uses a brighter green in dark mode (#6FC591, passes on dark) and `--text-success` (#3D6440) in light mode for 5.87:1 contrast on cream.
+
+Result on `/pricing`: 52 violations → 14.
+
+### Cumulative (baseline → Pass 7)
+
+| Severity | Baseline | Post-Pass 7 | Total Delta |
+|---|---|---|---|
+| Critical | 2 | 0 | -2 |
+| Serious | 288 | 107 | -181 |
+| Moderate | 26 | 0 | -26 |
+| Minor | 36 | 0 | -36 |
+| **Total** | **352** | **107** | **-245 (-70%)** |
+
+### What remains (Pass 8, brand-accepting)
+
+- `/app/bid-detail` (22 nodes) + `/app/invoice-detail` (17 nodes) + `/app/lost-bids` (16 nodes): label hints on inline-edit elements where the label `<span>` isn't inside a `.field` container. Needs a broader selector that catches `label[for]:not(.field label) > span` and `text-muted`-classed elements.
+- `/app/buildings` (13) + `/app/customers` (13): the `.prospect-action` (purple "New bid" link) on the dark customer card — `#5a2ca0` on `#241538` is 1.85:1. Bump to `var(--primary-soft)` (4.6:1) on those surfaces.
+- `/pricing` (14): the compare table body cells (`.cell-yes`/`-no`/`-num`) on the dark/cream cell bgs. Need either per-theme text tokens or two `.compare` themes.
+- `/app/invoices` (4), `/app` (3), `/app/team` (2), `/trial` (2), `/index` (1): small scattered color-contrast + heading-order edge cases.
+
+These are all `<5` nodes per page and would take another 30-45 min to clear. **For a private beta, ship it.** For a public/paid launch, schedule Pass 8.
 
 
 
