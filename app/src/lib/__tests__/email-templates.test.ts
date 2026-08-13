@@ -21,6 +21,7 @@ import {
   whiteGloveSignupInternal,
   whiteGloveCheckin,
   passwordReset,
+  bidFollowup,
 } from '../email-templates';
 import type { TrialHealth } from '../usage-events';
 
@@ -536,5 +537,58 @@ describe('passwordReset template (PR E, §18)', () => {
     });
     expect(t.html).toContain("If you didn't request this");
     expect(t.text).toContain('safely ignore');
+  });
+});
+
+describe('bidFollowup template', () => {
+  const baseInput = {
+    firstName: 'Sarah',
+    bidTitle: 'Tower 1 — Q4 2026',
+    totalCents: 36432,
+    visitsPerMonth: 5,
+    shareUrl: 'https://tidyhq.app/share/abc123',
+    daysSince: 3,
+    fromOperatorName: 'Mike',
+    fromOrgName: 'Acme Cleaning Co',
+  };
+
+  it('day 3 is a friendly nudge with the right CTA label', () => {
+    const t = bidFollowup({ ...baseInput, bucket: '3' });
+    expect(t.subject).toContain('Quick follow-up');
+    expect(t.subject).toContain('Acme Cleaning Co');
+    expect(t.html).toContain('Sarah');
+    expect(t.html).toContain('Mike sent you a proposal');
+    expect(t.html).toContain('$364.32');
+    expect(t.html).toContain('5 visits');
+    expect(t.html).toContain('https://tidyhq.app/share/abc123');
+    expect(t.html).toContain('Open the proposal');
+    expect(t.text).toContain('Mike');
+    expect(t.text).toContain('https://tidyhq.app/share/abc123');
+  });
+
+  it('day 7 mentions "a week since" and the "Reopen the proposal" CTA', () => {
+    const t = bidFollowup({ ...baseInput, bucket: '7', daysSince: 7 });
+    expect(t.subject).toContain('Following up');
+    expect(t.html).toContain("It's been a week since Mike sent");
+    expect(t.html).toContain('Reopen the proposal');
+  });
+
+  it('day 14 is the "last note" with view-the-proposal CTA', () => {
+    const t = bidFollowup({ ...baseInput, bucket: '14', daysSince: 14 });
+    expect(t.subject).toContain('Last note');
+    expect(t.html).toContain("don't want to keep nudging");
+    // The "View the proposal" label is on day 14.
+    expect(t.html).toContain('View the proposal');
+  });
+
+  it('says "one-time" not "/ month" when visitsPerMonth is 1', () => {
+    const t = bidFollowup({
+      ...baseInput,
+      bucket: '3',
+      visitsPerMonth: 1,
+      totalCents: 15000,
+    });
+    expect(t.html).toContain('one-time');
+    expect(t.html).not.toContain('1 visit');
   });
 });

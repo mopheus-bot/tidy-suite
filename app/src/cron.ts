@@ -25,7 +25,7 @@
  *
  * Wrangler config: see wrangler.toml [triggers] crons = [...]
  */
-import { and, asc, eq, gte, isNull, isNotNull, lt, inArray, count } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, isNotNull, lt, inArray, count, sql } from 'drizzle-orm';
 import { getDb } from './db/client';
 import * as schema from './db/schema';
 import type { OnboardingState } from './db/schema';
@@ -42,6 +42,7 @@ import {
   onboardingDay7,
   trialRecap,
   whiteGloveCheckin,
+  bidFollowup,
 } from './lib/email-templates';
 import { syncTrialStage } from './lib/hubspot';
 import { daysPastDue, nextReminderBucket } from './lib/late-invoices';
@@ -129,6 +130,17 @@ export async function handleScheduled(
     await processWhiteGloveCheckins(todayUtcMidnight, env, db);
   } catch (err) {
     console.error('[cron] error processing white-glove check-ins:', err);
+  }
+
+  // v0.12.23 (§22.6) — stale-bid follow-ups. Sends day-3, day-7, and
+  // day-14 follow-up emails for bids still in 'sent' or 'viewed' state.
+  // Idempotent via the `bids_followups` unique index on (bid_id, day_bucket).
+  // Independent of trial / org-lifecycle cron passes — fires for any
+  // qualifying bid, on any tier, on any org age.
+  try {
+    await processStaleBids(todayUtcMidnight, env, db);
+  } catch (err) {
+    console.error('[cron] error processing stale bids:', err);
   }
 
   console.log(`[cron] done at ${new Date().toISOString()}`);
@@ -1288,4 +1300,272 @@ async function processUsageRollups(
     `[cron] usage rollups done: created=${created} ` +
     `updated=${updated} errored=${errored} orgs=${orgs.length}`
   );
+}
+
+// ----------------------------------------------------------------------------
+// v0.12.23 (§22.6) — Stale-bid follow-ups (day 3, 7, 14 after bid sent)
+// ----------------------------------------------------------------------------
+
+/**
+ * Daily pass that sends the day-3, day-7, and day-14 follow-up
+ * emails to the customer contact on a bid that's still in 'sent'
+ * or 'viewed' state. The bid's `sentAt` is the anchor — fire on
+ * day 3 / 7 / 14 from that timestamp. Once the bid is decided
+ * (won, lost) the cron skips it.
+ *
+ * Idempotency: the `bids_followups` unique index on (bid_id, day_bucket)
+ * is the guard. A re-run within the same day is safe — the cron
+ * reads "has day-N been sent for bid X?" before sending.
+ *
+ * Recipients: the customer named on the bid (`customers.contactEmail`).
+ * The from-line is the operator's user.name + the org's name, matching
+ * the bidSent template's voice. The same `RESEND_API_KEY` no-op
+ * pattern as the other cron email passes: if the secret is unset, we
+ * still write the bids_followups row so a future attempt with the
+ * secret configured doesn't re-send the day-3 nudge.
+ *
+ * Share URL: the most recent active (not revoked, not expired) share
+ * token for the bid. If no active token exists (operator revoked the
+ * only one), the bid is skipped — sending a follow-up with no
+ * working link would be a worse experience than no follow-up.
+ */
+async function processStaleBids(
+  todayUtcMidnight: Date,
+  env: Env,
+  db: Db
+): Promise<void> {
+  // Find bids that:
+  //   - are still in 'sent' or 'viewed' state (won / lost / draft
+  //     are not stale — they were decided or never sent)
+  //   - have a non-null sentAt (defensive — every sent/viewed bid
+  //     should have it, but the schema allows null)
+  //   - were sent between 2 and 15 days ago (covers all three
+  //     buckets in a single query: day 3 fires when the bid is in
+  //     [3,4) days old, day 7 when in [7,8), day 14 when in [14,15))
+  // The day-window check (2 < dpd < 15) is the cheap pre-filter;
+  // the per-bucket check below is the precise guard.
+  const lowerCutoff = new Date(todayUtcMidnight.getTime() - 15 * DAY_MS);
+  const upperCutoff = new Date(todayUtcMidnight.getTime() - 2 * DAY_MS);
+  const candidates = await db
+    .select({
+      id: schema.bids.id,
+      orgId: schema.bids.orgId,
+      customerId: schema.bids.customerId,
+      title: schema.bids.title,
+      totalCents: schema.bids.totalCents,
+      visitsPerMonth: schema.bids.visitsPerMonth,
+      status: schema.bids.status,
+      sentAt: schema.bids.sentAt,
+    })
+    .from(schema.bids)
+    .where(
+      and(
+        inArray(schema.bids.status, ['sent', 'viewed']),
+        isNotNull(schema.bids.sentAt),
+        gte(schema.bids.sentAt, lowerCutoff),
+        lt(schema.bids.sentAt, upperCutoff)
+      )
+    );
+
+  if (candidates.length === 0) {
+    console.log('[cron] stale-bids: 0 in window');
+    return;
+  }
+
+  console.log(`[cron] stale-bids: ${candidates.length} candidates`);
+
+  let sentCount = 0;
+  let skipAlreadySent = 0;
+  let skipNoToken = 0;
+  let skipNoCustomer = 0;
+  let skipNoResend = 0;
+  let errored = 0;
+
+  for (const bid of candidates) {
+    try {
+      const sentAt = bid.sentAt instanceof Date
+        ? bid.sentAt.getTime()
+        : (bid.sentAt ?? 0);
+      const daysSince = Math.floor(
+        (todayUtcMidnight.getTime() - sentAt) / DAY_MS
+      );
+      const bucket = bucketForStaleBid(daysSince);
+      if (!bucket) {
+        // The bid is in the candidate window but didn't match a
+        // specific day-bucket (shouldn't happen given the
+        // 2 < dpd < 15 cutoff, but defensive).
+        continue;
+      }
+
+      // Idempotency: have we already sent this (bid, bucket) pair?
+      // Unique index is the safety net.
+      const existing = await db
+        .select({ id: schema.bidsFollowups.id })
+        .from(schema.bidsFollowups)
+        .where(
+          and(
+            eq(schema.bidsFollowups.bidId, bid.id),
+            eq(schema.bidsFollowups.dayBucket, bucket)
+          )
+        )
+        .limit(1);
+      if (existing.length > 0) {
+        skipAlreadySent += 1;
+        continue;
+      }
+
+      // Look up the most recent active share token for this bid.
+      // An "active" token is one that has not been revoked and
+      // whose expiresAt is in the future. If the operator revoked
+      // the only token, the follow-up has no working link — skip.
+      const nowMs = Date.now();
+      const tokenRows = await db
+        .select({
+          token: schema.bidShareTokens.token,
+        })
+        .from(schema.bidShareTokens)
+        .where(
+          and(
+            eq(schema.bidShareTokens.bidId, bid.id),
+            eq(schema.bidShareTokens.orgId, bid.orgId),
+            isNull(schema.bidShareTokens.revokedAt),
+            gte(schema.bidShareTokens.expiresAt, nowMs)
+          )
+        )
+        .orderBy(sql`${schema.bidShareTokens.createdAt} DESC`)
+        .limit(1);
+      if (tokenRows.length === 0) {
+        skipNoToken += 1;
+        continue;
+      }
+      const baseUrl = env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
+      const shareUrl = `${baseUrl}/share/${tokenRows[0]!.token}`;
+
+      // Customer (recipient) + org (sender name). If the bid is
+      // unlinked to a customer (an unusual case — bids always
+      // have a customer in the UI flow), skip.
+      if (!bid.customerId) {
+        skipNoCustomer += 1;
+        continue;
+      }
+      const customerRows = await db
+        .select({
+          name: schema.customers.name,
+          contactEmail: schema.customers.contactEmail,
+        })
+        .from(schema.customers)
+        .where(eq(schema.customers.id, bid.customerId))
+        .limit(1);
+      if (customerRows.length === 0 || !customerRows[0]!.contactEmail) {
+        skipNoCustomer += 1;
+        continue;
+      }
+      const orgRows = await db
+        .select({ name: schema.organizations.name, createdBy: schema.organizations.createdBy })
+        .from(schema.organizations)
+        .where(eq(schema.organizations.id, bid.orgId))
+        .limit(1);
+      if (orgRows.length === 0) {
+        skipNoCustomer += 1;
+        continue;
+      }
+      const operatorRows = await db
+        .select({ name: schema.user.name })
+        .from(schema.user)
+        .where(eq(schema.user.id, orgRows[0]!.createdBy))
+        .limit(1);
+      const operatorName = operatorRows[0]?.name ?? orgRows[0]!.name;
+
+      const firstName = (customerRows[0]!.name || '').split(' ')[0] || 'there';
+      const message = bidFollowup({
+        firstName,
+        bidTitle: bid.title,
+        totalCents: bid.totalCents,
+        visitsPerMonth: bid.visitsPerMonth,
+        shareUrl,
+        bucket,
+        daysSince,
+        fromOperatorName: operatorName,
+        fromOrgName: orgRows[0]!.name,
+      });
+
+      // trySendEmail — no-op if RESEND_API_KEY is unset. We still
+      // write the bids_followups row + email_log entry so a future
+      // attempt with the secret configured doesn't re-send (the
+      // bucket is the idempotency unit, not "did the email actually
+      // go out"). Same pattern as the late-invoice cron.
+      const sendResult = await trySendEmail(env, {
+        to: customerRows[0]!.contactEmail!,
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+        tags: [
+          { name: 'type', value: 'bid_followup' },
+          { name: 'bucket', value: bucket },
+          { name: 'bid', value: bid.id },
+          { name: 'org', value: bid.orgId },
+        ],
+      });
+
+      await db.insert(schema.bidsFollowups).values({
+        id: crypto.randomUUID().replace(/-/g, ''),
+        orgId: bid.orgId,
+        bidId: bid.id,
+        dayBucket: bucket,
+        resendMessageId: sendResult?.id ?? null,
+        sentAt: new Date(),
+      });
+
+      // Also write to email_log for the audit-trail read pattern
+      // (per-org chronological, surfaced in the Outbound section).
+      // The bids_followups table is for idempotency; email_log is
+      // the human-readable history that the UI binds to.
+      await db.insert(schema.emailLog).values({
+        id: crypto.randomUUID().replace(/-/g, ''),
+        orgId: bid.orgId,
+        customerId: bid.customerId,
+        bidId: bid.id,
+        type: 'bid_followup',
+        subject: message.subject,
+        resendMessageId: sendResult?.id ?? null,
+        sentAt: new Date(),
+      });
+
+      sentCount += 1;
+    } catch (err) {
+      errored += 1;
+      console.error(`[cron] stale-bid error for ${bid.id}:`, err);
+      // Continue with the next bid.
+    }
+  }
+
+  console.log(
+    `[cron] stale-bids done: sent=${sentCount} ` +
+    `skip_already_sent=${skipAlreadySent} ` +
+    `skip_no_token=${skipNoToken} ` +
+    `skip_no_customer=${skipNoCustomer} ` +
+    `errored=${errored}`
+  );
+}
+
+/**
+ * Map "days since the bid was sent" to the matching follow-up
+ * bucket. Returns null if the day is outside any bucket (the cron
+ * pre-filter already excluded 0-2 and 15+ day bids, so null here
+ * is a defensive no-op for sub-day precision).
+ *
+ * The day-window ranges match the cron tick at 14:00 UTC, which
+ * runs once per day. Day 3 means "between day 3 and day 4" (24h
+ * window). The widest reasonable range covers operator timezones
+ * from UTC-8 to UTC+0: the day 3 email might fire anywhere in
+ * [day 2.5, day 3.5] of operator-local time, so a ±12h window is
+ * the safe choice. Bumping the floor to `>= 3` and the ceiling
+ * to `< 4` means we always hit the right bucket for a daily
+ * 14:00 UTC cron.
+ */
+function bucketForStaleBid(daysSince: number): '3' | '7' | '14' | null {
+  if (daysSince >= 3 && daysSince < 4) return '3';
+  if (daysSince >= 7 && daysSince < 8) return '7';
+  if (daysSince >= 14 && daysSince < 15) return '14';
+  return null;
 }
