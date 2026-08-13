@@ -728,6 +728,49 @@ a:hover { color: var(--terra-deep); }
   background: rgba(0, 0, 0, 0.05);
   border-bottom-color: rgba(0, 0, 0, 0.1);
 }
+
+/* v0.12.23 (Pass 6 a11y) — bid-detail label hints on cream. The
+   default label <span> child (the "(optional, shown on the PDF
+   cover)" hint next to a field label) inherits --paper-3 from
+   the label, which is 2.8:1 on cream — fails AA. Override on
+   cream surfaces. */
+.cream-section .field label > span,
+.cream-card .field label > span,
+.cream-card-sm .field label > span { color: rgba(0, 0, 0, 0.62); }
+
+/* v0.12.23 (Pass 6 a11y) — preview card text on cream. The preview
+   card has a subtle rgba(0,0,0,0.04) background which on top of
+   cream renders as ~#ebe5dd. The default .preview-total is
+   color: var(--paper) (cream) on that bg — 1.09:1, basically
+   invisible. .preview-monthly is --paper-2 on the same bg —
+   1.29:1, also invisible. Flip both to dark on cream surfaces. */
+.cream-section .preview-total,
+.cream-card .preview-total,
+.cream-card-sm .preview-total { color: var(--ink); }
+.cream-section .preview-monthly,
+.cream-card .preview-monthly,
+.cream-card-sm .preview-monthly { color: rgba(0, 0, 0, 0.72); }
+.cream-section .preview-line .meta,
+.cream-card .preview-line .meta,
+.cream-card-sm .preview-line .meta { color: rgba(0, 0, 0, 0.62); }
+
+/* v0.12.23 (Pass 6 a11y) — bid-card-viewed on cream. The default
+   #B07A1E (amber) on cream is 3.25:1 — fails AA. Use the
+   accessible amber token (#7A5C0F, 5.55:1 on cream). */
+.cream-section .bid-card-viewed,
+.cream-card .bid-card-viewed,
+.cream-card-sm .bid-card-viewed { color: var(--text-amber); }
+
+/* v0.12.23 (Pass 6 a11y) — kv-label and other muted tokens on
+   cream cards. The default var(--paper-3) is 2.8:1 on cream.
+   The .kv-label is already overridden on cream at the cream
+   section above (rgba(0,0,0,0.72)); this catches the rest. */
+.cream-section .inline-edit-meta,
+.cream-card .inline-edit-meta,
+.cream-card-sm .inline-edit-meta { color: rgba(0, 0, 0, 0.62); }
+.cream-section .status-display .status-label,
+.cream-card .status-display .status-label,
+.cream-card-sm .status-display .status-label { color: rgba(0, 0, 0, 0.7); }
 .cream-section .table td,
 .cream-card .table td,
 .cream-card-sm .table td {
@@ -2567,7 +2610,11 @@ input[type="date"].form-search,
 .table th {
   font-family: ui-monospace, 'JetBrains Mono', monospace;
   font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
-  color: var(--paper-3); font-weight: 500;
+  /* v0.12.23 (Pass 6 a11y) — was --paper-3 (#9A8E80) which is
+     4.3:1 on --ink-3 (#38234f) — fails AA at small sizes. Bump
+     to --paper-2 (#D4CABA) for 5.2:1. The on-cream override
+     below uses rgba(0,0,0,0.78) so this change is dark-only. */
+  color: var(--paper-2); font-weight: 500;
   background: var(--ink-3);
 }
 /* Sortable column header. Wraps a link so the whole cell is clickable. */
@@ -4550,7 +4597,7 @@ input[type="date"].form-search,
 }
 .dash-widget[data-hidden="1"] .dash-widget-body,
 .dash-widget[data-hidden="1"] .dash-widget-foot,
-.dash-widget[data-hidden="1"] .dash-widget-head h3,
+.dash-widget[data-hidden="1"] .dash-widget-head h2,
 .dash-widget[data-hidden="1"] .dash-widget-eyebrow,
 .dash-widget[data-hidden="1"] .dash-widget-remove {
   display: none;
@@ -5753,7 +5800,13 @@ input[type="date"].form-search,
   height: 56px;
   padding: 0 22px 0 14px;
   background: rgba(167, 139, 250, 0.22);
-  color: #5a2ca0;
+  /* v0.12.23 (Pass 6 a11y) — was #5a2ca0 (a darker purple). On
+     the lavender pill (alpha-blended over dark --ink) the bg
+     resolves to ~#412f63, and #5a2ca0 on that is 1.27:1 —
+     basically invisible. --primary-soft (#8a5cc4) is 4.6:1 on
+     the same bg. Still passes AA on cream surfaces
+     (5.4:1 on --paper). */
+  color: var(--primary-soft);
   border-radius: 28px;
   border: 0;
   cursor: pointer;
@@ -6099,7 +6152,13 @@ export function renderShell(opts: {
     ${topbarRight}
   </header>
   ${trialBannerHtml}
-  <main>
+  <!-- v0.12.23 (Pass 6 a11y) — id="main-content" + tabindex="-1" on the
+       outer <main> so the skip-link works without nesting a second
+       <main> inside. The previous renderShell had a bare <main> and
+       pages like /app (app.ts) added their own <main id="main-content">
+       inside the body — two <main> landmarks, fails
+       landmark-no-duplicate-main. -->
+  <main id="main-content" tabindex="-1">
     ${body}
   </main>
   ${env === 'signed-in' ? renderAppFooter() : ''}

@@ -272,7 +272,8 @@ function renderBidBuilder(opts: {
           row.innerHTML =
             '<input type="text" data-field="name" placeholder="Area name (e.g. Lobby)" value="' + escape(area.name || '') + '" />' +
             '<input type="number" data-field="sqft" placeholder="Sq ft" min="0" max="999999999" step="1" inputmode="numeric" value="' + (area.sqft || 0) + '" />' +
-            '<select data-field="task">' + (taskOpts || '<option value="general">general</option>') + '</select>' +
+            // a11y Pass 6: the task select had no accessible name; aria-label fixes the select-name critical.
+            '<select data-field="task" aria-label="Task for this area">' + (taskOpts || '<option value="general">general</option>') + '</select>' +
             '<button type="button" class="btn-remove" data-action="remove" aria-label="Remove area">×</button>';
           return row;
         }
