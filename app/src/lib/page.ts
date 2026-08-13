@@ -3744,6 +3744,44 @@ input[type="date"].form-search,
    pill so "Ready" vs "Not generated" is scannable. */
 .bid-pdf-ready { color: #1f5a2a; font-weight: 500; }
 .bid-pdf-missing { color: rgba(0, 0, 0, 0.45); }
+/* v0.12.23 (2026-08-13) — the bid popup's Status row is now a
+   form-parity form-value WRAPPER around the inner bid-card-status
+   pill. The wrapper holds the standard form-value gray pill
+   (min-width: 100px, padding: 6px 12px, border-radius: 6px);
+   the inner pill holds the per-status colored background. The
+   form-value's default 6px 12px padding would push the inner
+   pill too far from the right edge of the form-value, so we
+   trim the right padding to 4px (and the left to 8px for a
+   balanced cushion) — keeps the inner pill visually tight
+   against the form-value's right border, the same right-edge
+   alignment as every other form-value in the popup. The
+   inner pill's own padding (6px 14px) provides the actual
+   touch target. */
+.entity-popup-body .form-value > .bid-card-status {
+  /* the inner pill keeps its own display: inline-block from
+     the .bid-card-status base rule; we just nudge the
+     vertical alignment so the pill centers inside the
+     form-value's min-height: 38px row. */
+  vertical-align: middle;
+}
+.entity-popup-body .form-value:has(> .bid-card-status) {
+  /* The form-value wrapper specifically for the status row.
+     Trims the right padding so the inner pill sits tight
+     against the right edge, matching the visual weight of
+     the other form-values. :has() is the modern selector
+     that targets the parent of an element matching the
+     argument — supported in all evergreen browsers
+     (Safari 15.4+, Chrome 105+, Firefox 121+). Tidy
+     targets modern browsers per DESIGN.md §14. */
+  padding: 4px 4px 4px 8px;
+  min-width: 0;
+}
+/* v0.12.23 (2026-08-13) — the PDF row's form-value. It uses
+   the same .form-value styling as every other row, plus
+   bid-pdf-ready / bid-pdf-missing on the classList for
+   per-state color. The text is "Ready" (green) or
+   "Not generated" (muted). The classList swap is done by
+   the bid popup's rehydrateFromCard JS. */
 .bid-card-money {
   text-align: right;
   font-family: 'JetBrains Mono', ui-monospace, monospace;

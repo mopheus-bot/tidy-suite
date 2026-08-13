@@ -11,6 +11,23 @@
  * a read-only title here is consistent with the lost-bids popup).
  * Operators use the detail page's Quick Edit panel for drafts.
  *
+ * v0.12.23 (2026-08-13) — migrated the popup body to the
+ * form-parity structure that the profile / customer / prospect /
+ * schedule popups use (renderEntityFieldRow + renderEntityNameField
+ * helpers). Previously the bid popup used a hand-rolled form-row
+ * structure with the form-value as a direct child of form-row,
+ * which produced visually inconsistent pills (Status pill was
+ * tiny because it lost the form-value styling, the Customer row
+ * wrapped the form-value in an extra span, the Pricing section
+ * didn't get the same right-aligned pill polish). The new
+ * structure wraps every value in a data-form-mode="view" div
+ * (matching the form-parity CSS rules), the Status row keeps
+ * its per-state bid-card-status pill but the form-value wrapper
+ * around it ensures it sits at the right edge of the row with
+ * the same visual weight as the other rows, and the Customer
+ * row uses the new `as: 'a'` helper option to render the value
+ * as a clickable link to the customer detail page.
+ *
  * v0.12.14 (2026-08-12) — extracted from app-bids-pipeline.ts so
  * the list view and the lost-bids view can use the same popup
  * body / actions without duplication. v0.12.13 had the popup
@@ -24,7 +41,12 @@
  * `replaceCardInList` helper). The shared popup infra handles
  * the chrome + open/close; the pages handle the actions.
  */
-import type { EntityPopupConfig } from './entity-popup';
+import {
+  renderEntityFieldRow,
+  renderEntityNameField,
+  renderEntityFormSection,
+  type EntityPopupConfig,
+} from './entity-popup';
 
 /** The view-mode body of the bid popup. Read-only; the per-status
  *  actions live in the form-footer-right (alongside the "View full
@@ -39,53 +61,54 @@ import type { EntityPopupConfig } from './entity-popup';
  *  The page-side JS still finds every action via the
  *  `[data-action^="popup-"]` and `[data-popup^="action-"]`
  *  selectors — the move from a separate div into the form-footer
- *  doesn't change how the JS locates them. */
+ *  doesn't change how the JS locates them.
+ *
+ *  v0.12.23 (2026-08-13): migrated to renderEntityFieldRow +
+ *  renderEntityNameField + renderEntityFormSection. The view-mode
+ *  value for every row is now wrapped in a data-form-mode="view"
+ *  div, matching the form-parity CSS rules used by the profile
+ *  / customer / prospect / schedule popups. The Customer row
+ *  passes `as: 'a'` so the form-value is a clickable link to
+ *  the customer detail page (the page-side JS sets the href on
+ *  open-hydration). The Status row keeps its per-state
+ *  bid-card-status pill inside a form-value wrapper, so the pill
+ *  sits at the right edge of the row with the same visual weight
+ *  as the other rows (previously the Status pill was a tiny
+ *  standalone colored pill with no surrounding gray bg, which
+ *  felt visually inconsistent). The PDF row's form-value is
+ *  marked with `bid-pdf-missing` initially; the page-side JS
+ *  swaps it to `bid-pdf-ready` when the PDF is generated. The
+ *  Pricing sub-section uses the form-parity form-row for each
+ *  value (Per visit / Monthly / Line items), with the same
+ *  right-aligned pill styling as the main form-grid above. */
 export const BID_POPUP_BODY = () => `
   <div data-form-mode="view">
-    <div class="form-name-static" data-entity-field="name" data-popup="title"></div>
+    ${renderEntityNameField({ value: '' })}
     <div class="form-grid">
-      <div class="form-row" data-form-field="customerName">
-        <span class="form-label">Customer</span>
-        <span><a class="form-value" data-entity-field="customerName" data-popup="customer-link" href="#"></a></span>
-      </div>
-      <div class="form-row" data-form-field="profileName">
-        <span class="form-label">Price profile</span>
-        <span class="form-value" data-entity-field="profileName" data-popup="profile-name"></span>
-      </div>
-      <div class="form-row" data-form-field="buildingName">
-        <span class="form-label">Building</span>
-        <span class="form-value" data-entity-field="buildingName" data-popup="building-name"></span>
-      </div>
+      ${renderEntityFieldRow({ field: 'customerName', label: 'Customer', value: '', as: 'a' })}
+      ${renderEntityFieldRow({ field: 'profileName', label: 'Price profile', value: '' })}
+      ${renderEntityFieldRow({ field: 'buildingName', label: 'Building', value: '' })}
       <div class="form-row" data-form-field="status">
         <span class="form-label">Status</span>
-        <span class="form-value" data-entity-field="status" data-popup="status-pill"></span>
+        <div data-form-mode="view">
+          <span class="form-value" data-popup="status-pill">
+            <span class="bid-card-status" data-entity-field="status"></span>
+          </span>
+        </div>
       </div>
-      <div class="form-row" data-form-field="visitsPerMonth">
-        <span class="form-label">Visits / month</span>
-        <span class="form-value" data-entity-field="visitsPerMonth" data-popup="visits-per-month"></span>
-      </div>
-      <div class="form-row" data-form-field="pdfStatus">
-        <span class="form-label">PDF</span>
-        <span class="form-value" data-entity-field="hasPdf" data-popup="pdf-status"></span>
-      </div>
+      ${renderEntityFieldRow({ field: 'visitsPerMonth', label: 'Visits / month', value: '' })}
+      ${renderEntityFieldRow({ field: 'pdfStatus', label: 'PDF', value: '', valueClass: 'bid-pdf-missing' })}
     </div>
-    <div class="form-section">
-      <div class="form-section-label">Pricing</div>
-      <div class="form-grid">
-        <div class="form-row">
-          <span class="form-label">Per visit</span>
-          <span class="form-value mono" data-entity-field="totalCents" data-popup="per-visit"></span>
+    ${renderEntityFormSection({
+      label: 'Pricing',
+      content: `
+        <div class="form-grid">
+          ${renderEntityFieldRow({ field: 'totalCents', label: 'Per visit', value: '', valueClass: 'mono' })}
+          ${renderEntityFieldRow({ field: 'monthlyCents', label: 'Monthly', value: '', valueClass: 'mono' })}
+          ${renderEntityFieldRow({ field: 'lineItemCount', label: 'Line items', value: '' })}
         </div>
-        <div class="form-row">
-          <span class="form-label">Monthly</span>
-          <span class="form-value mono" data-popup="monthly"></span>
-        </div>
-        <div class="form-row">
-          <span class="form-label">Line items</span>
-          <span class="form-value" data-entity-field="lineItemCount" data-popup="line-item-count"></span>
-        </div>
-      </div>
-    </div>
+      `,
+    })}
     <div class="form-footer">
       <div class="form-footer-left" data-popup="updated">Updated —</div>
       <div class="form-footer-right">
@@ -138,7 +161,13 @@ export function bidPopupConfig(opts?: {
 /** The full set of data-entity-* attrs that the bid popup body
  *  reads via the shared infra's hydration. Each page's renderer
  *  must produce these on every card (in the order documented here
- *  so future maintainers can see the schema at a glance). */
+ *  so future maintainers can see the schema at a glance).
+ *
+ *  v0.12.23 (2026-08-13) — added 'monthlyCents' for the Pricing
+ *  sub-section's "Monthly" row (the previous hand-rolled row
+ *  derived the value from totalCents * visitsPerMonth in JS).
+ *  The page-side JS now sets this directly from the card attr
+ *  OR derives it in rehydrateFromCard. */
 export const BID_CARD_ATTRS = [
   'id',
   'name',

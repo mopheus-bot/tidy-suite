@@ -311,6 +311,18 @@ function renderBidsList(
         }
 
         // ----- View-mode hydration -----
+        // v0.12.23 (2026-08-13) — migrated to the form-parity
+        // structure used by the profile / customer / prospect
+        // popups. The data-popup attrs are now the field names
+        // (camelCase, matching renderEntityFieldRow's output) —
+        // "status-pill" is still the wrapper for the bid-card-
+        // status pill (form-value wrapper around an inner
+        // colored pill), but the inner element gets the
+        // bg/color; "per-visit" → "totalCents", "monthly" →
+        // "monthlyCents", "pdf-status" → "pdfStatus",
+        // "line-item-count" → "lineItemCount", "customer-link"
+        // → "customerName". The hydration logic otherwise is
+        // unchanged.
         popup.addEventListener('entity-popup-opened', function (ev) {
           if (!ev.detail || ev.detail.mode !== 'view') return;
           var card = ev.detail.card;
@@ -324,24 +336,42 @@ function renderBidsList(
           var profileId = card.getAttribute('data-entity-profileId') || '';
           var buildingId = card.getAttribute('data-entity-buildingId') || '';
 
-          // Status pill (data-popup="status-pill" mirrors the
-          // data-entity-field="status" textContent from the shared
-          // hydration; we override the bg/fg with the brand palette).
-          var statusSpan = popup.querySelector('[data-popup="status-pill"]');
-          if (statusSpan) {
-            statusSpan.textContent = STATUS_LABELS[status] || status;
-            statusSpan.style.background = STATUS_BG[status] || '';
-            statusSpan.style.color = STATUS_FG[status] || '';
+          // Status pill — the form-value WRAPPER (data-popup=
+          // "status-pill") keeps the form-parity gray pill. The
+          // inner bid-card-status element gets the per-status
+          // bg + fg. The shared infra's hydration updates the
+          // inner's textContent (from data-entity-field=
+          // "status"); we override bg/fg here. (The list view
+          // is the only place that uses inline style.bg/fg —
+          // the pipeline view uses the .bid-card-status-{status}
+          // class for parity with the kanban card. v0.12.13
+          // noted this inconsistency. The list view's inline
+          // styles stay because the list view doesn't have the
+          // CSS classes — keeping the visual identical to the
+          // pre-form-parity version is the safest path for v1.)
+          var statusWrap = popup.querySelector('[data-popup="status-pill"]');
+          if (statusWrap) {
+            var statusInner = statusWrap.querySelector('.bid-card-status');
+            if (statusInner) {
+              statusInner.textContent = STATUS_LABELS[status] || status;
+              statusInner.style.background = STATUS_BG[status] || '';
+              statusInner.style.color = STATUS_FG[status] || '';
+            }
           }
 
           // Per-visit: from totalCents. Monthly: per-visit × visits.
-          var perVisitEl = popup.querySelector('[data-popup="per-visit"]');
+          // Visits: "22 / month" or "1 (one-time)" — matches the
+          // pipeline view's rehydrateFromCard formatter so the
+          // list and pipeline popups read identically.
+          var perVisitEl = popup.querySelector('[data-popup="totalCents"]');
           if (perVisitEl) perVisitEl.textContent = formatMoney(totalCents);
-          var monthlyEl = popup.querySelector('[data-popup="monthly"]');
+          var monthlyEl = popup.querySelector('[data-popup="monthlyCents"]');
           if (monthlyEl) monthlyEl.textContent = formatMoney(Math.round(Number(totalCents) * visits));
+          var visitsEl = popup.querySelector('[data-popup="visitsPerMonth"]');
+          if (visitsEl) visitsEl.textContent = visits === 1 ? '1 (one-time)' : visits + ' / month';
 
           // PDF row: "Ready" + download link, or "Not generated"
-          var pdfEl = popup.querySelector('[data-popup="pdf-status"]');
+          var pdfEl = popup.querySelector('[data-popup="pdfStatus"]');
           if (pdfEl) {
             pdfEl.textContent = hasPdf ? 'Ready' : 'Not generated';
             pdfEl.style.color = hasPdf ? '#1f5a2a' : 'rgba(0,0,0,0.55)';
@@ -349,13 +379,16 @@ function renderBidsList(
 
           // Line item count (pretty: "3 line items" / "1 line item" / "0 line items")
           var lineCount = parseInt(card.getAttribute('data-entity-lineItemCount') || '0', 10) || 0;
-          var lineEl = popup.querySelector('[data-popup="line-item-count"]');
+          var lineEl = popup.querySelector('[data-popup="lineItemCount"]');
           if (lineEl) {
             lineEl.textContent = lineCount + (lineCount === 1 ? ' line item' : ' line items');
           }
 
-          // Customer link: bind to the customer detail page if known
-          var custLink = popup.querySelector('[data-popup="customer-link"]');
+          // Customer link: bind to the customer detail page if
+          // known. The form-value is now an <a> (renderEntityFieldRow
+          // with as="a"), so the href + textContent both live on
+          // the same element.
+          var custLink = popup.querySelector('[data-popup="customerName"]');
           if (custLink) {
             if (customerId) {
               custLink.setAttribute('href', '/app/pipeline/customers/' + encodeURIComponent(customerId));
