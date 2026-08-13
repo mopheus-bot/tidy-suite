@@ -67,6 +67,15 @@ const EMAIL_TYPES = [
   'invoice_reminder',
   'welcome',
   'beta_application',
+  // PR DocuSeal (2026-08-12) — signature lifecycle events land in
+  // the same emailLog table (the resendMessageId column is reused
+  // for the DocuSeal submission ID; both are external service
+  // message IDs). The Outbound view shows them in the same list
+  // with their own pill colors so the operator can see the
+  // request → completion arc next to the bid-sent / follow-up
+  // / invoice events.
+  'signature_request',
+  'signature_completed',
 ] as const;
 type EmailType = (typeof EMAIL_TYPES)[number];
 
@@ -78,6 +87,8 @@ const EMAIL_TYPE_LABEL: Record<EmailType, string> = {
   invoice_reminder: 'Invoice reminder',
   welcome: 'Welcome',
   beta_application: 'Beta application',
+  signature_request: '✍️ Signature sent',
+  signature_completed: '✅ Signed',
 };
 
 const EMAIL_TYPE_PILL: Record<EmailType, { bg: string; fg: string }> = {
@@ -88,6 +99,13 @@ const EMAIL_TYPE_PILL: Record<EmailType, { bg: string; fg: string }> = {
   invoice_reminder: { bg: 'rgba(199, 90, 60, 0.18)', fg: '#6b2a18' },
   welcome: { bg: 'rgba(167, 139, 250, 0.18)', fg: '#5a2ca0' },
   beta_application: { bg: 'rgba(139, 126, 112, 0.22)', fg: '#4a4135' },
+  // DocuSeal signature events: indigo-tinged pills to read as
+  // distinct from the gold (bid follow-up) and green (re-engage)
+  // families. The ✍️ / ✅ glyphs in the label are intentional —
+  // they signal the action (sent for signing / completed) at a
+  // glance in the list.
+  signature_request: { bg: 'rgba(91, 70, 188, 0.18)', fg: '#3b2a87' },
+  signature_completed: { bg: 'rgba(31, 138, 96, 0.20)', fg: '#1a6b3f' },
 };
 
 function escapeAttr(s: string): string {

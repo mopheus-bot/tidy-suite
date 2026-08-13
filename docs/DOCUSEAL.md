@@ -1,0 +1,243 @@
+# DOCUSEAL.md — DocuSeal e-signature integration
+
+> **Status:** PR DocuSeal shipped 2026-08-12. Production stopgap until native e-sign lands (v2 M0+ per `PRICING-DECISION-LOG.md` §1a).
+> **Author:** Morgan Getkin (with user sign-off)
+> **Pairs with:** `DESIGN.md` §20 (e-sign) · `PRICING-DECISION-LOG.md` §1a (native e-sign is the v2 plan; DocuSeal is a stopgap) · `BID-GENERATOR.md` (the bid is the wedge; e-sign is the next step after send)
+> **Brand:** Tidy / TidySuite. Not TidySuite. No TidySuite monogram anywhere.
+> **Audience:** Solo dev, future AI coding agents, future maintainers.
+> **Distribution:** **INTERNAL** — not for client distribution.
+
+---
+
+## 0. Context
+
+The bid wedge ends with "the customer signs the proposal." Everything before that — drafting, building, calculating, sending — is upstream. Once the customer signs, the bid becomes a contract and the work begins. Tidy v1 shipped with PDF generation and a shareable link (`/share/:token`); the missing piece is **collecting the signature**.
+
+There are two ways to do e-sign in 2026:
+
+1. **Hosted signing service** (DocuSign, DocuSeal, HelloSign) — the customer opens a 3rd-party-hosted signing page, types / draws their signature, and the service returns a signed PDF + a webhook event. Easy to ship, no PDF cryptography to maintain.
+2. **Native e-sign** — Tidy hosts the signing page itself, renders the PDF in-browser with `pdf-lib`, captures the signature as an SVG path, burns it into the PDF, stores the signed artifact in R2. No third-party, no API cost, full ownership.
+
+**The v2 plan is #2 (native e-sign).** See `PRICING-DECISION-LOG.md` §1a — the DocuSign integration plan in `DESIGN.md` §20 is SHELVED, replaced by the native plan.
+
+**For the immediate ship, we use #1 with DocuSeal.** DocuSeal is a self-hostable, MIT-licensed e-sign service. The TidySuite team runs a DocuSeal Cloud account (the API key + template ID + webhook secret live in `docs/tokens.txt`, which is git-ignored). When the native plan lands, we rip out the DocuSeal calls and the in-app UX is unchanged.
+
+---
+
+## 1. Architecture
+
+```
+┌─────────────────┐    POST /api/bids/:id/send-for-signature     ┌─────────────────┐
+│ Operator clicks │  ─────────────────────────────────────────► │ bid-signature.ts│
+│ "Send for       │                                              │                 │
+│  signature"     │  1. Load bid + customer/prospect             │                 │
+│  on bid detail  │  2. Validate: status, pdfR2Key, recipient    │                 │
+└─────────────────┘  3. Fetch PDF from R2, base64-encode         │                 │
+                      4. POST to DocuSeal: createBidSignatureRequest                  │
+                      5. Log to emailLog (type: signature_request)                   │
+                      6. Auto-promote draft → sent                                  │
+                      7. Return { submissionId, signingUrl, recipient }              │
+                      ◄─────────────────────────────                                │
+                                                                                     │
+                      8. Frontend opens signingUrl in new tab                        │
+                                                                                     ▼
+┌─────────────────┐    POST /api/docuseal-webhook                ┌─────────────────┐
+│ DocuSeal events │  ─────────────────────────────────────────► │ docuseal-       │
+│                 │  X-DocuSeal-Signature: HMAC-SHA256 of body   │ webhook.ts      │
+│  submission.    │  → verify via DOCUSEAL_WEBHOOK_SECRET        │                 │
+│   .created      │  → parse event_type, resolve bid from        │                 │
+│   .completed    │    submission.external_id = "bid:{bidId}"    │                 │
+│   .declined     │  → log to emailLog (type: signature_completed│                 │
+│  submitter.     │    for completed events, signature_request   │                 │
+│   .opened       │    otherwise)                                │                 │
+│   .completed    │                                              │                 │
+└─────────────────┘                                              └─────────────────┘
+```
+
+**Three moving parts:**
+
+1. **`lib/docuseal.ts`** — DocuSeal REST API wrapper. `createBidSignatureRequest()` POSTs to `/submissions/pdf` with the bid PDF + recipient. `verifyWebhookSignature()` checks the HMAC.
+2. **`routes/bid-signature.ts`** — `POST /api/bids/:id/send-for-signature`. The operator-facing entry point.
+3. **`routes/docuseal-webhook.ts`** — `POST /api/docuseal-webhook`. DocuSeal's lifecycle event sink. Logs to `emailLog` so events show in `/app/outbound`.
+
+The bid detail page (`app-bid-detail.ts`) renders the "Send for signature" button, which is **disabled with a tooltip** when DocuSeal isn't configured (`docusealConfigured(c.env) === false`). The bid list popup (`app-bids.ts`) and bid pipeline popup (`app-bids-pipeline.ts`) gate the action on bid status (no lost bids).
+
+---
+
+## 2. Env vars
+
+| Var | Type | Required | Where | Notes |
+|---|---|---|---|---|
+| `DOCUSEAL_API_KEY` | secret | yes | `wrangler secret put` | X-Auth-Token for the TidySuite team account (see `docs/tokens.txt`). When unset, the "Send for signature" button is disabled. |
+| `DOCUSEAL_TEMPLATE_ID` | secret | yes | `wrangler secret put` | DocuSeal template ID — defines the PDF + the single-submitter signature field layout. Operator uploads the template once in the DocuSeal dashboard, pastes the ID. |
+| `DOCUSEAL_WEBHOOK_SECRET` | secret | prod only | `wrangler secret put` | HMAC-SHA256 key DocuSeal uses to sign `/api/docuseal-webhook` payloads. **Unset = dev mode (signature bypassed).** Never deploy without it on prod. |
+| `DOCUSEAL_BASE_URL` | public | no | wrangler.toml or secret | Override the DocuSeal API base. Defaults to `https://api.docuseal.com`. Set to the self-hosted URL when running on-prem. |
+
+`.dev.vars.example` has the four vars documented with `#` comments — copy to `.dev.vars` (git-ignored) and fill in real values for local dev. The `wrangler.toml` "Secrets" section lists the four for the prod `wrangler secret put` flow.
+
+---
+
+## 3. Bid lifecycle impact
+
+The "Send for signature" action is allowed on every status except `lost`. The route auto-promotes `draft → sent` on success so the operator doesn't have to do a separate "mark as sent" step.
+
+| Bid status before | After `send-for-signature` | Why |
+|---|---|---|
+| `draft` | `sent` | Sending for signature implies the operator has shared the bid with the customer. |
+| `sent` | `sent` (no change) | Already sent; e-sign is a reminder / formalization. |
+| `viewed` | `viewed` (no change) | Customer has already opened the share link. E-sign is a re-prompt. |
+| `won` | `won` (no change) | E-sign is the formality that turns a verbal yes into a signed contract. The bid is already won. |
+| `lost` | **rejected 400** | Sending for signature on a dead bid would email the recipient about a bid the operator gave up on. Reopen as draft first. |
+
+The bid list popup (`app-bids.ts`) and bid pipeline popup (`app-bids-pipeline.ts`) hide the "Send for signature" action for `lost` bids — consistent with the route. Lost bids must be reopened as draft first (the existing "Reopen as draft" button on the bid detail page).
+
+---
+
+## 4. The recipient
+
+The route resolves the recipient from the bid's linked customer or prospect. The contact's `name` + `email` are pulled from whichever entity the bid points to:
+
+```ts
+if (bid.customerId) {
+  recipientName = customer.contactName?.trim() || customer.name;
+  recipientEmail = customer.contactEmail?.trim() ?? '';
+} else if (bid.prospectId) {
+  recipientName = prospect.contactName?.trim() || prospect.name;
+  recipientEmail = prospect.contactEmail?.trim() ?? '';
+}
+```
+
+The contact email is **required** — if the customer or prospect has no email, the route returns 400 `recipient_missing_email` with the hint "Add a contact email to the customer or prospect first."
+
+The contact name falls back to the entity's own name if no contact name is set (so the DocuSeal signing page has *something* to address the recipient by, not just an empty string).
+
+---
+
+## 5. The DocuSeal template
+
+The DocuSeal template is the "shape" of the signing experience. Operators configure it once in the DocuSeal dashboard. The requirements:
+
+- **Single submitter** — Tidy sends to one recipient per bid (the customer or prospect). No counter-signers.
+- **One signature field** — placed where the bid detail page renders the existing "Signature line" (a horizontal rule + "Signature: ____________ Date: __________" line at the bottom of the PDF).
+- **PDF upload** — DocuSeal's `/submissions/pdf` endpoint accepts the bid's PDF as a base64-encoded blob in the request body. The `createBidSignatureRequest()` helper sends `documents: [{ name: 'bid.pdf', filebase64: ... }]` — the older `documents[base64]` shape for builds that expect it.
+
+When the native e-sign ships (v2 M0+), this template gets replaced by an in-app signing page that renders the same PDF + captures a signature as an SVG path.
+
+---
+
+## 6. Webhook lifecycle
+
+DocuSeal sends these events to `/api/docuseal-webhook`:
+
+| Event | Tidy action |
+|---|---|
+| `submission.created` | log `signature_request` (defensive — we already log this on the POST that creates the submission) |
+| `submitter.opened` | log `signature_request` (engagement signal; same type since the request is still pending) |
+| `submitter.completed` | log `signature_completed` ✅ |
+| `submission.completed` | log `signature_completed` (all submitters done) |
+| `submission.declined` | log `signature_request` with a "declined" subject (we don't have a `declined` enum value, so it shows as the request still pending — operator can see the event in `/app/outbound` and follow up manually) |
+
+The webhook route verifies the signature using `verifyWebhookSignature()` (HMAC-SHA256 keyed by `DOCUSEAL_WEBHOOK_SECRET`). On signature failure, the route returns 401 (DocuSeal will retry). On missing `data.submission` or missing `external_id` matching `bid:{bidId}`, the route returns 400 with a `no_submission` / `ignored: non_bid_submission` body — DocuSeal logs the 4xx as a delivery failure but doesn't retry.
+
+**Idempotency:** the route doesn't dedupe events. If DocuSeal retries a `submitter.completed`, the operator will see two `signature_completed` rows in `/app/outbound`. For v1, this is acceptable — DocuSeal's retry policy is conservative and the dedupe would add a `emailLog.dedupeKey` column. Locked for v2.
+
+---
+
+## 7. The Outbound view integration
+
+The signature events land in the same `emailLog` table as Resend-sent emails (bids, follow-ups, invoices, reminders). The `resendMessageId` column is **reused** for the DocuSeal submission ID — both are external service message IDs (Resend's are `re_xxx`, DocuSeal's are integers). One column, two sources.
+
+The Outbound view (`app-outbound.ts`) shows the events in the same list with their own pill colors:
+
+| Type | Label | Pill color |
+|---|---|---|
+| `bid_sent` | Bid sent | purple |
+| `bid_followup` | Bid follow-up | gold |
+| `reengage` | Re-engage | green |
+| `invoice_sent` | Invoice sent | blue |
+| `invoice_reminder` | Invoice reminder | rust |
+| `welcome` | Welcome | purple |
+| `beta_application` | Beta application | tan |
+| `signature_request` | ✍️ Signature sent | indigo |
+| `signature_completed` | ✅ Signed | green-deep |
+
+The filter pills above the list let the operator scope to a single type (`/app/outbound?type=signature_completed` shows only the completed events). The bid link in each row jumps to `/app/pipeline/bids/:id` so the operator can see the bid context.
+
+**Why the same list as emails:** the operator's mental model is "things I sent out" — bids, follow-ups, invoices, signature requests all belong to that bucket. Splitting signature events into a separate `/app/outbound/signatures` view would be premature; the dedupe with email keeps the count and the filter UX consistent.
+
+---
+
+## 8. Files
+
+| File | Role |
+|---|---|
+| `app/src/lib/docuseal.ts` | DocuSeal REST API wrapper: `createBidSignatureRequest()`, `verifyWebhookSignature()`, `getSubmission()`. Type definitions (`DocuSealSubmitter`, `DocuSealSubmission`, `DocuSealError`). |
+| `app/src/routes/bid-signature.ts` | `POST /api/bids/:id/send-for-signature`. The operator-facing entry point. |
+| `app/src/routes/docuseal-webhook.ts` | `POST /api/docuseal-webhook`. DocuSeal's lifecycle event sink. |
+| `app/src/routes/app-bid-detail.ts` | Renders the "Send for signature" button (disabled if DocuSeal isn't configured). |
+| `app/src/routes/app-bids.ts` | Renders the bid list popup with the "Send for signature" action (hidden for `lost` bids). |
+| `app/src/routes/app-bids-pipeline.ts` | Renders the pipeline popup with the same action. |
+| `app/src/routes/app-outbound.ts` | The Outbound view — `EMAIL_TYPES` / `EMAIL_TYPE_LABEL` / `EMAIL_TYPE_PILL` include the two signature types. |
+| `app/src/lib/env.ts` | `Env` interface includes the four `DOCUSEAL_*` fields. |
+| `app/wrangler.toml` | Secrets section lists `DOCUSEAL_API_KEY`, `DOCUSEAL_TEMPLATE_ID`, `DOCUSEAL_WEBHOOK_SECRET`, `DOCUSEAL_BASE_URL`. |
+| `app/.dev.vars.example` | Local dev template with the four vars. |
+
+---
+
+## 9. Open follow-ups (not blocking)
+
+- **Dedupe webhook events** — add an `emailLog.dedupeKey` column (DocuSeal event ID + type) so a retry from DocuSeal doesn't create two rows. Migration + index.
+- **Auto-bump bid status on `submission.completed`** — currently the webhook logs to emailLog but doesn't touch the bid. A reasonable next step is to bump the bid to `won` (or a new `signed` status) when the DocuSeal submission completes. Locks the "bid is signed" state in the bid record.
+- **In-app signing page (native e-sign)** — when v2 M0 lands, rip out the DocuSeal calls and replace with the native flow. The bid detail button + emailLog logging stay the same; the in-app flow replaces `createBidSignatureRequest()` + the webhook handler. The migration is "swap the implementation, keep the surface."
+- **Per-org DocuSeal credentials** — currently the team DocuSeal account is the only sender. For multi-tenant e-sign, each org might want their own DocuSeal account (their own brand on the signing page). Stored on `organizations.docusealApiKey` + `organizations.docusealTemplateId`, encrypted at rest (same AES-GCM pattern as `cf_api_token_encrypted`). The route layer reads the org's key first, falls back to the team key. Deferred to v2+ when multi-tenant e-sign is a real ask.
+
+---
+
+## 10. Decisions locked
+
+| # | Decision | Locked by | Date |
+|---|---|---|---|
+| 1 | **DocuSeal is the e-sign stopgap until native e-sign lands (v2 M0+ per `PRICING-DECISION-LOG.md` §1a).** The DocuSign integration plan in `DESIGN.md` §20 is SHELVED. | User 2026-08-12 | 2026-08-12 |
+| 2 | **Bid lifecycle: send-for-signature is allowed on every status except `lost`.** Auto-promotes `draft → sent` on success. | User 2026-08-12 (this PR) | 2026-08-12 |
+| 3 | **Recipient resolution: customer/prospect contact name + email.** Contact email is required (400 if missing). Name falls back to the entity's own name. | User 2026-08-12 | 2026-08-12 |
+| 4 | **Single shared DocuSeal account (TidySuite team).** Per-org DocuSeal credentials are a v2+ follow-up when multi-tenant e-sign is a real ask. | User 2026-08-12 | 2026-08-12 |
+| 5 | **Outbound view shows signature events in the same list as emails.** `signature_request` + `signature_completed` are new `emailLog.type` enum values. No separate `/app/outbound/signatures` view in v1. | User 2026-08-12 (this PR) | 2026-08-12 |
+| 6 | **Webhook signature verification bypassed when `DOCUSEAL_WEBHOOK_SECRET` is unset (dev mode only).** Never deploy without it on prod. | Locked prior | 2026-08-12 |
+| 7 | **No dedupe on webhook events.** DocuSeal retries produce duplicate `emailLog` rows. Dedupe via `emailLog.dedupeKey` is a v2 follow-up. | Locked prior | 2026-08-12 |
+
+---
+
+## 11. Sign-off checklist
+
+- [x] DocuSeal stopgap decided. Native e-sign is the v2 plan. *(locked 2026-08-12)*
+- [x] `lib/docuseal.ts` API wrapper — `createBidSignatureRequest` + `verifyWebhookSignature`. *(shipped 2026-08-12)*
+- [x] `routes/bid-signature.ts` — `POST /api/bids/:id/send-for-signature`. *(shipped 2026-08-12)*
+- [x] `routes/docuseal-webhook.ts` — `POST /api/docuseal-webhook` with HMAC verification. *(shipped 2026-08-12)*
+- [x] `app-bid-detail.ts` — "Send for signature" button + click handler. *(shipped 2026-08-12)*
+- [x] `app-bids.ts` + `app-bids-pipeline.ts` — bid list / pipeline popup actions. *(shipped 2026-08-12)*
+- [x] `app-outbound.ts` — `signature_request` + `signature_completed` in the type list with proper labels + pill colors. *(this PR — polish)*
+- [x] `wrangler.toml` secrets section lists the four `DOCUSEAL_*` vars. *(this PR — polish)*
+- [x] `.dev.vars.example` documents the four `DOCUSEAL_*` vars. *(this PR — polish)*
+- [x] Bid status guard — `lost` bids are rejected (400 `bid_lost`). *(this PR — polish)*
+- [x] Bid list popup consistency — "Send for signature" shows on drafts (the route auto-promotes). *(this PR — polish)*
+- [ ] `getSubmission()` actually used somewhere (currently a future hook). *(v2+ when admin tooling needs "is this bid signed yet?")*
+- [ ] Webhook event dedupe via `emailLog.dedupeKey`. *(v2+)*
+- [ ] Auto-bump bid status on `submission.completed`. *(v2+)*
+- [ ] Native in-app signing page. *(v2 M0+ per `PRICING-DECISION-LOG.md` §1a)*
+- [ ] Per-org DocuSeal credentials (multi-tenant e-sign). *(v2+)*
+
+---
+
+## 12. Cross-references
+
+- `DESIGN.md` §20 — the e-sign plan (DocuSeal is the stopgap; native is the v2 plan).
+- `PRICING-DECISION-LOG.md` §1a — the native e-sign decision (the DocuSign plan was SHELVED on 2026-08-11; the v2 plan is native, on every tier, 1 envelope per signed bid).
+- `BID-GENERATOR.md` — the bid wedge; e-sign is the final step of the bid flow.
+- `AGENTS.md` "Email architecture" — same per-org / per-user dispatch pattern could be applied to DocuSeal creds when multi-tenant lands.
+- `app/src/lib/env.ts` — the `Env` interface; `DOCUSEAL_*` vars.
+- `app/wrangler.toml` "Secrets" section — the prod `wrangler secret put` flow.
+- `app/.dev.vars.example` — the local dev template.
+
+---
+
+**End of DocuSeal spec. Next step: native e-sign when v2 M0 ships.**
