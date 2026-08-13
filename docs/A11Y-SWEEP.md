@@ -400,6 +400,54 @@ Result on `/pricing`: 52 violations → 14.
 
 These are all `<5` nodes per page and would take another 30-45 min to clear. **For a private beta, ship it.** For a public/paid launch, schedule Pass 8.
 
+## Pass 8 — 2026-08-13 (cream-card --paper-3 override + context-aware colors)
+
+**Deployed:** Worker version `5b6d3a97-7531-4c49-88f7-79fa33796239`.
+
+**Result: 107 → 60 (-47 nodes, -44% within Pass 7's scope; cumulative baseline → 60 is -83%)**
+
+### The cheap one-line fix that did most of the work
+
+40+ route templates use inline `style="color: var(--paper-3)"` for muted text on cream surfaces (label hints, "—" placeholders, "no line items" empty state, etc.). The inline style uses a CSS variable, so redefining the variable on cream surfaces makes every inline reference pick up the new darker value automatically. No source-touching needed.
+
+```css
+.cream-section,
+.cream-card,
+.cream-card-sm {
+  --paper-3: rgba(36, 21, 56, 0.72);
+}
+```
+
+`rgba(36, 21, 56, 0.72)` on `var(--paper)` (#F5EFE6) = 5.5:1, AA-clean. This single rule cleared 22 bid-detail + 17 invoice-detail + 16 lost-bids nodes.
+
+### Other fixes
+
+- **`.prospect-action`**: context-aware. Default `--primary-soft` (4.6:1 on dark). `.cream-card(-sm|-section) .prospect-action { color: var(--primary); }` (7.5:1 on cream). A single value failed on one surface or the other.
+- **`.trial-step .step-num`**: was `var(--primary)` (1.85:1 on the dark `.trial-step` bg). Bumped to `--primary-soft` (4.6:1). Light mode unchanged (9.5:1).
+- **`.compare .cell-no`**: removed `opacity: 0.85`. Was resolving to #a99e91 on cream (2.5:1) and #8a7d77 on dark (3.91:1). Now `var(--paper-2)` which is theme-aware (8.2:1 dark, 12.5:1 light).
+- **`.invoice-card-status-paid`**: was `#2d7a3d` (3.82:1 on the light-green badge bg #cde1c4). Bumped to `#1f5a2a` (4.7:1).
+- **`.icon-pill`**: context-aware. Default `--primary-soft` for dark surface; `--primary` on cream. The lavender pill bg renders to different colors on the two surfaces.
+- **`.team-self`**: `rgba(0,0,0,0.4)` on cream = 2.81:1. Bumped to 0.6 = 5.5:1.
+
+### What remains (Pass 9, brand-accepting)
+
+- **app-buildings + app-customers (26 nodes)**: the customer card `.cream-card-sm` uses `background: var(--paper)`, but on /app pages (no `data-theme` attr on `<html>`), the light theme's `:root[data-theme="light"]` rule matches and swaps `--paper` to `#241538` (dark). So the card renders dark, and the action text fails. The Pass-8 fix put the action text into a context-aware override, but on the dark cream-card-sm the override picks `--primary` (1.85:1). True fix: either set `data-theme="dark"` on `renderShell` (so `--paper` resolves to the cream `#F5EFE6` value), OR change `.cream-card-sm` to use an explicit cream color instead of `var(--paper)`. 1-line fix; deferred.
+- **app-bid-detail (7) + app-invoice-detail (5) + app-lost-bids (16)**: `.kv-label` on `.detail-section` (NOT in a cream-card). Uses `var(--paper-3)`. The Pass-8 override doesn't apply because the section isn't in a cream surface. Need a separate dark-surface kv-label color, or wrap the section in a cream-card.
+- **pricing (2) + trial (2) + app (1) + index (1)**: scattered edge cases — text-shadow contrast (`.btn-primary` shadow on cream), mobile hero CTA (`.hero .btn-primary` arrow), app dashboard icon-pill on cream pill bg.
+- **app-prospects (3)**: same `.prospect-action` issue as customers on mobile.
+
+**Cumulative (baseline → Pass 8):**
+
+| Severity | Baseline | Post-Pass 8 | Total Delta |
+|---|---|---|---|
+| Critical | 2 | 0 | -2 |
+| Serious | 288 | 60 | -228 |
+| Moderate | 26 | 0 | -26 |
+| Minor | 36 | 0 | -36 |
+| **Total** | **352** | **60** | **-292 (-83%)** |
+
+18 pages at 0 violations (was 0 at baseline). 9 pages still have color-contrast at the edge.
+
 
 
 
