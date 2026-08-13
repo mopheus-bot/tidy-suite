@@ -992,6 +992,19 @@ export type FieldRowOpts = {
   max?: number;
   /** Step (number inputs only). Default 'any' for type=number. */
   step?: number | 'any';
+  /** Element to render the view-mode form-value as. Default 'span'.
+   *  Use 'a' when the value is clickable to drill into another
+   *  entity (e.g. the bid popup's Customer row links to the
+   *  customer detail). The form-value still gets the same
+   *  right-aligned pill styling — only the tag changes so the
+   *  page's bespoke JS can set the href on click-hydration. */
+  as?: 'span' | 'a';
+  /** Extra class(es) to add to the view-mode form-value. Use when
+   *  the field has a per-state visual the JS swaps in (e.g.
+   *  the bid popup's PDF row goes "bid-pdf-ready" / "bid-pdf-missing"
+   *  based on whether the PDF has been generated). The class is
+   *  applied alongside .form-value — it does NOT replace it. */
+  valueClass?: string;
 };
 
 /** Derive the right `inputmode` from an input type. Returns the
@@ -1041,13 +1054,31 @@ export function renderEntityFieldRow(opts: FieldRowOpts): string {
     ? `<span class="form-label">${escape(opts.label)}</span>`
     : '<span></span>';
 
-  // View-mode span (no input — the shared script swaps it on click).
-  // data-entity-field matches the convention the shared script
-  // reads; the click-to-edit hydration comes for free. Suffix
-  // appears FIRST so the value is the rightmost item in the row.
+  // View-mode element (no input — the shared script swaps it on click
+  // for editable rows, or the page's bespoke JS keeps it as a link
+  // for clickable rows). data-entity-field matches the convention
+  // the shared script reads; the click-to-edit hydration comes for
+  // free on text fields. Suffix appears FIRST so the value is the
+  // rightmost item in the row.
+  //
+  // The default tag is <span> (the form-parity standard). Pages
+  // that want the value to be a clickable link (e.g. the bid popup's
+  // Customer row, which drills into the customer detail page) pass
+  // `as: 'a'` so the helper renders <a> instead. The page's JS then
+  // sets the href on open-hydration.
+  //
+  // `valueClass` is appended alongside .form-value for fields whose
+  // visual changes per state (the bid popup's PDF row goes
+  // `.form-value.bid-pdf-ready` / `.form-value.bid-pdf-missing`
+  // depending on whether the PDF has been generated). The class
+  // is added to the element, NOT replacing .form-value — the
+  // right-aligned pill styling is preserved.
+  const viewTag = opts.as === 'a' ? 'a' : 'span';
+  const viewValueClass = `form-value${opts.valueClass ? ' ' + escape(opts.valueClass) : ''}`;
+  const viewValueAttrs = viewTag === 'a' ? ' href="#"' : '';
   const viewMode = `
     ${suffix}
-    <span class="form-value" data-entity-field="${escape(opts.field)}" data-popup="${escape(opts.field)}" tabindex="0">${escape(opts.value ?? '')}</span>
+    <${viewTag} class="${viewValueClass}" data-entity-field="${escape(opts.field)}" data-popup="${escape(opts.field)}"${viewValueAttrs} tabindex="0">${escape(opts.value ?? '')}</${viewTag}>
   `;
   // Create-mode input. Same field name, type from opts. Suffix
   // mirrors the view-mode order so the input keeps its left-side

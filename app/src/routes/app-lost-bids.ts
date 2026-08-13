@@ -431,6 +431,7 @@ appLostBids.get('/', async (c) => {
         }
         // View mode — the popup is read-only (the bid PATCH endpoint
         // refuses non-draft bids, and lost bids are never draft).
+        //
         // v0.12.15: added data-entity-field to every value element
         // so the shared entity-popup infra's auto-hydration
         // populates the data from the source card's data-entity-*
@@ -441,42 +442,28 @@ appLostBids.get('/', async (c) => {
         // script stops the shared infra's click-to-edit from
         // activating on these fields (lost bids aren't
         // editable, and the inline-edit would 409 on PATCH).
+        //
+        // v0.12.23 (2026-08-13) — refactored to the form-parity
+        // structure (renderEntityNameField + renderEntityFieldRow)
+        // used by the profile / customer / prospect popups. The
+        // data-popup attrs are now the field names (camelCase)
+        // matching the form-parity convention; the page-side JS
+        // below was updated to match. The Customer + Email rows
+        // use the new `as: 'a'` helper option so the form-value
+        // is a clickable link (mailto: for email, customer
+        // detail page for the customer name). The "Per visit"
+        // row uses valueClass="mono" for the JetBrains-Mono
+        // right-aligned money treatment.
         return `
           <div data-form-mode="view">
-            <div class="form-name-static" data-entity-field="name" data-popup="title" style="margin-bottom:12px;"></div>
-          </div>
-          <div class="form-grid">
-            <div class="form-row" data-form-field="customerName">
-              <span class="form-label">Customer</span>
-              <span data-form-mode="view"><a class="form-value" data-entity-field="customerName" data-popup="customer-link" href="#">—</a></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
-            <div class="form-row" data-form-field="customerEmail">
-              <span class="form-label">Email</span>
-              <span data-form-mode="view">
-                <a class="form-value" data-entity-field="customerEmail" data-popup="customer-email-link" href="#">—</a>
-              </span>
-              <span data-form-mode="create" hidden></span>
-            </div>
-            <div class="form-row" data-form-field="totalCents">
-              <span class="form-label">Per visit</span>
-              <span data-form-mode="view"><span class="form-value mono" data-entity-field="totalCents" data-popup="total-cents">—</span></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
-            <div class="form-row" data-form-field="visitsPerMonth">
-              <span class="form-label">Visits / month</span>
-              <span data-form-mode="view"><span class="form-value" data-entity-field="visitsPerMonth" data-popup="visits-per-month">—</span></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
-            <div class="form-row" data-form-field="decidedAt">
-              <span class="form-label">Lost on</span>
-              <span data-form-mode="view"><span class="form-value" data-entity-field="decidedAt" data-popup="decided-at">—</span></span>
-              <span data-form-mode="create" hidden></span>
-            </div>
-            <div class="form-row" data-form-field="lastContactLabel">
-              <span class="form-label">Last contact</span>
-              <span data-form-mode="view"><span class="form-value" data-entity-field="lastContactLabel" data-popup="last-contact">—</span></span>
-              <span data-form-mode="create" hidden></span>
+            ${renderEntityNameField({ value: '—' })}
+            <div class="form-grid">
+              ${renderEntityFieldRow({ field: 'customerName', label: 'Customer', value: '—', as: 'a' })}
+              ${renderEntityFieldRow({ field: 'customerEmail', label: 'Email', value: '—', as: 'a' })}
+              ${renderEntityFieldRow({ field: 'totalCents', label: 'Per visit', value: '—', valueClass: 'mono' })}
+              ${renderEntityFieldRow({ field: 'visitsPerMonth', label: 'Visits / month', value: '—' })}
+              ${renderEntityFieldRow({ field: 'decidedAt', label: 'Lost on', value: '—' })}
+              ${renderEntityFieldRow({ field: 'lastContactLabel', label: 'Last contact', value: '—' })}
             </div>
           </div>
         `;
@@ -553,19 +540,26 @@ appLostBids.get('/', async (c) => {
           // Title — read-only (the bid PATCH endpoint refuses
           // non-draft bids, and lost bids are never draft). The
           // user can reopen as draft, then edit from the bid
-          // detail page.
-          var titleEl = popup.querySelector('[data-popup="title"]');
+          // detail page. The form-parity helper's
+          // renderEntityNameField uses data-popup="name"; we
+          // find it by the .form-name-static class (the only
+          // one in the view body, same as the pipeline view).
+          var titleEl = popup.querySelector('[data-entity-popup-body="view"] .form-name-static');
           if (titleEl) titleEl.textContent = card.getAttribute('data-entity-name') || 'Untitled bid';
           // Customer link → customer page (or fallback to #).
-          var customerLink = popup.querySelector('[data-popup="customer-link"]');
+          // The form-value is now an <a> (renderEntityFieldRow
+          // with as="a"), so the href + textContent both live
+          // on the same element. data-popup="customerName"
+          // matches the field name (form-parity standard).
+          var customerLink = popup.querySelector('[data-popup="customerName"]');
           if (customerLink) {
             customerLink.textContent = customerName;
             customerLink.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
           }
-          // Email link → customer page (the email is on the customer,
-          // not the bid; link out to edit it). If empty, show a
-          // prompt to add one.
-          var emailLink = popup.querySelector('[data-popup="customer-email-link"]');
+          // Email link → mailto: (or fallback to the customer
+          // page if there's no email on file). Same
+          // form-parity data-popup attr as the customer name.
+          var emailLink = popup.querySelector('[data-popup="customerEmail"]');
           if (emailLink) {
             if (customerEmail) {
               emailLink.textContent = customerEmail;
@@ -575,20 +569,23 @@ appLostBids.get('/', async (c) => {
               emailLink.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
             }
           }
-          // Total per visit — format as dollars.
-          var totalEl = popup.querySelector('[data-popup="total-cents"]');
+          // Total per visit — format as dollars. data-popup=
+          // "totalCents" matches the form-parity field name.
+          var totalEl = popup.querySelector('[data-popup="totalCents"]');
           if (totalEl) {
             var d = Math.floor(totalCents / 100);
             var c = totalCents - d * 100;
             totalEl.textContent = '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' : '') + c;
           }
-          // Visits per month.
-          var vpmEl = popup.querySelector('[data-popup="visits-per-month"]');
+          // Visits per month. data-popup="visitsPerMonth" matches
+          // the form-parity field name.
+          var vpmEl = popup.querySelector('[data-popup="visitsPerMonth"]');
           if (vpmEl) {
             vpmEl.textContent = visitsPerMonth > 1 ? visitsPerMonth + ' visits / month' : 'one-time engagement';
           }
-          // Decided on — format as YYYY-MM-DD.
-          var decidedEl = popup.querySelector('[data-popup="decided-at"]');
+          // Decided on — format as YYYY-MM-DD. data-popup=
+          // "decidedAt" matches the form-parity field name.
+          var decidedEl = popup.querySelector('[data-popup="decidedAt"]');
           if (decidedEl) {
             if (decidedAtMs > 0) {
               var d2 = new Date(decidedAtMs);
@@ -597,8 +594,9 @@ appLostBids.get('/', async (c) => {
               decidedEl.textContent = 'never decided';
             }
           }
-          // Last contact.
-          var lastEl = popup.querySelector('[data-popup="last-contact"]');
+          // Last contact. data-popup="lastContactLabel" matches
+          // the form-parity field name.
+          var lastEl = popup.querySelector('[data-popup="lastContactLabel"]');
           if (lastEl) {
             lastEl.textContent = lastContactLabel;
           }

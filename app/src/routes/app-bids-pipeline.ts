@@ -476,6 +476,20 @@ appBidsPipeline.get('/', async (c) => {
         // the open path — runs the same visibility logic, just
         // against the live card element instead of the one the
         // user clicked.
+        //
+        // v0.12.23 (2026-08-13) — updated to the form-parity
+        // structure. The popup body now uses renderEntityFieldRow
+        // for every row, so the data-popup attrs match the field
+        // names (camelCase) instead of the legacy kebab-case
+        // (e.g. "profile-name" → "profileName"). The Status row's
+        // form-value is now a WRAPPER around an inner bid-card-
+        // status pill — the wrapper holds the form-parity gray
+        // pill (min-width: 100px, right-aligned), the inner pill
+        // keeps the per-status colored background. The Monthly
+        // row is now a form-value with data-popup="monthlyCents"
+        // (no card attr for this — the JS computes the value
+        // from totalCents * visitsPerMonth and overwrites the
+        // shared infra's empty hydration).
         function rehydrateFromCard(card) {
           if (!card) return;
           var bidId = card.getAttribute('data-entity-id') || '';
@@ -491,58 +505,97 @@ appBidsPipeline.get('/', async (c) => {
           var hasPdf = card.getAttribute('data-entity-hasPdf') === '1';
           var updatedAt = parseInt(card.getAttribute('data-entity-updatedAt') || '0', 10) || 0;
 
-          var titleEl = bidPopup.querySelector('[data-popup="title"]');
+          // Title — the form-parity helper uses data-popup="name"
+          // (matching the customer / prospect popups). The form-
+          // name-static is the only .form-name-static inside the
+          // view body, so a class selector is the most stable
+          // way to find it.
+          var titleEl = bidPopup.querySelector('[data-entity-popup-body="view"] .form-name-static');
           if (titleEl) titleEl.textContent = title;
 
-          var customerEl = bidPopup.querySelector('[data-popup="customer-link"]');
+          // Customer link — data-popup="customerName" matches the
+          // field name (form-parity standard). The form-value is
+          // an anchor (renderEntityFieldRow uses the as option set
+          // to "a") so the href and textContent both live on the
+          // same element.
+          var customerEl = bidPopup.querySelector('[data-popup="customerName"]');
           if (customerEl) {
-            // v0.12.19 (2026-08-12) — let the CSS :empty::before helper
-            // show "Enter Text" for empty values instead of the
-            // legacy "—". The link is still clickable when the
-            // customer is missing (the href is set to '#' so the
-            // operator can pick one from the customer list later).
             customerEl.textContent = customerName || '';
             customerEl.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
           }
-          var profileEl = bidPopup.querySelector('[data-popup="profile-name"]');
+          // Profile + building — form-parity data-popup attrs.
+          var profileEl = bidPopup.querySelector('[data-popup="profileName"]');
           if (profileEl) profileEl.textContent = profileName || '';
-          var buildingEl = bidPopup.querySelector('[data-popup="building-name"]');
+          var buildingEl = bidPopup.querySelector('[data-popup="buildingName"]');
           if (buildingEl) buildingEl.textContent = buildingName || '';
 
-          var statusEl = bidPopup.querySelector('[data-popup="status-pill"]');
-          if (statusEl) {
-            // Set just the bid-card-status classes (no form-value).
-            // The .entity-popup-body .bid-card-status CSS rule in
-            // page.ts handles the popup-specific sizing (display:
-            // inline-block, width: fit-content) and wins the
-            // display: block fight against the .form-row > span
-            // rule. The per-status bg (e.g. .bid-card-status-sent)
-            // applies directly — no form-value bg to fight against.
-            statusEl.textContent = status;
-            statusEl.setAttribute('class', 'bid-card-status bid-card-status-' + status);
+          // Status — the form-value WRAPPER (data-popup="status-
+          // pill") holds the form-parity gray pill, the inner
+          // bid-card-status element gets the per-status class
+          // and text. The shared infra's hydration only updates
+          // the inner element (because data-entity-field="status"
+          // is on the inner, not the wrapper). We need to update
+          // the inner's CLASS too — that's not done by the shared
+          // infra. The wrapper itself never changes class.
+          var statusWrapper = bidPopup.querySelector('[data-popup="status-pill"]');
+          if (statusWrapper) {
+            var statusInner = statusWrapper.querySelector('.bid-card-status');
+            if (statusInner) {
+              statusInner.textContent = status;
+              statusInner.setAttribute('class', 'bid-card-status bid-card-status-' + status);
+            }
           }
-          var visitsEl = bidPopup.querySelector('[data-popup="visits-per-month"]');
+          // Visits / month — data-popup="visitsPerMonth" matches
+          // the form-parity field name. The shared infra hydrates
+          // with the raw int ("5"); we format it ("5 / month" or
+          // "1 (one-time)") for human display.
+          var visitsEl = bidPopup.querySelector('[data-popup="visitsPerMonth"]');
           if (visitsEl) {
             visitsEl.textContent = visitsPerMonth === 1 ? '1 (one-time)' : visitsPerMonth + ' / month';
           }
-          var pdfEl = bidPopup.querySelector('[data-popup="pdf-status"]');
+          // PDF — form-value has valueClass="bid-pdf-missing"
+          // (set by renderEntityFieldRow) on top of the
+          // .form-value class. We swap bid-pdf-missing →
+          // bid-pdf-ready when the PDF is generated. The text
+          // is "Ready" / "Not generated" — clear, scannable,
+          // and matches the dashboard / bids-list "PDF" badges.
+          var pdfEl = bidPopup.querySelector('[data-popup="pdfStatus"]');
           if (pdfEl) {
             pdfEl.textContent = hasPdf ? 'Ready' : 'Not generated';
             pdfEl.setAttribute('class', 'form-value' + (hasPdf ? ' bid-pdf-ready' : ' bid-pdf-missing'));
           }
-          var perVisitEl = bidPopup.querySelector('[data-popup="per-visit"]');
+          // Per visit — data-popup="totalCents" (the card stores
+          // the integer cents; we format as "$X.XX" with the
+          // JFM monospace for right-alignment with the
+          // line-item-count + monthly values below).
+          var perVisitEl = bidPopup.querySelector('[data-popup="totalCents"]');
           if (perVisitEl) perVisitEl.textContent = fmtCents(totalCents);
-          var monthlyEl = bidPopup.querySelector('[data-popup="monthly"]');
+          // Monthly — derived from totalCents * visitsPerMonth.
+          // The card has no data-entity-monthlyCents attr (the
+          // shared infra sets the form-value to ""), so the JS
+          // computes + formats the value. Empty when the bid is
+          // one-time (visitsPerMonth === 1) to keep the row
+          // honest about the schedule.
+          var monthlyEl = bidPopup.querySelector('[data-popup="monthlyCents"]');
           if (monthlyEl) {
             if (visitsPerMonth > 1) monthlyEl.textContent = fmtCents(totalCents * visitsPerMonth) + ' / month';
             else monthlyEl.textContent = '— (one-time)';
           }
-          var lineEl = bidPopup.querySelector('[data-popup="line-item-count"]');
+          // Line items — form-parity data-popup="lineItemCount".
+          // The shared infra hydrates with the raw int; we format
+          // with a friendly count and the "0 — generate PDF is
+          // disabled" hint when there are no line items yet
+          // (the Generate PDF button is also disabled in that
+          // case — the message is the form-level explanation
+          // that the button hover-title also surfaces).
+          var lineEl = bidPopup.querySelector('[data-popup="lineItemCount"]');
           if (lineEl) {
             lineEl.textContent = lineItemCount === 0
               ? '0 — generate PDF is disabled'
               : lineItemCount + (lineItemCount === 1 ? ' line item' : ' line items');
           }
+          // Updated — form-footer-left text. Same as the
+          // customer popup's "Customer since <month>" pattern.
           var updatedEl = bidPopup.querySelector('[data-popup="updated"]');
           if (updatedEl) {
             if (updatedAt) updatedEl.textContent = 'Updated ' + fmtDate(updatedAt) + ' · ' + fmtAge(updatedAt);
