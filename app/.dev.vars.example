@@ -36,3 +36,23 @@ BETTER_AUTH_URL="http://localhost:8787"
 # in prod. In local dev, a static key lives in .dev.vars.
 #
 # TIDY_TENANT_SECRET_ENCRYPTION_KEY="<base64-32-bytes>"
+
+# Optional — DocuSeal e-signature (PR DocuSeal, 2026-08-12).
+# The "Send for signature" button on the bid detail page POSTs to
+# /api/bids/:id/send-for-signature which calls DocuSeal to create
+# a signing request + emails the recipient the link. The /api/docuseal-webhook
+# route receives the lifecycle events (submission.completed / submitter.completed)
+# and logs them to emailLog so they show up in /app/outbound.
+#
+# When DOCUSEAL_API_KEY + DOCUSEAL_TEMPLATE_ID are unset, the button
+# is disabled with a tooltip pointing at the TidySuite team. When
+# DOCUSEAL_WEBHOOK_SECRET is unset, signature verification is bypassed
+# (dev mode only — never deploy without it on prod).
+#
+# Get the key from the TidySuite team account (see docs/tokens.txt —
+# the file is git-ignored because it contains the live tokens).
+#
+# DOCUSEAL_API_KEY="<redacted>"
+# DOCUSEAL_TEMPLATE_ID="12345"
+# DOCUSEAL_WEBHOOK_SECRET="<openssl rand -hex 32>"
+# DOCUSEAL_BASE_URL="https://api.docuseal.com"  # optional, default = https://api.docuseal.com

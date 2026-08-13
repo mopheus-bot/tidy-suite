@@ -135,6 +135,27 @@ not_found_handling = "none"
 #   - INTAKE_ORG_ID            (org ID for marketing-site lead intake)
 #   - MMX_API_KEY              (mmx / MiniMax API key for the "Draft with AI"
 #                                button on the bid form — Level 3)
+#   - DOCUSEAL_API_KEY         (DocuSeal X-Auth-Token for the bid signature
+#                                flow — PR DocuSeal 2026-08-12. The team
+#                                account is on docs/tokens.txt. When
+#                                unset, the "Send for signature" button
+#                                is disabled with a tooltip pointing
+#                                the operator at the TidySuite team.)
+#   - DOCUSEAL_TEMPLATE_ID     (DocuSeal template ID for the bid signature
+#                                page — must be a single-submitter
+#                                template with the standard signature
+#                                field layout. Without it, signature
+#                                requests 503 just like DOCUSEAL_API_KEY
+#                                missing.)
+#   - DOCUSEAL_WEBHOOK_SECRET  (HMAC-SHA256 key DocuSeal uses to sign
+#                                /api/docuseal-webhook payloads. When
+#                                unset, signature verification is
+#                                bypassed (dev mode only — never deploy
+#                                without it on prod.)
+#   - DOCUSEAL_BASE_URL        (Optional. Override the DocuSeal API
+#                                base. Defaults to https://api.docuseal.com.
+#                                Useful for DocuSeal Cloud self-hosted
+#                                or staging environments.)
 #
 # The mmx CLI uses the same key (see `mmx config show` for the local
 # dev value). When MMX_API_KEY is unset, the "Draft with AI" button

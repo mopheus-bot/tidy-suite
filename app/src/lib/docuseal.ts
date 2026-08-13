@@ -163,9 +163,27 @@ export async function createBidSignatureRequest(opts: {
   return { submissionId: resp.id, signingUrl };
 }
 
-/** Fetch a submission's current status. */
+/** Fetch a submission's current status. Currently unused (we lean
+ *  on DocuSeal's webhook events for state changes) but kept here
+ *  as a future hook for "is this bid signed yet?" admin tooling.
+ *  Note: uses GET per the DocuSeal REST API — the older `docuPost`
+ *  helper was the wrong shape for a read. */
 export async function getSubmission(env: Env, submissionId: number): Promise<DocuSealSubmission> {
-  return docuPost<DocuSealSubmission>(env, `/submissions/${submissionId}`, {});
+  const token = authToken(env);
+  if (!token) throw new DocuSealError('DOCUSEAL_API_KEY is not set', 503, '');
+  const res = await fetch(`${baseUrl(env)}/submissions/${submissionId}`, {
+    method: 'GET',
+    headers: { 'X-Auth-Token': token },
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new DocuSealError(
+      `DocuSeal GET /submissions/${submissionId} failed: ${res.status} ${text.slice(0, 200)}`,
+      res.status,
+      text,
+    );
+  }
+  return JSON.parse(text) as DocuSealSubmission;
 }
 
 /** Sign the payload for an inbound DocuSeal webhook. DocuSeal sends

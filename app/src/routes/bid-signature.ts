@@ -78,6 +78,17 @@ bidSignature.post('/:id/send-for-signature', async (c) => {
   const bid = bidRow[0];
   if (!bid) return c.json({ error: 'bid_not_found' }, 404);
 
+  // Don't allow sending for signature on a lost bid — that would
+  // email the recipient about a bid the operator has already given
+  // up on. Won bids are allowed (the e-sign is the formality that
+  // turns a verbal yes into a signed contract).
+  if (bid.status === 'lost') {
+    return c.json({
+      error: 'bid_lost',
+      message: 'This bid is marked as lost. Reopen it as a draft before sending for signature.',
+    }, 400);
+  }
+
   // Need a generated PDF before we can send for signature.
   if (!bid.pdfR2Key) {
     return c.json({

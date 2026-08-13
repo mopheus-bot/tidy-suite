@@ -393,12 +393,19 @@ function renderBidsList(
           setActionHidden('popup-mark-won', status === 'won' || status === 'lost');
           setActionHidden('popup-mark-lost', status === 'lost' || status === 'won');
           setActionHidden('popup-reopen-draft', status !== 'lost' && status !== 'won');
-          // PDF / share / invoice / signature — only valid for sent+
+          // PDF / share / invoice — only valid for sent+. Signature
+          // also works on drafts (the route auto-promotes draft → sent
+          // on success, so the operator doesn't have to do a separate
+          // "mark as sent" step before sending for signature). Lost
+          // bids are not allowed — sending for signature on a dead
+          // bid would email the recipient about a bid the operator
+          // already gave up on.
           var sentOrLater = (status === 'sent' || status === 'viewed' || status === 'won');
+          var notLost = (status !== 'lost');
           setActionHidden('popup-create-invoice', !sentOrLater);
           setActionHidden('popup-generate-pdf', sentOrLater && hasPdf);
           setActionHidden('popup-create-share', !sentOrLater);
-          setActionHidden('popup-send-for-signature', !sentOrLater);
+          setActionHidden('popup-send-for-signature', !notLost);
           // Duplicate + delete — always available
           setActionHidden('popup-duplicate', false);
           setActionHidden('popup-delete', status === 'won' || status === 'lost');
