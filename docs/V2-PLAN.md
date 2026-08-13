@@ -113,6 +113,8 @@ operator). Both are gateway features to Corporate pricing.
 **M1 total: ~7 weeks. Ships the closed loop. Corporate pricing becomes
 defensible.**
 
+**Authoritative scope:** [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) is the customer-portal plan. M1 (lite) ships magic-link auth + dashboard + message thread + invoice pay links in v2. M1 (full) is the "Tier: Corporate-only" feature above plus Phase 4 (org-level custom branding) from `CUSTOMER-PORTAL.md`. Per `CUSTOMER-PORTAL.md` §1 Decision 7, this doc's M1 scope is now downstream of the new plan doc; the "Public route (`/portal/:token`)" line above is superseded by `CUSTOMER-PORTAL.md` Phase 3 (magic-link auth replaces the share-token-as-portal-token approach).
+
 ### M2 — Mobile-first bidding mode (the wedge, again)
 
 **Why third:** v1's wedge is the office-side bid. M2 takes the same

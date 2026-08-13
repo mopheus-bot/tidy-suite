@@ -28,12 +28,20 @@
 Two known gaps between the marketing claim and the code, captured
 2026-08-11 07:15 EDT after the full surface propagation:
 
-### 1a. Native e-sign UI on the share page (DEFERRED to v2 follow-up)
+### 1a. Native e-sign UI on the share page (DEFERRED → PHASED per `CUSTOMER-PORTAL.md` 2026-08-13)
 
 **Status (2026-08-11, 07:20 EDT):** User explicitly deferred this to
 a follow-up. The 503 is gone, the share-link works, the marketing
 claim is structurally true. The customer-facing "Sign this proposal"
 button is a v2 deliverable, not a current sprint commitment.
+
+**Updated status (2026-08-13):** The deferred work is now part of
+[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (v1.0.x Tidy-branded
+wrapper over DocuSeal) + Phase 2 (v1.5 native in-app sign UI). Marketing
+stays quiet on the "sign on the Tidy portal" claim until the wrapper
+actually ships — per `CUSTOMER-PORTAL.md` Decision 1. The original
+"~1-2 hours of feature work" estimate is now split: Phase 1 is 3-5
+days, Phase 2 is 2-3 weeks.
 
 **What's true now:** The marketing says "Native e-sign (1 per signed
 bid)" on every tier. The `POST /api/bids/:id/send` endpoint serves
