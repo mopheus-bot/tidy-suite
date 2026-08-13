@@ -473,16 +473,17 @@ appInvoices.get('/', async (c) => {
               customerEl.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
             }
 
-            // Status pill (with color matching the card). Preserve
-            // form-value so the entity-popup CSS keeps the pill tight
-            // and right-aligned (the bug fixed in v0.12.21 — the old
-            // code wiped form-value, the .form-row > span rule's
-            // display: block (higher specificity than .invoice-card-
-            // status) won, and the pill filled the full value cell).
+            // Status pill (with color matching the card). Set just
+            // the invoice-card-status classes (no form-value). The
+            // .entity-popup-body .invoice-card-status CSS rule in
+            // page.ts handles the popup-specific sizing (display:
+            // inline-block, width: fit-content) and wins the
+            // display: block fight against the .form-row > span
+            // rule. The per-status bg applies directly.
             var statusEl = invoicePopup.querySelector('[data-popup="status-pill"]');
             if (statusEl) {
               statusEl.textContent = status;
-              statusEl.setAttribute('class', 'form-value invoice-card-status invoice-card-status-' + status);
+              statusEl.setAttribute('class', 'invoice-card-status invoice-card-status-' + status);
             }
 
             // Total — format as dollars.
