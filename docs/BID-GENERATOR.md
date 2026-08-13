@@ -1132,8 +1132,8 @@ Three concrete fixes, all in `app-bid-workspace.ts`:
 
 ## 9. What this doc does NOT include
 
-- **Native e-sign on the bid PDF.** That's a separate v2 follow-up per `PRICING-DECISION-LOG.md` §1a.
-- **Customer-portal bid acceptance** (the customer opens a share link, sees the bid, signs it). That's v2 M1.
+- **Native e-sign on the bid PDF.** That's a separate v2 follow-up per `PRICING-DECISION-LOG.md` §1a — now phased in [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (v1.0.x wrapper) + Phase 2 (v1.5 native).
+- **Customer-portal bid acceptance** (the customer opens a share link, sees the bid, signs it). That's v2 M1 per `V2-PLAN.md`, now scoped in [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 (wrapper) + Phase 3 (authenticated portal).
 - **Multi-bid generation** (one prompt, many bids). v3+.
 - **Bid-from-template** (start from a saved template instead of blank). v2+.
 

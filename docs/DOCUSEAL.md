@@ -24,6 +24,21 @@ There are two ways to do e-sign in 2026:
 
 ---
 
+## 0.5 v1.0.x wrapper plan — Tidy-branded entry + confirmation
+
+**Locked 2026-08-13** (see [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 + Decisions 8-9). The v1.0.x release wraps this DocuSeal integration in a Tidy-branded customer-facing surface:
+
+- **New entry:** `GET /share/:token/sign` — Tidy-branded page with a "Sign this proposal" button. The button POSTs to a new `POST /api/share/:token/create-submission` route, which calls `createBidSignatureRequest()` under the hood and returns DocuSeal's signing URL. The button then opens DocuSeal in the same tab.
+- **New confirmation:** `GET /share/:token/signed` — DocuSeal redirects here on success. Tidy-branded "You're signed" page with a "View your bid" link back to the share page.
+- **DocuSeal redirect URLs:** `createBidSignatureRequest()` gets `success_url` + `declined_url` params pointing at the new Tidy routes.
+- **Bid-detail button unchanged:** the operator's "✍️ Send for signature" button on `/app/pipeline/bids/:id` keeps the existing flow (email goes directly to DocuSeal). The wrapper is the customer-facing path; the operator-facing path stays direct.
+
+**This doc (§§1-9) remains the canonical spec for the underlying DocuSeal integration.** The wrapper reuses `lib/docuseal.ts` + the existing webhook handler + the Outbound view logging. Nothing in this doc is deprecated by the wrapper — only the customer-facing entry point changes. The wrapper's `/share/:token/sign` and `/share/:token/signed` routes get reused in CUSTOMER-PORTAL.md Phase 2 as the entry + confirmation for native e-sign (when DocuSeal is ripped out).
+
+**Marketing stays quiet on the "sign on the Tidy portal" claim until the wrapper actually ships.** Current marketing copy ("E-sign (1 per signed bid)") is unchanged. See CUSTOMER-PORTAL.md Decision 1.
+
+---
+
 ## 1. Architecture
 
 ```
@@ -186,10 +201,16 @@ The filter pills above the list let the operator scope to a single type (`/app/o
 
 ## 9. Open follow-ups (not blocking)
 
-- **Dedupe webhook events** — add an `emailLog.dedupeKey` column (DocuSeal event ID + type) so a retry from DocuSeal doesn't create two rows. Migration + index.
+**DocuSeal-specific follow-ups (kept in this doc because they touch the DocuSeal integration):**
+
+- **Dedupe webhook events** — add an `emailLog.dedupeKey` column (DocuSeal event ID + type) so a retry from DocuSeal doesn't create two rows. Migration + index. Should land before v1.0.x ships (so the wrapper's webhook traffic doesn't double-log).
 - **Auto-bump bid status on `submission.completed`** — currently the webhook logs to emailLog but doesn't touch the bid. A reasonable next step is to bump the bid to `won` (or a new `signed` status) when the DocuSeal submission completes. Locks the "bid is signed" state in the bid record.
-- **In-app signing page (native e-sign)** — when v2 M0 lands, rip out the DocuSeal calls and replace with the native flow. The bid detail button + emailLog logging stay the same; the in-app flow replaces `createBidSignatureRequest()` + the webhook handler. The migration is "swap the implementation, keep the surface."
-- **Per-org DocuSeal credentials** — currently the team DocuSeal account is the only sender. For multi-tenant e-sign, each org might want their own DocuSeal account (their own brand on the signing page). Stored on `organizations.docusealApiKey` + `organizations.docusealTemplateId`, encrypted at rest (same AES-GCM pattern as `cf_api_token_encrypted`). The route layer reads the org's key first, falls back to the team key. Deferred to v2+ when multi-tenant e-sign is a real ask.
+
+**Follow-ups that moved out of this doc to [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md):**
+
+- **In-app signing page (native e-sign)** — was here as a v2 follow-up; now [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 2 (v1.5). DocuSeal calls get ripped out; the route is replaced.
+- **Per-org DocuSeal credentials (multi-tenant e-sign)** — was here as a v2+ follow-up; superseded by [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 4 (org-level custom branding on the customer portal). The org's brand renders Tidy's portal in their own chrome; we don't need per-org DocuSeal accounts for that to work.
+- **Wrapper entry / confirmation pages** — was implicit in the "operator sends, DocuSeal emails the customer" flow; now [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 1 ships a Tidy-branded `/share/:token/sign` + `/share/:token/signed` pair on top of this DocuSeal integration.
 
 ---
 
@@ -204,6 +225,7 @@ The filter pills above the list let the operator scope to a single type (`/app/o
 | 5 | **Outbound view shows signature events in the same list as emails.** `signature_request` + `signature_completed` are new `emailLog.type` enum values. No separate `/app/outbound/signatures` view in v1. | User 2026-08-12 (this PR) | 2026-08-12 |
 | 6 | **Webhook signature verification bypassed when `DOCUSEAL_WEBHOOK_SECRET` is unset (dev mode only).** Never deploy without it on prod. | Locked prior | 2026-08-12 |
 | 7 | **No dedupe on webhook events.** DocuSeal retries produce duplicate `emailLog` rows. Dedupe via `emailLog.dedupeKey` is a v2 follow-up. | Locked prior | 2026-08-12 |
+| 8 | **v1.0.x ships a Tidy-branded wrapper on top of DocuSeal.** Customer-facing entry is `/share/:token/sign` (Tidy-branded) + post-sign confirmation is `/share/:token/signed` (Tidy-branded). Underlying provider is still DocuSeal. The wrapper is fully replaced by native e-sign in v1.5 (per `CUSTOMER-PORTAL.md` Phase 2). Marketing stays quiet on the "sign on the Tidy portal" claim until the wrapper actually ships. | User 2026-08-13 | 2026-08-13 |
 
 ---
 
@@ -221,23 +243,25 @@ The filter pills above the list let the operator scope to a single type (`/app/o
 - [x] Bid status guard — `lost` bids are rejected (400 `bid_lost`). *(this PR — polish)*
 - [x] Bid list popup consistency — "Send for signature" shows on drafts (the route auto-promotes). *(this PR — polish)*
 - [ ] `getSubmission()` actually used somewhere (currently a future hook). *(v2+ when admin tooling needs "is this bid signed yet?")*
-- [ ] Webhook event dedupe via `emailLog.dedupeKey`. *(v2+)*
-- [ ] Auto-bump bid status on `submission.completed`. *(v2+)*
-- [ ] Native in-app signing page. *(v2 M0+ per `PRICING-DECISION-LOG.md` §1a)*
-- [ ] Per-org DocuSeal credentials (multi-tenant e-sign). *(v2+)*
+- [ ] Webhook event dedupe via `emailLog.dedupeKey`. *(before v1.0.x ships — see §9)*
+- [ ] Auto-bump bid status on `submission.completed`. *(v2+ — see §9; superseded in v1.5 by native `bid_signatures` table per `CUSTOMER-PORTAL.md` Phase 2)*
+- [ ] v1.0.x Tidy-branded wrapper — `/share/:token/sign` entry, `/share/:token/signed` confirmation, `success_url` + `declined_url` on `createBidSignatureRequest()`. *(see §0.5 + `CUSTOMER-PORTAL.md` Phase 1)*
+- [ ] Native in-app signing page. *(v1.5 per `CUSTOMER-PORTAL.md` Phase 2; rip out DocuSeal calls in this phase)*
+- [ ] Per-org DocuSeal credentials (multi-tenant e-sign). *(superseded by `CUSTOMER-PORTAL.md` Phase 4 — org-level custom branding on the customer portal)*
 
 ---
 
 ## 12. Cross-references
 
-- `DESIGN.md` §20 — the e-sign plan (DocuSeal is the stopgap; native is the v2 plan).
+- **[`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) — the authoritative customer-portal plan.** Phase 1 wraps this DocuSeal integration in a Tidy-branded surface (v1.0.x). Phase 2 rips DocuSeal out and ships native e-sign (v1.5). Phase 3+ builds the authenticated portal + corporate custom branding + public API. This doc remains the canonical spec for the underlying DocuSeal provider; the wrapper reuses `lib/docuseal.ts` + the webhook handler.
+- `DESIGN.md` §20 — the e-sign plan (DocuSeal is the stopgap; native is the v2 plan, refined in `CUSTOMER-PORTAL.md`).
 - `PRICING-DECISION-LOG.md` §1a — the native e-sign decision (the v2 plan is native, on every tier, 1 envelope per signed bid). DocuSign was the original v1 plan, replaced by DocuSeal on 2026-08-12 and fully removed from public-facing copy on 2026-08-13.
 - `BID-GENERATOR.md` — the bid wedge; e-sign is the final step of the bid flow.
-- `AGENTS.md` "Email architecture" — same per-org / per-user dispatch pattern could be applied to DocuSeal creds when multi-tenant lands.
+- `AGENTS.md` "Email architecture" — same per-org / per-user dispatch pattern could be applied to DocuSeal creds when multi-tenant lands (now superseded by `CUSTOMER-PORTAL.md` Phase 4 org branding).
 - `app/src/lib/env.ts` — the `Env` interface; `DOCUSEAL_*` vars.
 - `app/wrangler.toml` "Secrets" section — the prod `wrangler secret put` flow.
 - `app/.dev.vars.example` — the local dev template.
 
 ---
 
-**End of DocuSeal spec. Next step: native e-sign when v2 M0 ships.**
+**End of DocuSeal spec. Next step: v1.0.x wrapper per `CUSTOMER-PORTAL.md` Phase 1; then rip DocuSeal out in v1.5 per `CUSTOMER-PORTAL.md` Phase 2.**

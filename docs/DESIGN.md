@@ -2676,6 +2676,8 @@ fallback path, no "request only" tier. Native is the only path.
 for the broader native e-sign feature spec (5th of the 5 v2
 features, ships after the contracts feature).
 
+**Authoritative phasing:** [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) is the customer-portal plan. Phase 1 (v1.0.x) ships a Tidy-branded wrapper on top of DocuSeal — `/share/:token/sign` + `/share/:token/signed` — so the customer never sees `docuseal.com`. Phase 2 (v1.5) rips DocuSeal out and ships native e-sign in the browser. This section's "Implementation status" reflects the new phasing: Phase 1 wraps the existing v1 (so the share-page view tracking stays unchanged), Phase 2 delivers the in-app sign UI + `bid_signatures` table + signed-PDF burn. Marketing stays quiet on the "sign on the Tidy portal" claim until the wrapper actually ships.
+
 ---
 
 ---
