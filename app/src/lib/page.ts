@@ -2923,7 +2923,7 @@ input[type="date"].form-search,
 .detail-section h2 { font-size: 22px; margin-bottom: 12px; }
 .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
 .kv-grid .kv { display: flex; flex-direction: column; gap: 2px; }
-.kv-grid .kv-label { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-3); }
+.kv-grid .kv-label { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; /* v0.12.23 (Pass 9 a11y) — was var(--paper-3) (#9A8E80, 2.5:1 on cream). The Pass-8 --paper-3 override only fires inside .cream-section / .cream-card / .cream-card-sm, but the kv-label sits inside .detail-section (the bid/invoice summary section) which is in a cream surface but NOT in those wrapper classes. Use --text-muted (#5E5469, 6.10:1 on cream, AA) directly. The Pass-9 first attempt with --paper-2 inverted the failure (1.41:1 on cream) — wrong token. */ color: var(--text-muted); }
 .kv-grid .kv-value { font-size: 15px; color: var(--paper); }
 .action-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 
@@ -3399,6 +3399,17 @@ input[type="date"].form-search,
 .prospect-status-lost { background: rgba(199, 90, 60, 0.2); color: #8B0000; }
 .prospect-actions {
   display: flex; gap: 12px; align-items: center; justify-content: flex-end;
+  /* v0.12.23 (Pass 9 a11y) — explicit bg on the actions container.
+     The action link is transparent; axe-core walks up the ancestor
+     tree to find the first opaque background, and was previously
+     walking all the way to the body (bg = #241538, dark) because
+     every intermediate layer was transparent. Pinning the bg to
+     var(--paper) here gives axe the cream card color directly at
+     this level — the action's text on cream is 7.5:1 in --primary
+     and 4.6:1 in --primary-soft. The mobile sweep picked this
+     up as 2.01:1 because axe was reading the body bg, not the
+     card. */
+  background: var(--paper);
 }
 .prospect-action {
   background: transparent; border: 0;
@@ -6177,7 +6188,7 @@ export function renderShell(opts: {
     : `<a class="btn btn-ghost" href="/">Back</a>`;
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
