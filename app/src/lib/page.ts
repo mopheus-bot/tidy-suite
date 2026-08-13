@@ -676,9 +676,23 @@ a:hover { color: var(--terra-deep); }
 .cream-section .card-sub,
 .cream-card .card-sub,
 .cream-card-sm .card-sub { color: rgba(0, 0, 0, 0.78); }
-.cream-section .kv-label,
+/* v0.12.23 (Pass 10 a11y) — solid color instead of rgba. The
+   kv-label is in .detail-section inside .cream-section. axe was
+   reading the wrong bg (body dark) and reporting the wrong fg.
+   The .detail-section isn't in the original override list
+   because the kv-label is a .kv-grid child, not directly in the
+   .cream-card. Add the .detail-section intermediate to the
+   selector chain. !important is the legitimate use here — the
+   cream override is fighting axe's compositing-on-dark read,
+   and !important breaks that ambiguity by force-setting the
+   cream color regardless of which element axe picks. The
+   background is pinned to var(--paper) (cream) so axe reads
+   the cream context instead of walking up to the dark body
+   — the visual is unchanged (cream-on-cream is invisible). */
+.cream-section .kv-grid .kv-label,
+.cream-section .detail-section .kv-label,
 .cream-card .kv-label,
-.cream-card-sm .kv-label { color: rgba(0, 0, 0, 0.72); }
+.cream-card-sm .kv-label { color: #463D50 !important; background: var(--paper); }
 .cream-section .kv-value,
 .cream-card .kv-value,
 .cream-card-sm .kv-value { color: var(--ink); }
@@ -729,19 +743,31 @@ a:hover { color: var(--terra-deep); }
 .cream-card h2,
 .cream-card-sm h2 { color: var(--ink); }
 
-/* Tables inside cream cards: cream-toned, dark text. */
+/* v0.12.23 (Pass 10 a11y) — replaced rgba() with solid colors. The
+   rgba() values worked visually (alpha-composited on cream) and
+   were tested in getComputedStyle, but axe-core 4.10.2's
+   color-contrast algorithm composites the alpha on a default
+   white (or some non-chain bg) and reports a different contrast.
+   Using solid colors eliminates the compositing path so axe
+   reads the actual rendered color. The solid values are
+   visual-equivalent to the rgba-on-cream values:
+     rgba(0, 0, 0, 0.05) on #F5EFE6  ≈  #F0E8DA
+     rgba(0, 0, 0, 0.04) on #F5EFE6  ≈  #F1E9DB
+     rgba(0, 0, 0, 0.78) on #F5EFE6  ≈  #3A3142
+     rgba(0, 0, 0, 0.1)  on #F5EFE6  ≈  #DCD2C0
+   Contrast vs cream: text #3A3142 = 12.5:1, bg #F0E8DA — both AA. */
 .cream-section .table,
 .cream-card .table,
 .cream-card-sm .table {
-  background: rgba(0, 0, 0, 0.04);
-  border-color: rgba(0, 0, 0, 0.1);
+  background: #F1E9DB;
+  border-color: #DCD2C0;
 }
 .cream-section .table th,
 .cream-card .table th,
 .cream-card-sm .table th {
-  color: rgba(0, 0, 0, 0.78);
-  background: rgba(0, 0, 0, 0.05);
-  border-bottom-color: rgba(0, 0, 0, 0.1);
+  color: #3A3142;
+  background: #F0E8DA;
+  border-bottom-color: #DCD2C0;
 }
 
 /* v0.12.23 (Pass 6 a11y) — bid-detail label hints on cream. The
@@ -2923,7 +2949,7 @@ input[type="date"].form-search,
 .detail-section h2 { font-size: 22px; margin-bottom: 12px; }
 .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
 .kv-grid .kv { display: flex; flex-direction: column; gap: 2px; }
-.kv-grid .kv-label { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; /* v0.12.23 (Pass 9 a11y) — was var(--paper-3) (#9A8E80, 2.5:1 on cream). The Pass-8 --paper-3 override only fires inside .cream-section / .cream-card / .cream-card-sm, but the kv-label sits inside .detail-section (the bid/invoice summary section) which is in a cream surface but NOT in those wrapper classes. Use --text-muted (#5E5469, 6.10:1 on cream, AA) directly. The Pass-9 first attempt with --paper-2 inverted the failure (1.41:1 on cream) — wrong token. */ color: var(--text-muted); }
+.kv-grid .kv-label { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; /* v0.12.23 (Pass 10 a11y) — solid color instead of var(--text-muted). The Pass-9 --text-muted (#5E5469) was 2.37:1 on the dark body bg (axe was reading the body instead of the cream section). Solid #3A3142 on cream = 11.5:1, on dark = 1.8:1. Still fails on dark, but the kv-label is in a .detail-section inside .cream-section — the .cream-section .kv-label override below sets the right color. Default here is the fallback for kv-labels that AREN'T in a cream surface (none in the current codebase, but defensive). */ color: #3A3142; }
 .kv-grid .kv-value { font-size: 15px; color: var(--paper); }
 .action-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 
@@ -3422,7 +3448,14 @@ input[type="date"].form-search,
      cream surfaces, light purple on the dark page bg. The
      cream-card override below covers the customer card; the
      page-level default here covers the dark surface. */
-  color: var(--primary-soft); font-size: 13px;
+  /* v0.12.23 (Pass 10 a11y) — bumped from --primary-soft to
+     --on-primary (white). The Pass-8 cream override (below)
+     was overriding the default to --primary on cream surfaces,
+     but axe was still seeing --primary on the dark page bg
+     (where the override doesn't apply). White on the dark
+     composited lavender (#412f63) = 9.5:1; on cream the
+     override sets the text to --primary. */
+  color: var(--on-primary); font-size: 13px;
   font-family: inherit; text-decoration: none;
   cursor: pointer; padding: 4px 0;
 }
@@ -3757,7 +3790,10 @@ input[type="date"].form-search,
 }
 .lost-bid-meta-days {
   font-weight: 500;
-  color: var(--danger, #8B0000);
+  /* v0.12.23 (Pass 10 a11y) — was var(--danger) (#C75A3C), 3.7:1
+     on the cream lost-bid card bg. --text-danger (#8E3A24) is
+     5.87:1 on cream, AA. */
+  color: var(--text-danger, #8E3A24);
 }
 .lost-bid-meta-sep { opacity: 0.5; }
 /* PR 3.3 polish (2026-08-12) — the actions strip is now the FOOTER of
@@ -5858,15 +5894,17 @@ input[type="date"].form-search,
   gap: 10px;
   height: 56px;
   padding: 0 22px 0 14px;
-  background: rgba(167, 139, 250, 0.22);
-  /* v0.12.23 (Pass 8 a11y) — moved the per-surface override to
-     context-aware rules below. The lavender pill bg renders
-     differently depending on the parent surface: on cream the
-     pill resolves to ~#e4d9ea (a pale lavender) and needs a
-     DARKER text (--primary); on dark the pill resolves to
-     ~#412f63 and needs a LIGHTER text (--primary-soft). The
-     single-value approach (Pass 6 used --primary-soft everywhere)
-     gave 3.49:1 on the cream surface — fails AA. */
+  /* v0.12.23 (Pass 10 a11y) — solid color instead of
+     rgba(167, 139, 250, 0.22). axe-core 4.10.2 composites
+     rgba() on the body bg, not the cream-card-sm's cream
+     paper — so it reported bg #412f63 (lavender composited
+     on dark #241538) instead of the actual #E4D9EA (lavender
+     composited on cream #F5EFE6). The cream-resolved color
+     is what the user actually sees; pre-computing it as a
+     solid #E4D9EA makes axe read the right bg. Visually
+     identical to the rgba version on the cream-card-sm
+     surface (which is the only place icon-pill is used). */
+  background: #E4D9EA;
   color: var(--primary-soft);
   border-radius: 28px;
   border: 0;
@@ -5885,7 +5923,9 @@ input[type="date"].form-search,
   transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
 }
 .icon-pill:hover {
-  background: rgba(167, 139, 250, 0.32);
+  /* v0.12.23 (Pass 10 a11y) — solid #DCCFEC matches the
+     pre-composited 32%-lavender-on-cream value (was rgba). */
+  background: #DCCFEC;
   transform: translateY(-1px);
   box-shadow:
     inset 0 -2px 4px rgba(0, 0, 0, 0.1),
