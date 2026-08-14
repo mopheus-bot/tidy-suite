@@ -6348,13 +6348,18 @@ ${appFooterCss()}
   text-transform: uppercase;
   color: rgba(0, 0, 0, 0.55);
   padding: 10px 12px 4px;
+  /* Brand purple underline anchors the section header (per IA-V3.md
+   * §9.8 — same divider language as the form-footer in entity
+   * popups). */
+  border-bottom: 1px solid color-mix(in srgb, var(--primary, #663399) 30%, transparent);
+  margin-bottom: 4px;
 }
 .subtab {
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-height: 44px;
-  padding: 8px 12px 8px 28px;
+  padding: 8px 12px 8px 20px;
   border-radius: 6px;
   color: var(--ink, #241538);
   text-decoration: none;
@@ -6364,39 +6369,111 @@ ${appFooterCss()}
 .subtab:hover {
   background: var(--cream-2, rgba(212, 202, 186, 0.45));
 }
-.subtab.active::before {
-  content: '';
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--primary, #663399);
-}
+/* Active subtab: 3px brand-purple left border (replaces the 6px
+ * filled dot). More visible at a glance, matches the "primary"
+ * accent language used elsewhere in the app. */
 .subtab.active {
   color: var(--ink, #241538);
   font-weight: 600;
+  background: color-mix(in srgb, var(--primary, #663399) 8%, transparent);
+}
+.subtab.active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 8px; bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--primary, #663399);
+}
+/* Hover arrow indicator (per IA-V3.md §9.8 — "Linear-style" → that
+ * slides in from the right). Indicates the row leads somewhere. */
+.subtab::after {
+  content: '→';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translate(8px, -50%);
+  opacity: 0;
+  color: var(--primary, #663399);
+  font-size: 16px;
+  line-height: 1;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+.subtab:hover::after {
+  opacity: 1;
+  transform: translate(0, -50%);
 }
 .subtab-label {
   font-family: ui-monospace, 'JetBrains Mono', monospace;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.2;
   color: inherit;
+  letter-spacing: 0.01em;
 }
 .subtab-desc {
   font-family: 'Inter', system-ui, sans-serif;
   font-size: 12px;
   line-height: 1.4;
   color: rgba(0, 0, 0, 0.65);
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .subtab.active .subtab-desc {
-  color: rgba(0, 0, 0, 0.75);
+  color: rgba(0, 0, 0, 0.78);
+}
+/* "Coming soon" subtabs (PR-E and others) — non-interactive, muted. */
+.subtab.future {
+  cursor: default;
+  opacity: 0.55;
+}
+.subtab.future:hover {
+  background: transparent;
+}
+.subtab.future::after {
+  display: none;
+}
+.subtab-future-tag {
+  display: inline-block;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 6px;
+  border-radius: 3px;
+  margin-left: 8px;
+  vertical-align: 1px;
 }
 .subtab:focus-visible {
   outline: 2px solid var(--primary, #663399);
   outline-offset: -2px;
+}
+/* Popup footer — "View all [section] →" link, anchors each popup
+ * to its section Overview. Same divider language as the section
+ * header (purple underline) for visual rhythm. */
+.parent-popup-footer {
+  border-top: 1px solid color-mix(in srgb, var(--primary, #663399) 20%, transparent);
+  margin-top: 4px;
+  padding: 6px 4px 2px;
+}
+.parent-popup-footer a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--primary, #663399);
+  text-decoration: none;
+  transition: background 100ms ease;
+}
+.parent-popup-footer a:hover {
+  background: color-mix(in srgb, var(--primary, #663399) 8%, transparent);
 }
 
 .icon-btn {
@@ -6779,7 +6856,7 @@ export type TopNavItem = { href: string; label: string; active?: boolean };
 export type ParentTab = 'dashboard' | 'prospects' | 'customers' | 'team';
 
 export type SubtabItem = {
-  /** Display label. Monospace 14px per IA-V3.md §9.8. */
+  /** Display label. Monospace 13px per IA-V3.md §9.8. */
   label: string;
   /** Destination URL. */
   href: string;
@@ -6787,6 +6864,15 @@ export type SubtabItem = {
   description: string;
   /** Optional badge: when present, renders as a small pill to the right of the label. */
   badge?: string;
+  /**
+   * Future subtabs (PR-E and other upcoming work). Rendered as
+   * non-interactive rows with a "Coming soon" tag, opacity 0.55.
+   * Lets the user see the planned surface in the popup without
+   * a dead link. See IA-V3.md §14.4 follow-up note about the
+   * link fix being deferred — these "future" rows are the
+   * user-facing signal that the surface is planned.
+   */
+  future?: boolean;
   /** Optional: prevent the popup from being treated as a link to this URL. */
   matchesPrefix?: string;
 };
@@ -6805,7 +6891,7 @@ export const PROSPECTS_SUBTABS: SubtabItem[] = [
   { label: 'Bids',             href: '/app/prospects/bids',              description: 'All bids. Searchable, filterable, sortable list.' },
   { label: 'New Bid',          href: '/app/prospects/bids/generator',    description: 'The bid generator entry point (chooser).' },
   { label: 'Lost Bids',        href: '/app/prospects/lost',              description: 'Closed-lost. Re-engagement queue.' },
-  { label: 'Bid Templates',    href: '/app/prospects/templates',         description: 'The bid template library (line item presets).' },
+  { label: 'Bid Templates',    href: '/app/prospects/templates',         description: 'The bid template library (line item presets).', future: true },
   { label: 'Price Profiles',   href: '/app/prospects/profiles',          description: 'The global rate library.' },
   { label: 'Communications',   href: '/app/prospects/comms',             description: 'Pre-sale emails. Outreach, bid follow-ups, re-engagement.' },
   { label: 'Import',           href: '/app/prospects/import',            description: 'CSV import of bids / prospects.' },
@@ -6814,17 +6900,17 @@ export const PROSPECTS_SUBTABS: SubtabItem[] = [
 export const CUSTOMERS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Active contracts + invoices + visits.' },
   { label: 'Customers',           href: '/app/customers/list',                   description: 'All customers. Searchable data table.' },
-  { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.' },
+  { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.', future: true },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
   { label: 'Schedule',            href: '/app/customers/schedule',               description: 'When visits happen. Customer-side calendar view.' },
-  { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets).' },
+  { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets).', future: true },
   { label: 'Communications',      href: '/app/customers/comms',                  description: 'Outbound emails. Threaded per-customer.' },
 ];
 
 export const TEAM_SUBTABS: SubtabItem[] = [
   { label: 'Overview',   href: '/app/team',            description: 'The section home. Clocked-in crews + pending timesheets.' },
   { label: 'Roster',     href: '/app/team/roster',     description: 'Members + invites + role assignment.' },
-  { label: 'Crews',      href: '/app/team/crews',      description: 'Crew building. Who\'s on which crew.' },
+  { label: 'Crews',      href: '/app/team/crews',      description: 'Crew building. Who\'s on which crew.', future: true },
   { label: 'Dispatch',   href: '/app/team/dispatch',   description: 'Assigning crews to jobs. Team-side calendar view.' },
   { label: 'Timesheet',  href: '/app/team/timesheet',  description: 'Timekeeping. Clock-in / clock-out. Approval queue.' },
 ];
@@ -6948,14 +7034,31 @@ export function renderTopbarV3(opts: {
     // Other parents: link + hover-popup.
     const popupItems = subtabs!.map((st) => {
       const isSubActive = activeSubtabHref === st.href;
-      return `<a class="subtab${isSubActive ? ' active' : ''}" href="${escape(st.href)}" role="menuitem"${isSubActive ? ' aria-current="page"' : ''}><span class="subtab-label">${escape(st.label)}</span><span class="subtab-desc">${escape(st.description)}</span></a>`;
+      const classes = ['subtab'];
+      if (isSubActive) classes.push('active');
+      if (st.future) classes.push('future');
+      const classAttr = classes.join(' ');
+      const inner = '<span class="subtab-label">' + escape(st.label) +
+        (st.future ? ' <span class="subtab-future-tag">Coming soon</span>' : '') +
+        '</span>' +
+        '<span class="subtab-desc">' + escape(st.description) + '</span>';
+      if (st.future) {
+        // Non-interactive row — span instead of <a>. role="menuitem"
+        // with aria-disabled for screen-reader semantics.
+        return '<span class="' + classAttr + '" role="menuitem" aria-disabled="true">' + inner + '</span>';
+      }
+      return `<a class="${classAttr}" href="${escape(st.href)}" role="menuitem"${isSubActive ? ' aria-current="page"' : ''}>${inner}</a>`;
     }).join('');
     const popupLabel = escape(tab.label).toUpperCase();
+    // "View all [section] →" footer — anchors the popup to its
+    // section Overview (the parent tab's href).
+    const footerHtml = `<div class="parent-popup-footer"><a href="${escape(href)}">View all ${escape(tab.label.toLowerCase())} <span>→</span></a></div>`;
     return `<div class="parent-tab-wrap" data-parent="${tab.parent}">
       <a class="parent-tab${isActive ? ' active' : ''}" href="${href}" data-parent-tab aria-haspopup="true" aria-expanded="false" data-parent-trigger${isActive ? ' aria-current="page"' : ''}>${label}</a>
       <div class="parent-popup" role="menu" aria-label="${label} subpages" data-parent-popup>
         <div class="parent-popup-section">${popupLabel}</div>
         ${popupItems}
+        ${footerHtml}
       </div>
     </div>`;
   }).join('');
