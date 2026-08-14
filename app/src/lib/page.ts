@@ -7440,11 +7440,22 @@ export function renderShell(opts: {
           // users keep the popup open after mouse leave).
           if (document.activeElement === trigger) return;
           if (closeTimer) clearTimeout(closeTimer);
+          // 250ms is enough for the cursor to cross the 0px gap
+          // between the wrap's bottom and the popup's top (the
+          // wrap is the only :hover target; the popup is position:
+          // absolute and outside the wrap's box). 150ms was too
+          // tight on slower devices / long cursor paths.
           closeTimer = window.setTimeout(function () {
+            // Re-check: did the cursor come back to the wrap/popup
+            // between scheduleClose() and the timer firing? If so,
+            // don't close.
+            if (wrap.matches(':hover') || popup.matches(':hover')) {
+              return;
+            }
             trigger.setAttribute('aria-expanded', 'false');
             popup.classList.remove('is-open');
             closeTimer = null;
-          }, 150);
+          }, 250);
         }
         wrap.addEventListener('mouseenter', open);
         wrap.addEventListener('mouseleave', scheduleClose);
