@@ -15,9 +15,14 @@
 -- defaults that the workspace can edit.
 --
 -- segment is a text column with values constrained to
--- 'commercial' | 'residential' at the application layer. SQLite
--- doesn't enforce enums but the workspace form uses a radio set
--- with only those two values.
+-- 'commercial' | 'residential' at the application layer
+-- (chat's coerce step + workspace radio). DB-level enforcement
+-- of the enum is in migration 0033 — a BEFORE INSERT/UPDATE
+-- TRIGGER that aborts writes outside the allowed set. We
+-- can't add a literal CHECK constraint without a full table
+-- rebuild (which would re-coordinate FK references in
+-- bid_line_items / bid_attachments / bid_followups), so the
+-- trigger is the safer enforcement path.
 --
 -- Migration 0031 (2026-08-13) added `notes`; this is the second
 -- field the chat captures that needs to survive into the bid.
