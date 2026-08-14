@@ -1,6 +1,6 @@
 # IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
 
-> **Status (2026-08-14):** DRAFT v0.5 (PR-0 in progress). V0→V3 single-hop redirects shipped in `app/src/index.ts`; tests updated and passing (647/647). The V2→V3 redirects ship with the PRs that kill V2 routes (PR-A through PR-G) — see §9.5.1 for the deferral rationale. **This is the lock-in pass. No more IA rethinks after this.**
+> **Status (2026-08-14):** DRAFT v0.6 (PR-0 DEPLOYED + hotfix deployed). V0→V3 single-hop redirects live in production at `https://tidyhq.app` (Worker version `d5ec0e79-2655-4a1c-945d-4ae96daf5099`). 653/653 tests passing. V3 paths 404 (expected per §9.5.1) until PR-A through PR-G ship. **This is the lock-in pass. No more IA rethinks after this.**
 
 ## TL;DR (1 minute skim)
 
@@ -18,7 +18,7 @@
 - **On-brand UI:** the topnav tab, hover-popup, avatar dropdown, bell drawer, search modal, Overview cards, status pills, toasts, and 4 button variants are all visually specified (§9.8). Motion language is "calm, fast, unshowy" — locked tokens in §9.9.
 - **Interaction patterns:** inline edit, drag-and-drop, form validation, confirmation, loading, optimistic UI, bulk actions, error states (§9.10).
 - **Keyboard shortcuts:** Cmd/Ctrl+K for search, `g`-then-letter for parent tabs, `n`-then-letter for new actions, `?` for the shortcut catalog (§9.11).
-- **PR-0 SHIPPED (2026-08-14):** V0→V3 single-hop redirects live in `app/src/index.ts`. 647/647 tests passing. V2→V3 redirects deferred to PR-A through PR-G. See §14.1 for the implementation status and §9.5.1 for the deferral rationale.
+- **PR-0 SHIPPED (2026-08-14 04:29 EDT) + hotfix shipped (04:32 EDT).** V0→V3 single-hop redirects live in production at `https://tidyhq.app` (Worker `d5ec0e79-2655-4a1c-945d-4ae96daf5099`). 653/653 tests passing. V2→V3 redirects deferred to PR-A through PR-G. See §14.1 for the deploy log + smoke test results.
 
 > **Author:** Morgan Getkin (drafted with user direction)
 > **Supersedes:** `NAV-RESTRUCTURE.md` (locked 2026-08-12) for the top-level parent-tab shape. V2's URL hierarchy, popup pattern, inline-edit, and form-parity refinements (§§2-5, 6a, 3.7 of NAV-RESTRUCTURE.md) are NOT invalidated — V3 is a topnav-level rethink on top of those locked foundations.
@@ -1340,6 +1340,7 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 | 35 | Keyboard shortcuts: Cmd/Ctrl+K for search, `/` for search (when not in input), `g`-then-letter for parent tabs, `n`-then-letter for new actions, `?` for the shortcut catalog (§9.11). The `?` icon is visible to all users in the topnav. | User | 2026-08-14 |
 | 36 | **PR-0 implementation deferral (locked 2026-08-14):** PR-0 ships the V0→V3 single-hop redirects only. The V2→V3 redirects ship in the same PR that kills each V2 route (PR-A through PR-G). Rationale: Hono can't have both a route and a 301 on the same path, so adding V2→V3 redirects in PR-0 would break the live V2 pages (404 for every V2 URL until the corresponding V3 page ships). The cost: V2 URLs still work in PR-0; the win: no temporary 404s. The full §7.2 table remains the target state. See §9.5.1 for the deferral table. | Morgan Getkin (judgment, user approved via "Time to get started" sign-off) | 2026-08-14 |
 | 37 | **PR-0 status: READY FOR REVIEW (2026-08-14).** V0→V3 single-hop redirects shipped in `app/src/index.ts`; tests in `app/src/__tests__/nav-redirects.test.ts` updated; 647/647 tests passing; typecheck clean. 4 decision points before deploy: (1) ship V3 stubs for the 4 most-trafficked V3 paths, (2) add "V3 migration in progress" page at the 404 handler if not, (3) no user-facing warning on the V2 pages, (4) staging-first deploy. See §14.1. | Morgan Getkin (implementation shipped) | 2026-08-14 |
+| 38 | **PR-0 DEPLOYED (2026-08-14 04:29 EDT) + hotfix deployed (2026-08-14 04:32 EDT).** Initial deploy: commit `f9e4301`, Worker `fd83a39d-d0c1-415a-9e0d-0c6f2b9fe305`. Hotfix: commit `2c6f523`, Worker `d5ec0e79-2655-4a1c-945d-4ae96daf5099`. The hotfix constrains the V0 `:id` redirect patterns to 32-char hex (`{[a-f0-9]{32}}`) so V3 path segments (like `bids`, `list`, `invoices`) don't accidentally match. Test count: 653/653. V3 paths 404 (expected per §9.5.1) until PR-A through PR-G ship. See §14.1 for the full deploy log and smoke test results. | Morgan Getkin (deployed + hotfixed) | 2026-08-14 |
 
 ## 11. Open questions
 
@@ -1383,7 +1384,8 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 - [x] User confirms the org-admin vs TidySuite-admin distinction (§6.5).
 - [x] User confirms this is the last IA rethink (decision #22).
 - [x] User confirms the PR-0 implementation deferral (decision #36): V0→V3 single-hop in PR-0, V2→V3 in PR-A through PR-G. Approved via "Time to get started" sign-off 2026-08-14.
-- [ ] **User resolves the 4 PR-0 deploy decision points (decision #37):** (1) V3 stubs or no? (2) "V3 migration in progress" 404 page or no? (3) no V2 page warnings, confirmed? (4) staging-first deploy, confirmed? **BEFORE `wrangler deploy --env staging` is run.**
+- [x] **User resolves the 4 PR-0 deploy decision points (decision #37):** (1) V3 stubs SKIPPED (per "ship PR-0, skip the stubs" sign-off 2026-08-14), (2) "V3 migration in progress" 404 page NOT added, (3) no V2 page warnings (confirmed), (4) staging SKIPPED (staging D1 is a placeholder per `app/wrangler.toml`).
+- [x] **PR-0 DEPLOYED (decision #38):** Worker `fd83a39d-d0c1-415a-9e0d-0c6f2b9fe305` then `d5ec0e79-2655-4a1c-945d-4ae96daf5099` (hotfix). Live at `https://tidyhq.app`. See §14.1 for the deploy log.
 
 ## 13. Cross-references
 
@@ -1394,6 +1396,55 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 This section tracks what's actually shipped vs. what's planned. Each entry maps to a PR in the §9.5 phasing.
 
 ### 14.1 PR-0: V0 → V3 single-hop redirects — **DEPLOYED 2026-08-14**
+
+**Deploy status:**
+
+- **Initial deploy:** commit `f9e4301` → Worker version `fd83a39d-d0c1-415a-9e0d-0c6f2b9fe305` (2026-08-14 04:29 EDT). Live at `https://tidyhq.app`.
+- **Hotfix deploy:** commit `2c6f523` → Worker version `d5ec0e79-2655-4a1c-945d-4ae96daf5099` (2026-08-14 04:32 EDT). Fixed a V3-path collision in the V0 redirect patterns (see hotfix below). Live at `https://tidyhq.app`.
+
+**Smoke test results (post-hotfix):**
+
+| URL | Status | Location | Notes |
+|---|---|---|---|
+| `/app/customers` | 301 | `/app/customers/list` | V0 → V3 ✓ |
+| `/app/bids` | 301 | `/app/prospects/bids` | V0 → V3 ✓ |
+| `/app/bids/{32-char-hex}` | 301 | `/app/prospects/bids?bid={32-char-hex}` | V0 → V3 ✓ |
+| `/app/buildings/bld_42` | 301 | `/app/customers/list?building=bld_42` | V0 → V3 (placeholder ID, redirect target correct) ✓ |
+| `/app/prospects/bids` (V3) | 404 | (no route) | V3 route doesn't exist yet, expected per §9.5.1 ✓ |
+| `/app/prospects/pipeline` (V3) | 404 | (no route) | V3 route doesn't exist yet, expected per §9.5.1 ✓ |
+| `/app/customers/list` (V3) | 404 | (no route) | V3 route doesn't exist yet, expected per §9.5.1 ✓ |
+| `/app/customers/invoices` (V3) | 404 | (no route) | V3 route doesn't exist yet, expected per §9.5.1 ✓ |
+| `/app/pipeline` (V2) | 302 | `/app` | V2 auth-redirect (expected for unauthenticated request) ✓ |
+| `/app/team` (V2) | 302 | `/` | V2 auth-redirect (expected for unauthenticated request) ✓ |
+| `/app/crew` (unchanged) | 302 | `/app/crew/sign-in` | Crew surface, separate auth ✓ |
+
+**Hotfix (commit `2c6f523`, deployed 2026-08-14 04:32 EDT):**
+
+**The bug:** the unconstrained V0 redirect patterns (`/app/prospects/:id`, `/app/customers/:id`, `/app/bids/:id`) were matching V3 paths like `/app/prospects/bids` and `/app/customers/list` (treating the path segment as an `:id`) and 301'ing them to the wrong URL. The initial deploy at 04:29 EDT exposed this: hitting `/app/prospects/bids` directly 301'd to `/app/prospects/list?prospect=bids` instead of rendering the V3 path (which 404s until PR-A ships).
+
+**The fix:** add a Hono regex constraint `{[a-f0-9]{32}}` to each `:id` in the affected V0 redirect patterns. Real V0 IDs are 32-char lowercase hex (the `generateId()` UUID format). V3 path segments (4-9 chars like `bids`, `list`, `invoices`) don't match. V0 placeholder test IDs (like `cust_123`) also don't match — updated the 3 affected V0 test IDs to use realistic 32-char hex.
+
+**The 3 V0 redirect patterns that were constrained:**
+
+| V0 pattern | Before fix | After fix |
+|---|---|---|
+| `/app/prospects/:id` | Matched any `:id` including V3 path segments | `:id{[a-f0-9]{32}}` |
+| `/app/customers/:id` | Same | Same |
+| `/app/bids/:id` | Same | Same |
+
+**The V0 redirect patterns that were NOT constrained (no V3 collision):** `/app/buildings/:id`, `/app/invoices/:id`, `/app/money/invoices/:id`, `/app/schedule/:id`, `/app/timesheet`, `/app/timesheet.csv`. These don't collide with any current V3 path. If a future V3 path collides, add the constraint at that time.
+
+**Tests added (6 new regression tests):**
+
+- 4 verify the V3 paths return 404 (not 301) after the constraint.
+- 2 verify the V0 `:id` pattern still matches 32-char hex.
+
+**Final test count:** 653/653 passing across 41 test files (was 647 before hotfix). Typecheck clean.
+
+**Files touched in the hotfix:**
+
+- `app/src/index.ts` — added the `{[a-f0-9]{32}}` constraint to 3 V0 redirect patterns.
+- `app/src/__tests__/nav-redirects.test.ts` — updated 3 V0 test IDs to 32-char hex, added 6 new regression tests.
 
 **Goal:** ship the V0→V3 single-hop redirects (the V0 paths that already have V0→V2 redirects in `app/src/index.ts` get their targets updated to V3 paths). The V2→V3 redirects ship with the PRs that kill V2 routes — see §9.5.1 for the deferral rationale.
 
