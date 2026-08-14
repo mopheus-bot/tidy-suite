@@ -318,10 +318,21 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(html).toMatch(/<a class="tidy-monogram" href="\/app" aria-label="Tidy — Dashboard">T<\/a>/);
   });
 
-  it('renders the bell + search icon buttons (disabled in PR-A, modals ship in PR-G)', () => {
+  it('renders the bell + search icon buttons (PR-G, 2026-08-14: enabled + wired)', () => {
     const html = renderShell(baseOpts('/app'));
-    expect(html).toMatch(/data-bell-btn[^>]*disabled/);
-    expect(html).toMatch(/data-search-btn[^>]*disabled/);
+    // PR-A shipped the buttons as disabled stubs ("coming soon").
+    // PR-G removed the disabled attribute + wired data-action
+    // handlers + added the search modal + bell drawer markup.
+    // Assert the buttons are present and NOT disabled.
+    expect(html).toMatch(/data-bell-btn(?![^>]*disabled)/);
+    expect(html).toMatch(/data-search-btn(?![^>]*disabled)/);
+    expect(html).toMatch(/data-action="open-search"/);
+    expect(html).toMatch(/data-action="open-bell"/);
+    // The modal + drawer markup is mounted for signed-in users.
+    expect(html).toContain('data-search-modal');
+    expect(html).toContain('data-bell-drawer');
+    expect(html).toContain('data-topbar-search-input');
+    expect(html).toContain('data-bell-results');
   });
 
   it('renders the avatar dropdown with the user initial + all menu items', () => {

@@ -785,7 +785,10 @@ export async function getGlobalSearchResults(
       id: c.id,
       label: c.name,
       sublabel: c.contactName ? `Contact: ${c.contactName}` : 'Customer',
-      href: `/app/pipeline/customers/${encodeURIComponent(c.id)}`,
+      // V3 popup pattern (per IA-V3.md §3, §7.1, §14.7a) — link
+      // directly to the V3 customers list with the customer id
+      // as the popup param. No redirect hop.
+      href: `/app/customers/list?customer=${encodeURIComponent(c.id)}`,
     });
   }
   for (const p of prospects) {
@@ -795,7 +798,8 @@ export async function getGlobalSearchResults(
       id: p.id,
       label: p.name,
       sublabel: p.status ? `Stage: ${p.status}` : 'Prospect',
-      href: `/app/pipeline/prospects/${encodeURIComponent(p.id)}`,
+      // V3 popup pattern.
+      href: `/app/prospects/list?prospect=${encodeURIComponent(p.id)}`,
     });
   }
   for (const b of bids) {
@@ -806,7 +810,8 @@ export async function getGlobalSearchResults(
       id: b.id,
       label: b.title,
       sublabel: [b.status, dollars].filter(Boolean).join(' · '),
-      href: `/app/pipeline/bids/${encodeURIComponent(b.id)}`,
+      // V3 popup pattern.
+      href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
     });
   }
   for (const i of invoices) {
@@ -817,7 +822,8 @@ export async function getGlobalSearchResults(
       id: i.id,
       label: i.invoiceNumber || `Invoice ${i.id.slice(0, 8)}`,
       sublabel: [i.status, dollars].filter(Boolean).join(' · '),
-      href: `/app/outbound/invoices/${encodeURIComponent(i.id)}`,
+      // V3 path (the V2 /app/outbound/invoices/* is killed per PR-D).
+      href: `/app/customers/invoices?invoice=${encodeURIComponent(i.id)}`,
     });
   }
   for (const m of members) {
@@ -829,17 +835,28 @@ export async function getGlobalSearchResults(
       id: m.id,
       label: m.name,
       sublabel: `${kind}${role} · ${m.email}`,
-      href: `/app/team`,
+      // Members live on the roster (the V3 team popup's Roster
+      // subtab is the canonical list view). The roster's
+      // ?member=<id> popup pattern opens the member detail
+      // (per app-team-roster.ts). A search hit on a member
+      // opens the member detail popup directly.
+      href: `/app/team/roster?member=${encodeURIComponent(m.id)}`,
     });
   }
   for (const b of buildings) {
     if (!b.name) continue;
     const sub = b.address || 'Building';
+    // Buildings live inside the parent customer/prospect detail
+    // (the V2 standalone /app/buildings page is killed per IA-V3
+    // §7.2). The V3 path is the customer/prospect list with the
+    // parent id as the popup param. If the building is orphaned
+    // (no customer/prospect — shouldn't happen post-PR-F, but
+    // defensive), fall back to the customers list.
     const parentHref = b.customerId
-      ? `/app/pipeline/customers/${encodeURIComponent(b.customerId)}`
+      ? `/app/customers/list?customer=${encodeURIComponent(b.customerId)}&building=${encodeURIComponent(b.id)}`
       : b.prospectId
-        ? `/app/pipeline/prospects/${encodeURIComponent(b.prospectId)}`
-        : '/app/pipeline/customers';
+        ? `/app/prospects/list?prospect=${encodeURIComponent(b.prospectId)}&building=${encodeURIComponent(b.id)}`
+        : '/app/customers/list';
     hits.push({
       kind: 'building',
       id: b.id,
@@ -855,7 +872,8 @@ export async function getGlobalSearchResults(
       id: p.id,
       label: p.name,
       sublabel: p.isDefault ? 'Price profile · default' : 'Price profile',
-      href: '/app/pipeline/profiles',
+      // V3 path (the V2 /app/pipeline/profiles is killed per PR-A).
+      href: '/app/prospects/profiles',
     });
   }
   return hits;
