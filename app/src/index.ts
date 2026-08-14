@@ -50,6 +50,8 @@ import appBidDetail from './routes/app-bid-detail';
 import appBidsPipeline from './routes/app-bids-pipeline';
 import appBidGenerator from './routes/app-bid-generator';
 import appBidWorkspace from './routes/app-bid-workspace';
+import appBidChat from './routes/app-bid-chat';
+import apiBidChatStep from './routes/api-bid-chat';
 import appLostBids from './routes/app-lost-bids';
 import appProfile from './routes/app-profile';
 import appOrgSettings from './routes/app-org-settings';
@@ -262,6 +264,16 @@ app.route('/app/pipeline/bids/generator', appBidGenerator);
 // The new workspace is the CREATE flow from the chooser. They
 // converge in PR 1b/1c when the inline edit + live PDF preview land.
 app.route('/app/pipeline/bids/workspace', appBidWorkspace);
+// Bid Generator chat (PR 3, 2026-08-13) — the "Build with chat"
+// entry point. Programmatic mode only (no LLM). PR 4 will add the
+// LLM mode. Mounted BEFORE the :id catch-all (same route-order
+// lesson as the generator and workspace routes).
+app.route('/app/pipeline/bids/chat', appBidChat);
+// Step endpoint for the chat. Mounted BEFORE /api/bids for the
+// same route-order reason as the PDF preview endpoint (the latter
+// contains /:id/pdf which would otherwise match `chat` as a
+// bid id).
+app.route('/api/bids/chat/step', apiBidChatStep);
 // :id catch-all MUST come after all literal sub-paths above.
 app.route('/app/pipeline/bids', appBidDetail);
 // Pipeline is a top-level page (kanban view of bid lifecycle) at /app/pipeline.

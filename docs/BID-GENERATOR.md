@@ -1,6 +1,6 @@
 # BID-GENERATOR.md — The new bid creation flow
 
-> **Status:** PR 0 (nav + chooser) shipped 2026-08-12. PR 1a (3-column shell) shipped 2026-08-12. PR 1b (pickers + form wiring) shipped 2026-08-12. PR 1b.2 (picker popups + areas editor) shipped 2026-08-12. **PR 1c (live PDF preview with R2 cache) shipped 2026-08-12.** **PR 1 polish pass shipped 2026-08-12.** **PR 1 UI/UX polish pass shipped 2026-08-12.** **PR 1 UI/UX polish pass v2 shipped 2026-08-12.** **PR 1 UI/UX polish pass v3 (one big card + picker/dialog fixes) shipped 2026-08-12.** **PR 1 UI/UX polish pass v4 (nested cream cards + picker triggers + dialog styling) shipped 2026-08-12.** **PR 1 UI/UX polish pass v5 (Save as draft + popup buttons + glow reduction) shipped 2026-08-12.** **PR 1d (auto-save on first render) shipped 2026-08-12.** **PR 1 UI/UX polish pass v6 (PDF gate + multi-line textareas + area-row cluster) shipped 2026-08-12.** PR 2-4 still pending.
+> **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13** (commit pending; types clean, 646 tests pass). PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per user direction 2026-08-13.
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `NAV-RESTRUCTURE.md` (where this lives in the new URL plan, incl. the Pipeline tab-subnav shape) · `LLM-SHIFT-PLAN.md` (AI metering model) · `PRICING-DECISION-LOG.md` (AI tier gates) · `PRODUCT.md` §1 (the bid is the wedge) · `V2-PLAN.md` M0 (AI bid review is the v2 sibling feature)
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -1108,12 +1108,16 @@ Three concrete fixes, all in `app-bid-workspace.ts`:
 
 ### PR 3 — The chat entry point (programmatic mode)
 
+- **SHIPPED 2026-08-13** (commit pending).
 - New route: `/app/pipeline/bids/chat`.
-- 11-question sequence (per Q5).
-- Programmatic mode: deterministic questions, no LLM.
-- `chatSessions` table (or extend the bid record with `intakeChatJson`).
-- On finish: redirect to the workspace pre-filled.
-- Tier gate: all paid tiers.
+- New API: `POST /api/bids/chat/step` + `GET` (load session) + `DELETE` (start over).
+- New `chat_sessions` table (migration 0030).
+- 11-question sequence (per Q5). Programmatic mode: deterministic, no LLM.
+- Tier gate: Solo+. Free is upsold to Solo on the chat page (defense in depth — the chooser already gates).
+- Session resumable: closing the tab mid-chat picks up at the saved step.
+- On finish (step 10, Review): creates a draft bid via the existing `commitChatToBid` helper (mirrors `bid-draft-from-preview.ts` pattern) and redirects to `/app/pipeline/bids/workspace?from=:bidId`.
+- Add-on services (step 8) get bundled into `bid.coverSubtitle` as "Add-ons: carpet, window." — the operator refines the actual line items in the workspace.
+- Building dropdown filters client-side when the customer changes (so the operator can rewind the chat without re-picking the customer).
 
 ### PR 4 — The chat entry point (LLM mode)
 

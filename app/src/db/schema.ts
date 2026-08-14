@@ -1275,3 +1275,67 @@ export const dashboardLayouts = sqliteTable(
     updatedByIdx: index('idx_dashboard_layouts_updated_by').on(t.updatedBy),
   })
 );
+
+/**
+ * PR 3 (2026-08-13) — Chat session for the Bid Generator.
+ *
+ * The "Build with chat" entry point walks the operator through 11
+ * questions one at a time, building a bid draft. This row is the
+ * per-session state container so the operator can close the tab
+ * mid-chat and resume from where they left off.
+ *
+ * Lifecycle:
+ *   1. Operator opens /app/pipeline/bids/chat. The page looks for
+ *      an in-progress session for this (org, user) — if one exists,
+ *      resume from `currentStep`. Otherwise create a new row.
+ *   2. Each Next button POSTs {sessionId, step, answer} to
+ *      /api/bids/chat/step. The endpoint validates the answer,
+ *      updates `currentStep` + `answersJson`, returns the next step.
+ *   3. On the last step (Review, step 10), the endpoint creates a
+ *      bid via the existing draft-from-preview pattern, sets
+ *      `createdBidId`, and returns the redirect URL.
+ *
+ * Mode:
+ *   'programmatic' (PR 3, this commit) — deterministic, no LLM.
+ *   'llm' (PR 4, deferred) — same session, but the answer extraction
+ *     is LLM-driven.
+ *
+ * Why answers_json (TEXT) instead of typed columns per question:
+ *   - 11 questions with heterogeneous answer types (string, number,
+ *     array of strings). A column-per-question schema is rigid.
+ *   - SQLite has no native JSON type; TEXT + a validation layer on
+ *     read is the standard pattern. Same as `bids.show_sub_categories`
+ *     (migration 0026).
+ *
+ * Indexes:
+ *   - (org_id, user_id) — lookup the active session for a user.
+ *   - (org_id, updated_at) — list / cleanup old sessions.
+ */
+export const chatSessions = sqliteTable(
+  'chat_sessions',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    currentStep: integer('current_step').notNull().default(0),
+    mode: text('mode', { enum: ['programmatic', 'llm'] })
+      .notNull()
+      .default('programmatic'),
+    answersJson: text('answers_json').notNull().default('{}'),
+    createdBidId: text('created_bid_id').references(() => bids.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgUserIdx: index('chat_sessions_org_user_idx').on(t.orgId, t.userId),
+    orgUpdatedIdx: index('chat_sessions_org_updated_idx').on(t.orgId, t.updatedAt),
+  })
+);
