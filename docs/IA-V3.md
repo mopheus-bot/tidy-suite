@@ -1,6 +1,6 @@
 # IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
 
-> **Status (2026-08-14):** DRAFT v0.8 (PR-B DEPLOYED). V0→V3 redirects + new V3 topnav + 3 Overview pages live in production at `https://tidyhq.app` (Worker `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`). 647/647 tests passing. The V0 paths `/app/prospects`, `/app/customers`, `/app/team` are repurposed as the V3 Overview URLs. V3 sub-paths (e.g. `/app/prospects/bids`, `/app/customers/invoices`) 404 (expected) until PR-C..G ship. **This is the lock-in pass. No more IA rethinks after this.**
+> **Status (2026-08-14):** DRAFT v0.8 (PR-C DEPLOYED). V0→V3 redirects + new V3 topnav + 3 Overview pages + Schedule split (Customers > Schedule + Team > Dispatch) live in production at `https://tidyhq.app` (PR-C Worker `b9c73811-fc7c-4461-b3f2-ecfb78179380`). 656/656 tests passing. The V0 paths `/app/prospects`, `/app/customers`, `/app/team` are repurposed as the V3 Overview URLs. The V2 `/app/team/schedule` route is killed — the V2→V3 smart-redirect (per §7.2.1) handles the URL migration. V3 sub-paths (e.g. `/app/prospects/bids`, `/app/customers/invoices`) 404 (expected) until PR-D..G ship. **This is the lock-in pass. No more IA rethinks after this.**
 
 ## TL;DR (1 minute skim)
 
@@ -11,7 +11,7 @@
 - **Team = people.** Roster, crews, dispatch, timesheet.
 - **Avatar dropdown:** org switcher (if multi-org) → Profile · Org settings · Billing → Help & feedback → Sign out.
 - **Conversion flow:** when a bid is `'won'`, the prospect becomes a customer (atomic: customer created, bids re-pointed, prospect marked won). Buildings and email_log re-pointing is a **known gap** in the current implementation (§5.5).
-- **V2 → V3 redirects:** every V2 URL has a 301 mapping (§7.2). **PR-0 SHIPPED** the V0→V3 single-hop redirects (single hop, no 404 window). V2→V3 redirects ship with the PRs that kill V2 routes (§9.5.1). The pill bar file is deleted, the hamburger HTML is deleted.
+- **V2 → V3 redirects:** every V2 URL has a 301 mapping (§7.2). **PR-0 SHIPPED** the V0→V3 single-hop redirects (single hop, no 404 window). **PR-C SHIPPED** the V2→V3 smart-redirect for `/app/team/schedule` (per §7.2.1). V2→V3 redirects for `/app/outbound` + `/app/pipeline/*` ship with the PRs that kill those routes (PR-D, PR-A, etc.). The pill bar file is deleted, the hamburger HTML is deleted.
 - **Future entities:** no new top-level tab without explicit sign-off (§8.2 decision tree).
 - **New pages in V3:** every V3 page is documented as MOVED (renamed/repathed), NEW (didn't exist), or UNCHANGED in §9.5.
 - **User flows:** the 7 most important flows walked end-to-end (§9.7) — first signup, daily workflow, conversion, crew, team invite, search, notifications.
@@ -20,6 +20,8 @@
 - **Keyboard shortcuts:** Cmd/Ctrl+K for search, `g`-then-letter for parent tabs, `n`-then-letter for new actions, `?` for the shortcut catalog (§9.11).
 - **PR-0 SHIPPED (2026-08-14 04:29 EDT) + hotfix shipped (04:32 EDT).** V0→V3 single-hop redirects live in production at `https://tidyhq.app` (Worker `d5ec0e79-2655-4a1c-945d-4ae96daf5099`). 653/653 tests passing. V2→V3 redirects deferred to PR-A through PR-G. See §14.1 for the deploy log + smoke test results.
 - **PR-A SHIPPED (2026-08-14 00:52 EDT).** V3 topnav live in production (Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`). 651/651 tests. Tidy monogram + 4 parent tabs + 3 hover-popups (21 subtabs total) + bell + search (disabled) + avatar dropdown. Hamburger + pill bar killed. V3 Overview pages 404 until PR-B. See §14.2 for the deploy log + smoke test results.
+- **PR-B SHIPPED (2026-08-14).** Worker `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`. The 3 V3 Overview pages are live. The V0 paths `/app/prospects`, `/app/customers`, `/app/team` are repurposed as the V3 Overview URLs. The V2 `/app/team` page moved to `/app/team/roster`. 647/647 tests. See §14.3 for the deploy log.
+- **PR-C SHIPPED (2026-08-14 01:36 EDT).** Worker `b9c73811-fc7c-4461-b3f2-ecfb78179380`. Schedule split is live. The V2 `/app/team/schedule` is replaced by `/app/customers/schedule` (day-grouped) + `/app/team/dispatch` (crew-grouped). V2→V3 smart-redirect per §7.2.1. 656/656 tests. See §14.4 for the deploy log + smoke test results.
 
 > **Author:** Morgan Getkin (drafted with user direction)
 > **Supersedes:** `NAV-RESTRUCTURE.md` (locked 2026-08-12) for the top-level parent-tab shape. V2's URL hierarchy, popup pattern, inline-edit, and form-parity refinements (§§2-5, 6a, 3.7 of NAV-RESTRUCTURE.md) are NOT invalidated — V3 is a topnav-level rethink on top of those locked foundations.
@@ -1344,7 +1346,7 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 | 38 | **PR-0 DEPLOYED (2026-08-14 04:29 EDT) + hotfix deployed (2026-08-14 04:32 EDT).** Initial deploy: commit `f9e4301`, Worker `fd83a39d-d0c1-415a-9e0d-0c6f2b9fe305`. Hotfix: commit `2c6f523`, Worker `d5ec0e79-2655-4a1c-945d-4ae96daf5099`. The hotfix constrains the V0 `:id` redirect patterns to 32-char hex (`{[a-f0-9]{32}}`) so V3 path segments (like `bids`, `list`, `invoices`) don't accidentally match. Test count: 653/653. V3 paths 404 (expected per §9.5.1) until PR-A through PR-G ship. See §14.1 for the full deploy log and smoke test results. | Morgan Getkin (deployed + hotfixed) | 2026-08-14 |
 | 39 | **PR-A DEPLOYED (2026-08-14 00:52 EDT).** Commit `721a34c`, Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`. The V3 topnav is live: Tidy monogram + 4 parent tabs + 3 hover-popups (21 subtabs total) + bell + search (disabled in PR-A, modals ship in PR-G) + avatar dropdown (replaces the V2 hamburger). The V2 pill bar is killed (13 route handlers updated). 651/651 tests passing. V3 Overview pages 404 until PR-B. See §14.2 for the full deploy log and smoke test results. | Morgan Getkin (deployed) | 2026-08-14 |
 | 40 | **PR-B DEPLOYED (2026-08-14).** Worker `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`. The 3 V3 Overview pages are live. The V0 paths `/app/prospects`, `/app/customers`, `/app/team` are repurposed as the V3 Overview URLs (the V0→V3 redirect that PR-0 installed was removed to prevent a loop). The V2 `/app/team` page moved to `/app/team/roster`. Sub-app middleware scoped to `/` (not `*`) so V3 sub-paths fall through to the parent's notFound → 404 until they ship in PR-C..G. See §14.3 for the deploy log. | Morgan Getkin (deployed) | 2026-08-14 |
-| 41 | **PR-C — Schedule split (ready to ship 2026-08-14):** the V2 `/app/team/schedule` week view splits into two V3 surfaces — `/app/customers/schedule` (when visits happen, day-grouped) and `/app/team/dispatch` (which crew is assigned, crew-grouped). Both share the same entry popup (`?entry=<id>` for detail, `?new=1` for create) via `lib/schedule-popup.ts`. The V2 `/app/team/schedule`, `/app/team/schedule/new`, and `/app/team/schedule/:id` routes are KILLED. The V2→V3 smart-redirect for `/app/team/schedule` (per §7.2.1) ships in this PR: `?customer_id=X` → `/app/customers/schedule?customer=X`, `?crew_id=X` → `/app/team/dispatch?crew=X`, no context → `/app/customers/schedule` (default to customer view). The `:id` is constrained to 32-char lowercase hex (the `generateId()` UUID format, per the PR-0 hotfix convention) so V3 path segments don't accidentally match. Both V3 pages stay Corporate-tier-gated per V2-M3 Q1. 656/656 tests passing. Deploy pending user sign-off. See §14.4 for the deploy log (pending). | Morgan Getkin (implementation shipped) | 2026-08-14 |
+| 41 | **PR-C DEPLOYED (2026-08-14 01:36 EDT).** Commits `654758a` (implementation + tests) + `5de6cd1` (doc), Worker `b9c73811-fc7c-4461-b3f2-ecfb78179380`. The V2 `/app/team/schedule` week view is split into two V3 surfaces — `/app/customers/schedule` (day-grouped) and `/app/team/dispatch` (crew-grouped). The V2 routes are killed; the V2→V3 smart-redirect (per §7.2.1) handles the URL migration: `?customer_id=X` → `/app/customers/schedule?customer=X`, `?crew_id=X` → `/app/team/dispatch?crew=X`, no context → `/app/customers/schedule` (default to customer view). Both V3 pages share a single popup config via `lib/schedule-popup.ts` (popup pattern: `?entry=<id>` for detail, `?new=1` for create). The `:id` is constrained to 32-char lowercase hex per the PR-0 hotfix convention. 656/656 tests passing. See §14.4 for the full deploy log and smoke test results. | Morgan Getkin (deployed) | 2026-08-14 |
 
 ## 11. Open questions
 
@@ -1392,7 +1394,7 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 - [x] **PR-0 DEPLOYED (decision #38):** Worker `fd83a39d-d0c1-415a-9e0d-0c6f2b9fe305` then `d5ec0e79-2655-4a1c-945d-4ae96daf5099` (hotfix). Live at `https://tidyhq.app`. See §14.1 for the deploy log.
 - [x] **PR-A DEPLOYED (decision #39):** Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`. New V3 topnav live. See §14.2 for the deploy log.
 - [x] **PR-B DEPLOYED (decision #40):** Worker `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`. The 3 V3 Overview pages are live. The V0 paths `/app/prospects`, `/app/customers`, `/app/team` are repurposed as the V3 Overview URLs (the V0→V3 redirect that PR-0 installed was removed to prevent a loop). The V2 `/app/team` page moved to `/app/team/roster`. Sub-app middleware scoped to `/` (not `*`) so V3 sub-paths fall through to the parent's notFound → 404 until they ship in PR-C..G. See §14.3 for the deploy log.
-- [x] **PR-C — Schedule split (decision #41, ready to ship 2026-08-14):** the V2 `/app/team/schedule` week view splits into two V3 surfaces — `/app/customers/schedule` (when visits happen, day-grouped) and `/app/team/dispatch` (which crew is assigned, crew-grouped). Both share the same entry popup (`?entry=<id>` for detail, `?new=1` for create) via `lib/schedule-popup.ts`. The V2 `/app/team/schedule`, `/app/team/schedule/new`, and `/app/team/schedule/:id` routes are KILLED. The V2→V3 smart-redirect for `/app/team/schedule` (per §7.2.1) ships in this PR: `?customer_id=X` → `/app/customers/schedule?customer=X`, `?crew_id=X` → `/app/team/dispatch?crew=X`, no context → `/app/customers/schedule` (default to customer view). The `:id` is constrained to 32-char lowercase hex (the `generateId()` UUID format, per the PR-0 hotfix convention) so V3 path segments don't accidentally match. Both V3 pages stay Corporate-tier-gated per V2-M3 Q1. 656/656 tests passing. See §14.4 for the deploy log (pending).
+- [x] **PR-C DEPLOYED (decision #41, 2026-08-14 01:36 EDT):** Worker `b9c73811-fc7c-4461-b3f2-ecfb78179380`. The V2 `/app/team/schedule` week view splits into two V3 surfaces — `/app/customers/schedule` (when visits happen, day-grouped) and `/app/team/dispatch` (which crew is assigned, crew-grouped). Both share the same entry popup (`?entry=<id>` for detail, `?new=1` for create) via `lib/schedule-popup.ts`. The V2 `/app/team/schedule`, `/app/team/schedule/new`, and `/app/team/schedule/:id` routes are KILLED. The V2→V3 smart-redirect for `/app/team/schedule` (per §7.2.1) is live: `?customer_id=X` → `/app/customers/schedule?customer=X`, `?crew_id=X` → `/app/team/dispatch?crew=X`, no context → `/app/customers/schedule` (default to customer view). The `:id` is constrained to 32-char lowercase hex (the `generateId()` UUID format, per the PR-0 hotfix convention) so V3 path segments don't accidentally match. Both V3 pages stay Corporate-tier-gated per V2-M3 Q1. 656/656 tests passing. All 7 V2→V3 redirect paths smoke-tested in production. See §14.4 for the full deploy log and smoke test results.
 
 ## 13. Cross-references
 
@@ -1637,15 +1639,31 @@ Ships the 3 V3 Overview pages per §2:
 
 Authenticated smoke testing requires the user to verify in the browser.
 
-### 14.4 PR-C: Schedule split — **READY TO SHIP (2026-08-14)**
+### 14.4 PR-C: Schedule split — **DEPLOYED 2026-08-14**
 
-**Commits in this PR:**
-- `feat(ia-v3): extract shared schedule-popup config into lib/schedule-popup.ts`
-- `feat(ia-v3): PR-C — schedule split (Customers > Schedule + Team > Dispatch) + V2→V3 smart-redirect (2026-08-14)`
+**Deploy status:**
 
-**Worker version (target):** TBD — deploy pending user sign-off.
+- **Deploy:** commits `654758a` (implementation + tests) + `5de6cd1` (doc) → Worker version `b9c73811-fc7c-4461-b3f2-ecfb78179380` (2026-08-14 01:36 EDT). Live at `https://tidyhq.app`. Cache purged (13 URLs).
 
-Ships the two V3 schedule surfaces per §9.5 + the V2→V3 smart-redirect per §7.2.1. The V2 `/app/team/schedule`, `/app/team/schedule/new`, and `/app/team/schedule/:id` routes are KILLED in this PR.
+**Smoke test results (2026-08-14, unauthenticated curl):**
+
+| URL | Status | Location | Notes |
+|---|---|---|---|
+| `/app/team/schedule` | 301 | `/app/customers/schedule` | V2→V3 default (no context) ✓ |
+| `/app/team/schedule?customer_id=c1b2...7890` | 301 | `/app/customers/schedule?customer=c1b2...7890` | `customer_id` → `customer` translation ✓ |
+| `/app/team/schedule?crew_id=d1b2...7890` | 301 | `/app/team/dispatch?crew=d1b2...7890` | `crew_id` → `crew` translation ✓ |
+| `/app/team/schedule?customer_id=X&crew_id=Y` | 301 | `/app/customers/schedule?customer=X` | `customer_id` wins (per §7.2.1) ✓ |
+| `/app/team/schedule?from=1753315200000` | 301 | `/app/customers/schedule?from=1753315200000` | preserves `from` ✓ |
+| `/app/team/schedule/new` | 301 | `/app/customers/schedule?new=1` | defaults to customer context ✓ |
+| `/app/team/schedule/a1b2...7890` | 301 | `/app/customers/schedule?entry=a1b2...7890` | 32-char hex `:id` constraint works ✓ |
+| `/app/customers/schedule` | 302 | `/` | V3 surface, auth middleware ✓ |
+| `/app/customers/schedule?new=1` | 302 | `/` | V3 surface, auth middleware ✓ |
+| `/app/team/dispatch` | 302 | `/` | V3 surface, auth middleware ✓ |
+| `/app/team/dispatch?new=1` | 302 | `/` | V3 surface, auth middleware ✓ |
+
+All 7 V2→V3 redirects return 301 with the correct Location. All 4 V3 surfaces return 302 to `/` (auth middleware) — the pages are registered, not 404.
+
+Authenticated smoke testing (week grid renders, popup opens) requires the user to verify in the browser.
 
 **What shipped:**
 
