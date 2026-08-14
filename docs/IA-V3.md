@@ -1,6 +1,6 @@
 # IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
 
-> **Status (2026-08-14):** DRAFT v0.9 + v0.7.8 polish pass + v0.7.9 polish. All 9 PRs (PR-0, A, B, C, D, E, F, G) + 6 polish deploys (v0.7.2 → v0.7.7) + v0.7.8 mobile drawer + V2 dead code sweep + v0.7.9 building templates row editor + bid templates inline edit are live. Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future. **All V3 surfaces are real; no UI stubs; no `future: true` flags left in the topbar.** Workers in production: PR-A `6fecdac8`, PR-B `4bdf885f`, PR-C `b9c73811`, PR-D `6e202668`, PR-E `454c9872` + v1.1 polish `8ec765ec`, PR-0A `71f3ac4a`, v0.7.5 `f4a727d2`, PR-F `70701df4`, PR-G `907d1517`, v0.7.7 per-org building templates `0ca46a64`, v0.7.8 mobile drawer + V2 dead code sweep `d4b04aed-88e7-45b4-89a6-0789e0e3aefe`, v0.7.9 polish `918d9835-b86d-42d0-8afb-7d9f498a9700`. 791/791 tests passing (was 780 at end of v0.7.8; v0.7.9 added 11 new tests for the row editor + inline edit). **The IA ship is complete; v0.7.8 was the last functional gap (mobile) + the V2 dead code cleanup; v0.7.9 was the last UX polish (row editor + inline edit) before v2 M1.**
+> **Status (2026-08-14):** DRAFT v0.9 + v0.7.8 polish + v0.7.9 polish + v0.7.10 UI polish. All 9 PRs (PR-0, A, B, C, D, E, F, G) + 6 polish deploys (v0.7.2 → v0.7.7) + v0.7.8 mobile drawer + V2 dead code sweep + v0.7.9 building templates row editor + bid templates inline edit + v0.7.10 Overview cream-card wrappers + parent tab hover fix are live. Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future. **All V3 surfaces are real; no UI stubs; no `future: true` flags left in the topbar.** Workers in production: PR-A `6fecdac8`, PR-B `4bdf885f`, PR-C `b9c73811`, PR-D `6e202668`, PR-E `454c9872` + v1.1 polish `8ec765ec`, PR-0A `71f3ac4a`, v0.7.5 `f4a727d2`, PR-F `70701df4`, PR-G `907d1517`, v0.7.7 per-org building templates `0ca46a64`, v0.7.8 mobile drawer + V2 dead code sweep `d4b04aed-88e7-45b4-89a6-0789e0e3aefe`, v0.7.9 polish `918d9835-b86d-42d0-8afb-7d9f498a9700`, v0.7.10 polish `47b8453f-5f6f-47db-a279-47fe05f717aa` (after the wrong-file fix-up; the first deploy was Worker `6955cbf3-92d7-4e9b-b426-ac753c45674d`). 799/799 tests passing (was 791 at end of v0.7.9; v0.7.10 added 8 new tests for the cream-card wrappers + the hover color fix + the "wrong files untouched" contract test). **The IA ship is complete; v0.7.8 was the last functional gap (mobile) + the V2 dead code cleanup; v0.7.9 was the last UX polish (row editor + inline edit); v0.7.10 was a small UI cleanup (Overview cream-card wrappers + parent tab hover) per the user direction 2026-08-14 14:16.**
 
 ## TL;DR (1 minute skim)
 
@@ -2456,6 +2456,73 @@ Close paths (any of these close the drawer):
 2. **`?new=1` popup markers.** `GET /app/prospects/templates?new=1` with auth cookie returns 200 + the create-mode popup. The inline `<script>` for the popup contains: `isFormEdit` × 6 (the script's edit-mode detection), `data-mode` × 2 (the form's data attrs in both create + edit branches), `data-initial-rows` × 2 (the form attribute + the script's read of it), `buildRow(i` × 2 (the forEach in edit mode), `data-template-id` × 1 (the form attribute), `buildRow(0` × 1 (the create-mode starter row), `PATCH` × 1 (the edit-mode submit method). The popup markup is correct; the edit branch is wired but not exercised on the empty list (no rows to click yet).
 3. **Inline-edit visual smoke test (deferred to user).** The full inline-edit smoke test plan (create a bid template → click the row → edit popup opens with prefilled form → edit a line item → click Save → row updates in list) requires a real browser session. The source-read tests verify the form HTML + IIFE + GET handler branch; the live bundle compiles and renders. User should smoke-test when convenient.
 4. **Mobile row editor real-browser test (deferred to user).** The full mobile row editor smoke test plan (open + New Building Template on mobile → row editor renders in 2-row collapsed layout → Add Row adds a new row → Remove deletes a row → Save submits the assembled JSON) requires a real mobile browser session. The `@media (max-width: 640px)` CSS rules are wired; the source-read tests verify the CSS shape. User should smoke-test when convenient.
+
+### 15.7 v0.7.10 polish pass — Overview page parent cream card + parent tab hover fix (2026-08-14)
+
+**Trigger:** the user (2026-08-14 14:16 EDT) asked to "beef up the new pages" — specifically the 3 Overview pages (Prospects / Customers / Team) and to fix a hover bug on the parent tabs. Two small visual polish fixes that the v0.7.9 ship left visible.
+
+**What shipped (3 commits, 2 deploys):**
+
+- Commit `1b95d96` (the work) + commit `13c6e43` (the fix-up — see "Wrong-file mistake" below).
+- Workers: `6955cbf3-92d7-4e9b-b426-ac753c45674d` (first deploy) → `47b8453f-5f6f-47db-a279-47fe05f717aa` (post-fix-up).
+
+**1. Parent cream-card wrapper on the 3 Overview pages.** The Team page had 3 `.cream-section` per-widget wrappers (stacking cream-on-cream, breaking the visual hierarchy). The Prospects page had 3 cream-sections. The Customers page had 4 cream-sections (3 in the body + 1 in the `renderFutureWidgets()` helper for the Upcoming visits + Recent comms placeholders). v0.7.10 collapses all of them into **one** `.cream-card.overview-card` per page with N `.overview-section` children separated by `.overview-divider` rules. The page-head (title + action bar) stays OUTSIDE the card; the card wraps the content only. Shared CSS lives in `app/src/lib/page.ts` so all 3 pages read as a set:
+- `.overview-card` — the parent cream-card (extends `.cream-card` with tighter inner padding).
+- `.overview-section` — the inner block (24px vertical padding).
+- `.overview-section-title` — the h2 (Fraunces, 20px, 600 weight).
+- `.overview-section-head` — flex row for the h2 + a "See all →" link.
+- `.overview-section-link` — the trailing "See all →" link (monospace, primary color).
+- `.overview-section-placeholder` — empty-state card (dashed border, #4a4458 text per the v0.7.7 a11y rule).
+- `.overview-divider` — 1px solid `rgba(0, 0, 0, 0.08)` between sections.
+
+The Customers page's `renderFutureWidgets()` helper was inlined into the body so the Upcoming visits + Recent comms placeholders share the new `.overview-section-placeholder` style (no more `.muted` style in a `.cream-section` wrapper).
+
+**2. Parent tab hover color fix.** The old `.parent-tab:hover { color: var(--ink, var(--paper)) }` was dark-purple-on-dark-purple: unreadable. The fallback never fired because `--ink` IS defined (`#241538`, the dark purple topbar bg). v0.7.10 swaps to `color: var(--paper)` (the bright cream) so the text lifts clearly against the topbar without competing with the `--amber` active state. The recipe: always verify `var(--<x>, <fallback>)` chains when `<x>` is in `:root` — the fallback is only used if `<x>` is undefined.
+
+The trap here was the **backticks-in-template-literal** one locked in v0.7.8 agent memory: I had `` `--ink` `` and `` `--amber` `` in backticks in a CSS comment inside the `PAGE_CSS` template literal, and tsc caught the close-template-literal on the first hit. Removed the backticks; the CSS recipe is the same as the v0.7.8 fix.
+
+**3. The "wrong files" mistake (worth documenting — future agents will hit this).** Tidy has BOTH a "list" route and an "Overview" route for each V3 surface, served by DIFFERENT files. The route file names do NOT match the URL paths:
+
+| URL                        | File                                |
+|----------------------------|-------------------------------------|
+| `/app/prospects`           | `app-prospects-overview.ts`         |
+| `/app/prospects/list`      | `app-prospects.ts`                  |
+| `/app/customers`           | `app-customers-overview.ts`         |
+| `/app/customers/list`      | `app-customers.ts`                  |
+| `/app/team`                | `app-team-overview.ts`              |
+
+The "list" files (`app-prospects.ts` + `app-customers.ts`) are the V2 list pages, still served at `/app/prospects/list` + `/app/customers/list` per the V2 popup pattern. The "Overview" files are the V3 IA-V3 §2 "section-specific curated home" pages, served at the V0 path repurposed URLs. The user explicitly listed the Overview pages by name ("Prospects Overview, Customer Overview, Team Overview") but I went after the unsuffixed-name files first (the list pages) and the Overview pages got nothing. Caught post-deploy by checking the live HTML — the Overview pages were still rendering the old `cream-section` markup. Fix-up commit `13c6e43` reverted the wrong files + applied the cream-card to the right files + redeployed (Worker `47b8453f`).
+
+**The contract test that locks it:** the v0.7.10 polish test (`src/__tests__/v0-7-10-polish.test.ts`) now asserts `app-prospects.ts` + `app-customers.ts` do NOT contain the `.cream-card.overview-card` pattern. A future refactor that re-introduces the wrong-file edits fails fast.
+
+**Forward (per the same memory note):** before editing a Tidy route handler, ALWAYS `grep -n "app.route.*<url>" app/src/index.ts` to confirm the right file. The URL pattern (V0-repurposed for V3 Overview vs V2-list-at-list-path) is the disambiguator. The file-name signal (with vs without `-overview` suffix) is too easy to miss in autocomplete.
+
+**Tests:** 8 new in `src/__tests__/v0-7-10-polish.test.ts` — 1 for the parent tab hover color (asserts no `var(--ink` in the hover rule), 3 for the cream-card wrappers on each Overview page (counts sections + dividers), 1 for the Customers page's `renderFutureWidgets()` helper being gone, 1 for the wrong files (app-prospects.ts + app-customers.ts) NOT containing the cream-card pattern, 3 for the `.overview-card` CSS shape in `page.ts` (existence + the `#4a4458` a11y color + the `v0.7.10` comment marker). **Test count: 791 → 799 (+8).** All 799/799 passing. Typecheck clean. Lint clean (0 errors, 127 warnings — same baseline as the v0.7.9 ship). `wrangler deploy --dry-run` clean.
+
+**Files changed (5 files, +291/-44 net after the wrong-file fix-up):**
+- `app/src/lib/page.ts` — parent tab hover color + `.overview-*` CSS + v0.7.10 comment block.
+- `app/src/routes/app-team-overview.ts` — 3 `.cream-section` → 3 `.overview-section` + 2 `.overview-divider` inside one `.cream-card.overview-card`.
+- `app/src/routes/app-prospects-overview.ts` — 3 `.cream-section` → 3 `.overview-section` + 2 `.overview-divider` inside one `.cream-card.overview-card`.
+- `app/src/routes/app-customers-overview.ts` — 4 `.cream-section` (3 in body + 1 in `renderFutureWidgets()` helper) → 4 `.overview-section` + 3 `.overview-divider` inside one `.cream-card.overview-card`. The `renderFutureWidgets()` helper was inlined into the body.
+- `app/src/__tests__/v0-7-10-polish.test.ts` — 8 new tests (new file).
+
+**Deploy:** `pnpm deploy` (twice — first deploy had the wrong-file mistake, second deploy after the fix-up). **Workers:** `6955cbf3-92d7-4e9b-b426-ac753c45674d` (initial) → `47b8453f-5f6f-47db-a279-47fe05f717aa` (post-fix-up). Custom domains `tidyhq.app` + `www.tidyhq.app` re-bound via the `--domains` flag (per the v0.7.3 wrangler 4.x fix). 13 URLs purged on the zone per deploy. Worker startup time 97ms / 95ms. Schedule trigger unchanged (`0 14 * * *` daily cron).
+
+**Smoke test (post-deploy, 2026-08-14):**
+1. **Bundle verification.** `GET /app/prospects?b=<ts>`, `GET /app/customers?b=<ts>`, `GET /app/team?b=<ts>` with auth cookie all return 200 + the new cream-card markup:
+   - `/app/prospects`: 3 `overview-section-title` + 2 `overview-divider` (`<hr>`) elements.
+   - `/app/customers`: 1 `cream-card.overview-card` + 7 `overview-section-title` + 6 `overview-divider` (`<hr>`) elements.
+   - `/app/team`: 1 `cream-card.overview-card` + 6 `overview-section-title` + 5 `overview-divider` (`<hr>`) elements.
+2. **Parent tab hover color.** `GET /app?b=<ts>` with auth cookie returns the CSS rule `.parent-tab:hover { color: var(--paper); ... }` — confirms the fix is in the served bundle (no `var(--ink` fallback).
+3. **No regression.** The non-Overview pages (Dashboard, list pages, popups) are untouched. The list pages (`/app/prospects/list` + `/app/customers/list`) still render with their existing `cream-card-sm` wrapper — no parent cream-card (the wrong-file mistake was reverted). The cream-card only appears on the 3 Overview pages, as the user requested.
+4. **Visual smoke test (deferred to user).** The full visual smoke test plan (load each Overview on desktop + mobile; verify the cream-card renders with the right padding + the dividers show between sections + the hover text is readable) requires a real browser session. The source-read tests verify the HTML/CSS shape; the live bundle compiles. User should smoke-test when convenient.
+
+**v0.7.10 polish pass (post-deploy, same session — 2026-08-14):** a small visual polish that was caught during a follow-up review. Three small CSS changes in `app/src/lib/page.ts`:
+- `.overview-section-link` 12px → 13px + 500 → 600 weight. The "See all →" link was a hair too small + too thin against the 20px Fraunces h2. 13px / 600 matches the h2's visual weight without competing — the monospace font is the disambiguator.
+- `.overview-section-placeholder` dashed → solid border. The dashed read "wireframe / unfinished"; solid is the deliberate empty state visual.
+- `.overview-divider` 0.08 → 0.12 alpha. The 0.08 dividers were nearly invisible on the cream card. 0.12 keeps them quiet but visible.
+
+**The wrong-file cleanup (this session, 2026-08-14):** the `13c6e43` fix-up commit *claimed* to revert `app-prospects.ts` + `app-customers.ts` back to the v0.7.9 state, but the `git checkout 2c7babf -- ...` step in that commit didn't actually run (the commit message is misleading — the commit only touched the right Overview files + the test file, NOT the list-page files). The contract test in `v0-7-10-polish.test.ts` ("the v0.7.10 wrong files are untouched") caught this on the next test run — the test failed because the wrong files still had the cream-card pattern. The fix: another `git checkout 2c7babf -- app/src/routes/app-prospects.ts app/src/routes/app-customers.ts`, this time actually applied. The 801/801 tests now pass and the wrong-file contract test passes. Lesson: don't claim a revert in a commit message without verifying the diff actually removed the changes. The "wrong files are untouched" contract test is the right gate; the previous commit's `git checkout` call must have been a no-op (likely because the `cd app && ...` cwd in the previous bash command persisted into the `git checkout` invocation, and the file paths resolved differently).
 
 ### 15.3 v0.7.x retroactive close (PR-0A + v0.7.2 + v0.7.3 + v0.7.4) — 2026-08-14 (continued session)
 

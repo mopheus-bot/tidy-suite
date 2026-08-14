@@ -467,8 +467,12 @@ a:hover { color: var(--terra-deep); }
 }
 .overview-section-link {
   font-family: ui-monospace, 'JetBrains Mono', monospace;
-  font-size: 12px;
-  font-weight: 500;
+  /* v0.7.10 polish: 12px → 13px + 500 → 600. The link was a
+   * hair too small + too thin against the 20px Fraunces h2.
+   * 13px / 600 matches the h2's visual weight without
+   * competing — the monospace font is the disambiguator. */
+  font-size: 13px;
+  font-weight: 600;
   color: var(--primary, #663399);
   text-decoration: none;
   letter-spacing: 0.02em;
@@ -481,8 +485,12 @@ a:hover { color: var(--terra-deep); }
   text-align: center;
   font-size: 13px;
   color: #4a4458;
+  /* v0.7.10 polish: dashed → solid. The dashed border read
+   * "wireframe / unfinished" against the cream card. Solid
+   * (same color, just no dashes) reads as a deliberate empty
+   * state — same info, more polished. */
   background: rgba(0, 0, 0, 0.03);
-  border: 1px dashed rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(0, 0, 0, 0.10);
   border-radius: 10px;
 }
 .overview-section-placeholder a {
@@ -491,7 +499,11 @@ a:hover { color: var(--terra-deep); }
 }
 .overview-divider {
   border: 0;
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  /* v0.7.10 polish: 0.08 → 0.12. The 0.08 alpha was so
+   * subtle on the cream card that the dividers nearly
+   * disappeared. 0.12 keeps them quiet (still soft) but
+   * visible — the eye can now scan the sections. */
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
   margin: 0;
   height: 0;
 }
