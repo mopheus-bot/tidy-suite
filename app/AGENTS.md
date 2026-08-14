@@ -174,7 +174,7 @@ app/
 
 ## Topbar JS trap (locked 2026-08-14)
 
-`app/src/lib/page.ts` ships an inline `<script>` inside the `renderShell()` HTML string. The IIFEs (avatar click handler, parent popup JS, bfcache invalidation) are inside a template literal. **TypeScript does NOT parse template-literal contents** — it treats them as opaque strings. A stray `});` from an edit breaks the whole script. 659/659 tests pass + `tsc --noEmit` clean + the deployed Worker compiles, but the browser throws `Script parse error: Unexpected token '}'` and **every JS handler in the topbar silently fails** (CSS-only UI keeps working, which masks the issue).
+`app/src/lib/page.ts` ships an inline `<script>` inside the `renderShell()` HTML string. The IIFEs (avatar click handler, parent popup JS, bfcache invalidation, search/bell modals, mobile-drawer IIFE) are inside a template literal. **TypeScript does NOT parse template-literal contents** — it treats them as opaque strings. A stray `});` from an edit breaks the whole script. 659/659 tests pass + `tsc --noEmit` clean + the deployed Worker compiles, but the browser throws `Script parse error: Unexpected token '}'` and **every JS handler in the topbar silently fails** (CSS-only UI keeps working, which masks the issue).
 
 **Rule (locked 2026-08-14):** after ANY edit to the inline `<script>` in `page.ts`, run this one-liner to catch syntax errors that tsc + tests miss:
 
@@ -183,6 +183,8 @@ node -e "const m=require('fs').readFileSync('src/lib/page.ts','utf8').match(/<sc
 ```
 
 Add this as a pre-commit hook or a CI step. Symptom when this is broken: parent popup works (CSS), avatar menu / `?entry=:id` URL auto-open / bfcache refresh all silently fail. The topbar renders but the JS never runs. Look for the `Unexpected token` error in browser DevTools.
+
+**Related trap (locked 2026-08-14, v0.7.8 mobile drawer):** the **CSS inside the `PAGE_CSS` template literal** has the same issue with **backticks in comments**. `app/src/lib/page.ts` exports `PAGE_CSS` as a big template literal containing all the brand CSS. The TS compiler does NOT parse template-literal contents. A stray backtick in a CSS comment (e.g. `/* Override the desktop \`:hover\` / \`:focus-within\` show rule */`) breaks the outer template literal — the error appears on the line AFTER the offending backtick because the parser already treated the rest of the literal as code. The `tsc --noEmit` check is the only thing that catches this; vitest, eslint, and wrangler's bundle step don't see it (vitest is the first line of defense). **Rule (locked 2026-08-14):** never use backticks in any comment inside a TS template literal. Use plain prose ("the :hover / :focus-within pseudo-classes") or different notation. The v0.7.8 mobile drawer hit this exact trap in the .parent-popup override comment — fixed in the same commit. The 2026-08-14 backticks-in-TL trap in agent memory captures the same pattern across 3 different files in one session.
 
 ## Tier-gate pattern (locked 2026-08-14, v0.7.3)
 
@@ -249,7 +251,7 @@ Full plan in `docs/DESIGN.md` §10a. Three paths on a spectrum:
 
 ## Out of scope (v0.9 — V3 topnav + surfaces live)
 
-**Done (V3 launch, 2026-08-14 — see `docs/IA-V3.md` §14 for the full deploy log):**
+**Done (V3 launch + 8 polish deploys, 2026-08-14 — see `docs/IA-V3.md` §14 + §15 for the full deploy log):**
 - [x] PR-0: V0→V3 single-hop redirects (Worker `d5ec0e79`, deployed 2026-08-14 04:32 EDT)
 - [x] PR-A: V3 topnav (Worker `6fecdac8`, deployed 2026-08-14 00:52 EDT) — Tidy monogram + 4 parent tabs + 3 hover-popups (21 subtabs) + bell + search (disabled) + avatar dropdown. Hamburger + pill bar killed.
 - [x] PR-A hotfix: hover-popup show + keep-open + instant-close (Workers `534a1d3c` / `8436f39f` / `43078743` / `0900d220`)
@@ -259,13 +261,24 @@ Full plan in `docs/DESIGN.md` §10a. Three paths on a spectrum:
 - [x] PR-D: Comms split (Worker `6e202668`, deployed 2026-08-14) — `/app/prospects/comms` (pre-sale) + `/app/customers/comms` (post-sale) + `/app/customers/invoices` (V2 invoice list at V3 path) + V2→V3 redirects for `/app/outbound/*`.
 - [x] PR-E v1: 3 NEW V3 surfaces (Worker `454c9872`, deployed 2026-08-14 03:03 EDT) — `/app/prospects/templates` (bid templates), `/app/customers/building-templates` (building templates), `/app/customers/contracts` (STUB). Unflagged 3 subtabs. Crews stays future.
 - [x] PR-E v1.1 polish (Worker `8ec765ec`, deployed 2026-08-14 03:23 EDT) — structured row editor for the bid templates create form + per-row Delete button.
-- [x] 33+ migrations applied. Latest enforces `bids.segment` enum.
+- [x] PR-0A: V2→V3 redirects + V2 handler re-homing (Workers `2204cd54` then `71f3ac4a`, deployed 2026-08-14) — 12 V2 handler mounts re-homed to V3 paths + 13 V2→V3 301 redirects.
+- [x] v0.7.2: topnav popup footer "View all" → list page (Worker `015b5017`, deployed 2026-08-14 04:08 EDT)
+- [x] v0.7.3: pre-launch tier-gate fix + Prospects sub-tab reorder + building templates new + Import move (Workers `fd7a0022` + `d619bc9a`, deployed 2026-08-14 04:38 EDT)
+- [x] v0.7.4: Price Profiles in Customers popup (Worker `bbcced43`, deployed 2026-08-14 04:44 EDT)
+- [x] v0.7.5: Crews read-only directory (Worker `f4a727d2`, deployed 2026-08-14) — un-flags the last `future: true` subtab. Crews data model + building UX still deferred to v2 M1.
+- [x] PR-F: Conversion gap fixes (Worker `70701df4`, deployed 2026-08-14) — buildings + email_log re-point + bids_followups cancellation in `convertProspectToCustomer()`. Migration 0034. 10 new conversion tests.
+- [x] PR-G: Search + notifications (Worker `907d1517`, deployed 2026-08-14) — Cmd/Ctrl+K search modal (name + email/phone match, MVP, 7 entity kinds with V3 hrefs) + bell drawer (last 20 derived events).
+- [x] PR-G polish: search close-on-blurb + notifications v1.1 (deployed 2026-08-14)
+- [x] v0.7.6: Pass 12 a11y sweep (Worker `f86d8156`, deployed 2026-08-14) — 13 contrast regressions + 4 focus states fixed on the new topbar + Crews surfaces. 14 new tests.
+- [x] v0.7.7: per-org building templates (Worker `0ca46a64`, deployed 2026-08-14) — migration 0035 (synthetic `id` PK + `org_id` column + 2 partial unique indexes). 19 new tests.
+- [x] v0.7.7: Pass 13 a11y sweep (Worker `e3eaae1c`, deployed 2026-08-14) — 118 rgba→#4a4458 substitutions across 18 deferred V3 surfaces. 33 new tests.
+- [x] v0.7.7 cleanup: 8 `verify-*@tidyhq.app` test users + 11 `Test's Cleaning Co.` orgs deleted from production D1. `tidy-test-account` user intact.
+- [x] **v0.7.8: mobile drawer for V3 topbar + V2 dead code sweep (Worker `d4b04aed`, deployed 2026-08-14 17:36 EDT)** — per IA-V3 §3.4 spec (drawer re-uses the existing `.parent-popup` element, no DOM duplication). `renderTopbarModalsScript()` got a new IIFE that toggles `.is-open` on parent tab tap (mobile only) + matchMedia resize cleanup. `closeAll()` in the search/bell IIFE also closes the drawer. Reduced-motion fallback. V2 dead code removed (~465 lines: `.tab-segmented` + `.tab-subnav` + `.topbar-hamburger*` + `.topbar-menu*` + `.hamburger-line` CSS; the hamburger `topbarRight` HTML in `renderShell`; the inline org-switcher JS; the `TopNavItem` / `APP_TOPNAV` / `renderTabSubnav` / `TabSubnavItem` / `PIPELINE_SUBNAV*` exports; 23 route handlers cleaned). 21 new tests. 780/780 tests passing.
+- [x] 35+ migrations applied. Latest is migration 0035 (per-org building templates).
 
 **Pending (next session — see `docs/IA-V3.md` §15.2):**
-- [ ] PR-F: Conversion gap fixes — extend `convertProspectToCustomer()` to handle buildings re-point, email_log re-point, bids_followups cancellation. Add `app/src/__tests__/conversion.test.ts` (use local D1 fixture, NEVER hit the live API — see §15.1 spam policy).
-- [ ] PR-G: Search + notifications — Cmd/Ctrl+K search modal (name + email/phone match, MVP) + bell modal (last 20 events, derived-event aggregation per §1.3.1).
-- [ ] Manual cleanup: delete the ~20 `verify-*@tidyhq.app` test accounts + their auto-created `Test's Cleaning Co.` orgs from the production D1. Bulk-mark the spam welcome emails in Resend so the domain reputation recovers.
-- [ ] `/app/team/crews` subtab (data model + UI). v2 M1. Stays `future: true` until then.
+- [ ] **v0.7.9 polish pass**: dynamic row editor for the `+ New Building Template` popup (currently uses a JSON textarea) + inline-edit drawer for bid templates (currently create-only with per-row delete; click-row-to-edit is a follow-up). Mirrors what v0.7.1.1 did for bid templates create. ~1-2 days. Last UX-grade polish before v2 M1.
+- [ ] v2 M1 (full features, not polish): contracts table + page (real, not stub), conversion atomicity + idempotency, crews data model + building UI, customer-churn re-engagement surface. Per IA-V3 §11 "Open questions (deferred)" — all explicitly out of V3 scope.
 
 **Deferred (not in scope of this session):**
 - User invites (multi-org exists; invite flow doesn't yet)

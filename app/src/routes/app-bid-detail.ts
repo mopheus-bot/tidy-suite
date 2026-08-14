@@ -17,7 +17,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { docusealConfigured } from '../lib/docuseal';
 
 const appBidDetail = new Hono<{
@@ -91,7 +91,6 @@ appBidDetail.get('/:id', async (c) => {
         body: `<div class="shell-narrow"><span class="eyebrow">404</span><h1>Bid not found</h1><p style="color:var(--paper-2);margin:16px 0 24px;">This bid may have been deleted or doesn't belong to your org.</p><a class="btn" href="/app/pipeline/bids">← Back to bids</a></div>`,
         env: 'signed-in',
         user,
-        topnav: APP_TOPNAV,
       currentPath: c.req.path,
         orgs: orgs as OrgSummary[],
         trial,
@@ -775,7 +774,6 @@ appBidDetail.get('/:id', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,

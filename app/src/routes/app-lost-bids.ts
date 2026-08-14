@@ -28,7 +28,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
 import {
   renderEntityPopup,
@@ -769,7 +769,6 @@ appLostBids.get('/', async (c) => {
       body: pageBody,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,

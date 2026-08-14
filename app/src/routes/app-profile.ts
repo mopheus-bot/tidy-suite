@@ -22,7 +22,6 @@ import {
   renderShell,
   type SessionUser,
   type OrgSummary,
-  APP_TOPNAV,
 } from '../lib/page';
 import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
 
@@ -69,7 +68,6 @@ appProfile.get('/', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,

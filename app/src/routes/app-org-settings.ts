@@ -39,7 +39,6 @@ import {
   renderShell,
   type SessionUser,
   type OrgSummary,
-  APP_TOPNAV,
 } from '../lib/page';
 import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
 import { getResendDomain, type DnsRecord, type ResendDomain } from '../lib/email';
@@ -164,7 +163,6 @@ appOrgSettings.get('/', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,

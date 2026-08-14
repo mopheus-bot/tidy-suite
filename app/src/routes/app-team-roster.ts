@@ -23,7 +23,7 @@ import { asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { createAuth } from '../lib/auth';
-import { escape, renderShell, type SessionUser, type OrgSummary, APP_TOPNAV,  } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary,  } from '../lib/page';
 import { readSort, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
 import {
@@ -49,7 +49,6 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-const TOPNAV = APP_TOPNAV;
 
 type TeamSortField = 'name' | 'role' | 'joined';
 const TEAM_SORT_FIELDS = ['name', 'role', 'joined'] as const;
@@ -594,7 +593,6 @@ function renderTeamPage(opts: {
     body,
     env: 'signed-in',
     user,
-    topnav: APP_TOPNAV,
     currentPath: opts.currentPath,
     orgs: opts.orgs,
     trial: opts.trial,

@@ -264,132 +264,17 @@ a:hover { color: var(--terra-deep); }
   color: var(--paper);
 }
 /* Topnav — segmented control (4 high-level sections).
- * The 4 tabs sit inside a single rounded container with a subtle
- * purple-tinted background. The active segment gets a primary-gradient
- * fill with a soft inner highlight. Inactive segments are transparent
- * with amber text, lifting to a low-alpha primary tint on hover.
  *
- * On mobile (<=768px) the segmented control is hidden — the
- * hamburger button becomes the primary nav and the 4 sections
- * appear in the merged sheet. See the .topbar-menu-section--mobile-only
- * class below.
+ * v0.7.8 (2026-08-14): the V2 segmented control + sub-nav pill
+ * bar + hamburger menu were all replaced by the V3 topbar (parent
+ * tabs + hover-popup + avatar dropdown + mobile drawer) in PR-A
+ * (2026-08-14). The CSS for the V2 nav was kept around as dead
+ * code per the §14.2 follow-up note. Removed in v0.7.8.
  *
- * Per NAV-RESTRUCTURE.md section 1 (2026-08-11). */
-.tab-segmented {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: 24px;
-  padding: 4px;
-  background: rgba(36, 21, 56, 0.7);
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  box-shadow: inset 0 1px 0 rgba(245, 239, 230, 0.04);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-.tab-segmented a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 18px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  /* v0.11.2 (2026-08-12): nav text follows the same grey → cream
-     → amber pattern as the button system. Default is paper-2 grey
-     (neutral), hover is paper cream (interactive), and the active
-     tab is the brand amber — a "you are here" signal that ties
-     the active nav to the CTA amber (the same accent used for
-     money / subscription buttons). The previous purple-pill
-     active state was louder than the page's primary buttons; the
-     amber-text active is consistent with the system and quieter
-     by comparison. */
-  color: var(--paper-2);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, transform 100ms ease;
-}
-.tab-segmented a:hover {
-  color: var(--paper);
-  background: rgba(245, 239, 230, 0.06);
-}
-.tab-segmented a:active { transform: translateY(1px); }
-.tab-segmented a.active {
-  color: var(--amber);
-  font-weight: 600;
-  text-shadow: 0 0 16px rgba(232, 184, 71, 0.25);
-}
-.tab-segmented a.active:hover {
-  color: #F5D678;
-}
-.tab-segmented a:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
-  outline-offset: 3px;
-}
-
-/* NAV-RESTRUCTURE tab sub-nav (2026-08-11) — a horizontal pill
-   bar that sits on each topnav tab's landing page (Pipeline /
-   Team / Invoicing / Dashboard) and shows the sub-pages for that
-   section. Sits below the page-head, above the page body. On
-   mobile it stacks the same way the topnav's mobile sheet does.
-   The active item gets the same primary-gradient treatment as
-   the topnav's active segment. */
-.tab-subnav {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 0 0 24px 0;
-  padding: 4px;
-  background: rgba(245, 239, 230, 0.04);
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  width: fit-content;
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-.tab-subnav a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 16px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  color: var(--paper-2);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 300ms ease, text-shadow 200ms ease, transform 100ms ease;
-}
-.tab-subnav a:hover {
-  color: var(--paper);
-  background: rgba(245, 239, 230, 0.06);
-}
-.tab-subnav a:active { transform: translateY(1px); }
-.tab-subnav a.active {
-  /* v0.11.2: amber text, no purple pill — matches the topbar
-     nav and the button system's "you are here" treatment. */
-  color: var(--amber);
-  font-weight: 600;
-  text-shadow: 0 0 16px rgba(232, 184, 71, 0.25);
-}
-.tab-subnav a.active:hover {
-  color: #F5D678;
-    color-mix(in srgb, var(--primary) 65%, transparent) 100%
-  );
-}
-.tab-subnav a:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
-  outline-offset: 3px;
-}
-@media (max-width: 600px) {
-  .tab-subnav {
-    width: 100%;
-    overflow-x: auto;
-  }
-}
+ * The V3 topbar styles live further down in this file under the
+ * "IA-V3 (2026-08-14) — V3 Topnav" section. The mobile drawer
+ * styles for the V3 parent tabs live in the @media (max-width:
+ * 768px) block at the top of that section. */
 
 /* btn-amber — the global primary CTA. Was previously defined only
    on /app/team, which meant every other page (schedule-new,
@@ -443,138 +328,6 @@ a:hover { color: var(--terra-deep); }
 .btn-amber:focus-visible {
   outline: 2px solid color-mix(in srgb, #E8B847 90%, transparent);
   outline-offset: 3px;
-}
-
-/* §21 — Hamburger menu (topbar right side, signed-in only).
-   The 5 topbar items (org picker, Profile, Settings, Concierge,
-   Sign out) collapse into a single 36x36 button that opens a
-   cream-card popup. Mobile-first, but consistent across breakpoints. */
-.topbar-hamburger-wrap { position: relative; display: inline-flex; align-items: center; }
-.topbar-hamburger {
-  width: 36px; height: 36px;
-  border-radius: 50%;
-  border: 1px solid var(--rule);
-  background: rgba(245, 239, 230, 0.04);
-  color: var(--paper);
-  display: inline-flex; align-items: center; justify-content: center;
-  flex-direction: column; gap: 4px;
-  cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease, transform 200ms ease;
-}
-.topbar-hamburger:hover { background: rgba(245, 239, 230, 0.08); border-color: var(--rule-strong); }
-.topbar-hamburger[aria-expanded="true"] { background: rgba(245, 239, 230, 0.10); border-color: var(--rule-strong); }
-.topbar-hamburger:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent); outline-offset: 3px; }
-.hamburger-line {
-  display: block;
-  width: 16px; height: 2px;
-  background: currentColor;
-  border-radius: 1px;
-  transition: transform 200ms ease, opacity 150ms ease;
-}
-.topbar-hamburger[aria-expanded="true"] .hamburger-line:nth-child(1) { transform: translateY(6px) rotate(45deg); }
-.topbar-hamburger[aria-expanded="true"] .hamburger-line:nth-child(2) { opacity: 0; }
-.topbar-hamburger[aria-expanded="true"] .hamburger-line:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
-.topbar-menu {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: 10px;
-  width: 280px;
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
-  border-radius: 14px;
-  padding: 6px;
-  box-shadow:
-    0 0 36px 8px rgba(167, 139, 250, 0.18),
-    0 12px 32px rgba(0, 0, 0, 0.45),
-    0 2px 6px rgba(0, 0, 0, 0.25);
-  z-index: 100;
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  transform-origin: top right;
-  animation: topbar-menu-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.topbar-menu[hidden] { display: none; }
-@keyframes topbar-menu-in {
-  from { opacity: 0; transform: scale(0.96) translateY(-6px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .topbar-menu { animation: none; }
-}
-/* Backdrop overlay — only rendered on mobile when the sheet is open.
-   The .topbar-menu-backdrop is a sibling of the menu; the JS adds/
-   removes it. Desktop uses outside-click instead. */
-.topbar-menu-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 99;
-  animation: topbar-backdrop-in 200ms ease;
-}
-@keyframes topbar-backdrop-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .topbar-menu-backdrop { animation: none; }
-}
-.topbar-menu-section { padding: 6px 0; }
-.topbar-menu-label {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.72);
-  padding: 8px 12px 4px;
-}
-.topbar-menu-item {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 12px;
-  border: 0;
-  background: transparent;
-  border-radius: 8px;
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-  text-decoration: none;
-  transition: background 150ms ease, color 150ms ease;
-}
-.topbar-menu-item:hover { background: var(--rule); }
-.topbar-menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.topbar-menu-item.danger { color: var(--danger); }
-.topbar-menu-item.danger:hover { background: rgba(199, 90, 60, 0.12); }
-/* The active section in the merged sheet (e.g. when the user is
-   on /app/team and the hamburger shows "Team" highlighted).
-   The segmented control on desktop is the primary indicator; the
-   active class here mirrors the same visual on mobile. */
-.topbar-menu-item.active {
-  background: color-mix(in srgb, var(--primary) 10%, transparent);
-  color: var(--primary);
-  font-weight: 600;
-}
-.topbar-menu-item.active::before {
-  content: '';
-  display: inline-block;
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--primary);
-  margin-right: 8px;
-  flex-shrink: 0;
-}
-/* Org switcher rows live inside the popup Section 1; reuse the
-   existing .org-menu-item styles but lock the colors for the
-   light popup background (ink + rule work in both contexts). */
-.topbar-menu .org-menu-item { color: var(--ink); }
-.topbar-menu .org-menu-item:hover { background: var(--rule); color: var(--ink); }
-.topbar-menu .org-menu-item.active { background: rgba(102, 51, 153, 0.10); color: var(--ink); }
-.topbar-menu-divider {
-  height: 1px;
-  background: rgba(0, 0, 0, 0.10);
-  margin: 4px 0;
 }
 
 /* Shell */
@@ -3043,46 +2796,18 @@ input[type="date"].form-search,
   .page-head h1 { font-size: 32px; }
   .shell, .shell-narrow { padding: 32px 20px 48px; }
   .topbar { padding: 12px 20px; }
-  .tab-segmented { display: none; }
-  .topbar-hamburger { width: 40px; height: 40px; }
-  /* The hamburger menu is a full-height sheet on mobile.
-     Slides in from the right; the desktop popup animation
-     flips to a translateX transform on mobile. The sheet
-     shadows the page content for depth. */
-  .topbar-menu {
-    position: fixed;
-    top: 0; right: 0;
-    width: min(100%, 360px);
-    height: 100vh;
-    height: 100dvh;
-    margin-top: 0;
-    border-radius: 0;
-    border-left: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
-    border-top: 0; border-right: 0; border-bottom: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    transform-origin: right center;
-    animation: topbar-sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
-    box-shadow: -16px 0 48px rgba(0, 0, 0, 0.45);
-  }
-  @keyframes topbar-sheet-in {
-    from { transform: translateX(100%); }
-    to   { transform: translateX(0); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .topbar-menu { animation: none; }
-  }
-  .topbar-menu-section--mobile-only { display: block; }
-  .topbar-menu-divider--mobile-only { display: block; }
+  /* v0.7.8 (2026-08-14): the .tab-segmented + .topbar-hamburger +
+   * .topbar-menu (and their mobile sheet transform) were the V2
+   * nav. The V3 topbar (parent tabs + avatar dropdown + mobile
+   * drawer) replaced all of it in PR-A (2026-08-14). The CSS for
+   * the V2 nav was kept around as dead code per the §14.2
+   * follow-up note. Removed in v0.7.8. The mobile drawer for
+   * the V3 topbar lives in the @media block at the top of the
+   * topbar-v3 section. */
   .preview-card { position: static; }
   .area-row { grid-template-columns: 1fr; }
   .field-row { flex-direction: column; }
 }
-/* Sections that ONLY render on mobile (the 4 topnav sections
-   inside the merged sheet). Hidden on desktop because the
-   segmented control is the primary nav. */
-.topbar-menu-section--mobile-only { display: none; }
-.topbar-menu-divider--mobile-only { display: none; }
 
 /* Trial countdown banner (v0.8, week 7) */
 .trial-banner {
@@ -6666,9 +6391,105 @@ ${appFooterCss()}
   .icon-btn, .avatar-btn {
     width: 32px; height: 32px;
   }
+  /* Hover-popup is desktop-only. On touch devices, :hover
+   * never fires reliably, so the popup is permanently hidden.
+   * The mobile drawer (below) takes over for subtab access. */
   .parent-tab-wrap:hover .parent-popup,
   .parent-tab-wrap:focus-within .parent-popup {
     display: none;
+  }
+  /* v0.7.8 (2026-08-14) — Mobile drawer for the V3 topbar.
+   * Per IA-V3.md §3.4: "Mobile (<768px): no hover-popup. Tap
+   * parent tab → opens full-width drawer (slide-in from left,
+   * 280px wide). Drawer lists the same subtabs with the same
+   * descriptions, but full-width. Tap subtab → navigates and
+   * closes drawer."
+   *
+   * The drawer re-uses the existing .parent-popup element (the
+   * same 21 subtabs across 3 instances — Prospects / Customers
+   * / Team) instead of duplicating markup. On mobile, the
+   * popup becomes a fixed-positioned left-edge drawer. The
+   * .is-open class (toggled by JS on parent tab tap) slides it
+   * in from off-screen. Tap outside (backdrop) or Esc closes
+   * the drawer — see the mobile-drawer IIFE in
+   * renderTopbarModalsScript. */
+  .parent-popup {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: min(280px, 80vw);
+    max-width: 320px;
+    min-width: 0;
+    margin: 0;
+    border-radius: 0;
+    border: 0;
+    border-right: 1px solid rgba(0, 0, 0, 0.12);
+    box-shadow: 16px 0 32px rgba(15, 8, 28, 0.18);
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    z-index: 201;
+    /* Override the desktop :hover / :focus-within show rule
+     * (which is display: block). On mobile, the popup is only
+     * visible when JS adds .is-open (the parent tab click
+     * handler). The !important is needed because the desktop
+     * rule has higher specificity (:hover / :focus-within
+     * selectors outrank plain class selectors). */
+    display: block !important;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateX(-100%);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                opacity 180ms ease,
+                visibility 0s linear 220ms;
+  }
+  .parent-popup.is-open {
+    visibility: visible;
+    opacity: 1;
+    transform: translateX(0);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                opacity 180ms ease,
+                visibility 0s linear 0s;
+  }
+  .parent-popup .parent-popup-section {
+    /* Tighter top padding on mobile — the drawer has no popup
+     * shadow above it, so we don't need the desktop "breathing
+     * room" gap. The user reads top-down on a phone. */
+    padding: 20px 20px 8px;
+    font-size: 11px;
+  }
+  .parent-popup .subtab {
+    /* Larger tap targets on mobile (WCAG 2.5.5 AAA: 44x44).
+     * The desktop default is 44px min-height which is already
+     * AAA — we add a bit more padding here to feel comfortable
+     * on a touch device. */
+    padding: 14px 20px;
+    min-height: 52px;
+  }
+  .parent-popup .subtab-label {
+    font-size: 15px;
+  }
+  .parent-popup .subtab-desc {
+    font-size: 13px;
+    line-height: 1.45;
+    margin-top: 4px;
+  }
+  /* The "→" hover arrow on .subtab::after doesn't make sense
+   * on touch (no hover state) — hide it on mobile to keep the
+   * drawer visually clean. */
+  .parent-popup .subtab::after { display: none; }
+  .parent-popup .subtab.active::after { display: none; }
+  /* The "View all" footer is still useful on mobile but can
+   * be a bit tighter. */
+  .parent-popup-footer { padding: 8px 12px 12px; }
+  .parent-popup-footer a { padding: 10px 12px; }
+  /* The backdrop that closes the drawer on tap. We reuse the
+   * existing [data-modal-backdrop] element (shared with the
+   * search modal + bell drawer) — no new DOM, no new z-index
+   * hierarchy. The existing closeAll() in renderTopbarModalsScript
+   * now also removes .is-open from any open drawer. */
+  @media (prefers-reduced-motion: reduce) {
+    .parent-popup { transition: none; }
+    .parent-popup.is-open { transition: none; }
   }
 }
 
@@ -6857,7 +6678,23 @@ export function escape(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 }
 
-export type TopNavItem = { href: string; label: string; active?: boolean };
+/* v0.7.8 (2026-08-14): the V2 `TopNavItem` type + `APP_TOPNAV`
+ * export + `renderShell` `topnav` param + `navHtml` + `topbarRight`
+ * were the V2 segmented-control + hamburger nav from
+ * NAV-RESTRUCTURE.md PR 1 (2026-08-11). The V3 topbar (parent
+ * tabs + hover-popup + avatar dropdown + mobile drawer) replaced
+ * the V2 nav in PR-A (2026-08-14). The route handlers still pass
+ * `topnav: APP_TOPNAV` to `renderShell` for backwards-compat, but
+ * the param is ignored (the V3 topbar always shows the 4 parent
+ * tabs). The exports are still importable but no longer rendered.
+ *
+ * Removed in v0.7.8: `TopNavItem`, `APP_TOPNAV`, the `topnav` and
+ * `navHtml` block in renderShell, the hamburger `topbarRight` block
+ * in renderShell, and the org-switcher handler that closed the
+ * hamburger popup. Route handlers that passed `topnav: APP_TOPNAV`
+ * will need to drop the import + the param. (See the route handler
+ * sweep in the same v0.7.8 commit — imports of `APP_TOPNAV` are
+ * removed too.) */
 
 /**
  * IA-V3 (2026-08-14) — parent tab + subtab data structures for the new
@@ -7580,6 +7417,16 @@ export function renderTopbarModalsScript(): string {
         backdrop.hidden = true;
         searchModal.hidden = true;
         bellDrawer.hidden = true;
+        // v0.7.8 (2026-08-14): also close any open mobile
+        // drawer (a parent tab's .parent-popup with .is-open).
+        // The search modal, bell drawer, and mobile drawer all
+        // share this single close path — Esc + backdrop click
+        // close all three at once. Without this, the drawer
+        // would stay open if the user opened the bell from
+        // the (still-open) drawer.
+        document.querySelectorAll('.parent-popup.is-open').forEach(function (p) {
+          p.classList.remove('is-open');
+        });
         document.removeEventListener('keydown', onKeydown);
       }
       function onKeydown(ev) {
@@ -7763,106 +7610,132 @@ export function renderTopbarModalsScript(): string {
           openSearch();
         }
       });
+
+      // v0.7.8 (2026-08-14) — Mobile drawer for the V3 topbar.
+      //
+      // Per IA-V3.md §3.4: on mobile (<768px), tapping a parent
+      // tab opens a full-width left drawer listing the subtabs
+      // for that section (instead of navigating to the parent
+      // Overview, which the desktop hover-popup reaches by
+      // clicking the "Overview" subtab inside the popup).
+      //
+      // The drawer re-uses the existing .parent-popup element
+      // (the same 21 subtabs across 3 instances — Prospects /
+      // Customers / Team). The mobile CSS in page.ts positions
+      // the popup as a fixed left-edge drawer; .is-open slides
+      // it in. This IIFE just toggles .is-open on tap.
+      //
+      // On desktop, :hover / :focus-within drives the popup, and
+      // this IIFE is a no-op (we check isMobile() on every
+      // event and skip if the viewport is wide). The desktop
+      // parent tab click is allowed to navigate as before (to
+      // the parent Overview), preserving the existing
+      // keyboard-accessible click → Overview path.
+      //
+      // Close paths (any of these close the drawer):
+      //   1. Tap on the backdrop (shared with search + bell)
+      //   2. Esc key
+      //   3. Tap a subtab inside the drawer (closes + navigates)
+      //   4. Resize from mobile to desktop (cleanup)
+      (function () {
+        function isMobile() {
+          return window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+        }
+        // Initial wiring — bind click handlers on all parent tabs.
+        // The handlers re-check isMobile() on every event, so they
+        // automatically become no-ops on desktop (or after a resize
+        // to desktop) without needing to rebind.
+        var parentTriggers = document.querySelectorAll('[data-parent-tab]');
+        parentTriggers.forEach(function (trigger) {
+          trigger.addEventListener('click', function (ev) {
+            if (!isMobile()) return; // desktop: let the link navigate
+            ev.preventDefault();
+            var wrap = trigger.closest && trigger.closest('.parent-tab-wrap');
+            if (!wrap) return;
+            var popup = wrap.querySelector('[data-parent-popup]');
+            if (!popup) return;
+            // Close any other open drawer (Prospects + Customers
+            // popups are siblings in the DOM; only one should be
+            // open at a time).
+            document.querySelectorAll('.parent-popup.is-open').forEach(function (p) {
+              if (p !== popup) p.classList.remove('is-open');
+            });
+            popup.classList.add('is-open');
+            // Show the shared backdrop. The existing closeAll()
+            // (in the search/bell IIFE above) hides it on Esc
+            // or backdrop click; the new mobile-drawer cleanup
+            // (2 lines added to closeAll()) also removes the
+            // .is-open class.
+            if (backdrop) backdrop.hidden = false;
+            // Focus the first subtab in the drawer for keyboard
+            // users. The Overview is the first subtab in every
+            // popup, which makes "Enter" land on the parent
+            // Overview (the same destination the desktop
+            // hover-popup's "Overview" subtab would).
+            var firstSubtab = popup.querySelector('.subtab');
+            if (firstSubtab && typeof firstSubtab.focus === 'function') {
+              // Use a microtask so the focus call happens after
+              // the click's default action is fully prevented.
+              // This avoids a Chrome quirk where focusing too
+              // early during a click event can be ignored.
+              setTimeout(function () { firstSubtab.focus(); }, 0);
+            }
+          });
+        });
+        // Close the drawer when a subtab is clicked. The link
+        // navigates as a normal page-load, so we just need to
+        // remove .is-open + hide the backdrop before the
+        // navigation. The closeAll() in the search/bell IIFE
+        // also handles this on Esc / backdrop click, but those
+        // don't fire on a subtab click (the click target is
+        // inside the popup, not the backdrop).
+        document.querySelectorAll('[data-parent-popup] .subtab').forEach(function (subtab) {
+          subtab.addEventListener('click', function () {
+            document.querySelectorAll('.parent-popup.is-open').forEach(function (p) {
+              p.classList.remove('is-open');
+            });
+            if (backdrop) backdrop.hidden = true;
+            // Don't preventDefault — let the link navigate.
+          });
+        });
+        // Resize from mobile to desktop while a drawer is open:
+        // close the drawer (the desktop hover-popup takes over).
+        // matchMedia fires on every viewport change, not just
+        // the initial bind.
+        if (window.matchMedia) {
+          var mql = window.matchMedia('(max-width: 768px)');
+          var handleMq = function (ev) {
+            if (ev.matches) return; // grew wider, drawer state is now invalid
+            document.querySelectorAll('.parent-popup.is-open').forEach(function (p) {
+              p.classList.remove('is-open');
+            });
+            if (backdrop) backdrop.hidden = true;
+          };
+          // Safari < 14 used addListener; modern browsers use
+          // addEventListener. Both are safe to call — the
+          // deprecated one throws on Safari 14+.
+          if (mql.addEventListener) mql.addEventListener('change', handleMq);
+          else if (mql.addListener) mql.addListener(handleMq);
+        }
+      })();
     })();
     </script>
   `;
 }
 
-export type TabSubnavItem = {
-  href: string;
-  label: string;
-  /**
-   * Optional override for the URL used to compute the active state.
-   * When set, the item is "active" when the currentPath === this
-   * prefix OR starts with 'prefix + '/''. Use this when the tab's
-   * href points to one URL (e.g. a chooser at /app/.../bids/generator)
-   * but the section also includes sibling pages at the same prefix
-   * (e.g. the bids list at /app/.../bids) that should also highlight
-   * this tab.
-   *
-   * Per Bid Generator (2026-08-12) — the "Bid Generator" tab points
-   * at the chooser (/app/.../bids/generator) but should be active
-   * on the bids list too (/app/.../bids). matchesPrefix:'/app/.../bids'
-   * covers both URLs.
-   */
-  matchesPrefix?: string;
-};
-
-/**
- * Render the '<nav class="tab-subnav">' component that sits on
- * each topnav tab's landing page (Pipeline / Team / Invoicing /
- * Dashboard) and shows the sub-pages for that section.
+/* v0.7.8 (2026-08-14): the V2 `renderTabSubnav` / `TabSubnavItem` /
+ * `PIPELINE_SUBNAV_ITEMS` / `PIPELINE_SUBNAV` exports were the
+ * sub-nav pill bar from NAV-RESTRUCTURE.md PR 1.5 (2026-08-11).
+ * The V3 hover-popup + parent-tab pattern replaced the sub-nav
+ * bar in PR-A (2026-08-14). No route handler imports these
+ * exports anymore (grep clean as of v0.7.8). Removed in v0.7.8.
  *
- * The sub-nav is a horizontal pill bar with the sub-page labels as
- * links. The active item (the one whose href best-matches the
- * current path) gets the '.active' class.
- *
- * Per NAV-RESTRUCTURE.md line 257 (2026-08-11) — the tab sub-nav
- * was originally planned as part of PR 1 (topnav + mobile sheet)
- * but was deferred to a follow-up because PR 1's scope was
- * already large. The popup refactor stream (PR 3.x) creates
- * multiple sub-pages that all need this nav, so the deferred
- * work has to land now.
- *
- * Example:
- *   renderTabSubnav('/app/pipeline/customers', [
- *     { href: '/app/pipeline/bids', label: 'Bids' },
- *     { href: '/app/pipeline/customers', label: 'Customers' },
- *     { href: '/app/pipeline/prospects', label: 'Prospects' },
- *     { href: '/app/pipeline/profiles', label: 'Profiles' },
- *     { href: '/app/pipeline/lost', label: 'Lost' },
- *   ])
- */
-export function renderTabSubnav(currentPath: string, items: TabSubnavItem[]): string {
-  // Best-match = longest match-prefix that is a prefix of currentPath
-  // (or exact match). Uses 'matchesPrefix' when set, else 'href'.
-  // Same longest-match logic as the topnav, so a path like
-  // /app/pipeline/customers prefers Customers over Pipeline.
-  let activeIdx = -1;
-  let bestLen = -1;
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i]!;
-    const matchOn = it.matchesPrefix ?? it.href;
-    if (currentPath === matchOn || currentPath.startsWith(matchOn + '/')) {
-      if (matchOn.length > bestLen) {
-        bestLen = matchOn.length;
-        activeIdx = i;
-      }
-    }
-  }
-  const links = items.map((it, i) => {
-    const isActive = i === activeIdx;
-    return `<a href="${escape(it.href)}"${isActive ? ' class="active"' : ''}>${escape(it.label)}</a>`;
-  }).join('');
-  return `<nav class="tab-subnav" aria-label="Section pages">${links}</nav>`;
-}
-
-/**
- * Shared Pipeline tab-subnav items. Used by every page in the
- * Pipeline section (the kanban, the bids list, the chooser,
- * customers, prospects, profiles, lost). The "Bid Generator"
- * tab points at the chooser; matchesPrefix makes it active on
- * the bids list too (since the list is a sibling at the same
- * /app/pipeline/bids/ prefix).
- *
- * Per Bid Generator spec (2026-08-12) and the user's tab-subnav
- * rule: the section's tab list is the same on every page.
- */
-export const PIPELINE_SUBNAV_ITEMS: TabSubnavItem[] = [
-  { href: '/app/pipeline', label: 'Pipeline' },
-  // Bid Generator is the new entry point (replaces the old "Bids"
-  // tab). matchesPrefix keeps it active on both the chooser AND
-  // the bids list, since the list is part of the same section.
-  { href: '/app/pipeline/bids/generator', label: 'Bid Generator', matchesPrefix: '/app/pipeline/bids' },
-  { href: '/app/pipeline/customers', label: 'Customers' },
-  { href: '/app/pipeline/prospects', label: 'Prospects' },
-  { href: '/app/pipeline/profiles', label: 'Profiles' },
-  { href: '/app/pipeline/lost', label: 'Lost' },
-];
-
-/** Render the shared Pipeline tab-subnav. Pass the current request path. */
-export const PIPELINE_SUBNAV = (currentPath: string): string =>
-  renderTabSubnav(currentPath, PIPELINE_SUBNAV_ITEMS);
+ * If a future page needs a "section-local" subnav (e.g. the bid
+ * workspace wants Pipeline + Bid Generator + Bids inline), the
+ * right place to add it is a new helper (e.g. `renderBidWorkspaceTabs`)
+ * scoped to that one surface, NOT a global sub-nav component. The
+ * hover-popup is the global navigation surface; per-page tabs are
+ * only useful for sub-sections with their own hierarchy. */
 
 export type OrgSummary = {
   id: string;
@@ -7876,42 +7749,32 @@ export function renderShell(opts: {
   body: string;
   env: 'signed-in' | 'signed-out';
   user: SessionUser | null;
-  topnav?: TopNavItem[];
   /** User's orgs with isActive flag. If provided, the org switcher renders in the topbar. */
   orgs?: OrgSummary[];
   /** Trial state for the active org. When 'isActive: true', a countdown banner
    *  renders between the topbar and the page body. Hidden otherwise. */
   trial?: TrialState;
-  /** Current request path (e.g. '/app/bids/123'). When provided alongside 'topnav',
-   *  the topnav item whose href best-matches the current path gets the 'active'
-   *  class. Matching is exact OR prefix-with-slash; ties are broken by longest
-   *  href, so '/app/bids/123' matches 'Bids' (not 'Dashboard'). */
+  /** Current request path (e.g. '/app/bids/123'). When provided, the V3
+   *  parent tab + subtab whose href best-matches the current path gets
+   *  the 'active' class. Matching is exact OR prefix-with-slash; ties
+   *  are broken by longest href, so '/app/prospects/bids/123' matches
+   *  the Prospects tab (not the Dashboard tab). */
   currentPath?: string;
+  /**
+   * v0.7.8 (2026-08-14): the V2 `topnav` param was the 4-item
+   * segmented control from NAV-RESTRUCTURE.md PR 1 (2026-08-11).
+   * The V3 topbar (PR-A, 2026-08-14) replaced the segmented
+   * control with parent tabs that have hover-popups. The `topnav`
+   * param is now ignored — the V3 topbar always shows the 4
+   * parent tabs. Route handlers can drop the `topnav: APP_TOPNAV`
+   * line without behavior change. Kept as an optional param for
+   * backwards-compat with any in-flight route handler.
+   * @deprecated Use `currentPath` instead. Will be removed in a
+   * future cleanup pass once all route handlers are updated.
+   */
+  topnav?: unknown;
 }): string {
-  const { title, body, env, user, topnav, orgs, trial, currentPath } = opts;
-  // Find the topnav item that best matches the current path. Longest href wins,
-  // so a path like /app/bids/123 prefers Bids over Dashboard.
-  const activeHref = (() => {
-    if (!topnav || topnav.length === 0 || !currentPath) return undefined;
-    const sorted = [...topnav].sort((a, b) => b.href.length - a.href.length);
-    const match = sorted.find((n) => currentPath === n.href || currentPath.startsWith(n.href + '/'));
-    return match?.href;
-  })();
-  const navHtml = topnav && topnav.length > 0
-    ? `<nav class="tab-segmented" role="navigation" aria-label="Primary">${topnav.map((n) => `<a href="${escape(n.href)}"${n.href === activeHref ? ' class="active"' : ''}>${escape(n.label)}</a>`).join('')}</nav>`
-    : '';
-
-  // §21 — Hamburger menu. The 5 topbar items (org picker, Profile,
-  // Settings, Concierge, Sign out) collapse into a single button +
-  // popup. The org picker lives inside the popup as Section 1.
-  // Dashboard refresh 2026-08-12: the inline org list is replaced
-  // by a single "Switch organization" menu item that opens the
-  // org picker dialog. The dialog itself is mounted by renderShell
-  // (see pickerDialogAndScript below).
-  const hasOrgs = !!(orgs && orgs.length > 0);
-  // No-op placeholder; the inline list is gone. Kept as a string
-  // var so the rest of the function reads cleanly.
-  const orgMenuItemsHtml = '';
+  const { title, body, env, user, orgs, trial, currentPath } = opts;
 
   // Trial countdown banner — only renders when the org is currently in trial.
   // Hidden for paying customers, expired trials (cron will demote to free),
@@ -7919,58 +7782,11 @@ export function renderShell(opts: {
   // JS countdown — not wired yet.
   const trialBannerHtml = trial && trial.isActive ? renderTrialBanner(trial) : '';
 
-  // The hamburger menu is "merged" on mobile (4 sections + account items
-  // in one sheet) and "account-only" on desktop (the 4 topnav tabs are
-  // in the segmented control, so the hamburger doesn't repeat them).
-  // The .topbar-menu-section--mobile-only + .topbar-menu-divider--mobile-only
-  // classes are hidden on desktop via CSS; on mobile they show.
-  //
-  // Per NAV-RESTRUCTURE.md §1 (2026-08-11): the 4 sections in the merged
-  // sheet mirror the topnav's segmented control, with the active section
-  // highlighted via aria-current="page".
-  const topbarRight = env === 'signed-in'
-    ? `<div class="topbar-hamburger-wrap" data-hamburger-wrap>
-        <div class="topbar-menu-backdrop" data-hamburger-backdrop hidden></div>
-        <button class="topbar-hamburger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="topbar-menu">
-          <span class="hamburger-line" aria-hidden="true"></span>
-          <span class="hamburger-line" aria-hidden="true"></span>
-          <span class="hamburger-line" aria-hidden="true"></span>
-        </button>
-        <div class="topbar-menu" id="topbar-menu" role="menu" hidden>
-          <div class="topbar-menu-section topbar-menu-section--mobile-only">
-            <div class="topbar-menu-label">Sections</div>
-            ${(topnav ?? []).map((n) => `<a class="topbar-menu-item${n.href === activeHref ? ' active' : ''}" href="${escape(n.href)}" role="menuitem"${n.href === activeHref ? ' aria-current="page"' : ''}>${escape(n.label)}</a>`).join('')}
-          </div>
-          <div class="topbar-menu-divider topbar-menu-divider--mobile-only" role="separator"></div>
-          ${hasOrgs ? `
-          <div class="topbar-menu-section" data-org-switcher>
-            <button class="topbar-menu-item" type="button" role="menuitem" data-action="open-org-picker" data-org-picker-target="orgPickerDialog">Switch organization</button>
-          </div>
-          <div class="topbar-menu-divider" role="separator"></div>
-          ` : ''}
-          <div class="topbar-menu-section">
-            <a class="topbar-menu-item" href="/app/profile" role="menuitem">Profile</a>
-            <a class="topbar-menu-item" href="/app/org-settings" role="menuitem">Settings</a>
-            <a class="topbar-menu-item" href="/app/billing" role="menuitem">Billing</a>
-            <a class="topbar-menu-item" href="/app/concierge" role="menuitem">Concierge</a>
-          </div>
-          <div class="topbar-menu-divider" role="separator"></div>
-          <div class="topbar-menu-section">
-            <button class="topbar-menu-item danger" type="button" role="menuitem" data-action="sign-out">Sign out</button>
-          </div>
-        </div>
-      </div>`
-    : `<a class="btn btn-ghost" href="/">Back</a>`;
-
-  // IA-V3 PR-A (2026-08-14): the V2 brand + tab-segmented + hamburger
-  // is replaced by the V3 monogram + parent-tabs (with hover-popup)
-  // + bell + search + avatar dropdown. The 'topnav' and 'orgs' params
-  // are still accepted (for backwards-compat with the route handlers
-  // that pass them) but are no longer used — the V3 topbar always
-  // shows the 4 parent tabs (Dashboard / Prospects / Customers / Team).
-  // The 'currentPath' and 'user.name/email' are used for the active
-  // parent tab + avatar initial. 'orgs' is read to know whether to
-  // show the org-switcher section in the avatar dropdown.
+  // IA-V3 PR-A (2026-08-14): the V3 topbar replaces the V2 brand
+  // + segmented control + hamburger. The 'orgs' param is read
+  // to know whether to show the org-switcher section in the
+  // avatar dropdown. 'currentPath' is used to compute the active
+  // parent tab + active subtab in the popup.
   const hasMultipleOrgs = !!(orgs && orgs.length > 1);
   const activeOrg = orgs && orgs.length > 0 ? (orgs.find((o) => o.isActive) ?? orgs[0]!) : null;
   const topbarHtml = renderTopbarV3({
@@ -8062,22 +7878,12 @@ export function renderShell(opts: {
         window.location.href = bust(href);
       }
     });
-    // Org switcher — Dashboard refresh 2026-08-12. The inline
-    // org list in the hamburger was replaced by a single
-    // "Switch organization" menu item that opens the
-    // org picker dialog. The dialog's own script (mounted by
-    // renderShell) handles the row-click + POST + reload. We
-    // only close the hamburger popup here when the menu item
-    // is clicked, so the user doesn't see the hamburger sheet
-    // stacked under the dialog on mobile.
-    document.querySelectorAll('[data-action="open-org-picker"]').forEach(function (trig) {
-      trig.addEventListener('click', function () {
-        var trig2 = document.querySelector('.topbar-hamburger');
-        var pop = document.getElementById('topbar-menu');
-        if (trig2) trig2.setAttribute('aria-expanded', 'false');
-        if (pop) pop.hidden = true;
-      });
-    });
+    // v0.7.8 (2026-08-14): the V2 hamburger-sheet org-switcher
+    // handler was removed along with the hamburger itself. The
+    // V3 avatar dropdown has its own "Switch organization" item
+    // (data-action="open-org-picker") — the org-picker dialog
+    // script (renderOrgPickerDialogAndScript) handles the row
+    // click + POST + reload. No hamburger-sheet to close first.
     // Toast helper
     window.tidyToast = function (msg, kind) {
       var t = document.getElementById('toast');
@@ -8242,45 +8048,15 @@ export function renderShell(opts: {
 </html>`;
 }
 
-/** Standard topnav for signed-in /app pages.
- *
- * Four high-level sections, rendered as a segmented control. Each
- * tab is a domain, not a single page — Pipeline is the workflow
- * hub (kanban, customers, prospects, bids, profiles, lost), Team
- * is the people surface (members, schedule, timesheet, M3), and
- * Invoicing is the money surface (invoices, future contracts).
- * The Dashboard is also a tab (in-app home) AND the brand mark
- * target — both point to /app.
- *
- * Sub-pages (customers, prospects, bids, etc.) are reachable from
- * inside each section's landing page via sub-nav, dashboard cards,
- * and contextual links — they're not in the topnav. The topnav is
- * the "I know what I'm doing" surface; the dashboard is the "what
- * should I be doing?" surface.
- *
- * Per NAV-RESTRUCTURE.md §1 (2026-08-11):
- *   1. Dashboard
- *   2. Pipeline
- *   3. Team
- *   4. Invoicing
- *
- * The Invoicing tab currently points to /app/invoices (the
- * invoices list) — the URL move to /app/money/* is PR 2 of
- * NAV-RESTRUCTURE. The tab label and visual are forward-compatible.
- */
-export const APP_TOPNAV: TopNavItem[] = [
-  { href: '/app', label: 'Dashboard' },
-  { href: '/app/pipeline', label: 'Pipeline' },
-  { href: '/app/team', label: 'Teams' },
-  // NAV-RESTRUCTURE PR 5 (2026-08-12): "Invoicing" rolled up into
-  // the new Outbound section. The Outbound tab groups everything
-  // the office sends out — emails (bid follow-ups, invoice
-  // reminders, re-engagement), invoicing, and the planned
-  // contracts surface. The legacy /app/money URL 301s to
-  // /app/outbound/invoices in src/index.ts so existing
-  // bookmarks + integrations keep working.
-  { href: '/app/outbound', label: 'Outbound' },
-];
+/* v0.7.8 (2026-08-14): `APP_TOPNAV` was the V2 segmented-control
+ * topnav from NAV-RESTRUCTURE.md PR 1 (2026-08-11). The V3
+ * topbar (PR-A, 2026-08-14) replaced the segmented control with
+ * parent tabs that have hover-popups. `APP_TOPNAV` is no longer
+ * imported or rendered anywhere in the codebase — removed in
+ * v0.7.8 along with the `TopNavItem` type and the `topnav` param
+ * on `renderShell`. The route handlers that previously passed
+ * `topnav: APP_TOPNAV` are updated in the same v0.7.8 commit
+ * (imports + param removed). */
 
 /**
  * Display names for each tier. Used by the trial banner (and any

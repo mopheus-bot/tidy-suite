@@ -32,7 +32,7 @@ import { conciergeNotification } from '../lib/email-templates';
 // events go to `trial_events` (not `usage_events`); the previous
 // `recordEvent` call was a placeholder using `bid_status_changed`
 // as the type, against the wrong table.
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 
 const concierge = new Hono<AppContext>();
@@ -265,7 +265,6 @@ conciergePage.get('/', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,
@@ -400,7 +399,6 @@ adminConcierge.get('/', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,

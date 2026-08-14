@@ -23,7 +23,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appCrew = new Hono<{
   Bindings: Env;
@@ -587,7 +587,6 @@ appCrew.get('/', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs,
     }),
@@ -731,7 +730,7 @@ appCrew.get('/schedule', async (c) => {
   return c.html(
     renderShell({
       title: `Schedule · ${org.name}`,
-      body, env: 'signed-in', user, topnav: APP_TOPNAV, currentPath: c.req.path, orgs,
+      body, env: 'signed-in', user, currentPath: c.req.path, orgs,
     }),
     200, { 'Cache-Control': 'no-store' }
   );
@@ -786,7 +785,7 @@ appCrew.get('/me', async (c) => {
   return c.html(
     renderShell({
       title: `Profile · ${org.name}`,
-      body, env: 'signed-in', user, topnav: APP_TOPNAV, currentPath: c.req.path, orgs,
+      body, env: 'signed-in', user, currentPath: c.req.path, orgs,
     }),
     200, { 'Cache-Control': 'no-store' }
   );
@@ -878,7 +877,7 @@ appCrew.get('/history', async (c) => {
   return c.html(
     renderShell({
       title: `History · ${org.name}`,
-      body, env: 'signed-in', user, topnav: APP_TOPNAV, currentPath: c.req.path, orgs,
+      body, env: 'signed-in', user, currentPath: c.req.path, orgs,
     }),
     200, { 'Cache-Control': 'no-store' }
   );
