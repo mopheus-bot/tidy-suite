@@ -111,7 +111,7 @@ A plain `pnpm deploy` (which reads `wrangler.toml`) will lose the `www.` binding
 
 **Email (locked 2026-08-10):** the multi-tenant architecture is Path 0 (Tidy brand, `Tidy <hello@tidyhq.app>` as `RESEND_FROM`) / Path 1 (per-org `emailFrom`, set in `/app/org-settings`) / Path 2 (Tidy subdomain via `TIDY_MAIL_DOMAIN` env, code-ready but apex not acquired) / Path 3 (operator's own domain, white-glove). CF Email Routing on `tidyhq.app` is enabled; catch-all `*@tidyhq.app` → `tidy-test-account@proton.me`. MX records (route1/2/3.mx.cloudflare.net) + DKIM (`cf2024-1._domainkey`) + SPF (`include:_spf.mx.cloudflare.net include:_spf.resend.com`) + Resend DKIM (`resend._domainkey`) are all in the zone. See `../docs/DESIGN.md` §6.4 for the full tier table and §10a.6 for the path detail.
 
-## File map (v0.5, week 5 — bid editing + templates + full UI)
+## File map (v0.9 — V3 topnav + surfaces live)
 
 ```
 app/
@@ -121,6 +121,11 @@ app/
 │   │   ├── auth.ts             # better-auth instance factory (per-request).
 │   │   ├── auth-middleware.ts  # requireAuth + parseJson + generateId helpers.
 │   │   ├── page.ts             # Shared CSS + renderShell for /app/* HTML pages.
+│   │   │                        # + V3 topnav (4 parent tabs + 3 hover-popups + avatar).
+│   │   │                        # INLINE `<script>` SHIPS JS — see "Topbar JS trap" below.
+│   │   ├── schedule-popup.ts   # V3 popup-config helper for the schedule entry
+│   │   │                        #   popup (Customers > Schedule + Team > Dispatch share it).
+│   │   ├── list.ts             # buildHref + searchForm helpers used by the list pages.
 │   │   ├── bidding/
 │   │   │   ├── calculator.ts          # Pure bidding calculator (week 4).
 │   │   │   └── __tests__/calculator.test.ts  # 21 unit tests.
@@ -138,27 +143,46 @@ app/
 │   │   ├── buildings.ts        # Protected: building + area CRUD (week 3).
 │   │   ├── bids.ts             # Protected: bid CRUD + /calculate + side-by-side (week 4 + 5).
 │   │   ├── bid-templates.ts    # Protected: bid template CRUD (week 5).
+│   │   ├── building-templates.ts # Protected: building-template library (global seed, READ-ONLY).
 │   │   ├── app.ts              # /app HTML page (sign-in / dashboard).
-│   │   ├── app-bids.ts         # /app/bids (list with filters)
-│   │   ├── app-bids-new.ts     # /app/bids/new (bid builder with live preview)
-│   │   ├── app-bid-detail.ts   # /app/bids/:id (view + duplicate + delete)
-│   │   ├── app-profiles.ts     # /app/profiles (list + inline create + edit)
-│   │   ├── app-customers.ts    # /app/customers (list + inline create)
-│   │   └── app-buildings.ts    # /app/buildings (list + inline create)
-│   └── __tests__/              # Vitest suites: health, auth, api surface.
-├── migrations/
-│   ├── 0000_sour_alex_wilder.sql    # Initial schema.
-│   ├── 0001_fat_saracen.sql         # Adds org_id to buildings.
-│   └── 0002_brave_peter_quill.sql   # Adds sqft to bid_line_items.
-├── wrangler.toml         # Worker + D1 binding config.
-├── drizzle.config.ts     # Drizzle Kit config.
-├── .dev.vars.example     # Template for local dev secrets.
+│   │   ├── app-prospects.ts              # V3 Prospects Overview (V0 path repurposed).
+│   │   ├── app-customers.ts              # V3 Customers Overview (V0 path repurposed).
+│   │   ├── app-prospects-templates.ts    # V3 Bid Templates (per-org list + ?new=1 popup).
+│   │   ├── app-prospects-comms.ts        # V3 Prospects Comms (pre-sale email_log).
+│   │   ├── app-prospects-overview.ts     # (alias — see IA-V3 §14.3)
+│   │   ├── app-customers-invoices.ts     # V3 Customers Invoices (was V2 /app/outbound/invoices).
+│   │   ├── app-customers-comms.ts        # V3 Customers Comms (post-sale email_log).
+│   │   ├── app-customers-contracts.ts    # V3 Customers Contracts (STUB, real in v2 M1).
+│   │   ├── app-customers-building-templates.ts  # V3 Building Templates card grid.
+│   │   ├── app-customers-overview.ts     # (alias — see IA-V3 §14.3)
+│   │   ├── app-customers-schedule.ts     # V3 Customers Schedule (day-grouped, was V2 /app/team/schedule).
+│   │   ├── app-team-overview.ts          # V3 Team Overview (V0 path repurposed).
+│   │   ├── app-team-roster.ts            # V3 Team Roster (was V2 /app/team).
+│   │   ├── app-team-dispatch.ts          # V3 Team Dispatch (crew-grouped).
+│   │   └── app-timesheet.ts              # V3 Team Timesheet.
+│   └── __tests__/              # Vitest suites: health, auth, api surface, page, nav-redirects.
+├── migrations/                  # 33+ migrations; latest enforces bids.segment enum.
+├── wrangler.toml                # Worker + D1 binding config.
+├── drizzle.config.ts            # Drizzle Kit config.
+├── .dev.vars.example            # Template for local dev secrets.
 ├── package.json
-├── tsconfig.json         # Strict TS, noUncheckedIndexedAccess.
+├── tsconfig.json                # Strict TS, noUncheckedIndexedAccess.
 ├── .gitignore
-├── AGENTS.md             # ← you are here
-└── README.md             # Setup, run, deploy.
+├── AGENTS.md                    # ← you are here
+└── README.md                    # Setup, run, deploy.
 ```
+
+## Topbar JS trap (locked 2026-08-14)
+
+`app/src/lib/page.ts` ships an inline `<script>` inside the `renderShell()` HTML string. The IIFEs (avatar click handler, parent popup JS, bfcache invalidation) are inside a template literal. **TypeScript does NOT parse template-literal contents** — it treats them as opaque strings. A stray `});` from an edit breaks the whole script. 659/659 tests pass + `tsc --noEmit` clean + the deployed Worker compiles, but the browser throws `Script parse error: Unexpected token '}'` and **every JS handler in the topbar silently fails** (CSS-only UI keeps working, which masks the issue).
+
+**Rule (locked 2026-08-14):** after ANY edit to the inline `<script>` in `page.ts`, run this one-liner to catch syntax errors that tsc + tests miss:
+
+```bash
+node -e "const m=require('fs').readFileSync('src/lib/page.ts','utf8').match(/<script>([\s\S]*?)<\/script>/); try { new Function(m[1]); console.log('OK'); } catch(e) { console.log('ERR:',e.message); }"
+```
+
+Add this as a pre-commit hook or a CI step. Symptom when this is broken: parent popup works (CSS), avatar menu / `?entry=:id` URL auto-open / bfcache refresh all silently fail. The topbar renders but the JS never runs. Look for the `Unexpected token` error in browser DevTools.
 
 ## Common tasks
 
@@ -208,41 +232,34 @@ Full plan in `docs/DESIGN.md` §10a. Three paths on a spectrum:
 - **Why per-org FROM and not per-user** — the FROM represents "who is this email from" — i.e. the business entity sending. The operator might work for a business; the business is the sender, not the individual operator. Per-org matches the customer's mental model and the way Resend's domain verification works.
 - **When you add a new "Tidy sends an email" feature** (e.g. `bid_sent`, `invoice_sent`) — wire it the same way: read `c.get('org')` (or look up the org row), pass `from: org.emailFrom` and `bcc: [user.forwardingEmail]` to `sendEmail()`. The pattern is in `routes/lost-bids-api.ts`; copy from there. The `sendEmail()` helper in `lib/email.ts` already accepts a per-call `from` override (overrides env.RESEND_FROM); the route just has to plumb it through.
 
-## Out of scope (v0.7 — week 6 + polish done)
+## Out of scope (v0.9 — V3 topnav + surfaces live)
 
-**Done (week 6):**
-- [x] PDF generation: `POST /api/bids/:id/pdf` (pdf-lib) + R2 storage + `GET /api/bids/:id/pdf` stream
-- [x] R2 bucket `tidy-assets` (binding `TIDY_ASSETS`) for PDF storage
-- [x] Branded PDF template (cover, summary, line items, terms)
-- [x] 5 PDF unit tests
+**Done (V3 launch, 2026-08-14 — see `docs/IA-V3.md` §14 for the full deploy log):**
+- [x] PR-0: V0→V3 single-hop redirects (Worker `d5ec0e79`, deployed 2026-08-14 04:32 EDT)
+- [x] PR-A: V3 topnav (Worker `6fecdac8`, deployed 2026-08-14 00:52 EDT) — Tidy monogram + 4 parent tabs + 3 hover-popups (21 subtabs) + bell + search (disabled) + avatar dropdown. Hamburger + pill bar killed.
+- [x] PR-A hotfix: hover-popup show + keep-open + instant-close (Workers `534a1d3c` / `8436f39f` / `43078743` / `0900d220`)
+- [x] PR-A polish: brand popup polish + Coming-soon badges (Worker `3ea826c2`)
+- [x] PR-B: 3 V3 Overview pages (Worker `4bdf885f`, deployed 2026-08-14) — `/app/prospects` + `/app/customers` + `/app/team` (Overview). `/app/team/roster` mounts the actual members + invites.
+- [x] PR-C: Schedule split (Worker `b9c73811`, deployed 2026-08-14 01:36 EDT) — `/app/customers/schedule` (day-grouped) + `/app/team/dispatch` (crew-grouped) + V2→V3 smart-redirect per §7.2.1.
+- [x] PR-D: Comms split (Worker `6e202668`, deployed 2026-08-14) — `/app/prospects/comms` (pre-sale) + `/app/customers/comms` (post-sale) + `/app/customers/invoices` (V2 invoice list at V3 path) + V2→V3 redirects for `/app/outbound/*`.
+- [x] PR-E v1: 3 NEW V3 surfaces (Worker `454c9872`, deployed 2026-08-14 03:03 EDT) — `/app/prospects/templates` (bid templates), `/app/customers/building-templates` (building templates), `/app/customers/contracts` (STUB). Unflagged 3 subtabs. Crews stays future.
+- [x] PR-E v1.1 polish (Worker `8ec765ec`, deployed 2026-08-14 03:23 EDT) — structured row editor for the bid templates create form + per-row Delete button.
+- [x] 33+ migrations applied. Latest enforces `bids.segment` enum.
 
-**Done (week 6 polish):**
-- [x] `visits_per_month` on `bids` (default 1, one-time)
-- [x] `cover_subtitle` on `bids` (optional PDF cover subtitle)
-- [x] Share links: `POST /api/bids/:id/share`, `GET /api/bids/:id/share`, `DELETE /api/bids/:id/share/:tokenId`
-- [x] Public `GET /share/:token` (no auth, 30-day default expiry, revocable)
-- [x] View tracking: first view auto-bumps bid to `viewed`, per-token viewCount + lastViewedAt
-- [x] ESLint config (flat config, typescript-eslint)
-- [x] 6 migrations applied (0000–0005)
+**Pending (next session — see `docs/IA-V3.md` §15.2):**
+- [ ] PR-F: Conversion gap fixes — extend `convertProspectToCustomer()` to handle buildings re-point, email_log re-point, bids_followups cancellation. Add `app/src/__tests__/conversion.test.ts` (use local D1 fixture, NEVER hit the live API — see §15.1 spam policy).
+- [ ] PR-G: Search + notifications — Cmd/Ctrl+K search modal (name + email/phone match, MVP) + bell modal (last 20 events, derived-event aggregation per §1.3.1).
+- [ ] Manual cleanup: delete the ~20 `verify-*@tidyhq.app` test accounts + their auto-created `Test's Cleaning Co.` orgs from the production D1. Bulk-mark the spam welcome emails in Resend so the domain reputation recovers.
+- [ ] `/app/team/crews` subtab (data model + UI). v2 M1. Stays `future: true` until then.
 
-**Done (v0.7 deferred-item polish — inline edit + multi-org + wrangler 4):**
-- [x] Quick edit panel on /app/bids/:id for drafts (title, coverSubtitle, visitsPerMonth)
-- [x] Multi-org switching via `tidy_active_org` cookie (HTTP-only, 1-year expiry)
-- [x] `POST /api/orgs/switch` endpoint with membership verification
-- [x] Org switcher dropdown in topbar on every /app page
-- [x] All /app pages now use cookie-driven active org (not first org)
-- [x] Wrangler upgraded from 3.114 to 4.120 (compatibility_date warning gone)
-
-**Deferred:**
+**Deferred (not in scope of this session):**
 - User invites (multi-org exists; invite flow doesn't yet)
-- Magic link / password reset / email verification
-- React + Vite migration (the UI is server-rendered HTML + progressive enhancement; revisit in week 11)
-- Bid lifecycle: send, view tracking, won/lost, follow-up cron (week 7)
-- CRM: prospect pipeline + customer conversion (week 8)
-- Invoicing + Stripe (week 9)
+- React + Vite migration (the UI is server-rendered HTML + progressive enhancement; revisit in week 11+)
 - Customer self-service + pay-by-link (week 10)
 - Marketing site rebuild (week 11)
-- Polish, design pass, mobile QA, internal beta (week 12)
+- Native e-sign UI on the share page (sign form + POST /sign endpoint + `bid_signatures` table migration). Deferred to v2 follow-up per user direction 2026-08-11 07:20. See `PRICING-DECISION-LOG.md` §1a.
+- Recurring-contracts cap enforcement. The cap is a marketing policy until the contracts feature ships (v2 M1, "the closed loop"). Add `enforceContractCap(orgId)` when the `POST /api/contracts` route lands. See `PRICING-DECISION-LOG.md` §1b.
+- Specialized Scaled Pricing model for Corporate. On the v2 roadmap.
 
 ## Phasing reminder
 
