@@ -1,5 +1,5 @@
 /**
- * Notification aggregator (IA-V3 PR-G, 2026-08-14).
+ * Notification aggregator (IA-V3 PR-G, 2026-08-14, +v1.1 polish 2026-08-14).
  *
  * A notification is **not a stored entity.** There is no
  * `notifications` table. Notifications are derived from recent
@@ -8,41 +8,29 @@
  *
  * The event sources (per IA-V3.md §1.3.1):
  *
- *   - bid signed (bids.status transitions to 'won') — via
- *     bid_status_changed event OR bids.decidedAt
- *   - bid viewed (first bids.viewedAt set) — bids.viewedAt
- *   - invoice paid (payments record + invoices.status → 'paid') —
- *     invoices.paidAt
- *   - invoice overdue (cron, daily) — invoices where status =
- *     'sent' AND dueDate < now
- *   - schedule reminder (cron, daily) — schedule_entries where
- *     startAt is T-24h
- *   - team invite accepted (members row created from invite) —
- *     members.acceptedAt
- *   - customer converted (convertProspectToCustomer succeeds) —
- *     customers.createdAt for the customer + the conversion event
- *   - LLM chat session ended (chat_sessions updated) —
- *     chat_sessions.lastActivityAt
+ *   v1 (PR-G, shipped 2026-08-14):
+ *     1. bid signed (bids.status → 'won') — bids.decidedAt
+ *     2. invoice paid (invoices.status → 'paid') — invoices.updatedAt
+ *     3. customer converted (convertProspectToCustomer) — customers.createdAt
+ *     4. team invite accepted — members.acceptedAt
+ *
+ *   v1.1 (PR-G polish, 2026-08-14):
+ *     5. bid viewed (first bids.viewedAt set) — bids.viewedAt
+ *     6. invoice overdue (status='sent' AND dueDate < now) — invoices.dueDate
+ *     7. schedule reminder (T-24h) — schedule_entries.startAt
+ *     8. chat session ended (last 7 days) — chat_sessions.updatedAt
  *
  * The aggregator below is the **read path**: it queries the
- * relevant tables, synthesizes a unified `NotificationItem[]`
- * (capped at 20), sorts by timestamp desc, and returns them.
+ * relevant tables in parallel, synthesizes a unified
+ * `NotificationItem[]` (capped at 20), sorts by timestamp
+ * desc, and returns them.
  *
- * **v1 scope (PR-G, 2026-08-14):** the v1 aggregator covers
- * the 4 highest-signal events:
- *   1. bid signed (won)
- *   2. invoice paid
- *   3. customer converted
- *   4. team invite accepted
- *
- * The remaining event sources (bid viewed, invoice overdue,
- * schedule reminder, LLM chat session ended) are deferred to
- * the v1.1 polish pass — the v1 hook + UI are in place; the
- * backend reads are a follow-up. This keeps the PR-G scope
- * tight (the v1 surfaces are real, not stubs, but the v1
- * coverage isn't exhaustive of every event source).
+ * **Coverage:** all 8 event sources are now read. The
+ * aggregator runs 8 parallel indexed queries per request;
+ * the cost is bounded by the per-query `limit` (cap) and the
+ * `Promise.all` parallelism.
  */
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, lt, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
@@ -51,7 +39,12 @@ export type NotificationKind =
   | 'bid_signed'
   | 'invoice_paid'
   | 'customer_converted'
-  | 'team_invite_accepted';
+  | 'team_invite_accepted'
+  // v1.1 follow-up (per IA-V3 §14.8): 4 more event sources.
+  | 'bid_viewed'
+  | 'invoice_overdue'
+  | 'schedule_reminder'
+  | 'chat_session_ended';
 
 export type NotificationItem = {
   /** Stable id for the notification. Synthesized from
@@ -90,7 +83,16 @@ export async function getRecentNotifications(
   // `cap` rows (defensive: if any one source has 100s of events
   // we don't want to OOM the bell drawer; the union is sorted
   // + sliced to `cap` at the bottom).
-  const [bidsWon, invoicesPaid, customersConverted, membersJoined] = await Promise.all([
+  const [
+    bidsWon,
+    invoicesPaid,
+    customersConverted,
+    membersJoined,
+    bidsViewed,
+    invoicesOverdue,
+    scheduleReminders,
+    chatSessionsEnded,
+  ] = await Promise.all([
     // 1. bid signed (status = 'won'). Use decidedAt as the
     //    timestamp (set when the status transitions to 'won' or
     //    'lost'; the union of decidedAt + status='won' is the
@@ -179,6 +181,111 @@ export async function getRecentNotifications(
       )
       .orderBy(desc(schema.members.acceptedAt))
       .limit(cap),
+
+    // ---- v1.1 follow-ups (per IA-V3 §14.8) ----
+
+    // 5. bid viewed. bids.viewedAt is set on the first
+    //    /share/:token load. Bids in 'sent' or 'viewed' state
+    //    are the only ones the prospect can view, so we don't
+    //    filter by status — the viewedAt check is sufficient
+    //    (won / lost / draft bids have viewedAt = NULL).
+    db
+      .select({
+        id: schema.bids.id,
+        title: schema.bids.title,
+        viewedAt: schema.bids.viewedAt,
+        status: schema.bids.status,
+      })
+      .from(schema.bids)
+      .where(
+        and(
+          eq(schema.bids.orgId, orgId),
+          isNotNull(schema.bids.viewedAt),
+        ),
+      )
+      .orderBy(desc(schema.bids.viewedAt))
+      .limit(cap),
+
+    // 6. invoice overdue. status = 'sent' AND dueDate < now.
+    //    The status column already has 'overdue' as a possible
+    //    value, but the cron that flips it (per `late-invoices.ts`)
+    //    runs once a day. The "due date passed but not yet
+    //    flipped" window is what we want to surface — a freshly
+    //    overdue invoice that the cron hasn't caught yet.
+    db
+      .select({
+        id: schema.invoices.id,
+        invoiceNumber: schema.invoices.invoiceNumber,
+        status: schema.invoices.status,
+        totalCents: schema.invoices.totalCents,
+        dueDate: schema.invoices.dueDate,
+      })
+      .from(schema.invoices)
+      .where(
+        and(
+          eq(schema.invoices.orgId, orgId),
+          eq(schema.invoices.status, 'sent'),
+          isNotNull(schema.invoices.dueDate),
+          lt(schema.invoices.dueDate, new Date()),
+        ),
+      )
+      .orderBy(schema.invoices.dueDate)
+      .limit(cap),
+
+    // 7. schedule reminder (T-24h). The bell shows schedule
+    //    entries starting in the next 24 hours (status =
+    //    'scheduled' or 'in_progress'). Past entries are
+    //    excluded (the dispatch page covers them). The
+    //    orgDateIdx index on schedule_entries (orgId, startAt)
+    //    drives the range scan.
+    db
+      .select({
+        id: schema.scheduleEntries.id,
+        buildingId: schema.scheduleEntries.buildingId,
+        startAt: schema.scheduleEntries.startAt,
+        status: schema.scheduleEntries.status,
+      })
+      .from(schema.scheduleEntries)
+      .where(
+        and(
+          eq(schema.scheduleEntries.orgId, orgId),
+          gt(schema.scheduleEntries.startAt, new Date()),
+          lt(
+            schema.scheduleEntries.startAt,
+            new Date(Date.now() + 24 * 60 * 60 * 1000),
+          ),
+          sql`${schema.scheduleEntries.status} NOT IN ('cancelled', 'completed', 'skipped')`,
+        ),
+      )
+      .orderBy(schema.scheduleEntries.startAt)
+      .limit(cap),
+
+    // 8. chat session ended. The chat is a multi-step wizard;
+    //    "ended" means the session was either completed
+    //    (a bid was created) or abandoned. The
+    //    chat_sessions.updatedAt is the proxy for "last
+    //    activity" (the session touch). v1.1 surfaces any
+    //    session touched in the last 7 days.
+    db
+      .select({
+        id: schema.chatSessions.id,
+        userId: schema.chatSessions.userId,
+        currentStep: schema.chatSessions.currentStep,
+        createdBidId: schema.chatSessions.createdBidId,
+        updatedAt: schema.chatSessions.updatedAt,
+      })
+      .from(schema.chatSessions)
+      .where(
+        and(
+          eq(schema.chatSessions.orgId, orgId),
+          gt(
+            schema.chatSessions.updatedAt,
+            new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+          ),
+        ),
+      )
+      .orderBy(desc(schema.chatSessions.updatedAt))
+      .limit(cap),
   ]);
 
   const items: NotificationItem[] = [];
@@ -246,6 +353,75 @@ export async function getRecentNotifications(
       title: `${m.userName || m.userEmail} joined the team`,
       sublabel: 'Invite accepted.',
       href: `/app/team/roster?member=${encodeURIComponent(m.userId)}`,
+    });
+  }
+
+  // ---- v1.1 follow-ups (per IA-V3 §14.8) ----
+
+  for (const b of bidsViewed) {
+    const ts = b.viewedAt instanceof Date ? b.viewedAt.getTime() : Number(b.viewedAt);
+    if (!Number.isFinite(ts) || ts <= 0) continue;
+    items.push({
+      id: `bid_viewed:${b.id}`,
+      kind: 'bid_viewed',
+      timestamp: ts,
+      title: `Bid viewed: ${b.title || 'Untitled'}`,
+      sublabel: `Prospect opened the share link (status: ${b.status}).`,
+      // V3 popup pattern.
+      href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
+    });
+  }
+
+  for (const i of invoicesOverdue) {
+    const ts = i.dueDate instanceof Date ? i.dueDate.getTime() : Number(i.dueDate);
+    if (!Number.isFinite(ts) || ts <= 0) continue;
+    const dollars = i.totalCents ? `$${(i.totalCents / 100).toFixed(0)}` : '';
+    items.push({
+      id: `invoice_overdue:${i.id}`,
+      kind: 'invoice_overdue',
+      timestamp: ts,
+      title: `Invoice overdue${i.invoiceNumber ? `: ${i.invoiceNumber}` : ''}`,
+      sublabel: [dollars, 'past due'].filter(Boolean).join(' · '),
+      // V3 path.
+      href: `/app/customers/invoices?invoice=${encodeURIComponent(i.id)}`,
+    });
+  }
+
+  for (const s of scheduleReminders) {
+    const ts = s.startAt instanceof Date ? s.startAt.getTime() : Number(s.startAt);
+    if (!Number.isFinite(ts) || ts <= 0) continue;
+    items.push({
+      id: `schedule_reminder:${s.id}`,
+      kind: 'schedule_reminder',
+      timestamp: ts,
+      title: `Upcoming job`,
+      sublabel: `Starts ${new Date(ts).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`,
+      // V3 path (the schedule entry's customer/prospect detail
+      // is at /app/customers/schedule?entry=<id>; the parent
+      // building is on the customer detail).
+      href: `/app/customers/schedule?entry=${encodeURIComponent(s.id)}`,
+    });
+  }
+
+  for (const c of chatSessionsEnded) {
+    const ts = c.updatedAt instanceof Date ? c.updatedAt.getTime() : Number(c.updatedAt);
+    if (!Number.isFinite(ts) || ts <= 0) continue;
+    const completed = !!c.createdBidId;
+    items.push({
+      id: `chat_session_ended:${c.id}`,
+      kind: 'chat_session_ended',
+      timestamp: ts,
+      title: completed
+        ? 'Bid builder completed a bid'
+        : `Bid builder session (step ${c.currentStep})`,
+      sublabel: completed
+        ? 'A new bid was created from the chat.'
+        : 'Session was abandoned or paused.',
+      // V3 path (the chat is bid-builder; if the session completed
+      // with a bid, link to the bid).
+      href: c.createdBidId
+        ? `/app/prospects/bids?bid=${encodeURIComponent(c.createdBidId)}`
+        : '/app/prospects/bids/generator',
     });
   }
 

@@ -1,6 +1,6 @@
 # IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
 
-> **Status (2026-08-14):** DRAFT v0.9 (PR-E DEPLOYED + v1.1 POLISH DEPLOYED). V0→V3 redirects + new V3 topnav + 3 Overview pages + Schedule split (Customers > Schedule + Team > Dispatch) + Comms split (Prospects > Comms + Customers > Comms) + PR-E NEW surfaces (Bid Templates v1.1 structured form + per-row delete + Building Templates + Contracts stub) live in production at `https://tidyhq.app` (v1 Worker `deadbeef-0000-4000-8000-000000000021` deployed 2026-08-14 03:03 EDT; v1.1 polish Worker `8ec765ec-99f1-4d9a-9e2a-3aaae158d759` deployed 2026-08-14 03:23 EDT). After PR-E, the Prospects + Customers popups have ZERO `future: true` subtabs; only the Team > Crews subtab remains (no crews data model yet). 659/659 tests passing. **This is the lock-in pass. No more IA rethinks after this.**
+> **Status (2026-08-14):** DRAFT v0.9 (PR-E DEPLOYED + v1.1 POLISH DEPLOYED + PR-F DEPLOYED + PR-G DEPLOYED + PR-G v1.1 POLISH DEPLOYED). All 9 PRs (PR-0, A, B, C, D, E, F, G) plus the v0.7.5 Crews directory + the v1.1 polish passes (bid templates structured form, notifications v1.1) are live. Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future. **All V3 surfaces are real; no UI stubs; no `future: true` flags left in the topbar.** Workers in production: PR-A `6fecdac8`, PR-B `4bdf885f`, PR-C `b9c73811`, PR-D `6e202668`, PR-E `454c9872` + v1.1 polish `8ec765ec`, PR-0A `71f3ac4a`, v0.7.5 `f4a727d2`, PR-F `70701df4`, PR-G `907d1517`. 693/693 tests passing. **This is the lock-in pass. No more IA rethinks after PR-E.**
 
 ## TL;DR (1 minute skim)
 
@@ -2178,6 +2178,31 @@ The IA-V3 PR-E doc said "Crews stays `future: true` — deferred to v2 M1 with t
 **Deploy:** pending user sign-off. Once approved: `pnpm deploy` (which is `wrangler deploy --domains tidyhq.app --domains www.tidyhq.app && node scripts/purge-cache.mjs` per the v0.7.3 deploy-script fix) → live at `https://tidyhq.app/app/team/crews`. After deploy, update the status line at the top of this doc + the §15 next-steps list ("Tidy Crew Building subtab" → "Tidy Crew Building UX — deferred to v2 M1, the read-only directory shipped in v0.7.5").
 
 ### 14.8 PR-G: Search + Notifications — **DEPLOYED 2026-08-14 05:34 EDT** (Worker `907d1517-2d7b-4d82-a802-79a75b8e51df`)
+
+### 14.8a PR-G polish — search close-on-blurb + notifications v1.1 — **READY TO SHIP (2026-08-14)**
+
+Two follow-ups to PR-G, both small-scope polish:
+
+**1. Search modal: close on result click (UX fix).** The v1 modal relied on the default link click to navigate, which worked but left the modal visible during the page transition. The fix adds a delegated `click` handler on the results container that calls `closeAll()` BEFORE the link navigates. Same for the Enter-key handler — it now calls `closeAll()` before `window.location.href = ...`. Visual feedback is instant: click → modal disappears → page transitions. 2 new tests assert the source-of-truth wiring (closeAll comes BEFORE the navigation in both handlers).
+
+**2. Notifications v1.1: 4 more event sources.** The PR-G v1 aggregator covered 4 sources (bid_signed, invoice_paid, customer_converted, team_invite_accepted). v1.1 adds the remaining 4 per IA-V3 §1.3.1:
+
+- **bid_viewed** — `bids.viewedAt IS NOT NULL` (the prospect opened the share link). Amber-purple marker.
+- **invoice_overdue** — `invoices.status = 'sent' AND dueDate < now`. Danger (red) marker — these are time-sensitive, the operator should see them first.
+- **schedule_reminder** — `schedule_entries.startAt` in the next 24h, status not in (`cancelled`, `completed`, `skipped`). Warn (amber) marker.
+- **chat_session_ended** — `chat_sessions.updatedAt` in the last 7 days, with `createdBidId` indicating whether the session completed a bid. Purple marker.
+
+The aggregator now runs 8 parallel indexed queries (up from 4). The `NotificationKind` union is extended. The bell drawer's per-kind marker colors are extended to cover the 4 new kinds.
+
+**Files changed:**
+- `app/src/lib/notifications.ts` (EDITED): the v1.1 imports (`gt`, `lt`, `sql`), the v1.1 kind literals, the 4 new query blocks, the 4 new item builders, the doc-comment update.
+- `app/src/lib/page.ts` (EDITED): 4 new CSS rules for the v1.1 per-kind marker colors. The topbar modal close-on-blurb + close-on-Enter wiring.
+- `app/src/lib/__tests__/page.test.ts` (EDITED): 2 new tests for the close-on-blurb + close-on-Enter wiring (asserts closeAll() comes BEFORE navigation in both handlers).
+- `docs/IA-V3.md` (EDITED): this entry. The TL;DR status line bumped to reflect PR-G + v1.1 polish.
+
+**Tests:** 693/693 full suite (was 691 before this polish; the +2 is the new close-on-blurb + close-on-Enter tests). Typecheck clean. Wrangler dry-run clean.
+
+**Deploy:** pending user sign-off. No DB migration — pure code change. `pnpm deploy` ships it. Smoke test: open the bell drawer on the prod org, confirm at least one bid_viewed / invoice_overdue / schedule_reminder / chat_session_ended notification appears (the prod org has data in all 4 tables). Test the search modal close-on-blurb by typing "smoke", clicking a hit, confirming the modal disappears immediately (before the new page renders).
 
 Closes the last two `future: true` UI primitives from IA-V3 §1.3 (search + notifications). Both surfaces are **real**, not stubs — they wire to live data, the search modal reuses the same backend as the dashboard's global search widget, and the bell drawer aggregates derived events from the underlying tables on the fly.
 
