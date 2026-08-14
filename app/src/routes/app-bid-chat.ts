@@ -560,7 +560,7 @@ appBidChat.get('/', async (c) => {
           <p class="page-sub">${escape(String(progress))} of ${TOTAL_STEPS} · ${escape(q.prompt)}</p>
         </div>
         <div class="bid-chat-head-actions">
-          <a class="btn btn-ghost" href="/app/pipeline">← Pipeline</a>
+          <a class="btn bid-chat-back" href="/app/pipeline">← Pipeline</a>
           <a class="btn btn-primary bid-chat-skip" href="/app/pipeline/bids/workspace">Skip to manual builder →</a>
         </div>
       </div>
