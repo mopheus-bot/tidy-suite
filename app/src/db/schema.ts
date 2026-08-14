@@ -575,6 +575,14 @@ export const bids = sqliteTable(
      */
     coverSubtitle: text('cover_subtitle'),
     /**
+     * Internal notes (separate from the customer-facing
+     * `coverSubtitle`). Captured by the chat's "Anything else?"
+     * question; pre-fills the workspace's "Notes (internal)"
+     * textarea when the chat redirects to the workspace with
+     * ?from=<bid_id>. Migration 0031 (2026-08-13).
+     */
+    notes: text('notes'),
+    /**
      * v3 (2026-08-11): per-bid toggle for which sub-categories render
      * in the proposal PDF line-item sub-line. JSON array of
      * 'count' | 'sqft' | 'hours' | 'rate'. NULL = all four (default).

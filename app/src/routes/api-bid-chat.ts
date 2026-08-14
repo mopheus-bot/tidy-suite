@@ -361,17 +361,16 @@ async function commitChatToBid(
   const bidId = generateId();
   const now = new Date();
 
-  // Cover subtitle: bundle the add-on services + notes into the
-  // "Notes" line on the PDF cover so the operator sees the
-  // selections when they review in the workspace.
-  const noteParts: string[] = [];
+  // Cover subtitle: just the add-on labels. Notes go to bids.notes
+  // separately (the workspace has its own notes textarea, the
+  // cover is for customer-facing copy).
+  let coverSubtitle: string | null = null;
   if (answers.addOnServices && answers.addOnServices.length > 0) {
     const labels = answers.addOnServices
       .map((v) => ADDON_OPTIONS.find((o) => o.value === v)?.label)
       .filter((l): l is string => !!l);
-    if (labels.length > 0) noteParts.push(`Add-ons: ${labels.join(', ')}.`);
+    if (labels.length > 0) coverSubtitle = `Add-ons: ${labels.join(', ')}.`;
   }
-  if (answers.notes) noteParts.push(answers.notes);
 
   await db.insert(schema.bids).values({
     id: bidId,
@@ -381,7 +380,8 @@ async function commitChatToBid(
     buildingId: answers.buildingId ?? null,
     priceProfileId: p.id,
     title: answers.title,
-    coverSubtitle: noteParts.length > 0 ? noteParts.join(' ') : null,
+    coverSubtitle,
+    notes: answers.notes ?? null,
     visitsPerMonth,
     status: 'draft',
     totalCents: calc.subtotals.perVisitCents,

@@ -104,6 +104,7 @@ appBidWorkspace.get('/', async (c) => {
   type Prefill = {
     title: string;
     coverSubtitle: string;
+    notes: string;
     customerId: string | null;
     customerName: string | null;
     buildingId: string | null;
@@ -113,7 +114,7 @@ appBidWorkspace.get('/', async (c) => {
     visitsPerMonth: number;
   };
   let prefill: Prefill = {
-    title: '', coverSubtitle: '',
+    title: '', coverSubtitle: '', notes: '',
     customerId: null, customerName: null,
     buildingId: null, buildingName: null,
     priceProfileId: null, profileName: null,
@@ -130,6 +131,7 @@ appBidWorkspace.get('/', async (c) => {
         buildingId: schema.bids.buildingId,
         priceProfileId: schema.bids.priceProfileId,
         visitsPerMonth: schema.bids.visitsPerMonth,
+        notes: schema.bids.notes,
       })
       .from(schema.bids)
       .where(and(eq(schema.bids.id, fromBidId), eq(schema.bids.orgId, orgId)))
@@ -144,6 +146,7 @@ appBidWorkspace.get('/', async (c) => {
       prefill = {
         title: bid.title ?? '',
         coverSubtitle: bid.coverSubtitle ?? '',
+        notes: bid.notes ?? '',
         customerId: bid.customerId,
         buildingId: bid.buildingId,
         priceProfileId: bid.priceProfileId,
@@ -279,6 +282,7 @@ appBidWorkspace.get('/', async (c) => {
   const profilePickedAttr = prefill.profileName ? '1' : '0';
   const titlePrefill = escape(prefill.title);
   const coverSubtitlePrefill = escape(prefill.coverSubtitle);
+  const notesPrefill = escape(prefill.notes);
   const visitsPrefill = String(prefill.visitsPerMonth);
   const recurringOn = prefill.visitsPerMonth > 0;
   const recurringAttr = recurringOn ? '1' : '0';
@@ -350,7 +354,7 @@ appBidWorkspace.get('/', async (c) => {
                         Notes (internal)
                         <span class="blurb-status" id="notes-status" aria-live="polite"></span>
                       </label>
-                      <textarea id="notes" name="notes" rows="6" maxlength="2000" placeholder="e.g. Walked the building 6/14. Customer prefers non-toxic products."></textarea>
+                      <textarea id="notes" name="notes" rows="6" maxlength="2000" placeholder="e.g. Walked the building 6/14. Customer prefers non-toxic products.">${notesPrefill}</textarea>
                     </div>
                   </div>
                 </div>
