@@ -75,6 +75,13 @@ import appProspects from './routes/app-prospects';
 import appCustomersInvoices from './routes/app-customers-invoices';
 import appCustomersComms from './routes/app-customers-comms';
 import appProspectsComms from './routes/app-prospects-comms';
+// IA-V3 PR-E (2026-08-14): the last 3 V3 sub-tab surfaces ship
+// here. Bid Templates, Building Templates, and a Contracts
+// stub (per IA-V3.md §9.5). The "Crews" subtab stays flagged
+// `future: true` — no crews data model yet (deferred to v2 M1).
+import appProspectsTemplates from './routes/app-prospects-templates';
+import appCustomersBuildingTemplates from './routes/app-customers-building-templates';
+import appCustomersContracts from './routes/app-customers-contracts';
 // IA-V3 PR-B (2026-08-14): the V2 /app/team page (members + invites)
 // moved to /app/team/roster. /app/team is now the Team Overview
 // (a new route). See app-team-overview.ts for the new page.
@@ -338,6 +345,13 @@ app.route('/app/pipeline/prospects', appProspects);
 app.route('/app/customers/invoices', appCustomersInvoices);
 app.route('/app/customers/comms', appCustomersComms);
 app.route('/app/prospects/comms', appProspectsComms);
+// IA-V3 PR-E (2026-08-14): the last 3 NEW V3 surfaces + the
+// Contracts stub. Bid Templates + Building Templates are real
+// (per-org and global seed respectively); Contracts is a
+// "Coming in v2 M1" stub. See IA-V3.md §9.5 PR-E for the spec.
+app.route('/app/prospects/templates', appProspectsTemplates);
+app.route('/app/customers/building-templates', appCustomersBuildingTemplates);
+app.route('/app/customers/contracts', appCustomersContracts);
 // Authenticated: /app/team — list + invite + role change (week 10+).
 // No URL change in NAV-RESTRUCTURE PR 2.
 // IA-V3 PR-B (2026-08-14): /app/team is the Team Overview. The
