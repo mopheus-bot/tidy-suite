@@ -222,8 +222,15 @@ const BUILDING_TEMPLATE_POPUP_CONFIG: import('../lib/entity-popup').EntityPopupC
           </div>
           <div class="form-section">
             <div class="form-section-label">Area defaults <span class="form-required" aria-label="required">*</span></div>
-            <p class="form-section-hint" style="margin:0 0 8px;">JSON array of { name, pct?, task?, sort_order? }. One row per default area. Example: <code class="mono">[{"name":"Reception","pct":20,"task":"vacuum"}]</code></p>
-            <textarea class="form-input mono" data-entity-field="areaDefaults" name="areaDefaults" required rows="6" style="width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.5;" placeholder='[{"name":"Reception","pct":20,"task":"vacuum"}]'></textarea>
+            <p class="form-section-hint" style="margin:0 0 8px;">One row per default area. Name is required; pct and task are optional. Pct is the percentage of the building the area represents (e.g. 20% of total sqft). The total pct doesn't have to be 100% — it&rsquo;s a hint, not a constraint.</p>
+            <div class="bta-rows" id="bta-rows" aria-label="Area defaults"></div>
+            <button type="button" class="btn bta-add-row" id="bta-add-row">+ Add area</button>
+            <input type="hidden" data-entity-field="areaDefaults" name="areaDefaults" id="bta-json" required />
+          </div>
+          <div class="bta-summary" id="bta-summary" aria-live="polite">
+            <span class="bta-summary-label">Total pct</span>
+            <span class="bta-summary-value" id="bta-total-pct">0%</span>
+            <span class="bta-summary-hint" id="bta-row-count">0 rows</span>
           </div>
           <div class="form-section">
             <div class="form-section-label">Description</div>
@@ -260,7 +267,8 @@ function renderBuildingTemplatePopupScript(canCreate: boolean): string {
   // The shared entity-popup script handles open/close + URL state.
   // We add a custom script below for the form submit + the
   // canCreate gate (when the operator isn't an owner, the submit
-  // button is disabled and shows a hint).
+  // button is disabled and shows a hint) + the v0.7.9 row editor
+  // for areaDefaults (replaces the v0.7.3 JSON textarea).
   return entityPopupScript(BUILDING_TEMPLATE_POPUP_CONFIG)
     + `<script>
 (function () {
@@ -269,6 +277,92 @@ function renderBuildingTemplatePopupScript(canCreate: boolean): string {
   var submitBtn = form.querySelector('[data-popup="create-submit"]');
   var errorSection = form.querySelector('[data-popup="create-error"]');
   var errorMsg = form.querySelector('[data-popup="create-error-msg"]');
+
+  // v0.7.9: row editor for areaDefaults. Replaces the v0.7.3
+  // JSON textarea. The row editor writes a JSON string to the
+  // hidden #bta-json input on every change; the existing submit
+  // handler reads that input and parses it.
+  var rows = document.getElementById('bta-rows');
+  var addBtn = document.getElementById('bta-add-row');
+  var jsonInput = document.getElementById('bta-json');
+  var totalPctEl = document.getElementById('bta-total-pct');
+  var rowCountEl = document.getElementById('bta-row-count');
+
+  function escAttr(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  // Build a single row. idx is its 0-based index. prefill fills
+  // the inputs when present (used for the initial 1 starter row).
+  function buildRow(idx, prefill) {
+    prefill = prefill || { name: '', pct: '', task: '' };
+    var row = document.createElement('div');
+    row.className = 'bta-row';
+    row.setAttribute('data-row', String(idx));
+    row.innerHTML =
+      '<div class="bta-row-bt bta-row-name"><input class="form-input bta-input-name" type="text" placeholder="e.g. Reception" maxlength="100" value="' + escAttr(prefill.name) + '" aria-label="Row ' + (idx + 1) + ' name" /></div>'
+      + '<div class="bta-row-bt bta-row-pct"><input class="form-input bta-input-pct" type="number" min="0" max="100" step="0.5" placeholder="20" value="' + escAttr(prefill.pct) + '" aria-label="Row ' + (idx + 1) + ' percent" /></div>'
+      + '<div class="bta-row-bt bta-row-task"><input class="form-input bta-input-task" type="text" placeholder="Task (optional)" maxlength="200" value="' + escAttr(prefill.task) + '" aria-label="Row ' + (idx + 1) + ' task" /></div>'
+      + '<button type="button" class="bta-row-remove" aria-label="Remove row ' + (idx + 1) + '">×</button>';
+    rows.appendChild(row);
+    row.querySelector('.bta-row-remove').addEventListener('click', function () {
+      row.remove();
+      renumber();
+      recalc();
+    });
+    row.querySelectorAll('input').forEach(function (inp) {
+      inp.addEventListener('input', recalc);
+    });
+    recalc();
+  }
+  // After add/remove, the aria-labels say "Row N" — re-number so
+  // the user sees consistent labels.
+  function renumber() {
+    rows.querySelectorAll('.bta-row').forEach(function (r, i) {
+      r.setAttribute('data-row', String(i));
+      r.querySelectorAll('input').forEach(function (inp) {
+        var lbl = inp.getAttribute('aria-label') || '';
+        inp.setAttribute('aria-label', lbl.replace(/Row \d+/, 'Row ' + (i + 1)));
+      });
+      var rm = r.querySelector('.bta-row-remove');
+      if (rm) rm.setAttribute('aria-label', 'Remove row ' + (i + 1));
+    });
+  }
+  // Recalc: compute the total pct across all rows with a numeric
+  // pct, write the JSON array (with sort_order auto-assigned) to
+  // the hidden input, and update the summary footer.
+  function recalc() {
+    var totalPct = 0;
+    var namedCount = 0;
+    rows.querySelectorAll('.bta-row').forEach(function (r) {
+      var n = r.querySelector('.bta-input-name').value.trim();
+      var p = parseFloat(r.querySelector('.bta-input-pct').value);
+      if (n.length > 0) namedCount++;
+      if (!isNaN(p) && p > 0) totalPct += p;
+    });
+    totalPctEl.textContent = totalPct.toFixed(1).replace(/\\.0$/, '') + '%';
+    rowCountEl.textContent = namedCount + ' ' + (namedCount === 1 ? 'row' : 'rows');
+    // Build the JSON array. sort_order is the row's 0-based
+    // position. Skip rows without a name (empty stubs).
+    var arr = [];
+    rows.querySelectorAll('.bta-row').forEach(function (r, i) {
+      var n = r.querySelector('.bta-input-name').value.trim();
+      if (n.length === 0) return;
+      var p = parseFloat(r.querySelector('.bta-input-pct').value);
+      var t = r.querySelector('.bta-input-task').value.trim();
+      var row = { name: n, sort_order: i };
+      if (!isNaN(p) && p > 0) row.pct = p;
+      if (t.length > 0) row.task = t;
+      arr.push(row);
+    });
+    jsonInput.value = JSON.stringify(arr);
+  }
+  // Wire the Add button + build the first empty row. We start
+  // with 1 row so the form isn't empty on first paint.
+  if (addBtn && rows && jsonInput) {
+    addBtn.addEventListener('click', function () { buildRow(rows.children.length); });
+    buildRow(0, { name: '', pct: '', task: '' });
+  }
+
   ${canCreate ? '' : `  // Non-owner: disable submit and show a hint.
   if (submitBtn) { submitBtn.disabled = true; submitBtn.title = 'Owner role required'; submitBtn.textContent = 'Owner required'; }
   return;`}
@@ -282,8 +376,9 @@ function renderBuildingTemplatePopupScript(canCreate: boolean): string {
     var oldText = submitBtn.textContent;
     submitBtn.textContent = 'Working…';
     if (errorSection) errorSection.hidden = true;
-    // Collect the form data. The areaDefaults textarea is parsed as
-    // JSON client-side so we can give the user a helpful error
+    // Collect the form data. The areaDefaults hidden input holds
+    // the JSON string assembled by the row editor (v0.7.9). We
+    // parse it client-side so the user gets a helpful error
     // before the round-trip.
     var areaRaw = form.querySelector('[data-entity-field="areaDefaults"]').value.trim();
     var areaParsed;
@@ -354,6 +449,33 @@ function buildStyles(): string {
     + '.bldgtpl-hint { background: color-mix(in srgb, var(--amber, #E8B847) 12%, transparent); border: 1px solid color-mix(in srgb, var(--amber, #E8B847) 35%, transparent); border-radius: 8px; padding: 10px 12px; }'
     + '.bldgtpl-hint-label { display: inline-block; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; color: #8b6914; margin-bottom: 4px; }'
     + '.bldgtpl-hint-body { margin: 0; font-size: 12px; line-height: 1.5; color: rgba(0, 0, 0, 0.75); }'
+    // v0.7.9: row editor for area defaults. Replaces the v0.7.3
+    // JSON textarea. Each row is a named area with optional pct
+    // and task. The form's hidden #bta-json input holds the
+    // serialized JSON array that the existing POST handler reads.
+    + '.bta-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }'
+    + '.bta-row { display: grid; grid-template-columns: 1fr 80px 1fr 28px; gap: 6px; align-items: center; padding: 6px; background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 8px; }'
+    + '.bta-row:hover { border-color: rgba(0, 0, 0, 0.12); }'
+    + '.bta-row-bt { display: flex; flex-direction: column; gap: 1px; }'
+    + '.bta-row-bt input { padding: 6px 8px; font-size: 13px; }'
+    + '.bta-row-pct input { font-family: ui-monospace, "JetBrains Mono", monospace; text-align: right; }'
+    + '.bta-row-remove { background: transparent; border: 0; color: #4a4458; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; border-radius: 4px; height: 28px; width: 28px; }'
+    + '.bta-row-remove:hover { background: rgba(199, 90, 60, 0.12); color: #C75A3C; }'
+    + '.bta-add-row { width: 100%; padding: 10px; background: transparent; border: 1px dashed rgba(0, 0, 0, 0.2); border-radius: 8px; color: var(--ink); font-size: 13px; cursor: pointer; transition: all 150ms ease; }'
+    + '.bta-add-row:hover { background: rgba(102, 51, 153, 0.06); border-color: var(--primary, #663399); color: var(--primary, #663399); }'
+    // Summary footer: total pct (sum of all row pcts) + row count.
+    + '.bta-summary { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin: 8px 0 16px; background: color-mix(in srgb, var(--primary, #663399) 8%, transparent); border: 1px solid color-mix(in srgb, var(--primary, #663399) 20%, transparent); border-radius: 10px; }'
+    + '.bta-summary-label { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; color: var(--primary, #663399); }'
+    + '.bta-summary-value { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 18px; font-weight: 600; color: var(--ink); flex: 1; text-align: right; }'
+    + '.bta-summary-hint { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; color: #4a4458; }'
+    // Mobile: rows collapse to a 2-row grid (name + pct on row 1, task on row 2, remove on right).
+    + '@media (max-width: 640px) {'
+    + '  .bta-row { grid-template-columns: 1fr 80px 28px; grid-template-areas: "name pct x" "task task task"; }'
+    + '  .bta-row-name { grid-area: name; }'
+    + '  .bta-row-pct { grid-area: pct; }'
+    + '  .bta-row-task { grid-area: task; }'
+    + '  .bta-row-remove { grid-area: x; }'
+    + '}'
     + '@media (max-width: 640px) { .bldgtpl-grid { grid-template-columns: 1fr; } }'
     + '</style>';
 }

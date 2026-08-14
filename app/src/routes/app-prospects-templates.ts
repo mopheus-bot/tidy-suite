@@ -52,7 +52,15 @@ function formatRelativeDate(iso: string | number | Date | null | undefined): str
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-type LineItem = { description?: unknown; task?: unknown; hoursX100?: unknown };
+type LineItem = {
+  description: string;
+  task: string;
+  hoursX100: number;
+  rateCentsPerHour: number;
+  totalCents: number;
+  sqft?: number;
+};
+
 type BidTemplateRow = {
   id: string;
   name: string;
@@ -92,20 +100,20 @@ function buildTemplatesList(opts: {
     const lineCount = rowLineCount(r);
     const pill = '<span class="bid-template-pill">' + lineCount + ' ' + (lineCount === 1 ? 'line' : 'lines') + '</span>';
     const updatedAt = r.updatedAt instanceof Date ? r.updatedAt.toISOString() : r.updatedAt;
-    // Per IA-V3 §3: every populated popup is inline-editable. The
-    // full inline edit lands in a follow-up PR; for now the row
-    // shows a Delete action (the only edit affordance wired in
-    // v1). The Name + Updated cells are clickable-but-non-navigating
-    // so the row hover still works (the future inline-edit drawer
-    // will replace this with a click-to-open popup).
+    // v0.7.9: clicking a row opens the inline-edit drawer
+    // (?edit=:id). The Delete button still has its own click
+    // handler that stops propagation so deleting doesn't also
+    // open the editor. Keyboard users can press Enter on the
+    // focused row to open the editor (the row is a real link
+    // now, not a role="button" placeholder).
     return '<li class="bid-template-item" data-template-id="' + escape(r.id) + '">'
-      + '<div class="bid-template-row" role="button" tabindex="0" aria-label="Open ' + escape(r.name) + ' (coming soon)">'
+      + '<a class="bid-template-row" href="/app/prospects/templates?edit=' + escapeAttr(r.id) + '" data-template-edit="' + escapeAttr(r.id) + '" aria-label="Edit template ' + escape(r.name) + '">'
       + '<div class="bid-template-body">'
       + '<div class="bid-template-name">' + escape(r.name) + '</div>'
       + '<div class="bid-template-meta">' + pill + ' <span class="bid-template-updated" title="' + escape(String(updatedAt)) + '">Updated ' + escape(formatRelativeDate(updatedAt)) + '</span></div>'
       + '</div>'
       + '<button type="button" class="bid-template-delete" data-template-delete="' + escape(r.id) + '" aria-label="Delete template ' + escape(r.name) + '" title="Delete template">×</button>'
-      + '</div>'
+      + '</a>'
       + '</li>';
   }).join('');
 
@@ -121,10 +129,12 @@ function buildTemplatesStyles(): string {
     + '.bid-template-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #4a4458; }'
     + '.bid-template-pill { display: inline-block; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--primary, #663399) 12%, transparent); color: var(--primary, #663399); }'
     + '.bid-template-updated { color: #4a4458; }'
-    // v2 polish: the row is now a div with a hover background + a
-    // trailing Delete button. The future inline-edit click target
-    // will be the body (not the Delete button).
-    + '.bid-template-row { display: flex; align-items: center; gap: 12px; padding: 14px 12px; cursor: pointer; transition: background 150ms ease; }'
+    // v2 polish: the row is now an <a> with a hover background +
+    // a trailing Delete button. v0.7.9: the row links to the
+    // inline-edit popup (?edit=:id) so the click target is the
+    // whole row body. The <a> needs text-decoration + color
+    // resets to look like the v2 div did.
+    + '.bid-template-row { display: flex; align-items: center; gap: 12px; padding: 14px 12px; cursor: pointer; transition: background 150ms ease; text-decoration: none; color: inherit; }'
     + '.bid-template-row:hover { background: rgba(102, 51, 153, 0.04); }'
     + '.bid-template-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary, #663399) 60%, transparent); outline-offset: -2px; border-radius: 6px; }'
     + '.bid-template-body { flex: 1; min-width: 0; }'
@@ -134,16 +144,32 @@ function buildTemplatesStyles(): string {
     + '</style>';
 }
 
-function buildCreateBody(): string {
+function buildCreateBody(opts: { mode: 'create' | 'edit'; template?: { id: string; name: string; lineItems: LineItem[] } }): string {
   // Structured line-item editor. v1 polish (PR-E follow-up):
   // the JSON textarea was unusable for casual users. This v2
   // gives one row per line item, with add/remove + live totals.
   // Submits to the same /api/bid-templates endpoint (the API
   // contract didn't change — just the UI form shape).
-  return '<form class="entity-popup-create-form" id="bid-template-create-form" data-entity-popup-form>'
+  //
+  // v0.7.9: the same form is reused for inline-edit (?edit=:id).
+  // In edit mode, the name + line items are prefilled, the
+  // submit button says "Save" instead of "Create", and the
+  // script's PATCH handler updates the existing row instead
+  // of POSTing a new one.
+  const { mode, template } = opts;
+  const isEdit = mode === 'edit' && template;
+  const initialName = isEdit ? escape(template!.name) : '';
+  const submitLabel = isEdit ? 'Save changes' : 'Create template';
+  const formId = 'bid-template-form';
+  // The data-mode + data-template-id attributes let the script
+  // detect which mode it's in and PATCH vs POST accordingly.
+  const dataAttrs = isEdit
+    ? ' data-mode="edit" data-template-id="' + escapeAttr(template!.id) + '"'
+    : ' data-mode="create"';
+  return '<form class="entity-popup-create-form" id="' + formId + '"' + dataAttrs + ' data-entity-popup-form>'
     + '<div class="form-section">'
     + '<label class="form-label" for="bt-name">Template name</label>'
-    + '<input class="form-input" id="bt-name" name="name" required maxlength="120" placeholder="e.g. 3-bed deep clean" />'
+    + '<input class="form-input" id="bt-name" name="name" required maxlength="120" placeholder="e.g. 3-bed deep clean" value="' + initialName + '" />'
     + '<p class="form-hint">Give it a name you&rsquo;ll recognize when applying it to a new bid.</p>'
     + '</div>'
 
@@ -152,7 +178,22 @@ function buildCreateBody(): string {
     + '<label class="form-label" style="margin-bottom:0;">Line items</label>'
     + '<span class="form-hint" id="bt-lineCount" style="margin:0;">0 lines</span>'
     + '</div>'
-    + '<div class="bt-rows" id="bt-rows" aria-label="Line items"></div>'
+    // The row editor. The IIFE below reads data-initial-rows
+    // (a JSON array of {desc, task, hours, rate} objects) and
+    // builds one row per item. The v2 create path uses an empty
+    // array (so the user starts with 1 empty row, per the
+    // addBtn handler).
+    + '<div class="bt-rows" id="bt-rows" aria-label="Line items" data-initial-rows="'
+    + (isEdit ? escapeAttr(JSON.stringify(template!.lineItems.map((li) => ({
+        desc: li.description,
+        task: li.task,
+        // hoursX100 is stored as hundredths of an hour (e.g. 350 = 3.5 hr).
+        // Display as decimal for the input.
+        hours: (li.hoursX100 / 100).toString(),
+        // rateCentsPerHour → $/hr decimal.
+        rate: (li.rateCentsPerHour / 100).toFixed(2),
+      })))) : '[]')
+    + '"></div>'
     + '<button type="button" class="btn bt-add-row" id="bt-add-row">+ Add line item</button>'
     + '</div>'
 
@@ -166,7 +207,7 @@ function buildCreateBody(): string {
     + '<div class="form-footer">'
     + '<div class="form-footer-right">'
     + '<button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>'
-    + '<button type="submit" class="btn btn-primary" id="bt-submit">Create template</button>'
+    + '<button type="submit" class="btn btn-primary" id="bt-submit">' + submitLabel + '</button>'
     + '</div>'
     + '</div>'
     + '</form>';
@@ -296,10 +337,49 @@ appProspectsTemplates.get('/', async (c) => {
   });
   const stylesHtml = buildTemplatesStyles();
 
-  // Build the create popup (only when ?new=1 is in the URL).
+  // Build the create / edit popup (only when ?new=1 or ?edit=:id
+  // is in the URL). v0.7.9: edit mode pre-fills the form from
+  // the existing row. The popup is reused for both modes — the
+  // script detects the mode from data-mode + data-template-id on
+  // the form, and submits to POST vs PATCH accordingly.
   const showCreate = c.req.query('new') === '1';
+  const editId = c.req.query('edit') ?? '';
+  let showEdit = false;
+  let editTemplate: { id: string; name: string; lineItems: LineItem[] } | undefined;
+  if (editId && !showCreate) {
+    // Fetch the template from D1. The single GET endpoint returns
+    // the row's name + lineItems; we pass them to the form builder
+    // which pre-fills the inputs. If the template is not found
+    // (404 or wrong org), the popup doesn't open and the user
+    // sees the list — same as the v0.7.3 behavior.
+    const editRow = await db
+      .select({
+        id: schema.bidTemplates.id,
+        name: schema.bidTemplates.name,
+        lineItems: schema.bidTemplates.lineItems,
+      })
+      .from(schema.bidTemplates)
+      .where(and(eq(schema.bidTemplates.id, editId), eq(schema.bidTemplates.orgId, orgId)))
+      .limit(1);
+    if (editRow.length > 0) {
+      const r = editRow[0]!;
+      const rawItems = Array.isArray(r.lineItems) ? (r.lineItems as unknown[]) : [];
+      const safeItems: LineItem[] = rawItems
+        .filter((li): li is Record<string, unknown> => !!li && typeof li === 'object')
+        .map((li) => ({
+          description: typeof li.description === 'string' ? li.description : '',
+          task: typeof li.task === 'string' ? li.task : '',
+          hoursX100: typeof li.hoursX100 === 'number' ? li.hoursX100 : 0,
+          rateCentsPerHour: typeof li.rateCentsPerHour === 'number' ? li.rateCentsPerHour : 0,
+          totalCents: typeof li.totalCents === 'number' ? li.totalCents : 0,
+        }));
+      editTemplate = { id: r.id, name: r.name, lineItems: safeItems };
+      showEdit = true;
+    }
+  }
+  const showPopup = showCreate || showEdit;
   let popupHtml = '';
-  if (showCreate) {
+  if (showPopup) {
     // Pre-compute the inline popup CSS + the IIFE as plain
     // strings, then concatenate. Avoids the TypeScript
     // nested-template-literal trap (per PR-D §14.5 cleanup
@@ -359,14 +439,24 @@ appProspectsTemplates.get('/', async (c) => {
     // change — just the UI form. v1 had a single JSON textarea
     // that was unusable for casual users; v2 has one row per
     // line item with add/remove + live totals.
+    //
+    // v0.7.9: the same IIFE handles both create and edit modes
+    // (?new=1 vs ?edit=:id). The form's data-mode + data-template-id
+    // attributes tell the script which mode it's in. In edit mode,
+    // the row editor pre-builds N rows (one per existing line item)
+    // from data-initial-rows, and submit() PATCHes instead of POSTs.
     const popupScript =
       '(function(){'
       + 'var p=document.getElementById("entityPopup_bidTemplate");'
       + 'if(!p)return;'
       // Wire close buttons.
       + 'p.querySelectorAll("[data-entity-popup-close]").forEach(function(el){el.addEventListener("click",function(){window.location.href="/app/prospects/templates";});});'
-      // Open the popup immediately if ?new=1 is in the URL.
-      + 'if(window.location.search.indexOf("new=1")!==-1){p.hidden=false;p.setAttribute("aria-hidden","false");document.body.style.overflow="hidden";}'
+      // Open the popup immediately if ?new=1 or ?edit=:id is in
+      // the URL. v0.7.9: edit also opens the popup.
+      + 'var qs=window.location.search;'
+      + 'var isCreate=qs.indexOf("new=1")!==-1;'
+      + 'var isEdit=qs.indexOf("edit=")!==-1;'
+      + 'if(isCreate||isEdit){p.hidden=false;p.setAttribute("aria-hidden","false");document.body.style.overflow="hidden";}'
       // The row editor.
       + 'var rows=document.getElementById("bt-rows");'
       + 'var addBtn=document.getElementById("bt-add-row");'
@@ -423,12 +513,26 @@ appProspectsTemplates.get('/', async (c) => {
       + '  totalEl.textContent="$"+(sum/100).toFixed(2);'
       + '  hoursEl.textContent=hrs.toFixed(2)+" hrs";'
       + '}'
+      // v0.7.9: read the prefill rows from data-initial-rows (set
+      // in edit mode by the server-rendered form HTML). If empty,
+      // build a single empty starter row (create mode).
+      + 'var initialRows=[];'
+      + 'try{initialRows=JSON.parse(rows.getAttribute("data-initial-rows")||"[]");}catch(e){initialRows=[];}'
+      + 'if(initialRows.length>0){'
+      + '  initialRows.forEach(function(r,i){buildRow(i,{desc:r.desc||"",task:r.task||"",hours:r.hours||"",rate:r.rate||""});});'
+      + '}else{'
+      + '  buildRow(0,{desc:"",task:"",hours:"",rate:""});'
+      + '}'
       // Add row. Default to 1 starter row so the form isn't
-      // empty on first paint.
+      // empty on first paint (create mode).
       + 'addBtn.addEventListener("click",function(){buildRow(rows.children.length);});'
-      + 'buildRow(0,{desc:"",task:"",hours:"",rate:""});'
-      // Submit: assemble JSON, POST, redirect on success.
+      // Submit: assemble JSON, POST (create) or PATCH (edit),
+      // redirect on success. v0.7.9: edit mode reads
+      // data-template-id and PATCHes /api/bid-templates/:id
+      // instead of POSTing /api/bid-templates.
       + 'var f=p.querySelector("form");'
+      + 'var isFormEdit=f.getAttribute("data-mode")==="edit";'
+      + 'var formTemplateId=f.getAttribute("data-template-id")||"";'
       + 'f.addEventListener("submit",function(ev){'
       + '  ev.preventDefault();'
       + '  var b=f.querySelector("#bt-submit");'
@@ -450,11 +554,14 @@ appProspectsTemplates.get('/', async (c) => {
       + '  });'
       + '  if(hadError){alert("Every line needs valid hours and rate (>=0).");return;}'
       + '  if(lineItems.length===0){alert("Add at least one line item with a description.");return;}'
-      + '  if(b){b.disabled=true;b.textContent="Creating…";}'
-      + '  fetch("/api/bid-templates",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({name:name,lineItems:lineItems})})'
+      + '  if(b){b.disabled=true;b.textContent=isFormEdit?"Saving…":"Creating…";}'
+      // The submit URL + method differ between create + edit.
+      + '  var url=isFormEdit?("/api/bid-templates/"+encodeURIComponent(formTemplateId)):"/api/bid-templates";'
+      + '  var method=isFormEdit?"PATCH":"POST";'
+      + '  fetch(url,{method:method,credentials:"include",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({name:name,lineItems:lineItems})})'
       + '    .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||("HTTP "+r.status));});return r.json();})'
-      + '    .then(function(data){window.location.href="/app/prospects/templates?created="+encodeURIComponent(name);})'
-      + '    .catch(function(e){alert("Create failed: "+(e&&e.message||"unknown"));if(b){b.disabled=false;b.textContent="Create template";}});'
+      + '    .then(function(data){window.location.href="/app/prospects/templates?saved="+encodeURIComponent(name);})'
+      + '    .catch(function(e){alert((isFormEdit?"Save":"Create")+" failed: "+(e&&e.message||"unknown"));if(b){b.disabled=false;b.textContent=isFormEdit?"Save changes":"Create template";}});'
       + '});'
       + '})();';
 
@@ -463,10 +570,10 @@ appProspectsTemplates.get('/', async (c) => {
       + '<div class="entity-popup-backdrop" data-entity-popup-close></div>'
       + '<div class="entity-popup-card">'
       + '<div class="entity-popup-head">'
-      + '<div class="entity-popup-name"><h2 id="entityPopup_bidTemplateTitle">New bid template</h2></div>'
+      + '<div class="entity-popup-name"><h2 id="entityPopup_bidTemplateTitle">' + (showEdit ? 'Edit bid template' : 'New bid template') + '</h2></div>'
       + '<button type="button" class="entity-popup-close" aria-label="Close" data-entity-popup-close>×</button>'
       + '</div>'
-      + '<div class="entity-popup-body" data-entity-popup-body="create">' + buildCreateBody() + '</div>'
+      + '<div class="entity-popup-body" data-entity-popup-body="create">' + buildCreateBody({ mode: showEdit ? 'edit' : 'create', template: editTemplate }) + '</div>'
       + '</div>'
       + '</div>'
       + '<style>' + popupCss + '</style>'
