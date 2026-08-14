@@ -1,6 +1,6 @@
 # IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
 
-> **Status (2026-08-14):** DRAFT v0.9 + v0.7.8 polish pass. All 9 PRs (PR-0, A, B, C, D, E, F, G) + 6 polish deploys (v0.7.2 → v0.7.7) + v0.7.8 mobile drawer + V2 dead code sweep are live. Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future. **All V3 surfaces are real; no UI stubs; no `future: true` flags left in the topbar.** Workers in production: PR-A `6fecdac8`, PR-B `4bdf885f`, PR-C `b9c73811`, PR-D `6e202668`, PR-E `454c9872` + v1.1 polish `8ec765ec`, PR-0A `71f3ac4a`, v0.7.5 `f4a727d2`, PR-F `70701df4`, PR-G `907d1517`, v0.7.7 per-org building templates `0ca46a64`, v0.7.8 mobile drawer + V2 dead code sweep `d4b04aed-88e7-45b4-89a6-0789e0e3aefe`. 780/780 tests passing (was 693 at end of v0.7.7; v0.7.8 added 21 new tests for the mobile drawer + V2 dead code). **The IA ship is complete; v0.7.8 was the last functional gap (mobile) + the V2 dead code cleanup.** v0.7.9 will be the final UX polish (dynamic row editor + inline-edit drawer) before v2 M1.
+> **Status (2026-08-14):** DRAFT v0.9 + v0.7.8 polish pass + v0.7.9 polish. All 9 PRs (PR-0, A, B, C, D, E, F, G) + 6 polish deploys (v0.7.2 → v0.7.7) + v0.7.8 mobile drawer + V2 dead code sweep + v0.7.9 building templates row editor + bid templates inline edit are live. Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future. **All V3 surfaces are real; no UI stubs; no `future: true` flags left in the topbar.** Workers in production: PR-A `6fecdac8`, PR-B `4bdf885f`, PR-C `b9c73811`, PR-D `6e202668`, PR-E `454c9872` + v1.1 polish `8ec765ec`, PR-0A `71f3ac4a`, v0.7.5 `f4a727d2`, PR-F `70701df4`, PR-G `907d1517`, v0.7.7 per-org building templates `0ca46a64`, v0.7.8 mobile drawer + V2 dead code sweep `d4b04aed-88e7-45b4-89a6-0789e0e3aefe`, v0.7.9 polish `918d9835-b86d-42d0-8afb-7d9f498a9700`. 791/791 tests passing (was 780 at end of v0.7.8; v0.7.9 added 11 new tests for the row editor + inline edit). **The IA ship is complete; v0.7.8 was the last functional gap (mobile) + the V2 dead code cleanup; v0.7.9 was the last UX polish (row editor + inline edit) before v2 M1.**
 
 ## TL;DR (1 minute skim)
 
@@ -2430,6 +2430,33 @@ Close paths (any of these close the drawer):
 3. **No regression (visual smoke test deferred to a real-browser session).** The mobile drawer + dead code removal are non-visual changes on desktop (CSS only re-styles below 768px; the JS is no-op on desktop). The V2 dead code removal was a pure removal — no user-facing behavior changes (the dead code was never rendered). The dev-server smoke test (run before deploy) confirmed the page renders 200 with the new bundle, no console errors, no TypeScript errors.
 4. **Mobile drawer real-browser test (deferred to user).** The full mobile smoke test plan (tap Prospects → drawer opens with 9 subtabs → tap Pipeline → navigates + drawer closes → tap backdrop / press Esc → drawer closes → resize wider → drawer auto-closes) requires a real mobile browser session. Playwright headless tests don't reproduce mobile :hover/:focus-within behavior reliably (per the A11Y-SWEEP.md Pass 12 note). The user should smoke-test on their phone when convenient.
 
+### 15.6 v0.7.9 polish pass — building templates row editor + bid templates inline edit (2026-08-14)
+
+**Trigger:** the last two items in the §16 "What's next (v0.7.9, separate pass per user)" backlog. After the v0.7.8 mobile drawer + V2 dead code sweep, the only remaining IA-V3 polish was: (1) the dynamic row editor for the + New Building Template popup (replacing the v0.7.3 JSON textarea — the textarea was unusable for casual users, mirroring the same problem the v0.7.1.1 bid templates row editor fixed); and (2) the inline-edit drawer for bid templates (currently create-only with per-row delete; click-row-to-edit was the missing piece per IA-V3 §3 — every populated popup is inline-editable).
+
+**What shipped:**
+
+**1. Building templates row editor.** The + New Building Template popup (`/app/customers/building-templates?bt-new=1`) used a JSON `<textarea>` for `areaDefaults` in v0.7.3. v0.7.9 replaces it with a structured row editor: one row per area default (name + optional pct + optional task), with an Add Row button, per-row Remove button, and a live "Total pct" + "N rows" summary footer (mirrors the bid templates v1.1 row editor recipe from PR-E v1.1 polish). The row editor writes a JSON string to a hidden `#bta-json` input on every change; the existing form submit handler reads that input and POSTs the same `{segment, label, appliesTo, areaDefaults, hint}` body the v0.7.3 textarea did. **API contract unchanged** — only the UI form shape changed. The row editor is mobile-responsive: on `<=640px` each row collapses to a 2-row grid (name + pct on row 1, task on row 2, remove on the right).
+
+**2. Bid templates inline-edit (`?edit=:id`).** Clicking a row on `/app/prospects/templates` navigates to `?edit=:id`, which fetches the template from D1 and reuses the existing create popup in **edit mode**: the form is prefilled with the template's name + line items (rendered as N prefilled rows via a `data-initial-rows` JSON attribute), the popup title says "Edit bid template", the submit button says "Save changes" instead of "Create template", and submit **PATCHes** `/api/bid-templates/:id` instead of POSTing `/api/bid-templates`. The PATCH endpoint already existed (locked in the v0.7.1 API surface). The form's `data-mode` + `data-template-id` attributes drive the script's branch. The row body is now a real `<a href="?edit=:id">` (not a `role="button"` placeholder) so click + Enter + middle-click all work natively; keyboard / screen-reader users get link semantics for free. The row Delete button still has its own click handler that stops propagation so deleting doesn't also open the editor.
+
+**Tests:** 11 new in `src/__tests__/v0-7-9-polish.test.ts` — 5 source-read tests for the building templates row editor (form HTML replacement, summary footer, IIFE wiring, hidden JSON output, CSS classes) and 6 for the bid templates inline-edit (row `<a>` link, `buildCreateBody({mode, template})` signature, `data-initial-rows` serialization, IIFE prefill logic, PATCH vs POST branch, GET handler `?edit=:id` detection). **Test count: 780 → 791 (+11).** All 791/791 passing. Typecheck clean. Lint clean (0 errors, 127 warnings — unused-import residue from the v0.7.8 dead code sweep, harmless). `wrangler deploy --dry-run` clean.
+
+**Files changed (3 files, +265/-36):**
+- `app/src/routes/app-customers-building-templates.ts` — row editor CSS (~50 lines), row editor IIFE in `renderBuildingTemplatePopupScript` (~80 lines), form HTML replacement (textarea → row editor container + hidden input + summary footer).
+- `app/src/routes/app-prospects-templates.ts` — row `<a>` link (was `role="button"` placeholder), `buildCreateBody({mode, template?})` signature change, `data-initial-rows` prefill serialization, IIFE edit-mode prefill + PATCH branch, `?edit=:id` GET-handler branch with D1 lookup + cross-org 404 protection.
+- `app/src/__tests__/v0-7-9-polish.test.ts` — 11 new tests (new file).
+
+**Net diff:** +265 insertions, -36 deletions. No new API surface, no new dependencies, no new tables. The row editor and inline-edit are pure UI improvements on top of the existing schemas and API contracts.
+
+**Deploy:** `pnpm deploy`. **DEPLOYED 2026-08-14 (commit `3331a1d`, Worker `918d9835-b86d-42d0-8afb-7d9f498a9700`).** Custom domains `tidyhq.app` + `www.tidyhq.app` re-bound via the `--domains` flag (per the v0.7.3 wrangler 4.x fix). 13 URLs purged on the zone. Worker startup time 97ms. Schedule trigger unchanged (`0 14 * * *` daily cron).
+
+**Smoke test (post-deploy, 2026-08-14):**
+1. **Bundle verification.** `GET /app/customers/building-templates` with auth cookie returns 200 + the row editor markup: `bta-rows` × 4, `bta-add-row` × 5, `bta-json` × 3, `bta-total-pct` × 2, `bta-row-count` × 2, `v0.7.9` comments × 2, "Add area" button × 1. All markers present in the rendered HTML.
+2. **`?new=1` popup markers.** `GET /app/prospects/templates?new=1` with auth cookie returns 200 + the create-mode popup. The inline `<script>` for the popup contains: `isFormEdit` × 6 (the script's edit-mode detection), `data-mode` × 2 (the form's data attrs in both create + edit branches), `data-initial-rows` × 2 (the form attribute + the script's read of it), `buildRow(i` × 2 (the forEach in edit mode), `data-template-id` × 1 (the form attribute), `buildRow(0` × 1 (the create-mode starter row), `PATCH` × 1 (the edit-mode submit method). The popup markup is correct; the edit branch is wired but not exercised on the empty list (no rows to click yet).
+3. **Inline-edit visual smoke test (deferred to user).** The full inline-edit smoke test plan (create a bid template → click the row → edit popup opens with prefilled form → edit a line item → click Save → row updates in list) requires a real browser session. The source-read tests verify the form HTML + IIFE + GET handler branch; the live bundle compiles and renders. User should smoke-test when convenient.
+4. **Mobile row editor real-browser test (deferred to user).** The full mobile row editor smoke test plan (open + New Building Template on mobile → row editor renders in 2-row collapsed layout → Add Row adds a new row → Remove deletes a row → Save submits the assembled JSON) requires a real mobile browser session. The `@media (max-width: 640px)` CSS rules are wired; the source-read tests verify the CSS shape. User should smoke-test when convenient.
+
 ### 15.3 v0.7.x retroactive close (PR-0A + v0.7.2 + v0.7.3 + v0.7.4) — 2026-08-14 (continued session)
 
 The earlier closeout at §15 covered PR-A through PR-E + v1.1 polish (9 deploys). This continued session closed out the §9.5.1 V2→V3 redirect deferral + the topnav polish work the user requested. Four PRs, 7 deploys total (one was a hotfix after a real-but-hidden issue).
@@ -2506,14 +2533,34 @@ The fix is **URL remapping, not page rebuilds** (per user direction: "i don't re
 - Verification-script policy locked (no live signup for deploy verification).
 - All V2 dead code removed (~465 lines).
 - All 9 decision-points in §14.1 + 30 IA decisions in §10 + 8 items in §15.2 = closed.
+- **v0.7.9 polish pass complete (2026-08-14, see §15.6):** dynamic row editor for the + New Building Template popup + inline-edit for bid templates (?edit=:id with prefilled form + PATCH). Worker `918d9835-b86d-42d0-8afb-7d9f498a9700`. 791/791 tests passing. **The IA-V3 ship is fully complete — the last UX polish is done.**
 
-**What's next (v0.7.9, separate pass per user):**
+**What's next (v2 M1, features not polish — no more IA-V3 work):**
 
-- Dynamic row editor for the `+ New Building Template` popup (mirror the bid-templates v1.1 row editor for `areaDefaults`).
-- Inline-edit drawer for bid templates (currently create-only with per-row delete; click-row-to-edit is a follow-up).
-- ~1-2 days. Last UX-grade polish before v2 M1.
+- Contracts table + page (real, not stub).
+- Conversion atomicity + idempotency (transactional).
+- Crews data model + building UX.
+- Customer-churn re-engagement surface.
+- All explicitly out of V3 scope per §11. See [`V2-PLAN.md`](./V2-PLAN.md).
 
-**What's after that (v2 M1, features not polish):**
+**Documentation status (as of v0.7.9 close):**
+
+- `IA-V3.md` — this doc, the canonical V3 spec + deploy log. §14 has the per-PR deploy log; §15.1-§15.6 have the per-incident + per-polish-pass close; §16 is the final session close.
+- `app/AGENTS.md` — updated with the v0.7.8 + v0.7.9 deploys. The "Pending" section now points to v2 M1 (no more IA-V3 polish). The "Topbar JS trap" section was extended with the backtick-in-CSS-comment trap that v0.7.8 hit (locked in agent memory, but worth being in the Tidy-specific doc too).
+- `A11Y-SWEEP.md` — closed. 13 passes total. No new surfaces since v0.7.7 require a re-audit. If a future user reports text-readability on a new surface, re-open with a Pass 14.
+- `NAV-RESTRUCTURE.md` — superseded for the topnav shape. §§2-5, 6a, 3.7 still apply for the V2 URL hierarchy + popup pattern + inline edit + form-parity. Moved to `archive/2026-08-closed-sessions/` is the future move.
+- `PRODUCT.md` §4 — feature surface per tier. Unchanged. The v0.7.8 + v0.7.9 work didn't touch tier surfaces.
+- `PRICING-V2.md` — unchanged. The v0.7.8 + v0.7.9 work didn't touch pricing.
+- `V2-PLAN.md` — unchanged. v2 M1 is still scoped there.
+
+**Key recipe captured this session (for the next agent / the next session):**
+
+1. **Mobile drawer re-uses the popup** (no new DOM). The `.parent-popup` element becomes a left-edge drawer in the `@media (max-width: 768px)` block via `position: fixed; transform: translateX(-100%) → translateX(0) with .is-open`. Saves 21 subtabs of duplicate markup, keeps the desktop + mobile HTML identical, and the IIFE in `renderTopbarModalsScript` is ~100 lines (vs 200+ if the drawer had its own HTML). The "is-open" + closeAll() + matchMedia pattern is reusable for any future "mobile-only view" on the topbar.
+2. **V2 dead code sweep = CSS + HTML + JS + exports + 23 route handlers**. Skipping any of those layers leaves dead code behind. The pattern: 1) grep for the class names; 2) remove the CSS rules; 3) remove the HTML in the render function; 4) remove the inline JS; 5) remove the dead exports; 6) update every route handler that imports the dead exports; 7) update AGENTS.md to remove the "stays in signature for backwards-compat" footnote. v0.7.8 took 24 files.
+3. **Row editor pattern for structured form data** (v0.7.9). When a popup form needs a list of N items (line items, area defaults, etc.) and a JSON textarea is too raw for casual users, build a row editor: one row per item with Add/Remove + a live summary footer. The row editor writes a JSON string to a hidden input on every change; the existing form submit handler reads that input and POSTs the same body. The bid templates v1.1 row editor and the v0.7.9 building templates row editor share this recipe. The pattern: 1) `buildRow(idx, prefill)` creates a single row (supports both create-mode empty starter + edit-mode prefilled rows); 2) `renumber()` updates aria-labels after add/remove; 3) `recalc()` updates the summary footer + writes the hidden JSON; 4) the form's `data-initial-rows` attribute (a JSON string) drives the edit-mode prefill.
+4. **Inline-edit via ?edit=:id** (v0.7.9, bid templates). Reuse the create popup in edit mode rather than building a new drawer. The pattern: 1) the row body becomes a real `<a href="?edit=:id">` (not a `role="button"` placeholder) so click + Enter + middle-click all work natively; 2) the GET handler detects `?edit=:id`, fetches the row from D1, and passes it to the form builder; 3) the form carries `data-mode="edit"` + `data-template-id="<id>"`; 4) the form's `data-initial-rows` JSON attribute seeds the row editor; 5) the script detects `data-mode` and submits via PATCH vs POST. No new API surface (PATCH already existed from v0.7.1), no new DOM, no new popup markup.
+
+**The IA-V3 ship is fully complete.** The next time this doc gets touched, it should be for a v2 M1 spec, not an IA-V3 polish pass.
 
 - Contracts table + page (real, not stub).
 - Conversion atomicity + idempotency (transactional).
