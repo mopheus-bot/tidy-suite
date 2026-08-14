@@ -372,6 +372,31 @@ async function commitChatToBid(
     if (labels.length > 0) coverSubtitle = `Add-ons: ${labels.join(', ')}.`;
   }
 
+  // Chat-captured numRooms + segment. The workspace pre-fills
+  // these from the bid row (migration 0032, 2026-08-13).
+  // Validate segment against the enum at the application
+  // layer — the chat's coerce step (question 6) only allows
+  // 'commercial' | 'residential' so the runtime type is
+  // narrowed, but Drizzle's insert type widens to string.
+  // If we ever see a value outside the enum, log it so we
+  // know the front-end validation is being bypassed
+  // (e.g. a direct API call, a future chat refactor, or a
+  // prompt-injection sneaking a 3rd value past the radio).
+  // Coerce to null in that case — the workspace UI's
+  // segment radio will land in the "no selection" state,
+  // which is the safe fallback.
+  let segment: 'commercial' | 'residential' | null = null;
+  if (answers.segment === 'commercial' || answers.segment === 'residential') {
+    segment = answers.segment;
+  } else if (answers.segment != null) {
+    console.warn('[api-bid-chat] commitChatToBid: unexpected segment value, coercing to null', {
+      bidId,
+      orgId,
+      raw: answers.segment,
+      type: typeof answers.segment,
+    });
+  }
+
   await db.insert(schema.bids).values({
     id: bidId,
     orgId,
@@ -382,16 +407,8 @@ async function commitChatToBid(
     title: answers.title,
     coverSubtitle,
     notes: answers.notes ?? null,
-    // Chat-captured numRooms + segment. The workspace pre-fills
-    // these from the bid row (migration 0032, 2026-08-13).
-    // Validate segment against the enum at the application
-    // layer — the chat's coerce step only allows
-    // 'commercial' | 'residential' so the runtime type is
-    // narrowed, but Drizzle's insert type widens to string.
     numRooms: typeof answers.numRooms === 'number' ? answers.numRooms : null,
-    segment: answers.segment === 'commercial' || answers.segment === 'residential'
-      ? answers.segment
-      : null,
+    segment,
     visitsPerMonth,
     status: 'draft',
     totalCents: calc.subtotals.perVisitCents,
