@@ -6,7 +6,7 @@
  * (/app/customers, /app/bids, /app/invoices, /app/money) 301'd to the V2
  * canonical.
  *
- * V3 (IA-V3 PR 0, 2026-08-14): the V2→V3 redirect map per
+ * V3 (IA-V3 PR 0 + PR-0A, 2026-08-14): the V2→V3 redirect map per
  * docs/IA-V3.md §7.2. The legacy URLs now 301 DIRECTLY to the V3
  * canonical (single hop — no chain through V2 paths). V3 paths:
  *   - /app/customers       → /app/customers/list
@@ -14,7 +14,7 @@
  *   - /app/prospects       → /app/prospects/list
  *   - /app/prospects/:id   → /app/prospects/list?prospect=:id (popup)
  *   - /app/bids            → /app/prospects/bids
- *   - /app/bids/new        → /app/prospects/bids?new=1 (popup)
+ *   - /app/bids/new        → /app/prospects/bids/generator (V3 chooser — bid popup is view-only)
  *   - /app/bids/:id        → /app/prospects/bids?bid=:id (popup)
  *   - /app/profiles        → /app/prospects/profiles
  *   - /app/lost-bids       → /app/prospects/lost
@@ -91,24 +91,28 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/bids');
   });
 
-  // /app/bids/new → /app/prospects/bids/new (path-based — the V2
-  // appBidsNew handler at /app/prospects/bids expects the /new
-  // sub-path, NOT the V3 popup-pattern ?new=1). The V3 popup
-  // pattern (IA-V3.md §3) is the spec; the path-based redirect
-  // is the no-rebuild shortcut — see PR-0A comment in index.ts.
-  it('GET /app/bids/new redirects 301 to /app/prospects/bids/new (path-based)', async () => {
+  // /app/bids/new → /app/prospects/bids/generator (V3 chooser —
+  // the create entry point). The bid popup is view-only
+  // (supportsCreate: false in lib/bid-popup.ts — the bid builder
+  // is too complex for a popup), so the create flow goes to the
+  // path-based chooser, which 302s to the workspace (free) or
+  // chat (paid). IA-V3.md §14.7a.
+  it('GET /app/bids/new redirects 301 to /app/prospects/bids/generator (V3 chooser)', async () => {
     const res = await app.request('/app/bids/new', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/bids/new');
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids/generator');
   });
 
-  // /app/bids/:id → /app/prospects/bids/:id (path-based — the V2
-  // appBidDetail handler at /app/prospects/bids expects the /:id
-  // sub-path, NOT the V3 popup-pattern ?bid=:id).
-  it('GET /app/bids/:id redirects 301 to /app/prospects/bids/:id (path-based)', async () => {
+  // /app/bids/:id → /app/prospects/bids?bid=<id> (V3 popup
+  // pattern — IA-V3.md §3, §7.1, §14.7a). The entity-popup
+  // script reads the ?bid=<id> query param and opens the shared
+  // bid popup (lib/bid-popup.ts). The popup is the canonical V3
+  // view; the path-based /:id route stays live as the "View full
+  // details" fallback.
+  it('GET /app/bids/:id redirects 301 to /app/prospects/bids?bid=<id> (V3 popup pattern)', async () => {
     const res = await app.request('/app/bids/c3d4e5f67890a1b2c3d4e5f67890a1b2', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/bids/c3d4e5f67890a1b2c3d4e5f67890a1b2');
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids?bid=c3d4e5f67890a1b2c3d4e5f67890a1b2');
   });
 
   // /app/profiles → /app/prospects/profiles
@@ -245,13 +249,17 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/bids?status=draft&sort=created-desc');
   });
 
-  // /app/bids?new=1 is the explicit popup-pattern exception — the
-  // source's query string is REPLACED with ?new=1 (the V3 bids list
-  // reads ?new=1 and opens the new-bid popup on load). This is
-  // intentionally redundant: the V0 /app/bids/new URL (no query
-  // string) and the V0 /app/bids?new=1 URL both land on
-  // /app/prospects/bids?new=1.
-  it('GET /app/bids?new=1 REPLACES with /app/prospects/bids?new=1 (popup on load)', async () => {
+  // /app/bids?new=1 is the V0 popup-pattern carryover — the
+  // source's query string is PRESERVED through the /app/bids →
+  // /app/prospects/bids redirect. The bid popup is view-only
+  // (supportsCreate: false in lib/bid-popup.ts — the bid builder
+  // is too complex for a popup), so the V3 create flow is the
+  // path-based /app/prospects/bids/generator (the chooser), not
+  // the ?new=1 query string. The user lands on the list and the
+  // popup does NOT auto-open (they have to click "+ New bid" to
+  // go to the chooser). The redirect itself is correct — the
+  // V0 /app/bids URL maps to the V3 /app/prospects/bids URL.
+  it('GET /app/bids?new=1 PRESERVES to /app/prospects/bids?new=1 (popup does NOT auto-open; create flow is the chooser)', async () => {
     const res = await app.request('/app/bids?new=1', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/prospects/bids?new=1');
@@ -522,10 +530,10 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/bids/chat');
   });
 
-  it('GET /app/pipeline/bids/{32-char-hex} 301s to /app/prospects/bids/{id} (V2 detail → V3 path)', async () => {
+  it('GET /app/pipeline/bids/{32-char-hex} 301s to /app/prospects/bids?bid=<id> (V2 detail → V3 popup pattern, IA-V3 §3)', async () => {
     const res = await app.request('/app/pipeline/bids/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/bids/a1b2c3d4e5f67890a1b2c3d4e5f67890');
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids?bid=a1b2c3d4e5f67890a1b2c3d4e5f67890');
   });
 
   it('GET /app/pipeline/lost 301s to /app/prospects/lost (V2 lost → V3 path)', async () => {
