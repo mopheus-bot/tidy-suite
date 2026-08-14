@@ -69,6 +69,7 @@ import appTeam from './routes/app-team';
 import dashboardApi from './routes/app-dashboard-api';
 import { concierge, conciergePage, adminConcierge } from './routes/concierge';
 import share from './routes/share';
+import shareCustomer from './routes/share-customer';
 import pay from './routes/pay';
 import inviteAccept from './routes/invite-accept';
 import eligibility from './routes/eligibility';
@@ -423,6 +424,13 @@ app.route('/app/admin/concierge', adminConcierge);
 // the cron might need to run while the TidySuite team is offline.
 // See routes/admin.ts for the full rationale.
 app.route('/admin', admin);
+// Public: /share/:token (signed link to a bid PDF, no auth)
+// The Tidy-branded DocuSeal wrapper (/share/:token/sign +
+// /share/:token/signed + /api/share/:token/create-submission) is
+// mounted BEFORE the catch-all /:token route — same route-order
+// lesson as the chooser + workspace + chat. CUSTOMER-PORTAL.md
+// Phase 1 (2026-08-13).
+app.route('/share', shareCustomer);
 // Public: /share/:token (signed link to a bid PDF, no auth)
 app.route('/share', share);
 // Public: /pay/:invoiceId (customer-facing payment page, no auth)

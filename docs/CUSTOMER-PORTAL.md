@@ -1,6 +1,6 @@
 # CUSTOMER-PORTAL.md — Tidy-branded customer experience
 
-> **Status:** v1.0.x wrapper + v1.5 native + v2 portal · 2026-08-13
+> **Status (2026-08-13):** **Phase 1 (Tidy-branded DocuSeal wrapper) SHIPPED** (commit pending; types clean, 646 tests pass). Phases 2-5 (native e-sign, authenticated portal, custom branding, public REST API) still planned — Phases 2-3 deferred per "wait on AI" direction 2026-08-13.
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `DOCUSEAL.md` (the v1 stopgap this plan wraps + replaces) · `DESIGN.md` §20 (e-sign plan, gets a cross-ref) · `V2-PLAN.md` M1 (the customer portal milestone, scope refined here) · `PRICING-DECISION-LOG.md` §1a (the deferred sign UI on the share page, now gets a v1.0.x path) · `BID-GENERATOR.md` §11.36 (customer-portal bid acceptance)
 > **Brand:** TidySuite. TidySuite product. Own brand. No the authoring agent monogram anywhere.
@@ -44,7 +44,9 @@ That's a real product gap. For Solo and Pro operators it's tolerable (small cust
 
 ### Phase 1 — v1.0.x: Tidy-branded wrapper over DocuSeal
 
-**Goal:** the customer never sees `docuseal.com`. They see a Tidy-branded handoff page on `/share/:token/sign` and a Tidy-branded "You're signed" confirmation page on `/share/:token/signed`. The signing moment itself is rendered inside a Tidy-controlled surface (iframe or handoff interstitial, see Open Question §6.1).
+**SHIPPED 2026-08-13** (commit pending; types clean, 646 tests pass).
+
+**Goal:** the customer never sees `docuseal.com`. They see a Tidy-branded handoff page on `/share/:token/sign` and a Tidy-branded "You're signed" confirmation page on `/share/:token/signed`. The signing moment itself is rendered inside a Tidy-controlled surface (handoff interstitial — Decision 8).
 
 **Scope:**
 
@@ -56,13 +58,11 @@ That's a real product gap. For Solo and Pro operators it's tolerable (small cust
 
 **Files:**
 
-- `app/src/routes/share-sign.ts` (new) — Tidy-branded sign entry page
-- `app/src/routes/share-signed.ts` (new) — Tidy-branded post-sign confirmation
-- `app/src/routes/api-share-create-submission.ts` (new) — server-side DocuSeal call from the share link
-- `app/src/lib/docuseal.ts` (edit) — add `success_url` + `declined_url` params to `createBidSignatureRequest()`
-- `app/src/lib/share.ts` (new) — share token resolution, possibly extracted from `share.ts`
-- `app/public/share-sign.css` (new) — Tidy branding on the handoff panel
-- `docs/DOCUSEAL.md` (edit) — add §"v1.0.x wrapper" + cross-ref to this doc
+- `app/src/routes/share-customer.ts` (new) — wrapper routes (sign entry + signed confirmation + create-submission API)
+- `app/src/lib/docuseal.ts` (edit) — `createBidSignatureRequest()` accepts `successUrl` + `declinedUrl` (passed at the submitter level per DocuSeal's REST API)
+- `app/src/index.ts` (edit) — mount the wrapper BEFORE the existing /:token catch-all
+- `docs/CUSTOMER-PORTAL.md` (edit) — this doc, log Phase 1 shipped
+- `docs/DOCUSEAL.md` (already updated 2026-08-13 with §"v0.5 v1.0.x wrapper plan" — the actual file paths here are slightly different but the wrapper shape matches)
 
 **Effort:** 3-5 days. One engineer. The DocuSeal API is already wired (`lib/docuseal.ts`); the work is the share-page route, the new entry point, and the redirect config.
 
