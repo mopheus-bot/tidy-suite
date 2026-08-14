@@ -6894,17 +6894,56 @@ export type SubtabItem = {
  * /app/pipeline/prospects route didn't have an Overview
  * sub-tab equivalent), so only the Customers sub-tab needed
  * removal.
+ *
+ * v0.7.3 (2026-08-14, user direction): reordered + renamed the
+ * Prospects sub-tabs per the user's spec. The popup is the
+ * user's primary navigation surface, so the order should be
+ * tuned for "what would I do first / next":
+ *
+ *   1. Overview       (section home, unchanged)
+ *   2. Pipeline       (was "Bid Pipeline" — the kanban view is
+ *                     the daily-driver for moving bids through
+ *                     the funnel; "Pipeline" is the operator's
+ *                     word for the whole bid lifecycle)
+ *   3. Bid Generator  (was "New Bid" — clearer for the operator;
+ *                     "Generator" is the term the UI uses for
+ *                     the chooser at /app/prospects/bids/generator)
+ *   4. Bid Templates  (the template library; up from position 6
+ *                     so it's adjacent to the Bid Generator
+ *                     — operators building a bid often start
+ *                     from a template)
+ *   5. Re-Engagement  (was "Lost Bids" — clearer about what the
+ *                     surface is for: re-engaging closed-lost
+ *                     prospects, not just an archive view)
+ *   6. All Bids       (was "Bids" — the full bid list, including
+ *                     won/lost/draft. "All Bids" is unambiguous)
+ *   7. Building Templates (NEW in Prospects popup — the
+ *                     building template library is shared
+ *                     between Prospects + Customers per user
+ *                     direction "need access here too". Same
+ *                     destination as the Customers popup's
+ *                     Building Templates sub-tab.)
+ *   8. Price Profiles (the rate library; unchanged position
+ *                     near the bottom)
+ *   9. Communications (pre-sale emails; unchanged position)
+ *   + "View all Prospects" footer (existing, unchanged)
+ *
+ *   **Import** is REMOVED from the Prospects popup. Per user
+ *   direction: "Import always lives in the dashboard, and we
+ *   can add a button in the avatar popup." The Import page
+ *   itself stays at /app/prospects/import; the discovery
+ *   surface moves to the dashboard widget + avatar dropdown.
  */
 export const PROSPECTS_SUBTABS: SubtabItem[] = [
-  { label: 'Overview',         href: '/app/prospects',                   description: 'The section home. Pipeline funnel + recent activity.' },
-  { label: 'Bid Pipeline',     href: '/app/prospects/pipeline',          description: 'Kanban. Drag-and-drop bid status transitions.' },
-  { label: 'Bids',             href: '/app/prospects/bids',              description: 'All bids. Searchable, filterable, sortable list.' },
-  { label: 'New Bid',          href: '/app/prospects/bids/generator',    description: 'The bid generator entry point (chooser).' },
-  { label: 'Lost Bids',        href: '/app/prospects/lost',              description: 'Closed-lost. Re-engagement queue.' },
-  { label: 'Bid Templates',    href: '/app/prospects/templates',         description: 'The bid template library (line item presets).' },
-  { label: 'Price Profiles',   href: '/app/prospects/profiles',          description: 'The global rate library.' },
-  { label: 'Communications',   href: '/app/prospects/comms',             description: 'Pre-sale emails. Outreach, bid follow-ups, re-engagement.' },
-  { label: 'Import',           href: '/app/prospects/import',            description: 'CSV import of bids / prospects.' },
+  { label: 'Overview',           href: '/app/prospects',                   description: 'The section home. Pipeline funnel + recent activity.' },
+  { label: 'Pipeline',           href: '/app/prospects/pipeline',          description: 'Kanban. Drag-and-drop bid status transitions.' },
+  { label: 'Bid Generator',      href: '/app/prospects/bids/generator',    description: 'The bid generator entry point (chooser).' },
+  { label: 'Bid Templates',      href: '/app/prospects/templates',         description: 'The bid template library (line item presets).' },
+  { label: 'Re-Engagement',      href: '/app/prospects/lost',              description: 'Closed-lost. Re-engagement queue.' },
+  { label: 'All Bids',           href: '/app/prospects/bids',              description: 'Every bid across all statuses. Searchable, filterable, sortable list.' },
+  { label: 'Building Templates', href: '/app/customers/building-templates', description: 'The building template library (segment-keyed area presets). Shared with Customers.' },
+  { label: 'Price Profiles',     href: '/app/prospects/profiles',          description: 'The global rate library.' },
+  { label: 'Communications',     href: '/app/prospects/comms',             description: 'Pre-sale emails. Outreach, bid follow-ups, re-engagement.' },
 ];
 
 export const CUSTOMERS_SUBTABS: SubtabItem[] = [
@@ -6912,7 +6951,7 @@ export const CUSTOMERS_SUBTABS: SubtabItem[] = [
   { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.' },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
   { label: 'Schedule',            href: '/app/customers/schedule',               description: 'When visits happen. Customer-side calendar view.' },
-  { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets).' },
+  { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets). Shared with Prospects.' },
   { label: 'Communications',      href: '/app/customers/comms',                  description: 'Outbound emails. Threaded per-customer.' },
 ];
 
@@ -7120,6 +7159,7 @@ export function renderTopbarV3(opts: {
       </div>
       <div class="avatar-divider" role="separator"></div>
       <div class="avatar-section">
+        <a class="avatar-menu-item" href="/app/prospects/import" role="menuitem">Import data</a>
         <a class="avatar-menu-item" href="/app/concierge" role="menuitem">Help & feedback</a>
       </div>
       <div class="avatar-divider" role="separator"></div>

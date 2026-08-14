@@ -1066,7 +1066,7 @@ function renderDashboard({
           <span>${orgs.length} ${orgs.length === 1 ? 'organization' : 'organizations'}</span>
         </div>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <a class="btn btn-sm btn-primary" href="/app/import" title="Import bids from a CSV (drag-drop importer)">Import Data</a>
+          <a class="btn btn-sm btn-primary" href="/app/prospects/import" title="Import bids from a CSV (drag-drop importer)">Import Data</a>
           <a class="btn btn-sm" href="/app/profile" title="Your name + forwarding email">Your profile</a>
           <a class="btn btn-sm" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
         </div>

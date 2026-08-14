@@ -26,11 +26,13 @@
 import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
+import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup } from '../lib/entity-popup';
+import { renderUpgradeStub } from '../lib/upgrade-stub';
 import {
   buildScheduleEntryPopupConfig,
   schedulePopupScript,
@@ -47,8 +49,18 @@ const appTeamDispatch = new Hono<{
 // `*`) so V3 sub-paths under this surface fall through to the
 // parent's notFound handler. See IA-V3.md §14.3 for the rationale.
 appTeamDispatch.use('/', async (c, next) => {
-  const user = c.get('user');
-  if (!user) return c.redirect('/');
+  // IA-V3 PR-0A: pre-launch tier-gate fix (2026-08-14). Same
+  // pattern as app-customers-schedule.ts — read the session from
+  // the cookie and set `c.set('user', ...)` so the route handler
+  // can read it. Without this, the original `c.get('user')` was
+  // always null and the middleware 302'd to `/`.
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    c.set('user', (session?.user as SessionUser) ?? null);
+  } catch {
+    c.set('user', null);
+  }
   await next();
 });
 
@@ -457,11 +469,11 @@ appTeamDispatch.get('/', async (c) => {
                 <h1 style="margin-top:8px;">Dispatch</h1>
               </div>
             </div>
-            <div class="cream-card" style="padding:32px;text-align:center;">
-              <h2 style="margin:0 0 8px;font-size:22px;">Dispatch is a Corporate feature</h2>
-              <p style="margin:0 0 20px;color:rgba(0,0,0,0.65);">Upgrade to Corporate to see who&rsquo;s working where and dispatch jobs to your crew.</p>
-              <a class="btn btn-cta" href="/app/billing" style="display:inline-block;text-decoration:none;">View plans</a>
-            </div>
+            ${renderUpgradeStub({
+              featureName: 'Dispatch',
+              requiredTier: 'corporate',
+              pitch: "Upgrade to Corporate to see who's working where and dispatch jobs to your crew.",
+            })}
           </div>
         `,
         env: 'signed-in',

@@ -21,6 +21,7 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser } from '../lib/page';
+import { renderUpgradeStub } from '../lib/upgrade-stub';
 
 const appProspectsTemplates = new Hono<{
   Bindings: Env;
@@ -259,11 +260,12 @@ appProspectsTemplates.get('/', async (c) => {
           + '<div class="page-head" style="margin-bottom:16px;">'
           + '<div><span class="eyebrow">Prospects</span><h1 style="margin-top:8px;">Bid Templates</h1></div>'
           + '</div>'
-          + '<div class="cream-card" style="padding:32px;text-align:center;">'
-          + '<h2 style="margin:0 0 8px;font-size:22px;">Bid templates are a Solo feature</h2>'
-          + '<p style="margin:0 0 20px;color:rgba(0,0,0,0.65);">Upgrade to Solo to save and reuse bid templates — your most common room + task + rate combinations, ready to drop into a new bid.</p>'
-          + '<a class="btn btn-cta" href="/app/billing" style="display:inline-block;text-decoration:none;">View plans</a>'
-          + '</div></div>',
+          + renderUpgradeStub({
+            featureName: 'Bid templates',
+            requiredTier: 'solo',
+            pitch: 'Upgrade to Solo to save and reuse bid templates — your most common room + task + rate combinations, ready to drop into a new bid.',
+          })
+          + '</div>',
         env: 'signed-in',
         user,
         currentPath: c.req.path,

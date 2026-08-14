@@ -25,11 +25,13 @@
 import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
+import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup } from '../lib/entity-popup';
+import { renderUpgradeStub } from '../lib/upgrade-stub';
 import {
   buildScheduleEntryPopupConfig,
   schedulePopupScript,
@@ -48,11 +50,21 @@ const appCustomersSchedule = new Hono<{
 // rules UI) will register their own sub-routes. See IA-V3.md
 // §14.3 for the rationale.
 appCustomersSchedule.use('/', async (c, next) => {
-  // loadUserOrgs is called inside the route handler; the middleware
-  // here just guards auth. requireAuth throws a 401/redirect on
-  // missing session.
-  const user = c.get('user');
-  if (!user) return c.redirect('/');
+  // IA-V3 PR-0A: pre-launch tier-gate fix (2026-08-14). The
+  // original middleware read `c.get('user')` without first
+  // setting it — every request hit a 302 → `/` because the user
+  // context was never populated. Fixed by reading the session
+  // from the cookie and setting it on the context (same pattern
+  // as app-customers.ts, app-prospects.ts, etc.). The sub-app
+  // middleware stays scoped to `/` (not `*`) per IA-V3 §14.3 so
+  // V3 sub-paths fall through to the parent's notFound handler.
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    c.set('user', (session?.user as SessionUser) ?? null);
+  } catch {
+    c.set('user', null);
+  }
   await next();
 });
 
@@ -445,11 +457,11 @@ appCustomersSchedule.get('/', async (c) => {
                 <h1 style="margin-top:8px;">Schedule</h1>
               </div>
             </div>
-            <div class="cream-card" style="padding:32px;text-align:center;">
-              <h2 style="margin:0 0 8px;font-size:22px;">Schedule is a Corporate feature</h2>
-              <p style="margin:0 0 20px;color:rgba(0,0,0,0.65);">Upgrade to Corporate to schedule jobs, see when visits happen, and run timesheets.</p>
-              <a class="btn btn-cta" href="/app/billing" style="display:inline-block;text-decoration:none;">View plans</a>
-            </div>
+            ${renderUpgradeStub({
+              featureName: 'Schedule',
+              requiredTier: 'corporate',
+              pitch: 'Upgrade to Corporate to schedule jobs, see when visits happen, and run timesheets.',
+            })}
           </div>
         `,
         env: 'signed-in',
