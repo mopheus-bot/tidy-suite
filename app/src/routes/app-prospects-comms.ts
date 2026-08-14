@@ -28,6 +28,7 @@ import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser } from '../lib/page';
 import { buildHref, searchForm } from '../lib/list';
+import { renderUpgradeStub } from '../lib/upgrade-stub';
 
 const appProspectsComms = new Hono<{
   Bindings: Env;
@@ -238,11 +239,12 @@ function buildUpsellBody(): string {
     + '<div class="page-head" style="margin-bottom:16px;">'
     + '<div><span class="eyebrow">Prospects</span><h1 style="margin-top:8px;">Communications</h1></div>'
     + '</div>'
-    + '<div class="cream-card" style="padding:32px;text-align:center;">'
-    + '<h2 style="margin:0 0 8px;font-size:22px;">Email history is a Solo feature</h2>'
-    + '<p style="margin:0 0 20px;color:rgba(0,0,0,0.65);">Upgrade to Solo to see every bid you&rsquo;ve sent, every follow-up, and every re-engage.</p>'
-    + '<a class="btn btn-cta" href="/app/billing" style="display:inline-block;text-decoration:none;">View plans</a>'
-    + '</div></div>';
+    + renderUpgradeStub({
+      featureName: 'Email history',
+      requiredTier: 'solo',
+      pitch: "Upgrade to Solo to see every bid you've sent, every follow-up, and every re-engage.",
+    })
+    + '</div>';
 }
 
 function buildPageBody(opts: {

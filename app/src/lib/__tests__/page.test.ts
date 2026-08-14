@@ -199,24 +199,34 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(html).toMatch(/<a class="parent-tab[^"]*" href="\/app" data-parent="dashboard"[^>]*>Dashboard<\/a>/);
   });
 
-  it('Prospects has a hover-popup with all 9 subtabs per IA-V3.md §3.2', () => {
+  it('Prospects has a hover-popup with 9 subtabs (v0.7.3 reorder + rename + Building Templates added + Import removed)', () => {
     const html = renderShell(baseOpts('/app/prospects'));
     expect(html).toContain('data-parent="prospects"');
     expect(html).toContain('data-parent-popup');
-    // IA-V3 PR-E (2026-08-14): Bid Templates is now a real surface
-    // (`/app/prospects/templates`). No subtabs in the Prospects
-    // popup are "future" anymore. Match the labels as substrings
-    // so any future wrapper changes don't break the test.
-    for (const label of ['Overview', 'Bid Pipeline', 'Bids', 'New Bid', 'Lost Bids', 'Bid Templates', 'Price Profiles', 'Communications', 'Import']) {
+    // IA-V3 v0.7.3 (2026-08-14, user direction): reordered +
+    // renamed the sub-tabs. The new order is the daily-driver
+    // workflow (Pipeline first → Bid Generator → Bid Templates
+    // → Re-Engagement → All Bids → Building Templates →
+    // Price Profiles → Communications). Import is removed (it
+    // lives on the dashboard widget + avatar popup now).
+    for (const label of ['Overview', 'Pipeline', 'Bid Generator', 'Bid Templates', 'Re-Engagement', 'All Bids', 'Building Templates', 'Price Profiles', 'Communications']) {
       expect(html).toContain(`>${label}`);
     }
-    // All 9 Prospects subtabs are real — no future subtab
-    // marker inside the Prospects popup. We check the popup
-    // body (between the Prospects <div class="parent-popup">
-    // and the next parent's <div class="parent-popup">), not
-    // the whole HTML — the Team popup (which still has the
-    // future "Crews" subtab per §9.5) renders on every page.
+    // The removed names are NOT in the Prospects popup.
     const prospectsPopup = extractPopup(html, 'prospects');
+    for (const oldName of ['Bid Pipeline', 'New Bid', 'Bids', 'Lost Bids', 'Import']) {
+      // Each old name is checked in the popup body (not the
+      // whole HTML — Team/Customers popups are also on the
+      // page and may legitimately contain these words elsewhere
+      // in shared CSS or copy). For a sub-tab label we expect
+      // the `<span class="subtab-label">` wrapper.
+      expect(prospectsPopup).not.toContain(`<span class="subtab-label">${oldName}`);
+    }
+    // The popup has exactly 9 subtab rows.
+    const prospectsPopupLabels = prospectsPopup.match(/<span class="subtab-label">([^<]+)/g) || [];
+    expect(prospectsPopupLabels).toHaveLength(9);
+    // No "future" subtab in the Prospects popup (Bid Templates
+    // is a real surface, etc.).
     expect(prospectsPopup).not.toContain('class="subtab future"');
   });
 
@@ -300,10 +310,11 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(html).toContain('class="avatar-dropdown"');
     // The avatar shows the user's first name initial.
     expect(html).toMatch(/<span class="avatar-initial"[^>]*>M<\/span>/);
-    // The dropdown has the 4 quick links.
+    // The dropdown has the 5 quick links (v0.7.3 added Import data).
     expect(html).toContain('href="/app/profile"');
     expect(html).toContain('href="/app/org-settings"');
     expect(html).toContain('href="/app/billing"');
+    expect(html).toContain('href="/app/prospects/import"');
     expect(html).toContain('href="/app/concierge"');
     // Sign out is present, with the danger class.
     expect(html).toContain('data-action="sign-out"');

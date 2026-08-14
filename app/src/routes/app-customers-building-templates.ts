@@ -24,8 +24,9 @@ import { getDb } from '../db/client';
 import { safeJson } from '../lib/safe-json';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser } from '../lib/page';
+import { renderEntityPopup, entityPopupScript } from '../lib/entity-popup';
 
 const appCustomersBuildingTemplates = new Hono<{
   Bindings: Env;
@@ -126,11 +127,19 @@ function buildTemplateCard(vm: ViewModel): string {
     + '</article>';
 }
 
-function buildPageBody(opts: { rowsCount: number; cardsHtml: string; stylesHtml: string }): string {
-  const { rowsCount, cardsHtml, stylesHtml } = opts;
+function buildPageBody(opts: { rowsCount: number; cardsHtml: string; stylesHtml: string; canCreate: boolean }): string {
+  const { rowsCount, cardsHtml, stylesHtml, canCreate } = opts;
   const pageSub = rowsCount === 0
-    ? 'The building-template library is empty. Ask the Tidy team to run the seed script.'
-    : rowsCount + ' ' + (rowsCount === 1 ? 'segment' : 'segments') + ' · used as area defaults when you create a building. Read-only.';
+    ? 'The building-template library is empty. Add a template with the + New button, or ask the Tidy team to run the seed script.'
+    : rowsCount + ' ' + (rowsCount === 1 ? 'segment' : 'segments') + ' · used as area defaults when you create a building. Owner-only writes.';
+  // v0.7.3 (2026-08-14, user direction): added a "+ New building
+  // template" button. The button is owner-only (POST /api/building-templates
+  // is owner-only). When the operator isn't an owner, the button
+  // is disabled with a "Owner role required" hint so they know
+  // why the action is unavailable.
+  const newBtn = canCreate
+    ? '<a class="btn btn-primary" href="#" data-entity-new="building-template">+ New building template</a>'
+    : '<a class="btn btn-primary" href="#" data-entity-new="building-template" aria-disabled="true" title="Owner role required" style="opacity:0.55;cursor:not-allowed;">+ New building template</a>';
   return '<div class="shell">'
     + '<div class="page-head">'
     + '<div>'
@@ -138,13 +147,170 @@ function buildPageBody(opts: { rowsCount: number; cardsHtml: string; stylesHtml:
     + '<h1 style="margin-top:8px;">Building Templates</h1>'
     + '<p class="page-sub">' + escape(pageSub) + '</p>'
     + '</div>'
-    + '<div class="action-bar">'
-    + '<a class="btn" href="/app/customers/list?new=1" data-entity-new="customer">+ New customer</a>'
-    + '</div>'
+    + '<div class="action-bar">' + newBtn + '</div>'
     + '</div>'
     + '<div class="bldgtpl-grid" style="margin-top:24px;">' + cardsHtml + '</div>'
     + '</div>'
+    + renderBuildingTemplatePopup()
+    + renderBuildingTemplatePopupScript(canCreate)
     + stylesHtml;
+}
+
+// =============================================================================
+// + New building template popup (v0.7.3)
+// =============================================================================
+//
+// The entity-popup infra handles the chrome (open/close, URL state,
+// bfcache-bust). The page-side script below handles the bespoke
+// bits: the JSON areaDefaults textarea (a dynamic row editor is a
+// future PR per IA-V3 §14.7d — the JSON textarea is a v1.0
+// shortcut), the form submit (POST to /api/building-templates), the
+// success toast, and the card grid refresh.
+//
+// The popup is render-only; the entity-popup script does the
+// hydration on page load if the URL has ?new=1 (it doesn't, but
+// the user can click the + New button to open it programmatically).
+const BUILDING_TEMPLATE_POPUP_CONFIG: import('../lib/entity-popup').EntityPopupConfig = {
+  entityName: 'building-template',
+  queryParam: 'bt-new',
+  apiPrefix: '/api/building-templates',
+  supportsCreate: true,
+  renderBody: ({ mode }) => {
+    if (mode === 'create') {
+      return `
+        <form class="entity-popup-create-form" id="building-template-create-form" data-entity-popup-form>
+          <div class="form-grid">
+            <div class="form-row" data-form-field="segment">
+              <span class="form-label">Segment <span class="form-required" aria-label="required">*</span></span>
+              <div data-form-mode="create">
+                <input class="form-input mono" data-entity-field="segment" name="segment" required maxlength="64" pattern="[a-z0-9_-]+" placeholder="e.g. retail-showroom" />
+              </div>
+            </div>
+            <div class="form-row" data-form-field="label">
+              <span class="form-label">Label <span class="form-required" aria-label="required">*</span></span>
+              <div data-form-mode="create">
+                <input class="form-input" data-entity-field="label" name="label" required maxlength="100" placeholder="e.g. Retail showroom" />
+              </div>
+            </div>
+            <div class="form-row" data-form-field="appliesTo">
+              <span class="form-label">Applies to <span class="form-required" aria-label="required">*</span></span>
+              <div data-form-mode="create">
+                <select class="form-input" data-entity-field="appliesTo" name="appliesTo" required>
+                  <option value="commercial">Commercial</option>
+                  <option value="residential">Residential</option>
+                  <option value="both" selected>Both</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="form-section">
+            <div class="form-section-label">Area defaults <span class="form-required" aria-label="required">*</span></div>
+            <p class="form-section-hint" style="margin:0 0 8px;">JSON array of { name, pct?, task?, sort_order? }. One row per default area. Example: <code class="mono">[{"name":"Reception","pct":20,"task":"vacuum"}]</code></p>
+            <textarea class="form-input mono" data-entity-field="areaDefaults" name="areaDefaults" required rows="6" style="width:100%;font-family:ui-monospace,monospace;font-size:13px;line-height:1.5;" placeholder='[{"name":"Reception","pct":20,"task":"vacuum"}]'></textarea>
+          </div>
+          <div class="form-section">
+            <div class="form-section-label">Description</div>
+            <textarea class="form-input" data-entity-field="description" name="description" maxlength="2000" rows="2" placeholder="Short description (optional)" style="width:100%;"></textarea>
+          </div>
+          <div class="form-section">
+            <div class="form-section-label">Hint</div>
+            <textarea class="form-input" data-entity-field="hint" name="hint" maxlength="500" rows="2" placeholder="Hint shown in the bid form (optional)" style="width:100%;"></textarea>
+          </div>
+          <div class="form-section" data-popup="create-error" hidden>
+            <div class="form-section-label" style="color:var(--danger);">Error</div>
+            <p class="form-section-hint" data-popup="create-error-msg" style="color:var(--danger);margin:0;"></p>
+          </div>
+          <div class="form-footer">
+            <div class="form-footer-right">
+              <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
+              <button type="submit" class="btn btn-cta" data-popup="create-submit">Create template</button>
+            </div>
+          </div>
+        </form>
+      `;
+    }
+    // View mode — not used (the building template popup is create-only).
+    return '<div data-form-mode="view"></div>';
+  },
+  renderActions: () => '',
+};
+
+function renderBuildingTemplatePopup(): string {
+  return renderEntityPopup(BUILDING_TEMPLATE_POPUP_CONFIG);
+}
+
+function renderBuildingTemplatePopupScript(canCreate: boolean): string {
+  // The shared entity-popup script handles open/close + URL state.
+  // We add a custom script below for the form submit + the
+  // canCreate gate (when the operator isn't an owner, the submit
+  // button is disabled and shows a hint).
+  return entityPopupScript(BUILDING_TEMPLATE_POPUP_CONFIG)
+    + `<script>
+(function () {
+  var form = document.getElementById('building-template-create-form');
+  if (!form) return;
+  var submitBtn = form.querySelector('[data-popup="create-submit"]');
+  var errorSection = form.querySelector('[data-popup="create-error"]');
+  var errorMsg = form.querySelector('[data-popup="create-error-msg"]');
+  ${canCreate ? '' : `  // Non-owner: disable submit and show a hint.
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.title = 'Owner role required'; submitBtn.textContent = 'Owner required'; }
+  return;`}
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (!submitBtn || submitBtn.disabled) return;
+    // Client-side validation. The form fields are validated by the
+    // browser (required, maxlength, pattern); the server re-validates
+    // and returns { error: 'invalid', field, message } on bad input.
+    submitBtn.disabled = true;
+    var oldText = submitBtn.textContent;
+    submitBtn.textContent = 'Working…';
+    if (errorSection) errorSection.hidden = true;
+    // Collect the form data. The areaDefaults textarea is parsed as
+    // JSON client-side so we can give the user a helpful error
+    // before the round-trip.
+    var areaRaw = form.querySelector('[data-entity-field="areaDefaults"]').value.trim();
+    var areaParsed;
+    try { areaParsed = JSON.parse(areaRaw); }
+    catch (parseErr) {
+      showError('areaDefaults must be valid JSON: ' + parseErr.message);
+      submitBtn.disabled = false; submitBtn.textContent = oldText;
+      return;
+    }
+    var payload = {
+      segment: form.querySelector('[data-entity-field="segment"]').value.trim(),
+      label: form.querySelector('[data-entity-field="label"]').value.trim(),
+      appliesTo: form.querySelector('[data-entity-field="appliesTo"]').value,
+      description: form.querySelector('[data-entity-field="description"]').value.trim() || null,
+      hint: form.querySelector('[data-entity-field="hint"]').value.trim() || null,
+      areaDefaults: areaParsed,
+    };
+    fetch('/api/building-templates', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then(function (r) {
+      if (!r.ok) return r.json().then(function (j) { throw new Error((j && j.message) || ('HTTP ' + r.status)); });
+      return r.json();
+    }).then(function (data) {
+      // Success — reload the page so the new template appears in
+      // the card grid. (Re-fetching the card grid client-side
+      // would require a data round-trip + DOM diff; full reload
+      // is simpler and the operator only creates templates
+      // occasionally.)
+      window.location.reload();
+    }).catch(function (err) {
+      showError((err && err.message) || 'Could not create template.');
+      submitBtn.disabled = false; submitBtn.textContent = oldText;
+    });
+  });
+  function showError(msg) {
+    if (!errorSection || !errorMsg) { alert(msg); return; }
+    errorMsg.textContent = msg;
+    errorSection.hidden = false;
+  }
+})();
+</script>`;
 }
 
 function buildStyles(): string {
@@ -212,10 +378,23 @@ appCustomersBuildingTemplates.get('/', async (c) => {
       + '</div>'
     : vms.map(buildTemplateCard).join('');
 
+  // v0.7.3 (2026-08-14, user direction): the "+ New building
+  // template" button + entity-popup is owner-only (same gate as
+  // POST /api/building-templates). The button is rendered for
+  // owners + admins so the operator can discover the action; the
+  // popup disables the submit button if the user isn't an owner.
+  // We render the popup for everyone and let the client gate the
+  // submit — that way the popup is visible to admins (who can see
+  // it but can't submit) and the + New button can show a "needs
+  // owner" hint when the operator doesn't have the role.
+  const isOwner = activeOrg.role === 'owner';
+  const canCreate = isOwner;
+
   const body = buildPageBody({
     rowsCount: vms.length,
     cardsHtml,
     stylesHtml: buildStyles(),
+    canCreate,
   });
 
   return c.html(
