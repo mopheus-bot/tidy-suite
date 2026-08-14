@@ -6308,7 +6308,12 @@ ${appFooterCss()}
 .parent-popup {
   display: none;
   position: absolute;
-  top: calc(100% + 8px);
+  /* No gap below the tab — the cursor needs a continuous hover path
+   * from the tab onto the popup. The popup also has JS-managed
+   * .is-open state (see renderTopbarV3) so the popup stays open
+   * when the cursor moves from the tab onto the popup. */
+  top: 100%;
+  margin-top: 0;
   left: 0;
   min-width: 280px;
   max-width: 320px;
@@ -6324,6 +6329,14 @@ ${appFooterCss()}
   z-index: 1000;
   font-family: 'Inter', system-ui, sans-serif;
 }
+/* JS-added .is-open keeps the popup visible while the cursor moves
+ * from the tab onto the popup. See the IIFE in renderTopbarV3 — it
+ * adds this class on wrap/popup mouseenter and removes it after a
+ * 150ms close delay on mouseleave. Without this, the wrap's
+ * :hover state is lost the moment the cursor moves off the tab
+ * (the popup is position: absolute, so the cursor on the popup
+ * is NOT on the wrap). */
+.parent-popup.is-open { display: block; }
 .parent-popup-section {
   font-family: ui-monospace, 'JetBrains Mono', monospace;
   font-size: 10px;
@@ -7405,32 +7418,56 @@ export function renderShell(opts: {
           }
         });
       });
-      // Update aria-expanded on mouse enter/leave (CSS handles the
-      // visual; ARIA is the source of truth for screen readers).
+      // Update aria-expanded + is-open class on mouse enter/leave.
+      // The .is-open class keeps the popup visible while the cursor
+      // moves from the tab onto the popup (the popup is position:
+      // absolute, so the cursor on the popup is NOT on the wrap —
+      // the CSS-only :hover loses state the moment the cursor
+      // leaves the tab). 150ms close delay gives the cursor time
+      // to settle on the popup.
       tabsRoot.querySelectorAll('.parent-tab-wrap').forEach(function (wrap) {
         var trigger = wrap.querySelector('[data-parent-tab]');
         var popup = wrap.querySelector('[data-parent-popup]');
         if (!trigger || !popup) return;
-        wrap.addEventListener('mouseenter', function () {
+        var closeTimer = null;
+        function open() {
+          if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
           trigger.setAttribute('aria-expanded', 'true');
-        });
-        wrap.addEventListener('mouseleave', function () {
+          popup.classList.add('is-open');
+        }
+        function scheduleClose() {
           // Don't close if the trigger still has focus (keyboard
           // users keep the popup open after mouse leave).
-          if (document.activeElement !== trigger) {
+          if (document.activeElement === trigger) return;
+          if (closeTimer) clearTimeout(closeTimer);
+          closeTimer = window.setTimeout(function () {
             trigger.setAttribute('aria-expanded', 'false');
-          }
-        });
+            popup.classList.remove('is-open');
+            closeTimer = null;
+          }, 150);
+        }
+        wrap.addEventListener('mouseenter', open);
+        wrap.addEventListener('mouseleave', scheduleClose);
+        // The popup itself also gets hover handlers — so the cursor
+        // landing on the popup keeps it open (and the 150ms timer
+        // gives the cursor a moment to settle into the popup after
+        // crossing the wrap's bottom edge).
+        popup.addEventListener('mouseenter', open);
+        popup.addEventListener('mouseleave', scheduleClose);
         // When the trigger gets focus via keyboard, open the popup.
-        trigger.addEventListener('focus', function () {
-          trigger.setAttribute('aria-expanded', 'true');
-        });
-        // When focus leaves the wrap entirely, close the popup.
-        wrap.addEventListener('focusout', function (ev) {
-          if (!wrap.contains(ev.relatedTarget)) {
+        trigger.addEventListener('focus', open);
+        // When focus leaves the wrap OR the popup entirely, close.
+        var lastFocusTarget = null;
+        function onFocusOut(ev) {
+          lastFocusTarget = ev.relatedTarget;
+          if (!wrap.contains(lastFocusTarget) && !popup.contains(lastFocusTarget)) {
             trigger.setAttribute('aria-expanded', 'false');
+            popup.classList.remove('is-open');
+            if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
           }
-        });
+        }
+        wrap.addEventListener('focusout', onFocusOut);
+        popup.addEventListener('focusout', onFocusOut);
       });
     })();
 
