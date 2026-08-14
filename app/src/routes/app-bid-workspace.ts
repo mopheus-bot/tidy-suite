@@ -50,7 +50,7 @@
  * detail page. The PDF preview is a separate, live endpoint.
  */
 import { Hono } from 'hono';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -94,6 +94,64 @@ appBidWorkspace.get('/', async (c) => {
   const orgId = userOrgs.find((o) => o.isActive)?.id ?? userOrgs[0]!.id;
 
   const trial = await getTrialState(c, orgId);
+
+  // Pre-fill from a ?from=<bidId> query param. The chat's Review
+  // step creates a bid and redirects here with the bid id so the
+  // operator lands on the manual builder with their chat answers
+  // already filled in. We load the bid, scope to the org, and
+  // surface the picked values for the form render below.
+  const fromBidId = c.req.query('from');
+  type Prefill = {
+    title: string;
+    coverSubtitle: string;
+    customerId: string | null;
+    customerName: string | null;
+    buildingId: string | null;
+    buildingName: string | null;
+    priceProfileId: string | null;
+    profileName: string | null;
+    visitsPerMonth: number;
+  };
+  let prefill: Prefill = {
+    title: '', coverSubtitle: '',
+    customerId: null, customerName: null,
+    buildingId: null, buildingName: null,
+    priceProfileId: null, profileName: null,
+    visitsPerMonth: 0,
+  };
+  if (fromBidId) {
+    const bidRow = await db
+      .select({
+        id: schema.bids.id,
+        orgId: schema.bids.orgId,
+        title: schema.bids.title,
+        coverSubtitle: schema.bids.coverSubtitle,
+        customerId: schema.bids.customerId,
+        buildingId: schema.bids.buildingId,
+        priceProfileId: schema.bids.priceProfileId,
+        visitsPerMonth: schema.bids.visitsPerMonth,
+      })
+      .from(schema.bids)
+      .where(and(eq(schema.bids.id, fromBidId), eq(schema.bids.orgId, orgId)))
+      .limit(1);
+    const bid = bidRow[0];
+    if (bid) {
+      // Look up the names for the picked entities so the picker
+      // triggers can show "Acme · 123 Main St" instead of "— pick
+      // a customer —" on initial render. The names are also
+      // available in the customerRows/buildingRows/profileRows
+      // arrays below — we look them up after those load.
+      prefill = {
+        title: bid.title ?? '',
+        coverSubtitle: bid.coverSubtitle ?? '',
+        customerId: bid.customerId,
+        buildingId: bid.buildingId,
+        priceProfileId: bid.priceProfileId,
+        visitsPerMonth: bid.visitsPerMonth ?? 0,
+        customerName: null, buildingName: null, profileName: null,
+      };
+    }
+  }
 
   // Load dropdowns from the DB.
   const profileRows = await db
@@ -159,6 +217,25 @@ appBidWorkspace.get('/', async (c) => {
   const defaultProfile = profiles.find((p) => p.isDefault) ?? profiles[0];
   const defaultProfileId = defaultProfile?.id ?? '';
 
+  // Look up the picked entity names for the ?from=<bidId> pre-fill.
+  // The bid row carries the ids; the names come from the dropdown
+  // rows we just loaded.
+  if (prefill.customerId) {
+    const c = customers.find((c) => c.id === prefill.customerId);
+    prefill.customerName = c?.name ?? null;
+  }
+  if (prefill.buildingId) {
+    const b = buildingRows.find((b) => b.id === prefill.buildingId);
+    prefill.buildingName = b?.name ?? null;
+  }
+  if (prefill.priceProfileId) {
+    const p = profiles.find((p) => p.id === prefill.priceProfileId);
+    prefill.profileName = p?.name ?? null;
+  }
+  // If the chat set a profile and it's the default, keep the
+  // default logic intact; otherwise use the picked one.
+  const prefillProfileId = prefill.priceProfileId ?? defaultProfileId;
+
   // Collect distinct task options from all profiles' productivity maps.
   const taskSet = new Set<string>();
   for (const p of profiles) {
@@ -177,13 +254,40 @@ appBidWorkspace.get('/', async (c) => {
   // The form's POST handler reads the same fields.
   const profileOptions = profiles.length === 0
     ? '<option value="">— no profiles yet —</option>'
-    : profiles.map((p) => `<option value="${escape(p.id)}"${p.id === defaultProfileId ? ' selected' : ''}>${escape(p.name)}${p.isDefault ? ' · default' : ''}</option>`).join('');
+    : profiles.map((p) => `<option value="${escape(p.id)}"${p.id === prefillProfileId ? ' selected' : ''}>${escape(p.name)}${p.isDefault ? ' · default' : ''}</option>`).join('');
   const customerOptions = customers.length === 0
     ? '<option value="">— no customers yet —</option>'
-    : `<option value="">— none —</option>` + customers.map((c) => `<option value="${escape(c.id)}">${escape(c.name)}</option>`).join('');
+    : `<option value="">— none —</option>` + customers.map((c) => `<option value="${escape(c.id)}"${c.id === prefill.customerId ? ' selected' : ''}>${escape(c.name)}</option>`).join('');
   const buildingOptions = buildings.length === 0
     ? '<option value="">— no buildings yet —</option>'
-    : `<option value="">— none —</option>` + buildings.map((b) => `<option value="${escape(b.id)}" data-customer-id="${escape(b.customerId ?? '')}" data-sqft="${b.sqft ?? 0}" data-areas="${b.areaCount}">${escape(b.name)}${b.areaCount > 0 ? ` (${b.areaCount} areas)` : ''}</option>`).join('');
+    : `<option value="">— none —</option>` + buildings.map((b) => `<option value="${escape(b.id)}" data-customer-id="${escape(b.customerId ?? '')}" data-sqft="${b.sqft ?? 0}" data-areas="${b.areaCount}"${b.id === prefill.buildingId ? ' selected' : ''}>${escape(b.name)}${b.areaCount > 0 ? ` (${b.areaCount} areas)` : ''}</option>`).join('');
+
+  // Picker trigger labels for pre-filled entities. The CSS uses
+  // data-picked="1" to switch the label from the monospace
+  // placeholder to the entity's name (semibold).
+  const buildingTriggerLabel = prefill.buildingName
+    ? `<span class="picker-selected-label">${escape(prefill.buildingName)}</span>`
+    : '<span class="picker-selected-label">— pick a building —</span>';
+  const customerTriggerLabel = prefill.customerName
+    ? `<span class="picker-selected-label">${escape(prefill.customerName)}</span>`
+    : '<span class="picker-selected-label">— pick a customer —</span>';
+  const profileTriggerLabel = prefill.profileName
+    ? `<span class="picker-selected-label">${escape(prefill.profileName)}${profiles.find((p) => p.id === prefill.priceProfileId)?.isDefault ? ' <span class="picker-selected-detail">default</span>' : ''}</span>`
+    : '<span class="picker-selected-label">— pick a profile —</span>';
+  const buildingPickedAttr = prefill.buildingName ? '1' : '0';
+  const customerPickedAttr = prefill.customerName ? '1' : '0';
+  const profilePickedAttr = prefill.profileName ? '1' : '0';
+  const titlePrefill = escape(prefill.title);
+  const coverSubtitlePrefill = escape(prefill.coverSubtitle);
+  const visitsPrefill = String(prefill.visitsPerMonth);
+  const recurringOn = prefill.visitsPerMonth > 0;
+  const recurringAttr = recurringOn ? '1' : '0';
+  const recurringPressed = recurringOn ? 'true' : 'false';
+  const recurringStateText = recurringOn ? 'on' : 'off';
+  const visitsHint = recurringOn
+    ? `Recurring — ${prefill.visitsPerMonth} visits per month.`
+    : 'Recurring is off — this is a one-time bid.';
+  const visitsDisabled = recurringOn ? '' : ' disabled';
 
   const body = `
     <div class="shell bid-workspace-shell">
@@ -232,14 +336,14 @@ appBidWorkspace.get('/', async (c) => {
                         Bid title
                         <span class="blurb-status" id="title-status" aria-live="polite"></span>
                       </label>
-                      <input id="title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — proposal" />
+                      <input id="title" name="title" type="text" required maxlength="200" placeholder="e.g. Tower B — proposal" value="${titlePrefill}" />
                     </div>
                     <div class="field">
                       <label for="coverSubtitle">
                         Cover subtitle
                         <span class="blurb-status" id="coverSubtitle-status" aria-live="polite"></span>
                       </label>
-                      <textarea id="coverSubtitle" name="coverSubtitle" rows="6" maxlength="200" placeholder="e.g. Q3 2026 refresh — 5-day-a-week nightly"></textarea>
+                      <textarea id="coverSubtitle" name="coverSubtitle" rows="6" maxlength="200" placeholder="e.g. Q3 2026 refresh — 5-day-a-week nightly">${coverSubtitlePrefill}</textarea>
                     </div>
                     <div class="field">
                       <label for="notes">
@@ -265,8 +369,8 @@ appBidWorkspace.get('/', async (c) => {
                 <div class="field">
                   <label>Building</label>
                   <div class="picker-row">
-                    <button type="button" class="picker-trigger" id="building-selected" data-picker-for="buildingId" data-action="open-picker" data-picker="building" aria-haspopup="dialog">
-                      <span class="picker-selected-label">— pick a building —</span>
+                    <button type="button" class="picker-trigger" id="building-selected" data-picker-for="buildingId" data-action="open-picker" data-picker="building" aria-haspopup="dialog" data-picked="${buildingPickedAttr}">
+                      ${buildingTriggerLabel}
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" data-action="open-new" data-entity="building">+ New</button>
                   </div>
@@ -279,8 +383,8 @@ appBidWorkspace.get('/', async (c) => {
                 <div class="field">
                   <label>Customer</label>
                   <div class="picker-row">
-                    <button type="button" class="picker-trigger" id="customer-selected" data-picker-for="customerId" data-action="open-picker" data-picker="customer" aria-haspopup="dialog">
-                      <span class="picker-selected-label">— pick a customer —</span>
+                    <button type="button" class="picker-trigger" id="customer-selected" data-picker-for="customerId" data-action="open-picker" data-picker="customer" aria-haspopup="dialog" data-picked="${customerPickedAttr}">
+                      ${customerTriggerLabel}
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" data-action="open-new" data-entity="customer">+ New</button>
                   </div>
@@ -293,8 +397,8 @@ appBidWorkspace.get('/', async (c) => {
                 <div class="field">
                   <label>Price profile</label>
                   <div class="picker-row">
-                    <button type="button" class="picker-trigger" id="profile-selected" data-picker-for="profileId" data-action="open-picker" data-picker="profile" aria-haspopup="dialog">
-                      <span class="picker-selected-label">— pick a profile —</span>
+                    <button type="button" class="picker-trigger" id="profile-selected" data-picker-for="profileId" data-action="open-picker" data-picker="profile" aria-haspopup="dialog" data-picked="${profilePickedAttr}">
+                      ${profileTriggerLabel}
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" data-action="open-new" data-entity="profile">+ New</button>
                   </div>
@@ -307,16 +411,16 @@ appBidWorkspace.get('/', async (c) => {
                 <div class="bid-frequency-row">
                   <div class="field">
                     <label>Frequency</label>
-                    <button type="button" class="recurring-toggle" id="recurring-toggle" data-on="0" aria-pressed="false">
+                    <button type="button" class="recurring-toggle" id="recurring-toggle" data-on="${recurringAttr}" aria-pressed="${recurringPressed}">
                       <span class="recurring-dot" aria-hidden="true"></span>
                       <span class="recurring-label">Recurring</span>
-                      <span class="recurring-state" id="recurring-state">off</span>
+                      <span class="recurring-state" id="recurring-state">${recurringStateText}</span>
                     </button>
                   </div>
                   <div class="field bid-frequency-visits">
                     <label for="visitsPerMonth">Visits per month</label>
-                    <input id="visitsPerMonth" name="visitsPerMonth" type="number" min="0" max="100" step="1" inputmode="numeric" value="0" disabled />
-                    <span class="field-hint" id="visits-hint">Recurring is off — this is a one-time bid.</span>
+                    <input id="visitsPerMonth" name="visitsPerMonth" type="number" min="0" max="100" step="1" inputmode="numeric" value="${visitsPrefill}"${visitsDisabled} />
+                    <span class="field-hint" id="visits-hint">${visitsHint}</span>
                   </div>
                 </div>
               </section>
