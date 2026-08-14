@@ -358,10 +358,8 @@ appCustomers.get('/', async (c) => {
         </div>
         <a class="btn btn-primary" href="#" data-entity-new="customer">+ New customer</a>
       </div>
-      <div class="cream-card overview-card">
-        ${buildingRedirectBanner}
-        ${tableBody}
-      </div>
+      ${buildingRedirectBanner}
+      ${tableBody}
     </div>
 
     ${renderEntityPopup(customerPopupConfig)}
