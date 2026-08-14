@@ -7556,7 +7556,6 @@ export function renderShell(opts: {
         // render consistent with whatever the CSS state is).
         trigger.setAttribute('aria-expanded', popup.offsetParent !== null ? 'true' : 'false');
       });
-      });
     })();
 
     // bfcache (back/forward cache) invalidation.
