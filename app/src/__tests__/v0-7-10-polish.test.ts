@@ -27,8 +27,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const PAGE_TS = join(__dirname, '..', 'lib', 'page.ts');
-const PROSPECTS = join(__dirname, '..', 'routes', 'app-prospects.ts');
-const CUSTOMERS = join(__dirname, '..', 'routes', 'app-customers.ts');
+const PROSPECTS_OVERVIEW = join(__dirname, '..', 'routes', 'app-prospects-overview.ts');
+const CUSTOMERS_OVERVIEW = join(__dirname, '..', 'routes', 'app-customers-overview.ts');
 const TEAM_OVERVIEW = join(__dirname, '..', 'routes', 'app-team-overview.ts');
 
 function readSrc(p: string): string {
@@ -64,21 +64,38 @@ describe('v0.7.10 parent tab hover color (was dark-on-dark, now cream)', () => {
 // =============================================================================
 
 describe('v0.7.10 Overview pages wrap their content in a .cream-card', () => {
-  it('Prospects Overview has a .cream-card.overview-card wrapping the table', () => {
-    const src = readSrc(PROSPECTS);
-    // The page-head stays outside the card; the tableBody is the
-    // content. The new parent .cream-card wraps the tableBody.
-    expect(src).toMatch(/<div class="cream-card overview-card">\s*\$\{tableBody\}\s*<\/div>/);
+  it('Prospects Overview has a .cream-card.overview-card wrapping 3 sections + 2 dividers', () => {
+    const src = readSrc(PROSPECTS_OVERVIEW);
+    // The page-head stays outside the card; the body sections
+    // (Pipeline funnel / Active bids / Recent activity) are
+    // inside the parent .cream-card.overview-card as 3
+    // .overview-section children + 2 .overview-divider rules.
+    expect(src).toMatch(/<div class="cream-card overview-card">/);
+    const sectionCount = (src.match(/<section class="overview-section">/g) || []).length;
+    const dividerCount = (src.match(/<hr class="overview-divider" \/>/g) || []).length;
+    expect(sectionCount).toBe(3);
+    expect(dividerCount).toBe(2);
   });
 
-  it('Customers Overview has a .cream-card.overview-card wrapping the table', () => {
-    const src = readSrc(CUSTOMERS);
-    // Same pattern as Prospects: page-head outside, tableBody +
-    // buildingRedirectBanner inside the parent cream-card.
-    expect(src).toMatch(/<div class="cream-card overview-card">\s*\$\{buildingRedirectBanner\}\s*\$\{tableBody\}\s*<\/div>/);
+  it('Customers Overview has a .cream-card.overview-card wrapping 4 sections + 3 dividers', () => {
+    const src = readSrc(CUSTOMERS_OVERVIEW);
+    // The Customers Overview has 4 sections (Outstanding invoices /
+    // Recent customers / Upcoming visits / Recent communications)
+    // + 3 dividers inside the parent cream-card. The previously
+    // separate renderFutureWidgets() helper got inlined into
+    // the cream-card so the placeholders share the new section
+    // style (.overview-section-placeholder).
+    expect(src).toMatch(/<div class="cream-card overview-card">/);
+    const sectionCount = (src.match(/<section class="overview-section">/g) || []).length;
+    const dividerCount = (src.match(/<hr class="overview-divider" \/>/g) || []).length;
+    expect(sectionCount).toBe(4);
+    expect(dividerCount).toBe(3);
+    // The standalone renderFutureWidgets() helper is gone (the
+    // placeholders are inlined into the body template).
+    expect(src).not.toMatch(/function renderFutureWidgets/);
   });
 
-  it('Team Overview has a .cream-card.overview-card wrapping the 3 sections', () => {
+  it('Team Overview has a .cream-card.overview-card wrapping 3 sections + 2 dividers', () => {
     const src = readSrc(TEAM_OVERVIEW);
     // The Team page has 3 sections (Team stats / Recent members
     // / Crew + dispatch) + 2 dividers inside the parent cream-card.
@@ -89,6 +106,22 @@ describe('v0.7.10 Overview pages wrap their content in a .cream-card', () => {
     const dividerCount = (src.match(/<hr class="overview-divider" \/>/g) || []).length;
     expect(sectionCount).toBe(3);
     expect(dividerCount).toBe(2);
+  });
+
+  it('the v0.7.10 wrong files (app-prospects.ts + app-customers.ts) are untouched', () => {
+    // Traps like this matter: the v0.7.10 work targeted the V3
+    // Overview pages at /app/prospects + /app/customers, which
+    // are served by app-prospects-overview.ts + app-customers-
+    // overview.ts (NOT app-prospects.ts / app-customers.ts,
+    // which serve the /app/prospects/list + /app/customers/list
+    // canonical list pages). The v0.7.10 commit must NOT touch
+    // the list-page files; this test locks the contract so a
+    // future refactor that re-introduces the wrong-file edits
+    // fails fast.
+    const wrongProspects = readFileSync(join(__dirname, '..', 'routes', 'app-prospects.ts'), 'utf8');
+    const wrongCustomers = readFileSync(join(__dirname, '..', 'routes', 'app-customers.ts'), 'utf8');
+    expect(wrongProspects).not.toMatch(/<div class="cream-card overview-card">/);
+    expect(wrongCustomers).not.toMatch(/<div class="cream-card overview-card">/);
   });
 });
 

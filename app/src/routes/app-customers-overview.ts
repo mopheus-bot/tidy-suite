@@ -125,7 +125,10 @@ appCustomersOverview.get('/', async (c) => {
   // ----- Render the page -----
   const agingHtml = renderAging(aging, agingTotalCents);
   const recentCustomersHtml = await renderRecentCustomers(db, orgId);
-  const futureWidgetsHtml = renderFutureWidgets();
+  // The future widgets (Upcoming visits / Recent comms) are
+  // inlined into the cream-card above (v0.7.10). The previous
+  // renderFutureWidgets() helper is gone — placeholders are now
+  // their own .overview-section inside the parent card.
 
   const body = `<div class="shell">
     <div class="page-head">
@@ -140,23 +143,45 @@ appCustomersOverview.get('/', async (c) => {
       </div>
     </div>
 
-    <div class="cream-section" style="margin-bottom:24px;">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;">Outstanding invoices</h2>
-        <a href="/app/customers/invoices?status=sent,overdue" style="font-size:13px;">See all →</a>
-      </div>
-      ${agingHtml}
-    </div>
+    <div class="cream-card overview-card">
+      <section class="overview-section">
+        <div class="overview-section-head">
+          <h2 class="overview-section-title" style="margin:0;">Outstanding invoices</h2>
+          <a href="/app/customers/invoices?status=sent,overdue" class="overview-section-link">See all →</a>
+        </div>
+        ${agingHtml}
+      </section>
 
-    <div class="cream-section" style="margin-bottom:24px;">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;">Recent customers</h2>
-        <a href="/app/customers/list" style="font-size:13px;">See all →</a>
-      </div>
-      ${recentCustomersHtml}
-    </div>
+      <hr class="overview-divider" />
 
-    ${futureWidgetsHtml}
+      <section class="overview-section">
+        <div class="overview-section-head">
+          <h2 class="overview-section-title" style="margin:0;">Recent customers</h2>
+          <a href="/app/customers/list" class="overview-section-link">See all →</a>
+        </div>
+        ${recentCustomersHtml}
+      </section>
+
+      <hr class="overview-divider" />
+
+      <section class="overview-section">
+        <div class="overview-section-head">
+          <h2 class="overview-section-title" style="margin:0;">Upcoming visits</h2>
+          <a href="/app/customers/schedule" class="overview-section-link">Schedule →</a>
+        </div>
+        <div class="overview-section-placeholder">Schedule ships in PR-C. <a href="/app/team/schedule">See the office schedule (V2) →</a></div>
+      </section>
+
+      <hr class="overview-divider" />
+
+      <section class="overview-section">
+        <div class="overview-section-head">
+          <h2 class="overview-section-title" style="margin:0;">Recent communications</h2>
+          <a href="/app/customers/comms" class="overview-section-link">Comms →</a>
+        </div>
+        <div class="overview-section-placeholder">Comms ships in PR-D. For now, see the V2 <a href="/app/outbound">Outbound</a> page.</div>
+      </section>
+    </div>
   </div>`;
 
   return c.html(renderShell({
@@ -225,27 +250,14 @@ async function renderRecentCustomers(db: ReturnType<typeof getDb>, orgId: string
   return `<div class="overview-list">${rows}</div>`;
 }
 
-/** Placeholder for the upcoming visits + recent comms widgets.
- *  These land in PR-C (schedule) + PR-D (comms). For PR-B the
- *  widgets are skeletons that link to the eventual subtabs. */
-function renderFutureWidgets(): string {
-  return `
-    <div class="cream-section" style="margin-bottom:24px;">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;">Upcoming visits</h2>
-        <a href="/app/customers/schedule" style="font-size:13px;">Schedule →</a>
-      </div>
-      <div class="muted" style="padding:24px;text-align:center;">Schedule ships in PR-C. <a href="/app/team/schedule">See the office schedule (V2) →</a></div>
-    </div>
-    <div class="cream-section">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;">Recent communications</h2>
-        <a href="/app/customers/comms" style="font-size:13px;">Comms →</a>
-      </div>
-      <div class="muted" style="padding:24px;text-align:center;">Comms ships in PR-D. For now, see the V2 <a href="/app/outbound">Outbound</a> page.</div>
-    </div>
-  `;
-}
+/** Placeholder for the upcoming visits + recent comms widgets
+ *  inlined into the parent cream-card (v0.7.10) — these land in
+ *  PR-C (schedule) + PR-D (comms). The skeletons link to the
+ *  eventual subtabs via the .overview-section-link / .overview-
+ *  section-placeholder markup. The .muted style that lived on
+ *  the placeholders is gone; the placeholders are now their own
+ *  cream-on-cream surface (border + dashed outline). */
+
 
 /** Format integer cents as $X,XXX.XX. */
 function formatCents(cents: number): string {
