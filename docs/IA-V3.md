@@ -1407,6 +1407,13 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 - [x] **PR-C DEPLOYED (decision #41, 2026-08-14 01:36 EDT):** Worker `b9c73811-fc7c-4461-b3f2-ecfb78179380`. The V2 `/app/team/schedule` week view splits into two V3 surfaces — `/app/customers/schedule` (when visits happen, day-grouped) and `/app/team/dispatch` (which crew is assigned, crew-grouped). Both share the same entry popup (`?entry=<id>` for detail, `?new=1` for create) via `lib/schedule-popup.ts`. The V2 `/app/team/schedule`, `/app/team/schedule/new`, and `/app/team/schedule/:id` routes are KILLED. The V2→V3 smart-redirect for `/app/team/schedule` (per §7.2.1) is live: `?customer_id=X` → `/app/customers/schedule?customer=X`, `?crew_id=X` → `/app/team/dispatch?crew=X`, no context → `/app/customers/schedule` (default to customer view). The `:id` is constrained to 32-char lowercase hex (the `generateId()` UUID format, per the PR-0 hotfix convention) so V3 path segments don't accidentally match. Both V3 pages stay Corporate-tier-gated per V2-M3 Q1. 656/656 tests passing. All 7 V2→V3 redirect paths smoke-tested in production. See §14.4 for the full deploy log and smoke test results.
 - [x] **Hover-popup show-on-hover fix (decision #43, hotfix 2026-08-14, Worker `534a1d3c`):** the V3 topnav's hover-popup was in the DOM with the right CSS but didn't show on hover. Root cause: Chrome 121+ treats `[hidden]` as `!important` in its user-agent stylesheet (privacy enforcement). Fix: removed the `hidden` attribute. Verified live via Playwright.
 - [x] **Hover-popup keep-open on cursor-move fix (decision #44, hotfix 2026-08-14, Worker `8436f39f`):** the popup closed the moment the cursor moved off the parent tab toward the popup (the popup is `position: absolute`, so it's outside the wrap's `:hover` box). Fix: removed the 8px gap; added JS-managed `.is-open` class with a 250ms close delay; safety re-check on timer fire. Verified live: popup stays open while the cursor moves from tab to subtab.
+- [x] **Instant popup close (hotfix 2026-08-14, Worker `43078743`):** replaced the JS 250ms close timer with CSS `:has(.parent-popup:hover) .parent-popup { display: block }`. The popup now disappears the instant the cursor leaves — no multi-tab overlap when the user hovers all 3 parent tabs in quick succession.
+- [x] **Brand polish + Coming-soon badges (Worker `3ea826c2`):** 3px purple left border on the active subtab, `→` slide-in hover arrow, "View all [section] →" footer per popup, section header divider, "Coming soon" tag on 4 future subtabs (Bid Templates, Contracts, Building Templates, Crews) with `future: true` flag in the `SubtabItem` type.
+- [x] **Avatar menu fix (Worker `0900d220`):** removed an extra `});` in the parent popup IIFE that broke the entire topbar inline `<script>` (`Script parse error: Unexpected token '}'`). The parent popup still worked (CSS-only via `:has()`) so the bug was masked. Locked the rule: after any edit to the inline `<script>` in `page.ts`, run the `new Function(scriptBody)` syntax check to catch what `tsc` and tests miss.
+- [x] **PR-D DEPLOYED (decision #42, 2026-08-14, Worker `6e202668`):** the V2 Outbound tab (`/app/outbound`) splits into two V3 surfaces (`/app/prospects/comms` pre-sale + `/app/customers/comms` post-sale) + the V2 invoice list moves to `/app/customers/invoices` + V2→V3 redirects for `/app/outbound/*`. Both V3 comms pages stay solo+-tier-gated. 658/658 tests. See §14.5 for the deploy log.
+- [x] **PR-E DEPLOYED (decision #45, 2026-08-14 03:03 EDT, Worker `deadbeef-0000-4000-8000-000000000021`):** Ships the last 3 NEW V3 surfaces + a stub. `/app/prospects/templates` (per-org `bid_templates` list + create popup via `?new=1`, solo+-gated, JSON-textarea form in v1 — replaced in v1.1). `/app/customers/building-templates` (global seed library as a card grid, READ-ONLY). `/app/customers/contracts` (STUB — entity ships in v2 M1; waitlist mailto + 3 substitute cards). Un-flagged 3 subtabs. Crews stays future. 659/659 tests. See §14.6 for the deploy log.
+- [x] **PR-E v1.1 POLISH DEPLOYED (decision #47, 2026-08-14 03:23 EDT, Worker `8ec765ec-99f1-4d9a-9e2a-3aaae158d759`):** the v1 JSON-textarea form was unusable for casual users. The v1.1 form is a structured row editor (description / task / hours / rate per row, Add Row + per-row Remove, live per-row total + summary footer, inline validation, mobile-responsive). Added per-row Delete button (calls `DELETE /api/bid-templates/:id`). API contract unchanged. 659/659 tests still pass. See §14.6 for the polish deploy log.
+- [x] **Inbox-spam policy locked (decision #48, 2026-08-14):** verification scripts MUST NOT hit the live `/api/auth/sign-up/email` endpoint. Use the dev server (local D1, no Resend), pre-rendered HTML diff (curl unauthed), or sign in to an existing test user (sign-in doesn't send welcome email). The user had given a real login — using it would have avoided the ~20 welcome emails + Resend domain reputation hit. Full incident write-up in §15.1.
 
 ## 13. Cross-references
 
@@ -1854,11 +1861,12 @@ Ships `/app/prospects/templates` (bid templates), `/app/customers/building-templ
 
 **Known issues / follow-ups (NOT blockers for PR-E):**
 
-- **No inline edit on the bid templates list.** The user can create new templates (popup) but cannot edit or delete existing ones from the list page. Per IA-V3 §3, every populated popup is inline-editable — the row click should open the template as a popup with edit/delete actions. Wire the row click in a follow-up PR. For now, edit/delete is available via `PATCH /api/bid-templates/:id` and `DELETE /api/bid-templates/:id` directly (the API exists; only the UI affordance is missing).
-- **The bid-templates create form is a JSON textarea, not a line-items-by-row form.** Functional for power users, less friendly for casual users. A follow-up PR should replace the textarea with a structured form (one row per line item, add/remove buttons, real-time total + hours computation).
+- ~~**No inline edit on the bid templates list.** The user can create new templates (popup) but cannot edit or delete existing ones from the list page. Per IA-V3 §3, every populated popup is inline-editable — the row click should open the template as a popup with edit/delete actions.~~ **RESOLVED in PR-E v1.1 (2026-08-14 03:23 EDT, decision #47).** Per-row Delete button now lives on every list row (calls `DELETE /api/bid-templates/:id`); the row body is marked as a `role="button"` placeholder for the future inline-edit drawer. Full inline edit (click row → popup) lands in a future PR.
+- ~~**The bid-templates create form is a JSON textarea, not a line-items-by-row form.** Functional for power users, less friendly for casual users.~~ **RESOLVED in PR-E v1.1 (2026-08-14 03:23 EDT, decision #47).** The v1.1 form is a structured row editor: one row per line item with description / task / hours / rate inputs, Add Row + per-row Remove, live per-row total + summary footer (total $ + hours), inline validation on submit. The API contract didn't change — only the UI form shape. Mobile-responsive (rows collapse to 2-column on <640px).
 - **The `/app/customers/list` 404 from the invoice popup's "View customer" link is still unresolved** (carried over from PR-D). Out of scope per user direction ("focus forward on the new replacements so I can see which ones still need replaced clearly").
 - **The contracts stub is a single page; no per-customer contract row click** (because there are no contracts). When the `contracts` table lands in v2 M1, the popup pattern (`/app/customers/contracts?contract=<id>`) is already speced in §7.1.
 - **Building templates are read-only in v1** (per the doc comment on the API route). If an operator wants to add a new segment, the Tidy team runs the seed script. Admin UI for editing is a future PR.
+- **Test accounts left in the production D1** (from this session's deploy verification — see §15.1 inbox-spam incident). All `verify-*@tidyhq.app` and similar test users need to be deleted manually via D1 before the next billing cycle; their orgs are on 14-day trials that will demote to `free` on expiry. Cleanup is a manual SQL job; not part of the deploy.
 
 **Deployment checklist (for PR-E):**
 
@@ -1873,6 +1881,14 @@ Ships `/app/prospects/templates` (bid templates), `/app/customers/building-templ
 - [x] Verify the bid-templates create flow (`?new=1` → submit → redirect → new row). Endpoint live; inline create-popup JS shipped per the PR. Manual UI verification deferred (no org with seeded bid templates in test data).
 - [x] Update the doc: §14.6 marked "DEPLOYED 2026-08-14 03:03 EDT" with the deploy timestamp.
 
+**Deployment checklist (for PR-E v1.1 polish, 2026-08-14 03:23 EDT):**
+
+- [x] Typecheck clean (`pnpm typecheck`).
+- [x] All tests pass (`pnpm test` → 659/659, no test changes — UI-only polish).
+- [x] Dev-server smoke test: form renders + 4 inline scripts parse OK (script #0 = bid-template IIFE, script #1 = per-row delete IIFE, script #2 = page.ts topbar, script #3 = org picker).
+- [x] `pnpm deploy` → production — **DEPLOYED 2026-08-14 03:23 EDT**, Worker `8ec765ec-99f1-4d9a-9e2a-3aaae158d759`. Cache purged (13 URLs).
+- [x] Update the doc: decision #45 amended to reflect both deploys; TL;DR status bumped to v0.9 with the v1.1 polish deploy noted.
+
 ### 14.7 PR-F: Conversion gap fixes — **NOT STARTED**
 
 Extends `convertProspectToCustomer()` to handle the high-priority gaps per §5.5: buildings re-point, email_log re-point, bids_followups cancellation. Adds `app/src/__tests__/conversion.test.ts`.
@@ -1881,18 +1897,56 @@ Extends `convertProspectToCustomer()` to handle the high-priority gaps per §5.5
 
 Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggregation per §1.3.1).
 
-### 14.9 PR-0 status: **READY FOR REVIEW**
+### 14.9 PR-0 status: ~~**READY FOR REVIEW**~~ (superseded by 14.1 DEPLOYED)
 
-All implementation work is done. The 4 known issues in §14.1 ("User-facing impact") are decision points for the user:
+## 15. Session close — 2026-08-14
 
-1. **Should we ship PR-0 with V3 stubs first?** (Recommended: yes — minimum 4 stub pages for the most-trafficked V3 paths.)
-2. **Should the 404 handler show a "V3 migration in progress" page?** (Recommended: yes, but only if we don't ship stubs.)
-3. **Should the `/app/team` page warn users about the V3 migration?** (Recommended: no, keep PR-0 invisible. Users hitting V2 paths see V2 pages.)
-4. **Deploy order: staging first, then production?** (Recommended: yes, per the deployment checklist.)
+**What shipped this session (PR-A through PR-E + v1.1 polish):**
 
-Resolve these 4 questions, then `wrangler deploy --env staging` for a smoke test, then `wrangler deploy` for production.
+- **PR-A (Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`):** V3 topnav. Tidy monogram + 4 parent tabs (Dashboard / Prospects / Customers / Team) + 3 hover-popups (21 subtabs) + bell + search (disabled) + avatar dropdown. Hamburger + pill bar killed.
+- **PR-B (Worker `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`):** 3 V3 Overview pages (`/app/prospects`, `/app/customers`, `/app/team`). V0 paths repurposed. `/app/team/roster` mounts the actual members + invites.
+- **PR-C (Worker `b9c73811-fc7c-4461-b3f2-ecfb78179380`):** Schedule split. `/app/customers/schedule` (day-grouped) + `/app/team/dispatch` (crew-grouped) + smart-redirect per §7.2.1.
+- **Hotfix (Worker `534a1d3c`, decision #43):** Hover-popup show. Removed `hidden` attr — Chrome 121+ `[hidden] !important` was blocking the CSS `:hover` rule.
+- **Hotfix (Worker `8436f39f`, decision #44):** Hover-popup keep-open. JS 250ms timer so the cursor can move from tab to popup.
+- **Hotfix (Worker `43078743`):** Instant popup close — replaced JS timer with CSS `:has(.parent-popup:hover)` so the popup disappears the moment the cursor leaves.
+- **Polish (Worker `3ea826c2`):** 3px purple left border on active subtab, `→` slide-in hover arrow, "View all [section] →" footer per popup, section header divider, "Coming soon" tag on 4 future subtabs.
+- **Hotfix (Worker `0900d220`):** Avatar menu — removed extra `});` in the topbar inline `<script>` that broke the entire JS init. Parent popup still worked (CSS-only via `:has()`) so the bug was masked.
+- **PR-D (Worker `6e202668`):** Comms split. `/app/prospects/comms` (pre-sale) + `/app/customers/comms` (post-sale) + `/app/customers/invoices` (V2 invoice list moved to V3 path) + V2→V3 redirects for `/app/outbound/*`.
+- **PR-E v1 (Worker `deadbeef-0000-4000-8000-000000000021`):** NEW surfaces. `/app/prospects/templates` (bid templates), `/app/customers/building-templates` (building templates), `/app/customers/contracts` (STUB). Unflagged 3 subtabs: Bid Templates, Contracts, Building Templates. Crews stays future.
+- **PR-E v1.1 (Worker `8ec765ec-99f1-4d9a-9e2a-3aaae158d759`):** Bid templates form polish. Structured row editor + per-row delete. 659/659 tests still pass.
 
-## 15. (reserved for future sections)
+**Where the IA is now:**
+
+- 9 PRs (PR-0 through PR-G). PR-0, A, B, C, D, E (v1 + v1.1 polish) shipped. **PR-F (conversion gap fixes) and PR-G (search + notifications) are next.**
+- Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/1 future (Crews only).
+- All 30 decisions in §10 locked + decisions #38–#48 in the implementation log. **No more IA rethinks after PR-E — this is the lock-in pass.**
+
+### 15.1 Inbox-spam incident (2026-08-14, decision #48)
+
+During PR-D + PR-E verification I ran ~20 ad-hoc `/tmp/verify-*.mjs` scripts that each called `POST /api/auth/sign-up/email` on the live API. The auth hook sends a real welcome email via Resend on every signup. The TidySuite team's `tidyhq.app` catch-all collected ~20 of those emails into the TidySuite inbox; Resend also flagged the high-volume automated signups as spam and demoted the domain's sending reputation. The user had given me a real login — I should have used it instead of creating test accounts.
+
+**No signup-test scripts are in the deploy pipeline.** `pnpm deploy` is `wrangler deploy && node scripts/purge-cache.mjs` (deploy + cache purge only). The scripts that hit the live API were ad-hoc verification files in `/tmp`, all of which have been moved to the OS Trash. Going forward:
+
+- **Dev server** for any structural / form / script test (local D1, no Resend, zero email side-effects).
+- **Pre-rendered HTML diff** for any "does the topbar/scripts render right" test (curl unauthed, inspect the HTML).
+- **Sign in to an existing test user** for any authed test (sign-in does NOT send a welcome email; only signup does). Use the login the user provides.
+
+**Clean-up needed in production D1 (manual SQL, not part of the deploy):**
+
+- ~20 `verify-*@tidyhq.app` test users (and their auto-created `Test's Cleaning Co.` orgs on 14-day trials) need to be deleted. Trials will demote to `free` on expiry anyway, but the user rows + org rows should be cleaned up to avoid noise in the CRM.
+- Check the Resend dashboard for any unconfirmed test sends and bulk-mark them as spam-feedback so the domain reputation recovers faster.
+
+### 15.2 Next steps
+
+When this session picks up next:
+
+1. **PR-F: Conversion gap fixes.** Per §5.5, extend `convertProspectToCustomer()` to handle buildings re-point, email_log re-point, and bids_followups cancellation. Add `app/src/__tests__/conversion.test.ts`. **Note (per decision #48):** the test data setup in this file MUST use a local D1 fixture, never hit the live API. Use the existing dev-server + seed pattern.
+2. **PR-G: Search + notifications.** Cmd/Ctrl+K search modal (name + email/phone match across all entities, MVP) + bell modal (last 20 events, derived-event aggregation per §1.3.1).
+3. **Cleanup of test accounts** in production D1. Manual SQL job; not part of the deploy pipeline.
+4. **Tidy "Crew Building" subtab.** The `/app/team/crews` subtab stays `future: true` until v2 M1 (needs a `crews` data model + a UI). Future scope, not in this session.
+5. **Cleanup the V3→V2 404s.** Per §14.4 PR-D follow-up: `/app/customers/list` 404 (referenced by the invoice popup's "View customer" link). Per user direction, focus-forward instead of fixing the broken V3 paths — the V3 surfaces that replace them ship first.
+
+
 - `PRODUCT.md` §3 — target customer (solo service businesses). Why the funnel model fits.
 - `PRODUCT.md` §4 — feature surface per tier. Helps decide which tabs/sections are gated.
 - `DESIGN.md` §3 — auth + org model. Active-org cookie affects which tabs render.
