@@ -7435,6 +7435,10 @@ export function renderTopbarModals(): string {
       .topbar-notif[data-notif-kind="invoice_paid"] .topbar-notif-marker { background: var(--success, #6B9E6E); }
       .topbar-notif[data-notif-kind="customer_converted"] .topbar-notif-marker { background: var(--primary, #663399); }
       .topbar-notif[data-notif-kind="team_invite_accepted"] .topbar-notif-marker { background: rgba(0, 0, 0, 0.4); }
+      .topbar-notif[data-notif-kind="bid_viewed"] .topbar-notif-marker { background: rgba(167, 139, 250, 0.6); }
+      .topbar-notif[data-notif-kind="invoice_overdue"] .topbar-notif-marker { background: var(--danger, #C75A3C); }
+      .topbar-notif[data-notif-kind="schedule_reminder"] .topbar-notif-marker { background: var(--warn, #E8B847); }
+      .topbar-notif[data-notif-kind="chat_session_ended"] .topbar-notif-marker { background: rgba(102, 51, 153, 0.6); }
       .topbar-notif-title {
         font: 500 14px/1.3 'Inter', system-ui, sans-serif;
         color: var(--ink, #241538);
@@ -7585,8 +7589,34 @@ export function renderTopbarModalsScript(): string {
           else if (ev.key === 'Enter') {
             var hits = searchResults.querySelectorAll('.topbar-search-hit');
             var target = focusedIdx >= 0 ? hits[focusedIdx] : hits[0];
-            if (target) { ev.preventDefault(); window.location.href = target.getAttribute('href'); }
+            if (target) {
+              ev.preventDefault();
+              var href = target.getAttribute('href');
+              // Close the modal FIRST so the click feels instant
+              // (the navigation is a full-page load on this app;
+              // without closeAll() the modal would stay visible
+              // until the new page's render replaces the DOM).
+              closeAll();
+              window.location.href = href;
+            }
           }
+        });
+      }
+      // Close the modal on result click too — the Enter handler
+      // above only fires on a focused hit, but the user can
+      // also click any hit with the mouse. Without this, the
+      // click navigates but the modal stays visible during the
+      // page transition. Per the UX feedback 2026-08-14.
+      if (searchResults) {
+        searchResults.addEventListener('click', function (ev) {
+          var t = ev.target;
+          if (!(t instanceof Element)) return;
+          var hit = t.closest && t.closest('.topbar-search-hit');
+          if (!hit) return;
+          // Don't preventDefault — let the link navigate.
+          // Just close the modal so the user gets visual
+          // feedback that the click registered.
+          closeAll();
         });
       }
 

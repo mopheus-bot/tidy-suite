@@ -8,6 +8,8 @@
  * message locked-in for design QA.
  */
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { formatTrialCountdownMessage, renderTrialBanner, renderShell, PARENT_TABS } from '../page';
 
 describe('formatTrialCountdownMessage', () => {
@@ -485,3 +487,68 @@ describe('dashboard edit-mode — beforeunload listener removal (PR 4b follow-up
   });
 });
 
+
+// ---------------------------------------------------------------------------
+// IA-V3 PR-G (2026-08-14) — search modal close-on-blurb-click.
+//
+// Per UX feedback 2026-08-14: when the user clicks a search hit,
+// the modal should close IMMEDIATELY (not wait for the new page
+// to load). Same for the Enter keypress (navigate to the focused
+// hit). The fix is in the inline script emitted by
+// `renderTopbarModalsScript()`. The test verifies the source
+// has the close-on-click wiring + the close-on-Enter wiring.
+// ---------------------------------------------------------------------------
+
+describe('search modal close-on-blurb-click + close-on-Enter (PR-G UX fix, 2026-08-14)', () => {
+  const pageSource = readFileSync(
+    join(__dirname, '..', 'page.ts'),
+    'utf-8',
+  );
+
+  // Find the renderTopbarModalsScript() body — from the function
+  // declaration to the next top-level export.
+  const startMarker = 'export function renderTopbarModalsScript';
+  const startIdx = pageSource.indexOf(startMarker);
+  expect(startIdx).toBeGreaterThan(-1);
+  const endMarker = 'export type TabSubnavItem';
+  const endIdx = pageSource.indexOf(endMarker, startIdx);
+  const scriptBody = endIdx > -1
+    ? pageSource.slice(startIdx, endIdx)
+    : pageSource.slice(startIdx);
+
+  it('the Enter-key handler calls closeAll() before navigation', () => {
+    // The Enter handler does:
+    //   var target = focusedIdx >= 0 ? hits[focusedIdx] : hits[0];
+    //   if (target) { ev.preventDefault(); closeAll(); window.location.href = ...; }
+    // We assert the closeAll() call sits BEFORE the window.location.href
+    // assignment so the user gets visual feedback that the click
+    // registered, even on slow networks.
+    const enterBlock = scriptBody.match(
+      /else if \(ev\.key === 'Enter'\)\s*\{[\s\S]*?\}/,
+    );
+    expect(enterBlock, 'Enter handler not found in renderTopbarModalsScript').not.toBeNull();
+    if (enterBlock) {
+      const block = enterBlock[0];
+      const closeAllIdx = block.indexOf('closeAll()');
+      const navigateIdx = block.indexOf('window.location.href');
+      expect(closeAllIdx).toBeGreaterThan(-1);
+      expect(navigateIdx).toBeGreaterThan(-1);
+      expect(closeAllIdx, 'closeAll() must come BEFORE the navigation so the modal closes instantly').toBeLessThan(navigateIdx);
+    }
+  });
+
+  it('the results container has a click handler that calls closeAll()', () => {
+    // The container-level click handler matches clicks on any
+    // `.topbar-search-hit` and calls closeAll() so mouse-clicks
+    // (not just Enter) also close the modal on hit.
+    const clickBlock = scriptBody.match(
+      /searchResults\.addEventListener\('click',[\s\S]*?\}\);/,
+    );
+    expect(clickBlock, 'results click handler not found in renderTopbarModalsScript').not.toBeNull();
+    if (clickBlock) {
+      const block = clickBlock[0];
+      expect(block).toMatch(/\.topbar-search-hit/);
+      expect(block).toMatch(/closeAll\(\)/);
+    }
+  });
+});
