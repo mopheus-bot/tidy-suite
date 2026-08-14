@@ -169,28 +169,34 @@ appProspectsOverview.get('/', async (c) => {
       </div>
     </div>
 
-    <div class="cream-section" style="margin-bottom:24px;">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;">Pipeline funnel</h2>
-        <span class="muted" style="font-size:13px;">${escape(String(funnelTotal))} total bids</span>
-      </div>
-      ${funnelHtml}
-    </div>
+    <div class="cream-card overview-card">
+      <section class="overview-section">
+        <div class="overview-section-head">
+          <h2 class="overview-section-title" style="margin:0;">Pipeline funnel</h2>
+          <span class="muted" style="font-size:13px;">${escape(String(funnelTotal))} total bids</span>
+        </div>
+        ${funnelHtml}
+      </section>
 
-    <div class="cream-section" style="margin-bottom:24px;">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;">Active bids</h2>
-        <a href="/app/prospects/bids?status=draft,sent,viewed" style="font-size:13px;">See all →</a>
-      </div>
-      ${activeBidsHtml}
-    </div>
+      <hr class="overview-divider" />
 
-    <div class="cream-section">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;">Recent activity</h2>
-        <a href="/app/prospects/bids" style="font-size:13px;">See all →</a>
-      </div>
-      ${recentHtml}
+      <section class="overview-section">
+        <div class="overview-section-head">
+          <h2 class="overview-section-title" style="margin:0;">Active bids</h2>
+          <a href="/app/prospects/bids?status=draft,sent,viewed" class="overview-section-link">See all →</a>
+        </div>
+        ${activeBidsHtml}
+      </section>
+
+      <hr class="overview-divider" />
+
+      <section class="overview-section">
+        <div class="overview-section-head">
+          <h2 class="overview-section-title" style="margin:0;">Recent activity</h2>
+          <a href="/app/prospects/bids" class="overview-section-link">See all →</a>
+        </div>
+        ${recentHtml}
+      </section>
     </div>
   </div>`;
 
