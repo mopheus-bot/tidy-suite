@@ -567,8 +567,7 @@ appBidChat.get('/', async (c) => {
 
       ${PIPELINE_SUBNAV(c.req.path)}
 
-      <div class="cream-section bid-chat-cream">
-        <div class="cream-card bid-chat-card" data-step="${currentStep}" data-key="${escape(q.key)}">
+      <div class="cream-card bid-chat-card" data-step="${currentStep}" data-key="${escape(q.key)}">
           <div class="bid-chat-progress" aria-label="Step ${progress} of ${TOTAL_STEPS}">
             ${PAGE_QUESTIONS.map(
               (_, i) => `<div class="bid-chat-progress-dot${i < currentStep ? ' bid-chat-progress-dot--done' : ''}${i === currentStep ? ' bid-chat-progress-dot--current' : ''}"></div>`
@@ -600,7 +599,6 @@ appBidChat.get('/', async (c) => {
               <button type="submit" class="btn btn-cta" ${q.kind === 'select' && q.key === 'customerId' && customers.length === 0 ? ' disabled' : ''}>${escape(ctaLabel)}</button>
             </div>
           </form>
-        </div>
       </div>
 
       <!-- =================================================================
