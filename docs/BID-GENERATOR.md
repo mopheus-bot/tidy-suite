@@ -1,6 +1,6 @@
 # BID-GENERATOR.md — The new bid creation flow
 
-> **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13, commit 5712489** (v1 picker-trigger pattern + rewind action; 646 tests pass). **Chooser simplified to a tier-router 2026-08-13, commit 25bc668** (Free → workspace, Paid → chat; "Skip to manual builder" link added in chat page head). PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per user direction 2026-08-13.
+> **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13** in 8 commits: `5712489` (v1 picker-trigger pattern + rewind action), `f52ae27` (parent cream-section removed — single cream card on the chat), `f0c410e` + `3202027` + `e2415c6` (back-button polish — final state is default `.btn` to the left of `.btn-primary` Skip), `0db47ca` (chat-side log for unexpected segment values), `8ef6495` (DB-level segment enum enforcement via INSERT/UPDATE triggers — migration 0033). **Chooser simplified to a tier-router 2026-08-13, commit 25bc668** (Free → workspace, Paid → chat; "Skip to manual builder" link added in chat page head). Workspace pre-fills from `?from=<bidId>` (`2e78f42`) — chat's notes, numRooms, segment all land in the bid row and pre-fill the workspace. PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per user direction 2026-08-13.
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `NAV-RESTRUCTURE.md` (where this lives in the new URL plan, incl. the Pipeline tab-subnav shape) · `LLM-SHIFT-PLAN.md` (AI metering model) · `PRICING-DECISION-LOG.md` (AI tier gates) · `PRODUCT.md` §1 (the bid is the wedge) · `V2-PLAN.md` M0 (AI bid review is the v2 sibling feature)
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -188,14 +188,33 @@ The "All Bids" header, dashboard "+ New Bid" button, and kanban action bar all s
 
 **No new tables needed for the Bid Generator.** The bid data model already supports the workspace:
 
-- `bids` — title, visitsPerMonth, coverSubtitle, notes, status, totalCents.
+- `bids` — title, visitsPerMonth, coverSubtitle, **notes (migration 0031, 2026-08-13)**, **numRooms (migration 0032, 2026-08-13)**, **segment (migration 0032, 2026-08-13)**, status, totalCents.
 - `bidLineItems` — description, task, sqft, hoursX100, rateCentsPerHour, totalCents, sortOrder.
 - `bidAreas` (or `areas` with `bidId` FK) — name, sqft, surface, task, notes.
 - `customers` — name, address, contactName, contactEmail, contactPhone, notes.
 - `buildings` — name, address, sqft, numRooms, segment, notes.
 - `priceProfiles` — name, wagePerHourCents, overheadPct, profitPct, productivity JSON, consumablesPerSqftCents.
 
-**New fields on `bids`:**
+**Chat-captured fields (locked 2026-08-13, migrations 0031 + 0032):**
+
+The chat captures three fields into the `bids` row at Review time, so the workspace can pre-fill them via `?from=<bidId>`:
+
+- `bids.notes` (text, nullable) — the chat's "Anything else?" answer (step 10). Goes to the workspace's "Notes (internal)" textarea, NOT into `coverSubtitle` (the cover is customer-facing). Migration 0031.
+- `bids.numRooms` (integer, nullable) — the chat's "How many rooms?" answer (step 5). Bid-level (not building-level) — the chat's intent is to set the bid's scope, even if a building is picked. Migration 0032.
+- `bids.segment` (text, nullable, enum `'commercial' | 'residential'`) — the chat's "What kind of cleaning?" answer (step 6). Bid-level. Migration 0032.
+- `bids.coverSubtitle` — the chat's add-on labels as plain text: `"Add-ons: Window cleaning, Carpet."` (NOT the notes). Pre-fills the workspace's "Cover subtitle" input.
+
+**Segment enum enforcement (locked 2026-08-13, migration 0033):**
+
+Defense-in-depth on `bids.segment`. Three layers:
+
+1. **Chat UI** — the segment question (step 6) is a radio pair, only two values, no text input. The form can't submit anything else.
+2. **Chat API (application layer)** — `commitChatToBid` validates `answers.segment` against the enum and logs a `console.warn` if a non-matching value is seen (with `bidId`, `orgId`, raw value, JS type). Coerces to `null` on bad input so the workspace's segment radio lands in "no selection" state. Catches the case where the front-end validation is bypassed (direct API call, future refactor, prompt-injection).
+3. **DB layer** — migration 0033 installs two BEFORE TRIGGERS (`bids_segment_check_insert` + `bids_segment_check_update`) that abort any INSERT or UPDATE with a segment value outside `{'commercial', 'residential'}` with a `SQLITE_CONSTRAINT_TRIGGER` error. NULL is allowed.
+
+Why a TRIGGER and not a literal CHECK: SQLite doesn't support adding a CHECK to an existing column without a full table rebuild (which would re-coordinate FK references in `bid_line_items` / `bid_attachments` / `bid_followups` + recreate 2 indexes). A TRIGGER gives the same write-rejection guarantee with much less risk on a production table. To upgrade to a literal CHECK later: rebuild the bids table with the CHECK in the CREATE, then drop both triggers. Detailed recipe in `app/migrations/0033_bids_segment_check_triggers.sql`.
+
+**New fields on `bids` (deferred — for the AI entry point):**
 
 - `bids.intakeMode` — `'manual' | 'ai' | 'chat_programmatic' | 'chat_llm'` — which entry point created this bid. Defaults to `manual`. Analytics only.
 - `bids.intakeChatJson` — JSON blob of the chat answers, if intakeMode is `chat_*`. Lets us rehydrate the chat for resume / analytics.
@@ -406,18 +425,25 @@ The Bid Generator is a **5-step workstream** (PR 0 + PR 1–4) that runs in para
 
 **Full per-slice diff history** (the ~700 lines of "what changed" detail between the sub-slice table above and the next `### PR` header) is archived in [`archive/2026-08-closed-sessions/BID-GENERATOR-pr1-polish-history.md`](./archive/2026-08-closed-sessions/BID-GENERATOR-pr1-polish-history.md) for archaeology. The current spec lives in the questions + decisions locked below; the polish history is git history, not active reference.
 
-### ### PR 3 — The chat entry point (programmatic mode)
+### PR 3 — The chat entry point (programmatic mode)
 
-- **SHIPPED 2026-08-13** (commit pending).
+- **SHIPPED 2026-08-13** in 8 commits. Final state:
+  - `5712489` — the core: v1 picker-trigger pattern (matches workspace) + rewind action (Back button decrements `currentStep` without losing answers). 11-question sequence, programmatic mode, deterministic, no LLM.
+  - `f52ae27` — parent `cream-section` wrapper removed. The chat's single element is the `cream-card bid-chat-card` (centered via `max-width: 640px; margin: 0 auto`).
+  - `f0c410e` + `3202027` + `e2415c6` — page-head actions polish. Final state: `<a class="btn">← Pipeline</a>` to the LEFT of `<a class="btn btn-primary">Skip to manual builder →</a>`. The default `.btn` (glassy alternate) is the quieter-but-still-button secondary action; the `.btn-primary` is the loud purple CTA. **The `.btn-ghost` variant was tried and rejected** — on the dark page-head it strips bg + border + glow, leaving the "pill" affordance invisible. The class works on cream surfaces only.
+  - `0db47ca` — chat-side log for unexpected `segment` values. `commitChatToBid` validates against the enum, logs `console.warn` with `bidId` / `orgId` / raw / type on bad input, coerces to `null`. Defense layer 2 of 3 (UI → API → DB).
+  - `8ef6495` — migration 0033, DB-level segment enum enforcement via INSERT/UPDATE triggers. Defense layer 3 of 3.
+  - `8274fb2` — `Q6` doc update: chooser is a tier-router, not a 3-card page.
 - New route: `/app/pipeline/bids/chat`.
-- New API: `POST /api/bids/chat/step` + `GET` (load session) + `DELETE` (start over).
+- New API: `POST /api/bids/chat/step` + `GET` (load session) + `DELETE` (start over). The step POST also handles the `action: 'rewind'` body for the Back button.
 - New `chat_sessions` table (migration 0030).
 - 11-question sequence (per Q5). Programmatic mode: deterministic, no LLM.
 - Tier gate: Solo+. Free is upsold to Solo on the chat page (defense in depth — the chooser already gates).
 - Session resumable: closing the tab mid-chat picks up at the saved step.
-- On finish (step 10, Review): creates a draft bid via the existing `commitChatToBid` helper (mirrors `bid-draft-from-preview.ts` pattern) and redirects to `/app/pipeline/bids/workspace?from=:bidId`.
-- Add-on services (step 8) get bundled into `bid.coverSubtitle` as "Add-ons: carpet, window." — the operator refines the actual line items in the workspace.
+- On finish (step 10, Review): creates a draft bid via the existing `commitChatToBid` helper (mirrors `bid-draft-from-preview.ts` pattern) and redirects to `/app/pipeline/bids/workspace?from=:bidId`. The chat's `notes` / `numRooms` / `segment` are written to the bid row (migrations 0031 + 0032) and pre-fill the workspace.
+- Add-on services (step 8) get bundled into `bid.coverSubtitle` as `"Add-ons: Window cleaning."` — the operator refines the actual line items in the workspace. Notes go to `bids.notes` separately (NOT into `coverSubtitle`).
 - Building dropdown filters client-side when the customer changes (so the operator can rewind the chat without re-picking the customer).
+- **Polish history (3 commits on the back button alone):** the back button went through `.back-link` (text link — wrong, not on-brand) → `.btn.btn-ghost` (wrong, invisible on dark page) → default `.btn` (glassy alternate — correct). The lesson: `.btn-ghost` is for cream surfaces only. On dark pages, use the default `.btn` for "secondary but still a button."
 
 ### PR 4 — The chat entry point (LLM mode)
 
@@ -486,6 +512,10 @@ Per `BRAND-VOICE.md` (operator-centric, ≤16-word sentences, no implementation 
 | 13 | **v1/v2/v3 chooser labels (2026-08-12):** The chooser shows three cards labeled **v1, v2, v3** (in build order). The "v" + number is the build order per the plan (§8); it's not customer-facing terminology. The v1/v2/v3 labels are mono-pill, locked alongside the tier pill in the card head. | User 2026-08-12 | 2026-08-12 |
 | 14 | **Illustration picks (2026-08-12):** v1 = paper (hand filling in), v2 = premium (cream AI-drafted card with gold underlines), v3 = paper (chat Q&A log). All three use the locked illustration language per `ILLUSTRATION_LANGUAGE.md` (cream on dark, purple backlight halo, gold edge). | User 2026-08-12 | 2026-08-12 |
 | 15 | **matchesPrefix active state (2026-08-12):** The `TabSubnavItem` type in `app/src/lib/page.ts` has a new optional `matchesPrefix` field that overrides the URL used for active-state matching. The "Bid Generator" item uses `matchesPrefix: '/app/pipeline/bids'` so the tab stays active on both the chooser (`/app/pipeline/bids/generator`) AND the bids list (`/app/pipeline/bids`). See `NAV-RESTRUCTURE.md` §6 for the matching logic. | User 2026-08-12 | 2026-08-12 |
+| 16 | **Chooser is a tier-router, not a 3-card page (2026-08-13):** The `/app/pipeline/bids/generator` URL is a 60-line route that 302s to `/app/pipeline/bids/workspace` (Free) or `/app/pipeline/bids/chat` (Paid). One default path per tier means the operator never has to pick. Existing call sites (dashboard `+ New Bid`, kanban action bar, "All Bids" header) still point at the chooser URL — the 302 handles routing, no call-site changes needed. | User 2026-08-13 | 2026-08-13 |
+| 17 | **Chat captures notes / numRooms / segment into the bid (2026-08-13, migrations 0031 + 0032):** The chat's "Anything else?" → `bids.notes`. "How many rooms?" → `bids.numRooms`. "What kind of cleaning?" → `bids.segment` (enum: `'commercial' | 'residential'`). The chat's add-on labels go into `bids.coverSubtitle` as `"Add-ons: <labels>"`. The workspace pre-fills all four from `?from=<bidId>`. numRooms and segment are bid-level (not building-level) — the chat's intent is to set the bid's scope, even when a building is picked. | User 2026-08-13 | 2026-08-13 |
+| 18 | **Segment enum enforced at 3 layers (2026-08-13):** (1) Chat UI radio pair, only two values, no text input. (2) `commitChatToBid` application-layer validation with `console.warn` on bad input (coerce to null, the workspace radio lands in "no selection"). (3) Migration 0033 — BEFORE INSERT/UPDATE triggers on `bids` that abort any write with a segment value outside `{'commercial', 'residential'}`. The trigger approach (not a literal CHECK) is because SQLite doesn't support adding a CHECK to an existing column without a full table rebuild. See `app/migrations/0033_bids_segment_check_triggers.sql` for the rebuild recipe if a literal CHECK is ever wanted. | User 2026-08-13 | 2026-08-13 |
+| 19 | **Chat page head actions (2026-08-13, final state):** Two buttons in `.bid-chat-head-actions` (flex row, 12px gap, aligned to flex-end of the page-head): (a) `← Pipeline` as a default `.btn` (glassy alternate) on the LEFT, linking to `/app/pipeline`. (b) `Skip to manual builder →` as a `.btn-primary` (purple gradient) on the RIGHT, linking to `/app/pipeline/bids/workspace`. **Don't use `.btn-ghost` on dark pages** — the class strips bg + border + glow, making the pill affordance invisible. Use the default `.btn` for "secondary but still a button" on dark surfaces. | User 2026-08-13 | 2026-08-13 |
 
 ## 11. Open questions
 
@@ -514,6 +544,10 @@ None — all decisions locked 2026-08-12. Sign-off is on the model.
 - `BRAND-VOICE.md` — the chooser copy (see §9a) follows the locked brand voice: operator-centric, ≤16 words/sentence, no weasel words, no implementation leakage.
 - `ILLUSTRATION_LANGUAGE.md` — the three chooser card illustrations follow the locked paper / premium / paper plans (v1 / v2 / v3 respectively). Generated 2K, stored in `app/public/imgs/illus-bid-generator-v{1,2,3}.png` (with `.png` filename + JPEG bytes per the existing convention).
 - `app/src/lib/pdf.ts` — the existing PDF renderer. The Bid Generator spec is the explicit "modular template" lock.
+- `app/src/lib/page.ts` — the brand-system CSS (`.btn` / `.btn-primary` / `.btn-cta` / `.btn-ghost` + the cream-surface overrides). The chat page's page-head actions follow decision #19: default `.btn` for secondary on dark pages, `.btn-primary` for the loud CTA.
+- `app/migrations/0031_bids_notes.sql` — adds `bids.notes` for the chat's "Anything else?" capture.
+- `app/migrations/0032_bids_num_rooms_segment.sql` — adds `bids.numRooms` + `bids.segment` for the chat's step 5 + 6 capture.
+- `app/migrations/0033_bids_segment_check_triggers.sql` — DB-level segment enum enforcement via BEFORE INSERT/UPDATE triggers (defense layer 3 of 3).
 
 ---
 
