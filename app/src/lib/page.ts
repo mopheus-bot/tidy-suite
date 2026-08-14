@@ -6170,6 +6170,398 @@ ${orgPickerCss()}
  * link row, pipe-separated). Mounted in renderShell on every
  * signed-in /app/* page. */
 ${appFooterCss()}
+
+/* =============================================================================
+ * IA-V3 PR-A (2026-08-14) — New topnav (parent tabs + hover-popup +
+ * avatar dropdown). The V2 brand + tab-segmented + hamburger is
+ * replaced. Visual spec per IA-V3.md §9.8. The hover-popup uses
+ * CSS-only :hover + :focus-within for open/close; JS handles
+ * the ARIA state and Esc-to-close.
+ *
+ * Colors: cream-2 surface on hover/active for the parent tab,
+ * cream-1 (page cream) for the popup card, --accent (purple) for
+ * the active subtab marker, --ink for text.
+ * ============================================================================= */
+
+/* The new topbar wraps the V2 .topbar styles. The V2 topbar is
+   still used by the signed-out shell (the sign-in form), so we
+   don't change the .topbar class itself — we add .topbar-v3 for
+   the new structure and only apply the new styles to that
+   variant. */
+.topbar-v3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 12px 32px;
+  border-bottom: 1px solid var(--rule);
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(36, 21, 56, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  gap: 24px;
+}
+.topbar-v3 .topbar-left {
+  display: flex; align-items: center; gap: 24px; min-width: 0;
+}
+.topbar-v3 .topbar-right {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+}
+
+/* Tidy monogram — the "T" letter on the far left. Replaces the V2
+   brand wordmark ("T" + animated "idyOS"). Per IA-V3.md §1.5,
+   the monogram links to /app. 28px tall, sits in a 36x36 click
+   area. The animated char-brush is kept for the T (one letter,
+   so the staggered animation is a single 0.05s reveal). */
+.tidy-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--amber);
+  background: linear-gradient(135deg, var(--primary-deep) 0%, var(--primary) 100%);
+  text-decoration: none;
+  flex-shrink: 0;
+  position: relative;
+  box-shadow:
+    inset 0 1px 0 rgba(245, 239, 230, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.tidy-monogram:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(245, 239, 230, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 4px 10px rgba(0, 0, 0, 0.42);
+}
+.tidy-monogram:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 3px;
+}
+
+/* Parent tab strip — horizontal flex of 4 tabs, each wrapped in
+   a .parent-tab-wrap for the hover-popup positioning. */
+.parent-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.parent-tab-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.parent-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-muted, var(--paper-2));
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 150ms ease, background 150ms ease;
+  position: relative;
+}
+.parent-tab:hover {
+  color: var(--ink, var(--paper));
+  background: rgba(245, 239, 230, 0.06);
+}
+.parent-tab.active {
+  color: var(--amber);
+  background: var(--cream-2, rgba(212, 202, 186, 0.18));
+  font-weight: 600;
+}
+.parent-tab:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 2px;
+}
+.parent-tab-wrap:hover .parent-popup,
+.parent-tab-wrap:focus-within .parent-popup {
+  display: block;
+  animation: parent-popup-in 100ms ease-out;
+}
+@keyframes parent-popup-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .parent-tab-wrap:hover .parent-popup,
+  .parent-tab-wrap:focus-within .parent-popup {
+    animation: none;
+  }
+}
+
+.parent-popup {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 280px;
+  max-width: 320px;
+  background: var(--cream-1, var(--paper));
+  color: var(--ink, #241538);
+  border: 1px solid var(--rule-strong, rgba(245, 239, 230, 0.22));
+  border-radius: 8px;
+  padding: 6px;
+  box-shadow:
+    0 0 32px 8px rgba(167, 139, 250, 0.18),
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  z-index: 1000;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+.parent-popup-section {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.55);
+  padding: 10px 12px 4px;
+}
+.subtab {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px 8px 28px;
+  border-radius: 6px;
+  color: var(--ink, #241538);
+  text-decoration: none;
+  position: relative;
+  transition: background 100ms ease;
+}
+.subtab:hover {
+  background: var(--cream-2, rgba(212, 202, 186, 0.45));
+}
+.subtab.active::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--primary, #663399);
+}
+.subtab.active {
+  color: var(--ink, #241538);
+  font-weight: 600;
+}
+.subtab-label {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 14px;
+  line-height: 1.2;
+  color: inherit;
+}
+.subtab-desc {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(0, 0, 0, 0.65);
+  margin-top: 2px;
+}
+.subtab.active .subtab-desc {
+  color: rgba(0, 0, 0, 0.75);
+}
+.subtab:focus-visible {
+  outline: 2px solid var(--primary, #663399);
+  outline-offset: -2px;
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--rule, rgba(245, 239, 230, 0.12));
+  background: transparent;
+  color: var(--paper, #F5EFE6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+  position: relative;
+}
+.icon-btn:hover:not(:disabled) {
+  background: rgba(245, 239, 230, 0.08);
+  border-color: var(--rule-strong, rgba(245, 239, 230, 0.22));
+  color: var(--amber, #E8B847);
+}
+.icon-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 2px;
+}
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.icon-bell {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F5EFE6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9'/><path d='M10.3 21a1.94 1.94 0 0 0 3.4 0'/></svg>");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+.icon-search {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F5EFE6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><path d='m21 21-4.3-4.3'/></svg>");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.avatar-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--rule, rgba(245, 239, 230, 0.18));
+  background: linear-gradient(135deg, var(--primary-deep, #4F2670) 0%, var(--primary, #663399) 100%);
+  color: var(--amber, #E8B847);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(245, 239, 230, 0.12),
+    0 2px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+.avatar-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--amber, #E8B847);
+  box-shadow:
+    inset 0 1px 0 rgba(245, 239, 230, 0.16),
+    0 4px 8px rgba(0, 0, 0, 0.35);
+}
+.avatar-btn[aria-expanded="true"] {
+  border-color: var(--amber, #E8B847);
+}
+.avatar-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
+  outline-offset: 2px;
+}
+.avatar-initial {
+  display: inline-block;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.avatar-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 240px;
+  background: var(--cream-1, var(--paper));
+  color: var(--ink, #241538);
+  border: 1px solid var(--rule-strong, rgba(245, 239, 230, 0.22));
+  border-radius: 8px;
+  padding: 6px;
+  box-shadow:
+    0 0 32px 8px rgba(167, 139, 250, 0.18),
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+  z-index: 1000;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+.avatar-section { padding: 4px 0; }
+.avatar-section-label {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.55);
+  padding: 6px 12px 4px;
+}
+.avatar-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  color: var(--ink, #241538);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 100ms ease;
+}
+.avatar-menu-item:hover,
+.avatar-menu-item:focus-visible {
+  background: var(--cream-2, rgba(212, 202, 186, 0.45));
+  outline: none;
+}
+.avatar-menu-item.danger {
+  color: var(--danger, #C75A3C);
+}
+.avatar-menu-item.danger:hover {
+  background: rgba(199, 90, 60, 0.12);
+}
+.avatar-menu-item-hint {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.55);
+}
+.avatar-divider {
+  height: 1px;
+  background: rgba(0, 0, 0, 0.10);
+  margin: 4px 0;
+}
+
+@media (max-width: 768px) {
+  .topbar-v3 {
+    padding: 8px 16px;
+    gap: 12px;
+  }
+  .parent-tab {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .tidy-monogram {
+    width: 32px; height: 32px; font-size: 18px;
+  }
+  .icon-btn, .avatar-btn {
+    width: 32px; height: 32px;
+  }
+  .parent-tab-wrap:hover .parent-popup,
+  .parent-tab-wrap:focus-within .parent-popup {
+    display: none;
+  }
+}
 `;
 
 export function escape(s: string): string {
@@ -6178,13 +6570,271 @@ export function escape(s: string): string {
 
 export type TopNavItem = { href: string; label: string; active?: boolean };
 
+/**
+ * IA-V3 (2026-08-14) — parent tab + subtab data structures for the new
+ * topnav with hover-popup. The 4 parent tabs (Dashboard / Prospects /
+ * Customers / Team) each have a subtab list shown in a hover-popup
+ * anchored to the parent tab.
+ *
+ * Per IA-V3.md §3.2 + §9.8. The "Dashboard" parent has no hover-popup
+ * (it's a single destination). Prospects, Customers, and Team each
+ * have a subtab list with a one-line description per item.
+ */
+export type ParentTab = 'dashboard' | 'prospects' | 'customers' | 'team';
+
+export type SubtabItem = {
+  /** Display label. Monospace 14px per IA-V3.md §9.8. */
+  label: string;
+  /** Destination URL. */
+  href: string;
+  /** One-line description (muted, 12px, 1.4 line-height). */
+  description: string;
+  /** Optional badge: when present, renders as a small pill to the right of the label. */
+  badge?: string;
+  /** Optional: prevent the popup from being treated as a link to this URL. */
+  matchesPrefix?: string;
+};
+
+/**
+ * Subtab list per parent. Dashboard has no subtabs (single
+ * destination). The other 3 are populated below per IA-V3.md §3.2.
+ *
+ * Per IA-V3.md §9.8, the descriptions are pulled from the doc
+ * directly. Any copy change should update both the doc (§3.2) and
+ * this constant — keep them in sync.
+ */
+export const PROSPECTS_SUBTABS: SubtabItem[] = [
+  { label: 'Overview',         href: '/app/prospects',                   description: 'The section home. Pipeline funnel + recent activity.' },
+  { label: 'Bid Pipeline',     href: '/app/prospects/pipeline',          description: 'Kanban. Drag-and-drop bid status transitions.' },
+  { label: 'Bids',             href: '/app/prospects/bids',              description: 'All bids. Searchable, filterable, sortable list.' },
+  { label: 'New Bid',          href: '/app/prospects/bids/generator',    description: 'The bid generator entry point (chooser).' },
+  { label: 'Lost Bids',        href: '/app/prospects/lost',              description: 'Closed-lost. Re-engagement queue.' },
+  { label: 'Bid Templates',    href: '/app/prospects/templates',         description: 'The bid template library (line item presets).' },
+  { label: 'Price Profiles',   href: '/app/prospects/profiles',          description: 'The global rate library.' },
+  { label: 'Communications',   href: '/app/prospects/comms',             description: 'Pre-sale emails. Outreach, bid follow-ups, re-engagement.' },
+  { label: 'Import',           href: '/app/prospects/import',            description: 'CSV import of bids / prospects.' },
+];
+
+export const CUSTOMERS_SUBTABS: SubtabItem[] = [
+  { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Active contracts + invoices + visits.' },
+  { label: 'Customers',           href: '/app/customers/list',                   description: 'All customers. Searchable data table.' },
+  { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.' },
+  { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
+  { label: 'Schedule',            href: '/app/customers/schedule',               description: 'When visits happen. Customer-side calendar view.' },
+  { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets).' },
+  { label: 'Communications',      href: '/app/customers/comms',                  description: 'Outbound emails. Threaded per-customer.' },
+];
+
+export const TEAM_SUBTABS: SubtabItem[] = [
+  { label: 'Overview',   href: '/app/team',            description: 'The section home. Clocked-in crews + pending timesheets.' },
+  { label: 'Roster',     href: '/app/team/roster',     description: 'Members + invites + role assignment.' },
+  { label: 'Crews',      href: '/app/team/crews',      description: 'Crew building. Who\'s on which crew.' },
+  { label: 'Dispatch',   href: '/app/team/dispatch',   description: 'Assigning crews to jobs. Team-side calendar view.' },
+  { label: 'Timesheet',  href: '/app/team/timesheet',  description: 'Timekeeping. Clock-in / clock-out. Approval queue.' },
+];
+
+/** Look up the subtab list for a given parent tab. */
+export function subtabsForParent(parent: ParentTab): SubtabItem[] | null {
+  switch (parent) {
+    case 'dashboard':  return null;        // no popup for the customizable home
+    case 'prospects':  return PROSPECTS_SUBTABS;
+    case 'customers':  return CUSTOMERS_SUBTABS;
+    case 'team':       return TEAM_SUBTABS;
+  }
+}
+
+/** All parent tabs in display order. */
+export const PARENT_TABS: Array<{
+  parent: ParentTab;
+  label: string;
+  href: string;  // the default landing URL (parent Overview)
+}> = [
+  { parent: 'dashboard', label: 'Dashboard', href: '/app' },
+  { parent: 'prospects', label: 'Prospects', href: '/app/prospects' },
+  { parent: 'customers', label: 'Customers', href: '/app/customers' },
+  { parent: 'team',      label: 'Team',      href: '/app/team' },
+];
+
+/**
+ * IA-V3 (2026-08-14) — render the new topbar. Replaces the V2
+ * hamburger + tab-segmented + brand structure. Layout per
+ * IA-V3.md §1.1:
+ *
+ *   [T]  Dashboard  Prospects  Customers  Team   |   🔔  ⌕  👤
+ *
+ * - Tidy monogram on the far left, links to /app
+ * - 4 parent tabs (Dashboard / Prospects / Customers / Team)
+ * - Each parent tab has a hover-popup with its subtabs (per
+ *   PROSPECTS_SUBTABS / CUSTOMERS_SUBTABS / TEAM_SUBTABS)
+ * - Right side: bell (notifications), search (cmd+K), avatar
+ *   (account dropdown)
+ *
+ * The 'currentPath' parameter is used to compute the active parent
+ * tab + active subtab in the popup. The active parent tab gets a
+ * filled '--cream-2' background; the active subtab in the popup
+ * gets a 6px dot to the left of the label.
+ *
+ * The 'signedIn' parameter switches between the signed-in topbar
+ * (with avatar dropdown) and the minimal signed-out topbar (just
+ * the monogram + a Back link).
+ *
+ * Per IA-V3.md §9.8 (UI element catalog) + §9.4 (a11y checklist).
+ */
+export function renderTopbarV3(opts: {
+  currentPath?: string;
+  signedIn: boolean;
+  /** User's display name + email for the avatar. Optional — when
+   *  missing, the avatar shows a generic "?" placeholder. */
+  user?: { name?: string; email?: string } | null;
+  /** When true, render the org-switcher section at the top of the
+   *  avatar dropdown. The full list of orgs is rendered in the
+   *  popup dialog (org-picker), so the dropdown only needs to know
+   *  whether to show the section. */
+  hasMultipleOrgs?: boolean;
+  /** The active org's name — shown at the top of the avatar dropdown. */
+  activeOrgName?: string;
+}): string {
+  const { currentPath = '', signedIn, user = null, hasMultipleOrgs = false, activeOrgName = '' } = opts;
+
+  // Compute the active parent tab (longest match wins).
+  let activeParent: ParentTab | null = null;
+  let activeSubtabHref: string | null = null;
+  if (signedIn && currentPath) {
+    // 1. Find the active parent. Dashboard is active when path is /app
+    //    or /app/<something>. The other 3 are active when path starts
+    //    with the parent's href.
+    if (currentPath === '/app' || currentPath === '/app/') {
+      activeParent = 'dashboard';
+    } else {
+      // Check non-dashboard parents first (longer prefixes first).
+      const nonDashboard = PARENT_TABS.filter((t) => t.parent !== 'dashboard');
+      for (const tab of nonDashboard) {
+        if (currentPath === tab.href || currentPath.startsWith(tab.href + '/')) {
+          activeParent = tab.parent;
+          break;
+        }
+      }
+      // Fallback: if no match, leave the active parent unset (no
+      // tab is lit). This handles paths like /app/profile that are
+      // not under any parent tab.
+    }
+    // 2. Find the active subtab in the popup (if the active parent
+    //    has a popup and the current path matches one of its subtabs).
+    if (activeParent) {
+      const subtabs = subtabsForParent(activeParent);
+      if (subtabs) {
+        let bestLen = -1;
+        for (const st of subtabs) {
+          const matchOn = st.matchesPrefix ?? st.href;
+          if (currentPath === matchOn || currentPath.startsWith(matchOn + '/')) {
+            if (matchOn.length > bestLen) {
+              bestLen = matchOn.length;
+              activeSubtabHref = st.href;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Render the 4 parent tabs.
+  const parentTabsHtml = PARENT_TABS.map((tab) => {
+    const isActive = tab.parent === activeParent;
+    const subtabs = subtabsForParent(tab.parent);
+    const hasPopup = subtabs !== null;
+    // Escape user-facing strings.
+    const label = escape(tab.label);
+    const href = escape(tab.href);
+    if (!hasPopup) {
+      // Dashboard: no popup. Just a link.
+      return `<a class="parent-tab${isActive ? ' active' : ''}" href="${href}" data-parent="${tab.parent}"${isActive ? ' aria-current="page"' : ''}>${label}</a>`;
+    }
+    // Other parents: link + hover-popup.
+    const popupItems = subtabs!.map((st) => {
+      const isSubActive = activeSubtabHref === st.href;
+      return `<a class="subtab${isSubActive ? ' active' : ''}" href="${escape(st.href)}" role="menuitem"${isSubActive ? ' aria-current="page"' : ''}><span class="subtab-label">${escape(st.label)}</span><span class="subtab-desc">${escape(st.description)}</span></a>`;
+    }).join('');
+    const popupLabel = escape(tab.label).toUpperCase();
+    return `<div class="parent-tab-wrap" data-parent="${tab.parent}">
+      <a class="parent-tab${isActive ? ' active' : ''}" href="${href}" data-parent-tab aria-haspopup="true" aria-expanded="false" data-parent-trigger${isActive ? ' aria-current="page"' : ''}>${label}</a>
+      <div class="parent-popup" role="menu" aria-label="${label} subpages" data-parent-popup hidden>
+        <div class="parent-popup-section">${popupLabel}</div>
+        ${popupItems}
+      </div>
+    </div>`;
+  }).join('');
+
+  // Right side: bell + search + avatar (or back link for signed-out).
+  let rightHtml: string;
+  if (signedIn) {
+    // Avatar: show the user's initial (first letter of name, or email
+    // if no name). When no user, show a generic "?" placeholder.
+    let avatarInitial = '?';
+    if (user) {
+      const src = (user.name && user.name.trim().length > 0) ? user.name : (user.email ?? '');
+      if (src.trim().length > 0) avatarInitial = src.trim()[0]!.toUpperCase();
+    }
+    // Avatar dropdown contents.
+    const orgSectionHtml = hasMultipleOrgs
+      ? `<div class="avatar-section">
+           <div class="avatar-section-label">Working in</div>
+           <button class="avatar-menu-item" type="button" role="menuitem" data-action="open-org-picker" data-org-picker-target="orgPickerDialog">
+             <span>${escape(activeOrgName || 'Current org')}</span>
+             <span class="avatar-menu-item-hint">Switch →</span>
+           </button>
+         </div>
+         <div class="avatar-divider" role="separator"></div>`
+      : '';
+    const dropdownHtml = `<div class="avatar-dropdown" id="avatarDropdown" role="menu" hidden>
+      ${orgSectionHtml}
+      <div class="avatar-section">
+        <a class="avatar-menu-item" href="/app/profile" role="menuitem">Profile</a>
+        <a class="avatar-menu-item" href="/app/org-settings" role="menuitem">Org settings</a>
+        <a class="avatar-menu-item" href="/app/billing" role="menuitem">Billing</a>
+      </div>
+      <div class="avatar-divider" role="separator"></div>
+      <div class="avatar-section">
+        <a class="avatar-menu-item" href="/app/concierge" role="menuitem">Help & feedback</a>
+      </div>
+      <div class="avatar-divider" role="separator"></div>
+      <div class="avatar-section">
+        <button class="avatar-menu-item danger" type="button" role="menuitem" data-action="sign-out">Sign out</button>
+      </div>
+    </div>`;
+    rightHtml = `<div class="topbar-right">
+      <button class="icon-btn" type="button" aria-label="Notifications (coming soon)" data-bell-btn disabled>
+        <span class="icon-bell" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn" type="button" aria-label="Search (Cmd+K, coming soon)" data-search-btn disabled>
+        <span class="icon-search" aria-hidden="true"></span>
+      </button>
+      <div class="avatar-wrap" data-avatar-wrap>
+        <button class="avatar-btn" type="button" aria-label="Account menu" aria-expanded="false" aria-controls="avatarDropdown" data-avatar-btn>
+          <span class="avatar-initial" aria-hidden="true">${escape(avatarInitial)}</span>
+        </button>
+        ${dropdownHtml}
+      </div>
+    </div>`;
+  } else {
+    rightHtml = `<div class="topbar-right"><a class="btn btn-ghost" href="/">Back</a></div>`;
+  }
+
+  return `<header class="topbar topbar-v3">
+    <div class="topbar-left">
+      <a class="tidy-monogram" href="/app" aria-label="Tidy — Dashboard">T</a>
+      <nav class="parent-tabs" role="navigation" aria-label="Primary sections" data-parent-tabs>${parentTabsHtml}</nav>
+    </div>
+    ${rightHtml}
+  </header>`;
+}
+
 export type TabSubnavItem = {
   href: string;
   label: string;
   /**
    * Optional override for the URL used to compute the active state.
    * When set, the item is "active" when the currentPath === this
-   * prefix OR starts with `prefix + '/'`. Use this when the tab's
+   * prefix OR starts with 'prefix + '/''. Use this when the tab's
    * href points to one URL (e.g. a chooser at /app/.../bids/generator)
    * but the section also includes sibling pages at the same prefix
    * (e.g. the bids list at /app/.../bids) that should also highlight
@@ -6199,13 +6849,13 @@ export type TabSubnavItem = {
 };
 
 /**
- * Render the `<nav class="tab-subnav">` component that sits on
+ * Render the '<nav class="tab-subnav">' component that sits on
  * each topnav tab's landing page (Pipeline / Team / Invoicing /
  * Dashboard) and shows the sub-pages for that section.
  *
  * The sub-nav is a horizontal pill bar with the sub-page labels as
  * links. The active item (the one whose href best-matches the
- * current path) gets the `.active` class.
+ * current path) gets the '.active' class.
  *
  * Per NAV-RESTRUCTURE.md line 257 (2026-08-11) — the tab sub-nav
  * was originally planned as part of PR 1 (topnav + mobile sheet)
@@ -6225,7 +6875,7 @@ export type TabSubnavItem = {
  */
 export function renderTabSubnav(currentPath: string, items: TabSubnavItem[]): string {
   // Best-match = longest match-prefix that is a prefix of currentPath
-  // (or exact match). Uses `matchesPrefix` when set, else `href`.
+  // (or exact match). Uses 'matchesPrefix' when set, else 'href'.
   // Same longest-match logic as the topnav, so a path like
   // /app/pipeline/customers prefers Customers over Pipeline.
   let activeIdx = -1;
@@ -6289,16 +6939,16 @@ export function renderShell(opts: {
   topnav?: TopNavItem[];
   /** User's orgs with isActive flag. If provided, the org switcher renders in the topbar. */
   orgs?: OrgSummary[];
-  /** Trial state for the active org. When `isActive: true`, a countdown banner
+  /** Trial state for the active org. When 'isActive: true', a countdown banner
    *  renders between the topbar and the page body. Hidden otherwise. */
   trial?: TrialState;
-  /** Current request path (e.g. `/app/bids/123`). When provided alongside `topnav`,
-   *  the topnav item whose href best-matches the current path gets the `active`
+  /** Current request path (e.g. '/app/bids/123'). When provided alongside 'topnav',
+   *  the topnav item whose href best-matches the current path gets the 'active'
    *  class. Matching is exact OR prefix-with-slash; ties are broken by longest
-   *  href, so `/app/bids/123` matches `Bids` (not `Dashboard`). */
+   *  href, so '/app/bids/123' matches 'Bids' (not 'Dashboard'). */
   currentPath?: string;
 }): string {
-  const { title, body, env, topnav, orgs, trial, currentPath } = opts;
+  const { title, body, env, user, topnav, orgs, trial, currentPath } = opts;
   // Find the topnav item that best matches the current path. Longest href wins,
   // so a path like /app/bids/123 prefers Bids over Dashboard.
   const activeHref = (() => {
@@ -6372,6 +7022,25 @@ export function renderShell(opts: {
       </div>`
     : `<a class="btn btn-ghost" href="/">Back</a>`;
 
+  // IA-V3 PR-A (2026-08-14): the V2 brand + tab-segmented + hamburger
+  // is replaced by the V3 monogram + parent-tabs (with hover-popup)
+  // + bell + search + avatar dropdown. The 'topnav' and 'orgs' params
+  // are still accepted (for backwards-compat with the route handlers
+  // that pass them) but are no longer used — the V3 topbar always
+  // shows the 4 parent tabs (Dashboard / Prospects / Customers / Team).
+  // The 'currentPath' and 'user.name/email' are used for the active
+  // parent tab + avatar initial. 'orgs' is read to know whether to
+  // show the org-switcher section in the avatar dropdown.
+  const hasMultipleOrgs = !!(orgs && orgs.length > 1);
+  const activeOrg = orgs && orgs.length > 0 ? (orgs.find((o) => o.isActive) ?? orgs[0]!) : null;
+  const topbarHtml = renderTopbarV3({
+    currentPath: currentPath ?? '',
+    signedIn: env === 'signed-in',
+    user: user ? { name: user.name, email: user.email } : null,
+    hasMultipleOrgs,
+    activeOrgName: activeOrg?.name,
+  });
+
   return `<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
@@ -6387,16 +7056,7 @@ export function renderShell(opts: {
   <style>${PAGE_CSS}</style>
 </head>
 <body data-rendered-at="${Date.now()}">
-  <header class="topbar">
-    <div style="display:flex;align-items:center;">
-      <a class="brand" href="/app" aria-label="TidySuite — Dashboard">
-        <span class="brand-mark" aria-hidden="true">T</span>
-        <span class="brand-wordmark" aria-hidden="true">idyOS</span>
-      </a>
-      ${navHtml}
-    </div>
-    ${topbarRight}
-  </header>
+  ${topbarHtml}
   ${trialBannerHtml}
   <!-- v0.12.23 (Pass 6 a11y) — id="main-content" + tabindex="-1" on the
        outer <main> so the skip-link works without nesting a second
@@ -6495,48 +7155,27 @@ export function renderShell(opts: {
       var c = abs - d * 100;
       return sign + '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' : '') + c;
     };
-    // §21 — Hamburger menu (topbar right side, signed-in only).
-    // Replaces the 5 topbar items (org picker, Profile, Settings,
-    // Concierge, Sign out) with a single button + popup. Outside
-    // click and Escape both close; focus moves to the first menu
-    // item on open and returns to the trigger on close.
-    //
-    // On mobile, the popup is a full-height sheet (slides in from
-    // the right, see the @media (max-width: 768px) block above).
-    // A backdrop is rendered behind the sheet; clicking the
-    // backdrop closes the menu.
+    // IA-V3 PR-A (2026-08-14) — Avatar dropdown. Replaces the V2
+    // hamburger. Click the avatar to toggle the popup. Outside
+    // click and Escape both close. Focus moves to the first menu
+    // item on open and returns to the avatar on close. Per
+    // IA-V3.md §9.4 (a11y) + §9.8 (UI element catalog).
     (function () {
-      var wrap = document.querySelector('[data-hamburger-wrap]');
+      var wrap = document.querySelector('[data-avatar-wrap]');
       if (!wrap) return;
-      var trigger = wrap.querySelector('.topbar-hamburger');
-      var popup = wrap.querySelector('.topbar-menu');
-      var backdrop = wrap.querySelector('[data-hamburger-backdrop]');
+      var trigger = wrap.querySelector('[data-avatar-btn]');
+      var popup = wrap.querySelector('.avatar-dropdown');
       if (!trigger || !popup) return;
       function openMenu() {
         popup.hidden = false;
         trigger.setAttribute('aria-expanded', 'true');
-        if (backdrop) {
-          backdrop.hidden = false;
-          // aria-modal on the sheet so screen readers know focus
-          // is contained while the sheet is open. The desktop
-          // popup is a transient dropdown (not a modal), but
-          // the mobile sheet is a full-height surface that
-          // takes over the viewport, so aria-modal applies.
-          if (window.matchMedia && window.matchMedia('(max-width: 768px)').matches) {
-            popup.setAttribute('aria-modal', 'true');
-          } else {
-            popup.removeAttribute('aria-modal');
-          }
-        }
-        var first = popup.querySelector('.topbar-menu-item, .org-menu-item');
+        var first = popup.querySelector('.avatar-menu-item');
         if (first && typeof first.focus === 'function') first.focus();
       }
       function closeMenu(returnFocus) {
         if (popup.hidden) return;
         popup.hidden = true;
         trigger.setAttribute('aria-expanded', 'false');
-        popup.removeAttribute('aria-modal');
-        if (backdrop) backdrop.hidden = true;
         if (returnFocus) trigger.focus();
       }
       function toggleMenu() {
@@ -6546,12 +7185,6 @@ export function renderShell(opts: {
         ev.stopPropagation();
         toggleMenu();
       });
-      // Backdrop click closes the menu (mobile).
-      if (backdrop) {
-        backdrop.addEventListener('click', function () {
-          closeMenu(false);
-        });
-      }
       // Outside-click closes the popup.
       document.addEventListener('click', function (ev) {
         if (popup.hidden) return;
@@ -6563,6 +7196,61 @@ export function renderShell(opts: {
           ev.preventDefault();
           closeMenu(true);
         }
+      });
+    })();
+
+    // IA-V3 PR-A (2026-08-14) — Parent tab hover-popup enhancements.
+    // The basic open/close is CSS-only (':hover' + ':focus-within').
+    // The JS handles:
+    //   1. Esc to close the active popup (when the keyboard is the
+    //      active input method — i.e. the trigger has focus).
+    //   2. Click-outside to close the active popup.
+    //   3. Toggling aria-expanded on the parent tab so screen readers
+    //      know when the popup is open.
+    //
+    // The CSS handles the open transition ('.parent-tab-wrap:hover
+    // .parent-popup, .parent-tab-wrap:focus-within .parent-popup').
+    // The JS just syncs the aria state.
+    (function () {
+      var tabsRoot = document.querySelector('[data-parent-tabs]');
+      if (!tabsRoot) return;
+      var triggers = tabsRoot.querySelectorAll('[data-parent-tab]');
+      // Esc closes any focused popup.
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Escape') return;
+        triggers.forEach(function (t) {
+          if (t.getAttribute('aria-expanded') === 'true') {
+            t.setAttribute('aria-expanded', 'false');
+            t.blur();
+          }
+        });
+      });
+      // Update aria-expanded on mouse enter/leave (CSS handles the
+      // visual; ARIA is the source of truth for screen readers).
+      tabsRoot.querySelectorAll('.parent-tab-wrap').forEach(function (wrap) {
+        var trigger = wrap.querySelector('[data-parent-tab]');
+        var popup = wrap.querySelector('[data-parent-popup]');
+        if (!trigger || !popup) return;
+        wrap.addEventListener('mouseenter', function () {
+          trigger.setAttribute('aria-expanded', 'true');
+        });
+        wrap.addEventListener('mouseleave', function () {
+          // Don't close if the trigger still has focus (keyboard
+          // users keep the popup open after mouse leave).
+          if (document.activeElement !== trigger) {
+            trigger.setAttribute('aria-expanded', 'false');
+          }
+        });
+        // When the trigger gets focus via keyboard, open the popup.
+        trigger.addEventListener('focus', function () {
+          trigger.setAttribute('aria-expanded', 'true');
+        });
+        // When focus leaves the wrap entirely, close the popup.
+        wrap.addEventListener('focusout', function (ev) {
+          if (!wrap.contains(ev.relatedTarget)) {
+            trigger.setAttribute('aria-expanded', 'false');
+          }
+        });
       });
     })();
 
@@ -6650,7 +7338,7 @@ export const APP_TOPNAV: TopNavItem[] = [
 /**
  * Display names for each tier. Used by the trial banner (and any
  * other surface that needs to spell out the current tier) so the
- * label always matches the actual `tier` column. v0.9.1: the
+ * label always matches the actual 'tier' column. v0.9.1: the
  * pre-trial signup flow was hardcoded "Business" — when an org
  * was manually promoted to a non-Business tier (TidySuite team
  * doing a comp, an early-access promo, a stale trial on a
@@ -6670,13 +7358,13 @@ export const TIER_DISPLAY_NAME: Record<
 
 /**
  * Render the trial-countdown banner. Only call this when the trial is
- * currently active (i.e. `trial.isActive === true`).
+ * currently active (i.e. 'trial.isActive === true').
  *
  * The countdown message:
- *   - `daysRemaining >= 2` → "Trial: 7 days remaining"
- *   - `daysRemaining == 1` → "Trial: 1 day remaining"
- *   - `daysRemaining == 0 && hoursRemaining > 0` → "Trial: ends in N hours"
- *   - `daysRemaining == 0 && hoursRemaining == 0` → "Trial: ends today"
+ *   - 'daysRemaining >= 2' → "Trial: 7 days remaining"
+ *   - 'daysRemaining == 1' → "Trial: 1 day remaining"
+ *   - 'daysRemaining == 0 && hoursRemaining > 0' → "Trial: ends in N hours"
+ *   - 'daysRemaining == 0 && hoursRemaining == 0' → "Trial: ends today"
  *
  * v0.9.1 PR C — banner now includes a "Choose a plan" CTA pointing
  * at /app/billing. The upgrade flow is real now (Stripe Checkout

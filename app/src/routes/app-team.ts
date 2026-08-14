@@ -19,14 +19,7 @@ import { asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { createAuth } from '../lib/auth';
-import {
-  escape,
-  renderShell,
-  type SessionUser,
-  type OrgSummary,
-  APP_TOPNAV,
-  renderTabSubnav,
-} from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary, APP_TOPNAV,  } from '../lib/page';
 import { readSort, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
 import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
 import {
@@ -144,12 +137,6 @@ function renderTeamPage(opts: {
           <a class="btn btn-ghost" href="/app/org-settings" title="Org name + email FROM address">Org settings</a>
         </div>
       </div>
-
-      ${renderTabSubnav('/app/team', [
-        { href: '/app/team', label: 'Members' },
-        { href: '/app/team/schedule', label: 'Schedule' },
-        { href: '/app/team/timesheet', label: 'Timesheet' },
-      ])}
 
       <div class="cream-section" style="margin-top:24px;">
         <div class="cream-card-sm" style="margin-bottom:16px;">

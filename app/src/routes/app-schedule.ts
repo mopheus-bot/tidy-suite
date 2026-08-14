@@ -46,7 +46,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
-import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup, entityPopupScript, entityPopupCss, renderEntityFieldRow, renderEntitySelectRow, renderEntityNameField, type EntityPopupConfig } from '../lib/entity-popup';
 
 const appSchedule = new Hono<{
@@ -254,12 +254,6 @@ function renderSchedulePage(opts: {
           <a class="btn btn-primary" href="#" data-entity-new="scheduleEntry">+ New entry</a>
         </div>
       </div>
-
-      ${renderTabSubnav('/app/team/schedule', [
-        { href: '/app/team', label: 'Members' },
-        { href: '/app/team/schedule', label: 'Schedule' },
-        { href: '/app/team/timesheet', label: 'Timesheet' },
-      ])}
 
       <div class="cream-section" style="margin-top:24px;">
         <div class="cream-card-sm" style="margin-bottom:16px;">

@@ -34,7 +34,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
-import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
 const appTimesheet = new Hono<{
@@ -318,12 +318,6 @@ appTimesheet.get('/', async (c) => {
           <a class="btn" href="/app/team/timesheet.csv?from=${fromMs}&to=${toMs}${crewQuery ? `&crew=${escapeAttr(crewQuery)}` : ''}${buildingQuery ? `&building=${escapeAttr(buildingQuery)}` : ''}">Export CSV</a>
         </div>
       </div>
-
-      ${renderTabSubnav('/app/team/timesheet', [
-        { href: '/app/team', label: 'Members' },
-        { href: '/app/team/schedule', label: 'Schedule' },
-        { href: '/app/team/timesheet', label: 'Timesheet' },
-      ])}
 
       <div class="cream-section" style="margin-top:24px;">
       <div class="cream-card-sm" style="margin-bottom:16px;">
