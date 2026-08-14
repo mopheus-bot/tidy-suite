@@ -34,9 +34,13 @@ import onboarding from './routes/onboarding';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import { crew } from './routes/crew';
 import { schedule } from './routes/schedule';
-import appSchedule from './routes/app-schedule';
-import appScheduleNew from './routes/app-schedule-new';
-import appScheduleDetail from './routes/app-schedule-detail';
+// IA-V3 PR-C (2026-08-14): the V2 /app/team/schedule week view
+// splits into two V3 surfaces (Customers > Schedule + Team >
+// Dispatch). The V2 routes are killed in this PR; the V2→V3
+// smart-redirect for /app/team/schedule (per IA-V3.md §7.2.1)
+// lives in the redirect block below.
+import appCustomersSchedule from './routes/app-customers-schedule';
+import appTeamDispatch from './routes/app-team-dispatch';
 import appCrew from './routes/app-crew';
 import appCrewSignIn from './routes/app-crew-sign-in';
 import appTimesheet, { appTimesheetCsv } from './routes/timesheet';
@@ -196,17 +200,20 @@ app.route('/api/invites', publicInvites);
 app.route('/api/crew', crew);
 // M3 — office schedule CRUD. All routes gated to corporate tier.
 app.route('/api/schedule', schedule);
-// M3 — schedule HTML pages: week view (/app/team/schedule), create
-// (/app/team/schedule/new), detail/edit (/app/team/schedule/:id).
-// Per NAV-RESTRUCTURE PR 4 (2026-08-11), the office-side schedule
-// + timesheet routes mount under /app/team/* (the people surface).
-// The crew surface (magic-link auth, /app/crew/*) stays at /app/crew
-// because the field worker is a different user with different auth.
-// The legacy /app/schedule/* and /app/timesheet* URLs are 301'd
-// below in the NAV-RESTRUCTURE redirect block.
-app.route('/app/team/schedule', appSchedule);
-app.route('/app/team/schedule', appScheduleNew);
-app.route('/app/team/schedule', appScheduleDetail);
+// IA-V3 PR-C (2026-08-14): the V2 office-side schedule route at
+// /app/team/schedule splits into two V3 surfaces — Customers >
+// Schedule (/app/customers/schedule) and Team > Dispatch
+// (/app/team/dispatch). Both render the same `schedule_entries`
+// data; the popup pattern (per IA-V3.md §3, §7.1) handles detail
+// (?entry=:id) + create (?new=1) on the list page.
+// The V2 /app/team/schedule, /app/team/schedule/new, and
+// /app/team/schedule/:id routes are KILLED in this PR. The
+// V2→V3 smart-redirect (per IA-V3.md §7.2.1) lives in the
+// redirect block below: /app/team/schedule redirects based on
+// ?customer_id (→ /app/customers/schedule) or ?crew_id (→
+// /app/team/dispatch), defaulting to the customer view.
+app.route('/app/customers/schedule', appCustomersSchedule);
+app.route('/app/team/dispatch', appTeamDispatch);
 // M3 — crew landing page + sign-in. /app/crew is the magic-link
 // callback destination. /app/crew/sign-in lets a crew member
 // request a fresh sign-in link by email. Stays at /app/crew
@@ -463,6 +470,68 @@ app.get('/app/schedule/new', (c) => navRedirect(c, '/app/customers/schedule', { 
 app.get('/app/schedule/:id', (c) => navRedirect(c, '/app/customers/schedule', { replaceQuery: `entry=${c.req.param('id')}` }));
 app.get('/app/timesheet', (c) => navRedirect(c, '/app/team/timesheet'));
 app.get('/app/timesheet.csv', (c) => navRedirect(c, '/app/team/timesheet.csv'));
+
+// ----- IA-V3 PR-C (2026-08-14): V2 /app/team/schedule → V3 split
+// (smart-redirect per IA-V3.md §7.2.1).
+//
+// The V2 /app/team/schedule route is KILLED in this PR. The
+// smart-redirect disambiguates based on URL query params (the
+// referer header is NOT used per §7.2.1):
+//   - ?customer_id=X  → /app/customers/schedule?customer=X&...rest
+//   - ?crew_id=X      → /app/team/dispatch?crew=X&...rest
+//   - (no context)    → /app/customers/schedule (default)
+//
+// Other query params (e.g. ?from=<ms> for the week anchor) are
+// preserved on the target URL. The customer_id / crew_id params
+// are dropped from the target (they're translated to the V3
+// customer / crew param names).
+app.get('/app/team/schedule', (c) => {
+  const url = new URL(c.req.url);
+  const customerId = url.searchParams.get('customer_id');
+  const crewId = url.searchParams.get('crew_id');
+  const rest = new URLSearchParams(url.searchParams);
+  if (customerId) {
+    // Customer context wins per §7.2.1 (if/elif/else ladder). Drop
+    // the V2 customer_id + crew_id params (the V3 customer view
+    // uses ?customer=<id>, not ?crew=<id>).
+    rest.delete('customer_id');
+    rest.delete('crew_id');
+    rest.set('customer', customerId);
+    const qs = rest.toString();
+    return c.redirect(`/app/customers/schedule${qs ? `?${qs}` : ''}`, 301);
+  }
+  if (crewId) {
+    // Crew context → dispatch view. Drop the V2 crew_id +
+    // customer_id params (the V3 dispatch view uses ?crew=<id>,
+    // not ?customer=<id>).
+    rest.delete('crew_id');
+    rest.delete('customer_id');
+    rest.set('crew', crewId);
+    const qs = rest.toString();
+    return c.redirect(`/app/team/dispatch${qs ? `?${qs}` : ''}`, 301);
+  }
+  // No context cue — default to the customer view. Preserve the
+  // original query string as-is.
+  const qs = c.req.url.split('?')[1];
+  return c.redirect(`/app/customers/schedule${qs ? `?${qs}` : ''}`, 301);
+});
+
+// /app/team/schedule/new — always → /app/customers/schedule?new=1
+// (default to customer context per IA-V3.md §7.2).
+app.get('/app/team/schedule/new', (c) =>
+  navRedirect(c, '/app/customers/schedule', { replaceQuery: 'new=1' })
+);
+
+// /app/team/schedule/:id — always → /app/customers/schedule?entry=:id
+// (default to customer context per IA-V3.md §7.2). The :id is a
+// 32-char lowercase hex (the generateId() UUID format). The regex
+// constraint matches PR-0's hotfix convention (see §14.1) so V3
+// path segments (e.g. /app/team/schedule/new — wait, 'new' is
+// already its own route above; this is just for the 32-char hex
+// entry IDs) don't accidentally match.
+app.get('/app/team/schedule/:id{[a-f0-9]{32}}', (c) =>
+  navRedirect(c, '/app/customers/schedule', { replaceQuery: `entry=${c.req.param('id')}` })
+);
 
 // Dashboard v2 (DASHBOARD-V2.md §PR 1) — the widget data API.
 // Auth: requireAuth (cookie session). All endpoints live under
