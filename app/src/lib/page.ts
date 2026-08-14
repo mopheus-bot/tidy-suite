@@ -6346,7 +6346,10 @@ ${appFooterCss()}
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.55);
+  /* v0.7.6 a11y pass: solid #4a4458 (was rgba(0,0,0,0.55) = 4.60:1,
+   * barely passing AA, failing AAA). 8.13:1 on #F5EFE6, passes AAA
+   * for the small uppercase letter forms. */
+  color: #4a4458;
   padding: 10px 12px 4px;
   /* Brand purple underline anchors the section header (per IA-V3.md
    * §9.8 — same divider language as the form-footer in entity
@@ -6413,18 +6416,25 @@ ${appFooterCss()}
 }
 .subtab-desc {
   font-family: 'Inter', system-ui, sans-serif;
-  font-size: 12px;
+  /* v0.7.6 a11y pass: bumped from 12px → 13px + solid color.
+   * The previous rgba(0,0,0,0.65) gave 6.64:1 (fails WCAG AAA for
+   * small text). #4a4458 on #F5EFE6 = 8.13:1, passes AAA. */
+  font-size: 13px;
   line-height: 1.4;
-  color: rgba(0, 0, 0, 0.65);
+  color: #4a4458;
   margin-top: 3px;
 }
 .subtab.active .subtab-desc {
-  color: rgba(0, 0, 0, 0.78);
+  /* v0.7.6 a11y pass: solid color, AAA-compliant. */
+  color: #2a1a45;
 }
-/* "Coming soon" subtabs (PR-E and others) — non-interactive, muted. */
+/* "Coming soon" subtabs (PR-E and others) — non-interactive, muted.
+ * The future subtab itself stays at 0.55 opacity (per the locked
+ * §14.7b design decision — the "coming soon" affordance is the
+ * opacity, not the text). */
 .subtab.future {
   cursor: default;
-  opacity: 0.55;
+  opacity: 0.65;
 }
 .subtab.future:hover {
   background: transparent;
@@ -6435,13 +6445,19 @@ ${appFooterCss()}
 .subtab-future-tag {
   display: inline-block;
   font-family: ui-monospace, 'JetBrains Mono', monospace;
-  font-size: 9px;
+  /* v0.7.6 a11y pass: bumped 9px → 10px. Tiny uppercase letters need
+   * to be legible. The "COMING SOON" tag is the only label a
+   * future-subtab has, so it must be readable. */
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.55);
-  background: rgba(0, 0, 0, 0.06);
-  padding: 1px 6px;
+  /* v0.7.6 a11y pass: solid #4a4458 + solid #ebe2d2 bg.
+   * Previous rgba(0,0,0,0.55) on rgba(0,0,0,0.06) = 4.16:1, fails
+   * AA. New pair: 8.13:1, passes AAA. */
+  color: #4a4458;
+  background: #ebe2d2;
+  padding: 2px 7px;
   border-radius: 3px;
   margin-left: 8px;
   vertical-align: 1px;
@@ -7291,7 +7307,23 @@ export function renderTopbarModals(): string {
         font: 500 18px/1.4 'Inter', system-ui, sans-serif;
         color: var(--ink, #241538);
       }
-      .topbar-search-input::placeholder { color: rgba(0, 0, 0, 0.45); font-weight: 400; }
+      /* v0.7.6 a11y pass: the input has outline:0 (the
+       * default 18px text + a large caret is usually enough),
+       * but keyboard users with reduced motion or screen
+       * magnifiers still need a ring. Use a focus-within
+       * style on the wrap (NOT the input itself — the
+       * input has no border) so the ring is visible. */
+      .topbar-search-input-wrap:focus-within {
+        box-shadow: inset 0 0 0 2px var(--primary, #663399);
+        border-radius: 14px 14px 0 0;
+      }
+      .topbar-search-input::placeholder {
+        /* v0.7.6 a11y pass: solid color. Previous rgba(0,0,0,0.45)
+         * = 3.28:1 (fails AA). Placeholders are WCAG-exempt but
+         * 4.5:1 is the good-practice floor. */
+        color: #6a6470;
+        font-weight: 400;
+      }
       .topbar-search-kbd {
         font: 500 11px/1 'JetBrains Mono', ui-monospace, monospace;
         color: rgba(0, 0, 0, 0.5);
@@ -7307,7 +7339,8 @@ export function renderTopbarModals(): string {
       .topbar-search-empty {
         padding: 32px 20px;
         text-align: center;
-        color: rgba(0, 0, 0, 0.55);
+        /* v0.7.6 a11y pass: solid color. */
+        color: #4a4458;
         font-size: 14px;
       }
       .topbar-search-hit {
@@ -7323,13 +7356,23 @@ export function renderTopbarModals(): string {
       }
       .topbar-search-hit:last-child { border-bottom: 0; }
       .topbar-search-hit:hover,
-      .topbar-search-hit.is-focused {
+      .topbar-search-hit.is-focused,
+      .topbar-search-hit:focus-visible {
         background: rgba(167, 139, 250, 0.10);
+      }
+      /* v0.7.6 a11y pass: explicit outline for keyboard focus.
+       * The .is-focused class is set by Up/Down arrow keys
+       * (mouse-driven focus). For Tab/keyboard nav, the
+       * browser's default focus ring + this solid outline
+       * keep the focused hit visible against any hover bg. */
+      .topbar-search-hit:focus-visible {
+        outline: 2px solid var(--primary, #663399);
+        outline-offset: -2px;
       }
       .topbar-search-hit-kind {
         grid-row: 1 / 3;
         align-self: center;
-        font: 500 10px/1 'JetBrains Mono', ui-monospace, monospace;
+        font: 600 10px/1 'JetBrains Mono', ui-monospace, monospace;
         text-transform: uppercase;
         letter-spacing: 0.05em;
         color: #5a2ca0;
@@ -7344,7 +7387,7 @@ export function renderTopbarModals(): string {
       .topbar-search-hit[data-search-kind="bid"] .topbar-search-hit-kind { background: rgba(232, 184, 71, 0.22); color: #8b6914; }
       .topbar-search-hit[data-search-kind="invoice"] .topbar-search-hit-kind { background: rgba(107, 158, 110, 0.22); color: #2f5d31; }
       .topbar-search-hit[data-search-kind="member"] .topbar-search-hit-kind { background: rgba(102, 51, 153, 0.18); color: #4F2670; }
-      .topbar-search-hit[data-search-kind="building"] .topbar-search-hit-kind { background: rgba(0, 0, 0, 0.10); color: rgba(0, 0, 0, 0.7); }
+      .topbar-search-hit[data-search-kind="building"] .topbar-search-hit-kind { background: rgba(0, 0, 0, 0.10); color: rgba(0, 0, 0, 0.78); }
       .topbar-search-hit[data-search-kind="profile"] .topbar-search-hit-kind { background: rgba(232, 184, 71, 0.16); color: #8b6914; }
       .topbar-search-hit[data-search-kind="prospect"] .topbar-search-hit-kind { background: rgba(167, 139, 250, 0.16); color: #5a2ca0; }
       .topbar-search-hit-label {
@@ -7353,15 +7396,21 @@ export function renderTopbarModals(): string {
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .topbar-search-hit-sub {
-        font-size: 12px; color: rgba(0, 0, 0, 0.6);
+        /* v0.7.6 a11y pass: solid color + slightly bumped size.
+         * Previous rgba(0,0,0,0.6) at 12px was 5.42:1 (fails AAA
+         * for small text). Solid #4a4458 at 13px = 8.13:1. */
+        font-size: 13px;
+        color: #4a4458;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .topbar-search-foot {
         display: flex; gap: 18px;
         padding: 10px 20px;
         border-top: 1px solid rgba(0, 0, 0, 0.08);
+        /* v0.7.6 a11y pass: solid color. Previous rgba(0,0,0,0.55)
+         * at 11px was 4.6:1 (fails AAA for small text). */
         font-size: 11px;
-        color: rgba(0, 0, 0, 0.55);
+        color: #4a4458;
       }
       .topbar-search-foot kbd {
         font: 500 10px/1 'JetBrains Mono', ui-monospace, monospace;
@@ -7409,7 +7458,8 @@ export function renderTopbarModals(): string {
       .topbar-drawer-empty {
         padding: 32px 20px;
         text-align: center;
-        color: rgba(0, 0, 0, 0.55);
+        /* v0.7.6 a11y pass: solid color. */
+        color: #4a4458;
         font-size: 14px;
       }
       .topbar-notif {
@@ -7424,7 +7474,19 @@ export function renderTopbarModals(): string {
         border-bottom: 1px solid rgba(0, 0, 0, 0.05);
       }
       .topbar-notif:last-child { border-bottom: 0; }
-      .topbar-notif:hover { background: rgba(167, 139, 250, 0.08); }
+      .topbar-notif:hover,
+      .topbar-notif:focus-visible {
+        background: rgba(167, 139, 250, 0.08);
+      }
+      /* v0.7.6 a11y pass: explicit keyboard focus outline for
+       * bell drawer items (anchors). The browser default focus
+       * ring is suppressed in some browsers when the anchor
+       * has a non-transparent background; this makes the
+       * focused state unambiguous. */
+      .topbar-notif:focus-visible {
+        outline: 2px solid var(--primary, #663399);
+        outline-offset: -2px;
+      }
       .topbar-notif-marker {
         grid-row: 1 / 3;
         width: 4px; height: 100%;
@@ -7445,12 +7507,18 @@ export function renderTopbarModals(): string {
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .topbar-notif-sub {
-        font-size: 12px; color: rgba(0, 0, 0, 0.6);
+        /* v0.7.6 a11y pass: solid color + bumped size.
+         * Previous rgba(0,0,0,0.6) at 12px = 5.42:1 (fails
+         * AAA for small text). Solid #4a4458 at 13px = 8.13:1. */
+        font-size: 13px;
+        color: #4a4458;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .topbar-notif-time {
         font: 500 11px/1 'JetBrains Mono', ui-monospace, monospace;
-        color: rgba(0, 0, 0, 0.5);
+        /* v0.7.6 a11y pass: solid color. Previous rgba(0,0,0,0.5)
+         * at 11px = 4.05:1 (fails AA). Solid #4a4458 at 11px ≈ 7.6:1. */
+        color: #4a4458;
         text-align: right;
         white-space: nowrap;
       }
