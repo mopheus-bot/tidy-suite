@@ -6562,6 +6562,186 @@ ${appFooterCss()}
     display: none;
   }
 }
+
+/* ============================================================================
+   IA-V3 PR-B (2026-08-14) — Overview page widgets
+   The 3 Overview pages (Prospects, Customers, Team) share a small set of
+   widget styles. Keep this section self-contained so the Overview pages
+   can be removed or restyled without touching the rest of PAGE_CSS.
+   ============================================================================ */
+
+/* Pipeline funnel — horizontal stacked bar with status segments. */
+.funnel-bar {
+  display: flex;
+  height: 36px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  background: rgba(245, 239, 230, 0.4);
+}
+.funnel-segment {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+.funnel-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.funnel-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.funnel-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.funnel-legend-label {
+  font-weight: 500;
+  text-transform: capitalize;
+}
+.funnel-legend-count {
+  color: var(--ink-mute);
+  margin-left: 4px;
+}
+
+/* Aging buckets — grid of 4 cells, each showing a dollar amount. */
+.aging-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+.aging-cell {
+  background: rgba(245, 239, 230, 0.4);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 16px 12px;
+  text-align: center;
+}
+.aging-cell-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-mute);
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.aging-cell-value {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Team stats grid — 3 cells (owners / admins / members) + 1 pending invites. */
+.team-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.team-stat-cell {
+  background: rgba(245, 239, 230, 0.4);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+}
+.team-stat-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-mute);
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.team-stat-value {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Overview row — a single bid / customer / member row in a list. */
+.overview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule);
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.15s ease;
+}
+.overview-row:last-child {
+  border-bottom: none;
+}
+.overview-row:hover {
+  background: rgba(110, 86, 207, 0.04);
+}
+.overview-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.overview-row-title {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.overview-row-meta {
+  font-size: 12px;
+  color: var(--ink-mute);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.overview-row-time {
+  font-size: 12px;
+  color: var(--ink-mute);
+  flex-shrink: 0;
+  margin-left: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.overview-list {
+  background: rgba(245, 239, 230, 0.2);
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  overflow: hidden;
+  margin-top: 16px;
+}
+
+/* Status pill — used in the overview rows for bid status. */
+.status-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: capitalize;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+.status-draft   { background: rgba(94, 84, 105, 0.12); color: var(--ink-soft); }
+.status-sent    { background: rgba(59, 107, 165, 0.12); color: #3B6BA5; }
+.status-viewed  { background: rgba(232, 184, 71, 0.18); color: #8B6914; }
+.status-won     { background: rgba(107, 158, 110, 0.15); color: #4A7A4D; }
+.status-lost    { background: rgba(199, 90, 60, 0.12); color: #A0432B; }
+.status-member  { background: rgba(110, 86, 207, 0.10); color: var(--primary); }
+
 `;
 
 export function escape(s: string): string {

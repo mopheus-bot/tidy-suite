@@ -1,7 +1,11 @@
 /**
- * /app/team — list members + pending invites, send new invites, change roles.
+ * /app/team/roster — list members + pending invites, send new invites, change roles.
  *
- * v0.8 (week 10+). Renders server-side. Mutations go through the API.
+ * v0.8 (week 10+). Originally mounted at /app/team. IA-V3 PR-B (2026-08-14)
+ * moved the V2 team page to /app/team/roster and replaced /app/team
+ * with the new Team Overview (see app-team-overview.ts). The
+ * V2→V3 redirect for /app/team → /app/team/roster ships in
+ * app/src/index.ts (NAV-RESTRUCTURE redirect block).
  *
  *   GET /api/orgs/:id/members             — list members
  *   GET /api/orgs/:id/invites             — list pending invites

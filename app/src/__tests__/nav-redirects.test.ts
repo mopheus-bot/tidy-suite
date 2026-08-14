@@ -54,25 +54,27 @@ const TEST_ENV = {
 };
 
 describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () => {
-  // /app/customers → /app/customers/list
-  it('GET /app/customers redirects 301 to /app/customers/list', async () => {
-    const res = await app.request('/app/customers', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/customers/list');
-  });
+  // /app/customers and /app/prospects were V0 paths that pointed
+  // at the V2 customers/prospects data table. PR-B (2026-08-14)
+  // re-purposed these V0 paths to be the V3 Overview pages (same
+  // URL, new meaning). The V0→V3 redirect that PR-0 installed
+  // (to /app/customers/list and /app/prospects/list) is removed
+  // because it would loop (V0 path = V3 path = the Overview). The
+  // V3 data table still lives at /app/customers/list and
+  // /app/prospects/list but is reachable from the Overview
+  // (the popup pattern per IA-V3.md §3).
+  //
+  // Tests: V0 /app/prospects and V0 /app/customers now return
+  // 302 (auth middleware redirects unauthenticated requests to
+  // /). The auth redirect is the expected first step in the
+  // unauthenticated test path; the Overview is reachable for
+  // authenticated users.
 
   // /app/customers/:id → /app/customers/list?customer=:id (V3 popup pattern)
   it('GET /app/customers/:id redirects 301 to /app/customers/list?customer=:id', async () => {
     const res = await app.request('/app/customers/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/customers/list?customer=a1b2c3d4e5f67890a1b2c3d4e5f67890');
-  });
-
-  // /app/prospects → /app/prospects/list
-  it('GET /app/prospects redirects 301 to /app/prospects/list', async () => {
-    const res = await app.request('/app/prospects', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/list');
   });
 
   // /app/prospects/:id → /app/prospects/list?prospect=:id (V3 popup pattern)
@@ -194,7 +196,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.status).not.toBe(301);
   });
 
-  it('GET /app/team is the V2 canonical (NOT a 301 — V2→V3 redirect ships in PR-B)', async () => {
+  it('GET /app/team is the V3 Team Overview (NOT a 301 — re-purposed in PR-B)', async () => {
     const res = await app.request('/app/team', { method: 'GET' }, TEST_ENV);
     expect(res.status).not.toBe(301);
   });
@@ -224,18 +226,6 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     const res = await app.request('/app/bids?new=1', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/prospects/bids?new=1');
-  });
-
-  it('GET /app/customers?new=1 preserves the query string on redirect (semantically equivalent to /app/customers)', async () => {
-    const res = await app.request('/app/customers?new=1', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/customers/list?new=1');
-  });
-
-  it('GET /app/prospects?status=new preserves the query string on redirect', async () => {
-    const res = await app.request('/app/prospects?status=new', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/list?status=new');
   });
 
   it('GET /app/lost-bids?someFilter=x preserves the query string on redirect', async () => {

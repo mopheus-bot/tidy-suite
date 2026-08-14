@@ -63,7 +63,15 @@ import appProspects from './routes/app-prospects';
 import appInvoices from './routes/app-invoices';
 import appInvoiceDetail from './routes/app-invoice-detail';
 import appOutbound from './routes/app-outbound';
-import appTeam from './routes/app-team';
+// IA-V3 PR-B (2026-08-14): the V2 /app/team page (members + invites)
+// moved to /app/team/roster. /app/team is now the Team Overview
+// (a new route). See app-team-overview.ts for the new page.
+import appTeamOverview from './routes/app-team-overview';
+import appTeamRoster from './routes/app-team-roster';
+// IA-V3 PR-B (2026-08-14): the V3 Prospects + Customers Overview
+// pages. These are the new section-home pages per IA-V3.md §2.
+import appProspectsOverview from './routes/app-prospects-overview';
+import appCustomersOverview from './routes/app-customers-overview';
 // Dashboard v2 (DASHBOARD-V2.md §PR 1) — the data layer + widget API.
 // The page render in app.ts will start consuming this in PR 2.
 import dashboardApi from './routes/app-dashboard-api';
@@ -313,7 +321,20 @@ app.route('/app/outbound/invoices', appInvoices);
 app.route('/app/outbound/invoices', appInvoiceDetail);
 // Authenticated: /app/team — list + invite + role change (week 10+).
 // No URL change in NAV-RESTRUCTURE PR 2.
-app.route('/app/team', appTeam);
+// IA-V3 PR-B (2026-08-14): /app/team is the Team Overview. The
+// V2 members + invites page moved to /app/team/roster (mounted
+// below). The V2→V3 redirect for /app/team → /app/team/roster
+// is NOT shipped (per IA-V3.md §9.5.1) — the route at /app/team
+// IS the Overview now, so the V2 URL is repurposed. V2 users
+// who bookmarked /app/team for the members page navigate to
+// /app/team/roster (linked from the Overview's "View roster" CTA).
+app.route('/app/team', appTeamOverview);
+app.route('/app/team/roster', appTeamRoster);
+
+// IA-V3 PR-B (2026-08-14): the V3 Prospects + Customers Overview
+// pages. These are the new section-home pages per IA-V3.md §2.
+app.route('/app/prospects', appProspectsOverview);
+app.route('/app/customers', appCustomersOverview);
 
 // ----- NAV-RESTRUCTURE PR 2 (2026-08-11) + IA-V3 PR 0 (2026-08-14): 301 redirects for legacy URLs.
 //
@@ -355,7 +376,12 @@ function navRedirect(c: Context, to: string, opts?: { replaceQuery?: string }) {
 
 // /app/customers → /app/customers/list (V3 customers list — was
 // /app/pipeline/customers in V2 per NAV-RESTRUCTURE PR 2).
-app.get('/app/customers', (c) => navRedirect(c, '/app/customers/list'));
+// /app/customers is the V3 customers Overview (IA-V3 PR-B 2026-08-14).
+// The V0→V3 redirect that PR-0 installed to /app/customers/list is
+// no longer needed — the V0 path IS the V3 path now. The V0 redirect
+// would loop (301 to itself), so it's removed entirely. The new route
+// registration below mounts the Overview at /app/customers.
+
 // /app/customers/:id → /app/customers/list?customer=:id (V3 popup
 // pattern — replaces V2's /app/pipeline/customers/:id separate-route
 // approach with the list+query-param popup pattern). The :id is
@@ -366,7 +392,12 @@ app.get('/app/customers/:id{[a-f0-9]{32}}', (c) => navRedirect(c, '/app/customer
 
 // /app/prospects → /app/prospects/list (V3 prospects list — was
 // /app/pipeline/prospects in V2).
-app.get('/app/prospects', (c) => navRedirect(c, '/app/prospects/list'));
+// /app/prospects is the V3 prospects Overview (IA-V3 PR-B 2026-08-14).
+// The V0→V3 redirect that PR-0 installed to /app/prospects/list is
+// no longer needed — the V0 path IS the V3 path now. The V0 redirect
+// would loop (301 to itself), so it's removed entirely. The new route
+// registration below mounts the Overview at /app/prospects.
+
 // /app/prospects/:id → /app/prospects/list?prospect=:id (V3 popup
 // pattern). Constrained to 32-char hex so the V3 paths
 // /app/prospects/{bids,pipeline,lost,profiles,templates,comms,import}
