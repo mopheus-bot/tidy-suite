@@ -1,10 +1,16 @@
 # V2-M3 — Scheduling + Timekeeping (without PWA)
 
-> **Status:** spec, awaiting sign-off · 2026-08-11
-> **Author:** Morgan Getkin (with user sign-off pending)
+> **Status (2026-08-13):** Spec signed off (user 2026-08-11 — "everything
+> else is god, let's get it built"). All 12 open questions answered. Q9
+> tier-gate locked: Corporate only. **Build deferred** — M3 is a ~2.5-week
+> engineering effort, not in current sprint scope. M3 is the first crew-side
+> feature; the trigger to start is "paying users asking for it" per
+> `V2-PLAN.md` §Stage B gate, not a calendar date.
+> **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `V2-PLAN.md` (M3 in the v2 roadmap) · `PRICING-V2.md`
-> (tier gating) · `DESIGN.md` §6.1 (current tier table) · `PRODUCT.md` §4
-> (feature inventory) · `AGENTS.md` (repo rules)
+> (tier gating — see stub at the same path; canonical in `DESIGN.md` §6.1)
+> · `DESIGN.md` §6.1 (current tier table) · `PRODUCT.md` §4 (feature inventory)
+> · `AGENTS.md` (repo rules)
 > **Scope:** scheduling + timekeeping for crews, mobile-web (no PWA shell,
 > no native iOS). ~2.5 weeks of engineering. The first crew-side feature.
 
