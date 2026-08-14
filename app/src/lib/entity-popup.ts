@@ -292,7 +292,7 @@ export function entityPopupCss(): string {
 .entity-popup-field-label {
   display: inline-block;
   min-width: 80px;
-  color: rgba(0, 0, 0, 0.65);
+  color: #4a4458;
   font-size: 12px; font-weight: 500;
   letter-spacing: 0.04em; text-transform: uppercase;
   flex-shrink: 0;

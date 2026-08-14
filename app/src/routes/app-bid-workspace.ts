@@ -727,13 +727,13 @@ appBidWorkspace.get('/', async (c) => {
           font-size: 10px;
           letter-spacing: 0.14em;
           text-transform: uppercase;
-          color: rgba(0, 0, 0, 0.5);
+          color: #4a4458;
           font-weight: 600;
         }
         .bid-form-section-help {
           margin: 4px 0 14px;
           font-size: 13px;
-          color: rgba(0, 0, 0, 0.65);
+          color: #4a4458;
         }
         .bid-form-section-help code.mono {
           font-family: ui-monospace, 'JetBrains Mono', monospace;
@@ -983,7 +983,7 @@ appBidWorkspace.get('/', async (c) => {
         }
         .area-row .btn-remove {
           background: transparent;
-          color: rgba(0, 0, 0, 0.55);
+          color: #4a4458;
           border: 0;
           padding: 6px 10px;
           font-size: 20px;
@@ -1061,14 +1061,14 @@ appBidWorkspace.get('/', async (c) => {
         .bid-workspace-form-card .field textarea:disabled,
         .bid-workspace-form-card .field select:disabled {
           background: rgba(0, 0, 0, 0.04) !important;
-          color: rgba(0, 0, 0, 0.45) !important;
+          color: #4a4458 !important;
           cursor: not-allowed;
         }
         .field-hint {
           display: block;
           margin-top: 6px;
           font-size: 12px;
-          color: rgba(0, 0, 0, 0.6);
+          color: #4a4458;
         }
 
         /* Recurring toggle — purple pill with a moving dot. */
@@ -1112,7 +1112,7 @@ appBidWorkspace.get('/', async (c) => {
           font-size: 11px;
           letter-spacing: 0.1em;
           text-transform: uppercase;
-          color: rgba(0, 0, 0, 0.5);
+          color: #4a4458;
           padding-left: 6px;
           border-left: 1px solid rgba(0, 0, 0, 0.18);
           margin-left: 4px;
@@ -1161,7 +1161,7 @@ appBidWorkspace.get('/', async (c) => {
           box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
         }
         .picker-trigger .picker-selected-label {
-          color: rgba(0, 0, 0, 0.45);
+          color: #4a4458;
           font-weight: 500;
           font-family: ui-monospace, 'JetBrains Mono', monospace;
           font-size: 13px;
@@ -1176,7 +1176,7 @@ appBidWorkspace.get('/', async (c) => {
         }
         .picker-trigger::after {
           content: '›';
-          color: rgba(0, 0, 0, 0.35);
+          color: #4a4458;
           font-size: 22px;
           font-weight: 400;
           line-height: 1;
@@ -1188,7 +1188,7 @@ appBidWorkspace.get('/', async (c) => {
           color: var(--primary);
         }
         .picker-selected-detail {
-          color: rgba(0, 0, 0, 0.55);
+          color: #4a4458;
           font-size: 12px;
           margin-left: 8px;
         }
@@ -1238,7 +1238,7 @@ appBidWorkspace.get('/', async (c) => {
           line-height: 1.2;
         }
         .picker-form h3 .muted,
-        .picker-head .muted { color: rgba(0, 0, 0, 0.6) !important; }
+        .picker-head .muted { color: #4a4458 !important; }
         .picker-search {
           width: 100%;
           padding: 12px 16px;
@@ -1282,7 +1282,7 @@ appBidWorkspace.get('/', async (c) => {
         }
         .picker-list .picker-row-detail {
           font-size: 12px;
-          color: rgba(0, 0, 0, 0.6);
+          color: #4a4458;
           margin-top: 2px;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -1302,7 +1302,7 @@ appBidWorkspace.get('/', async (c) => {
         .picker-list-empty {
           padding: 28px 16px;
           text-align: center;
-          color: rgba(0, 0, 0, 0.5);
+          color: #4a4458;
           font-size: 13px;
         }
         .picker-foot {
@@ -1444,7 +1444,7 @@ appBidWorkspace.get('/', async (c) => {
           align-items: center;
           justify-content: center;
           text-align: center;
-          color: rgba(0, 0, 0, 0.5);
+          color: #4a4458;
         }
         .bid-workspace-pdf-empty[hidden] { display: none; }
         .bid-workspace-pdf-empty-icon {
@@ -1466,7 +1466,7 @@ appBidWorkspace.get('/', async (c) => {
           display: flex;
           align-items: center;
           justify-content: center;
-          color: rgba(0, 0, 0, 0.5);
+          color: #4a4458;
           font-size: 13px;
           font-weight: 500;
         }

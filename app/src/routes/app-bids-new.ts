@@ -330,12 +330,12 @@ function renderBidBuilder(opts: {
           var summary = defaults.map(function (d) { return d.name; }).slice(0, 6).join(', ') || 'areas';
           host.innerHTML =
             '<div class="card-label" style="margin:0 0 4px;">✦ ' + escape(t.label) + ' template</div>' +
-            '<div class="card-sub" style="margin:0 0 12px;font-size:13px;color:rgba(0,0,0,0.6);">' + escape(t.hint || ('Pre-fill the typical ' + t.label.toLowerCase() + ' areas.')) + '</div>' +
+            '<div class="card-sub" style="margin:0 0 12px;font-size:13px;color: #4a4458;">' + escape(t.hint || ('Pre-fill the typical ' + t.label.toLowerCase() + ' areas.')) + '</div>' +
             '<div class="template-prompt-defaults">' + escape(summary) + '</div>' +
             '<div class="template-prompt-actions" style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
               '<button type="button" class="btn btn-primary btn-sm" data-action="use-template">Use template</button>' +
               '<button type="button" class="btn btn-ghost btn-sm" data-action="dismiss-template">No thanks, I\\'ll enter my own</button>' +
-              '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:rgba(0,0,0,0.6);margin-left:auto;cursor:pointer;">' +
+              '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color: #4a4458;margin-left:auto;cursor:pointer;">' +
                 '<input type="checkbox" data-action="hide-template-for-building" />' +
                 'Do not show for this building' +
               '</label>' +

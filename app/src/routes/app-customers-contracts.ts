@@ -108,7 +108,7 @@ function buildStubBody(orgNameHtmlEscaped: string, orgNameUrlEncoded: string): s
     + '.contracts-stub-link:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); border-color: color-mix(in srgb, var(--primary, #663399) 35%, transparent); }'
     + '.contracts-stub-link-eyebrow { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--primary, #663399); margin-bottom: 6px; }'
     + '.contracts-stub-link-title { font-family: "Fraunces", Georgia, serif; font-size: 16px; font-weight: 600; margin-bottom: 4px; }'
-    + '.contracts-stub-link-desc { font-size: 12px; line-height: 1.5; color: rgba(0, 0, 0, 0.65); }'
+    + '.contracts-stub-link-desc { font-size: 12px; line-height: 1.5; color: #4a4458; }'
     + '</style>'
 
     + '</div>';

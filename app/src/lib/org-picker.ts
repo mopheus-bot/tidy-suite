@@ -323,7 +323,7 @@ export function orgPickerCss(): string {
   letter-spacing: -0.01em;
 }
 .org-picker-hint {
-  font-size: 13px; color: rgba(0, 0, 0, 0.62);
+  font-size: 13px; color: #4a4458;
   margin: 0 0 16px;
 }
 .org-picker-list {
@@ -385,14 +385,14 @@ export function orgPickerCss(): string {
 .org-picker-role {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
   margin-top: 2px;
 }
 .org-picker-stats {
   display: flex; gap: 12px; flex-wrap: wrap;
   margin-top: 6px;
   font-size: 12px;
-  color: rgba(0, 0, 0, 0.62);
+  color: #4a4458;
 }
 .org-picker-stats strong {
   color: var(--ink);
@@ -409,7 +409,7 @@ export function orgPickerCss(): string {
 .org-picker-empty {
   text-align: center;
   padding: 24px;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
   font-size: 14px;
 }
 .org-picker-foot {

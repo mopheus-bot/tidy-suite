@@ -227,8 +227,8 @@ function buildCommsStyles(): string {
     + '.comms-type-pill { display: inline-flex; align-items: center; justify-content: center; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }'
     + '.comms-body { min-width: 0; }'
     + '.comms-subject { font-size: 14px; font-weight: 500; color: var(--ink); margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }'
-    + '.comms-recipient { font-size: 12px; color: rgba(0, 0, 0, 0.55); }'
-    + '.comms-meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(0, 0, 0, 0.55); }'
+    + '.comms-recipient { font-size: 12px; color: #4a4458; }'
+    + '.comms-meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: #4a4458; }'
     + '.comms-engagement { font-size: 14px; opacity: 0.7; }'
     + '.comms-date { white-space: nowrap; }'
     + '</style>';

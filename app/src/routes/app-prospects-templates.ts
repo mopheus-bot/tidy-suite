@@ -118,9 +118,9 @@ function buildTemplatesStyles(): string {
     + '.bid-template-item { border-bottom: 1px solid rgba(0, 0, 0, 0.06); }'
     + '.bid-template-item:last-child { border-bottom: 0; }'
     + '.bid-template-name { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }'
-    + '.bid-template-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: rgba(0, 0, 0, 0.55); }'
+    + '.bid-template-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #4a4458; }'
     + '.bid-template-pill { display: inline-block; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--primary, #663399) 12%, transparent); color: var(--primary, #663399); }'
-    + '.bid-template-updated { color: rgba(0, 0, 0, 0.45); }'
+    + '.bid-template-updated { color: #4a4458; }'
     // v2 polish: the row is now a div with a hover background + a
     // trailing Delete button. The future inline-edit click target
     // will be the body (not the Delete button).
@@ -128,7 +128,7 @@ function buildTemplatesStyles(): string {
     + '.bid-template-row:hover { background: rgba(102, 51, 153, 0.04); }'
     + '.bid-template-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary, #663399) 60%, transparent); outline-offset: -2px; border-radius: 6px; }'
     + '.bid-template-body { flex: 1; min-width: 0; }'
-    + '.bid-template-delete { background: transparent; border: 0; color: rgba(0, 0, 0, 0.35); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; width: 32px; height: 32px; border-radius: 6px; flex-shrink: 0; opacity: 0; transition: opacity 150ms ease, background 150ms ease, color 150ms ease; }'
+    + '.bid-template-delete { background: transparent; border: 0; color: #4a4458; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; width: 32px; height: 32px; border-radius: 6px; flex-shrink: 0; opacity: 0; transition: opacity 150ms ease, background 150ms ease, color 150ms ease; }'
     + '.bid-template-item:hover .bid-template-delete, .bid-template-delete:focus-visible { opacity: 1; }'
     + '.bid-template-delete:hover { background: rgba(199, 90, 60, 0.12); color: #C75A3C; }'
     + '</style>';
@@ -322,7 +322,7 @@ appProspectsTemplates.get('/', async (c) => {
       + '.form-label { display: block; font-size: 13px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }'
       + '.form-input { width: 100%; padding: 8px 12px; border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 8px; font-family: inherit; font-size: 14px; background: rgba(255, 255, 255, 0.6); box-sizing: border-box; color: var(--ink); }'
       + '.form-input:focus { outline: 2px solid color-mix(in srgb, var(--primary, #663399) 50%, transparent); outline-offset: -1px; border-color: var(--primary, #663399); }'
-      + '.form-hint { font-size: 11px; color: rgba(0, 0, 0, 0.55); margin: 4px 0 0; }'
+      + '.form-hint { font-size: 11px; color: #4a4458; margin: 4px 0 0; }'
       + '.form-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(0, 0, 0, 0.08); }'
       // Line-item row editor (v2 polish — replaces the v1 JSON textarea)
       + '.bt-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }'
@@ -332,7 +332,7 @@ appProspectsTemplates.get('/', async (c) => {
       + '.bt-row-bt { display: flex; flex-direction: column; gap: 1px; }'
       + '.bt-row-bt input { font-family: ui-monospace, "JetBrains Mono", monospace; text-align: right; }'
       + '.bt-row-total { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 13px; font-weight: 600; text-align: right; color: var(--primary, #663399); padding: 0 8px; }'
-      + '.bt-row-remove { background: transparent; border: 0; color: rgba(0, 0, 0, 0.4); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; border-radius: 4px; height: 28px; width: 28px; }'
+      + '.bt-row-remove { background: transparent; border: 0; color: #4a4458; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; border-radius: 4px; height: 28px; width: 28px; }'
       + '.bt-row-remove:hover { background: rgba(199, 90, 60, 0.12); color: #C75A3C; }'
       + '.bt-add-row { width: 100%; padding: 10px; background: transparent; border: 1px dashed rgba(0, 0, 0, 0.2); border-radius: 8px; color: var(--ink); font-size: 13px; cursor: pointer; transition: all 150ms ease; }'
       + '.bt-add-row:hover { background: rgba(102, 51, 153, 0.06); border-color: var(--primary, #663399); color: var(--primary, #663399); }'
@@ -340,7 +340,7 @@ appProspectsTemplates.get('/', async (c) => {
       + '.bt-summary { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-top: 12px; background: color-mix(in srgb, var(--primary, #663399) 8%, transparent); border: 1px solid color-mix(in srgb, var(--primary, #663399) 20%, transparent); border-radius: 10px; }'
       + '.bt-summary-label { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; color: var(--primary, #663399); }'
       + '.bt-summary-value { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 18px; font-weight: 600; color: var(--ink); flex: 1; text-align: right; }'
-      + '.bt-summary-hint { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; color: rgba(0, 0, 0, 0.5); }'
+      + '.bt-summary-hint { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; color: #4a4458; }'
       // Mobile: rows become 2-col
       + '@media (max-width: 640px) {'
       + '  .bt-row { grid-template-columns: 1fr 1fr 28px; grid-template-areas: "desc task x" "hrs rate rate"; }'
