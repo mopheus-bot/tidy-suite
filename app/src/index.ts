@@ -87,6 +87,10 @@ import appCustomersContracts from './routes/app-customers-contracts';
 // (a new route). See app-team-overview.ts for the new page.
 import appTeamOverview from './routes/app-team-overview';
 import appTeamRoster from './routes/app-team-roster';
+// IA-V3 PR-F (2026-08-14): the Crews subtab ships a real page.
+// Read-only directory of crew members (members.type='crew') with
+// per-week activity. See app-team-crews.ts for the full spec.
+import appTeamCrews from './routes/app-team-crews';
 // IA-V3 PR-B (2026-08-14): the V3 Prospects + Customers Overview
 // pages. These are the new section-home pages per IA-V3.md §2.
 import appProspectsOverview from './routes/app-prospects-overview';
@@ -373,6 +377,17 @@ app.route('/app/customers/contracts', appCustomersContracts);
 // /app/team/roster (linked from the Overview's "View roster" CTA).
 app.route('/app/team', appTeamOverview);
 app.route('/app/team/roster', appTeamRoster);
+// IA-V3 PR-F (2026-08-14): the last `future: true` subtab ships
+// a real page. `/app/team/crews` is a read-only crew directory —
+// one card per `members.type = 'crew'` member, with their
+// jobs-this-week + hours-this-week + last-active. Corporate-tier
+// gated (matches V2-M3 Q1, same gate as `/api/crew/invite` and
+// `/app/team/dispatch`). The "crew building" UX (grouping people
+// into named crews like "Crew A / Crew B") requires a `crews`
+// table that doesn't exist; that lands in v2 M1 alongside the
+// data model. The PR-F directory is the v1 deliverable; the
+// subtab loses its `future: true` flag in this PR.
+app.route('/app/team/crews', appTeamCrews);
 
 // IA-V3 PR-B (2026-08-14): the V3 Prospects + Customers Overview
 // pages. These are the new section-home pages per IA-V3.md §2.

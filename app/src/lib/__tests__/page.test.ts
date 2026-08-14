@@ -261,15 +261,26 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
   it('Team has a hover-popup with all 5 subtabs per IA-V3.md §3.2', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
-    // IA-V3 PR-E (2026-08-14): Crews is still future (no
-    // `crews` data model — deferred to v2 M1). The remaining
-    // 4 subtabs are real.
+    // IA-V3 PR-F (2026-08-14): the Crews subtab is now real
+    // (a read-only directory at /app/team/crews — see
+    // app-team-crews.ts). All 5 subtabs are present; none are
+    // flagged `future: true`. The "Coming soon" badge and the
+    // .subtab.future span are GONE from the Team popup. Crew
+    // building (named crews, group assignments) still lands in
+    // v2 M1 alongside the `crews` data model.
     for (const label of ['Overview', 'Roster', 'Crews', 'Dispatch', 'Timesheet']) {
       expect(html).toContain(`>${label}`);
     }
-    // Crews is the only "future" subtab in the Team popup.
-    expect(html).toContain('Coming soon');
-    expect(html).toContain('<span class="subtab future"');
+    // The Team popup has no future subtabs anymore. Scope the
+    // check to the team popup's <div class="parent-tab-wrap"
+    // data-parent="team">...</div> block — the global
+    // `extractPopup` helper does this so a per-popup assertion
+    // doesn't false-match another popup's content (the lesson
+    // locked at PR-E: any per-popup test must scope to the popup
+    // body, not the whole HTML).
+    const teamPopup = extractPopup(html, 'team');
+    expect(teamPopup).not.toContain('Coming soon');
+    expect(teamPopup).not.toContain('<span class="subtab future"');
   });
 
   it('Prospects + Customers popups have a "View all" footer pointing at the list page; Team popup has no footer (v0.7.2 user direction 2026-08-14)', () => {

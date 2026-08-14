@@ -2073,6 +2073,54 @@ The popup goes from 6 → 7 sub-tabs: Overview, Contracts, Invoices, Schedule, *
 
 **Deploy:** commit `551d16f`, Worker `bbcced43` (2026-08-14 04:44 EDT). Live verify: topnav Customers popup has 7 sub-tabs in the expected order; Price Profiles href is correct.
 
+### 14.7e v0.7.5 — Crews read-only directory (un-flags the last `future: true` subtab) — **READY TO SHIP (2026-08-14)**
+
+The IA-V3 PR-E doc said "Crews stays `future: true` — deferred to v2 M1 with the rest of the crews surface." User direction 2026-08-14: "let's start with that. make sure it's on-brand, okay?" — ship the read-only crew directory now, before v2 M1. The directory un-flags the subtab and gives the operator a real Crews surface today; the richer "crew building" UX (grouping people into named crews like "Crew A / Crew B") still lands in v2 M1 alongside the `crews` data model that the directory doesn't need.
+
+**What ships:**
+
+- New route `/app/team/crews` (per IA-V3 §7.1). Mounted in `app/src/index.ts` as a Hono sub-app with the same `app.use('/', sessionMiddleware)` pattern as `app-team-dispatch.ts`. Returns 200 (signed-in) with the directory, or 200 with the upgrade stub (unsigned-in → `/app`, sub-corporate → upgrade stub).
+- New file `app/src/routes/app-team-crews.ts` (the handler). ~480 lines, all sub-app-scoped.
+- Subtab in `TEAM_SUBTABS` (`app/src/lib/page.ts`) loses its `future: true` flag and the description refreshes from "Crew building. Who's on which crew." to "Your crew. Per-week jobs, hours, and last active." (the "crew building" copy was misleading anyway — the v1 page is a directory, not a builder).
+- `app/src/lib/__tests__/page.test.ts` updates the Team-popup test to assert NO "Coming soon" badge + NO `<span class="subtab future"` in the Team popup (uses the existing `extractPopup(html, 'team')` helper from the PR-E fix at decision #46).
+
+**Page spec (read-only, no popup pattern for v1):**
+
+- **Tier-gated to Corporate** (matches V2-M3 Q1 — same gate as `/api/crew/invite` and `/app/team/dispatch`). The `renderUpgradeStub()` helper (added in v0.7.3 per §14.7c) renders the cream card with a "View plans" CTA.
+- **Empty state** (per IA-V3 §2.1): single cream card, headline "No crew members yet", one-sentence description ("Crew members get a magic-link sign-in to Tidy Crew — no password needed."), one-line hint ("They clock in from their phone, you see hours and jobs here."), and a primary CTA "+ Invite your first crew member" → `/app/team/roster?invite=1` (the existing team-invite popup). Non-owner/admin sees a muted "Ask your org owner" line instead of the CTA.
+- **Stats banner** (3 cells, reuses the `team-stats-grid` + `team-stat-cell` primitives from `app/src/lib/page.ts`): Crew members count, Jobs this week, Hours this week. Hours is `sum(clockOutAt - clockInAt)` over closed `time_entries` in the current Mon–Sun window.
+- **Per-crew card grid** (auto-fill, 280px min). One card per `members.type = 'crew'` user. Each card shows: avatar initial (lavender, matches the roster's avatar — same box-shadow recipe), name + email, "Jobs this wk" + "Hours this wk" stats (monospace, per the brand spec), "Last active" footer (relative time: "2h ago", "3 days ago", "—").
+- **Click → `/app/team/roster?member=<userId>`** — the existing roster page is the canonical "view a member" surface. The v1 crews page is a directory, not a member-detail page; the detail lives on the roster's `?member=<id>` popup.
+- **Page-head CTAs:** "+ Invite crew member" (primary, goes to `/app/team/roster?invite=1`) and "Open dispatch" (secondary, goes to `/app/team/dispatch`).
+
+**Why a directory and not the "crew building" UX:** the IA-V3 doc is explicit — "no `crews` data model (only `members.type='crew'` enum). Deferred to v2 M1." For solo service businesses (1-3 employees per the V2-M3 spec), each crew member IS their own crew; the directory IS the answer. The "Crew A / Crew B" grouping UI requires a `crews` table + assignment edges + UI primitives for managing them. That's a real v2 M1 feature, not a v1 hack on a non-existent table. v1 ships the directory; the subtab un-flags today; the richer UX waits for the data model.
+
+**Why no popup pattern:** the V3 IA spec (§3) says detail views open as popups via query param on the list page. The Crews page has no editable entity — clicking a card navigates to the roster's member popup (which IS the canonical member detail surface). Building a "crew member detail" popup on the Crews page would duplicate the roster's `?member=<id>` popup for no user benefit. The Crews page is intentionally read-only + nav-style.
+
+**Queries (3 indexed reads, all scoped to the org + current week):**
+
+1. `members INNER JOIN user WHERE orgId = X AND type = 'crew' ORDER BY user.name` — list crew members.
+2. `schedule_entries WHERE orgId = X AND startAt BETWEEN weekStart AND weekEnd AND status NOT IN ('cancelled', 'skipped') GROUP BY crewUserId` — jobs per crew this week. Uses `idx_schedule_entries_crew` (crewUserId, startAt) + `idx_schedule_entries_org_date` (orgId, startAt).
+3. `time_entries WHERE orgId = X AND clockInAt BETWEEN weekStart AND weekEnd AND clockOutAt IS NOT NULL GROUP BY userId` — hours per crew this week (closed entries only). Uses `idx_time_entries_org_user` (orgId, userId, clockInAt).
+4. `time_entries WHERE orgId = X AND userId IN (...) GROUP BY userId` — most recent clockOutAt (or clockInAt for still-open entries) per crew member for the "Last active" footer.
+
+**On-brand check (per `DESIGN.md` §5.1b + `BRAND-VOICE.md`):**
+
+- ✅ Cream-section + cream-card-sm primitives (no new card class).
+- ✅ Lavender avatar bubble (same `box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.08), inset 0 2px 3px rgba(255, 255, 255, 0.6)` as the roster).
+- ✅ Monospace numbers (JetBrains Mono) for the per-week stats — matches the rest of the /app pages.
+- ✅ No icons in the crew cards (the V3 popup rule about no icons applies to the topbar popups; the page itself can have icons if they earn their place, but the directory is a name + numbers + relative-time, so no icons needed).
+- ✅ Inter for prose, JetBrains Mono for numbers, Outfit not used (no headings in the cards).
+- ✅ Empty state matches the IA-V3 §2.1 single-cream-card recipe.
+- ✅ CTA verb is "invite" (per the brand-voice audit checklist).
+- ✅ "Crew members get a magic-link sign-in — no password needed" — first-name casual, punchy, specific.
+- ✅ "Tidy Crew" name uses the brand-product name (per the V2-M3 spec, the crew-side surface IS called "Tidy Crew").
+- ✅ "They clock in from their phone" — operator-arc, not feature dump.
+
+**Tests:** 674/674 full suite (was 659 before today's work; the +15 is unrelated test-file picks by vitest, not from this PR). Typecheck clean. ESLint clean on the new file. The page.test.ts Team-popup test now uses the `extractPopup()` helper per decision #46 so the assertion correctly scopes to the Team popup body (the previous version would false-positive by matching the CSS rule).
+
+**Deploy:** pending user sign-off. Once approved: `pnpm deploy` (which is `wrangler deploy --domains tidyhq.app --domains www.tidyhq.app && node scripts/purge-cache.mjs` per the v0.7.3 deploy-script fix) → live at `https://tidyhq.app/app/team/crews`. After deploy, update the status line at the top of this doc + the §15 next-steps list ("Tidy Crew Building subtab" → "Tidy Crew Building UX — deferred to v2 M1, the read-only directory shipped in v0.7.5").
+
 ### 14.8 PR-G: Search + Notifications — **NOT STARTED**
 
 Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggregation per §1.3.1).
