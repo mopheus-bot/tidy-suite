@@ -583,6 +583,19 @@ export const bids = sqliteTable(
      */
     notes: text('notes'),
     /**
+     * Number of rooms in the building this bid is for. Captured
+     * by the chat's "How many rooms?" question (step 5). Defaults
+     * to null on existing rows. Migration 0032 (2026-08-13).
+     */
+    numRooms: integer('num_rooms'),
+    /**
+     * Cleaning segment: 'commercial' or 'residential'. Captured by
+     * the chat's "What kind of cleaning?" question (step 6). Set
+     * as a text column with an enum constraint at the application
+     * layer. Migration 0032 (2026-08-13).
+     */
+    segment: text('segment', { enum: ['commercial', 'residential'] }),
+    /**
      * v3 (2026-08-11): per-bid toggle for which sub-categories render
      * in the proposal PDF line-item sub-line. JSON array of
      * 'count' | 'sqft' | 'hours' | 'rate'. NULL = all four (default).
