@@ -358,15 +358,20 @@ function navRedirect(c: Context, to: string, opts?: { replaceQuery?: string }) {
 app.get('/app/customers', (c) => navRedirect(c, '/app/customers/list'));
 // /app/customers/:id → /app/customers/list?customer=:id (V3 popup
 // pattern — replaces V2's /app/pipeline/customers/:id separate-route
-// approach with the list+query-param popup pattern).
-app.get('/app/customers/:id', (c) => navRedirect(c, '/app/customers/list', { replaceQuery: `customer=${c.req.param('id')}` }));
+// approach with the list+query-param popup pattern). The :id is
+// constrained to 32-char lowercase hex (the generateId() UUID
+// format) so the V3 path /app/customers/list, /app/customers/invoices,
+// etc. don't accidentally match this redirect.
+app.get('/app/customers/:id{[a-f0-9]{32}}', (c) => navRedirect(c, '/app/customers/list', { replaceQuery: `customer=${c.req.param('id')}` }));
 
 // /app/prospects → /app/prospects/list (V3 prospects list — was
 // /app/pipeline/prospects in V2).
 app.get('/app/prospects', (c) => navRedirect(c, '/app/prospects/list'));
 // /app/prospects/:id → /app/prospects/list?prospect=:id (V3 popup
-// pattern).
-app.get('/app/prospects/:id', (c) => navRedirect(c, '/app/prospects/list', { replaceQuery: `prospect=${c.req.param('id')}` }));
+// pattern). Constrained to 32-char hex so the V3 paths
+// /app/prospects/{bids,pipeline,lost,profiles,templates,comms,import}
+// don't match this redirect.
+app.get('/app/prospects/:id{[a-f0-9]{32}}', (c) => navRedirect(c, '/app/prospects/list', { replaceQuery: `prospect=${c.req.param('id')}` }));
 
 // /app/bids → /app/prospects/bids (V3 — was /app/pipeline/bids in V2).
 app.get('/app/bids', (c) => navRedirect(c, '/app/prospects/bids'));
@@ -375,7 +380,9 @@ app.get('/app/bids', (c) => navRedirect(c, '/app/prospects/bids'));
 // the bids list with ?new=1 per the IA-V3.md §3 popup pattern).
 app.get('/app/bids/new', (c) => navRedirect(c, '/app/prospects/bids', { replaceQuery: 'new=1' }));
 // /app/bids/:id → /app/prospects/bids?bid=:id (V3 popup pattern).
-app.get('/app/bids/:id', (c) => navRedirect(c, '/app/prospects/bids', { replaceQuery: `bid=${c.req.param('id')}` }));
+// Constrained to 32-char hex so the V3 path /app/bids/<anything>
+// (in the future, if a /app/bids/* sub-path is added) doesn't match.
+app.get('/app/bids/:id{[a-f0-9]{32}}', (c) => navRedirect(c, '/app/prospects/bids', { replaceQuery: `bid=${c.req.param('id')}` }));
 
 // /app/profiles → /app/prospects/profiles (V3 — was /app/pipeline/profiles in V2).
 app.get('/app/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));
