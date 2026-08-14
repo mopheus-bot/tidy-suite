@@ -1,22 +1,44 @@
 /**
- * /app/bids — Bid list (cream cards).
+ * /app/prospects/bids — Bid list (cream cards).
  *
  * Server-rendered HTML. List of bids with:
  *   - Text search (title contains q, case-insensitive LIKE)
  *   - Status filter (draft/sent/viewed/won/lost)
  *   - Sort (Newest / Oldest / Title A–Z / Title Z–A / Highest / Lowest)
  *
- * URL shape:
- *   /app/bids
- *   /app/bids?q=tower
- *   /app/bids?status=sent
- *   /app/bids?sort=title&dir=asc
- *   /app/bids?q=tower&status=draft&sort=title&dir=asc
+ * URL shape (V3 IA per docs/IA-V3.md §7.1):
+ *   /app/prospects/bids                        — list
+ *   /app/prospects/bids?q=tower                — search
+ *   /app/prospects/bids?status=sent            — filter
+ *   /app/prospects/bids?sort=title&dir=asc     — sort
+ *   /app/prospects/bids?bid=<id>               — bid detail (V3 popup pattern — opens the entity popup)
+ *   /app/prospects/bids?q=tower&status=draft   — combined
+ *
+ * The bid detail popup uses the V3 entity-popup pattern (?bid=<id>
+ * query param, same as /app/customers/list?customer=<id> and
+ * /app/prospects/list?prospect=<id>). The popup body is shared
+ * across the list view, the kanban view (app-bids-pipeline.ts),
+ * and the lost-bids view (app-lost-bids.ts) via
+ * `lib/bid-popup.ts → bidPopupConfig()`. The bid builder is too
+ * complex for a popup, so the create flow stays at the path-based
+ * /app/prospects/bids/generator (the V3 chooser) — the popup is
+ * view-only (`supportsCreate: false` per bid-popup.ts).
+ *
+ * The V2 path-based full-detail page is also live at
+ * /app/prospects/bids/:id (the V2 app-bid-detail.ts handler
+ * re-homed at the V3 path per PR-0A). The "View full bid →"
+ * link in the popup points at the full-detail page.
  *
  * v0.9: redesigned from a sortable table to cream cards to match the
  * rest of the dashboard. Sort moved to a dropdown in the filter bar.
- * The card click opens the bid detail — same affordance as the
- * prospects/customers/profiles cards.
+ * v0.12.14 (2026-08-13): added the entity-popup pattern — card
+ * click opens the shared bid popup (lib/bid-popup.ts). The shared
+ * infra handles chrome + URL state; this page's script handles the
+ * bespoke bits (status pill, monthly calc, PDF row, action visibility).
+ * v0.12.18 (2026-08-14): bid card href + "View full bid" link +
+ * customer link all point at V3 paths (PR-0A retroactive close of
+ * the §9.5.1 deferral — the V2 paths in this file used to 301 to
+ * the V3 paths, now they're direct).
  */
 import { Hono } from 'hono';
 import { and, asc, desc, eq, like, or, type SQL } from 'drizzle-orm';
@@ -52,7 +74,7 @@ type SortField = 'title' | 'status' | 'per_visit' | 'created';
 const STATUSES: BidStatus[] = ['draft', 'sent', 'viewed', 'won', 'lost'];
 const SORT_FIELDS = ['title', 'status', 'per_visit', 'created'] as const;
 const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
-const BASE = '/app/pipeline/bids';
+const BASE = '/app/prospects/bids';
 
 function formatCentsServer(cents: number): string {
   const sign = cents < 0 ? '-' : '';
@@ -158,8 +180,8 @@ function renderBidsList(
           ? `Nothing matches &ldquo;${escape(q)}&rdquo;${status ? ` in ${status}` : ''}.`
           : 'Build your first bid to see it here — or import a sample CSV to see the full pipeline populate.'}</p>
         <div class="action-bar" style="justify-content:center;">
-          <a class="btn btn-primary" href="/app/pipeline/bids/generator">+ New bid</a>
-          <a class="btn" href="/app/import">Import CSV</a>
+          <a class="btn btn-primary" href="/app/prospects/bids/generator">+ New bid</a>
+          <a class="btn" href="/app/prospects/import">Import CSV</a>
           ${status === null && !q ? '<a class="btn" href="/app/pipeline">View pipeline</a>' : ''}
           ${q || status ? `<a class="btn" href="${BASE}">Clear filters</a>` : ''}
         </div>
@@ -192,7 +214,15 @@ function renderBidsList(
             // / send-for-signature actions. The href stays for
             // right-click / screen readers — the shared click handler
             // calls preventDefault.
-            return `<li><a class="bid-card" href="/app/pipeline/bids/${escape(b.id)}"
+            // V3 popup pattern (IA-V3 §3, §7.1): the bid card href
+            // points at the V3 list with ?bid=<id> so right-click
+            // "open in new tab" lands on the popup (the shared
+            // click handler preventDefaults the click and calls
+            // setQueryParam to put the URL in the same shape).
+            // The path-based /app/prospects/bids/:id route still
+            // works as the full-detail fallback (V2→V3 redirects
+            // catch stale /app/pipeline/bids/<id> links).
+            return `<li><a class="bid-card" href="/app/prospects/bids?bid=${encodeURIComponent(b.id)}"
               aria-label="Open ${escape(b.title)}"
               data-entity-card="bid"
               data-entity-id="${escape(b.id)}"
@@ -234,8 +264,8 @@ function renderBidsList(
           <p class="page-sub">Build, save, and send bids to prospects.</p>
         </div>
         <div class="action-bar">
-          <a class="btn btn-primary" href="/app/pipeline/bids/generator">+ New bid</a>
-          <a class="btn" href="/app/import">Import CSV</a>
+          <a class="btn btn-primary" href="/app/prospects/bids/generator">+ New bid</a>
+          <a class="btn" href="/app/prospects/import">Import CSV</a>
         </div>
       </div>
       ${body}
@@ -384,14 +414,15 @@ function renderBidsList(
             lineEl.textContent = lineCount + (lineCount === 1 ? ' line item' : ' line items');
           }
 
-          // Customer link: bind to the customer detail page if
-          // known. The form-value is now an <a> (renderEntityFieldRow
-          // with as="a"), so the href + textContent both live on
-          // the same element.
+          // Customer link: bind to the V3 customers list with
+          // ?customer=<id> popup pattern. The customers list at
+          // /app/customers/list reads ?customer and opens the
+          // customer popup. (Was /app/pipeline/customers/<id>
+          // in V2; the V2→V3 301 redirect catches stale links.)
           var custLink = popup.querySelector('[data-popup="customerName"]');
           if (custLink) {
             if (customerId) {
-              custLink.setAttribute('href', '/app/pipeline/customers/' + encodeURIComponent(customerId));
+              custLink.setAttribute('href', '/app/customers/list?customer=' + encodeURIComponent(customerId));
               custLink.style.color = 'var(--primary)';
             } else {
               custLink.removeAttribute('href');
@@ -408,11 +439,21 @@ function renderBidsList(
           var bidId = card.getAttribute('data-entity-id');
           // "View full bid →"
           var viewFull = popup.querySelector('[data-popup="action-view-full"]');
-          if (viewFull) viewFull.setAttribute('href', '/app/pipeline/bids/' + encodeURIComponent(bidId));
+          // "View full bid →" — the V3 path-based full-detail
+          // page (the popup shows the same info but as a
+          // compact popup; the full-detail page at /:id has the
+          // Quick Edit panel for drafts and the longer status
+          // history).
+          if (viewFull) viewFull.setAttribute('href', '/app/prospects/bids/' + encodeURIComponent(bidId));
           // "Open in builder" — drafts only
           var openBuilder = popup.querySelector('[data-popup="action-open-builder"]');
           if (openBuilder) {
-            openBuilder.setAttribute('href', '/app/pipeline/bids/new?from=' + encodeURIComponent(bidId));
+            // "Open in builder" — drafts only. The builder lives
+            // at the V3 path-based /new route (the multi-step
+            // form lives there; the bid popup is view-only per
+            // bid-popup.ts comment because the builder is too
+            // complex for a popup).
+            openBuilder.setAttribute('href', '/app/prospects/bids/new?from=' + encodeURIComponent(bidId));
             openBuilder.hidden = (status !== 'draft');
           }
           // Download PDF — only if hasPdf
@@ -489,7 +530,9 @@ function renderBidsList(
           }).then(function (data) {
             var newId = data && (data.id || (data.bid && data.bid.id));
             if (newId) {
-              window.location.href = '/app/pipeline/bids?bid=' + encodeURIComponent(newId);
+              // V3 popup pattern: navigate to the V3 list with
+              // ?bid=<id> so the new bid's popup opens.
+              window.location.href = '/app/prospects/bids?bid=' + encodeURIComponent(newId);
             } else {
               window.location.reload();
             }

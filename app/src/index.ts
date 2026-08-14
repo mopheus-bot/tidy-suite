@@ -449,21 +449,26 @@ app.get('/app/prospects/:id{[a-f0-9]{32}}', (c) => navRedirect(c, '/app/prospect
 
 // /app/bids → /app/prospects/bids (V3 — was /app/pipeline/bids in V2).
 app.get('/app/bids', (c) => navRedirect(c, '/app/prospects/bids'));
-// /app/bids/new → /app/prospects/bids/new (path-based — the V2
-// appBidsNew handler at /app/prospects/bids expects the /new
-// sub-path, NOT the V3 popup-pattern ?new=1). The V3 popup-pattern
-// spec (IA-V3.md §3) calls for ?new=1, but adopting the popup
-// pattern here would require re-rendering the bids list page
-// (the "new" form lives in its own route, not in the list). The
-// path-based redirect is a no-rebuild shortcut — same destination
-// page, just via the V2 path shape.
-app.get('/app/bids/new', (c) => navRedirect(c, '/app/prospects/bids/new'));
-// /app/bids/:id → /app/prospects/bids/:id (path-based — the V2
-// appBidDetail handler at /app/prospects/bids expects the /:id
-// sub-path, NOT the V3 popup-pattern ?bid=:id). Same rationale as
-// the /new redirect above. Constrained to 32-char hex so V3
-// sub-paths like /app/bids/new / /app/bids/generator don't match.
-app.get('/app/bids/:id{[a-f0-9]{32}}', (c) => navRedirect(c, `/app/prospects/bids/${c.req.param('id')}`));
+// /app/bids/new → /app/prospects/bids/generator (V3 create entry —
+// the V3 chooser, which then 302s to the workspace for free or
+// chat for paid). The bid popup is view-only (per lib/bid-popup.ts
+// — the bid builder is too complex for a popup, so the create
+// flow stays at the path-based generator + /new route). The V3
+// popup-pattern spec (IA-V3.md §3) calls for ?new=1, but the
+// bid entity doesn't support it (supportsCreate: false), so
+// the create flow goes to the generator.
+app.get('/app/bids/new', (c) => navRedirect(c, '/app/prospects/bids/generator'));
+// /app/bids/:id → /app/prospects/bids?bid=:id (V3 popup pattern —
+// IA-V3.md §3, §7.1, §14.7a). The entity-popup script reads the
+// ?bid=<id> query param and opens the shared bid popup
+// (lib/bid-popup.ts). The popup is the canonical V3 view for
+// bid detail; the path-based /:id route stays live as the
+// "View full details" fallback. Constrained to 32-char hex so
+// V3 sub-paths like /app/bids/new / /app/bids/generator don't
+// match.
+app.get('/app/bids/:id{[a-f0-9]{32}}', (c) =>
+  navRedirect(c, `/app/prospects/bids?bid=${c.req.param('id')}`)
+);
 
 // /app/profiles → /app/prospects/profiles (V3 — was /app/pipeline/profiles in V2).
 app.get('/app/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));
@@ -566,14 +571,18 @@ app.get('/app/pipeline/bids/workspace', (c) => navRedirect(c, '/app/prospects/bi
 // /app/pipeline/bids/chat → /app/prospects/bids/chat. The chat
 // page (V2 appBidChat) moved to the V3 path.
 app.get('/app/pipeline/bids/chat', (c) => navRedirect(c, '/app/prospects/bids/chat'));
-// /app/pipeline/bids/:id → /app/prospects/bids/:id. The :id is
-// constrained to 32-char hex (the generateId() UUID format) per
+// /app/pipeline/bids/:id → /app/prospects/bids?bid=<id> (V3
+// popup pattern — IA-V3.md §3, §7.1, §14.7a). The entity-popup
+// script reads the ?bid=<id> query param and opens the shared
+// bid popup (lib/bid-popup.ts). The popup is the canonical V3
+// view; the path-based /:id route stays live as the "View full
+// details" fallback. The :id is constrained to 32-char hex per
 // the PR-0 hotfix convention (see §14.1) so V3 sub-paths like
 // /app/pipeline/bids/new, /generator, /workspace, /chat don't
 // match this redirect (they have their own literal redirects
 // above, registered first).
 app.get('/app/pipeline/bids/:id{[a-f0-9]{32}}', (c) =>
-  navRedirect(c, `/app/prospects/bids/${c.req.param('id')}`)
+  navRedirect(c, `/app/prospects/bids?bid=${c.req.param('id')}`)
 );
 // /app/pipeline/lost → /app/prospects/lost. The lost-bids page
 // (V2 appLostBids) moved to the V3 path.
