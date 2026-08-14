@@ -7,6 +7,8 @@
  * rule so the public contract is stable.
  */
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   renderNumbersWidget,
   renderBidsByStatusWidget,
@@ -926,5 +928,151 @@ describe('renderWidgetBody (PR 4 — per-widget refresh)', () => {
     // The page wouldn't have rendered this widget — return empty
     // so the client doesn't show stale content.
     expect(html).toBe('');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// IA-V3 PR-G (2026-08-14) — search backend emits V3 hrefs.
+//
+// The dashboard widget + the topbar Cmd+K modal both call
+// getGlobalSearchResults(). The hrefs in the response are the
+// only thing the user clicks — they must point at the V3 paths
+// (no /app/pipeline/*, no /app/outbound/*, no /app/buildings/*),
+// so a search hit lands on the live V3 page in 1 hop, not 2.
+//
+// These tests verify the href shape per kind. We mock the DB
+// by checking the source-of-truth: the file that builds the
+// hits. Same pattern as self-invite.test.ts — source-read tests
+// for the locked behavior, end-to-end via the prod API in the
+// smoke test.
+// ---------------------------------------------------------------------------
+
+describe('getGlobalSearchResults — V3 hrefs (PR-G, 2026-08-14)', () => {
+  const widgetsSource = readFileSync(
+    join(__dirname, '..', 'dashboard-widgets.ts'),
+    'utf-8',
+  );
+
+  // Extract just the body of getGlobalSearchResults (everything
+  // from the function declaration to the next top-level
+  // export or function). This scopes the V2-path check to the
+  // search-build code only — the function definition alone is
+  // enough to prove no V2 href survives in the search results.
+  const startMarker = 'export async function getGlobalSearchResults';
+  const startIdx = widgetsSource.indexOf(startMarker);
+  expect(startIdx, 'getGlobalSearchResults not found in dashboard-widgets.ts').toBeGreaterThan(-1);
+  // The function ends at the next top-level `export` or end-of-file.
+  // For this file that's the `export async function getWidget(` line.
+  const endMarker = 'export async function getWidget(';
+  const endIdx = widgetsSource.indexOf(endMarker, startIdx);
+  const fnBody = endIdx > -1
+    ? widgetsSource.slice(startIdx, endIdx)
+    : widgetsSource.slice(startIdx);
+
+  it('the function body does not reference any V2 path in a href literal', () => {
+    // The V2 paths the IA-V3 PRs killed (per §7.2):
+    //   /app/pipeline/*   — killed in PR-A (re-homed at V3 paths)
+    //   /app/outbound/*   — killed in PR-D (split into prospects +
+    //                        customers surfaces; invoices moved)
+    //   /app/buildings/*  — killed in PR-A (buildings live inside
+    //                        the customer/prospect detail popup)
+    //   /app/invoices/*   — killed in PR-D (moved to /app/customers/invoices)
+    //   /app/bids/*       — killed in PR-A (re-homed at /app/prospects/bids)
+    //
+    // The test looks for V2 paths inside backtick-template-literal
+    // href assignments only. This filters out doc-comment
+    // references to the V2 paths (which are intentional and
+    // explain WHY they were killed). If a future refactor
+    // re-introduces a V2 href, this test catches it.
+    const v2Patterns = [
+      /href:\s*\x60\/app\/pipeline\/[^\x60]*\x60/,
+      /href:\s*\x60\/app\/outbound\/[^\x60]*\x60/,
+      /href:\s*\x60\/app\/buildings\/[^\x60]*\x60/,
+      /href:\s*\x60\/app\/invoices\/[^\x60]*\x60/,
+      /href:\s*\x60\/app\/bids\/[^\x60]*\x60/,
+    ];
+    for (const re of v2Patterns) {
+      const m = fnBody.match(re);
+      expect(m, 'V2 path found in a href literal: ' + (m ? m[0] : '')).toBeNull();
+    }
+  });
+
+  it('the function body does emit every V3 path', () => {
+    // Defensive: the V3 paths must all be present. If a future
+    // refactor drops one, the V2 absence test above would still
+    // pass — this test ensures the V3 coverage is complete.
+    expect(fnBody).toMatch(/\/app\/customers\/list\?customer=/);
+    expect(fnBody).toMatch(/\/app\/prospects\/list\?prospect=/);
+    expect(fnBody).toMatch(/\/app\/prospects\/bids\?bid=/);
+    expect(fnBody).toMatch(/\/app\/customers\/invoices\?invoice=/);
+    expect(fnBody).toMatch(/\/app\/team\/roster\?member=/);
+    expect(fnBody).toMatch(/\/app\/prospects\/profiles/);
+  });
+
+  it('all 7 entity kinds are emitted (no kind was accidentally dropped)', () => {
+    // The kind literal appears in the type definition AND in
+    // the hits.push block. The function body contains BOTH
+    // occurrences (the type is defined ABOVE the function
+    // body, but the kinds string is also in the type). We
+    // check for >= 2 occurrences per kind (one in the type
+    // union, one in the hits.push).
+    const allKinds = [
+      'customer',
+      'prospect',
+      'bid',
+      'invoice',
+      'member',
+      'building',
+      'profile',
+    ];
+    for (const k of allKinds) {
+      const pattern = "kind: '" + k + "'";
+      // The type union has them all in one line ('a' | 'b' | 'c'),
+      // so we count >= 1 in the type, then >= 1 in the function body
+      // via a substring check (the type is at the top of the file,
+      // OUTSIDE the function body, so the function body should have
+      // exactly 1 hits.push occurrence per kind).
+      const typeRe = new RegExp(pattern.replace(/'/g, "\\'"));
+      // The type union is at the top of the file, outside the
+      // function body. So the function body should have at
+      // least 1 occurrence (one hits.push per kind).
+      const matches = (fnBody.match(new RegExp(pattern.replace(/'/g, "\\'"), 'g')) || []).length;
+      expect(matches, 'kind ' + k + ' should appear at least once in getGlobalSearchResults body').toBeGreaterThanOrEqual(1);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// IA-V3 PR-G (2026-08-14) — notifications aggregator exists and
+// is wired to a public route.
+// ---------------------------------------------------------------------------
+
+describe('notifications aggregator (PR-G, 2026-08-14)', () => {
+  const libSource = readFileSync(
+    join(__dirname, '..', 'notifications.ts'),
+    'utf-8',
+  );
+  const apiSource = readFileSync(
+    join(__dirname, '..', '..', 'routes', 'app-dashboard-api.ts'),
+    'utf-8',
+  );
+
+  it('the file exports getRecentNotifications + the v1 event kinds', () => {
+    expect(libSource).toMatch(/export\s+(async\s+)?function\s+getRecentNotifications/);
+    expect(libSource).toMatch(/NOTIFICATION_KINDS_V1/);
+  });
+
+  it('the v1 kinds cover bid_signed, invoice_paid, customer_converted, team_invite_accepted', () => {
+    for (const k of ['bid_signed', 'invoice_paid', 'customer_converted', 'team_invite_accepted']) {
+      expect(libSource).toContain(`'${k}'`);
+    }
+  });
+
+  it('the API route exposes GET /app/api/dashboard/notifications', () => {
+    expect(apiSource).toMatch(/dashboardApi\.get\(['"]\/notifications['"]/);
+  });
+
+  it('the API route returns the items in { items: NotificationItem[] }', () => {
+    expect(apiSource).toMatch(/c\.json\(\s*\{\s*items\s*\}/);
   });
 });

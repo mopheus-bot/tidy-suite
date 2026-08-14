@@ -7169,10 +7169,10 @@ export function renderTopbarV3(opts: {
       </div>
     </div>`;
     rightHtml = `<div class="topbar-right">
-      <button class="icon-btn" type="button" aria-label="Notifications (coming soon)" data-bell-btn disabled>
+      <button class="icon-btn" type="button" aria-label="Notifications" data-bell-btn data-action="open-bell">
         <span class="icon-bell" aria-hidden="true"></span>
       </button>
-      <button class="icon-btn" type="button" aria-label="Search (Cmd+K, coming soon)" data-search-btn disabled>
+      <button class="icon-btn" type="button" aria-label="Search (Cmd+K)" data-search-btn data-action="open-search">
         <span class="icon-search" aria-hidden="true"></span>
       </button>
       <div class="avatar-wrap" data-avatar-wrap>
@@ -7193,6 +7193,481 @@ export function renderTopbarV3(opts: {
     </div>
     ${rightHtml}
   </header>`;
+}
+
+// ---------------------------------------------------------------------------
+// IA-V3 PR-G (2026-08-14) — Topbar modal + drawer (search + bell).
+//
+// Two surfaces live in the same modal-stack component:
+//   1. **Search modal** — opened by Cmd/Ctrl+K, the `/` key
+//      (when not in an input), or the search icon. Uses the
+//      same backend as the dashboard's global search widget
+//      (GET /app/api/dashboard/search), so the topbar modal +
+//      the dashboard widget are 100% the same data; the only
+//      difference is the surrounding UI.
+//   2. **Bell drawer** — opened by the bell icon. Loads from
+//      GET /app/api/dashboard/notifications. Last 20 derived
+//      events for the active org (per IA-V3 §1.3.1). The
+//      notifications are NOT stored rows — they're computed
+//      on-the-fly from the underlying tables.
+//
+// Both surfaces use the same keyboard contract:
+//   - Esc: close
+//   - Click on the backdrop: close
+//   - Tab: cycles within the surface
+//   - Up/Down: navigate results (search modal only)
+//
+// The CSS for both surfaces is inline'd into the markup so
+// page.ts remains the single source of truth for topbar UI.
+// ---------------------------------------------------------------------------
+
+/** Render the search modal + bell drawer. Mounted by renderShell
+ *  for signed-in users. Returns an empty string for signed-out
+ *  users (the topbar right side already shows a "Back" link
+ *  instead of the search/bell icons). */
+export function renderTopbarModals(): string {
+  return `
+    <div class="topbar-modal-backdrop" data-modal-backdrop hidden></div>
+    <div class="topbar-modal" data-search-modal role="dialog" aria-modal="true" aria-label="Search" hidden>
+      <div class="topbar-modal-inner">
+        <div class="topbar-search-input-wrap">
+          <svg class="topbar-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="search" class="topbar-search-input" data-topbar-search-input placeholder="Search customers, prospects, bids, invoices, crew, buildings, profiles…" aria-label="Search" autocomplete="off" />
+          <kbd class="topbar-search-kbd" aria-hidden="true">esc</kbd>
+        </div>
+        <div class="topbar-search-results" data-topbar-search-results aria-live="polite">
+          <div class="topbar-search-empty" data-topbar-search-empty>Start typing to search.</div>
+        </div>
+        <div class="topbar-search-foot muted" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+          <span><kbd>↵</kbd> open</span>
+          <span><kbd>esc</kbd> close</span>
+        </div>
+      </div>
+    </div>
+    <div class="topbar-drawer" data-bell-drawer role="dialog" aria-modal="true" aria-label="Notifications" hidden>
+      <div class="topbar-drawer-head">
+        <h2 class="topbar-drawer-title">Notifications</h2>
+        <button class="topbar-drawer-close" type="button" aria-label="Close notifications" data-bell-close>×</button>
+      </div>
+      <div class="topbar-drawer-body" data-bell-results aria-live="polite">
+        <div class="topbar-drawer-empty">Loading…</div>
+      </div>
+    </div>
+    <style>
+      .topbar-modal-backdrop {
+        position: fixed; inset: 0; z-index: 200;
+        background: rgba(15, 8, 28, 0.55);
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
+      }
+      .topbar-modal {
+        position: fixed; inset: 0; z-index: 201;
+        display: grid; place-items: start center;
+        padding-top: 12vh;
+        padding-left: 16px; padding-right: 16px;
+      }
+      .topbar-modal-inner {
+        width: 100%; max-width: 640px;
+        background: var(--paper, #F5EFE6);
+        color: var(--ink, #241538);
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.6);
+        box-shadow: 0 24px 48px rgba(15, 8, 28, 0.32), 0 2px 6px rgba(15, 8, 28, 0.16);
+        overflow: hidden;
+      }
+      .topbar-search-input-wrap {
+        display: flex; align-items: center; gap: 12px;
+        padding: 16px 20px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      }
+      .topbar-search-icon { color: rgba(0, 0, 0, 0.45); flex-shrink: 0; }
+      .topbar-search-input {
+        flex: 1; min-width: 0;
+        border: 0; outline: 0; background: transparent;
+        font: 500 18px/1.4 'Inter', system-ui, sans-serif;
+        color: var(--ink, #241538);
+      }
+      .topbar-search-input::placeholder { color: rgba(0, 0, 0, 0.45); font-weight: 400; }
+      .topbar-search-kbd {
+        font: 500 11px/1 'JetBrains Mono', ui-monospace, monospace;
+        color: rgba(0, 0, 0, 0.5);
+        background: rgba(0, 0, 0, 0.06);
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 4px;
+        padding: 4px 6px;
+        text-transform: uppercase;
+      }
+      .topbar-search-results {
+        max-height: 56vh; overflow-y: auto;
+      }
+      .topbar-search-empty {
+        padding: 32px 20px;
+        text-align: center;
+        color: rgba(0, 0, 0, 0.55);
+        font-size: 14px;
+      }
+      .topbar-search-hit {
+        display: grid;
+        grid-template-columns: 88px 1fr;
+        grid-template-rows: auto auto;
+        column-gap: 12px;
+        align-items: baseline;
+        padding: 12px 20px;
+        text-decoration: none;
+        color: inherit;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+      }
+      .topbar-search-hit:last-child { border-bottom: 0; }
+      .topbar-search-hit:hover,
+      .topbar-search-hit.is-focused {
+        background: rgba(167, 139, 250, 0.10);
+      }
+      .topbar-search-hit-kind {
+        grid-row: 1 / 3;
+        align-self: center;
+        font: 500 10px/1 'JetBrains Mono', ui-monospace, monospace;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #5a2ca0;
+        background: rgba(167, 139, 250, 0.16);
+        padding: 4px 6px;
+        border-radius: 4px;
+        text-align: center;
+        width: fit-content;
+        height: fit-content;
+      }
+      .topbar-search-hit[data-search-kind="customer"] .topbar-search-hit-kind { background: rgba(199, 90, 60, 0.16); color: #8B0000; }
+      .topbar-search-hit[data-search-kind="bid"] .topbar-search-hit-kind { background: rgba(232, 184, 71, 0.22); color: #8b6914; }
+      .topbar-search-hit[data-search-kind="invoice"] .topbar-search-hit-kind { background: rgba(107, 158, 110, 0.22); color: #2f5d31; }
+      .topbar-search-hit[data-search-kind="member"] .topbar-search-hit-kind { background: rgba(102, 51, 153, 0.18); color: #4F2670; }
+      .topbar-search-hit[data-search-kind="building"] .topbar-search-hit-kind { background: rgba(0, 0, 0, 0.10); color: rgba(0, 0, 0, 0.7); }
+      .topbar-search-hit[data-search-kind="profile"] .topbar-search-hit-kind { background: rgba(232, 184, 71, 0.16); color: #8b6914; }
+      .topbar-search-hit[data-search-kind="prospect"] .topbar-search-hit-kind { background: rgba(167, 139, 250, 0.16); color: #5a2ca0; }
+      .topbar-search-hit-label {
+        font: 500 14px/1.3 'Inter', system-ui, sans-serif;
+        color: var(--ink, #241538);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .topbar-search-hit-sub {
+        font-size: 12px; color: rgba(0, 0, 0, 0.6);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .topbar-search-foot {
+        display: flex; gap: 18px;
+        padding: 10px 20px;
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+        font-size: 11px;
+        color: rgba(0, 0, 0, 0.55);
+      }
+      .topbar-search-foot kbd {
+        font: 500 10px/1 'JetBrains Mono', ui-monospace, monospace;
+        color: rgba(0, 0, 0, 0.65);
+        background: rgba(0, 0, 0, 0.06);
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 3px;
+        padding: 2px 5px;
+        margin-right: 4px;
+        text-transform: uppercase;
+      }
+      .topbar-drawer {
+        position: fixed; top: 0; right: 0; bottom: 0;
+        z-index: 201;
+        width: min(420px, 100vw);
+        background: var(--paper, #F5EFE6);
+        color: var(--ink, #241538);
+        border-left: 1px solid rgba(0, 0, 0, 0.12);
+        box-shadow: -16px 0 32px rgba(15, 8, 28, 0.18);
+        display: flex; flex-direction: column;
+        transform: translateX(0);
+      }
+      .topbar-drawer-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 16px 20px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      }
+      .topbar-drawer-title {
+        margin: 0; font: 600 16px/1 'Inter', system-ui, sans-serif;
+        color: var(--ink, #241538);
+      }
+      .topbar-drawer-close {
+        background: transparent; border: 0;
+        font-size: 24px; line-height: 1;
+        color: rgba(0, 0, 0, 0.55);
+        cursor: pointer;
+        padding: 0; width: 32px; height: 32px;
+        border-radius: 6px;
+      }
+      .topbar-drawer-close:hover { background: rgba(0, 0, 0, 0.06); color: var(--ink, #241538); }
+      .topbar-drawer-body {
+        flex: 1; min-height: 0;
+        overflow-y: auto;
+      }
+      .topbar-drawer-empty {
+        padding: 32px 20px;
+        text-align: center;
+        color: rgba(0, 0, 0, 0.55);
+        font-size: 14px;
+      }
+      .topbar-notif {
+        display: grid;
+        grid-template-columns: 4px 1fr auto;
+        grid-template-rows: auto auto;
+        column-gap: 12px;
+        align-items: center;
+        padding: 14px 20px;
+        text-decoration: none;
+        color: inherit;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+      }
+      .topbar-notif:last-child { border-bottom: 0; }
+      .topbar-notif:hover { background: rgba(167, 139, 250, 0.08); }
+      .topbar-notif-marker {
+        grid-row: 1 / 3;
+        width: 4px; height: 100%;
+        background: var(--accent, #663399);
+        border-radius: 2px;
+      }
+      .topbar-notif[data-notif-kind="bid_signed"] .topbar-notif-marker { background: var(--amber, #E8B847); }
+      .topbar-notif[data-notif-kind="invoice_paid"] .topbar-notif-marker { background: var(--success, #6B9E6E); }
+      .topbar-notif[data-notif-kind="customer_converted"] .topbar-notif-marker { background: var(--primary, #663399); }
+      .topbar-notif[data-notif-kind="team_invite_accepted"] .topbar-notif-marker { background: rgba(0, 0, 0, 0.4); }
+      .topbar-notif-title {
+        font: 500 14px/1.3 'Inter', system-ui, sans-serif;
+        color: var(--ink, #241538);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .topbar-notif-sub {
+        font-size: 12px; color: rgba(0, 0, 0, 0.6);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .topbar-notif-time {
+        font: 500 11px/1 'JetBrains Mono', ui-monospace, monospace;
+        color: rgba(0, 0, 0, 0.5);
+        text-align: right;
+        white-space: nowrap;
+      }
+      .topbar-bell-badge {
+        position: absolute; top: 2px; right: 2px;
+        min-width: 16px; height: 16px; padding: 0 4px;
+        background: var(--accent, #663399);
+        color: #fff;
+        font: 600 10px/16px 'JetBrains Mono', ui-monospace, monospace;
+        text-align: center;
+        border-radius: 8px;
+        box-shadow: 0 0 0 2px var(--ink, #241538);
+      }
+      .topbar-right .icon-btn { position: relative; }
+    </style>
+  `;
+}
+
+/** Inline script that wires the search modal + bell drawer.
+ *  Mounted at the bottom of <body> by renderShell. */
+export function renderTopbarModalsScript(): string {
+  return `
+    <script>
+    (function () {
+      var backdrop = document.querySelector('[data-modal-backdrop]');
+      var searchModal = document.querySelector('[data-search-modal]');
+      var bellDrawer = document.querySelector('[data-bell-drawer]');
+      var searchInput = document.querySelector('[data-topbar-search-input]');
+      var searchResults = document.querySelector('[data-topbar-search-results]');
+      var bellResults = document.querySelector('[data-bell-results]');
+      var searchBtn = document.querySelector('[data-search-btn]');
+      var bellBtn = document.querySelector('[data-bell-btn]');
+      var bellClose = document.querySelector('[data-bell-close]');
+      if (!backdrop || !searchModal || !bellDrawer) return;
+
+      // ---- Focus management ----
+      function isOpen(el) { return !el.hidden; }
+      function openSearch() {
+        // bfcache-bust per the locked lesson 2026-08-11: when the
+        // user opens the modal then closes it, the next open
+        // must be a fresh DOM state — otherwise the input + results
+        // carry over from the previous session (stale query, stale
+        // hit highlighting).
+        closeAll();
+        backdrop.hidden = false;
+        searchModal.hidden = false;
+        if (searchInput) { searchInput.value = ''; searchInput.focus(); }
+        runSearch();
+        document.addEventListener('keydown', onKeydown);
+      }
+      function openBell() {
+        closeAll();
+        backdrop.hidden = false;
+        bellDrawer.hidden = false;
+        loadNotifications();
+        document.addEventListener('keydown', onKeydown);
+      }
+      function closeAll() {
+        backdrop.hidden = true;
+        searchModal.hidden = true;
+        bellDrawer.hidden = true;
+        document.removeEventListener('keydown', onKeydown);
+      }
+      function onKeydown(ev) {
+        if (ev.key !== 'Escape') return;
+        ev.preventDefault();
+        closeAll();
+      }
+
+      // ---- Search ----
+      var debounceId = null;
+      var lastReq = 0;
+      var lastHits = [];
+      var focusedIdx = -1;
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+      }
+      function setEmpty(msg) {
+        searchResults.innerHTML = '<div class="topbar-search-empty" data-topbar-search-empty>' + esc(msg) + '</div>';
+        focusedIdx = -1;
+      }
+      function renderHits(hits) {
+        if (!hits || hits.length === 0) { setEmpty('No matches.'); return; }
+        searchResults.innerHTML = hits.map(function (h, i) {
+          return '<a class="topbar-search-hit" href="' + esc(h.href) + '" data-search-kind="' + esc(h.kind) + '" data-search-idx="' + i + '" tabindex="-1">'
+            + '<span class="topbar-search-hit-kind">' + esc(h.kind) + '</span>'
+            + '<span class="topbar-search-hit-label">' + esc(h.label) + '</span>'
+            + '<span class="topbar-search-hit-sub">' + esc(h.sublabel || '') + '</span>'
+            + '</a>';
+        }).join('');
+        focusedIdx = -1;
+      }
+      function setFocus(idx) {
+        var hits = searchResults.querySelectorAll('.topbar-search-hit');
+        if (hits.length === 0) return;
+        focusedIdx = ((idx % hits.length) + hits.length) % hits.length;
+        hits.forEach(function (el, i) {
+          if (i === focusedIdx) el.classList.add('is-focused');
+          else el.classList.remove('is-focused');
+        });
+        var focused = hits[focusedIdx];
+        if (focused) focused.scrollIntoView({ block: 'nearest' });
+      }
+      function runSearch() {
+        var q = (searchInput.value || '').trim();
+        if (q.length < 1) { setEmpty('Start typing to search.'); return; }
+        var reqId = ++lastReq;
+        fetch('/app/api/dashboard/search?q=' + encodeURIComponent(q) + '&limit=8', {
+          method: 'GET', credentials: 'include',
+          headers: { Accept: 'application/json' },
+        })
+          .then(function (r) {
+            if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
+            return r.json();
+          })
+          .then(function (data) {
+            if (reqId !== lastReq) return;
+            lastHits = (data && data.hits) || [];
+            renderHits(lastHits);
+          })
+          .catch(function () {
+            if (reqId !== lastReq) return;
+            setEmpty('Search failed — try again.');
+          });
+      }
+      if (searchInput) {
+        searchInput.addEventListener('input', function () {
+          if (debounceId) clearTimeout(debounceId);
+          debounceId = setTimeout(runSearch, 180);
+        });
+        searchInput.addEventListener('keydown', function (ev) {
+          if (ev.key === 'ArrowDown') { ev.preventDefault(); setFocus(focusedIdx + 1); }
+          else if (ev.key === 'ArrowUp') { ev.preventDefault(); setFocus(focusedIdx - 1); }
+          else if (ev.key === 'Enter') {
+            var hits = searchResults.querySelectorAll('.topbar-search-hit');
+            var target = focusedIdx >= 0 ? hits[focusedIdx] : hits[0];
+            if (target) { ev.preventDefault(); window.location.href = target.getAttribute('href'); }
+          }
+        });
+      }
+
+      // ---- Notifications ----
+      function loadNotifications() {
+        if (!bellResults) return;
+        bellResults.innerHTML = '<div class="topbar-drawer-empty">Loading…</div>';
+        fetch('/app/api/dashboard/notifications?limit=20', {
+          method: 'GET', credentials: 'include',
+          headers: { Accept: 'application/json' },
+        })
+          .then(function (r) {
+            if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
+            return r.json();
+          })
+          .then(function (data) {
+            var items = (data && data.items) || [];
+            if (items.length === 0) {
+              bellResults.innerHTML = '<div class="topbar-drawer-empty">No notifications yet.</div>';
+              return;
+            }
+            bellResults.innerHTML = items.map(function (n) {
+              return '<a class="topbar-notif" href="' + esc(n.href) + '" data-notif-kind="' + esc(n.kind) + '">'
+                + '<span class="topbar-notif-marker" aria-hidden="true"></span>'
+                + '<span class="topbar-notif-title">' + esc(n.title) + '</span>'
+                + '<span class="topbar-notif-sub">' + esc(n.sublabel || '') + '</span>'
+                + '<span class="topbar-notif-time" data-ts="' + esc(String(n.timestamp)) + '"></span>'
+                + '</a>';
+            }).join('');
+            // Hydrate the relative-time labels.
+            bellResults.querySelectorAll('[data-ts]').forEach(function (el) {
+              var ts = parseInt(el.getAttribute('data-ts') || '0', 10);
+              if (ts > 0) el.textContent = formatRelative(ts);
+            });
+          })
+          .catch(function () {
+            bellResults.innerHTML = '<div class="topbar-drawer-empty">Failed to load — try again.</div>';
+          });
+      }
+      function formatRelative(ms) {
+        var diff = Date.now() - ms;
+        if (diff < 0) return 'just now';
+        var s = Math.floor(diff / 1000);
+        if (s < 60) return 'just now';
+        var m = Math.floor(s / 60);
+        if (m < 60) return m + 'm';
+        var h = Math.floor(m / 60);
+        if (h < 24) return h + 'h';
+        var d = Math.floor(h / 24);
+        if (d < 7) return d + 'd';
+        return Math.floor(d / 7) + 'w';
+      }
+
+      // ---- Wiring ----
+      if (searchBtn) searchBtn.addEventListener('click', openSearch);
+      if (bellBtn) bellBtn.addEventListener('click', openBell);
+      if (bellClose) bellClose.addEventListener('click', closeAll);
+      backdrop.addEventListener('click', closeAll);
+      // Global keyboard: Cmd/Ctrl+K opens the search modal;
+      // '/' opens it too (only when the user isn't typing in
+      // an input/textarea/contenteditable). Esc closes (handled
+      // by the openAll-attached keydown).
+      document.addEventListener('keydown', function (ev) {
+        var isMeta = ev.metaKey || ev.ctrlKey;
+        if (isMeta && (ev.key === 'k' || ev.key === 'K')) {
+          ev.preventDefault();
+          openSearch();
+          return;
+        }
+        if (ev.key === '/' && !isOpen(searchModal) && !isOpen(bellDrawer)) {
+          var t = ev.target;
+          var tag = t && t.tagName ? t.tagName : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+          if (t && t.isContentEditable) return;
+          ev.preventDefault();
+          openSearch();
+        }
+      });
+    })();
+    </script>
+  `;
 }
 
 export type TabSubnavItem = {
@@ -7663,6 +8138,8 @@ export function renderShell(opts: {
   </script>
   ${env === 'signed-in' && orgs && orgs.length > 0 ? renderOrgPickerDialog({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
   ${env === 'signed-in' && orgs && orgs.length > 0 ? orgPickerScript({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
+  ${env === 'signed-in' ? renderTopbarModals() : ''}
+  ${env === 'signed-in' ? renderTopbarModalsScript() : ''}
 </body>
 </html>`;
 }

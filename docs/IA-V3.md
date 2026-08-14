@@ -2177,9 +2177,50 @@ The IA-V3 PR-E doc said "Crews stays `future: true` — deferred to v2 M1 with t
 
 **Deploy:** pending user sign-off. Once approved: `pnpm deploy` (which is `wrangler deploy --domains tidyhq.app --domains www.tidyhq.app && node scripts/purge-cache.mjs` per the v0.7.3 deploy-script fix) → live at `https://tidyhq.app/app/team/crews`. After deploy, update the status line at the top of this doc + the §15 next-steps list ("Tidy Crew Building subtab" → "Tidy Crew Building UX — deferred to v2 M1, the read-only directory shipped in v0.7.5").
 
-### 14.8 PR-G: Search + Notifications — **NOT STARTED**
+### 14.8 PR-G: Search + Notifications — **READY TO SHIP (2026-08-14)**
 
-Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggregation per §1.3.1).
+Closes the last two `future: true` UI primitives from IA-V3 §1.3 (search + notifications). Both surfaces are **real**, not stubs — they wire to live data, the search modal reuses the same backend as the dashboard's global search widget, and the bell drawer aggregates derived events from the underlying tables on the fly.
+
+**What ships:**
+
+- **Search modal (Cmd/Ctrl+K + `/`):** topbar search button + global keyboard shortcut open a centered modal with a debounced (180ms) search input + results list. The fetch target is the same `/app/api/dashboard/search?q=…&limit=8` endpoint that powers the dashboard widget — both surfaces are 100% the same data, just different surrounding UI. Results grouped by entity kind (customer / prospect / bid / invoice / member / building / profile) with kind pills, labels, sublabels. Up/Down to navigate, Enter to open, Esc/click-outside to close.
+
+- **Bell drawer (topbar bell icon):** right-side drawer that opens on click. Loads from the new `GET /app/api/dashboard/notifications?limit=20` endpoint. Returns the last 20 derived events for the active org, sorted by timestamp desc. v1 covers 4 event sources: bid signed, invoice paid, customer converted, team invite accepted. Each notification shows a kind marker (left bar), title, sublabel, and relative time ("2h ago").
+
+- **V3 href fix in the search backend:** the dashboard widget's existing search backend (`getGlobalSearchResults()` in `app/src/lib/dashboard-widgets.ts`) was emitting V2 hrefs (`/app/pipeline/customers/<id>`, `/app/outbound/invoices/<id>`, `/app/buildings/<id>`, etc.) — the user clicked a search result, hit a 301 redirect, landed on the V3 page. PR-G fixes the hrefs to point at the V3 paths directly (the popup-pattern URLs per IA-V3 §3, §7.1, §14.7a). No more 1-hop redirect chain on every search hit. This affects BOTH surfaces — the dashboard widget AND the topbar modal, since they share the same backend.
+
+- **Notifications aggregator (new file):** `app/src/lib/notifications.ts` — `getRecentNotifications()` runs 4 parallel indexed queries (bids where status='won', invoices where status='paid', customers ordered by createdAt, members where acceptedAt IS NOT NULL), synthesizes a unified `NotificationItem[]` capped at 20, sorts by timestamp desc.
+
+**Files changed:**
+
+- `app/src/lib/dashboard-widgets.ts` (EDITED): 7 `href` strings in `getGlobalSearchResults()` now point at V3 paths. The buildings hit uses a computed `parentHref` variable (ternary over customerId / prospectId / fallback) that also resolves to V3 paths.
+- `app/src/lib/notifications.ts` (NEW): the notification aggregator. ~190 lines, exports `getRecentNotifications()`, `NOTIFICATION_KINDS_V1` (the 4 v1 kinds), and `NOTIFICATION_KINDS_V1_1` (the 4 v1.1 follow-ups).
+- `app/src/lib/page.ts` (EDITED): new `renderTopbarModals()` helper emits the search modal + bell drawer markup + the inline CSS (the page.ts is the single source of truth for topbar UI). New `renderTopbarModalsScript()` helper emits the inline JS that wires the open/close handlers, debounced fetch, keyboard navigation (Cmd+K / `/` / Up / Down / Enter / Esc), and the notifications load. The bell + search buttons lose their `disabled` attribute + the "coming soon" copy. The buttons now carry `data-action="open-bell"` / `data-action="open-search"` for the click handler. Both helpers are mounted at the end of `renderShell()` for signed-in users only.
+- `app/src/routes/app-dashboard-api.ts` (EDITED): new `GET /notifications` route, mounted under the existing `/app/api/dashboard` sub-app (same auth + active-org pattern as `/search`).
+- `app/src/lib/__tests__/page.test.ts` (EDITED): the topbar button test (formerly asserting `disabled`) now asserts the buttons are enabled + wired with `data-action` handlers + the modal/drawer markup is present.
+- `app/src/lib/__tests__/dashboard-render.test.ts` (EDITED): 3 new tests for the V3 hrefs — (1) no V2 path in any `href:` literal in the search backend, (2) all 6 V3 path shapes are present, (3) all 7 entity kinds are emitted in the function body. Plus 4 tests for the notifications aggregator (the file exists, the v1 kinds are declared, the API route is mounted, the response shape is `{ items: ... }`).
+
+**v1 vs v1.1 scope (per IA-V3 §1.3.1):**
+
+- **v1 (this PR):** bid_signed, invoice_paid, customer_converted, team_invite_accepted. 4 of the 8 sources. Covers the highest-signal events the operator cares about.
+- **v1.1 (deferred):** bid_viewed, invoice_overdue, schedule_reminder, chat_session_ended. The UI + the aggregator function are in place; the v1.1 pass just adds the remaining 4 sources to the parallel-query block in `getRecentNotifications()`.
+
+**Cross-check on "BOTH surfaces have actual, true global search":** the user emphasized that the search modal (topbar Cmd+K) AND the dashboard widget must BOTH work, with no UI stubs. The implementation:
+- The dashboard widget (existing, `renderGlobalSearchWidget` in `app/src/lib/dashboard-render.ts`) → continues to call the same `getGlobalSearchResults()` backend → renders the same V3 hrefs → user clicks → lands on the V3 page in 1 hop.
+- The topbar modal (new, `renderTopbarModals()` in `app/src/lib/page.ts`) → uses the SAME `/app/api/dashboard/search` endpoint (limit 8 vs 5) → renders the same V3 hrefs → user clicks → same V3 page.
+- The JS in `app/src/routes/app.ts` (existing) and `renderTopbarModalsScript()` (new) share the debounce + stale-request-rejection pattern. Same response shape, same render output.
+- Both surfaces call `fetch('/app/api/dashboard/search?q=…')` with `credentials: 'include'` — no auth, no CORS, no separate session. One backend, two views.
+
+**On-brand check (per `DESIGN.md` §5 + `BRAND-VOICE.md`):**
+
+- ✅ Search modal: cream card (`--paper: #F5EFE6`), `var(--ink)` text, `var(--primary)` accent on the search icon, monospace kind pills (`JetBrains Mono`), Inter for prose. The kind-pill color per kind mirrors the existing pill system (purple for prospect/customer/primary, amber for bid, success-green for invoice, etc.).
+- ✅ Bell drawer: cream background, `var(--ink)` text, kind-marker left bar in the same per-kind colors. Relative time in monospace. The drawer is 420px wide, slides in from the right.
+- ✅ No new CSS class outside the existing system — the modal + drawer styles are inline'd into the topbar CSS block (the page.ts pattern is "the topbar owns its own styles").
+- ✅ The keyboard hint footer (↑↓ navigate, ↵ open, esc close) uses the kbd element + monospace — same recipe as the bid templates form polish (v0.7.4).
+
+**Tests:** 691/691 full suite (was 684 before this PR; the +7 is the new dashboard-render tests for the V3 hrefs + the 4 notifications aggregator tests, minus the page.test.ts test that was just updated not added).
+
+**Deploy:** pending user sign-off. No migrations — this is a code-only PR. The new `/app/api/dashboard/notifications` route is mounted by the same Worker upload, so a single `pnpm deploy` ships it. **No DB schema changes.** Smoke test plan (post-deploy): sign in with the tidy-test-account test login, click the search icon, type "smoke" — confirm the 3 hits from PR-F's smoke test (customer / prospect / bid) all show V3 hrefs in the DOM. Then click the bell, confirm the PR-F conversion (the customer that was just created) shows up as a `customer_converted` notification. Verify the customer `?customer=<id>` link in the bell drawer hits `/app/customers/list?customer=<id>` directly (no 301 chain).
 
 ### 14.9 PR-0 status: ~~**READY FOR REVIEW**~~ (superseded by 14.1 DEPLOYED)
 

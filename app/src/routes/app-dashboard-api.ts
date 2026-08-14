@@ -352,6 +352,37 @@ dashboardApi.get('/search', async (c) => {
   }
 });
 
+// IA-V3 PR-G (2026-08-14): GET /notifications
+//
+// Powers the topbar bell drawer. Returns the last 20 derived
+// events for the active org, sorted by timestamp desc. The
+// events are NOT stored rows — they're computed on-the-fly
+// from the underlying tables (bids, invoices, customers,
+// members). See src/lib/notifications.ts for the source
+// mapping + the v1.1 follow-ups.
+//
+// v1 scope: bid_signed, invoice_paid, customer_converted,
+// team_invite_accepted. v1.1 will add bid_viewed,
+// invoice_overdue, schedule_reminder, chat_session_ended.
+dashboardApi.get('/notifications', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'unauthorized' }, 401);
+  const org = await resolveActiveOrg(c);
+  if (!org) return c.json({ error: 'no_active_org' }, 404);
+  const limit = Math.min(parseInt(c.req.query('limit') || '20', 10) || 20, 20);
+  try {
+    const { getRecentNotifications } = await import('../lib/notifications');
+    const items = await getRecentNotifications(c.env, org.id, limit);
+    return c.json({ items }, 200, { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    console.error('[dashboard] notifications failed for org', org.id, err);
+    return c.json(
+      { error: 'notifications_failed', message: (err as Error).message },
+      502,
+    );
+  }
+});
+
 dashboardApi.put('/layout', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'unauthorized' }, 401);
