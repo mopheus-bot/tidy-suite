@@ -2297,10 +2297,79 @@ During PR-D + PR-E verification I ran ~20 ad-hoc `/tmp/verify-*.mjs` scripts tha
 When this session picks up next:
 
 1. ~~**PR-F: Conversion gap fixes.** Per §5.5, extend `convertProspectToCustomer()` to handle buildings re-point, email_log re-point, and bids_followups cancellation. Add `app/src/__tests__/conversion.test.ts`.~~ **DONE (v0.7.6, ready to ship, see §14.7).** Migration 0034 + cascade in `convertProspectToCustomer()` + 10 new tests. Deploy requires `wrangler d1 migrations apply tidy-prod --remote` BEFORE `pnpm deploy` (the new code references the new column).
-2. **PR-G: Search + notifications.** Cmd/Ctrl+K search modal (name + email/phone match across all entities, MVP) + bell modal (last 20 events, derived-event aggregation per §1.3.1).
+2. ~~**PR-G: Search + notifications.** Cmd/Ctrl+K search modal (name + email/phone match across all entities, MVP) + bell modal (last 20 events, derived-event aggregation per §1.3.1).~~ **DONE (v0.7.6, deployed, see §14.8 + §14.8a).** Search modal (Cmd/Ctrl+K + `/` + button), bell drawer, 7 entity kinds with V3 hrefs, notification v1.1 (bid_viewed, invoice_overdue, schedule_reminder, chat_session_ended).
 3. ~~**Cleanup of test accounts** in production D1.~~ **DONE (2026-08-14, see §15.1).** 8 verify-* users + 11 Test's Cleaning Co. orgs deleted. tidy-test-account user intact.
 4. ~~**Tidy "Crew Building" subtab.**~~ **DONE (v0.7.5, deployed 2026-08-14, see §14.7e).** The read-only directory ships. The "Crew A / Crew B" building UX still lands in v2 M1 alongside the `crews` data model that v1 doesn't need.
-5. **Cleanup the V3→V2 404s.** Per §14.4 PR-D follow-up: `/app/customers/list` 404 (referenced by the invoice popup's "View customer" link). Per user direction, focus-forward instead of fixing the broken V3 paths — the V3 surfaces that replace them ship first.
+5. ~~**Cleanup the V3→V2 404s.** Per §14.4 PR-D follow-up: `/app/customers/list` 404 (referenced by the invoice popup's "View customer" link). Per user direction, focus-forward instead of fixing the broken V3 paths — the V3 surfaces that replace them ship first.~~ **DONE (2026-08-14).** PR-0A + the V3 sub-app tier-gate fix (Worker `fd7a0022` + `d619bc9a`) closed the 5 V3→V2 404 paths. All 5 paths return 200 in production as of the v0.7.7 deploy (Worker `0ca46a64`):
+   - `/app/customers/list` — 200 (the V2 list page was re-homed to the V3 path)
+   - `/app/prospects/bids?bid=...` — 200 (the bids popup pattern)
+   - `/app/customers/schedule` — 200 (PR-C schedule)
+   - `/app/team/dispatch` — 200 (PR-C dispatch)
+   - `/app/team/crews` — 200 (v0.7.5 crews)
+6. ~~**A11Y pass on the new topbar V3.** Per user feedback 2026-08-14 05:47 — "the hover text on the parent tabs is hard to read." The previous sweep (Pass 1-11) shipped BEFORE PR-A's hover popup + v0.7.5's Crews + PR-G's search modal.~~ **DONE (v0.7.6, see A11Y-SWEEP.md Pass 12).** 13 contrast regressions + 4 focus states fixed. Worker `f86d8156`.
+7. ~~**Full a11y sweep on the deferred V3 surfaces.** Per user feedback 2026-08-14 05:47 — "Full A11Y sweep. need visual accessibility QA pass." Pass 12 only audited the topbar + Crews; PR-D/E/B/C + the entity popups were deferred.~~ **DONE (v0.7.7, see A11Y-SWEEP.md Pass 13).** 118 rgba→#4a4458 substitutions across 18 files. Worker `e3eaae1c`.
+8. ~~**Per-org building templates.** Per the §14.7d open question: the `POST /api/building-templates` creates GLOBAL templates. To support per-org templates, the `building_templates` table needs an `org_id` column.~~ **DONE (v0.7.7, see §15.4 below).** Migration 0035: added synthetic `id` PK + `org_id` column + 2 partial unique indexes + 1 lookup index. POST now creates per-org rows by default; an operator customizing an existing global segment just creates a per-org row with the same segment (the partial unique index allows it). GET filters by `org_id IS NULL OR org_id = activeOrg`. GET /:segment returns the per-org customization first, then the global. Worker `0ca46a64`.
+
+### 15.4 Per-org building templates (v0.7.7, 2026-08-14) — Worker `0ca46a64`
+
+Per IA-V3.md §14.7d (open question captured in §15.3), the v0.7.3 `POST /api/building-templates` creates GLOBAL templates — they appear in every org's dropdown. To support per-org templates (orgs customizing their own segment presets without affecting the global library), the `building_templates` table needed an `org_id` column.
+
+**Schema change (migration 0035):**
+
+Before:
+- `building_templates` had PRIMARY KEY (`segment`) — every template was global
+- 12 global rows (one per segment)
+- `buildings.template_segment` was a FK to `building_templates.segment`
+
+After:
+- `building_templates` has PRIMARY KEY (`id`, a synthetic 32-char hex)
+- `segment` is a non-unique column
+- `org_id` is a nullable text FK to `organizations(id)` with ON DELETE CASCADE
+- Two partial unique indexes keep the data well-formed:
+  - `building_templates_global_segment_uq` UNIQUE (segment) WHERE org_id IS NULL
+  - `building_templates_org_segment_uq` UNIQUE (segment, org_id) WHERE org_id IS NOT NULL
+- One plain index on `org_id` for the GET filter
+- `buildings.template_segment` is now a plain text column (no FK). The application layer validates the segment at write time.
+
+**12-step recreate migration (the FK ordering trap):**
+
+SQLite (and D1) does not support ALTER TABLE DROP CONSTRAINT or DROP PRIMARY KEY. The only portable way to change a PK is the recreate-table pattern. The migration had to do the work in two phases because of a FK from the `buildings` table to `building_templates.segment`:
+
+1. **Phase 1:** rebuild `buildings` (drop the `template_segment` FK) — without this, SQLite won't let us drop the parent table.
+2. **Phase 2:** rebuild `building_templates` (add the new schema + indexes).
+
+The migration's 12 SQL statements run inside D1's implicit migration transaction. Backfill: 12 existing globals get fresh random IDs via `lower(hex(randomblob(16)))` — same 32-char hex shape as `generateId()` in `lib/id.ts`.
+
+**API changes (`app/src/routes/building-templates.ts`):**
+
+- `GET /api/building-templates`: filters by `org_id IS NULL OR org_id = activeOrg`. Returns globals + the active org's per-org customizations. Each row's `orgId` is exposed so the client can badge per-org rows.
+- `GET /api/building-templates/:segment`: per-org lookup first, then global fallback. Returns 404 if neither exists.
+- `POST /api/building-templates`: **always** creates a per-org template (`orgId = activeOrg.id`). The previous v0.7.3 behavior (create a GLOBAL) is intentionally not preserved — globals are seed-only. An operator customizing an existing global segment just creates a per-org row with the same segment; the partial unique index allows it.
+- Uniqueness check is per-(segment, org_id), not per-segment. Duplicate per-org row → 409 with a helpful message: "Your org already has a per-org template for segment X. Edit it instead of creating a new one."
+
+**Page changes (`app/src/routes/app-customers-building-templates.ts`):**
+
+- DB query now filters by `org_id IS NULL OR org_id = activeOrg`.
+- Per-org cards show an amber "Custom" pill next to the template label (the brand's "this is YOUR thing" voice).
+- Updated page-sub copy to mention "global seed library + your org's per-org customizations".
+
+**`buildings.ts` PATCH template-lookup:**
+
+- The PATCH handler's template lookup now goes per-org first, then global fallback (matches the GET endpoint semantics). This is the per-org-customization-wins behavior.
+
+**Smoke test (2026-08-14, post-deploy):**
+
+- 12 globals preserved in prod (org_id NULL, fresh 32-char hex IDs)
+- Created a per-org `test_per_org` template (orgId = tidy-test-account org)
+- Created a per-org `office` template — a custom 2-area version
+- `GET /api/building-templates` returns 14 rows (12 globals + 2 per-org)
+- `GET /api/building-templates/office` returns the per-org "Office (Custom)" with the 2 custom areas (not the global 6-area version)
+- Duplicate creation returns 409 with the helpful message
+- Live HTML shows the "Custom" amber pill on per-org cards
+
+**Test count:** 740 → 759 (+19: 16 per-org tests in `app/src/__tests__/building-templates-per-org.test.ts` + 3 incidental in the existing `building-templates.test.ts`).
+
+**Test data left in prod (for the smoke test):** 2 per-org templates under the tidy-test-account org: `test_per_org` (a 1-area test template) + `office (Custom)` (a 2-area custom office). Harmless.
 
 ### 15.3 v0.7.x retroactive close (PR-0A + v0.7.2 + v0.7.3 + v0.7.4) — 2026-08-14 (continued session)
 

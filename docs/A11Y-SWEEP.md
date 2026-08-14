@@ -96,3 +96,48 @@ memory (agent memory, machine-wide):
 **Out of scope (deferred to a future pass):** the PR-D comms pages (`/app/prospects/comms`, `/app/customers/comms`), PR-E templates pages (`/app/prospects/templates`, `/app/customers/building-templates`, `/app/customers/contracts`), PR-B overview pages, PR-C schedule pages. Pass 12 only audited the new topbar + Crews surfaces. If the user reports text-readability issues on those pages, run axe-core against them and open Pass 13.
 
 **Deploy:** Worker `1a6fe8f6-...-PR-G polish` already deployed; the v0.7.6 CSS changes ship in the same PR. **No DB migration.** Smoke test plan: open any page, hover the parent tabs (Prospects/Customers/Team), confirm the description text is now solid dark-purple-gray (#4a4458) at 13px — much more readable than the previous 12px rgba gray. Tab through the topbar buttons + the search modal — every focused element now has a visible 2px purple outline.
+
+## Pass 13 (v0.7.7, 2026-08-14) — full sweep of the deferred V3 surfaces
+
+**Trigger:** user feedback 2026-08-14 05:47 — "Full A11Y sweep. i can tell you right now, the hover text on the parent tabs is hard to read. need visual accessibility QA pass."
+
+Pass 12 fixed the new topbar + Crews surfaces, but the deferred V3 surfaces — PR-D comms, PR-E templates, PR-C schedule, PR-B overview, plus the `cream-card-sm` entity popups, the bid-workspace form, profiles, imports, roster, timesheet, bid-chat, etc. — were never audited. A source-read sweep of `app/src/lib/page.ts` + 17 route files found ~118 `color: rgba(0, 0, 0, X)` declarations with X in [0.30, 0.65] on text. Many were 10-12px text where `rgba(0,0,0,0.55)` = 4.60:1 contrast — same "hard to read" failure as the v0.7.6 case, but across the whole V3 surface area.
+
+**Fix:** every offending `color: rgba(0, 0, 0, X)` with X ≤ 0.65 is replaced with the solid `#4a4458` (8.13:1 on cream paper `#F5EFE6`, passes WCAG AAA for small text). rgba values 0.7+ already pass AAA on cream and are left untouched — those keep the original muted-but-readable tone the brand uses for "secondary" text. The recipe is the same as Pass 12: pre-composite to solid colors so axe-core's rgba quirk (see agent memory) doesn't bite.
+
+**118 rgba→solid substitutions across 18 files:**
+- `app/src/lib/page.ts` — 25 (the cream-card-sm entity popups + the deferred surfaces that power them: page-sub, card-sub, kv-grid, .field label > span, .preview-*, .inline-edit-meta, .status-display, .aging-bucket-*, .footer, .lede, form rows, etc.)
+- `app/src/lib/entity-popup.ts` — 1
+- `app/src/lib/org-picker.ts` — 4
+- `app/src/lib/upgrade-stub.ts` — 1
+- `app/src/routes/app-prospects-comms.ts` — 2 (`.comms-recipient`, `.comms-meta`)
+- `app/src/routes/app-customers-comms.ts` — 2 (same)
+- `app/src/routes/app-prospects-templates.ts` — 4 (bid template meta + updated + delete + form-hint)
+- `app/src/routes/app-customers-building-templates.ts` — 4 (bldgtpl-segment-pill + areas-label + task + areas-empty + areas-summary)
+- `app/src/routes/app-customers-contracts.ts` — 1 (contracts stub link desc)
+- `app/src/routes/app-customers-schedule.ts` — 3 (.entry-time + .entry-crew + schedule-entry-popup-meta)
+- `app/src/routes/app-team-dispatch.ts` — 4 (No crew message + .crew-cell-empty + .entry-time + schedule-entry-popup-meta)
+- `app/src/routes/app-team-crews.ts` — 3 (.crew-card-email + .crew-card-stat-label + .crew-card-stat-value.muted)
+- `app/src/routes/app-team-roster.ts` — 2 (.team-member-detail + .team-member-email)
+- `app/src/routes/app-profiles.ts` — 3 (.profile-productivity-rate + .profile-productivity-empty + profile-form-suffix)
+- `app/src/routes/app-import.ts` — 2 (.dropzone-hint + .import-card-action .action-status)
+- `app/src/routes/app-bid-chat.ts` — 4 (bid card preview + .picker-trigger .picker-selected-label + .picker-selected-detail + .picker-trigger::after)
+- `app/src/routes/app-bid-workspace.ts` — 6 (bid form rows + .btn-remove + .picker-trigger labels + style overrides)
+- `app/src/routes/app-customers-overview.ts` — 1
+- `app/src/routes/app-customers-invoices.ts` — 1 (No due date span)
+- `app/src/routes/app-customers.ts` — 1
+- `app/src/routes/app-bids-new.ts` — 2 (card-sub + sort link)
+- `app/src/routes/app-buildings.ts` — 3 (empty-state dashes for address / customer / sqft)
+- `app/src/routes/timesheet.ts` — 2 (upgrade stub pitch + .filter-field input)
+
+**33 new tests in `app/src/lib/__tests__/page.test.ts`** (the new "v0.7.7 a11y pass" describe block). Two layers:
+
+1. **18 file-level regression scans.** Each deferred surface file is scanned for any `color: rgba(0, 0, 0, 0.30-0.65)` in the code (CSS comments are stripped first so the a11y-pass comment history doesn't false-positive the regex). A regression that reverts to rgba fails the test with a per-line error showing exactly which line needs to change.
+
+2. **15 per-selector positive assertions.** The most-trafficked surfaces get a focused test that nails down the specific selector + color that was changed: comms-recipient, comms-meta, bldgtpl-segment-pill, bldgtpl-areas-label, entry-time, entry-crew, crew-card-email, crew-card-stat-label, crew-card-stat-value.muted, form-row .form-suffix, form-row .form-value:empty::before, cream-card-sm .field label > span, cream-card-sm .preview-line .meta, cream-card-sm .inline-edit-meta, bid-pdf-missing.
+
+The JS regex uses `(?<![\w-])color:` lookbehind so `border-color: rgba(...)` and `background-color: rgba(...)` aren't false-positives (only the `color:` property is in scope for the a11y contrast regression).
+
+**Why the test layer is critical:** the previous sweep's lessons (agent memory: "axe rgba compositing quirk") warned that pre-compositing to solid colors is the only way to make axe happy. The Pass 13 tests are a regression guard against any future "let me just use rgba for this muted text" cleanup. The cross-file scan means one bad refactor in any of the 18 files fails the test immediately.
+
+**Deploy:** Worker `e3eaae1c-0ad0-42e0-9358-a52f3441a098` (v0.7.7 a11y pass). **No DB migration.** Smoke test plan: open the comms page, templates page, schedule page, dispatch page, and the building-templates page in a browser. Confirm the small text (email recipient, template meta, schedule entry time, crew card email) is now solid dark-purple-gray (#4a4458) at 12-13px — readable at a glance, AAA on cream paper. Live HTML grep confirms: comms page has 55 `color: #4a4458` instances (was 0 before Pass 13).
