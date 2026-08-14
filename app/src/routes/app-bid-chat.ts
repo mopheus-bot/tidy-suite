@@ -388,7 +388,7 @@ appBidChat.get('/', async (c) => {
       .update(schema.chatSessions)
       .set({ currentStep: 0, answersJson: '{}', updatedAt: new Date() })
       .where(eq(schema.chatSessions.id, sessionRow.id));
-    return c.redirect('/app/pipeline/bids/chat');
+    return c.redirect('/app/prospects/bids/chat');
   }
 
   // Build the picker card HTML for select-kind questions (customer /

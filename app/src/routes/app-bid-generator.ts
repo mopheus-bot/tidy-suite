@@ -56,12 +56,13 @@ appBidGenerator.get('/', async (c) => {
   const currentTier: Tier = trial.tier;
 
   // Free users go straight to the manual builder. Paid users (Solo+)
-  // get the guided chat. Both paths land on /app/pipeline/bids/workspace
-  // with the fields pre-filled.
+  // get the guided chat. Both paths land on /app/prospects/bids/workspace
+  // (the V3 path — was /app/pipeline/bids/workspace in V2; the
+  // V2→V3 301 redirect catches any stale internal links).
   const isPaid = hasTierAtLeast(currentTier, 'solo');
   const target = isPaid
-    ? '/app/pipeline/bids/chat'
-    : '/app/pipeline/bids/workspace';
+    ? '/app/prospects/bids/chat'
+    : '/app/prospects/bids/workspace';
 
   // 302 to the destination. No body — the chooser is a router now,
   // not a 3-card page.
