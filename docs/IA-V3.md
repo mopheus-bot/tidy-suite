@@ -2126,6 +2126,53 @@ When this session picks up next:
 4. **Tidy "Crew Building" subtab.** The `/app/team/crews` subtab stays `future: true` until v2 M1 (needs a `crews` data model + a UI). Future scope, not in this session.
 5. **Cleanup the V3→V2 404s.** Per §14.4 PR-D follow-up: `/app/customers/list` 404 (referenced by the invoice popup's "View customer" link). Per user direction, focus-forward instead of fixing the broken V3 paths — the V3 surfaces that replace them ship first.
 
+### 15.3 v0.7.x retroactive close (PR-0A + v0.7.2 + v0.7.3 + v0.7.4) — 2026-08-14 (continued session)
+
+The earlier closeout at §15 covered PR-A through PR-E + v1.1 polish (9 deploys). This continued session closed out the §9.5.1 V2→V3 redirect deferral + the topnav polish work the user requested. Four PRs, 7 deploys total (one was a hotfix after a real-but-hidden issue).
+
+**PR-0A — V2→V3 redirect close + V2 handler re-homing (commit `48e6961`, Worker `2204cd54` then `71f3ac4a`):**
+
+Per §9.5.1, the V2→V3 redirects were supposed to ship with PR-A (kills `/app/pipeline/*`) and PR-B (kills `/app/team`, `/app/import`, `/app/pipeline/profiles`). PR-A through PR-E shipped without installing them. Result: V2 routes kept serving live V2 pages, and the V3 sub-pages (e.g. `/app/prospects/bids`) returned 404.
+
+The fix is **URL remapping, not page rebuilds** (per user direction: "i don't really think we need to redo any pages. like why are we doing that? i'm only restructuring tabs. what's the benefit?"). 12 V2 handler mounts re-homed at V3 paths (same code, new URL). 13 V2→V3 301 redirects installed. The V0 redirect targets for `/app/bids/new` and `/app/bids/:id` were updated from V2 path-based to V3 popup-pattern query-based (`?new=1` / `?bid=<id>`).
+
+**Internal c.redirect fix (commit `f76afef`):** `app-bid-generator.ts` and `app-bid-chat.ts` were still 302-ing to V2 paths internally. Pointed them at V3 paths so the user doesn't get a 2-hop redirect (handler 302 → V2 URL → V3 URL via 301).
+
+**`wrangler deploy --domains` flag (commit `f89c6af`):** wrangler 4.x doesn't re-bind custom domains on plain `wrangler deploy`. The new code uploaded to workers.dev, but `tidyhq.app` kept routing to the previous Worker version. The wrangler.toml comment predicted this. Fixed: `pnpm deploy` now always uses `wrangler deploy --domains tidyhq.app --domains www.tidyhq.app`. This is a wrangler quirk, not Tidy-specific — the comment in the wrangler.toml file is the source of truth.
+
+**Bids popup pattern (commit `6f6a4e5`, Worker `34f0f3f5`):** the bids sub-tab now uses the V3 entity-popup pattern (`?bid=<id>` query param) instead of the V2 path-based detail (`/:id` sub-path). The popup rendering was already in `app-bids.ts` (the previous developer had added `renderEntityPopup(bidPopupConfig())` + the bespoke hydration script) — the missing piece was V3 URL hygiene (bid card href, "+ New bid" button, "View full bid" link, customer link, etc.). The bid popup is view-only by design per `lib/bid-popup.ts` (`supportsCreate: false` — the bid builder is too complex for a popup). The create flow goes to the path-based `/app/prospects/bids/generator` (the V3 chooser).
+
+**v0.7.2 — topnav popup footer (commit `176a332`, Worker `015b5017`):**
+
+- "View all prospects" + "View all customers" footers now point at the list pages (`/app/prospects/list`, `/app/customers/list`), not the parent Overview.
+- "Customers" sub-tab removed from the Customers popup (the footer does the same job).
+- Team popup has no footer (per user: "the other pages are plenty good").
+
+**v0.7.3 — pre-launch tier-gate fix (commit `bd10298` + `c66b290`, Workers `fd7a0022` + `d619bc9a`):**
+
+- **The critical fix:** `/app/customers/schedule` + `/app/team/dispatch` were 302-ing to `/` (the marketing site) when Solo users hit them. Root cause: the route handlers' middleware read `c.get('user')` without first setting it. Fixed by reading the session from the cookie + setting `c.set('user', ...)` before the tier check. All 5 tier-gated pages now render the upgrade stub properly.
+- New `app/src/lib/upgrade-stub.ts` helper extracts the "X is a Y feature" cream-card pattern. **This is the pre-launch check pattern:** every new tier-gated feature must use `renderUpgradeStub()`.
+- Prospects sub-tab reorder + rename per the user's list: Overview, Pipeline, Bid Generator, Bid Templates, Re-Engagement, All Bids, Building Templates (NEW — shared with Customers), Price Profiles, Communications. Import removed.
+- Building Templates "+ New" button + popup. New `POST /api/building-templates` (owner-only). The form uses a JSON textarea for `areaDefaults` (dynamic row editor is a follow-up per §14.7d).
+- Import data added to dashboard + avatar popup. "Import always lives in the dashboard, and we can add a button in the avatar popup" (per user).
+
+**v0.7.4 — Price Profiles in Customers popup (commit `551d16f`, Worker `bbcced43`):**
+
+- Per user: "Customers subtab menu also needs access to price profiles, right?" Yes — Price Profiles added to the Customers popup (same destination as the Prospects popup's Price Profiles sub-tab, `/app/prospects/profiles`). The popup goes 6 → 7 sub-tabs.
+- Re-Engagement explicitly NOT added (the existing Re-Engagement page is prospect-specific; the label would mislead in a Customers context).
+
+**Open questions captured in §14.7d (deferred work for future PRs):**
+
+- **Import page → CSV staging + approve/edit flow** (recommended: drop CSV → `pending_imports` table → review row-by-row → bulk commit). Defer provider signups (Housecall Pro, Jobber, ServiceTitan) until users tell us which providers matter.
+- **Per-org building templates:** the `POST /api/building-templates` creates GLOBAL templates. If we want per-org templates, the `building_templates` table needs an `org_id` column. Migration out of scope.
+- **Customer-churn re-engagement:** the existing Re-Engagement page is prospect-specific. A customer-churn surface is a new page + `churned_customers` table for a future PR.
+- **Dynamic row editor for the + New Building Template popup:** currently uses a JSON textarea. A row-by-row editor (Add Row / per-row Remove) is a follow-up.
+- **"All / prospects / customers" pill toggle for shared data pages** (user asked, decided NO): data is already polymorphic + entity-scoped via the URL. The toggle would add cognitive load + a query param + an empty-state UX for no real benefit. **Locked as a design decision** — entity-scoped, no toggle.
+
+**Final test count:** 674/674 (was 659 at the end of the prior session). The 15 added/updated tests cover the new V2→V3 redirects + the popup pattern + the sub-tab reorder + the upgrade stub + the building templates new + the avatar dropdown Import data.
+
+**Open question to confirm next session:** the user mentioned "i should be corporate (morgan@tidyhq.app)" — the existing test login (`tidy-test-account@proton.me`) is on Solo tier, which is enough to verify the upgrade stub renders for Corporate-gated pages. For the Corporate pages actually rendering their full content, the next session needs the `morgan@tidyhq.app` password (or the test account is set up on Corporate tier in production).
+
 
 - `PRODUCT.md` §3 — target customer (solo service businesses). Why the funnel model fits.
 - `PRODUCT.md` §4 — feature surface per tier. Helps decide which tabs/sections are gated.

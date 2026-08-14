@@ -184,6 +184,21 @@ node -e "const m=require('fs').readFileSync('src/lib/page.ts','utf8').match(/<sc
 
 Add this as a pre-commit hook or a CI step. Symptom when this is broken: parent popup works (CSS), avatar menu / `?entry=:id` URL auto-open / bfcache refresh all silently fail. The topbar renders but the JS never runs. Look for the `Unexpected token` error in browser DevTools.
 
+## Tier-gate pattern (locked 2026-08-14, v0.7.3)
+
+Every tier-gated page must use the `renderUpgradeStub()` helper from `app/src/lib/upgrade-stub.ts`. The helper renders a single cream card with the heading "X is a Y feature" + a one-sentence pitch + a "View plans" CTA pointing at `/app/billing`. Three params: `featureName` (title-cased), `requiredTier` (from `lib/auth-middleware.ts`'s `Tier` enum), `pitch` (plain-language pitch).
+
+**Tier taxonomy (locked):** `free` (default for new orgs) < `solo` ($24/mo) < `pro` ($59/mo) < `business` ($99/mo) < `corporate` ($139/mo, M3 scheduling + timekeeping).
+
+**Tier-gated features (locked per `V2-M3-SCHEDULING-TIMEKEEPING.md`):**
+- Solo+: bid templates, prospect comms, customer comms, building templates, invoices
+- Corporate: schedule (`/app/customers/schedule`), dispatch (`/app/team/dispatch`), timesheet (`/app/team/timesheet`)
+- Pro+ / Business+ are currently empty gates (the upgrade from Solo unlocks the paid tier, not a specific feature)
+
+**Tier-gate auth middleware pattern (locked):** every tier-gated page's sub-app middleware MUST set `c.set('user', ...)` from `getSession` BEFORE the tier check — `c.get('user')` returns `null` if no one has set it, and a tier check on `null` user returns 302 → `/` (the marketing site, which is confusing for the user). The correct pattern is in `app-customers-schedule.ts` line 51-67 and `app-team-dispatch.ts` line 49-64. **Failure mode 2026-08-14:** the original middleware was just `const user = c.get('user'); if (!user) return c.redirect('/'); await next();` which always 302'd because the user was never set. Fixed by reading the session from the cookie and calling `c.set('user', ...)` before the next() call. The schedule + dispatch pages went from 302 to / → 200 with the upgrade stub.
+
+**Pre-launch audit pattern (locked):** when adding a new tier-gated page, grep the codebase for `if (!hasTierAtLeast(tier, '...'))` and verify the stub uses `renderUpgradeStub()`. The audit covers 5 pages (schedule, dispatch, timesheet, comms × 2, templates, building templates). Add a new page to the audit when you add a new feature.
+
 ## Common tasks
 
 ### Add a new entity
