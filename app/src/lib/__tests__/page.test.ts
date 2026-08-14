@@ -230,21 +230,31 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(prospectsPopup).not.toContain('class="subtab future"');
   });
 
-  it('Customers has a hover-popup with all 6 subtabs (v0.7.2 removed the "Customers" sub-tab — the footer "View all customers" now goes to /app/customers/list)', () => {
+  it('Customers has a hover-popup with 7 subtabs (v0.7.2 removed "Customers"; v0.7.4 added "Price Profiles")', () => {
     const html = renderShell(baseOpts('/app/customers'));
     expect(html).toContain('data-parent="customers"');
     // IA-V3 v0.7.2 (2026-08-14, user direction): the "Customers"
     // sub-tab was removed from the popup because the "View all
-    // customers" footer now points at /app/customers/list. The
-    // popup goes from 7 → 6 subtabs.
-    for (const label of ['Overview', 'Contracts', 'Invoices', 'Schedule', 'Building Templates', 'Communications']) {
+    // customers" footer now points at /app/customers/list.
+    // IA-V3 v0.7.4 (2026-08-14, user direction): "Price Profiles"
+    // added — the global rate library is shared between the
+    // bid builder (Prospects) and the customer-side surfaces
+    // (e.g. an operator looks up our standard rate on a
+    // customer page to explain a line item on an invoice).
+    // The popup goes 7 → 8 → 7 → 7 (add then remove the
+    // dedicated Customers sub-tab, then add Price Profiles).
+    for (const label of ['Overview', 'Contracts', 'Invoices', 'Schedule', 'Price Profiles', 'Building Templates', 'Communications']) {
       expect(html).toContain(`>${label}`);
     }
     // The removed "Customers" sub-tab is NOT in the popup.
     const customersPopup = extractPopup(html, 'customers');
     expect(customersPopup).not.toMatch(/class="subtab[^"]*"[^>]*href="\/app\/customers\/list"/);
+    // Price Profiles IS in the Customers popup (shared sub-tab
+    // pointing at /app/prospects/profiles, the same destination
+    // as the Prospects popup's Price Profiles sub-tab).
+    expect(customersPopup).toMatch(/class="subtab[^"]*"[^>]*href="\/app\/prospects\/profiles"/);
     const customersPopupLabels = customersPopup.match(/<span class="subtab-label">([^<]+)/g) || [];
-    expect(customersPopupLabels).toHaveLength(6);
+    expect(customersPopupLabels).toHaveLength(7);
     expect(customersPopup).not.toContain('class="subtab future"');
   });
 
