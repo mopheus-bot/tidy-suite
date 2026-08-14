@@ -286,9 +286,81 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/team/timesheet.csv?from=100&to=200');
   });
 
-  it('GET /app/team/schedule is the V2 canonical (NOT a 301 — V2→V3 smart-redirect ships in PR-C)', async () => {
+  // ----- IA-V3 PR-C (2026-08-14): V2 /app/team/schedule → V3 split
+  // via the smart-redirect per IA-V3.md §7.2.1. The V2 route is
+  // KILLED in this PR; the disambiguation logic:
+  //   ?customer_id=X → /app/customers/schedule?customer=X&...rest
+  //   ?crew_id=X     → /app/team/dispatch?crew=X&...rest
+  //   (no context)   → /app/customers/schedule (default)
+  // Other query params (e.g. ?from=<ms>) are preserved on the
+  // target URL. customer_id / crew_id are dropped (translated to
+  // V3 param names).
+
+  it('GET /app/team/schedule (no context) 301s to /app/customers/schedule (default customer view)', async () => {
     const res = await app.request('/app/team/schedule', { method: 'GET' }, TEST_ENV);
-    expect(res.status).not.toBe(301);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/schedule');
+  });
+
+  it('GET /app/team/schedule?customer_id=X 301s to /app/customers/schedule?customer=X', async () => {
+    const res = await app.request('/app/team/schedule?customer_id=c1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/schedule?customer=c1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/team/schedule?crew_id=X 301s to /app/team/dispatch?crew=X', async () => {
+    const res = await app.request('/app/team/schedule?crew_id=d1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/team/dispatch?crew=d1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/team/schedule?customer_id=X&crew_id=Y — customer_id wins (per §7.2.1 if/elif/else ladder)', async () => {
+    const res = await app.request('/app/team/schedule?customer_id=c1b2c3d4e5f67890a1b2c3d4e5f67890&crew_id=d1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/schedule?customer=c1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/team/schedule?from=<ms> preserves the ?from anchor (no other context)', async () => {
+    const res = await app.request('/app/team/schedule?from=1753315200000', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/schedule?from=1753315200000');
+  });
+
+  it('GET /app/team/schedule?customer_id=X&from=<ms> preserves ?from alongside the translated ?customer', async () => {
+    const res = await app.request('/app/team/schedule?customer_id=c1b2c3d4e5f67890a1b2c3d4e5f67890&from=1753315200000', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    // The actual order is ?from=...&customer=... because URLSearchParams
+    // preserves the original ?from position and appends the new
+    // ?customer at the end. The order doesn't matter for the app.
+    expect(res.headers.get('Location')).toBe('/app/customers/schedule?from=1753315200000&customer=c1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/team/schedule?crew_id=X&from=<ms> preserves ?from alongside the translated ?crew', async () => {
+    const res = await app.request('/app/team/schedule?crew_id=d1b2c3d4e5f67890a1b2c3d4e5f67890&from=1753315200000', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/team/dispatch?from=1753315200000&crew=d1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/team/schedule/new 301s to /app/customers/schedule?new=1 (default to customer context)', async () => {
+    const res = await app.request('/app/team/schedule/new', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/schedule?new=1');
+  });
+
+  it('GET /app/team/schedule/{32-char-hex} 301s to /app/customers/schedule?entry=<id> (default to customer context)', async () => {
+    const res = await app.request('/app/team/schedule/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/schedule?entry=a1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/team/schedule/new is NOT matched by the :id{[a-f0-9]{32}} pattern (new is 3 chars, not 32-char hex)', async () => {
+    // Defensive: the :id regex is constrained to 32-char hex so
+    // 'new' doesn't accidentally fall into the :id route. The /new
+    // route is its own redirect (above), so /app/team/schedule/new
+    // should 301 to /app/customers/schedule?new=1 — not 404.
+    const res = await app.request('/app/team/schedule/new', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/schedule?new=1');
   });
 
   it('GET /app/team/timesheet is the V2 canonical (NOT a 301 — UNCHANGED in V3)', async () => {
