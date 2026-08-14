@@ -560,8 +560,8 @@ appBidChat.get('/', async (c) => {
           <p class="page-sub">${escape(String(progress))} of ${TOTAL_STEPS} · ${escape(q.prompt)}</p>
         </div>
         <div class="bid-chat-head-actions">
-          <a class="back-link" href="/app/pipeline">← Pipeline</a>
-          <a class="btn bid-chat-skip" href="/app/pipeline/bids/workspace">Skip to manual builder →</a>
+          <a class="btn btn-ghost" href="/app/pipeline">← Pipeline</a>
+          <a class="btn btn-primary bid-chat-skip" href="/app/pipeline/bids/workspace">Skip to manual builder →</a>
         </div>
       </div>
 
@@ -774,13 +774,14 @@ appBidChat.get('/', async (c) => {
          UX is consistent between the chat and the manual builder.
          ==================================================================== */
 
-      /* Page-head actions: back-link (subtle, left) + skip button (primary, right) */
+      /* Page-head actions: ghost back button (left) + primary skip (right).
+         Both are .btn, so they share the pill shape / font / padding. The
+         ghost variant drops the bg/glow so the primary skip leads. */
       .bid-chat-head-actions {
         display: flex;
         align-items: center;
-        gap: 20px;
+        gap: 12px;
       }
-      .bid-chat-head-actions .back-link { margin: 0; }
 
       /* Card + progress + prompt */
       .bid-chat-card { padding: 36px 40px 32px; max-width: 640px; margin: 0 auto; }
