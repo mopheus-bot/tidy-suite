@@ -154,6 +154,32 @@ describe('v0.7.10 .overview-card CSS in page.ts', () => {
     expect(placeholderRule, '.overview-section-placeholder rule not found').toBeTruthy();
     expect(placeholderRule![0]).toMatch(/color:\s*#4a4458/);
     expect(placeholderRule![0]).not.toMatch(/color:\s*rgba\(0,\s*0,\s*0,\s*0\.[1-6]\d?\)/);
+    // v0.7.10 polish: dashed → solid border. The dashed read
+    // "wireframe / unfinished"; solid is the deliberate empty
+    // state visual.
+    expect(placeholderRule![0]).toMatch(/border:\s*1px solid rgba\(0,\s*0,\s*0,\s*0\.\d+\)/);
+    expect(placeholderRule![0]).not.toMatch(/border:\s*1px dashed/);
+  });
+
+  it('.overview-section-link is 13px / 600 weight (was 12px / 500, v0.7.10 polish)', () => {
+    // The "See all →" link was a hair too small + too thin
+    // against the 20px Fraunces h2. 13px / 600 matches the h2's
+    // visual weight without competing — the monospace font
+    // is the disambiguator.
+    const linkRule = src.match(/\.overview-section-link\s*\{[^}]+\}/);
+    expect(linkRule, '.overview-section-link rule not found').toBeTruthy();
+    expect(linkRule![0]).toMatch(/font-size:\s*13px/);
+    expect(linkRule![0]).toMatch(/font-weight:\s*600/);
+    expect(linkRule![0]).not.toMatch(/font-size:\s*12px/);
+  });
+
+  it('.overview-divider uses 0.12 alpha (was 0.08, v0.7.10 polish)', () => {
+    // The 0.08 alpha dividers were nearly invisible on the
+    // cream card. 0.12 keeps them quiet but visible — the
+    // eye can now scan the sections.
+    const dividerRule = src.match(/\.overview-divider\s*\{[^}]+\}/);
+    expect(dividerRule, '.overview-divider rule not found').toBeTruthy();
+    expect(dividerRule![0]).toMatch(/border-top:\s*1px solid rgba\(0,\s*0,\s*0,\s*0\.12\)/);
   });
 
   it('.overview-card + .overview-section styles are inside a /* v0.7.10 */ comment block', () => {
