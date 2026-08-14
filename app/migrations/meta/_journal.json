@@ -225,6 +225,13 @@
       "when": 1763160000000,
       "tag": "0034_bids_followups_cancelled_at",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1763163600000,
+      "tag": "0035_building_templates_per_org",
+      "breakpoints": true
     }
   ]
 }

@@ -19,7 +19,7 @@
  * Usage events (week 7): the POST handler records `building_created`.
  */
 import { Hono } from 'hono';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { recordEvent } from '../lib/usage-events';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
@@ -389,13 +389,40 @@ buildings.patch('/:id', async (c) => {
   // we're setting a template, (re)generate the areas from the
   // template's defaults. Runs inside a transaction so a half-applied
   // template change can't leave the building in a weird state.
+  //
+  // v0.7.7 (migration 0035) — the same segment can now have a
+  // global row AND a per-org row. We look up the per-org row
+  // first (the org's customization wins); fall back to the
+  // global row only if no per-org row exists. This matches the
+  // GET /api/building-templates/:segment behavior.
   if (shouldReplaceAreas && updates.templateSegment) {
-    const tplRows = await db
+    const orgId = existing[0]!.orgId; // every building belongs to an org
+    let tpl: typeof schema.buildingTemplates.$inferSelect | undefined;
+    const perOrg = await db
       .select()
       .from(schema.buildingTemplates)
-      .where(eq(schema.buildingTemplates.segment, updates.templateSegment))
+      .where(
+        and(
+          eq(schema.buildingTemplates.segment, updates.templateSegment),
+          eq(schema.buildingTemplates.orgId, orgId),
+        ),
+      )
       .limit(1);
-    const tpl = tplRows[0];
+    if (perOrg.length > 0) {
+      tpl = perOrg[0]!;
+    } else {
+      const global = await db
+        .select()
+        .from(schema.buildingTemplates)
+        .where(
+          and(
+            eq(schema.buildingTemplates.segment, updates.templateSegment),
+            isNull(schema.buildingTemplates.orgId),
+          ),
+        )
+        .limit(1);
+      tpl = global[0];
+    }
     if (tpl) {
       // Safe-parse the area_defaults JSON. If the column is missing
       // or malformed we fall back to an empty list (no areas

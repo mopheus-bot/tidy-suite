@@ -1,29 +1,45 @@
 /**
  * /api/building-templates — Building-layout templates.
  *
- * Templates are global seed data (LLM-SHIFT-PLAN.md §Level 2), not
- * org-scoped. The bid builder uses this list to:
+ * Templates come in two flavors (v0.7.7, migration 0035):
+ *   1. **Global** — seed data from the Tidy team (org_id IS NULL).
+ *      Read-only for operators. Every org sees them.
+ *   2. **Per-org** — operator customizations (org_id = activeOrg.id).
+ *      Created via POST. Only the owning org sees them.
+ *
+ * The bid builder uses this list to:
  *   - Show a "Type" dropdown on the building create/edit form
  *   - Show a "Use template" prompt in the bid form when a building
  *     has no areas and `template_segment` is set
  *
- * v0.7.3 (2026-08-14, user direction): added POST so the
- * /app/customers/building-templates page can have a "+ New"
- * button + popup. Templates created via POST are GLOBAL — they
- * appear in every org's dropdown. Per-org templates are a
- * follow-up (the org would need an `org_id` column on
- * `building_templates` to scope them).
+ * GET returns: globals + the active org's per-org customs. The
+ * client picks the right row when applying a template (per-org
+ * first, then global — see app/src/routes/app-customers-building-templates.ts).
  *
- * GET (list + single) is open to any signed-in user. POST
- * requires owner role (the per-org settings shows the
- * /app/org-settings page; only the org owner can change the
- * billing email FROM address, so we use the same gate here).
+ * POST creates a per-org template (org_id = activeOrg.id). Globals
+ * are seed-only; operators can't create them via the API. An
+ * operator customizing an existing global segment just creates a
+ * per-org row with the same segment — the partial unique index
+ * `building_templates_org_segment_uq` allows it.
+ *
+ * Auth:
+ *   - GET: open to any signed-in user.
+ *   - POST: owner role on the active org (same gate as the
+ *     org-settings "billing email FROM" field).
+ *
+ * Migration 0035 (2026-08-14) — added the org_id column + the
+ * synthetic `id` PK + the two partial unique indexes. The previous
+ * POST behavior (create a GLOBAL template, visible to every org)
+ * is intentionally not preserved. The tidy-test-account owner has
+ * previously created test globals via the API — those stay in
+ * the DB and remain visible to all orgs as before. New POSTs
+ * are per-org by default.
  */
 import { Hono } from 'hono';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
-import { loadUserOrgs, hasRoleAtLeast } from '../lib/auth-middleware';
+import { generateId, loadUserOrgs, hasRoleAtLeast } from '../lib/auth-middleware';
 import { safeJson } from '../lib/safe-json';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
@@ -49,16 +65,34 @@ buildingTemplates.use('*', async (c, next) => {
   await next();
 });
 
-// GET /api/building-templates — list all templates, optionally
-// filtered by the `applies_to` discriminator ('commercial' /
-// 'residential'). The list is small (11 rows) and changes rarely,
-// so we always return all and let the client filter.
+// GET /api/building-templates — list globals + the active org's
+// per-org customs. Filtered by `applies_to` if provided.
 buildingTemplates.get('/', async (c) => {
   const db = getDb(c.env.DB);
   const appliesTo = c.req.query('applies_to');
+
+  // Resolve the active org so we can include this org's
+  // per-org customizations in the list.
+  const ba = createAuth(c.env);
+  const session = await ba.api.getSession({ headers: c.req.raw.headers });
+  if (!session) return c.json({ error: 'unauthorized' }, 401);
+  const su = session.user as SessionUser;
+  const { orgs } = await loadUserOrgs(c, su);
+  const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
+  if (!activeOrg) return c.json({ ok: true, templates: [] });
+
+  // Filter: org_id IS NULL (globals) OR org_id = :activeOrg
+  // (this org's customs). The partial unique indexes
+  // (global_segment_uq, org_segment_uq) drive the lookup.
   const all = await db
     .select()
     .from(schema.buildingTemplates)
+    .where(
+      or(
+        isNull(schema.buildingTemplates.orgId),
+        eq(schema.buildingTemplates.orgId, activeOrg.id),
+      ),
+    )
     .orderBy(asc(schema.buildingTemplates.label));
   const filtered = appliesTo && appliesTo !== 'both'
     ? all.filter((t) => t.appliesTo === appliesTo || t.appliesTo === 'both')
@@ -66,49 +100,89 @@ buildingTemplates.get('/', async (c) => {
   return c.json({
     ok: true,
     templates: filtered.map((t) => ({
+      id: t.id,
       segment: t.segment,
       label: t.label,
       description: t.description,
       appliesTo: t.appliesTo,
       hint: t.hint,
+      // orgId is exposed so the client can tell globals from
+      // per-org customs (the page can show a "Custom" badge
+      // for orgId !== null).
+      orgId: t.orgId,
       // area_defaults is stored as JSON text in D1; parse on read.
       areaDefaults: safeJson(t.areaDefaults),
     })),
   });
 });
 
-// GET /api/building-templates/:segment — single template, parsed.
+// GET /api/building-templates/:segment — single template.
+// Returns the per-org row if one exists for the active org,
+// otherwise the global row. 404 if neither exists.
 buildingTemplates.get('/:segment', async (c) => {
   const db = getDb(c.env.DB);
   const segment = c.req.param('segment');
-  const rows = await db
+
+  const ba = createAuth(c.env);
+  const session = await ba.api.getSession({ headers: c.req.raw.headers });
+  if (!session) return c.json({ error: 'unauthorized' }, 401);
+  const su = session.user as SessionUser;
+  const { orgs } = await loadUserOrgs(c, su);
+  const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
+  if (!activeOrg) return c.json({ error: 'not_found' }, 404);
+
+  // Per-org first (the org's customization wins over the global),
+  // then global. We run two queries instead of one because the
+  // partial unique indexes don't cover this exact lookup; with
+  // ~13 rows max (12 globals + 0-1 per-org) the extra round-trip
+  // is fine.
+  const perOrg = await db
     .select()
     .from(schema.buildingTemplates)
-    .where(eq(schema.buildingTemplates.segment, segment))
+    .where(
+      and(
+        eq(schema.buildingTemplates.segment, segment),
+        eq(schema.buildingTemplates.orgId, activeOrg.id),
+      ),
+    )
     .limit(1);
-  if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
-  const t = rows[0]!;
+  if (perOrg.length > 0) {
+    const t = perOrg[0]!;
+    return c.json({
+      ok: true,
+      template: serialize(t),
+    });
+  }
+  const globalRows = await db
+    .select()
+    .from(schema.buildingTemplates)
+    .where(
+      and(
+        eq(schema.buildingTemplates.segment, segment),
+        isNull(schema.buildingTemplates.orgId),
+      ),
+    )
+    .limit(1);
+  if (globalRows.length === 0) return c.json({ error: 'not_found' }, 404);
   return c.json({
     ok: true,
-    template: {
-      segment: t.segment,
-      label: t.label,
-      description: t.description,
-      appliesTo: t.appliesTo,
-      hint: t.hint,
-      areaDefaults: safeJson(t.areaDefaults),
-    },
+    template: serialize(globalRows[0]!),
   });
 });
 
-// POST /api/building-templates — create a new global template.
-// Owner-only. Body: { segment, label, description, appliesTo,
-// areaDefaults, hint }. Returns the new template.
+// POST /api/building-templates — create a PER-ORG template.
+// Owner-only. The created row has org_id = activeOrg.id. To
+// "customize" an existing global segment, the operator just
+// sends the same segment — the partial unique index
+// (segment, org_id) WHERE org_id IS NOT NULL allows two rows
+// with the same segment (one global, one per-org).
+//
+// Body: { segment, label, description, appliesTo, areaDefaults, hint }.
+// Returns the new template.
 buildingTemplates.post('/', async (c) => {
   // Auth: owner role on the active org. Same gate as the
-  // org-settings "billing email FROM" field (which only the
-  // owner can change). loadUserOrgs handles the session lookup
-  // and active-org resolution.
+  // org-settings "billing email FROM" field. loadUserOrgs handles
+  // the session lookup and active-org resolution.
   const ba = createAuth(c.env);
   const session = await ba.api.getSession({ headers: c.req.raw.headers });
   if (!session) return c.json({ error: 'unauthorized' }, 401);
@@ -132,7 +206,7 @@ buildingTemplates.post('/', async (c) => {
     return c.json({ error: 'bad_json', message: 'Request body must be valid JSON.' }, 400);
   }
 
-  // Validation. The 5 fields are: segment (required, unique),
+  // Validation. The 5 fields are: segment (required),
   // label (required), description (optional), appliesTo
   // (required, must be 'commercial' / 'residential' / 'both'),
   // areaDefaults (required, non-empty array of objects), hint
@@ -173,29 +247,46 @@ buildingTemplates.post('/', async (c) => {
     return c.json({ error: 'invalid', field: 'areaDefaults', message: 'areaDefaults must be a non-empty array of { name, ... }.' }, 400);
   }
 
-  // Uniqueness check on segment. The seed scripts use
-  // lowercase-with-dashes (e.g. 'office', 'medical', 'school',
-  // 'restaurant'). New operator-created segments must not
-  // collide with seed segments.
+  // Uniqueness check: the active org must not already have a
+  // per-org row for this segment. The partial unique index
+  // (segment, org_id) WHERE org_id IS NOT NULL enforces this
+  // at the DB level, but we check first to return a nice 409
+  // instead of a generic SQLite constraint error.
+  //
+  // Globals with the same segment are FINE — the operator is
+  // explicitly customizing that segment for their org. The
+  // GET endpoint will return both rows; the UI will show the
+  // per-org version in the dropdown for the active org.
   const db = getDb(c.env.DB);
   const existing = await db
-    .select({ segment: schema.buildingTemplates.segment })
+    .select({ id: schema.buildingTemplates.id })
     .from(schema.buildingTemplates)
-    .where(eq(schema.buildingTemplates.segment, segment))
+    .where(
+      and(
+        eq(schema.buildingTemplates.segment, segment),
+        eq(schema.buildingTemplates.orgId, activeOrg.id),
+      ),
+    )
     .limit(1);
   if (existing.length > 0) {
-    return c.json({ error: 'duplicate', field: 'segment', message: `A template with segment "${segment}" already exists.` }, 409);
+    return c.json({ error: 'duplicate', field: 'segment', message: `Your org already has a per-org template for segment "${segment}". Edit it instead of creating a new one.` }, 409);
   }
 
-  // Insert. areaDefaults is stored as JSON text per the schema.
+  // Insert. Generate the id at the app layer (not the DB) so
+  // the id shape matches generateId()'s 32-char hex (the
+  // migration used randomblob(16) for the existing 12 globals,
+  // which is the same shape).
   const now = Date.now();
+  const id = generateId();
   await db.insert(schema.buildingTemplates).values({
+    id,
     segment,
     label,
     description,
     appliesTo: appliesToRaw as 'commercial' | 'residential' | 'both',
     areaDefaults: JSON.stringify(areaDefaultsArr),
     hint,
+    orgId: activeOrg.id,
     createdAt: new Date(now),
     updatedAt: new Date(now),
   });
@@ -203,14 +294,32 @@ buildingTemplates.post('/', async (c) => {
   return c.json({
     ok: true,
     template: {
+      id,
       segment,
       label,
       description,
       appliesTo: appliesToRaw,
       areaDefaults: areaDefaultsArr,
       hint,
+      orgId: activeOrg.id,
     },
   }, 201);
 });
+
+/** Serialize a row from the buildingTemplates table to the API
+ *  response shape. Centralized so the list + single endpoints
+ *  stay in lockstep. */
+function serialize(t: typeof schema.buildingTemplates.$inferSelect) {
+  return {
+    id: t.id,
+    segment: t.segment,
+    label: t.label,
+    description: t.description,
+    appliesTo: t.appliesTo,
+    hint: t.hint,
+    orgId: t.orgId,
+    areaDefaults: safeJson(t.areaDefaults),
+  };
+}
 
 export default buildingTemplates;
