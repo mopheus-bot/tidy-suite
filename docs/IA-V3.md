@@ -2177,7 +2177,7 @@ The IA-V3 PR-E doc said "Crews stays `future: true` — deferred to v2 M1 with t
 
 **Deploy:** pending user sign-off. Once approved: `pnpm deploy` (which is `wrangler deploy --domains tidyhq.app --domains www.tidyhq.app && node scripts/purge-cache.mjs` per the v0.7.3 deploy-script fix) → live at `https://tidyhq.app/app/team/crews`. After deploy, update the status line at the top of this doc + the §15 next-steps list ("Tidy Crew Building subtab" → "Tidy Crew Building UX — deferred to v2 M1, the read-only directory shipped in v0.7.5").
 
-### 14.8 PR-G: Search + Notifications — **READY TO SHIP (2026-08-14)**
+### 14.8 PR-G: Search + Notifications — **DEPLOYED 2026-08-14 05:34 EDT** (Worker `907d1517-2d7b-4d82-a802-79a75b8e51df`)
 
 Closes the last two `future: true` UI primitives from IA-V3 §1.3 (search + notifications). Both surfaces are **real**, not stubs — they wire to live data, the search modal reuses the same backend as the dashboard's global search widget, and the bell drawer aggregates derived events from the underlying tables on the fly.
 
@@ -2242,7 +2242,7 @@ Closes the last two `future: true` UI primitives from IA-V3 §1.3 (search + noti
 
 **Where the IA is now:**
 
-- 9 PRs (PR-0 through PR-G). PR-0, A, B, C, D, E (v1 + v1.1 polish), v0.7.5 (Crews directory), **PR-F (conversion gap fixes, just shipped with the §5.5 cascade verified end-to-end via the tidy-test-account prod test login)** shipped. **PR-G (search + notifications) is next.**
+- 9 PRs (PR-0 through PR-G). PR-0, A, B, C, D, E (v1 + v1.1 polish), v0.7.5 (Crews directory), PR-F (conversion gap fixes), **PR-G (search + notifications) all shipped**. Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future. **All V3 surfaces are real; no UI stubs.**
 - Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future (Crews unflagged in v0.7.5).
 - All 30 decisions in §10 locked + decisions #38–#48 in the implementation log. **No more IA rethinks after PR-E — this is the lock-in pass.**
 
