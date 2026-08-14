@@ -1893,6 +1893,53 @@ Ships `/app/prospects/templates` (bid templates), `/app/customers/building-templ
 
 Extends `convertProspectToCustomer()` to handle the high-priority gaps per §5.5: buildings re-point, email_log re-point, bids_followups cancellation. Adds `app/src/__tests__/conversion.test.ts`.
 
+### 14.7a PR-0A: V2→V3 redirects + V2 handlers re-homed at V3 paths — **COMMITTED (2026-08-14), pending deploy sign-off**
+
+**Retroactive close of §9.5.1.** Per §9.5.1, the V2→V3 redirects were supposed to ship in PR-A (kills `/app/pipeline/*`), PR-B (kills `/app/import`, `/app/pipeline/profiles`), and the rest in later PRs. PR-A through PR-E shipped without installing them. The result: V2 routes kept serving live V2 pages, and the V3 sub-pages (e.g. `/app/prospects/bids`) were never mounted (404).
+
+**The fix is URL remapping, not page rebuilds** (per user direction 2026-08-14: "i don't really think we need to redo any pages. like why are we doing that? i'm only restructuring tabs. what's the benefit?"). The V2 handlers are re-homed at the V3 paths (same code, mounted at the new URLs) and the V2→V3 301 redirects are installed in the same PR.
+
+**Re-homed mounts (12 V2 paths → V3 paths):**
+
+| V2 path | V3 path | Handler |
+|---|---|---|
+| `/app/pipeline/bids` | `/app/prospects/bids` | `appBids`, `appBidsNew`, `appBidDetail` |
+| `/app/pipeline/bids/generator` | `/app/prospects/bids/generator` | `appBidGenerator` |
+| `/app/pipeline/bids/workspace` | `/app/prospects/bids/workspace` | `appBidWorkspace` |
+| `/app/pipeline/bids/chat` | `/app/prospects/bids/chat` | `appBidChat` |
+| `/app/pipeline` | `/app/prospects/pipeline` | `appBidsPipeline` |
+| `/app/pipeline/lost` | `/app/prospects/lost` | `appLostBids` |
+| `/app/import` | `/app/prospects/import` | `appImport` |
+| `/app/pipeline/profiles` | `/app/prospects/profiles` | `appProfiles` |
+| `/app/pipeline/customers` | `/app/customers/list` | `appCustomers` |
+| `/app/pipeline/prospects` | `/app/prospects/list` | `appProspects` |
+
+**V2→V3 301 redirects (13 paths):** `/app/pipeline`, `/app/pipeline/bids`, `/app/pipeline/bids/new`, `/app/pipeline/bids/generator`, `/app/pipeline/bids/workspace`, `/app/pipeline/bids/chat`, `/app/pipeline/bids/:id` (32-char hex), `/app/pipeline/lost`, `/app/pipeline/profiles`, `/app/pipeline/customers`, `/app/pipeline/prospects`, `/app/import`. Each redirect uses `navRedirect()` to preserve query strings.
+
+**V0 redirect target updates (V3 popup pattern → V2 path-based):** the V2 bids handler at `/app/prospects/bids` uses internal `/`, `/new`, `/:id` sub-paths (not `?new=1` / `?bid=:id`). So the V0 redirects for `/app/bids/new` and `/app/bids/:id` are updated to point at the path-based V3 targets:
+
+- `/app/bids/new` → `/app/prospects/bids/new` (was `?new=1`)
+- `/app/bids/:id` (32-char hex) → `/app/prospects/bids/:id` (was `?bid=:id`)
+
+**Deviation from IA-V3 §3 popup pattern:** the V3 spec calls for `?bid=:id`, `?customer=:id`, `?new=1` query params for detail/create popups. The V2 customers + prospects handlers already support the popup pattern internally; the V2 bids + lost + profiles + import handlers use path-based sub-paths. PR-0A adopts the V2 path-based shape (no-rebuild shortcut) — same destination page, just via the V2 path shape. The V3 popup pattern for the bids sub-tab is a future refinement that requires re-rendering the bids list page to read `?bid=` / `?new=1` query params (out of scope for PR-0A).
+
+**What does NOT change:**
+
+- V0 redirect logic: only the target URLs for `/app/bids/new` and `/app/bids/:id` are updated. All other V0 redirects already point at the V3 paths where the handlers now live.
+- V0 `/app/customers/:id` (32-char hex) and V0 `/app/prospects/:id` redirects: still use `?customer=:id` / `?prospect=:id` popup pattern (the V2 handlers at `/app/customers/list` and `/app/prospects/list` support the popup pattern internally).
+- `/app/team`: re-purposed as the V3 Team Overview in PR-B (per §9.5.1). The V2 `/app/team` path is NOT redirected — it's the V3 Team Overview.
+- V2→V3 redirect for `/app/team` → `/app/team/roster` (mentioned in the §9.5.1 deferral table) is ALSO not installed — there's no V2 path to redirect; the V2 path was repurposed.
+- All page CONTENT: unchanged. Same HTML, same render, same data. Only the URL changes.
+
+**Tests:**
+
+- 64/64 in `nav-redirects.test.ts` (was 49 — added 15 new V2→V3 redirect tests, updated 2 popup-pattern tests, updated 3 V3-sub-path 404 tests to expect 302 auth-redirect, updated 2 "V2 paths are NOT 301" tests to expect 301 with the V3 target).
+- 674/674 full suite (was 659).
+- Typecheck clean (`tsc --noEmit`).
+- Lint clean (no new warnings on changed files).
+
+**Deploy status:** committed as `48e6961` on `main`. **Pending user sign-off** before `wrangler deploy && node scripts/purge-cache.mjs`. Live verification will use the existing `tidy-test-account@proton.me` test login (Morgan, owner of "Morgan's Cleaning Co.") per the locked verification-script policy (no new signups).
+
 ### 14.8 PR-G: Search + Notifications — **NOT STARTED**
 
 Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggregation per §1.3.1).
