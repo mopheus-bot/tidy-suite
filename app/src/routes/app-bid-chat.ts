@@ -560,8 +560,8 @@ appBidChat.get('/', async (c) => {
           <p class="page-sub">${escape(String(progress))} of ${TOTAL_STEPS} · ${escape(q.prompt)}</p>
         </div>
         <div class="bid-chat-head-actions">
+          <a class="back-link" href="/app/pipeline">← Pipeline</a>
           <a class="btn bid-chat-skip" href="/app/pipeline/bids/workspace">Skip to manual builder →</a>
-          <a class="btn" href="/app/pipeline">Back to dashboard</a>
         </div>
       </div>
 
@@ -773,6 +773,14 @@ appBidChat.get('/', async (c) => {
          The picker dialog styles match the v1 workspace pattern so the
          UX is consistent between the chat and the manual builder.
          ==================================================================== */
+
+      /* Page-head actions: back-link (subtle, left) + skip button (primary, right) */
+      .bid-chat-head-actions {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .bid-chat-head-actions .back-link { margin: 0; }
 
       /* Card + progress + prompt */
       .bid-chat-card { padding: 36px 40px 32px; max-width: 640px; margin: 0 auto; }
