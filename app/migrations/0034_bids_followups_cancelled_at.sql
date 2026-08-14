@@ -1,0 +1,33 @@
+-- Migration 0034: Add `cancelled_at` column to `bids_followups` (PR-F, 2026-08-14)
+--
+-- Per IA-V3.md §5.5 + §14.7 (PR-F — Conversion gap fixes), the prospect
+-- → customer conversion left follow-up emails orphaned: when a bid was
+-- won, the cron `processStaleBids()` (which filters by `bid.status IN
+-- ('sent', 'viewed')`) would skip a bid only if the PATCH /api/bids/:id/
+-- status route transitioned the bid to 'won' first. The direct
+-- conversion path (POST /api/prospects/:id/convert) didn't change the
+-- bid status, so the followup cron kept considering bids that had
+-- effectively been won through the conversion.
+--
+-- Fix: add a nullable `cancelled_at` column to `bids_followups`. When a
+-- bid is re-pointed to a new customer via `convertProspectToCustomer()`,
+-- the helper sets `cancelled_at = now` for every followup row tied to
+-- that bid. The cron's existing idempotency check ("does a row exist for
+-- (bid, day_bucket)?") still skips the cron — but now the row is marked
+-- cancelled. A future improvement could also filter
+-- `cancelled_at IS NULL` in the cron's "is this row in scope?" check,
+-- but the existing-row check is sufficient for v1 (the row exists, the
+-- cron skips, no email goes out).
+--
+-- Why nullable, no default: existing rows have a non-null `sent_at`
+-- (the scheduled time). Backfilling `cancelled_at` for rows that have
+-- already been sent would be a lie; the column is genuinely
+-- "this followup was cancelled before it was sent" — null until that
+-- happens.
+--
+-- No index change. The existing `bids_followups_bid_bucket_idx` unique
+-- index on (bid_id, day_bucket) still drives the cron's per-(bid,
+-- bucket) lookup. The new `cancelled_at` column is write-only for
+-- conversion code; the cron reads via the existing index.
+
+ALTER TABLE `bids_followups` ADD `cancelled_at` integer;

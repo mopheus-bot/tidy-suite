@@ -1192,7 +1192,15 @@ bids.patch('/:id/status', async (c) => {
   // We do this BEFORE the status update so the bid's customerId is set
   // atomically with the win — and we include the conversion in the
   // returned payload so the UI knows to redirect to the customer page.
-  let autoConversion: { customerId: string; prospectId: string; convertedBids: number } | null = null;
+  let autoConversion: {
+    customerId: string;
+    prospectId: string;
+    convertedBids: number;
+    // IA-V3 PR-F (2026-08-14): the re-point cascade counts.
+    rePointedBuildings: number;
+    rePointedEmailLog: number;
+    cancelledFollowups: number;
+  } | null = null;
   if (nextStatus === 'won' && prev.prospectId && !prev.customerId) {
     const conversion = await convertProspectToCustomer(
       c.env,
@@ -1207,6 +1215,13 @@ bids.patch('/:id/status', async (c) => {
         customerId: conversion.result.customer.id,
         prospectId: prev.prospectId,
         convertedBids: conversion.result.convertedBids.length,
+        // IA-V3 PR-F (2026-08-14): the re-point cascade counts. The
+        // UI can use these to tell the operator "the prospect had
+        // 3 buildings, 12 emails, 1 followup — all re-pointed to
+        // the new customer" instead of just "you're now a customer".
+        rePointedBuildings: conversion.result.rePointedBuildings,
+        rePointedEmailLog: conversion.result.rePointedEmailLog,
+        cancelledFollowups: conversion.result.cancelledFollowups,
       };
     }
     // If conversion refused (already won, lost, etc.), we still mark the

@@ -376,7 +376,7 @@ prospects.post('/:id/convert', async (c) => {
     );
   }
 
-  const { customer, prospect, convertedBids } = conversion.result;
+  const { customer, prospect, convertedBids, rePointedBuildings, rePointedEmailLog, cancelledFollowups } = conversion.result;
   return c.json(
     {
       customer: {
@@ -393,6 +393,13 @@ prospects.post('/:id/convert', async (c) => {
       },
       prospect: serializeProspect(prospect),
       convertedBids: convertedBids.length,
+      // IA-V3 PR-F (2026-08-14): the re-point cascade counts. The
+      // API surfaces them so the UI / concierge can confirm the
+      // cascade ran (and so an integration test can assert the
+      // exact values without scraping the DB).
+      rePointedBuildings,
+      rePointedEmailLog,
+      cancelledFollowups,
     },
     201
   );
