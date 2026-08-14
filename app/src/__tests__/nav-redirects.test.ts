@@ -63,9 +63,9 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
 
   // /app/customers/:id → /app/customers/list?customer=:id (V3 popup pattern)
   it('GET /app/customers/:id redirects 301 to /app/customers/list?customer=:id', async () => {
-    const res = await app.request('/app/customers/cust_123', { method: 'GET' }, TEST_ENV);
+    const res = await app.request('/app/customers/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/customers/list?customer=cust_123');
+    expect(res.headers.get('Location')).toBe('/app/customers/list?customer=a1b2c3d4e5f67890a1b2c3d4e5f67890');
   });
 
   // /app/prospects → /app/prospects/list
@@ -77,9 +77,9 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
 
   // /app/prospects/:id → /app/prospects/list?prospect=:id (V3 popup pattern)
   it('GET /app/prospects/:id redirects 301 to /app/prospects/list?prospect=:id', async () => {
-    const res = await app.request('/app/prospects/pros_456', { method: 'GET' }, TEST_ENV);
+    const res = await app.request('/app/prospects/b2c3d4e5f67890a1b2c3d4e5f67890a1', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/list?prospect=pros_456');
+    expect(res.headers.get('Location')).toBe('/app/prospects/list?prospect=b2c3d4e5f67890a1b2c3d4e5f67890a1');
   });
 
   // /app/bids → /app/prospects/bids
@@ -100,9 +100,9 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
 
   // /app/bids/:id → /app/prospects/bids?bid=:id (V3 popup pattern)
   it('GET /app/bids/:id redirects 301 to /app/prospects/bids?bid=:id', async () => {
-    const res = await app.request('/app/bids/bid_789', { method: 'GET' }, TEST_ENV);
+    const res = await app.request('/app/bids/c3d4e5f67890a1b2c3d4e5f67890a1b2', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/bids?bid=bid_789');
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids?bid=c3d4e5f67890a1b2c3d4e5f67890a1b2');
   });
 
   // /app/profiles → /app/prospects/profiles
@@ -309,5 +309,54 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   it('GET /app/crew is unchanged (crew surface, different auth, NOT a 301)', async () => {
     const res = await app.request('/app/crew', { method: 'GET' }, TEST_ENV);
     expect(res.status).not.toBe(301);
+  });
+
+  // ----- IA-V3 PR 0 hotfix (2026-08-14): V0 :id patterns constrained to
+  // 32-char hex. The unconstrained `:id` would match the V3 sub-paths
+  // (`/app/prospects/bids`, `/app/customers/list`, etc.) and 301 them to
+  // the wrong URL. These tests verify the V3 paths are NOT matched by
+  // the V0 redirect — they should 404 (the V3 routes don't exist yet
+  // and ship in PR-A through PR-G per IA-V3.md §9.5.1). The
+  // Location header is /app/customers/list?customer=list or
+  // /app/prospects/list?prospect=bids if the bug were present.
+
+  it('GET /app/prospects/bids (V3 path) is NOT matched by V0 /app/prospects/:id redirect', async () => {
+    const res = await app.request('/app/prospects/bids', { method: 'GET' }, TEST_ENV);
+    // Status should be 404 (V3 route not registered yet) — NOT 301
+    // with Location pointing at /app/prospects/list?prospect=bids.
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Location')).not.toBe('/app/prospects/list?prospect=bids');
+  });
+
+  it('GET /app/prospects/pipeline (V3 path) is NOT matched by V0 /app/prospects/:id redirect', async () => {
+    const res = await app.request('/app/prospects/pipeline', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Location')).not.toBe('/app/prospects/list?prospect=pipeline');
+  });
+
+  it('GET /app/customers/list (V3 path) is NOT matched by V0 /app/customers/:id redirect', async () => {
+    const res = await app.request('/app/customers/list', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Location')).not.toBe('/app/customers/list?customer=list');
+  });
+
+  it('GET /app/customers/invoices (V3 path) is NOT matched by V0 /app/customers/:id redirect', async () => {
+    const res = await app.request('/app/customers/invoices', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Location')).not.toBe('/app/customers/list?customer=invoices');
+  });
+
+  // 32-char hex IDs DO match the V0 redirect (regression coverage
+  // for the constraint — make sure the constraint doesn't over-match).
+  it('GET /app/prospects/{32-char-hex} (V0 real ID) still 301s to /app/prospects/list?prospect=...', async () => {
+    const res = await app.request('/app/prospects/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/list?prospect=a1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/customers/{32-char-hex} (V0 real ID) still 301s to /app/customers/list?customer=...', async () => {
+    const res = await app.request('/app/customers/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/list?customer=a1b2c3d4e5f67890a1b2c3d4e5f67890');
   });
 });
