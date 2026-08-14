@@ -1347,6 +1347,7 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 | 39 | **PR-A DEPLOYED (2026-08-14 00:52 EDT).** Commit `721a34c`, Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`. The V3 topnav is live: Tidy monogram + 4 parent tabs + 3 hover-popups (21 subtabs total) + bell + search (disabled in PR-A, modals ship in PR-G) + avatar dropdown (replaces the V2 hamburger). The V2 pill bar is killed (13 route handlers updated). 651/651 tests passing. V3 Overview pages 404 until PR-B. See §14.2 for the full deploy log and smoke test results. | Morgan Getkin (deployed) | 2026-08-14 |
 | 40 | **PR-B DEPLOYED (2026-08-14).** Worker `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`. The 3 V3 Overview pages are live. The V0 paths `/app/prospects`, `/app/customers`, `/app/team` are repurposed as the V3 Overview URLs (the V0→V3 redirect that PR-0 installed was removed to prevent a loop). The V2 `/app/team` page moved to `/app/team/roster`. Sub-app middleware scoped to `/` (not `*`) so V3 sub-paths fall through to the parent's notFound → 404 until they ship in PR-C..G. See §14.3 for the deploy log. | Morgan Getkin (deployed) | 2026-08-14 |
 | 41 | **PR-C DEPLOYED (2026-08-14 01:36 EDT).** Commits `654758a` (implementation + tests) + `5de6cd1` (doc), Worker `b9c73811-fc7c-4461-b3f2-ecfb78179380`. The V2 `/app/team/schedule` week view is split into two V3 surfaces — `/app/customers/schedule` (day-grouped) and `/app/team/dispatch` (crew-grouped). The V2 routes are killed; the V2→V3 smart-redirect (per §7.2.1) handles the URL migration: `?customer_id=X` → `/app/customers/schedule?customer=X`, `?crew_id=X` → `/app/team/dispatch?crew=X`, no context → `/app/customers/schedule` (default to customer view). Both V3 pages share a single popup config via `lib/schedule-popup.ts` (popup pattern: `?entry=<id>` for detail, `?new=1` for create). The `:id` is constrained to 32-char lowercase hex per the PR-0 hotfix convention. 656/656 tests passing. See §14.4 for the full deploy log and smoke test results. | Morgan Getkin (deployed) | 2026-08-14 |
+| 42 | **PR-D — Comms split (ready to ship 2026-08-14):** the V2 Outbound tab (`/app/outbound`) splits into two V3 surfaces — `/app/customers/comms` (post-sale emails, customerId IS NOT NULL) and `/app/prospects/comms` (pre-sale emails, prospectId IS NOT NULL). The V2 invoice list at `/app/outbound/invoices` moves to `/app/customers/invoices` (the V3 path); the V2 invoice detail at `/app/outbound/invoices/:id` is killed (the V3 popup is the only detail path). V2→V3 redirects per §9.5.1: `/app/outbound` → `/app/customers/comms` (V2 hub → V3 default), `/app/outbound/invoices` → `/app/customers/invoices`, `/app/outbound/invoices/:id` → `/app/customers/invoices?invoice=<id>`, `/app/outbound/contracts` → `/app/customers` (until V3 contracts ships). The invoice `:id` is constrained to 32-char hex per the PR-0 hotfix convention. Both V3 comms pages stay solo+-tier-gated (preserved from V2). 658/658 tests passing. Deploy pending user sign-off. See §14.5 for the deploy log (pending). | Morgan Getkin (implementation shipped) | 2026-08-14 |
 
 ## 11. Open questions
 
@@ -1727,9 +1728,73 @@ Total V2 schedule code killed: 1675 lines. Replaced by 2 new route files (~700 l
 - [ ] Verify the V3 dispatch page renders (authed user).
 - [ ] Update the doc: mark §14.4 as "DEPLOYED [date]" with the deploy timestamp.
 
-### 14.5 PR-D: Comms split — **NOT STARTED**
+### 14.5 PR-D: Comms split — **READY TO SHIP (2026-08-14)**
 
-Ships `/app/prospects/comms` + `/app/customers/comms`, both backed by `email_log` filtered by entity. Kills `/app/outbound` + `/app/outbound/invoices`.
+**Commits in this PR:**
+- `feat(ia-v3): extract shared schedule-popup config into lib/schedule-popup.ts` (PR-C, included for context)
+- `feat(ia-v3): PR-D — comms split (Prospects > Comms + Customer > Comms) + V2→V3 redirects for /app/outbound (2026-08-14)`
+
+**Worker version (target):** TBD — deploy pending user sign-off.
+
+Ships the two V3 comms surfaces per §9.5 + the V2→V3 redirect map for `/app/outbound/*` per §9.5.1. The V2 `/app/outbound`, `/app/outbound/invoices`, and `/app/outbound/invoices/:id` routes are KILLED in this PR. The V2 invoice list is repurposed at the V3 path `/app/customers/invoices` (the V2 detail page is killed — the V3 popup is the only detail path).
+
+**What shipped:**
+
+- **New route: `/app/customers/invoices`** (Customers > Invoices) — the V2 invoice list, remounted at the V3 path. Same V3-shaped popup pattern (already in V2): `?invoice=<id>` for detail, `?new=1` for create. Aging report preserved. Internal links updated: customer-popup link in the popup now points to `/app/customers/list?customer=<id>` (V3 future, currently 404s until the V3 customers list ships — see follow-up note). The V2 detail page (`/app/outbound/invoices/:id`) is killed; the popup is the only detail path. Customers parent tab lit in the topnav.
+- **New route: `/app/customers/comms`** (Customers > Communications) — post-sale emails from `email_log` filtered by `customerId IS NOT NULL`. Shows invoice_sent, invoice_reminder, welcome, etc. The V2 Outbound hub was a mixed view; this V3 surface is the post-sale half. Tier-gated to solo+ (preserved from V2's Outbound tab). Customers parent tab lit.
+- **New route: `/app/prospects/comms`** (Prospects > Communications) — pre-sale emails from `email_log` filtered by `prospectId IS NOT NULL`. Shows bid_sent, bid_followup, reengage, signature_request, signature_completed, etc. Tier-gated to solo+. Prospects parent tab lit.
+- **V2→V3 redirects for `/app/outbound/*`** (per §9.5.1):
+  - `/app/outbound` → `/app/customers/comms` (V2 hub → V3 default, customer-side)
+  - `/app/outbound/invoices` → `/app/customers/invoices` (V2 invoice list → V3 path)
+  - `/app/outbound/invoices/:id` → `/app/customers/invoices?invoice=<id>` (V2 detail → V3 popup). The `:id` is constrained to 32-char lowercase hex (the `generateId()` UUID format) per the PR-0 hotfix convention.
+  - `/app/outbound/contracts` → `/app/customers` (V2 contracts stub → V3 customers Overview until the V3 contracts surface ships in PR-E / v2 M1)
+
+**The V2 files killed:**
+- `app/src/routes/app-outbound.ts` (474 lines — the V2 emails hub)
+- `app/src/routes/app-invoices.ts` (773 lines — the V2 invoice list at `/app/outbound/invoices`)
+- `app/src/routes/app-invoice-detail.ts` (408 lines — the V2 full-page invoice detail, killed in favor of the V3 popup)
+
+Total V2 code killed: 1655 lines. Replaced by 3 new route files (~770 lines each) = ~2300 lines. The increase is from the splitting (3 surfaces vs 1 hub) + the pageSub-variable refactor (per the TypeScript-nested-template-literal lesson — see the cleanup note below).
+
+**Cleanup note (nesting tax):** the V2 invoice list was a single big template-literal-rendering function that returned the full HTML body. The V3 split uses the same pattern, but the `c.html(renderShell({ body: renderCustomersCommsPage({...rows.map(...), ... }), }), 200, headers)` structure was a TypeScript-nested-template-literal trap (the parser confuses the inner `})` and `,` with the outer object literal). Solution: pre-compute the body as a string variable, then pass it to `renderShell` as a single value. This matches the V2 invoice file's pattern (`const body = renderPage({...})` then `c.html(renderShell({ body, ... }))`).
+
+**Test results:** 658/658 tests passing across 41 test files (was 656 before PR-D; +5 new tests for the V2→V3 outbound redirects, -3 old tests for the dead V2 paths that the V0 hotfix was protecting against). `npx tsc --noEmit` clean. Lint clean on the changed files.
+
+**New tests in `src/__tests__/nav-redirects.test.ts`:**
+- `GET /app/outbound` 301s to `/app/customers/comms` (V2 hub → V3 default)
+- `GET /app/outbound/invoices` 301s to `/app/customers/invoices`
+- `GET /app/outbound/invoices/{32-char-hex}` 301s to `/app/customers/invoices?invoice=<id>` (V2 detail → V3 popup, with `:id` constraint)
+- `GET /app/outbound/contracts` 301s to `/app/customers` (V2 contracts stub → V3 customers Overview until V3 contracts ships)
+- `GET /app/customers/invoices` 302 to `/app` (auth middleware — route is live, was 404 in the PR-0 hotfix test)
+
+**User-facing impact (after deploy):**
+
+- The V2 `/app/outbound` URL 301s to the V3 customer comms (default). Operators with V2 bookmarks land on the new view automatically.
+- The V2 `/app/outbound/invoices` URL 301s to the V3 customer invoices. The V2 detail URL (`/app/outbound/invoices/:id`) opens the invoice popup at the V3 path (`?invoice=<id>`).
+- The V2 `/app/outbound/contracts` URL 301s to `/app/customers` (V3 customers Overview). The V3 contracts subtab is a future PR.
+- The Customers popup subtab "Communications" now points at `/app/customers/comms` (was correct in the V3 topnav since PR-A; the page just didn't exist until PR-D).
+- The Customers popup subtab "Invoices" now points at `/app/customers/invoices` (was correct in the V3 topnav since PR-A; the V0 `/app/invoices` redirect already pointed here, but the page 404'd until PR-D).
+- The Prospects popup subtab "Communications" now points at `/app/prospects/comms` (was correct in the V3 topnav since PR-A; the page just didn't exist until PR-D).
+
+**Known issues / follow-ups (NOT blockers for PR-D):**
+
+- **`/app/customers/list` is referenced by the customer-popup link in the invoice popup but doesn't exist yet.** The V0 redirect for `/app/customers` points at `/app/customers/list` but the route isn't registered (the V2 customers list is still at `/app/pipeline/customers`). When a user clicks "View customer" in the invoice popup, they get a 404. This is a known follow-up — the V3 customers list at `/app/customers/list` is a future PR. The user can still see customer data via the popup itself.
+- **The V2 customers list at `/app/pipeline/customers` is still live.** Per §9.5.1, the V2→V3 redirect for `/app/pipeline/customers` → `/app/customers/list` ships in PR-B (the same PR that ships the V3 customers list). PR-B shipped the V3 customers Overview, but the V2 customers list move was deferred. **Action item for a future PR: move the V2 customers list to `/app/customers/list` and kill `/app/pipeline/customers`.**
+- **Dead CSS from V2.** The V2 outbound's `.outbound-list`, `.outbound-item`, `.outbound-row`, `.outbound-type-pill`, etc. CSS classes are no longer referenced (renamed to `.comms-list`, `.comms-item`, etc. in the V3 comms pages). Cleanup in a follow-up PR.
+- **The 3 button-hierarchy lock-in (PR-C decision):** the V3 comms pages use the brand-system button variants (`.btn`, `.btn-primary`) consistently. No `.btn-ghost` on dark pages.
+- **Same shared-popup-config pattern as PR-C.** The two V3 comms pages share the email-type taxonomy + presentation helpers. If a third comms view lands (e.g. a global "all emails" admin view), the email-type table should be extracted to `lib/email-types.ts` (currently duplicated in both files to keep the V2 file pattern).
+
+**Deployment checklist (for PR-D):**
+
+- [x] Typecheck clean (`pnpm typecheck`).
+- [x] All tests pass (`pnpm test` → 658/658).
+- [x] Lint clean (`npx eslint` on changed files).
+- [x] Staging skipped (D1 placeholder, same as PR-0/A/B/C).
+- [ ] `pnpm deploy` → production — **DEPLOY PENDING USER SIGN-OFF**.
+- [ ] Verify the V2→V3 redirects in production (curl `/app/outbound` → 301, Location: `/app/customers/comms`).
+- [ ] Verify the V3 comms pages render (authed user).
+- [ ] Verify the V3 invoice page renders (authed user).
+- [ ] Update the doc: mark §14.5 as "DEPLOYED [date]" with the deploy timestamp.
 
 ### 14.6 PR-E: NEW surfaces — **NOT STARTED**
 

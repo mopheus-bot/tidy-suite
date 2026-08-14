@@ -64,9 +64,17 @@ import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
 // import appBuildings from './routes/app-buildings'; // dead — /app/buildings is killed; lives inside /app/pipeline/customers
 import appProspects from './routes/app-prospects';
-import appInvoices from './routes/app-invoices';
-import appInvoiceDetail from './routes/app-invoice-detail';
-import appOutbound from './routes/app-outbound';
+// IA-V3 PR-D (2026-08-14): the V2 Outbound tab (`/app/outbound`)
+// splits into two V3 surfaces — Prospects > Communications
+// (pre-sale emails, prospectId IS NOT NULL) and Customers >
+// Communications (post-sale emails, customerId IS NOT NULL).
+// The V2 invoice list at `/app/outbound/invoices` moves to
+// `/app/customers/invoices`; the V2 invoice detail at
+// `/app/outbound/invoices/:id` is killed (the V3 popup pattern
+// is the only detail path). See IA-V3.md §9.5 PR-D + §14.5.
+import appCustomersInvoices from './routes/app-customers-invoices';
+import appCustomersComms from './routes/app-customers-comms';
+import appProspectsComms from './routes/app-prospects-comms';
 // IA-V3 PR-B (2026-08-14): the V2 /app/team page (members + invites)
 // moved to /app/team/roster. /app/team is now the Team Overview
 // (a new route). See app-team-overview.ts for the new page.
@@ -315,17 +323,21 @@ app.route('/app/pipeline/customers', appCustomers);
 // Authenticated: /app/pipeline/prospects (list + create + convert).
 // Renamed from /app/prospects in NAV-RESTRUCTURE PR 2 (2026-08-11).
 app.route('/app/pipeline/prospects', appProspects);
-// Authenticated: /app/outbound/* (Outbound section — PR 5 of
-// NAV-RESTRUCTURE). The Outbound section groups everything the
-// office sends out: emails (bid follow-ups, invoice reminders,
-// re-engagement), invoicing, and the planned contracts surface
-// (v2 M1). The list of emails is at /app/outbound (default), the
-// invoice list is at /app/outbound/invoices, and the contracts
-// stub is at /app/outbound/contracts. The /app/invoices legacy
-// URL 301s to /app/outbound/invoices below.
-app.route('/app/outbound', appOutbound);
-app.route('/app/outbound/invoices', appInvoices);
-app.route('/app/outbound/invoices', appInvoiceDetail);
+// IA-V3 PR-D (2026-08-14): the V2 /app/outbound/* routes are
+// killed. The Outbound tab is gone (per IA-V3 §3 — Invoicing
+// was demoted from top-level, absorbed into Customers). The
+// emails split into Prospects > Communications (pre-sale) and
+// Customers > Communications (post-sale), both backed by
+// email_log filtered by entity FK. The V2 invoice list at
+// /app/outbound/invoices moves to /app/customers/invoices
+// (the V3 customers list, popup pattern: ?invoice=:id for
+// detail, ?new=1 for create). The V2 invoice detail at
+// /app/outbound/invoices/:id is killed — the popup is the
+// only detail path. V2→V3 redirects in the redirect block
+// below send V2 URLs to the new V3 paths.
+app.route('/app/customers/invoices', appCustomersInvoices);
+app.route('/app/customers/comms', appCustomersComms);
+app.route('/app/prospects/comms', appProspectsComms);
 // Authenticated: /app/team — list + invite + role change (week 10+).
 // No URL change in NAV-RESTRUCTURE PR 2.
 // IA-V3 PR-B (2026-08-14): /app/team is the Team Overview. The
@@ -438,6 +450,36 @@ app.get('/app/invoices/:id', (c) => navRedirect(c, '/app/customers/invoices', { 
 app.get('/app/money', (c) => navRedirect(c, '/app/customers/invoices'));
 app.get('/app/money/invoices', (c) => navRedirect(c, '/app/customers/invoices'));
 app.get('/app/money/invoices/:id', (c) => navRedirect(c, '/app/customers/invoices', { replaceQuery: `invoice=${c.req.param('id')}` }));
+
+// ----- IA-V3 PR-D (2026-08-14): V2 /app/outbound/* → V3 split.
+//
+// The V2 /app/outbound routes are KILLED in this PR. The V2 hub
+// becomes two V3 surfaces — Customers > Comms (default target for
+// bare /app/outbound, the customer-side default) and Customers >
+// Invoices (the V2 invoice list moved to the V3 path). The V2
+// invoice detail at /app/outbound/invoices/:id is killed (the
+// V3 popup pattern is the only detail path); the redirect
+// translates :id to ?invoice=:id.
+//
+// /app/outbound/contracts is the V2 contracts stub. There's no
+// V3 contracts page yet (deferred to PR-E as a stub, real in
+// v2 M1). Redirect to /app/customers (the V3 customers Overview)
+// for now — the V3 popup pattern makes Contracts a subtab there
+// when the entity ships.
+app.get('/app/outbound', (c) => navRedirect(c, '/app/customers/comms'));
+// /app/outbound/invoices → /app/customers/invoices (V2 invoice
+// list moved to V3 path).
+app.get('/app/outbound/invoices', (c) => navRedirect(c, '/app/customers/invoices'));
+// /app/outbound/invoices/:id → /app/customers/invoices?invoice=:id
+// (V2 detail page → V3 popup). The :id is constrained to 32-char
+// hex (the generateId() UUID format) per the PR-0 hotfix convention
+// (see §14.1) so V3 path segments don't accidentally match.
+app.get('/app/outbound/invoices/:id{[a-f0-9]{32}}', (c) =>
+  navRedirect(c, '/app/customers/invoices', { replaceQuery: `invoice=${c.req.param('id')}` })
+);
+// /app/outbound/contracts — V2 contracts stub → /app/customers
+// (V3 customers Overview, until the V3 contracts surface ships).
+app.get('/app/outbound/contracts', (c) => navRedirect(c, '/app/customers'));
 
 // /app/buildings → /app/customers/list (V3 — was /app/pipeline/customers in V2.
 // Buildings are a sub-resource of customers in both V2 and V3).

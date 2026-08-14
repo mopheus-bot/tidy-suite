@@ -1,14 +1,33 @@
 /**
- * /app/outbound/invoices — Invoice list (cream cards).
+ * /app/customers/invoices — V3 Customers > Invoices.
  *
- * Server-rendered HTML. List of invoices with status filter pills.
- * The "+ New invoice" button shows an inline create form (customer
- * dropdown from the org's customers, line items added with JS).
+ * Per IA-V3.md §3.2 + §9.5 PR-D (2026-08-14): the V2 invoice list
+ * at `/app/outbound/invoices` moves to the V3 path
+ * `/app/customers/invoices`. The popup pattern is unchanged (the
+ * V2 list was already V3-shaped: `?invoice=:id` for detail,
+ * `?new=1` for create, the same inline-edit + action-handler
+ * infrastructure). The V2 detail page (`/app/outbound/invoices/:id`)
+ * is killed — the popup is the only detail path.
  *
- * v0.9: redesigned from a sortable table to cream cards to match the
- * dashboard. Sort moved to a dropdown in the filter bar. The aging
- * summary banner (overdue amounts by age bucket) stays above the
- * card list — it's a high-signal summary that operators check daily.
+ * What changes:
+ *   - Mount path: `/app/outbound/invoices` → `/app/customers/invoices`
+ *   - Customers parent tab is lit in the topnav (not Outbound, which
+ *     doesn't exist in V3 — per IA-V3 §3 the Outbound tab was demoted
+ *     into Customers > Comms + Customers > Contracts)
+ *   - Internal links: customer-popup link in the invoice popup now
+ *     points to `/app/customers/list?customer=:id` (V3, will 404
+ *     until the V3 customers list ships — see follow-up note in
+ *     §14.5)
+ *   - Aging bucket filter: `/app/customers/invoices?status=overdue`
+ *     (was `/app/outbound/invoices?status=overdue`)
+ *
+ * What stays:
+ *   - Popup pattern (entity-popup infra, V3-shaped already)
+ *   - Aging report (`lib/late-invoices.buildAgingReport`)
+ *   - Status filter pills, sort dropdown, search
+ *   - Card layout (cream cards, v0.9 design)
+ *   - V2 detail behavior is gone — the popup covers all use cases
+ *     that the V2 detail page served
  */
 import { Hono } from 'hono';
 import { and, asc, desc, eq, like, or, type SQL, inArray } from 'drizzle-orm';
@@ -24,11 +43,10 @@ import {
   renderEntityPopup,
   renderEntityFieldRow,
   renderEntityNameField,
-  entityPopupCss,
   entityPopupScript,
 } from '../lib/entity-popup';
 
-const appInvoices = new Hono<{
+const appCustomersInvoices = new Hono<{
   Bindings: Env;
   Variables: { user: SessionUser | null };
 }>();
@@ -45,7 +63,10 @@ function escapeAttr(s: string): string {
     .replace(/>/g, '&gt;');
 }
 
-appInvoices.use('*', async (c, next) => {
+// IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
+// `*`) so V3 sub-paths under this surface fall through to the
+// parent's notFound handler. See IA-V3.md §14.3 for the rationale.
+appCustomersInvoices.use('/', async (c, next) => {
   try {
     const ba = createAuth(c.env);
     const session = await ba.api.getSession({ headers: c.req.raw.headers });
@@ -62,7 +83,7 @@ type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 type SortField = 'number' | 'customer' | 'status' | 'total' | 'due' | 'age' | 'created';
 const SORT_FIELDS = ['number', 'customer', 'status', 'total', 'due', 'age', 'created'] as const;
 const DEFAULT_SORT: readonly [SortField, SortDir] = ['created', 'desc'];
-const BASE = '/app/outbound/invoices';
+const BASE = '/app/customers/invoices';
 
 function formatCentsServer(cents: number): string {
   const sign = cents < 0 ? '-' : '';
@@ -95,7 +116,7 @@ function sortDropdown(qs: URLSearchParams, base: string): string {
   return sharedSortDropdown(qs, base, INVOICE_SORT_OPTIONS, INVOICE_SORT_DEFAULT);
 }
 
-appInvoices.get('/', async (c) => {
+appCustomersInvoices.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
 
@@ -243,7 +264,7 @@ appInvoices.get('/', async (c) => {
                   data-entity-dpd="${dpd === null ? '' : dpd}"
                   data-entity-hasPdf="${inv.pdfR2Key ? '1' : '0'}"
                   data-entity-notes="${escapeAttr(inv.notes ?? '')}"
-                  href="/app/outbound/invoices/${escape(inv.id)}" aria-label="Open invoice ${escape(inv.invoiceNumber)}">
+                  href="/app/customers/invoices?invoice=${escape(inv.id)}" aria-label="Open invoice ${escape(inv.invoiceNumber)}">
               <div class="invoice-card-info">
                 <div class="invoice-card-number">${escape(inv.invoiceNumber)}</div>
                 <div class="invoice-card-customer">${escape(customerName)}</div>
@@ -262,11 +283,11 @@ appInvoices.get('/', async (c) => {
     <div class="shell">
       <div class="page-head">
         <div>
-          <span class="eyebrow">${rows.length} ${rows.length === 1 ? 'invoice' : 'invoices'}</span>
-          <h1>Invoices</h1>
-          <p class="page-sub">Send branded invoices. Manual payments or Stripe checkout.</p>
+          <span class="eyebrow">Customers</span>
+          <h1 style="margin-top:8px;">Invoices</h1>
+          <p class="page-sub">${rows.length === 0 ? 'Send branded invoices. Manual payments or Stripe checkout.' : `${rows.length} ${rows.length === 1 ? 'invoice' : 'invoices'} · aging + status at a glance.`}</p>
         </div>
-        <a class="btn btn-primary" href="#" data-entity-new="invoice">+ New invoice</a>
+        <a class="btn btn-primary" href="/app/customers/invoices?new=1" data-entity-new="invoice">+ New invoice</a>
       </div>
 
       <div class="cream-section" style="margin-top:24px;">
@@ -284,7 +305,7 @@ appInvoices.get('/', async (c) => {
             const bucket = aging.buckets[b];
             const label = b === '1-30' ? '1–30 days' : b === '31-60' ? '31–60 days' : '90+ days';
             return `
-              <a class="aging-bucket aging-bucket-${b === '1-30' ? 'early' : b === '31-60' ? 'mid' : 'late'}" href="/app/outbound/invoices?status=overdue">
+              <a class="aging-bucket aging-bucket-${b === '1-30' ? 'early' : b === '31-60' ? 'mid' : 'late'}" href="/app/customers/invoices?status=overdue">
                 <div class="aging-bucket-label">${label}</div>
                 <div class="aging-bucket-count">${bucket.count}</div>
                 <div class="aging-bucket-total">${formatCentsServer(bucket.totalCents)}</div>
@@ -466,7 +487,7 @@ appInvoices.get('/', async (c) => {
             var customerEl = invoicePopup.querySelector('[data-popup="customerName"]');
             if (customerEl) {
               customerEl.textContent = customerName;
-              customerEl.setAttribute('href', customerId ? '/app/pipeline/customers?customer=' + encodeURIComponent(customerId) : '#');
+              customerEl.setAttribute('href', customerId ? '/app/customers/list?customer=' + encodeURIComponent(customerId) : '#');
             }
 
             // Status pill — the form-value WRAPPER (data-popup=
@@ -558,7 +579,7 @@ appInvoices.get('/', async (c) => {
               }
               if (copyPayLinkBtn) copyPayLinkBtn.hidden = (status === 'draft' || status === 'void');
               if (deleteBtn) deleteBtn.hidden = status !== 'draft';
-              if (viewFullLink) viewFullLink.setAttribute('href', '/app/outbound/invoices/' + encodeURIComponent(invoiceId));
+              if (viewFullLink) viewFullLink.setAttribute('href', '/app/customers/invoices?invoice=' + encodeURIComponent(invoiceId));
             }
           }
 
@@ -655,7 +676,7 @@ appInvoices.get('/', async (c) => {
                 btn.textContent = 'Deleting…';
                 if (!confirm('Delete this draft invoice?')) { btn.disabled = false; btn.textContent = oldText; return; }
                 var res6 = await fetch('/api/invoices/' + encodeURIComponent(invoiceId), { method: 'DELETE', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' });
-                if (res6.ok) { tidyToast('Deleted', 'success'); setTimeout(function () { window.location.href = '/app/outbound/invoices'; }, 500); }
+                if (res6.ok) { tidyToast('Deleted', 'success'); setTimeout(function () { window.location.href = '/app/customers/invoices'; }, 500); }
                 else { var d6 = await res6.json().catch(function () { return {}; }); tidyToast(d6.message || 'Failed', 'error'); btn.disabled = false; btn.textContent = oldText; }
               } else if (action === 'copy-pay-link') {
                 var url = window.location.origin + '/pay/' + invoiceId;
@@ -737,7 +758,7 @@ appInvoices.get('/', async (c) => {
             var data = await res.json().catch(function () { return {}; });
             if (res.ok) {
               tidyToast('Invoice created', 'success');
-              setTimeout(function () { window.location.href = '/app/outbound/invoices/' + data.invoice.id + '?b=' + Date.now(); }, 500);
+              setTimeout(function () { window.location.href = '/app/customers/invoices?invoice=' + data.invoice.id + '&b=' + Date.now(); }, 500);
             } else {
               tidyToast(data.message || data.error || 'Failed', 'error');
               if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Create draft invoice'; }
@@ -770,4 +791,4 @@ appInvoices.get('/', async (c) => {
   );
 });
 
-export default appInvoices;
+export default appCustomersInvoices;

@@ -181,14 +181,36 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.status).not.toBe(301);
   });
 
-  it('GET /app/outbound is the V2 canonical (NOT a 301 — V2→V3 redirect ships in PR-D)', async () => {
+  // IA-V3 PR-D (2026-08-14) SHIPPED: /app/outbound now 301s to
+  // /app/customers/comms (the V3 default — V2 hub becomes
+  // Customers > Comms). The PR-0 comment "V2→V3 redirect ships
+  // in PR-D" was a placeholder; the redirect is now in place.
+  it('GET /app/outbound 301s to /app/customers/comms (V2 hub → V3 default)', async () => {
     const res = await app.request('/app/outbound', { method: 'GET' }, TEST_ENV);
-    expect(res.status).not.toBe(301);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/comms');
   });
 
-  it('GET /app/outbound/invoices is the V2 canonical (NOT a 301 — V2→V3 redirect ships in PR-D)', async () => {
+  // IA-V3 PR-D (2026-08-14) SHIPPED: /app/outbound/invoices now
+  // 301s to /app/customers/invoices (the V3 path). The V2
+  // invoice list moved to the V3 surface; the V2 detail page
+  // is killed (the V3 popup is the only detail path).
+  it('GET /app/outbound/invoices 301s to /app/customers/invoices', async () => {
     const res = await app.request('/app/outbound/invoices', { method: 'GET' }, TEST_ENV);
-    expect(res.status).not.toBe(301);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/invoices');
+  });
+
+  it('GET /app/outbound/invoices/{32-char-hex} 301s to /app/customers/invoices?invoice=<id> (V2 detail → V3 popup)', async () => {
+    const res = await app.request('/app/outbound/invoices/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/invoices?invoice=a1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/outbound/contracts 301s to /app/customers (V2 contracts stub → V3 customers Overview until V3 contracts ships)', async () => {
+    const res = await app.request('/app/outbound/contracts', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers');
   });
 
   it('GET /app/pipeline is the V2 canonical (NOT a 301 — V2→V3 redirect ships in PR-B)', async () => {
@@ -402,9 +424,16 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).not.toBe('/app/customers/list?customer=list');
   });
 
-  it('GET /app/customers/invoices (V3 path) is NOT matched by V0 /app/customers/:id redirect', async () => {
+  // IA-V3 PR-D (2026-08-14) SHIPPED: /app/customers/invoices is
+  // now a LIVE V3 route (the V2 invoice list moved to V3
+  // path). Unauthenticated request returns 302 to / (auth
+  // middleware). The V0 /app/customers/:id constraint is
+  // still in place — `invoices` is 8 chars, not 32-char hex,
+  // so it never matched the V0 redirect.
+  it('GET /app/customers/invoices (V3 path) returns 302 to /app (auth middleware, not 404 — route is live in PR-D)', async () => {
     const res = await app.request('/app/customers/invoices', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/app');
     expect(res.headers.get('Location')).not.toBe('/app/customers/list?customer=invoices');
   });
 
