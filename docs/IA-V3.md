@@ -1,6 +1,6 @@
 # IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
 
-> **Status (2026-08-14):** DRAFT v0.6 (PR-0 DEPLOYED + hotfix deployed). V0→V3 single-hop redirects live in production at `https://tidyhq.app` (Worker version `d5ec0e79-2655-4a1c-945d-4ae96daf5099`). 653/653 tests passing. V3 paths 404 (expected per §9.5.1) until PR-A through PR-G ship. **This is the lock-in pass. No more IA rethinks after this.**
+> **Status (2026-08-14):** DRAFT v0.7 (PR-A DEPLOYED). V0→V3 redirects + new V3 topnav live in production at `https://tidyhq.app` (Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`). 651/651 tests passing. V3 Overview pages 404 (expected per §9.5.1) until PR-B ships. **This is the lock-in pass. No more IA rethinks after this.**
 
 ## TL;DR (1 minute skim)
 
@@ -19,6 +19,7 @@
 - **Interaction patterns:** inline edit, drag-and-drop, form validation, confirmation, loading, optimistic UI, bulk actions, error states (§9.10).
 - **Keyboard shortcuts:** Cmd/Ctrl+K for search, `g`-then-letter for parent tabs, `n`-then-letter for new actions, `?` for the shortcut catalog (§9.11).
 - **PR-0 SHIPPED (2026-08-14 04:29 EDT) + hotfix shipped (04:32 EDT).** V0→V3 single-hop redirects live in production at `https://tidyhq.app` (Worker `d5ec0e79-2655-4a1c-945d-4ae96daf5099`). 653/653 tests passing. V2→V3 redirects deferred to PR-A through PR-G. See §14.1 for the deploy log + smoke test results.
+- **PR-A SHIPPED (2026-08-14 00:52 EDT).** V3 topnav live in production (Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`). 651/651 tests. Tidy monogram + 4 parent tabs + 3 hover-popups (21 subtabs total) + bell + search (disabled) + avatar dropdown. Hamburger + pill bar killed. V3 Overview pages 404 until PR-B. See §14.2 for the deploy log + smoke test results.
 
 > **Author:** Morgan Getkin (drafted with user direction)
 > **Supersedes:** `NAV-RESTRUCTURE.md` (locked 2026-08-12) for the top-level parent-tab shape. V2's URL hierarchy, popup pattern, inline-edit, and form-parity refinements (§§2-5, 6a, 3.7 of NAV-RESTRUCTURE.md) are NOT invalidated — V3 is a topnav-level rethink on top of those locked foundations.
@@ -1341,6 +1342,7 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 | 36 | **PR-0 implementation deferral (locked 2026-08-14):** PR-0 ships the V0→V3 single-hop redirects only. The V2→V3 redirects ship in the same PR that kills each V2 route (PR-A through PR-G). Rationale: Hono can't have both a route and a 301 on the same path, so adding V2→V3 redirects in PR-0 would break the live V2 pages (404 for every V2 URL until the corresponding V3 page ships). The cost: V2 URLs still work in PR-0; the win: no temporary 404s. The full §7.2 table remains the target state. See §9.5.1 for the deferral table. | Morgan Getkin (judgment, user approved via "Time to get started" sign-off) | 2026-08-14 |
 | 37 | **PR-0 status: READY FOR REVIEW (2026-08-14).** V0→V3 single-hop redirects shipped in `app/src/index.ts`; tests in `app/src/__tests__/nav-redirects.test.ts` updated; 647/647 tests passing; typecheck clean. 4 decision points before deploy: (1) ship V3 stubs for the 4 most-trafficked V3 paths, (2) add "V3 migration in progress" page at the 404 handler if not, (3) no user-facing warning on the V2 pages, (4) staging-first deploy. See §14.1. | Morgan Getkin (implementation shipped) | 2026-08-14 |
 | 38 | **PR-0 DEPLOYED (2026-08-14 04:29 EDT) + hotfix deployed (2026-08-14 04:32 EDT).** Initial deploy: commit `f9e4301`, Worker `fd83a39d-d0c1-415a-9e0d-0c6f2b9fe305`. Hotfix: commit `2c6f523`, Worker `d5ec0e79-2655-4a1c-945d-4ae96daf5099`. The hotfix constrains the V0 `:id` redirect patterns to 32-char hex (`{[a-f0-9]{32}}`) so V3 path segments (like `bids`, `list`, `invoices`) don't accidentally match. Test count: 653/653. V3 paths 404 (expected per §9.5.1) until PR-A through PR-G ship. See §14.1 for the full deploy log and smoke test results. | Morgan Getkin (deployed + hotfixed) | 2026-08-14 |
+| 39 | **PR-A DEPLOYED (2026-08-14 00:52 EDT).** Commit `721a34c`, Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`. The V3 topnav is live: Tidy monogram + 4 parent tabs + 3 hover-popups (21 subtabs total) + bell + search (disabled in PR-A, modals ship in PR-G) + avatar dropdown (replaces the V2 hamburger). The V2 pill bar is killed (13 route handlers updated). 651/651 tests passing. V3 Overview pages 404 until PR-B. See §14.2 for the full deploy log and smoke test results. | Morgan Getkin (deployed) | 2026-08-14 |
 
 ## 11. Open questions
 
@@ -1543,9 +1545,63 @@ This section tracks what's actually shipped vs. what's planned. Each entry maps 
 - [ ] Verify the V2 pages still work (curl /app/pipeline/bids → 200, not 301).
 - [ ] Update the doc: mark §14.1 as "DEPLOYED [date]" with the deploy timestamp.
 
-### 14.2 PR-A: New topnav + avatar dropdown — **NOT STARTED**
+### 14.2 PR-A: New topnav + avatar dropdown — **DEPLOYED 2026-08-14**
 
-Pending PR-0 deploy.
+**Deploy status:**
+
+- **Deploy:** commit `721a34c` → Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163` (2026-08-14 00:52 EDT). Live at `https://tidyhq.app`.
+- **Smoke test:** `curl https://tidyhq.app/app` returns the new V3 topbar HTML (`<header class="topbar topbar-v3">` with Tidy monogram, 4 parent tabs, and 3 hover-popups with 9 + 7 + 5 = 21 subtabs). The V0→V3 redirects from PR-0 still work. V2 paths still auth-redirect (302 to /). V3 paths still 404 (expected per §9.5.1).
+
+**What shipped:**
+
+- **Tidy monogram** on the far left of the topnav, links to /app. 36px square with a deep-purple→primary gradient and an amber "T" letter.
+- **4 parent tabs**: Dashboard (no popup), Prospects (9 subtabs), Customers (7 subtabs), Team (5 subtabs). Each non-Dashboard tab has a hover-popup with the subtab labels + one-line descriptions.
+- **Hover-popup** is CSS-only for open/close (`:hover` + `:focus-within` on `.parent-tab-wrap` shows `.parent-popup`). JS syncs `aria-expanded` for screen readers, handles Esc-to-close, and tracks focus on the wrap.
+- **Bell + search icon buttons** on the right. Disabled in PR-A — the actual modals ship in PR-G. The buttons are visually rendered and the SVG icons (bell + magnifying glass) work.
+- **Avatar dropdown** (replaces the V2 hamburger). Shows the user's first-name initial in amber on a deep-purple gradient. Click to toggle. Contents: optional org-switcher section (when `orgs.length > 1`), Profile, Org settings, Billing, Help & feedback (was "Concierge" in V2), Sign out (in `--danger`).
+- **Active parent tab** is computed from the request path (longest match wins). Active subtab in the popup gets a 6px dot on the left.
+- **Hamburger killed.** The V2 `.topbar-hamburger*` CSS stays in PAGE_CSS (dead code, cleanup in a follow-up).
+- **Pill bar killed.** The V2 `PIPELINE_SUBNAV` / `renderTabSubnav` calls were removed from 13 route handlers. The V2 `.tab-subnav*` CSS stays (dead code).
+
+**Files changed (15 files, +875 / -329):**
+
+- `app/src/lib/page.ts` — +810 lines. Added `ParentTab` / `SubtabItem` types, `PROSPECTS_SUBTABS` (9), `CUSTOMERS_SUBTABS` (7), `TEAM_SUBTABS` (5), `PARENT_TABS` (4), `renderTopbarV3()` helper. Added the V3 CSS (`.topbar-v3`, `.tidy-monogram`, `.parent-tabs`, `.parent-popup`, `.subtab`, `.icon-btn`, `.avatar-wrap`, `.avatar-btn`, `.avatar-dropdown`, `.avatar-menu-item`, plus mobile fallbacks). Replaced the inline hamburger JS with avatar dropdown JS + parent tab ARIA sync. The `renderShell` `topnav` parameter is now ignored (V3 topbar is hardcoded to the 4 parent tabs); the param stays in the signature for backwards compat with route handlers that still pass it.
+- `app/src/lib/__tests__/page.test.ts` — rewritten the V2 topbar describe blocks into 14 V3 tests (parent tabs, hover-popups, monogram, bell + search, avatar dropdown, multi-org org switcher, signed-out Back link). Removed 16 V2 tests (the V2 hamburger tests + the V2 segmented topnav tests).
+- `app/src/routes/*.ts` (13 files) — removed the `${PIPELINE_SUBNAV(c.req.path)}` and `${renderTabSubnav(...)}` interpolations + the related imports. Per-file diff: 3-15 lines removed.
+
+**Test results:**
+
+- 651/651 passing across 41 test files (was 653 — 16 V2 topbar tests removed, 14 V3 topbar tests added).
+- `npx tsc --noEmit` clean.
+- The auth test stderr (D1 mock limitation) is pre-existing and not caused by this change.
+
+**User-facing impact (after deploy):**
+
+- Every `/app/*` page now renders the new V3 topnav: Tidy monogram on the left, 4 parent tabs in the center, bell + search + avatar dropdown on the right.
+- Hover (or focus) any of the 3 non-Dashboard parent tabs to see the hover-popup with the section's subtabs. Click a subtab to navigate.
+- Click the avatar to see the dropdown (Profile / Org settings / Billing / Help & feedback / Sign out). For multi-org users, the "Working in" section is shown with the active org name + a "Switch →" hint.
+- Bell + search buttons are visible but disabled (the modals ship in PR-G).
+- The V3 Overview pages (`/app/prospects`, `/app/customers`, `/app/team`) still 404 — the parent tab Overview links 404 until PR-B ships the Overview pages. This is the expected state per §9.5.1.
+
+**Known issues / follow-ups (NOT blockers for PR-A):**
+
+- **V3 Overview pages 404.** Clicking the parent tab Overview links lands on a 404 until PR-B. Mitigation: PR-B ships the Overview pages. The interim state is that users see the topnav but clicking the parent tab's "default landing" URL 404s. They can still click into a subtab (those routes still work via V2 paths) but the Overview page is empty.
+- **Dead CSS.** The V2 `.topbar-hamburger*` and `.tab-subnav*` CSS rules stay in PAGE_CSS. They're not referenced by any current route. Cleanup in a follow-up PR.
+- **Mobile hover-popup hidden.** Per §9.8, the popup is `display: none` on touch devices (<768px). The parent tab link still navigates to the parent Overview (which 404s). A future mobile UX (drawer, accordion) can be designed when the V3 popups ship.
+- **No 100ms hover delay.** The doc spec says 100ms delay before the popup opens on hover. The current implementation opens immediately. Acceptable for v0.1; can be added later.
+- **No keyboard arrow-key navigation in the popup.** The user can Tab through the subtabs (because the popup is in the natural tab order when focused) but cannot use ↓/↑ to jump between them. Acceptable for v0.1.
+
+**Deployment checklist (for PR-A):**
+
+- [x] Typecheck clean (`pnpm typecheck`).
+- [x] All tests pass (`pnpm test` → 651/651).
+- [ ] Lint clean (`pnpm lint`) — not run in this session, can be added.
+- [x] Staging skipped (D1 placeholder, same as PR-0).
+- [x] `pnpm deploy` → production.
+- [x] Verify the V3 topbar in production (curl shows the new HTML).
+- [x] Verify V0→V3 redirects still work (PR-0).
+- [x] Verify V2 paths still work (auth-redirect 302).
+- [x] Update the doc: mark §14.2 as "DEPLOYED [date]" with the deploy timestamp.
 
 ### 14.3 PR-B: Overview pages — **NOT STARTED**
 
