@@ -197,6 +197,27 @@
       "when": 1786532000000,
       "tag": "0027_dashboard_layouts",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1786640000000,
+      "tag": "0028_email_log_signature_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1786650000000,
+      "tag": "0029_bids_followups",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1786660000000,
+      "tag": "0030_chat_sessions",
+      "breakpoints": true
     }
   ]
 }
