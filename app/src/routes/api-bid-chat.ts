@@ -414,6 +414,27 @@ apiBidChatStep.post('/', async (c) => {
   const user = c.get('user');
   if (!org || !user) return c.json({ error: 'unauthorized' }, 401);
 
+  // Special action: "rewind" — decrement currentStep by 1, no
+  // validation, keep all existing answers. Used by the Back button
+  // on the chat page. The page re-renders with the previous
+  // question (its saved answer pre-fills the form).
+  const rawBody = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (rawBody && rawBody.action === 'rewind') {
+    const db = getDb(c.env.DB);
+    const session = await getOrCreateSession(db, org.id, user.id);
+    const nextStep = Math.max(0, session.currentStep - 1);
+    await db
+      .update(schema.chatSessions)
+      .set({ currentStep: nextStep, updatedAt: new Date() })
+      .where(eq(schema.chatSessions.id, session.id));
+    return c.json({
+      sessionId: session.id,
+      step: nextStep,
+      isLast: nextStep === REVIEW_STEP,
+      totalSteps: TOTAL_STEPS,
+    });
+  }
+
   const parsed = await parseJson<{ step: number; answer: unknown }>(c, (raw) => {
     const r = raw as Record<string, unknown>;
     if (typeof r.step !== 'number' || !Number.isInteger(r.step) || r.step < 0 || r.step >= TOTAL_STEPS) {

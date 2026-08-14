@@ -169,7 +169,7 @@ appBidChat.use('*', async (c, next) => {
   await next();
 });
 
-type Customer = { id: string; name: string };
+type Customer = { id: string; name: string; address: string | null; contactName: string | null };
 type Building = { id: string; name: string; customerId: string | null; sqft: number | null };
 type Profile = { id: string; name: string; isDefault: boolean };
 
@@ -357,7 +357,12 @@ appBidChat.get('/', async (c) => {
 
   // Load dropdown data for the select-kind questions.
   const customers: Customer[] = await db
-    .select({ id: schema.customers.id, name: schema.customers.name })
+    .select({
+      id: schema.customers.id,
+      name: schema.customers.name,
+      address: schema.customers.address,
+      contactName: schema.customers.contactName,
+    })
     .from(schema.customers)
     .where(eq(schema.customers.orgId, orgId))
     .orderBy(asc(schema.customers.name));
@@ -395,50 +400,105 @@ appBidChat.get('/', async (c) => {
     return c.redirect('/app/pipeline/bids/chat');
   }
 
-  // Build the dropdown HTML for select-kind questions.
-  let selectHtml = '';
+  // Build the picker card HTML for select-kind questions (customer /
+  // building / profile). Uses the v1 workspace picker-trigger pattern:
+  // a "current value" trigger (the clickable button with "— pick a X
+  // —" placeholder or the picked entity's name + › chevron) + a
+  // separate "+ New" button. The answer (id) lives in a hidden field.
+  let pickerHtml = '';
   if (q.kind === 'select') {
+    type PickerKind = 'customer' | 'building' | 'profile';
+    let kind: PickerKind;
+    let kindLabel: string;
+    let kindPlural: string;
+    let currentId = '';
+    let currentName: string | null = null;
+    let emptyHint: string;
+
     if (q.key === 'customerId') {
-      const opts = customers.length === 0
-        ? '<option value="">— no customers yet —</option>'
-        : `<option value="">— pick a customer —</option>` +
-          customers.map((c) => `<option value="${escape(c.id)}"${answers.customerId === c.id ? ' selected' : ''}>${escape(c.name)}</option>`).join('');
-      selectHtml = `<select id="chat-answer-${q.step}" name="answer" class="form-select" data-key="customerId">
-        ${opts}
-      </select>`;
-      if (customers.length === 0) {
-        selectHtml += `<p class="bid-chat-helper">No customers yet. <a href="/app/pipeline/customers">Add one first →</a></p>`;
-      }
+      kind = 'customer'; kindLabel = 'customer'; kindPlural = 'customers';
+      currentId = typeof answers.customerId === 'string' ? answers.customerId : '';
+      currentName = customers.find((c) => c.id === currentId)?.name ?? null;
+      emptyHint = customers.length === 0
+        ? `You don't have any ${kindPlural} yet.`
+        : 'No customer selected yet.';
     } else if (q.key === 'buildingId') {
-      const savedCustomerId = typeof answers.customerId === 'string' ? answers.customerId : '';
-      const filtered = savedCustomerId
-        ? buildings.filter((b) => b.customerId === savedCustomerId)
-        : buildings;
-      const opts = filtered.length === 0
-        ? `<option value="">${savedCustomerId ? '— no buildings for that customer —' : '— pick a customer first —'}</option>`
-        : `<option value="">— pick a building —</option>` +
-          filtered.map((b) => `<option value="${escape(b.id)}" data-customer-id="${escape(b.customerId ?? '')}" data-sqft="${b.sqft ?? 0}"${answers.buildingId === b.id ? ' selected' : ''}>${escape(b.name)}${b.sqft ? ` · ${b.sqft.toLocaleString()} sqft` : ''}</option>`).join('');
-      selectHtml = `<select id="chat-answer-${q.step}" name="answer" class="form-select" data-key="buildingId" data-customer-id="${escape(savedCustomerId)}">
-        ${opts}
-      </select>`;
-      if (buildings.length === 0) {
-        selectHtml += `<p class="bid-chat-helper">No buildings yet. <a href="/app/pipeline/customers">Add one first →</a></p>`;
-      }
-    } else if (q.key === 'profileId') {
+      kind = 'building'; kindLabel = 'building'; kindPlural = 'buildings';
+      currentId = typeof answers.buildingId === 'string' ? answers.buildingId : '';
+      currentName = buildings.find((b) => b.id === currentId)?.name ?? null;
+      const hasCustomer = typeof answers.customerId === 'string' && answers.customerId;
+      const customerName = hasCustomer ? customers.find((c) => c.id === answers.customerId)?.name : null;
+      emptyHint = !hasCustomer
+        ? 'Pick a customer first to see their buildings.'
+        : buildings.filter((b) => b.customerId === answers.customerId).length === 0
+          ? `${customerName ?? 'This customer'} has no buildings yet.`
+          : 'No building selected yet.';
+    } else {
+      kind = 'profile'; kindLabel = 'price profile'; kindPlural = 'profiles';
       const defaultId = profiles.find((p) => p.isDefault)?.id ?? profiles[0]?.id ?? '';
-      const opts = profiles.length === 0
-        ? '<option value="">— no profiles yet —</option>'
-        : profiles.map((p) => `<option value="${escape(p.id)}"${(answers.profileId ?? defaultId) === p.id ? ' selected' : ''}>${escape(p.name)}${p.isDefault ? ' · default' : ''}</option>`).join('');
-      selectHtml = `<select id="chat-answer-${q.step}" name="answer" class="form-select" data-key="profileId">
-        ${opts}
-      </select>`;
-      if (profiles.length === 0) {
-        selectHtml += `<p class="bid-chat-helper">No profiles yet. <a href="/app/pipeline/profiles">Add one first →</a></p>`;
-      }
+      currentId = typeof answers.profileId === 'string' ? answers.profileId : (defaultId || '');
+      currentName = profiles.find((p) => p.id === currentId)?.name ?? null;
+      emptyHint = profiles.length === 0
+        ? `You don't have any ${kindPlural} yet.`
+        : 'No price profile selected yet.';
     }
+
+    // v1 picker pattern: picker-trigger button (left, flex: 1) +
+    // separate "+ New" button (right). Trigger label is "— pick a X —"
+    // placeholder until picked, then the entity's name. The › chevron
+    // is a single ::after character (NOT a custom SVG that tiles
+    // across the row — that was the bug in the v3 page that the user
+    // flagged in the screenshot).
+    const isPicked = currentName != null;
+    const triggerLabel = isPicked
+      ? escape(currentName!)
+      : `— pick a ${escape(kindLabel)} —`;
+    const detailLine =
+      kind === 'customer' && isPicked
+        ? customers.find((c) => c.id === currentId)?.address ?? ''
+        : kind === 'building' && isPicked
+          ? (() => {
+              const b = buildings.find((x) => x.id === currentId);
+              if (!b) return '';
+              const customer = customers.find((c) => c.id === b.customerId);
+              const parts = [];
+              if (b.sqft) parts.push(b.sqft.toLocaleString() + ' sqft');
+              if (customer) parts.push(customer.name);
+              return parts.join(' · ');
+            })()
+          : kind === 'profile' && isPicked && profiles.find((p) => p.id === currentId)?.isDefault
+            ? 'default profile'
+            : '';
+
+    pickerHtml = `
+      <div class="bid-chat-picker" data-picker-kind="${escape(kind)}" data-picker-key="${escape(q.key)}">
+        <div class="picker-row">
+          <button
+            type="button"
+            class="picker-trigger"
+            id="bid-chat-${escape(kind)}-trigger"
+            data-picker-for="${escape(q.key)}"
+            data-action="open-picker"
+            data-picker="${escape(kind)}"
+            aria-haspopup="dialog"
+            data-picked="${isPicked ? '1' : '0'}"
+          >
+            <span class="picker-selected-label">${triggerLabel}</span>
+            ${detailLine ? `<span class="picker-selected-detail">${escape(detailLine)}</span>` : ''}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            data-action="open-new"
+            data-entity="${escape(kind)}"
+          >+ New</button>
+        </div>
+        <input type="hidden" name="answer" value="${escape(currentId)}" data-picker-input />
+        ${!isPicked && emptyHint ? `<p class="bid-chat-picker-empty-hint">${escape(emptyHint)}</p>` : ''}
+      </div>`;
   }
 
-  const inputHtml = q.kind === 'select' ? selectHtml : renderInput(q, answers[q.key]);
+  const inputHtml = q.kind === 'select' ? pickerHtml : renderInput(q, answers[q.key]);
 
   // Pre-fill the sqft input with the building's sqft if the
   // operator picked a building in step 2.
@@ -524,6 +584,7 @@ appBidChat.get('/', async (c) => {
             class="bid-chat-form"
             data-current-step="${currentStep}"
             data-total-steps="${TOTAL_STEPS}"
+            data-current-customer="${escape(typeof answers.customerId === 'string' ? answers.customerId : '')}"
           >
             <input type="hidden" name="step" value="${currentStep}" />
             <div class="bid-chat-input-wrap">
@@ -540,46 +601,800 @@ appBidChat.get('/', async (c) => {
           </form>
         </div>
       </div>
+
+      <!-- =================================================================
+           PICKER DIALOGS (customer / building / profile) — opens when
+           the user clicks "Pick existing X" on a picker-kind question.
+           Each dialog has a search input + a list of items + a Cancel
+           button. The building list filters by the chat's currently-
+           picked customer (via the form's data-current-customer).
+           ================================================================= -->
+      <dialog id="customer-picker-dialog" class="picker-dialog" data-picker-dialog="customer">
+        <form method="dialog" class="picker-form">
+          <div class="picker-head">
+            <h3>Pick a customer</h3>
+            <p class="muted">${customers.length} ${customers.length === 1 ? 'customer' : 'customers'}</p>
+          </div>
+          <input class="picker-search" type="search" placeholder="Search customers…" data-search-target="customer-picker-list" />
+          <ul class="picker-list" id="customer-picker-list">
+            ${customers.map((c) => `
+              <li class="bid-chat-pick-row" data-pick-id="${escape(c.id)}" data-pick-name="${escape(c.name)}" data-pick-kind="customer" data-search-text="${escape(c.name.toLowerCase())}${c.address ? ' ' + escape(c.address.toLowerCase()) : ''}">
+                <div class="picker-row-info">
+                  <div class="picker-row-name">${escape(c.name)}</div>
+                  ${c.address ? `<div class="picker-row-detail">${escape(c.address)}</div>` : ''}
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-action="pick">Pick</button>
+              </li>
+            `).join('')}
+          </ul>
+          ${customers.length === 0 ? `<div class="picker-list-empty">No customers yet. Use + New customer to create one.</div>` : ''}
+          <div class="picker-foot">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="close-dialog" data-entity="customer">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="building-picker-dialog" class="picker-dialog" data-picker-dialog="building">
+        <form method="dialog" class="picker-form">
+          <div class="picker-head">
+            <h3>Pick a building</h3>
+            <p class="muted">${buildings.length} ${buildings.length === 1 ? 'building' : 'buildings'} · filtered by customer</p>
+          </div>
+          <input class="picker-search" type="search" placeholder="Search buildings…" data-search-target="building-picker-list" />
+          <ul class="picker-list" id="building-picker-list">
+            ${buildings.map((b) => `
+              <li class="bid-chat-pick-row" data-pick-id="${escape(b.id)}" data-pick-name="${escape(b.name)}${b.sqft ? ` · ${b.sqft.toLocaleString()} sqft` : ''}" data-pick-kind="building" data-pick-customer="${escape(b.customerId ?? '')}" data-search-text="${escape(b.name.toLowerCase())}${b.sqft ? ' ' + escape(b.sqft.toString()) : ''}">
+                <div class="picker-row-info">
+                  <div class="picker-row-name">${escape(b.name)}${b.sqft ? ` <span style="font-weight:400;color:rgba(0,0,0,0.55);">· ${b.sqft.toLocaleString()} sqft</span>` : ''}</div>
+                  <div class="picker-row-detail">${customers.find((c) => c.id === b.customerId)?.name ?? '—'}</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-action="pick">Pick</button>
+              </li>
+            `).join('')}
+          </ul>
+          ${buildings.length === 0 ? `<div class="picker-list-empty">No buildings yet. Use + New building to create one.</div>` : ''}
+          <div class="picker-foot">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="close-dialog" data-entity="building">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="profile-picker-dialog" class="picker-dialog" data-picker-dialog="profile">
+        <form method="dialog" class="picker-form">
+          <div class="picker-head">
+            <h3>Pick a price profile</h3>
+            <p class="muted">${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'}</p>
+          </div>
+          <input class="picker-search" type="search" placeholder="Search profiles…" data-search-target="profile-picker-list" />
+          <ul class="picker-list" id="profile-picker-list">
+            ${profiles.map((p) => `
+              <li class="bid-chat-pick-row" data-pick-id="${escape(p.id)}" data-pick-name="${escape(p.name)}" data-pick-kind="profile" data-pick-default="${p.isDefault ? '1' : '0'}" data-search-text="${escape(p.name.toLowerCase())}">
+                <div class="picker-row-info">
+                  <div class="picker-row-name">${escape(p.name)}${p.isDefault ? ' <span class="bid-chat-picker-default">DEFAULT</span>' : ''}</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-action="pick">Pick</button>
+              </li>
+            `).join('')}
+          </ul>
+          ${profiles.length === 0 ? `<div class="picker-list-empty">No profiles yet. Use + New profile to create one.</div>` : ''}
+          <div class="picker-foot">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="close-dialog" data-entity="profile">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      <!-- =================================================================
+           QUICK-CREATE DIALOGS (+ New customer / building / profile) —
+           opens when the user clicks "+ New X" on a picker-kind
+           question. Each dialog has a small form (just the must-have
+           fields) that POSTs to the existing /api/* endpoint. On
+           success, the dialog closes, the form's hidden answer field
+           updates with the new id, the displayed current-value
+           refreshes.
+           ================================================================= -->
+      <dialog id="customer-new-dialog" class="quick-create-dialog" data-quick-create="customer">
+        <form class="quick-create-form" id="new-customer-form">
+          <div class="picker-head">
+            <h3>New customer</h3>
+            <p class="muted">Quick create — fill the rest on the customer page</p>
+          </div>
+          <div class="field"><label>Name *</label><input name="name" required maxlength="200" placeholder="e.g. Acme Property Mgmt" /></div>
+          <div class="field"><label>Address</label><input name="address" maxlength="500" placeholder="456 Oak Ave, City" /></div>
+          <div class="quick-create-grid">
+            <div class="field"><label>Contact name</label><input name="contactName" maxlength="200" placeholder="e.g. Jane Doe" /></div>
+            <div class="field"><label>Contact email</label><input name="contactEmail" type="email" maxlength="200" placeholder="jane@example.com" /></div>
+          </div>
+          <div class="field"><label>Contact phone</label><input name="contactPhone" maxlength="50" placeholder="(555) 123-4567" /></div>
+          <div class="quick-create-error" id="new-customer-error" hidden></div>
+          <div class="picker-foot">
+            <button type="submit" class="btn btn-sm btn-primary">Create customer</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="close-dialog" data-entity="customer">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="building-new-dialog" class="quick-create-dialog" data-quick-create="building">
+        <form class="quick-create-form" id="new-building-form">
+          <div class="picker-head">
+            <h3>New building</h3>
+            <p class="muted">Quick create — fill the rest on the building page</p>
+          </div>
+          <div class="field"><label>Name *</label><input name="name" required maxlength="200" placeholder="e.g. Tower B" /></div>
+          <div class="field"><label>Address</label><input name="address" maxlength="500" placeholder="123 Main St, City" /></div>
+          <div class="field"><label>Customer</label>
+            <select id="new-building-customer" name="customerId" required>
+              <option value="">— pick a customer —</option>
+              ${customers.map((c) => `<option value="${escape(c.id)}"${typeof answers.customerId === 'string' && answers.customerId === c.id ? ' selected' : ''}>${escape(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="quick-create-grid">
+            <div class="field"><label>Total sqft</label><input name="sqft" type="number" min="0" step="1" placeholder="e.g. 5000" /></div>
+            <div class="field"><label>Type</label>
+              <select name="segment">
+                <option value="commercial" selected>Commercial</option>
+                <option value="residential">Residential</option>
+              </select>
+            </div>
+          </div>
+          <div class="quick-create-error" id="new-building-error" hidden></div>
+          <div class="picker-foot">
+            <button type="submit" class="btn btn-sm btn-primary">Create building</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="close-dialog" data-entity="building">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="profile-new-dialog" class="quick-create-dialog" data-quick-create="profile">
+        <form class="quick-create-form" id="new-profile-form">
+          <div class="picker-head">
+            <h3>New price profile</h3>
+            <p class="muted">Quick create — tune the productivity tasks on the profile page</p>
+          </div>
+          <div class="field"><label>Name *</label><input name="name" required maxlength="200" placeholder="e.g. Daytime commercials" /></div>
+          <div class="quick-create-grid">
+            <div class="field"><label>Wage ($/hr, cents)</label><input name="wagePerHourCents" type="number" min="0" step="1" value="2250" /></div>
+            <div class="field"><label>Overhead (%)</label><input name="overheadPct" type="number" min="0" max="100" step="1" value="20" /></div>
+          </div>
+          <div class="quick-create-grid">
+            <div class="field"><label>Profit (%)</label><input name="profitPct" type="number" min="0" max="100" step="1" value="15" /></div>
+            <div class="field"><label>Consumables (¢/sqft)</label><input name="consumablesPerSqftCents" type="number" min="0" step="1" value="2" /></div>
+          </div>
+          <div class="quick-create-error" id="new-profile-error" hidden></div>
+          <div class="picker-foot">
+            <button type="submit" class="btn btn-sm btn-primary">Create profile</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="close-dialog" data-entity="profile">Cancel</button>
+          </div>
+        </form>
+      </dialog>
     </div>
+
+    <style>
+      /* ====================================================================
+         CHAT PAGE STYLES (inline so the chat is self-contained).
+         The picker dialog styles match the v1 workspace pattern so the
+         UX is consistent between the chat and the manual builder.
+         ==================================================================== */
+
+      /* Card + progress + prompt */
+      .bid-chat-card { padding: 36px 40px 32px; max-width: 640px; }
+      .bid-chat-progress { display: flex; gap: 6px; margin-bottom: 28px; }
+      .bid-chat-progress-dot {
+        flex: 1; height: 4px; border-radius: 2px;
+        background: rgba(36, 21, 56, 0.12);
+        transition: background 200ms ease;
+      }
+      .bid-chat-progress-dot--done { background: var(--primary); }
+      .bid-chat-progress-dot--current { background: var(--primary); opacity: 0.55; }
+      .bid-chat-prompt {
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 28px; font-weight: 600; line-height: 1.2;
+        margin: 0 0 8px; color: var(--ink);
+      }
+      .bid-chat-helper {
+        color: rgba(36, 21, 56, 0.72); font-size: 14px;
+        margin: 0 0 20px;
+      }
+      .bid-chat-helper--lead { font-size: 15px; margin-bottom: 24px; }
+      .bid-chat-actions {
+        display: flex; gap: 10px; align-items: center; margin-top: 28px;
+        padding-top: 20px; border-top: 1px solid rgba(36, 21, 56, 0.08);
+      }
+      .bid-chat-actions .btn-cta { margin-left: auto; }
+      .bid-chat-actions .btn:disabled,
+      .bid-chat-actions .btn[disabled] { opacity: 0.4; cursor: not-allowed; }
+
+      /* Review summary on step 10 */
+      .bid-chat-review {
+        margin: 20px 0 0; padding: 16px 18px;
+        background: rgba(255, 255, 255, 0.55);
+        border: 1px solid rgba(36, 21, 56, 0.10);
+        border-radius: 12px;
+      }
+      .bid-chat-review-row {
+        display: grid; grid-template-columns: 120px 1fr;
+        gap: 12px; padding: 6px 0;
+        font-size: 14px; line-height: 1.4;
+      }
+      .bid-chat-review-row dt { color: rgba(36, 21, 56, 0.6); font-weight: 500; margin: 0; }
+      .bid-chat-review-row dd { color: var(--ink); font-weight: 500; margin: 0; }
+
+      /* ====================================================================
+         PICKER CARD (v1 picker-trigger pattern, matches the workspace)
+         The "— pick a X —" line is a clickable <button class="picker-trigger">
+         that opens the picker dialog on click. The standalone "Pick…" button
+         is gone — the trigger IS the picker. The "+ New" button stays
+         separate on the right for the inline-create flow.
+
+         The › chevron is a single CSS ::after character (NOT a custom SVG
+         that tiles across the row — that was the bug in the v3 page that
+         the user flagged in the screenshot).
+         ==================================================================== */
+      .bid-chat-picker {
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        padding: 0;
+      }
+      .bid-chat-picker .picker-row {
+        display: flex;
+        gap: 8px;
+        align-items: stretch;
+      }
+      .bid-chat-picker .picker-trigger {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 48px;
+        padding: 13px 16px;
+        background: rgba(255, 255, 255, 0.75);
+        border: 1px solid rgba(36, 21, 56, 0.18);
+        border-radius: 10px;
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 14px;
+        text-align: left;
+        cursor: pointer;
+        outline: none;
+        transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+      }
+      .bid-chat-picker .picker-trigger:hover {
+        background: #fff;
+        border-color: var(--primary);
+      }
+      .bid-chat-picker .picker-trigger:focus-visible {
+        background: #fff;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+      }
+      .bid-chat-picker .picker-trigger .picker-selected-label {
+        color: rgba(0, 0, 0, 0.45);
+        font-weight: 500;
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        font-size: 13px;
+        letter-spacing: 0.02em;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bid-chat-picker .picker-trigger[data-picked="1"] .picker-selected-label {
+        color: var(--ink);
+        font-weight: 600;
+        font-family: inherit;
+        font-size: 15px;
+        letter-spacing: 0;
+      }
+      .bid-chat-picker .picker-trigger .picker-selected-detail {
+        color: rgba(0, 0, 0, 0.55);
+        font-size: 12px;
+        margin-left: 8px;
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bid-chat-picker .picker-trigger::after {
+        content: '›';
+        color: rgba(0, 0, 0, 0.35);
+        font-size: 22px;
+        font-weight: 400;
+        line-height: 1;
+        margin-left: auto;
+        flex: 0 0 auto;
+        transition: color 150ms ease;
+      }
+      .bid-chat-picker .picker-trigger:hover::after,
+      .bid-chat-picker .picker-trigger:focus-visible::after {
+        color: var(--primary);
+      }
+      .bid-chat-picker .picker-row .btn-sm {
+        align-self: stretch;
+      }
+      .bid-chat-picker-empty-hint {
+        color: rgba(36, 21, 56, 0.6);
+        font-size: 12px;
+        margin: 8px 4px 0;
+      }
+
+      /* Picker dialog (matches v1 workspace pattern) */
+      .picker-dialog {
+        border: 0; border-radius: 18px; padding: 24px;
+        max-width: 648px; width: 92vw;
+        background: transparent; color: var(--ink);
+        box-shadow: none;
+      }
+      .picker-dialog > .picker-form {
+        border-radius: 18px;
+        background: var(--paper);
+        box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.25);
+      }
+      .picker-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(3px);
+      }
+      .picker-form { padding: 26px 26px 22px; }
+      .picker-head { margin-bottom: 16px; }
+      .picker-form h3 {
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 24px; font-weight: 600;
+        margin: 0 0 4px; color: var(--ink) !important;
+        line-height: 1.2;
+      }
+      .picker-form h3 .muted,
+      .picker-head .muted { color: rgba(0, 0, 0, 0.6) !important; font-size: 12px; margin: 0; }
+      .picker-search {
+        width: 100%; padding: 12px 16px;
+        font-size: 14px; font-family: inherit; color: var(--ink);
+        background: #fff;
+        border: 1px solid rgba(36, 21, 56, 0.18);
+        border-radius: 10px; outline: none;
+        margin-bottom: 12px;
+      }
+      .picker-search:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+      }
+      .picker-list {
+        list-style: none; padding: 0; margin: 0 0 14px;
+        max-height: 50vh; overflow-y: auto;
+        border: 1px solid rgba(36, 21, 56, 0.12);
+        border-radius: 12px; background: #fff;
+      }
+      .picker-list li {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 12px; padding: 14px 16px;
+        border-bottom: 1px solid rgba(36, 21, 56, 0.06);
+        cursor: pointer; transition: background 120ms ease;
+      }
+      .picker-list li:hover { background: color-mix(in srgb, var(--primary) 4%, transparent); }
+      .picker-list li:last-of-type { border-bottom: 0; }
+      .picker-row-info { flex: 1 1 auto; min-width: 0; }
+      .picker-row-name { font-weight: 600; color: var(--ink); font-size: 15px; }
+      .picker-row-detail {
+        font-size: 12px; color: rgba(0, 0, 0, 0.6);
+        margin-top: 2px; overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap;
+      }
+      .picker-list-empty {
+        padding: 28px 16px; text-align: center;
+        color: rgba(0, 0, 0, 0.5); font-size: 13px;
+      }
+      .picker-foot {
+        display: flex; justify-content: flex-end; gap: 8px;
+        align-items: center; margin-top: 4px;
+      }
+      .picker-foot > .btn-ghost { margin-right: auto; }
+
+      /* Quick-create dialog (matches v1) */
+      .quick-create-dialog {
+        border: 0; border-radius: 18px; padding: 24px;
+        max-width: 588px; width: 92vw;
+        background: transparent; color: var(--ink);
+        box-shadow: none;
+      }
+      .quick-create-dialog > .quick-create-form {
+        border-radius: 18px;
+        background: var(--paper);
+        box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.25);
+      }
+      .quick-create-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(3px);
+      }
+      .quick-create-form { padding: 26px 26px 20px; }
+      .quick-create-form .picker-head { margin-bottom: 16px; }
+      .quick-create-form .picker-head h3 {
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 24px; font-weight: 600;
+        margin: 0 0 4px; color: var(--ink) !important;
+      }
+      .quick-create-form .field { margin-bottom: 14px; }
+      .quick-create-form .field:last-of-type { margin-bottom: 0; }
+      .quick-create-form .picker-foot { margin-top: 18px; }
+      .quick-create-form .picker-foot > .btn-primary { margin-right: auto; }
+      .quick-create-dialog .field input,
+      .quick-create-dialog .field select,
+      .quick-create-dialog .field textarea {
+        background: rgba(255, 255, 255, 0.7) !important;
+        color: var(--ink) !important;
+        border: 1px solid rgba(36, 21, 56, 0.18) !important;
+      }
+      .quick-create-dialog .field input:focus,
+      .quick-create-dialog .field select:focus,
+      .quick-create-dialog .field textarea:focus {
+        background: #fff !important;
+        border-color: var(--primary) !important;
+      }
+      .quick-create-dialog .field input::placeholder,
+      .quick-create-dialog .field textarea::placeholder {
+        color: rgba(36, 21, 56, 0.4) !important;
+      }
+      .quick-create-grid {
+        display: grid; grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .quick-create-error {
+        margin: 12px 0 0; padding: 10px 14px;
+        background: rgba(199, 90, 60, 0.10);
+        border: 1px solid rgba(199, 90, 60, 0.35);
+        color: #7a3520; border-radius: 8px; font-size: 13px;
+      }
+      .quick-create-error[hidden] { display: none; }
+      .bid-chat-pick-row[data-pick-default="1"] .picker-row-name::after {
+        content: ' · DEFAULT';
+        font-size: 9px; font-weight: 700; letter-spacing: 0.1em;
+        text-transform: uppercase; color: var(--primary);
+        margin-left: 6px;
+      }
+    </style>
 
     <script>
       (function() {
         var DROPDOWNS = ${dropdownData};
-        // Building dropdown filters client-side when the customer
-        // changes (so the operator can rewind the chat without
-        // re-picking the customer). We re-render the option list
-        // in place.
-        var buildingSelect = document.querySelector('select[data-key="buildingId"]');
-        var customerSelect = document.querySelector('select[data-key="customerId"]');
-        if (buildingSelect && customerSelect) {
-          customerSelect.addEventListener('change', function() {
-            var cid = customerSelect.value;
-            var filtered = DROPDOWNS.buildings.filter(function(b) {
-              return !cid || b.customerId === cid;
-            });
-            var opts = '<option value="">' + (cid ? '— pick a building —' : '— pick a customer first —') + '</option>';
-            for (var i = 0; i < filtered.length; i++) {
-              var b = filtered[i];
-              var sqft = b.sqft ? ' · ' + b.sqft.toLocaleString() + ' sqft' : '';
-              opts += '<option value="' + b.id + '" data-customer-id="' + (b.customerId || '') + '" data-sqft="' + (b.sqft || 0) + '">' + b.name + sqft + '</option>';
+
+        // =================================================================
+        // V1 PICKER-TRIGGER PATTERN (matches the workspace at
+        // app-bid-workspace.ts:935-1000). The "— pick a X —" line IS
+        // the button that opens the picker dialog. The "+ New" button
+        // is a separate sibling. When a row is picked, the trigger
+        // label + data-picked attribute update so the trigger
+        // switches from the monospace placeholder to the entity's
+        // name. The › chevron is a single CSS ::after character.
+        // =================================================================
+        function openDialog(id) {
+          var dlg = document.getElementById(id);
+          if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+        }
+        function closeDialog(id) {
+          var dlg = document.getElementById(id);
+          if (dlg && dlg.open) dlg.close();
+        }
+        function escapeHtml(s) {
+          return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        // The map from picker "kind" (customer / building / profile)
+        // to its chat question's hidden input. The hidden input lives
+        // INSIDE the picker card div (data-picker-kind="<kind>"). The
+        // data-picker-key is on the parent div, not the input.
+        function findPickerInput(kind) {
+          var picker = document.querySelector('.bid-chat-picker[data-picker-kind="' + kind + '"]');
+          return picker ? picker.querySelector('input[name="answer"]') : null;
+        }
+        function findTrigger(kind) {
+          return document.querySelector('.bid-chat-picker .picker-trigger[data-picker="' + kind + '"]');
+        }
+        // Update the picker trigger's label + data-picked attribute.
+        function setTriggerValue(kind, name, detail) {
+          var trigger = findTrigger(kind);
+          if (!trigger) return;
+          var label = trigger.querySelector('.picker-selected-label');
+          if (label) label.textContent = name;
+          trigger.setAttribute('data-picked', '1');
+          // Detail line (e.g. "Tower B · 5000 sqft · Acme" for buildings).
+          var existingDetail = trigger.querySelector('.picker-selected-detail');
+          if (existingDetail) existingDetail.remove();
+          if (detail) {
+            var span = document.createElement('span');
+            span.className = 'picker-selected-detail';
+            span.textContent = detail;
+            trigger.insertBefore(span, label.nextSibling);
+          }
+          // Remove the empty-state hint if it was there.
+          var picker = document.querySelector('.bid-chat-picker[data-picker-kind="' + kind + '"]');
+          if (picker) {
+            var hint = picker.querySelector('.bid-chat-picker-empty-hint');
+            if (hint) hint.remove();
+          }
+        }
+        // Open the picker dialog when the trigger is clicked.
+        document.querySelectorAll('[data-action="open-picker"]').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            openDialog(btn.getAttribute('data-picker') + '-picker-dialog');
+          });
+        });
+        // Open the quick-create dialog when "+ New" is clicked.
+        document.querySelectorAll('[data-action="open-new"]').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            openDialog(btn.getAttribute('data-entity') + '-new-dialog');
+            // Pre-fill the building's customerId from the chat's
+            // currently-picked customer. The chat session's
+            // customerId is stored in the form's data-current-customer
+            // attribute (set on first render + after a quick-create
+            // customer succeeds).
+            if (btn.getAttribute('data-entity') === 'building') {
+              var chatForm = document.getElementById('bid-chat-form');
+              if (chatForm) {
+                var prevCustomer = chatForm.getAttribute('data-current-customer') || '';
+                if (prevCustomer) {
+                  var f = document.getElementById('new-building-customer');
+                  if (f) f.value = prevCustomer;
+                }
+              }
             }
-            buildingSelect.innerHTML = opts;
+          });
+        });
+        // Click a row in the picker list → set the hidden field,
+        // update the trigger label, close the dialog.
+        document.querySelectorAll('.bid-chat-pick-row').forEach(function(row) {
+          row.addEventListener('click', function() {
+            var id = row.getAttribute('data-pick-id');
+            var name = row.getAttribute('data-pick-name');
+            var kind = row.getAttribute('data-pick-kind');
+            var isDefault = row.getAttribute('data-pick-default') === '1';
+            var input = findPickerInput(kind);
+            if (input) input.value = id;
+            // For the trigger label, prefer the plain name (no sqft /
+            // address suffix from data-pick-name). Build a clean label
+            // + detail from the row's structured data.
+            var label = name;
+            var detail = '';
+            if (kind === 'building') {
+              // data-pick-name is "Building Name · 5000 sqft" — split
+              // off the name + use the rest as detail (combined with
+              // the customer name from the row's .picker-row-detail).
+              var parts = name.split(' · ');
+              label = parts[0];
+              var sqftPart = parts.slice(1).join(' · ');
+              var customerName = row.querySelector('.picker-row-detail')?.textContent || '';
+              var detailParts = [];
+              if (sqftPart) detailParts.push(sqftPart);
+              if (customerName && customerName !== '—') detailParts.push(customerName);
+              detail = detailParts.join(' · ');
+            } else if (kind === 'customer') {
+              var addr = row.querySelector('.picker-row-detail')?.textContent || '';
+              if (addr) detail = addr;
+            } else if (kind === 'profile') {
+              if (isDefault) detail = 'default profile';
+            }
+            setTriggerValue(kind, label, detail);
+            // If we picked a customer, the building picker (if the
+            // user goes back) needs to be re-filtered. The form's
+            // data-current-customer drives the building filter on
+            // next render.
+            if (kind === 'customer') {
+              var chatForm = document.getElementById('bid-chat-form');
+              if (chatForm) chatForm.setAttribute('data-current-customer', id);
+            }
+            closeDialog(kind + '-picker-dialog');
+          });
+        });
+        // Filter the building picker list by the picked customer.
+        var filterPicker = function() {
+          var list = document.getElementById('building-picker-list');
+          if (!list) return;
+          var custInput = document.querySelector('[data-picker-input][name="answer"][data-picker-key="customerId"]');
+          // The current chat's customerId might live on the customer
+          // picker card (if we got here via back) or on the form's
+          // data attr. Just use the form's data-current-customer.
+          var form = document.getElementById('bid-chat-form');
+          var cid = form ? form.getAttribute('data-current-customer') : '';
+          list.querySelectorAll('li.bid-chat-pick-row').forEach(function(li) {
+            var rowCust = li.getAttribute('data-pick-customer') || '';
+            var show = !cid || rowCust === cid;
+            li.style.display = show ? '' : 'none';
+          });
+          var empty = document.getElementById('building-picker-empty');
+          if (empty) {
+            var visible = list.querySelectorAll('li.bid-chat-pick-row:not([style*="display: none"])').length;
+            empty.style.display = visible === 0 ? '' : 'none';
+          }
+        };
+        // =================================================================
+        // QUICK-CREATE DIALOGS (+ New customer / building / profile)
+        // =================================================================
+        function showError(id, msg) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = msg;
+          el.hidden = false;
+        }
+        function hideError(id) {
+          var el = document.getElementById(id);
+          if (el) el.hidden = true;
+        }
+        function quickCreate(opts) {
+          var form = document.getElementById(opts.formId);
+          if (!form) return;
+          form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            hideError(opts.errorId);
+            var body = {};
+            new FormData(form).forEach(function(v, k) { body[k] = v; });
+            fetch(opts.endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            }).then(function(r) { return r.json().then(function(j) { return { ok: r.ok, body: j }; }); })
+              .then(function(res) {
+                if (!res.ok) {
+                  showError(opts.errorId, (res.body && (res.body.message || res.body.error)) || 'Could not create.');
+                  return;
+                }
+                var newId = res.body.id || (res.body.data && res.body.data.id) || '';
+                var newName = res.body.name || (res.body.data && res.body.data.name) || '(new)';
+                var kind = opts.kind;
+                // Update the chat's hidden field + trigger label.
+                var input = findPickerInput(kind);
+                if (input) input.value = newId;
+                // For the trigger detail line, mirror the v1 workspace
+                // row format (address for customers, sqft+customer for
+                // buildings, default for profiles).
+                var detail = '';
+                if (kind === 'customer') {
+                  detail = body.address || '';
+                } else if (kind === 'building') {
+                  var parts = [];
+                  if (body.sqft) parts.push(Number(body.sqft).toLocaleString() + ' sqft');
+                  var custSel = document.getElementById('new-building-customer');
+                  if (custSel && custSel.selectedOptions[0]) {
+                    parts.push(custSel.selectedOptions[0].textContent);
+                  }
+                  detail = parts.join(' · ');
+                } else if (kind === 'profile') {
+                  detail = body.isDefault ? 'default profile' : '';
+                }
+                setTriggerValue(kind, newName, detail);
+                // Persist the new id in the form's data-current-* so
+                // the building picker re-filters correctly.
+                if (kind === 'customer') {
+                  var chatForm = document.getElementById('bid-chat-form');
+                  if (chatForm) chatForm.setAttribute('data-current-customer', newId);
+                }
+                closeDialog(opts.dialogId);
+                form.reset();
+              })
+              .catch(function(err) {
+                showError(opts.errorId, 'Network error: ' + (err.message || 'unknown'));
+              });
           });
         }
-        // Back button: rewind one step by POSTing the previous step
-        // with a no-op answer. Simpler than a dedicated /back route.
+        quickCreate({
+          kind: 'customer',
+          dialogId: 'customer-new-dialog',
+          formId: 'new-customer-form',
+          errorId: 'new-customer-error',
+          endpoint: '/api/customers'
+        });
+        quickCreate({
+          kind: 'building',
+          dialogId: 'building-new-dialog',
+          formId: 'new-building-form',
+          errorId: 'new-building-error',
+          endpoint: '/api/buildings'
+        });
+        quickCreate({
+          kind: 'profile',
+          dialogId: 'profile-new-dialog',
+          formId: 'new-profile-form',
+          errorId: 'new-profile-error',
+          endpoint: '/api/profiles'
+        });
+        // Initial filter on the building picker (in case the user
+        // backed into the building step with a customer already picked).
+        filterPicker();
+
+        // =================================================================
+        // SEARCH FILTERS (filter the picker list as the user types)
+        // =================================================================
+        document.querySelectorAll('.picker-search').forEach(function(input) {
+          input.addEventListener('input', function() {
+            var targetId = input.getAttribute('data-search-target');
+            var list = document.getElementById(targetId);
+            if (!list) return;
+            var q = input.value.toLowerCase().trim();
+            var visibleCount = 0;
+            list.querySelectorAll('li.bid-chat-pick-row').forEach(function(li) {
+              var text = li.getAttribute('data-search-text') || '';
+              var show = !q || text.indexOf(q) !== -1;
+              li.style.display = show ? '' : 'none';
+              if (show) visibleCount++;
+            });
+            // Update the muted "N matching" text if it exists.
+            var picker = list.closest('.picker-form');
+            if (picker) {
+              var muted = picker.querySelector('.picker-head .muted');
+              if (muted && muted.getAttribute('data-dynamic-count') === '1') {
+                muted.textContent = visibleCount + ' matching';
+              }
+            }
+          });
+        });
+
+        // =================================================================
+        // CLOSE DIALOG (Cancel buttons in the picker / quick-create)
+        // =================================================================
+        document.querySelectorAll('[data-action="close-dialog"]').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            var entity = btn.getAttribute('data-entity') || '';
+            closeDialog(entity + '-picker-dialog');
+            closeDialog(entity + '-new-dialog');
+          });
+        });
+        // Click outside the dialog (backdrop click) also closes.
+        document.querySelectorAll('.picker-dialog, .quick-create-dialog').forEach(function(dlg) {
+          dlg.addEventListener('click', function(ev) {
+            // The padding-ring trick: clicking the dialog itself (not a
+            // descendant) closes it. See entity-popup.ts for context.
+            if (ev.target === dlg) dlg.close();
+          });
+        });
+
+        // =================================================================
+        // ENABLE / DISABLE THE NEXT BUTTON based on picker state
+        // =================================================================
+        // If the current question is a picker (customer/building/profile)
+        // and the hidden field is empty, the Next button is disabled.
+        // The button is re-enabled as soon as a value is picked or a new
+        // entity is created.
+        var form = document.getElementById('bid-chat-form');
+        var submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+        var pickerCard = document.querySelector('.bid-chat-picker');
+        function syncSubmitState() {
+          if (!submitBtn || !pickerCard) return;
+          var input = pickerCard.querySelector('input[name="answer"]');
+          var hasValue = input && input.value && input.value.length > 0;
+          if (hasValue) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('disabled');
+          } else {
+            submitBtn.disabled = true;
+            submitBtn.setAttribute('disabled', '1');
+          }
+        }
+        // Watch the hidden field for changes (initial check + after pick).
+        syncSubmitState();
+        var hiddenInput = pickerCard ? pickerCard.querySelector('input[name="answer"]') : null;
+        if (hiddenInput) {
+          new MutationObserver(syncSubmitState).observe(hiddenInput, { attributes: true });
+        }
+
+        // Back button: POST {action: "rewind"} — the API decrements
+        // currentStep without validating. The page re-renders with
+        // the previous question (its saved answer pre-fills).
+        var backBtn = document.querySelector('[data-action="chat-back"]');
+        // Back button: POST {action: "rewind"} — the API decrements
+        // currentStep without validating. The page re-renders with
+        // the previous question (its saved answer pre-fills).
         var backBtn = document.querySelector('[data-action="chat-back"]');
         if (backBtn) {
           backBtn.addEventListener('click', function() {
-            var step = parseInt(backBtn.getAttribute('data-step'), 10);
             fetch('/api/bids/chat/step', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ step: step - 1, answer: null })
-            }).then(function(r) { return r.json(); }).then(function() {
+              body: JSON.stringify({ action: 'rewind' })
+            }).then(function(r) {
+              if (!r.ok) throw new Error('rewind failed');
+              return r.json();
+            }).then(function() {
               window.location.reload();
             }).catch(function() {
-              window.location.reload();
+              alert('Could not go back. Please try again.');
             });
           });
         }
