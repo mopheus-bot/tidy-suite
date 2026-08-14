@@ -409,6 +409,98 @@ a:hover { color: var(--terra-deep); }
     0 6px 16px rgba(0, 0, 0, 0.35);
 }
 
+/* v0.7.10 — Overview card pattern. The IA-V3 Overview pages
+ * (Prospects / Customers / Team at /app/prospects, /app/customers,
+ * /app/team) wrap their widgets in a single .cream-card. Inside
+ * the card, .overview-section groups each widget with an h2
+ * title; .overview-divider separates the sections. The card
+ * pattern replaces the v0.7.x per-section .cream-section wrappers
+ * (which stacked cream-on-cream and broke the visual hierarchy).
+ *
+ * The Overview card is the "section-specific curated home" per
+ * IA-V3 §2.1 — the page-head (title + action bar) stays OUTSIDE
+ * the card; the card contains the widgets only. The same recipe
+ * applies to all 3 Overview pages so they read as a set.
+ *
+ * Modifiers on .overview-section:
+ *   .overview-section              — base section block
+ *   .overview-section-head         — flex row for the h2 + a
+ *                                    "See all →" link (if any)
+ *   .overview-section-title        — the h2 (or any title) inside
+ *   .overview-section-link         — the trailing "See all →" link
+ *   .overview-section-placeholder  — empty-state / placeholder card
+ *   .overview-divider              — horizontal rule between sections
+ *
+ * The Overview card uses the existing .cream-card (page-level
+ * detail-page treatment) — no new surface CSS. The .overview-*
+ * classes only add the inner section + divider + head layout. */
+.overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  /* Tighter padding on the inside so the h2s feel anchored to
+   * the card edge instead of floating in the middle. The h2
+   * margin-top:0 in the inner code is the other half of the
+   * recipe; both together keep the rhythm tight. */
+  padding: 32px 36px;
+}
+.overview-section {
+  padding: 24px 0;
+}
+.overview-section:first-child { padding-top: 8px; }
+.overview-section:last-child { padding-bottom: 8px; }
+.overview-section-title {
+  margin: 0 0 16px 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.overview-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.overview-section-link {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary, #663399);
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+.overview-section-link:hover { color: var(--primary-deep, #4F2670); }
+.overview-section-placeholder {
+  padding: 32px 24px;
+  text-align: center;
+  font-size: 13px;
+  color: #4a4458;
+  background: rgba(0, 0, 0, 0.03);
+  border: 1px dashed rgba(0, 0, 0, 0.12);
+  border-radius: 10px;
+}
+.overview-section-placeholder a {
+  color: var(--primary, #663399);
+  text-decoration: underline;
+}
+.overview-divider {
+  border: 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  margin: 0;
+  height: 0;
+}
+@media (max-width: 640px) {
+  .overview-card { padding: 24px 22px; }
+  .overview-section { padding: 20px 0; }
+  .overview-section-title { font-size: 18px; }
+}
+
 /* Inverted child colors when nested in a cream context. */
 .cream-section .card,
 .cream-card .card,
@@ -6002,7 +6094,15 @@ ${appFooterCss()}
   position: relative;
 }
 .parent-tab:hover {
-  color: var(--ink, var(--paper));
+  /* v0.7.10 — was var(--ink, var(--paper)). The fallback never
+   * fired because --ink IS defined (#241538, the dark purple
+   * topbar bg), so the hover color was dark-purple-on-dark-purple:
+   * unreadable. Fix: use a paper shade directly. --paper is the
+   * bright cream; --paper-2 is the darker cream/taupe. The hover
+   * lands at --paper (full brightness) so the text lifts clearly
+   * against the dark purple topbar without competing with the
+   * --amber active state. */
+  color: var(--paper);
   background: rgba(245, 239, 230, 0.06);
 }
 .parent-tab.active {
