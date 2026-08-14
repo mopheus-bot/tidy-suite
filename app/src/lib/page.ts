@@ -6884,6 +6884,16 @@ export type SubtabItem = {
  * Per IA-V3.md §9.8, the descriptions are pulled from the doc
  * directly. Any copy change should update both the doc (§3.2) and
  * this constant — keep them in sync.
+ *
+ * v0.7.2 (2026-08-14): removed the "Customers" sub-tab from
+ * CUSTOMERS_SUBTABS. The "View all customers" footer (in the
+ * popup) now points at /app/customers/list, so the dedicated
+ * sub-tab slot is redundant. Per user direction 2026-08-14:
+ * "kill the now-redundant dedicated sub-tab slot." Prospects
+ * never had a "Prospects" sub-tab in the popup (the V2
+ * /app/pipeline/prospects route didn't have an Overview
+ * sub-tab equivalent), so only the Customers sub-tab needed
+ * removal.
  */
 export const PROSPECTS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',         href: '/app/prospects',                   description: 'The section home. Pipeline funnel + recent activity.' },
@@ -6899,7 +6909,6 @@ export const PROSPECTS_SUBTABS: SubtabItem[] = [
 
 export const CUSTOMERS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Active contracts + invoices + visits.' },
-  { label: 'Customers',           href: '/app/customers/list',                   description: 'All customers. Searchable data table.' },
   { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.' },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
   { label: 'Schedule',            href: '/app/customers/schedule',               description: 'When visits happen. Customer-side calendar view.' },
@@ -6929,11 +6938,21 @@ export function subtabsForParent(parent: ParentTab): SubtabItem[] | null {
 export const PARENT_TABS: Array<{
   parent: ParentTab;
   label: string;
-  href: string;  // the default landing URL (parent Overview)
+  href: string;           // the default landing URL (parent Overview)
+  viewAllHref?: string;  // the "View all [section] →" footer href at the
+                         // bottom of the popup. When undefined, the
+                         // popup has no footer. The Overview tab
+                         // (Dashboard) has no popup, so this is
+                         // moot. The Team popup has no footer per
+                         // user direction 2026-08-14 ("team doesn't
+                         // need a 'view all' button, the other pages
+                         // are plenty good") — the Team Overview +
+                         // Roster + Dispatch + Timesheet cover the
+                         // full surface without needing a list view.
 }> = [
   { parent: 'dashboard', label: 'Dashboard', href: '/app' },
-  { parent: 'prospects', label: 'Prospects', href: '/app/prospects' },
-  { parent: 'customers', label: 'Customers', href: '/app/customers' },
+  { parent: 'prospects', label: 'Prospects', href: '/app/prospects', viewAllHref: '/app/prospects/list' },
+  { parent: 'customers', label: 'Customers', href: '/app/customers', viewAllHref: '/app/customers/list' },
   { parent: 'team',      label: 'Team',      href: '/app/team' },
 ];
 
@@ -7050,9 +7069,17 @@ export function renderTopbarV3(opts: {
       return `<a class="${classAttr}" href="${escape(st.href)}" role="menuitem"${isSubActive ? ' aria-current="page"' : ''}>${inner}</a>`;
     }).join('');
     const popupLabel = escape(tab.label).toUpperCase();
-    // "View all [section] →" footer — anchors the popup to its
-    // section Overview (the parent tab's href).
-    const footerHtml = `<div class="parent-popup-footer"><a href="${escape(href)}">View all ${escape(tab.label.toLowerCase())} <span>→</span></a></div>`;
+    // "View all [section] →" footer — anchors the popup to the
+    // section's list view (per user direction 2026-08-14). For
+    // Prospects + Customers, that's /app/<section>/list (the
+    // V3 list page, not the Overview). The Team popup has no
+    // footer (no list view; the Overview + Roster + Dispatch +
+    // Timesheet cover the full surface). When the parent tab
+    // has no viewAllHref, the popup renders with no footer.
+    const viewAllHref = tab.viewAllHref;
+    const footerHtml = viewAllHref
+      ? `<div class="parent-popup-footer"><a href="${escape(viewAllHref)}">View all ${escape(tab.label.toLowerCase())} <span>→</span></a></div>`
+      : '';
     return `<div class="parent-tab-wrap" data-parent="${tab.parent}">
       <a class="parent-tab${isActive ? ' active' : ''}" href="${href}" data-parent-tab aria-haspopup="true" aria-expanded="false" data-parent-trigger${isActive ? ' aria-current="page"' : ''}>${label}</a>
       <div class="parent-popup" role="menu" aria-label="${label} subpages" data-parent-popup>

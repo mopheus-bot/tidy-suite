@@ -220,17 +220,21 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(prospectsPopup).not.toContain('class="subtab future"');
   });
 
-  it('Customers has a hover-popup with all 7 subtabs per IA-V3.md §3.2', () => {
+  it('Customers has a hover-popup with all 6 subtabs (v0.7.2 removed the "Customers" sub-tab — the footer "View all customers" now goes to /app/customers/list)', () => {
     const html = renderShell(baseOpts('/app/customers'));
     expect(html).toContain('data-parent="customers"');
-    // IA-V3 PR-E (2026-08-14): Contracts is now a STUB page
-    // (real entity ships in v2 M1) and Building Templates is a
-    // real surface. No subtabs in the Customers popup are
-    // "future" anymore.
-    for (const label of ['Overview', 'Customers', 'Contracts', 'Invoices', 'Schedule', 'Building Templates', 'Communications']) {
+    // IA-V3 v0.7.2 (2026-08-14, user direction): the "Customers"
+    // sub-tab was removed from the popup because the "View all
+    // customers" footer now points at /app/customers/list. The
+    // popup goes from 7 → 6 subtabs.
+    for (const label of ['Overview', 'Contracts', 'Invoices', 'Schedule', 'Building Templates', 'Communications']) {
       expect(html).toContain(`>${label}`);
     }
+    // The removed "Customers" sub-tab is NOT in the popup.
     const customersPopup = extractPopup(html, 'customers');
+    expect(customersPopup).not.toMatch(/class="subtab[^"]*"[^>]*href="\/app\/customers\/list"/);
+    const customersPopupLabels = customersPopup.match(/<span class="subtab-label">([^<]+)/g) || [];
+    expect(customersPopupLabels).toHaveLength(6);
     expect(customersPopup).not.toContain('class="subtab future"');
   });
 
@@ -248,16 +252,28 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(html).toContain('<span class="subtab future"');
   });
 
-  it('Each popup has a "View all [section] →" footer (per IA-V3 brand polish 2026-08-14)', () => {
-    // The footer anchors each popup to its section Overview — the
-    // same URL the parent tab links to. Helps the user "see the
-    // whole section" without having to click through to the
-    // Overview first.
+  it('Prospects + Customers popups have a "View all" footer pointing at the list page; Team popup has no footer (v0.7.2 user direction 2026-08-14)', () => {
+    // Per user direction 2026-08-14: "View all prospects" footer
+    // → /app/prospects/list; "View all customers" footer →
+    // /app/customers/list. Team has no footer (the other pages
+    // are plenty good). The footer anchors each popup to the
+    // section's list view (NOT the parent Overview) so the user
+    // can jump straight to the list without a 2-hop detour.
     const html = renderShell(baseOpts('/app/prospects'));
-    expect(html).toContain('class="parent-popup-footer"');
-    expect(html).toContain('View all prospects');
-    expect(html).toContain('View all customers');
-    expect(html).toContain('View all team');
+    // Prospects footer → /app/prospects/list
+    const prospectsPopup = extractPopup(html, 'prospects');
+    expect(prospectsPopup).toContain('class="parent-popup-footer"');
+    expect(prospectsPopup).toContain('View all prospects');
+    expect(prospectsPopup).toMatch(/<a href="\/app\/prospects\/list">View all prospects/);
+    // Customers footer → /app/customers/list
+    const customersPopup = extractPopup(html, 'customers');
+    expect(customersPopup).toContain('class="parent-popup-footer"');
+    expect(customersPopup).toContain('View all customers');
+    expect(customersPopup).toMatch(/<a href="\/app\/customers\/list">View all customers/);
+    // Team popup has NO footer
+    const teamPopup = extractPopup(html, 'team');
+    expect(teamPopup).not.toContain('parent-popup-footer');
+    expect(teamPopup).not.toContain('View all team');
   });
 
   it('marks the active subtab in the popup with the .active class', () => {
