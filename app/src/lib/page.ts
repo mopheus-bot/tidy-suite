@@ -409,50 +409,70 @@ a:hover { color: var(--terra-deep); }
     0 6px 16px rgba(0, 0, 0, 0.35);
 }
 
-/* v0.7.10 — Overview card pattern. The IA-V3 Overview pages
+/* v0.7.11 — Overview card pattern. The IA-V3 Overview pages
  * (Prospects / Customers / Team at /app/prospects, /app/customers,
- * /app/team) wrap their widgets in a single .cream-card. Inside
- * the card, .overview-section groups each widget with an h2
- * title; .overview-divider separates the sections. The card
- * pattern replaces the v0.7.x per-section .cream-section wrappers
- * (which stacked cream-on-cream and broke the visual hierarchy).
+ * /app/team) wrap their widgets in a single .cream-card with
+ * N .cream-card-sm children (one per section). Same recipe as
+ * the bid detail page (parent cream-card with cream-card-sm
+ * "Per visit" / "Linked" sub-cards) + the building templates
+ * page (parent cream-card with cream-card-sm building cards).
  *
- * The Overview card is the "section-specific curated home" per
- * IA-V3 §2.1 — the page-head (title + action bar) stays OUTSIDE
- * the card; the card contains the widgets only. The same recipe
- * applies to all 3 Overview pages so they read as a set.
+ * The "individual cards with a parent card" pattern the user
+ * asked for on 2026-08-14. The v0.7.10 v1 used
+ * .overview-section (a styled div) + .overview-divider (<hr>);
+ * the user pointed out that "individual cards, with a parent
+ * card" means each section is its own .cream-card-sm (actual
+ * card surface with border + shadow), not a divider between
+ * styled divs. v0.7.11 removes .overview-divider entirely
+ * (the cards' own borders carry the separation) and the
+ * .overview-section class becomes a thin layout container
+ * for the cream-card-sm child (title + head + placeholder
+ * inside the card).
  *
- * Modifiers on .overview-section:
- *   .overview-section              — base section block
+ * Per the user direction 2026-08-14: "everything needed
+ * individual cards, with a parent card, identically do all
+ * of the other pages, on-brand." The same recipe applies to
+ * the list pages + every other V3 surface that has multiple
+ * sections.
+ *
+ * Modifiers on .overview-section (kept for the per-section
+ * flex layout — title + head + placeholder):
+ *   .overview-section              — section flex container
+ *                                     (inside the cream-card-sm)
  *   .overview-section-head         — flex row for the h2 + a
  *                                    "See all →" link (if any)
  *   .overview-section-title        — the h2 (or any title) inside
  *   .overview-section-link         — the trailing "See all →" link
- *   .overview-section-placeholder  — empty-state / placeholder card
- *   .overview-divider              — horizontal rule between sections
- *
- * The Overview card uses the existing .cream-card (page-level
- * detail-page treatment) — no new surface CSS. The .overview-*
- * classes only add the inner section + divider + head layout. */
+ *   .overview-section-placeholder  — empty-state / placeholder
+ *                                    (used when the section
+ *                                    has no data yet)
+ *   The .overview-divider class is GONE — the cream-card-sm
+ *   children carry the visual separation now. */
 .overview-card {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  /* Tighter padding on the inside so the h2s feel anchored to
-   * the card edge instead of floating in the middle. The h2
-   * margin-top:0 in the inner code is the other half of the
-   * recipe; both together keep the rhythm tight. */
-  padding: 32px 36px;
+  /* v0.7.11: 0 → 20px. The 20px gap is the spacing between
+   * the cream-card-sm children. Cream-card-sm has its own
+   * border + shadow, so the gap doesn't need to be larger. */
+  gap: 20px;
+  /* v0.7.11: 32px 36px → 28px 32px. Slightly tighter so the
+   * cream-card-sm children have visual room to breathe
+   * without the parent feeling like a padded wrapper. */
+  padding: 28px 32px;
 }
 .overview-section {
-  padding: 24px 0;
+  /* v0.7.11: removed the 24px 0 padding. Sections are no
+   * longer just styled divs — they're full .cream-card-sm
+   * surfaces with their own padding. The cream-card-sm
+   * padding (18px 22px per the .cream-card-sm rule) is
+   * the inner spacing. The .overview-section class is
+   * now a layout container for the cream-card-sm child
+   * (title + head + content). */
 }
-.overview-section:first-child { padding-top: 8px; }
-.overview-section:last-child { padding-bottom: 8px; }
 .overview-section-title {
-  margin: 0 0 16px 0;
+  margin: 0 0 12px 0;
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--ink);
   line-height: 1.2;
@@ -463,16 +483,12 @@ a:hover { color: var(--terra-deep); }
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .overview-section-link {
   font-family: ui-monospace, 'JetBrains Mono', monospace;
-  /* v0.7.10 polish: 12px → 13px + 500 → 600. The link was a
-   * hair too small + too thin against the 20px Fraunces h2.
-   * 13px / 600 matches the h2's visual weight without
-   * competing — the monospace font is the disambiguator. */
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--primary, #663399);
   text-decoration: none;
   letter-spacing: 0.02em;
@@ -481,36 +497,25 @@ a:hover { color: var(--terra-deep); }
 }
 .overview-section-link:hover { color: var(--primary-deep, #4F2670); }
 .overview-section-placeholder {
-  padding: 32px 24px;
+  padding: 24px 18px;
   text-align: center;
   font-size: 13px;
   color: #4a4458;
-  /* v0.7.10 polish: dashed → solid. The dashed border read
-   * "wireframe / unfinished" against the cream card. Solid
-   * (same color, just no dashes) reads as a deliberate empty
-   * state — same info, more polished. */
   background: rgba(0, 0, 0, 0.03);
   border: 1px solid rgba(0, 0, 0, 0.10);
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .overview-section-placeholder a {
   color: var(--primary, #663399);
   text-decoration: underline;
 }
-.overview-divider {
-  border: 0;
-  /* v0.7.10 polish: 0.08 → 0.12. The 0.08 alpha was so
-   * subtle on the cream card that the dividers nearly
-   * disappeared. 0.12 keeps them quiet (still soft) but
-   * visible — the eye can now scan the sections. */
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
-  margin: 0;
-  height: 0;
-}
+/* v0.7.11: .overview-divider is GONE. The cream-card-sm
+ * children carry the visual separation now (each has its
+ * own border + shadow). The v0.7.10 <hr> divider is removed
+ * from all 3 Overview pages in the same v0.7.11 pass. */
 @media (max-width: 640px) {
-  .overview-card { padding: 24px 22px; }
-  .overview-section { padding: 20px 0; }
-  .overview-section-title { font-size: 18px; }
+  .overview-card { padding: 20px 22px; gap: 14px; }
+  .overview-section-title { font-size: 16px; }
 }
 
 /* Inverted child colors when nested in a cream context. */

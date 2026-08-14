@@ -144,43 +144,45 @@ appCustomersOverview.get('/', async (c) => {
     </div>
 
     <div class="cream-card overview-card">
-      <section class="overview-section">
-        <div class="overview-section-head">
-          <h2 class="overview-section-title" style="margin:0;">Outstanding invoices</h2>
-          <a href="/app/customers/invoices?status=sent,overdue" class="overview-section-link">See all →</a>
-        </div>
-        ${agingHtml}
-      </section>
+      <div class="cream-card-sm">
+        <section class="overview-section">
+          <div class="overview-section-head">
+            <h2 class="overview-section-title" style="margin:0;">Outstanding invoices</h2>
+            <a href="/app/customers/invoices?status=sent,overdue" class="overview-section-link">See all →</a>
+          </div>
+          ${agingHtml}
+        </section>
+      </div>
 
-      <hr class="overview-divider" />
+      <div class="cream-card-sm">
+        <section class="overview-section">
+          <div class="overview-section-head">
+            <h2 class="overview-section-title" style="margin:0;">Recent customers</h2>
+            <a href="/app/customers/list" class="overview-section-link">See all →</a>
+          </div>
+          ${recentCustomersHtml}
+        </section>
+      </div>
 
-      <section class="overview-section">
-        <div class="overview-section-head">
-          <h2 class="overview-section-title" style="margin:0;">Recent customers</h2>
-          <a href="/app/customers/list" class="overview-section-link">See all →</a>
-        </div>
-        ${recentCustomersHtml}
-      </section>
+      <div class="cream-card-sm">
+        <section class="overview-section">
+          <div class="overview-section-head">
+            <h2 class="overview-section-title" style="margin:0;">Upcoming visits</h2>
+            <a href="/app/customers/schedule" class="overview-section-link">Schedule →</a>
+          </div>
+          <div class="overview-section-placeholder">Schedule ships in PR-C. <a href="/app/team/schedule">See the office schedule (V2) →</a></div>
+        </section>
+      </div>
 
-      <hr class="overview-divider" />
-
-      <section class="overview-section">
-        <div class="overview-section-head">
-          <h2 class="overview-section-title" style="margin:0;">Upcoming visits</h2>
-          <a href="/app/customers/schedule" class="overview-section-link">Schedule →</a>
-        </div>
-        <div class="overview-section-placeholder">Schedule ships in PR-C. <a href="/app/team/schedule">See the office schedule (V2) →</a></div>
-      </section>
-
-      <hr class="overview-divider" />
-
-      <section class="overview-section">
-        <div class="overview-section-head">
-          <h2 class="overview-section-title" style="margin:0;">Recent communications</h2>
-          <a href="/app/customers/comms" class="overview-section-link">Comms →</a>
-        </div>
-        <div class="overview-section-placeholder">Comms ships in PR-D. For now, see the V2 <a href="/app/outbound">Outbound</a> page.</div>
-      </section>
+      <div class="cream-card-sm">
+        <section class="overview-section">
+          <div class="overview-section-head">
+            <h2 class="overview-section-title" style="margin:0;">Recent communications</h2>
+            <a href="/app/customers/comms" class="overview-section-link">Comms →</a>
+          </div>
+          <div class="overview-section-placeholder">Comms ships in PR-D. For now, see the V2 <a href="/app/outbound">Outbound</a> page.</div>
+        </section>
+      </div>
     </div>
   </div>`;
 
