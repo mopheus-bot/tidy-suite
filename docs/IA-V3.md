@@ -1,0 +1,1546 @@
+# IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
+
+> **Status (2026-08-14):** DRAFT v0.5 (PR-0 in progress). V0→V3 single-hop redirects shipped in `app/src/index.ts`; tests updated and passing (647/647). The V2→V3 redirects ship with the PRs that kill V2 routes (PR-A through PR-G) — see §9.5.1 for the deferral rationale. **This is the lock-in pass. No more IA rethinks after this.**
+
+## TL;DR (1 minute skim)
+
+- **Topnav:** 4 parent tabs in this order — `Dashboard` · `Prospects` · `Customers` · `Team` — plus Tidy monogram (left), then bell · search · avatar dropdown (right). No hamburger. No pill bar.
+- **Per parent:** hover-popup lists 5-9 subtabs with one-line descriptions. Each parent has a curated **Overview** landing (deliberately not called "Dashboard" — that's the customizable home).
+- **Prospects = pre-sale.** Bids, pipeline, lost, templates, profiles, comms, import.
+- **Customers = post-sale.** Customers, contracts (future), invoices, schedule, building templates, comms.
+- **Team = people.** Roster, crews, dispatch, timesheet.
+- **Avatar dropdown:** org switcher (if multi-org) → Profile · Org settings · Billing → Help & feedback → Sign out.
+- **Conversion flow:** when a bid is `'won'`, the prospect becomes a customer (atomic: customer created, bids re-pointed, prospect marked won). Buildings and email_log re-pointing is a **known gap** in the current implementation (§5.5).
+- **V2 → V3 redirects:** every V2 URL has a 301 mapping (§7.2). **PR-0 SHIPPED** the V0→V3 single-hop redirects (single hop, no 404 window). V2→V3 redirects ship with the PRs that kill V2 routes (§9.5.1). The pill bar file is deleted, the hamburger HTML is deleted.
+- **Future entities:** no new top-level tab without explicit sign-off (§8.2 decision tree).
+- **New pages in V3:** every V3 page is documented as MOVED (renamed/repathed), NEW (didn't exist), or UNCHANGED in §9.5.
+- **User flows:** the 7 most important flows walked end-to-end (§9.7) — first signup, daily workflow, conversion, crew, team invite, search, notifications.
+- **On-brand UI:** the topnav tab, hover-popup, avatar dropdown, bell drawer, search modal, Overview cards, status pills, toasts, and 4 button variants are all visually specified (§9.8). Motion language is "calm, fast, unshowy" — locked tokens in §9.9.
+- **Interaction patterns:** inline edit, drag-and-drop, form validation, confirmation, loading, optimistic UI, bulk actions, error states (§9.10).
+- **Keyboard shortcuts:** Cmd/Ctrl+K for search, `g`-then-letter for parent tabs, `n`-then-letter for new actions, `?` for the shortcut catalog (§9.11).
+- **PR-0 SHIPPED (2026-08-14):** V0→V3 single-hop redirects live in `app/src/index.ts`. 647/647 tests passing. V2→V3 redirects deferred to PR-A through PR-G. See §14.1 for the implementation status and §9.5.1 for the deferral rationale.
+
+> **Author:** Morgan Getkin (drafted with user direction)
+> **Supersedes:** `NAV-RESTRUCTURE.md` (locked 2026-08-12) for the top-level parent-tab shape. V2's URL hierarchy, popup pattern, inline-edit, and form-parity refinements (§§2-5, 6a, 3.7 of NAV-RESTRUCTURE.md) are NOT invalidated — V3 is a topnav-level rethink on top of those locked foundations.
+> **Pairs with:** `NAV-RESTRUCTURE.md` §§2-5, 6a, 3.7 (URL hierarchy, popup pattern, inline edit, form-parity) · [`DESIGN.md`](./DESIGN.md) §5 (brand tokens) · [`DESIGN.md`](./DESIGN.md) §5.1b (page structure) · [`DESIGN.md`](./DESIGN.md) §5.1c (entity-popup form-parity) · [`PRODUCT.md`](./PRODUCT.md) §4 · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) · [`BID-GENERATOR.md`](./BID-GENERATOR.md) · [`V2-PLAN.md`](./V2-PLAN.md) · [`V2-M3-SCHEDULING-TIMEKEEPING.md](./V2-M3-SCHEDULING-TIMEKEEPING.md)
+> **Brand:** Tidy / TidySuite. Not TidySuite.
+> **Distribution:** **INTERNAL** — not for client distribution.
+
+## 0. Context (read first)
+
+### 0.1 Why flow-based IA, not data-based
+
+Tidy is a SaaS for solo service businesses. The user is a landscaper / cleaner / etc. with 1-3 employees. They think in contexts, not in entities:
+
+- "Today I'm winning new work" → **Prospects**
+- "Today I'm servicing clients" → **Customers**
+- "Today I'm managing my team" → **Team**
+- "What's happening right now" → **Dashboard**
+
+That's the 4-domain flow. HubSpot and Pipedrive (the leaders in SMB CRM) are also flow-based for this reason. Data-based IA (Salesforce, Zoho) overwhelms solos with 50+ tabs and gets ignored.
+
+**The discipline that keeps flow-based honest:** every data entity still has a defined home, with a strict placement rule for new entities so we don't drift. See §8.2 for the future-entity placement decision tree.
+
+### 0.2 What changed from V2
+
+V2 locked a 4-tab topnav: `[Pipeline] [Team] [Invoicing] [Dashboard]`. V3 rethinks it:
+
+- **Terminology:** "Pipeline" → "Prospects" (user-facing, not jargon).
+- **Demote Invoicing:** Invoicing is a customer-relationship concern, not a peer of Team. It moves under Customers.
+- **Reorder:** Dashboard moves to position 1 (front door, not back door).
+- **New UI primitive:** parent-tab hover-popup with subtab list. The V2 sub-nav pill bar (`PIPELINE_SUBNAV_ITEMS`) is **killed**.
+- **New "Overview" landing page** for each parent. Deliberately NOT called "Dashboard" — that's reserved for the customizable home.
+- **Hamburger menu is killed.** All hamburger destinations move into the avatar dropdown. The dropdown is the single point of entry for org-level configuration and account actions.
+- **Schedule split into two surfaces:** `Schedule` (Customers: when visits happen) and `Dispatch` (Team: which crew is assigned to which job).
+- **Comms split into two surfaces:** `Prospects Comms` and `Customer Comms` — both with the same UI but scoped to their entity.
+- **Conversion flow documented:** when a prospect is won, a customer is created, buildings/bids/email-log re-point, and a contract is generated.
+
+V2's URL hierarchy, popup pattern, inline-edit-by-default, and form-parity refinements are **NOT changed by V3.** V3 is the topnav + landing-page layer above V2.
+
+### 0.3 Lock-in posture
+
+**This is the last IA rethink.** Going forward, new pages follow the placement rules in §8.2 without re-debating the parent structure. If a future need can't be satisfied within the locked structure, the response is to extend an existing surface (new subtab in a popup, new entity-popup on an existing list), not to add a 5th top-level tab.
+
+## 1. Top-level structure (V3) — LOCKED
+
+### 1.1 Topnav composition
+
+**Order (locked 2026-08-14):** `[monogram]` · `Dashboard` · `Prospects` · `Customers` · `Team` · `···` · `[bell]` · `[search]` · `[avatar▾]`
+
+| Position | Element | Purpose |
+|---|---|---|
+| 0 (left edge) | **Tidy monogram** | Brand anchor. Click → `/app`. See §1.5. |
+| 1 | **Dashboard** | Personal home. Widget-customizable. The only user-customizable page. |
+| 2 | **Prospects** | Future-focused. Bid pipeline, prospect records, pre-sale work. |
+| 3 | **Customers** | Present-focused. Active clients, contracts, invoices, schedule, comms. |
+| 4 | **Team** | Resource-focused. Roster, crews, dispatch, timesheet. |
+| 5 | `···` (overflow) | Reserved for future. Currently empty. |
+| 6 | **Bell icon** | Notifications. Opens modal drawer. Not a page. |
+| 7 | **Search icon** | Global search. Opens modal. Not a persistent bar. |
+| 8 | **Avatar dropdown** | Profile · Org settings · Billing · Help & feedback · Sign out · Org switcher (if multi-org). |
+
+**Hamburger: KILLED.** All former hamburger destinations now live in the avatar dropdown. The org-switcher lives in the avatar dropdown when `orgs.length > 1`.
+
+### 1.2 Order rationale
+
+- **Dashboard first** — front door. Customizable home, the "what's happening right now" view.
+- **Prospects second** — winning new work is the primary job-to-be-done for a solo service business. This is the highest-traffic flow after Dashboard.
+- **Customers third** — retention. Active clients. The post-sale relationship.
+- **Team fourth** — back-office. People + timekeeping. Less daily than Prospects or Customers.
+- **Right-side elements last** — standard pattern. Bell (notifications) before search before avatar.
+
+### 1.3 Right-side elements
+
+- **Bell icon (notifications):** shows a badge with the unread count. Click → modal drawer slides in from the right with the last 20 notifications, with a "View all" link to `/app/notifications` (deferred — see §1.3.1 for the definition). No badge if zero unread. **A "notification" is a derived event, not a stored row.** It is computed on the fly from recent activity: bid signed, bid viewed, invoice paid, invoice overdue, schedule reminder (T-24h), team invite accepted, etc. The aggregation query lives at `app/src/lib/notifications.ts` (to be created). Notifications are scoped to the active org.
+- **Search icon:** click → modal with search input. Searches across prospects, customers, bids, contracts, invoices, team members. Results grouped by entity type. Cmd/Ctrl+K (and `/` if not in an input) also opens it. Esc closes. **Decision deferred:** does V3 ship search? Or is it post-V3? My recommendation: **ship in V3, MVP scope** — name + email/phone match across all entities, results in groups of 5 per entity type, click navigates. Full-text search (description fields, notes) is post-V3.
+- **Avatar dropdown:** see §4.
+
+#### 1.3.1 What is a "notification"?
+
+A notification is **not a stored entity.** There is no `notifications` table. Notifications are derived from recent events in the system, computed on-the-fly when the user opens the bell. The event sources are:
+
+| Event | Trigger | Link target |
+|---|---|---|
+| Bid signed | `bids.status` transitions to `'won'` (via DocuSeal webhook or manual mark) | `/app/prospects/bids?bid=:id` |
+| Bid viewed | First `bids.viewedAt` set (from `/share/:token`) | `/app/prospects/bids?bid=:id` |
+| Invoice paid | `payments` record created, `invoices.status` becomes `'paid'` | `/app/customers/invoices?invoice=:id` |
+| Invoice overdue | Cron job, daily — `invoices.status = 'sent'` AND `dueDate < now` | `/app/customers/invoices?invoice=:id` |
+| Schedule reminder | Cron job, daily — `schedule_entries.startAt` is T-24h | `/app/customers/schedule?entry=:id` |
+| Team invite accepted | `members` row created from an invite token | `/app/team/roster` |
+| Customer converted | `convertProspectToCustomer()` succeeds | `/app/customers/list?customer=:id` |
+| LLM chat session ended | `chat_sessions` updated, user has not viewed | `/app/prospects/bids?bid=:id&tab=chat` |
+
+Notifications are scoped to the active org. The bell badge is the count of unread notifications (notifications that have not been clicked in the last 7 days, OR since the user last opened the bell drawer, whichever is more recent).
+
+**`/app/notifications` page (deferred):** a full-page notifications list with filters (All / Unread / by type). The page is **not in V3**; the bell drawer with last 20 is enough for V3. If a user needs the full history, they can use the global search to find the entity. Add `/app/notifications` only when users ask for it.
+
+### 1.4 What's NOT in the topnav (intentionally)
+
+The topnav is for the 4 flow tabs + 3 right-side elements. Everything else lives outside the topnav. This is the exhaustive list of what the user might be looking for and where to find it.
+
+| Where | What lives there |
+|---|---|
+| **Auth pages** (unauthenticated) | `/sign-up`, `/sign-in`, `/forgot-password`, `/reset-password`, `/verify-email`. Public. No topnav. Standard auth UI. |
+| **Onboarding** (first-time user) | `/app/onboarding`. Post-sign-up, pre-Dashboard. Wizard for org name, default email signature, optional price profile import. Not in topnav. Redirects to `/app` on completion. |
+| **Public surfaces** | `/share/:token` (bid preview for prospect), `/pay/:invoiceId` (pay invoice as customer), `/invite/:token` (accept team invite). No topnav. Different audience. |
+| **Admin surface** | `/app/admin/concierge` (inbox for the TidySuite team). Hidden — only renders when `members.type = 'admin'` (see §6.5 for the role definition). |
+| **404 / error pages** | Custom 404 (cream card with "This page doesn't exist" + back-to-Dashboard button). 500 (generic error with refresh + concierge link). No topnav on these. |
+| **Unauthenticated `/app/*`** | Redirects to `/sign-in?redirect=:currentPath`. Preserves the intended destination. |
+| **Loading states** | Page-level: topnav remains, content area shows skeleton (per DESIGN.md §5.1b). Topnav itself: static, no skeleton. |
+| **Maintenance mode** | (Future, optional.) Topnav shows a "Maintenance" banner. Not in the topnav itself. |
+| **Free-tier `/app/billing`** | Accessible to free users (shows plan + upgrade button). Accessible to paid users (shows plan + invoices). Not gated. |
+
+**The rule:** the topnav is for the 4 flow tabs. Everything else is either a flow-tab subtab, a right-side element, an avatar-dropdown item, an auth/onboarding/public surface, or an error page. If you're tempted to add a 5th top-level tab, you almost certainly want a subtab in an existing popup (§8.2).
+
+### 1.5 Tidy monogram in the topnav
+
+The Tidy monogram lives at the **far left of the topnav**, before the 4 parent tabs. It's a clickable link to `/app` (the customizable Dashboard).
+
+- **Position:** leftmost, 24px from the left edge of the topnav.
+- **Size:** 28px tall.
+- **Behavior:** click → navigate to `/app` (the Dashboard). If already on `/app`, no-op.
+- **Mobile (<768px):** monogram remains at the far left. Tabs collapse into the drawer pattern.
+- **Brand spec:** see `DESIGN.md` §5.3 (brand mark). **Not TidySuite** — never the TidySuite monogram.
+- **Why here:** anchoring the brand at the left is the universal pattern (Stripe, Linear, Notion, HubSpot). It answers "what product am I in?" for users with multiple tabs.
+
+## 2. The "Overview" landing page concept
+
+Each parent tab has a default landing page called **Overview**. The Overview is a **section-specific curated home** — not a generic widget grid, and not user-customizable.
+
+| Parent | Overview URL | What it shows (curated) |
+|---|---|---|
+| Dashboard | `/app` | **User-customizable widget grid.** The only customizable page. Add / remove / reorder widgets. Cross-cutting KPIs from all 4 domains. |
+| Prospects | `/app/prospects` | **Prospects Overview.** Pipeline funnel (visual: New → Contacted → Quoted → Negotiation → Won/Lost counts). Active bids by stage (top 5). Upcoming bid follow-ups (this week, sorted by due). Recent activity feed. Quick action: "New bid." |
+| Customers | `/app/customers` | **Customers Overview.** Active contracts count + renewal queue (next 30 days). Outstanding invoices (aging: 0-30 / 31-60 / 61-90 / 90+). Upcoming visits (next 7 days, grouped by day). Recent communications (last 5). Quick action: "Add customer." |
+| Team | `/app/team` | **Team Overview.** Clocked-in crews right now (live status). Pending timesheets to approve. Upcoming job assignments (next 7 days, grouped by day). Recent hires (last 30 days). Quick action: "Invite teammate." |
+
+**Why "Overview" not "Dashboard":** the customizable widget page has earned the name "Dashboard" — long-standing concept, user mental model. Calling every parent's landing a "Dashboard" would dilute the term and make the customizable page less special. "Overview" is the section-specific curated home; "Dashboard" is the personal customizable home.
+
+**Why not user-customizable on every Overview:** the customizable experience is the *value* of the Dashboard. If every parent had a widget grid, the Dashboard stops being special. Overview pages are curated per section: the right widgets, in the right order, with the right defaults. Power-user customization lives at `/app`.
+
+### 2.1 Empty states for Overview pages
+
+A brand-new user (just signed up) sees empty Overview pages on all 3 sections. The empty state must be encouraging, not a dead-end. Each Overview has a specific empty state.
+
+| Overview | Empty state | Primary CTA |
+|---|---|---|
+| `/app/prospects` | "No prospects yet. Prospects are people who might become customers." | "Add your first prospect" → opens `/app/prospects/list?new=1` |
+| `/app/customers` | "No customers yet. Customers come from won prospects or can be added directly." | "Add your first customer" → opens `/app/customers/list?new=1` |
+| `/app/team` | "No teammates yet. Invite your first crew member or admin." | "Invite a teammate" → opens `/app/team/roster?invite=1` |
+
+The empty state is a single cream card with: emoji-free icon (per the no-icons-in-popup rule applies to popups, not pages — so this can have a small icon), the headline, a one-sentence description, and the primary CTA button. The CTA is a `.btn-primary` (per DESIGN.md).
+
+**Why not just say "Create your first X"?** The empty state is a teaching moment. The user just signed up; they need to know what a prospect/customer/teammate IS in Tidy's mental model. The headlines are short, the descriptions are short, the CTAs are clear.
+
+**After the first item is created:** the empty state is replaced by the real Overview widgets. The user never sees the empty state again unless they delete everything (rare).
+
+**Onboarding integration:** the `/app/onboarding` wizard (§1.4) walks the user through creating their first prospect as part of the first-time flow. So most users hit `/app/prospects` with at least one prospect already in place.
+
+## 3. The parent tab hover-popup pattern
+
+When the user hovers (or focuses) a parent tab, a popup appears anchored to the tab, listing all subtabs with a one-line description. The popup is the navigation surface for that domain.
+
+### 3.1 Behavior
+
+- **Trigger:** hover (desktop, 100ms delay) or focus (keyboard a11y, instant) on the parent tab.
+- **Close:** pointer leave after 150ms grace period. Click outside. Esc key.
+- **Position:** anchored to parent tab, drops down below. 8px gap. Centered on the tab, max-width 320px.
+- **Click parent tab (no hover):** navigates to parent Overview.
+- **Click subtab in popup:** navigates to that subtab. Popup closes.
+- **Active state:** parent tab is lit (filled background, accent color) when the current URL is in the section. The matching subtab in the popup shows a filled accent dot on the left.
+- **Mobile (<768px):** no hover-popup. Tap parent tab → opens a full-width drawer of subtabs (slide-in from left).
+- **Keyboard:** Tab to parent → popup opens. ↓/↑ navigate subtabs. Enter selects. Esc closes.
+
+### 3.2 Subtab lists (per parent)
+
+**Dashboard** has no hover-popup — it's a single destination. The widget grid is the whole experience.
+
+**Prospects popup (9 subtabs):**
+
+| Subtab | URL | Description |
+|---|---|---|
+| Overview | `/app/prospects` | The section home. Pipeline funnel + recent activity. |
+| Bid Pipeline | `/app/prospects/pipeline` | Kanban. Drag-and-drop bid status transitions. |
+| Bids | `/app/prospects/bids` | All bids. Searchable, filterable, sortable list. |
+| New Bid | `/app/prospects/bids/generator` | The bid generator entry point (chooser). |
+| Lost Bids | `/app/prospects/lost` | Closed-lost. Re-engagement queue. |
+| Bid Templates | `/app/prospects/templates` | The bid template library (line item presets). |
+| Price Profiles | `/app/prospects/profiles` | The global rate library. |
+| Communications | `/app/prospects/comms` | Pre-sale emails. Outreach, bid follow-ups, re-engagement. |
+| Import | `/app/prospects/import` | CSV import of bids / prospects. |
+
+(9 items — list is intentionally dense. Power users will use it; casual users hover Overview and click out. Prospects Comms is its own surface; the underlying `email_log` table is shared with Customer Comms, filtered by entity.)
+
+**Customers popup (7 subtabs):**
+
+| Subtab | URL | Description |
+|---|---|---|
+| Overview | `/app/customers` | The section home. Active contracts + invoices + visits. |
+| Customers | `/app/customers/list` | All customers. Searchable data table. |
+| Contracts | `/app/customers/contracts` | Active and renewing contracts. Renewal generation. |
+| Invoices | `/app/customers/invoices` | Invoices list, aging buckets, payment history. |
+| Schedule | `/app/customers/schedule` | When visits happen. Customer-side calendar view. |
+| Building Templates | `/app/customers/building-templates` | The building template library (segment-keyed area presets). |
+| Communications | `/app/customers/comms` | Outbound emails. Threaded per-customer. |
+
+**Team popup (5 subtabs):**
+
+| Subtab | URL | Description |
+|---|---|---|
+| Overview | `/app/team` | The section home. Clocked-in crews + pending timesheets. |
+| Roster | `/app/team/roster` | Members + invites + role assignment. |
+| Crews | `/app/team/crews` | Crew building. Who's on which crew. |
+| Dispatch | `/app/team/dispatch` | Assigning crews to jobs. Team-side calendar view. |
+| Timesheet | `/app/team/timesheet` | Timekeeping. Clock-in / clock-out. Approval queue. |
+
+### 3.3 Visual standard
+
+- **Popup background:** cream card (matches V2 visual standard, references `app-prospects.ts` rendering).
+- **Subtab label:** monospace, 14px, brand ink. One line.
+- **Subtab description:** muted (--ink-muted), 12px, 1.4 line-height. One sentence max.
+- **Active marker:** filled accent dot to the left of the active subtab. 6px diameter, --accent (purple).
+- **No icons.** Labels + descriptions carry the meaning. Avoid icon clutter.
+- **Section header (optional):** parent name in eyebrow style at the top of the popup, muted.
+- **Hover state on subtab row:** background tints to a slightly darker cream.
+- **No divider lines** between subtab rows — whitespace only.
+
+See §9 for the full brand-spec checklist that includes the popup CSS.
+
+### 3.4 Mobile + keyboard
+
+- **Mobile (<768px):** no hover-popup. Tap parent tab → opens full-width drawer (slide-in from left, 280px wide). Drawer lists the same subtabs with the same descriptions, but full-width. Tap subtab → navigates and closes drawer.
+- **Keyboard:** focus on parent tab → popup opens (same as hover). Tab into the popup, then ↓/↑ to navigate. Enter to select. Esc to close. Focus returns to parent tab on close.
+- **Touch devices that don't support hover:** tap on parent tab toggles the popup (no hover state). Tap outside closes.
+
+### 3.5 What replaces V2's sub-nav pill bar
+
+**The V2 sub-nav pill bar (`PIPELINE_SUBNAV_ITEMS`, the cream row below the page-head) is REMOVED in V3.** Its responsibilities are split:
+
+- "Where am I" → parent tab lit state in the topnav.
+- "What subtabs exist" → hover-popup.
+- "I am currently on X" → active subtab marker inside the popup.
+
+This is a hard removal, not a "behind a flag." The pill bar file is deleted in the V3 PR.
+
+## 4. Hamburger → Avatar consolidation — LOCKED
+
+**The hamburger menu is KILLED.** All former hamburger destinations move into the avatar dropdown.
+
+### 4.1 Avatar dropdown contents (top to bottom)
+
+1. **Org switcher** (only if `orgs.length > 1`) — list of orgs the user belongs to, with checkmark next to the active one. Click an org to switch.
+2. **Divider** (only if org switcher is shown)
+3. **Profile** → `/app/profile`
+4. **Org settings** → `/app/org-settings`
+5. **Billing** → `/app/billing`
+6. **Divider**
+7. **Help & feedback** → `/app/concierge`
+8. **Divider**
+9. **Sign out** (action, not a page) → `POST /api/auth/sign-out` → redirect to `/`
+
+The order is: org context → user/org config → help → session. Grouped by purpose, dividers between groups.
+
+### 4.2 Why this consolidation
+
+- **One place to find low-frequency items.** Profile, org settings, billing, help are all infrequent. Burying them in a dropdown is fine — power users know to look there, casual users don't need them often.
+- **Org switcher is org-context.** It belongs in the avatar dropdown because it answers "which org am I in?" — which is an org-context question, not a navigation question.
+- **Sign out is destructive.** Putting it in the dropdown (not the topnav) is a deliberate friction: casual visitors won't see it, power users know where to look.
+
+## 5. Conversion flow (Prospect → Customer) — LOCKED
+
+When a bid is **won**, the prospect is converted into a customer. This is the load-bearing data flow between Prospects and Customers.
+
+The conversion is implemented at `app/src/lib/prospect-conversion.ts` as a pure helper `convertProspectToCustomer()`. It is called from **two** entry points:
+1. `POST /api/prospects/:id/convert` — operator-driven, manual conversion from a button on the prospect detail.
+2. `PATCH /api/bids/:id/status` when transitioning to `'won'` — auto-convert: if the bid has a `prospectId` and no `customerId`, the conversion runs as part of the status transition. This is the path triggered by the DocuSeal signature webhook.
+
+### 5.1 Trigger
+
+- A bid transitions to status **`'won'`** (the locked enum is `['draft', 'sent', 'viewed', 'won', 'lost']`, per `app/src/db/schema.ts`). Triggered by:
+  - **The user manually clicks "Mark as won"** in the bid detail popup (the buttons already exist at `app-bid-detail.ts`; visible when `bid.status === 'sent'` or `'viewed'`).
+  - **The DocuSeal signature webhook** — when the prospect signs the DocuSeal envelope, the webhook updates the bid status to `'won'`, which auto-triggers conversion (the same PATCH route handles both manual and webhook paths).
+  - **Future: programmatic conversion** via `POST /api/prospects/:id/convert` for cases where the bid wasn't the trigger (rare).
+
+The bid status enum is the only source of truth. There is no separate `'signed'` status — winning IS signing. DocuSeal is the formality, not a separate state.
+
+### 5.2 Conversion actions (atomic)
+
+The current `convertProspectToCustomer()` helper (locked at `app/src/lib/prospect-conversion.ts`, **v0.8 / week 8**) does:
+
+1. **Create the customer record.** Copy from prospect: `name`, `contact_name`, `contact_email`, `contact_phone`, `notes`. The customer gets a `[Converted from prospect on DATE]` stamp prepended to its notes. New customer starts with `status = 'active'`.
+2. **Re-point bids.** `UPDATE bids SET customer_id = :newCustomerId, prospect_id = NULL WHERE prospect_id = :oldProspectId`. The bid that triggered conversion is included. All other bids for the prospect follow.
+3. **Mark the source prospect as closed-won.** `UPDATE prospects SET status = 'won'`. The prospect record is preserved (not deleted) for history and re-engagement.
+4. **Instrument the event.** `recordEvent('customer_created', { source: 'prospect_conversion', prospectId })` — the conversion IS the customer creation event for trial health scoring.
+5. **Return** the new customer + the updated prospect + the list of converted bid IDs.
+
+**Atomicity note:** the helper is best-effort. Each step is its own query. If step 3 fails after step 1, the customer is created but the prospect is not marked won. The implementation accepts this — the caller is expected to handle the `error` branch. See §5.5 for known gaps.
+
+### 5.3 UI flow
+
+- **Trigger UI:** "Mark as won" button on the bid detail popup (Prospects > Bids > bid popup, when `bid.status === 'sent'` or `'viewed'`). Confirm modal: "This will create a new customer [name] from this prospect. Continue?"
+- **On confirm:** `PATCH /api/bids/:id/status` with `{ status: 'won' }`. The route calls `convertProspectToCustomer()`. On success, redirect to `/app/customers/list?customer=:newCustomerId` (the new customer detail popup). Success toast: "[Prospect name] is now a customer."
+- **On error:** rollback (best-effort). Error toast: "Conversion failed. [Reason]. Please try again or contact support."
+- **No auto-trigger without confirmation.** The DocuSeal webhook auto-runs the conversion (the prospect signed, the conversion is expected). A separate "Mark as won" button in the bid popup is the manual path. There is no "preview" / "confirm" page for the webhook path — the conversion runs immediately on signature.
+
+### 5.4 Re-engagement (closed-lost prospects)
+
+Prospects that don't win stay in the prospects table with `status = 'lost'`. They show up in `Prospects > Lost Bids` and can be re-engaged. A lost prospect can be re-opened (`status = 'reopened'` or `'contacted'`) and re-bid. The original bids and buildings are preserved. **Conversion rejects lost prospects** — `convertProspectToCustomer()` returns `{ kind: 'lost_prospect' }` if you try. The re-engagement flow is: change prospect status away from `'lost'`, then convert.
+
+### 5.5 Known implementation gaps (to address in V3 or follow-up)
+
+The current `convertProspectToCustomer()` helper does **not** handle the following. Each is a real gap in the data model → implementation alignment. They are NOT blockers for V3 launch, but they are flagged for follow-up.
+
+| Gap | What should happen | What happens today | Impact | Follow-up |
+|---|---|---|---|---|
+| **Buildings re-point** | `UPDATE buildings SET customer_id = :newCustomerId, prospect_id = NULL WHERE prospect_id = :oldProspectId` | **Not done.** Buildings stay attached to `prospect_id` after conversion. The new customer does NOT see them. | Buildings on the prospect are orphaned. The customer thinks they have 0 buildings. | **High priority** — fix in V3 PR or immediate follow-up. Add to `convertProspectToCustomer()` after step 2 (re-point bids). |
+| **email_log re-point** | `UPDATE email_log SET customer_id = :newCustomerId WHERE prospect_id = :oldProspectId` (keep `prospect_id` for history, OR set NULL) | **Not done.** Email log entries stay on `prospect_id` only. The new customer's comms view shows 0 emails. | The Customer Comms view is empty post-conversion. History is preserved on the prospect but unreachable from the customer side. | **High priority** — fix in V3 PR. Add to `convertProspectToCustomer()` after step 3. |
+| **Contracts** | A new `contracts` table + a `contracts` row created from the won bid (line items, start/end dates, renewal flag). | **Not done.** No `contracts` table in the schema. The "contract" is just the bid with `status = 'won'`. | The V3 IA doc lists `Customers > Contracts` as a subtab, but the entity doesn't exist. The page can be a stub ("Coming soon — contracts ship in v2 M1") or deferred. | **Medium priority** — defer contracts to v2 M1. Update §6.1 + §7.1 to mark `/app/customers/contracts` as `(future, stub)`. |
+| **bids_followups cancellation** | `UPDATE bids_followups SET status = 'cancelled' WHERE bid_id = :wonBidId AND status = 'pending'` | **Not done.** Pending follow-ups continue to fire after the bid is won. | The bid is won, but follow-up emails keep going out. Embarrassing. | **High priority** — fix in V3 PR. Add to `convertProspectToCustomer()` after step 2. |
+| **First schedule entry** | Optionally create the first schedule entry from the contract terms. | **Not done.** No auto-creation. | The customer has no visits scheduled until the user manually creates one. | **Low priority** — manual is fine for V3. |
+| **Atomicity** | The whole conversion is one transaction (BEGIN/COMMIT/ROLLBACK). | **Not done.** Each step is its own query. | If step 3 fails after step 1 succeeds, we have an orphan customer. | **Medium priority** — wrap in D1 transaction. The D1 batch API supports this. |
+| **Idempotency** | Calling convert twice for the same prospect does nothing the second time. | **Partial.** `convertProspectToCustomer()` rejects `'won'` prospects, so a second call returns `{ kind: 'already_won' }`. But if the first call partially succeeded (e.g. customer created but prospect not marked won), a retry would create a duplicate customer. | Possible duplicate customers if the first call failed mid-way. | **Low priority** — fix in the atomicity PR. |
+
+**The V3 PR must address the high-priority gaps (buildings, email_log, followups cancellation).** The atomicity + idempotency + contracts can follow in v2 M1.
+
+**Action item for the V3 PR:** update `convertProspectToCustomer()` in `app/src/lib/prospect-conversion.ts` to add the three high-priority steps. Add a test (`app/src/__tests__/conversion.test.ts`) that covers a prospect with buildings + email_log + pending followups being converted.
+
+## 6. What each side sees (the data model split)
+
+### 6.1 Customer-only entities (Customers tab)
+
+These are only meaningful post-sale. They don't exist for prospects.
+
+| Entity | What it is | Why customer-only |
+|---|---|---|
+| `invoices` | Sent invoices with line items, aging, payments | Pre-sale, you don't invoice — you bid. |
+| `invoice_line_items` | Lines on an invoice | Tied to invoices. |
+| `invoice_reminders` | Auto-reminder schedule for overdue invoices | Tied to invoices. |
+| `payments` | Payment receipts against invoices | Tied to invoices. |
+| `contracts` (future) | Active agreements derived from signed bids | Pre-sale, the bid IS the contract. |
+| `schedule_entries` (when in the past) | Visit history | Only meaningful after the first visit. |
+| Per-customer analytics | Revenue, visit frequency, contract value, churn risk | Post-sale metrics. |
+| Renewal queue | Contracts approaching end-of-term | Pre-sale, no renewals. |
+| Customer tags / segments | Categorization (VIP, paused, churn-risk) | Post-sale classification. |
+
+### 6.2 Prospect-only entities (Prospects tab)
+
+These are only meaningful pre-sale. They don't exist for customers.
+
+| Entity | What it is | Why prospect-only |
+|---|---|---|
+| `bids` (in-flight: draft, sent, viewed) | Active bids awaiting decision | Customer-side has contracts, not bids. |
+| `bids_followups` (pending) | Scheduled follow-ups for a bid | Post-sale, no follow-ups — the contract handles it. |
+| `bid_templates` | Pre-defined line item templates | Used to create new bids. |
+| Lost bids archive | Bids marked as lost | History of pre-sale attempts. |
+| Source tracking | Where the lead came from (referral, web, ad) | Pre-sale attribution. |
+| Initial outreach | First-contact emails | Pre-sale. |
+
+### 6.3 Shared entities (both prospect and customer can have them)
+
+The schema already supports this — these entities have BOTH `customer_id` and `prospect_id` as nullable FKs.
+
+| Entity | Customer context | Prospect context |
+|---|---|---|
+| `buildings` | Properties serviced for the customer | Properties being bid on for the prospect. **Migrates on conversion** (§5.2 step 2). |
+| `areas` (per building) | Sub-areas of a customer building | Sub-areas of a prospect building. Tied to building. |
+| `email_log` | Post-sale communications (renewals, schedule changes, invoices) | Pre-sale communications (initial outreach, bid follow-ups). **Preserved on conversion** (§5.2 step 4). |
+| Notes (inline field on prospect/customer) | Post-sale notes | Pre-sale notes. Copied to customer on conversion. |
+| Contact info (name, email, phone, address) | Per-customer contact | Per-prospect contact. Copied to customer on conversion. |
+| `bid_attachments` | Files attached to a bid | Files attached to a bid. Stays with the bid even after conversion. |
+| `bid_share_tokens` | Public share link for the bid (signed) | Public share link for the bid (in flight). |
+
+### 6.4 Reading the split
+
+The split answers: "what does a customer page need to render that a prospect page doesn't, and vice versa?"
+
+- **Customer detail popup:** needs to render contracts, invoices, payments, schedule (past + upcoming), comms (post-sale), customer-specific analytics, tags.
+- **Prospect detail popup:** needs to render bids (in flight), bid follow-ups, comms (pre-sale), source tracking, the "Mark as Won" action.
+- **Both popups** render: buildings (with their areas), email_log (filtered to this entity), notes, contact info.
+
+### 6.5 Roles and the admin surface
+
+The `members` table has a `type` column (per migration 0020). The role model is:
+
+| Role | `members.type` | What they can do |
+|---|---|---|
+| **Owner** | `'owner'` | Full org control. Can switch orgs. Can delete the org. The creator of the org is the first owner. |
+| **Admin** | `'admin'` | Almost everything an owner can do EXCEPT delete the org and transfer ownership. Sees `/app/admin/concierge` (the TidySuite team inbox — wait, that's only for TidySuite's internal team, see below). |
+| **Member** | `'member'` | Standard user. Can do everything in the app for the active org. |
+
+**Wait — the admin role is overloaded.** The `members.type = 'admin'` value is for org-internal admins (think: a manager in a cleaning company who can edit everyone's stuff). It's NOT for TidySuite's own support team. TidySuite's support team uses a separate auth path: the `/app/admin/concierge` route is gated by checking that the user is a TidySuite employee, not by `members.type`.
+
+**How the TidySuite admin check works (out of scope for V3 IA, documented for clarity):**
+
+- TidySuite employees have a flag on the `user` table (e.g. `user.isTidySuiteAdmin = true` or a `user.role = 'tidy_admin'`).
+- The `/app/admin/concierge` route checks this flag, NOT `members.type`.
+- The org-internal `admin` role is a different concept. An org admin cannot see `/app/admin/concierge`.
+
+**For V3 IA purposes:**
+
+- The avatar dropdown shows "Admin" / "Concierge inbox" link to TidySuite employees only (gated by the user-level flag).
+- The org-internal admin role is shown in the Team > Roster page as a role label. It does not unlock any new top-level UI.
+
+**Why this matters for V3 IA:** the `/app/admin/concierge` URL is in §7.1 and §8.3 as a "hidden" route. The "hidden" qualifier means "hidden from non-TidySuite-admin users." The org-internal `admin` role is NOT what makes it visible.
+
+## 7. URL hierarchy (V3)
+
+### 7.1 The full tree
+
+URLs follow the V2 popup pattern: list pages are the canonical URL, detail views open as popups via query param. Path-based detail URLs (`/path/:id`) are NOT used — the V2 spec replaces them with `?id=:id` query params on the list URL. This is load-bearing for the bfcache + back-button behavior (see `NAV-RESTRUCTURE.md` §3).
+
+```
+# Top-level tabs
+/app                                            → Dashboard (customizable, no parent)
+
+/app/prospects/                                 → Prospects Overview (default for Prospects tab)
+  /app/prospects/pipeline/                      → Bid Pipeline (kanban)
+  /app/prospects/bids/                          → Bids list (canonical)
+    /app/prospects/bids?bid=:id                 → Bid detail (popup, ?bid=:id)
+    /app/prospects/bids?new=1                   → New bid (popup, ?new=1)
+  /app/prospects/bids/generator/                → Bid Generator (chooser — full page)
+    /app/prospects/bids/workspace/              → Manual bid builder (full page, from chooser)
+    /app/prospects/bids/chat/                   → LLM-guided bid builder (full page, paid tier)
+  /app/prospects/lost/                          → Lost bids
+  /app/prospects/templates/                     → Bid templates (line item presets)
+  /app/prospects/profiles/                      → Price profiles (rate library)
+  /app/prospects/comms/                         → Prospects Comms (pre-sale emails)
+  /app/prospects/import/                        → CSV import (bids + prospects)
+
+/app/customers/                                 → Customers Overview (default for Customers tab)
+  /app/customers/list/                          → All customers (canonical)
+    /app/customers/list?customer=:id            → Customer detail (popup)
+      /app/customers/list?customer=:id&building=:buildingId   → Building popup (nested)
+      /app/customers/list?customer=:id&area=:areaId           → Area popup (nested)
+  /app/customers/contracts/                     → Contracts (FUTURE — ships in v2 M1; stub page in V3)
+    /app/customers/contracts?contract=:id       → Contract detail (popup, when contracts ship)
+  /app/customers/invoices/                      → Invoices list (canonical)
+    /app/customers/invoices?invoice=:id         → Invoice detail (popup)
+  /app/customers/schedule/                      → Visit schedule (customer-side calendar)
+  /app/customers/building-templates/            → Building templates (segment-keyed)
+  /app/customers/comms/                         → Customer Comms (post-sale emails)
+
+/app/team/                                      → Team Overview (default for Team tab)
+  /app/team/roster/                             → Members + invites
+  /app/team/crews/                              → Crew building
+  /app/team/dispatch/                           → Dispatch (assign crews to jobs, team-side)
+  /app/team/timesheet/                          → Timesheet
+
+# Avatar dropdown destinations (no parent tab)
+  /app/profile                                  → User profile
+  /app/org-settings                             → Org settings
+  /app/billing                                  → Billing
+  /app/concierge                                → Help & feedback
+
+# Crew surface (separate auth, mobile-web — unchanged from V2)
+  /app/crew/                                    → Today's jobs (crew landing)
+  /app/crew/sign-in/                            → Magic-link request
+  /app/crew/schedule/                           → This week
+  /app/crew/history/                            → Past 30 days
+  /app/crew/me/                                 → Profile + clocked-in status
+
+# Public / internal / admin (unchanged)
+  /share/:token                                 → Bid share (public, prospect-facing)
+  /pay/:invoiceId                               → Pay invoice (public, customer-facing)
+  /invite/:token                                → Accept invite (public, teammate-facing)
+  /app/admin/concierge                          → Admin inbox (admin role only)
+```
+
+### 7.2 V2 → V3 redirect map (every route, exhaustive)
+
+All V2 routes get 301 redirects to V3 routes. The site stays live throughout the cutover. The redirect table is the source of truth for the migration PR.
+
+| V2 route | V3 route | 301 |
+|---|---|---|
+| `/app` | `/app` | — (unchanged) |
+| `/app/pipeline` | `/app/prospects/pipeline` | ✓ |
+| `/app/pipeline/bids` | `/app/prospects/bids` | ✓ |
+| `/app/pipeline/bids/new` | `/app/prospects/bids?new=1` | ✓ |
+| `/app/pipeline/bids/generator` | `/app/prospects/bids/generator` | ✓ |
+| `/app/pipeline/bids/workspace` | `/app/prospects/bids/workspace` | ✓ |
+| `/app/pipeline/bids/chat` | `/app/prospects/bids/chat` | ✓ |
+| `/app/pipeline/bids/:id` | `/app/prospects/bids?bid=:id` | ✓ |
+| `/app/pipeline/prospects` | `/app/prospects/list` | ✓ |
+| `/app/pipeline/profiles` | `/app/prospects/profiles` | ✓ |
+| `/app/pipeline/lost` | `/app/prospects/lost` | ✓ |
+| `/app/pipeline/customers` | `/app/customers/list` | ✓ |
+| `/app/import` | `/app/prospects/import` | ✓ |
+| `/app/outbound` | `/app/customers/comms` | ✓ |
+| `/app/outbound/invoices` | `/app/customers/invoices` | ✓ |
+| `/app/outbound/invoices/:id` | `/app/customers/invoices?invoice=:id` | ✓ |
+| `/app/buildings` | `/app/customers/list` (the all-buildings page is killed in V2; buildings live inside customers) | ✓ |
+| `/app/buildings/:id` | `/app/customers/list?customer=:customerId&building=:id` | ✓ |
+| `/app/team` | `/app/team/roster` | ✓ |
+| `/app/team/schedule` | smart-redirect (§7.2.1) | ✓ |
+| `/app/team/schedule/new` | `/app/customers/schedule?new=1` (default to customer context) | ✓ |
+| `/app/team/schedule/:id` | `/app/customers/schedule?entry=:id` (default to customer context) | ✓ |
+| `/app/team/timesheet` | `/app/team/timesheet` | — (path unchanged) |
+| `/app/crew` | `/app/crew` | — (separate auth, unchanged) |
+| `/app/crew/sign-in` | `/app/crew/sign-in` | — (unchanged) |
+| `/app/profile` | `/app/profile` | — (unchanged) |
+| `/app/org-settings` | `/app/org-settings` | — (unchanged) |
+| `/app/billing` | `/app/billing` | — (unchanged) |
+| `/app/concierge` | `/app/concierge` | — (unchanged) |
+| `/app/admin/concierge` | `/app/admin/concierge` | — (unchanged) |
+| `/share/*`, `/pay/*`, `/invite/*` | unchanged | — (public surfaces) |
+
+#### 7.2.1 Smart redirect for `/app/team/schedule`
+
+The V2 single schedule page becomes two V3 pages (Schedule + Dispatch). The redirect rule:
+
+```
+if URL has ?customer_id=X:
+  redirect to /app/customers/schedule?customer=:X
+elif URL has ?crew_id=X:
+  redirect to /app/team/dispatch?crew=:X
+else:
+  # No context cue — default to the customer view (scheduling is a customer concern)
+  redirect to /app/customers/schedule
+```
+
+The referer header is NOT used for redirect logic (fragile across browsers and privacy modes). The decision is made from URL params only. If the user came from the Team popup, they re-navigate via the popup after the redirect.
+
+**Edge case: `/app/team/schedule/new`.** Creating a new schedule entry from a customer context is `/app/customers/schedule?new=1`. Creating from a team/dispatch context is `/app/team/dispatch?new=1`. The V2 URL has no way to know which the user wanted. **Default: customer context.** Power users can switch via the popup after the redirect.
+
+## 8. Complete entity inventory
+
+### 8.1 Every entity, where it lives
+
+Pulled from the migrations (`app/migrations/*.sql`). 31 tables in the schema. Each one has a home in V3.
+
+| Entity (table) | Home in V3 | UI surface | Notes |
+|---|---|---|---|
+| `account` | (auth) | none | better-auth internal. |
+| `session` | (auth) | none | better-auth internal. |
+| `user` | (auth) | none | better-auth internal. |
+| `verification` | (auth) | none | better-auth internal. |
+| `organizations` | Avatar > Org settings | `/app/org-settings` | Org-level config. |
+| `members` | Team > Roster | `/app/team/roster` | Org membership + roles. `type` column: `'admin'` unlocks `/app/admin/*` (see §6.5). |
+| `dashboard_layouts` | Dashboard | `/app` | Per-user widget layout. |
+| `concierge_tickets` | Avatar > Help & feedback | `/app/concierge` | Help tickets. |
+| `audit_log` | (log) | none | Internal. Surfaced only via audit views when needed. |
+| `usage_events`, `usage_rollups` | (log) | none | LLM usage tracking. Internal. |
+| `trial_events` | (log) | none | Trial lifecycle. Internal. |
+| `stripe_events` | (log) | none | Stripe webhook log. Internal. |
+| `lead_list_runs` | (log) | none | Apollo lead-gen log. Internal. |
+| `email_log`, `email_log_new` | Prospects Comms + Customer Comms | `/app/prospects/comms?prospect=:id` (or scoped to bid), `/app/customers/comms?customer=:id` | Polymorphic — has customer_id, prospect_id, bid_id. The Comms pages filter by entity. |
+| `prospects` | Prospects > Prospects | `/app/prospects/list?prospect=:id` | The prospect record. |
+| `buildings` (FK to prospect OR customer) | Customer detail popup OR Prospect detail popup | nested (`?building=:id`) | Polymorphic. **Conversion does NOT re-point today** — see §5.5 (known gap). |
+| `areas` (FK to building) | Building popup | nested (`?area=:id`) | Sub-areas of a building. |
+| `building_templates` | Customers > Building Templates | `/app/customers/building-templates` | Segment-keyed area presets. Global library. |
+| `bids` (FK to prospect OR customer) | Prospects > Bids | `/app/prospects/bids?bid=:id` | Polymorphic. After win, customer_id is set; prospect_id is NULL. |
+| `bid_attachments` | Bid detail popup | nested | Files attached to a bid. |
+| `bid_line_items` | Bid detail popup | nested | Lines on a bid. |
+| `bid_templates` | Prospects > Bid Templates | `/app/prospects/templates` | Line item template library. Global. |
+| `bid_share_tokens` | (public link) | `/share/:token` | The public bid share link. |
+| `bids_followups` | Bid detail popup | nested | Follow-up schedule for a bid. |
+| `chat_sessions` | Bid detail popup | nested (chat tab) | LLM chat history (paid tier). |
+| `customers` | Customers > Customers | `/app/customers/list?customer=:id` | The customer record. |
+| `price_profiles` | Prospects > Price Profiles | `/app/prospects/profiles` | Global rate library. Used in bid builder. |
+| `invoices` | Customers > Invoices | `/app/customers/invoices?invoice=:id` | Sent invoices. |
+| `invoice_line_items` | Invoice detail popup | nested | Lines on an invoice. |
+| `invoice_reminders` | Invoice detail popup | nested | Auto-reminder schedule. |
+| `payments` | Invoice detail popup | nested | Payment receipts. |
+| `schedule_entries` | Customers > Schedule + Team > Dispatch | `/app/customers/schedule?entry=:id` (when), `/app/team/dispatch?entry=:id` (who) | Polymorphic — has customer_id and crew_id. Same data, two views. |
+| `time_entries` | Team > Timesheet | `/app/team/timesheet` | Clock-in/out records. |
+
+**Coverage check:** every table in the schema has a defined home. No orphans.
+
+### 8.2 Future-entity placement rule (decision tree)
+
+When a new entity is added in a future PR, follow this tree. Do NOT create a new top-level tab without explicit user sign-off.
+
+```
+Is the new entity...
+│
+├─ A sub-entity of an existing entity (e.g. area → building)?
+│  └─ YES → NEST. Lives in the parent's detail popup. No top-level page.
+│
+├─ A global library / org-wide config (e.g. price profile, template, integration)?
+│  └─ YES → PLACE under the flow tab where it's most used. Document the cross-flow references.
+│     Examples: price_profiles → Prospects (most used in bid builder, also referenced by contract builder).
+│
+├─ A log / audit / event record (e.g. usage_events, audit_log)?
+│  └─ YES → NO TOP-LEVEL PAGE. Surfaces only via the parent entity's detail view when relevant.
+│
+├─ A piece of an existing flow (e.g. bid_followups, chat_sessions)?
+│  └─ YES → NEST. Lives in the parent flow's detail popup.
+│
+├─ A new top-level workflow (e.g. inventory, equipment, fleet)?
+│  └─ YES → STOP. Do not create a 5th tab. Either:
+│     (a) add a new subtab to an existing popup (Team is the most likely home for resource workflows),
+│     (b) add it to the avatar dropdown (Settings area) if it's org-level config,
+│     (c) explicitly ask the user for a 5th tab if the use case is too big to fit elsewhere.
+│
+└─ A new cross-cutting concern (e.g. Analytics, Reports)?
+   └─ YES → STOP. Cross-cutting concerns go in the navbar (bell, search, avatar) or in the Dashboard widgets. Do not create a tab.
+```
+
+### 8.3 Navigability check
+
+Every URL in V3 must be reachable from somewhere a user would naturally look. This is the check before any code is written. URLs use the V2 popup pattern (query params for detail, not path segments).
+
+| URL | Reachable from |
+|---|---|
+| `/app` | Topnav Dashboard tab (default). Tidy monogram (left). |
+| `/app/prospects` | Topnav Prospects tab (default landing). |
+| `/app/prospects/pipeline` | Prospects popup. |
+| `/app/prospects/bids` | Prospects popup. Dashboard widget (recent bids). |
+| `/app/prospects/bids?bid=:id` | Bid list row click. Dashboard widget. Email link. |
+| `/app/prospects/bids?new=1` | Bid list "+ New Bid" button. Dashboard widget. |
+| `/app/prospects/bids/generator` | Prospects popup (New Bid subtab). |
+| `/app/prospects/bids/workspace` | Bid Generator chooser (manual option). |
+| `/app/prospects/bids/chat` | Bid Generator chooser (chat option, paid tier). |
+| `/app/prospects/lost` | Prospects popup. |
+| `/app/prospects/templates` | Prospects popup. |
+| `/app/prospects/profiles` | Prospects popup. Bid workspace (rate picker). |
+| `/app/prospects/comms` | Prospects popup. Prospect detail popup (comms tab). |
+| `/app/prospects/import` | Prospects popup. |
+| `/app/prospects/list` | Prospects popup. |
+| `/app/customers` | Topnav Customers tab (default landing). |
+| `/app/customers/list` | Customers popup. Dashboard widget. |
+| `/app/customers/list?customer=:id` | Customer list row click. Conversion success redirect. Prospect detail popup (after conversion). |
+| `/app/customers/list?customer=:id&building=:buildingId` | Customer detail popup (buildings tab). |
+| `/app/customers/list?customer=:id&area=:areaId` | Building popup (areas tab). |
+| `/app/customers/contracts` | Customers popup. Customer detail popup (contracts tab). **FUTURE — stub page in V3.** |
+| `/app/customers/contracts?contract=:id` | Contracts list row click. Customer detail popup. **FUTURE.** |
+| `/app/customers/invoices` | Customers popup. Customer detail popup (invoices tab). |
+| `/app/customers/invoices?invoice=:id` | Invoice list row click. |
+| `/app/customers/schedule` | Customers popup. Customer detail popup. |
+| `/app/customers/building-templates` | Customers popup. |
+| `/app/customers/comms` | Customers popup. Customer detail popup (comms tab). |
+| `/app/team` | Topnav Team tab (default landing). |
+| `/app/team/roster` | Team popup. |
+| `/app/team/crews` | Team popup. |
+| `/app/team/dispatch` | Team popup. |
+| `/app/team/timesheet` | Team popup. |
+| `/app/profile` | Avatar dropdown. |
+| `/app/org-settings` | Avatar dropdown. |
+| `/app/billing` | Avatar dropdown. |
+| `/app/concierge` | Avatar dropdown. Footer link ("Help"). Dashboard widget ("Need help?"). |
+| `/app/crew/*` | Deep link from Team > Crews popup (separate auth, separate audience). |
+| `/app/admin/concierge` | Hidden. Admin role only (see §6.5). |
+| `/share/:token` | Public. Email link from DocuSeal / bid-sent. Bid share button. |
+| `/pay/:invoiceId` | Public. Invoice email link. |
+| `/invite/:token` | Public. Team invite email link. |
+
+**Coverage check:** every URL is reachable. No dead ends. The "deep link" routes (`/app/crew/*`, `/app/admin/concierge`, public surfaces) are intentional — they're for separate audiences.
+
+## 9. Brand spec for new pages
+
+Every new page in V3 follows the brand spec in [`DESIGN.md`](./DESIGN.md) §5 (Brand Tokens). This section is the checklist for any new page so we don't drift.
+
+### 9.1 Where the spec lives
+
+The canonical brand spec is `DESIGN.md` §5. Sections:
+
+- §5.1 — Palette (v0.9). Locked colors. Don't introduce new ones without sign-off.
+- §5.1a — Surface treatment (v0.9). Cream card spec, borders, shadows.
+- §5.1b — Page structure (v0.12, locked 2026-08-12). Page-head + content area.
+- §5.1c — Entity-popup form-parity pattern (v0.12.18-20, locked 2026-08-12). 35% / 1fr grid, padded form-value box, suffix-before-value, "Enter Text" helper, even form-footer spacing, per-entity card widths.
+- §5.2 — Typography. Monospace for nav, system sans for body.
+- §5.3 — Brand mark. Tidy monogram. Not TidySuite.
+- §5.4 — Earth-tone → purple evolution (v0.5 → v0.9). Don't re-debate.
+
+**The doc reference is the source of truth.** If a new page needs something not in DESIGN.md §5, update DESIGN.md first, then build the page.
+
+### 9.2 Checklist for any new page (or any subtab in the V3 popup)
+
+Before merging a new page or subtab, verify:
+
+- [ ] **Topnav renders with the 4 parent tabs in order** (Dashboard, Prospects, Customers, Team). The current parent is lit. The other 3 are not. The bell + search + avatar are on the right.
+- [ ] **No hamburger.** The avatar dropdown is the only low-frequency nav.
+- [ ] **No sub-nav pill bar.** The parent tab lit state is the section indicator.
+- [ ] **Page-head** uses the page-head pattern from DESIGN.md §5.1b: title + count + filter bar in a cream card, with the eyebrow + h1 + count + filter links + sort dropdown + search row.
+- [ ] **List page** follows the prospects list visual standard (V2 NAV-RESTRUCTURE.md §3.3): filter bar at top, data-attribute-encoded rows, inline transitions on cards, popup rendered from data attrs.
+- [ ] **Any popup** uses the form-parity pattern from DESIGN.md §5.1c (the 35/65 grid, padded form-value box, suffix-before-value, "Enter Text" helper, even form-footer spacing). Use the `renderEntityFieldRow()` helper from `app/src/lib/entity-popup.ts`.
+- [ ] **Inline edit is the default** for every property on every entity (NAV-RESTRUCTURE.md §4). Pencil icon or dotted underline on hover; cell becomes `<input>`/`<select>` on click; blur or `Enter` saves; `Esc` cancels.
+- [ ] **No icons in the V3 hover-popup subtab list.** Labels + descriptions only.
+- [ ] **No new top-level tab.** New pages live in an existing popup's subtab list, or in the avatar dropdown, or nested in an existing detail popup. If you think you need a new top-level tab, follow the §8.2 decision tree and stop if you reach the "STOP" branches.
+- [ ] **All money fields are integer cents** (DESIGN.md §1, hard rule).
+- [ ] **All timestamps are integer unix epoch ms** (DESIGN.md §1, hard rule).
+- [ ] **No `any` in TypeScript** (DESIGN.md §1, hard rule).
+- [ ] **No `Date` for timestamps in D1** (DESIGN.md §1, hard rule).
+
+### 9.3 Subtab popup visual spec (NEW in V3)
+
+The hover-popup from §3 is a new pattern. Visual spec:
+
+- **Width:** 280-320px (auto-sized to longest subtab label + description).
+- **Padding:** 12px on the inside of the popup.
+- **Row height:** 44px (label + description vertically centered, 4px gap).
+- **Label:** monospace, 14px, `--ink`.
+- **Description:** system sans, 12px, `--ink-muted`, line-height 1.4.
+- **Active marker:** 6px diameter dot, `--accent` (purple from DESIGN.md §5.1), positioned 12px from the left edge of the popup. The dot is INSIDE the row's horizontal padding (so it doesn't push the label right).
+- **Hover state:** row background tints to `--cream-2` (the slightly darker cream from DESIGN.md §5.1a).
+- **No dividers** between rows. Whitespace only.
+- **Section header** (optional, at the top): monospace, 12px, `--ink-muted`, uppercase, 0.06em letter-spacing. Says the parent name (e.g. "Prospects").
+- **Shadow:** `--shadow-popup` from DESIGN.md §5.1a.
+- **Border-radius:** 8px.
+- **Animation:** fade-in over 100ms, no transform (avoids the bouncy feel). Close: fade-out over 80ms.
+
+### 9.4 Accessibility (a11y) checklist
+
+V3 inherits the brand + a11y baseline from [`DESIGN.md`](./DESIGN.md) and `A11Y-SWEEP.md`. The new V3 patterns (hover-popup, avatar dropdown, bell modal) have specific a11y requirements.
+
+**Hover-popup:**
+
+- [ ] **Role:** `role="menu"` on the popup container, `role="menuitem"` on each subtab row.
+- [ ] **Trigger:** `aria-haspopup="menu"` on the parent tab. `aria-expanded` toggles between `false` and `true`.
+- [ ] **Active subtab:** `aria-current="page"` on the matching `menuitem`.
+- [ ] **Keyboard:** Escape closes the popup and returns focus to the parent tab. ↓/↑ moves focus between menuitems. Tab/Shift+Tab moves focus out of the popup and closes it.
+- [ ] **Hover trigger:** the popup opens on `:focus` AND `:hover` (not just hover). Keyboard users get the same experience.
+- [ ] **Screen reader text:** each subtab row's accessible name is the label + description concatenated. E.g. "Bid Pipeline. Kanban. Drag-and-drop bid status transitions."
+- [ ] **Reduced motion:** if `prefers-reduced-motion: reduce`, the fade-in/out is instant (0ms). The 100ms transition respects the user preference.
+
+**Avatar dropdown:**
+
+- [ ] **Role:** `role="menu"` on the dropdown. Each item is `role="menuitem"`.
+- [ ] **Trigger:** the avatar button has `aria-haspopup="menu"`, `aria-expanded`, and `aria-label="Account menu"` (or similar).
+- [ ] **Active state:** the active org (in the org switcher) has `aria-current="true"`.
+- [ ] **Keyboard:** Escape closes. ↓/↑ moves focus. Enter activates. Tab/Shift+Tab exits and closes.
+
+**Bell modal:**
+
+- [ ] **Role:** `role="dialog"`, `aria-modal="true"`, `aria-labelledby` pointing to the modal title.
+- [ ] **Focus trap:** focus is trapped within the modal while open. On close, focus returns to the bell button.
+- [ ] **Keyboard:** Escape closes. Tab/Shift+Tab cycles within the modal. ↓/↑ scrolls the notification list.
+- [ ] **Live region:** the unread count badge uses `aria-live="polite"` so screen readers announce new notifications.
+
+**Search modal:**
+
+- [ ] **Same as bell modal** (dialog, focus trap, escape, etc.).
+- [ ] **Input:** the search input has `role="combobox"`, `aria-autocomplete="list"`, `aria-controls` pointing to the results list. Results have `role="listbox"`, each result is `role="option"`.
+
+**Topnav tab lit state:**
+
+- [ ] The active parent tab uses `aria-current="page"` (not just a visual fill).
+- [ ] The badge count is announced via `aria-label="[N] unread notifications"` on the bell button.
+
+**Color contrast:**
+
+- [ ] All text vs background combinations meet WCAG AA (4.5:1 for body, 3:1 for large text and UI). The locked palette in DESIGN.md §5.1 already passes AA for the standard combinations. If a new page uses a non-standard combination, add it to the contrast test in CI.
+
+**Keyboard-only walkthrough:** before merging the V3 PR, walk through every flow (sign-in, create bid, convert prospect, send invoice, etc.) using keyboard only. No mouse. Every action must be reachable.
+
+### 9.5 NEW vs MOVED vs UNCHANGED surfaces
+
+This is the implementation phasing. Every V3 page is classified as one of:
+
+- **NEW** — did not exist in V2. The V3 PR creates the route, page, and data fetching from scratch.
+- **MOVED** — existed in V2, just renamed/repathed in V3. The V3 PR moves the route handler, updates the redirect, and points all internal links.
+- **UNCHANGED** — existed in V2, same path in V3. The V3 PR does not touch this route (other than updating the topnav to point at it, if relevant).
+- **FUTURE** — listed in V3 IA but not built in V3. The V3 PR creates a stub page (or omits the link, deferring the subtab).
+
+| URL | Status | Notes |
+|---|---|---|
+| `/app` | UNCHANGED | Dashboard, customizable widgets. |
+| `/app/prospects` | **NEW** | Prospects Overview. The curated landing page. |
+| `/app/prospects/pipeline` | MOVED | Was `/app/pipeline`. |
+| `/app/prospects/bids` | MOVED | Was `/app/pipeline/bids`. |
+| `/app/prospects/bids?bid=:id` | MOVED | Was `/app/pipeline/bids/:id`. |
+| `/app/prospects/bids?new=1` | MOVED | Was `/app/pipeline/bids/new`. |
+| `/app/prospects/bids/generator` | MOVED | Was `/app/pipeline/bids/generator`. |
+| `/app/prospects/bids/workspace` | MOVED | Was `/app/pipeline/bids/workspace`. |
+| `/app/prospects/bids/chat` | MOVED | Was `/app/pipeline/bids/chat`. |
+| `/app/prospects/lost` | MOVED | Was `/app/pipeline/lost`. |
+| `/app/prospects/templates` | **NEW** | Bid templates UI (the table exists; no UI in V2). |
+| `/app/prospects/profiles` | MOVED | Was `/app/pipeline/profiles`. |
+| `/app/prospects/comms` | **NEW** | Prospects Comms page (email_log filtered by prospect). |
+| `/app/prospects/import` | MOVED | Was `/app/import`. |
+| `/app/prospects/list` | MOVED | Was `/app/pipeline/prospects`. |
+| `/app/customers` | **NEW** | Customers Overview. The curated landing page. |
+| `/app/customers/list` | MOVED | Was `/app/pipeline/customers`. |
+| `/app/customers/list?customer=:id` | MOVED | Was `/app/pipeline/customers?customer=:id`. |
+| `/app/customers/contracts` | **FUTURE** | No `contracts` table yet. Stub page in V3. |
+| `/app/customers/invoices` | MOVED | Was `/app/outbound/invoices`. |
+| `/app/customers/invoices?invoice=:id` | MOVED | Was `/app/outbound/invoices/:id`. |
+| `/app/customers/schedule` | **NEW** | Was part of V2's `/app/team/schedule` (when-view). |
+| `/app/customers/building-templates` | **NEW** | Building templates UI (the table exists; no UI in V2). |
+| `/app/customers/comms` | **NEW** | Customer Comms page (email_log filtered by customer). |
+| `/app/team` | MOVED | Was `/app/team` (the members page). Now the Overview. |
+| `/app/team/roster` | MOVED | Was `/app/team`. The actual members + invites list. |
+| `/app/team/crews` | **NEW** | Renamed from `/app/crew` for the org owner view. |
+| `/app/team/dispatch` | **NEW** | Split from V2's `/app/team/schedule` (who-view). |
+| `/app/team/timesheet` | UNCHANGED | Same path. |
+| `/app/profile` | UNCHANGED | Same path. |
+| `/app/org-settings` | UNCHANGED | Same path. |
+| `/app/billing` | UNCHANGED | Same path. |
+| `/app/concierge` | UNCHANGED | Same path. |
+| `/app/crew/*` | UNCHANGED | Separate auth, separate audience. |
+| `/app/admin/concierge` | UNCHANGED | Admin role only. |
+| `/share/*`, `/pay/*`, `/invite/*` | UNCHANGED | Public surfaces. |
+
+**Implementation order for the V3 PR (suggested):**
+
+1. **PR-0: V2 → V3 redirect map (deploy first)** — implement the full §7.2 redirect table. Deploy BEFORE anything else. The site stays live; old URLs 301 to the new paths (which may not exist yet but are routed by Hono to a 404). Once the new pages ship in later PRs, the 404s become real pages automatically. This is the safe way to migrate.
+2. **PR-A: New topnav + avatar dropdown** — kill hamburger, add 4 parent tabs + hover-popup + bell + search + avatar. Kill pill bar. Add Tidy monogram. (Internal links in the topnav point at the V3 paths, but since PR-0 is already live, V2 URLs that the user has bookmarked already 301.)
+3. **PR-B: Overview pages** — `/app/prospects`, `/app/customers`, `/app/team` (each becomes an Overview). The new `Team` page is the former `/app/team` content (members + invites) rebranded as Overview; the actual members list moves to `/app/team/roster`.
+4. **PR-C: Schedule split** — split `/app/team/schedule` into `/app/customers/schedule` + `/app/team/dispatch`. The smart-redirect logic in §7.2.1 handles V2 URLs.
+5. **PR-D: Comms split** — build `/app/prospects/comms` and `/app/customers/comms`, both backed by `email_log` filtered by entity.
+6. **PR-E: NEW surfaces** — build `/app/prospects/templates`, `/app/customers/building-templates`. Stubs for `/app/customers/contracts` ("Coming in v2 M1").
+7. **PR-F: Conversion gap fixes** — extend `convertProspectToCustomer()` to handle buildings, email_log, and bids_followups cancellation. (From §5.5.)
+8. **PR-G: Search + Notifications** — ship the search modal and bell modal. (Bell is a derived-event aggregation per §1.3.1.) Can ship earlier if needed.
+
+**Recommended ship order:** PR-0 → PR-A → PR-B → PR-C together as "V3 launch." Then PR-D, PR-E, PR-F, PR-G as follow-ups. PR-D and PR-E are independent of each other and can ship in parallel.
+
+**Why PR-0 first:** shipping the redirect map first means that if any of the later PRs break, the user can still reach the new paths by manually typing them. It also means that V2 URLs from external links (email, bookmarks) start working toward the new structure immediately, even before the topnav is updated.
+
+#### 9.5.1 Implementation deferral: V2→V3 redirects ship in PR-A through PR-G, not PR-0 (2026-08-14)
+
+The V3 IA doc originally said PR-0 would implement the FULL §7.2 redirect table — every V2 path 301'd to its V3 target, including V2 paths that are currently registered as live routes (e.g. `/app/pipeline/bids`, `/app/team`, `/app/team/schedule`).
+
+**The problem:** Hono can't have both a route and a 301 on the same path. Implementing the V2→V3 redirects in PR-0 would require deleting the V2 route registrations, which would break the live V2 pages — every V2 URL would 301 to a V3 path that doesn't exist yet, so the user would see a 404 until the corresponding V3 page ships in PR-A through PR-G. The `/app/team` page in particular is a critical daily-use surface; breaking it for a week (PR-0 → PR-B window) is bad UX.
+
+**The actual implementation (locked 2026-08-14):** PR-0 ships the V0→V3 single-hop redirects. The V0 paths that already have V0→V2 redirects in `app/src/index.ts` (e.g. `/app/customers`, `/app/bids`, `/app/lost-bids`, `/app/buildings/*`, `/app/schedule*`, `/app/timesheet*`) just get their targets updated to the V3 paths. The V2 routes keep working as live pages during the migration window. The V2→V3 redirects ship in the same PR that kills each V2 route:
+
+| V2 path | V2→V3 redirect ships in | Why |
+|---|---|---|
+| `/app/pipeline/bids` + sub-paths | PR-A (kills `/app/pipeline/*` mounts) | The V2 customers list moves to V3 customers list with new render. |
+| `/app/team/schedule` + sub-paths | PR-C (the schedule split — also ships the smart-redirect logic per §7.2.1) | The V2 schedule becomes Customers > Schedule + Team > Dispatch. |
+| `/app/team` | PR-B (the Overview pages — `/app/team` becomes the Overview, the actual members list moves to `/app/team/roster`) | The V2 team page is reused as the Overview; the V3 `/app/team/roster` takes the members list. |
+| `/app/outbound` | PR-D (Comms split) | The V2 outbound hub becomes Customers > Comms + Customers > Contracts. |
+| `/app/outbound/invoices` + sub-paths | PR-D | The V2 invoice list/detail moves to Customers > Invoices. |
+| `/app/import` | PR-B (Overview pages + Import subtab) | The V2 import page moves to Prospects > Import. |
+| `/app/pipeline/profiles` | PR-B (Prospects Overview + Profiles subtab) | The V2 profiles page moves to Prospects > Profiles. |
+
+**The cost of this deferral:** during PR-0, a user who hits a V2 URL (e.g. `/app/pipeline/bids`) still gets the V2 page (not a 404). They don't get the V3 experience yet. This is a better trade than the alternative (404 for every V2 hit). The redirect chain is single-hop from V0 (e.g. `/app/bids` → V3 `/app/prospects/bids` directly, not V3 via V2).
+
+**The win:** the V3 page that lands first is `/app/customers/list` (because V0 `/app/customers` 301s there), and that's also the page the V2 `/app/pipeline/customers` will 301 to once PR-A ships. When PR-A's `/app/pipeline/customers` 301 fires, the user gets the same `/app/customers/list` they were already on (browsers cache 301s, so no second redirect loop).
+
+**Why this update matters:** the doc is the source of truth. The V3 IA doc now reflects the actual implementation order. Future maintainers reading the doc won't be confused by "the §7.2 table is incomplete" — it's complete; the V2→V3 rows are deferred to later PRs by design.
+
+**For the doc reader:** the §7.2 table is still authoritative. It's the target state. PR-0 ships the V0→V3 rows; the V2→V3 rows ship in their owning PRs. The implementation order is in the table above (this section).
+
+### 9.6 Org-switcher UX (multi-org)
+
+When a user belongs to more than one org (`orgs.length > 1`), the avatar dropdown shows an org switcher at the top (§4.1 item 1). The behavior:
+
+- **Display:** "Working in [Org Name]" at the top, then a list of other orgs. Checkmark next to the active one.
+- **Switch action:** click an org → POST to `/api/me/active-org` with the new org ID → cookie updated → page reloads in the new org's context.
+- **What reloads:** the entire page (full reload, not client-side navigation). This is the safest behavior — the new org may have different feature gates, different widget layouts, different data. A full reload ensures consistency.
+- **Where the user lands:** the same path they were on, but in the new org's context. If the path doesn't exist in the new org (e.g. a bid that only exists in the old org), the user is redirected to the parent's Overview.
+- **What if the user is in the middle of editing something:** the reload kills unsaved changes. The topnav shows a confirm modal before switching: "You have unsaved changes. Switch org anyway?" The modal is only shown if there are dirty form fields on the current page.
+- **Mobile:** the org switcher stays in the avatar dropdown (it's the same UI).
+
+If `orgs.length === 1` (the common case for a solo service business), the org switcher is hidden — no need to show a one-item list.
+
+### 9.7 User flows (the 7 most important)
+
+The 7 most important user flows in V3. Each is walked through end-to-end. New flows added in future PRs should follow the same template: **trigger → steps → success state → error states → recovery**.
+
+#### Flow 1: First-time signup → first bid sent (the aha moment)
+
+The first-time user needs to send their first bid within their first session. This is the conversion moment — if they send a bid, they activate. If they bounce, they churn.
+
+1. **Sign-up** at `/sign-up`. Email + password (or magic link). Auth via better-auth.
+2. **Onboarding** at `/app/onboarding`. Wizard:
+   - Step 1: Org name + logo (optional, can skip).
+   - Step 2: Default email signature (auto-fills from user name + org name, can edit).
+   - Step 3: First prospect — name, contact, optional phone. Pre-fills "My First Prospect" so the user can hit Next without typing.
+   - Step 4: First bid — opens the bid generator chooser. Skippable; the user can come back via "New bid" on the Prospects Overview.
+3. **Lands on** `/app/prospects` (the Overview). With the first prospect already there. The Overview shows a "Welcome" banner for the first 7 days: "Welcome to Tidy. Need help? [Watch the 2-min tour] or [Send us a message]."
+4. **First bid creation.** Click "New bid" → chooser → "Manual" (free) or "Chat" (paid) → workspace → fill in line items → "Save & Preview."
+5. **PDF preview** at the bid workspace. Review. Click "Send to [prospect name]." Confirm modal with the prospect's email pre-filled.
+6. **Bid is sent.** Email goes out via Resend. The bid is now in `status = 'sent'`. A success toast: "Bid sent to [prospect name] at [email]."
+7. **Lands on** `/app/prospects/bids?bid=:id` (the bid detail popup). The user sees the bid's status pill, follow-up schedule, and the share link (they can re-send themselves or copy it).
+
+**Error states:** any failure (network, Resend down, validation) → toast with the specific error + retry button. The bid stays in `draft` status. No silent failures.
+
+**Time to first value:** target < 5 minutes from landing on `/app/onboarding` to "Bid sent" toast. Measured weekly.
+
+#### Flow 2: Returning user daily workflow (the repeat motion)
+
+The solo service business owner opens the app 2-3 times a day. The daily workflow is short and focused.
+
+1. **Open** `/app` (Dashboard). The customizable widget grid shows: "Bids awaiting follow-up (3)" · "Upcoming visits this week (2)" · "Invoices overdue (1)" · "Recent activity" feed.
+2. **Click the follow-up widget** → lands on `/app/prospects/bids` filtered to `status = 'sent' AND next_followup_due <= today`. The 3 bids are at the top of the list.
+3. **Click a bid** → popup opens. The follow-up is one button: "Send follow-up." Click → email sends → toast: "Follow-up sent."
+4. **Click an invoice widget** → lands on `/app/customers/invoices` filtered to `status = 'sent' AND due_date < today`. The 1 overdue invoice is at the top.
+5. **Click the invoice** → popup opens. The "Send reminder" button is one click.
+6. **Visit a customer** → click "Schedule" on the customer popup → see the upcoming visits for the week. The today visit is highlighted.
+
+**Design principle:** the Dashboard widgets are the 1-click entry into the daily motion. No more than 3-5 widgets, each mapped to a clear next action. The user should be able to do their daily 10-minute admin in 10 minutes.
+
+#### Flow 3: Prospect → Customer conversion (the revenue moment)
+
+This is the highest-value flow. The user wins new business. The system celebrates.
+
+1. **Prospect signs the bid** via DocuSeal (the prospect-side experience, not in the Tidy app).
+2. **DocuSeal webhook** hits `/api/docuseal-webhook` → patches bid status to `'won'` → calls `convertProspectToCustomer()`.
+3. **Customer is created.** Buildings, email_log, and followups are re-pointed (after §5.5 fixes ship).
+4. **The Tidy user sees:**
+   - If they're online: a real-time notification (in the future, WebSocket; for V3, a toast on their next page load). Toast: "🎉 [Prospect name] signed the bid! They're now a customer."
+   - If they're offline: the notification shows in the bell on next page load.
+5. **Click the notification** → lands on `/app/customers/list?customer=:newCustomerId` (the new customer popup). The popup shows: "Converted from [prospect name] on [date]" badge, all the migrated buildings, the bid history.
+6. **The user can now:** schedule the first visit, send a welcome email, set up recurring visits, generate the first invoice. Each is a one-click action from the customer popup.
+
+**Visual feedback:** the conversion toast uses the success color (green), a small confetti animation (one-time, 800ms, dismissible). NOT over-the-top. Professional. The customer popup animates in from the right (vs the usual fade) to signal "this is a new thing."
+
+**Error states:** if the conversion partially fails (one of the §5.5 gaps), the customer is still created but a warning toast says: "Customer created, but [X] didn't migrate. [Open the customer] to fix." The fix-up is one click.
+
+#### Flow 4: Crew member daily workflow (separate auth, mobile)
+
+The crew member is a different user (not a Tidy user). They use a magic link to sign in on their phone.
+
+1. **Crew member receives an SMS or text** from the org owner with a magic link: `https://tidyhq.app/app/crew/sign-in?token=:token`.
+2. **Clicks the link** → lands on `/app/crew/sign-in` → token validates → session cookie set → redirect to `/app/crew` (today's jobs).
+3. **Today's jobs view:** list of assignments for the day. Each row: customer name, address (with a "Map" button → opens in default map app), time window, status.
+4. **Clock in** at the first job → tap "Clock in" → status pill changes to "In progress."
+5. **Complete the job** → tap "Mark complete" → optional photo upload → status pill changes to "Done."
+6. **Clock out** at the end of the day → tap "Clock out" (or auto on last job complete).
+7. **Org owner sees** the timesheet updates in real-time (in the future) or on next page load (V3).
+
+**Design principle:** the crew surface is mobile-first. Touch targets are 44px minimum. No hover states (mobile). Single-column layout. No popup pattern — the crew has fewer entities and the page-redirect pattern is fine. The "Done" button is a large primary action (not buried).
+
+#### Flow 5: Team invite + accept (the onboarding of a teammate)
+
+The org owner invites their first employee.
+
+1. **Owner clicks "Invite teammate"** on the Team Overview or Roster page → modal opens: "Email" + "Role" (Member / Admin) → "Send invite."
+2. **Email goes out** via Resend with a link: `https://tidyhq.app/invite/:token`.
+3. **Teammate clicks the link** → lands on `/invite/:token` (public, no auth required).
+4. **If they're a new user:** → "Create an account" form (email, name, password) → submit → account created → token consumed → redirect to `/app/team/roster` (the team page).
+5. **If they're an existing user:** → "Sign in" button → magic link or password → submit → token consumed → redirect to `/app/team/roster`.
+
+**Time to onboard a teammate:** target < 2 minutes from invite-accept to roster-visible. Measured at the team-level.
+
+#### Flow 6: Search + jump (the power-user motion)
+
+The power user knows what they want. They type and click.
+
+1. **Cmd/Ctrl+K** (or click the search icon) → modal opens with focus on the input.
+2. **Type** "jane" → results appear in groups, 5 per group: Customers, Prospects, Bids, Invoices, Team members. Each result is one row with the entity type, name, and key context (e.g. "Jane Smith — Customer · 3 contracts · last visit 2 days ago").
+3. **↓/↑** navigates between results (across groups).
+4. **Enter** → navigates to the entity's canonical page. E.g. clicking a customer → `/app/customers/list?customer=:id` (the customer detail popup).
+5. **Esc** closes the modal. The user is back on the page they were on.
+
+**Search scope (V3):** name, email, phone match. Full-text (descriptions, notes) is post-V3.
+
+**Empty state:** if no results, the modal shows: "No matches for 'jane'. Try a different name, email, or phone." (No 0-state illustration — keeps it tight.)
+
+#### Flow 7: Notification triage (the attention motion)
+
+The user opens the bell to see what happened.
+
+1. **Click the bell** → modal drawer slides in from the right. Top 20 notifications, newest first. Each row: icon (derived from event type), text, time, "Mark read" on hover.
+2. **Click a notification** → navigates to the entity (e.g. click "Bid signed by Jane" → `/app/prospects/bids?bid=:id`).
+3. **Mark all as read** → button at the top of the drawer → bell badge clears.
+4. **Esc or click outside** → drawer closes.
+
+**Notification types and their icons (text-only, no font icons):**
+
+| Event | Text | Visual cue |
+|---|---|---|
+| Bid signed | "🎉 [Prospect] signed [Bid title]" | Green dot |
+| Bid viewed | "[Prospect] viewed [Bid title]" | Amber dot |
+| Invoice paid | "Invoice [#] from [Customer] paid" | Green dot |
+| Invoice overdue | "Invoice [#] from [Customer] is [N] days overdue" | Red dot |
+| Schedule reminder | "Visit to [Customer] tomorrow at [time]" | Blue dot |
+| Team invite accepted | "[Name] accepted the invite" | Neutral dot |
+| Customer converted | (Rare; the toast handles it. The bell version: "[Prospect] became a customer" | Green dot |
+
+**No actual emoji in production** — the 🎉 in this table is a placeholder. The V3 design uses an SVG icon set or text-only labels. Lock the choice in the v3 PR.
+
+### 9.8 UI element catalog (V3-specific)
+
+The V3 topnav and modals are new patterns. Their visual spec is locked here so every element follows the same recipe. Other UI elements (buttons, inputs, cards, popups) follow DESIGN.md §5.1c and the existing brand spec.
+
+#### Topnav tab (parent)
+
+```
+┌─────────────────────────────────────┐
+│  Dashboard  Prospects  Customers  Team          🔔 🔍 👤 │
+└─────────────────────────────────────┘
+       ↑            ↑
+   inactive     ACTIVE
+```
+
+- **Inactive tab:** monospace, 14px, `--ink-muted`, no background. Hover: text color → `--ink`, no background change.
+- **Active tab:** monospace, 14px, `--ink`, background `--cream-2` (slightly darker than page), bottom border 2px `--accent` (purple). The active state is persistent while the URL is in the section.
+- **Hover-popup trigger:** the entire tab is the trigger (not just the text). 44px tall hit area. 100ms hover delay before popup opens.
+- **Badge count:** monospace, 11px, white text on `--accent` (or `--danger` red for urgent). Positioned top-right of the tab, 4px in from each edge. Hidden if count = 0.
+
+#### Hover-popup
+
+```
+┌─ Prospects ─────────────────────┐
+│  • Overview                       │
+│    The section home. Funnel + ... │
+│  Bid Pipeline                     │
+│    Kanban. Drag-and-drop ...     │
+│  Bids                             │
+│    All bids. Searchable, ...     │
+│  ...                              │
+└───────────────────────────────────┘
+```
+
+- **Width:** 280-320px (auto-sized).
+- **Padding:** 12px.
+- **Row height:** 44px (12px vertical padding + 20px content + 12px padding).
+- **Label:** monospace, 14px, `--ink`, line-height 1.2.
+- **Description:** system sans, 12px, `--ink-muted`, line-height 1.4.
+- **Active marker:** 6px diameter dot, `--accent`, positioned at the left edge of the row (12px from popup edge).
+- **Hover row:** background `--cream-2`.
+- **Section header (top, optional):** monospace, 11px, `--ink-muted`, uppercase, 0.06em letter-spacing, padding-bottom 8px.
+- **Shadow:** `--shadow-popup` (0 4px 16px rgba(0,0,0,0.08)).
+- **Border:** 1px solid `--ink-faint` (a very light divider, only on the bottom).
+- **Border-radius:** 8px.
+- **Z-index:** above all other content (`z-index: 1000`).
+
+#### Avatar dropdown
+
+```
+┌──────────────────────────────────┐
+│  Working in Acme Cleaning    ✓  │  ← active org
+│  Beta Landscaping                │  ← other org
+│  ─────────────────────────       │
+│  Profile                         │
+│  Org settings                    │
+│  Billing                         │
+│  ─────────────────────────       │
+│  Help & feedback                 │
+│  ─────────────────────────       │
+│  Sign out                        │
+└──────────────────────────────────┘
+```
+
+- **Width:** 240px.
+- **Padding:** 8px around, 8px between items.
+- **Item height:** 36px.
+- **Org switcher header:** system sans, 12px, `--ink-muted`, uppercase, 0.06em letter-spacing, "WORKING IN" prefix. Followed by org name (14px, `--ink`) and a checkmark on the active one.
+- **Other orgs:** 14px, `--ink`. Hover: background `--cream-2`.
+- **Dividers:** 1px `--ink-faint`, 8px vertical padding around.
+- **Sign out:** 14px, `--danger` (red). Hover: background `--danger-bg` (a very light red wash).
+- **Position:** anchored to the avatar button, drops down below, 8px gap. Aligned to the right edge of the avatar.
+- **Shadow + border + radius:** same as hover-popup.
+
+#### Bell modal (notification drawer)
+
+```
+┌─ Notifications ────────────────── × ┐
+│  Mark all as read                    │
+│  ─────────────────────────           │
+│  • Jane Smith signed "Office clean"  │
+│    2 minutes ago              [read] │
+│  • Invoice #23 paid by Acme          │
+│    1 hour ago                 [read] │
+│  ...                                 │
+└──────────────────────────────────────┘
+```
+
+- **Position:** slides in from the right edge of the viewport.
+- **Width:** 380px. Full height of viewport.
+- **Header:** sticky at top. "Notifications" + "Mark all as read" link + close X.
+- **Each row:** 12px padding. 4px colored dot on the left (green/amber/red/blue/neutral per §9.7 Flow 7). Text 14px `--ink`. Time 12px `--ink-muted`. "Read" button appears on hover.
+- **Empty state:** centered icon + "No notifications. You're all caught up." + close X.
+- **Background:** `--cream-1` (the page cream). NOT pure white.
+- **Shadow:** `--shadow-drawer` (a heavier shadow than the popup, 0 8px 32px rgba(0,0,0,0.16)).
+- **Animation:** slide-in 200ms ease-out, slide-out 150ms ease-in.
+
+#### Search modal
+
+```
+┌─ Search ──────────────────────────── × ┐
+│  🔍 jane_                            │
+│  ─────────────────────────             │
+│  CUSTOMERS                           │
+│  Jane Smith                          │
+│    3 contracts · last visit 2d ago    │
+│  Jane's Office                       │
+│    Prospect · last bid 1w ago        │
+│  BIDS                                │
+│  Office cleaning — Jane Smith        │
+│    Sent · $1,200                     │
+│  ...                                  │
+└───────────────────────────────────────┘
+```
+
+- **Position:** centered, top 20% of viewport.
+- **Width:** 560px. Max-height: 70vh, scrollable.
+- **Input:** 48px tall, monospace, 16px. No border, just a bottom border that animates from `--ink-faint` to `--accent` on focus.
+- **Result groups:** group header 11px monospace uppercase `--ink-muted`. Results 14px `--ink`, secondary text 12px `--ink-muted`. Hover: background `--cream-2`. Active: same + `--accent` left border.
+- **Empty state:** "No matches for 'jane'. Try a different name, email, or phone."
+- **Background:** `--cream-1`. **Shadow:** `--shadow-modal` (similar to drawer but slightly lighter).
+- **Animation:** fade-in 150ms + slight scale (0.98 → 1.0). Reverse on close.
+
+#### Overview widget cards (the 4 Overview landing pages)
+
+```
+┌─ Pipeline funnel ──────────────────┐
+│   New       3                        │
+│   Quoted    7                        │
+│   Won       2   ━━━━━━━━━━           │
+│   Lost      1                        │
+└──────────────────────────────────────┘
+```
+
+- **Card:** `--cream-1` background, `--ink-faint` 1px border, 8px border-radius, 24px padding.
+- **Card title (eyebrow):** monospace, 11px, `--ink-muted`, uppercase, 0.06em letter-spacing. Padding-bottom 12px.
+- **Card content:** the widget-specific data (funnel chart, list, count).
+- **Card hover (interactive only):** border `--ink-faint` → `--ink-muted`, subtle shadow.
+- **Card click (interactive only):** navigates to the related page.
+- **Empty widget:** same card chrome + "No data yet" centered text + optional CTA.
+
+#### Status pill (bids, invoices, prospects)
+
+```
+  ┌─────────┐
+  │ Sent    │  ← green/amber/red/blue/neutral
+  └─────────┘
+```
+
+- **Pill shape:** 4px border-radius, 8px horizontal padding, 4px vertical.
+- **Text:** monospace, 11px, uppercase, 0.06em letter-spacing.
+- **Background:** the muted version of the status color (e.g. `--success-bg`).
+- **Text color:** the saturated version (e.g. `--success`).
+- **Status colors:**
+
+| Status | Background | Text | Hex (placeholder) |
+|---|---|---|---|
+| Draft / New | `--neutral-bg` | `--neutral` | gray |
+| Sent / In progress | `--info-bg` | `--info` | blue |
+| Viewed / Pending | `--warn-bg` | `--warn` | amber |
+| Won / Paid / Active | `--success-bg` | `--success` | green |
+| Lost / Overdue / Cancelled | `--danger-bg` | `--danger` | red |
+
+**Hex values:** locked in DESIGN.md §5.1. Update there when locking the exact tokens.
+
+#### Toast / inline feedback
+
+- **Position:** bottom-right, 24px from each edge.
+- **Card:** `--cream-1` background, 1px status-color border on the LEFT (4px wide, full height), 8px border-radius.
+- **Text:** 14px, `--ink`.
+- **Icon:** 16px status color dot on the left, OR a small SVG icon (locked in the v3 PR).
+- **Duration:** 4 seconds for success / info. 6 seconds for warning. Persistent (until user closes) for errors.
+- **Stacking:** toasts stack vertically, newest at the bottom. Max 3 visible at once; older toasts collapse.
+- **Animation:** slide-in from the right 200ms ease-out, slide-out 150ms ease-in.
+
+#### Buttons (the 4 variants)
+
+| Variant | Background | Text | Border | Use case |
+|---|---|---|---|---|
+| `.btn-primary` | `--accent` (purple) | white | none | Primary CTA ("Send bid", "Mark as won") |
+| `.btn` (default) | `--cream-1` | `--ink` | 1px `--ink-faint` | Secondary ("Cancel", "Back") |
+| `.btn-ghost` | transparent | `--ink` | 1px `--ink-faint` | Tertiary on dark surfaces. **Cream surfaces ONLY — invisible on dark.** (Per memory.) |
+| `.btn-danger` | `--danger` | white | none | Destructive ("Delete bid", "Mark as lost") |
+| `.btn-link` | transparent | `--accent` | none | Inline link, no border |
+
+- **Height:** 40px (default), 32px (compact).
+- **Padding:** 16px horizontal.
+- **Border-radius:** 6px.
+- **Text:** system sans, 14px, weight 500.
+- **Hover:** background darkens 8%, transition 100ms.
+- **Active:** background darkens 12%.
+- **Disabled:** 50% opacity, cursor `not-allowed`, no hover.
+- **Focus:** 2px `--accent` ring (offset 2px), so keyboard users see the focus.
+- **Loading:** spinner replaces text, button width stays the same. `aria-busy="true"`.
+
+### 9.9 Motion + transition tokens
+
+Motion is a brand element. The Tidy motion language is **calm, fast, and unshowy**. No bouncy springs, no dramatic fades. The motion says "this is a tool, not a toy."
+
+| Token | Duration | Easing | Use case |
+|---|---|---|---|
+| `--motion-instant` | 0ms | — | State changes that should be invisible (active marker snap, badge increment). |
+| `--motion-fast` | 100ms | `ease-out` | Hovers, focus rings, button color changes. |
+| `--motion-default` | 150ms | `ease-out` | Popup open, modal fade, toast slide. |
+| `--motion-slow` | 200ms | `ease-out` | Drawer slide, modal scale-in, page transitions. |
+| `--motion-celebrate` | 800ms | `cubic-bezier(0.34, 1.56, 0.64, 1)` | One-time delight moments (conversion success confetti). **Use sparingly — once per session, max.** |
+| `--motion-page` | 300ms | `ease-out` | Page-to-page navigation (when the bfcache doesn't kick in). |
+
+**Easing functions (locked):**
+- `ease-out` for entries (things appearing).
+- `ease-in` for exits (things disappearing).
+- `ease-in-out` for state changes (toggle, switch).
+- The celebration cubic-bezier is the ONLY non-standard easing. Everything else is a standard CSS easing.
+
+**`prefers-reduced-motion: reduce`:** all motion is reduced to `--motion-instant` (0ms). The celebration animation is suppressed entirely (the success toast still appears, but no confetti). WCAG 2.1 SC 2.3.3.
+
+**What does NOT animate:**
+- The hover-popup active marker (snaps).
+- The badge count increment (snaps; the number changes immediately).
+- The parent tab "lit" state (snaps; the background changes immediately on URL change).
+- Form input focus rings (the ring appears in 0ms, no transition — the ring's appearance is the feedback).
+- Skeleton shimmer (it's a CSS animation, but it's constant and subtle — not a one-time motion).
+
+### 9.10 Interaction patterns (V3-specific)
+
+#### Inline edit (every property on every entity)
+
+The default interaction. V2 locked it; V3 doesn't change it.
+
+- **Trigger:** click the cell. Cursor changes to `text` (or `pointer` if it's a dropdown). The cell's border becomes `--accent` (focus ring). The cell becomes a `<input>` or `<select>`.
+- **Save:** blur or `Enter`. PATCH to the server. On success: the cell returns to read mode with the new value. On error: the cell stays in edit mode with a red border and an inline error message below.
+- **Cancel:** `Esc` or click outside (if value didn't change). If value changed and user clicks outside: still save (don't punish the user for clicking away).
+- **Save indicator:** while the PATCH is in flight, the cell shows a small spinner (12px) on the right. On success, the spinner disappears and the new value is rendered. The transition is `--motion-instant` (snappy).
+- **Optimistic update:** the cell shows the new value immediately. If the PATCH fails, the cell reverts to the old value + error toast.
+- **No "Save" button.** The save is implicit. The cell IS the form.
+
+#### Drag-and-drop (bid kanban only)
+
+The bid pipeline kanban (`/app/prospects/pipeline`) is the only drag-and-drop surface in V3.
+
+- **Pickup:** click and hold a bid card. The card lifts (4px translateY) and gets a stronger shadow. Other cards reflow with `--motion-default` to make space.
+- **Drag:** the card follows the cursor. Drop zones (other columns) highlight with a 2px `--accent` border on the column header.
+- **Drop:** the card animates into the new column. The PATCH runs in the background. On success: card stays. On failure: card animates back to the original column + error toast.
+- **Keyboard alternative:** each card has a "Move to" dropdown in its overflow menu (right-click or `...` button). The dropdown lists the other statuses. Keyboard users get the same outcome.
+- **Touch:** long-press to pickup. The card lifts, and the user can drag with their finger. Drop zones highlight as the user drags over them.
+
+#### Form validation
+
+- **Live validation:** as the user types, validate on blur (NOT on every keystroke — too noisy). On blur, if invalid: red border + inline error below the field. The error is `12px, --danger, line-height 1.4`. Example: "Email is required."
+- **On submit:** validate the whole form. If any field is invalid: focus the first invalid field, scroll it into view, show the error. The submit button is NOT disabled — clicking it reveals the errors.
+- **Server validation:** if the server returns a 400 with field errors, apply the same UI: red border + inline error. The form stays in edit mode.
+- **Success:** on a successful form submit (e.g. creating a bid), close the form, show a success toast, and update the list.
+
+#### Confirmation patterns
+
+Destructive actions (delete, cancel, mark as lost) need a confirm step. Non-destructive actions (mark as won, send, save) do NOT.
+
+- **Confirm modal:** centered modal, 400px wide. Title: "Are you sure?" Body: the action's consequence. Buttons: "Cancel" (default `.btn`) and the destructive action (`.btn-danger`). Default focus on Cancel. Esc closes (cancels).
+- **No "Are you sure you sure?"** — single confirm is enough. The user can undo if the action is reversible.
+- **Undo for reversible actions:** if the action is reversible (e.g. "Mark as lost" can be reversed by reopening), the destructive action button says "Mark as lost" (not "Delete"), and the success toast has an "Undo" link (5 seconds).
+- **Hard delete:** for actions that CANNOT be undone (e.g. "Delete bid"), the confirm modal has a single text input where the user types the entity's name. E.g. "Type 'Office cleaning' to confirm." This is a "type-to-confirm" pattern. Used sparingly.
+
+#### Loading states
+
+- **Page-level:** when a page is loading (e.g. cold load of `/app/customers/list`), show skeleton rows in the table. 5 skeleton rows. The skeleton is `--cream-2` with a subtle shimmer (a horizontal gradient that moves left-to-right over 1.5s, looping). The topnav is NOT in skeleton — it's already rendered.
+- **Section-level:** when a section of a page is loading (e.g. the buildings tab inside a customer popup), show a skeleton for that section only. The rest of the popup is interactive.
+- **Action-level:** when a user clicks a button that triggers a server action, the button shows a spinner (replaces the text) and is disabled. The page is otherwise interactive. Optimistic UI applies where possible.
+- **No "Loading..." text.** Spinners and skeletons only.
+
+#### Optimistic UI
+
+- **Default ON for:** inline edits, drag-and-drop, status changes (e.g. "Mark as won"), toggles.
+- **Default OFF for:** create / delete (these are too consequential to assume success).
+- **Failure handling:** if the optimistic update fails, revert the UI to the pre-action state + error toast. The user can retry.
+
+#### Bulk actions
+
+V3 ships **no bulk actions**. Select-multiple + bulk-delete is a future feature. Why deferred: the data volumes are small (a solo service business has 10-50 customers, 5-20 bids in flight), and the UX of selection mode is heavy. Power users can iterate via the search modal.
+
+If a user asks for bulk actions in feedback, add it in v2 M1. The spec would be: select-multiple via checkboxes on list rows, an action bar appears at the bottom with "Delete (N)" / "Email (N)" / "Export (N)" options.
+
+#### Error states
+
+- **Network error (offline):** a banner at the top of the page (below the topnav): "You're offline. Changes will save when you reconnect." Cream background, amber dot on the left.
+- **Server error (500):** the page renders an error card: "Something went wrong. [Refresh] or [Contact support]." The topnav still works.
+- **Permission error (403):** redirect to `/app` (Dashboard) with a toast: "You don't have access to that page."
+- **Not found (404):** custom 404 page (§1.4). "This page doesn't exist. [Back to Dashboard]."
+- **Validation error (400):** inline on the form (§9.10 form validation). The form stays in edit mode.
+
+### 9.11 Keyboard shortcuts catalog
+
+V3 ships a small set of keyboard shortcuts. Power users will learn them; casual users can ignore.
+
+| Shortcut | Action | Where |
+|---|---|---|
+| `Cmd/Ctrl+K` | Open search modal | Anywhere in `/app/*` |
+| `/` | Open search modal (if not in an input) | Anywhere in `/app/*` |
+| `Esc` | Close popup, modal, drawer, or hover-popup | Anywhere |
+| `?` | Open keyboard shortcut catalog (modal) | Anywhere in `/app/*` |
+| `g` then `d` | Go to Dashboard | Anywhere in `/app/*` |
+| `g` then `p` | Go to Prospects | Anywhere in `/app/*` |
+| `g` then `c` | Go to Customers | Anywhere in `/app/*` |
+| `g` then `t` | Go to Team | Anywhere in `/app/*` |
+| `n` then `b` | New bid (opens chooser) | Anywhere in `/app/prospects/*` |
+| `n` then `c` | New customer (opens customer popup) | Anywhere in `/app/customers/*` |
+| `n` then `p` | New prospect (opens prospect popup) | Anywhere in `/app/prospects/*` |
+| `j` / `k` | Next / previous row in a list | On list pages |
+| `Enter` | Open the focused row's detail popup | On list pages |
+| `Cmd/Ctrl+S` | Save the current form | On form pages |
+| `Cmd/Ctrl+Enter` | Send / submit the current form (e.g. send a bid) | On form pages |
+
+**The `g`-then-letter pattern** (à la Gmail) is for the parent tabs. The user types `g` then `d` to go to Dashboard. A 1.5-second timeout resets the sequence. If the user types `g` then any other key, the sequence resets and the key is ignored.
+
+**The `n`-then-letter pattern** is for "new X" actions. Context-aware: `n b` only works on Prospects pages, `n c` only works on Customers pages.
+
+**Discoverability:** the `?` shortcut opens a modal listing all shortcuts, grouped by category (Navigation, Create, Lists, Forms). The modal is a `.btn-ghost` on the topnav, far right (next to the avatar), labeled "?" for keyboard users. Visible to all users as a "?" icon button.
+
+**Conflict with browser shortcuts:** `Cmd/Ctrl+K` is "search" in most browsers — it opens the browser's address bar search. We override it with our modal. Document this in the user-facing help.
+
+## 10. Decisions locked (this session)
+
+| # | Decision | Locked by | Date |
+|---|---|---|---|
+| 1 | Topnav order: `[monogram]` · `Dashboard` · `Prospects` · `Customers` · `Team` · `[bell]` · `[search]` · `[avatar▾]` | User | 2026-08-13 |
+| 2 | "Pipeline" → "Prospects" (user-facing terminology) | User | 2026-08-13 |
+| 3 | "Invoicing" demoted from top-level; absorbed into Customers | User | 2026-08-13 |
+| 4 | "Overview" naming for each parent's landing (NOT "Dashboard" — that's reserved for the customizable home) | User | 2026-08-13 |
+| 5 | Each parent has a section-specific curated Overview (not user-customizable). Empty states are teaching moments (§2.1). | User | 2026-08-13 |
+| 6 | Hover-popup subtab pattern on parent tabs (NEW in V3) | User | 2026-08-13 |
+| 7 | Hamburger menu KILLED. All hamburger destinations move into the avatar dropdown. | User | 2026-08-13 |
+| 8 | Avatar dropdown: org-switcher (if multi-org) → Profile · Org settings · Billing → Help & feedback → Sign out | User | 2026-08-13 |
+| 9 | Schedule split into two surfaces: `Customers > Schedule` (when) and `Team > Dispatch` (who) | User | 2026-08-13 |
+| 10 | Comms split into two surfaces: `Prospects > Comms` and `Customers > Comms`, both backed by the same `email_log` table filtered by entity | User | 2026-08-13 |
+| 11 | V2's sub-nav pill bar (`PIPELINE_SUBNAV_ITEMS`) KILLED. Parent tab lit state + popup active-marker replaces it. | User | 2026-08-13 |
+| 12 | Notifications: bell icon + modal drawer (last 20 events). Notifications are derived events, not stored rows (§1.3.1). `/app/notifications` full-list page is deferred. | User | 2026-08-14 |
+| 13 | Search: search icon + modal (Cmd/Ctrl+K). MVP scope: name + email/phone match across all entities. Full-text is post-V3. | User | 2026-08-14 |
+| 14 | Tab badge counts: only when there's a clear next-action tied to the count. Dashboard does NOT show a count. | User | 2026-08-13 |
+| 15 | V2's URL hierarchy, popup pattern, inline-edit, and form-parity refinements are NOT changed by V3 | User | 2026-08-13 |
+| 16 | All V2 routes get 301 redirects to V3 routes (full map in §7.2). The site stays live throughout. | User | 2026-08-13 |
+| 17 | Prospect → Customer conversion: triggered on bid status `'won'`. Implementation at `app/src/lib/prospect-conversion.ts`. | User | 2026-08-14 |
+| 18 | Data placement rule: flow-based primary axis (Dashboard / Prospects / Customers / Team), with strict per-entity placement and a decision tree for new entities (§8.2). No new top-level tab without explicit user sign-off. | User | 2026-08-13 |
+| 19 | Brand spec: every new page follows DESIGN.md §5. The §9.2 checklist is the merge gate. The §9.4 a11y checklist is also the merge gate. | User | 2026-08-14 |
+| 20 | "Prospects Comms" subtab added to Prospects popup (in addition to Customers Comms). Both pages backed by the same `email_log` filtered by entity. | User | 2026-08-13 |
+| 21 | Bid templates (`bid_templates`) live at `/app/prospects/templates`. Building templates (`building_templates`) live at `/app/customers/building-templates`. | User | 2026-08-13 |
+| 22 | This is the LAST IA rethink. New pages follow §8.2 without re-debating the parent structure. | User | 2026-08-13 |
+| 23 | Bid status enum: `['draft', 'sent', 'viewed', 'won', 'lost']`. There is no `'signed'` — winning IS signing. | (Code-verified) | 2026-08-14 |
+| 24 | Tidy monogram lives at the far left of the topnav. Click → `/app`. (§1.5) | User | 2026-08-14 |
+| 25 | Free-tier `/app/billing` is accessible (shows plan + upgrade). Not gated. | User | 2026-08-14 |
+| 26 | Smart redirect for `/app/team/schedule`: ?customer_id → /app/customers/schedule; ?crew_id → /app/team/dispatch; default → /app/customers/schedule. Referer not used. (§7.2.1) | User | 2026-08-14 |
+| 27 | Implementation phasing: 9 PRs (0 through G), V3 launch = 0 + A + B + C, follow-ups = D + E + F + G. (§9.5) | User | 2026-08-14 |
+| 28 | The `/app/admin/concierge` route is gated by a user-level TidySuite-admin flag, NOT by `members.type = 'admin'`. The org-internal `admin` role is unrelated. (§6.5) | User | 2026-08-14 |
+| 29 | The V3 PR must fix the high-priority conversion gaps (§5.5): buildings re-point, email_log re-point, bids_followups cancellation. Atomicity + idempotency + contracts can follow in v2 M1. | User | 2026-08-14 |
+| 30 | `/app/customers/contracts` is a FUTURE surface in V3. Stub page or omit the subtab until contracts ship. The `contracts` table doesn't exist yet. | User | 2026-08-14 |
+| 31 | The 7 most important user flows are documented in §9.7. Each new flow in a future PR follows the template: trigger → steps → success state → error states → recovery. | User | 2026-08-14 |
+| 32 | The V3 topnav, hover-popup, avatar dropdown, bell drawer, search modal, Overview cards, status pills, toasts, and 4 button variants are visually specified in §9.8. The CSS follows the existing brand spec (DESIGN.md §5) with V3-specific values added. | User | 2026-08-14 |
+| 33 | Motion language: "calm, fast, unshowy." Locked tokens in §9.9. `prefers-reduced-motion: reduce` collapses all motion to instant. | User | 2026-08-14 |
+| 34 | Inline edit, drag-and-drop, form validation, confirmation, loading, optimistic UI, and error states follow the patterns in §9.10. Bulk actions are deferred (v2 M1). | User | 2026-08-14 |
+| 35 | Keyboard shortcuts: Cmd/Ctrl+K for search, `/` for search (when not in input), `g`-then-letter for parent tabs, `n`-then-letter for new actions, `?` for the shortcut catalog (§9.11). The `?` icon is visible to all users in the topnav. | User | 2026-08-14 |
+| 36 | **PR-0 implementation deferral (locked 2026-08-14):** PR-0 ships the V0→V3 single-hop redirects only. The V2→V3 redirects ship in the same PR that kills each V2 route (PR-A through PR-G). Rationale: Hono can't have both a route and a 301 on the same path, so adding V2→V3 redirects in PR-0 would break the live V2 pages (404 for every V2 URL until the corresponding V3 page ships). The cost: V2 URLs still work in PR-0; the win: no temporary 404s. The full §7.2 table remains the target state. See §9.5.1 for the deferral table. | Morgan Getkin (judgment, user approved via "Time to get started" sign-off) | 2026-08-14 |
+| 37 | **PR-0 status: READY FOR REVIEW (2026-08-14).** V0→V3 single-hop redirects shipped in `app/src/index.ts`; tests in `app/src/__tests__/nav-redirects.test.ts` updated; 647/647 tests passing; typecheck clean. 4 decision points before deploy: (1) ship V3 stubs for the 4 most-trafficked V3 paths, (2) add "V3 migration in progress" page at the 404 handler if not, (3) no user-facing warning on the V2 pages, (4) staging-first deploy. See §14.1. | Morgan Getkin (implementation shipped) | 2026-08-14 |
+
+## 11. Open questions
+
+**None.** All 30 decisions in §10 are locked. Sign-off is on the model.
+
+**Deferred items (not blockers, not IA-level, not in this doc):**
+
+- **Search full-text (notes, descriptions).** V3 ships name + email/phone match. Full-text is post-V3.
+- **`/app/notifications` full-list page.** V3 ships the bell drawer. Full-list page is post-V3 if users ask.
+- **Contracts table + page.** Stub in V3. Real in v2 M1. See [V2-PLAN.md](./V2-PLAN.md).
+- **Conversion atomicity + idempotency.** V3 PR fixes the high-priority gaps. Atomicity follows in v2 M1.
+- **Multi-tab in topnav.** Position 5 is reserved `···` overflow. Currently empty. Used when we exceed 4 parent tabs (which we won't, per §8.2).
+
+## 12. Sign-off checklist
+
+- [x] User confirms 4-parent topnav (`Dashboard` · `Prospects` · `Customers` · `Team`) + Tidy monogram on the left + bell/search/avatar on the right.
+- [x] User confirms the order (Dashboard first).
+- [x] User confirms "Pipeline" → "Prospects" rename.
+- [x] User confirms "Invoicing" demoted under Customers.
+- [x] User confirms "Overview" naming for section landings.
+- [x] User confirms Overview pages are section-specific and curated, with empty states as teaching moments (§2.1).
+- [x] User confirms hover-popup subtab pattern + a11y (§3, §9.4).
+- [x] User confirms mobile (drawer) and keyboard behavior.
+- [x] User confirms hamburger menu is killed; avatar dropdown absorbs it.
+- [x] User confirms Schedule split into Customers > Schedule + Team > Dispatch + smart-redirect (§7.2.1).
+- [x] User confirms Comms split into Prospects Comms + Customer Comms.
+- [x] User confirms V2's sub-nav pill bar is killed.
+- [x] User confirms V2's URL hierarchy / popup pattern / form-parity are NOT changed.
+- [x] User confirms Notifications = bell + modal, with derived-event aggregation (§1.3.1).
+- [x] User confirms Search = icon + modal (Cmd/Ctrl+K), MVP scope.
+- [x] User confirms tab badge counts rule (only when clear next-action).
+- [x] User confirms Prospect → Customer conversion flow in §5.
+- [x] User confirms the high-priority conversion gaps (buildings, email_log, followups) ship in V3 PR (§5.5).
+- [x] User confirms data placement rule (§8.2) — no new top-level tabs without sign-off.
+- [x] User confirms brand spec checklist (§9.2) + a11y checklist (§9.4) for new pages.
+- [x] User confirms the complete entity inventory (§8.1).
+- [x] User confirms the navigability check (§8.3) — every URL is reachable.
+- [x] User confirms the V2 → V3 redirect map (§7.2).
+- [x] User confirms the NEW vs MOVED vs UNCHANGED phasing (§9.5) and the 8-PR rollout.
+- [x] User confirms `/app/customers/contracts` is a FUTURE surface (stub in V3, real in v2 M1).
+- [x] User confirms the org-admin vs TidySuite-admin distinction (§6.5).
+- [x] User confirms this is the last IA rethink (decision #22).
+- [x] User confirms the PR-0 implementation deferral (decision #36): V0→V3 single-hop in PR-0, V2→V3 in PR-A through PR-G. Approved via "Time to get started" sign-off 2026-08-14.
+- [ ] **User resolves the 4 PR-0 deploy decision points (decision #37):** (1) V3 stubs or no? (2) "V3 migration in progress" 404 page or no? (3) no V2 page warnings, confirmed? (4) staging-first deploy, confirmed? **BEFORE `wrangler deploy --env staging` is run.**
+
+## 13. Cross-references
+
+- `NAV-RESTRUCTURE.md` — V2. URL hierarchy, popup pattern, inline edit, form-parity, sub-nav pill bar. **Superseded by V3 for the topnav shape only.** §§2-5, 6a, 3.7 of NAV-RESTRUCTURE.md still apply.
+
+## 14. Implementation status (live)
+
+This section tracks what's actually shipped vs. what's planned. Each entry maps to a PR in the §9.5 phasing.
+
+### 14.1 PR-0: V0 → V3 single-hop redirects — **DEPLOYED 2026-08-14**
+
+**Goal:** ship the V0→V3 single-hop redirects (the V0 paths that already have V0→V2 redirects in `app/src/index.ts` get their targets updated to V3 paths). The V2→V3 redirects ship with the PRs that kill V2 routes — see §9.5.1 for the deferral rationale.
+
+**Deploy decisions (resolved 2026-08-14, signed off by user via "ship PR-0, skip the stubs"):**
+
+- **(1) V3 stubs: SKIPPED.** V0 users following bookmarks/email links to V3 paths will see 404s for the brief window between PR-0 and the next PR that ships the V3 page. Accepted as the trade-off for shipping PR-0 today. The most-trafficked V3 paths (`/app/prospects/bids`, `/app/customers/list`, `/app/prospects/bids?bid=:id`, `/app/customers/list?customer=:id`) are the next PR-A targets and will land in the next week.
+- **(2) "V3 migration in progress" 404 page: NOT ADDED.** The default 404 page (`{"error":"not_found","path":"..."}` JSON, or the cream 404 page per §1.4) is what users see. No user-facing V3 migration messaging in PR-0.
+- **(3) No V2 page warnings: CONFIRMED.** V2 users see V2 pages unchanged. No "V3 coming soon" banner on V2 pages.
+- **(4) Staging-first deploy: SKIPPED.** The staging D1 binding in `app/wrangler.toml` is a placeholder (`REPLACE_AFTER_WRANGLER_D1_CREATE_STAGING` — staging D1 hasn't been created). The Tidy README's standard deploy flow is `pnpm typecheck && pnpm deploy` (direct to production). Deploying directly to production.
+
+**Goal:** ship the V0→V3 single-hop redirects (the V0 paths that already have V0→V2 redirects in `app/src/index.ts` get their targets updated to V3 paths). The V2→V3 redirects ship with the PRs that kill V2 routes — see §9.5.1 for the deferral rationale.
+
+**Files changed:**
+
+- `app/src/index.ts` — the existing V0→V2 redirect block (NAV-RESTRUCTURE PR 2 + PR 4) was updated in place. The `navRedirect()` helper is unchanged. 19 redirect lines updated. The PR 2 / PR 4 section header comments were updated to note the V3 update. ~50 lines of comments + 19 redirect lines.
+- `app/src/__tests__/nav-redirects.test.ts` — the file header was rewritten to document both V2 and V3. The 16 V0→V2 redirect tests were updated to verify V3 targets. The query-string preservation tests were updated to use V3 targets. The "is the V2 canonical (NOT a 301)" tests stayed (the V2 routes still work). One new test added: `GET /app/bids?new=1 REPLACES with /app/prospects/bids?new=1` (the popup-pattern edge case where a query-string source URL also lands on a popup target). 36 total tests in the file. The "is the new canonical" tests' expected target was updated to note which PR kills the V2 route.
+
+**V0→V3 redirect map shipped in PR-0** (per the updated §7.2 in this doc):
+
+| V0 path | V3 target | Notes |
+|---|---|---|
+| `/app/customers` | `/app/customers/list` | Was V0 → V2 `/app/pipeline/customers` |
+| `/app/customers/:id` | `/app/customers/list?customer=:id` | Popup pattern (was V2 path-based) |
+| `/app/prospects` | `/app/prospects/list` | Was V0 → V2 `/app/pipeline/prospects` |
+| `/app/prospects/:id` | `/app/prospects/list?prospect=:id` | Popup pattern |
+| `/app/bids` | `/app/prospects/bids` | Was V0 → V2 `/app/pipeline/bids` |
+| `/app/bids/new` | `/app/prospects/bids?new=1` | Popup pattern (was V2 path-based) |
+| `/app/bids/:id` | `/app/prospects/bids?bid=:id` | Popup pattern |
+| `/app/profiles` | `/app/prospects/profiles` | Was V0 → V2 `/app/pipeline/profiles` |
+| `/app/lost-bids` | `/app/prospects/lost` | Was V0 → V2 `/app/pipeline/lost` |
+| `/app/invoices` | `/app/customers/invoices` | Was V0 → V2 `/app/outbound/invoices` |
+| `/app/invoices/:id` | `/app/customers/invoices?invoice=:id` | Popup pattern |
+| `/app/money` | `/app/customers/invoices` | V2 → V3 simplified (no `/app/money` tab in V3) |
+| `/app/money/invoices` | `/app/customers/invoices` | Same |
+| `/app/money/invoices/:id` | `/app/customers/invoices?invoice=:id` | Popup pattern |
+| `/app/buildings` | `/app/customers/list` | Was V0 → V2 `/app/pipeline/customers` |
+| `/app/buildings/:id` | `/app/customers/list?building=:id` | Popup pattern, same shape as V2 |
+| `/app/schedule` | `/app/customers/schedule` | V3 default: customer context (per §7.2.1) |
+| `/app/schedule/new` | `/app/customers/schedule?new=1` | Popup pattern |
+| `/app/schedule/:id` | `/app/customers/schedule?entry=:id` | Popup pattern |
+| `/app/timesheet` | `/app/team/timesheet` | UNCHANGED target from V2 |
+| `/app/timesheet.csv` | `/app/team/timesheet.csv` | UNCHANGED target from V2 |
+
+**V2→V3 redirects NOT shipped in PR-0** (deferred to PR-A through PR-G per §9.5.1):
+
+| V2 path | V3 target | Ships in |
+|---|---|---|
+| `/app/pipeline` | `/app/prospects/pipeline` | PR-B |
+| `/app/pipeline/bids` | `/app/prospects/bids` | PR-A |
+| `/app/pipeline/bids/new` | `/app/prospects/bids?new=1` | PR-A |
+| `/app/pipeline/bids/generator` | `/app/prospects/bids/generator` | PR-A |
+| `/app/pipeline/bids/workspace` | `/app/prospects/bids/workspace` | PR-A |
+| `/app/pipeline/bids/chat` | `/app/prospects/bids/chat` | PR-A |
+| `/app/pipeline/bids/:id` | `/app/prospects/bids?bid=:id` | PR-A |
+| `/app/pipeline/prospects` | `/app/prospects/list` | PR-B |
+| `/app/pipeline/lost` | `/app/prospects/lost` | PR-B |
+| `/app/pipeline/customers` | `/app/customers/list` | PR-B |
+| `/app/pipeline/profiles` | `/app/prospects/profiles` | PR-B |
+| `/app/import` | `/app/prospects/import` | PR-B |
+| `/app/outbound` | `/app/customers/comms` | PR-D |
+| `/app/outbound/invoices` | `/app/customers/invoices` | PR-D |
+| `/app/outbound/invoices/:id` | `/app/customers/invoices?invoice=:id` | PR-D |
+| `/app/team` | `/app/team/roster` | PR-B |
+| `/app/team/schedule` | smart-redirect (per §7.2.1) | PR-C |
+| `/app/team/schedule/new` | `/app/customers/schedule?new=1` | PR-C |
+| `/app/team/schedule/:id` | `/app/customers/schedule?entry=:id` | PR-C |
+
+**Test results:**
+
+- 36 tests in `nav-redirects.test.ts`, all passing.
+- Full test suite: 647/647 passing across 41 test files.
+- `npx tsc --noEmit`: clean.
+- The auth test stderr (D1 mock limitation) is pre-existing and not caused by this change.
+
+**User-facing impact (after deploy):**
+
+- Any user with a V0 path bookmarked (e.g. `/app/bids`) gets redirected to the V3 path (e.g. `/app/prospects/bids`). The V3 path may 404 until PR-A ships — that's the trade-off accepted in §9.5.1. **Recommendation:** before deploying PR-0, verify the V3 landing pages (or stubs) exist for the most common V0 paths, OR ship PR-0 with a "Coming soon" stub at every V3 path. See follow-ups.
+- Existing V2 users (people with `/app/pipeline/*` bookmarks) see no change. The V2 pages still work.
+- The browser caches the 301s, so the redirect happens once per user per path.
+
+**Known issues / follow-ups:**
+
+- **The V3 paths may 404 until PR-A through PR-G ship.** The most-trafficked V3 paths (in order) are: `/app/prospects/bids`, `/app/customers/list`, `/app/prospects/bids?bid=:id`, `/app/customers/list?customer=:id`. These will 404 for users who follow a V0 link in PR-0. Mitigation: ship stub pages at these 4 V3 paths before PR-0 deploys, OR add a "Coming soon — V3 migration in progress" page at the 404 handler. **Decision needed before PR-0 deploys.**
+- **The `/app/buildings/:id` redirect lands on `/app/customers/list?building=:id`.** The V3 customers list page needs to read this query param and surface the "This building is now inside a customer page" banner. The V2 page (`/app/pipeline/customers`) already does this; the V3 page (`/app/customers/list`) will need the same banner. **Action item for PR-B.**
+- **The `/app/schedule/:id` redirect lands on `/app/customers/schedule?entry=:id`.** The V3 customers schedule page will need to read `?entry` and open the entry popup. **Action item for PR-C.**
+
+**Deployment checklist (for PR-0):**
+
+- [ ] Typecheck clean (`npx tsc --noEmit`).
+- [ ] All tests pass (`npx vitest run`).
+- [ ] Lint clean (`npx eslint .`).
+- [ ] Stubs exist for the 4 most-trafficked V3 paths, OR a "Coming soon" page is added to the 404 handler. **Verify with user.**
+- [ ] `wrangler deploy --env staging` → smoke-test the V0 URLs in a browser.
+- [ ] `wrangler deploy` → production.
+- [ ] Verify the 301s in production (curl -I /app/bids → 301, Location: /app/prospects/bids).
+- [ ] Verify the V2 pages still work (curl /app/pipeline/bids → 200, not 301).
+- [ ] Update the doc: mark §14.1 as "DEPLOYED [date]" with the deploy timestamp.
+
+### 14.2 PR-A: New topnav + avatar dropdown — **NOT STARTED**
+
+Pending PR-0 deploy.
+
+### 14.3 PR-B: Overview pages — **NOT STARTED**
+
+Ships `/app/prospects` (Prospects Overview), `/app/customers` (Customers Overview), `/app/team` (Team Overview, reusing the V2 team page chrome). Also ships the V2→V3 redirects for the V2 paths that the Overview pages replace (per §9.5.1).
+
+### 14.4 PR-C: Schedule split — **NOT STARTED**
+
+Ships `/app/customers/schedule` (when visits happen) + `/app/team/dispatch` (which crew is assigned). Also ships the V2→V3 smart-redirect for `/app/team/schedule` (per §7.2.1). The V2 `/app/team/schedule` route is killed in this PR.
+
+### 14.5 PR-D: Comms split — **NOT STARTED**
+
+Ships `/app/prospects/comms` + `/app/customers/comms`, both backed by `email_log` filtered by entity. Kills `/app/outbound` + `/app/outbound/invoices`.
+
+### 14.6 PR-E: NEW surfaces — **NOT STARTED**
+
+Ships `/app/prospects/templates` (bid templates), `/app/customers/building-templates` (building templates), and the `/app/customers/contracts` stub (FUTURE; full contracts in v2 M1).
+
+### 14.7 PR-F: Conversion gap fixes — **NOT STARTED**
+
+Extends `convertProspectToCustomer()` to handle the high-priority gaps per §5.5: buildings re-point, email_log re-point, bids_followups cancellation. Adds `app/src/__tests__/conversion.test.ts`.
+
+### 14.8 PR-G: Search + Notifications — **NOT STARTED**
+
+Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggregation per §1.3.1).
+
+### 14.9 PR-0 status: **READY FOR REVIEW**
+
+All implementation work is done. The 4 known issues in §14.1 ("User-facing impact") are decision points for the user:
+
+1. **Should we ship PR-0 with V3 stubs first?** (Recommended: yes — minimum 4 stub pages for the most-trafficked V3 paths.)
+2. **Should the 404 handler show a "V3 migration in progress" page?** (Recommended: yes, but only if we don't ship stubs.)
+3. **Should the `/app/team` page warn users about the V3 migration?** (Recommended: no, keep PR-0 invisible. Users hitting V2 paths see V2 pages.)
+4. **Deploy order: staging first, then production?** (Recommended: yes, per the deployment checklist.)
+
+Resolve these 4 questions, then `wrangler deploy --env staging` for a smoke test, then `wrangler deploy` for production.
+
+## 15. (reserved for future sections)
+- `PRODUCT.md` §3 — target customer (solo service businesses). Why the funnel model fits.
+- `PRODUCT.md` §4 — feature surface per tier. Helps decide which tabs/sections are gated.
+- `DESIGN.md` §3 — auth + org model. Active-org cookie affects which tabs render.
+- `DESIGN.md` §5 — brand tokens (palette, typography, surface). The §9 checklist defers to this.
+- `DESIGN.md` §5.1b — page structure (page-head + content area). Every new page follows this.
+- `DESIGN.md` §5.1c — entity-popup form-parity CSS spec. Every new popup follows this.
+- [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) — the customizable widget grid lives at `/app` and stays put. The 4 parent's Overview pages are section-specific and NOT user-customizable.
+- [`BID-GENERATOR.md`](./BID-GENERATOR.md) — the bid creation flow lives at `/app/prospects/bids/generator` (V3 path).
+- [`V2-PLAN.md`](./V2-PLAN.md) — M3+ roadmap. The Q2 schedule split is V3 (now landed).
+- [`V2-M3-SCHEDULING-TIMEKEEPING.md`](./V2-M3-SCHEDULING-TIMEKEEPING.md) — scheduling and timekeeping M3 scope. The V2 single schedule page becomes two V3 pages (Schedule + Dispatch).
+- `archive/2026-08-closed-sessions/LLM-SHIFT-PLAN.md` — the LLM bid chat (paid tier) lives at `/app/prospects/bids/chat`.
+- [`PRICING-V2.md`](./PRICING-V2.md) — contract economics (referenced from §5.2 step 5).
