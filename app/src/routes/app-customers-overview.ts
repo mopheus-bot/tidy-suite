@@ -192,7 +192,7 @@ function renderAging(
     </div>`;
   }).join('');
   return `<div class="aging-grid">${cells}</div>
-    <div style="margin-top:12px;font-size:13px;color:rgba(0,0,0,0.6);">Total outstanding: <strong>${escape(formatCents(totalCents))}</strong></div>`;
+    <div style="margin-top:12px;font-size:13px;color: #4a4458;">Total outstanding: <strong>${escape(formatCents(totalCents))}</strong></div>`;
 }
 
 /** Render the 5 most-recently-created customers. */

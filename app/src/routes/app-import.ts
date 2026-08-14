@@ -193,7 +193,7 @@ appImport.get('/', async (c) => {
         color: #5a2ca0; text-decoration: underline; cursor: pointer; font-weight: 600;
       }
       .dropzone-link:hover { color: #4a2485; }
-      .dropzone-hint { color: rgba(0, 0, 0, 0.55); font-size: 13px; margin-top: 8px; }
+      .dropzone-hint { color: #4a4458; font-size: 13px; margin-top: 8px; }
       .import-checklist {
         list-style: none; padding: 0; margin: 24px 0 0;
         display: grid; grid-template-columns: 1fr 1fr;
@@ -216,7 +216,7 @@ appImport.get('/', async (c) => {
         margin-top: 28px;
         display: flex; align-items: center; justify-content: flex-end; gap: 16px;
       }
-      .import-card-action .action-status { color: rgba(0, 0, 0, 0.55); font-size: 14px; }
+      .import-card-action .action-status { color: #4a4458; font-size: 14px; }
       .preview-card {
         margin-top: 24px;
         padding: 18px 20px;

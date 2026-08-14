@@ -777,7 +777,7 @@ a:hover { color: var(--terra-deep); }
    cream surfaces. */
 .cream-section .field label > span,
 .cream-card .field label > span,
-.cream-card-sm .field label > span { color: rgba(0, 0, 0, 0.62); }
+.cream-card-sm .field label > span { color: #4a4458; }
 
 /* v0.12.23 (Pass 6 a11y) — preview card text on cream. The preview
    card has a subtle rgba(0,0,0,0.04) background which on top of
@@ -793,7 +793,7 @@ a:hover { color: var(--terra-deep); }
 .cream-card-sm .preview-monthly { color: rgba(0, 0, 0, 0.72); }
 .cream-section .preview-line .meta,
 .cream-card .preview-line .meta,
-.cream-card-sm .preview-line .meta { color: rgba(0, 0, 0, 0.62); }
+.cream-card-sm .preview-line .meta { color: #4a4458; }
 
 /* v0.12.23 (Pass 6 a11y) — bid-card-viewed on cream. The default
    #B07A1E (amber) on cream is 3.25:1 — fails AA. Use the
@@ -808,7 +808,7 @@ a:hover { color: var(--terra-deep); }
    section above (rgba(0,0,0,0.72)); this catches the rest. */
 .cream-section .inline-edit-meta,
 .cream-card .inline-edit-meta,
-.cream-card-sm .inline-edit-meta { color: rgba(0, 0, 0, 0.62); }
+.cream-card-sm .inline-edit-meta { color: #4a4458; }
 .cream-section .status-display .status-label,
 .cream-card .status-display .status-label,
 .cream-card-sm .status-display .status-label { color: rgba(0, 0, 0, 0.7); }
@@ -883,7 +883,7 @@ a:hover { color: var(--terra-deep); }
   font-weight: 500;
 }
 .form-row .form-suffix {
-  font-size: 15px; color: rgba(0, 0, 0, 0.55);
+  font-size: 15px; color: #4a4458;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -922,7 +922,7 @@ a:hover { color: var(--terra-deep); }
    underline on hover carries the affordance. */
 .form-row .form-value:empty::before {
   content: 'Click to edit';
-  color: rgba(0, 0, 0, 0.35);
+  color: #4a4458;
   font-style: italic;
   font-weight: 400;
 }
@@ -1097,13 +1097,13 @@ a:hover { color: var(--terra-deep); }
 /* Placeholder + disabled + invalid. */
 .form-input::placeholder,
 .form-textarea::placeholder,
-.form-search::placeholder { color: rgba(0, 0, 0, 0.4); }
+.form-search::placeholder { color: #4a4458; }
 /* Native select with no value selected shows the first option
    in muted text — that's the "invalid" pseudo-class. Without
    this, the first option text would render in the dark ink color
    on cream, which is fine but inconsistent with the placeholder
    hue. Match the placeholder. */
-.form-select:invalid { color: rgba(0, 0, 0, 0.4); }
+.form-select:invalid { color: #4a4458; }
 .form-select option { color: var(--ink); }
 
 .form-input:disabled,
@@ -1158,7 +1158,7 @@ input[type="date"].form-search,
 .form-section-hint {
   display: block;
   text-align: right;
-  font-size: 13px; color: rgba(0, 0, 0, 0.5);
+  font-size: 13px; color: #4a4458;
   margin-bottom: 14px;
 }
 /* The hidden HTML attribute should always win over the author
@@ -1371,7 +1371,7 @@ input[type="date"].form-search,
    with the value visually. */
 .entity-popup-body .form-row .form-suffix {
   font-size: 14px;
-  color: rgba(0, 0, 0, 0.5);
+  color: #4a4458;
   font-weight: 500;
   font-family: ui-monospace, 'JetBrains Mono', monospace;
   white-space: nowrap;
@@ -1390,7 +1390,7 @@ input[type="date"].form-search,
    triggers the same inline-edit flow as clicking a real value. */
 .entity-popup-body .form-value:empty::before {
   content: 'Enter Text';
-  color: rgba(0, 0, 0, 0.35);
+  color: #4a4458;
   font-style: italic;
   font-weight: 400;
 }
@@ -1416,7 +1416,7 @@ input[type="date"].form-search,
 .entity-popup-body .form-section-label {
   text-align: left;
   font-size: 14px;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 600;
@@ -1475,7 +1475,7 @@ input[type="date"].form-search,
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .customer-building-meta {
-  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  font-size: 12px; color: #4a4458;
   font-family: ui-monospace, 'JetBrains Mono', monospace;
   white-space: nowrap;
 }
@@ -1557,7 +1557,7 @@ input[type="date"].form-search,
 }
 .cream-section .search-form input[type="search"]::placeholder,
 .cream-card .search-form input[type="search"]::placeholder,
-.cream-card-sm .search-form input[type="search"]::placeholder { color: rgba(0, 0, 0, 0.4); }
+.cream-card-sm .search-form input[type="search"]::placeholder { color: #4a4458; }
 
 /* Form inputs inside cream contexts: legacy .field markup.
    The new .form-input / .form-textarea / .form-select / .form-search
@@ -1643,7 +1643,7 @@ input[type="date"].form-search,
 .cream-card-sm .field input::placeholder,
 .cream-section .field textarea::placeholder,
 .cream-card .field textarea::placeholder,
-.cream-card-sm .field textarea::placeholder { color: rgba(0, 0, 0, 0.4); }
+.cream-card-sm .field textarea::placeholder { color: #4a4458; }
 
 /* Area rows in cream form contexts (bid builder line items, invoice create) */
 .cream-section .area-row input,
@@ -3240,7 +3240,7 @@ input[type="date"].form-search,
   font-size: 17px; color: var(--ink); line-height: 1.5;
   margin: 24px 0 0; padding-right: 72px;
 }
-.customer-popup-emailphone .sep { color: rgba(0, 0, 0, 0.35); margin: 0 10px; }
+.customer-popup-emailphone .sep { color: #4a4458; margin: 0 10px; }
 .customer-popup-address {
   font-size: 17px; color: var(--ink); line-height: 1.5;
   margin: 4px 0 0; padding-right: 72px;
@@ -3400,7 +3400,7 @@ input[type="date"].form-search,
 }
 .profile-list-label {
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.10em;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
   font-weight: 500;
 }
 .profile-list-value {
@@ -3410,7 +3410,7 @@ input[type="date"].form-search,
 }
 .profile-list-unit {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 12px; color: rgba(0, 0, 0, 0.6);
+  font-size: 12px; color: #4a4458;
   margin-left: 2px;
 }
 .profile-list-tasks {
@@ -3449,7 +3449,7 @@ input[type="date"].form-search,
    card). Smaller, more muted than the contact line. */
 .prospect-secondary {
   font-size: 13px;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   margin-top: 2px;
   font-style: italic;
@@ -3630,7 +3630,7 @@ input[type="date"].form-search,
   color: var(--ink);
 }
 .prospect-popup-latest-bid-date {
-  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  font-size: 12px; color: #4a4458;
   margin-left: auto;
 }
 .prospect-popup-latest-bid-link {
@@ -3643,7 +3643,7 @@ input[type="date"].form-search,
 /* "Updated <date>" line in the form-footer. Small, muted. */
 .prospect-popup-updated {
   font-size: 13px;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
 }
 
 /* Action buttons (Re-engage, Convert to customer) — inline at
@@ -3813,7 +3813,7 @@ input[type="date"].form-search,
    class already styles the text — these just add the green/grey
    pill so "Ready" vs "Not generated" is scannable. */
 .bid-pdf-ready { color: #1f5a2a; font-weight: 500; }
-.bid-pdf-missing { color: rgba(0, 0, 0, 0.45); }
+.bid-pdf-missing { color: #4a4458; }
 /* v0.12.23 (2026-08-13) — the bid popup's Status row is now a
    form-parity form-value WRAPPER around the inner bid-card-status
    pill. The wrapper holds the standard form-value gray pill
@@ -3893,7 +3893,7 @@ input[type="date"].form-search,
   gap: 6px;
   align-items: baseline;
   font-size: 12px;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
   margin-top: 4px;
 }
 .lost-bid-meta-days {
@@ -3976,7 +3976,7 @@ input[type="date"].form-search,
   letter-spacing: -0.01em;
 }
 .building-card-address {
-  font-size: 14px; color: rgba(0, 0, 0, 0.6);
+  font-size: 14px; color: #4a4458;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   margin-top: 2px;
 }
@@ -4014,7 +4014,7 @@ input[type="date"].form-search,
    takes you back to the edit form to change the template." */
 .building-card-template-action {
   font-size: 11px;
-  color: rgba(0, 0, 0, 0.5);
+  color: #4a4458;
   text-decoration: none;
   border-bottom: 1px dashed rgba(0, 0, 0, 0.3);
   padding-bottom: 1px;
@@ -4027,7 +4027,7 @@ input[type="date"].form-search,
 /* The "no template set" state — gold dashed border on the missing-
    template chip, calling the operator to pick one. */
 .building-card-template-missing {
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
 }
 .building-card-template-missing::before {
   background: transparent;
@@ -4040,7 +4040,7 @@ input[type="date"].form-search,
 }
 .building-card-stats-label {
   text-align: right;
-  font-size: 12px; color: rgba(0, 0, 0, 0.5);
+  font-size: 12px; color: #4a4458;
   margin-top: 2px;
   font-family: inherit;
 }
@@ -4131,7 +4131,7 @@ input[type="date"].form-search,
   letter-spacing: -0.01em;
 }
 .invoice-card-customer {
-  font-size: 14px; color: rgba(0, 0, 0, 0.6);
+  font-size: 14px; color: #4a4458;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   margin-top: 2px;
 }
@@ -4171,7 +4171,7 @@ input[type="date"].form-search,
 .invoice-card-status-sent { background: rgba(212, 175, 55, 0.22); color: #7a5c00; }
 .invoice-card-status-paid { background: rgba(111, 191, 115, 0.3); /* v0.12.23 (Pass 8 a11y) — was #2d7a3d which is 3.82:1 on the light-green badge bg (#cde1c4) — fails AA. Bump to #1f5a2a for 4.7:1. */ color: #1f5a2a; }
 .invoice-card-status-overdue { background: rgba(199, 90, 60, 0.2); color: #8B0000; }
-.invoice-card-status-void { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.5); }
+.invoice-card-status-void { background: rgba(0, 0, 0, 0.08); color: #4a4458; }
 .invoice-card-money {
   text-align: right;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -4179,7 +4179,7 @@ input[type="date"].form-search,
 }
 .invoice-card-age {
   text-align: right;
-  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  font-size: 12px; color: #4a4458;
   margin-top: 2px;
 }
 .invoice-card-age-warn { color: #8B5A00; }
@@ -4209,7 +4209,7 @@ input[type="date"].form-search,
   font-size: 14px; color: var(--ink);
 }
 .prospect-popup-latest-bid-date {
-  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  font-size: 12px; color: #4a4458;
 }
 .prospect-popup-latest-bid-link {
   margin-left: auto;
@@ -4388,7 +4388,7 @@ input[type="date"].form-search,
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pipeline-bid-customer {
-  font-size: 12px; color: rgba(0, 0, 0, 0.55);
+  font-size: 12px; color: #4a4458;
   margin-top: 4px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -5885,7 +5885,7 @@ input[type="date"].form-search,
   font-size: 10px;
   letter-spacing: 0.14em;
   font-weight: 600;
-  color: rgba(0, 0, 0, 0.6);
+  color: #4a4458;
   background: rgba(0, 0, 0, 0.04);
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 999px;
@@ -5932,7 +5932,7 @@ input[type="date"].form-search,
 }
 .bid-generator-foot {
   text-align: center;
-  color: rgba(0, 0, 0, 0.65);
+  color: #4a4458;
   font-size: 14px;
   margin: 8px 0 0;
 }
@@ -6609,7 +6609,7 @@ ${appFooterCss()}
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
   padding: 6px 12px 4px;
 }
 .avatar-menu-item {
@@ -6643,7 +6643,7 @@ ${appFooterCss()}
 }
 .avatar-menu-item-hint {
   font-size: 12px;
-  color: rgba(0, 0, 0, 0.55);
+  color: #4a4458;
 }
 .avatar-divider {
   height: 1px;
@@ -7300,7 +7300,7 @@ export function renderTopbarModals(): string {
         padding: 16px 20px;
         border-bottom: 1px solid rgba(0, 0, 0, 0.08);
       }
-      .topbar-search-icon { color: rgba(0, 0, 0, 0.45); flex-shrink: 0; }
+      .topbar-search-icon { color: #4a4458; flex-shrink: 0; }
       .topbar-search-input {
         flex: 1; min-width: 0;
         border: 0; outline: 0; background: transparent;
@@ -7326,7 +7326,7 @@ export function renderTopbarModals(): string {
       }
       .topbar-search-kbd {
         font: 500 11px/1 'JetBrains Mono', ui-monospace, monospace;
-        color: rgba(0, 0, 0, 0.5);
+        color: #4a4458;
         background: rgba(0, 0, 0, 0.06);
         border: 1px solid rgba(0, 0, 0, 0.12);
         border-radius: 4px;
@@ -7414,7 +7414,7 @@ export function renderTopbarModals(): string {
       }
       .topbar-search-foot kbd {
         font: 500 10px/1 'JetBrains Mono', ui-monospace, monospace;
-        color: rgba(0, 0, 0, 0.65);
+        color: #4a4458;
         background: rgba(0, 0, 0, 0.06);
         border: 1px solid rgba(0, 0, 0, 0.12);
         border-radius: 3px;
@@ -7445,7 +7445,7 @@ export function renderTopbarModals(): string {
       .topbar-drawer-close {
         background: transparent; border: 0;
         font-size: 24px; line-height: 1;
-        color: rgba(0, 0, 0, 0.55);
+        color: #4a4458;
         cursor: pointer;
         padding: 0; width: 32px; height: 32px;
         border-radius: 6px;

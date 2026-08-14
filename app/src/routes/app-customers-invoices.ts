@@ -245,8 +245,8 @@ appCustomersInvoices.get('/', async (c) => {
             const issuedAt = inv.createdAt instanceof Date ? inv.createdAt.getTime() : (typeof inv.createdAt === 'number' ? inv.createdAt : (inv.createdAt ? new Date(inv.createdAt as string).getTime() : 0));
             const dueAt = inv.dueDate instanceof Date ? inv.dueDate.getTime() : (typeof inv.dueDate === 'number' ? inv.dueDate : (inv.dueDate ? new Date(inv.dueDate as string).getTime() : 0));
             const ageLine = (() => {
-              if (dpd === null) return `<span style="color:rgba(0,0,0,0.5);">No due date</span>`;
-              if (dpd <= 0) return `<span style="color:rgba(0,0,0,0.55);">${dpd === 0 ? 'due today' : `due in ${-dpd}d`} · ${escape(formatAbsoluteDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate))}</span>`;
+              if (dpd === null) return `<span style="color: #4a4458;">No due date</span>`;
+              if (dpd <= 0) return `<span style="color: #4a4458;">${dpd === 0 ? 'due today' : `due in ${-dpd}d`} · ${escape(formatAbsoluteDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate))}</span>`;
               const bucket = agingBucket(dpd);
               const cls = bucket === '1-30' ? 'invoice-card-age-warn' : 'invoice-card-age-bad';
               return `<span class="${cls}">${dpd}d late · ${escape(formatAbsoluteDate(inv.dueDate instanceof Date ? inv.dueDate.toISOString() : inv.dueDate))}</span>`;

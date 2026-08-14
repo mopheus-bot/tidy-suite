@@ -251,7 +251,7 @@ function renderTeamDispatchPage(opts: {
 
         <div class="cream-card week-card">
           ${crewMembers.length === 0 ? `
-            <div style="padding:32px;text-align:center;color:rgba(0,0,0,0.55);">
+            <div style="padding:32px;text-align:center;color: #4a4458;">
               No crew members yet. <a href="/app/team/roster?invite=1" style="color:var(--primary);">Invite your first crew member →</a>
             </div>
           ` : `
@@ -353,7 +353,7 @@ function renderTeamDispatchPage(opts: {
         background: rgba(167, 139, 250, 0.04);
       }
       .crew-cell-empty {
-        color: rgba(0, 0, 0, 0.30);
+        color: #4a4458;
         text-align: center; font-size: 18px;
         align-items: center; justify-content: center;
       }
@@ -379,7 +379,7 @@ function renderTeamDispatchPage(opts: {
       }
       .entry-card.status-cancelled { opacity: 0.5; }
       .entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
-      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: rgba(0, 0, 0, 0.55); margin-bottom: 4px; }
+      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #4a4458; margin-bottom: 4px; }
       .entry-building { font-size: 14px; font-weight: 500; margin-bottom: 4px; line-height: 1.2; }
       .entry-pill {
         display: inline-block;
@@ -415,7 +415,7 @@ function renderTeamDispatchPage(opts: {
       .schedule-entry-popup-status.skipped { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.78); }
       .schedule-entry-popup-status.cancelled { background: rgba(199, 90, 60, 0.28); color: #6b0000; }
       .schedule-entry-popup-meta {
-        font-size: 12px; color: rgba(0, 0, 0, 0.55);
+        font-size: 12px; color: #4a4458;
       }
     </style>
 

@@ -341,7 +341,7 @@ appProfiles.get('/', async (c) => {
         text-transform: capitalize;
       }
       .profile-productivity-rate {
-        font-size: 12px; color: rgba(0, 0, 0, 0.55);
+        font-size: 12px; color: #4a4458;
         font-family: ui-monospace, 'JetBrains Mono', monospace;
         white-space: nowrap;
       }
@@ -380,7 +380,7 @@ appProfiles.get('/', async (c) => {
         border-radius: 8px;
       }
       .productivity-row input[data-pf-field="task"]::placeholder {
-        color: rgba(0, 0, 0, 0.35);
+        color: #4a4458;
         font-style: italic;
       }
       .productivity-row input[data-pf-field="rate"] {
@@ -406,7 +406,7 @@ appProfiles.get('/', async (c) => {
       }
       .productivity-row .profile-form-suffix {
         font-size: 12px;
-        color: rgba(0, 0, 0, 0.5);
+        color: #4a4458;
         font-family: ui-monospace, 'JetBrains Mono', monospace;
         letter-spacing: 0.04em;
         white-space: nowrap;
@@ -417,7 +417,7 @@ appProfiles.get('/', async (c) => {
         width: 32px; height: 32px;
         background: transparent;
         border: 1px solid transparent;
-        color: rgba(0, 0, 0, 0.45);
+        color: #4a4458;
         border-radius: 8px;
         font-size: 18px; line-height: 1;
         cursor: pointer;
@@ -436,7 +436,7 @@ appProfiles.get('/', async (c) => {
       .profile-form-add {
         background: transparent;
         border: 1px dashed rgba(0, 0, 0, 0.25);
-        color: rgba(0, 0, 0, 0.6);
+        color: #4a4458;
         font-size: 13px; font-weight: 500;
         padding: 8px 14px;
         border-radius: 10px;
@@ -458,7 +458,7 @@ appProfiles.get('/', async (c) => {
         flex: 0 0 22px;
         height: 22px;
         font-size: 11px;
-        color: rgba(0, 0, 0, 0.4);
+        color: #4a4458;
         font-family: ui-monospace, 'JetBrains Mono', monospace;
         text-align: center;
         line-height: 22px;

@@ -248,9 +248,9 @@ function renderTeamPage(opts: {
         font-size: 15px; font-weight: 500; color: var(--ink);
         font-family: 'Inter', system-ui, sans-serif;
       }
-      .team-self { /* v0.12.23 (Pass 8 a11y) — was rgba(0,0,0,0.4), 2.81:1 on the cream team-member card. Bump to 0.6 for 5.5:1. */ color: rgba(0, 0, 0, 0.6); font-size: 13px; font-weight: 400; }
+      .team-self { /* v0.12.23 (Pass 8 a11y) — was rgba(0,0,0,0.4), 2.81:1 on the cream team-member card. Bump to 0.6 for 5.5:1. */ color: #4a4458; font-size: 13px; font-weight: 400; }
       .team-member-email {
-        font-size: 13px; color: rgba(0, 0, 0, 0.6);
+        font-size: 13px; color: #4a4458;
         margin-top: 2px;
         font-family: 'Inter', system-ui, sans-serif;
       }

@@ -46,7 +46,7 @@ export function renderUpgradeStub(opts: {
   const tierLabel = TIER_DISPLAY_LABEL[opts.requiredTier];
   return `<div class="cream-card" style="padding:32px;text-align:center;">
     <h2 style="margin:0 0 8px;font-size:22px;">${escapeHtml(opts.featureName)} is a ${tierLabel} feature</h2>
-    <p style="margin:0 0 20px;color:rgba(0,0,0,0.65);">${opts.pitch}</p>
+    <p style="margin:0 0 20px;color: #4a4458;">${opts.pitch}</p>
     <a class="btn btn-cta" href="/app/billing" style="display:inline-block;text-decoration:none;">View plans</a>
   </div>`;
 }

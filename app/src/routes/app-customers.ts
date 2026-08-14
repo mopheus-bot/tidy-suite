@@ -182,7 +182,7 @@ appCustomers.get('/', async (c) => {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
           <div>
             <div style="font-weight:600;color:var(--ink);">Building ${escape(redirectedBuildingId)} now lives inside a customer page</div>
-            <div style="font-size:13px;color:rgba(0,0,0,0.65);margin-top:2px;">Pick a customer below to find the building — or create a new customer if it's a fresh relationship.</div>
+            <div style="font-size:13px;color: #4a4458;margin-top:2px;">Pick a customer below to find the building — or create a new customer if it's a fresh relationship.</div>
           </div>
           <a class="btn btn-ghost" href="/app/pipeline/customers" style="text-decoration:none;font-size:13px;">Dismiss</a>
         </div>

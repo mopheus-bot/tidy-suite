@@ -226,7 +226,7 @@ function renderCrewsPage(opts: RenderOpts): string {
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .crew-card-email {
-      font-size: 12px; color: rgba(0, 0, 0, 0.6);
+      font-size: 12px; color: #4a4458;
       margin-top: 2px;
       font-family: 'Inter', system-ui, sans-serif;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -242,14 +242,14 @@ function renderCrewsPage(opts: RenderOpts): string {
     .crew-card-stat { display: flex; flex-direction: column; gap: 2px; }
     .crew-card-stat-label {
       font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;
-      color: rgba(0, 0, 0, 0.5);
+      color: #4a4458;
       font-weight: 500;
     }
     .crew-card-stat-value {
       font-size: 16px; font-weight: 600; color: var(--ink);
       font-family: 'JetBrains Mono', ui-monospace, monospace;
     }
-    .crew-card-stat-value.muted { color: rgba(0, 0, 0, 0.4); font-weight: 400; }
+    .crew-card-stat-value.muted { color: #4a4458; font-weight: 400; }
     .crew-card-footer {
       grid-column: 1 / -1;
       margin-top: 10px;

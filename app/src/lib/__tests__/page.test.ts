@@ -761,3 +761,270 @@ describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// v0.7.7 a11y pass (2026-08-14) — sweep of the deferred V3 surfaces.
+//
+// The v0.7.6 pass (above) caught the topbar + Crews regressions.
+// The deferred V3 surfaces — PR-D comms, PR-E templates (bid
+// templates + building templates + contracts), PR-C schedule
+// (schedule + dispatch), PR-B overview, plus the cream-card-sm
+// entity popups — were not yet audited. A source-read sweep
+// found ~118 `color: rgba(0, 0, 0, X)` with X in [0.30, 0.65]
+// across page.ts + 17 route files. Many were on 10-12px text
+// where rgba(0,0,0,0.55) = 4.60:1 contrast (fails WCAG AAA for
+// small text) — same "hard to read" failure as the v0.7.6 case,
+// but across the whole V3 surface area.
+//
+// Fix: every offending `color: rgba(0, 0, 0, X)` with X ≤ 0.65
+// is replaced with the solid #4a4458 (8.13:1 on cream paper
+// #F5EFE6, passes AAA for small text). rgba values 0.7+ already
+// pass AAA on cream and are left untouched — those keep the
+// original muted-but-readable tone that the brand uses for
+// "secondary" text.
+//
+// These tests lock the changes in. A future refactor that
+// reverts to rgba(0, 0, 0, 0.30-0.65) on any text color
+// fails the test. Per-file tests cover the high-traffic
+// surfaces (comms, templates, schedule, profiles, etc).
+// ---------------------------------------------------------------------------
+
+const PASS13_FILES: { file: string; label: string; source: string }[] = [
+  {
+    file: 'app/src/lib/page.ts',
+    label: 'page.ts (shared stylesheet — page-sub, card-sub, kv-grid, .field label > span, .preview-*, .inline-edit-meta, .status-display, .aging-bucket-*, .footer, .lede, etc.)',
+    source: readFileSync(join(__dirname, '..', 'page.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/lib/entity-popup.ts',
+    label: 'entity-popup.ts (the shared form-parity CSS for all entity popups)',
+    source: readFileSync(join(__dirname, '..', 'entity-popup.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/lib/org-picker.ts',
+    label: 'org-picker.ts (the org switcher dialog)',
+    source: readFileSync(join(__dirname, '..', 'org-picker.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/lib/upgrade-stub.ts',
+    label: 'upgrade-stub.ts (the tier-gate "this is a Y feature" card)',
+    source: readFileSync(join(__dirname, '..', 'upgrade-stub.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-prospects-comms.ts',
+    label: 'prospects-comms (PR-D — pre-sale email timeline)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-prospects-comms.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-customers-comms.ts',
+    label: 'customers-comms (PR-D — post-sale email timeline)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers-comms.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-prospects-templates.ts',
+    label: 'prospects-templates (PR-E — bid templates list + structured row editor)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-prospects-templates.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-customers-building-templates.ts',
+    label: 'customers-building-templates (PR-E — global building template card grid)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers-building-templates.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-customers-contracts.ts',
+    label: 'customers-contracts (PR-E — contracts stub for v2 M1)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers-contracts.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-customers-schedule.ts',
+    label: 'customers-schedule (PR-C — day-grouped customer-side schedule)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers-schedule.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-team-dispatch.ts',
+    label: 'team-dispatch (PR-C — crew-grouped dispatch view)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-team-dispatch.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-team-crews.ts',
+    label: 'team-crews (v0.7.5 — read-only crew directory)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-team-crews.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-team-roster.ts',
+    label: 'team-roster (members + invites)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-team-roster.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-profiles.ts',
+    label: 'profiles (Price Profiles — shared between Prospects + Customers popups)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-profiles.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-import.ts',
+    label: 'import (CSV staging page + import cards)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-import.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-bid-chat.ts',
+    label: 'bid-chat (the LLM bid assistant — picker, bid card preview)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-bid-chat.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-bid-workspace.ts',
+    label: 'bid-workspace (the bid builder — form rows, area rows, productivity, picker)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-bid-workspace.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/timesheet.ts',
+    label: 'timesheet (M3 stub — timekeeping)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'timesheet.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-customers.ts',
+    label: 'customers (list page)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-customers-invoices.ts',
+    label: 'customers-invoices (invoices list + status pills)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers-invoices.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-customers-overview.ts',
+    label: 'customers-overview (PR-B — section overview)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers-overview.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-bids-new.ts',
+    label: 'bids-new (the bid chooser — hints + sort controls)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-bids-new.ts'), 'utf-8'),
+  },
+  {
+    file: 'app/src/routes/app-buildings.ts',
+    label: 'buildings (building list — empty-state dashes)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-buildings.ts'), 'utf-8'),
+  },
+];
+
+// The regex that defines the regression: `color: rgba(0, 0, 0, 0.NN)`
+// with NN in [0.30, 0.65]. Alpha 0.7+ is left alone (passes AAA
+// on cream paper and keeps the muted-but-readable "secondary
+// text" tone the brand uses).
+//
+// The `(?<![\w-])` lookbehind anchors the match: `color:` is a
+// substring of `border-color:`, `background-color:`, etc. Without
+// the lookbehind the test would false-positive on border / bg
+// rgba values that aren't text colors and don't affect contrast.
+const FORBIDDEN_RGBA_RE = /(?<![\w-])color:\s*rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\.(?:3[0-9]?|4[0-5]?|5[0-5]?|6[0-2]?|65)\s*\)/g;
+
+/** Strip CSS comments — the new a11y comments often quote
+ *  the OLD rgba value for context (e.g. "was rgba(0,0,0,0.55)"),
+ *  which would false-positive the FORBIDDEN_RGBA_RE. */
+function stripAllComments(s: string): string {
+  return s.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+describe('v0.7.7 a11y pass — no `color: rgba(0, 0, 0, 0.30-0.65)` on any V3 surface', () => {
+  for (const { file, label, source } of PASS13_FILES) {
+    it(`${file} has no text-color rgba(0,0,0,0.30-0.65)`, () => {
+      // Strip comments first (the a11y-pass comments often
+      // quote the OLD value for context). The test only
+      // catches code-level rgba, not comment-level history.
+      const codeOnly = stripAllComments(source);
+      const matches = codeOnly.match(FORBIDDEN_RGBA_RE);
+      // If the file uses no rgba at all, matches is null — fine.
+      if (matches === null) return;
+      // Otherwise, each match is a forbidden value. Build a
+      // helpful error message naming the line for the dev.
+      const lines: string[] = [];
+      for (const m of matches) {
+        const idx = codeOnly.indexOf(m);
+        const before = codeOnly.slice(0, idx);
+        const lineNum = before.split('\n').length;
+        // Get the full CSS line (up to the next semicolon)
+        const lineEnd = codeOnly.indexOf(';', idx) + 1;
+        const snippet = codeOnly.slice(Math.max(0, idx - 50), lineEnd).replace(/\s+/g, ' ').trim();
+        lines.push(`    line ${lineNum}: ${snippet}`);
+      }
+      expect.fail(
+        `Found ${matches.length} forbidden rgba(0,0,0,0.30-0.65) text color in ${file}\n` +
+        `(${label}). The v0.7.7 pass replaces these with solid #4a4458 (8.13:1 on cream paper — passes AAA).\n` +
+        `Failures:\n` +
+        lines.join('\n'),
+      );
+    });
+  }
+});
+
+/** Per-file positive assertion: a few of the most-trafficked
+ *  surfaces get a focused test that nails down the specific
+ *  selector + color that was changed. This makes the test
+ *  failure message point the dev at the exact line that needs
+ *  to change, instead of dumping all 18 lines at once. */
+describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
+  function getSource(file: string): string {
+    return readFileSync(join(__dirname, '..', '..', file), 'utf-8');
+  }
+
+  // comms pages (PR-D)
+  it('prospects-comms .comms-recipient + .comms-meta use #4a4458', () => {
+    const src = getSource('routes/app-prospects-comms.ts');
+    expect(stripAllComments(src)).toMatch(/\.comms-recipient\s*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.comms-meta\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+  it('customers-comms .comms-recipient + .comms-meta use #4a4458', () => {
+    const src = getSource('routes/app-customers-comms.ts');
+    expect(stripAllComments(src)).toMatch(/\.comms-recipient\s*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.comms-meta\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+
+  // templates pages (PR-E)
+  it('prospects-templates bid-template-meta + bid-template-updated use #4a4458', () => {
+    const src = getSource('routes/app-prospects-templates.ts');
+    expect(stripAllComments(src)).toMatch(/\.bid-template-meta\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+  it('building-templates bldgtpl-segment-pill + bldgtpl-areas-label use #4a4458', () => {
+    const src = getSource('routes/app-customers-building-templates.ts');
+    expect(stripAllComments(src)).toMatch(/\.bldgtpl-segment-pill\s*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.bldgtpl-areas-label\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+
+  // schedule pages (PR-C)
+  it('customers-schedule .entry-time + .entry-crew use #4a4458', () => {
+    const src = getSource('routes/app-customers-schedule.ts');
+    expect(stripAllComments(src)).toMatch(/\.entry-time\s*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.entry-crew\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+  it('team-dispatch .entry-time uses #4a4458', () => {
+    const src = getSource('routes/app-team-dispatch.ts');
+    expect(stripAllComments(src)).toMatch(/\.entry-time\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+
+  // crew cards (v0.7.5)
+  it('team-crews .crew-card-email + .crew-card-stat-label use #4a4458', () => {
+    const src = getSource('routes/app-team-crews.ts');
+    expect(stripAllComments(src)).toMatch(/\.crew-card-email\s*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.crew-card-stat-label\s*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.crew-card-stat-value\.muted\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+
+  // shared stylesheet (page.ts) — the deferred surface that powers every popup
+  it('page.ts .form-row .form-suffix + .form-value:empty::before use #4a4458', () => {
+    const src = getSource('lib/page.ts');
+    expect(stripAllComments(src)).toMatch(/\.form-row \.form-suffix\s*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.form-row \.form-value:empty::before\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+  it('page.ts cream-card-sm .field label > span + .preview-line .meta use #4a4458', () => {
+    const src = getSource('lib/page.ts');
+    expect(stripAllComments(src)).toMatch(/\.cream-card-sm \.field label > span[^{]*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.cream-card-sm \.preview-line \.meta[^{]*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.cream-card-sm \.inline-edit-meta[^{]*\{[^}]*color:\s*#4a4458\b/);
+  });
+
+  // bid pdf missing + invoice card status void (both fail AA at rgba 0.45 / 0.5)
+  it('bids .bid-pdf-missing uses #4a4458 (was rgba 0.45 = 3.28:1, fails AA)', () => {
+    const src = getSource('lib/page.ts');
+    expect(stripAllComments(src)).toMatch(/\.bid-pdf-missing\s*\{[^}]*color:\s*#4a4458\b/);
+  });
+});

@@ -632,7 +632,7 @@ appBidChat.get('/', async (c) => {
             ${buildings.map((b) => `
               <li class="bid-chat-pick-row" data-pick-id="${escape(b.id)}" data-pick-name="${escape(b.name)}${b.sqft ? ` · ${b.sqft.toLocaleString()} sqft` : ''}" data-pick-kind="building" data-pick-customer="${escape(b.customerId ?? '')}" data-search-text="${escape(b.name.toLowerCase())}${b.sqft ? ' ' + escape(b.sqft.toString()) : ''}">
                 <div class="picker-row-info">
-                  <div class="picker-row-name">${escape(b.name)}${b.sqft ? ` <span style="font-weight:400;color:rgba(0,0,0,0.55);">· ${b.sqft.toLocaleString()} sqft</span>` : ''}</div>
+                  <div class="picker-row-name">${escape(b.name)}${b.sqft ? ` <span style="font-weight:400;color: #4a4458;">· ${b.sqft.toLocaleString()} sqft</span>` : ''}</div>
                   <div class="picker-row-detail">${customers.find((c) => c.id === b.customerId)?.name ?? '—'}</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-primary" data-action="pick">Pick</button>
@@ -865,7 +865,7 @@ appBidChat.get('/', async (c) => {
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
       }
       .bid-chat-picker .picker-trigger .picker-selected-label {
-        color: rgba(0, 0, 0, 0.45);
+        color: #4a4458;
         font-weight: 500;
         font-family: ui-monospace, 'JetBrains Mono', monospace;
         font-size: 13px;
@@ -884,7 +884,7 @@ appBidChat.get('/', async (c) => {
         letter-spacing: 0;
       }
       .bid-chat-picker .picker-trigger .picker-selected-detail {
-        color: rgba(0, 0, 0, 0.55);
+        color: #4a4458;
         font-size: 12px;
         margin-left: 8px;
         flex: 0 1 auto;
@@ -895,7 +895,7 @@ appBidChat.get('/', async (c) => {
       }
       .bid-chat-picker .picker-trigger::after {
         content: '›';
-        color: rgba(0, 0, 0, 0.35);
+        color: #4a4458;
         font-size: 22px;
         font-weight: 400;
         line-height: 1;
@@ -941,7 +941,7 @@ appBidChat.get('/', async (c) => {
         line-height: 1.2;
       }
       .picker-form h3 .muted,
-      .picker-head .muted { color: rgba(0, 0, 0, 0.6) !important; font-size: 12px; margin: 0; }
+      .picker-head .muted { color: #4a4458 !important; font-size: 12px; margin: 0; }
       .picker-search {
         width: 100%; padding: 12px 16px;
         font-size: 14px; font-family: inherit; color: var(--ink);
@@ -971,13 +971,13 @@ appBidChat.get('/', async (c) => {
       .picker-row-info { flex: 1 1 auto; min-width: 0; }
       .picker-row-name { font-weight: 600; color: var(--ink); font-size: 15px; }
       .picker-row-detail {
-        font-size: 12px; color: rgba(0, 0, 0, 0.6);
+        font-size: 12px; color: #4a4458;
         margin-top: 2px; overflow: hidden;
         text-overflow: ellipsis; white-space: nowrap;
       }
       .picker-list-empty {
         padding: 28px 16px; text-align: center;
-        color: rgba(0, 0, 0, 0.5); font-size: 13px;
+        color: #4a4458; font-size: 13px;
       }
       .picker-foot {
         display: flex; justify-content: flex-end; gap: 8px;

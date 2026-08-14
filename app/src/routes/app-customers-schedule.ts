@@ -344,7 +344,7 @@ function renderCustomersSchedulePage(opts: {
         flex: 1;
       }
       .day-empty {
-        font-size: 12px; color: rgba(0, 0, 0, 0.4);
+        font-size: 12px; color: #4a4458;
         text-align: center; padding: 16px 8px;
         font-style: italic;
       }
@@ -366,9 +366,9 @@ function renderCustomersSchedulePage(opts: {
       }
       .entry-card.status-cancelled { opacity: 0.5; }
       .entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
-      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: rgba(0, 0, 0, 0.55); margin-bottom: 4px; }
+      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #4a4458; margin-bottom: 4px; }
       .entry-building { font-size: 14px; font-weight: 500; margin-bottom: 2px; line-height: 1.2; }
-      .entry-crew { font-size: 12px; color: rgba(0, 0, 0, 0.55); margin-bottom: 6px; }
+      .entry-crew { font-size: 12px; color: #4a4458; margin-bottom: 6px; }
       .entry-pill {
         display: inline-block;
         font-family: ui-monospace, 'JetBrains Mono', monospace;
@@ -403,7 +403,7 @@ function renderCustomersSchedulePage(opts: {
       .schedule-entry-popup-status.skipped { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.78); }
       .schedule-entry-popup-status.cancelled { background: rgba(199, 90, 60, 0.28); color: #6b0000; }
       .schedule-entry-popup-meta {
-        font-size: 12px; color: rgba(0, 0, 0, 0.55);
+        font-size: 12px; color: #4a4458;
       }
     </style>
 

@@ -311,7 +311,7 @@ appBuildings.get('/', async (c) => {
             return `<li class="building-card" data-building-id="${escape(b.id)}">
               <div class="building-card-info">
                 <div class="building-card-name">${escape(b.name)}</div>
-                <div class="building-card-address">${b.address ? escape(b.address) : '<span style="color:rgba(0,0,0,0.4)">—</span>'}</div>
+                <div class="building-card-address">${b.address ? escape(b.address) : '<span style="color: #4a4458">—</span>'}</div>
                 ${templateLabel
                   ? `<div class="building-card-template">
                        ${escape(templateLabel)} template
@@ -326,11 +326,11 @@ appBuildings.get('/', async (c) => {
                   <span class="building-card-segment building-card-segment-${escape(b.segment)}">${escape(b.segment)}</span>
                 </div>
                 <div class="building-card-stats-label" style="text-align:center;">
-                  ${customerName ? escape(customerName) : '<span style="color:rgba(0,0,0,0.4)">—</span>'}
+                  ${customerName ? escape(customerName) : '<span style="color: #4a4458">—</span>'}
                 </div>
               </div>
               <div>
-                <div class="building-card-stats">${b.sqft ? `${b.sqft.toLocaleString('en-US')} sqft` : '<span style="color:rgba(0,0,0,0.4)">—</span>'}</div>
+                <div class="building-card-stats">${b.sqft ? `${b.sqft.toLocaleString('en-US')} sqft` : '<span style="color: #4a4458">—</span>'}</div>
                 <div class="building-card-stats-label">${areaCount} ${areaCount === 1 ? 'area' : 'areas'}</div>
                 <div class="building-card-actions">
                   <a class="building-card-action" href="/app/pipeline/bids/generator?buildingId=${encodeURIComponent(b.id)}">+ Bid</a>

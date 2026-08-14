@@ -228,7 +228,7 @@ appTimesheet.get('/', async (c) => {
             </div>
             <div class="cream-card" style="padding:32px;text-align:center;">
               <h2 style="margin:0 0 8px;font-size:22px;">Timesheet is a Corporate feature</h2>
-              <p style="margin:0 0 20px;color:rgba(0,0,0,0.65);">Upgrade to Corporate to see your crew's hours, total cost, and export to CSV for payroll.</p>
+              <p style="margin:0 0 20px;color: #4a4458;">Upgrade to Corporate to see your crew's hours, total cost, and export to CSV for payroll.</p>
               <a class="btn btn-cta" href="/app/billing" style="display:inline-block;text-decoration:none;">View plans</a>
             </div>
           </div>
@@ -355,7 +355,7 @@ appTimesheet.get('/', async (c) => {
 
       <div class="cream-card" style="padding:0;overflow:hidden;">
         ${rows.length === 0 ? `
-          <div style="padding:40px 20px;text-align:center;color:rgba(0,0,0,0.6);">
+          <div style="padding:40px 20px;text-align:center;color: #4a4458;">
             <p style="margin:0;">No time entries in this date range.</p>
             <p class="muted" style="margin:6px 0 0;font-size:13px;">Once your crew clocks in, their hours will show up here.</p>
           </div>
@@ -413,7 +413,7 @@ appTimesheet.get('/', async (c) => {
       .filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 140px; }
       .filter-field label {
         font-size: 10px;
-        color: rgba(0, 0, 0, 0.55);
+        color: #4a4458;
         font-family: 'JetBrains Mono', ui-monospace, monospace;
         letter-spacing: 0.12em;
         text-transform: uppercase;
@@ -473,7 +473,7 @@ appTimesheet.get('/', async (c) => {
         background: #fff;
         box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15);
       }
-      .filter-field input::placeholder { color: rgba(0, 0, 0, 0.4); }
+      .filter-field input::placeholder { color: #4a4458; }
       .filter-field input[type="date"] {
         font-family: 'JetBrains Mono', ui-monospace, monospace;
         font-size: 13px;
@@ -497,7 +497,7 @@ appTimesheet.get('/', async (c) => {
       }
       .timesheet-table th {
         font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
-        color: rgba(0, 0, 0, 0.55);
+        color: #4a4458;
         font-family: 'JetBrains Mono', ui-monospace, monospace;
         font-weight: 500;
         background: rgba(0, 0, 0, 0.02);
