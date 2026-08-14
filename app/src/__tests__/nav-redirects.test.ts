@@ -91,20 +91,24 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/bids');
   });
 
-  // /app/bids/new → /app/prospects/bids?new=1 (V3 popup pattern — V2
-  // used a separate /app/pipeline/bids/new route, V3 collapses to the
-  // list with ?new=1)
-  it('GET /app/bids/new redirects 301 to /app/prospects/bids?new=1', async () => {
+  // /app/bids/new → /app/prospects/bids/new (path-based — the V2
+  // appBidsNew handler at /app/prospects/bids expects the /new
+  // sub-path, NOT the V3 popup-pattern ?new=1). The V3 popup
+  // pattern (IA-V3.md §3) is the spec; the path-based redirect
+  // is the no-rebuild shortcut — see PR-0A comment in index.ts.
+  it('GET /app/bids/new redirects 301 to /app/prospects/bids/new (path-based)', async () => {
     const res = await app.request('/app/bids/new', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/bids?new=1');
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids/new');
   });
 
-  // /app/bids/:id → /app/prospects/bids?bid=:id (V3 popup pattern)
-  it('GET /app/bids/:id redirects 301 to /app/prospects/bids?bid=:id', async () => {
+  // /app/bids/:id → /app/prospects/bids/:id (path-based — the V2
+  // appBidDetail handler at /app/prospects/bids expects the /:id
+  // sub-path, NOT the V3 popup-pattern ?bid=:id).
+  it('GET /app/bids/:id redirects 301 to /app/prospects/bids/:id (path-based)', async () => {
     const res = await app.request('/app/bids/c3d4e5f67890a1b2c3d4e5f67890a1b2', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/bids?bid=c3d4e5f67890a1b2c3d4e5f67890a1b2');
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids/c3d4e5f67890a1b2c3d4e5f67890a1b2');
   });
 
   // /app/profiles → /app/prospects/profiles
@@ -170,15 +174,17 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/customers/list?building=bld_654');
   });
 
-  // The V2 canonical URLs themselves are NOT redirects — they're
-  // the actual route handlers. They may render (200), require auth
-  // (401), or whatever the underlying handler does. They should
-  // NOT be 301 redirects. The V2 paths keep working in PR-0; the
-  // V2→V3 redirects ship in the same PR that kills each V2 route
-  // (PR-A through PR-G per IA-V3.md §9.5).
-  it('GET /app/pipeline/customers is the V2 canonical (NOT a 301 — V2→V3 redirect ships in PR-A)', async () => {
+  // The V2 canonical URLs were NOT redirects in PR-0; the V2→V3
+  // redirects were deferred to PR-A through PR-G per IA-V3.md §9.5.
+  // PR-0A (2026-08-14) retroactively closes that deferral: the V2
+  // URLs now 301 to the V3 URLs (the V2 handlers are re-homed at
+  // the V3 paths in the mount block above). The /app/team path is
+  // the one exception — it's re-purposed as the V3 Team Overview
+  // (see the test below).
+  it('GET /app/pipeline/customers 301s to /app/customers/list (PR-0A retroactive close of §9.5.1)', async () => {
     const res = await app.request('/app/pipeline/customers', { method: 'GET' }, TEST_ENV);
-    expect(res.status).not.toBe(301);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/list');
   });
 
   // IA-V3 PR-D (2026-08-14) SHIPPED: /app/outbound now 301s to
@@ -213,9 +219,10 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/customers');
   });
 
-  it('GET /app/pipeline is the V2 canonical (NOT a 301 — V2→V3 redirect ships in PR-B)', async () => {
+  it('GET /app/pipeline 301s to /app/prospects/pipeline (PR-0A retroactive close of §9.5.1)', async () => {
     const res = await app.request('/app/pipeline', { method: 'GET' }, TEST_ENV);
-    expect(res.status).not.toBe(301);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/pipeline');
   });
 
   it('GET /app/team is the V3 Team Overview (NOT a 301 — re-purposed in PR-B)', async () => {
@@ -395,40 +402,50 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.status).not.toBe(301);
   });
 
-  // ----- IA-V3 PR 0 hotfix (2026-08-14): V0 :id patterns constrained to
-  // 32-char hex. The unconstrained `:id` would match the V3 sub-paths
-  // (`/app/prospects/bids`, `/app/customers/list`, etc.) and 301 them to
-  // the wrong URL. These tests verify the V3 paths are NOT matched by
-  // the V0 redirect — they should 404 (the V3 routes don't exist yet
-  // and ship in PR-A through PR-G per IA-V3.md §9.5.1). The
+  // ----- IA-V3 PR 0 hotfix (2026-08-14) + PR-0A (2026-08-14):
+  // V0 :id patterns constrained to 32-char hex. The unconstrained
+  // `:id` would match V3 sub-paths (`/app/prospects/bids`,
+  // `/app/customers/list`, etc.) and 301 them to the wrong URL.
+  // PR-0A re-homed the V2 handlers at the V3 paths (mount block
+  // above) so the V3 sub-paths now render live (302 to / for
+  // unauthenticated requests, 200 for authenticated). The 32-char
+  // hex constraint on the V0 redirect is still in place so V3
+  // sub-paths don't accidentally match the V0 redirect.
+  //
+  // Regression coverage: the V3 sub-paths are NOT matched by the
+  // V0 /app/prospects/:id or /app/customers/:id redirects — they
+  // return 302 (auth middleware, no session in test env). The
   // Location header is /app/customers/list?customer=list or
   // /app/prospects/list?prospect=bids if the bug were present.
 
-  it('GET /app/prospects/bids (V3 path) is NOT matched by V0 /app/prospects/:id redirect', async () => {
+  it('GET /app/prospects/bids (V3 path, live route in PR-0A) is NOT matched by V0 /app/prospects/:id redirect', async () => {
     const res = await app.request('/app/prospects/bids', { method: 'GET' }, TEST_ENV);
-    // Status should be 404 (V3 route not registered yet) — NOT 301
+    // Status should be 302 (auth middleware, route is live) — NOT 301
     // with Location pointing at /app/prospects/list?prospect=bids.
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/app');
     expect(res.headers.get('Location')).not.toBe('/app/prospects/list?prospect=bids');
   });
 
-  it('GET /app/prospects/pipeline (V3 path) is NOT matched by V0 /app/prospects/:id redirect', async () => {
+  it('GET /app/prospects/pipeline (V3 path, live route in PR-0A) is NOT matched by V0 /app/prospects/:id redirect', async () => {
     const res = await app.request('/app/prospects/pipeline', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/app');
     expect(res.headers.get('Location')).not.toBe('/app/prospects/list?prospect=pipeline');
   });
 
-  it('GET /app/customers/list (V3 path) is NOT matched by V0 /app/customers/:id redirect', async () => {
+  it('GET /app/customers/list (V3 path, live route in PR-0A) is NOT matched by V0 /app/customers/:id redirect', async () => {
     const res = await app.request('/app/customers/list', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/app');
     expect(res.headers.get('Location')).not.toBe('/app/customers/list?customer=list');
   });
 
-  // IA-V3 PR-D (2026-08-14) SHIPPED: /app/customers/invoices is
-  // now a LIVE V3 route (the V2 invoice list moved to V3
-  // path). Unauthenticated request returns 302 to / (auth
-  // middleware). The V0 /app/customers/:id constraint is
-  // still in place — `invoices` is 8 chars, not 32-char hex,
+  // IA-V3 PR-D (2026-08-14) SHIPPED + PR-0A (2026-08-14) confirmed:
+  // /app/customers/invoices is a live V3 route (the V2 invoice
+  // list moved to V3 path). Unauthenticated request returns 302
+  // to / (auth middleware). The V0 /app/customers/:id constraint
+  // is still in place — `invoices` is 8 chars, not 32-char hex,
   // so it never matched the V0 redirect.
   it('GET /app/customers/invoices (V3 path) returns 302 to /app (auth middleware, not 404 — route is live in PR-D)', async () => {
     const res = await app.request('/app/customers/invoices', { method: 'GET' }, TEST_ENV);
@@ -449,5 +466,119 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     const res = await app.request('/app/customers/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/customers/list?customer=a1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  // ----- IA-V3 PR-0A (2026-08-14): V2 → V3 URL redirects (retroactive
+  // close of §9.5.1). Per IA-V3.md §9.5.1, these redirects were
+  // supposed to ship in PR-A (kills /app/pipeline/*), PR-B (kills
+  // /app/import, /app/pipeline/profiles), and the rest in later
+  // PRs. PR-A through PR-E shipped without installing them. PR-0A
+  // re-homed the V2 handlers at the V3 paths (mount block above)
+  // AND installed the V2→V3 301 redirects. Any external link
+  // pointing at the V2 URLs now 301s to the V3 URLs.
+  //
+  // Targets use the V2 path-based detail shape (e.g.
+  // /app/prospects/bids/:id, /app/customers/list) because the V2
+  // handlers mounted at the V3 paths use internal /, /new, /:id
+  // sub-paths. The V3 popup pattern (?bid=:id, ?customer=:id,
+  // ?new=1) is the IA-V3.md spec, but adopting it here would
+  // require re-rendering the list pages. The path-based redirect
+  // is the no-rebuild shortcut — same destination page, just via
+  // the V2 path shape.
+
+  it('GET /app/pipeline 301s to /app/prospects/pipeline (V2 Pipeline page → V3 path)', async () => {
+    const res = await app.request('/app/pipeline', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/pipeline');
+  });
+
+  it('GET /app/pipeline/bids 301s to /app/prospects/bids (V2 bids list → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/bids', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids');
+  });
+
+  it('GET /app/pipeline/bids/new 301s to /app/prospects/bids/new (V2 new-bid form → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/bids/new', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids/new');
+  });
+
+  it('GET /app/pipeline/bids/generator 301s to /app/prospects/bids/generator (V2 chooser → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/bids/generator', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids/generator');
+  });
+
+  it('GET /app/pipeline/bids/workspace 301s to /app/prospects/bids/workspace (V2 workspace → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/bids/workspace', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids/workspace');
+  });
+
+  it('GET /app/pipeline/bids/chat 301s to /app/prospects/bids/chat (V2 chat → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/bids/chat', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids/chat');
+  });
+
+  it('GET /app/pipeline/bids/{32-char-hex} 301s to /app/prospects/bids/{id} (V2 detail → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/bids/a1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids/a1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/pipeline/lost 301s to /app/prospects/lost (V2 lost → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/lost', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/lost');
+  });
+
+  it('GET /app/pipeline/profiles 301s to /app/prospects/profiles (V2 profiles → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/profiles', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/profiles');
+  });
+
+  it('GET /app/pipeline/customers 301s to /app/customers/list (V2 customers list → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/customers', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/list');
+  });
+
+  it('GET /app/pipeline/prospects 301s to /app/prospects/list (V2 prospects list → V3 path)', async () => {
+    const res = await app.request('/app/pipeline/prospects', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/list');
+  });
+
+  it('GET /app/import 301s to /app/prospects/import (V2 import → V3 path)', async () => {
+    const res = await app.request('/app/import', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/import');
+  });
+
+  // Query string preservation for the V2→V3 redirects. The
+  // path-based detail shape means query strings are preserved as-is
+  // (no popup-param translation). The customer list page reads
+  // ?customer / ?new / ?building for its popup, so a V2 URL with
+  // those query strings is preserved through the redirect and the
+  // V3 page (which is the same handler code) honors them.
+  it('GET /app/pipeline/customers?customer=... 301s to /app/customers/list?customer=... (preserves popup query)', async () => {
+    const res = await app.request('/app/pipeline/customers?customer=c1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/list?customer=c1b2c3d4e5f67890a1b2c3d4e5f67890');
+  });
+
+  it('GET /app/pipeline/customers?new=1 301s to /app/customers/list?new=1 (preserves new=1 query)', async () => {
+    const res = await app.request('/app/pipeline/customers?new=1', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/customers/list?new=1');
+  });
+
+  it('GET /app/pipeline/bids?status=draft&sort=created-desc 301s to /app/prospects/bids?status=draft&sort=created-desc (preserves filter query)', async () => {
+    const res = await app.request('/app/pipeline/bids?status=draft&sort=created-desc', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/bids?status=draft&sort=created-desc');
   });
 });

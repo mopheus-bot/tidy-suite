@@ -270,66 +270,76 @@ app.route('/api/building-templates', buildingTemplates);
 app.route('/api/lost-bids', lostBidsApi);
 // Authenticated HTML app: sign-in form (signed out) or dashboard (signed in).
 app.route('/app', appPage);
-// Authenticated: /app/pipeline/bids (list, /new, /:id). All bid HTML
-// routes mount at /app/pipeline/bids and use internal /, /new, /:id
-// paths. The legacy /app/bids/* URLs are 301'd below in
-// NAV-RESTRUCTURE §5.3 redirect map (PR 2, 2026-08-11).
+// Authenticated: /app/prospects/bids (list, /new, /:id). All bid
+// HTML routes mount at /app/prospects/bids and use internal /,
+// /new, /:id paths. The legacy /app/bids/* and V2
+// /app/pipeline/bids/* URLs are 301'd below in the V0 + V2→V3
+// redirect block.
 //
 // Route order matters: appBidDetail's /:id catch-all would otherwise
 // match literal sub-paths like /generator or /workspace as bid ids
 // (bug fixed 2026-08-12 after the chooser URL showed
 // "Bid not found"). All literal sub-paths must be registered BEFORE
 // the :id catch-all.
-app.route('/app/pipeline/bids', appBids);
-app.route('/app/pipeline/bids', appBidsNew);
+// IA-V3 §9.5.1 retroactive close (PR-0A, 2026-08-14): V2 mounts
+// re-homed at V3 paths. The V2→V3 301 redirects in the block
+// below catch any external links pointing at the old V2 URLs. The
+// V0 redirect targets that PR-0 installed also continue to work
+// because they point at the V3 paths where these handlers now live.
+app.route('/app/prospects/bids', appBids);
+app.route('/app/prospects/bids', appBidsNew);
 // Bid Generator landing page — the v1/v2/v3 chooser (per
 // docs/BID-GENERATOR.md and user spec 2026-08-12). The "Bid Generator"
 // tab-subnav item in the Pipeline page points at this route. v1 lands
 // on the new workspace (PR 1b). v2/v3 are placeholders until PR 2 / PR 3
 // ship the AI-draft and chat pages.
-app.route('/app/pipeline/bids/generator', appBidGenerator);
+app.route('/app/prospects/bids/generator', appBidGenerator);
 // Bid Generator workspace (PR 1a, 2026-08-12) — the three-column
 // shell. Lands the chooser's v1 option (Build manually). The
 // /app/pipeline/bids/new route above is the OLD multi-step form,
 // kept for the bid detail's "Open in builder" link (editing flow).
 // The new workspace is the CREATE flow from the chooser. They
 // converge in PR 1b/1c when the inline edit + live PDF preview land.
-app.route('/app/pipeline/bids/workspace', appBidWorkspace);
+app.route('/app/prospects/bids/workspace', appBidWorkspace);
 // Bid Generator chat (PR 3, 2026-08-13) — the "Build with chat"
 // entry point. Programmatic mode only (no LLM). PR 4 will add the
 // LLM mode. Mounted BEFORE the :id catch-all (same route-order
 // lesson as the generator and workspace routes).
-app.route('/app/pipeline/bids/chat', appBidChat);
+app.route('/app/prospects/bids/chat', appBidChat);
 // Step endpoint for the chat. Mounted BEFORE /api/bids for the
 // same route-order reason as the PDF preview endpoint (the latter
 // contains /:id/pdf which would otherwise match `chat` as a
 // bid id).
 app.route('/api/bids/chat/step', apiBidChatStep);
 // :id catch-all MUST come after all literal sub-paths above.
-app.route('/app/pipeline/bids', appBidDetail);
-// Pipeline is a top-level page (kanban view of bid lifecycle) at /app/pipeline.
-// It used to be mounted at /app/bids/pipeline, but that conflicted with the
-// bid-detail route's /:id param — the URL was matching 'pipeline' as a bid id.
-app.route('/app/pipeline', appBidsPipeline);
-// Authenticated: /app/pipeline/lost — re-engage queue for bids that
-// didn't close. Renamed from /app/lost-bids in NAV-RESTRUCTURE PR 2
-// (2026-08-11). Old URL 301's below.
-app.route('/app/pipeline/lost', appLostBids);
+app.route('/app/prospects/bids', appBidDetail);
+// Pipeline is a top-level page (kanban view of bid lifecycle) at
+// /app/prospects/pipeline. The V2 path /app/pipeline mounted the
+// same handler — that path now 301s to here in the redirect block.
+app.route('/app/prospects/pipeline', appBidsPipeline);
+// Authenticated: /app/prospects/lost — re-engage queue for bids
+// that didn't close. V3 path; V0 /app/lost-bids and V2
+// /app/pipeline/lost URLs both 301 to here.
+app.route('/app/prospects/lost', appLostBids);
 app.route('/app/profile', appProfile);
 app.route('/app/org-settings', appOrgSettings);
-// Authenticated: /app/import (drag-drop CSV import)
-app.route('/app/import', appImport);
-// Authenticated: /app/pipeline/profiles (list + create + edit inline).
-// Renamed from /app/profiles in NAV-RESTRUCTURE PR 2 (2026-08-11).
-app.route('/app/pipeline/profiles', appProfiles);
-// Authenticated: /app/pipeline/customers (list + create). Renamed
-// from /app/customers in NAV-RESTRUCTURE PR 2 (2026-08-11). Buildings
-// are sub-resources of customers; the top-level /app/buildings is
-// killed and 301's to /app/pipeline/customers.
-app.route('/app/pipeline/customers', appCustomers);
-// Authenticated: /app/pipeline/prospects (list + create + convert).
-// Renamed from /app/prospects in NAV-RESTRUCTURE PR 2 (2026-08-11).
-app.route('/app/pipeline/prospects', appProspects);
+// Authenticated: /app/prospects/import (drag-drop CSV import).
+// V3 path; the V0 /app/import URL 301s to here.
+app.route('/app/prospects/import', appImport);
+// Authenticated: /app/prospects/profiles (list + create + edit inline).
+// V3 path; the V0 /app/profiles and V2 /app/pipeline/profiles
+// URLs both 301 to here.
+app.route('/app/prospects/profiles', appProfiles);
+// Authenticated: /app/customers/list (list + create). V3 path;
+// the V0 /app/customers/:id (32-char hex), V0 /app/buildings/:id,
+// and V2 /app/pipeline/customers URLs all 301 to here (the V2
+// /app/pipeline/customers target also uses ?customer=:id / ?new=1
+// / ?building=:id for the popup pattern).
+app.route('/app/customers/list', appCustomers);
+// Authenticated: /app/prospects/list (list + create + convert).
+// V3 path; the V0 /app/prospects/:id (32-char hex) and V2
+// /app/pipeline/prospects URLs both 301 to here.
+app.route('/app/prospects/list', appProspects);
 // IA-V3 PR-D (2026-08-14): the V2 /app/outbound/* routes are
 // killed. The Outbound tab is gone (per IA-V3 §3 — Invoicing
 // was demoted from top-level, absorbed into Customers). The
@@ -439,14 +449,21 @@ app.get('/app/prospects/:id{[a-f0-9]{32}}', (c) => navRedirect(c, '/app/prospect
 
 // /app/bids → /app/prospects/bids (V3 — was /app/pipeline/bids in V2).
 app.get('/app/bids', (c) => navRedirect(c, '/app/prospects/bids'));
-// /app/bids/new → /app/prospects/bids?new=1 (V3 popup pattern — V2
-// kept /app/pipeline/bids/new as a separate route, V3 collapses to
-// the bids list with ?new=1 per the IA-V3.md §3 popup pattern).
-app.get('/app/bids/new', (c) => navRedirect(c, '/app/prospects/bids', { replaceQuery: 'new=1' }));
-// /app/bids/:id → /app/prospects/bids?bid=:id (V3 popup pattern).
-// Constrained to 32-char hex so the V3 path /app/bids/<anything>
-// (in the future, if a /app/bids/* sub-path is added) doesn't match.
-app.get('/app/bids/:id{[a-f0-9]{32}}', (c) => navRedirect(c, '/app/prospects/bids', { replaceQuery: `bid=${c.req.param('id')}` }));
+// /app/bids/new → /app/prospects/bids/new (path-based — the V2
+// appBidsNew handler at /app/prospects/bids expects the /new
+// sub-path, NOT the V3 popup-pattern ?new=1). The V3 popup-pattern
+// spec (IA-V3.md §3) calls for ?new=1, but adopting the popup
+// pattern here would require re-rendering the bids list page
+// (the "new" form lives in its own route, not in the list). The
+// path-based redirect is a no-rebuild shortcut — same destination
+// page, just via the V2 path shape.
+app.get('/app/bids/new', (c) => navRedirect(c, '/app/prospects/bids/new'));
+// /app/bids/:id → /app/prospects/bids/:id (path-based — the V2
+// appBidDetail handler at /app/prospects/bids expects the /:id
+// sub-path, NOT the V3 popup-pattern ?bid=:id). Same rationale as
+// the /new redirect above. Constrained to 32-char hex so V3
+// sub-paths like /app/bids/new / /app/bids/generator don't match.
+app.get('/app/bids/:id{[a-f0-9]{32}}', (c) => navRedirect(c, `/app/prospects/bids/${c.req.param('id')}`));
 
 // /app/profiles → /app/prospects/profiles (V3 — was /app/pipeline/profiles in V2).
 app.get('/app/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));
@@ -506,6 +523,78 @@ app.get('/app/buildings', (c) => navRedirect(c, '/app/customers/list'));
 app.get('/app/buildings/:id', (c) =>
   navRedirect(c, '/app/customers/list', { replaceQuery: `building=${c.req.param('id')}` })
 );
+
+// ----- IA-V3 PR-0A (2026-08-14): V2 → V3 URL redirects (retroactive
+// close of §9.5.1). Per IA-V3.md §9.5.1, the V2→V3 redirects were
+// supposed to ship in PR-A (kills /app/pipeline/*), PR-B (kills
+// /app/team, /app/import, /app/pipeline/profiles), and the rest
+// in later PRs. PR-A through PR-E shipped without installing the
+// redirects — the V2 routes kept serving live V2 pages, and the
+// V3 sub-pages (e.g. /app/prospects/bids) were never mounted
+// (404). This PR-0A fix re-homes the V2 handlers at the V3
+// paths (so the V3 URLs work — no page rebuilds, just URL
+// remapping) AND installs the V2→V3 301 redirects (so any
+// external link pointing at the V2 URLs 301s to the V3 URLs).
+//
+// All targets use the V2 path-based detail shape (e.g.
+// /app/prospects/bids/:id, /app/customers/list) because the V2
+// handlers mounted at the V3 paths use internal /, /new, /:id
+// sub-paths. The V3 popup pattern (?bid=:id, ?customer=:id,
+// ?new=1) is the IA-V3.md spec, but adopting it here would
+// require re-rendering the list pages to read the query params
+// for detail/create state. The path-based redirect is the
+// no-rebuild shortcut — same destination page, just via the V2
+// path shape. The V3 popup pattern is a future refinement.
+
+// /app/pipeline → /app/prospects/pipeline (V2 Pipeline page
+// re-homed at the V3 path in the mount block above).
+app.get('/app/pipeline', (c) => navRedirect(c, '/app/prospects/pipeline'));
+// /app/pipeline/bids → /app/prospects/bids. The literal path
+// matches BEFORE the /:id catch-all below (Hono matches in
+// registration order).
+app.get('/app/pipeline/bids', (c) => navRedirect(c, '/app/prospects/bids'));
+// /app/pipeline/bids/new → /app/prospects/bids/new. Same path
+// shape; the V2 appBidsNew handler at /app/prospects/bids
+// expects the /new sub-path.
+app.get('/app/pipeline/bids/new', (c) => navRedirect(c, '/app/prospects/bids/new'));
+// /app/pipeline/bids/generator → /app/prospects/bids/generator.
+// The chooser page (V2 appBidGenerator) moved to the V3 path.
+app.get('/app/pipeline/bids/generator', (c) => navRedirect(c, '/app/prospects/bids/generator'));
+// /app/pipeline/bids/workspace → /app/prospects/bids/workspace.
+// The workspace page (V2 appBidWorkspace) moved to the V3 path.
+app.get('/app/pipeline/bids/workspace', (c) => navRedirect(c, '/app/prospects/bids/workspace'));
+// /app/pipeline/bids/chat → /app/prospects/bids/chat. The chat
+// page (V2 appBidChat) moved to the V3 path.
+app.get('/app/pipeline/bids/chat', (c) => navRedirect(c, '/app/prospects/bids/chat'));
+// /app/pipeline/bids/:id → /app/prospects/bids/:id. The :id is
+// constrained to 32-char hex (the generateId() UUID format) per
+// the PR-0 hotfix convention (see §14.1) so V3 sub-paths like
+// /app/pipeline/bids/new, /generator, /workspace, /chat don't
+// match this redirect (they have their own literal redirects
+// above, registered first).
+app.get('/app/pipeline/bids/:id{[a-f0-9]{32}}', (c) =>
+  navRedirect(c, `/app/prospects/bids/${c.req.param('id')}`)
+);
+// /app/pipeline/lost → /app/prospects/lost. The lost-bids page
+// (V2 appLostBids) moved to the V3 path.
+app.get('/app/pipeline/lost', (c) => navRedirect(c, '/app/prospects/lost'));
+// /app/pipeline/profiles → /app/prospects/profiles. The price
+// profiles page (V2 appProfiles) moved to the V3 path.
+app.get('/app/pipeline/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));
+// /app/pipeline/customers → /app/customers/list. The customers
+// list page (V2 appCustomers) moved to the V3 path. Note: the
+// V2 /app/pipeline/customers?customer=<id> detail popup and
+// ?building=<id> building banner still work because the V2
+// appCustomers handler at /app/customers/list reads the same
+// query params (it's the same code, just mounted at a new path).
+app.get('/app/pipeline/customers', (c) => navRedirect(c, '/app/customers/list'));
+// /app/pipeline/prospects → /app/prospects/list. The prospects
+// list page (V2 appProspects) moved to the V3 path. Same
+// query-param compatibility as /app/pipeline/customers above.
+app.get('/app/pipeline/prospects', (c) => navRedirect(c, '/app/prospects/list'));
+// /app/import → /app/prospects/import. The CSV import page
+// (V2 appImport) moved to the V3 path.
+app.get('/app/import', (c) => navRedirect(c, '/app/prospects/import'));
 
 // ----- NAV-RESTRUCTURE PR 4 (2026-08-11) + IA-V3 PR 0 (2026-08-14): 301 redirects for M3 URLs.
 //
