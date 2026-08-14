@@ -24,7 +24,7 @@ import * as schema from '../db/schema';
 import { EMPTY_ONBOARDING, type OnboardingState } from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middleware';
-import { escape, renderShell, type SessionUser, type OrgSummary, APP_TOPNAV } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import {
   computeDashboardTransition,
   renderDashboardWidgets,
@@ -1022,7 +1022,7 @@ function renderDashboardV2({
       })();
     </script>
   `;
-  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, topnav: APP_TOPNAV, currentPath });
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, currentPath });
 }
 
 function renderDashboard({
@@ -1229,7 +1229,7 @@ function renderDashboard({
       ` : ''}
     </div>
   `;
-  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, topnav: APP_TOPNAV, currentPath });
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, currentPath });
 }
 
 function renderSignIn({ error }: { error: string | null }): string {

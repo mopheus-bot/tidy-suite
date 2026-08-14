@@ -1028,3 +1028,258 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
     expect(stripAllComments(src)).toMatch(/\.bid-pdf-missing\s*\{[^}]*color:\s*#4a4458\b/);
   });
 });
+
+// ============================================================================
+// v0.7.8 polish pass (2026-08-14) — mobile drawer + V2 dead code sweep.
+//
+// Per IA-V3.md §3.4: "Mobile (<768px): no hover-popup. Tap parent
+// tab → opens full-width drawer (slide-in from left, 280px wide).
+// Drawer lists the same subtabs with the same descriptions, but
+// full-width. Tap subtab → navigates and closes drawer."
+//
+// Before v0.7.8, the V3 topbar on mobile was functionally broken:
+// the parent tabs (Prospects / Customers / Team) navigated to the
+// parent Overview on tap, but the subtabs (Pipeline / Bids / Lost
+// / Templates / Profiles / Comms / Import / Invoices / Schedule /
+// etc.) were ONLY accessible via the hover-popup, which CSS hides
+// on mobile. The mobile drawer is the missing piece — clicking a
+// parent tab on mobile now opens a fixed-positioned left drawer
+// with the same 21 subtabs across 3 popups.
+//
+// These tests lock in the new behavior + the V2 dead-code removal
+// (the hamburger + tab-subnav + tab-segmented nav from
+// NAV-RESTRUCTURE.md PR 1, 2026-08-11).
+// ============================================================================
+
+describe('v0.7.8 polish pass — mobile drawer for V3 topbar (IA-V3 §3.4)', () => {
+  const pageSource = readFileSync(
+    join(__dirname, '..', 'page.ts'),
+    'utf-8',
+  );
+
+  // ---- CSS ----
+
+  it('the @media (max-width: 768px) block re-styles .parent-popup as a left drawer', () => {
+    // Drawer layout: fixed position, left edge, 280px wide, full height.
+    // Spot-check each key property is present in the source. The
+    // CSS lives inside the @media block (verified by the
+    // position: fixed + transform: translateX pair being unique
+    // to the mobile drawer — the desktop popup is absolute, not
+    // fixed).
+    expect(pageSource).toMatch(/\.parent-popup\s*\{[^}]*position:\s*fixed/);
+    expect(pageSource).toMatch(/\.parent-popup\s*\{[^}]*width:\s*min\(280px/);
+    expect(pageSource).toMatch(/\.parent-popup\s*\{[^}]*transform:\s*translateX\(-100%\)/);
+    expect(pageSource).toMatch(/\.parent-popup\.is-open\s*\{[^}]*transform:\s*translateX\(0\)/);
+  });
+
+  it('the mobile drawer adds a `visibility: hidden` + opacity: 0 fallback for hidden state', () => {
+    // visibility: hidden + opacity: 0 makes the off-screen drawer
+    // not focusable by keyboard tab nav (so the user can't Tab
+    // into a hidden drawer). The .is-open rule flips both back.
+    expect(pageSource).toMatch(/\.parent-popup\s*\{[^}]*visibility:\s*hidden/);
+    expect(pageSource).toMatch(/\.parent-popup\s*\{[^}]*opacity:\s*0/);
+    expect(pageSource).toMatch(/\.parent-popup\.is-open\s*\{[^}]*visibility:\s*visible/);
+    expect(pageSource).toMatch(/\.parent-popup\.is-open\s*\{[^}]*opacity:\s*1/);
+  });
+
+  it('the mobile drawer hides the desktop `→` hover arrow (touch has no hover)', () => {
+    expect(pageSource).toMatch(/\.parent-popup \.subtab::after\s*\{[^}]*display:\s*none/);
+  });
+
+  it('the mobile drawer has reduced-motion fallbacks (no transform animation)', () => {
+    // The desktop drawer has a 220ms transition. Reduced-motion
+    // users collapse that to instant — same as the rest of the
+    // V3 topbar (see §9.9 in IA-V3).
+    expect(pageSource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.parent-popup\s*\{[\s\S]*?transition: none/);
+  });
+
+  // ---- JS ----
+
+  it('renderTopbarModalsScript adds a mobile-drawer IIFE', () => {
+    // The IIFE re-uses the existing .parent-popup element; the JS
+    // just toggles .is-open on parent tab click (when mobile).
+    expect(pageSource).toContain('v0.7.8');
+    expect(pageSource).toContain('Mobile drawer for the V3 topbar');
+  });
+
+  it('the mobile-drawer IIFE has the key behaviors (isMobile + preventDefault + is-open + focus + matchMedia)', () => {
+    // The IIFE source contains all of these strings; the test
+    // matches them anywhere in the file. Simpler than regex
+    // matching the whole IIFE (which has multiple `if (...) return;`
+    // paths that confuse non-greedy matchers).
+    expect(pageSource).toContain('function isMobile()');
+    expect(pageSource).toContain('window.matchMedia(\'(max-width: 768px)\')');
+    expect(pageSource).toContain('if (!isMobile()) return;');
+    expect(pageSource).toContain('ev.preventDefault();');
+    expect(pageSource).toContain('popup.classList.add(\'is-open\')');
+    expect(pageSource).toContain('backdrop.hidden = false');
+    expect(pageSource).toContain('firstSubtab.focus()');
+  });
+
+  it('the mobile-drawer subtab click handler closes the drawer before navigation', () => {
+    // Without this, the drawer stays visible during the page
+    // transition. The handler removes .is-open + hides the
+    // backdrop but does NOT preventDefault — the link navigates.
+    expect(pageSource).toContain('[data-parent-popup] .subtab');
+    expect(pageSource).toContain('backdrop.hidden = true');
+    // The subtab handler must come AFTER the click-handler IIFE
+    // registration in the source. Spot-check that both exist.
+    const subtabIdx = pageSource.indexOf('[data-parent-popup] .subtab');
+    const iifeStart = pageSource.indexOf('v0.7.8');
+    expect(subtabIdx).toBeGreaterThan(iifeStart);
+  });
+
+  it('the search/bell closeAll() also closes any open mobile drawer', () => {
+    // The search modal, bell drawer, and mobile drawer share a
+    // single close path (Esc + backdrop click). Without this,
+    // opening the bell from an open drawer would leave the
+    // drawer stacked under the bell.
+    expect(pageSource).toContain('function closeAll()');
+    expect(pageSource).toContain('.parent-popup.is-open');
+    // The cleanup line that removes .is-open must appear AFTER
+    // the function closeAll() declaration.
+    const closeAllIdx = pageSource.indexOf('function closeAll()');
+    const removeOpenIdx = pageSource.indexOf('classList.remove(\'is-open\')', closeAllIdx);
+    expect(closeAllIdx).toBeGreaterThan(0);
+    expect(removeOpenIdx).toBeGreaterThan(closeAllIdx);
+  });
+
+  it('the mobile-drawer IIFE registers a matchMedia change listener for resize cleanup', () => {
+    // If the user resizes from mobile to desktop while the
+    // drawer is open, the desktop hover-popup takes over. The
+    // listener calls the same close path so the drawer state
+    // is clean.
+    expect(pageSource).toContain('mql.addEventListener(\'change\'');
+    expect(pageSource).toContain('if (ev.matches) return;');
+  });
+
+  // ---- Behavioral assertion (HTML structure unchanged) ----
+
+  it('renderShell output still has all 21 subtabs across 3 popups (drawer re-uses the popup)', () => {
+    // The drawer re-uses the existing .parent-popup element, so
+    // the HTML structure is identical to the desktop — no
+    // duplicate subtab markup, no new DOM. This test guards
+    // against accidentally splitting the popup into a separate
+    // mobile-only element (which would double-render the
+    // subtabs on desktop).
+    const html = renderShell({
+      title: 'Tidy',
+      body: 'test',
+      env: 'signed-in',
+      user: { id: 'u1', name: 'A', email: 'a@b.com' } as any,
+      orgs: [{ id: 'o1', name: 'Org', role: 'owner', isActive: true }],
+      currentPath: '/app/prospects',
+    });
+    // 3 popups (Prospects + Customers + Team), 21 subtabs total
+    // (9 + 7 + 5). The drawer doesn't add new subtabs. The match
+    // is for the HTML attribute (data-parent-popup>) — the
+    // inline JS uses [data-parent-popup] in querySelector calls
+    // and would false-positive the count.
+    const popupCount = (html.match(/data-parent-popup>/g) || []).length;
+    expect(popupCount).toBe(3);
+    const subtabCount = (html.match(/class="subtab(?: active)?"/g) || []).length;
+    expect(subtabCount).toBe(21);
+  });
+});
+
+describe('v0.7.8 polish pass — V2 dead code removal (hamburger + sub-nav)', () => {
+  const pageSource = readFileSync(
+    join(__dirname, '..', 'page.ts'),
+    'utf-8',
+  );
+
+  // The V2 nav was the segmented control + sub-nav pill bar +
+  // hamburger menu from NAV-RESTRUCTURE.md PR 1 (2026-08-11).
+  // The V3 topbar (PR-A, 2026-08-14) replaced all of it. The
+  // CSS + JS + exports were left in place as dead code per the
+  // §14.2 follow-up note. Removed in v0.7.8.
+
+  it('the .tab-segmented CSS is removed (was the V2 segmented control)', () => {
+    // The class is still allowed to appear in COMMENTS (the
+    // comment about the V2 dead-code removal in renderShell
+    // mentions the old name). The actual CSS rule is gone.
+    const noRule = pageSource.match(/^\.tab-segmented\s*\{/m);
+    expect(noRule, '.tab-segmented CSS rule still present').toBeNull();
+  });
+
+  it('the .tab-subnav CSS is removed (was the V2 sub-nav pill bar)', () => {
+    const noRule = pageSource.match(/^\.tab-subnav\s*\{/m);
+    expect(noRule, '.tab-subnav CSS rule still present').toBeNull();
+  });
+
+  it('the .topbar-hamburger* CSS is removed (was the V2 hamburger button)', () => {
+    // The "topbar-hamburger" string may appear in comments
+    // (the dead-code note mentions it). The actual CSS rule
+    // is gone.
+    const noRule = pageSource.match(/^\.topbar-hamburger\s*\{/m);
+    expect(noRule, '.topbar-hamburger CSS rule still present').toBeNull();
+  });
+
+  it('the .topbar-menu* CSS is removed (was the V2 hamburger popup)', () => {
+    const noRule = pageSource.match(/^\.topbar-menu\s*\{/m);
+    expect(noRule, '.topbar-menu CSS rule still present').toBeNull();
+    const noBackdrop = pageSource.match(/^\.topbar-menu-backdrop\s*\{/m);
+    expect(noBackdrop, '.topbar-menu-backdrop CSS rule still present').toBeNull();
+  });
+
+  it('the .hamburger-line CSS is removed (was the 3-line hamburger icon)', () => {
+    const noRule = pageSource.match(/^\.hamburger-line\s*\{/m);
+    expect(noRule, '.hamburger-line CSS rule still present').toBeNull();
+  });
+
+  it('the renderShell hamburger `topbarRight` HTML is removed', () => {
+    // The old block was a literal `<div class="topbar-hamburger-wrap"`.
+    // The V3 topbar is a single renderTopbarV3() call.
+    expect(pageSource).not.toContain('topbar-hamburger-wrap');
+    expect(pageSource).not.toContain('id="topbar-menu"');
+    expect(pageSource).not.toContain('class="topbar-menu"');
+  });
+
+  it('the inline JS for closing the hamburger is removed (org-switcher handler)', () => {
+    // The old JS queried `.topbar-hamburger` + `#topbar-menu` on
+    // the open-org-picker click. The V3 avatar dropdown has its
+    // own open-org-picker handler; no hamburger to close.
+    expect(pageSource).not.toMatch(/document\.querySelector\('\.topbar-hamburger'\)/);
+    expect(pageSource).not.toMatch(/document\.getElementById\('topbar-menu'\)/);
+  });
+
+  it('the V2 dead exports are removed (TopNavItem / APP_TOPNAV / renderTabSubnav / TabSubnavItem / PIPELINE_SUBNAV*)', () => {
+    // Each is referenced by name as a TS export or type. A
+    // grep clean of these names (outside comments) means the
+    // dead exports are gone.
+    expect(pageSource).not.toMatch(/^export type TopNavItem\b/m);
+    expect(pageSource).not.toMatch(/^export const APP_TOPNAV\b/m);
+    expect(pageSource).not.toMatch(/^export function renderTabSubnav\b/m);
+    expect(pageSource).not.toMatch(/^export type TabSubnavItem\b/m);
+    expect(pageSource).not.toMatch(/^export const PIPELINE_SUBNAV_ITEMS\b/m);
+    expect(pageSource).not.toMatch(/^export const PIPELINE_SUBNAV\b/m);
+  });
+
+  it('the V2 `tab-segmented` HTML in renderShell is removed', () => {
+    // The old block was `<nav class="tab-segmented" role="navigation"`.
+    // The V3 topbar uses `<nav class="parent-tabs"`.
+    expect(pageSource).not.toContain('class="tab-segmented"');
+  });
+
+  it('the V2 mobile-only @media (max-width: 768px) rules are removed', () => {
+    // The old rules were:
+    //   .tab-segmented { display: none; }
+    //   .topbar-hamburger { width: 40px; height: 40px; }
+    //   .topbar-menu { ...full-height sheet... }
+    //   .topbar-menu-section--mobile-only { display: block; }
+    //   .topbar-menu-divider--mobile-only { display: block; }
+    // These are gone. The mobile drawer has its own block
+    // (re-tested in the describe above).
+    expect(pageSource).not.toMatch(/\.tab-segmented \{ display: none;/);
+    expect(pageSource).not.toMatch(/\.topbar-menu-section--mobile-only/);
+    expect(pageSource).not.toMatch(/\.topbar-menu-divider--mobile-only/);
+  });
+
+  it('renderShell no longer accepts the V2 `topnav` typed param (now `unknown`)', () => {
+    // The signature was changed to `topnav?: unknown` to force
+    // route handlers to drop the V2 param. The `topnav` name
+    // still appears (as a property in the new signature's JSDoc),
+    // but the type is now `unknown`.
+    expect(pageSource).toContain('topnav?: unknown');
+  });
+});

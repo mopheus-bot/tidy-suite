@@ -23,7 +23,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { PROSPECT_STATUS_TRANSITIONS, type ProspectStatus } from './prospects';
 import { renderEntityPopup, entityPopupScript, entityPopupCss, renderEntityNameField, renderEntityFieldRow, renderEntitySelectRow, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
@@ -764,7 +764,6 @@ appProspects.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       trial,
     }),

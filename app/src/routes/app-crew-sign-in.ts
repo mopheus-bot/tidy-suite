@@ -9,7 +9,7 @@
 import { Hono } from 'hono';
 import { createAuth } from '../lib/auth';
 import type { Env } from '../lib/env';
-import { renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { loadUserOrgs } from '../lib/auth-middleware';
 
 const appCrewSignIn = new Hono<{
@@ -139,7 +139,6 @@ appCrewSignIn.get('/sign-in', async (c) => {
       body,
       env: user ? 'signed-in' : 'signed-out',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs,
     }),

@@ -36,7 +36,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { buildAgingReport, daysPastDue, agingBucket } from '../lib/late-invoices';
 import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 import {
@@ -782,7 +782,6 @@ appCustomersInvoices.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       trial,
     }),

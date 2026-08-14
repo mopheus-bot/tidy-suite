@@ -32,7 +32,6 @@ import {
   type AppContext,
 } from '../lib/auth-middleware';
 import {
-  APP_TOPNAV,
   escape,
   renderShell,
   TIER_DISPLAY_NAME,
@@ -113,7 +112,6 @@ appBilling.get('/', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs: orgs as OrgSummary[],
       trial,

@@ -18,7 +18,7 @@ import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { safeJsonParse } from '../lib/safe-json';
 
@@ -1094,7 +1094,6 @@ appBidsNew.get('/new', async (c) => {
     </main>`),
     env: 'signed-in',
     user,
-    topnav: APP_TOPNAV,
       currentPath: c.req.path,
     orgs: orgs as OrgSummary[],
     trial,

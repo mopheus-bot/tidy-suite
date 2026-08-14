@@ -23,7 +23,7 @@ import { Hono } from 'hono';
 import { createAuth } from '../lib/auth';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
-import { renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appBidGenerator = new Hono<{
   Bindings: Env;

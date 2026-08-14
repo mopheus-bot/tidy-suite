@@ -17,7 +17,7 @@ import * as schema from '../db/schema';
 import { asc, eq } from 'drizzle-orm';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appImport = new Hono<{
   Bindings: Env;
@@ -585,7 +585,6 @@ appImport.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       trial,
     }),

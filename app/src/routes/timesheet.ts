@@ -34,7 +34,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, type SortDir, sortDropdown as sharedSortDropdown } from '../lib/list';
 
 const appTimesheet = new Hono<{
@@ -235,7 +235,6 @@ appTimesheet.get('/', async (c) => {
         `,
         env: 'signed-in',
         user,
-        topnav: APP_TOPNAV,
         currentPath: c.req.path,
         orgs,
         trial,
@@ -526,7 +525,6 @@ appTimesheet.get('/', async (c) => {
       body,
       env: 'signed-in',
       user,
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       orgs,
       trial,

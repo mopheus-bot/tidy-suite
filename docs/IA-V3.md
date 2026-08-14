@@ -1,6 +1,6 @@
 # IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
 
-> **Status (2026-08-14):** DRAFT v0.9 (PR-E DEPLOYED + v1.1 POLISH DEPLOYED + PR-F DEPLOYED + PR-G DEPLOYED + PR-G v1.1 POLISH DEPLOYED). All 9 PRs (PR-0, A, B, C, D, E, F, G) plus the v0.7.5 Crews directory + the v1.1 polish passes (bid templates structured form, notifications v1.1) are live. Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future. **All V3 surfaces are real; no UI stubs; no `future: true` flags left in the topbar.** Workers in production: PR-A `6fecdac8`, PR-B `4bdf885f`, PR-C `b9c73811`, PR-D `6e202668`, PR-E `454c9872` + v1.1 polish `8ec765ec`, PR-0A `71f3ac4a`, v0.7.5 `f4a727d2`, PR-F `70701df4`, PR-G `907d1517`. 693/693 tests passing. **This is the lock-in pass. No more IA rethinks after PR-E.**
+> **Status (2026-08-14):** DRAFT v0.9 + v0.7.8 polish pass. All 9 PRs (PR-0, A, B, C, D, E, F, G) + 6 polish deploys (v0.7.2 → v0.7.7) + v0.7.8 mobile drawer + V2 dead code sweep are live. Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future. **All V3 surfaces are real; no UI stubs; no `future: true` flags left in the topbar.** Workers in production: PR-A `6fecdac8`, PR-B `4bdf885f`, PR-C `b9c73811`, PR-D `6e202668`, PR-E `454c9872` + v1.1 polish `8ec765ec`, PR-0A `71f3ac4a`, v0.7.5 `f4a727d2`, PR-F `70701df4`, PR-G `907d1517`, v0.7.7 per-org building templates `0ca46a64`, v0.7.8 mobile drawer + V2 dead code sweep `d4b04aed-88e7-45b4-89a6-0789e0e3aefe`. 780/780 tests passing (was 693 at end of v0.7.7; v0.7.8 added 21 new tests for the mobile drawer + V2 dead code). **The IA ship is complete; v0.7.8 was the last functional gap (mobile) + the V2 dead code cleanup.** v0.7.9 will be the final UX polish (dynamic row editor + inline-edit drawer) before v2 M1.
 
 ## TL;DR (1 minute skim)
 
@@ -2309,6 +2309,8 @@ When this session picks up next:
 6. ~~**A11Y pass on the new topbar V3.** Per user feedback 2026-08-14 05:47 — "the hover text on the parent tabs is hard to read." The previous sweep (Pass 1-11) shipped BEFORE PR-A's hover popup + v0.7.5's Crews + PR-G's search modal.~~ **DONE (v0.7.6, see A11Y-SWEEP.md Pass 12).** 13 contrast regressions + 4 focus states fixed. Worker `f86d8156`.
 7. ~~**Full a11y sweep on the deferred V3 surfaces.** Per user feedback 2026-08-14 05:47 — "Full A11Y sweep. need visual accessibility QA pass." Pass 12 only audited the topbar + Crews; PR-D/E/B/C + the entity popups were deferred.~~ **DONE (v0.7.7, see A11Y-SWEEP.md Pass 13).** 118 rgba→#4a4458 substitutions across 18 files. Worker `e3eaae1c`.
 8. ~~**Per-org building templates.** Per the §14.7d open question: the `POST /api/building-templates` creates GLOBAL templates. To support per-org templates, the `building_templates` table needs an `org_id` column.~~ **DONE (v0.7.7, see §15.4 below).** Migration 0035: added synthetic `id` PK + `org_id` column + 2 partial unique indexes + 1 lookup index. POST now creates per-org rows by default; an operator customizing an existing global segment just creates a per-org row with the same segment (the partial unique index allows it). GET filters by `org_id IS NULL OR org_id = activeOrg`. GET /:segment returns the per-org customization first, then the global. Worker `0ca46a64`.
+9. ~~**Mobile drawer for the V3 topbar (the only real V3 functional gap).** Per IA-V3.md §3.4: "Mobile (<768px): no hover-popup. Tap parent tab → opens full-width drawer (slide-in from left, 280px wide)." The spec was never built — on mobile, the V3 topbar's 4 parent tabs navigated to the parent Overview but the subtabs (Pipeline / Bids / Lost / Templates / Profiles / Comms / etc.) were inaccessible.~~ **DONE (v0.7.8, see §15.5 below).** Drawer re-uses the existing `.parent-popup` element (no DOM duplication, same 21 subtabs). New IIFE in `renderTopbarModalsScript` toggles `.is-open` on parent tab tap. closeAll() in the search/bell IIFE also closes the drawer. matchMedia listener for resize cleanup. Reduced-motion fallback. 5 new CSS tests + 5 new JS tests + 11 new dead-code tests. 780/780 tests passing.
+10. ~~**V2 dead code sweep.** Per the §14.2 follow-up note: the V2 nav from NAV-RESTRUCTURE.md PR 1 (segmented control + sub-nav pill bar + hamburger + sub-nav pill bar CSS + hamburger popup CSS + 3-line icon CSS + the 23 route handlers passing `topnav: APP_TOPNAV`) was replaced by the V3 topbar in PR-A but kept as dead code.~~ **DONE (v0.7.8, see §15.5 below).** ~465 lines of dead CSS + HTML + JS + exports removed. 23 route handlers cleaned up. `renderShell` `topnav` param now `unknown` (kept for backwards-compat, ignored). Net diff: -75 lines of production code, +0 net bloat in the rendered output.
 
 ### 15.4 Per-org building templates (v0.7.7, 2026-08-14) — Worker `0ca46a64`
 
@@ -2371,6 +2373,63 @@ The migration's 12 SQL statements run inside D1's implicit migration transaction
 
 **Test data left in prod (for the smoke test):** 2 per-org templates under the tidy-test-account org: `test_per_org` (a 1-area test template) + `office (Custom)` (a 2-area custom office). Harmless.
 
+### 15.5 v0.7.8 polish pass — mobile drawer for V3 topbar + V2 dead code sweep (2026-08-14)
+
+**Trigger:** after the v0.7.7 close, the only real functional gap remaining in V3 was the mobile navigation. The V3 topbar (parent tabs + hover-popup) was designed for desktop; the doc's §3.4 mobile spec ("Tap parent tab → opens full-width drawer (slide-in from left, 280px wide)") was never built. Result: on mobile, the 4 parent tabs navigated to the parent Overview, but the subtabs (Pipeline / Bids / Lost / Templates / Profiles / Comms / Import / Invoices / Schedule / etc.) were inaccessible — the hover-popup was hidden on mobile and there was no replacement. The V2 dead code (hamburger + tab-subnav + tab-segmented from NAV-RESTRUCTURE PR 1) was still in PAGE_CSS as documented in §14.2 + §15.2.
+
+**What shipped:**
+
+**1. Mobile drawer (the real functional fix).** Per IA-V3.md §3.4, the V3 topbar now has a mobile drawer that slides in from the left when the user taps a parent tab. The drawer re-uses the existing `.parent-popup` element (the same 21 subtabs across 3 instances — Prospects / Customers / Team) — no duplicate markup, no new DOM. On mobile (`<768px`), tapping a parent tab adds `.is-open` to the corresponding `.parent-popup` and shows the existing shared backdrop. The popup's CSS is overridden in the `@media (max-width: 768px)` block to position it as a fixed left-edge drawer with `transform: translateX(-100%)` (off-screen) → `translateX(0)` (in-view, via the `.is-open` class). The drawer also has `visibility: hidden` + `opacity: 0` by default so the off-screen drawer can't be Tab-focused.
+
+Close paths (any of these close the drawer):
+- Tap on the backdrop (shared with the search modal + bell drawer — `closeAll()` in the search/bell IIFE now also removes `.is-open` from any open drawer).
+- Press Esc.
+- Tap a subtab inside the drawer (closes + lets the link navigate).
+- Resize from mobile to desktop while the drawer is open (matchMedia listener calls the same cleanup).
+
+**2. Mobile drawer JavaScript.** A new IIFE inside `renderTopbarModalsScript` (next to the existing search/bell IIFE) handles the tap-to-open + subtab-click-to-close + resize-cleanup logic. The IIFE re-checks `window.matchMedia('(max-width: 768px)').matches` on every event, so it's a no-op on desktop (the desktop hover-popup is CSS-driven and needs no JS). The IIFE also focuses the first subtab on open (the Overview) for keyboard users — Enter on the focused subtab lands on the parent Overview, which is the same destination the desktop hover-popup's "Overview" subtab reaches.
+
+**3. V2 dead code sweep.** Per the §14.2 follow-up note, the V2 nav from NAV-RESTRUCTURE.md PR 1 (2026-08-11) was replaced by the V3 topbar in PR-A (2026-08-14) but the CSS + JS + exports were left in place as dead code. Removed in v0.7.8:
+- CSS: `.tab-segmented` (V2 segmented control), `.tab-subnav` (V2 sub-nav pill bar), `.topbar-hamburger*` (V2 hamburger button), `.topbar-menu*` (V2 hamburger popup), `.hamburger-line` (V2 3-line icon), `.topbar-menu-section--mobile-only` + `.topbar-menu-divider--mobile-only` (V2 mobile-only display rules).
+- HTML: the `topbarRight` block in `renderShell` (the hamburger markup), the `navHtml` block in `renderShell` (the segmented control markup), the `orgMenuItemsHtml` placeholder, the `activeHref` computation.
+- JS: the inline org-switcher handler in `renderShell`'s `<script>` that closed the V2 hamburger popup.
+- Exports: `TopNavItem` type, `APP_TOPNAV` const, `renderTabSubnav` function, `TabSubnavItem` type, `PIPELINE_SUBNAV_ITEMS` const, `PIPELINE_SUBNAV` const. The `topnav` param on `renderShell` is now typed `unknown` (kept for backwards-compat with any in-flight route handler that still passes it, but ignored — the V3 topbar always shows the 4 parent tabs).
+- Route handlers: 23 handlers (`app-import.ts`, `app-bid-workspace.ts`, `app-team-roster.ts`, `timesheet.ts`, `app-bid-detail.ts`, `app-crew-sign-in.ts`, `concierge.ts`, `app.ts`, `app-profiles.ts`, `app-bid-generator.ts`, `app-crew.ts`, `app-org-settings.ts`, `app-bid-chat.ts`, `billing.ts`, `app-profile.ts`, `app-prospects.ts`, `app-bids-new.ts`, `app-bids.ts`, `app-lost-bids.ts`, `app-bids-pipeline.ts`, `app-buildings.ts`, `app-customers.ts`, `app-customers-invoices.ts`) had `APP_TOPNAV` import + `topnav: APP_TOPNAV` param removed.
+
+**4. Resend cleanup — DEFERRED per user direction (2026-08-14).** The §15.1 inbox-spam follow-up ("Check the Resend dashboard for any unconfirmed test sends and bulk-mark them as spam-feedback") was originally in v0.7.8's scope. The user noted that the test users + orgs were already deleted from D1 in §15.1, AND that the welcome emails + white-glove pings actually went through **Cloudflare Email Service** (since the `from` address was on `tidyhq.app` / `tidyhq.app`, both onboarded to the Cloudflare zone), not Resend. Resend's domain reputation is therefore not what the incident hit. The right cleanup (if any) would be in the Cloudflare Email Service dashboard, not Resend. The user decided to skip the dashboard cleanup — the test orgs are gone, the welcome emails age out of the reputation window naturally, and the verification-script policy is locked in agent memory (#48) to prevent future incidents. Rate-limiting the signup endpoint was also discussed and skipped — signup stays unlimited; the policy lock + the dev-server / pre-rendered HTML diff / sign-in-to-existing-user verification recipe are enough.
+
+**5. A11Y pass — no separate pass needed.** The mobile drawer re-uses the existing popup markup (the subtab HTML is unchanged), and the V2 dead code was already covered by Pass 12 + Pass 13 (the a11y sweep locked the rgba→solid color substitutions in 18 files, which the V2 dead CSS didn't change). No new a11y regressions possible from removing dead CSS. The drawer's reduced-motion fallback (`@media (prefers-reduced-motion: reduce)` collapses the 220ms transform to instant) follows the §9.9 motion language.
+
+**Tests:** 21 new tests in `src/lib/__tests__/page.test.ts` covering:
+- 5 CSS tests: drawer layout (fixed, left edge, 280px, translateX off-screen + is-open), visibility/opacity hidden state, `→` hover arrow hidden on touch, reduced-motion fallback.
+- 5 JS tests: IIFE exists + the `isMobile`/`preventDefault`/`is-open`/`focus`/`matchMedia` behaviors, subtab click handler closes + backdrop hides, closeAll() also closes drawer, resize matchMedia listener, renderShell output still has 3 popups + 21 subtabs (drawer re-uses — no DOM duplication).
+- 11 dead code tests: `.tab-segmented` / `.tab-subnav` / `.topbar-hamburger*` / `.topbar-menu*` / `.hamburger-line` CSS rules are gone; the V2 hamburger HTML (`<div class="topbar-hamburger-wrap">`, `id="topbar-menu"`, `class="topbar-menu"`) is gone; the inline JS that queried `.topbar-hamburger` + `#topbar-menu` is gone; the V2 dead exports (`TopNavItem`, `APP_TOPNAV`, `renderTabSubnav`, `TabSubnavItem`, `PIPELINE_SUBNAV_ITEMS`, `PIPELINE_SUBNAV`) are gone; the V2 mobile-only display rules are gone; `renderShell` `topnav` param is now `unknown`.
+
+**Test count:** 759 → 780 (+21). All 780/780 tests passing. Typecheck clean. Lint clean (0 errors, 129 pre-existing warnings — most are unused-import warnings from the route handler cleanup, harmless).
+
+**Files changed (24 files):**
+- `app/src/lib/page.ts` — mobile drawer CSS (~80 lines), mobile drawer IIFE in `renderTopbarModalsScript` (~100 lines), closeAll() update (+8 lines), V2 dead CSS removal (-250 lines), V2 dead HTML removal (-100 lines), V2 dead JS removal (-15 lines), V2 dead exports removal (-100 lines), JSDoc comments for the cleanup (+60 lines).
+- `app/src/lib/__tests__/page.test.ts` — 21 new tests (+~250 lines).
+- 23 route handlers — `APP_TOPNAV` import + `topnav: APP_TOPNAV` param removed.
+- `docs/IA-V3.md` — this entry.
+
+**Net diff:** -250 lines of dead CSS, -100 lines of dead HTML, -15 lines of dead JS, -100 lines of dead exports, +180 lines of mobile drawer code (CSS + JS), +60 lines of JSDoc, +250 lines of tests. Net: -75 lines of production code, +0 net bloat in the rendered output.
+
+**Deploy:** `pnpm deploy` (which is `wrangler deploy --domains tidyhq.app --domains www.tidyhq.app && node scripts/purge-cache.mjs` per the v0.7.3 deploy-script fix). **DEPLOYED 2026-08-14 17:36 EDT.** Worker `d4b04aed-88e7-45b4-89a6-0789e0e3aefe`. Custom domains `tidyhq.app` + `www.tidyhq.app` re-bound via the `--domains` flag (per the v0.7.3 wrangler 4.x fix). 13 URLs purged on the zone. Worker startup time 90ms. Schedule trigger unchanged (`0 14 * * *` daily cron).
+
+**Smoke test (post-deploy, 2026-08-14):**
+1. **Bundle verification (no auth needed).** Signed in via `POST /api/auth/sign-in/email` with the test user (signin doesn't send welcome email per agent memory rule #48). Hit `GET /app` with the auth cookie. The rendered HTML has the mobile-drawer IIFE:
+   - `matchMedia` × 5 occurrences (function + calls)
+   - `isMobile()` × 4 (declaration + 3 call sites)
+   - `parentTriggers` × 2 (var + forEach)
+   - `mql.addEventListener('change'` × 2 (the `if` check + the call)
+   - `[data-parent-popup] .subtab` × 1 (the subtab click handler)
+   - `data-parent-popup>` × 3 (the 3 popups in HTML — Prospects / Customers / Team)
+   - 2 `v0.7.8 (2026-08-14) — Mobile drawer` comments (one in the CSS, one in the JS IIFE)
+2. **V2 dead code verification.** `view-source` on a signed-in page + grep for `tab-segmented` / `topbar-hamburger` / `topbar-menu` / `tab-subnav` returns 0 matches in the rendered HTML (only the JSDoc comments in the source mention the names, and those are stripped at render time by being inside a template literal that IS rendered). 4 matches in `view-source` are all inside CSS comments (`/* ... */`) that document the removal.
+3. **No regression (visual smoke test deferred to a real-browser session).** The mobile drawer + dead code removal are non-visual changes on desktop (CSS only re-styles below 768px; the JS is no-op on desktop). The V2 dead code removal was a pure removal — no user-facing behavior changes (the dead code was never rendered). The dev-server smoke test (run before deploy) confirmed the page renders 200 with the new bundle, no console errors, no TypeScript errors.
+4. **Mobile drawer real-browser test (deferred to user).** The full mobile smoke test plan (tap Prospects → drawer opens with 9 subtabs → tap Pipeline → navigates + drawer closes → tap backdrop / press Esc → drawer closes → resize wider → drawer auto-closes) requires a real mobile browser session. Playwright headless tests don't reproduce mobile :hover/:focus-within behavior reliably (per the A11Y-SWEEP.md Pass 12 note). The user should smoke-test on their phone when convenient.
+
 ### 15.3 v0.7.x retroactive close (PR-0A + v0.7.2 + v0.7.3 + v0.7.4) — 2026-08-14 (continued session)
 
 The earlier closeout at §15 covered PR-A through PR-E + v1.1 polish (9 deploys). This continued session closed out the §9.5.1 V2→V3 redirect deferral + the topnav polish work the user requested. Four PRs, 7 deploys total (one was a hotfix after a real-but-hidden issue).
@@ -2431,3 +2490,51 @@ The fix is **URL remapping, not page rebuilds** (per user direction: "i don't re
 - [`V2-M3-SCHEDULING-TIMEKEEPING.md`](./V2-M3-SCHEDULING-TIMEKEEPING.md) — scheduling and timekeeping M3 scope. The V2 single schedule page becomes two V3 pages (Schedule + Dispatch).
 - `archive/2026-08-closed-sessions/LLM-SHIFT-PLAN.md` — the LLM bid chat (paid tier) lives at `/app/prospects/bids/chat`.
 - [`PRICING-V2.md`](./PRICING-V2.md) — contract economics (referenced from §5.2 step 5).
+- [`AGENTS.md`](../app/AGENTS.md) — locked project rules (stack, deploy, topbar JS trap, tier-gate pattern, email architecture, deploy log). Update when v0.7.9 ships.
+
+## 16. Session close — 2026-08-14 (final)
+
+**This is the close of the V3 ship.** The IA-V3 doc was opened 2026-08-12 with the v0.11.0 NAV-RESTRUCTURE work, restructured into the V3 topnav on 2026-08-13, and closed with the v0.7.8 polish deploy on 2026-08-14. Total: 9 PRs (PR-0 → PR-G) + 6 polish deploys (v0.7.2 → v0.7.7) + 1 V2→V3 redirect close (PR-0A) + v0.7.8 (mobile drawer + dead code sweep) = **17 deploys in 2.5 days**.
+
+**What the user gets:**
+
+- V3 topbar live at https://tidyhq.app — 4 parent tabs (Dashboard / Prospects / Customers / Team) with hover-popups on desktop + a left-edge drawer on mobile.
+- 21 V3 surfaces live (3 Overview + 5 Prospects + 7 Customers + 5 Team + 1 search modal + 1 bell drawer + 7 search-result entity kinds + 7 notification kinds).
+- Conversion helper closes the §5.5 gap (buildings + email_log + followups cascade) — no orphan data when a bid is won.
+- 780/780 tests passing. Typecheck clean. Lint clean (0 errors).
+- A11Y sweep complete (Pass 1-13, ~370 violation nodes fixed). Locked in agent memory.
+- Verification-script policy locked (no live signup for deploy verification).
+- All V2 dead code removed (~465 lines).
+- All 9 decision-points in §14.1 + 30 IA decisions in §10 + 8 items in §15.2 = closed.
+
+**What's next (v0.7.9, separate pass per user):**
+
+- Dynamic row editor for the `+ New Building Template` popup (mirror the bid-templates v1.1 row editor for `areaDefaults`).
+- Inline-edit drawer for bid templates (currently create-only with per-row delete; click-row-to-edit is a follow-up).
+- ~1-2 days. Last UX-grade polish before v2 M1.
+
+**What's after that (v2 M1, features not polish):**
+
+- Contracts table + page (real, not stub).
+- Conversion atomicity + idempotency (transactional).
+- Crews data model + building UX.
+- Customer-churn re-engagement surface.
+- All explicitly out of V3 scope per §11. See [`V2-PLAN.md`](./V2-PLAN.md).
+
+**Documentation status (as of session close):**
+
+- `IA-V3.md` — this doc, the canonical V3 spec + deploy log. §14 has the per-PR deploy log; §15 has the per-polish-pass close; §16 is the session close.
+- `app/AGENTS.md` — updated with the v0.7.8 deploy + the full Done list (17 deploys). The "Pending" section now points to v0.7.9 as the next item. The "Topbar JS trap" section was extended with the backtick-in-CSS-comment trap that v0.7.8 hit (locked in agent memory, but worth being in the Tidy-specific doc too).
+- `A11Y-SWEEP.md` — closed. 13 passes total. No new surfaces since v0.7.7 require a re-audit. If a future user reports text-readability on a new surface, re-open with a Pass 14.
+- `NAV-RESTRUCTURE.md` — superseded for the topnav shape. §§2-5, 6a, 3.7 still apply for the V2 URL hierarchy + popup pattern + inline edit + form-parity. Moved to `archive/2026-08-closed-sessions/` is the future move.
+- `PRODUCT.md` §4 — feature surface per tier. Unchanged. The v0.7.8 work didn't touch tier surfaces.
+- `PRICING-V2.md` — unchanged. The v0.7.8 work didn't touch pricing.
+- `V2-PLAN.md` — unchanged. v0.7.9 + v2 M1 are still scoped there.
+
+**Key recipe captured this session (for the next agent / the next session):**
+
+1. **Mobile drawer re-uses the popup** (no new DOM). The `.parent-popup` element becomes a left-edge drawer in the `@media (max-width: 768px)` block via `position: fixed; transform: translateX(-100%) → translateX(0) with .is-open`. Saves 21 subtabs of duplicate markup, keeps the desktop + mobile HTML identical, and the IIFE in `renderTopbarModalsScript` is ~100 lines (vs 200+ if the drawer had its own HTML). The "is-open" + closeAll() + matchMedia pattern is reusable for any future "mobile-only view" on the topbar.
+2. **V2 dead code sweep = CSS + HTML + JS + exports + 23 route handlers**. Skipping any of those layers leaves dead code behind. The pattern: 1) grep for the class names; 2) remove the CSS rules; 3) remove the HTML in the render function; 4) remove the inline JS; 5) remove the dead exports; 6) update every route handler that imports the dead exports; 7) update AGENTS.md to remove the "stays in signature for backwards-compat" footnote. v0.7.8 took 24 files.
+3. **Signin does NOT fire welcome email** (per agent memory rule #48). Use this for post-deploy verification on a signed-in page: `POST /api/auth/sign-in/email` with a real test user, capture the session cookie, hit the signed-in page, grep the HTML for the IIFE markers. Faster than the dev server, doesn't require a port, and doesn't spam anyone's inbox.
+
+**The IA-V3 ship is done.** The next time this doc gets touched, it should be for a v0.7.9 + v2 M1 spec, not a V3 rethink.

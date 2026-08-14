@@ -38,7 +38,7 @@ import {
   loadUserOrgs,
   type Tier,
 } from '../lib/auth-middleware';
-import { APP_TOPNAV, TIER_DISPLAY_NAME, escape, renderShell, type OrgSummary, type SessionUser,  } from '../lib/page';
+import { TIER_DISPLAY_NAME, escape, renderShell, type OrgSummary, type SessionUser,  } from '../lib/page';
 
 type Question = {
   step: number;
@@ -298,7 +298,6 @@ appBidChat.get('/', async (c) => {
         env: 'signed-in',
         user,
         orgs: userOrgs as OrgSummary[],
-        topnav: APP_TOPNAV,
         currentPath: c.req.path,
         trial,
       }),
@@ -1445,7 +1444,6 @@ appBidChat.get('/', async (c) => {
       env: 'signed-in',
       user,
       orgs: orgs as OrgSummary[],
-      topnav: APP_TOPNAV,
       currentPath: c.req.path,
       trial,
     }),
