@@ -165,7 +165,7 @@ function renderDashboardV2({
             <span class="account-org-name" data-account-org-name data-account-org-id="${escape(activeOrg.id)}" tabindex="0" role="textbox" aria-label="Organization name (click to edit)">${escape(activeOrg.name)}</span>
           </div>
           <div class="account-card-actions">
-            <a class="icon-pill" href="/app/import" aria-label="Import Data" title="Import Data">
+            <a class="icon-pill" href="/app/prospects/import" aria-label="Import Data" title="Import Data">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 5v12"/>
               </svg>
