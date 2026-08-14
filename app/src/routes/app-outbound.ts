@@ -36,7 +36,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, renderTabSubnav, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { buildHref, searchForm } from '../lib/list';
 
 const appOutbound = new Hono<{
@@ -138,12 +138,6 @@ function formatAbsoluteDate(iso: string | Date | null | undefined): string {
   if (isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
-
-const OUTBOUND_SUBNAV = (currentPath: string) => renderTabSubnav(currentPath, [
-  { href: '/app/outbound', label: 'Emails' },
-  { href: '/app/outbound/invoices', label: 'Invoicing' },
-  { href: '/app/outbound/contracts', label: 'Contracts' },
-]);
 
 // =============================================================================
 // Emails list — the default page (GET /)
@@ -301,7 +295,6 @@ appOutbound.get('/', async (c) => {
           <a class="btn" href="/app/outbound/invoices">Invoices</a>
         </div>
       </div>
-      ${OUTBOUND_SUBNAV('/app/outbound')}
       <div class="cream-section" style="margin-top:24px;">
         ${body}
       </div>
@@ -400,8 +393,6 @@ appOutbound.get('/contracts', async (c) => {
           <p class="page-sub">Auto-renewing service contracts with materials, schedules, and DocuSeal signatures.</p>
         </div>
       </div>
-      ${OUTBOUND_SUBNAV('/app/outbound/contracts')}
-
       <div class="cream-card" style="padding:36px 40px;">
         <div style="display:flex;align-items:center;gap:16px;margin-bottom:16px;">
           <span class="contracts-soon-pill">COMING IN v2 · M1</span>

@@ -38,15 +38,7 @@ import {
   loadUserOrgs,
   type Tier,
 } from '../lib/auth-middleware';
-import {
-  APP_TOPNAV,
-  PIPELINE_SUBNAV,
-  TIER_DISPLAY_NAME,
-  escape,
-  renderShell,
-  type OrgSummary,
-  type SessionUser,
-} from '../lib/page';
+import { APP_TOPNAV, TIER_DISPLAY_NAME, escape, renderShell, type OrgSummary, type SessionUser,  } from '../lib/page';
 
 type Question = {
   step: number;
@@ -282,7 +274,6 @@ appBidChat.get('/', async (c) => {
                 <p class="page-sub">Guided chat is a paid-tier feature.</p>
               </div>
             </div>
-            ${PIPELINE_SUBNAV(c.req.path)}
             <div class="cream-section">
               <div class="cream-card">
                 <h2 class="card-title">Upgrade to ${escape(tierName)}</h2>
@@ -564,9 +555,6 @@ appBidChat.get('/', async (c) => {
           <a class="btn btn-primary bid-chat-skip" href="/app/pipeline/bids/workspace">Skip to manual builder →</a>
         </div>
       </div>
-
-      ${PIPELINE_SUBNAV(c.req.path)}
-
       <div class="cream-card bid-chat-card" data-step="${currentStep}" data-key="${escape(q.key)}">
           <div class="bid-chat-progress" aria-label="Step ${progress} of ${TOTAL_STEPS}">
             ${PAGE_QUESTIONS.map(

@@ -25,7 +25,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, PIPELINE_SUBNAV, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { renderEntityPopup, entityPopupScript, renderEntityFieldRow, renderEntityNameField, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
 
@@ -358,9 +358,6 @@ appCustomers.get('/', async (c) => {
         </div>
         <a class="btn btn-primary" href="#" data-entity-new="customer">+ New customer</a>
       </div>
-
-      ${PIPELINE_SUBNAV(c.req.path)}
-
       ${buildingRedirectBanner}
       ${tableBody}
     </div>

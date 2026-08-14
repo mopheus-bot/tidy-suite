@@ -28,7 +28,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, PIPELINE_SUBNAV, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
 import { renderEntityPopup, entityPopupScript, renderEntityFieldRow, renderEntityNameField, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
 
@@ -292,9 +292,6 @@ appProfiles.get('/', async (c) => {
         </div>
         <a class="btn btn-primary" href="#" data-entity-new="profile">+ New profile</a>
       </div>
-
-      ${PIPELINE_SUBNAV(c.req.path)}
-
       <div class="cream-card-sm" style="margin-bottom:16px;">
         <div class="filter-bar">
           <h2 style="margin:0;font-size:18px;">${profiles.length === 1 ? '1 profile' : profiles.length + ' profiles'}</h2>

@@ -8,7 +8,7 @@
  * message locked-in for design QA.
  */
 import { describe, it, expect } from 'vitest';
-import { formatTrialCountdownMessage, renderTrialBanner, renderShell, APP_TOPNAV } from '../page';
+import { formatTrialCountdownMessage, renderTrialBanner, renderShell, PARENT_TABS } from '../page';
 
 describe('formatTrialCountdownMessage', () => {
   it('shows N days remaining when daysRemaining >= 2', () => {
@@ -127,89 +127,148 @@ describe('renderTrialBanner', () => {
  * collapse into a single 36x36 button + cream-card popup. The org picker
  * only renders inside the popup when the user has more than 1 org.
  */
-describe('renderShell — topbar hamburger (signed-in)', () => {
+describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
+  // Per IA-V3.md §1 + §9.8 — the new topnav has:
+  //   - Tidy monogram on the left (links to /app)
+  //   - 4 parent tabs (Dashboard, Prospects, Customers, Team) with
+  //     hover-popups for Prospects, Customers, Team
+  //   - Bell + search icons (right side, disabled in PR-A)
+  //   - Avatar dropdown (replaces the V2 hamburger)
+
   const baseUser = {
     id: 'user_1',
     email: 'mo@acmecleaning.com',
     name: 'Mo Owner',
     image: null,
   };
-
-  it('renders the hamburger button + popup for signed-in users', () => {
-    const html = renderShell({
-      title: 'Dashboard',
-      body: '<p>hi</p>',
-      env: 'signed-in',
-      user: baseUser,
-      orgs: [{ id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true }],
-    });
-    expect(html).toContain('class="topbar-hamburger"');
-    expect(html).toContain('aria-label="Open menu"');
-    expect(html).toContain('aria-controls="topbar-menu"');
-    expect(html).toContain('id="topbar-menu"');
-    expect(html).toContain('role="menu"');
-    // The popup starts hidden — the JS toggles it on hamburger click.
-    expect(html).toMatch(/<div class="topbar-menu"[^>]*\bhidden\b/);
+  const baseOpts = (currentPath: string): Parameters<typeof renderShell>[0] => ({
+    title: 'Dashboard',
+    body: '<p>hi</p>',
+    env: 'signed-in',
+    user: baseUser,
+    orgs: [{ id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true }],
+    currentPath,
   });
 
-  it('renders the org-switcher trigger for single-org users (the picker is a useful display, not just a switcher)', () => {
-    // Dashboard refresh 2026-08-12: the inline org list in the
-    // hamburger was replaced by a single "Switch organization"
-    // menu item that opens the org picker dialog. The item
-    // renders for single-org users too — the picker shows the
-    // active org as confirmation, even though there's nothing
-    // to switch to.
-    const html = renderShell({
-      title: 'Dashboard',
-      body: '<p>hi</p>',
-      env: 'signed-in',
-      user: baseUser,
-      orgs: [{ id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true }],
-    });
-    expect(html).toContain('Switch organization');
-    // The trigger is a button wired to open the picker dialog.
-    expect(html).toContain('data-action="open-org-picker"');
-    expect(html).toContain('data-org-picker-target="orgPickerDialog"');
-    // The simple picker dialog is mounted at the bottom of the page.
-    expect(html).toContain('id="orgPickerDialog"');
-    // The 3 quick links are still present.
+  it('PARENT_TABS has exactly 4 items: Dashboard, Prospects, Customers, Team', () => {
+    expect(PARENT_TABS).toHaveLength(4);
+    expect(PARENT_TABS.map((t) => t.label)).toEqual([
+      'Dashboard', 'Prospects', 'Customers', 'Team',
+    ]);
+  });
+
+  it('renders the 4 parent tabs in the .parent-tabs nav', () => {
+    const html = renderShell(baseOpts('/app/prospects'));
+    expect(html).toContain('class="parent-tabs"');
+    expect(html).toContain('href="/app"');
+    expect(html).toContain('href="/app/prospects"');
+    expect(html).toContain('href="/app/customers"');
+    expect(html).toContain('href="/app/team"');
+  });
+
+  it('marks the active parent tab with .active based on currentPath', () => {
+    const html = renderShell(baseOpts('/app/team'));
+    // The class="parent-tab active" comes BEFORE the href in the rendered HTML.
+    expect(html).toMatch(/class="parent-tab active" href="\/app\/team"/);
+    expect(html).not.toMatch(/class="parent-tab active" href="\/app\/prospects"/);
+  });
+
+  it('Dashboard has no hover-popup (single destination)', () => {
+    const html = renderShell(baseOpts('/app'));
+    // The Dashboard tab is a plain <a> with no wrap or popup. The
+    // class is "parent-tab" + "active" (no popup since currentPath
+    // is /app, but the structural test is that it's a plain <a>,
+    // not wrapped in a <div class="parent-tab-wrap"> with a popup).
+    expect(html).toMatch(/<a class="parent-tab[^"]*" href="\/app" data-parent="dashboard"[^>]*>Dashboard<\/a>/);
+  });
+
+  it('Prospects has a hover-popup with all 9 subtabs per IA-V3.md §3.2', () => {
+    const html = renderShell(baseOpts('/app/prospects'));
+    expect(html).toContain('data-parent="prospects"');
+    expect(html).toContain('data-parent-popup');
+    for (const label of ['Overview', 'Bid Pipeline', 'Bids', 'New Bid', 'Lost Bids', 'Bid Templates', 'Price Profiles', 'Communications', 'Import']) {
+      expect(html).toContain(`>${label}</span>`);
+    }
+  });
+
+  it('Customers has a hover-popup with all 7 subtabs per IA-V3.md §3.2', () => {
+    const html = renderShell(baseOpts('/app/customers'));
+    expect(html).toContain('data-parent="customers"');
+    for (const label of ['Overview', 'Customers', 'Contracts', 'Invoices', 'Schedule', 'Building Templates', 'Communications']) {
+      expect(html).toContain(`>${label}</span>`);
+    }
+  });
+
+  it('Team has a hover-popup with all 5 subtabs per IA-V3.md §3.2', () => {
+    const html = renderShell(baseOpts('/app/team'));
+    expect(html).toContain('data-parent="team"');
+    for (const label of ['Overview', 'Roster', 'Crews', 'Dispatch', 'Timesheet']) {
+      expect(html).toContain(`>${label}</span>`);
+    }
+  });
+
+  it('marks the active subtab in the popup with the .active class', () => {
+    const html = renderShell(baseOpts('/app/prospects/bids'));
+    // The "Bids" subtab in the Prospects popup is active.
+    expect(html).toMatch(/class="subtab active"[^>]*href="\/app\/prospects\/bids"/);
+  });
+
+  it('renders the Tidy monogram linking to /app', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).toMatch(/<a class="tidy-monogram" href="\/app" aria-label="Tidy — Dashboard">T<\/a>/);
+  });
+
+  it('renders the bell + search icon buttons (disabled in PR-A, modals ship in PR-G)', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).toMatch(/data-bell-btn[^>]*disabled/);
+    expect(html).toMatch(/data-search-btn[^>]*disabled/);
+  });
+
+  it('renders the avatar dropdown with the user initial + all menu items', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).toContain('class="avatar-wrap"');
+    expect(html).toContain('data-avatar-btn');
+    expect(html).toContain('class="avatar-dropdown"');
+    // The avatar shows the user's first name initial.
+    expect(html).toMatch(/<span class="avatar-initial"[^>]*>M<\/span>/);
+    // The dropdown has the 4 quick links.
     expect(html).toContain('href="/app/profile"');
     expect(html).toContain('href="/app/org-settings"');
+    expect(html).toContain('href="/app/billing"');
     expect(html).toContain('href="/app/concierge"');
     // Sign out is present, with the danger class.
     expect(html).toContain('data-action="sign-out"');
-    expect(html).toContain('class="topbar-menu-item danger"');
+    expect(html).toContain('class="avatar-menu-item danger"');
   });
 
-  it('renders the org-switcher section for multi-org users', () => {
+  it('renders the org-switcher section in the avatar dropdown for multi-org users', () => {
     const html = renderShell({
-      title: 'Dashboard',
-      body: '<p>hi</p>',
-      env: 'signed-in',
-      user: baseUser,
+      ...baseOpts('/app'),
       orgs: [
         { id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true },
         { id: 'org_b', name: 'Tower Office Group', role: 'admin', isActive: false },
       ],
     });
-    // Section 1 label appears (same as single-org now — the
-    // picker is always reachable from the hamburger).
-    expect(html).toContain('Switch organization');
-    // The picker dialog has rows for both orgs.
+    expect(html).toContain('Working in');
+    expect(html).toContain('Acme Cleaning Co.');
     expect(html).toContain('data-org-id="org_a"');
     expect(html).toContain('data-org-id="org_b"');
-    expect(html).toMatch(/data-org-id="org_a"[\s\S]*?class="org-picker-row active"|class="org-picker-row active"[\s\S]*?data-org-id="org_a"/);
   });
 
-  it('does not render the hamburger for signed-out users (renders the Back link instead)', () => {
+  it('omits the org-switcher section in the avatar dropdown for single-org users', () => {
+    const html = renderShell(baseOpts('/app'));
+    expect(html).not.toContain('Working in');
+  });
+
+  it('does not render the avatar dropdown for signed-out users (renders the Back link instead)', () => {
     const html = renderShell({
       title: 'Sign in',
       body: '<p>sign in form</p>',
       env: 'signed-out',
       user: null,
     });
-    expect(html).not.toContain('class="topbar-hamburger"');
-    expect(html).not.toContain('id="topbar-menu"');
+    expect(html).not.toContain('class="avatar-wrap"');
+    expect(html).not.toContain('class="avatar-dropdown"');
     expect(html).toContain('href="/"');
   });
 });
@@ -230,7 +289,6 @@ describe('renderShell — bfcache bypass for state-changing navigations (PR fix)
     env: 'signed-in',
     user: { id: 'u', email: 'm@m', name: 'M', image: null } as any,
     orgs: [],
-    topnav: APP_TOPNAV,
     currentPath: '/app',
   };
   const html = renderShell(opts);
@@ -315,135 +373,3 @@ describe('dashboard edit-mode — beforeunload listener removal (PR 4b follow-up
   });
 });
 
-describe('renderShell — segmented topnav (NAV-RESTRUCTURE PR 1, 2026-08-11)', () => {
-  // PR 1 of NAV-RESTRUCTURE.md collapses the 12-item topnav to a
-  // 4-tab segmented control. The hamburger gains a mobile-only
-  // "Sections" section that mirrors the segmented control for the
-  // mobile merged sheet. The brand mark links to /app (the in-app
-  // dashboard) for signed-in users, not / (the marketing landing).
-
-  const baseUser = {
-    id: 'user_1',
-    email: 'mo@acmecleaning.com',
-    name: 'Mo Owner',
-    image: null,
-  };
-  const baseOpts = (currentPath: string): Parameters<typeof renderShell>[0] => ({
-    title: 'Dashboard',
-    body: '<p>hi</p>',
-    env: 'signed-in',
-    user: baseUser,
-    orgs: [{ id: 'org_a', name: 'Acme Cleaning Co.', role: 'owner', isActive: true }],
-    topnav: APP_TOPNAV,
-    currentPath,
-  });
-
-  it('APP_TOPNAV has exactly 4 items: Dashboard, Pipeline, Teams, Outbound', () => {
-    expect(APP_TOPNAV).toHaveLength(4);
-    expect(APP_TOPNAV.map((n) => n.label)).toEqual([
-      'Dashboard',
-      'Pipeline',
-      'Teams',
-      'Outbound',
-    ]);
-  });
-
-  it('renders the segmented control nav with the 4 tabs in order', () => {
-    const html = renderShell(baseOpts('/app/pipeline'));
-    expect(html).toContain('class="tab-segmented"');
-    expect(html).toContain('href="/app"');
-    expect(html).toContain('href="/app/pipeline"');
-    expect(html).toContain('href="/app/team"');
-    // Per NAV-RESTRUCTURE PR 5 (2026-08-12), the Invoicing tab was
-    // rolled up into the Outbound section. The topnav Outbound
-    // tab points at /app/outbound (the default emails view).
-    expect(html).toContain('href="/app/outbound"');
-    // Order is preserved in the rendered HTML.
-    const tabOrder = [
-      html.indexOf('href="/app"'),
-      html.indexOf('href="/app/pipeline"'),
-      html.indexOf('href="/app/team"'),
-      html.indexOf('href="/app/outbound"'),
-    ];
-    expect(tabOrder).toEqual([...tabOrder].sort((a, b) => a - b));
-  });
-
-  it('marks the active tab with .active based on currentPath', () => {
-    const html = renderShell(baseOpts('/app/team'));
-    expect(html).toMatch(/href="\/app\/team" class="active"/);
-    expect(html).not.toMatch(/href="\/app\/pipeline" class="active"/);
-  });
-
-  it('brand mark links to /app (not /) for the in-app home', () => {
-    const html = renderShell(baseOpts('/app'));
-    expect(html).toMatch(/<a class="brand" href="\/app"/);
-    // The brand href is /app, not / (the marketing landing).
-    // The negative check looks for href="/" specifically (the slash
-    // followed by a closing quote), not href="/app" which also
-    // starts with /.
-    expect(html).not.toMatch(/<a class="brand" href="\/"/);
-  });
-
-  it('hamburger includes a mobile-only "Sections" section mirroring the segmented control', () => {
-    const html = renderShell(baseOpts('/app/team'));
-    // The mobile-only section is rendered server-side; CSS hides it
-    // on desktop and shows it on mobile (the merged sheet).
-    expect(html).toContain('class="topbar-menu-section topbar-menu-section--mobile-only"');
-    expect(html).toContain('Sections');
-    // The 4 tabs appear inside the mobile-only section.
-    // Per NAV-RESTRUCTURE PR 5 (2026-08-12), the Invoicing tab
-    // is now Outbound → /app/outbound.
-    expect(html).toMatch(/topbar-menu-section--mobile-only[\s\S]*href="\/app"[\s\S]*href="\/app\/pipeline"[\s\S]*href="\/app\/team"[\s\S]*href="\/app\/outbound"/);
-  });
-
-  it('CSS hides the mobile-only section on desktop (segmented control is the primary nav)', () => {
-    const html = renderShell(baseOpts('/app'));
-    expect(html).toMatch(/\.topbar-menu-section--mobile-only\s*\{\s*display:\s*none/);
-  });
-
-  it('mobile breakpoint (<=768px) hides the segmented control and converts the hamburger to a sheet', () => {
-    const html = renderShell(baseOpts('/app'));
-    expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.tab-segmented\s*\{\s*display:\s*none/);
-    expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.topbar-menu\s*\{[\s\S]*position:\s*fixed/);
-    expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.topbar-menu-section--mobile-only\s*\{\s*display:\s*block/);
-  });
-
-  it('mobile sheet has a slide-in animation (translateX) and a depth shadow', () => {
-    const html = renderShell(baseOpts('/app'));
-    // Slide-in from the right.
-    expect(html).toMatch(/@keyframes topbar-sheet-in\s*\{[\s\S]*transform:\s*translateX\(100%\)/);
-    // Depth shadow on the sheet.
-    expect(html).toMatch(/@media \(max-width:\s*768px\)[\s\S]*\.topbar-menu[\s\S]*box-shadow:\s*-16px 0 48px/);
-    // Respects prefers-reduced-motion.
-    expect(html).toMatch(/@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*\.topbar-menu\s*\{[\s\S]*animation:\s*none/);
-  });
-
-  it('hamburger includes a backdrop element for mobile outside-click-to-close', () => {
-    const html = renderShell(baseOpts('/app'));
-    expect(html).toContain('data-hamburger-backdrop');
-    expect(html).toMatch(/class="topbar-menu-backdrop"[^>]*\bhidden\b/);
-  });
-
-  it('hamburger sheet marks the active section with .active (matches the segmented control indicator)', () => {
-    const html = renderShell(baseOpts('/app/team'));
-    // /app/team is the current path, so the Team section in the
-    // sheet has the .active class + aria-current="page".
-    expect(html).toMatch(/topbar-menu-section--mobile-only[\s\S]*class="topbar-menu-item active"[^>]*aria-current="page"[^>]*>Team/);
-    // Other sections in the sheet are not active.
-    expect(html).not.toMatch(/class="topbar-menu-item active"[^>]*>Pipeline/);
-  });
-
-  it('JS opens the sheet with aria-modal on mobile (focus containment for screen readers)', () => {
-    const html = renderShell(baseOpts('/app'));
-    // The hamburger IIFE checks window.matchMedia('(max-width: 768px)')
-    // and toggles aria-modal accordingly.
-    expect(html).toMatch(/matchMedia\(['"]\(max-width:\s*768px\)['"]\)/);
-    expect(html).toContain("popup.setAttribute('aria-modal', 'true')");
-    expect(html).toContain("popup.removeAttribute('aria-modal')");
-  });
-
-  it('topbar has a stable min-height of 64px (visual consistency regardless of content)', () => {
-    const html = renderShell(baseOpts('/app'));
-    expect(html).toMatch(/\.topbar\s*\{[\s\S]*min-height:\s*64px/);
-  });
-});

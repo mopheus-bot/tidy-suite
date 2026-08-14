@@ -56,7 +56,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, APP_TOPNAV, PIPELINE_SUBNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 
 const appBidWorkspace = new Hono<{
   Bindings: Env;
@@ -322,9 +322,6 @@ appBidWorkspace.get('/', async (c) => {
           <span class="bid-autosave-label" id="bid-autosave-label">Auto-saved</span>
         </div>
       </div>
-
-      ${PIPELINE_SUBNAV(c.req.path)}
-
       <form id="bid-workspace-form" action="/app/pipeline/bids/new" method="post" novalidate>
         <!-- PR 1 polish v4: nested cream cards. The outer is a
              cream-section (the page-level wrapper, gold border + glow).

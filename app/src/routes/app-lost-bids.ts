@@ -28,7 +28,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, PIPELINE_SUBNAV, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, sortDropdown as sharedSortDropdown, type SortDir } from '../lib/list';
 import {
   renderEntityPopup,
@@ -377,7 +377,6 @@ appLostBids.get('/', async (c) => {
           <a class="btn btn-primary" href="#" data-entity-new="lost-bid">+ New lost bid</a>
         </div>
       </div>
-      ${PIPELINE_SUBNAV(c.req.path)}
       ${body}
     </div>
 

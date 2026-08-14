@@ -27,7 +27,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
-import { escape, renderShell, PIPELINE_SUBNAV, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
+import { escape, renderShell, APP_TOPNAV, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup, entityPopupCss, entityPopupScript } from '../lib/entity-popup';
 import { bidPopupConfig } from '../lib/bid-popup';
 
@@ -244,9 +244,6 @@ appBidsPipeline.get('/', async (c) => {
           <a class="btn btn-primary" href="/app/pipeline/bids/generator">+ New bid</a>
         </div>
       </div>
-
-      ${PIPELINE_SUBNAV(c.req.path)}
-
       ${totalLost > 0 ? `
       <div class="pipeline-lost-link">
         <span class="muted">${totalLost} ${totalLost === 1 ? 'bid is' : 'bids are'} lost.</span>
