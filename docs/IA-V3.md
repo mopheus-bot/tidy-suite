@@ -1923,6 +1923,8 @@ Extends `convertProspectToCustomer()` to handle the high-priority gaps per §5.5
 
 **Deviation from IA-V3 §3 popup pattern:** the V3 spec calls for `?bid=:id`, `?customer=:id`, `?new=1` query params for detail/create popups. The V2 customers + prospects handlers already support the popup pattern internally; the V2 bids + lost + profiles + import handlers use path-based sub-paths. PR-0A adopts the V2 path-based shape (no-rebuild shortcut) — same destination page, just via the V2 path shape. The V3 popup pattern for the bids sub-tab is a future refinement that requires re-rendering the bids list page to read `?bid=` / `?new=1` query params (out of scope for PR-0A).
 
+**FOLLOW-UP (deferred from PR-0A, 2026-08-14):** bring the **bids** sub-tab into the V3 popup pattern. Specifically: extend `app/src/routes/app-bids.ts` (the V2 bids list handler at `/app/prospects/bids`) to read `?bid=<id>` and `?new=1` query params, render the same detail / new-bid popups that the path-based `/:id` and `/new` sub-paths render today, and update the internal click handlers to use the V3 query-param URL shape. The internal links from the bids list to bid detail and to "New Bid" should use `?bid=` / `?new=1` instead of `/:id` / `/new`. The path-based `/:id` and `/new` routes can stay as fallback (or be removed) — TBD when the PR lands. **This work was explicitly raised by the user on 2026-08-14** ("we already have popups, right? what was the v3 benefit? what was the difference?") and deferred pending a follow-up PR. **Owners: TODO assign when PR scope is set.**
+
 **What does NOT change:**
 
 - V0 redirect logic: only the target URLs for `/app/bids/new` and `/app/bids/:id` are updated. All other V0 redirects already point at the V3 paths where the handlers now live.
