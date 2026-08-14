@@ -186,25 +186,49 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     const html = renderShell(baseOpts('/app/prospects'));
     expect(html).toContain('data-parent="prospects"');
     expect(html).toContain('data-parent-popup');
+    // 4 of the 9 subtabs are "future" (PR-E and other upcoming work)
+    // — they render the label + a "Coming soon" tag inside the
+    // <span class="subtab-label"> wrapper. Match the labels as
+    // substrings so the future-tag suffix doesn't break the match.
     for (const label of ['Overview', 'Bid Pipeline', 'Bids', 'New Bid', 'Lost Bids', 'Bid Templates', 'Price Profiles', 'Communications', 'Import']) {
-      expect(html).toContain(`>${label}</span>`);
+      expect(html).toContain(`>${label}`);
     }
+    // Future subtabs render the "Coming soon" tag.
+    expect(html).toContain('Coming soon');
+    // Future subtabs render as <span> (not <a>) so the link is
+    // non-clickable — but the popup still lists them so the user
+    // can see the planned surface.
+    expect(html).toContain('<span class="subtab future"');
   });
 
   it('Customers has a hover-popup with all 7 subtabs per IA-V3.md §3.2', () => {
     const html = renderShell(baseOpts('/app/customers'));
     expect(html).toContain('data-parent="customers"');
     for (const label of ['Overview', 'Customers', 'Contracts', 'Invoices', 'Schedule', 'Building Templates', 'Communications']) {
-      expect(html).toContain(`>${label}</span>`);
+      expect(html).toContain(`>${label}`);
     }
+    expect(html).toContain('Coming soon');
   });
 
   it('Team has a hover-popup with all 5 subtabs per IA-V3.md §3.2', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
     for (const label of ['Overview', 'Roster', 'Crews', 'Dispatch', 'Timesheet']) {
-      expect(html).toContain(`>${label}</span>`);
+      expect(html).toContain(`>${label}`);
     }
+    expect(html).toContain('Coming soon');
+  });
+
+  it('Each popup has a "View all [section] →" footer (per IA-V3 brand polish 2026-08-14)', () => {
+    // The footer anchors each popup to its section Overview — the
+    // same URL the parent tab links to. Helps the user "see the
+    // whole section" without having to click through to the
+    // Overview first.
+    const html = renderShell(baseOpts('/app/prospects'));
+    expect(html).toContain('class="parent-popup-footer"');
+    expect(html).toContain('View all prospects');
+    expect(html).toContain('View all customers');
+    expect(html).toContain('View all team');
   });
 
   it('marks the active subtab in the popup with the .active class', () => {
