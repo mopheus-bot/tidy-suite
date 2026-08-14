@@ -222,7 +222,6 @@ When the user hovers (or focuses) a parent tab, a popup appears anchored to the 
 | Subtab | URL | Description |
 |---|---|---|
 | Overview | `/app/customers` | The section home. Active contracts + invoices + visits. |
-| Customers | `/app/customers/list` | All customers. Searchable data table. |
 | Contracts | `/app/customers/contracts` | Active and renewing contracts. Renewal generation. |
 | Invoices | `/app/customers/invoices` | Invoices list, aging buckets, payment history. |
 | Schedule | `/app/customers/schedule` | When visits happen. Customer-side calendar view. |
@@ -249,6 +248,7 @@ When the user hovers (or focuses) a parent tab, a popup appears anchored to the 
 - **Section header (optional):** parent name in eyebrow style at the top of the popup, muted.
 - **Hover state on subtab row:** background tints to a slightly darker cream.
 - **No divider lines** between subtab rows — whitespace only.
+- **Footer (optional, bottom of popup):** "View all [section] →" link. Per parent tab, the footer points at the section's list view (not the parent Overview), so the user can jump straight to the data table. The `viewAllHref` field on `PARENT_TABS` configures the target: Prospects → `/app/prospects/list`; Customers → `/app/customers/list`. **Team has no footer** (per user direction 2026-08-14 — the Team Overview + Roster + Dispatch + Timesheet cover the full surface without needing a list view). The Customers popup is 6 subtabs (was 7 — the "Customers" sub-tab was removed in v0.7.2 because the footer now does the same job).
 
 See §9 for the full brand-spec checklist that includes the popup CSS.
 
@@ -1960,6 +1960,29 @@ Extends `convertProspectToCustomer()` to handle the high-priority gaps per §5.5
 - Lint clean (no new warnings on changed files).
 
 **Deploy status:** committed as `48e6961` on `main`. **Pending user sign-off** before `wrangler deploy && node scripts/purge-cache.mjs`. Live verification will use the existing `tidy-test-account@proton.me` test login (Morgan, owner of "Morgan's Cleaning Co.") per the locked verification-script policy (no new signups).
+
+### 14.7b v0.7.2 — topnav popup footer "View all" → list page; remove redundant Customers sub-tab — **DEPLOYED 2026-08-14 04:08 EDT**
+
+Per user direction 2026-08-14. Small, focused change:
+
+- **"View all prospects" footer** in the Prospects popup now points at `/app/prospects/list` (was `/app/prospects`, the Overview — the footer was a 2-hop detour before).
+- **"View all customers" footer** in the Customers popup now points at `/app/customers/list` (same).
+- **The "Customers" sub-tab is removed from the Customers popup** (was 7 subtabs, now 6). The footer now does the same job — the dedicated sub-tab slot was redundant. Prospects never had a "Prospects" sub-tab in the popup, so no removal needed there.
+- **The Team popup has no "View all" footer.** Per user: "team doesn't need a view all button, the other pages are plenty good" — the Team Overview + Roster + Dispatch + Timesheet cover the full surface without needing a list view.
+
+**Implementation:**
+
+- `PARENT_TABS` in `app/src/lib/page.ts` gains an optional `viewAllHref` field. Prospects: `/app/prospects/list`. Customers: `/app/customers/list`. Team: undefined (no footer). Dashboard: undefined (no popup).
+- The popup footer renderer (`renderTopbarV3` in `lib/page.ts`) reads `tab.viewAllHref`. When undefined, no footer is rendered. When set, the footer link uses that href (not the parent tab's default `href`).
+- `CUSTOMERS_SUBTABS` in `app/src/lib/page.ts`: removed the "Customers" entry. 7 → 6 subtabs.
+
+**Tests:**
+
+- `app/src/lib/__tests__/page.test.ts` — "View all footer" test rewritten: asserts the Prospects + Customers popups have a footer pointing at the list page (matching the `<a href="...">View all ...</a>` pattern) and the Team popup has NO footer.
+- `app/src/lib/__tests__/page.test.ts` — "Customers has 6 subtabs" test updated: the label list no longer includes "Customers"; an extra assertion confirms the `/app/customers/list` href is NOT in the sub-tab list (only in the footer).
+- 32/32 page.test.ts pass. 674/674 full suite pass. Typecheck clean.
+
+**Deploy:** commit `176a332`, Worker `015b5017-700d-4619-8848-381910f2947a` (2026-08-14 04:08 EDT). Live verify: topnav on `https://tidyhq.app/app` — Prospects popup has 9 subtabs + footer → `/app/prospects/list`; Customers popup has 6 subtabs (was 7) + footer → `/app/customers/list`; Team popup has 4 non-future subtabs (Crews is `future: true`, renders as a span not an `<a>`) + NO footer. All checks pass.
 
 ### 14.8 PR-G: Search + Notifications — **NOT STARTED**
 
