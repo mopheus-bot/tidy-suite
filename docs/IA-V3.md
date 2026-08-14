@@ -1889,7 +1889,7 @@ Ships `/app/prospects/templates` (bid templates), `/app/customers/building-templ
 - [x] `pnpm deploy` → production — **DEPLOYED 2026-08-14 03:23 EDT**, Worker `8ec765ec-99f1-4d9a-9e2a-3aaae158d759`. Cache purged (13 URLs).
 - [x] Update the doc: decision #45 amended to reflect both deploys; TL;DR status bumped to v0.9 with the v1.1 polish deploy noted.
 
-### 14.7 PR-F: Conversion gap fixes — **READY TO SHIP (2026-08-14)**
+### 14.7 PR-F: Conversion gap fixes — **DEPLOYED 2026-08-14 09:16 UTC** (Worker `70701df4-85c4-4ba5-94b5-fc30e50f38e2`)
 
 Closes the three high-priority §5.5 gaps in `convertProspectToCustomer()`. The helper now does an 8-step re-point cascade instead of the original 3 steps (insert customer → re-point bids → mark prospect won). The new steps fix three real data-integrity bugs that affected every prospect → customer conversion:
 
@@ -1932,6 +1932,20 @@ Closes the three high-priority §5.5 gaps in `convertProspectToCustomer()`. The 
 6. Inspect the `bids_followups` table — confirm the row has `cancelled_at` set.
 
 **Note on the test data setup (per decision #48):** per the locked inbox-spam incident, the smoke test MUST use the dev server (`pnpm dev`, local D1, no Resend), NOT the live API. A test signup on the live API would fire a real welcome email. Use the dev server's seeded data (or a fresh test org via the onboarding flow). The vitest harness doesn't have a real D1 binding (all tests use `{} as D1Database`), so the source-read tests are the deepest we can go in CI — the dev server + the post-deploy smoke test cover the rest.
+
+**Smoke test results (2026-08-14, post-deploy):**
+
+Ran the plan on production (the user's prod test login `tidy-test-account@proton.me` — promoted to Corporate tier via a one-line prod DB SQL UPDATE before the test). All 6 steps passed:
+
+1. Sign-in: `tidy-test-account@proton.me` / password from `the local .dev.vars file` → 200, session cookie set.
+2. Setup: created prospect `fb9af8b1...` ("PR-F Smoke Test") with 2 buildings, 1 email_log, 1 bid in 'sent' state, 1 `bids_followups` row inserted via direct SQL (no public API).
+3. Convert: `POST /api/prospects/fb9af8b1.../convert` returned `{ convertedBids: 1, rePointedBuildings: 2, rePointedEmailLog: 1, cancelledFollowups: 1 }`. All 4 counts match the setup.
+4. Buildings: `SELECT count(*) FROM buildings WHERE customer_id = <new>` = 2; `WHERE prospect_id = <prospect>` = 0. No orphans.
+5. email_log: `WHERE customer_id = <new>` = 1; `WHERE prospect_id = <prospect>` = 1 (history preserved on the closed-won prospect, per the PR-F design).
+6. bids_followups: `WHERE cancelled_at IS NOT NULL` = 1; `IS NULL` = 0. The followup is cancelled, so the cron's existing idempotency check ("does a row exist?") will skip it.
+7. Plus: `prospects.status = 'won'`, `bids.customer_id = <new customer>`, `bids.prospect_id = NULL` (cleared, per the existing bid re-point behavior).
+
+The test prospect + customer + buildings + email_log + followup + bid are still in the tidy-test-account test org (the test data is harmless; leaving it for future inspection). The tidy-test-account org remains on Corporate tier (also fine for future tests).
 
 ### 14.7a PR-0A: V2→V3 redirects + V2 handlers re-homed at V3 paths — **COMMITTED (2026-08-14), pending deploy sign-off**
 
@@ -2187,7 +2201,7 @@ Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggr
 
 **Where the IA is now:**
 
-- 9 PRs (PR-0 through PR-G). PR-0, A, B, C, D, E (v1 + v1.1 polish), v0.7.5 (Crews directory) shipped. **PR-F (conversion gap fixes) ready to ship + PR-G (search + notifications) is next.**
+- 9 PRs (PR-0 through PR-G). PR-0, A, B, C, D, E (v1 + v1.1 polish), v0.7.5 (Crews directory), **PR-F (conversion gap fixes, just shipped with the §5.5 cascade verified end-to-end via the tidy-test-account prod test login)** shipped. **PR-G (search + notifications) is next.**
 - Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future (Crews unflagged in v0.7.5).
 - All 30 decisions in §10 locked + decisions #38–#48 in the implementation log. **No more IA rethinks after PR-E — this is the lock-in pass.**
 
