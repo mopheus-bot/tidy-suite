@@ -254,7 +254,10 @@ function renderCrewsPage(opts: RenderOpts): string {
       grid-column: 1 / -1;
       margin-top: 10px;
       display: flex; align-items: center; justify-content: space-between;
-      font-size: 12px; color: rgba(0, 0, 0, 0.55);
+      /* v0.7.6 a11y pass: solid color + bumped size. Previous
+       * rgba(0,0,0,0.55) at 12px = 4.6:1 (fails AAA). Solid
+       * #4a4458 at 13px = 8.13:1. */
+      font-size: 13px; color: #4a4458;
       font-family: 'Inter', system-ui, sans-serif;
     }
     .crew-card-last-active {
@@ -263,9 +266,19 @@ function renderCrewsPage(opts: RenderOpts): string {
     .crew-card-empty {
       text-align: center;
       padding: 36px 24px;
-      color: rgba(0, 0, 0, 0.65);
+      /* v0.7.6 a11y pass: solid color. */
+      color: #4a4458;
     }
     .crew-card-empty-cta { margin-top: 20px; }
+    /* v0.7.6 a11y pass: explicit keyboard focus state for
+     * the crew card. The card is an <a>, so the browser's
+     * default focus ring applies, but the hover bg (rgba
+     * purple wash) can hide a thin focus ring. Use a 2px
+     * solid outline that always shows. */
+    .crew-card:focus-visible {
+      outline: 2px solid var(--primary, #663399);
+      outline-offset: 2px;
+    }
   </style>`;
 
   return renderShell({

@@ -552,3 +552,212 @@ describe('search modal close-on-blurb-click + close-on-Enter (PR-G UX fix, 2026-
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// v0.7.6 a11y pass (2026-08-14) — parent tab hover text + topbar
+// modal accessibility regressions.
+//
+// The previous a11y sweep (A11Y-SWEEP.md, closed 2026-08-13
+// with 0 violations) shipped BEFORE PR-A (the new topbar V3
+// with parent tabs + hover popup). PR-A + PR-G + v0.7.5
+// shipped without an a11y re-audit, and a regression snuck in:
+// the hover-popup description text was rgba(0,0,0,0.65) at
+// 12px = 6.64:1 contrast (fails WCAG AAA for small text) +
+// small font size = "hard to read" per user feedback.
+//
+// This pass:
+//   1. Replaces the rgba() colors with solid #4a4458 (8.13:1,
+//      passes AAA for 12px+).
+//   2. Bumps the description font size 12px → 13px.
+//   3. Adds focus-visible states to the search hits +
+//      bell drawer items (keyboard nav).
+//   4. Adds a focus-within ring on the search modal input wrap.
+//   5. Updates Crews page (v0.7.5) to use the same solid color.
+//
+// These tests lock the changes in place so a future refactor
+// doesn't regress to the rgba() colors.
+// ---------------------------------------------------------------------------
+
+describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
+  const pageSource = readFileSync(
+    join(__dirname, '..', 'page.ts'),
+    'utf-8',
+  );
+  const crewsSource = readFileSync(
+    join(__dirname, '..', '..', 'routes', 'app-team-crews.ts'),
+    'utf-8',
+  );
+
+  function extractCss(source: string, selector: string): string | null {
+    // Find a CSS rule starting with the selector and extract
+    // the contents up to the matching closing brace. This is
+    // a simple brace counter (not a real CSS parser — but
+    // sufficient for the locked, hand-written Tidy CSS).
+    const idx = source.indexOf(selector);
+    if (idx === -1) return null;
+    // Walk to the first '{' after the selector.
+    let depth = 0;
+    let start = -1;
+    for (let i = idx; i < source.length; i++) {
+      if (source[i] === '{') { start = i; depth = 1; break; }
+    }
+    if (start === -1) return null;
+    for (let i = start + 1; i < source.length; i++) {
+      if (source[i] === '{') depth++;
+      else if (source[i] === '}') { depth--; if (depth === 0) return source.slice(idx, i + 1); }
+    }
+    return null;
+  }
+
+  /** Strip CSS comments from a rule body. The a11y-pass
+   *  comments often mention the OLD value (e.g. "was
+   *  rgba(0,0,0,0.65)") for context — those would
+   *  false-positive the not-rgba assertion. */
+  function stripComments(s: string): string {
+    return s.replace(/\/\*[\s\S]*?\*\//g, '');
+  }
+
+  it('.subtab-desc uses a solid #4a4458 (was rgba(0,0,0,0.65))', () => {
+    const rule = extractCss(pageSource, '.subtab-desc {');
+    expect(rule, '.subtab-desc rule not found').not.toBeNull();
+    if (rule) {
+      // Strip CSS comments — the a11y-pass comment often quotes
+      // the OLD value for context, which would false-positive
+      // the not-rgba assertion.
+      const ruleNoComments = stripComments(rule);
+      // The description text must be a solid color, not an
+      // rgba with alpha < 1. The v0.7.6 fix swaps to #4a4458.
+      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+      expect(ruleNoComments).not.toMatch(/rgba\(\s*0,\s*0,\s*0,\s*0\.[56]\d?\)/);
+      // Font size must be at least 13px (was 12px — too small).
+      expect(ruleNoComments).toMatch(/font-size:\s*13px/);
+    }
+  });
+
+  it('.subtab.active .subtab-desc uses a solid #2a1a45 (was rgba(0,0,0,0.78))', () => {
+    const rule = extractCss(pageSource, '.subtab.active .subtab-desc {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#2a1a45\b/);
+    }
+  });
+
+  it('.parent-popup-section uses a solid #4a4458 (was rgba(0,0,0,0.55))', () => {
+    const rule = extractCss(pageSource, '.parent-popup-section {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+    }
+  });
+
+  it('.subtab-future-tag uses solid colors + 10px+ font (was 9px rgba)', () => {
+    const rule = extractCss(pageSource, '.subtab-future-tag {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+      expect(ruleNoComments).toMatch(/background:\s*#ebe2d2\b/);
+      expect(ruleNoComments).toMatch(/font-size:\s*10px/);
+    }
+  });
+
+  it('.topbar-search-hit-sub uses a solid #4a4458 at 13px (was rgba 0.6 12px)', () => {
+    const rule = extractCss(pageSource, '.topbar-search-hit-sub {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+      expect(ruleNoComments).toMatch(/font-size:\s*13px/);
+    }
+  });
+
+  it('.topbar-notif-sub uses a solid #4a4458 at 13px (was rgba 0.6 12px)', () => {
+    const rule = extractCss(pageSource, '.topbar-notif-sub {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+      expect(ruleNoComments).toMatch(/font-size:\s*13px/);
+    }
+  });
+
+  it('.topbar-notif-time uses a solid #4a4458 (was rgba 0.5)', () => {
+    const rule = extractCss(pageSource, '.topbar-notif-time {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+    }
+  });
+
+  it('.topbar-search-input::placeholder uses a solid #6a6470 (was rgba 0.45)', () => {
+    const rule = extractCss(pageSource, '.topbar-search-input::placeholder {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#6a6470\b/);
+    }
+  });
+
+  it('.topbar-search-hit has a :focus-visible outline (keyboard nav)', () => {
+    // The .topbar-search-hit:focus-visible selector appears
+    // TWICE in the source — first as a hover background
+    // (the existing rule), second as the new explicit outline
+    // (the v0.7.6 fix). The outline rule is the one that
+    // matters for keyboard nav. Search the source for the
+    // outline:2px solid pattern within ~1000 chars of the
+    // selector (the second rule is past the comment).
+    const idx = pageSource.indexOf('.topbar-search-hit:focus-visible {');
+    expect(idx, 'focus-visible rule not found on .topbar-search-hit').toBeGreaterThan(-1);
+    if (idx > -1) {
+      const slice = pageSource.slice(idx, idx + 1000);
+      expect(slice).toMatch(/outline:\s*2px solid/);
+    }
+  });
+
+  it('.topbar-notif has a :focus-visible outline (keyboard nav)', () => {
+    const idx = pageSource.indexOf('.topbar-notif:focus-visible {');
+    expect(idx, 'focus-visible rule not found on .topbar-notif').toBeGreaterThan(-1);
+    if (idx > -1) {
+      const slice = pageSource.slice(idx, idx + 1000);
+      expect(slice).toMatch(/outline:\s*2px solid/);
+    }
+  });
+
+  it('.topbar-search-input-wrap has a :focus-within ring (visible caret focus)', () => {
+    const rule = extractCss(pageSource, '.topbar-search-input-wrap:focus-within {');
+    expect(rule, 'focus-within rule not found').not.toBeNull();
+    if (rule) {
+      expect(rule).toMatch(/box-shadow:\s*inset/);
+    }
+  });
+
+  it('.crew-card has a :focus-visible outline (Crews page, v0.7.6)', () => {
+    const rule = extractCss(crewsSource, '.crew-card:focus-visible {');
+    expect(rule, 'focus-visible rule not found on .crew-card').not.toBeNull();
+    if (rule) {
+      expect(rule).toMatch(/outline:\s*2px solid/);
+    }
+  });
+
+  it('.crew-card-footer uses a solid #4a4458 at 13px (was rgba 0.55 12px)', () => {
+    const rule = extractCss(crewsSource, '.crew-card-footer {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+      expect(ruleNoComments).toMatch(/font-size:\s*13px/);
+    }
+  });
+
+  it('.crew-card-empty uses a solid #4a4458 (was rgba 0.65)', () => {
+    const rule = extractCss(crewsSource, '.crew-card-empty {');
+    expect(rule).not.toBeNull();
+    if (rule) {
+      const ruleNoComments = stripComments(rule);
+      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+    }
+  });
+});
