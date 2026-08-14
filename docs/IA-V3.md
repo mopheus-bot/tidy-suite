@@ -1925,6 +1925,25 @@ Extends `convertProspectToCustomer()` to handle the high-priority gaps per §5.5
 
 **FOLLOW-UP (deferred from PR-0A, 2026-08-14):** bring the **bids** sub-tab into the V3 popup pattern. Specifically: extend `app/src/routes/app-bids.ts` (the V2 bids list handler at `/app/prospects/bids`) to read `?bid=<id>` and `?new=1` query params, render the same detail / new-bid popups that the path-based `/:id` and `/new` sub-paths render today, and update the internal click handlers to use the V3 query-param URL shape. The internal links from the bids list to bid detail and to "New Bid" should use `?bid=` / `?new=1` instead of `/:id` / `/new`. The path-based `/:id` and `/new` routes can stay as fallback (or be removed) — TBD when the PR lands. **This work was explicitly raised by the user on 2026-08-14** ("we already have popups, right? what was the v3 benefit? what was the difference?") and deferred pending a follow-up PR. **Owners: TODO assign when PR scope is set.**
 
+**FOLLOW-UP SHIPPED (2026-08-14, commit `6f6a4e5`):** the bids sub-tab now uses the V3 popup pattern. The popup rendering (`renderEntityPopup(bidPopupConfig())` + `entityPopupScript(bidPopupConfig())`) was ALREADY in `app-bids.ts` from the previous developer's work — the popup body is shared via `lib/bid-popup.ts` with the kanban view (`app-bids-pipeline.ts`) and the lost-bids view (`app-lost-bids.ts`). The bid cards ALREADY had all the `data-entity-*` attrs the popup reads. The only thing missing was V3 URL hygiene:
+
+- **Bid card href:** was `/app/pipeline/bids/<id>` (V2 path, 301'd to V3). Now `/app/prospects/bids?bid=<id>` (V3 popup, no 301).
+- **"+ New bid" button:** was `/app/pipeline/bids/generator`. Now `/app/prospects/bids/generator`.
+- **"Import CSV" button:** was `/app/import`. Now `/app/prospects/import`.
+- **"View full bid" link (popup footer):** was `/app/pipeline/bids/<id>`. Now `/app/prospects/bids/<id>` (the path-based full-detail page is the V3 fallback).
+- **"Open in builder" link (popup footer, drafts only):** was `/app/pipeline/bids/new`. Now `/app/prospects/bids/new`.
+- **Customer link (popup body):** was `/app/pipeline/customers/<id>`. Now `/app/customers/list?customer=<id>` (V3 popup pattern for customers).
+- **Duplicate-handler redirect (script):** was `/app/pipeline/bids?bid=<id>`. Now `/app/prospects/bids?bid=<id>`.
+- **V0 `/app/bids/:id` redirect:** was path-based (`/app/prospects/bids/:id`). Now `/app/prospects/bids?bid=<id>` (V3 popup pattern).
+- **V2 `/app/pipeline/bids/:id` redirect:** was path-based. Now `/app/prospects/bids?bid=<id>` (V3 popup pattern).
+- **V0 `/app/bids/new` redirect:** was `/app/prospects/bids/new`. Now `/app/prospects/bids/generator` (V3 chooser, the create entry point — the bid popup is view-only per `lib/bid-popup.ts`, `supportsCreate: false`, because the bid builder is too complex for a popup).
+
+**Bid popup is view-only by design** (per `lib/bid-popup.ts` comment at the top of the file). The popup shows the full bid detail (status pill, customer, pricing, line items, share link, PDF row) with all the status-transition actions (Mark as sent, Mark as won, Mark as lost, Reopen as draft), the create-invoice, generate-PDF, create-share, send-for-signature, duplicate, and delete actions. The "View full bid →" link in the popup footer points at the path-based `/app/prospects/bids/<id>` route (the full-detail page with the Quick Edit panel for drafts and the longer status history) — that path is the V3 fallback for direct deep links.
+
+**The create flow is path-based:** the "+ New bid" button → `/app/prospects/bids/generator` (the V3 chooser) → 302 to `/app/prospects/bids/workspace` (free tier) or `/app/prospects/bids/chat` (paid). The multi-step new-bid form is also still live at `/app/prospects/bids/new` (for editing drafts, as the popup's "Open in builder" link uses). The `?new=1` query param does NOT open a popup (the bid popup is view-only); the user lands on the list and has to click "+ New bid" to go to the chooser. The V0 `/app/bids?new=1` URL still 301's to `/app/prospects/bids?new=1` (preserved query string) — the popup does not auto-open, but the list page renders. Acceptable for a URL nobody types.
+
+**Deploy:** Worker `34f0f3f5-b3cd-401f-bb52-c0de875ed069` (2026-08-14 03:55 EDT). 64/64 nav-redirects tests pass; 674/674 full suite. Live verify: `/app/prospects/bids?bid=8edfe9...` returns 200 with the popup HTML + bid card in the page; V0/V2 redirects return 301 to the V3 popup pattern.
+
 **What does NOT change:**
 
 - V0 redirect logic: only the target URLs for `/app/bids/new` and `/app/bids/:id` are updated. All other V0 redirects already point at the V3 paths where the handlers now live.
