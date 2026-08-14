@@ -102,14 +102,19 @@ describe('v0.7.7 — per-org building templates', () => {
       expect(migrationSource).toMatch(/ALTER TABLE\s+`building_templates_new`\s+RENAME TO\s+`building_templates`/);
     });
 
-    it('disables FKs at the start and re-enables + verifies at the end', () => {
+    it('rebuilds the `buildings` table before building_templates (FK ordering trap)', () => {
       // The `buildings` table has a FK pointing to building_templates.
       // SQLite won't let us drop the parent table while a child FK is
-      // in scope. We toggle PRAGMA foreign_keys to OFF for the
-      // recreate, then back to ON + foreign_key_check at the end.
-      expect(migrationSource).toMatch(/PRAGMA foreign_keys = OFF/);
-      expect(migrationSource).toMatch(/PRAGMA foreign_keys = ON/);
-      expect(migrationSource).toMatch(/PRAGMA foreign_key_check/);
+      // in scope. The migration works around this by rebuilding
+      // `buildings` FIRST (dropping the FK), then rebuilding
+      // `building_templates`. The order matters — verify the
+      // buildings_new block appears before building_templates_new
+      // in the migration source.
+      const buildingsIdx = migrationSource.indexOf('CREATE TABLE `buildings_new`');
+      const btIdx = migrationSource.indexOf('CREATE TABLE `building_templates_new`');
+      expect(buildingsIdx, 'buildings_new block not found').toBeGreaterThan(0);
+      expect(btIdx, 'building_templates_new block not found').toBeGreaterThan(0);
+      expect(buildingsIdx, 'buildings must be rebuilt BEFORE building_templates (FK ordering)').toBeLessThan(btIdx);
     });
 
     it('rebuilds the `buildings` table without the template_segment FK', () => {
