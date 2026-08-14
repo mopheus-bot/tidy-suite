@@ -121,6 +121,23 @@ describe('renderTrialBanner', () => {
 });
 
 /**
+ * Extract the popup body for a given parent tab from the rendered
+ * topbar HTML. The topbar renders all parent popups in the same
+ * output, so a per-popup test needs to scope to a single popup
+ * before checking. The popup opens with `<div class="parent-popup"
+ * data-parent-popup ...>` (preceded by a `<div class="parent-tab-wrap"
+ * data-parent="X">`) and ends at the next `parent-popup` block or
+ * the closing `</div></div>` of the wrap.
+ */
+function extractPopup(html: string, parent: 'prospects' | 'customers' | 'team'): string {
+  const re = new RegExp(
+    '<div class="parent-tab-wrap" data-parent="' + parent + '">[\\s\\S]*?<div class="parent-popup" role="menu" aria-label="[\\s\\S]*?</div>\\s*</div>'
+  );
+  const m = html.match(re);
+  return m ? m[0] : '';
+}
+
+/**
  * Tests for the §21 topbar hamburger menu (v0.9.1).
  *
  * The 5 topbar items (org picker, Profile, Settings, Concierge, Sign out)
@@ -186,37 +203,49 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     const html = renderShell(baseOpts('/app/prospects'));
     expect(html).toContain('data-parent="prospects"');
     expect(html).toContain('data-parent-popup');
-    // 4 of the 9 subtabs are "future" (PR-E and other upcoming work)
-    // — they render the label + a "Coming soon" tag inside the
-    // <span class="subtab-label"> wrapper. Match the labels as
-    // substrings so the future-tag suffix doesn't break the match.
+    // IA-V3 PR-E (2026-08-14): Bid Templates is now a real surface
+    // (`/app/prospects/templates`). No subtabs in the Prospects
+    // popup are "future" anymore. Match the labels as substrings
+    // so any future wrapper changes don't break the test.
     for (const label of ['Overview', 'Bid Pipeline', 'Bids', 'New Bid', 'Lost Bids', 'Bid Templates', 'Price Profiles', 'Communications', 'Import']) {
       expect(html).toContain(`>${label}`);
     }
-    // Future subtabs render the "Coming soon" tag.
-    expect(html).toContain('Coming soon');
-    // Future subtabs render as <span> (not <a>) so the link is
-    // non-clickable — but the popup still lists them so the user
-    // can see the planned surface.
-    expect(html).toContain('<span class="subtab future"');
+    // All 9 Prospects subtabs are real — no future subtab
+    // marker inside the Prospects popup. We check the popup
+    // body (between the Prospects <div class="parent-popup">
+    // and the next parent's <div class="parent-popup">), not
+    // the whole HTML — the Team popup (which still has the
+    // future "Crews" subtab per §9.5) renders on every page.
+    const prospectsPopup = extractPopup(html, 'prospects');
+    expect(prospectsPopup).not.toContain('class="subtab future"');
   });
 
   it('Customers has a hover-popup with all 7 subtabs per IA-V3.md §3.2', () => {
     const html = renderShell(baseOpts('/app/customers'));
     expect(html).toContain('data-parent="customers"');
+    // IA-V3 PR-E (2026-08-14): Contracts is now a STUB page
+    // (real entity ships in v2 M1) and Building Templates is a
+    // real surface. No subtabs in the Customers popup are
+    // "future" anymore.
     for (const label of ['Overview', 'Customers', 'Contracts', 'Invoices', 'Schedule', 'Building Templates', 'Communications']) {
       expect(html).toContain(`>${label}`);
     }
-    expect(html).toContain('Coming soon');
+    const customersPopup = extractPopup(html, 'customers');
+    expect(customersPopup).not.toContain('class="subtab future"');
   });
 
   it('Team has a hover-popup with all 5 subtabs per IA-V3.md §3.2', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
+    // IA-V3 PR-E (2026-08-14): Crews is still future (no
+    // `crews` data model — deferred to v2 M1). The remaining
+    // 4 subtabs are real.
     for (const label of ['Overview', 'Roster', 'Crews', 'Dispatch', 'Timesheet']) {
       expect(html).toContain(`>${label}`);
     }
+    // Crews is the only "future" subtab in the Team popup.
     expect(html).toContain('Coming soon');
+    expect(html).toContain('<span class="subtab future"');
   });
 
   it('Each popup has a "View all [section] →" footer (per IA-V3 brand polish 2026-08-14)', () => {

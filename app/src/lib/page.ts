@@ -6891,7 +6891,7 @@ export const PROSPECTS_SUBTABS: SubtabItem[] = [
   { label: 'Bids',             href: '/app/prospects/bids',              description: 'All bids. Searchable, filterable, sortable list.' },
   { label: 'New Bid',          href: '/app/prospects/bids/generator',    description: 'The bid generator entry point (chooser).' },
   { label: 'Lost Bids',        href: '/app/prospects/lost',              description: 'Closed-lost. Re-engagement queue.' },
-  { label: 'Bid Templates',    href: '/app/prospects/templates',         description: 'The bid template library (line item presets).', future: true },
+  { label: 'Bid Templates',    href: '/app/prospects/templates',         description: 'The bid template library (line item presets).' },
   { label: 'Price Profiles',   href: '/app/prospects/profiles',          description: 'The global rate library.' },
   { label: 'Communications',   href: '/app/prospects/comms',             description: 'Pre-sale emails. Outreach, bid follow-ups, re-engagement.' },
   { label: 'Import',           href: '/app/prospects/import',            description: 'CSV import of bids / prospects.' },
@@ -6900,10 +6900,10 @@ export const PROSPECTS_SUBTABS: SubtabItem[] = [
 export const CUSTOMERS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Active contracts + invoices + visits.' },
   { label: 'Customers',           href: '/app/customers/list',                   description: 'All customers. Searchable data table.' },
-  { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.', future: true },
+  { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.' },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
   { label: 'Schedule',            href: '/app/customers/schedule',               description: 'When visits happen. Customer-side calendar view.' },
-  { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets).', future: true },
+  { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets).' },
   { label: 'Communications',      href: '/app/customers/comms',                  description: 'Outbound emails. Threaded per-customer.' },
 ];
 
