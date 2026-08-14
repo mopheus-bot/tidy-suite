@@ -1,6 +1,6 @@
 # BID-GENERATOR.md — The new bid creation flow
 
-> **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13, commit 5712489** (v1 picker-trigger pattern + rewind action; 646 tests pass). PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per user direction 2026-08-13.
+> **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13, commit 5712489** (v1 picker-trigger pattern + rewind action; 646 tests pass). **Chooser simplified to a tier-router 2026-08-13, commit 25bc668** (Free → workspace, Paid → chat; "Skip to manual builder" link added in chat page head). PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per user direction 2026-08-13.
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `NAV-RESTRUCTURE.md` (where this lives in the new URL plan, incl. the Pipeline tab-subnav shape) · `LLM-SHIFT-PLAN.md` (AI metering model) · `PRICING-DECISION-LOG.md` (AI tier gates) · `PRODUCT.md` §1 (the bid is the wedge) · `V2-PLAN.md` M0 (AI bid review is the v2 sibling feature)
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -164,13 +164,23 @@ Each step's answer saves to the bid. If the operator closes the chat mid-way, th
 
 ### Q6: How are the three entry points discoverable?
 
-**A: A "New Bid" button in three places, each opening a dropdown of the three options:**
+**A: One entry point per tier, plus an "Use AI to draft" link for Pro+ — the chooser is a thin tier-router, not a 3-card page (locked 2026-08-13).**
 
-1. **Dashboard CTA** — big purple button, sparkle icon, "+ New Bid". Click → dropdown: "Build manually / Build with AI / Build with chat".
-2. **Bids list page** — top-right, same button.
-3. **Pipeline kanban** — "New Bid" in the action bar.
+The previous 3-card chooser (v1 manual / v2 AI / v3 chat) was simplified: one default path per tier means the operator never has to pick. The `/app/pipeline/bids/generator` URL is now a tier-router that 302s:
 
-The dropdown shows tier-gated options. On Free / Solo, "Build with AI" is shown but disabled with a tooltip "Upgrade to Pro to use AI drafting." "Build with chat" is enabled (programmatic mode is Solo+).
+- **Free** → `/app/pipeline/bids/workspace` (manual builder, all tiers)
+- **Paid (Solo+)** → `/app/pipeline/bids/chat` (guided chat, the default for paid)
+
+The "All Bids" header, dashboard "+ New Bid" button, and kanban action bar all still point at the chooser URL, so no call-site updates were needed — the 302 handles the routing.
+
+**Why the chat is the default for paid:** the chat's Review step creates a bid and redirects to the same `/app/pipeline/bids/workspace?from=<bidId>` with the fields pre-filled, so both paths land on the same destination. The chat is just a guided entry into the manual builder. Paid users who prefer the raw workspace can use the "Skip to manual builder →" link in the chat's page head.
+
+**The "Use AI to draft" option** is reachable as a small text link from the workspace's left column (Pro+ only) or directly at `/app/pipeline/bids/ai-draft`. Free users see it as an "Upgrade to Pro to use AI drafting" link.
+
+**Tier-gating summary (locked 2026-08-13):**
+- Manual builder (`/app/pipeline/bids/workspace`): all tiers (Free+). No gate.
+- Guided chat (`/app/pipeline/bids/chat`): Solo+ (gated to Free; upsell). Skip-to-manual link visible to all on the chat (only paid reach the chat anyway).
+- AI draft (`/app/pipeline/bids/ai-draft`): Pro+ (gated to Free + Solo; upsell).
 
 ---
 
