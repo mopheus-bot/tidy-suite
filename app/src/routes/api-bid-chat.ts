@@ -382,6 +382,16 @@ async function commitChatToBid(
     title: answers.title,
     coverSubtitle,
     notes: answers.notes ?? null,
+    // Chat-captured numRooms + segment. The workspace pre-fills
+    // these from the bid row (migration 0032, 2026-08-13).
+    // Validate segment against the enum at the application
+    // layer — the chat's coerce step only allows
+    // 'commercial' | 'residential' so the runtime type is
+    // narrowed, but Drizzle's insert type widens to string.
+    numRooms: typeof answers.numRooms === 'number' ? answers.numRooms : null,
+    segment: answers.segment === 'commercial' || answers.segment === 'residential'
+      ? answers.segment
+      : null,
     visitsPerMonth,
     status: 'draft',
     totalCents: calc.subtotals.perVisitCents,

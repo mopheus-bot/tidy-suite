@@ -112,6 +112,8 @@ appBidWorkspace.get('/', async (c) => {
     priceProfileId: string | null;
     profileName: string | null;
     visitsPerMonth: number;
+    numRooms: number | null;
+    segment: 'commercial' | 'residential' | null;
   };
   let prefill: Prefill = {
     title: '', coverSubtitle: '', notes: '',
@@ -119,6 +121,7 @@ appBidWorkspace.get('/', async (c) => {
     buildingId: null, buildingName: null,
     priceProfileId: null, profileName: null,
     visitsPerMonth: 0,
+    numRooms: null, segment: null,
   };
   if (fromBidId) {
     const bidRow = await db
@@ -132,6 +135,8 @@ appBidWorkspace.get('/', async (c) => {
         priceProfileId: schema.bids.priceProfileId,
         visitsPerMonth: schema.bids.visitsPerMonth,
         notes: schema.bids.notes,
+        numRooms: schema.bids.numRooms,
+        segment: schema.bids.segment,
       })
       .from(schema.bids)
       .where(and(eq(schema.bids.id, fromBidId), eq(schema.bids.orgId, orgId)))
@@ -151,6 +156,13 @@ appBidWorkspace.get('/', async (c) => {
         buildingId: bid.buildingId,
         priceProfileId: bid.priceProfileId,
         visitsPerMonth: bid.visitsPerMonth ?? 0,
+        numRooms: bid.numRooms,
+        // Narrow the segment string to the enum at the application
+        // layer; the DB stores text and the chat only ever writes
+        // 'commercial' | 'residential' | null.
+        segment: bid.segment === 'commercial' || bid.segment === 'residential'
+          ? bid.segment
+          : null,
         customerName: null, buildingName: null, profileName: null,
       };
     }
@@ -284,6 +296,8 @@ appBidWorkspace.get('/', async (c) => {
   const coverSubtitlePrefill = escape(prefill.coverSubtitle);
   const notesPrefill = escape(prefill.notes);
   const visitsPrefill = String(prefill.visitsPerMonth);
+  const numRoomsPrefill = prefill.numRooms != null ? String(prefill.numRooms) : '';
+  const segmentPrefill: 'commercial' | 'residential' | null = prefill.segment;
   const recurringOn = prefill.visitsPerMonth > 0;
   const recurringAttr = recurringOn ? '1' : '0';
   const recurringPressed = recurringOn ? 'true' : 'false';
@@ -355,6 +369,29 @@ appBidWorkspace.get('/', async (c) => {
                         <span class="blurb-status" id="notes-status" aria-live="polite"></span>
                       </label>
                       <textarea id="notes" name="notes" rows="6" maxlength="2000" placeholder="e.g. Walked the building 6/14. Customer prefers non-toxic products.">${notesPrefill}</textarea>
+                    </div>
+                    <div class="bid-workspace-header-grid">
+                      <div class="field">
+                        <label for="numRooms">Rooms
+                          <span class="blurb-status" id="numRooms-status" aria-live="polite"></span>
+                        </label>
+                        <input id="numRooms" name="numRooms" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="e.g. 8" value="${numRoomsPrefill}" />
+                      </div>
+                      <div class="field">
+                        <label>Segment
+                          <span class="blurb-status" id="segment-status" aria-live="polite"></span>
+                        </label>
+                        <div class="bid-segment-radio" role="radiogroup" aria-labelledby="segment-status">
+                          <label class="bid-segment-radio-option${segmentPrefill === 'commercial' ? ' bid-segment-radio-option--picked' : ''}">
+                            <input type="radio" name="segment" value="commercial"${segmentPrefill === 'commercial' ? ' checked' : ''} />
+                            <span>Commercial</span>
+                          </label>
+                          <label class="bid-segment-radio-option${segmentPrefill === 'residential' ? ' bid-segment-radio-option--picked' : ''}">
+                            <input type="radio" name="segment" value="residential"${segmentPrefill === 'residential' ? ' checked' : ''} />
+                            <span>Residential</span>
+                          </label>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -738,6 +775,59 @@ appBidWorkspace.get('/', async (c) => {
         }
         @media (max-width: 880px) {
           .bid-workspace-header { grid-template-columns: 1fr; }
+        }
+        /* Second row in the header card: numRooms + segment.
+           Migration 0032 (2026-08-13) added the columns; the workspace
+           form now has a slot for them. Sits under the title/cover/
+           notes row, same 3-col grid on wide viewports, stacks on
+           narrow. */
+        .bid-workspace-header-grid {
+          display: grid;
+          grid-template-columns: 1fr 2fr;
+          gap: 16px;
+          margin-top: 14px;
+        }
+        @media (max-width: 880px) {
+          .bid-workspace-header-grid { grid-template-columns: 1fr; }
+        }
+        .bid-workspace-header-grid input[type="number"] {
+          border-radius: 14px;
+          padding: 12px 16px;
+        }
+        .bid-segment-radio {
+          display: flex;
+          gap: 8px;
+          align-items: stretch;
+        }
+        .bid-segment-radio-option {
+          flex: 1 1 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          min-height: 48px;
+          padding: 12px 16px;
+          background: rgba(255, 255, 255, 0.6);
+          border: 1px solid rgba(36, 21, 56, 0.18);
+          border-radius: 12px;
+          font-size: 14px;
+          font-weight: 500;
+          color: var(--ink);
+          cursor: pointer;
+          transition: background 150ms ease, border-color 150ms ease;
+        }
+        .bid-segment-radio-option:hover {
+          background: #fff;
+          border-color: var(--primary);
+        }
+        .bid-segment-radio-option input[type="radio"] {
+          margin: 0;
+          accent-color: var(--primary);
+        }
+        .bid-segment-radio-option--picked {
+          background: #fff;
+          border-color: var(--primary);
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 22%, transparent);
         }
         /* The 3 multi-line text entries in the header (coverSubtitle,
            notes) use the canonical TidySuite form-textarea shape: 18px
