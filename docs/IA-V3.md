@@ -1984,6 +1984,75 @@ Per user direction 2026-08-14. Small, focused change:
 
 **Deploy:** commit `176a332`, Worker `015b5017-700d-4619-8848-381910f2947a` (2026-08-14 04:08 EDT). Live verify: topnav on `https://tidyhq.app/app` — Prospects popup has 9 subtabs + footer → `/app/prospects/list`; Customers popup has 6 subtabs (was 7) + footer → `/app/customers/list`; Team popup has 4 non-future subtabs (Crews is `future: true`, renders as a span not an `<a>`) + NO footer. All checks pass.
 
+### 14.7c v0.7.3 — pre-launch tier-gate fix + Prospects sub-tab reorder + building templates new + Import move — **DEPLOYED 2026-08-14 04:38 EDT**
+
+User direction 2026-08-14. Pre-launch fixes + sub-tab restructure + new entity-popup surface, all in one PR (commit `bd10298` + dashboard V3-href follow-up `c66b290`).
+
+**Pre-launch tier-gate fix (the critical one):**
+
+Per user direction "do (a) for all features and all tiers. put it down as a final check before launch." All tier-gated pages now render an "X is a Y feature" cream-card upgrade stub when the user's tier is below the required tier. No more 302 → `/` (the marketing site, which was confusing).
+
+The bug: `/app/customers/schedule` and `/app/team/dispatch` (the two Corporate-tier-gated pages) were 302-ing to `/` for Solo users. The original middleware read `c.get('user')` without first setting it — every request hit a 302 because the user context was never populated. Fixed by reading the session from the cookie + setting `c.set('user', ...)` before the tier check, matching the pattern in `app-customers.ts` / `app-prospects.ts`. The 4 other tier-gated pages (`templates`, `building-templates`, `comms`, `building-templates`) were already working — they used the correct pattern.
+
+**New shared helper** `app/src/lib/upgrade-stub.ts` (renderUpgradeStub function) — extracts the "X is a Y feature" cream-card pattern. The 4 working pages (`comms` × 2, `templates`, `schedule`, `dispatch`) all use the helper now (single place to update copy / structure). The 5-page audit covers:
+
+| Page | Required tier | Status before | Status after |
+|---|---|---|---|
+| `/app/prospects/templates` | Solo+ | 200 + upgrade stub (working) | 200 + upgrade stub (refactored to helper) |
+| `/app/prospects/comms` | Solo+ | 200 + upgrade stub (working) | 200 + upgrade stub (refactored to helper) |
+| `/app/customers/comms` | Solo+ | 200 + upgrade stub (working) | 200 + upgrade stub (refactored to helper) |
+| `/app/customers/building-templates` | Solo+ | 200 + STUB ("Coming in v2 M1") | 200 + STUB (unchanged — entity ships in v2 M1) |
+| `/app/customers/schedule` | Corporate | **302 → /** (BUG) | 200 + upgrade stub ✓ |
+| `/app/team/dispatch` | Corporate | **302 → /** (BUG) | 200 + upgrade stub ✓ |
+
+**Final pre-launch check pattern (locked 2026-08-14):** every new tier-gated feature must use the `renderUpgradeStub()` helper from `app/src/lib/upgrade-stub.ts`. The 3 params are `featureName` (title-cased), `requiredTier` (from `lib/auth-middleware.ts`'s `Tier` enum), and `pitch` (one-sentence plain-language pitch). Future audits can grep the codebase for `if (!hasTierAtLeast(tier, '...'))` and verify the stub uses the helper.
+
+**Prospects sub-tab reorder + rename (per user direction):**
+
+New order tuned for the daily-driver workflow:
+
+1. Overview (section home, unchanged)
+2. **Pipeline** (was "Bid Pipeline" — operator's word for the whole bid lifecycle)
+3. **Bid Generator** (was "New Bid" — matches the chooser URL `/app/prospects/bids/generator`)
+4. Bid Templates (up from position 6 — adjacent to the Bid Generator so the operator's natural flow is: build → save as template → build again)
+5. **Re-Engagement** (was "Lost Bids" — clearer about what the surface is for)
+6. **All Bids** (was "Bids" — unambiguous; "Bids" was ambiguous vs the Bid Pipeline)
+7. **Building Templates** (NEW in Prospects popup — shared with Customers per user "need access here too")
+8. Price Profiles (unchanged position)
+9. Communications (unchanged position)
++ "View all Prospects" footer (existing, unchanged — points at `/app/prospects/list` from the v0.7.2 fix)
+
+**Import is REMOVED from the Prospects popup.** Per user direction: "Import always lives in the dashboard, and we can add a button in the avatar popup." The Import page itself stays at `/app/prospects/import`; the discovery surface moves to:
+- Dashboard widget (existing — updated from `/app/import` to `/app/prospects/import` for direct navigation)
+- Avatar popup (new item — "Import data" between the user/config section and Help & feedback)
+- Building Templates was a missing surface — now in the Prospects popup too
+
+**Building templates "+ New" button + popup (per user direction):**
+
+The `/app/customers/building-templates` page had a "+ New customer" button (which was wrong — building templates are a global library, not a customer record). Replaced with "+ New building template":
+
+- **POST /api/building-templates** — new endpoint. Owner-only (same gate as `/app/org-settings` billing email FROM). Validates: `segment` (required, lowercase letters/digits/dashes/underscores, 64-char max, unique), `label` (required), `appliesTo` (must be `commercial` / `residential` / `both`), `areaDefaults` (required, non-empty array of `{name, ...}`), `description` (optional), `hint` (optional). Returns 201 + the new template. 401 / 403 / 400 / 409 error responses.
+- **Button visibility:** the button is rendered for everyone (so the operator can discover the action). For non-owners, it's disabled with "Owner role required" tooltip + opacity 0.55. The popup also disables the submit button for non-owners.
+- **Popup form** uses a JSON textarea for `areaDefaults` in v1 (a dynamic row editor is a follow-up per IA-V3 §14.7d — the JSON textarea is a v1.0 shortcut). On success: full page reload (operator creates templates occasionally; a client-side diff is overkill).
+- **Follow-up:** per-org templates — the global template table would need an `org_id` column. Currently templates created via POST are GLOBAL (visible to every org). The migration is out of scope for v0.7.3.
+
+**Open questions, user direction captured (deferred work):**
+
+- **Import page → approve/edit/disapprove** (user asked). My recommendation: add a staging-table pattern to the CSV import flow (drop CSV → land in `pending_imports` → review row-by-row → bulk commit). Pure UX work on data we already own. **Defer provider signups (Housecall Pro, Jobber, ServiceTitan) until users tell us which providers matter.** Filed in IA-V3 §14.7d.
+- **"All / prospects / customers" pill toggle for shared data pages** (user asked). My recommendation: **don't add the toggle.** The data is already polymorphic and entity-scoped via the URL (the customers list shows only customer buildings; the prospects list shows only prospect buildings; the conversion re-points the building FK atomically). The toggle adds cognitive load + a query param + an empty-state UX. Power users can navigate via the topnav. **Locked as a design decision** in IA-V3 §3 — entity-scoped, no toggle.
+
+**Tests:** 32/32 page.test.ts (new Prospects sub-tab order, 9 sub-tab rows, no old names, avatar popup contains "Import data"). 674/674 full suite. Typecheck + lint clean on changed files.
+
+**Deploy:** commit `bd10298` (Worker `fd7a0022`) + commit `c66b290` (Worker `d619bc9a`). All 13 live-verify checks pass:
+- `/app/customers/schedule` → 200 with upgrade stub (was 302)
+- `/app/team/dispatch` → 200 with upgrade stub (was 302)
+- Other tier-gated pages still work
+- Topnav Prospects popup has the new 9 sub-tabs in the new order, with Building Templates included
+- `/app/customers/building-templates` has the + New button + popup form
+- POST `/api/building-templates` returns 201 (test created `verify-test-<ts>`)
+- Avatar popup has "Import data" with the V3 href
+- Dashboard v2 has the Import Data pill with the V3 href
+
 ### 14.8 PR-G: Search + Notifications — **NOT STARTED**
 
 Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggregation per §1.3.1).
