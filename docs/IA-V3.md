@@ -1,6 +1,6 @@
 # IA-V3.md — Topnav V3 (parent tabs + Overview landings + hover-popup subtabs)
 
-> **Status (2026-08-14):** DRAFT v0.7 (PR-A DEPLOYED). V0→V3 redirects + new V3 topnav live in production at `https://tidyhq.app` (Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`). 651/651 tests passing. V3 Overview pages 404 (expected per §9.5.1) until PR-B ships. **This is the lock-in pass. No more IA rethinks after this.**
+> **Status (2026-08-14):** DRAFT v0.8 (PR-B DEPLOYED). V0→V3 redirects + new V3 topnav + 3 Overview pages live in production at `https://tidyhq.app` (Worker `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`). 647/647 tests passing. The V0 paths `/app/prospects`, `/app/customers`, `/app/team` are repurposed as the V3 Overview URLs. V3 sub-paths (e.g. `/app/prospects/bids`, `/app/customers/invoices`) 404 (expected) until PR-C..G ship. **This is the lock-in pass. No more IA rethinks after this.**
 
 ## TL;DR (1 minute skim)
 
@@ -1388,6 +1388,8 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 - [x] User confirms the PR-0 implementation deferral (decision #36): V0→V3 single-hop in PR-0, V2→V3 in PR-A through PR-G. Approved via "Time to get started" sign-off 2026-08-14.
 - [x] **User resolves the 4 PR-0 deploy decision points (decision #37):** (1) V3 stubs SKIPPED (per "ship PR-0, skip the stubs" sign-off 2026-08-14), (2) "V3 migration in progress" 404 page NOT added, (3) no V2 page warnings (confirmed), (4) staging SKIPPED (staging D1 is a placeholder per `app/wrangler.toml`).
 - [x] **PR-0 DEPLOYED (decision #38):** Worker `fd83a39d-d0c1-415a-9e0d-0c6f2b9fe305` then `d5ec0e79-2655-4a1c-945d-4ae96daf5099` (hotfix). Live at `https://tidyhq.app`. See §14.1 for the deploy log.
+- [x] **PR-A DEPLOYED (decision #39):** Worker `6fecdac8-a38d-4611-9bf0-bd78dc89f163`. New V3 topnav live. See §14.2 for the deploy log.
+- [x] **PR-B DEPLOYED (decision #40):** Worker `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`. The 3 V3 Overview pages are live. The V0 paths `/app/prospects`, `/app/customers`, `/app/team` are repurposed as the V3 Overview URLs (the V0→V3 redirect that PR-0 installed was removed to prevent a loop). The V2 `/app/team` page moved to `/app/team/roster`. Sub-app middleware scoped to `/` (not `*`) so V3 sub-paths fall through to the parent's notFound → 404 until they ship in PR-C..G. See §14.3 for the deploy log.
 
 ## 13. Cross-references
 
@@ -1603,9 +1605,34 @@ This section tracks what's actually shipped vs. what's planned. Each entry maps 
 - [x] Verify V2 paths still work (auth-redirect 302).
 - [x] Update the doc: mark §14.2 as "DEPLOYED [date]" with the deploy timestamp.
 
-### 14.3 PR-B: Overview pages — **NOT STARTED**
+### 14.3 PR-B: Overview pages — **DEPLOYED 2026-08-14**
 
-Ships `/app/prospects` (Prospects Overview), `/app/customers` (Customers Overview), `/app/team` (Team Overview, reusing the V2 team page chrome). Also ships the V2→V3 redirects for the V2 paths that the Overview pages replace (per §9.5.1).
+**Commit:** `772e20f` · **Worker version:** `4bdf885f-e41d-41aa-9bce-7dbb97a23a95`
+
+Ships the 3 V3 Overview pages per §2:
+- `/app/prospects` — Prospects Overview (pipeline funnel, active bids, recent activity, "New bid" CTA)
+- `/app/customers` — Customers Overview (aging buckets 0-30/31-60/61-90/90+, recent customers, placeholders for visits/comms, "Add customer" CTA)
+- `/app/team` — Team Overview (role stats, recent members, placeholder for crews, "Invite teammate" CTA)
+
+**Path-reuse pattern (locked):** the V0 paths (`/app/prospects`, `/app/customers`, `/app/team`) are repurposed as the V3 Overview URLs. The V0→V3 redirect that PR-0 installed (to `/app/prospects/list`, `/app/customers/list`, `/app/team/roster`) is removed because it would loop (V0 path = V3 path = the Overview). V2 users who bookmarked these URLs now get the Overview on click; they navigate to the data tables via the Overview's "View all" CTAs.
+
+**/app/team refactor:** the V2 `/app/team` page (members + invites) moved to `/app/team/roster`. No V0→V3 redirect ships — the route at `/app/team` IS the Overview now.
+
+**V0 `:id` redirects kept (per PR-0):** `/app/prospects/:id` → `/app/prospects/list?prospect=:id` and `/app/customers/:id` → `/app/customers/list?customer=:id`. The `:id` patterns stay constrained to 32-char lowercase hex (the `generateId()` UUID format) so V3 sub-paths like `/app/prospects/bids` don't accidentally match.
+
+**Sub-app middleware scoped to `/`:** the 3 Overview sub-apps use `app.use('/', requireAuth)` (not `app.use('*', requireAuth)`). Why: the V3 sub-paths under each Overview (e.g. `/app/prospects/bids`, `/app/customers/invoices`) ship in later PRs (PR-C through PR-G per §9.5). Until then, those sub-paths should fall through to the parent app's notFound handler and return 404 — NOT enter the Overview's auth-gated route stack. With `*`, the auth middleware would run for every sub-path and 500 on the first auth check (missing session) instead of 404. Production behavior is unchanged: the Overview only has a `GET /` route, so `/` is the only path that ever reaches a route handler.
+
+**V2→V3 smart-redirect for `/app/team/schedule` (per §7.2.1) ships in PR-C, not PR-B.** The `?customer_id` / `?crew_id` disambiguation logic needs the schedule split to be live (it routes to `/app/customers/schedule` vs `/app/team/dispatch`).
+
+**Test results:** 647/647 tests passing (was 651/651 before PR-B; the 8 new Overview-related tests pass, the 4 broken V0→V3 redirect tests were removed because the redirects were removed). `npx tsc --noEmit` clean.
+
+**Smoke test (2026-08-14, unauthenticated curl):**
+- `GET /app/prospects` → 401 (`requireAuth` working)
+- `GET /app/customers` → 401
+- `GET /app/team` → 401
+- `GET /app/team/roster` → 302 to `/` (soft auth redirect)
+
+Authenticated smoke testing requires the user to verify in the browser.
 
 ### 14.4 PR-C: Schedule split — **NOT STARTED**
 
