@@ -1,6 +1,6 @@
 # BID-GENERATOR.md — The new bid creation flow
 
-> **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13** (commit pending; types clean, 646 tests pass). PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per user direction 2026-08-13.
+> **Status (2026-08-13):** PR 0 + PR 1 (all sub-slices + 6 polish passes) + PR 1d shipped 2026-08-12. **PR 3 (chat programmatic mode) shipped 2026-08-13, commit 5712489** (v1 picker-trigger pattern + rewind action; 646 tests pass). PR 2 (AI-draft) + PR 4 (chat LLM mode) deferred — waiting on LLM/AI work per user direction 2026-08-13.
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `NAV-RESTRUCTURE.md` (where this lives in the new URL plan, incl. the Pipeline tab-subnav shape) · `LLM-SHIFT-PLAN.md` (AI metering model) · `PRICING-DECISION-LOG.md` (AI tier gates) · `PRODUCT.md` §1 (the bid is the wedge) · `V2-PLAN.md` M0 (AI bid review is the v2 sibling feature)
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -157,6 +157,10 @@ Each module is independent. A bid with no building gets a bid with no building s
 Each step's answer saves to the bid. If the operator closes the chat mid-way, the partial bid is saved as a draft. Next time they open "Build with guided chat", they resume from where they left off.
 
 **The LLM chat** has the same shape but with LLM-interpreted open-ended questions. Same end state: workspace pre-filled.
+
+**Chat picker questions (customer / building / profile) — v1 picker-trigger pattern (locked 2026-08-13):** the chat's three select-kind questions (steps 2, 3, 8) use the same picker UI as the v1 workspace at `app-bid-workspace.ts:935-1000`. A `<button class="picker-trigger">` shows "— pick a X —" placeholder (monospace, 13px, gray) until picked, then the entity's name (15px, semibold) + a small detail line (address / sqft · customer / "default profile"). A `›` chevron on the right (single CSS `::after` character, not an SVG background — that was the bug in the v3 page that tiled wrong). A separate `+ New` button next to the trigger opens the quick-create dialog. The picked id lives in a hidden input that the form submit reads. This matches the v1 workspace so the operator sees the same picker everywhere.
+
+**Chat rewind action (locked 2026-08-13):** the chat's Back button POSTs `{action:"rewind"}` to `/api/bids/chat/step`. The API decrements `currentStep` without validation, keeps all answers, and the page reloads with the previous question's saved answer pre-filled. This lets the operator walk back through the chat to fix a typo without losing progress. The picker state (data-picked, trigger label, detail) is preserved on re-render because the saved answer is in `chat_sessions.answersJson`.
 
 ### Q6: How are the three entry points discoverable?
 
