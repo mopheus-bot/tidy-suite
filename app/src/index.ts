@@ -315,15 +315,14 @@ app.route('/app/outbound/invoices', appInvoiceDetail);
 // No URL change in NAV-RESTRUCTURE PR 2.
 app.route('/app/team', appTeam);
 
-// ----- NAV-RESTRUCTURE PR 2 (2026-08-11): 301 redirects for legacy URLs.
+// ----- NAV-RESTRUCTURE PR 2 (2026-08-11) + IA-V3 PR 0 (2026-08-14): 301 redirects for legacy URLs.
 //
-// The new canonical URLs are /app/pipeline/* and /app/money/* (per
-// docs/NAV-RESTRUCTURE.md §2). The legacy /app/{customers,buildings,
-// prospects,profiles,bids,lost-bids,invoices,buildings/*} URLs are
-// deprecated; they 301 to the new canonical URL. The redirect is
-// always 301 (permanent) so the browser caches it for future visits.
+// The V0→V2 redirects that landed in PR 2 (Pipeline tab) and PR 4
+// (M3 mounts) have been UPDATED in IA-V3 PR 0 to point at V3 paths
+// (per docs/IA-V3.md §7.2). The redirect is always 301 (permanent)
+// so the browser caches it for future visits. No DB query, no
+// template render — pure header + Location response.
 //
-// No DB query, no template render — pure header + Location response.
 // The /app/* Cache-Control: no-store middleware above also runs on
 // these redirects; that's intentional (per the lock at line ~95 the
 // middleware's purpose is to bust the entire /app/* surface cache
@@ -333,9 +332,14 @@ app.route('/app/team', appTeam);
 // the request's query string, so the helper below appends the
 // original ?qs onto the Location when present. This matters for
 // filters like /app/bids?status=draft — without preservation the
-// user would land on the unfiltered list. /app/buildings/:id
-// explicitly REPLACES the query string with ?building=:id (the
-// popup-pattern path for PR 3) and drops any other params.
+// user would land on the unfiltered list. Popup-pattern redirects
+// (/app/customers/:id → ?customer=:id, /app/bids/:id → ?bid=:id,
+// /app/invoices/:id → ?invoice=:id) explicitly REPLACE the query
+// string with the popup param and drop any other params — the
+// popup-id target IS the relevant state. The V2 popup-pattern
+// example was /app/buildings/:id → ?building=:id; the V3 update
+// uses the same shape but the target is now /app/customers/list
+// (the V3 customers list page) instead of /app/pipeline/customers.
 function navRedirect(c: Context, to: string, opts?: { replaceQuery?: string }) {
   let location = to;
   if (opts?.replaceQuery !== undefined) {
@@ -349,65 +353,76 @@ function navRedirect(c: Context, to: string, opts?: { replaceQuery?: string }) {
   return c.redirect(location, 301);
 }
 
-// /app/customers → /app/pipeline/customers (list)
-app.get('/app/customers', (c) => navRedirect(c, '/app/pipeline/customers'));
-// /app/customers/:id → /app/pipeline/customers/:id (preserved as separate
-// route in PR 2; PR 3 collapses detail to a popup on the list page).
-app.get('/app/customers/:id', (c) => navRedirect(c, `/app/pipeline/customers/${c.req.param('id')}`));
+// /app/customers → /app/customers/list (V3 customers list — was
+// /app/pipeline/customers in V2 per NAV-RESTRUCTURE PR 2).
+app.get('/app/customers', (c) => navRedirect(c, '/app/customers/list'));
+// /app/customers/:id → /app/customers/list?customer=:id (V3 popup
+// pattern — replaces V2's /app/pipeline/customers/:id separate-route
+// approach with the list+query-param popup pattern).
+app.get('/app/customers/:id', (c) => navRedirect(c, '/app/customers/list', { replaceQuery: `customer=${c.req.param('id')}` }));
 
-// /app/prospects → /app/pipeline/prospects
-app.get('/app/prospects', (c) => navRedirect(c, '/app/pipeline/prospects'));
-app.get('/app/prospects/:id', (c) => navRedirect(c, `/app/pipeline/prospects/${c.req.param('id')}`));
+// /app/prospects → /app/prospects/list (V3 prospects list — was
+// /app/pipeline/prospects in V2).
+app.get('/app/prospects', (c) => navRedirect(c, '/app/prospects/list'));
+// /app/prospects/:id → /app/prospects/list?prospect=:id (V3 popup
+// pattern).
+app.get('/app/prospects/:id', (c) => navRedirect(c, '/app/prospects/list', { replaceQuery: `prospect=${c.req.param('id')}` }));
 
-// /app/bids → /app/pipeline/bids (with sub-routes preserved in PR 2)
-app.get('/app/bids', (c) => navRedirect(c, '/app/pipeline/bids'));
-app.get('/app/bids/new', (c) => navRedirect(c, '/app/pipeline/bids/new'));
-app.get('/app/bids/:id', (c) => navRedirect(c, `/app/pipeline/bids/${c.req.param('id')}`));
+// /app/bids → /app/prospects/bids (V3 — was /app/pipeline/bids in V2).
+app.get('/app/bids', (c) => navRedirect(c, '/app/prospects/bids'));
+// /app/bids/new → /app/prospects/bids?new=1 (V3 popup pattern — V2
+// kept /app/pipeline/bids/new as a separate route, V3 collapses to
+// the bids list with ?new=1 per the IA-V3.md §3 popup pattern).
+app.get('/app/bids/new', (c) => navRedirect(c, '/app/prospects/bids', { replaceQuery: 'new=1' }));
+// /app/bids/:id → /app/prospects/bids?bid=:id (V3 popup pattern).
+app.get('/app/bids/:id', (c) => navRedirect(c, '/app/prospects/bids', { replaceQuery: `bid=${c.req.param('id')}` }));
 
-// /app/profiles → /app/pipeline/profiles
-app.get('/app/profiles', (c) => navRedirect(c, '/app/pipeline/profiles'));
+// /app/profiles → /app/prospects/profiles (V3 — was /app/pipeline/profiles in V2).
+app.get('/app/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));
 
-// /app/lost-bids → /app/pipeline/lost
-app.get('/app/lost-bids', (c) => navRedirect(c, '/app/pipeline/lost'));
+// /app/lost-bids → /app/prospects/lost (V3 — was /app/pipeline/lost in V2).
+app.get('/app/lost-bids', (c) => navRedirect(c, '/app/prospects/lost'));
 
-// /app/invoices → /app/outbound/invoices (list)
-app.get('/app/invoices', (c) => navRedirect(c, '/app/outbound/invoices'));
-// /app/invoices/:id → /app/outbound/invoices/:id (detail — collapses to a
-// popup in PR 3, but for PR 2 it stays as a separate route).
-app.get('/app/invoices/:id', (c) => navRedirect(c, `/app/outbound/invoices/${c.req.param('id')}`));
-// /app/money → /app/outbound/invoices (PR 2 → PR 5 rename: the
-// invoice list moved from /app/money to /app/outbound/invoices
-// when the Outbound section was created).
-app.get('/app/money', (c) => navRedirect(c, '/app/outbound/invoices'));
-app.get('/app/money/invoices', (c) => navRedirect(c, '/app/outbound/invoices'));
-app.get('/app/money/invoices/:id', (c) => navRedirect(c, `/app/outbound/invoices/${c.req.param('id')}`));
+// /app/invoices → /app/customers/invoices (V3 — was /app/outbound/invoices in V2).
+app.get('/app/invoices', (c) => navRedirect(c, '/app/customers/invoices'));
+// /app/invoices/:id → /app/customers/invoices?invoice=:id (V3 popup
+// pattern — V2 used /app/outbound/invoices/:id as a separate route).
+app.get('/app/invoices/:id', (c) => navRedirect(c, '/app/customers/invoices', { replaceQuery: `invoice=${c.req.param('id')}` }));
+// /app/money → /app/customers/invoices (V2's /app/money tab is gone
+// in V3; everything money-related is under Customers).
+app.get('/app/money', (c) => navRedirect(c, '/app/customers/invoices'));
+app.get('/app/money/invoices', (c) => navRedirect(c, '/app/customers/invoices'));
+app.get('/app/money/invoices/:id', (c) => navRedirect(c, '/app/customers/invoices', { replaceQuery: `invoice=${c.req.param('id')}` }));
 
-// /app/buildings → /app/pipeline/customers (buildings are a sub-resource
-// of customers in the new structure; the top-level buildings list is
-// gone — operators add buildings from inside a customer page).
-app.get('/app/buildings', (c) => navRedirect(c, '/app/pipeline/customers'));
-// /app/buildings/:id → /app/pipeline/customers?building=:id. The list
-// page reads the ?building query param and surfaces a banner
-// "Building <id> is now inside a customer page" (see app-customers.ts).
-// Any other query params on the source URL are dropped — the
-// building-id target IS the relevant state. PR 3's popup pattern
-// handles the proper "open the building popup" path.
+// /app/buildings → /app/customers/list (V3 — was /app/pipeline/customers in V2.
+// Buildings are a sub-resource of customers in both V2 and V3).
+app.get('/app/buildings', (c) => navRedirect(c, '/app/customers/list'));
+// /app/buildings/:id → /app/customers/list?building=:id. Same V2
+// shape, V3 target. The list page reads ?building and surfaces a
+// "This building is now inside a customer page" banner (the V3
+// customers list page will read this same query param — see
+// IA-V3.md §7.2 for the spec).
 app.get('/app/buildings/:id', (c) =>
-  navRedirect(c, '/app/pipeline/customers', { replaceQuery: `building=${c.req.param('id')}` })
+  navRedirect(c, '/app/customers/list', { replaceQuery: `building=${c.req.param('id')}` })
 );
 
-// ----- NAV-RESTRUCTURE PR 4 (2026-08-11): 301 redirects for M3 URLs.
+// ----- NAV-RESTRUCTURE PR 4 (2026-08-11) + IA-V3 PR 0 (2026-08-14): 301 redirects for M3 URLs.
 //
 // M3 (scheduling + timekeeping) was originally going to live at
 // /app/schedule and /app/timesheet. Per NAV-RESTRUCTURE, the
 // office-side M3 surfaces moved under /app/team/* (the people
-// surface). The crew surface (magic-link auth, /app/crew/*) stays
-// at /app/crew because the field worker is a different user. The
-// legacy /app/schedule/* and /app/timesheet* URLs are deprecated;
-// they 301 to the new canonical. Query strings are preserved.
-app.get('/app/schedule', (c) => navRedirect(c, '/app/team/schedule'));
-app.get('/app/schedule/new', (c) => navRedirect(c, '/app/team/schedule/new'));
-app.get('/app/schedule/:id', (c) => navRedirect(c, `/app/team/schedule/${c.req.param('id')}`));
+// surface). Per IA-V3, the schedule SPLIT into Customers > Schedule
+// (when visits happen) + Team > Dispatch (which crew is assigned).
+// The legacy /app/schedule/* URL 301s to /app/customers/schedule
+// (the customer-context default per IA-V3.md §7.2.1 — the smart
+// redirect logic based on ?customer_id / ?crew_id lives at the
+// V2 /app/team/schedule redirect in PR-C, not here, because
+// /app/schedule has no V2 query param to disambiguate from).
+// The crew surface (magic-link auth, /app/crew/*) stays at
+// /app/crew because the field worker is a different user.
+app.get('/app/schedule', (c) => navRedirect(c, '/app/customers/schedule'));
+app.get('/app/schedule/new', (c) => navRedirect(c, '/app/customers/schedule', { replaceQuery: 'new=1' }));
+app.get('/app/schedule/:id', (c) => navRedirect(c, '/app/customers/schedule', { replaceQuery: `entry=${c.req.param('id')}` }));
 app.get('/app/timesheet', (c) => navRedirect(c, '/app/team/timesheet'));
 app.get('/app/timesheet.csv', (c) => navRedirect(c, '/app/team/timesheet.csv'));
 
