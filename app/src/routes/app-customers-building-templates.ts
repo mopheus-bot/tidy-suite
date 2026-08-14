@@ -19,7 +19,7 @@
  * page ships.
  */
 import { Hono } from 'hono';
-import { asc } from 'drizzle-orm';
+import { asc, eq, isNull, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { safeJson } from '../lib/safe-json';
 import * as schema from '../db/schema';
@@ -54,6 +54,7 @@ type AreaDefault = {
 };
 
 type TemplateRow = {
+  id: string;
   segment: string;
   label: string;
   description: string | null;
@@ -63,9 +64,12 @@ type TemplateRow = {
   // The actual read is always a string; cast on entry.
   areaDefaults: string;
   hint: string | null;
+  // NULL = global seed; set = per-org customization (v0.7.7).
+  orgId: string | null;
 };
 
 type ViewModel = {
+  id: string;
   segment: string;
   label: string;
   description: string;
@@ -74,6 +78,9 @@ type ViewModel = {
   hint: string;
   areas: AreaDefault[];
   areaSummary: string;
+  // Per-org customs get a "Custom" badge so the operator can
+  // distinguish their org's overrides from the global seed.
+  isCustom: boolean;
 };
 
 function toViewModel(t: TemplateRow): ViewModel {
@@ -85,6 +92,7 @@ function toViewModel(t: TemplateRow): ViewModel {
     : sorted.map((a) => a.name + (typeof a.pct === 'number' ? ' (' + a.pct + '%)' : '')).join(' · ');
   const appliesToLabel = t.appliesTo === 'both' ? 'Commercial + Residential' : t.appliesTo === 'commercial' ? 'Commercial' : 'Residential';
   return {
+    id: t.id,
     segment: t.segment,
     label: t.label,
     description: t.description ?? '',
@@ -93,11 +101,20 @@ function toViewModel(t: TemplateRow): ViewModel {
     hint: t.hint ?? '',
     areas: sorted,
     areaSummary,
+    isCustom: t.orgId !== null,
   };
 }
 
 function buildTemplateCard(vm: ViewModel): string {
   const segmentId = 'bldgtpl-' + escape(vm.segment);
+  // The "Custom" badge on per-org cards. v0.7.7 — distinguishes
+  // the org's overrides from the global seed library. Amber pill
+  // (the brand's "this is YOUR thing" voice), uppercase
+  // monospace label, mirrors the visual language of the
+  // .bldgtpl-segment-pill but in amber.
+  const customBadge = vm.isCustom
+    ? ' <span class="bldgtpl-custom-badge" title="This is a per-org template — visible only to your org.">Custom</span>'
+    : '';
   const areaList = vm.areas.length === 0
     ? '<div class="bldgtpl-areas-empty">No area defaults — this template starts blank.</div>'
     : '<ul class="bldgtpl-areas">' + vm.areas.map((a) => {
@@ -106,11 +123,11 @@ function buildTemplateCard(vm: ViewModel): string {
         return '<li class="bldgtpl-area"><span class="bldgtpl-area-name">' + escape(a.name) + '</span>'
           + '<span class="bldgtpl-area-pct">' + pct + '</span>' + task + '</li>';
       }).join('') + '</ul>';
-  return '<article class="bldgtpl-card" id="' + segmentId + '" data-segment="' + escape(vm.segment) + '">'
+  return '<article class="bldgtpl-card" id="' + segmentId + '" data-segment="' + escape(vm.segment) + '" data-template-id="' + escape(vm.id) + '">'
     + '<header class="bldgtpl-head">'
     + '<div class="bldgtpl-head-left">'
     + '<span class="bldgtpl-eyebrow">' + escape(vm.appliesToLabel) + '</span>'
-    + '<h3 class="bldgtpl-title">' + escape(vm.label) + '</h3>'
+    + '<h3 class="bldgtpl-title">' + escape(vm.label) + customBadge + '</h3>'
     + '</div>'
     + '<span class="bldgtpl-segment-pill" title="Template key">' + escape(vm.segment) + '</span>'
     + '</header>'
@@ -131,7 +148,7 @@ function buildPageBody(opts: { rowsCount: number; cardsHtml: string; stylesHtml:
   const { rowsCount, cardsHtml, stylesHtml, canCreate } = opts;
   const pageSub = rowsCount === 0
     ? 'The building-template library is empty. Add a template with the + New button, or ask the Tidy team to run the seed script.'
-    : rowsCount + ' ' + (rowsCount === 1 ? 'segment' : 'segments') + ' · used as area defaults when you create a building. Owner-only writes.';
+    : rowsCount + ' ' + (rowsCount === 1 ? 'template' : 'templates') + ' · global seed library + your org\'s per-org customizations. Used as area defaults when you create a building. Owner-only writes.';
   // v0.7.3 (2026-08-14, user direction): added a "+ New building
   // template" button. The button is owner-only (POST /api/building-templates
   // is owner-only). When the operator isn't an owner, the button
@@ -322,6 +339,7 @@ function buildStyles(): string {
     + '.bldgtpl-eyebrow { display: inline-block; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--primary, #663399); margin-bottom: 4px; }'
     + '.bldgtpl-title { margin: 0; font-family: "Fraunces", Georgia, serif; font-size: 20px; font-weight: 600; color: var(--ink, #241538); line-height: 1.2; }'
     + '.bldgtpl-segment-pill { display: inline-block; flex-shrink: 0; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.06); color: #4a4458; }'
+    + '.bldgtpl-custom-badge { display: inline-block; vertical-align: 2px; margin-left: 8px; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 9px; font-weight: 700; letter-spacing: 0.10em; text-transform: uppercase; padding: 2px 7px; border-radius: 3px; color: #4a4458; background: #ebe2d2; }'
     + '.bldgtpl-desc { margin: 0; font-size: 13px; line-height: 1.5; color: rgba(0, 0, 0, 0.7); }'
     + '.bldgtpl-areas-wrap { background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 8px; padding: 12px 14px; }'
     + '.bldgtpl-areas-label { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #4a4458; margin-bottom: 8px; }'
@@ -355,19 +373,29 @@ appCustomersBuildingTemplates.get('/', async (c) => {
 
   const db = getDb(c.env.DB);
 
-  // Building templates are global seed data, NOT per-org. No tier
-  // gate (the user can't edit them — read-only). Anyone signed in
-  // can browse.
+  // v0.7.7 (2026-08-14, migration 0035) — the table is now
+  // per-org-scopeable. Show globals (org_id IS NULL) + the
+  // active org's per-org customizations. The list is small
+  // (~13 rows max: 12 globals + 0-1 per-org) and changes
+  // rarely, so the per-org filter is cheap.
   const rows = await db
     .select({
+      id: schema.buildingTemplates.id,
       segment: schema.buildingTemplates.segment,
       label: schema.buildingTemplates.label,
       description: schema.buildingTemplates.description,
       appliesTo: schema.buildingTemplates.appliesTo,
       areaDefaults: schema.buildingTemplates.areaDefaults,
       hint: schema.buildingTemplates.hint,
+      orgId: schema.buildingTemplates.orgId,
     })
     .from(schema.buildingTemplates)
+    .where(
+      or(
+        isNull(schema.buildingTemplates.orgId),
+        eq(schema.buildingTemplates.orgId, activeOrg.id),
+      ),
+    )
     .orderBy(asc(schema.buildingTemplates.label));
 
   const vms = (rows as TemplateRow[]).map(toViewModel);
