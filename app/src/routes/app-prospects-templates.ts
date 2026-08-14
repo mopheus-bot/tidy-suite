@@ -91,13 +91,20 @@ function buildTemplatesList(opts: {
     const lineCount = rowLineCount(r);
     const pill = '<span class="bid-template-pill">' + lineCount + ' ' + (lineCount === 1 ? 'line' : 'lines') + '</span>';
     const updatedAt = r.updatedAt instanceof Date ? r.updatedAt.toISOString() : r.updatedAt;
-    return '<li class="bid-template-item">'
-      + '<a class="bid-template-row" href="#" aria-label="Open ' + escape(r.name) + '">'
+    // Per IA-V3 §3: every populated popup is inline-editable. The
+    // full inline edit lands in a follow-up PR; for now the row
+    // shows a Delete action (the only edit affordance wired in
+    // v1). The Name + Updated cells are clickable-but-non-navigating
+    // so the row hover still works (the future inline-edit drawer
+    // will replace this with a click-to-open popup).
+    return '<li class="bid-template-item" data-template-id="' + escape(r.id) + '">'
+      + '<div class="bid-template-row" role="button" tabindex="0" aria-label="Open ' + escape(r.name) + ' (coming soon)">'
       + '<div class="bid-template-body">'
       + '<div class="bid-template-name">' + escape(r.name) + '</div>'
       + '<div class="bid-template-meta">' + pill + ' <span class="bid-template-updated" title="' + escape(String(updatedAt)) + '">Updated ' + escape(formatRelativeDate(updatedAt)) + '</span></div>'
       + '</div>'
-      + '</a>'
+      + '<button type="button" class="bid-template-delete" data-template-delete="' + escape(r.id) + '" aria-label="Delete template ' + escape(r.name) + '" title="Delete template">×</button>'
+      + '</div>'
       + '</li>';
   }).join('');
 
@@ -109,26 +116,52 @@ function buildTemplatesStyles(): string {
     + '.bid-template-list { list-style: none; padding: 0; margin: 0; }'
     + '.bid-template-item { border-bottom: 1px solid rgba(0, 0, 0, 0.06); }'
     + '.bid-template-item:last-child { border-bottom: 0; }'
-    + '.bid-template-row { display: block; padding: 14px 12px; text-decoration: none; color: var(--ink); transition: background 150ms ease; }'
-    + '.bid-template-row:hover { background: rgba(102, 51, 153, 0.04); }'
     + '.bid-template-name { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }'
     + '.bid-template-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: rgba(0, 0, 0, 0.55); }'
     + '.bid-template-pill { display: inline-block; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--primary, #663399) 12%, transparent); color: var(--primary, #663399); }'
     + '.bid-template-updated { color: rgba(0, 0, 0, 0.45); }'
+    // v2 polish: the row is now a div with a hover background + a
+    // trailing Delete button. The future inline-edit click target
+    // will be the body (not the Delete button).
+    + '.bid-template-row { display: flex; align-items: center; gap: 12px; padding: 14px 12px; cursor: pointer; transition: background 150ms ease; }'
+    + '.bid-template-row:hover { background: rgba(102, 51, 153, 0.04); }'
+    + '.bid-template-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary, #663399) 60%, transparent); outline-offset: -2px; border-radius: 6px; }'
+    + '.bid-template-body { flex: 1; min-width: 0; }'
+    + '.bid-template-delete { background: transparent; border: 0; color: rgba(0, 0, 0, 0.35); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; width: 32px; height: 32px; border-radius: 6px; flex-shrink: 0; opacity: 0; transition: opacity 150ms ease, background 150ms ease, color 150ms ease; }'
+    + '.bid-template-item:hover .bid-template-delete, .bid-template-delete:focus-visible { opacity: 1; }'
+    + '.bid-template-delete:hover { background: rgba(199, 90, 60, 0.12); color: #C75A3C; }'
     + '</style>';
 }
 
 function buildCreateBody(): string {
+  // Structured line-item editor. v1 polish (PR-E follow-up):
+  // the JSON textarea was unusable for casual users. This v2
+  // gives one row per line item, with add/remove + live totals.
+  // Submits to the same /api/bid-templates endpoint (the API
+  // contract didn't change — just the UI form shape).
   return '<form class="entity-popup-create-form" id="bid-template-create-form" data-entity-popup-form>'
     + '<div class="form-section">'
-    + '<label class="form-label" for="bt-name">Name</label>'
+    + '<label class="form-label" for="bt-name">Template name</label>'
     + '<input class="form-input" id="bt-name" name="name" required maxlength="120" placeholder="e.g. 3-bed deep clean" />'
+    + '<p class="form-hint">Give it a name you&rsquo;ll recognize when applying it to a new bid.</p>'
     + '</div>'
+
     + '<div class="form-section">'
-    + '<label class="form-label" for="bt-lineItems">Line items (JSON)</label>'
-    + '<textarea class="form-textarea" id="bt-lineItems" name="lineItems" required rows="10" placeholder=\'[{"description":"Kitchen","task":"Deep clean","hoursX100":300,"rateCentsPerHour":5500,"totalCents":16500}]\'></textarea>'
-    + '<p class="form-hint">Each line: <code>{description, task, hoursX100, rateCentsPerHour, totalCents}</code>. hoursX100 is hours × 100 (e.g. 3.5h = 350).</p>'
+    + '<div class="form-label-row">'
+    + '<label class="form-label" style="margin-bottom:0;">Line items</label>'
+    + '<span class="form-hint" id="bt-lineCount" style="margin:0;">0 lines</span>'
     + '</div>'
+    + '<div class="bt-rows" id="bt-rows" aria-label="Line items"></div>'
+    + '<button type="button" class="btn bt-add-row" id="bt-add-row">+ Add line item</button>'
+    + '</div>'
+
+    // Footer summary: live total of all line item totals (in $).
+    + '<div class="bt-summary" id="bt-summary" aria-live="polite">'
+    + '<span class="bt-summary-label">Total</span>'
+    + '<span class="bt-summary-value" id="bt-total">$0.00</span>'
+    + '<span class="bt-summary-hint" id="bt-hours">0.00 hrs</span>'
+    + '</div>'
+
     + '<div class="form-footer">'
     + '<div class="form-footer-right">'
     + '<button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>'
@@ -157,6 +190,42 @@ function buildPageBody(opts: { rowsCount: number; listHtml: string; stylesHtml: 
     + '<div class="cream-section" style="margin-top:24px;">' + listHtml + '</div>'
     + stylesHtml
     + '</div>';
+}
+
+// Per-row Delete handler. Wires every [data-template-delete]
+// button on the list to a DELETE /api/bid-templates/:id call
+// (the API route already exists per the V2 spec). On success
+// the row is removed and the page refreshed. On failure, a
+// toast shows the error. The Delete click stops propagation
+// so the row's future "open detail" click doesn't fire.
+//
+// Inline JS — same TS-template-literal-trap concern as
+// `popupScript`. The IIFE is built as a flat string. No
+// interpolation into the script (all values are static), so
+// the parser is happy.
+function buildListScript(): string {
+  return '<script>(function(){'
+    + 'document.querySelectorAll("[data-template-delete]").forEach(function(btn){'
+    + '  btn.addEventListener("click",function(ev){'
+    + '    ev.stopPropagation();'
+    + '    var id=btn.getAttribute("data-template-delete");'
+    + '    var li=btn.closest("li");'
+    + '    var name=li?li.querySelector(".bid-template-name").textContent:"";'
+    + '    if(!confirm("Delete template \\u201C"+name+"\\u201D? This can\\u2019t be undone."))return;'
+    + '    btn.disabled=true;'
+    + '    fetch("/api/bid-templates/"+encodeURIComponent(id),{method:"DELETE",credentials:"include",headers:{Accept:"application/json"}})'
+    + '      .then(function(r){'
+    + '        if(!r.ok)return r.text().then(function(t){throw new Error(t||("HTTP "+r.status));});'
+    + '        if(li)li.remove();'
+    + '        if(window.tidyToast)window.tidyToast("Template deleted.","success");'
+    + '      })'
+    + '      .catch(function(e){'
+    + '        if(window.tidyToast)window.tidyToast("Delete failed: "+(e&&e.message||"unknown"),"error");'
+    + '        btn.disabled=false;'
+    + '      });'
+    + '  });'
+    + '});'
+    + '})();</script>';
 }
 
 // =============================================================================
@@ -229,8 +298,166 @@ appProspectsTemplates.get('/', async (c) => {
   const showCreate = c.req.query('new') === '1';
   let popupHtml = '';
   if (showCreate) {
-    // Inline the entity-popup infra — just the dialog wrapper + the form.
-    popupHtml = '<div class="entity-popup" id="entityPopup_bidTemplate" data-entity-popup="bidTemplate" data-entity-query-param="new" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="entityPopup_bidTemplateTitle" hidden>'
+    // Pre-compute the inline popup CSS + the IIFE as plain
+    // strings, then concatenate. Avoids the TypeScript
+    // nested-template-literal trap (per PR-D §14.5 cleanup
+    // note): when the popup HTML, the CSS, and the JS are all
+    // built inside one mega-template-literal, TS gets confused
+    // by the inner backticks + `${}` interpolations. Building
+    // each piece as a separate string and concatenating avoids
+    // the trap entirely.
+    const popupCss =
+      '.entity-popup { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; }'
+      + '.entity-popup[aria-hidden="false"] { display: flex; }'
+      + '.entity-popup-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); }'
+      + '.entity-popup-card { position: relative; max-width: 720px; width: calc(100vw - 48px); max-height: calc(100vh - 48px); overflow: auto; background: var(--cream-1, #F5EFE6); color: var(--ink, #241538); border: 1px solid #d4af37; border-radius: 20px; padding: 28px 32px; }'
+      + '.entity-popup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }'
+      + '.entity-popup-name h2 { margin: 0; font-size: 18px; font-weight: 600; font-family: "Fraunces", Georgia, serif; }'
+      + '.entity-popup-close { background: transparent; border: 0; font-size: 24px; line-height: 1; cursor: pointer; color: var(--ink); padding: 4px 8px; border-radius: 6px; }'
+      + '.entity-popup-close:hover { background: rgba(0, 0, 0, 0.06); }'
+      + '.form-section { margin-bottom: 16px; }'
+      + '.form-label-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }'
+      + '.form-label { display: block; font-size: 13px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }'
+      + '.form-input { width: 100%; padding: 8px 12px; border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 8px; font-family: inherit; font-size: 14px; background: rgba(255, 255, 255, 0.6); box-sizing: border-box; color: var(--ink); }'
+      + '.form-input:focus { outline: 2px solid color-mix(in srgb, var(--primary, #663399) 50%, transparent); outline-offset: -1px; border-color: var(--primary, #663399); }'
+      + '.form-hint { font-size: 11px; color: rgba(0, 0, 0, 0.55); margin: 4px 0 0; }'
+      + '.form-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(0, 0, 0, 0.08); }'
+      // Line-item row editor (v2 polish — replaces the v1 JSON textarea)
+      + '.bt-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }'
+      + '.bt-row { display: grid; grid-template-columns: 1fr 1fr 70px 80px 80px 28px; gap: 6px; align-items: center; padding: 6px; background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 8px; }'
+      + '.bt-row:hover { border-color: rgba(0, 0, 0, 0.12); }'
+      + '.bt-row input { padding: 6px 8px; font-size: 13px; }'
+      + '.bt-row-bt { display: flex; flex-direction: column; gap: 1px; }'
+      + '.bt-row-bt input { font-family: ui-monospace, "JetBrains Mono", monospace; text-align: right; }'
+      + '.bt-row-total { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 13px; font-weight: 600; text-align: right; color: var(--primary, #663399); padding: 0 8px; }'
+      + '.bt-row-remove { background: transparent; border: 0; color: rgba(0, 0, 0, 0.4); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; border-radius: 4px; height: 28px; width: 28px; }'
+      + '.bt-row-remove:hover { background: rgba(199, 90, 60, 0.12); color: #C75A3C; }'
+      + '.bt-add-row { width: 100%; padding: 10px; background: transparent; border: 1px dashed rgba(0, 0, 0, 0.2); border-radius: 8px; color: var(--ink); font-size: 13px; cursor: pointer; transition: all 150ms ease; }'
+      + '.bt-add-row:hover { background: rgba(102, 51, 153, 0.06); border-color: var(--primary, #663399); color: var(--primary, #663399); }'
+      // Summary footer
+      + '.bt-summary { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-top: 12px; background: color-mix(in srgb, var(--primary, #663399) 8%, transparent); border: 1px solid color-mix(in srgb, var(--primary, #663399) 20%, transparent); border-radius: 10px; }'
+      + '.bt-summary-label { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; color: var(--primary, #663399); }'
+      + '.bt-summary-value { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 18px; font-weight: 600; color: var(--ink); flex: 1; text-align: right; }'
+      + '.bt-summary-hint { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; color: rgba(0, 0, 0, 0.5); }'
+      // Mobile: rows become 2-col
+      + '@media (max-width: 640px) {'
+      + '  .bt-row { grid-template-columns: 1fr 1fr 28px; grid-template-areas: "desc task x" "hrs rate rate"; }'
+      + '  .bt-row-desc { grid-area: desc; }'
+      + '  .bt-row-task { grid-area: task; }'
+      + '  .bt-row-hrs { grid-area: hrs; }'
+      + '  .bt-row-rate { grid-area: rate; }'
+      + '  .bt-row-total { grid-area: rate; }'
+      + '  .bt-row-remove { grid-area: x; }'
+      + '}';
+
+    // The IIFE wires the form: add row, remove row, live total,
+    // submit as JSON. Uses the same JSON.stringify payload shape
+    // the v1 textarea did (description, task, hoursX100,
+    // rateCentsPerHour, totalCents) so the API contract didn't
+    // change — just the UI form. v1 had a single JSON textarea
+    // that was unusable for casual users; v2 has one row per
+    // line item with add/remove + live totals.
+    const popupScript =
+      '(function(){'
+      + 'var p=document.getElementById("entityPopup_bidTemplate");'
+      + 'if(!p)return;'
+      // Wire close buttons.
+      + 'p.querySelectorAll("[data-entity-popup-close]").forEach(function(el){el.addEventListener("click",function(){window.location.href="/app/prospects/templates";});});'
+      // Open the popup immediately if ?new=1 is in the URL.
+      + 'if(window.location.search.indexOf("new=1")!==-1){p.hidden=false;p.setAttribute("aria-hidden","false");document.body.style.overflow="hidden";}'
+      // The row editor.
+      + 'var rows=document.getElementById("bt-rows");'
+      + 'var addBtn=document.getElementById("bt-add-row");'
+      + 'var lineCountEl=document.getElementById("bt-lineCount");'
+      + 'var totalEl=document.getElementById("bt-total");'
+      + 'var hoursEl=document.getElementById("bt-hours");'
+      // Build a single row. idx is its 0-based index in the list.
+      + 'function buildRow(idx,prefill){'
+      + '  prefill=prefill||{desc:"",task:"",hours:"",rate:""};'
+      + '  var row=document.createElement("div");'
+      + '  row.className="bt-row";'
+      + '  row.setAttribute("data-row",String(idx));'
+      + '  row.innerHTML='
+      + '    \'<div class="bt-row-bt bt-row-desc"><input class="form-input bt-input-desc" type="text" placeholder="e.g. Kitchen" maxlength="200" value="\'+escAttr(prefill.desc)+\'" aria-label="Line \'+(idx+1)+\' description" /></div>\''
+      + '    +\'<div class="bt-row-bt bt-row-task"><input class="form-input bt-input-task" type="text" placeholder="e.g. Deep clean" maxlength="200" value="\'+escAttr(prefill.task)+\'" aria-label="Line \'+(idx+1)+\' task" /></div>\''
+      + '    +\'<div class="bt-row-bt bt-row-hrs"><input class="form-input bt-input-hrs" type="number" min="0" step="0.25" placeholder="3.5" value="\'+escAttr(prefill.hours)+\'" aria-label="Line \'+(idx+1)+\' hours" /></div>\''
+      + '    +\'<div class="bt-row-bt bt-row-rate"><input class="form-input bt-input-rate" type="number" min="0" step="0.01" placeholder="55.00" value="\'+escAttr(prefill.rate)+\'" aria-label="Line \'+(idx+1)+\' rate $/hr" /></div>\''
+      + '    +\'<div class="bt-row-total" data-row-total>—</div>\''
+      + '    +\'<button type="button" class="bt-row-remove" aria-label="Remove line \'+(idx+1)+\'">×</button>\';'
+      + '  rows.appendChild(row);'
+      + '  row.querySelector(".bt-row-remove").addEventListener("click",function(){row.remove();renumber();recalc();});'
+      + '  row.querySelectorAll("input").forEach(function(inp){inp.addEventListener("input",recalc);});'
+      + '  recalc();'
+      + '}'
+      // Escape a string for safe interpolation into an HTML attribute
+      // (double-quoted) value.
+      + 'function escAttr(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}'
+      // After add/remove, the aria-labels say "Line N" — re-number
+      // so the user sees consistent labels.
+      + 'function renumber(){'
+      + '  rows.querySelectorAll(".bt-row").forEach(function(r,i){'
+      + '    r.setAttribute("data-row",String(i));'
+      + '    r.querySelectorAll("input").forEach(function(inp){'
+      + '      var lbl=inp.getAttribute("aria-label")||"";'
+      + '      inp.setAttribute("aria-label",lbl.replace(/Line \\d+/,"Line "+(i+1)));'
+      + '    });'
+      + '    var rm=r.querySelector(".bt-row-remove");'
+      + '    if(rm)rm.setAttribute("aria-label","Remove line "+(i+1));'
+      + '  });'
+      + '}'
+      // Recalc every row's total + the summary footer.
+      + 'function recalc(){'
+      + '  var sum=0,hrs=0,count=0;'
+      + '  rows.querySelectorAll(".bt-row").forEach(function(r){'
+      + '    var h=parseFloat(r.querySelector(".bt-input-hrs").value)||0;'
+      + '    var rt=parseFloat(r.querySelector(".bt-input-rate").value)||0;'
+      + '    var cents=Math.round(h*rt*100);'
+      + '    r.querySelector("[data-row-total]").textContent=cents>0?("$"+((cents/100).toFixed(2))):"—";'
+      + '    sum+=cents;'
+      + '    hrs+=h;'
+      + '    if(r.querySelector(".bt-input-desc").value.trim().length>0)count++;'
+      + '  });'
+      + '  lineCountEl.textContent=count+" "+(count===1?"line":"lines");'
+      + '  totalEl.textContent="$"+(sum/100).toFixed(2);'
+      + '  hoursEl.textContent=hrs.toFixed(2)+" hrs";'
+      + '}'
+      // Add row. Default to 1 starter row so the form isn't
+      // empty on first paint.
+      + 'addBtn.addEventListener("click",function(){buildRow(rows.children.length);});'
+      + 'buildRow(0,{desc:"",task:"",hours:"",rate:""});'
+      // Submit: assemble JSON, POST, redirect on success.
+      + 'var f=p.querySelector("form");'
+      + 'f.addEventListener("submit",function(ev){'
+      + '  ev.preventDefault();'
+      + '  var b=f.querySelector("#bt-submit");'
+      + '  var name=f.querySelector("#bt-name").value.trim();'
+      + '  if(!name){alert("Please give the template a name.");return;}'
+      + '  var lineItems=[];'
+      + '  var hadError=false;'
+      + '  rows.querySelectorAll(".bt-row").forEach(function(r){'
+      + '    var desc=r.querySelector(".bt-input-desc").value.trim();'
+      + '    if(!desc)return;'
+      + '    var task=r.querySelector(".bt-input-task").value.trim();'
+      + '    var h=parseFloat(r.querySelector(".bt-input-hrs").value);'
+      + '    var rt=parseFloat(r.querySelector(".bt-input-rate").value);'
+      + '    if(isNaN(h)||h<0||isNaN(rt)||rt<0){hadError=true;return;}'
+      + '    var hX100=Math.round(h*100);'
+      + '    var rateCents=Math.round(rt*100);'
+      + '    var totalCents=hX100*rateCents/100;'
+      + '    lineItems.push({description:desc,task:task||"",hoursX100:hX100,rateCentsPerHour:rateCents,totalCents:Math.round(totalCents)});'
+      + '  });'
+      + '  if(hadError){alert("Every line needs valid hours and rate (>=0).");return;}'
+      + '  if(lineItems.length===0){alert("Add at least one line item with a description.");return;}'
+      + '  if(b){b.disabled=true;b.textContent="Creating…";}'
+      + '  fetch("/api/bid-templates",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({name:name,lineItems:lineItems})})'
+      + '    .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||("HTTP "+r.status));});return r.json();})'
+      + '    .then(function(data){window.location.href="/app/prospects/templates?created="+encodeURIComponent(name);})'
+      + '    .catch(function(e){alert("Create failed: "+(e&&e.message||"unknown"));if(b){b.disabled=false;b.textContent="Create template";}});'
+      + '});'
+      + '})();';
+
+    popupHtml =
+      '<div class="entity-popup" id="entityPopup_bidTemplate" data-entity-popup="bidTemplate" data-entity-query-param="new" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="entityPopup_bidTemplateTitle" hidden>'
       + '<div class="entity-popup-backdrop" data-entity-popup-close></div>'
       + '<div class="entity-popup-card">'
       + '<div class="entity-popup-head">'
@@ -240,29 +467,15 @@ appProspectsTemplates.get('/', async (c) => {
       + '<div class="entity-popup-body" data-entity-popup-body="create">' + buildCreateBody() + '</div>'
       + '</div>'
       + '</div>'
-      + '<style>.entity-popup { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; }'
-      + '.entity-popup[aria-hidden="false"] { display: flex; }'
-      + '.entity-popup-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); }'
-      + '.entity-popup-card { position: relative; max-width: 640px; width: calc(100vw - 48px); max-height: calc(100vh - 48px); overflow: auto; background: var(--cream-1, #F5EFE6); color: var(--ink, #241538); border: 1px solid #d4af37; border-radius: 20px; padding: 28px 32px; }'
-      + '.entity-popup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }'
-      + '.entity-popup-name h2 { margin: 0; font-size: 18px; font-weight: 600; font-family: "Fraunces", Georgia, serif; }'
-      + '.entity-popup-close { background: transparent; border: 0; font-size: 24px; line-height: 1; cursor: pointer; color: var(--ink); padding: 4px 8px; border-radius: 6px; }'
-      + '.entity-popup-close:hover { background: rgba(0, 0, 0, 0.06); }'
-      + '.form-section { margin-bottom: 16px; }'
-      + '.form-label { display: block; font-size: 13px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }'
-      + '.form-input, .form-textarea { width: 100%; padding: 8px 12px; border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 8px; font-family: inherit; font-size: 14px; background: rgba(255, 255, 255, 0.6); box-sizing: border-box; }'
-      + '.form-textarea { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 12px; resize: vertical; }'
-      + '.form-hint { font-size: 11px; color: rgba(0, 0, 0, 0.55); margin: 4px 0 0; }'
-      + '.form-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(0, 0, 0, 0.08); }'
-      + '</style>'
-      + '<script>(function(){var p=document.getElementById("entityPopup_bidTemplate");if(!p)return;var f=p.querySelector("form");f&&f.addEventListener("submit",function(ev){ev.preventDefault();var b=f.querySelector("#bt-submit");if(b){b.disabled=true;b.textContent="Creating…";}var fd=new FormData(f);var body={};fd.forEach(function(v,k){if(typeof v==="string")body[k]=v;});try{body.lineItems=JSON.parse(body.lineItems);}catch(e){alert("Line items must be valid JSON");if(b){b.disabled=false;b.textContent="Create template";}return;}fetch("/api/bid-templates",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(body)}).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||("HTTP "+r.status));});return r.json();}).then(function(data){window.location.href="/app/prospects/templates";}).catch(function(e){alert("Create failed: "+(e&&e.message||"unknown"));if(b){b.disabled=false;b.textContent="Create template";}});});p.querySelectorAll("[data-entity-popup-close]").forEach(function(el){el.addEventListener("click",function(){window.location.href="/app/prospects/templates";});});if(window.location.search.indexOf("new=1")!==-1){p.hidden=false;p.setAttribute("aria-hidden","false");document.body.style.overflow="hidden";}})();</script>';
+      + '<style>' + popupCss + '</style>'
+      + '<script>' + popupScript + '</script>';
   }
 
   const body = buildPageBody({
     rowsCount: rows.length,
     listHtml,
     stylesHtml,
-  }) + popupHtml;
+  }) + popupHtml + buildListScript();
 
   return c.html(
     renderShell({
