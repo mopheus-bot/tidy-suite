@@ -2281,10 +2281,16 @@ During PR-D + PR-E verification I ran ~20 ad-hoc `/tmp/verify-*.mjs` scripts tha
 - **Pre-rendered HTML diff** for any "does the topbar/scripts render right" test (curl unauthed, inspect the HTML).
 - **Sign in to an existing test user** for any authed test (sign-in does NOT send a welcome email; only signup does). Use the login the user provides.
 
-**Clean-up needed in production D1 (manual SQL, not part of the deploy):**
+**Clean-up done in production D1 (2026-08-14, polish backlog):**
 
-- ~20 `verify-*@tidyhq.app` test users (and their auto-created `Test's Cleaning Co.` orgs on 14-day trials) need to be deleted. Trials will demote to `free` on expiry anyway, but the user rows + org rows should be cleaned up to avoid noise in the CRM.
-- Check the Resend dashboard for any unconfirmed test sends and bulk-mark them as spam-feedback so the domain reputation recovers faster.
+- **8 `verify-*@tidyhq.app` test users + 11 auto-created `Test's Cleaning Co.` / `Smoke Test's Cleaning Co.` orgs deleted.** Verified empty orgs (0 customers, 0 bids, 0 invoices, 0 prospects, 0 buildings, 0 schedule_entries, 0 chat_sessions, 0 email_log). FK constraints forced a 2-step order: (1) DELETE FROM organizations (cascades to all org-data tables), (2) DELETE FROM user (cascades to members, account, session, verification). The `organizations.created_by` FK is `ON DELETE restrict`, so the order mattered — deleting the user first failed with `FOREIGN KEY constraint failed` because the test user was the `created_by` of their own org.
+- **14 `usage_events` rows + 9 `trial_events` rows deleted** (tied to the test users / orgs; cleared BEFORE the user delete to unblock the cascade).
+- **tidy-test-account@proton.me user + Morgan's Cleaning Co. org intact.** The real test login still works (smoke-tested post-cleanup).
+- **No schema changes.** Pure data cleanup, no migration.
+
+**Remaining inbox-spam recovery (NOT in this PR):**
+
+- Check the Resend dashboard for any unconfirmed test sends and bulk-mark them as spam-feedback so the domain reputation recovers faster. (Operational — outside this PR's scope.)
 
 ### 15.2 Next steps
 
@@ -2292,7 +2298,7 @@ When this session picks up next:
 
 1. ~~**PR-F: Conversion gap fixes.** Per §5.5, extend `convertProspectToCustomer()` to handle buildings re-point, email_log re-point, and bids_followups cancellation. Add `app/src/__tests__/conversion.test.ts`.~~ **DONE (v0.7.6, ready to ship, see §14.7).** Migration 0034 + cascade in `convertProspectToCustomer()` + 10 new tests. Deploy requires `wrangler d1 migrations apply tidy-prod --remote` BEFORE `pnpm deploy` (the new code references the new column).
 2. **PR-G: Search + notifications.** Cmd/Ctrl+K search modal (name + email/phone match across all entities, MVP) + bell modal (last 20 events, derived-event aggregation per §1.3.1).
-3. **Cleanup of test accounts** in production D1. Manual SQL job; not part of the deploy pipeline.
+3. ~~**Cleanup of test accounts** in production D1.~~ **DONE (2026-08-14, see §15.1).** 8 verify-* users + 11 Test's Cleaning Co. orgs deleted. tidy-test-account user intact.
 4. ~~**Tidy "Crew Building" subtab.**~~ **DONE (v0.7.5, deployed 2026-08-14, see §14.7e).** The read-only directory ships. The "Crew A / Crew B" building UX still lands in v2 M1 alongside the `crews` data model that v1 doesn't need.
 5. **Cleanup the V3→V2 404s.** Per §14.4 PR-D follow-up: `/app/customers/list` 404 (referenced by the invoice popup's "View customer" link). Per user direction, focus-forward instead of fixing the broken V3 paths — the V3 surfaces that replace them ship first.
 
