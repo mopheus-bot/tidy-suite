@@ -6959,7 +6959,7 @@ export const CUSTOMERS_SUBTABS: SubtabItem[] = [
 export const TEAM_SUBTABS: SubtabItem[] = [
   { label: 'Overview',   href: '/app/team',            description: 'The section home. Clocked-in crews + pending timesheets.' },
   { label: 'Roster',     href: '/app/team/roster',     description: 'Members + invites + role assignment.' },
-  { label: 'Crews',      href: '/app/team/crews',      description: 'Crew building. Who\'s on which crew.', future: true },
+  { label: 'Crews',      href: '/app/team/crews',      description: 'Your crew. Per-week jobs, hours, and last active.' },
   { label: 'Dispatch',   href: '/app/team/dispatch',   description: 'Assigning crews to jobs. Team-side calendar view.' },
   { label: 'Timesheet',  href: '/app/team/timesheet',  description: 'Timekeeping. Clock-in / clock-out. Approval queue.' },
 ];
