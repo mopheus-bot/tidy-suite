@@ -1889,9 +1889,51 @@ Ships `/app/prospects/templates` (bid templates), `/app/customers/building-templ
 - [x] `pnpm deploy` → production — **DEPLOYED 2026-08-14 03:23 EDT**, Worker `8ec765ec-99f1-4d9a-9e2a-3aaae158d759`. Cache purged (13 URLs).
 - [x] Update the doc: decision #45 amended to reflect both deploys; TL;DR status bumped to v0.9 with the v1.1 polish deploy noted.
 
-### 14.7 PR-F: Conversion gap fixes — **NOT STARTED**
+### 14.7 PR-F: Conversion gap fixes — **READY TO SHIP (2026-08-14)**
 
-Extends `convertProspectToCustomer()` to handle the high-priority gaps per §5.5: buildings re-point, email_log re-point, bids_followups cancellation. Adds `app/src/__tests__/conversion.test.ts`.
+Closes the three high-priority §5.5 gaps in `convertProspectToCustomer()`. The helper now does an 8-step re-point cascade instead of the original 3 steps (insert customer → re-point bids → mark prospect won). The new steps fix three real data-integrity bugs that affected every prospect → customer conversion:
+
+| § | Step | What was wrong | What ships |
+|---|---|---|---|
+| 3 | **Buildings re-point** | Buildings stayed attached to `prospect_id` after conversion. The new customer's building list was empty — the operator had to re-add the buildings manually. | `UPDATE buildings SET customer_id, prospect_id = NULL WHERE prospect_id = X` for every building on the prospect. |
+| 4 | **email_log re-point** | The `email_log` rows for outreach + bid follow-ups stayed on `prospect_id` only. The new customer's Comms view was empty post-conversion. | `UPDATE email_log SET customer_id` (prospect_id KEPT for history on the closed-won prospect row). |
+| 5 | **bids_followups cancellation** | The PATCH `/api/bids/:id/status` → 'won' path correctly transitioned the bid's status, which made the cron `processStaleBids()` filter it out. But the direct `POST /api/prospects/:id/convert` path did NOT change bid status — the cron kept considering converted bids for day-3/7/14 followups. The followup email would land in the new customer's inbox with "Day 3 — checking in" copy, post-signature. Embarrassing. | New `cancelled_at` column on `bids_followups` (migration 0034). Conversion sets `cancelled_at = now` for every followup tied to the converted bids. The cron's existing per-(bid, day_bucket) idempotency check ("does a row exist?") still skips the cron — the row now carries `cancelled_at` so future reports can distinguish "sent" vs "cancelled before send" without changing the cron itself. |
+
+**Files changed:**
+
+- `app/migrations/0034_bids_followups_cancelled_at.sql` (NEW): `ALTER TABLE bids_followups ADD cancelled_at integer`. Nullable, no default — existing rows are unaffected. Header comment explains why we don't backfill (a backfilled `cancelled_at` would lie for followups that were actually sent).
+- `app/migrations/meta/_journal.json` (EDITED): added idx 31, tag `0034_bids_followups_cancelled_at`. **Note:** the journal has a pre-existing 31–33 gap (migrations 0031, 0032, 0033 were applied directly to prod via `wrangler d1 execute` per AGENTS.md but never journaled). The new entry uses the next available idx (31) — the gap is a pre-existing inconsistency, not something this PR introduces.
+- `app/src/db/schema.ts` (EDITED): `bidsFollowups` now declares `cancelledAt: integer('cancelled_at', { mode: 'timestamp_ms' })` (nullable, no default). Comment explains the cascade + why we don't backfill.
+- `app/src/lib/prospect-conversion.ts` (EDITED): 3 new steps (3, 4, 5) inserted between the bids re-point and the prospect-won mark. The order is locked: each step depends on the `customerId` from step 1, and the prospect's "won" status is set LAST so the historical record is preserved if any cascade step fails. The `ConvertProspectResult` type now returns 3 new counts: `rePointedBuildings`, `rePointedEmailLog`, `cancelledFollowups`. The `customer_created` usage event now includes these counts in `metadata` so the trial health score + analytics can see the cascade.
+- `app/src/routes/bids.ts` (EDITED): the `autoConversion` payload returned in the PATCH bid-status response now includes the 3 new counts. The UI can tell the operator "the prospect had 3 buildings, 12 emails, 1 followup — all re-pointed to the new customer" instead of just "you're now a customer."
+- `app/src/routes/prospects.ts` (EDITED): the POST `/api/prospects/:id/convert` response now includes the 3 new counts. The HTML page that renders after conversion can read them for a confirmation toast.
+- `app/src/__tests__/conversion.test.ts` (NEW): 10 tests — 6 source-read tests asserting the cascade SQL is present in `prospect-conversion.ts`, 1 schema-read test asserting `cancelledAt` is on `bidsFollowups`, 1 migration-read test asserting the SQL is in `0034_bids_followups_cancelled_at.sql`, 2 route smoke tests confirming the POST `/convert` endpoint still gates on auth (no real-D1 test harness in vitest; the dev server + post-deploy smoke test cover the end-to-end behavior).
+
+**Out of scope (deferred to v2 M1 per §5.5):**
+
+- **Atomicity** — the cascade is still 5 separate queries. A failure in step 4 (email_log) after step 2 (bids) succeeds leaves the bids re-pointed but the email log on the prospect. The fix is D1 batch transactions (`db.batch([...])`), which D1 supports natively. The cascade is rare to fail in practice (each step is a simple UPDATE), and the v1 caller surfaces any error to the user so they can re-try.
+- **Idempotency** — calling convert twice for the same prospect returns `{ kind: 'already_won' }` and the second call is a no-op. The existing guard is correct AS LONG AS the first call didn't fail mid-way. If step 2 succeeded but step 4 failed, a re-try would create a duplicate customer. The atomicity fix would also close this gap.
+- **First schedule entry** — manual creation is fine for v1.
+
+**Tests:** 684/684 full suite (was 674 before this PR; the +10 is the new conversion.test.ts). Typecheck clean. ESLint clean. Wrangler dry-run build clean.
+
+**Deploy:** pending user sign-off. The migration needs to run on production BEFORE the new code lands (otherwise the conversion helper will fail with "no such column: cancelled_at"). Two options:
+
+1. **`wrangler d1 migrations apply tidy-prod --remote`** (the journal's idx 31 entry will run 0034 against prod). Then `pnpm deploy` uploads the new code.
+2. **Or** ship them together: the deploy script can run the migration first, then upload. But the v0.7.3 deploy script doesn't do migrations (it's `wrangler deploy && purge-cache.mjs` only). The cleanest is a 2-step deploy: migrate first, verify, then code.
+
+**Smoke test plan (post-deploy):**
+
+1. Sign in to the dev server with a known test user.
+2. Create a prospect with 2 buildings + 1 sent email + 1 pending followup.
+3. Mark the prospect's bid as 'won' (auto-convert path) — confirm the response includes the 3 cascade counts (e.g. `{ convertedBids: 1, rePointedBuildings: 2, rePointedEmailLog: 1, cancelledFollowups: 1 }`).
+4. Open the new customer's detail page — confirm the buildings are listed (re-point worked).
+5. Open the customer's Comms page — confirm the email is listed (re-point worked).
+6. Inspect the `bids_followups` table — confirm the row has `cancelled_at` set.
+
+**Note on the test data setup (per decision #48):** per the locked inbox-spam incident, the smoke test MUST use the dev server (`pnpm dev`, local D1, no Resend), NOT the live API. A test signup on the live API would fire a real welcome email. Use the dev server's seeded data (or a fresh test org via the onboarding flow). The vitest harness doesn't have a real D1 binding (all tests use `{} as D1Database`), so the source-read tests are the deepest we can go in CI — the dev server + the post-deploy smoke test cover the rest.
+
+### 14.7a PR-0A: V2→V3 redirects + V2 handlers re-homed at V3 paths — **COMMITTED (2026-08-14), pending deploy sign-off**
 
 ### 14.7a PR-0A: V2→V3 redirects + V2 handlers re-homed at V3 paths — **COMMITTED (2026-08-14), pending deploy sign-off**
 
@@ -2145,8 +2187,8 @@ Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggr
 
 **Where the IA is now:**
 
-- 9 PRs (PR-0 through PR-G). PR-0, A, B, C, D, E (v1 + v1.1 polish) shipped. **PR-F (conversion gap fixes) and PR-G (search + notifications) are next.**
-- Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/1 future (Crews only).
+- 9 PRs (PR-0 through PR-G). PR-0, A, B, C, D, E (v1 + v1.1 polish), v0.7.5 (Crews directory) shipped. **PR-F (conversion gap fixes) ready to ship + PR-G (search + notifications) is next.**
+- Topbar popups state: Prospects = 9/0 future, Customers = 7/0 future, Team = 5/0 future (Crews unflagged in v0.7.5).
 - All 30 decisions in §10 locked + decisions #38–#48 in the implementation log. **No more IA rethinks after PR-E — this is the lock-in pass.**
 
 ### 15.1 Inbox-spam incident (2026-08-14, decision #48)
@@ -2168,10 +2210,10 @@ During PR-D + PR-E verification I ran ~20 ad-hoc `/tmp/verify-*.mjs` scripts tha
 
 When this session picks up next:
 
-1. **PR-F: Conversion gap fixes.** Per §5.5, extend `convertProspectToCustomer()` to handle buildings re-point, email_log re-point, and bids_followups cancellation. Add `app/src/__tests__/conversion.test.ts`. **Note (per decision #48):** the test data setup in this file MUST use a local D1 fixture, never hit the live API. Use the existing dev-server + seed pattern.
+1. ~~**PR-F: Conversion gap fixes.** Per §5.5, extend `convertProspectToCustomer()` to handle buildings re-point, email_log re-point, and bids_followups cancellation. Add `app/src/__tests__/conversion.test.ts`.~~ **DONE (v0.7.6, ready to ship, see §14.7).** Migration 0034 + cascade in `convertProspectToCustomer()` + 10 new tests. Deploy requires `wrangler d1 migrations apply tidy-prod --remote` BEFORE `pnpm deploy` (the new code references the new column).
 2. **PR-G: Search + notifications.** Cmd/Ctrl+K search modal (name + email/phone match across all entities, MVP) + bell modal (last 20 events, derived-event aggregation per §1.3.1).
 3. **Cleanup of test accounts** in production D1. Manual SQL job; not part of the deploy pipeline.
-4. **Tidy "Crew Building" subtab.** The `/app/team/crews` subtab stays `future: true` until v2 M1 (needs a `crews` data model + a UI). Future scope, not in this session.
+4. ~~**Tidy "Crew Building" subtab.**~~ **DONE (v0.7.5, deployed 2026-08-14, see §14.7e).** The read-only directory ships. The "Crew A / Crew B" building UX still lands in v2 M1 alongside the `crews` data model that v1 doesn't need.
 5. **Cleanup the V3→V2 404s.** Per §14.4 PR-D follow-up: `/app/customers/list` 404 (referenced by the invoice popup's "View customer" link). Per user direction, focus-forward instead of fixing the broken V3 paths — the V3 surfaces that replace them ship first.
 
 ### 15.3 v0.7.x retroactive close (PR-0A + v0.7.2 + v0.7.3 + v0.7.4) — 2026-08-14 (continued session)

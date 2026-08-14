@@ -860,6 +860,17 @@ export const bidsFollowups = sqliteTable(
     sentAt: integer('sent_at', { mode: 'timestamp_ms' })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
+    /**
+     * IA-V3 PR-F (2026-08-14): nullable. Set by
+     * `convertProspectToCustomer()` when a bid is won through the
+     * conversion path — the existing followup rows (which the cron
+     * uses as the idempotency guard) are marked cancelled so the
+     * cron still sees the row and skips the (now-meaningless) send.
+     * The cron's existing per-(bid, day_bucket) idempotency check
+     * doesn't need to change — the row exists, so the cron skips.
+     * See migration 0034.
+     */
+    cancelledAt: integer('cancelled_at', { mode: 'timestamp_ms' }),
   },
   (t) => ({
     bidBucketIdx: uniqueIndex('bids_followups_bid_bucket_idx').on(t.bidId, t.dayBucket),
