@@ -179,11 +179,13 @@ Captured from the weekly check-ins. Each row: date, partner, severity, summary, 
 
 ---
 
-## 10. Open questions
+## 10. Decisions locked (2026-08-13)
 
-- **Should the cohort see the bid calculator's "what-if" comparison side-by-side during onboarding, or save that for week 2?** Lean: week 1, because it's the wedge. ASK if uncertain.
-- **Do we record the onboarding calls?** Lean: yes, with consent. Re-watch later to catch body-language signals that don't show up in the post-call form. ASK before recording the first call.
-- **What do we do if a partner wants to bring in their own customer/prospect data?** Lean: encourage it (real data is the validation). Ensure we have a "delete my data" path that respects §8 ("what we don't do"). ASK on the first case.
+- **Q1: Should the cohort see the bid calculator's "what-if" comparison side-by-side during onboarding, or save that for week 2?** Locked: **week 1, side-by-side.** The what-if comparison IS the wedge that beats CleanGuru's static calculator (per `PRODUCT.md` §1 "Per-user custom bid calculator"). Pushing it to week 2 means a new operator has to learn the data-entry flow first, then unlearn it when the comparison surfaces. Locked 2026-08-13, user sign-off. Apply during the 0-25 min "Walk through their real bid" block of the §2 onboarding call.
+
+- **Q2: Do we record the onboarding calls?** Locked: **yes, with explicit consent.** The 5-question post-call form catches the verbal signal; recording catches the body language, the hesitation on a specific field, the moment the operator looks confused. Re-watching is the single highest-leverage feedback tool for the first 3 partners. Consent captured at the start of each call ("Mind if I record for my own notes? I won't share the recording."). Recording lives on the founder's local drive, not in Tidy's R2. Deleted after 4 weeks.
+
+- **Q3: What do we do if a partner wants to bring in their own customer/prospect data?** Locked: **encourage it, with a delete-my-data path.** Real data is the validation — synthetic test data hides the real friction. Onboarding §2 step 0 mentions this: "Add at least one customer + one building (real or test)." Default to real. The "delete my data" path is a per-customer export + hard-delete that the partner can request at any weekly check-in; the founder commits to a 24-hour SLA on the delete. This respects §8 ("what we don't do") — we don't sell the data, we don't aggregate it, we don't keep it past the cohort.
 
 ---
 
