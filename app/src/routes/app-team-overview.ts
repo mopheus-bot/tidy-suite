@@ -127,27 +127,29 @@ appTeamOverview.get('/', async (c) => {
     </div>
 
     <div class="cream-card overview-card">
-      <section class="overview-section">
-        <h2 class="overview-section-title">Team</h2>
-        ${statsHtml}
-      </section>
+      <div class="cream-card-sm">
+        <section class="overview-section">
+          <h2 class="overview-section-title">Team</h2>
+          ${statsHtml}
+        </section>
+      </div>
 
-      <hr class="overview-divider" />
+      <div class="cream-card-sm">
+        <section class="overview-section">
+          <div class="overview-section-head">
+            <h2 class="overview-section-title" style="margin:0;">Recent members</h2>
+            <a href="/app/team/roster" class="overview-section-link">See all →</a>
+          </div>
+          ${rosterHtml}
+        </section>
+      </div>
 
-      <section class="overview-section">
-        <div class="overview-section-head">
-          <h2 class="overview-section-title" style="margin:0;">Recent members</h2>
-          <a href="/app/team/roster" class="overview-section-link">See all →</a>
-        </div>
-        ${rosterHtml}
-      </section>
-
-      <hr class="overview-divider" />
-
-      <section class="overview-section">
-        <h2 class="overview-section-title">Crew + dispatch</h2>
-        <div class="overview-section-placeholder">Crew building + dispatch + timesheets ship with the V3 M3 follow-ups. For now, the V2 <a href="/app/team/timesheet">timesheet</a> + <a href="/app/team/schedule">schedule</a> still work.</div>
-      </section>
+      <div class="cream-card-sm">
+        <section class="overview-section">
+          <h2 class="overview-section-title">Crew + dispatch</h2>
+          <div class="overview-section-placeholder">Crew building + dispatch + timesheets ship with the V3 M3 follow-ups. For now, the V2 <a href="/app/team/timesheet">timesheet</a> + <a href="/app/team/schedule">schedule</a> still work.</div>
+        </section>
+      </div>
     </div>
   </div>`;
 
