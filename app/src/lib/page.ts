@@ -6937,7 +6937,7 @@ export function renderTopbarV3(opts: {
     const popupLabel = escape(tab.label).toUpperCase();
     return `<div class="parent-tab-wrap" data-parent="${tab.parent}">
       <a class="parent-tab${isActive ? ' active' : ''}" href="${href}" data-parent-tab aria-haspopup="true" aria-expanded="false" data-parent-trigger${isActive ? ' aria-current="page"' : ''}>${label}</a>
-      <div class="parent-popup" role="menu" aria-label="${label} subpages" data-parent-popup hidden>
+      <div class="parent-popup" role="menu" aria-label="${label} subpages" data-parent-popup>
         <div class="parent-popup-section">${popupLabel}</div>
         ${popupItems}
       </div>
