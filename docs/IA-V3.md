@@ -2053,6 +2053,26 @@ The `/app/customers/building-templates` page had a "+ New customer" button (whic
 - Avatar popup has "Import data" with the V3 href
 - Dashboard v2 has the Import Data pill with the V3 href
 
+### 14.7d v0.7.4 — add Price Profiles to Customers popup — **DEPLOYED 2026-08-14 04:44 EDT**
+
+Per user direction 2026-08-14: "Customers subtab menu also needs access to price profiles, right?"
+
+Yes. The Price Profiles sub-tab in the Customers popup points at `/app/prospects/profiles` (the same destination as the Prospects popup's Price Profiles sub-tab). Rationale: the price profile is the global rate library — the primary use is in the bid builder (Prospects), but the operator may want to look up "what's our standard rate" while on a customer page (e.g. to explain a line item on an invoice). The popup is a navigation surface; adding the link makes it discoverable from the Customers side too.
+
+The popup goes from 6 → 7 sub-tabs: Overview, Contracts, Invoices, Schedule, **Price Profiles** (NEW), Building Templates, Communications.
+
+**Re-Engagement explicitly NOT added to the Customers popup.** The user also asked "and maybe a re-engagement?" — decided NO. The existing Re-Engagement page is at `/app/prospects/lost` and is prospect-specific (closed-lost bids). The label "Re-Engagement" in a Customers context would mislead — it suggests customer churn (a different concept that the current page doesn't address). If we want a customer-churn re-engagement surface, that's a new page for a future PR (a `churned_customers` table + churn analytics). The Customers popup stays Customers-only.
+
+**Open questions captured in §14.7d (deferred work):**
+- **Import page → approve/edit/disapprove:** recommended approach is the CSV staging-table pattern (drop CSV → land in `pending_imports` → review row-by-row → bulk commit). Pure UX work on data we already own. **Defer provider signups (Housecall Pro, Jobber, ServiceTitan) until users tell us which providers matter.**
+- **Per-org building templates:** the POST `/api/building-templates` endpoint creates GLOBAL templates (visible to every org). If we want per-org templates, the `building_templates` table needs an `org_id` column. Migration out of scope for v0.7.3.
+- **Customer-churn re-engagement:** new page + table for churned customers. Out of scope for v0.7.4.
+- **Dynamic row editor for the Building Templates + New popup:** currently uses a JSON textarea for `areaDefaults`. A row-by-row editor (Add Row / per-row Remove) is a follow-up per the v0.7.3 deploy log.
+
+**Tests:** 32/32 page.test.ts (Customers has 7 sub-tabs including Price Profiles; Price Profiles href is `/app/prospects/profiles`). 674/674 full suite. Typecheck + lint clean.
+
+**Deploy:** commit `551d16f`, Worker `bbcced43` (2026-08-14 04:44 EDT). Live verify: topnav Customers popup has 7 sub-tabs in the expected order; Price Profiles href is correct.
+
 ### 14.8 PR-G: Search + Notifications — **NOT STARTED**
 
 Ships the search modal (Cmd/Ctrl+K) and the bell drawer (with derived-event aggregation per §1.3.1).
