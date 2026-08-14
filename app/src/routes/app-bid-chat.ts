@@ -776,7 +776,7 @@ appBidChat.get('/', async (c) => {
          ==================================================================== */
 
       /* Card + progress + prompt */
-      .bid-chat-card { padding: 36px 40px 32px; max-width: 640px; }
+      .bid-chat-card { padding: 36px 40px 32px; max-width: 640px; margin: 0 auto; }
       .bid-chat-progress { display: flex; gap: 6px; margin-bottom: 28px; }
       .bid-chat-progress-dot {
         flex: 1; height: 4px; border-radius: 2px;
