@@ -116,18 +116,23 @@ describe('Overview pages use parent .cream-card + N .cream-card-sm children (v0.
     expect(sectionCount).toBe(3);
   });
 
-  it('Prospects list page: 1 parent + 1 cream-card-sm child (the tableBody)', () => {
+  it('Prospects list page: does NOT have the cream-card overview-card parent (v0.7.12 revert per user direction)', () => {
     const src = readSrc(PROSPECTS_LIST);
-    // v0.7.11 (re-applied after the v0.7.10 wrong-file cleanup):
-    // the list pages also have the parent cream-card.
+    // v0.7.12 (2026-08-14): the user pointed out that the list
+    // pages were fine on their own — the v0.7.11 pass added a
+    // parent cream-card wrap that they didn't need. The list
+    // pages keep the v0.7.3 cream-card-sm structure (the
+    // tableBody is its own card) without the parent cream-card.
+    // The cream-card overview-card pattern is for the 3
+    // Overview pages only.
     const parentCount = (src.match(/<div class="cream-card overview-card">/g) || []).length;
-    expect(parentCount).toBe(1);
+    expect(parentCount).toBe(0);
   });
 
-  it('Customers list page: 1 parent + 1 cream-card-sm child (the tableBody)', () => {
+  it('Customers list page: does NOT have the cream-card overview-card parent (v0.7.12 revert per user direction)', () => {
     const src = readSrc(CUSTOMERS_LIST);
     const parentCount = (src.match(/<div class="cream-card overview-card">/g) || []).length;
-    expect(parentCount).toBe(1);
+    expect(parentCount).toBe(0);
   });
 });
 

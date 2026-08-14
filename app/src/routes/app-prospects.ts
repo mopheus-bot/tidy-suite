@@ -268,9 +268,7 @@ appProspects.get('/', async (c) => {
         </div>
         <a class="btn btn-primary" href="#" data-entity-new="prospect">+ New prospect</a>
       </div>
-      <div class="cream-card overview-card">
-        ${tableBody}
-      </div>
+      ${tableBody}
     </div>
 
     <style>
