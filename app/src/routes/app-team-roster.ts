@@ -75,8 +75,10 @@ function renderTeamPage(opts: {
     id: string;
     userId: string;
     role: 'owner' | 'admin' | 'member';
+    type?: 'office' | 'crew';
     user: { name: string; email: string } | null;
     acceptedAt: string | null;
+    crew?: { id: string; name: string; color: string | null } | null;
   }>;
   invites: Array<{
     id: string;
@@ -171,6 +173,13 @@ function renderTeamPage(opts: {
                 <div class="team-member-info">
                   <div class="team-member-name">${escape(m.user?.name ?? '(unknown)')}${isSelf ? ' <span class="team-self">you</span>' : ''}</div>
                   <div class="team-member-email">${escape(m.user?.email ?? '')}</div>
+                  ${m.type === 'crew' ? (m.crew
+                    ? `<a class="team-member-crew-chip" href="/app/team/crews?crew=${encodeURIComponent(m.crew.id)}" title="Open crew in /app/team/crews">
+                        <span class="team-member-crew-color" style="background:${escapeAttr(m.crew.color || '#663399')};"></span>
+                        On: ${escape(m.crew.name)}
+                      </a>`
+                    : `<span class="team-member-crew-chip team-member-crew-chip-none">Not in a crew</span>`
+                  ) : ''}
                 </div>
                 <span class="team-role-pill team-role-${escapeAttr(m.role)}">${escape(m.role)}</span>
                 <button type="button" class="team-card-link" aria-label="View ${escapeAttr(m.user?.name ?? 'member')}"></button>
@@ -252,6 +261,36 @@ function renderTeamPage(opts: {
         font-size: 13px; color: #4a4458;
         margin-top: 2px;
         font-family: 'Inter', system-ui, sans-serif;
+      }
+      /* v2 M1 PR3 (2026-08-14) — per-member crew chip (Q4.5).
+       * Shows below the email for crew-type members only.
+       * Active crew: a clickable pill with the crew's color dot
+       * + the crew name. No crew: a muted "Not in a crew" pill.
+       * Clicking the active chip navigates to the crew detail
+       * popup at /app/team/crews?crew=:id. */
+      .team-member-crew-chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        margin-top: 6px;
+        padding: 3px 10px 3px 8px;
+        font-size: 12px; font-weight: 500;
+        border-radius: 999px;
+        background: rgba(102, 51, 153, 0.08);
+        color: var(--primary, #663399);
+        text-decoration: none;
+        width: fit-content;
+        transition: background 120ms ease;
+      }
+      .team-member-crew-chip:hover {
+        background: rgba(102, 51, 153, 0.16);
+      }
+      .team-member-crew-chip-none {
+        background: rgba(94, 84, 105, 0.10);
+        color: var(--ink-soft, #5e5469);
+        cursor: default;
+      }
+      .team-member-crew-color {
+        width: 8px; height: 8px; border-radius: 50%;
+        box-shadow: 0 0 0 1px rgba(0,0,0,0.1);
       }
       .team-role-pill {
         display: inline-flex; align-items: center; justify-content: center;
@@ -622,16 +661,39 @@ app.get('/', async (c) => {
     .where(eq(schema.members.orgId, org.id))
     .orderBy(asc(schema.members.createdAt));
 
+  // v2 M1 PR3 (2026-08-14) — per-member crew chip (Q4.5). For
+  // each crew-type member, look up their current crew (if any)
+  // so the roster shows "On: [Crew A]" / "Not in a crew" below
+  // the email. The chip is clickable → opens the crew detail
+  // popup at /app/team/crews?crew=:id. Only crew-type members
+  // are candidates (office members don't go in crews).
+  const crewRows = await db
+    .select({
+      userId: schema.crewMembers.userId,
+      crewId: schema.crews.id,
+      crewName: schema.crews.name,
+      crewColor: schema.crews.color,
+    })
+    .from(schema.crewMembers)
+    .innerJoin(schema.crews, eq(schema.crews.id, schema.crewMembers.crewId))
+    .where(eq(schema.crewMembers.orgId, org.id));
+  const crewByUserId: Record<string, { id: string; name: string; color: string | null }> = {};
+  for (const r of crewRows) {
+    crewByUserId[r.userId] = { id: r.crewId, name: r.crewName, color: r.crewColor };
+  }
+
   let members = memberRows.map((r) => ({
     id: r.m.id,
     userId: r.m.userId,
     role: r.m.role,
+    type: r.m.type,
     user: r.u ? { name: r.u.name, email: r.u.email } : null,
     acceptedAt: r.m.acceptedAt
       ? r.m.acceptedAt instanceof Date
         ? r.m.acceptedAt.toISOString()
         : String(r.m.acceptedAt)
       : null,
+    crew: crewByUserId[r.m.userId] ?? null,
   }));
 
   // Pending invites (unaccepted, not expired).

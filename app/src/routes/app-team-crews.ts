@@ -314,16 +314,17 @@ function renderCrewsPage(opts: RenderOpts): string {
       </div>
     </div>
 
-    <div class="cream-section" style="margin-bottom:24px;">
-      <h2 style="margin-top:0;">This week <span class="muted" style="font-weight:400;font-size:14px;">${escape(weekStartLabel)}</span></h2>
-      ${statsHtml}
-    </div>
-
-    <div class="cream-section" style="margin-bottom:24px;">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
-        <h2 style="margin:0;">Your crews <span class="muted" style="font-weight:400;font-size:14px;">(${crews.length})</span></h2>
+    <div class="cream-card" style="margin-bottom:24px;">
+      <div class="cream-card-sm" style="margin-bottom:16px;">
+        <h2 style="margin-top:0;">This week <span class="muted" style="font-weight:400;font-size:14px;">${escape(weekStartLabel)}</span></h2>
+        ${statsHtml}
       </div>
-      ${cardsHtml}
+      <div>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;">
+          <h2 style="margin:0;">Your crews <span class="muted" style="font-weight:400;font-size:14px;">(${crews.length})</span></h2>
+        </div>
+        ${cardsHtml}
+      </div>
     </div>
   </div>
 
