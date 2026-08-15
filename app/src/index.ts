@@ -395,7 +395,7 @@ app.route('/app/team/roster', appTeamRoster);
 import apiCrews from './routes/api-crews';
 import apiTeamLeads from './routes/api-team-leads';
 app.route('/api/crews', apiCrews);
-app.route('/api/team/crew-members-for-lead', apiTeamLeads);
+app.route('/api/team', apiTeamLeads);
 // IA-V3 PR-F (2026-08-14): the last `future: true` subtab ships
 // a real page. `/app/team/crews` is a read-only crew directory —
 // one card per `members.type = 'crew'` member, with their
