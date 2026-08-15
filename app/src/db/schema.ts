@@ -1276,6 +1276,17 @@ export const scheduleEntries = sqliteTable(
     contractId: text('contract_id'),
     // FK to recurring_rules (M3.5+). String for now, FK added later.
     recurringRuleId: text('recurring_rule_id'),
+    /**
+     * v2 M1 PR3 (2026-08-14) — schedule_entries.crew_id (per
+     * V2-M1.md §10.0 Q4.2). Nullable: the lead-only flow
+     * (crewUserId set, crewId null) is still valid for solo jobs.
+     * When set, the dispatch UI shows the crew (with the
+     * per-assignment crew-membership snapshot from
+     * `crew_membership_history`) by default. Soft pointer — no
+     * FK in v1; v2 can add the FK once the migration is verified.
+     * Migration 0039.
+     */
+    crewId: text('crew_id'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
@@ -1287,6 +1298,155 @@ export const scheduleEntries = sqliteTable(
     orgDateIdx: index('idx_schedule_entries_org_date').on(t.orgId, t.startAt),
     crewIdx: index('idx_schedule_entries_crew').on(t.crewUserId, t.startAt),
     buildingIdx: index('idx_schedule_entries_building').on(t.buildingId, t.startAt),
+  })
+);
+
+/**
+ * v2 M1 PR3 (2026-08-14) — Crews (per V2-M1.md §10.0 Q4.1 + Q4.4).
+ * A named group of users that can be assigned to
+ * schedule_entries (jobs). The lead of the crew is
+ * `default_lead_user_id` (the lead rotates per-job in v2; v1
+ * just uses this as the default for new dispatches).
+ *
+ * Migration 0038. No data migration — Q4.4 locked: NO default
+ * crew created on migration.
+ */
+export const crews = sqliteTable(
+  'crews',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /**
+     * v2 M1 PR3 — default lead for new dispatches. Nullable: a
+     * crew can exist without a lead (the dispatch UI will require
+     * picking one per-job). FK is ON DELETE SET NULL because
+     * removing a lead user shouldn't cascade-delete the crew.
+     */
+    defaultLeadUserId: text('default_lead_user_id').references(() => user.id, { onDelete: 'set null' }),
+    /**
+     * v2 M1 PR3 — hex color for the crew chip on the schedule +
+     * dispatch views. v1 stores the chosen color; the UI
+     * auto-picks a brand-palette color on create if the user
+     * doesn't pick one. NULL is allowed (defaults to --primary).
+     */
+    color: text('color'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgIdx: index('idx_crews_org').on(t.orgId),
+  })
+);
+
+/**
+ * v2 M1 PR3 (2026-08-14) — Crew membership (current state only).
+ * Per V2-M1.md §10.0 Q4.1: a user can be on at most ONE crew at
+ * a time. Enforced at the DB level by `UNIQUE(user_id)` (the
+ * `userUnique` index below). The "Unassigned" bucket (people
+ * with no row here) is a real, queryable view.
+ *
+ * When a user moves crews: the old row is moved to
+ * `crew_membership_history` (left_at = now()) and a NEW row is
+ * inserted for the new crew. This is a DELETE + INSERT pair (not
+ * an UPDATE) because the UNIQUE constraint prevents moving a
+ * user to a different crew via UPDATE alone.
+ *
+ * Migration 0038.
+ */
+export const crewMembers = sqliteTable(
+  'crew_members',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    crewId: text('crew_id').notNull().references(() => crews.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    /**
+     * v2 M1 PR3 — 'lead' or 'member'. v1 doesn't enforce a
+     * "one lead per crew" rule — a crew can have 0 or N leads.
+     * The dispatch UI defaults the job lead to the first 'lead'
+     * member if any exist, else the crew's default_lead_user_id,
+     * else requires manual selection.
+     */
+    role: text('role', { enum: ['lead', 'member'] }).notNull().default('member'),
+    /**
+     * v2 M1 PR3 — the moment the user joined this crew. Updated
+     * on hot-swap (the OLD row goes to history, this row gets a
+     * new joined_at when the user joins a different crew).
+     */
+    joinedAt: integer('joined_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /**
+     * v2 M1 PR3 (Q4.1) — UNIQUE(user_id) enforces "exactly one
+     * crew per user" at the DB level. The app layer catches the
+     * UNIQUE violation and surfaces it as a 409 to the client.
+     */
+    userUnique: uniqueIndex('crew_members_user_unique').on(t.userId),
+    crewIdx: index('idx_crew_members_crew').on(t.crewId),
+    orgIdx: index('idx_crew_members_org').on(t.orgId),
+  })
+);
+
+/**
+ * v2 M1 PR3 (2026-08-14) — Crew membership history (per
+ * V2-M1.md §10.0 Q4.1a Option C). Every crew add/remove writes
+ * a row. The OLD `crew_members` row gets `left_at = now()` and
+ * is moved to history; a NEW `crew_members` row is created for
+ * the new crew. The historical record is immutable (no UPDATEs,
+ * only INSERTs).
+ *
+ * Why: a user might be on Crew A for a job, then move to Crew B.
+ * The schedule entry for that job stores crew_id = A, and the
+ * "who was on that crew at the time" question is answered by
+ * range-joining `crew_membership_history` rows that overlap the
+ * job's start_at. The per-assignment snapshot is rendered in
+ * the order they were when the job was assigned.
+ *
+ * Migration 0038b.
+ */
+export const crewMembershipHistory = sqliteTable(
+  'crew_membership_history',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    /**
+     * v2 M1 PR3 — FK is ON DELETE SET NULL (not CASCADE) so the
+     * history row survives crew deletion. Queries that join
+     * history→crews need to LEFT JOIN to handle the null case.
+     */
+    crewId: text('crew_id').references(() => crews.id, { onDelete: 'set null' }),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['lead', 'member'] }).notNull().default('member'),
+    /**
+     * v2 M1 PR3 — the moment the user joined this crew (snapshot
+     * of the joined_at value from crew_members at the time of
+     * the move).
+     */
+    joinedAt: integer('joined_at', { mode: 'timestamp_ms' }).notNull(),
+    /**
+     * v2 M1 PR3 — the moment the user left this crew. NULL =
+     * currently active membership (rare — only when a backfill
+     * import adds an active row; normally the active row is in
+     * `crew_members`, not here).
+     */
+    leftAt: integer('left_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => ({
+    /**
+     * v2 M1 PR3 — composite indexes for the range-join queries
+     * (per §10.0 Q4.1a):
+     *   - "where was this user on date X?" — (org, user, left_at)
+     *   - "who was on this crew at time X?" — (org, crew, joined_at)
+     */
+    userIdx: index('idx_crew_membership_history_user').on(t.orgId, t.userId, t.leftAt),
+    crewIdx: index('idx_crew_membership_history_crew').on(t.orgId, t.crewId, t.joinedAt),
   })
 );
 
