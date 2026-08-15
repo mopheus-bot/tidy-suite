@@ -734,7 +734,7 @@ describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
     }
   });
 
-  it('.crew-card has a :focus-visible outline (Crews page, v0.7.6)', () => {
+  it('.crew-card has a :focus-visible outline (Crews page, v0.7.6 — preserved in v2 M1 PR3)', () => {
     const rule = extractCss(crewsSource, '.crew-card:focus-visible {');
     expect(rule, 'focus-visible rule not found on .crew-card').not.toBeNull();
     if (rule) {
@@ -742,22 +742,19 @@ describe('v0.7.6 a11y pass — parent tab hover text + topbar surfaces', () => {
     }
   });
 
-  it('.crew-card-footer uses a solid #4a4458 at 13px (was rgba 0.55 12px)', () => {
-    const rule = extractCss(crewsSource, '.crew-card-footer {');
+  it('.crew-card-stat-label uses the ink-soft token (v2 M1 PR3)', () => {
+    // v2 M1 PR3 (2026-08-14): the per-crew card uses
+    // .crew-card-stat-label for "Members" / "Jobs / wk" /
+    // "Hours / wk". The V1 .crew-card-footer + .crew-card-empty
+    // classes are removed (the V2 layout is a single 2-col stat
+    // grid, not a per-card footer + empty placeholder). Color uses
+    // --ink-soft token (the 2026-08-14 a11y pass replaced the
+    // old #4a4458 with the brand token).
+    const rule = extractCss(crewsSource, '.crew-card-stat-label {');
     expect(rule).not.toBeNull();
     if (rule) {
       const ruleNoComments = stripComments(rule);
-      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
-      expect(ruleNoComments).toMatch(/font-size:\s*13px/);
-    }
-  });
-
-  it('.crew-card-empty uses a solid #4a4458 (was rgba 0.65)', () => {
-    const rule = extractCss(crewsSource, '.crew-card-empty {');
-    expect(rule).not.toBeNull();
-    if (rule) {
-      const ruleNoComments = stripComments(rule);
-      expect(ruleNoComments).toMatch(/color:\s*#4a4458\b/);
+      expect(ruleNoComments).toMatch(/color:\s*var\(--ink-soft/);
     }
   });
 });
@@ -1002,11 +999,15 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
   });
 
   // crew cards (v0.7.5)
-  it('team-crews .crew-card-email + .crew-card-stat-label use #4a4458', () => {
+  it('team-crews .crew-card-name + .crew-card-stat-value use ink color tokens (v2 M1 PR3)', () => {
+    // v2 M1 PR3 (2026-08-14): the per-crew card uses
+    // .crew-card-name + .crew-card-stat-value (no .crew-card-email
+    // — the V1 per-member email line is gone; the V2 card has name
+    // + 3 stat cells, no email).
     const src = getSource('routes/app-team-crews.ts');
-    expect(stripAllComments(src)).toMatch(/\.crew-card-email\s*\{[^}]*color:\s*#4a4458\b/);
-    expect(stripAllComments(src)).toMatch(/\.crew-card-stat-label\s*\{[^}]*color:\s*#4a4458\b/);
-    expect(stripAllComments(src)).toMatch(/\.crew-card-stat-value\.muted\s*\{[^}]*color:\s*#4a4458\b/);
+    expect(stripAllComments(src)).toMatch(/\.crew-card-name\s*\{[^}]*color:\s*var\(--ink\)/);
+    expect(stripAllComments(src)).toMatch(/\.crew-card-stat-value\s*\{[^}]*color:\s*var\(--ink\)/);
+    expect(stripAllComments(src)).toMatch(/\.crew-card-stat-label\s*\{[^}]*color:\s*var\(--ink-soft/);
   });
 
   // shared stylesheet (page.ts) — the deferred surface that powers every popup
