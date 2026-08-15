@@ -504,8 +504,8 @@ appReengagement.get('/', async (c) => {
   const body = filteredBids.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         ${filterBar}
+        ${statsBanner}
       </div>
-      ${statsBanner}
       <div class="table-empty">
         <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No lost bids match that search.' : 'No lost bids — nothing to re-engage.'}</h2>
         <p style="margin:0 0 20px;">${q ? 'Try a different search term or clear the search.' : 'When a bid is marked lost it lands here, ordered with the stalest first so the high-ROI re-engages surface to the top. Right now your pipeline is clean (or empty).'}</p>
@@ -516,10 +516,10 @@ appReengagement.get('/', async (c) => {
       </div>`
     : `<div class="cream-card-sm" style="margin-bottom:16px;">
         ${filterBar}
+        ${statsBanner}
         ${summary}
         <ul class="bid-list lost-bid-list" aria-label="Lost bids">${filteredBids.map(renderCard).join('')}</ul>
-      </div>
-      ${statsBanner}`;
+      </div>`;
 
   const pageBody = `
     <div class="shell">
