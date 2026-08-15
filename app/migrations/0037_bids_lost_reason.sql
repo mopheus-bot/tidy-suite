@@ -1,0 +1,57 @@
+-- Migration 0037: bids.lost_reason + idx_email_log_prospect_type
+-- (v2 M1 PR2, 2026-08-14)
+--
+-- Per V2-M1.md §10.0:
+--   - Q3.2 (locked): "Mark as lost" popup gains a 6-option reason
+--     radio (Price / Scope / Timing / Lost to competitor / Project
+--     cancelled / Other) + a "Skip" option that sets NULL. Required
+--     by default; "Skip" is a ghost button.
+--   - Q3.4 (locked): add `idx_email_log_prospect_type` composite
+--     index — cheap, hot path for the new re-engagement stats
+--     banner that counts by prospect + email type.
+--
+-- The column is nullable + no default. Existing 'lost' bids have
+-- NULL (no reason recorded before this migration; the user
+-- explicitly chose "Skip" retroactively for the entire backlog).
+-- New bids marked lost via the popup either pick a reason or
+-- explicitly click "Skip" (which also writes NULL).
+--
+-- The 6 enum values are enforced at the application layer (D1
+-- doesn't have native enums); see `bids.lostReason` in schema.ts.
+-- The 'other' reason's free-text input is stored in the existing
+-- `bids.notes` field, prefixed with "[Lost reason] " so it can be
+-- filtered downstream without a new column.
+--
+-- === Schema changes ===
+--
+-- ALTER TABLE bids ADD COLUMN lost_reason TEXT
+--   - nullable TEXT (the application layer restricts the 6
+--     valid values; D1 doesn't enforce the enum)
+--   - no default (NULL is the correct "no reason recorded" state)
+--   - no FK (it's a value, not a reference)
+--
+-- CREATE INDEX idx_email_log_prospect_type
+--   - composite (org_id, prospect_id, type)
+--   - hot path: the re-engagement stats banner query
+--     SELECT prospect_id, type, COUNT(*)
+--     FROM email_log
+--     WHERE org_id = ? AND prospect_id IN (...)
+--     GROUP BY prospect_id, type
+--   - covers the existing single-column idx_email_log_prospect
+--     AND the new grouped query in one index
+--
+-- No other table changes for PR2. PR3 (Crews) adds the `crews`
+-- + `crew_members` + `crew_membership_history` tables in
+-- migration 0038/0038b. PR4 (Contracts) adds the `contracts`
+-- table + the bids.source_contract_id column in migrations
+-- 0040/0041/0042.
+
+ALTER TABLE bids ADD COLUMN lost_reason TEXT;
+
+-- Q3.4: composite index for the re-engagement stats banner.
+-- The existing single-column indexes (idx_email_log_prospect
+-- and idx_email_log_org) are subsumed by this composite for
+-- the stats banner query; they stay for other query paths
+-- (e.g. the per-prospect detail page's email timeline).
+CREATE INDEX IF NOT EXISTS idx_email_log_prospect_type
+  ON email_log (org_id, prospect_id, type);
