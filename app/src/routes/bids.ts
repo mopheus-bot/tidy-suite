@@ -1289,13 +1289,27 @@ bids.patch('/:id/status', async (c) => {
     rePointedBuildings: number;
     rePointedEmailLog: number;
     cancelledFollowups: number;
+    // v2 M1 PR4.4 (2026-08-15): the contracts auto-created from
+    // the won bid. Always length-1 on the auto-convert path
+    // (the bid that won births at most one contract per V2-M1.md
+    // §5.4).
+    createdContractIds: string[];
   } | null = null;
   if (nextStatus === 'won' && prev.prospectId && !prev.customerId) {
     const conversion = await convertProspectToCustomer(
       c.env,
       org.id,
       c.get('user').id,
-      prev.prospectId
+      prev.prospectId,
+      // v2 M1 PR4.4 (2026-08-15) — pass the specific bid that
+      // triggered the conversion so the helper can auto-create a
+      // `contracts` row from the bid's line items. Without this
+      // the manual convert path is also taken (POST /api/prospects/:id/convert)
+      // but it doesn't pass wonBidId — operators create contracts
+      // manually in that flow. The auto-convert here is the
+      // unambiguous "this engagement is won, birth a contract"
+      // signal.
+      { wonBidId: prev.id }
     );
     if (conversion.ok) {
       updates.customerId = conversion.result.customer.id;
@@ -1311,6 +1325,11 @@ bids.patch('/:id/status', async (c) => {
         rePointedBuildings: conversion.result.rePointedBuildings,
         rePointedEmailLog: conversion.result.rePointedEmailLog,
         cancelledFollowups: conversion.result.cancelledFollowups,
+        // v2 M1 PR4.4 (2026-08-15): the IDs of the contracts
+        // auto-created from the won bid. The UI surfaces this as
+        // "this bid birthed a contract — view it here" so the
+        // operator can edit the start/end dates + add notes.
+        createdContractIds: conversion.result.createdContractIds,
       };
     }
     // If conversion refused (already won, lost, etc.), we still mark the

@@ -28,6 +28,28 @@
  *     check ("does a row exist?") still skips the cron — the row now
  *     carries a `cancelled_at` so future reports can distinguish
  *     "sent" vs "cancelled before send" without changing the cron.
+ *
+ * v2 M1 PR4.4 (2026-08-15) — auto-create a `contracts` row from the
+ *   won bid that triggered the conversion. Per V2-M1.md §5.4 (Q5.1 +
+ *   Q5.2, locked 2026-08-14): the new contract starts at `now()` and
+ *   is open-ended (end_date = NULL). The bid's line_items are
+ *   snapshotted into `contracts.line_items` as JSON (the contract is
+ *   a frozen historical record; the bid's line items are the live
+ *   editing surface). The new contract is linked back to the source
+ *   bid via `contracts.source_bid_id` (the lineage chain is
+ *   `won bid → contract → renewal bid → new contract`).
+ *   - The auto-create is gated to the `wonBidId` case (the bid that
+ *     triggered the conversion). For the manual convert case
+ *     (operator clicks "Convert" on a prospect that already had
+ *     'won' bids), no contract is auto-created — the operator can
+ *     create contracts manually via the contracts page. This keeps
+ *     the manual flow's contract-creation intent explicit (the
+ *     operator saw the prospect + the bids + decided "yes, this
+ *     engagement needs a contract" — vs. the auto flow where the
+ *     bid's status transition to 'won' is the unambiguous signal).
+ *   - The new step is best-effort per PR4.4. PR5 wraps the whole
+ *     helper in a D1 transaction (per the IA-V3 §5.5 atomicity
+ *     gap). Without PR5, the helper remains best-effort per-step.
  */
 import { and, eq, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client';
@@ -42,6 +64,16 @@ export type ConvertProspectOptions = {
   name?: string;
   /** Optional customer address. */
   address?: string;
+  /**
+   * v2 M1 PR4.4 (2026-08-15): the ID of the bid that triggered
+   * the conversion (the bid being marked 'won' on the auto-
+   * convert path). When set, a `contracts` row is auto-created
+   * from the bid's line items (per V2-M1.md §5.4). When
+   * omitted (the manual convert path), no contract is created
+   * — the operator can create one manually via the contracts
+   * page.
+   */
+  wonBidId?: string;
 };
 
 export type ConvertProspectResult = {
@@ -57,6 +89,13 @@ export type ConvertProspectResult = {
   rePointedBuildings: number;
   rePointedEmailLog: number;
   cancelledFollowups: number;
+  /**
+   * v2 M1 PR4.4 (2026-08-15): the IDs of the contracts that
+   * were auto-created from the won bid. Empty when the
+   * conversion didn't trigger a contract (e.g. the manual
+   * convert path with no wonBidId).
+   */
+  createdContractIds: string[];
 };
 
 export type ConvertProspectError =
@@ -68,9 +107,15 @@ export type ConvertProspectError =
  * Convert a prospect to a customer. Best-effort: this function does not
  * throw. Returns a discriminated union.
  *
- * Order of operations (locked at PR-F, 2026-08-14):
+ * Order of operations (locked at PR-F, 2026-08-14; PR4.4 added step 2a):
  *   1. Insert customer
  *   2. Re-point bids (set customerId, clear prospectId)
+ *   2a. (PR4.4) Auto-create a contract from the won bid — only when
+ *       `options.wonBidId` is set (the auto-convert path from a bid
+ *       status transition). The contract is created with start_date=now()
+ *       (Q5.1) + end_date=NULL (Q5.2) + a JSON snapshot of the bid's
+ *       line_items. The contract's source_bid_id points back at the
+ *       winning bid (the lineage chain is `won bid → contract`).
  *   3. Re-point buildings (set customerId, clear prospectId) — PR-F
  *   4. Re-point email_log (set customerId, KEEP prospectId for history) — PR-F
  *   5. Cancel bids_followups for the converted bids — PR-F
@@ -79,16 +124,22 @@ export type ConvertProspectError =
  *   8. Instrument: customer_created event
  *
  * Why this order: steps 2–5 are the "re-point cascade" — they all
- * depend on the new customerId from step 1. Step 6 (mark prospect
- * won) is the "lock in" — the prospect is the historical record and
- * should be marked won only after the re-pointing succeeds. Steps 7–8
- * are the post-write readback + event.
+ * depend on the new customerId from step 1. Step 2a (PR4.4) sits
+ * between bid re-pointing (step 2) and the rest of the cascade
+ * (steps 3–5) so the new contract's customerId is set correctly
+ * AND the bid is already re-pointed (so the contract's
+ * `source_bid_id` lookup is clean). Step 6 (mark prospect won) is
+ * the "lock in" — the prospect is the historical record and should
+ * be marked won only after the re-pointing + contract creation
+ * succeed. Steps 7–8 are the post-write readback + event.
  *
- * Atomicity caveat (deferred to v2 M1 per §5.5): each step is its own
- * query. If step 4 fails after step 2 succeeds, the customer exists
- * with its bids but the buildings + email_log stay on the prospect.
- * The v1 helper accepts this — the failure mode is rare, and the
- * caller is expected to surface the error to the user.
+ * Atomicity caveat (deferred to v2 M1 PR5 per §5.5): each step is its
+ * own query. If step 4 fails after step 2 succeeds, the customer
+ * exists with its bids but the buildings + email_log stay on the
+ * prospect. The v1 helper accepts this — the failure mode is rare,
+ * and the caller is expected to surface the error to the user.
+ * PR4.4 adds step 2a; it follows the same best-effort pattern.
+ * PR5 wraps the whole helper in a D1 transaction.
  */
 export async function convertProspectToCustomer(
   env: Env,
@@ -137,6 +188,84 @@ export async function convertProspectToCustomer(
     .where(and(eq(schema.bids.prospectId, prospectId), eq(schema.bids.orgId, orgId)))
     .returning({ id: schema.bids.id });
   const linkedBidIds = linkedBids.map((b) => b.id);
+
+  // 2a. v2 M1 PR4.4 (2026-08-15) — auto-create a `contracts` row
+  //     from the won bid. Per V2-M1.md §5.4: start_date=now()
+  //     (Q5.1), end_date=NULL (Q5.2, open-ended), the bid's
+  //     line_items snapshotted into contracts.line_items as JSON,
+  //     and the contract's source_bid_id pointing back at the
+  //     winning bid (the lineage chain `won bid → contract →
+  //     renewal bid → new contract`).
+  //     Only triggered when options.wonBidId is set (the auto-
+  //     convert path from PATCH /api/bids/:id/status). The manual
+  //     convert path (POST /api/prospects/:id/convert without a
+  //     specific bid) doesn't create a contract — the operator can
+  //     create contracts manually via the contracts page.
+  //     Best-effort per step (PR5 wraps in a transaction).
+  const createdContractIds: string[] = [];
+  if (options.wonBidId) {
+    // Load the won bid. The (orgId, id) combo is the security
+    // check — a bid from a different org silently skips the
+    // contract creation (the prospect's other bids may have been
+    // re-pointed to the customer, but the contract is gated to
+    // the specific bid that triggered the conversion).
+    const sourceBidRows = await db
+      .select()
+      .from(schema.bids)
+      .where(
+        and(
+          eq(schema.bids.id, options.wonBidId),
+          eq(schema.bids.orgId, orgId)
+        )
+      )
+      .limit(1);
+    const sourceBid = sourceBidRows[0];
+    if (sourceBid) {
+      // Snapshot the bid's line_items as JSON. The snapshot is a
+      // frozen historical record — if the bid's line items are
+      // edited later, the contract's snapshot stays intact (the
+      // operator can regenerate a renewal bid from the snapshot).
+      const lineItemRows = await db
+        .select()
+        .from(schema.bidLineItems)
+        .where(eq(schema.bidLineItems.bidId, sourceBid.id));
+      const lineItemsJson = lineItemRows.length > 0 ? JSON.stringify(lineItemRows) : null;
+
+      const newContractId = generateId();
+      await db.insert(schema.contracts).values({
+        id: newContractId,
+        orgId,
+        customerId,
+        sourceBidId: sourceBid.id,
+        // sourceContractId is NULL — this is the original contract,
+        // not a renewal of an earlier one. The renewal lineage
+        // (bids.source_contract_id + contracts.source_contract_id)
+        // lights up later when the operator clicks "Generate
+        // renewal proposal" on this contract's popup.
+        sourceContractId: null,
+        name: sourceBid.title,
+        // Q5.1: start_date defaults to now() at creation. The
+        // operator can edit in the contract detail popup.
+        startDate: now,
+        // Q5.2: end_date is NULL (open-ended). The "Expiring in
+        // 30d" stat on the contracts page correctly skips
+        // open-ended contracts.
+        endDate: null,
+        renewalFlag: 0,
+        autoRenew: 0,
+        status: 'active',
+        lineItems: lineItemsJson,
+        notes: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      createdContractIds.push(newContractId);
+    }
+    // If the wonBidId doesn't exist in this org, silently skip
+    // the contract creation. The conversion still succeeds
+    // (customer + bids + cascade). The caller is expected to
+    // have validated wonBidId before passing it in.
+  }
 
   // 3. PR-F (2026-08-14) — re-point buildings from the prospect to
   //    the new customer. Without this, the new customer's building
@@ -221,6 +350,11 @@ export async function convertProspectToCustomer(
       rePointedBuildings,
       rePointedEmailLog,
       cancelledFollowups,
+      // v2 M1 PR4.4 (2026-08-15): log the contract-creation
+      // signal so the trial health score (and future BI) can
+      // count "conversions that birthed a contract" separately
+      // from "conversions that stayed as a bare customer".
+      createdContractIds: createdContractIds.length,
     },
   });
 
@@ -233,6 +367,7 @@ export async function convertProspectToCustomer(
       rePointedBuildings,
       rePointedEmailLog,
       cancelledFollowups,
+      createdContractIds,
     },
   };
 }
