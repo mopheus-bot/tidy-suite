@@ -578,6 +578,39 @@ a:hover { color: var(--terra-deep); }
   margin-left: 6px;
   vertical-align: middle;
 }
+/* v2 M1 PR1c (2026-08-14) — "This week" widget on the
+ * Team Overview. 2-column grid: total hours (left) +
+ * pending approvals (right). The "pending" cell uses
+ * --amber for non-zero. The widget mirrors the .team-stats-grid
+ * recipe (3-column, used by the "Team" widget above) but
+ * with only 2 cells. The week label (e.g. "Mon · Aug 11")
+ * is muted + smaller, inline next to the label. */
+.this-week-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  padding: 4px 0 0;
+}
+.this-week-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.this-week-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted, #5E5469);
+  font-weight: 600;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+}
+.this-week-value {
+  font-size: 24px;
+  color: var(--ink, #241538);
+  font-weight: 500;
+  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.01em;
+}
 /* v0.7.11: .overview-divider is GONE. The cream-card-sm
  * children carry the visual separation now (each has its
  * own border + shadow). The v0.7.10 <hr> divider is removed
@@ -586,6 +619,7 @@ a:hover { color: var(--terra-deep); }
   .overview-card { padding: 20px 22px; gap: 14px; }
   .overview-section-title { font-size: 16px; }
   .top-customer-row { grid-template-columns: minmax(80px, 1fr) 1fr auto; gap: 8px; }
+  .this-week-grid { grid-template-columns: 1fr; gap: 12px; }
 }
 
 /* Inverted child colors when nested in a cream context. */
@@ -6997,7 +7031,7 @@ export const CUSTOMERS_SUBTABS: SubtabItem[] = [
 ];
 
 export const TEAM_SUBTABS: SubtabItem[] = [
-  { label: 'Overview',   href: '/app/team',            description: 'The section home. Clocked-in crews + pending timesheets.' },
+  { label: 'Overview',   href: '/app/team',            description: "The section home. Clocked in now, this week's hours, and recent members." },
   { label: 'Roster',     href: '/app/team/roster',     description: 'Members + invites + role assignment.' },
   { label: 'Crews',      href: '/app/team/crews',      description: 'Your crew. Per-week jobs, hours, and last active.' },
   { label: 'Dispatch',   href: '/app/team/dispatch',   description: 'Assigning crews to jobs. Team-side calendar view.' },
@@ -7905,6 +7939,47 @@ export function renderTopbarModalsScript(): string {
           else if (mql.addListener) mql.addListener(handleMq);
         }
       })();
+    })();
+    // v2 M1 PR1c (2026-08-14) — 30s JS poll for the Team
+    // Overview's "Clocked in now" widget (Q1.1). The widget is
+    // marked with data-clock-poll-widget; the count badge has
+    // data-clock-count; the list container has data-clock-list.
+    // Every 30s the IIFE re-fetches /app/api/team/clock-status
+    // and updates both. Initial poll after 5s (let the page
+    // settle first). The widget is only present on the Team
+    // Overview page, so this IIFE is a no-op on every other page.
+    (function () {
+      var widget = document.querySelector('[data-clock-poll-widget]');
+      if (!widget) return;
+      var countEl = widget.querySelector('[data-clock-count]');
+      var listEl = widget.querySelector('[data-clock-list]');
+      function renderRow(name, startedMs) {
+        var elapsed = Math.max(0, Date.now() - startedMs);
+        var totalMin = Math.floor(elapsed / 60000);
+        var h = Math.floor(totalMin / 60);
+        var m = totalMin % 60;
+        var dur = h === 0 ? m + 'm' : (m === 0 ? h + 'h' : h + 'h ' + m + 'm');
+        return '<a class="overview-row" href="/app/team/timesheet"><div class="overview-row-main"><div class="overview-row-title">' + name + '</div><div class="overview-row-meta">Started ' + dur + ' ago</div></div><span class="overview-row-time">' + dur + '</span></a>';
+      }
+      function renderEmpty() {
+        return '<div class="muted" style="padding:24px;text-align:center;">No one on the clock yet.</div>';
+      }
+      function poll() {
+        fetch('/app/api/team/clock-status', { credentials: 'include' })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data || typeof data.count !== 'number') return;
+            if (countEl) countEl.textContent = String(data.count);
+            if (listEl) {
+              listEl.innerHTML = data.entries && data.entries.length
+                ? data.entries.map(function (e) { return renderRow(e.name, e.clockInAt); }).join('')
+                : renderEmpty();
+            }
+          })
+          .catch(function () { /* swallow — poll is best-effort */ });
+      }
+      setInterval(poll, 30000);
+      setTimeout(poll, 5000);
     })();
     </script>
   `;

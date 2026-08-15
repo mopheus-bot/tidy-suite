@@ -1317,6 +1317,12 @@ export const timeEntries = sqliteTable(
     geofencePass: integer('geofence_pass'),
     photoR2Key: text('photo_r2_key'),
     notes: text('notes'),
+    // v2 M1 PR1c (2026-08-14) — per Q1.2 (locked). NULL +
+    // clockOutAt IS NOT NULL = pending approval. The
+    // "This week" widget on the Team Overview reads this
+    // column. The approval ACTION itself is a follow-up
+    // PR (not PR1c scope). Migration 0036.
+    approvedAt: integer('approved_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),

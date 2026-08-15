@@ -104,16 +104,28 @@ describe('Overview pages use parent .cream-card + N .cream-card-sm children (v0.
     expect(src).not.toMatch(/function renderFutureWidgets/);
   });
 
-  it('Team Overview: 1 parent + 3 cream-card-sm children (no dividers)', () => {
+  it('Team Overview: 1 parent + 4 cream-card-sm children (no dividers) — was 3, +1 in v2 M1 PR1c', () => {
+    // v0.7.10 era: Team had 3 cream-card-sm children (Team
+    // stats, Recent members, Crew + dispatch placeholder).
+    // v2 M1 PR1c (2026-08-14) replaced the "Crew + dispatch"
+    // placeholder with 2 new widgets (Clocked in now + This
+    // week), bringing the count to 4. The +1 test for the new
+    // widgets lives in v2-m1-pr1c-polish.test.ts.
+    //
+    // The cream-card-sm regex matches BOTH `<div class="cream-card-sm">`
+    // AND `<div class="cream-card-sm" data-...>` (the v2 M1 PR1c
+    // Clocked in now widget has a data-clock-poll-widget
+    // attribute for the 30s JS poll). The `\s[^>]*?` captures
+    // any whitespace + extra attributes before the closing `>`.
     const src = readSrc(TEAM_OVERVIEW);
     const parentCount = (src.match(/<div class="cream-card overview-card">/g) || []).length;
     expect(parentCount).toBe(1);
-    const childCount = (src.match(/<div class="cream-card-sm">/g) || []).length;
-    expect(childCount).toBe(3);
+    const childCount = (src.match(/<div class="cream-card-sm[^>]*>/g) || []).length;
+    expect(childCount).toBe(4);
     const dividerCount = (src.match(/<hr class="overview-divider" \/>/g) || []).length;
     expect(dividerCount).toBe(0);
     const sectionCount = (src.match(/<section class="overview-section">/g) || []).length;
-    expect(sectionCount).toBe(3);
+    expect(sectionCount).toBe(4);
   });
 
   it('Prospects list page: does NOT have the cream-card overview-card parent (v0.7.12 revert per user direction)', () => {

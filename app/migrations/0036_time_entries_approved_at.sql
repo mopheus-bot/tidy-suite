@@ -1,0 +1,36 @@
+-- Migration 0036: time_entries.approved_at (v2 M1 PR1c, 2026-08-14)
+--
+-- Per V2-M1.md §10.0 (locked Q1.2) — the Team Overview's
+-- "This week" widget shows "pending timesheet approvals" (a
+-- count of time_entries WHERE approvedAt IS NULL AND
+-- clockOutAt IS NOT NULL). The column needs to exist on
+-- the table for the widget to read it.
+--
+-- The column is nullable + no default — existing rows
+-- have NULL (not yet approved), which is the correct
+-- state. New closed entries also default to NULL until
+-- an owner/admin explicitly approves the timesheet.
+--
+-- The approval ACTION itself (the "Approve" button on
+-- the timesheet page) is a follow-up PR — not v2 M1 PR1c
+-- scope. PR1c only adds the column + the read path on
+-- the Team Overview.
+--
+-- === Schema change ===
+--
+-- ALTER TABLE time_entries ADD COLUMN approved_at INTEGER
+--   - nullable timestamp_ms (epoch ms)
+--   - no default (NULL is the correct "not approved" state)
+--   - no FK to user (the approver is implicit — captured in
+--     the audit log when the approval action ships)
+--
+-- No new index: the Team Overview query is
+--   SELECT COUNT(*) FROM time_entries
+--   WHERE org_id = ? AND approved_at IS NULL
+--     AND clock_out_at IS NOT NULL
+-- This filters by org_id (PK) and a small set of pending
+-- entries per org. The existing org_id index covers the
+-- common case; the count is small (a few dozen per org
+-- per week). Add an index later if the count grows.
+
+ALTER TABLE time_entries ADD COLUMN approved_at INTEGER;
