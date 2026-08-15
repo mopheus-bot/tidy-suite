@@ -509,6 +509,75 @@ a:hover { color: var(--terra-deep); }
   color: var(--primary, #663399);
   text-decoration: underline;
 }
+/* v2 M1 PR1b (2026-08-14) — Top customers by revenue chart.
+ * Horizontal bar chart, top 5 customers by total invoice
+ * revenue. Each row: customer name (left), bar (middle, fill
+ * proportional to max), revenue formatted (right). The fill
+ * uses the brand primary purple. The empty bar is a soft
+ * ink tint that reads as "track" on the cream surface. The
+ * bar height + name font-size + the compact row spacing
+ * make the 5 rows fit comfortably inside a cream-card-sm
+ * child without scrolling. */
+.top-customers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 0;
+}
+.top-customer-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 2fr auto;
+  gap: 12px;
+  align-items: center;
+}
+.top-customer-name {
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top-customer-bar {
+  height: 10px;
+  background: rgba(102, 51, 153, 0.10);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.top-customer-bar-fill {
+  height: 100%;
+  background: var(--primary, #663399);
+  border-radius: 999px;
+  transition: width 200ms ease;
+}
+.top-customer-revenue {
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 600;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+/* v2 M1 PR1b — Active visits this week row + Recent
+ * communications row. Both reuse the .overview-row primitive
+ * (the shared list row used by other Overview widgets). The
+ * .active-visits-day + .recent-comms-opened are per-widget
+ * additions for the day label and the opened icon. */
+.active-visits-day {
+  font-size: 12px;
+  color: #4a4458;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+.recent-comms-opened {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  color: var(--success, #6B9E6E);
+  font-size: 12px;
+  line-height: 1;
+  margin-left: 6px;
+  vertical-align: middle;
+}
 /* v0.7.11: .overview-divider is GONE. The cream-card-sm
  * children carry the visual separation now (each has its
  * own border + shadow). The v0.7.10 <hr> divider is removed
@@ -516,6 +585,7 @@ a:hover { color: var(--terra-deep); }
 @media (max-width: 640px) {
   .overview-card { padding: 20px 22px; gap: 14px; }
   .overview-section-title { font-size: 16px; }
+  .top-customer-row { grid-template-columns: minmax(80px, 1fr) 1fr auto; gap: 8px; }
 }
 
 /* Inverted child colors when nested in a cream context. */
@@ -6917,7 +6987,7 @@ export const PROSPECTS_SUBTABS: SubtabItem[] = [
 ];
 
 export const CUSTOMERS_SUBTABS: SubtabItem[] = [
-  { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Active contracts + invoices + visits.' },
+  { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Outstanding invoices, active visits this week, recent comms, and top customers.' },
   { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.' },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
   { label: 'Schedule',            href: '/app/customers/schedule',               description: 'When visits happen. Customer-side calendar view.' },
