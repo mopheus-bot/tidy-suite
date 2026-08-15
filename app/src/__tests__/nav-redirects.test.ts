@@ -17,7 +17,8 @@
  *   - /app/bids/new        → /app/prospects/bids/generator (V3 chooser — bid popup is view-only)
  *   - /app/bids/:id        → /app/prospects/bids?bid=:id (popup)
  *   - /app/profiles        → /app/prospects/profiles
- *   - /app/lost-bids       → /app/prospects/lost
+ *   - /app/lost-bids       → /app/prospects/reengagement
+ *   - /app/prospects/lost  → /app/prospects/reengagement (v2 M1 PR2 2026-08-14)
  *   - /app/invoices        → /app/customers/invoices
  *   - /app/invoices/:id    → /app/customers/invoices?invoice=:id (popup)
  *   - /app/money           → /app/customers/invoices
@@ -122,11 +123,20 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/profiles');
   });
 
-  // /app/lost-bids → /app/prospects/lost
-  it('GET /app/lost-bids redirects 301 to /app/prospects/lost', async () => {
+  // /app/lost-bids → /app/prospects/reengagement
+  // v2 M1 PR2 (2026-08-14): renamed from /app/prospects/lost to
+  // /app/prospects/reengagement. The old /app/prospects/lost URL
+  // 301s to the new path (test below).
+  it('GET /app/lost-bids redirects 301 to /app/prospects/reengagement', async () => {
     const res = await app.request('/app/lost-bids', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/lost');
+    expect(res.headers.get('Location')).toBe('/app/prospects/reengagement');
+  });
+
+  it('GET /app/prospects/lost redirects 301 to /app/prospects/reengagement', async () => {
+    const res = await app.request('/app/prospects/lost', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/reengagement');
   });
 
   // /app/invoices → /app/customers/invoices (V3 — V2 sent to /app/outbound/invoices)
@@ -268,7 +278,13 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   it('GET /app/lost-bids?someFilter=x preserves the query string on redirect', async () => {
     const res = await app.request('/app/lost-bids?someFilter=x', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/lost?someFilter=x');
+    expect(res.headers.get('Location')).toBe('/app/prospects/reengagement?someFilter=x');
+  });
+
+  it('GET /app/prospects/lost?someFilter=x preserves the query string on redirect', async () => {
+    const res = await app.request('/app/prospects/lost?someFilter=x', { method: 'GET' }, TEST_ENV);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('/app/prospects/reengagement?someFilter=x');
   });
 
   // /app/buildings/:id is the explicit exception — the source URL's
@@ -536,10 +552,10 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/bids?bid=a1b2c3d4e5f67890a1b2c3d4e5f67890');
   });
 
-  it('GET /app/pipeline/lost 301s to /app/prospects/lost (V2 lost → V3 path)', async () => {
+  it('GET /app/pipeline/lost 301s to /app/prospects/reengagement (V2 lost → V3 → v2 M1 PR2 path)', async () => {
     const res = await app.request('/app/pipeline/lost', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/lost');
+    expect(res.headers.get('Location')).toBe('/app/prospects/reengagement');
   });
 
   it('GET /app/pipeline/profiles 301s to /app/prospects/profiles (V2 profiles → V3 path)', async () => {

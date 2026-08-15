@@ -1,19 +1,33 @@
 /**
- * /app/lost-bids — Lost-bid re-engage queue (cream cards).
+ * /app/prospects/reengagement — Re-engagement queue (was /app/prospects/lost).
+ *
+ * v2 M1 PR2 (2026-08-14) — renamed from `app-lost-bids.ts` →
+ * `app-reengagement.ts`. The URL is now `/app/prospects/reengagement`
+ * (with a 301 redirect from the old `/app/prospects/lost` path for
+ * backward compatibility). The page heading, title, and topbar subtab
+ * label are all "Re-engagement". The internal class names
+ * (`.lost-bid-card`, `.lost-bid-item`, `data-entity-card="lost-bid"`,
+ * etc.) STAY unchanged in v1 — they're CSS classes, not user-facing
+ * URLs, and renaming them would force a full test rewrite for zero
+ * user-visible benefit. The `/api/lost-bids` backend route is also
+ * unchanged. See `docs/V2-M1.md` §10.0 (Q3.1 + Q3.1a) for the locked
+ * decisions.
  *
  * Server-rendered HTML. Lists every bid where status='lost' for the
  * current org, stalest first (decidedAt asc, nulls last). The point
  * of the page is the *re-engage* affordance — every card has a
  *   - "Reopen as draft" button (one-click PATCH /api/bids/:id/status draft)
- *   - "Email" mailto: link to the customer / prospect contact
+ *   - "Re-engage" CTA (POST /api/lost-bids/:id/reengage) with the
+ *     re-engagement email template, sent from the org's email
+ *     (forwarding copy to the user if they set a bccEmail in profile)
  *   - "Open detail" link
  *
  * Why a dedicated page (not just a filter on /app/bids):
  *   - Stalest-first is the only sort that matters here (re-engage ROI
  *     decays with time). The bids list has it as a "title Z–A" option
- *     nobody picks. Lost-bids page makes it the default.
+ *     nobody picks. Re-engagement page makes it the default.
  *   - The Re-engage + Reopen actions don't fit on the bids list
- *     (bids list is for browsing, lost-bids page is for action).
+ *     (bids list is for browsing, re-engagement page is for action).
  *   - Operators asked for it (re-engagement is a separate workflow
  *     from "build a new bid").
  *
@@ -38,12 +52,12 @@ import {
   entityPopupScript,
 } from '../lib/entity-popup';
 
-const appLostBids = new Hono<{
+const appReengagement = new Hono<{
   Bindings: Env;
   Variables: { user: SessionUser | null };
 }>();
 
-appLostBids.use('*', async (c, next) => {
+appReengagement.use('*', async (c, next) => {
   try {
     const ba = createAuth(c.env);
     const session = await ba.api.getSession({ headers: c.req.raw.headers });
@@ -99,7 +113,7 @@ function daysSince(iso: string | Date | null | undefined): number | null {
 // kept in sync by hand — both files are short, the duplication
 // is intentional, and the page never needs the raw text.
 
-appLostBids.get('/', async (c) => {
+appReengagement.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
 
@@ -370,7 +384,7 @@ appLostBids.get('/', async (c) => {
       <div class="page-head">
         <div>
           <span class="eyebrow">Re-engage queue</span>
-          <h1>Lost bids</h1>
+          <h1>Re-engagement</h1>
           <p class="page-sub">Bids that didn't close. The stalest ones are at the top — the older the lead, the smaller the re-engage ROI, so work from the top down.</p>
         </div>
         <div class="action-bar">
@@ -765,7 +779,7 @@ appLostBids.get('/', async (c) => {
   const trial = await getTrialState(c, orgId);
   return c.html(
     renderShell({
-      title: 'Lost bids · Tidy',
+      title: 'Re-engagement · Tidy',
       body: pageBody,
       env: 'signed-in',
       user,
@@ -783,7 +797,7 @@ appLostBids.get('/', async (c) => {
 // { status: 'draft' }), just re-exposed here as a thin shim so the
 // page can call /app/lost-bids/:id/reopen without crossing the API
 // boundary (and to keep the client-side script self-contained).
-appLostBids.post('/:id/reopen', async (c) => {
+appReengagement.post('/:id/reopen', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/app');
   // The actual status flip is owned by the bids API. Redirect to the
@@ -794,4 +808,4 @@ appLostBids.post('/:id/reopen', async (c) => {
   return c.redirect(`/app/bids/${encodeURIComponent(c.req.param('id') ?? '')}`);
 });
 
-export default appLostBids;
+export default appReengagement;

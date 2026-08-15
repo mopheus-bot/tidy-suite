@@ -56,7 +56,7 @@ import appBidGenerator from './routes/app-bid-generator';
 import appBidWorkspace from './routes/app-bid-workspace';
 import appBidChat from './routes/app-bid-chat';
 import apiBidChatStep from './routes/api-bid-chat';
-import appLostBids from './routes/app-lost-bids';
+import appReengagement from './routes/app-reengagement';
 import appProfile from './routes/app-profile';
 import appOrgSettings from './routes/app-org-settings';
 import appImport from './routes/app-import';
@@ -322,10 +322,13 @@ app.route('/app/prospects/bids', appBidDetail);
 // /app/prospects/pipeline. The V2 path /app/pipeline mounted the
 // same handler — that path now 301s to here in the redirect block.
 app.route('/app/prospects/pipeline', appBidsPipeline);
-// Authenticated: /app/prospects/lost — re-engage queue for bids
-// that didn't close. V3 path; V0 /app/lost-bids and V2
-// /app/pipeline/lost URLs both 301 to here.
-app.route('/app/prospects/lost', appLostBids);
+// Authenticated: /app/prospects/reengagement — re-engagement queue for
+// bids that didn't close. v2 M1 PR2 (2026-08-14): the page was
+// renamed from "Lost bids" to "Re-engagement" (the new workflow name).
+// The old /app/prospects/lost URL 301s to the new path (below) for
+// backward compat. The /app/lost-bids (V0) and /app/pipeline/lost
+// (V2) URLs also 301 to the new path.
+app.route('/app/prospects/reengagement', appReengagement);
 app.route('/app/profile', appProfile);
 app.route('/app/org-settings', appOrgSettings);
 // Authenticated: /app/prospects/import (drag-drop CSV import).
@@ -490,8 +493,14 @@ app.get('/app/bids/:id{[a-f0-9]{32}}', (c) =>
 // /app/profiles → /app/prospects/profiles (V3 — was /app/pipeline/profiles in V2).
 app.get('/app/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));
 
-// /app/lost-bids → /app/prospects/lost (V3 — was /app/pipeline/lost in V2).
-app.get('/app/lost-bids', (c) => navRedirect(c, '/app/prospects/lost'));
+// /app/lost-bids → /app/prospects/reengagement (V3 — was /app/prospects/lost
+// pre-v2 M1 PR2, was /app/pipeline/lost in V2).
+app.get('/app/lost-bids', (c) => navRedirect(c, '/app/prospects/reengagement'));
+// /app/prospects/lost → /app/prospects/reengagement. v2 M1 PR2
+// (2026-08-14) renamed the URL + page from "Lost bids" to
+// "Re-engagement" (per Q3.1 + Q3.1a). 301 for backward compat with
+// any email links / bookmarks pointing at the old path.
+app.get('/app/prospects/lost', (c) => navRedirect(c, '/app/prospects/reengagement'));
 
 // /app/invoices → /app/customers/invoices (V3 — was /app/outbound/invoices in V2).
 app.get('/app/invoices', (c) => navRedirect(c, '/app/customers/invoices'));
@@ -601,9 +610,10 @@ app.get('/app/pipeline/bids/chat', (c) => navRedirect(c, '/app/prospects/bids/ch
 app.get('/app/pipeline/bids/:id{[a-f0-9]{32}}', (c) =>
   navRedirect(c, `/app/prospects/bids?bid=${c.req.param('id')}`)
 );
-// /app/pipeline/lost → /app/prospects/lost. The lost-bids page
-// (V2 appLostBids) moved to the V3 path.
-app.get('/app/pipeline/lost', (c) => navRedirect(c, '/app/prospects/lost'));
+// /app/pipeline/lost → /app/prospects/reengagement. The lost-bids page
+// (V2 appLostBids) moved to the V3 path /app/prospects/lost in v0.7.10;
+// v2 M1 PR2 (2026-08-14) renamed the V3 path to /app/prospects/reengagement.
+app.get('/app/pipeline/lost', (c) => navRedirect(c, '/app/prospects/reengagement'));
 // /app/pipeline/profiles → /app/prospects/profiles. The price
 // profiles page (V2 appProfiles) moved to the V3 path.
 app.get('/app/pipeline/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));

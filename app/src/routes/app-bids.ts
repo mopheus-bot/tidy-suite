@@ -18,7 +18,7 @@
  * query param, same as /app/customers/list?customer=<id> and
  * /app/prospects/list?prospect=<id>). The popup body is shared
  * across the list view, the kanban view (app-bids-pipeline.ts),
- * and the lost-bids view (app-lost-bids.ts) via
+ * and the re-engagement view (app-reengagement.ts) via
  * `lib/bid-popup.ts → bidPopupConfig()`. The bid builder is too
  * complex for a popup, so the create flow stays at the path-based
  * /app/prospects/bids/generator (the V3 chooser) — the popup is

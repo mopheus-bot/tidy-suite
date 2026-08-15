@@ -1,11 +1,19 @@
 /**
- * /api/lost-bids — Server-side endpoints for the re-engage queue.
+ * /api/lost-bids — Server-side endpoints for the re-engagement queue.
+ *
+ * Note (v2 M1 PR2, 2026-08-14): the page was renamed from
+ * `/app/prospects/lost` (rendered by `app-lost-bids.ts`) to
+ * `/app/prospects/reengagement` (rendered by `app-reengagement.ts`),
+ * but the API URL stays as `/api/lost-bids` for backward compat —
+ * no email link or external client depends on this URL, and renaming
+ * it would force a parallel rename in the re-engagement page's
+ * fetch() calls + a test rewrite for zero external benefit.
  *
  * Replaces the old mailto:-based "Email [name]" button on the
- * lost-bids page. The mailto fallback failed silently on machines
+ * re-engagement page. The mailto fallback failed silently on machines
  * with no default mail client, and the BCC (operator's forwarding
- * email) was impossible to wire. See app-lost-bids.ts for the
- * old client-side code, kept for reference during the cutover.
+ * email) was impossible to wire. See app-reengagement.ts for the
+ * client-side code that calls these endpoints.
  *
  * Routes:
  *   POST /api/lost-bids/:id/reengage  — server-side send via Resend
@@ -37,8 +45,8 @@ const lostBidsApi = new Hono<AppContext>();
 
 lostBidsApi.use('*', requireAuth);
 
-// Match the reEngageBody copy in app-lost-bids.ts. We keep the
-// bodies in sync by hand for now (the lost-bids page renders the
+// Match the reEngageBody copy in app-reengagement.ts. We keep the
+// bodies in sync by hand for now (the re-engagement page renders the
 // mailto preview from the same source-of-truth function — see
 // below for the duplication note).
 function reEngageSubject(bidTitle: string): string {

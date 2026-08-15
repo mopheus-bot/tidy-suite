@@ -698,8 +698,8 @@ appBidsPipeline.get('/', async (c) => {
         // integer cents, raw epoch ms) instead of the formatted
         // display — the entity-popup-opened event already fired
         // before this listener attached. Same fix as the invoice
-        // popup (app-invoices.ts) and the lost-bid popup
-        // (app-lost-bids.ts).
+        // popup (app-invoices.ts) and the re-engagement bid popup
+        // (app-reengagement.ts, was app-lost-bids.ts pre-v2 M1 PR2).
         if (!bidPopup.hidden) {
           var initialSp = new URLSearchParams(window.location.search);
           var initialId = initialSp.get('bid') || '';
