@@ -1,0 +1,986 @@
+# DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
+
+> **Status (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
+>
+> **Author:** Morgan Getkin (with user direction 2026-08-15).
+> **Supersedes:** the V2-PLAN.md "Q4.2: per-org data isolation hardening" stub; the V2-M1.md §10 "open questions" deferred items related to auth/audit/SAML.
+> **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model refactor that ships BEFORE H1-H6; H1's MFA needs the role model, H2's service provider model needs `requireManager`, H3's activity page needs `requireActivityAccess`) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pre-launch tier-to-feature + customer role + pricing jump review; adds H7 — the customer role PR — to this doc) · [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the canonical design refinement doc; adds H8 — the email preview page — to this doc) · [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal UI, the auth model is H7) · [`IA-V3.md`](./IA-V3.md) §5.5 (atomicity, but adjacent to the per-org isolation concern) · [`V2-M1.md`](./V2-M1.md) (the contracts build-out that ships before this) · [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — auth gates live here) · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) (the widgets that need Realtime) · [`DESIGN.md`](./DESIGN.md) §5 (brand tokens) · [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
+> **Brand:** Tidy / TidySuite. Not TidySuite.
+> **Distribution:** INTERNAL — not for client distribution.
+
+## 0. Context (read first)
+
+### 0.1 Why this milestone exists
+
+Tidy's v2 M1 (overview polish + re-engagement + crews + contracts) is shipped. The next phase is **defense-in-depth + product surface expansion** in three areas where the current stack has real gaps:
+
+1. **Auth is bare-bones.** The current surface in `app/src/lib/auth.ts` is email + password (min 8 chars), password reset, Google OAuth (env-gated), and magic link for existing users only. **No MFA. No email verification. No captcha. No password complexity rules. No session management UI. No rate limiting on auth endpoints. No brute-force lockout.** The comment at the top of `auth.ts` from week 1 says "no magic links, no email verification, no 2FA. Those land in v0.2 / week 3+." — that never happened. This is the fix.
+2. **Audit log exists but is invisible.** The `auditLog` table has 1 writer (`app/src/routes/crew.ts:636`); the `usageEvents` table has 6 writers (the trial health score + HubSpot Deal stage bumps depend on it). **The data is there; there's no UI surface to read it.** Operators have no answer to "who did what on our org data this week?" This is the surface.
+3. **Multi-tenant isolation is app-layer only.** Every query has `eq(schema.X.orgId, orgId)` enforced by Hono middleware (`requireOrg`, `requireMember`, `requireTier`). It works, but a forgotten filter is a silent data leak. **No DB-layer guarantee, no CI guard, no Realtime for multi-user collaboration, no service provider model for the "external users" use case (cleaners, plumbers, sub-contractors with scoped access).** This is the model.
+
+This milestone ships those.
+
+### 0.2 What this milestone is NOT
+
+- **NOT a Supabase migration.** The stack swap was considered and rejected (2026-08-15, see the appendix §8.1 for the cost-benefit analysis). The current stack (Cloudflare Workers + D1 + Drizzle + better-auth + R2) is the right home for the next 12 months. The "swap trigger" is documented in §8.2 — revisit only when those triggers fire.
+- **NOT a notification system.** Bell + `/app/notifications` + the §1.3.1 derived-event model stay deferred to v2 M2.
+- **NOT a search modal.** Cmd/Ctrl+K stays deferred to v2 M2.
+- **NOT a full RBAC rebuild.** ~~The current `members.role` (owner / admin / office / crew) is fine.~~ **CORRECTION (2026-08-15):** The RBAC refactor IS a PR — it's H0 in [`RBAC.md`](./RBAC.md), and it ships FIRST, before H1-H6. The current 2-axis model (`role` × `type`) is replaced with a single 7-role model + a central `can(role, capability)` helper. The 18 inline role gates in the codebase get rewritten to use the new capability matrix.
+- **NOT a SAML SSO ship.** Per the §8.3 SAML appendix: OIDC ships in H1 (free, covers 80% of modern IdPs); SAML is deferred to a customer-funded trigger. Building SAML today is 2-3 weeks of work for a feature that 0 customers have asked for.
+
+### 0.3 The 11 workstreams, ordered (H9 + H10 added 2026-08-15)
+
+| # | Workstream | PR | Effort | Ships |
+|---|---|---|---|---|
+| 0 | **RBAC refactor** (7-role model + capability matrix, replaces 18 inline role gates) — see [`RBAC.md`](./RBAC.md) | H0 | Medium (~1 week) | H0 |
+| 1 | **Login UX hardening** (MFA, captcha, complexity, providers, sessions, rate limit) | H1 | Medium (~1-2 weeks) | H1 |
+| 2 | **Service provider model** (4 new tables, invite/onboard, scoped dashboard) | H2 | Large (~1-1.5 weeks) | H2 |
+| 3 | **Audit log + activity UI** (`/app/team/activity`, per-user breakdowns) | H3 | Medium (~3-5 days) | H3 |
+| 4 | **`queryByOrg` helper + CI guard** (RLS-lite at the app layer) | H4 | Small (~2-3 days) | H4 |
+| 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | H5.1 + H5.2 |
+| 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | H6 |
+| 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | H7 (parallel with H1) |
+| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8 (after H3, parallel with H5) |
+| 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
+| 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
+
+**Order rationale:** **H0 (RBAC) ships FIRST, blocking H1-H3.** H1 (MFA) needs the role model locked (Q1.1: "MFA required for Corporate" is a tier+role gate). H2 (service providers) needs `requireManager` + `requireCapability('service_providers.manage')` from the new model. H3 (activity page) needs `requireCapability('activity.read')` from the new model. **H7 (customer role) ships IN PARALLEL with H1** — they're independent (H7 is a new auth context, H1 is the auth UX). **H8 (email preview) ships after H3** (so the audit log is in place when the outbound history is built) and in parallel with H5 (independent). **H9 (notifications) ships after H3 + in parallel with H5 + H8** (the trigger sources depend on the audit log; the bell icon uses H5's DO for Realtime). **H10 (onboarding) ships in parallel with H8** (both improve trial conversion; the H10 step 4 calls into the H8 email preview). After H0, the order is: H1 + H7 (parallel) → H2 → H3 → (H4 + H8 + H9 + H10 in parallel) → H5 → H6.
+
+### 0.4 Lock-in posture
+
+Once the user signs off on this doc, the scope for this milestone is locked. New work discovered mid-PR goes into a follow-up issue, not into the active PR. The v0.7.10–v0.7.12 churn in `AGENTS.md` is the cautionary tale — every lesson in that file is in force for these 6 streams.
+
+### 0.5 Brand CSS for this milestone
+
+The login UX, audit log, and service provider pages all need to live in the locked brand system. Every UI change in this milestone must use the shared tokens from `app/src/lib/page.ts` PAGE_CSS — **no hard-coded hexes**. The per-stream "Brand CSS" subsections (§1.8, §2.7, §3.6, §4.4, §5.6) map each proposed change to the exact shared class.
+
+The auth pages (sign-in, sign-up, reset-password, MFA challenge, service provider onboard) are **on-brand but visual-light** — they're functional forms, not the marketing site. Use the existing `.auth-shell` wrapper (see `/app/sign-in` and `/app/sign-up` for the current pattern) + the brand tokens. Don't introduce new auth-specific colors or typography.
+
+The service provider dashboard (`/app/sp`) gets the same brand chrome as `/app` (topnav, hover-popups) but with the scope-aware subtab set (per §2.5).
+
+### 0.6 Test posture
+
+The current test count is 1060 (after V2-M1 PR4.4). Every PR in this milestone adds tests. Target counts per PR:
+
+| PR | New tests | Running total |
+|---|---|---|
+| H0 (RBAC) | +33 (capability matrix, 18 call sites, new role gates) | 1093 |
+| H1 (login UX) | +25 (auth flows, MFA, captcha, rate limit) | 1118 |
+| H2 (service providers) | +40 (invite, onboard, scoped access, SP audit log) | 1158 |
+| H3 (audit log UI) | +12 (event recording, filter logic, export) | 1170 |
+| H4 (queryByOrg) | +15 (helper, CI guard, raw-query detection) | 1185 |
+| H5 (Realtime) | +20 (DO fanout, SSE reconnect, UI integration) | 1205 |
+| H6 (RLS recheck) | +8 (per-org isolation test suite, anomaly detector) | 1213 |
+| H7 (customer role) | +18 (requireCustomer, queryForCustomer, customer session) | 1231 |
+| H8 (email preview) | +20 (compose, send, cancel, save-draft, 5+ refactored call sites) | 1251 |
+| H9 (notifications) | +25 (bell, inbox, 11 trigger sources, preferences) | 1276 |
+| H10 (onboarding) | +15 (5-step tour, checklist, dismissable + resumable) | 1291 |
+
+Live verification per the v0.7.10–v0.7.12 lessons: every PR gets a `scripts/live-verify-prH*.ts` script that runs end-to-end against `tidyhq.app`. No "deploy and trust" — verify in a real browser session per the bfcache rule.
+
+---
+
+## 1. H1 — Login UX hardening
+
+### 1.1 Current state
+
+From `app/src/lib/auth.ts` (v0.7.10):
+
+| Capability | Today |
+|---|---|
+| Email + password (min 8 chars, max 128) | ✓ |
+| Password reset (branded) | ✓ (24-char token, 1-hour TTL, custom `/app/reset-password` page) |
+| Google OAuth | ✓ (env-gated on `GOOGLE_CLIENT_ID` + `GOOGLE_SECRET`) |
+| Magic link sign-in (existing users only, `disableSignUp: true`) | ✓ |
+| Email verification | ✗ (comment says "v0.2 / week 3+", never done) |
+| MFA / TOTP | ✗ |
+| Passkeys | ✗ |
+| Captcha (Turnstile) on signup + login | ✗ |
+| Password complexity rules (uppercase, number, symbol) | ✗ (just length) |
+| Session management UI ("see your active sessions, log out others") | ✗ |
+| Rate limiting on auth endpoints | ✗ |
+| Brute-force lockout | ✗ |
+| OAuth providers beyond Google (Apple, GitHub, Microsoft) | ✗ |
+| Phone / SMS auth | ✗ |
+| SAML SSO (enterprise) | ✗ (deferred per §8.3) |
+
+The gaps are real, but the existing auth surface is functional. This PR fills the high-ROI gaps with better-auth plugins + Hono middleware. **No new vendor.**
+
+### 1.2 Target state
+
+After H1 ships, the auth surface covers everything a B2B SaaS at the Solo/Pro tier needs, with SAML SSO deferred to a customer-funded trigger. The full table becomes:
+
+| Capability | After H1 |
+|---|---|
+| Email + password (min 8 chars, complexity rules) | ✓ |
+| Password reset (branded) | ✓ |
+| Google OAuth | ✓ |
+| **Apple, GitHub, Microsoft OAuth** | ✓ (new) |
+| **Magic link sign-in for new users too** (was existing-only) | ✓ (new — flip `disableSignUp: false`) |
+| **Email verification** (enforced for new signups) | ✓ (new — better-auth's `emailVerification.sendVerificationEmail` + a `/app/verify-email` page) |
+| **MFA / TOTP** (optional per user, required for Pro+ orgs) | ✓ (new — better-auth's `twoFactor` plugin) |
+| **Captcha (Turnstile) on signup + login + reset** | ✓ (new — Turnstile widget + Hono middleware) |
+| **Session management UI** (`/app/settings/sessions` — list, revoke) | ✓ (new) |
+| **Rate limit + brute-force lockout** on auth endpoints | ✓ (new — D1-backed counter, lockout after 5 failed attempts in 10 min) |
+
+### 1.3 Data model
+
+**MFA (`user.twoFactor` table — better-auth manages it):**
+- better-auth's `twoFactor` plugin adds the `twoFactor` table automatically via the drizzleAdapter. We just enable the plugin and configure the issuer name.
+- New table columns (managed by better-auth): `user.twoFactorEnabled`, `user.twoFactorSecret`, `user.twoFactorBackupCodes`.
+- Migration: zero — better-auth handles it via the adapter on first enable. (Confirm by running `pnpm db:generate` after plugin enable; if a migration is needed, commit it.)
+
+**Email verification (`verification` table — already exists):**
+- better-auth already has the `verification` table (used for password reset tokens). The same table holds email verification tokens. No new table.
+- New flag: `user.emailVerified` (timestamp) — added by better-auth on plugin enable.
+- Migration: zero if `user.emailVerified` already exists; otherwise `pnpm db:generate` adds it.
+
+**Brute-force lockout (new table):**
+```sql
+-- app/migrations/0043_auth_rate_limits.sql
+CREATE TABLE auth_rate_limits (
+  id TEXT PRIMARY KEY,
+  key TEXT NOT NULL,                    -- 'login:user@example.com' or 'signup:1.2.3.4'
+  attempts INTEGER NOT NULL DEFAULT 1,
+  locked_until INTEGER,                 -- epoch ms; null = not locked
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX auth_rate_limits_key_idx ON auth_rate_limits(key);
+CREATE INDEX auth_rate_limits_locked_until_idx ON auth_rate_limits(locked_until);
+```
+
+**OAuth provider config (no new table):**
+- Add to `wrangler.toml` vars (per-provider client IDs, like the existing `GOOGLE_CLIENT_ID`): `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`.
+- All are public (OAuth client IDs aren't secrets). The client secrets get added via `wrangler secret put`.
+
+### 1.4 API surface (changes only — no new endpoints)
+
+All changes are inside the better-auth config + Hono middleware. The existing `/api/auth/*` endpoints get new behavior:
+
+| Endpoint | Change |
+|---|---|
+| `POST /api/auth/sign-in/email` | + Turnstile token check (Hono middleware) + rate limit + brute-force lockout (after 5 failed attempts in 10 min, lock for 15 min) |
+| `POST /api/auth/sign-up/email` | + Turnstile token check + rate limit (max 3 signups per IP per hour) + complexity rules (1 upper, 1 number, 1 symbol, min 8) + auto-send email verification |
+| `POST /api/auth/forget-password` | + rate limit (max 3 per email per hour) |
+| `POST /api/auth/two-factor/*` | NEW — better-auth's TOTP plugin endpoints (`/enable`, `/verify`, `/disable`, `/generate-backup-codes`) |
+| `GET /api/auth/callback/:providerId` | + Apple, GitHub, Microsoft (was Google only) |
+
+**New page routes (UI surface for the new flows):**
+- `/app/verify-email?token=...` — branded page that hits `auth.api.verifyEmail` and redirects to `/app`
+- `/app/settings/security` — new section: enable/disable MFA, view backup codes, manage OAuth connections, list active sessions
+- `/app/settings/sessions` — list active sessions (device, IP, last-active, "Log out this session", "Log out all other sessions")
+
+### 1.5 UI changes
+
+**`/app/sign-up` (existing):**
+- Add Turnstile widget above the submit button
+- Add real-time password strength meter (the brand has a locked `.strength-bar` component in `app/src/lib/page.ts` PAGE_CSS — reuse it)
+- Add "Or continue with" divider + Apple, GitHub, Microsoft buttons (same `.oauth-button` style as the existing Google button)
+
+**`/app/sign-in` (existing):**
+- Add Turnstile widget above submit
+- Add "Forgot password?" link (already there, but make sure it survives the new layout)
+- Add "Or continue with" divider + the new OAuth buttons
+
+**`/app/settings/security` (new):**
+- Card: "Two-factor authentication" — toggle (off / on with QR code + TOTP entry)
+- Card: "Backup codes" — list (10 one-time codes, regenerate button)
+- Card: "Connected accounts" — list of OAuth providers linked to this user, with "Disconnect" button per provider
+- Card: "Active sessions" — list of sessions (device name, browser, IP, last-active), with "Log out" per session and "Log out all other sessions" button at the bottom
+
+**`/app/verify-email?token=...` (new):**
+- Branded page that calls `auth.api.verifyEmail({ query: { token } })` and shows success/failure
+- On success: redirect to `/app` with a toast "Email verified"
+- On failure: show the error inline (e.g. "This link has expired. [Send a new one.]")
+
+### 1.6 Brand CSS for this stream
+
+| Component | Shared class | Notes |
+|---|---|---|
+| Sign-in / sign-up shell | `.auth-shell` | existing |
+| OAuth button | `.oauth-button` | existing — Apple/GitHub/Microsoft use the same class with their brand icon |
+| Turnstile widget container | `.turnstile-wrapper` | NEW — adds 16px top margin + a 8px-8px layout-shift guard (CF script is async) |
+| Password strength meter | `.strength-bar` | existing |
+| Settings card (MFA / sessions) | `.settings-card` | existing on `/app/settings/profile` — reuse |
+| Toast on verify success | `.toast` | existing |
+
+### 1.7 Tests
+
+- 6 source-read tests (better-auth config has the new plugins enabled, the rate-limit middleware is wired, the OAuth providers are configured)
+- 4 schema-read tests (the new `authRateLimits` table exists, the `user.twoFactor*` columns are added, the `user.emailVerified` column is added, the indexes are in the migration)
+- 5 route smoke tests (sign-up fails without Turnstile, sign-up fails with weak password, sign-in fails after 5 wrong passwords, sign-in succeeds after correct password, MFA challenge blocks access to `/api/*` without verification)
+- 10 end-to-end tests in Playwright (full signup → verify email → enable MFA → sign in with MFA → change password → manage sessions)
+- ~25 total new tests; running total: 1085
+
+### 1.8 Open questions for H1
+
+- **Q1.1** — Should MFA be required for all users, or just Pro+? Recommended: **optional for all, required for Corporate tier (matches Workday/Asana pattern).** Confirm with user before shipping.
+- **Q1.2** — Should the email verification banner be a blocking modal (forces verification before /app loads) or a dismissable toast? Recommended: **dismissible toast for first 7 days, blocking modal after 7 days.** Confirm before shipping.
+- **Q1.3** — Apple Sign-In requires a paid Apple Developer account ($99/yr) to get the client secret. Worth it? Recommended: **YES, defer to H1.1 (small follow-up) until a customer asks.** GitHub + Microsoft cover the developer market; Apple covers the consumer market which is irrelevant for B2B SaaS today.
+
+---
+
+## 2. H2 — Service provider model
+
+### 2.1 Current state
+
+Tidy has ONE user type: the `user` table (managed by better-auth). Every user is a member of an org via the `members` table (with a role: `owner` / `admin` / `office` / `crew`). There is no concept of an "external user" with scoped access to specific jobs but not to the org.
+
+**The use case this misses:** a cleaning company hires a sub-contracted cleaner to handle 2 specific jobs per week. Today, they'd have to either (a) give the cleaner a full Tidy login (security risk: they see ALL the org's data, including financials and other customers), or (b) email the cleaner a CSV every week (operational overhead, no audit trail). Both are bad.
+
+### 2.2 Target state
+
+A new user type — **`service_provider`** — with a separate auth lifecycle, a separate credential store, a separate audit log, and a scoped dashboard that only shows the jobs they're assigned to. SPs are NOT better-auth users (different lifecycle, different deactivation model, different retention policy). They're first-class citizens of Tidy, just on a different track.
+
+**Lifecycle:**
+
+1. Org admin (role: `owner` or `admin`) opens `/app/team/service-providers` → "Invite service provider"
+2. Form: email, name, phone, role (cleaner / plumber / electrician / other), jobs to assign (multi-select), scope per job (full / read-only / scheduling-only)
+3. System sends invite email (Cloudflare Email Service, branded template) with a token link to `/app/sp-onboard?token=...`
+4. SP clicks link, sets password (min 12 chars, complexity rules, captcha), gets redirected to `/app/sp` (their scoped dashboard)
+5. SP dashboard shows: their assigned jobs (today, this week, all), the building for each job, the schedule, the bid they need to fulfill (if any), and a "Clock in / Clock out" button
+6. Every action is logged to `service_provider_audit_log` (separate from `usageEvents`, different retention)
+7. Org admin can deactivate an SP at any time (sets `status='deactivated'`, revokes sessions, keeps the audit log intact)
+8. SP password reset is org-admin-initiated (NOT self-serve — the SP can't reset their own password; they have to call the org admin)
+
+### 2.3 Data model
+
+**4 new tables (one migration, 0044):**
+
+```sql
+-- app/migrations/0044_service_providers.sql
+
+-- 1. Service providers. NOT better-auth users. Separate lifecycle.
+CREATE TABLE service_providers (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT,
+  role TEXT NOT NULL,                  -- 'cleaner' | 'plumber' | 'electrician' | 'other'
+  status TEXT NOT NULL DEFAULT 'invited', -- 'invited' | 'active' | 'deactivated'
+  invited_by_user_id TEXT,             -- which org user sent the invite
+  invited_at INTEGER NOT NULL,
+  activated_at INTEGER,
+  deactivated_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(org_id, email)
+);
+CREATE INDEX service_providers_org_id_idx ON service_providers(org_id);
+CREATE INDEX service_providers_status_idx ON service_providers(status);
+
+-- 2. SP credentials. Separate from better-auth's user table.
+-- Password hashed with argon2id (better-auth uses scrypt — same algo for consistency).
+CREATE TABLE service_provider_credentials (
+  service_provider_id TEXT PRIMARY KEY,
+  password_hash TEXT NOT NULL,
+  last_login_at INTEGER,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+-- 3. SP assignments. The access control: a SP is scoped to (job, scope) tuples.
+-- "scope" determines what they can do with the job: read-only, scheduling (change
+-- clock-in/out), or full (mark complete, add notes, upload photos).
+CREATE TABLE service_provider_assignments (
+  id TEXT PRIMARY KEY,
+  service_provider_id TEXT NOT NULL,
+  job_type TEXT NOT NULL,              -- 'cleaning' | 'maintenance' | 'inspection' | 'other'
+  job_id TEXT NOT NULL,                -- FK to scheduleEntries.id (future) or bids.id (current)
+  scope TEXT NOT NULL DEFAULT 'full',  -- 'read_only' | 'scheduling_only' | 'full'
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(service_provider_id, job_type, job_id)
+);
+CREATE INDEX service_provider_assignments_sp_id_idx ON service_provider_assignments(service_provider_id);
+CREATE INDEX service_provider_assignments_job_idx ON service_provider_assignments(job_type, job_id);
+
+-- 4. SP audit log. Separate from usageEvents. Different retention (7 years for
+-- compliance vs. 13 months for product analytics).
+CREATE TABLE service_provider_audit_log (
+  id TEXT PRIMARY KEY,
+  service_provider_id TEXT NOT NULL,
+  org_id TEXT NOT NULL,                -- denormalized for fast org-scoped queries
+  action TEXT NOT NULL,                -- 'login' | 'password_set' | 'job_viewed' | 'clock_in' | 'clock_out' | 'note_added' | 'photo_uploaded' | 'job_completed' | 'session_revoked' | 'deactivated'
+  target_type TEXT,                    -- 'job' | 'building' | 'note' | 'photo'
+  target_id TEXT,
+  metadata TEXT,                       -- JSON: { ip, userAgent, geo (optional) }
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX service_provider_audit_log_sp_id_idx ON service_provider_audit_log(service_provider_id);
+CREATE INDEX service_provider_audit_log_org_id_idx ON service_provider_audit_log(org_id);
+CREATE INDEX service_provider_audit_log_created_at_idx ON service_provider_audit_log(created_at);
+```
+
+### 2.4 Auth flow
+
+**New auth context, separate from better-auth:**
+
+- Cookie name: `tidy_sp_session` (vs. better-auth's `tidy_session`)
+- Session storage: `service_provider_sessions` table (new, alongside `service_provider_credentials`)
+- Middleware: `requireServiceProvider` checks the cookie, validates the session, looks up the SP, checks `status='active'`, loads `serviceId` and `orgId` into the Hono context
+- The `/app/sp/*` routes use this middleware; `/app/*` routes use better-auth's `requireAuth` (mutually exclusive — an SP session cookie does NOT grant access to `/app/*`, and vice versa)
+
+**Invite flow:**
+
+1. Org admin POSTs `/api/service-providers/invite` (form: email, name, phone, role, jobs, scope-per-job)
+2. System creates the SP row with `status='invited'`, generates a 32-char invite token, stores it in a new `service_provider_invites` table (single-use, 7-day TTL)
+3. Sends the invite email (Cloudflare Email Service) with link `/app/sp-onboard?token=...`
+4. SP clicks link, the page reads the token, shows the "Set your password" form
+5. On submit, the system: hashes the password, inserts the credentials row, updates the SP `status='active'` + `activated_at`, deletes the invite token, sets a `tidy_sp_session` cookie
+6. SP is redirected to `/app/sp`
+
+**SP dashboard (`/app/sp`):**
+
+- Top section: "Today's jobs" (cards, one per assignment scheduled for today)
+- Middle section: "This week" (calendar view of the week's jobs)
+- Bottom section: "All my jobs" (paginated list)
+- Each job card shows: building name, job type, scope badge ("Read-only" / "Scheduling" / "Full"), clock-in button (if scope allows), notes section (if scope allows)
+- Header: SP name + role + "Sign out" button (top right)
+
+### 2.5 API surface (new endpoints)
+
+```
+POST   /api/service-providers/invite              # org admin invites an SP
+GET    /api/service-providers                      # org admin lists SPs (with filters)
+GET    /api/service-providers/:id                  # org admin views one SP
+PATCH  /api/service-providers/:id                  # org admin updates SP (name, phone, role, status, assignments)
+DELETE /api/service-providers/:id                  # org admin deactivates (soft delete, keeps audit log)
+GET    /api/service-providers/:id/assignments      # org admin views assignments
+POST   /api/service-providers/:id/assignments      # org admin adds assignments
+DELETE /api/service-providers/:id/assignments/:aid # org admin removes assignment
+GET    /api/service-providers/:id/audit-log        # org admin views SP audit log (paginated)
+
+# SP-side endpoints (used by /app/sp):
+POST   /api/sp/login                               # SP signs in (separate from better-auth)
+POST   /api/sp/logout                              # SP signs out
+GET    /api/sp/me                                  # SP gets their own profile
+GET    /api/sp/jobs                                # SP gets their assigned jobs
+GET    /api/sp/jobs/:id                            # SP gets one job (scope-checked)
+POST   /api/sp/jobs/:id/clock-in                   # SP clocks in (scope: scheduling_only or full)
+POST   /api/sp/jobs/:id/clock-out                  # SP clocks out (scope: scheduling_only or full)
+POST   /api/sp/jobs/:id/notes                      # SP adds a note (scope: full)
+POST   /api/sp/jobs/:id/photos                     # SP uploads a photo (scope: full, → R2)
+POST   /api/sp/jobs/:id/complete                   # SP marks job complete (scope: full)
+```
+
+### 2.6 UI changes
+
+**New pages:**
+- `/app/team/service-providers` — list, invite button, filter by status/role
+- `/app/team/service-providers/:id` — detail popup (profile, assignments, audit log, deactivate button)
+- `/app/team/service-providers/invite` — invite form
+- `/app/sp-onboard?token=...` — set password after invite
+- `/app/sp` — SP dashboard (separate topnav, scoped subtabs)
+- `/app/sp/jobs/:id` — SP job detail popup (with clock-in, notes, photos per scope)
+
+**Existing pages touched:**
+- `/app/team/roster` — add a "Service providers" tab next to "Members" and "Crews"
+
+### 2.7 Brand CSS for this stream
+
+| Component | Shared class | Notes |
+|---|---|---|
+| SP list page | `.sp-list-page` | NEW — reuses `.cream-card` for each SP row |
+| SP invite form | `.invite-form` | NEW — reuses `.form-field` + `.btn-primary` |
+| SP detail popup | `.sp-detail-popup` | NEW — reuses `.popup-shell` |
+| SP dashboard (`/app/sp`) | `.sp-shell` | NEW — separate topnav variant with the SP's name + "Sign out" only |
+| Scope badge | `.scope-badge` | NEW — small pill ("Read-only" / "Scheduling" / "Full"), color-coded by scope level |
+| Clock-in button | `.clock-button` | NEW — large green button, "Clocked in at 9:42 AM" state when active |
+
+### 2.8 Tests
+
+- 12 schema-read tests (4 new tables, all indexes, the UNIQUE constraints, the defaults)
+- 10 route smoke tests (invite flow, onboard flow, login, scope enforcement on each endpoint, deactivate flow)
+- 6 audit-log tests (every SP action writes to `service_provider_audit_log`, the deactivation keeps the log intact, the org-scoped query filters correctly)
+- 8 end-to-end tests in Playwright (org admin invites → SP receives email → SP sets password → SP signs in → SP sees only their jobs → SP clocks in → SP adds a note → org admin deactivates → SP can't sign in)
+- 4 security tests (SP can't access `/app/*` even with their session cookie, SP can't see other SPs' jobs, deactivated SP's existing sessions are revoked on next request, password reset is org-admin-initiated not self-serve)
+- ~40 total new tests; running total: 1125
+
+### 2.9 Open questions for H2
+
+- **Q2.1** — Should SPs see the customer name + address for the job, or just the building name + address? Recommended: **both** (they need to know who they're working for). Confirm with user.
+- **Q2.2** — Should SPs have access to bid PDFs (so they can see the spec)? Recommended: **no, only the job details** (cleaning checklist, scope, notes). Bids contain pricing + commercial terms that are not for the SP. Confirm.
+- **Q2.3** — Photo uploads to R2 — should they be public-readable via the same R2 binding, or pre-signed URLs? Recommended: **pre-signed URLs** (R2 supports them via the `getPresignedUrl` method) — the SP's browser uploads directly to R2 with a 15-min URL, no Worker in the middle. Confirm before shipping.
+- **Q2.4** — Should there be a self-serve "Reset password" flow for SPs? Recommended: **NO** — see §2.2 lifecycle point 8 (org-admin-initiated only). Reduces the attack surface. Confirm.
+
+---
+
+## 3. H3 — Audit log + activity UI
+
+### 3.1 Current state
+
+The data layer for audit log is already there:
+- `auditLog` table — sparse, 1 writer (`app/src/routes/crew.ts:636`), not surfaced in the UI
+- `usageEvents` table — 6 writers across `app/src/lib/usage-events.ts` + `auth.ts`, used for the trial health score + HubSpot Deal stage bumps
+- `usageRollups` table — daily cache of the rollup, also not surfaced
+
+**What's missing is a UI surface.** Operators have no answer to:
+- "Who created that customer yesterday?"
+- "How many bids did user X send this week?"
+- "What did user Y do before they left the org?"
+- "Did anyone access the contract page in the last 30 days?"
+
+This PR builds the surface over the existing data.
+
+### 3.2 Target state
+
+**New page: `/app/team/activity`**
+
+The Team nav (already in the topnav) gets a new subtab: "Activity" (between "Members" and "Settings"). The page is a sortable, filterable, paginated table of all `usageEvents` + `auditLog` rows for the current org, with:
+
+**Filters (top bar):**
+- User (multi-select, org's members)
+- Event type (multi-select, from a fixed enum)
+- Date range (default: last 7 days)
+- Scope: "All events" / "User actions" (usageEvents) / "System events" (auditLog) / "Service provider actions" (only after H2 ships)
+
+**Table columns:**
+- Timestamp (UTC + relative: "2 min ago")
+- User (avatar + name, or "System" for system events)
+- Event type (pill, color-coded)
+- Target (if applicable: link to the customer / bid / prospect / etc.)
+- Metadata (expandable JSON, collapsed by default)
+
+**Per-user breakdown card (top of page):**
+- Shows the top 5 most active users in the org this week
+- Each card: avatar + name + event count + "View profile"
+- Click → filter the table to that user
+
+**Export to CSV button (top right):**
+- Exports the filtered result to a CSV file
+- Filename: `tidy-activity-{orgName}-{dateRange}.csv`
+- Generated client-side (no server round-trip) using a small inline CSV builder
+
+### 3.3 Data model
+
+**No new tables.** The H3 surface reads from `usageEvents` + `auditLog` only.
+
+**One small migration: add the `usageEvents.userId` index for the per-user filter performance.**
+
+```sql
+-- app/migrations/0045_usage_events_user_id_idx.sql
+CREATE INDEX usage_events_user_id_idx ON usage_events(user_id);
+-- The existing (org_id, created_at) index covers the org-scoped queries;
+-- this new one covers per-user queries (e.g. "user X's activity this week").
+```
+
+### 3.4 API surface (new endpoint)
+
+```
+GET /api/team/activity
+  Query params:
+    userId (optional, multi)
+    type (optional, multi, e.g. "customer_created,bid_sent")
+    from (optional, ISO date, default: 7 days ago)
+    to (optional, ISO date, default: now)
+    scope (optional, "all" | "user_actions" | "system_events" | "sp_actions", default: "all")
+    cursor (optional, for pagination — uses the existing cursor pattern from /api/bids)
+    limit (optional, default: 50, max: 200)
+  Response:
+    {
+      events: Array<{
+        id: string,
+        timestamp: number,
+        userId: string | null,         // null for system events
+        userName: string | null,
+        userAvatarUrl: string | null,
+        type: string,                  // event type
+        targetType: string | null,     // e.g. "customer", "bid", "prospect"
+        targetId: string | null,
+        targetLabel: string | null,    // e.g. "John's Office Cleaning" (denormalized for display)
+        metadata: Record<string, unknown> | null
+      }>,
+      nextCursor: string | null,
+      total: number                    // total in the filtered set (for the "Showing 1-50 of 1,234" footer)
+    }
+```
+
+The target denormalization is a per-request JOIN (the route handler does 1-3 small SELECTs to resolve customer/bid/prospect names from the IDs in the event metadata). This is fine for a 50-row page; for the CSV export, we batch the JOINs.
+
+### 3.5 UI changes
+
+**New page: `/app/team/activity`** (above the spec)
+
+**Existing pages touched:**
+- `/app/team` (the topnav subtab list) — add "Activity" between "Members" and "Settings"
+
+### 3.6 Brand CSS for this stream
+
+| Component | Shared class | Notes |
+|---|---|---|
+| Activity page shell | `.activity-page` | NEW — reuses `.cream-card` for the filter bar + the table |
+| Filter bar | `.filter-bar` | existing on `/app/prospects` — reuse |
+| Event type pill | `.event-pill` | NEW — color-coded by event category (signup=blue, customer_created=green, bid_sent=amber, etc.) |
+| User avatar in table | `.avatar-sm` | existing |
+| Top-N user breakdown card | `.user-breakdown-card` | NEW — reuses `.cream-card-sm` + a small `<canvas>` or text-based bar chart |
+| CSV export button | `.btn-secondary` | existing |
+
+### 3.7 Tests
+
+- 4 source-read tests (the new endpoint exists, the route handler wires the filters correctly, the JOIN logic is correct, the CSV export uses the same filter)
+- 2 schema-read tests (the new index is in the migration, the `usageEvents` table has the `userId` column)
+- 3 route smoke tests (auth check, filter by user works, filter by date range works, the pagination cursor is correct)
+- 3 end-to-end tests in Playwright (full filter flow, export to CSV, per-user breakdown card updates on filter)
+- ~12 total new tests; running total: 1137
+
+### 3.8 Open questions for H3
+
+- **Q3.1** — Should the activity page be visible to all org members, or only to admins? Recommended: **admins only** (the per-user breakdown is sensitive). Confirm.
+- **Q3.2** — Retention on `usageEvents` — currently 13 months (per the cron's `cleanupOldUsageEvents` job). Is that the right retention for the new activity page? Recommended: **extend to 24 months** for the activity page (operators want to look back 2 years for compliance reasons), keep the health-score rollup at 30 days. Two retentions, two cleanup jobs. Confirm.
+- **Q3.3** — Should the CSV export include the SP audit log (H2's data)? Recommended: **YES, single export button covers all event sources** (the filter's "scope" field controls what's included). Confirm.
+
+---
+
+## 4. H4 — `queryByOrg` helper + CI guard (RLS-lite at the app layer)
+
+### 4.1 Current state
+
+Every query in Tidy manually includes `eq(schema.X.orgId, orgId)` (or `eq(schema.X.orgId, orgId), eq(schema.X.id, ...)` for single-row lookups). The orgId comes from the session via `requireOrg` middleware. This works, but:
+
+- A new endpoint that forgets the filter is a silent data leak (no compile-time error, no test failure unless the new endpoint is explicitly tested for cross-org access)
+- A refactor that accidentally drops the filter (e.g. a global search-and-replace gone wrong) is a silent regression
+- The `auditLog` table is checked manually (1 writer in `crew.ts:636`) — there's no guarantee the table is being written to consistently
+
+This PR adds defense-in-depth at the app layer: a `queryByOrg` helper that requires the orgId, plus a CI guard that fails the build if any raw query is missing the filter.
+
+### 4.2 Target state
+
+**The helper (`app/src/lib/db-safety.ts`):**
+
+```ts
+// Usage in a route handler:
+//   const customers = await queryByOrg(db, schema.customers, orgId)
+//     .where(eq(schema.customers.status, 'active'))
+//     .limit(50);
+//
+// The helper REQUIRES orgId. It returns a Drizzle query builder that has
+// already applied the orgId filter — the caller cannot forget it.
+
+export function queryByOrg<T extends SQLiteTableWithColumns<...>>(
+  db: Drizzle,
+  table: T,
+  orgId: string
+) {
+  if (!orgId) {
+    throw new Error('queryByOrg: orgId is required (this is a bug, not a user error)');
+  }
+  return db.select().from(table).where(eq(table.orgId, orgId));
+}
+
+// Same for update + delete:
+export function updateByOrg(db, table, orgId) { ... }
+export function deleteByOrg(db, table, orgId) { ... }
+```
+
+**The CI guard (`scripts/ci-guard-raw-queries.ts`):**
+
+A script that runs in CI before `pnpm test`:
+1. Greps `app/src/routes/` and `app/src/lib/` for `db.select`, `db.update`, `db.delete`, `db.insert` calls
+2. For each one, parses the surrounding code to check:
+   - SELECT/UPDATE/DELETE on a table with an `orgId` column → must use the `queryByOrg` / `updateByOrg` / `deleteByOrg` helper, OR the orgId filter must be visible within 5 lines of the call
+   - INSERT must have `orgId` in the `.values({...})` literal (or come from a session-derived variable named `orgId` / `user.orgId` / etc.)
+3. Fails the build with a clear error: "Raw query at `app/src/routes/bids.ts:142` is missing the orgId filter. Use `queryByOrg` instead."
+
+**Migration: add a `CHECK (org_id IS NOT NULL)` constraint to every table that has an `orgId` column.** SQLite supports CHECK constraints, and D1 supports them. This is a defense-in-depth layer at the DB level — even if a route handler drops the orgId filter, the DB rejects the row insert.
+
+### 4.3 Data model
+
+**New migration (0046):**
+
+```sql
+-- app/migrations/0046_org_id_not_null_constraints.sql
+-- Add NOT NULL constraints to org_id on every org-scoped table.
+-- Skipped for tables that legitimately have NULL orgId (user, session, account,
+-- verification, leads — system-level tables that aren't org-scoped).
+-- Skipped for tables that are denormalized org-scoped (emailLog, usageEvents
+-- — these have orgId but can be written before the org context is established).
+
+-- The full list of org-scoped tables that get the constraint:
+ALTER TABLE organizations ADD CONSTRAINT organizations_org_id_required CHECK (org_id IS NOT NULL); -- not actually needed (organizations IS the org)
+ALTER TABLE members ADD CONSTRAINT members_org_id_required CHECK (org_id IS NOT NULL);
+ALTER TABLE org_invites ADD CONSTRAINT org_invites_org_id_required CHECK (org_id IS NOT NULL);
+ALTER TABLE price_profiles ADD CONSTRAINT price_profiles_org_id_required CHECK (org_id IS NOT NULL);
+ALTER TABLE customers ADD CONSTRAINT customers_org_id_required CHECK (org_id IS NOT NULL);
+ALTER TABLE prospects ADD CONSTRAINT prospects_org_id_required CHECK (org_id IS NOT NULL);
+ALTER TABLE buildings ADD CONSTRAINT buildings_org_id_required CHECK (org_id IS NOT NULL);
+-- ... (and ~30 more — see the full list in app/migrations/0046*.sql)
+
+-- New table: query guard audit log (tracks when the guard fires, for observability)
+CREATE TABLE query_guard_audit (
+  id TEXT PRIMARY KEY,
+  file_path TEXT NOT NULL,            -- e.g. "app/src/routes/bids.ts"
+  line_number INTEGER NOT NULL,
+  query_type TEXT NOT NULL,           -- 'select' | 'update' | 'delete' | 'insert'
+  table_name TEXT NOT NULL,
+  guard_result TEXT NOT NULL,         -- 'pass' | 'fail'
+  reason TEXT,                        -- why it failed
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX query_guard_audit_created_at_idx ON query_guard_audit(created_at);
+```
+
+### 4.4 API surface
+
+**No new endpoints.** This PR is purely a refactor + a guardrail.
+
+**Changes to existing code:**
+- ~30 raw `db.select().from(schema.X).where(...)` calls get replaced with `queryByOrg(db, schema.X, orgId).where(...)`
+- ~15 raw `db.update(schema.X).set({...}).where(...)` calls get replaced with `updateByOrg(db, schema.X, orgId).set({...}).where(...)`
+- A handful of `db.insert(schema.X).values({...})` calls get a `orgId` field added (most already have it; this is a safety check)
+
+### 4.5 Brand CSS for this stream
+
+None — this PR is backend-only.
+
+### 4.6 Tests
+
+- 8 source-read tests (the helper exists, the CI guard script is wired, the helper is used in all the route handlers, no raw queries remain)
+- 3 schema-read tests (the CHECK constraints are in the migration, the `queryGuardAudit` table exists, the index is in the migration)
+- 4 route smoke tests (cross-org access attempts fail, the helper throws when orgId is missing, the helper applies the filter correctly, the CHECK constraint rejects null orgId inserts)
+- ~15 total new tests; running total: 1152
+
+### 4.7 Open questions for H4
+
+- **Q4.1** — Should the CI guard be a hard fail (build broken) or a soft warn (CI passes, but the failure is logged to `query_guard_audit` for review)? Recommended: **hard fail for INSERTs (these are always scoped) + soft warn for SELECT/UPDATE/DELETE on tables that legitimately support unfiltered queries (e.g. cron jobs that scan all orgs).** Confirm.
+- **Q4.2** — The CHECK constraints will fail for any historical data that has a NULL `orgId`. Run a backfill migration first? Recommended: **YES, run `0046_backfill_org_id.sql` first to set `org_id = '<system_org_id>'` for any NULL rows, then apply the CHECK constraints in 0046.** Confirm.
+
+---
+
+## 5. H5 — Realtime via SSE (Server-Sent Events)
+
+### 5.1 Current state
+
+Zero Realtime. No WebSockets, no SSE, no polling. Every page is a full reload or a fetch. The gaps are real (see §0.1 point 3).
+
+### 5.2 Target state
+
+After H5 ships, the following surfaces are Realtime-enabled:
+
+| Surface | Update |
+|---|---|
+| **Dispatch board** (`/app/team/dispatch`) | When a field worker clocks in/out, the office sees the change within 2 seconds (no reload) |
+| **Bid pipeline** (`/app/prospects/bids`) | When a bid's status changes (sent → viewed → won/lost), all users viewing the pipeline see the move live |
+| **Prospect list** (`/app/prospects`) | When a new prospect is created, other users see the row appear |
+| **Crews page** (`/app/team/crews`) | When a crew member is added/removed/hot-swapped, other users see the change |
+| **Customer detail popup** | When a contract is created/renewed, the popup updates live |
+
+### 5.3 Architecture
+
+**One Durable Object per org, holding the SSE connections:**
+
+- DO class: `OrgRealtimeDO` (in `app/src/durable-objects/org-realtime.ts`)
+- DO instance ID: `org-{orgId}` (one per org)
+- On SSE connect: Worker routes the request to the DO; the DO stores the `ReadableStream` writer in a per-connection map
+- On data mutation: any route handler that mutates org-scoped data also calls `c.env.ORG_REALTIME.get(orgDOId).fetch(...)` to publish the event to the DO; the DO broadcasts to all connected clients
+- Reconnect: EventSource auto-reconnects on disconnect; the DO accepts the new connection and continues
+- Auth: the SSE endpoint requires the same `requireAuth` + `requireOrg` middleware; the DO receives the orgId in the request URL and only broadcasts to clients of the same org
+
+**The fanout pattern:**
+
+```
+[Worker route] --(writes DB)--> [D1]
+[Worker route] --(publishes event)--> [OrgRealtimeDO] --(broadcasts)--> [N EventSource clients]
+```
+
+**Wrangler binding:**
+
+```toml
+[[durable_objects.bindings]]
+name = "ORG_REALTIME"
+class_name = "OrgRealtimeDO"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["OrgRealtimeDO"]
+```
+
+### 5.4 Data model
+
+**No new tables.** The events are ephemeral (in-memory in the DO, not persisted).
+
+**One small addition to the Drizzle schema for type safety:**
+
+```ts
+// app/src/db/realtime-events.ts (NEW)
+export type RealtimeEvent = {
+  type: 'bid_status_changed' | 'prospect_created' | 'crew_member_added' | ...
+  orgId: string
+  payload: Record<string, unknown>
+  timestamp: number
+}
+```
+
+### 5.5 API surface (new endpoint)
+
+```
+GET /api/realtime/stream
+  Auth: requireAuth + requireOrg (cookie-based, same as /app)
+  Response: text/event-stream
+  Format: each event is "data: {json}\n\n"
+  Heartbeat: every 30 seconds (a ":keepalive\n\n" comment line)
+  Reconnect: client-side EventSource handles automatically
+```
+
+**The publish endpoint (internal — called by mutation routes):**
+
+```ts
+// Helper in app/src/lib/realtime.ts
+export async function publishRealtimeEvent(env: Env, orgId: string, event: RealtimeEvent) {
+  const doId = env.ORG_REALTIME.idFromName(`org-${orgId}`);
+  const stub = env.ORG_REALTIME.get(doId);
+  await stub.fetch('https://do/publish', {
+    method: 'POST',
+    body: JSON.stringify(event),
+  });
+}
+```
+
+**Mutation routes wired to publish (sample — full list in §5.6):**
+
+- `POST /api/bids` (create bid) → publish `bid_created`
+- `PATCH /api/bids/:id/status` (status change) → publish `bid_status_changed`
+- `POST /api/prospects` (create prospect) → publish `prospect_created`
+- `POST /api/crews/:id/members` (add crew member) → publish `crew_member_added`
+- `POST /api/contracts` (create contract) → publish `contract_created`
+- `POST /api/sp/jobs/:id/clock-in` (SP clocks in, after H2) → publish `crew_clock_in`
+- `POST /api/sp/jobs/:id/clock-out` (SP clocks out, after H2) → publish `crew_clock_out`
+
+### 5.6 UI changes
+
+**Client-side EventSource wrapper (`app/src/lib/realtime-client.ts`):**
+
+```ts
+// Usage in a page:
+//   useRealtime('bid_status_changed', (event) => {
+//     updateBidInUI(event.payload.bidId, event.payload.newStatus);
+//   });
+
+export function useRealtime(eventType: string, handler: (event: RealtimeEvent) => void) { ... }
+```
+
+**Pages touched:**
+
+- `/app/prospects` (list + detail popup) — subscribe to `prospect_created`, `bid_status_changed`
+- `/app/team/dispatch` — subscribe to `crew_clock_in`, `crew_clock_out`
+- `/app/team/crews` — subscribe to `crew_member_added`, `crew_member_removed`
+- `/app/customers/:id` (popup) — subscribe to `contract_created`, `contract_renewed`
+
+### 5.7 Brand CSS for this stream
+
+| Component | Shared class | Notes |
+|---|---|---|
+| Realtime connection status indicator | `.realtime-status` | NEW — small pill in the topnav: "● Live" (green) when connected, "○ Reconnecting…" (amber) when reconnecting |
+| Toast on live update | `.toast` | existing — short-lived toast (3s) for non-disruptive updates |
+| Animated row insertion | `.row-insert-animation` | NEW — subtle 200ms fade-in for new rows (no jarring pop-in) |
+
+### 5.8 Tests
+
+- 8 source-read tests (the DO class is defined, the binding is in wrangler.toml, the publish helper is used in all the mutation routes, the EventSource wrapper is used in the pages)
+- 4 DO unit tests (connection accepted, broadcast to N clients, event filter by orgId, reconnect handled)
+- 5 route smoke tests (the SSE endpoint requires auth, the publish helper works, the heartbeat is sent every 30s, the reconnect logic works, the EventSource wrapper handles disconnects)
+- 3 end-to-end tests in Playwright (two browser tabs on /app/prospects, change a bid status in tab 1, tab 2 updates within 2s)
+- ~20 total new tests; running total: 1172
+
+### 5.9 Open questions for H5
+
+- **Q5.1** — Should Realtime be gated by tier (e.g. Pro+ only)? Or free for all? Recommended: **free for all** (the DO cost is per-connection, not per-event, and DOs are essentially free at our scale). Confirm.
+- **Q5.2** — Should we use WebSockets (bi-directional) instead of SSE (one-way)? Recommended: **SSE** for v1 (one-way is enough — the client only needs to receive updates, not send). If a future feature needs bi-directional (e.g. live chat), upgrade to WebSockets in a follow-up. Confirm.
+- **Q5.3** — What's the reconnect strategy? EventSource auto-reconnects, but should we also persist missed events (e.g. if a user is offline for 5 min, do they see the 3 changes that happened during that window)? Recommended: **NO, just the latest state** (the next page reload shows the current state). Adding missed-event delivery is 2-3x the code. Confirm.
+
+---
+
+## 6. H6 — RLS recheck (security audit + swap-trigger decision)
+
+### 6.1 Why this is its own PR
+
+H4 (`queryByOrg` + CI guard) gets us 80% of the way to RLS-like safety at the app layer. H5 (Realtime) doesn't change the security posture. But the remaining 20% — **DB-layer RLS as defense-in-depth** — is the open question. H6 is the moment we look at the actual evidence and decide:
+
+1. **Has H4 + H5 actually closed the gap?** (Do we have a CI guard that fails the build? Do we have an audit log anomaly detector? Are there any cross-org access attempts in the audit log?)
+2. **Have there been any security incidents or near-misses since H4 shipped?**
+3. **Are enterprise customers asking for DB-layer RLS in writing?**
+4. **What's the cost of the swap NOW** (vs. when we last evaluated it 6 months ago)?
+
+This PR runs the audit and makes the decision: stay on the current stack, OR start the Supabase migration.
+
+### 6.2 Target state
+
+**The audit (1-2 days of manual review + automated checks):**
+
+**Step 1: Verify the CI guard is actually catching things.**
+- Run `scripts/ci-guard-raw-queries.ts` on the current codebase
+- Confirm: 0 raw queries remain (all use `queryByOrg` / `updateByOrg` / `deleteByOrg`)
+- Confirm: 0 INSERTs without `orgId`
+- Confirm: the `queryGuardAudit` table has zero `fail` rows for the last 30 days
+
+**Step 2: Verify the audit log anomaly detector is catching things.**
+- Add a small anomaly detector script (`scripts/audit-log-anomaly-detector.ts`) that runs nightly via the cron
+- It looks for: same user accessing 50+ orgs in 1 hour (impossible — one session = one org), same IP accessing 20+ orgs in 1 hour (possible for a support engineer, but flagged), failed cross-org access attempts (should be impossible, would indicate a bug)
+- Run the detector on the last 90 days of `usageEvents` + `auditLog` data
+- Report: any anomalies found
+
+**Step 3: Manual code review (1 day, with the user).**
+- Walk through the 5 most-critical endpoints (the ones that touch the most sensitive data) and confirm the auth + orgId filter chain is correct
+- Walk through the 3 most-recently-added endpoints and confirm they use `queryByOrg`
+- Walk through the cron jobs and confirm they handle org-scoping correctly (cron jobs legitimately scan all orgs; this is expected and should be the only exception to the `queryByOrg` rule)
+
+**Step 4: Per-org isolation test suite (the actual RLS test).**
+- New test file: `app/src/__tests__/security/per-org-isolation.test.ts`
+- For each of the 30+ org-scoped tables, write a test that:
+  1. Creates two orgs (org A, org B) with the same customer name (e.g. "John's Office")
+  2. Authenticates as org A
+  3. Attempts to access org B's customer by ID
+  4. Asserts: the response is 404 (not 200 with the wrong data)
+- Run the suite in CI; it must pass for every table
+
+**Step 5: Document the security posture.**
+- New file: `docs/SECURITY-POSTURE.md`
+- Captures: what we protect against (cross-org access, IDOR, etc.), what we don't (insider threats with DB access, supply chain attacks, etc.), the residual risk (DB-layer RLS is not enforced — it's enforced at the app layer), and the swap-trigger criteria from §8.2
+
+### 6.3 The decision gate
+
+After the audit, the user decides one of three paths:
+
+| Path | Trigger | Effort | Outcome |
+|---|---|---|---|
+| **A. Stay on Cloudflare** | The audit passes cleanly. No incidents. No enterprise demand for DB-layer RLS. | 0 (continue the roadmap) | Continue with v2 M2 (notifications + search modal). Re-evaluate at the next security incident. |
+| **B. Stay on Cloudflare + harden further** | The audit finds 1-2 gaps that need fixing at the app layer. | Small (1-2 weeks of follow-up work) | Fix the gaps, re-audit, then continue. |
+| **C. Start the Supabase migration** | The audit finds a structural gap (e.g. a class of queries that the CI guard can't catch). OR an enterprise customer demands DB-layer RLS in writing. | Large (2-3 months of work) | Begin the migration per the §8.1 cost-benefit analysis. |
+
+### 6.4 Tests
+
+- 4 source-read tests (the audit script exists, the anomaly detector is wired into the cron, the per-org isolation test suite is comprehensive, the SECURITY-POSTURE.md is up to date)
+- 4 per-org isolation test suites (one per table category: customers, bids, prospects, contracts — the most sensitive 4; the rest use a template generator)
+- ~8 total new tests; running total: 1180
+
+### 6.5 Open questions for H6
+
+- **Q6.1** — Is the per-org isolation test suite run in CI, or only on a schedule (e.g. nightly)? Recommended: **CI** (it's fast, ~5 seconds, and it should fail the build if it finds a leak). Confirm.
+- **Q6.2** — The anomaly detector runs nightly via the cron. Should it page the user (via email) on a hit, or just log to the audit log? Recommended: **email on a hit** (a cross-org access attempt is a real security event, the user should know within 12 hours). Confirm.
+
+---
+
+## 7. The full PR table
+
+| PR | Title | Effort | Tests | Ships after | Doc |
+|---|---|---|---|---|---|
+| **H0** | **RBAC refactor** (7-role model + capability matrix) | **~1 week** | **+33** | **— (FIRST)** | [`RBAC.md`](./RBAC.md) |
+| H1 | Login UX hardening | 1-2 weeks | +25 | H0 | this doc §1 |
+| H2 | Service provider model | 1-1.5 weeks | +40 | H0 (independent of H1) | this doc §2 |
+| H3 | Audit log + activity UI | 3-5 days | +12 | H1 + H2 (uses the SP audit log table + the role gate) | this doc §3 |
+| H4 | `queryByOrg` + CI guard | 2-3 days | +15 | H3 (the guard uses the audit log) | this doc §4 |
+| H5.1 | Realtime: DO + SSE | 1 week | +12 | H4 (the guard applies to the new code) | this doc §5 |
+| H5.2 | Realtime: UI integration | 3-5 days | +8 | H5.1 | this doc §5 |
+| H6 | RLS recheck (audit + decision gate) | 1-2 days | +8 | H5.2 | this doc §6 |
+| **H7** | **Customer role + portal auth** (new auth context, `requireCustomer` middleware, `queryForCustomer` helper) | **~3-5 days** | **+18** | **H0 (parallel with H1)** | [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 + [`TIER-AUDIT.md`](./TIER-AUDIT.md) §1 |
+| **H8** | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id`, refactor 5+ call sites) | **~1-2 weeks** | **+20** | **H3 (parallel with H5)** | [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 |
+| **H9** | **Notification system** (bell icon, `/app/notifications`, 11 trigger sources) | **~1-2 weeks** | **+25** | **H3 (parallel with H5 + H8)** | [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 |
+| **H10** | **Onboarding flow** (5-step guided tour + persistent checklist) | **~1 week** | **+15** | **H0 (parallel with H8)** | [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 |
+| **Total** | | **~10 weeks** | **+231** | | |
+
+**PR independence map:**
+- **H0 ships FIRST.** It blocks H1, H2, H3, H7, H10 (all need the new role model or the tour needs the role chip). It does NOT block H4, H5, H6, H8, H9.
+- H1 + H2 + H7 + H10 can ship in parallel AFTER H0 (H1 = login UX for members, H2 = service provider model, H7 = customer role, H10 = onboarding tour; all 4 are independent auth contexts / UX surfaces)
+- H3 depends on H0 + H1 + H2 (the activity page needs the role gate from H0, the SP audit log from H2, and the auth surface from H1)
+- H4 depends on H3 (the CI guard logs to the audit log; the audit log UI surfaces guard failures)
+- **H8 depends on H3** (the email preview's audit log integration needs the activity log table from H3). H8 ships in parallel with H5 (both are independent of each other).
+- **H9 depends on H3** (the notification trigger sources need the audit log table). H9 ships in parallel with H5 + H8 (all 3 are independent of each other).
+- H5 depends on H4 (the new Realtime publish calls should use `queryByOrg` for the data they read)
+- H6 depends on H5.2 (the audit covers the Realtime code paths)
+
+---
+
+## 8. Appendix
+
+### 8.1 Why we're not migrating to Supabase (yet)
+
+The stack swap was considered on 2026-08-15. The conclusion: **stay on Cloudflare, with a documented swap trigger.**
+
+**The blockers (real but solvable):**
+- D1 doesn't support `db.transaction()` from Drizzle 0.36.4. **Workaround:** `c.env.DB.batch([...])` with raw SQL (D1's native atomic batch API). ~150 lines of refactor for the conversion helper. The batch API IS atomic.
+- D1 doesn't have Row-Level Security. **Workaround:** `queryByOrg` helper + CI guard (H4) + per-org isolation test suite (H6). 80% of the safety net.
+
+**The cost of swapping (real):**
+- Re-host the Hono app (Vercel / Fly / Render — none of them are as good as Workers for edge-first)
+- Re-run all 40-table migrations on Postgres (handle D1→Postgres SQL differences: `INTEGER` vs `SERIAL`, `DATETIME` vs `TIMESTAMPTZ`, `TEXT` vs `VARCHAR`, etc.)
+- Swap better-auth for Supabase Auth (or keep better-auth + use Supabase only for DB — but then you lose the RLS-via-JWT killer feature)
+- Re-test all 1060 tests + the new H1-H6 tests
+- Lose the Workers cold-start advantage (a real, measurable cost for B2B SaaS with global customers)
+- Lose D1's microsecond reads + the cost structure (D1 is essentially free at Tidy's scale)
+
+**The benefits of swapping (real but not decisive at our scale):**
+- DB-layer RLS as defense-in-depth (covered 80% by H4)
+- Realtime out of the box (covered by H5 via SSE + Durable Objects)
+- Postgres extensions (PostGIS, pg_cron, pg_vector) — none of which we need today
+- A dashboard for non-engineers (real value when we hire a #2)
+
+### 8.2 The swap trigger (revisit when ANY of these fire)
+
+1. **Security incident:** a real cross-org data leak traced to the app-layer approach failing. H4 + H6 close the gap at 80% — if the remaining 20% bites, swap.
+2. **Enterprise demand:** a paying customer requires DB-layer RLS in writing as a procurement gate. This is the most likely real trigger; enterprise customers often have security questionnaires that explicitly ask about RLS.
+3. **Team growth:** a #2 engineer (or a non-engineer like a head of support) needs to query data directly without going through engineering. Supabase's dashboard + RLS is the right tool; Hono + D1 doesn't have an equivalent.
+4. **Postgres-specific feature need:** PostGIS for geo (route optimization for crews?), pg_cron for scheduled jobs, pg_vector for embeddings (semantic search across bids?). If any of these become real product needs, the swap pays for itself.
+5. **D1 transactions become a recurring blocker:** if H4 + the batch-API workaround don't suffice and the team is constantly writing raw SQL to work around transaction limits.
+
+If any of these fire, start the migration. Until then, the current stack is the right home.
+
+### 8.3 SAML SSO — the deferred path
+
+**The reality:** SAML SSO is expensive. WorkOS charges $125/mo per connection (first 15), scaling down to $65/connection (51-100). For a B2B SaaS at Tidy's scale, that's $1,500-$12,000/yr for a feature that 0 customers have asked for. Auth0's B2B Essentials is $240/mo for 5 connections. Both are not viable for the current scale.
+
+**The options for SAML at low/no cost:**
+
+| Option | Cost | Effort | Tradeoff |
+|---|---|---|---|
+| **Skip SAML entirely. OIDC only.** | $0 | 1 day (better-auth has an OIDC plugin) | Covers Google Workspace, Okta, Azure AD, OneLogin — ~80% of modern enterprise IdPs. Most customers can be talked into OIDC. |
+| **Cloudflare Access as SAML SP proxy** | $5/user/mo beyond 50 free users (~$250/mo for 50 users) | 1-2 days (point your app at Access, configure the SAML SP metadata) | Cheapest path if a customer truly requires SAML. Adds Cloudflare Access as a vendor layer. |
+| **DIY SAML SP with `samlify` (MIT) or `passport-saml`** | $0 (runtime) + the SAML SP cert (free via Let's Encrypt) | 2-3 weeks of careful work (XML canonicalization + signature verification is hard) | The "right" answer for full control. High maintenance burden (every IdP has quirks). |
+| **WorkOS / Auth0 / Okta** | $125-$240/mo per connection | 1 day (vendor SDK) | The "easy" answer. Not viable at current scale. |
+
+**The recommendation (LOCKED 2026-08-15):** **build OIDC in H1, defer SAML until a customer-funded trigger.** When a Fortune 500 prospect demands SAML:
+- First, negotiate with them about OIDC (most IdPs support both; the customer's IT team often doesn't realize they have a choice)
+- If they insist on SAML, add Cloudflare Access as the SAML SP proxy for that one customer ($5/user/mo is the cheapest option)
+- If Cloudflare Access doesn't fit, evaluate WorkOS / Auth0 again at the new revenue level
+
+The "build SAML ourselves with `samlify`" option is the last resort — it's 2-3 weeks of careful work for a feature that touches identity, and the failure modes are subtle (signature verification, clock skew, metadata refresh). Don't go there unless the other options fail.
+
+---
+
+## 9. Open questions — all PRs (locked at doc sign-off)
+
+| # | Question | Default | Locked by |
+|---|---|---|---|
+| Q1.1 | MFA required for Corporate, optional for others | **LOCKED 2026-08-15: Optional for all, required for Corporate.** Marketing differentiator. | User |
+| Q1.2 | Email verification blocking modal or dismissable toast | **LOCKED 2026-08-15: Dismissible toast for 7 days, blocking modal after.** Preserves trial funnel. | User |
+| Q1.3 | Apple Sign-In (requires $99/yr Apple Developer account) | **LOCKED 2026-08-15: Defer to H1.1.** Irrelevant for B2B SaaS today. | User |
+| Q2.1 | SPs see customer name + address | **LOCKED 2026-08-15: Yes (both).** Necessary for the job. | User |
+| Q2.2 | SPs see bid PDFs | **LOCKED 2026-08-15: No, only job details.** Privacy promise to the org. | User |
+| Q2.3 | SP photo uploads via pre-signed R2 URLs | **LOCKED 2026-08-15: Yes.** Standard pattern. | User |
+| Q2.4 | SP self-serve password reset | **LOCKED 2026-08-15: No, org-admin-initiated only.** Reduces attack surface. | User |
+| Q3.1 | Activity page visible to all or admins only | **LOCKED 2026-08-15: Admins only.** Compliance story. | User |
+| Q3.2 | usageEvents retention (currently 13 months) | **LOCKED 2026-08-15: Extend to 24 months for the activity page.** 13mo too short for compliance. | User |
+| Q3.3 | CSV export includes SP audit log | **LOCKED 2026-08-15: Yes, single button, filter controls scope.** Simpler UI. | User |
+| Q4.1 | CI guard hard fail or soft warn | **LOCKED 2026-08-15: Hard fail for INSERTs, soft warn for SELECT/UPDATE/DELETE.** | User |
+| Q4.2 | Backfill migration before CHECK constraints | **LOCKED 2026-08-15: Yes, backfill first.** | User |
+| Q5.1 | Realtime gated by tier | **LOCKED 2026-08-15: Free for all.** DOs are essentially free; modern feel is the moat. | User |
+| Q5.2 | SSE vs WebSockets | **LOCKED 2026-08-15: SSE for v1.** One-way is enough. | User |
+| Q5.3 | Persist missed events on reconnect | **LOCKED 2026-08-15: No, just latest state.** Missed events = chat pattern; not needed for bid status. | User |
+| Q6.1 | Per-org isolation test suite in CI or nightly | **LOCKED 2026-08-15: In CI.** Fast (~5s), should fail the build. | User |
+| Q6.2 | Anomaly detector pages on hit or just logs | **LOCKED 2026-08-15: Email on a hit.** 12-hour SLA on security events. | User |
+| Q8.1 | OIDC vs SAML SSO strategy | **LOCKED 2026-08-15: OIDC in H1 via better-auth OIDC plugin (free, covers Google Workspace + Okta + Azure AD + OneLogin + ~80% of modern enterprise IdPs). SAML via Cloudflare Access as the SAML SP proxy when a customer-funded trigger fires — $5/user/mo beyond the 50 free-user tier. CF Access handles the SAML XML canonicalization + IdP metadata exchange + signature verification. We do NOT build SAML ourselves. We do NOT use WorkOS / Auth0 / Okta — too expensive at our scale.** | User |
+
+---
+
+## 10. Sign-off
+
+This doc is the scope for the next milestone after V2-M1 closes. Once the user signs off, the PR table in §7 is the work plan. New questions that arise mid-PR go into §9 (not into the active PR). The v0.7.10–v0.7.12 churn in `AGENTS.md` is the cautionary tale — every lesson in that file is in force for H0-H8.
+
+**H0 ([`RBAC.md`](./RBAC.md)) ships FIRST.** Lock the role model + capability matrix before any of H1-H8 touches roles. H0 is a foundational PR — every subsequent PR that involves roles, permissions, or access control builds on it.
+
+**H7 ([`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3) ships in parallel with H1.** The customer role is a separate auth context (parallel to `service_provider` from H2), and is governed by [`TIER-AUDIT.md`](./TIER-AUDIT.md) §1. H7 does NOT depend on H1's login UX (the customer uses magic link, not better-auth's email+password). H7 does NOT depend on H2 (the service provider is a different user type). H7 ONLY depends on H0 (the role model locks the `customers.portalAccessEnabled` column + the `customer_portal_audit_log` table).
+
+**H8 ([`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9) ships after H3, in parallel with H5.** The email preview page is a new feature (the outbound composition flow), not part of RBAC. It depends on H3 (the audit log for `email_sent` / `email_cancelled` events) but NOT on H0, H1, H2, or H7. H8 can ship as soon as H3 is done, in parallel with H5 (Realtime).
