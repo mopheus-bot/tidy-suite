@@ -6980,12 +6980,19 @@ ${appFooterCss()}
  * stack. The card itself is an <a>; the CTA is a SEPARATE <a>
  * inside that opens a different URL (stops propagation). */
 .lost-bid-card-side {
-  display: flex; flex-direction: column;
-  align-items: flex-end; justify-content: space-between;
-  gap: 8px;
-  min-width: 180px;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "cta    cta"
+    "status money";
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 6px;
+  min-width: 200px;
 }
 .lost-bid-reengage-cta {
+  grid-area: cta;
   white-space: nowrap;
   font-size: 12px;
   padding: 6px 12px;
@@ -6993,6 +7000,9 @@ ${appFooterCss()}
   /* Stop the parent card's popup trigger from firing on click. */
   position: relative; z-index: 2;
 }
+.lost-bid-card-side .bid-card-status { grid-area: status; margin-left: 0; }
+.lost-bid-card-side .bid-card-money,
+.lost-bid-card-side .bid-card-date { grid-area: money; text-align: right; }
 
 `;
 
