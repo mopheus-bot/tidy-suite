@@ -649,6 +649,21 @@ export const bids = sqliteTable(
      */
     segment: text('segment', { enum: ['commercial', 'residential'] }),
     /**
+     * v2 M1 PR2 (2026-08-14) — reason the bid was marked lost, per
+     * V2-M1.md §10.0 Q3.2. NULL = either the bid isn't lost, or
+     * the user picked "Skip" on the "Mark as lost" popup. The
+     * 6-option radio group (Price / Scope / Timing / Lost to
+     * competitor / Project cancelled / Other) is the source of
+     * truth for non-NULL values; the "Other" reason is stored as
+     * the same enum value 'other' and the operator's free-text
+     * input is stored in the existing `notes` field (prefixed with
+     * "[Lost reason] " for downstream filtering). See migration
+     * 0037_bids_lost_reason.sql.
+     */
+    lostReason: text('lost_reason', {
+      enum: ['price', 'scope', 'timing', 'competitor', 'cancelled', 'other'],
+    }),
+    /**
      * v3 (2026-08-11): per-bid toggle for which sub-categories render
      * in the proposal PDF line-item sub-line. JSON array of
      * 'count' | 'sqft' | 'hours' | 'rate'. NULL = all four (default).
