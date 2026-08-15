@@ -788,11 +788,19 @@ appBidsPipeline.get('/', async (c) => {
 
             } else if (action === 'popup-mark-sent' || action === 'popup-mark-won' || action === 'popup-mark-lost') {
               var nextStatus = action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost';
+              // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
+              // shows the reason picker dialog (6 reasons + Skip), per
+              // V2-M1.md §10.0 Q3.2. The other transitions (mark-sent,
+              // mark-won) keep the confirm() prompt.
+              if (nextStatus === 'lost' && typeof window.openMarkAsLostDialog === 'function') {
+                var triggerBtn2 = document.querySelector('[data-action="' + action + '"]');
+                window.openMarkAsLostDialog(bidId, { button: triggerBtn2 });
+                reset();
+                return;
+              }
               var confirmText = nextStatus === 'sent'
                 ? 'Mark this bid as sent? The customer can now see the share link.'
-                : nextStatus === 'won'
-                  ? 'Mark this bid as won? This is final — you can\u2019t undo in v1.'
-                  : 'Mark this bid as lost? You can reopen it as a draft later from this popup.';
+                : 'Mark this bid as won? This is final — you can\u2019t undo in v1.';
               if (!confirm(confirmText)) { reset(); return; }
               setBusy('Working…');
               var r2 = await fetch('/api/bids/' + encodeURIComponent(bidId) + '/status', {

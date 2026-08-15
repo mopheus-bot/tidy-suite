@@ -544,13 +544,20 @@ function renderBidsList(
 
         function handleStatusChange(bidId, action, override) {
           var nextStatus = override || (action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost');
+          // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
+          // shows the reason picker dialog (6 reasons + Skip), per
+          // V2-M1.md §10.0 Q3.2. The other transitions (mark-sent,
+          // mark-won, reopen-as-draft) keep the confirm() prompt.
+          if (nextStatus === 'lost' && typeof window.openMarkAsLostDialog === 'function') {
+            var triggerBtn = document.querySelector('[data-action="' + action + '"]');
+            window.openMarkAsLostDialog(bidId, { button: triggerBtn });
+            return;
+          }
           var confirmText = nextStatus === 'sent'
             ? 'Mark this bid as sent? The customer can now see the share link.'
             : nextStatus === 'won'
               ? 'Mark this bid as won? This is final — you can\u2019t undo in v1.'
-              : nextStatus === 'lost'
-                ? 'Mark this bid as lost? You can reopen it as a draft later from this popup.'
-                : 'Reopen this bid as a draft? The previous status is recorded in the bid history.';
+              : 'Reopen this bid as a draft? The previous status is recorded in the bid history.';
           if (!confirm(confirmText)) return;
           setBusy(action, true);
           fetch('/api/bids/' + encodeURIComponent(bidId) + '/status', {

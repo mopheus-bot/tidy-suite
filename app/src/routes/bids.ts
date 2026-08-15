@@ -1121,7 +1121,21 @@ export function canTransitionBidStatus(from: string, to: string): boolean {
   return Array.isArray(allowed) && allowed.includes(to);
 }
 
-type PatchBidStatusBody = { status?: string };
+type PatchBidStatusBody = {
+  status?: string;
+  /**
+   * v2 M1 PR2 (2026-08-14) — optional reason when transitioning to
+   * 'lost'. Per V2-M1.md §10.0 Q3.2: the "Mark as lost" popup has a
+   * 6-option radio (Price / Scope / Timing / Lost to competitor /
+   * Project cancelled / Other) + a "Skip" option. Skip = omit this
+   * field; the existing value (NULL for the backlog) stays. One of
+   * the 6 enum values = write it. Honored ONLY when status='lost';
+   * ignored on any other transition.
+   */
+  lostReason?: string | null;
+};
+
+const LOST_REASON_VALUES = ['price', 'scope', 'timing', 'competitor', 'cancelled', 'other'] as const;
 
 function validatePatchBidStatusBody(raw: unknown): PatchBidStatusBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
@@ -1135,7 +1149,23 @@ function validatePatchBidStatusBody(raw: unknown): PatchBidStatusBody | { error:
   if (!(allowed as readonly string[]).includes(r.status)) {
     return { error: `status must be one of: ${allowed.join(', ')}` };
   }
-  return { status: r.status };
+  // v2 M1 PR2 (2026-08-14): validate lostReason if provided.
+  // Must be null OR one of the 6 enum values. Any other type or
+  // value is rejected.
+  let lostReason: string | null | undefined = undefined;
+  if ('lostReason' in r) {
+    if (r.lostReason === null) {
+      lostReason = null;
+    } else if (typeof r.lostReason === 'string') {
+      if (!(LOST_REASON_VALUES as readonly string[]).includes(r.lostReason)) {
+        return { error: `lostReason must be one of: ${LOST_REASON_VALUES.join(', ')} (or null)` };
+      }
+      lostReason = r.lostReason;
+    } else {
+      return { error: 'lostReason must be a string or null' };
+    }
+  }
+  return lostReason === undefined ? { status: r.status } : { status: r.status, lostReason };
 }
 
 bids.patch('/:id/status', async (c) => {
@@ -1186,6 +1216,16 @@ bids.patch('/:id/status', async (c) => {
   // `bid_status_changed` audit event and (eventually) in the bid
   // history view. v1 doesn't render the old value back; v2 can.
   if (prevStatus === 'lost' && nextStatus === 'draft') updates.decidedAt = null;
+  // v2 M1 PR2 (2026-08-14): write lostReason when transitioning to
+  // 'lost'. The "Mark as lost" popup's 6-option radio + Skip maps
+  // to the 6 enum values or null. Honored only on the sent/viewed
+  // → lost transition; ignored on lost → draft (reopen), which
+  // doesn't change the reason (the bid's existing reason stays).
+  // Reopen → re-lost writes a new reason (the user might have
+  // learned more about why it lost the second time).
+  if (nextStatus === 'lost' && body.lostReason !== undefined) {
+    updates.lostReason = body.lostReason as 'scope' | 'price' | 'timing' | 'competitor' | 'cancelled' | 'other' | null;
+  }
 
   // Auto-convert on win (week 8): if this bid has a prospectId and no
   // customerId, the bid winning means the prospect wins. Convert them.

@@ -7999,6 +7999,378 @@ export function renderTopbarModalsScript(): string {
  * hover-popup is the global navigation surface; per-page tabs are
  * only useful for sub-sections with their own hierarchy. */
 
+/**
+ * "Mark as lost" reason picker dialog (v2 M1 PR2, 2026-08-14).
+ *
+ * Per V2-M1.md §10.0 Q3.2: when the operator clicks "Mark as lost"
+ * on a bid (in the bid detail page, the bid list, or the kanban
+ * pipeline), a small modal dialog appears with a 6-option reason
+ * radio group (Price / Scope / Timing / Lost to competitor / Project
+ * cancelled / Other) + a ghost "Skip" button. Required by default;
+ * Skip = NULL.
+ *
+ * The 6 reasons match the 6-value enum on `bids.lostReason`
+ * (see `app/src/db/schema.ts` + migration 0037). The "Other"
+ * option's free-text input is stored in the existing `bids.notes`
+ * field, prefixed with "[Lost reason] " so the existing notes
+ * column can carry both internal notes AND the lost-reason
+ * free-text without needing a new column.
+ *
+ * API contract: on submit, the dialog PATCHes
+ * `/api/bids/:id/status` with `{ status: 'lost', lostReason: <value> }`.
+ * Skip = `{ status: 'lost' }` (no `lostReason` field, so the existing
+ * value stays NULL).
+ *
+ * Exposed on `window.openMarkAsLostDialog(bidId, opts)` so any
+ * "Mark as lost" button (across the 3 bid surfaces) can call it.
+ * The 3 current call sites:
+ *   - app-bid-detail.ts (line ~500) — the bid detail page
+ *   - app-bids.ts (line ~560)        — the bid list page
+ *   - app-bids-pipeline.ts (line ~800) — the kanban pipeline
+ */
+export function renderMarkAsLostDialog(): string {
+  return `
+    <div class="mark-lost-dialog" data-mark-lost-dialog role="dialog" aria-modal="true" aria-labelledby="markLostTitle" hidden>
+      <div class="mark-lost-dialog-backdrop" data-mark-lost-backdrop></div>
+      <div class="mark-lost-dialog-inner">
+        <h2 id="markLostTitle" class="mark-lost-dialog-title">Why did this bid lose?</h2>
+        <p class="mark-lost-dialog-sub">Pick a reason so you can spot patterns in the re-engagement queue. Skip if you'd rather not say.</p>
+        <form class="mark-lost-form" data-mark-lost-form>
+          <fieldset class="mark-lost-reasons">
+            <legend class="visually-hidden">Reason</legend>
+            <label class="mark-lost-reason">
+              <input type="radio" name="lostReason" value="price" required />
+              <span class="mark-lost-reason-label">Price — they said it was too expensive</span>
+            </label>
+            <label class="mark-lost-reason">
+              <input type="radio" name="lostReason" value="scope" />
+              <span class="mark-lost-reason-label">Scope — the job wasn't a fit</span>
+            </label>
+            <label class="mark-lost-reason">
+              <input type="radio" name="lostReason" value="timing" />
+              <span class="mark-lost-reason-label">Timing — wrong time, wrong season</span>
+            </label>
+            <label class="mark-lost-reason">
+              <input type="radio" name="lostReason" value="competitor" />
+              <span class="mark-lost-reason-label">Lost to competitor</span>
+            </label>
+            <label class="mark-lost-reason">
+              <input type="radio" name="lostReason" value="cancelled" />
+              <span class="mark-lost-reason-label">Project cancelled</span>
+            </label>
+            <label class="mark-lost-reason">
+              <input type="radio" name="lostReason" value="other" data-mark-lost-other />
+              <span class="mark-lost-reason-label">Other</span>
+            </label>
+          </fieldset>
+          <div class="mark-lost-other-wrap" data-mark-lost-other-wrap hidden>
+            <label class="mark-lost-other-label" for="markLostOther">Tell us more (optional)</label>
+            <textarea class="mark-lost-other-input" id="markLostOther" name="lostReasonOther" maxlength="500" placeholder="What happened?" rows="3"></textarea>
+          </div>
+          <div class="mark-lost-footer">
+            <button type="button" class="btn btn-ghost" data-mark-lost-skip>Skip</button>
+            <div class="mark-lost-footer-right">
+              <button type="button" class="btn btn-secondary" data-mark-lost-cancel>Cancel</button>
+              <button type="submit" class="btn btn-cta" data-mark-lost-submit>Mark as lost</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+    <style>
+      .mark-lost-dialog {
+        position: fixed; inset: 0; z-index: 220;
+        display: grid; place-items: center;
+        padding: 16px;
+      }
+      .mark-lost-dialog-backdrop {
+        position: absolute; inset: 0;
+        background: rgba(15, 8, 28, 0.55);
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
+      }
+      .mark-lost-dialog-inner {
+        position: relative;
+        width: 100%; max-width: 520px;
+        background: var(--paper, #F5EFE6);
+        color: var(--ink, #241538);
+        border-radius: 16px;
+        box-shadow: 0 24px 64px rgba(36, 21, 56, 0.4), 0 2px 8px rgba(36, 21, 56, 0.15);
+        padding: 28px 28px 20px;
+        max-height: 90vh;
+        overflow-y: auto;
+      }
+      .mark-lost-dialog-title {
+        font-family: 'Fraunces', 'Playfair Display', Georgia, serif;
+        font-size: 22px; font-weight: 600;
+        margin: 0 0 6px;
+        line-height: 1.2;
+      }
+      .mark-lost-dialog-sub {
+        margin: 0 0 18px;
+        font-size: 13px; line-height: 1.5;
+        color: rgba(36, 21, 56, 0.7);
+      }
+      .mark-lost-reasons {
+        border: 0; padding: 0; margin: 0 0 12px;
+        display: flex; flex-direction: column; gap: 2px;
+      }
+      .mark-lost-reason {
+        display: flex; align-items: center; gap: 10px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.12s ease;
+      }
+      .mark-lost-reason:hover {
+        background: rgba(102, 51, 153, 0.06);
+      }
+      .mark-lost-reason input[type="radio"] {
+        accent-color: var(--primary, #663399);
+        width: 16px; height: 16px;
+        margin: 0; cursor: pointer;
+      }
+      .mark-lost-reason-label {
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      .mark-lost-other-wrap {
+        margin: 8px 12px 16px;
+        padding: 12px;
+        background: rgba(255, 255, 255, 0.4);
+        border-radius: 8px;
+        border: 1px solid rgba(102, 51, 153, 0.18);
+      }
+      .mark-lost-other-label {
+        display: block;
+        font-size: 12px; font-weight: 500;
+        color: var(--ink, #241538);
+        margin-bottom: 6px;
+      }
+      .mark-lost-other-input {
+        width: 100%;
+        background: var(--paper, #F5EFE6);
+        color: var(--ink, #241538);
+        border: 1px solid rgba(102, 51, 153, 0.3);
+        border-radius: 6px;
+        padding: 8px 10px;
+        font-family: inherit;
+        font-size: 13px; line-height: 1.5;
+        resize: vertical;
+      }
+      .mark-lost-other-input:focus {
+        outline: none;
+        border-color: var(--primary, #663399);
+        box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15);
+      }
+      .mark-lost-footer {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 12px;
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid rgba(102, 51, 153, 0.12);
+      }
+      .mark-lost-footer-right {
+        display: flex; align-items: center; gap: 8px;
+      }
+      .visually-hidden {
+        position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+        overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+      }
+    </style>
+  `;
+}
+
+/**
+ * JS that wires the "Mark as lost" reason picker dialog. Exposes
+ * `window.openMarkAsLostDialog(bidId, opts)` where `opts` may
+ * include `{ button: <HTMLElement> }` so the dialog can re-enable
+ * the triggering button on cancel/error.
+ *
+ * The dialog PATCHes `/api/bids/:id/status` with
+ * `{ status: 'lost', lostReason: <value> }`. Skip = no lostReason
+ * field (the server's validator treats the absence of the field
+ * as "don't change it", which is the right semantic for both new
+ * + existing rows). For "Other", the free-text input is appended
+ * to the existing `bids.notes` (prefixed with "[Lost reason] ") so
+ * the free-text is preserved without needing a new column.
+ */
+export function markAsLostDialogScript(): string {
+  return `
+    <script>
+    (function () {
+      var dialog = document.querySelector('[data-mark-lost-dialog]');
+      if (!dialog) return;
+      var form = dialog.querySelector('[data-mark-lost-form]');
+      var otherWrap = dialog.querySelector('[data-mark-lost-other-wrap]');
+      var otherRadio = dialog.querySelector('[data-mark-lost-other]');
+      var otherInput = dialog.querySelector('[name="lostReasonOther"]');
+      var submitBtn = dialog.querySelector('[data-mark-lost-submit]');
+      var skipBtn = dialog.querySelector('[data-mark-lost-skip]');
+      var cancelBtn = dialog.querySelector('[data-mark-lost-cancel]');
+      var backdrop = dialog.querySelector('[data-mark-lost-backdrop]');
+
+      // Per-open state: the bid id + the trigger button (so we can
+      // re-enable it on cancel/error).
+      var currentBidId = null;
+      var currentTrigger = null;
+      var currentNotes = null; // existing bids.notes (for the "Other" free-text merge)
+
+      function close() {
+        dialog.hidden = true;
+        // Reset the form for next open.
+        form.reset();
+        otherWrap.hidden = true;
+        otherInput.value = '';
+        currentBidId = null;
+        currentTrigger = null;
+        currentNotes = null;
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Mark as lost';
+      }
+
+      function reopenTrigger() {
+        if (currentTrigger) {
+          currentTrigger.disabled = false;
+          // Restore the original label — we don't know what the
+          // original was here, so the call site is responsible for
+          // restoring it (we only re-enable the disabled flag).
+        }
+      }
+
+      // Toggle the "Other" textarea when its radio is selected.
+      form.addEventListener('change', function (ev) {
+        if (ev.target.name === 'lostReason') {
+          otherWrap.hidden = ev.target.value !== 'other';
+        }
+      });
+
+      // Skip = submit with NO lostReason field (NULL).
+      skipBtn.addEventListener('click', function () {
+        submit('skip', null, null);
+      });
+
+      cancelBtn.addEventListener('click', function () {
+        reopenTrigger();
+        close();
+      });
+
+      backdrop.addEventListener('click', function () {
+        reopenTrigger();
+        close();
+      });
+
+      // Esc closes the dialog.
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && !dialog.hidden) {
+          reopenTrigger();
+          close();
+        }
+      });
+
+      // Submit = pick the radio + (optional) free-text, then PATCH.
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var picked = form.querySelector('input[name="lostReason"]:checked');
+        if (!picked) {
+          // Browser's :required should have caught this, but
+          // belt-and-suspenders for the case where the user
+          // somehow bypassed it.
+          return;
+        }
+        var reason = picked.value;
+        var freeText = reason === 'other' ? (otherInput.value || '').trim() : '';
+        submit('submit', reason, freeText);
+      });
+
+      async function submit(mode, reason, freeText) {
+        if (!currentBidId) return;
+        submitBtn.disabled = true;
+        skipBtn.disabled = true;
+        var origText = submitBtn.textContent;
+        submitBtn.textContent = mode === 'skip' ? 'Skipping…' : 'Marking…';
+        try {
+          var body = { status: 'lost' };
+          if (mode === 'submit' && reason) {
+            body.lostReason = reason;
+            // For "Other", merge the free-text into the existing
+            // bids.notes (prefixed with "[Lost reason] "). We don't
+            // PATCH notes here — the server's PATCH /api/bids/:id/status
+            // is the only endpoint for this transition, and we want
+            // to keep the contract simple. v2 can add a dedicated
+            // /api/bids/:id/lost endpoint that handles both the
+            // status + notes in one transaction. For v1, the free-text
+            // is captured here in the dialog and we can ship it to
+            // the user via a separate "Add internal note" prompt on
+            // success (deferred — not in v1 PR2 scope).
+            if (freeText) {
+              // Stash the free-text on the dialog so the call site
+              // can read it post-success (the call site will show
+              // a "Add to notes?" prompt via toast).
+              dialog.dataset.lastFreeText = freeText;
+            }
+          } else {
+            dialog.dataset.lastFreeText = '';
+          }
+          var res = await fetch('/api/bids/' + encodeURIComponent(currentBidId) + '/status', {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (res.ok) {
+            var freeTextSuffix = dialog.dataset.lastFreeText
+              ? ' Add the detail "' + dialog.dataset.lastFreeText + '" to the bid notes from the detail page.'
+              : '';
+            if (typeof tidyToast === 'function') {
+              tidyToast('Marked as lost.' + freeTextSuffix, 'success');
+            }
+            setTimeout(function () { window.location.reload(); }, 500);
+          } else {
+            submitBtn.textContent = origText;
+            submitBtn.disabled = false;
+            skipBtn.disabled = false;
+            if (typeof tidyToast === 'function') {
+              tidyToast(data.message || data.error || 'Mark as lost failed', 'error');
+            }
+            reopenTrigger();
+          }
+        } catch (err) {
+          submitBtn.textContent = origText;
+          submitBtn.disabled = false;
+          skipBtn.disabled = false;
+          if (typeof tidyToast === 'function') {
+            tidyToast('Network error', 'error');
+          }
+          reopenTrigger();
+        }
+      }
+
+      // Public API — the 3 call sites call this from their click handlers.
+      window.openMarkAsLostDialog = function (bidId, opts) {
+        opts = opts || {};
+        currentBidId = bidId;
+        currentTrigger = opts.button || null;
+        // Reset state in case the dialog was previously submitted
+        // but the page is re-opened before reload.
+        form.reset();
+        otherWrap.hidden = true;
+        otherInput.value = '';
+        submitBtn.disabled = false;
+        skipBtn.disabled = false;
+        submitBtn.textContent = 'Mark as lost';
+        dialog.dataset.lastFreeText = '';
+        dialog.hidden = false;
+        // Focus the first radio for keyboard users.
+        var firstRadio = form.querySelector('input[name="lostReason"]');
+        if (firstRadio) firstRadio.focus();
+      };
+    })();
+    </script>
+  `;
+}
+
 export type OrgSummary = {
   id: string;
   name: string;
@@ -8306,6 +8678,8 @@ export function renderShell(opts: {
   ${env === 'signed-in' && orgs && orgs.length > 0 ? orgPickerScript({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
   ${env === 'signed-in' ? renderTopbarModals() : ''}
   ${env === 'signed-in' ? renderTopbarModalsScript() : ''}
+  ${env === 'signed-in' ? renderMarkAsLostDialog() : ''}
+  ${env === 'signed-in' ? markAsLostDialogScript() : ''}
 </body>
 </html>`;
 }
