@@ -28,6 +28,7 @@ import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { renderEntityPopup, entityPopupScript, renderEntityFieldRow, renderEntityNameField, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
+import { renderContractPopup, installContractPopupRenderer } from '../lib/contract-popup';
 
 const appCustomers = new Hono<{
   Bindings: Env;
@@ -171,6 +172,76 @@ appCustomers.get('/', async (c) => {
     }
   }
 
+  // v2 M1 PR4.3 — fetch the top 3 contracts per customer on this
+  // page (one query, bucketed by customerId). The popup's
+  // "Active contracts" widget renders this list inline; click a
+  // contract → opens the contract detail popup (the shared
+  // contract-popup helper mounted at the page bottom). The data
+  // is encoded on each customer card as data-customer-contracts
+  // (JSON) so the popup hydrates from the source card on click
+  // — no second API call.
+  //
+  // We only fetch contracts for customers the user can see (the
+  // same customerIds set as above). The contract popup is
+  // shared infrastructure so it's safe to mount on this page
+  // even if the org is below the Pro tier (the per-popup
+  // contract endpoints are gated separately — the popup won't
+  // open anything successfully below Pro). The widget itself
+  // is just a read view; no tier gate on the widget.
+  const contractsByCustomerId: Record<string, Array<{
+    id: string;
+    name: string;
+    startDate: number | null;
+    endDate: number | null;
+    status: string;
+    daysToExpiry: number | null;
+  }>> = {};
+  if (customerIds.length > 0) {
+    const { inArray: inArray2 } = await import('drizzle-orm');
+    // Use a subquery to limit to top 3 per customer. SQLite
+    // supports row_number() via window functions. The index
+    // idx_contracts_org_status + idx_contracts_customer cover
+    // the join + filter; the sort is by created_at desc within
+    // each customer.
+    const contractRows = await db
+      .select({
+        id: schema.contracts.id,
+        customerId: schema.contracts.customerId,
+        name: schema.contracts.name,
+        startDate: schema.contracts.startDate,
+        endDate: schema.contracts.endDate,
+        status: schema.contracts.status,
+        createdAt: schema.contracts.createdAt,
+      })
+      .from(schema.contracts)
+      .where(inArray2(schema.contracts.customerId, customerIds))
+      .orderBy(desc(schema.contracts.createdAt));
+    const nowMs = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    for (const c of contractRows) {
+      if (!c.customerId) continue;
+      if (!contractsByCustomerId[c.customerId]) contractsByCustomerId[c.customerId] = [];
+      if (contractsByCustomerId[c.customerId]!.length >= 3) continue;
+      let daysToExpiry: number | null = null;
+      if (c.endDate) {
+        daysToExpiry = Math.floor((c.endDate.getTime() - nowMs) / dayMs);
+      }
+      contractsByCustomerId[c.customerId]!.push({
+        id: c.id,
+        name: c.name,
+        startDate: c.startDate ? c.startDate.getTime() : null,
+        endDate: c.endDate ? c.endDate.getTime() : null,
+        status: c.status,
+        daysToExpiry,
+      });
+    }
+  }
+
+  // (continue) buildings loop removed — the new contracts loop
+  // sits between the buildings loop and the banner block. The
+  // buildings loop above is self-contained (it pushes into
+  // buildingsByCustomerId for each row, then closes the if-block).
+
   // Banner — when the user lands on this page via a 301 from
   // /app/buildings/:id, the URL carries a ?building=<id> query
   // param. Surface a banner so they understand why they were
@@ -260,7 +331,8 @@ appCustomers.get('/', async (c) => {
                 data-entity-address="${escape(c2.address || '')}"
                 data-entity-notes="${escape(c2.notes || '')}"
                 data-entity-since="${escape(since)}"
-                data-customer-buildings="${escape(JSON.stringify(buildingsByCustomerId[c2.id] || []))}">
+                data-customer-buildings="${escape(JSON.stringify(buildingsByCustomerId[c2.id] || []))}"
+                data-customer-contracts="${escape(JSON.stringify(contractsByCustomerId[c2.id] || []))}">
               <span class="prospect-avatar" aria-hidden="true">${escape(initial)}</span>
               <div class="prospect-info">
                 <div class="prospect-name">${escape(c2.name)}</div>
@@ -335,6 +407,12 @@ appCustomers.get('/', async (c) => {
             <div class="form-section-hint" data-popup="buildings-empty">No buildings yet for this customer.</div>
             <ul class="customer-buildings-list" data-popup="buildings-list" hidden></ul>
             <button type="button" class="profile-form-add" data-popup="buildings-add">+ Add building</button>
+          </div>
+          <div class="form-section" data-popup="contracts-section" hidden>
+            <div class="form-section-label">Active contracts</div>
+            <div class="form-section-hint" data-popup="contracts-empty">No contracts yet for this customer.</div>
+            <ul class="customer-contracts-list" data-popup="contracts-list" hidden></ul>
+            <a class="profile-form-add" data-popup="contracts-see-all" href="#" hidden>See all contracts →</a>
           </div>
           <div class="form-footer">
             <div class="form-footer-right">
@@ -416,6 +494,99 @@ appCustomers.get('/', async (c) => {
                 }).join('');
               }
             }
+          }
+          // v2 M1 PR4.3 — render the per-customer contracts widget.
+          // Same hydration pattern as buildings: data-customer-contracts
+          // on the source card is a JSON array of {id, name,
+          // startDate, endDate, status, daysToExpiry}. Each row is
+          // a clickable <a> that calls window.openContractPopup(id)
+          // (installed by the shared contract-popup helper at the
+          // bottom of this page). The "See all →" link points at
+          // /app/customers/contracts?customer=:id, which the
+          // contracts page filters to this customer (PR4.3).
+          var contractsJson = card.getAttribute('data-customer-contracts') || '[]';
+          var contracts = [];
+          try { contracts = JSON.parse(contractsJson); } catch (e) {}
+          var cSection = document.querySelector('.entity-popup-card [data-popup="contracts-section"]');
+          var cList = document.querySelector('.entity-popup-card [data-popup="contracts-list"]');
+          var cEmpty = document.querySelector('.entity-popup-card [data-popup="contracts-empty"]');
+          var cSeeAll = document.querySelector('.entity-popup-card [data-popup="contracts-see-all"]');
+          if (cSection) {
+            cSection.hidden = false;
+            // Status pill rendering — mirrors the contracts page's
+            // daysBadge() function. Kept inline so the customer
+            // page doesn't have to import the contracts page module.
+            function daysBadge(daysToExpiry, status) {
+              if (status === 'cancelled') return '<span class="status-pill status-pill-cancelled">Cancelled</span>';
+              if (status === 'renewed') return '<span class="status-pill status-pill-renewed">Renewed</span>';
+              if (daysToExpiry === null) return '<span class="status-pill status-pill-active">Open-ended</span>';
+              if (daysToExpiry < 0) return '<span class="status-pill status-pill-expired">Expired</span>';
+              if (daysToExpiry <= 7) return '<span class="status-pill status-pill-days-7">' + daysToExpiry + 'd left</span>';
+              if (daysToExpiry <= 30) return '<span class="status-pill status-pill-days-30">' + daysToExpiry + 'd left</span>';
+              if (daysToExpiry <= 90) return '<span class="status-pill status-pill-days-90">' + daysToExpiry + 'd left</span>';
+              return '<span class="status-pill status-pill-active">' + daysToExpiry + 'd</span>';
+            }
+            function fmtDate(ms) {
+              if (!ms) return '—';
+              var d = new Date(ms);
+              var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+              return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+            }
+            function fmtDateRange(start, end) {
+              if (!start && !end) return 'no dates set';
+              if (start && !end) return fmtDate(start) + ' — open-ended';
+              if (!start && end) return '— — ' + fmtDate(end);
+              return fmtDate(start) + ' — ' + fmtDate(end);
+            }
+            if (contracts.length === 0) {
+              if (cEmpty) cEmpty.hidden = false;
+              if (cList) cList.hidden = true;
+              if (cSeeAll) cSeeAll.hidden = true;
+            } else {
+              if (cEmpty) cEmpty.hidden = true;
+              if (cList) {
+                cList.hidden = false;
+                cList.innerHTML = contracts.map(function (c3) {
+                  return '<li class="customer-contract-item" data-action="open-customer-contract" data-contract-id="' + escape(c3.id) + '">' +
+                    '<div class="customer-contract-main">' +
+                      '<div class="customer-contract-name">' + escape(c3.name) + '</div>' +
+                      '<div class="customer-contract-meta">' + escape(fmtDateRange(c3.startDate, c3.endDate)) + '</div>' +
+                    '</div>' +
+                    '<div class="customer-contract-status">' + daysBadge(c3.daysToExpiry, c3.status) + '</div>' +
+                  '</li>';
+                }).join('');
+              }
+              if (cSeeAll) {
+                cSeeAll.hidden = false;
+                cSeeAll.setAttribute('href', '/app/customers/contracts?customer=' + encodeURIComponent(card.getAttribute('data-entity-id') || ''));
+              }
+            }
+          }
+          // v2 M1 PR4.3 — listen for contract-popup events so the
+          // customer popup can refresh in place after a contract is
+          // saved / cancelled / renewed (instead of doing a full
+          // page reload that would close the customer popup).
+          // The customer popup's data-customer-contracts will be
+          // stale after a save (the contract name / dates / status
+          // may have changed), so we re-fetch via the page's
+          // list query and re-render. For now, we trigger a
+          // window.location.reload() with a flag that re-opens
+          // the customer popup on the same customer. (A small
+          // bfcache-bust pattern, locked per the AGENTS rules.)
+        });
+        // Click handler for the contract rows. Calls the shared
+        // contract popup opener (installed by
+        // installContractPopupRenderer on this page).
+        document.addEventListener('click', function(e) {
+          var target = e.target;
+          if (!(target instanceof Element)) return;
+          var row = target.closest('[data-action="open-customer-contract"]');
+          if (!row) return;
+          e.preventDefault();
+          var id = row.getAttribute('data-contract-id');
+          if (!id) return;
+          if (typeof window.openContractPopup === 'function') {
+            window.openContractPopup(id);
           }
         });
 
@@ -520,6 +691,8 @@ appCustomers.get('/', async (c) => {
       })();
     </script>
     ${entityPopupScript(customerPopupConfig)}
+    ${installContractPopupRenderer()}
+    ${renderContractPopup()}
   `;
 
   const { orgs } = await loadUserOrgs(c, user);

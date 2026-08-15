@@ -1446,6 +1446,80 @@ input[type="date"].form-search,
   white-space: nowrap;
 }
 
+/* Per-customer contracts widget (inside the customer popup's
+   "Active contracts" sub-section, v2 M1 PR4.3). Same shape as the
+   buildings widget: a compact list of contracts for the current
+   customer — name + dates + status pill on the right. The
+   "See all →" link below uses .profile-form-add for the dashed
+   pill affordance (matches the buildings widget's "Add" pattern). */
+.customer-contracts-list {
+  list-style: none; padding: 0; margin: 0 0 8px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.customer-contract-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.customer-contract-item:hover {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(167, 139, 250, 0.32);
+}
+.customer-contract-main {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.customer-contract-name {
+  font-weight: 500; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.customer-contract-meta {
+  font-size: 12px; color: #4a4458;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.customer-contract-status {
+  flex: 0 0 auto;
+}
+
+/* Status pill set for contract status (PR4.2 inline classes
+   promoted to PAGE_CSS in PR4.3 so the customer popup can reuse
+   them without redeclaring the CSS in every page's inline
+   <style>). Color tokens match the V2-M1.md §0.5.1 palette. */
+.status-pill-days-7  { background: rgba(199, 90, 60, 0.18);   color: #8E3A24; }
+.status-pill-days-30 { background: rgba(232, 184, 71, 0.18); color: #7A5C0F; }
+.status-pill-days-90 { background: rgba(107, 158, 110, 0.18); color: #3D6440; }
+.status-pill-active  { background: rgba(107, 158, 110, 0.12); color: #3D6440; }
+.status-pill-cancelled { background: rgba(94, 84, 105, 0.14); color: #4a4458; }
+.status-pill-renewed { background: rgba(102, 51, 153, 0.12);  color: var(--primary); }
+.status-pill-expired { background: rgba(199, 90, 60, 0.18);   color: #8E3A24; }
+
+/* Contract line items (used inside the contract detail popup).
+   Each row: description + amount, separated by a thin border.
+   Matches the §5.1c.6 form-section rhythm (padding 14px 0,
+   border-top 1px). */
+.contract-line-items { margin: 4px 0 0; }
+.contract-line-item-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 14px;
+}
+.contract-line-item-row:first-child { border-top: 0; padding-top: 4px; }
+.contract-line-item-amount {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 14px; color: var(--ink);
+  white-space: nowrap;
+}
+
 /* Status display + utility containers on cream */
 .cream-section .status-display,
 .cream-card .status-display,
