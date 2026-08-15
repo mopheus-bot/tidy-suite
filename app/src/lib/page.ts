@@ -7013,7 +7013,7 @@ export const PROSPECTS_SUBTABS: SubtabItem[] = [
   { label: 'Pipeline',           href: '/app/prospects/pipeline',          description: 'Kanban. Drag-and-drop bid status transitions.' },
   { label: 'Bid Generator',      href: '/app/prospects/bids/generator',    description: 'The bid generator entry point (chooser).' },
   { label: 'Bid Templates',      href: '/app/prospects/templates',         description: 'The bid template library (line item presets).' },
-  { label: 'Re-Engagement',      href: '/app/prospects/lost',              description: 'Closed-lost. Re-engagement queue.' },
+  { label: 'Re-Engagement',      href: '/app/prospects/reengagement',      description: 'Closed-lost. The re-engagement queue — mark as lost, see last outreach, and re-engage with one click.' },
   { label: 'All Bids',           href: '/app/prospects/bids',              description: 'Every bid across all statuses. Searchable, filterable, sortable list.' },
   { label: 'Building Templates', href: '/app/customers/building-templates', description: 'The building template library (segment-keyed area presets). Shared with Customers.' },
   { label: 'Price Profiles',     href: '/app/prospects/profiles',          description: 'The global rate library.' },

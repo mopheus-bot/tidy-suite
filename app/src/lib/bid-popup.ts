@@ -4,11 +4,13 @@
  * Used by:
  *   - app-bids-pipeline.ts (/app/pipeline — kanban view)
  *   - app-bids.ts (/app/pipeline/bids — list view)
- *   - app-lost-bids.ts (/app/pipeline/lost-bids — re-engage queue)
+ *   - app-reengagement.ts (/app/prospects/reengagement — re-engage queue;
+ *     was /app/prospects/lost pre-v2 M1 PR2 2026-08-14, was
+ *     /app/pipeline/lost in V2)
  *
  * The popup is view-only (no inline edit on the title because the
  * bid PATCH endpoint refuses non-draft bids with 409 not_editable;
- * a read-only title here is consistent with the lost-bids popup).
+ * a read-only title here is consistent with the re-engagement popup).
  * Operators use the detail page's Quick Edit panel for drafts.
  *
  * v0.12.23 (2026-08-13) — migrated the popup body to the
