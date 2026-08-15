@@ -49,7 +49,7 @@ export const APP_FOOTER_LINKS: ReadonlyArray<FooterLink> = [
   { label: 'Timesheet',  href: '/app/crew' },
   { label: 'Team',       href: '/app/team' },
   { label: 'Pipeline',   href: '/app/pipeline' },
-  { label: 'Lost',       href: '/app/pipeline/lost' },
+  { label: 'Re-engage',  href: '/app/prospects/reengagement' },
 ];
 
 /** Render the footer as a row of ROUNDED PILL BUTTONS, centered,

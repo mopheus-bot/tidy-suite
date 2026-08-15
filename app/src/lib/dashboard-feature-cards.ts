@@ -158,7 +158,7 @@ export const FEATURE_CARDS: ReadonlyArray<FeatureCard> = [
     subStat: '',
     // Lost is a derived view of bids in status='lost'. No add —
     // you reopen a lost bid from the bid detail page.
-    cta: { primaryLabel: 'Open', primaryHref: '/app/pipeline/lost', secondaryLabel: 'See All', secondaryHref: '/app/pipeline/lost' },
+    cta: { primaryLabel: 'Open', primaryHref: '/app/prospects/reengagement', secondaryLabel: 'See All', secondaryHref: '/app/prospects/reengagement' },
   },
 ];
 

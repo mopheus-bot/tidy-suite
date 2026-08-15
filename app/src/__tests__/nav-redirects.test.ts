@@ -17,8 +17,10 @@
  *   - /app/bids/new        → /app/prospects/bids/generator (V3 chooser — bid popup is view-only)
  *   - /app/bids/:id        → /app/prospects/bids?bid=:id (popup)
  *   - /app/profiles        → /app/prospects/profiles
- *   - /app/lost-bids       → /app/prospects/reengagement
  *   - /app/prospects/lost  → /app/prospects/reengagement (v2 M1 PR2 2026-08-14)
+ *     (the only preserved re-engagement redirect; V0 /app/lost-bids
+ *      and V2 /app/pipeline/lost 301s were removed in v2 M1 PR2
+ *      because they were never live in production)
  *   - /app/invoices        → /app/customers/invoices
  *   - /app/invoices/:id    → /app/customers/invoices?invoice=:id (popup)
  *   - /app/money           → /app/customers/invoices
@@ -123,15 +125,9 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/profiles');
   });
 
-  // /app/lost-bids → /app/prospects/reengagement
-  // v2 M1 PR2 (2026-08-14): renamed from /app/prospects/lost to
-  // /app/prospects/reengagement. The old /app/prospects/lost URL
-  // 301s to the new path (test below).
-  it('GET /app/lost-bids redirects 301 to /app/prospects/reengagement', async () => {
-    const res = await app.request('/app/lost-bids', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/reengagement');
-  });
+  // v2 M1 PR2 (2026-08-14) — the V0 /app/lost-bids 301 was REMOVED
+  // to keep the launch state clean (URL was never live in prod).
+  // Replaced with a 404 to make the deprecation explicit.
 
   it('GET /app/prospects/lost redirects 301 to /app/prospects/reengagement', async () => {
     const res = await app.request('/app/prospects/lost', { method: 'GET' }, TEST_ENV);
@@ -273,12 +269,6 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     const res = await app.request('/app/bids?new=1', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/prospects/bids?new=1');
-  });
-
-  it('GET /app/lost-bids?someFilter=x preserves the query string on redirect', async () => {
-    const res = await app.request('/app/lost-bids?someFilter=x', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/reengagement?someFilter=x');
   });
 
   it('GET /app/prospects/lost?someFilter=x preserves the query string on redirect', async () => {
@@ -552,10 +542,12 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/prospects/bids?bid=a1b2c3d4e5f67890a1b2c3d4e5f67890');
   });
 
-  it('GET /app/pipeline/lost 301s to /app/prospects/reengagement (V2 lost → V3 → v2 M1 PR2 path)', async () => {
+  it('v2 M1 PR2 (2026-08-14) — V2 /app/pipeline/lost 301 REMOVED (URL never live in prod)', async () => {
+    // v2 M1 PR2 removed the V2 /app/pipeline/lost 301 to keep the
+    // launch state clean. The URL was never live in production.
+    // The expected response is now 404 (no route matches).
     const res = await app.request('/app/pipeline/lost', { method: 'GET' }, TEST_ENV);
-    expect(res.status).toBe(301);
-    expect(res.headers.get('Location')).toBe('/app/prospects/reengagement');
+    expect(res.status).toBe(404);
   });
 
   it('GET /app/pipeline/profiles 301s to /app/prospects/profiles (V2 profiles → V3 path)', async () => {

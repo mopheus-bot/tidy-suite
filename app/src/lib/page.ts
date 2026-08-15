@@ -8414,24 +8414,15 @@ export function markAsLostDialogScript(): string {
           var body = { status: 'lost' };
           if (mode === 'submit' && reason) {
             body.lostReason = reason;
-            // For "Other", merge the free-text into the existing
-            // bids.notes (prefixed with "[Lost reason] "). We don't
-            // PATCH notes here — the server's PATCH /api/bids/:id/status
-            // is the only endpoint for this transition, and we want
-            // to keep the contract simple. v2 can add a dedicated
-            // /api/bids/:id/lost endpoint that handles both the
-            // status + notes in one transaction. For v1, the free-text
-            // is captured here in the dialog and we can ship it to
-            // the user via a separate "Add internal note" prompt on
-            // success (deferred — not in v1 PR2 scope).
-            if (freeText) {
-              // Stash the free-text on the dialog so the call site
-              // can read it post-success (the call site will show
-              // a "Add to notes?" prompt via toast).
-              dialog.dataset.lastFreeText = freeText;
+            // v2 M1 PR2 (2026-08-14): when "Other" is picked with a
+            // free-text detail, send it as lostReasonDetail. The
+            // server appends it to bids.notes prefixed with
+            // "[Lost reason] " (per the doc-locked pattern). v1
+            // persists in one round-trip; no follow-up "add to
+            // notes" prompt needed.
+            if (reason === 'other' && freeText) {
+              body.lostReasonDetail = freeText;
             }
-          } else {
-            dialog.dataset.lastFreeText = '';
           }
           var res = await fetch('/api/bids/' + encodeURIComponent(currentBidId) + '/status', {
             method: 'PATCH',
@@ -8441,11 +8432,8 @@ export function markAsLostDialogScript(): string {
           });
           var data = await res.json().catch(function () { return {}; });
           if (res.ok) {
-            var freeTextSuffix = dialog.dataset.lastFreeText
-              ? ' Add the detail "' + dialog.dataset.lastFreeText + '" to the bid notes from the detail page.'
-              : '';
             if (typeof tidyToast === 'function') {
-              tidyToast('Marked as lost.' + freeTextSuffix, 'success');
+              tidyToast('Marked as lost.', 'success');
             }
             setTimeout(function () { window.location.reload(); }, 500);
           } else {
