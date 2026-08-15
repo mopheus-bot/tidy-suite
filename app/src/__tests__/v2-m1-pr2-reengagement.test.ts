@@ -89,14 +89,19 @@ describe('PR2.0 — file + URL rename', () => {
     expect(idx).toMatch(/app\.get\(['"]\/app\/prospects\/lost['"][\s\S]{0,200}navRedirect[\s\S]{0,80}\/app\/prospects\/reengagement['"]/);
   });
 
-  it('301 redirect: /app/lost-bids → /app/prospects/reengagement', () => {
+  it('the V0 /app/lost-bids 301 is REMOVED (URL never live in prod)', () => {
     const idx = readSrc(INDEX_TS);
-    expect(idx).toMatch(/app\.get\(['"]\/app\/lost-bids['"][\s\S]{0,200}navRedirect[\s\S]{0,80}\/app\/prospects\/reengagement['"]/);
+    // The 301 was removed in v2 M1 PR2 to keep the launch state
+    // clean. Tidy hasn't launched; the V0 /app/lost-bids URL was
+    // never live in production, so the redirect was dead weight.
+    // The index.ts should NOT have a 301 for /app/lost-bids.
+    expect(idx).not.toMatch(/app\.get\(['"]\/app\/lost-bids['"]/);
   });
 
-  it('301 redirect: /app/pipeline/lost → /app/prospects/reengagement', () => {
+  it('the V2 /app/pipeline/lost 301 is REMOVED (URL never live in prod)', () => {
     const idx = readSrc(INDEX_TS);
-    expect(idx).toMatch(/app\.get\(['"]\/app\/pipeline\/lost['"][\s\S]{0,200}navRedirect[\s\S]{0,80}\/app\/prospects\/reengagement['"]/);
+    // Same as above — V2 /app/pipeline/lost was never live in prod.
+    expect(idx).not.toMatch(/app\.get\(['"]\/app\/pipeline\/lost['"]/);
   });
 
   it('topbar PROSPECTS_SUBTABS href is /app/prospects/reengagement', () => {
@@ -215,6 +220,24 @@ describe('PR2.2 — Mark as lost reason picker', () => {
     expect((detail.match(/openMarkAsLostDialog/g) || []).length).toBeGreaterThanOrEqual(1);
     expect((list.match(/openMarkAsLostDialog/g) || []).length).toBeGreaterThanOrEqual(1);
     expect((pipeline.match(/openMarkAsLostDialog/g) || []).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('PATCH endpoint accepts optional lostReasonDetail for the "Other" free-text', () => {
+    const api = readSrc(BIDS_API);
+    // The validator accepts lostReasonDetail
+    expect(api).toMatch(/lostReasonDetail\?: string \| null/);
+    // The handler appends to bids.notes with the [Lost reason] prefix
+    expect(api).toMatch(/\[Lost reason\] \$\{body\.lostReasonDetail\}/);
+    // The note is appended (not overwritten) — preserves prior notes
+    expect(api).toMatch(/prev\.notes \? `\$\{prev\.notes\}\\n\$\{noteLine\}` : noteLine/);
+  });
+
+  it('dialog sends lostReasonDetail in the PATCH body when "Other" has free-text', () => {
+    const page = readSrc(PAGE_TS);
+    // The dialog's submit() includes lostReasonDetail when reason='other' and freeText is present
+    expect(page).toMatch(/reason === 'other' && freeText[\s\S]{0,200}body\.lostReasonDetail = freeText/);
+    // The success toast no longer mentions "add to notes" — the server handles it now
+    expect(page).not.toMatch(/Add the detail.*to the bid notes from the detail page/);
   });
 });
 

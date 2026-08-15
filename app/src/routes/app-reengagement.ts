@@ -1,17 +1,22 @@
 /**
- * /app/prospects/reengagement — Re-engagement queue (was /app/prospects/lost).
+ * /app/prospects/reengagement — Re-engagement queue.
  *
  * v2 M1 PR2 (2026-08-14) — renamed from `app-lost-bids.ts` →
- * `app-reengagement.ts`. The URL is now `/app/prospects/reengagement`
- * (with a 301 redirect from the old `/app/prospects/lost` path for
- * backward compatibility). The page heading, title, and topbar subtab
- * label are all "Re-engagement". The internal class names
- * (`.lost-bid-card`, `.lost-bid-item`, `data-entity-card="lost-bid"`,
- * etc.) STAY unchanged in v1 — they're CSS classes, not user-facing
- * URLs, and renaming them would force a full test rewrite for zero
- * user-visible benefit. The `/api/lost-bids` backend route is also
- * unchanged. See `docs/V2-M1.md` §10.0 (Q3.1 + Q3.1a) for the locked
- * decisions.
+ * `app-reengagement.ts`. The URL is `/app/prospects/reengagement`
+ * (canonical; this is the LAUNCH STATE). The previous
+ * `/app/prospects/lost` URL 301s to here (preserved for browser
+ * history — that path was live from v0.7.10 to v2 M1 PR2). The
+ * earlier V0 `/app/lost-bids` and V2 `/app/pipeline/lost` URLs
+ * were never live in production (Tidy hasn't launched), so their
+ * 301s were removed in the same PR to keep the launch state
+ * clean. The page heading, title, and topbar subtab label are all
+ * "Re-engagement". The internal class names (`.lost-bid-card`,
+ * `.lost-bid-item`, `data-entity-card="lost-bid"`, etc.) STAY
+ * unchanged in v1 — they're CSS classes, not user-facing URLs,
+ * and renaming them would force a full test rewrite for zero
+ * user-visible benefit. The `/api/lost-bids` backend route is
+ * also unchanged. See `docs/V2-M1.md` §10.0 (Q3.1 + Q3.1a) for
+ * the locked decisions.
  *
  * Server-rendered HTML. Lists every bid where status='lost' for the
  * current org, stalest first (decidedAt asc, nulls last). The point
@@ -914,7 +919,7 @@ appReengagement.get('/', async (c) => {
             var data = await res.json().catch(function () { return {}; });
             if (res.ok) {
               tidyToast('Lost bid added', 'success');
-              setTimeout(function () { window.location.href = '/app/pipeline/lost?lost-bid=' + encodeURIComponent(data.bid.id) + '&b=' + Date.now(); }, 400);
+              setTimeout(function () { window.location.href = '/app/prospects/reengagement?lost-bid=' + encodeURIComponent(data.bid.id) + '&b=' + Date.now(); }, 400);
             } else {
               tidyToast(data.message || data.error || 'Failed', 'error');
               if (submitBtn) {

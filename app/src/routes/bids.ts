@@ -1133,6 +1133,18 @@ type PatchBidStatusBody = {
    * ignored on any other transition.
    */
   lostReason?: string | null;
+  /**
+   * v2 M1 PR2 (2026-08-14) — free-text detail for the "Other" reason.
+   * When lostReason='other' and this field is present, the value
+   * is APPENDED to `bids.notes` (prefixed with `[Lost reason] `).
+   * Honored ONLY when status='lost' AND lostReason='other'. Ignored
+   * on any other transition. Max 500 chars (matches the textarea
+   * maxlength on the dialog). v1 doesn't have a dedicated column
+   * for the free-text; the existing `bids.notes` field carries both
+   * internal notes AND the lost-reason free-text, distinguishable
+   * by the `[Lost reason] ` prefix.
+   */
+  lostReasonDetail?: string | null;
 };
 
 const LOST_REASON_VALUES = ['price', 'scope', 'timing', 'competitor', 'cancelled', 'other'] as const;
@@ -1165,7 +1177,28 @@ function validatePatchBidStatusBody(raw: unknown): PatchBidStatusBody | { error:
       return { error: 'lostReason must be a string or null' };
     }
   }
-  return lostReason === undefined ? { status: r.status } : { status: r.status, lostReason };
+  // v2 M1 PR2 (2026-08-14): validate lostReasonDetail if provided.
+  // Must be a non-empty string (max 500 chars) or null. Only honored
+  // when status='lost' AND lostReason='other' (validated server-side
+  // in the handler, not the validator).
+  let lostReasonDetail: string | null | undefined = undefined;
+  if ('lostReasonDetail' in r) {
+    if (r.lostReasonDetail === null) {
+      lostReasonDetail = null;
+    } else if (typeof r.lostReasonDetail === 'string') {
+      const trimmed = r.lostReasonDetail.trim();
+      if (trimmed.length > 500) {
+        return { error: 'lostReasonDetail must be 500 chars or fewer' };
+      }
+      lostReasonDetail = trimmed.length === 0 ? null : trimmed;
+    } else {
+      return { error: 'lostReasonDetail must be a string or null' };
+    }
+  }
+  const out: PatchBidStatusBody = { status: r.status };
+  if (lostReason !== undefined) out.lostReason = lostReason;
+  if (lostReasonDetail !== undefined) out.lostReasonDetail = lostReasonDetail;
+  return out;
 }
 
 bids.patch('/:id/status', async (c) => {
@@ -1225,6 +1258,22 @@ bids.patch('/:id/status', async (c) => {
   // learned more about why it lost the second time).
   if (nextStatus === 'lost' && body.lostReason !== undefined) {
     updates.lostReason = body.lostReason as 'scope' | 'price' | 'timing' | 'competitor' | 'cancelled' | 'other' | null;
+  }
+  // v2 M1 PR2 (2026-08-14): persist the "Other" free-text to
+  // bids.notes (prefixed with "[Lost reason] "). Only applies when
+  // status='lost' AND lostReason='other' AND lostReasonDetail is a
+  // non-empty string. We APPEND to the existing notes (not
+  // overwrite) so any prior internal notes are preserved. The
+  // prefix makes the lost-reason free-text filterable downstream
+  // (e.g. "show me all bids whose lost reason mentions 'budget'").
+  if (
+    nextStatus === 'lost' &&
+    body.lostReason === 'other' &&
+    typeof body.lostReasonDetail === 'string' &&
+    body.lostReasonDetail.length > 0
+  ) {
+    const noteLine = `[Lost reason] ${body.lostReasonDetail}`;
+    updates.notes = prev.notes ? `${prev.notes}\n${noteLine}` : noteLine;
   }
 
   // Auto-convert on win (week 8): if this bid has a prospectId and no

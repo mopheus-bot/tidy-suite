@@ -322,12 +322,16 @@ app.route('/app/prospects/bids', appBidDetail);
 // /app/prospects/pipeline. The V2 path /app/pipeline mounted the
 // same handler — that path now 301s to here in the redirect block.
 app.route('/app/prospects/pipeline', appBidsPipeline);
-// Authenticated: /app/prospects/reengagement — re-engagement queue for
-// bids that didn't close. v2 M1 PR2 (2026-08-14): the page was
-// renamed from "Lost bids" to "Re-engagement" (the new workflow name).
-// The old /app/prospects/lost URL 301s to the new path (below) for
-// backward compat. The /app/lost-bids (V0) and /app/pipeline/lost
-// (V2) URLs also 301 to the new path.
+// Authenticated: /app/prospects/reengagement — re-engagement queue
+// for bids that didn't close. v2 M1 PR2 (2026-08-14) locked the
+// canonical URL. The previous /app/prospects/lost URL 301s to here
+// (preserved for any user with browser history pointing at it —
+// the page was live at that path from v0.7.10 to v2 M1 PR2).
+// The earlier V0 (/app/lost-bids) and V2 (/app/pipeline/lost) URLs
+// were NEVER live in production (Tidy hasn't launched); their
+// redirect rules were removed in v2 M1 PR2 to keep the launch
+// state clean. See docs/V2-M1.md §10.0 (Q3.1a) for the locked
+// decision.
 app.route('/app/prospects/reengagement', appReengagement);
 app.route('/app/profile', appProfile);
 app.route('/app/org-settings', appOrgSettings);
@@ -493,13 +497,20 @@ app.get('/app/bids/:id{[a-f0-9]{32}}', (c) =>
 // /app/profiles → /app/prospects/profiles (V3 — was /app/pipeline/profiles in V2).
 app.get('/app/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));
 
-// /app/lost-bids → /app/prospects/reengagement (V3 — was /app/prospects/lost
-// pre-v2 M1 PR2, was /app/pipeline/lost in V2).
-app.get('/app/lost-bids', (c) => navRedirect(c, '/app/prospects/reengagement'));
+// v2 M1 PR2 (2026-08-14) — removed 2 historical 301s to keep the
+// launch state clean (Tidy hasn't launched; the V0 /app/lost-bids
+// and V2 /app/pipeline/lost URLs were never live in production).
+// Only /app/prospects/lost is preserved as a redirect, because the
+// page was live at that path from v0.7.10 to v2 M1 PR2 and users
+// may have browser history pointing at it. Per Q3.1a in
+// docs/V2-M1.md §10.0.
+
 // /app/prospects/lost → /app/prospects/reengagement. v2 M1 PR2
 // (2026-08-14) renamed the URL + page from "Lost bids" to
 // "Re-engagement" (per Q3.1 + Q3.1a). 301 for backward compat with
-// any email links / bookmarks pointing at the old path.
+// any browser history / bookmarks pointing at the old path. The
+// V0 /app/lost-bids and V2 /app/pipeline/lost URLs were never
+// live in production, so their redirects were removed.
 app.get('/app/prospects/lost', (c) => navRedirect(c, '/app/prospects/reengagement'));
 
 // /app/invoices → /app/customers/invoices (V3 — was /app/outbound/invoices in V2).
@@ -610,10 +621,8 @@ app.get('/app/pipeline/bids/chat', (c) => navRedirect(c, '/app/prospects/bids/ch
 app.get('/app/pipeline/bids/:id{[a-f0-9]{32}}', (c) =>
   navRedirect(c, `/app/prospects/bids?bid=${c.req.param('id')}`)
 );
-// /app/pipeline/lost → /app/prospects/reengagement. The lost-bids page
-// (V2 appLostBids) moved to the V3 path /app/prospects/lost in v0.7.10;
-// v2 M1 PR2 (2026-08-14) renamed the V3 path to /app/prospects/reengagement.
-app.get('/app/pipeline/lost', (c) => navRedirect(c, '/app/prospects/reengagement'));
+// v2 M1 PR2 (2026-08-14) — the V2 /app/pipeline/lost 301 was removed
+// (URL was never live in production; redirect was dead weight).
 // /app/pipeline/profiles → /app/prospects/profiles. The price
 // profiles page (V2 appProfiles) moved to the V3 path.
 app.get('/app/pipeline/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));

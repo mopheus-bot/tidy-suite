@@ -7,7 +7,11 @@
  * but the API URL stays as `/api/lost-bids` for backward compat —
  * no email link or external client depends on this URL, and renaming
  * it would force a parallel rename in the re-engagement page's
- * fetch() calls + a test rewrite for zero external benefit.
+ * fetch() calls + a test rewrite for zero external benefit. The
+ * page-side 301s from V0 (/app/lost-bids) and V2 (/app/pipeline/lost)
+ * were removed (those URLs were never live in production); the
+ * page-side 301 from /app/prospects/lost is preserved (that URL
+ * was live from v0.7.10 to v2 M1 PR2).
  *
  * Replaces the old mailto:-based "Email [name]" button on the
  * re-engagement page. The mailto fallback failed silently on machines
