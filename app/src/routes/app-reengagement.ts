@@ -297,6 +297,104 @@ appReengagement.get('/', async (c) => {
   const oldestDays = oldest ? daysSince(oldest) : null;
   const totalCentsSum = bids.reduce((s, b) => s + b.totalCents, 0);
 
+  // v2 M1 PR2 (2026-08-14) — stats banner queries (per V2-M1.md §3.4
+  // + Q3.4 locked decision). 3 cells:
+  //   1. Lost this month: COUNT bids WHERE org_id=? AND status='lost'
+  //      AND decided_at >= start_of_month
+  //   2. Re-engaged this month: COUNT email_log WHERE org_id=? AND
+  //      type='reengage' AND sent_at >= start_of_month
+  //   3. Pipeline value lost: SUM bids.total_cents WHERE org_id=?
+  //      AND status='lost' (all-time, in dollars)
+  // All 3 hit the new idx_email_log_prospect_type index or the
+  // existing bids_org_status_idx. v1 doesn't attempt
+  // "won-after-re-engagement" attribution (that requires a
+  // prospect_id + type='reengage' + bid.decided_at > email.sent_at
+  // join; defer to v2 M2 when we have a real "did this re-engage
+  // work?" report).
+  const startOfMonth = new Date();
+  startOfMonth.setUTCDate(1);
+  startOfMonth.setUTCHours(0, 0, 0, 0);
+  const startOfMonthMs = startOfMonth.getTime();
+
+  const lostThisMonthRow = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(schema.bids)
+    .where(
+      and(
+        eq(schema.bids.orgId, orgId),
+        eq(schema.bids.status, 'lost' as const),
+        sql`${schema.bids.decidedAt} IS NOT NULL AND ${schema.bids.decidedAt} >= ${startOfMonthMs}`
+      )
+    );
+  const lostThisMonth = Number(lostThisMonthRow[0]?.count ?? 0);
+
+  const reengagedThisMonthRow = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(schema.emailLog)
+    .where(
+      and(
+        eq(schema.emailLog.orgId, orgId),
+        eq(schema.emailLog.type, 'reengage' as const),
+        sql`${schema.emailLog.sentAt} IS NOT NULL AND ${schema.emailLog.sentAt} >= ${startOfMonthMs}`
+      )
+    );
+  const reengagedThisMonth = Number(reengagedThisMonthRow[0]?.count ?? 0);
+
+  // Reason breakdown — count of all lost bids by reason. Used both
+  // for the stats banner's "by reason" sub-line and for filtering
+  // (if we add a reason filter in v2).
+  const reasonBreakdown: Record<string, number> = {
+    price: 0, scope: 0, timing: 0, competitor: 0, cancelled: 0, other: 0,
+  };
+  for (const b of bids) {
+    const reason = b.lostReason;
+    if (reason !== null && reason in reasonBreakdown) {
+      const key = reason as keyof typeof reasonBreakdown;
+      reasonBreakdown[key] = (reasonBreakdown[key] ?? 0) + 1;
+    }
+  }
+
+  // v2 M1 PR2 — the retry cadence hint. One short sentence per
+  // card, computed from daysSinceLoss. The 4 tiers match the doc's
+  // "Day 7 / 30 / 60 / 90+" guidance in §3.2.
+  function retryHint(daysWaiting: number | null): string {
+    if (daysWaiting === null) return 'No decision date yet.';
+    if (daysWaiting <= 7) return 'Just lost — give them space before reaching out again.';
+    if (daysWaiting <= 30) return 'Day 8–30: a quick check-in is a good move.';
+    if (daysWaiting <= 60) return 'Day 31–60: try a check-in, mention any new offers.';
+    if (daysWaiting <= 90) return 'Day 61–90: send a special offer or seasonal angle.';
+    return 'Day 90+: re-engage ROI is low — consider archiving if no response.';
+  }
+
+  // The reason chip text + class for a given lostReason value.
+  function reasonChip(reason: string | null): string {
+    if (!reason) return '';
+    const labels: Record<string, string> = {
+      price: 'Price',
+      scope: 'Scope',
+      timing: 'Timing',
+      competitor: 'Competitor',
+      cancelled: 'Cancelled',
+      other: 'Other',
+    };
+    return `<span class="status-pill status-reason-${escape(reason)}">${escape(labels[reason] ?? reason)}</span>`;
+  }
+
+  // The 3-tier days-since-loss badge (green / amber / red) per the
+  // locked V2-M1.md §3.6 brand CSS. Returns the badge HTML.
+  function daysBadge(daysWaiting: number | null): string {
+    if (daysWaiting === null) {
+      return '<span class="status-pill status-days-none">never decided</span>';
+    }
+    if (daysWaiting <= 7) {
+      return `<span class="status-pill status-days-7">${daysWaiting}d · fresh</span>`;
+    }
+    if (daysWaiting <= 30) {
+      return `<span class="status-pill status-days-30">${daysWaiting}d · check in</span>`;
+    }
+    return `<span class="status-pill status-days-90">${daysWaiting}d · stale</span>`;
+  }
+
   const renderCard = (b: typeof schema.bids.$inferSelect): string => {
     const partyKey = b.customerId
       ? `c:${b.customerId}`
@@ -313,12 +411,18 @@ appReengagement.get('/', async (c) => {
       : 'never contacted';
     const visits = b.visitsPerMonth > 1 ? ` · ${b.visitsPerMonth}×/mo` : '';
     const decidedAtMs = b.decidedAt instanceof Date ? b.decidedAt.getTime() : (typeof b.decidedAt === 'number' ? b.decidedAt : (b.decidedAt ? new Date(b.decidedAt).getTime() : 0));
-    // Card layout matches the standard entity-popup pattern:
-    // data-entity-card="lost-bid" + data-entity-id + the data-entity-*
-    // attrs the popup reads. Click opens the popup (handled by the
-    // shared entity-popup infra). The previous inline actions
-    // (Reopen, Re-engage, + Add contact email) move into the
-    // popup's actions row.
+    // v2 M1 PR2 — Re-engage CTA deep-link. The card itself is an
+    // <a> that opens the popup; the CTA is a SEPARATE <a> inside
+    // the card that navigates to the Prospects Comms page with the
+    // re-engage-checkin template pre-filled. The CTA's click
+    // handler must stopPropagation so the parent <a>'s popup
+    // trigger doesn't fire. v1 doesn't have a UI for the
+    // ?template= param on the Comms page yet — that ships in
+    // PR2.4 (or a follow-up); for v1, the link is correct and
+    // lands the user on the Comms page for the prospect.
+    const reengageHref = b.prospectId
+      ? `/app/prospects/comms?prospect=${encodeURIComponent(b.prospectId)}&template=reengage-checkin`
+      : (b.customerId ? `/app/customers/comms?customer=${encodeURIComponent(b.customerId)}&template=reengage-checkin` : '#');
     return `<li class="lost-bid-item" data-bid-id="${escape(b.id)}">
       <a class="bid-card lost-bid-card" data-entity-card="lost-bid" data-entity-id="${escape(b.id)}"
          data-entity-name="${escape(b.title)}"
@@ -334,15 +438,20 @@ appReengagement.get('/', async (c) => {
           <div class="bid-card-title">${escape(b.title)}</div>
           <div class="bid-card-customer">${escape(partyName)}${escape(visits)}</div>
           <div class="lost-bid-meta">
-            <span class="lost-bid-meta-days">${daysWaiting !== null ? `${daysWaiting}d waiting` : 'never decided'}</span>
+            <span class="lost-bid-meta-days">${daysBadge(daysWaiting)}</span>
             <span class="lost-bid-meta-sep">·</span>
             <span class="lost-bid-meta-contact">${escape(lastContactLabel)}</span>
+            ${b.lostReason ? `<span class="lost-bid-meta-sep">·</span>${reasonChip(b.lostReason)}` : ''}
           </div>
+          <div class="lost-bid-retry-hint">${escape(retryHint(daysWaiting))}</div>
         </div>
-        <span class="bid-card-status bid-card-status-lost">lost</span>
-        <div>
-          <div class="bid-card-money">${escape(formatCents(b.totalCents))}</div>
-          <div class="bid-card-date" title="${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}">lost ${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}</div>
+        <div class="lost-bid-card-side">
+          <a class="btn btn-primary btn-sm lost-bid-reengage-cta" href="${escape(reengageHref)}" data-action="reengage-cta" aria-label="Re-engage ${escape(partyName)}">Re-engage →</a>
+          <span class="bid-card-status bid-card-status-lost">lost</span>
+          <div>
+            <div class="bid-card-money">${escape(formatCents(b.totalCents))}</div>
+            <div class="bid-card-date" title="${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}">lost ${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}</div>
+          </div>
         </div>
       </a>
     </li>`;
@@ -351,8 +460,8 @@ appReengagement.get('/', async (c) => {
   const LOST_BID_SORT_DEFAULT_FOR_HELPERS = LOST_BID_SORT_DEFAULT;
   const filterBar = `<div class="filter-bar">
         <h2 style="margin:0;font-size:18px;">Lost bids <span class="muted">(${filteredBids.length})</span></h2>
-        ${sharedSortDropdown(qs, '/app/pipeline/lost', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
-        ${searchForm(qs, '/app/pipeline/lost', { placeholder: 'Search title or subtitle…' })}
+        ${sharedSortDropdown(qs, '/app/prospects/reengagement', LOST_BID_SORT_OPTIONS, LOST_BID_SORT_DEFAULT_FOR_HELPERS)}
+        ${searchForm(qs, '/app/prospects/reengagement', { placeholder: 'Search title or subtitle…' })}
       </div>`;
   const summary = oldestDays !== null
     ? `<div class="lost-bid-summary">
@@ -361,10 +470,42 @@ appReengagement.get('/', async (c) => {
         <span><strong>${escape(formatCents(totalCentsSum))}</strong> per-visit total</span>
       </div>`
     : '';
+
+  // v2 M1 PR2 (2026-08-14) — stats banner (per V2-M1.md §3.4 +
+  // Q3.4 locked decision). 3 cells: lost this month, re-engaged
+  // this month, pipeline value lost. The reason breakdown is a
+  // 4th sub-line below the 3 cells (so it doesn't fight the
+  // existing 3-cell team-stats-grid pattern).
+  const reasonBreakdownLine = Object.entries(reasonBreakdown)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([reason, n]) => `<span class="lost-bid-stats-reason"><span class="status-pill status-reason-${escape(reason)}">${escape(reason)}</span> <strong>${n}</strong></span>`)
+    .join(' ');
+  const statsBanner = bids.length > 0
+    ? `<div class="cream-card-sm lost-bids-stats-grid" data-lost-bids-stats>
+        <div class="lost-bids-stat-cell">
+          <div class="lost-bids-stat-label">Lost this month</div>
+          <div class="lost-bids-stat-value">${lostThisMonth}</div>
+          <div class="lost-bids-stat-meta">of ${total} total</div>
+        </div>
+        <div class="lost-bids-stat-cell">
+          <div class="lost-bids-stat-label">Re-engaged this month</div>
+          <div class="lost-bids-stat-value">${reengagedThisMonth}</div>
+          <div class="lost-bids-stat-meta">re-engage emails sent</div>
+        </div>
+        <div class="lost-bids-stat-cell">
+          <div class="lost-bids-stat-label">Pipeline value lost</div>
+          <div class="lost-bids-stat-value">${escape(formatCents(totalCentsSum))}</div>
+          <div class="lost-bids-stat-meta">per-visit total</div>
+        </div>
+        ${reasonBreakdownLine ? `<div class="lost-bids-stats-reasons-line">By reason: ${reasonBreakdownLine}</div>` : ''}
+      </div>`
+    : '';
   const body = filteredBids.length === 0
     ? `<div class="cream-card-sm" style="margin-bottom:16px;">
         ${filterBar}
       </div>
+      ${statsBanner}
       <div class="table-empty">
         <h2 style="margin:0 0 8px;font-size:20px;">${q ? 'No lost bids match that search.' : 'No lost bids — nothing to re-engage.'}</h2>
         <p style="margin:0 0 20px;">${q ? 'Try a different search term or clear the search.' : 'When a bid is marked lost it lands here, ordered with the stalest first so the high-ROI re-engages surface to the top. Right now your pipeline is clean (or empty).'}</p>
@@ -377,7 +518,8 @@ appReengagement.get('/', async (c) => {
         ${filterBar}
         ${summary}
         <ul class="bid-list lost-bid-list" aria-label="Lost bids">${filteredBids.map(renderCard).join('')}</ul>
-      </div>`;
+      </div>
+      ${statsBanner}`;
 
   const pageBody = `
     <div class="shell">
@@ -517,6 +659,21 @@ appReengagement.get('/', async (c) => {
 
     <script>
       (function () {
+        // v2 M1 PR2 (2026-08-14) — Re-engage CTA per card. The CTA
+        // is a separate <a> inside the card's parent <a> (the
+        // card is itself a popup trigger). We need to stop the
+        // parent <a>'s click handler from firing when the user
+        // clicks the CTA, otherwise both the popup opens AND
+        // the navigation happens. Capture phase so it runs
+        // before the shared entity-popup infra's click handler.
+        document.addEventListener('click', function (ev) {
+          var cta = ev.target.closest && ev.target.closest('[data-action="reengage-cta"]');
+          if (cta) {
+            ev.stopPropagation();
+            // Don't preventDefault — we want the navigation to happen.
+          }
+        }, true);
+
         // Hydrate the view-mode fields from the source card on
         // popup open. The shared entity-popup infra sets the
         // textContent of any [data-entity-field] span from the
