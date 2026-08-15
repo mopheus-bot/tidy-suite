@@ -424,27 +424,29 @@ appReengagement.get('/', async (c) => {
       ? `/app/prospects/comms?prospect=${encodeURIComponent(b.prospectId)}&template=reengage-checkin`
       : (b.customerId ? `/app/customers/comms?customer=${encodeURIComponent(b.customerId)}&template=reengage-checkin` : '#');
     return `<li class="lost-bid-item" data-bid-id="${escape(b.id)}">
-      <a class="bid-card lost-bid-card" data-entity-card="lost-bid" data-entity-id="${escape(b.id)}"
-         data-entity-name="${escape(b.title)}"
-         data-entity-customerId="${escape(b.customerId ?? '')}"
-         data-entity-customerName="${escapeAttr(partyName)}"
-         data-entity-customerEmail="${escapeAttr(partyEmail ?? '')}"
-         data-entity-totalCents="${b.totalCents}"
-         data-entity-visitsPerMonth="${b.visitsPerMonth}"
-         data-entity-decidedAt="${decidedAtMs}"
-         data-entity-lastContactLabel="${escapeAttr(lastContactLabel)}"
-         href="/app/pipeline/bids/${escape(b.id)}" aria-label="Open ${escape(b.title)}">
-        <div class="bid-card-info">
-          <div class="bid-card-title">${escape(b.title)}</div>
-          <div class="bid-card-customer">${escape(partyName)}${escape(visits)}</div>
-          <div class="lost-bid-meta">
-            <span class="lost-bid-meta-days">${daysBadge(daysWaiting)}</span>
-            <span class="lost-bid-meta-sep">·</span>
-            <span class="lost-bid-meta-contact">${escape(lastContactLabel)}</span>
-            ${b.lostReason ? `<span class="lost-bid-meta-sep">·</span>${reasonChip(b.lostReason)}` : ''}
+      <div class="lost-bid-row">
+        <a class="bid-card lost-bid-card" data-entity-card="lost-bid" data-entity-id="${escape(b.id)}"
+           data-entity-name="${escape(b.title)}"
+           data-entity-customerId="${escape(b.customerId ?? '')}"
+           data-entity-customerName="${escapeAttr(partyName)}"
+           data-entity-customerEmail="${escapeAttr(partyEmail ?? '')}"
+           data-entity-totalCents="${b.totalCents}"
+           data-entity-visitsPerMonth="${b.visitsPerMonth}"
+           data-entity-decidedAt="${decidedAtMs}"
+           data-entity-lastContactLabel="${escapeAttr(lastContactLabel)}"
+           href="/app/pipeline/bids/${escape(b.id)}" aria-label="Open ${escape(b.title)}">
+          <div class="bid-card-info">
+            <div class="bid-card-title">${escape(b.title)}</div>
+            <div class="bid-card-customer">${escape(partyName)}${escape(visits)}</div>
+            <div class="lost-bid-meta">
+              <span class="lost-bid-meta-days">${daysBadge(daysWaiting)}</span>
+              <span class="lost-bid-meta-sep">·</span>
+              <span class="lost-bid-meta-contact">${escape(lastContactLabel)}</span>
+              ${b.lostReason ? `<span class="lost-bid-meta-sep">·</span>${reasonChip(b.lostReason)}` : ''}
+            </div>
+            <div class="lost-bid-retry-hint">${escape(retryHint(daysWaiting))}</div>
           </div>
-          <div class="lost-bid-retry-hint">${escape(retryHint(daysWaiting))}</div>
-        </div>
+        </a>
         <div class="lost-bid-card-side">
           <a class="btn btn-primary btn-sm lost-bid-reengage-cta" href="${escape(reengageHref)}" data-action="reengage-cta" aria-label="Re-engage ${escape(partyName)}">Re-engage →</a>
           <span class="bid-card-status bid-card-status-lost">lost</span>
@@ -453,7 +455,7 @@ appReengagement.get('/', async (c) => {
             <div class="bid-card-date" title="${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}">lost ${escape(formatRelativeDate(b.decidedAt ?? b.updatedAt))}</div>
           </div>
         </div>
-      </a>
+      </div>
     </li>`;
   };
 

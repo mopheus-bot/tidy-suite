@@ -3822,9 +3822,23 @@ input[type="date"].form-search,
   margin-bottom: 12px;
 }
 .lost-bid-card {
-  /* Inherits bid-card grid. Force the title row to leave room for
-     the meta line underneath (days waiting + last contact). */
-  grid-template-columns: 1fr auto 180px;
+  /* v2 M1 PR2 (2026-08-14): the .lost-bid-card is now a flex child
+   * of the .lost-bid-row wrapper (which is the cream-card). The card
+   * itself stays an <a> for the popup trigger, and the new
+   * .lost-bid-card-side lives as a SIBLING (not a child) of the card
+   * — nesting an <a> inside an <a> is invalid HTML, and the browser
+   * auto-closes the outer <a> on the inner one, which broke the
+   * popup trigger. The side is the Re-engage CTA + status pill +
+   * money/date, all right-aligned in a flex column. */
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.lost-bid-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 .lost-bid-meta {
   display: flex;
@@ -6980,29 +6994,25 @@ ${appFooterCss()}
  * stack. The card itself is an <a>; the CTA is a SEPARATE <a>
  * inside that opens a different URL (stops propagation). */
 .lost-bid-card-side {
-  display: grid;
-  grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
-  grid-template-areas:
-    "cta    cta"
-    "status money";
-  align-items: center;
-  column-gap: 12px;
-  row-gap: 6px;
-  min-width: 200px;
+  display: flex; flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 140px;
+  flex-shrink: 0;
 }
 .lost-bid-reengage-cta {
-  grid-area: cta;
   white-space: nowrap;
   font-size: 12px;
   padding: 6px 12px;
   text-decoration: none;
+  align-self: flex-end;
+  margin-bottom: 4px;
   /* Stop the parent card's popup trigger from firing on click. */
   position: relative; z-index: 2;
 }
-.lost-bid-card-side .bid-card-status { grid-area: status; margin-left: 0; }
-.lost-bid-card-side .bid-card-money,
-.lost-bid-card-side .bid-card-date { grid-area: money; text-align: right; }
+.lost-bid-card-side .bid-card-status { margin-left: 0; }
+.lost-bid-card-side .bid-card-money { text-align: right; }
+.lost-bid-card-side .bid-card-date { text-align: right; }
 
 `;
 
