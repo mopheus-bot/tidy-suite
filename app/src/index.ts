@@ -86,6 +86,7 @@ import appCustomersContracts from './routes/app-customers-contracts';
 // moved to /app/team/roster. /app/team is now the Team Overview
 // (a new route). See app-team-overview.ts for the new page.
 import appTeamOverview from './routes/app-team-overview';
+import apiTeamClockStatus from './routes/api-team-clock-status';
 import appTeamRoster from './routes/app-team-roster';
 // IA-V3 PR-F (2026-08-14): the Crews subtab ships a real page.
 // Read-only directory of crew members (members.type='crew') with
@@ -376,6 +377,7 @@ app.route('/app/customers/contracts', appCustomersContracts);
 // who bookmarked /app/team for the members page navigate to
 // /app/team/roster (linked from the Overview's "View roster" CTA).
 app.route('/app/team', appTeamOverview);
+app.route('/app/api/team/clock-status', apiTeamClockStatus);
 app.route('/app/team/roster', appTeamRoster);
 // IA-V3 PR-F (2026-08-14): the last `future: true` subtab ships
 // a real page. `/app/team/crews` is a read-only crew directory —
