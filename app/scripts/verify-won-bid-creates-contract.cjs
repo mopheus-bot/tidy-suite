@@ -245,18 +245,30 @@ function expect(label, cond, detail) {
   // should auto-open the popup.
   // (Live verify on PR4.3 confirmed this works.)
 
-  console.log('STEP 8: Cleanup');
+  console.log('STEP 8: Cleanup (best-effort — won bids can\'t be deleted in v1)');
   // Soft-cancel the contract.
   if (newContract) {
     const delResp = await context.request.delete(`${BASE}/api/contracts/${newContract.id}`);
     expect('soft-cancel the auto-created contract', delResp.ok(), `got ${delResp.status()}`);
   }
-  // Delete the customer.
+  // The bid is now in 'won' status. Per the bids API, only 'draft'
+  // bids can be deleted. 'won' → 'draft' is NOT an allowed transition
+  // (the reopen path is 'lost' → 'draft', per the state machine in
+  // BID_STATUS_TRANSITIONS). So the bid + its customer stay in the
+  // DB after the test. This is a known test data accumulation —
+  // the contract is soft-cancelled so it doesn't pollute the
+  // "active contracts" stats. The next verify run will create
+  // fresh data with a new STAMP.
+  const delBid = await context.request.delete(`${BASE}/api/bids/${bidId}`);
+  expect('delete the test bid (expected to fail — won bids are not deletable in v1)',
+    delBid.status() === 409, `got ${delBid.status()}`);
+  // Delete the customer (also blocked by the bid FK).
   if (customerId) {
     const delCust = await context.request.delete(`${BASE}/api/customers/${customerId}`);
-    expect('delete the new customer', delCust.ok(), `got ${delCust.status()}`);
+    expect('delete the new customer (expected to fail — won bid blocks)',
+      delCust.status() === 409, `got ${delCust.status()}`);
   }
-  // Delete the prospect.
+  // Delete the prospect (no FK blockers here).
   if (prospectId) {
     const delPros = await context.request.delete(`${BASE}/api/prospects/${prospectId}`);
     expect('delete the test prospect', delPros.ok(), `got ${delPros.status()}`);
