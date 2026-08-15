@@ -7153,7 +7153,7 @@ export const PROSPECTS_SUBTABS: SubtabItem[] = [
 
 export const CUSTOMERS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Outstanding invoices, active visits this week, recent comms, and top customers.' },
-  { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active and renewing contracts. Renewal generation.' },
+  { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active contracts, the at-risk (expiring in 30d) queue, and renewal proposals.' },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
   { label: 'Schedule',            href: '/app/customers/schedule',               description: 'When visits happen. Customer-side calendar view.' },
   { label: 'Price Profiles',      href: '/app/prospects/profiles',               description: 'The global rate library. Shared with Prospects — for looking up our standard rate on a customer page.' },
