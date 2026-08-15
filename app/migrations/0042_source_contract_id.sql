@@ -1,0 +1,56 @@
+-- Migration 0042: bids.source_contract_id + contracts.source_contract_id
+--                  (v2 M1 PR4, 2026-08-15)
+--
+-- Per V2-M1.md §5.3 (locked 2026-08-14, Q5.5):
+--   The renewal lineage:
+--     - bids.source_contract_id: a renewal bid (status='draft'
+--       after "Generate renewal proposal") points at the
+--       original contract. When the renewal bid wins, the new
+--       contract is created with contracts.source_contract_id
+--       ALSO pointing at the original contract. The chain is
+--       old contract → renewal bid → new contract.
+--   The reverse direction (contract → bid) is already covered
+--   by contracts.source_bid_id (added in 0040). So the
+--   bidirectional lineage is:
+--     - bid → contract via source_contract_id (Q5.5)
+--     - contract → bid via source_bid_id (Q5.3)
+--     - contract → old contract via source_contract_id (Q5.5)
+--
+-- Why both directions:
+--   - bids.source_contract_id drives the "Renewal of: [Contract
+--     name]" eyebrow on the bid detail popup (per §5.5). The
+--     operator clicks the eyebrow and jumps to the source
+--     contract.
+--   - contracts.source_contract_id drives the "Renewed from:
+--     [Old contract name]" line on the new contract's detail
+--     popup. Lets the operator trace the history.
+--
+-- === Schema ===
+--
+-- ALTER TABLE bids ADD COLUMN source_contract_id
+--   - nullable TEXT
+--   - FK → contracts.id ON DELETE SET NULL (set null on
+--     contract delete so the bid history is preserved; the bid
+--     stays valid as a record even if the source contract is
+--     removed)
+--   - no default (NULL for the backlog; the renewal flow sets
+--     it explicitly when creating the DRAFT bid)
+--
+-- CREATE INDEX idx_bids_source_contract
+--   - (source_contract_id) — the "renewals of this contract"
+--     query (read on the contract detail popup)
+--
+-- Note: contracts.source_contract_id is already part of the
+-- contracts table from migration 0040 (it was folded into the
+-- initial CREATE TABLE). The migration here only adds the
+-- bids.source_contract_id column + the bids index. The
+-- contracts source_contract_id index is created in 0040 to
+-- keep the lineage-index relationship symmetric.
+--
+-- No data migration. The existing bids + contracts have NULL
+-- source_contract_id (the renewal flow hasn't run yet). The
+-- renewal flow in PR4.4 sets these columns when it creates a
+-- DRAFT renewal bid + when the renewal is won.
+
+ALTER TABLE bids ADD COLUMN source_contract_id TEXT REFERENCES contracts(id) ON DELETE SET NULL;
+CREATE INDEX idx_bids_source_contract ON bids (source_contract_id);
