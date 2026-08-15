@@ -677,12 +677,30 @@ export const bids = sqliteTable(
     followUpCount: integer('follow_up_count').notNull().default(0),
     // PDF
     pdfR2Key: text('pdf_r2_key'),
+    /**
+     * v2 M1 PR4 (2026-08-15) — bids.source_contract_id (per
+     * V2-M1.md §5.3 Q5.5). Set when this bid is a RENEWAL of an
+     * existing contract (created via the "Generate renewal
+     * proposal" action). Nullable + FK to contracts(id) ON
+     * DELETE SET NULL. Drives the "Renewal of: [Contract name]"
+     * eyebrow on the bid detail popup. The bid still has its
+     * normal customer_id + source_bid_id lineage too — this is
+     * the renewal-specific pointer. Migration 0042.
+     */
+    sourceContractId: text('source_contract_id').references(
+      (): AnySQLiteColumn => contracts.id,
+      { onDelete: 'set null' }
+    ),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   },
   (t) => ({
     orgStatusIdx: index('bids_org_status_idx').on(t.orgId, t.status),
     orgCreatedIdx: index('bids_org_created_idx').on(t.orgId, t.createdAt),
+    // v2 M1 PR4 (2026-08-15): source_contract_id index (migration
+    // 0042). Covers the "renewals of this contract" query (the
+    // contract detail popup's renewal-history section).
+    sourceContractIdx: index('idx_bids_source_contract').on(t.sourceContractId),
   })
 );
 
@@ -713,6 +731,92 @@ export const bidLineItems = sqliteTable(
   },
   (t) => ({
     bidIdx: index('bid_line_items_bid_idx').on(t.bidId),
+  })
+);
+
+
+/**
+ * v2 M1 PR4 (2026-08-15) — Contracts (per V2-M1.md §5.3).
+ * A contract is the work agreement that follows a won bid. The
+ * contract carries start/end dates, renewal flag, and a JSON
+ * snapshot of the source bid's line items at the moment of
+ * creation (subsequent bid edits do NOT change the contract's
+ * snapshot).
+ *
+ * Status is one of:
+ *   - 'active'    — the contract is in force (default)
+ *   - 'expiring'  — COMPUTED on read (end_date < now+30d AND
+ *                   status='active'). Not stored as a DB value;
+ *                   the page queries the "Expiring in 30d"
+ *                   group as a filtered view of 'active'.
+ *   - 'expired'   — past end_date
+ *   - 'renewed'   — replaced by a renewal contract
+ *   - 'cancelled' — operator cancelled
+ *
+ * The renewal lineage is tracked two ways:
+ *   - source_bid_id: the bid that won and birthed this contract
+ *     (nullable for manually-created contracts)
+ *   - source_contract_id: when this contract is a renewal of
+ *     an earlier contract, this points at the earlier one
+ *     (the "old contract → new contract" chain). For the
+ *     "renewal bid → new contract" chain, the renewal bid
+ *     carries bids.source_contract_id.
+ *
+ * Migration 0040. The contracts table is empty on a fresh PR4
+ * deploy — contracts are created either by
+ * createContractFromWonBid() in prospect-conversion.ts (PR4.4)
+ * or manually via the Contracts page UI (PR4.2).
+ */
+export const contracts = sqliteTable(
+  'contracts',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    // The bid that won and birthed this contract. NULL allowed
+    // for manually-created contracts (no source bid).
+    sourceBidId: text('source_bid_id').references(() => bids.id, { onDelete: 'set null' }),
+    // For renewals, points at the OLD contract. The chain is
+    // old contract → renewal bid → new contract. NULL for
+    // original (non-renewal) contracts.
+    sourceContractId: text('source_contract_id'),
+    name: text('name').notNull(),
+    // Timestamp ms (Q5.1: defaults to now() at creation; user
+    // can edit in the contract detail popup).
+    startDate: integer('start_date', { mode: 'timestamp_ms' }),
+    // Timestamp ms. NULL = open-ended (Q5.2). When set, drives
+    // the "Expiring in 30d" stat.
+    endDate: integer('end_date', { mode: 'timestamp_ms' }),
+    renewalFlag: integer('renewal_flag').notNull().default(0),
+    autoRenew: integer('auto_renew').notNull().default(0),
+    status: text('status', {
+      enum: ['active', 'expiring', 'expired', 'renewed', 'cancelled'],
+    })
+      .notNull()
+      .default('active'),
+    // JSON snapshot of the source bid's line items at the
+    // moment of creation. NOT a reference. Uses the same row
+    // format as bid_line_items. If the bid line items format
+    // changes post-PR, the snapshot stays valid (it's a
+    // frozen copy).
+    lineItems: text('line_items'),
+    notes: text('notes'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgStatusIdx: index('idx_contracts_org_status').on(t.orgId, t.status),
+    customerIdx: index('idx_contracts_customer').on(t.customerId),
+    endDateIdx: index('idx_contracts_end_date').on(t.orgId, t.endDate),
+    sourceContractIdx: index('idx_contracts_source_contract').on(t.sourceContractId),
   })
 );
 
@@ -1272,8 +1376,11 @@ export const scheduleEntries = sqliteTable(
       .notNull()
       .default('scheduled'),
     notes: text('notes'),
-    // FK to contracts (M1). String for now, FK added later.
-    contractId: text('contract_id'),
+    // FK to contracts (v2 M1 PR4, 2026-08-15) — real FK added in
+    // migration 0041. ON DELETE SET NULL: deleting a contract
+    // detaches it from the schedule entries (the entries stay
+    // valid; the dispatch UI just shows no contract link).
+    contractId: text('contract_id').references(() => contracts.id, { onDelete: 'set null' }),
     // FK to recurring_rules (M3.5+). String for now, FK added later.
     recurringRuleId: text('recurring_rule_id'),
     /**
@@ -1298,6 +1405,10 @@ export const scheduleEntries = sqliteTable(
     orgDateIdx: index('idx_schedule_entries_org_date').on(t.orgId, t.startAt),
     crewIdx: index('idx_schedule_entries_crew').on(t.crewUserId, t.startAt),
     buildingIdx: index('idx_schedule_entries_building').on(t.buildingId, t.startAt),
+    // v2 M1 PR4 (2026-08-15): contract FK index (migration 0041).
+    // Covers the per-contract schedule list query (contract detail
+    // popup's "this week's visits" section).
+    contractIdx: index('idx_schedule_entries_contract').on(t.contractId),
   })
 );
 
