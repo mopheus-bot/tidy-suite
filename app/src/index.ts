@@ -386,6 +386,16 @@ app.route('/app/customers/contracts', appCustomersContracts);
 app.route('/app/team', appTeamOverview);
 app.route('/app/api/team/clock-status', apiTeamClockStatus);
 app.route('/app/team/roster', appTeamRoster);
+// v2 M1 PR3 (2026-08-14) — Crews build-out. 6 new endpoints
+// (POST/GET/DELETE /api/crews, POST/DELETE /api/crews/:id/members,
+// POST /api/crews/:id/members/swap) + the default-lead picker
+// (GET /api/team/crew-members-for-lead). The new schema is
+// `crews` + `crew_members` + `crew_membership_history` (migrations
+// 0038/0038b). The page at /app/team/crews calls these.
+import apiCrews from './routes/api-crews';
+import apiTeamLeads from './routes/api-team-leads';
+app.route('/api/crews', apiCrews);
+app.route('/api/team/crew-members-for-lead', apiTeamLeads);
 // IA-V3 PR-F (2026-08-14): the last `future: true` subtab ships
 // a real page. `/app/team/crews` is a read-only crew directory —
 // one card per `members.type = 'crew'` member, with their
