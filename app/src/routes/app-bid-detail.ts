@@ -486,15 +486,46 @@ appBidDetail.get('/:id', async (c) => {
               // state machine; we just translate the data-action to the
               // new status and confirm before terminal moves.
               var nextStatus = action === 'mark-sent' ? 'sent' : action === 'mark-won' ? 'won' : 'lost';
+              // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
+              // shows the reason picker dialog (6 reasons + Skip),
+              // per V2-M1.md §10.0 Q3.2. The other transitions
+              // (mark-sent, mark-won) keep the confirm() prompt.
+              if (action === 'mark-lost') {
+                if (typeof window.openMarkAsLostDialog === 'function') {
+                  window.openMarkAsLostDialog(bidId, { button: btn });
+                } else {
+                  // Fallback (shouldn't happen — the dialog is
+                  // rendered on every signed-in page).
+                  if (!confirm('Mark this bid as lost? You can reopen it as a draft later from this page.')) return;
+                  btn.disabled = true;
+                  try {
+                    var resFallback = await fetch('/api/bids/' + bidId + '/status', {
+                      method: 'PATCH',
+                      credentials: 'include',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({ status: 'lost' })
+                    });
+                    if (resFallback.ok) {
+                      tidyToast('Marked as lost', 'success');
+                      setTimeout(function () { window.location.reload(); }, 400);
+                    } else {
+                      btn.disabled = false;
+                      tidyToast('Mark as lost failed', 'error');
+                    }
+                  } catch (err) {
+                    btn.disabled = false;
+                    tidyToast('Network error', 'error');
+                  }
+                }
+                return;
+              }
               var confirmText = nextStatus === 'sent'
                 ? 'Mark this bid as sent? The customer can now see the share link.'
-                : nextStatus === 'won'
-                  ? 'Mark this bid as won? This is final — you can\\'t undo in v1.'
-                  : 'Mark this bid as lost? You can reopen it as a draft later from this page.';
+                : 'Mark this bid as won? This is final — you can\\'t undo in v1.';
               if (!confirm(confirmText)) return;
               btn.disabled = true;
               var oldStatusText = btn.textContent;
-              btn.textContent = nextStatus === 'sent' ? 'Marking…' : nextStatus === 'won' ? 'Winning…' : 'Losing…';
+              btn.textContent = nextStatus === 'sent' ? 'Marking…' : 'Winning…';
               try {
                 var resStatus = await fetch('/api/bids/' + bidId + '/status', {
                   method: 'PATCH',
