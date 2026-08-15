@@ -396,6 +396,13 @@ import apiCrews from './routes/api-crews';
 import apiTeamLeads from './routes/api-team-leads';
 app.route('/api/crews', apiCrews);
 app.route('/api/team', apiTeamLeads);
+
+// v2 M1 PR4 (2026-08-15): Contracts (per V2-M1.md §5). The page
+// at /app/customers/contracts + the renewal flow call these.
+// `contracts` table (migration 0040) + the `bids.source_contract_id`
+// column (migration 0042) are the source of truth.
+import apiContracts from './routes/api-contracts';
+app.route('/api/contracts', apiContracts);
 // IA-V3 PR-F (2026-08-14): the last `future: true` subtab ships
 // a real page. `/app/team/crews` is a read-only crew directory —
 // one card per `members.type = 'crew'` member, with their
