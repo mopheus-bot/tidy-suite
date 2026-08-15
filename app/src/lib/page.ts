@@ -7068,8 +7068,18 @@ export type SubtabItem = {
    * user-facing signal that the surface is planned.
    */
   future?: boolean;
-  /** Optional: prevent the popup from being treated as a link to this URL. */
-  matchesPrefix?: string;
+  /**
+   * Optional: when this subtab's href doesn't represent all the URLs that
+   * should treat it as "active", set this. A single string or an array of
+   * strings — the subtab is considered active for the current path if the
+   * path equals any of them OR starts with any of them + '/'. The longest
+   * match across all subtabs wins.
+   *
+   * Example: "Bid Generator" lives at /bids/generator (the chooser) but
+   * also has a /bids/chat subpage. Set matchesPrefix to both so the
+   * popup highlights "Bid Generator" on either URL.
+   */
+  matchesPrefix?: string | string[];
 };
 
 /**
@@ -7132,7 +7142,7 @@ export type SubtabItem = {
 export const PROSPECTS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',           href: '/app/prospects',                   description: 'The section home. Pipeline funnel, active bids, and recent activity.' },
   { label: 'Pipeline',           href: '/app/prospects/pipeline',          description: 'Kanban. Drag-and-drop bid status transitions.' },
-  { label: 'Bid Generator',      href: '/app/prospects/bids/generator',    description: 'The bid generator entry point (chooser).' },
+  { label: 'Bid Generator',      href: '/app/prospects/bids/generator',    matchesPrefix: ['/app/prospects/bids/generator', '/app/prospects/bids/chat'], description: 'The bid generator entry point (chooser + chat-based bid build).' },
   { label: 'Bid Templates',      href: '/app/prospects/templates',         description: 'The bid template library (line item presets).' },
   { label: 'Re-Engagement',      href: '/app/prospects/reengagement',      description: 'Closed-lost. The re-engagement queue — mark as lost, see last outreach, and re-engage with one click.' },
   { label: 'All Bids',           href: '/app/prospects/bids',              description: 'Every bid across all statuses. Searchable, filterable, sortable list.' },
@@ -7261,11 +7271,17 @@ export function renderTopbarV3(opts: {
       if (subtabs) {
         let bestLen = -1;
         for (const st of subtabs) {
-          const matchOn = st.matchesPrefix ?? st.href;
-          if (currentPath === matchOn || currentPath.startsWith(matchOn + '/')) {
-            if (matchOn.length > bestLen) {
-              bestLen = matchOn.length;
-              activeSubtabHref = st.href;
+          // matchesPrefix can be a single string or an array of strings.
+          // Normalize to an array; the default is [st.href].
+          const matchOnArr: string[] = Array.isArray(st.matchesPrefix)
+            ? st.matchesPrefix
+            : (st.matchesPrefix ? [st.matchesPrefix] : [st.href]);
+          for (const matchOn of matchOnArr) {
+            if (currentPath === matchOn || currentPath.startsWith(matchOn + '/')) {
+              if (matchOn.length > bestLen) {
+                bestLen = matchOn.length;
+                activeSubtabHref = st.href;
+              }
             }
           }
         }
