@@ -268,7 +268,7 @@ describe('PR3.2 — 6 new API endpoints', () => {
 
   it('index.ts mounts the new routes', () => {
     expect(idx).toMatch(/app\.route\(['"]\/api\/crews['"], apiCrews\)/);
-    expect(idx).toMatch(/app\.route\(['"]\/api\/team\/crew-members-for-lead['"], apiTeamLeads\)/);
+    expect(idx).toMatch(/app\.route\(['"]\/api\/team['"], apiTeamLeads\)/);
   });
 });
 
