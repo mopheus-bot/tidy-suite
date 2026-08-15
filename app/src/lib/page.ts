@@ -6905,7 +6905,7 @@ export type SubtabItem = {
  *   surface moves to the dashboard widget + avatar dropdown.
  */
 export const PROSPECTS_SUBTABS: SubtabItem[] = [
-  { label: 'Overview',           href: '/app/prospects',                   description: 'The section home. Pipeline funnel + recent activity.' },
+  { label: 'Overview',           href: '/app/prospects',                   description: 'The section home. Pipeline funnel, active bids, and recent activity.' },
   { label: 'Pipeline',           href: '/app/prospects/pipeline',          description: 'Kanban. Drag-and-drop bid status transitions.' },
   { label: 'Bid Generator',      href: '/app/prospects/bids/generator',    description: 'The bid generator entry point (chooser).' },
   { label: 'Bid Templates',      href: '/app/prospects/templates',         description: 'The bid template library (line item presets).' },

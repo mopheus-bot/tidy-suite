@@ -164,8 +164,8 @@ appProspectsOverview.get('/', async (c) => {
         <p class="page-sub">The section home for winning new work. ${escape(String(funnelTotal))} bid${funnelTotal === 1 ? '' : 's'} total.</p>
       </div>
       <div class="action-bar">
-        <a class="btn btn-primary" href="/app/prospects/bids/generator">+ New bid</a>
-        <a class="btn" href="/app/prospects/bids">View all bids</a>
+        <a class="dash-empty-cta" href="/app/prospects/bids/generator">+ New bid</a>
+        <a class="dash-btn-ghost" href="/app/prospects/bids">View all bids</a>
       </div>
     </div>
 
@@ -173,6 +173,11 @@ appProspectsOverview.get('/', async (c) => {
       <div class="cream-card-sm">
         <section class="overview-section">
           <div class="overview-section-head">
+            <span class="icon-circle" style="width:40px;height:40px;align-self:center;" aria-hidden="true">
+              <svg style="width:24px;height:24px;" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z"/>
+              </svg>
+            </span>
             <h2 class="overview-section-title" style="margin:0;">Pipeline funnel</h2>
             <span class="muted" style="font-size:13px;">${escape(String(funnelTotal))} total bids</span>
           </div>
@@ -183,6 +188,12 @@ appProspectsOverview.get('/', async (c) => {
       <div class="cream-card-sm">
         <section class="overview-section">
           <div class="overview-section-head">
+            <span class="icon-circle" style="width:40px;height:40px;align-self:center;" aria-hidden="true">
+              <svg style="width:24px;height:24px;" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m-3.75 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 12h7.5M8.25 15h5.25"/>
+              </svg>
+            </span>
             <h2 class="overview-section-title" style="margin:0;">Active bids</h2>
             <a href="/app/prospects/bids?status=draft,sent,viewed" class="overview-section-link">See all →</a>
           </div>
@@ -193,6 +204,11 @@ appProspectsOverview.get('/', async (c) => {
       <div class="cream-card-sm">
         <section class="overview-section">
           <div class="overview-section-head">
+            <span class="icon-circle" style="width:40px;height:40px;align-self:center;" aria-hidden="true">
+              <svg style="width:24px;height:24px;" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/>
+              </svg>
+            </span>
             <h2 class="overview-section-title" style="margin:0;">Recent activity</h2>
             <a href="/app/prospects/bids" class="overview-section-link">See all →</a>
           </div>
