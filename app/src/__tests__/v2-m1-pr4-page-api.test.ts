@@ -169,30 +169,105 @@ describe('v2 M1 PR4.2 — page render (app-customers-contracts.ts)', () => {
   });
 
   it('renders the contract detail popup (entity-popup-card, 720px default)', () => {
-    expect(src).toMatch(/data-entity-popup="contract"/);
-    expect(src).toMatch(/entity-popup-card/);
+    // The page calls renderContractPopup() which expands to the
+    // shared helper (PR4.3). The helper file is where the actual
+    // .entity-popup-card markup lives.
+    expect(src).toMatch(/renderContractPopup\(\)/);
+    const helper = readFile(join(__dirname, '..', 'lib', 'contract-popup.ts'));
+    expect(helper).toMatch(/data-entity-popup="\$\{escape\(p\)\}"/);
+    expect(helper).toMatch(/class="entity-popup-card"/);
   });
 
   it('wires up the contract card click → fetch /api/contracts/:id', () => {
     // The JS opens the popup on data-action="open-contract"
-    // and fetches the contract from the API.
+    // and calls the shared window.openContractPopup (the actual
+    // fetch lives in the contract-popup helper, installed via
+    // installContractPopupRenderer() at the bottom of the page).
     expect(src).toMatch(/data-action="open-contract"/);
-    expect(src).toMatch(/await fetch\('\/api\/contracts\/' \+ encodeURIComponent\(id\)/);
+    expect(src).toMatch(/window\.openContractPopup/);
+    expect(src).toMatch(/installContractPopupRenderer/);
   });
 
-  it('wires up the Generate renewal proposal button → POST /api/contracts/:id/renewal-proposal', () => {
-    expect(src).toMatch(/data-action="generate-renewal"/);
-    expect(src).toMatch(/\/renewal-proposal'/);
+  it('calls installContractPopupRenderer (PR4.3 helper) at the page bottom', () => {
+    // Per V2-M1.md §5.5: the contract detail popup must be openable
+    // from BOTH the contracts page AND the customer popup. The
+    // popup is shared infrastructure — the contracts page calls
+    // installContractPopupRenderer() to wire up the form, save,
+    // cancel, and renewal-generation actions.
+    expect(src).toMatch(/installContractPopupRenderer\(\)/);
   });
 
-  it('wires up the Cancel contract button → DELETE /api/contracts/:id', () => {
-    expect(src).toMatch(/data-action="cancel-contract"/);
-    expect(src).toMatch(/method: 'DELETE'/);
+  it('reads ?contract=:id to auto-open the popup on load', () => {
+    // PR4.3 enhancement: when the customer popup's "See all →"
+    // link navigates to /app/customers/contracts?customer=:id&contract=:id,
+    // the page should auto-open the contract popup.
+    expect(src).toMatch(/contractAutoOpen/);
+    expect(src).toMatch(/window\.openContractPopup\(autoOpenId\)/);
   });
 
-  it('wires up the Save contract button → PATCH /api/contracts/:id', () => {
-    expect(src).toMatch(/data-action="save-contract"/);
-    expect(src).toMatch(/method: 'PATCH'/);
+  it('reads ?customer=:id to filter the contracts list (PR4.3)', () => {
+    // The customer popup's "See all →" link uses
+    // ?customer=:id to scope the contracts page to that customer.
+    expect(src).toMatch(/customerFilter/);
+    expect(src).toMatch(/filteredCustomerName/);
+    expect(src).toMatch(/customerFilterBanner/);
+  });
+});
+
+// =============================================================================
+// The shared contract-popup helper (extracted in PR4.3 from the
+// contracts page's inline script so the customer popup can also
+// mount the popup).
+// =============================================================================
+
+describe('v2 M1 PR4.3 — shared contract-popup helper (src/lib/contract-popup.ts)', () => {
+  const helper = readFile(join(__dirname, '..', 'lib', 'contract-popup.ts'));
+
+  it('exports renderContractPopup (the HTML shell)', () => {
+    expect(helper).toMatch(/export function renderContractPopup/);
+  });
+
+  it('exports installContractPopupRenderer (the open/save/cancel/renewal IIFE)', () => {
+    expect(helper).toMatch(/export function installContractPopupRenderer/);
+  });
+
+  it('the HTML shell uses .entity-popup-card (720px form-parity)', () => {
+    expect(helper).toMatch(/class="entity-popup"/);
+    expect(helper).toMatch(/class="entity-popup-card"/);
+  });
+
+  it('the installer wires the Save contract button → PATCH /api/contracts/:id', () => {
+    expect(helper).toMatch(/data-contract-action="save"/);
+    expect(helper).toMatch(/method: 'PATCH'/);
+  });
+
+  it('the installer wires the Cancel contract button → DELETE /api/contracts/:id', () => {
+    expect(helper).toMatch(/data-contract-action="cancel"/);
+    expect(helper).toMatch(/method: 'DELETE'/);
+  });
+
+  it('the installer wires the Generate renewal proposal button → POST /api/contracts/:id/renewal-proposal', () => {
+    expect(helper).toMatch(/data-contract-action="generate-renewal"/);
+    expect(helper).toMatch(/\/renewal-proposal'/);
+  });
+
+  it('the installer dispatches contract-popup:saved / :cancelled / :renewal-generated events', () => {
+    // The custom event protocol lets pages react to popup
+    // actions without coupling to the installer's internals.
+    expect(helper).toMatch(/dispatchEvent\('contract-popup:saved'/);
+    expect(helper).toMatch(/dispatchEvent\('contract-popup:cancelled'/);
+    expect(helper).toMatch(/dispatchEvent\('contract-popup:renewal-generated'/);
+  });
+
+  it('the installer exposes window.openContractPopup + window.closeContractPopup', () => {
+    // Other scripts (e.g. the customer popup's contract row click)
+    // call these globals to open / close the popup from outside.
+    expect(helper).toMatch(/window\.openContractPopup =/);
+    expect(helper).toMatch(/window\.closeContractPopup =/);
+  });
+
+  it('the escape key closes the popup (matches the §5.1c form-parity pattern)', () => {
+    expect(helper).toMatch(/if \(e\.key === 'Escape'\) closeContractPopup\(\)/);
   });
 });
 

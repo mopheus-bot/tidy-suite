@@ -39,6 +39,7 @@ import { and, asc, desc, eq, isNotNull, lte, sql, isNull } from 'drizzle-orm';
 import type { Env } from '../lib/env';
 import { requireAuth, loadUserOrgs, getTrialState, hasTierAtLeast, type AppContext } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser } from '../lib/page';
+import { renderContractPopup as renderContractPopupShared, installContractPopupRenderer } from '../lib/contract-popup';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 
@@ -154,20 +155,15 @@ function renderStatusGroup(
   </section>`;
 }
 
-/** The contract detail popup (inline; opened by JS). Uses .entity-popup-card (720px). */
+/** The contract detail popup. Re-exports the shared helper so
+ *  the existing call site keeps working (the historical renderContractPopup
+ *  function was inlined here in PR4.2; PR4.3 extracts it to
+ *  app/src/lib/contract-popup.ts so the customer popup can also
+ *  mount it). Default idPrefix='contract' preserves the existing
+ *  DOM IDs (contractPopup, contractPopupTitle, etc.) so the rest
+ *  of the page's JS keeps working unchanged. */
 function renderContractPopup(): string {
-  return `<div class="entity-popup" id="contractPopup" data-entity-popup="contract" data-entity-query-param="contract" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="contractPopupTitle" hidden>
-    <div class="entity-popup-backdrop" data-entity-popup-close></div>
-    <div class="entity-popup-card" role="document">
-      <button class="entity-popup-close" type="button" data-entity-popup-close aria-label="Close">&times;</button>
-      <div id="contractPopupBody">
-        <div class="eyebrow">Contract</div>
-        <h2 id="contractPopupTitle" style="margin: 4px 0 4px; font-family: 'Fraunces', Georgia, serif; font-size: 28px;">Loading…</h2>
-        <div id="contractPopupMeta" class="page-sub" style="margin-bottom: 20px;">&nbsp;</div>
-        <div id="contractPopupContent">Loading contract details…</div>
-      </div>
-    </div>
-  </div>`;
+  return renderContractPopupShared();
 }
 
 appCustomersContracts.get('/', async (c) => {
@@ -226,6 +222,37 @@ appCustomersContracts.get('/', async (c) => {
   const day = 24 * 60 * 60 * 1000;
   const thirtyDaysMs = 30 * day;
 
+  // v2 M1 PR4.3 — support two new query params:
+  //   ?customer=:id  — filter to a single customer's contracts
+  //   ?contract=:id  — auto-open the contract detail popup on load
+  //   (composes: ?customer=:id&contract=:id opens the popup for
+  //   a specific customer's contract; the customer popup's "See all
+  //   →" link uses this composition.)
+  const customerFilter = c.req.query('customer');
+  const contractAutoOpen = c.req.query('contract');
+
+  // Look up the filtered customer's name for the banner (if any).
+  // Validates the customer is in this org — invalid ?customer= is
+  // silently ignored (no banner, no filter).
+  let filteredCustomerName: string | null = null;
+  if (customerFilter) {
+    const custRow = await db
+      .select({ id: schema.customers.id, name: schema.customers.name })
+      .from(schema.customers)
+      .where(and(eq(schema.customers.id, customerFilter), eq(schema.customers.orgId, orgId)))
+      .limit(1);
+    if (custRow.length > 0) filteredCustomerName = custRow[0]!.name;
+  }
+
+  // Build the WHERE clause. Combine org_id (always) + the
+  // ?customer= filter (when set) + the status filter (applied
+  // later in the JS-visible set; the stats counts are always
+  // org-wide regardless of filter).
+  const whereClauses: any[] = [eq(schema.contracts.orgId, orgId)];
+  if (customerFilter && filteredCustomerName) {
+    whereClauses.push(eq(schema.contracts.customerId, customerFilter));
+  }
+
   const rows = await db
     .select({
       id: schema.contracts.id,
@@ -240,8 +267,20 @@ appCustomersContracts.get('/', async (c) => {
     })
     .from(schema.contracts)
     .leftJoin(schema.customers, eq(schema.customers.id, schema.contracts.customerId))
-    .where(eq(schema.contracts.orgId, orgId))
+    .where(and(...whereClauses))
     .orderBy(asc(schema.contracts.status), desc(schema.contracts.endDate));
+
+  // Validate the auto-open contract is in this org. If invalid,
+  // silently skip (no popup opens).
+  let autoOpenContractId: string | null = null;
+  if (contractAutoOpen) {
+    const co = await db
+      .select({ id: schema.contracts.id })
+      .from(schema.contracts)
+      .where(and(eq(schema.contracts.id, contractAutoOpen), eq(schema.contracts.orgId, orgId)))
+      .limit(1);
+    if (co.length > 0) autoOpenContractId = contractAutoOpen;
+  }
 
   // Annotate + bucket the rows.
   const annotated = rows.map((r) => {
@@ -294,6 +333,25 @@ appCustomersContracts.get('/', async (c) => {
   const statsBanner = renderStatsBanner(stats);
   const filterPills = renderFilterPills(currentFilter, pillCounts);
 
+  // Customer-filter banner (PR4.3). Shown when ?customer=:id is
+  // in the URL. The banner gives the user a way to "see all
+  // contracts" without losing the popup they were on. The
+  // stats + filter pills stay focused on the filtered customer's
+  // contracts (the stats are computed before the customer filter
+  // is applied — they remain org-wide — but for the customer
+  // filter case, showing org-wide stats is misleading; the
+  // customer-filter banner explicitly says "Filtered to [name]'s
+  // contracts" and links to clear).
+  const customerFilterBanner = filteredCustomerName
+    ? `<div class="cream-card-sm" style="margin-bottom: 16px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+        <div>
+          <div style="font-size: 13px; color: #4a4458;">Showing contracts for</div>
+          <div style="font-weight: 600; color: var(--ink); margin-top: 2px;">${escape(filteredCustomerName)}</div>
+        </div>
+        <a class="btn btn-ghost" href="/app/customers/contracts" style="text-decoration: none; font-size: 13px;">See all contracts</a>
+      </div>`
+    : '';
+
   const groupsHtml = (() => {
     if (annotated.length === 0) {
       return `<div class="cream-section" style="text-align: center; padding: 48px 24px;">
@@ -321,7 +379,7 @@ appCustomersContracts.get('/', async (c) => {
       <div>
         <div class="eyebrow">Customers</div>
         <h1 style="margin-top:8px;">Contracts</h1>
-        <p class="page-sub">Active and renewing contracts. Renewal generation. The at-risk queue (expiring in 30 days) is on top.</p>
+        <p class="page-sub">${filteredCustomerName ? `Contracts for ${escape(filteredCustomerName)}.` : 'Active and renewing contracts. Renewal generation. The at-risk queue (expiring in 30 days) is on top.'}</p>
       </div>
       <div class="action-bar">
         <button class="dash-empty-cta" data-action="new-contract">+ New contract</button>
@@ -330,6 +388,7 @@ appCustomersContracts.get('/', async (c) => {
 
     ${statsBanner}
     ${filterPills}
+    ${customerFilterBanner}
     ${groupsHtml}
     ${renderContractPopup()}
 
@@ -342,222 +401,48 @@ appCustomersContracts.get('/', async (c) => {
       .filter-pill-count { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.06); color: var(--text-muted); }
       .contracts-status-group { margin-bottom: 28px; }
       .contracts-status-empty { padding: 16px 0; color: var(--text-muted); font-size: 13px; }
-      .status-pill-days-7 { background: rgba(107, 158, 110, 0.18); color: #3D6440; }
-      .status-pill-days-30 { background: rgba(232, 184, 71, 0.18); color: #7A5C0F; }
-      .status-pill-days-90 { background: rgba(199, 90, 60, 0.18); color: #8E3A24; }
-      .status-pill-active { background: rgba(107, 158, 110, 0.12); color: #3D6440; }
-      .status-pill-cancelled { background: rgba(94, 84, 105, 0.14); color: #4a4458; }
-      .status-pill-renewed { background: rgba(102, 51, 153, 0.12); color: var(--primary); }
-      .status-pill-expired { background: rgba(199, 90, 60, 0.18); color: #8E3A24; }
+      /* Note: status-pill-* classes moved to PAGE_CSS in PR4.3 — the
+         customer popup reuses them now, so the canonical home is
+         the shared style sheet. The contracts page inherits them. */
     </style>
 
     <script>
       (function() {
-        // Open contract detail popup on card click.
-        document.addEventListener('click', async function(e) {
-          const target = e.target;
+        // Open contract detail popup on card click. The popup shell
+        // + form is rendered by the shared installContractPopupRenderer
+        // helper (PR4.3) which exposes window.openContractPopup(id).
+        document.addEventListener('click', function(e) {
+          var target = e.target;
           if (!(target instanceof Element)) return;
-          const card = target.closest('[data-action="open-contract"]');
+          var card = target.closest('[data-action="open-contract"]');
           if (!card) return;
           e.preventDefault();
-          const id = card.getAttribute('data-contract-id');
+          var id = card.getAttribute('data-contract-id');
           if (!id) return;
-          await openContractPopup(id);
+          if (typeof window.openContractPopup === 'function') {
+            window.openContractPopup(id);
+          }
         });
-        // New contract button.
+        // New contract button. Manual contract creation lands in a
+        // follow-up (the form lives on the customer popup, PR5+).
+        // For now, navigate to the customer list with ?new=1.
         document.addEventListener('click', function(e) {
-          const target = e.target;
+          var target = e.target;
           if (!(target instanceof Element)) return;
-          const btn = target.closest('[data-action="new-contract"]');
+          var btn = target.closest('[data-action="new-contract"]');
           if (!btn) return;
-          // For now, navigate to the customer list with ?new=1 — manual
-          // contract creation lands in a follow-up. The /api/contracts
-          // POST endpoint is in place for the popup to call.
           window.location.href = '/app/customers/list?new=1';
         });
-        async function openContractPopup(id) {
-          const popup = document.getElementById('contractPopup');
-          if (!popup) return;
-          // Show the popup shell immediately (loading state).
-          popup.removeAttribute('hidden');
-          popup.setAttribute('aria-hidden', 'false');
-          // Fetch the contract + render.
-          try {
-            const res = await fetch('/api/contracts/' + encodeURIComponent(id), { credentials: 'same-origin' });
-            if (!res.ok) {
-              document.getElementById('contractPopupContent').textContent = 'Failed to load contract (HTTP ' + res.status + ').';
-              return;
-            }
-            const data = await res.json();
-            renderContractDetail(data.contract);
-          } catch (err) {
-            document.getElementById('contractPopupContent').textContent = 'Failed to load contract.';
-          }
+        // Auto-open the contract popup if ?contract=:id is in the URL.
+        // Used by the customer popup's "See all" link → /app/customers/contracts?customer=:id&contract=:id.
+        var autoOpenId = ${autoOpenContractId ? `'${autoOpenContractId}'` : 'null'};
+        if (autoOpenId && typeof window.openContractPopup === 'function') {
+          // Defer to let the page finish painting first.
+          setTimeout(function() { window.openContractPopup(autoOpenId); }, 50);
         }
-        function renderContractDetail(c) {
-          const titleEl = document.getElementById('contractPopupTitle');
-          const metaEl = document.getElementById('contractPopupMeta');
-          const contentEl = document.getElementById('contractPopupContent');
-          if (titleEl) titleEl.textContent = c.name;
-          if (metaEl) {
-            const customer = c.customerName || 'Unassigned';
-            const dates = (c.startDate ? fmtDate(new Date(c.startDate)) : '—') + ' — ' + (c.endDate ? fmtDate(new Date(c.endDate)) : 'open-ended');
-            metaEl.textContent = customer + ' · ' + dates;
-          }
-          let lineItemsHtml = '';
-          if (c.lineItemsParsed && c.lineItemsParsed.length > 0) {
-            lineItemsHtml = '<div class="eyebrow" style="margin-top: 16px;">Line items</div>' +
-              '<div class="contract-line-items">' +
-              c.lineItemsParsed.map(function(li) {
-                return '<div class="contract-line-item-row">' +
-                  '<div><strong>' + escapeHtml(li.description) + '</strong>' + (li.task ? ' — ' + escapeHtml(li.task) : '') + '</div>' +
-                  '<div class="contract-line-item-amount">$' + (li.totalCents / 100).toFixed(2) + '</div>' +
-                '</div>';
-              }).join('') +
-              '</div>';
-          } else {
-            lineItemsHtml = '<div class="contract-line-items" style="padding: 12px 0; color: var(--text-muted);">No line items on this contract.</div>';
-          }
-          const renewalFlagChecked = c.renewalFlag ? 'checked' : '';
-          const autoRenewChecked = c.autoRenew ? 'checked' : '';
-          const isClosed = (c.status === 'cancelled' || c.status === 'renewed');
-          contentEl.innerHTML =
-            '<div class="form-section">' +
-              '<div class="form-section-label">Name</div>' +
-              '<input class="form-value" type="text" id="contractName" value="' + escapeAttr(c.name) + '" style="width: 100%; padding: 8px 12px; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 6px; font-family: inherit; font-size: 14px;" />' +
-            '</div>' +
-            '<div class="form-section">' +
-              '<div class="form-section-label">Start date</div>' +
-              '<input class="form-value" type="date" id="contractStartDate" value="' + (c.startDate ? new Date(c.startDate).toISOString().slice(0, 10) : '') + '" style="width: 100%; padding: 8px 12px; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 6px; font-family: inherit; font-size: 14px;" />' +
-            '</div>' +
-            '<div class="form-section">' +
-              '<div class="form-section-label">End date (leave blank for open-ended)</div>' +
-              '<input class="form-value" type="date" id="contractEndDate" value="' + (c.endDate ? new Date(c.endDate).toISOString().slice(0, 10) : '') + '" style="width: 100%; padding: 8px 12px; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 6px; font-family: inherit; font-size: 14px;" />' +
-            '</div>' +
-            '<div class="form-section">' +
-              '<div class="form-section-label">Renewal flag</div>' +
-              '<label style="display: inline-flex; align-items: center; gap: 8px; cursor: ' + (isClosed ? 'not-allowed' : 'pointer') + ';">' +
-                '<input type="checkbox" id="contractRenewalFlag" ' + renewalFlagChecked + ' ' + (isClosed ? 'disabled' : '') + ' />' +
-                '<span>Renew this contract when it expires</span>' +
-              '</label>' +
-            '</div>' +
-            '<div class="form-section">' +
-              '<div class="form-section-label">Auto-renew</div>' +
-              '<label style="display: inline-flex; align-items: center; gap: 8px; cursor: ' + (isClosed ? 'not-allowed' : 'pointer') + ';">' +
-                '<input type="checkbox" id="contractAutoRenew" ' + autoRenewChecked + ' ' + (isClosed ? 'disabled' : '') + ' />' +
-                '<span>Renew automatically without manual approval</span>' +
-              '</label>' +
-            '</div>' +
-            '<div class="form-section">' +
-              '<div class="form-section-label">Notes</div>' +
-              '<textarea id="contractNotes" rows="3" style="width: 100%; padding: 8px 12px; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 6px; font-family: inherit; font-size: 14px;">' + escapeHtml(c.notes || '') + '</textarea>' +
-            '</div>' +
-            lineItemsHtml +
-            '<div class="form-section" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(0, 0, 0, 0.08); display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;">' +
-              (!isClosed ? '<button class="btn btn-cta" data-action="generate-renewal">Generate renewal proposal</button>' : '') +
-              (!isClosed ? '<button class="btn" data-action="save-contract">Save</button>' : '') +
-              (!isClosed ? '<button class="btn btn-alternate" data-action="cancel-contract">Cancel contract</button>' : '<span class="status-pill ' + (c.status === 'cancelled' ? 'status-pill-cancelled' : 'status-pill-renewed') + '">' + escapeHtml(c.status) + '</span>') +
-            '</div>';
-          // Wire up the action buttons.
-          if (!isClosed) {
-            const saveBtn = contentEl.querySelector('[data-action="save-contract"]');
-            if (saveBtn) saveBtn.addEventListener('click', function() { saveContract(c.id); });
-            const renewBtn = contentEl.querySelector('[data-action="generate-renewal"]');
-            if (renewBtn) renewBtn.addEventListener('click', function() { generateRenewal(c.id, c.name); });
-            const cancelBtn = contentEl.querySelector('[data-action="cancel-contract"]');
-            if (cancelBtn) cancelBtn.addEventListener('click', function() { cancelContract(c.id); });
-          }
-        }
-        function fmtDate(d) {
-          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
-        }
-        function escapeHtml(s) {
-          if (s == null) return '';
-          return String(s).replace(/[&<>"']/g, function(c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-          });
-        }
-        function escapeAttr(s) {
-          return escapeHtml(s);
-        }
-        async function saveContract(id) {
-          const name = document.getElementById('contractName').value;
-          const startDateInput = document.getElementById('contractStartDate').value;
-          const endDateInput = document.getElementById('contractEndDate').value;
-          const renewalFlag = document.getElementById('contractRenewalFlag').checked;
-          const autoRenew = document.getElementById('contractAutoRenew').checked;
-          const notes = document.getElementById('contractNotes').value;
-          const body = {
-            name: name,
-            startDate: startDateInput ? new Date(startDateInput).getTime() : null,
-            endDate: endDateInput ? new Date(endDateInput).getTime() : null,
-            renewalFlag: renewalFlag,
-            autoRenew: autoRenew,
-            notes: notes,
-          };
-          const res = await fetch('/api/contracts/' + encodeURIComponent(id), {
-            method: 'PATCH',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          });
-          if (!res.ok) {
-            alert('Failed to save contract (HTTP ' + res.status + ').');
-            return;
-          }
-          // Reload the page to reflect the changes (the page is server-rendered).
-          window.location.href = window.location.pathname + window.location.search;
-        }
-        async function generateRenewal(id, name) {
-          if (!confirm('Generate a renewal proposal for "' + name + '"? A DRAFT bid will be created from the contract line items.')) return;
-          const res = await fetch('/api/contracts/' + encodeURIComponent(id) + '/renewal-proposal', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({}),
-          });
-          if (!res.ok) {
-            const data = await res.json().catch(function() { return {}; });
-            alert('Failed to generate renewal: ' + (data.message || ('HTTP ' + res.status)));
-            return;
-          }
-          const data = await res.json();
-          window.location.href = '/app/prospects/bids/' + encodeURIComponent(data.bidId);
-        }
-        async function cancelContract(id) {
-          if (!confirm('Cancel this contract? The status will change to Cancelled and the contract moves to the Cancelled filter group.')) return;
-          const res = await fetch('/api/contracts/' + encodeURIComponent(id), {
-            method: 'DELETE',
-            credentials: 'same-origin',
-          });
-          if (!res.ok) {
-            alert('Failed to cancel contract (HTTP ' + res.status + ').');
-            return;
-          }
-          window.location.href = window.location.pathname + window.location.search;
-        }
-        // Standard popup close behavior (matches entity-popup.ts).
-        document.addEventListener('click', function(e) {
-          const target = e.target;
-          if (!(target instanceof Element)) return;
-          const closer = target.closest('[data-entity-popup-close]');
-          if (!closer) return;
-          const popup = closer.closest('.entity-popup');
-          if (!popup) return;
-          popup.setAttribute('hidden', '');
-          popup.setAttribute('aria-hidden', 'true');
-        });
-        document.addEventListener('keydown', function(e) {
-          if (e.key === 'Escape') {
-            document.querySelectorAll('.entity-popup:not([hidden])').forEach(function(p) {
-              p.setAttribute('hidden', '');
-              p.setAttribute('aria-hidden', 'true');
-            });
-          }
-        });
       })();
     </script>
+    ${installContractPopupRenderer()}
   </div>`;
 
   return c.html(
