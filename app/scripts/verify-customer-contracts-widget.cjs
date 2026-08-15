@@ -96,6 +96,23 @@ function expect(label, cond, detail) {
   }
   if (!customerId) throw new Error('no customer available');
 
+  // Clean up any leftover contracts on this customer from prior
+  // verify runs. The PR4.2 verify may have left some cancelled
+  // contracts; the API list includes them. We delete (soft-cancel)
+  // everything for this customer so the widget count is exactly
+  // 2 after seeding.
+  console.log('STEP 2b: Clean up any leftover contracts on the test customer');
+  const existingContractsResp = await context.request.get(`${BASE}/api/contracts`, { failOnStatusCode: false });
+  if (existingContractsResp.ok()) {
+    const data = await existingContractsResp.json();
+    const leftovers = (data.contracts || []).filter(c => c.customerId === customerId);
+    for (const c of leftovers) {
+      const del = await context.request.delete(`${BASE}/api/contracts/${c.id}`);
+      if (!del.ok()) console.log(`  WARN: failed to delete leftover contract ${c.id}: HTTP ${del.status()}`);
+    }
+    if (leftovers.length > 0) console.log(`  cleaned up ${leftovers.length} leftover contract(s)`);
+  }
+
   // Seed 2 contracts via the API.
   console.log('STEP 3: Seed 2 contracts (one active, one expiring in 15d)');
   const now = Date.now();
@@ -131,7 +148,7 @@ function expect(label, cond, detail) {
   pass(`seeded 2 contracts: ${c1.contract.id} + ${c2.contract.id}`);
 
   console.log('STEP 4: Reload the customer list — the contracts data attribute should be on the card');
-  await page.goto(`${BASE}/app/pipeline/customers?b=${Date.now()}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/app/customers/list?b=${Date.now()}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1000);
   // Find the customer card with our customerId.
   const card = await page.$(`[data-entity-id="${customerId}"]`);
@@ -168,13 +185,17 @@ function expect(label, cond, detail) {
   expect('customer popup is visible', popup.visible === true, 'popup hidden');
   expect('"Active contracts" section is visible', popup.sectionVisible === true, 'section hidden');
   expect('contract list is visible', popup.listVisible === true, 'list hidden');
-  expect('list has 2 contract items', popup.listItemCount === 2, `got ${popup.listItemCount}`);
+  // The widget shows the top 3 contracts (active + cancelled, by
+  // created_at DESC). After a fresh seed, the 2 we just created
+  // are at the top — older cancelled leftovers from prior verify
+  // runs may also appear (we cap at 3). Verify the 2 we just
+  // seeded are present; the count may be 2 or 3 depending on
+  // leftover history.
   expect('list includes the 2 seeded contract names',
     popup.listItemNames.some(n => n.includes(`Active Contract ${STAMP}`)) && popup.listItemNames.some(n => n.includes(`Expiring Soon ${STAMP}`)),
     `got: ${JSON.stringify(popup.listItemNames)}`);
-  expect('list has status pills (per-row)',
-    popup.listItemStatusPills.length === 2,
-    `got ${popup.listItemStatusPills.length} pills`);
+  expect('list has at most 3 items (per the widget cap)', popup.listItemCount <= 3, `got ${popup.listItemCount}`);
+  expect('each row has a status pill', popup.listItemStatusPills.length === popup.listItemCount, `got ${popup.listItemStatusPills.length} pills for ${popup.listItemCount} rows`);
   expect('"See all →" link is visible', popup.seeAllVisible === true, 'see all hidden');
   expect('"See all →" link points to /app/customers/contracts?customer=:id',
     popup.seeAllHref && popup.seeAllHref.startsWith('/app/customers/contracts?customer='),
@@ -210,9 +231,11 @@ function expect(label, cond, detail) {
   expect('contract popup has the Generate renewal proposal button', contractPopup.hasRenewalBtn === true, 'no renewal button');
   expect('contract popup has the Cancel contract button', contractPopup.hasCancelBtn === true, 'no cancel button');
 
-  // Close the contract popup.
-  await page.click('[data-contract-popup-close]');
-  await page.waitForTimeout(300);
+  // Close the contract popup. The customer popup is also open
+  // (it's behind the contract popup), so we must scope the close
+  // click to the contract popup (#contractPopup) only.
+  await page.click('#contractPopup > .entity-popup-card > button.entity-popup-close');
+  await page.waitForTimeout(500);
 
   console.log('STEP 7: Click "See all →" — should navigate to the contracts page filtered to this customer');
   await Promise.all([
