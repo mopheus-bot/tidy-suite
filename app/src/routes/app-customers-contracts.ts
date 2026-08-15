@@ -510,7 +510,7 @@ appCustomersContracts.get('/', async (c) => {
           window.location.href = window.location.pathname + window.location.search;
         }
         async function generateRenewal(id, name) {
-          if (!confirm('Generate a renewal proposal for "' + name + '"? A DRAFT bid will be created from the contract\'s line items.')) return;
+          if (!confirm('Generate a renewal proposal for "' + name + '"? A DRAFT bid will be created from the contract line items.')) return;
           const res = await fetch('/api/contracts/' + encodeURIComponent(id) + '/renewal-proposal', {
             method: 'POST',
             credentials: 'same-origin',
