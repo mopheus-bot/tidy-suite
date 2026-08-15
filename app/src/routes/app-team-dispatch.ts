@@ -140,12 +140,15 @@ function renderTeamDispatchPage(opts: {
   entries: ScheduleEntry[];
   buildings: Array<{ id: string; name: string }>;
   crewMembers: Array<{ id: string; name: string }>;
+  crews: Array<{ id: string; name: string; color: string | null }>;
+  crewFilter: string;
+  fromQuery: number | null;
   trial?: import('../lib/page').TrialState;
 }): string {
   const {
     user, org, orgs, currentPath,
     weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
-    entries, buildings, crewMembers, trial,
+    entries, buildings, crewMembers, crews, crewFilter, fromQuery, trial,
   } = opts;
 
   // 7 day rows (Mon–Sun) × N crew columns. If a crew has no entries
@@ -246,6 +249,17 @@ function renderTeamDispatchPage(opts: {
               <a class="btn btn-ghost btn-icon" href="${basePath}?from=${nextWeekStart}" aria-label="Next week">›</a>
               <a class="btn btn-ghost btn-today" href="${basePath}">Today</a>
             </div>
+            ${crews.length > 0 ? `
+            <form method="get" action="${basePath}" class="dispatch-crew-filter">
+              <label for="dispatch-crew-select" class="dispatch-crew-filter-label">Filter by crew</label>
+              <select id="dispatch-crew-select" name="crew" class="dispatch-crew-select" onchange="this.form.submit()">
+                <option value="">All crews</option>
+                ${crews.map((c) => `<option value="${escapeAttr(c.id)}"${c.id === crewFilter ? ' selected' : ''}>${escape(c.name)}</option>`).join('')}
+              </select>
+              ${crewFilter ? `<a class="dispatch-crew-clear" href="${basePath}">Clear</a>` : ''}
+              ${fromQuery !== null ? `<input type="hidden" name="from" value="${fromQuery}" />` : ''}
+            </form>
+            ` : ''}
           </div>
         </div>
 
@@ -279,7 +293,7 @@ function renderTeamDispatchPage(opts: {
 
     <style>
       .dispatch-shell { max-width: 1600px; margin: 0 auto; }
-      .filter-bar { margin-bottom: 0; }
+      .filter-bar { margin-bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
       .week-card { padding: 0; overflow: hidden; }
       .week-nav { display: flex; align-items: center; gap: 8px; }
       .week-range { font-size: 16px; font-weight: 500; min-width: 180px; text-align: center; color: var(--ink); }
@@ -288,6 +302,40 @@ function renderTeamDispatchPage(opts: {
         font-size: 18px; line-height: 1; border-radius: 8px;
       }
       .btn-today { font-size: 13px; }
+      /* v2 M1 PR3 (2026-08-14) — "Filter by crew" dropdown.
+       * A small form-group on the right of the filter bar. The
+       * dropdown is a native <select> (so it works without JS);
+       * the "Clear" link appears when a crew is selected. */
+      .dispatch-crew-filter {
+        display: flex; align-items: center; gap: 8px;
+        margin: 0;
+      }
+      .dispatch-crew-filter-label {
+        font-size: 12px; font-weight: 500;
+        color: var(--ink-soft, #5e5469);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .dispatch-crew-select {
+        font-family: inherit;
+        font-size: 13px;
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid rgba(102, 51, 153, 0.30);
+        background: var(--paper, #F5EFE6);
+        color: var(--ink, #241538);
+        cursor: pointer;
+      }
+      .dispatch-crew-select:focus {
+        outline: none;
+        border-color: var(--primary, #663399);
+        box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15);
+      }
+      .dispatch-crew-clear {
+        font-size: 12px;
+        color: var(--ink-soft, #5e5469);
+        text-decoration: underline;
+      }
 
       /* Dispatch grid — 1 (day label) + N (crew) columns × 7 day
          rows. The day label is a sticky left column. Today row
@@ -450,14 +498,16 @@ appTeamDispatch.get('/', async (c) => {
 
   const db = getDb(c.env.DB);
 
-  // Corporate-only gate (per V2-M3 Q1, IA-V3 §9.5 PR-C).
+  // v2 M1 PR3 (2026-08-14) — tier gate: Business + Corporate
+  // (per user direction 2026-08-14 23:43 — "Team" features are
+  // Business+). Was Corporate-only pre-PR3.
   const tierRow = await db
     .select({ tier: schema.organizations.tier })
     .from(schema.organizations)
     .where(eq(schema.organizations.id, org.id))
     .limit(1);
   const tier = (tierRow[0]?.tier ?? 'free') as Tier;
-  if (!hasTierAtLeast(tier, 'corporate')) {
+  if (!hasTierAtLeast(tier, 'business')) {
     return c.html(
       renderShell({
         title: `Dispatch · ${org.name}`,
@@ -471,8 +521,8 @@ appTeamDispatch.get('/', async (c) => {
             </div>
             ${renderUpgradeStub({
               featureName: 'Dispatch',
-              requiredTier: 'corporate',
-              pitch: "Upgrade to Corporate to see who's working where and dispatch jobs to your crew.",
+              requiredTier: 'business',
+              pitch: "Upgrade to Business to see who's working where and dispatch jobs to your crew.",
             })}
           </div>
         `,
@@ -495,6 +545,13 @@ appTeamDispatch.get('/', async (c) => {
   const weekEnd = new Date(weekStart);
   weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
 
+  // v2 M1 PR3 (2026-08-14) — "Filter by crew" query param. When
+  // set, only show that crew's schedule for the week. Empty
+  // string = no filter (all crews). Per V2-M1.md §4.4: "Dispatch
+  // page — add a 'Filter by crew' dropdown to the existing filter
+  // row. Filtered view shows only that crew's schedule for the day."
+  const crewFilter = c.req.query('crew') ?? '';
+
   const entryRows = await db
     .select({
       e: schema.scheduleEntries,
@@ -509,7 +566,12 @@ appTeamDispatch.get('/', async (c) => {
   const entries = entryRows
     .filter((r) => {
       const startMs = r.e.startAt instanceof Date ? r.e.startAt.getTime() : Number(r.e.startAt);
-      return startMs >= weekStart.getTime() && startMs < weekEnd.getTime();
+      if (startMs < weekStart.getTime() || startMs >= weekEnd.getTime()) return false;
+      // v2 M1 PR3 — when crewFilter is set, scope to entries
+      // assigned to that crew (crewId matches). When unset, show
+      // all entries.
+      if (crewFilter && r.e.crewId !== crewFilter) return false;
+      return true;
     })
     .map<ScheduleEntry>((r) => ({
       id: r.e.id,
@@ -537,6 +599,19 @@ appTeamDispatch.get('/', async (c) => {
     .where(and(eq(schema.members.orgId, org.id), eq(schema.members.type, 'crew')))
     .orderBy(schema.user.name);
 
+  // v2 M1 PR3 — list of all crews (for the "Filter by crew"
+  // dropdown). The dropdown includes an "All crews" option
+  // (empty value) + one option per crew (color dot + name).
+  const crewListRows = await db
+    .select({
+      id: schema.crews.id,
+      name: schema.crews.name,
+      color: schema.crews.color,
+    })
+    .from(schema.crews)
+    .where(eq(schema.crews.orgId, org.id))
+    .orderBy(schema.crews.name);
+
   return c.html(
     renderTeamDispatchPage({
       user,
@@ -551,6 +626,9 @@ appTeamDispatch.get('/', async (c) => {
       entries,
       buildings: buildingRows,
       crewMembers: crewRows,
+      crews: crewListRows,
+      crewFilter,
+      fromQuery: Number.isFinite(fromQuery) ? fromQuery : null,
       trial,
     }),
     200,

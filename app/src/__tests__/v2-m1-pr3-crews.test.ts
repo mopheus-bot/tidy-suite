@@ -36,6 +36,8 @@ const PAGE_TS = join(__dirname, '..', 'lib', 'page.ts');
 const SCHEMA_TS = join(__dirname, '..', 'db', 'schema.ts');
 const INDEX_TS = join(__dirname, '..', 'index.ts');
 const APP_TEAM_CREWS = join(__dirname, '..', 'routes', 'app-team-crews.ts');
+const APP_TEAM_ROSTER = join(__dirname, '..', 'routes', 'app-team-roster.ts');
+const APP_TEAM_DISPATCH = join(__dirname, '..', 'routes', 'app-team-dispatch.ts');
 const API_CREWS = join(__dirname, '..', 'routes', 'api-crews.ts');
 const API_TEAM_LEADS = join(__dirname, '..', 'routes', 'api-team-leads.ts');
 const CREW_HISTORY = join(__dirname, '..', 'lib', 'crew-history.ts');
@@ -303,5 +305,116 @@ describe('PR3.3 — crew-history.ts range-join helper', () => {
 
   it('sorts the result by joinedAt ASC (oldest members first — historical order)', () => {
     expect(src).toMatch(/orderBy\(asc\(schema\.crewMembershipHistory\.joinedAt\)\)/);
+  });
+});
+
+// =============================================================================
+// PR3.6 — Parent cream card + Roster chip + Dispatch filter
+// (the deferred items from the user's "take care of this" message
+// 2026-08-14 23:59)
+// =============================================================================
+
+describe('PR3.6a — Crews page has a parent cream card wrapper', () => {
+  const src = readSrc(APP_TEAM_CREWS);
+
+  it('wraps the page body in a .cream-card parent (per user direction 2026-08-14 23:59)', () => {
+    expect(src).toMatch(/<div class="cream-card" style="margin-bottom:24px;">/);
+  });
+
+  it('the parent cream card contains BOTH the stats section AND the crews section', () => {
+    // The "This week" stats + "Your crews" both go INSIDE the
+    // parent cream card (not as separate top-level sections).
+    // Use specific markers (h2 text inside the rendered HTML, not
+    // the JSDoc comment).
+    const parentCardIdx = src.indexOf('<div class="cream-card" style="margin-bottom:24px;">');
+    const statsIdx = src.indexOf('<h2 style="margin-top:0;">This week');
+    const crewsIdx = src.indexOf('<h2 style="margin:0;">Your crews');
+    expect(parentCardIdx).toBeGreaterThan(0);
+    expect(statsIdx).toBeGreaterThan(parentCardIdx);
+    expect(crewsIdx).toBeGreaterThan(statsIdx);
+    // Both sections are inside the same parent cream card — the
+    // closing </div> for the parent comes AFTER the crews section.
+    const parentCloseIdx = src.indexOf('</div>\n  </div>', parentCardIdx);
+    expect(crewsIdx).toBeLessThan(parentCloseIdx + 50);
+  });
+
+  it('the inner stats section uses .cream-card-sm (per the v0.7.10 nested pattern)', () => {
+    expect(src).toMatch(/<div class="cream-card-sm" style="margin-bottom:16px;">/);
+  });
+});
+
+describe('PR3.6b — Roster chip shows each member\'s current crew (Q4.5)', () => {
+  const src = readSrc(APP_TEAM_ROSTER);
+
+  it('queries crew_members + crews to build the per-member crew map', () => {
+    expect(src).toMatch(/from\(schema\.crewMembers\)/);
+    expect(src).toMatch(/innerJoin\(schema\.crews, eq\(schema\.crews\.id, schema\.crewMembers\.crewId\)\)/);
+    expect(src).toMatch(/where\(eq\(schema\.crewMembers\.orgId, org\.id\)\)/);
+  });
+
+  it('builds a crewByUserId map for O(1) lookup per member', () => {
+    expect(src).toMatch(/const crewByUserId: Record<string, \{ id: string; name: string; color: string \| null \}> = \{\};/);
+  });
+
+  it('renders the chip ONLY for crew-type members (gated by members.type)', () => {
+    expect(src).toMatch(/m\.type === 'crew'/);
+    expect(src).toMatch(/On: \$\{escape\(m\.crew\.name\)\}/);
+    expect(src).toMatch(/Not in a crew/);
+  });
+
+  it('active chip links to the crew detail popup (href="/app/team/crews?crew=:id")', () => {
+    expect(src).toMatch(/href="\/app\/team\/crews\?crew=\$\{encodeURIComponent\(m\.crew\.id\)\}"/);
+  });
+
+  it('empty state chip says "Not in a crew" (not "On:")', () => {
+    expect(src).toMatch(/Not in a crew/);
+  });
+
+  it('CSS includes the .team-member-crew-chip + .team-member-crew-color + .team-member-crew-chip-none', () => {
+    expect(src).toMatch(/\.team-member-crew-chip\s*\{/);
+    expect(src).toMatch(/\.team-member-crew-color\s*\{/);
+    expect(src).toMatch(/\.team-member-crew-chip-none\s*\{/);
+  });
+});
+
+describe('PR3.6c — Dispatch filter: "Filter by crew" dropdown (Q4.4)', () => {
+  const src = readSrc(APP_TEAM_DISPATCH);
+
+  it('reads the ?crew=:id query param', () => {
+    expect(src).toMatch(/const crewFilter = c\.req\.query\('crew'\) \?\? ''/);
+  });
+
+  it('filters schedule_entries by crewId when the param is set', () => {
+    // The filter logic: when crewFilter is set, only show entries
+    // where r.e.crewId === crewFilter.
+    expect(src).toMatch(/if \(crewFilter && r\.e\.crewId !== crewFilter\) return false/);
+  });
+
+  it('renders the dropdown in the filter bar (a native <select> in a form)', () => {
+    expect(src).toMatch(/<form method="get" action="\$\{basePath\}" class="dispatch-crew-filter">/);
+    expect(src).toMatch(/<select id="dispatch-crew-select" name="crew"/);
+  });
+
+  it('includes an "All crews" option (empty value) + one option per crew', () => {
+    expect(src).toMatch(/<option value="">All crews<\/option>/);
+    expect(src).toMatch(/crews\.map\(\(c\) => `<option value="\$\{escapeAttr\(c\.id\)\}"/);
+  });
+
+  it('preserves the selected crew via the selected attribute', () => {
+    expect(src).toMatch(/c\.id === crewFilter \? ' selected' : ''/);
+  });
+
+  it('shows a "Clear" link when a crew is selected', () => {
+    expect(src).toMatch(/\$\{crewFilter \? `<a class="dispatch-crew-clear"/);
+  });
+
+  it('preserves the from (week anchor) via a hidden input', () => {
+    expect(src).toMatch(/<input type="hidden" name="from" value="\$\{fromQuery\}"/);
+  });
+
+  it('tier gate: Business + Corporate (per user direction 2026-08-14 23:43)', () => {
+    expect(src).toMatch(/hasTierAtLeast\(tier, 'business'\)/);
+    // The old Corporate-only gate is removed
+    expect(src).not.toMatch(/hasTierAtLeast\(tier, 'corporate'\)/);
   });
 });
