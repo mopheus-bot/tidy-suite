@@ -6893,6 +6893,107 @@ ${appFooterCss()}
 .status-lost    { background: rgba(199, 90, 60, 0.12); color: #A0432B; }
 .status-member  { background: rgba(110, 86, 207, 0.10); color: var(--primary); }
 
+/* v2 M1 PR2 (2026-08-14) — days-since-loss badge (3-tier color
+ * per V2-M1.md §3.6). 0-7 = success (fresh), 8-30 = amber
+ * (check-in window), 31+ = danger (stale). "None" = the bid has
+ * no decidedAt yet (data quality issue). */
+.status-days-7    { background: rgba(107, 158, 110, 0.18); color: #2D6A3D; }
+.status-days-30   { background: rgba(232, 184, 71, 0.20);  color: #8B6914; }
+.status-days-90   { background: rgba(199, 90, 60, 0.18);   color: #8B3A1F; }
+.status-days-none { background: rgba(94, 84, 105, 0.12);   color: var(--ink-soft); }
+
+/* v2 M1 PR2 (2026-08-14) — reason-for-loss pill set (per V2-M1.md
+ * §3.6). 6 variants, each color hand-picked. Token set is SEPARATE
+ * from the bid-status-pill set so the two systems don't share
+ * tokens by accident (per §0.5.6). */
+.status-reason-price      { background: rgba(232, 184, 71, 0.22);  color: #8B6914; }
+.status-reason-scope      { background: rgba(59, 107, 165, 0.18);  color: #2D5385; }
+.status-reason-timing     { background: rgba(167, 139, 250, 0.22); color: #5E3DBF; }
+.status-reason-competitor { background: rgba(199, 90, 60, 0.18);    color: #8B3A1F; }
+.status-reason-cancelled  { background: rgba(94, 84, 105, 0.18);   color: var(--ink-soft); }
+.status-reason-other      { background: rgba(110, 86, 207, 0.10);  color: var(--primary); }
+
+/* v2 M1 PR2 (2026-08-14) — Re-engagement stats banner. 3 cells in
+ * a row (grid), then a 4th sub-line for the reason breakdown.
+ * The recipe is the same as the existing .team-stats-grid /
+ * .aging-grid patterns (per V2-M1.md §3.6). */
+.lost-bids-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 18px 20px;
+  background: var(--paper, #F5EFE6);
+  border-radius: 12px;
+  border: 1px solid rgba(102, 51, 153, 0.12);
+}
+@media (max-width: 720px) {
+  .lost-bids-stats-grid { grid-template-columns: 1fr; }
+}
+.lost-bids-stat-cell {
+  display: flex; flex-direction: column;
+  gap: 4px;
+}
+.lost-bids-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft, #5e5469);
+}
+.lost-bids-stat-value {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--ink, #241538);
+  line-height: 1.1;
+}
+.lost-bids-stat-meta {
+  font-size: 12px;
+  color: var(--ink-soft, #5e5469);
+}
+.lost-bids-stats-reasons-line {
+  grid-column: 1 / -1;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding-top: 14px;
+  margin-top: 6px;
+  border-top: 1px solid rgba(102, 51, 153, 0.10);
+  font-size: 12px;
+  color: var(--ink-soft, #5e5469);
+}
+.lost-bids-stats-reason { display: inline-flex; align-items: center; gap: 4px; }
+.lost-bids-stats-reason .status-pill { margin-left: 0; }
+
+/* v2 M1 PR2 (2026-08-14) — per-card retry cadence hint (the
+ * one-sentence text below the meta line). */
+.lost-bid-retry-hint {
+  margin-top: 6px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft, #5e5469);
+  font-style: italic;
+}
+
+/* v2 M1 PR2 (2026-08-14) — per-card right-side container: the
+ * Re-engage CTA + the existing status pill + the existing money/date
+ * stack. The card itself is an <a>; the CTA is a SEPARATE <a>
+ * inside that opens a different URL (stops propagation). */
+.lost-bid-card-side {
+  display: flex; flex-direction: column;
+  align-items: flex-end; justify-content: space-between;
+  gap: 8px;
+  min-width: 180px;
+}
+.lost-bid-reengage-cta {
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 6px 12px;
+  text-decoration: none;
+  /* Stop the parent card's popup trigger from firing on click. */
+  position: relative; z-index: 2;
+}
+
 `;
 
 export function escape(s: string): string {
