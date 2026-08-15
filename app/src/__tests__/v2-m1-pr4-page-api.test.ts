@@ -91,10 +91,12 @@ describe('v2 M1 PR4.2 — API endpoints (api-contracts.ts)', () => {
     expect(src).toMatch(/contractsApi\.post\('\/:id\/renewal-proposal',/);
   });
 
-  it('gates every route behind the Pro tier', () => {
-    // Per V2-M1.md §0.5.8: Pro+ unlocks contracts.
-    expect(src).toMatch(/requireProTier/);
-    expect(src).toMatch(/hasTierAtLeast\(org\.tier, 'pro'\)/);
+  it('gates every route behind the Pro tier (via requireTier)', () => {
+    // Per V2-M1.md §0.5.8: Pro+ unlocks contracts. We use
+    // the existing requireTier('pro') middleware (which queries
+    // the org tier from the DB; the in-context org from
+    // requireAuth is ActiveOrg, no tier).
+    expect(src).toMatch(/requireTier\('pro'\)/);
   });
 
   it('uses requireAuth middleware', () => {

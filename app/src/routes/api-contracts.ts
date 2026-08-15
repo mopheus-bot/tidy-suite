@@ -25,7 +25,7 @@ import { Hono } from 'hono';
 import { and, asc, desc, eq, isNotNull, lte, gte, sql, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
-import { requireAuth, hasTierAtLeast, type AppContext, generateId } from '../lib/auth-middleware';
+import { requireAuth, requireTier, type AppContext, generateId } from '../lib/auth-middleware';
 import { createRenewalBid } from '../lib/contract-renewal';
 
 const contractsApi = new Hono<AppContext>();
@@ -33,21 +33,12 @@ const contractsApi = new Hono<AppContext>();
 contractsApi.use('*', requireAuth);
 
 /**
- * Tier gate middleware. Pro+ unlocks contracts (per design doc §6.1).
+ * Tier gate. Pro+ unlocks contracts (per design doc §6.1).
+ * `requireTier('pro')` queries the org's tier from the DB
+ * (the in-context `c.get('org')` is an ActiveOrg without tier).
  * Solo and Free orgs get 402 with the upgrade CTA shape.
  */
-const requireProTier = async (c: any, next: any) => {
-  const org = c.get('org');
-  if (!org) return c.json({ error: 'unauthorized' }, 401);
-  if (!hasTierAtLeast(org.tier, 'pro')) {
-    return c.json(
-      { error: 'insufficient_tier', required: 'pro', current: org.tier, message: 'Contracts is a Pro feature. Upgrade to manage contracts.' },
-      402
-    );
-  }
-  await next();
-};
-contractsApi.use('*', requireProTier);
+contractsApi.use('*', requireTier('pro'));
 
 // =============================================================================
 // GET /api/contracts — list (with optional status filter)
