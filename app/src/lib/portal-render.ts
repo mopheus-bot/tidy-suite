@@ -242,6 +242,68 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   cursor: pointer;
 }
 .signout-btn:hover { background: rgba(245, 239, 230, 0.06); color: var(--paper); }
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+}
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-bottom: 1px solid rgba(36, 21, 56, 0.08);
+}
+.list-row:last-child { border-bottom: 0; }
+.list-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.list-row-title {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.list-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+}
+.list-row-amount {
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: right;
+  white-space: nowrap;
+}
+.status-pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(102, 51, 153, 0.12);
+  color: var(--primary-deep);
+}
+.status-draft { background: rgba(36, 21, 56, 0.1); color: rgba(36, 21, 56, 0.7); }
+.status-sent { background: rgba(102, 51, 153, 0.12); color: var(--primary-deep); }
+.status-viewed { background: rgba(45, 90, 48, 0.12); color: var(--success); }
+.status-won { background: rgba(45, 90, 48, 0.2); color: var(--success); }
+.status-lost { background: rgba(139, 0, 0, 0.1); color: var(--danger); }
+.status-paid { background: rgba(45, 90, 48, 0.2); color: var(--success); }
+.status-overdue { background: rgba(139, 0, 0, 0.12); color: var(--danger); }
+.status-void { background: rgba(36, 21, 56, 0.06); color: rgba(36, 21, 56, 0.5); }
+.status-scheduled { background: rgba(102, 51, 153, 0.12); color: var(--primary-deep); }
+.status-in_progress { background: rgba(232, 184, 71, 0.2); color: #8b6914; }
+.status-completed { background: rgba(45, 90, 48, 0.2); color: var(--success); }
+.status-cancelled { background: rgba(36, 21, 56, 0.06); color: rgba(36, 21, 56, 0.5); }
+.status-skipped { background: rgba(139, 0, 0, 0.1); color: var(--danger); }
 .footer {
   margin-top: 48px;
   padding-top: 24px;
