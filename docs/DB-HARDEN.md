@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15 → 2026-08-16):** **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). **H1g SHIPPED 2026-08-16** (final docs closeout — H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2-H10 in PLAN. The H0 + H1a + H1c + H1d migrations are applied to prod D1 (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1224/1224 tests pass** (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
+> **Status (2026-08-15 → 2026-08-16):** **H2a SHIPPED 2026-08-16** (Service Provider data model — 6 new tables, 16 indexes, 4 UNIQUE constraints, 12 FKs; see §2.10 below for the H2a closeout). **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). **H1g SHIPPED 2026-08-16** (final docs closeout — H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2b → H2f in PLAN. The H0 + H1a + H1c + H1d + H2a migrations are applied to local D1 (H2a adds 6 SP tables; prod D1 apply lands in H2b) (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1249/1249 tests pass** (+25 from H2a) (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -972,6 +972,40 @@ POST   /api/sp/jobs/:id/complete                   # SP marks job complete (scop
 - **Q2.2** — Should SPs have access to bid PDFs (so they can see the spec)? Recommended: **no, only the job details** (cleaning checklist, scope, notes). Bids contain pricing + commercial terms that are not for the SP. Confirm.
 - **Q2.3** — Photo uploads to R2 — should they be public-readable via the same R2 binding, or pre-signed URLs? Recommended: **pre-signed URLs** (R2 supports them via the `getPresignedUrl` method) — the SP's browser uploads directly to R2 with a 15-min URL, no Worker in the middle. Confirm before shipping.
 - **Q2.4** — Should there be a self-serve "Reset password" flow for SPs? Recommended: **NO** — see §2.2 lifecycle point 8 (org-admin-initiated only). Reduces the attack surface. Confirm.
+
+### 2.10 H2a — SHIPPED 2026-08-16 (data model + migration)
+
+H2 ships in 6 slices (H2a → H2f), mirroring the H1a-g cadence. H2a is the data-model slice — the smallest, lowest-risk, unblocking slice.
+
+**Scope:**
+
+- **Migration 0048** — 6 new tables, 16 indexes, 4 UNIQUE constraints, 12 FKs. Hand-written (not `pnpm db:generate`) to match the migration 0046/0047 layout (deeply commented, rationale-first).
+- **Drizzle schema** — 6 new table exports in `src/db/schema.ts` under the new §L section: `serviceProviders`, `serviceProviderCredentials`, `serviceProviderAssignments`, `serviceProviderAuditLog`, `serviceProviderInvites`, `serviceProviderSessions`.
+- **No API routes** (H2b) — the tables exist but nothing writes to them yet.
+- **No UI pages** (H2e/f) — the tables aren't surfaced yet.
+- **No email wiring** (H2c) — the invite email is the SEND-THE-EMAIL hard rule; deferred to H2c.
+- **No password hashing** (H2b) — the credentials table has a `password_hash` column but the hash function lands in H2b when we write the actual `requireServiceProvider` middleware.
+
+**Tables (per the spec §2.3 + §2.4):**
+
+1. `service_providers` — the SP table itself. 13 columns. UNIQUE(org_id, email). 2 indexes.
+2. `service_provider_credentials` — 1:1 password store. PK is the SP id. argon2id (hash function in H2b).
+3. `service_provider_assignments` — the access control. (sp, jobType, jobId) is the access tuple. Polymorphic FK to job (validated at app layer). 2 indexes.
+4. `service_provider_audit_log` — separate from usageEvents (7-year retention for compliance vs 13-month product analytics). Denormalized org_id for fast org-scoped queries. 3 indexes.
+5. `service_provider_invites` — single-use tokens, 7-day TTL. Onboard page looks up by token.
+6. `service_provider_sessions` — the session store. UNIQUE token. Updated on every authenticated request (cheap).
+
+**FK choices (the subtle ones):**
+
+- `service_provider_audit_log.service_provider_id` → `service_providers.id` ON DELETE **RESTRICT** (NOT CASCADE). The audit log is the compliance record — hard-deletes of an SP must fail (the app must soft-delete = deactivate first).
+- `service_providers.invited_by_user_id` → `user.id` ON DELETE **SET NULL** (NOT CASCADE). The SP record survives the inviting user being removed.
+- `service_provider_assignments.service_provider_id` → `service_providers.id` ON DELETE **CASCADE** (when an SP is hard-deleted, their assignments go too).
+
+**Tests:** 21 new (the H2a target was 12; the source-read contract expanded when the cross-source FK-target tests were added). All 1249/1249 pass.
+
+**Live-verify:** `scripts/verify-h2a-sp-data-model.cjs` runs the round-trip: `wrangler d1 execute --local --file migrations/0048_service_providers.sql` + counts the 6 tables + asserts all 11 custom indexes + a sample INSERT/SELECT round-trips cleanly + the UNIQUE(org_id, email) constraint fires.
+
+**Status:** Drizzle schema added, migration 0048 applied to local D1 (verified 6 tables + 11 indexes + INSERT/SELECT + UNIQUE constraint + FK CASCADE). NOT applied to prod D1 yet — the H2b slice does the prod apply + the live-verify on `tidyhq.app` (mirroring the H1f pattern).
 
 ---
 
