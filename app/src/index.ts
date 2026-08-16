@@ -262,6 +262,19 @@ app.route('/api/sp', spAuth);
 //   DELETE /:id/assignments/:aid — remove assignment
 //   GET    /:id/audit-log      — list SP audit log (newest first, cap 200)
 app.route('/api/service-providers', apiServiceProviders);
+// v2 M2+ H7a (2026-08-16) — Customer portal auth.
+// 1 route in H7a, mounted at /api/customer/*:
+//   GET /me — smoke-test endpoint (returns the current
+//             customer's profile + the session expiry).
+//             Verifies the requireCustomer middleware
+//             end-to-end on tidyhq.app.
+// H7b will add: /api/customer/magic-link/request,
+//               /api/customer/magic-link/verify,
+//               /api/customer/login,
+//               /api/customer/logout,
+//               /api/customer/messages.
+import customer from './routes/customer';
+app.route('/api/customer', customer);
 // M3 — office schedule CRUD. All routes gated to corporate tier.
 app.route('/api/schedule', schedule);
 // IA-V3 PR-C (2026-08-14): the V2 office-side schedule route at

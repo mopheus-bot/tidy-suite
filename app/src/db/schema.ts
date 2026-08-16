@@ -590,6 +590,17 @@ export const customers = sqliteTable(
     contactEmail: text('contact_email'),
     contactPhone: text('contact_phone'),
     notes: text('notes'),
+    // v2 M2+ H7a (2026-08-16) — Customer Portal (Phase 3) auth model.
+    // 0 (default) = portal access disabled; the customer exists in
+    // the org's CRM but cannot sign in to /portal/*. 1 = portal
+    // access enabled; the customer can sign in via magic link (H7b)
+    // and access /portal/dashboard. The org-admin "enable portal
+    // access" action (H7b) is the tier gate — setting this to 1 on
+    // a customer in a non-Corporate org returns 402. The
+    // requireCustomer middleware checks ONLY this flag (no tier
+    // coupling in the middleware). See DB-HARDEN.md §7 + RBAC.md
+    // §6 + TIER-AUDIT.md §1.5 + migration 0049.
+    portalAccessEnabled: integer('portal_access_enabled', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   },
@@ -2324,4 +2335,290 @@ export const serviceProviderSessions = sqliteTable(
       t.serviceProviderId
     ),
   })
+);
+
+// ============================================================================
+// §M. Customer portal (H7 in DB-HARDEN)
+// ============================================================================
+//
+// The customer is a NEW user type — parallel to service_provider
+// (§L, H2) and member (§B, H0). They are external users with
+// scoped access to THEIR OWN service data (their own bids,
+// their own invoices, their own service schedule, their own
+// messages with the operator). NOT members of the operator's
+// org. See:
+//   - DB-HARDEN.md §7 (H7 spec, locked 2026-08-15)
+//   - RBAC.md §6 (the customer role section)
+//   - TIER-AUDIT.md §1.2-1.5 (the customer auth model +
+//     the portalAccessEnabled flag rationale)
+//   - CUSTOMER-PORTAL.md Phase 3 (the portal UI, ships in H7c)
+//
+// Why NOT reuse better-auth's user table:
+//   Same reasoning as §L (SPs) — the customer lifecycle is
+//   fundamentally different. A better-auth user is a full org
+//   member with role-based access to the org's data; a customer
+//   is an external user with scoped access to their own service
+//   data. Forcing customers through better-auth would mean
+//   either (a) creating a fake "viewer" role (gives them
+//   org-wide read — too broad), or (b) building a parallel
+//   auth system anyway. This section ships the parallel system
+//   up front. Migration 0049.
+//
+// Why a separate audit log (not usageEvents / auditLog /
+// service_provider_audit_log):
+//   Different actor (customer, not member or SP), different
+//   retention (7-year compliance vs 13-month product analytics),
+//   different scope (customerId, not orgId). The H3 activity
+//   page will JOIN all 4 tables to render the org-wide timeline.
+//
+// H7a scope (this slice):
+//   - customer_portal_sessions: the session store
+//   - customer_portal_audit_log: the per-request audit trail
+//   - ALTER customers ADD COLUMN portalAccessEnabled (defined
+//     inline above in the `customers` table export, not here)
+// H7b: /api/customer/magic-link request + verify + password
+//      login endpoints + customer_messages table + the
+//      org-admin "enable portal access" flow
+// H7c: /portal/login UI + /portal/dashboard + /portal/bids +
+//      /portal/invoices + /portal/messages (the actual
+//      CUSTOMER-PORTAL.md Phase 3 surface)
+
+// ---- §M.1 customer_portal_sessions — the customer session store ----
+
+/**
+ * v2 M2+ H7a (2026-08-16) — Customer portal sessions.
+ *
+ * One row per active customer-portal session. Created by the
+ * magic-link verify endpoint (H7b) when the customer clicks
+ * the link in their email. Looked up by the `requireCustomer`
+ * middleware on every /portal/* request.
+ *
+ * Separate from better-auth's `session` table (the customer
+ * is NOT a better-auth user) and from `service_provider_sessions`
+ * (the customer is not an SP). The cookie name is
+ * `tidy_customer_session` (vs better-auth's `tidy_session` and
+ * SP's `tidy_sp_session`), so the three don't collide. The
+ * requireCustomer middleware reads ONLY `tidy_customer_session`.
+ *
+ * The `token` column is a 32-char base64url string (256 bits).
+ * The cookie is a bare token (no signing — the token itself
+ * is unguessable). The token + the customer id + the expiry
+ * are enough to authenticate.
+ *
+ * expiresAt: epoch ms. The middleware rejects expired sessions
+ * and clears the cookie. Sessions are issued with 30-day idle
+ * TTL per TIER-AUDIT §1.2. The middleware updates lastSeenAt
+ * on every authenticated request; if the idle window passes,
+ * the session is rejected.
+ *
+ * Migration 0049.
+ */
+export const customerPortalSessions = sqliteTable(
+  'customer_portal_sessions',
+  {
+    id: text('id').primaryKey(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    /** The bare 32-char base64url session token. UNIQUE. */
+    token: text('token').notNull().unique(),
+    /** Epoch ms when the session expires. */
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    /** The request IP at session-create time. */
+    ip: text('ip'),
+    /** The request UA at session-create time. */
+    userAgent: text('user_agent'),
+    /** Updated on every authenticated request. */
+    lastSeenAt: integer('last_seen_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /** "Look up the session by token" hot path. */
+    tokenIdx: index('customer_portal_sessions_token_idx').on(t.token),
+    /**
+     * "Revoke all sessions for this customer" hot path on
+     * the org-admin "disable portal access" action (H7b) +
+     * the future "log out all other sessions" action.
+     */
+    customerIdx: index('customer_portal_sessions_customer_id_idx').on(
+      t.customerId
+    ),
+  })
+);
+
+// ---- §M.2 customer_portal_audit_log — the customer's actions ----
+
+/**
+ * v2 M2+ H7a (2026-08-16) — Customer portal audit log.
+ *
+ * One row per customer-portal action. Initial action set
+ * (H7a, this slice):
+ *   - 'session_created' — a new session was created
+ *   - 'session_revoked' — a session was revoked (logout, org
+ *     admin "disable portal access", etc.)
+ *   - 'portal_access_disabled' — the org admin set
+ *     portalAccessEnabled=0 (H7b)
+ *   - 'login_attempt_failed' — wrong/expired token, etc. (H7b)
+ *
+ * New actions land in H7b + H7c as the customer-portal surface
+ * grows (e.g. 'bid_viewed', 'invoice_paid', 'message_sent').
+ *
+ * The FK to customers.id is RESTRICT (not CASCADE) — the
+ * audit log is the compliance record; hard-deletes of a
+ * customer must fail (the app must archive/soft-delete first).
+ * Matches the service_provider_audit_log FK behavior in §L.
+ *
+ * Migration 0049.
+ */
+export const customerPortalAuditLog = sqliteTable(
+  'customer_portal_audit_log',
+  {
+    id: text('id').primaryKey(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'restrict' }),
+    /** Denormalized org_id for fast org-scoped queries. */
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    /** 'bid' | 'invoice' | 'message' | 'session' | null. */
+    targetType: text('target_type'),
+    /** Polymorphic FK to the target row; validated at the app layer. */
+    targetId: text('target_id'),
+    /** JSON: common keys 'ip', 'userAgent', 'reason'. */
+    metadata: text('metadata'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /** "Show me this customer's activity" hot path. */
+    customerIdx: index('customer_portal_audit_log_customer_id_idx').on(
+      t.customerId
+    ),
+    /**
+     * "Show me all customer activity for this org" hot path on
+     * the H3 activity page's "Customer actions" scope filter.
+     * Composite with createdAt for the date-range query.
+     */
+    orgIdx: index('customer_portal_audit_log_org_id_idx').on(
+      t.orgId,
+      t.createdAt
+    ),
+    /** "Show me all activity in the last N days" hot path. */
+    createdAtIdx: index('customer_portal_audit_log_created_at_idx').on(
+      t.createdAt
+    ),
+  })
+);
+
+// ---- §M.3 customer_invites — the magic-link token store ----
+
+/**
+ * v2 M2+ H7b (2026-08-16) — Customer magic-link invites.
+ *
+ * One row per magic-link request. Created by the
+ * /api/customer/magic-link/request endpoint when a
+ * customer asks for a sign-in link. Looked up by the
+ * /api/customer/magic-link/verify endpoint when the
+ * customer clicks the link. Deleted on use (single-use,
+ * 15-min TTL).
+ *
+ * The token column has a UNIQUE INDEX so the verify
+ * endpoint can look up the invite by token in O(1).
+ * 32-char base64url = 256 bits of entropy (per the
+ * generateCustomerMagicLinkToken helper in portal-auth.ts).
+ *
+ * Migration 0050.
+ */
+export const customerInvites = sqliteTable(
+  'customer_invites',
+  {
+    id: text('id').primaryKey(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    /** Denormalized org_id for fast org-scoped queries. */
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** 32-char base64url token. UNIQUE. */
+    token: text('token').notNull().unique(),
+    /** Epoch ms when the invite was created. */
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    /** Epoch ms when the invite expires. */
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    /** The request IP at request time. */
+    ip: text('ip'),
+    /** The request UA at request time. */
+    userAgent: text('user_agent'),
+    /** NULL until the customer uses the link. */
+    consumedAt: integer('consumed_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => ({
+    /** "Find the invite by token" hot path. */
+    tokenIdx: index('customer_invites_token_idx').on(t.token),
+    /** "Show me all pending invites for this customer" hot path. */
+    customerIdx: index('customer_invites_customer_id_idx').on(
+      t.customerId
+    ),
+  })
+);
+
+// ---- §M.4 customer_credentials — the password store ----
+
+/**
+ * v2 M2+ H7b (2026-08-16) — Customer credentials (password store).
+ *
+ * One row per customer with a password set. NOT created
+ * on the magic-link verify (the customer signs in via
+ * magic link with no password row). The H7c password-set
+ * UI inserts a row when the customer picks "set a password
+ * for faster sign-in".
+ *
+ * The hash is PBKDF2-SHA256, 100k iterations, the same
+ * algorithm service_provider_credentials (§L.2) uses.
+ * The encoded string is self-describing
+ * (`pbkdf2$100000$<salt-b64url>$<hash-b64url>`) so a
+ * future upgrade to argon2id can co-exist.
+ *
+ * 100k iterations is the Workers runtime ceiling (per the
+ * H2b closeout). For the customer threat model (magic-link
+ * is the primary sign-in path; password is a convenience),
+ * 100k is acceptable.
+ *
+ * The per-customer lockout is separate from the per-email
+ * bucket (the H1a rate-limit). An attacker brute-forcing a
+ * known email gets locked at the per-email bucket AND at
+ * the per-customer row — defense in depth.
+ *
+ * Migration 0050.
+ */
+export const customerCredentials = sqliteTable(
+  'customer_credentials',
+  {
+    /** 1:1 with customers. PK is the customer id. */
+    customerId: text('customer_id')
+      .primaryKey()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    /** The PBKDF2-encoded hash. Full self-describing string. */
+    passwordHash: text('password_hash').notNull(),
+    /** Epoch ms of the most recent successful password sign-in. */
+    lastLoginAt: integer('last_login_at', { mode: 'timestamp_ms' }),
+    /** Consecutive failed password sign-ins. Resets on success. */
+    failedAttempts: integer('failed_attempts').notNull().default(0),
+    /** Epoch ms when the per-customer lockout expires. */
+    lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  }
 );

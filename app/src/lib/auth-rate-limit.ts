@@ -54,6 +54,18 @@ export const RATE_LIMIT_POLICY = {
   signup: { threshold: 3, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 },
   /** Forget-password: 3 attempts per email per hour -> 1 hour lock. */
   forget: { threshold: 3, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 },
+  /**
+   * v2 M2+ H7b (2026-08-16) — Customer magic-link request.
+   * 5 requests per email per hour -> 1 hour lock. The
+   * customer can always re-request from the sign-in page
+   * (the bucket resets after 1 hour); the lock prevents
+   * email-bombing via the magic-link endpoint.
+   */
+  magic_link_request: {
+    threshold: 5,
+    windowMs: 60 * 60 * 1000,
+    lockMs: 60 * 60 * 1000,
+  },
 } as const;
 
 export type RateLimitAction = keyof typeof RATE_LIMIT_POLICY;

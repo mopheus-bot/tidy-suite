@@ -1502,3 +1502,86 @@ Need help? Reply to this email and we'll route it to ${input.inviterName}.
 
   return { subject, html, text };
 }
+
+/**
+ * v2 M2+ H7b (2026-08-16) — Customer magic-link email.
+ *
+ * Per DB-HARDEN.md §7.2 (H7b plan) + CUSTOMER-PORTAL.md
+ * Phase 3: the customer asks for a sign-in link via
+ * /api/customer/magic-link/request; the system inserts
+ * a customer_invites row + fires this email. The customer
+ * clicks the link → /api/customer/magic-link/verify →
+ * session created.
+ *
+ * Tone: friendly, brief, reassuring. The customer might
+ * be opening this on a different device (their phone vs
+ * their laptop vs the operator's tablet at a meeting).
+ * The "what is this?" framing matters.
+ *
+ * Why a separate template from the org-admin-initiated
+ * "your portal access is enabled" email (H7c):
+ *   - This email is the customer ASKING for a link (they
+ *     know who they are; they want to sign in).
+ *   - The H7c email is the org admin TELLING the customer
+ *     they have access (the customer might not know Tidy
+ *     has a portal yet).
+ *   Different intent, different framing, different CTAs.
+ *
+ * Always-true properties (the test suite pins these):
+ *   - The subject names TidySuite (so the customer
+ *     recognizes the sender in their inbox).
+ *   - The body includes the per-request magic-link URL.
+ *   - The body explains what happens when they click.
+ *   - The body has the TTL (15 min) so the customer
+ *     knows when to ask for a new one.
+ *   - The body is HTML-escaped (the test pins
+ *     XSS-resistance — even if the customer name
+ *     contains `<script>`, the rendered email is safe).
+ */
+export function customerMagicLink(input: {
+  /** The customer's name (from the customers table). */
+  customerName: string;
+  /** The org's display name. */
+  orgName: string;
+  /** Full URL: `${baseUrl}/portal/verify?token=${token}`. */
+  magicLinkUrl: string;
+  /** Minutes until the link expires (always 15 per H7b spec). */
+  expiresInMinutes: number;
+}): { subject: string; html: string; text: string } {
+  const subject = `Your Tidy sign-in link`;
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">Hi ${escapeHtml(input.customerName)} — here's your sign-in link.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">Tap the button below to sign in to your ${escapeHtml(input.orgName)} portal. The link expires in ${input.expiresInMinutes} minutes and can be used once.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.magicLinkUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Sign in to your portal</a>
+    </p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:0 0 8px;">Or paste this link into your browser:</p>
+    <p style="font-size:12px;color:${COLORS.paper3};word-break:break-all;background:${COLORS.ink2};padding:10px 12px;border-radius:6px;font-family:ui-monospace,monospace;">${escapeHtml(input.magicLinkUrl)}</p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">If you didn't request this, you can safely ignore the email. The link won't work after ${input.expiresInMinutes} minutes, and you can always request a new one from the sign-in page.</p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:16px 0 0;">Need help? Reply to this email and we'll route it to ${escapeHtml(input.orgName)}.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `Hi ${input.customerName} — here's your sign-in link.
+
+Tap the button to sign in to your ${input.orgName} portal. The link expires in ${input.expiresInMinutes} minutes and can be used once.
+
+Sign in: ${input.magicLinkUrl}
+
+If you didn't request this, you can safely ignore the email. The link won't work after ${input.expiresInMinutes} minutes, and you can always request a new one from the sign-in page.
+
+Need help? Reply to this email and we'll route it to ${input.orgName}.
+
+— ${FROM_NAME}`;
+
+  return { subject, html, text };
+}

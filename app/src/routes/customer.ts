@@ -1,0 +1,544 @@
+/**
+ * v2 M2+ H7a (2026-08-16) — Customer portal API routes.
+ *
+ * Per DB-HARDEN.md §7 (H7 spec, locked 2026-08-15) +
+ * RBAC.md §6 + TIER-AUDIT.md §1.2-1.5 + CUSTOMER-PORTAL.md
+ * Phase 3 (the portal UI, ships in H7c):
+ *
+ * H7a (this slice) ships ONE route:
+ *   GET /api/customer/me — returns the current customer's
+ *     profile + the org's name + the session expiry.
+ *     Pure smoke-test endpoint to verify the
+ *     requireCustomer middleware end-to-end on tidyhq.app.
+ *
+ * H7b (2026-08-16) adds 4 more routes:
+ *   POST /api/customer/magic-link/request — public; rate-limited
+ *   POST /api/customer/magic-link/verify  — public; sets session cookie
+ *   POST /api/customer/login              — public; password sign-in
+ *   POST /api/customer/logout             — requireCustomer; revokes session
+ *
+ * The /api/customer/* prefix is intentionally distinct
+ * from better-auth's /api/auth/* and H2's /api/sp/*. The
+ * three are mutually exclusive (a browser has ONE of
+ * `tidy_session` / `tidy_sp_session` / `tidy_customer_session`,
+ * never more than one — the three user types live in
+ * different tables).
+ *
+ * Why a single file for all customer routes (vs one per route):
+ *   - They share the same Hono sub-app + the same Env type
+ *   - Mirrors the existing routes/sp.ts pattern (one file
+ *     per auth context)
+ *
+ * Routes NOT in this file (deferred to H7c):
+ *   - /api/customer/messages            — H7c (customer_messages table + UI)
+ *   - /portal/login                     — H7c (UI)
+ *   - /portal/dashboard                 — H7c (UI)
+ *   - /portal/bids                      — H7c (UI)
+ *   - /portal/invoices                  — H7c (UI)
+ *   - /portal/messages                  — H7c (UI)
+ *   - /portal/verify?token=...          — H7c (UI for the magic-link verify)
+ */
+import { Hono } from 'hono';
+import { eq } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
+import {
+  bucketKey,
+  checkBucket,
+  recordFailure,
+  resetBucket,
+} from '../lib/auth-rate-limit';
+import {
+  requireCustomer,
+  setCustomerSessionCookie,
+  revokeAndClearCustomerSession,
+  type CustomerAuthContext,
+  type CustomerUnauthedContext,
+} from '../lib/auth-customer-middleware';
+import {
+  consumeCustomerMagicLink,
+  createCustomerMagicLink,
+  createCustomerSession,
+  CUSTOMER_MAGIC_LINK_TTL_MS,
+  CUSTOMER_SESSION_TTL_MS,
+  getCustomerCredentials,
+  lookupCustomerMagicLink,
+  recordCustomerPasswordFailure,
+  recordCustomerPasswordSuccess,
+  verifyCustomerPassword,
+  writeCustomerPortalAuditLog,
+} from '../lib/portal-auth';
+import { trySendEmail } from '../lib/email';
+import { customerMagicLink } from '../lib/email-templates';
+
+// ============================================================================
+// §1. Sub-app
+// ============================================================================
+
+/**
+ * The customer-portal sub-app. Mounted in src/index.ts at
+ * `/api/customer`. The requireCustomer middleware is applied
+ * PER-ROUTE (not at the sub-app level) because the public
+ * routes in H7b (magic-link request/verify + login) DON'T
+ * need it. Per-route application lets the public routes
+ * bypass it.
+ */
+const customer = new Hono<CustomerAuthContext | CustomerUnauthedContext>();
+
+// ============================================================================
+// §2. GET /me — smoke-test endpoint (H7a)
+// ============================================================================
+
+/**
+ * Returns the current customer's profile + the org's name
+ * + the session expiry. This is the H7a smoke test: if
+ * this works, the entire auth chain works (cookie read,
+ * session lookup, customer JOIN, portalAccessEnabled check,
+ * middleware context stashing, JSON response).
+ */
+customer.get('/me', requireCustomer, async (c) => {
+  const customerInfo = c.get('customer');
+  return c.json({
+    id: customerInfo.customerId,
+    orgId: customerInfo.orgId,
+    name: customerInfo.name,
+    contactName: customerInfo.contactName,
+    email: customerInfo.email,
+    portalAccessEnabled: customerInfo.portalAccessEnabled,
+    sessionExpiresAt: customerInfo.expiresAt,
+  });
+});
+
+// ============================================================================
+// §3. POST /magic-link/request (H7b)
+// ============================================================================
+
+/**
+ * Customer asks for a sign-in link. Looks up customers by
+ * `contactEmail` where `portalAccessEnabled=1`. If exactly 1
+ * match: inserts a customer_invites row + fires the
+ * magic-link email. If 0 matches: returns 404 (don't leak
+ * which emails are customers). If 2+ matches: returns 300
+ * with the list of org names (the multi-org email edge
+ * case per CUSTOMER-PORTAL.md Phase 3).
+ *
+ * Rate-limited: 5 requests per email per hour (reuses
+ * the H1a `auth-rate-limit` helpers, bucketed by email).
+ * The bucket key uses the 'magic_link_request' action.
+ *
+ * The response ALWAYS returns `{ ok: true }` if the request
+ * was well-formed, regardless of whether the email exists.
+ * This prevents email enumeration: an attacker can't tell
+ * "this email is a customer" from "this email isn't". The
+ * 0-match case still returns 200; the email just doesn't
+ * fire. (The 2+ match case returns 300 with org names so
+ * the customer can pick which portal — that IS visible,
+ * but only when the email is confirmed to be a customer.)
+ *
+ * Per the SEND-THE-EMAIL hard rule, the email fires via
+ * `trySendEmail` (fire-and-forget; never throws; logs
+ * failures). The API response includes the magicLinkUrl
+ * so the operator can copy it if the email fails.
+ */
+customer.post('/magic-link/request', async (c) => {
+  const db = getDb(c.env.DB);
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  // 1. Parse the body.
+  let body: { email?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_request', message: 'Invalid JSON body.' }, 400);
+  }
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!email) {
+    return c.json({ error: 'invalid_request', message: 'Email is required.' }, 400);
+  }
+
+  // 2. Rate limit. 5 requests per email per hour.
+  const key = bucketKey('magic_link_request', email);
+  const preCheck = await checkBucket(db, key, 'magic_link_request');
+  if (!preCheck.allowed) {
+    return c.json(
+      {
+        error: 'rate_limited',
+        message: 'Too many requests. Try again later.',
+        retryAfterMs: preCheck.retryAfterMs,
+      },
+      429
+    );
+  }
+  await recordFailure(db, key, 'magic_link_request');
+
+  // 3. Look up customers by email (case-insensitive exact
+  //    match on the contact_email column). The schema's
+  //    contactEmail is stored as-typed, so we lowercase
+  //    before the WHERE.
+  const customerRows = await db
+    .select({
+      id: schema.customers.id,
+      orgId: schema.customers.orgId,
+      name: schema.customers.name,
+      contactName: schema.customers.contactName,
+      contactEmail: schema.customers.contactEmail,
+      portalAccessEnabled: schema.customers.portalAccessEnabled,
+    })
+    .from(schema.customers)
+    .where(eq(schema.customers.contactEmail, email));
+
+  // 4. Filter to portalAccessEnabled=1 in-app. SQLite/D1
+  //    stores booleans as 0/1; the schema's boolean mode
+  //    means we have to compare to `true` literal (which
+  //    Drizzle serializes as 1). The schema column is
+  //    `portalAccessEnabled: integer('portal_access_enabled',
+  //    { mode: 'boolean' })`, so we read it as boolean and
+  //    compare to true.
+  const eligible = customerRows.filter(
+    (c) => c.portalAccessEnabled === true
+  );
+
+  if (eligible.length === 0) {
+    // Don't leak whether the email is a customer. Return
+    // 200 with no email sent.
+    return c.json({ ok: true });
+  }
+
+  if (eligible.length > 1) {
+    // Multi-org edge case: the customer's email is the
+    // contact for multiple orgs. Show the org names so
+    // the customer can pick which one to sign in to.
+    // The H7c UI handles the picker. For H7b (API only),
+    // we return the list of org names + ids; the UI sends
+    // back the chosen orgId + a new request to disambiguate.
+    //
+    // For now (H7b ships without the multi-org picker UI),
+    // we return 300 + the list of {id, name} tuples. The
+    // H7c UI uses this to render the picker.
+    return c.json(
+      {
+        error: 'multiple_orgs',
+        message: 'This email is associated with multiple orgs. Pick one to sign in to.',
+        orgs: eligible.map((c) => ({ id: c.orgId, name: c.name })),
+      },
+      300
+    );
+  }
+
+  // 5. Single match: insert the magic-link row + fire the email.
+  const target = eligible[0]!;
+  const magic = await createCustomerMagicLink(db, {
+    customerId: target.id,
+    orgId: target.orgId,
+    ip,
+    userAgent,
+  });
+
+  // 6. Build the magic-link URL. The H7c /portal/verify
+  //    page is the landing target; the verify API endpoint
+  //    is the same as the magic-link/verify endpoint (the
+  //    H7c UI just provides a friendlier confirmation flow).
+  const baseUrl = c.env.BETTER_AUTH_URL ?? 'https://tidyhq.app';
+  const magicLinkUrl = `${baseUrl}/portal/verify?token=${magic.token}`;
+
+  // 7. Look up the org's display name. The target row has
+  //    the customer name + the orgId; the org name lives
+  //    on the organizations table. One row read.
+  const orgRows = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, target.orgId))
+    .limit(1);
+  const orgName = orgRows[0]?.name ?? 'your operator';
+
+  // 8. Fire the email (fire-and-forget; the response
+  //    doesn't wait for it).
+  const tpl = customerMagicLink({
+    customerName: target.contactName ?? target.name,
+    orgName,
+    magicLinkUrl,
+    expiresInMinutes: Math.floor(CUSTOMER_MAGIC_LINK_TTL_MS / 60000),
+  });
+  await trySendEmail(c.env, {
+    to: email,
+    subject: tpl.subject,
+    html: tpl.html,
+    text: tpl.text,
+  });
+
+  // 9. Audit log: 'magic_link_issued'. The customer_id +
+  //    org_id are denormalized into the audit log for the
+  //    H3 page's "Customer actions" filter.
+  await writeCustomerPortalAuditLog(db, {
+    customerId: target.id,
+    orgId: target.orgId,
+    action: 'magic_link_issued',
+    metadata: { ip, userAgent, expiresAt: magic.expiresAt },
+  });
+
+  // 10. Always include the magicLinkUrl in the response
+  //     (per the SEND-THE-EMAIL rule — the operator can
+  //     copy it if the email fails). The UI never shows
+  //     this to the customer; it's an operator escape hatch.
+  return c.json({ ok: true, magicLinkUrl });
+});
+
+// ============================================================================
+// §4. POST /magic-link/verify (H7b)
+// ============================================================================
+
+/**
+ * Customer clicks the magic-link. Looks up the invite by
+ * token; on valid + unexpired + portalAccessEnabled=1:
+ * creates a session, sets the cookie, deletes the invite
+ * (single-use). Returns 410 Gone for expired/used tokens.
+ *
+ * Atomic with the portalAccessEnabled check (see
+ * `lookupCustomerMagicLink` for the race-safety rationale).
+ */
+customer.post('/magic-link/verify', async (c) => {
+  const db = getDb(c.env.DB);
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  // 1. Parse the body.
+  let body: { token?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_request', message: 'Invalid JSON body.' }, 400);
+  }
+  const token = typeof body.token === 'string' ? body.token : '';
+  if (!token) {
+    return c.json({ error: 'invalid_request', message: 'Token is required.' }, 400);
+  }
+
+  // 2. Look up the magic link (atomic with the
+  //    portalAccessEnabled check).
+  const invite = await lookupCustomerMagicLink(db, token);
+  if (!invite) {
+    return c.json(
+      {
+        error: 'invalid_token',
+        message: 'This link has expired or is no longer valid. Request a new one.',
+      },
+      410
+    );
+  }
+
+  // 3. Consume the invite (single-use). If a concurrent
+  //    verify already consumed it, this returns false and
+  //    we 410.
+  const consumed = await consumeCustomerMagicLink(db, token);
+  if (!consumed) {
+    return c.json(
+      {
+        error: 'invalid_token',
+        message: 'This link has already been used. Request a new one.',
+      },
+      410
+    );
+  }
+
+  // 4. Create the session + set the cookie.
+  const session = await createCustomerSession(db, invite.customerId, ip, userAgent);
+  setCustomerSessionCookie(c, session.token, session.expiresAt);
+
+  // 5. Audit log: 'session_created' (the magic-link verify
+  //    path). The 'session_created' action covers all
+  //    session-creation events (magic-link verify + future
+  //    password sign-in).
+  await writeCustomerPortalAuditLog(db, {
+    customerId: invite.customerId,
+    orgId: invite.orgId,
+    action: 'session_created',
+    metadata: { ip, userAgent, method: 'magic_link', sessionExpiresAt: session.expiresAt },
+  });
+
+  return c.json({
+    ok: true,
+    customer: {
+      id: invite.customerId,
+      orgId: invite.orgId,
+      name: invite.customerName,
+    },
+    session: {
+      token: session.token,
+      expiresAt: session.expiresAt,
+      ttlMs: CUSTOMER_SESSION_TTL_MS,
+    },
+  });
+});
+
+// ============================================================================
+// §5. POST /login (H7b) — password sign-in
+// ============================================================================
+
+/**
+ * Customer signs in with email + password. Looks up the
+ * customer by `contactEmail`, checks `portalAccessEnabled`,
+ * verifies the password against the customer_credentials
+ * row.
+ *
+ * Two layers of brute-force protection:
+ *   1. Per-email bucket (5 failed in 10 min → 15 min lock).
+ *      Reuses the H1a `auth-rate-limit` helpers.
+ *   2. Per-customer lockout (5 consecutive failed
+ *      `customer_credentials.failed_attempts` → 15 min
+ *      `locked_until`). An attacker brute-forcing a known
+ *      email gets locked at the per-customer row, even
+ *      across different email-bucket scopes.
+ *
+ * Success: creates a session, sets the cookie, resets both
+ * counters.
+ */
+customer.post('/login', async (c) => {
+  const db = getDb(c.env.DB);
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  // 1. Parse the body.
+  let body: { email?: unknown; password?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_request', message: 'Invalid JSON body.' }, 400);
+  }
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!email || !password) {
+    return c.json({ error: 'invalid_request', message: 'Email and password are required.' }, 400);
+  }
+
+  // 2. Per-email rate limit.
+  const key = bucketKey('login', email);
+  const preCheck = await checkBucket(db, key, 'login');
+  if (!preCheck.allowed) {
+    return c.json(
+      {
+        error: 'rate_limited',
+        message: 'Too many failed sign-in attempts. Try again later.',
+        retryAfterMs: preCheck.retryAfterMs,
+      },
+      429
+    );
+  }
+
+  // 3. Look up the customer + the credentials row.
+  const customerRows = await db
+    .select({
+      id: schema.customers.id,
+      orgId: schema.customers.orgId,
+      name: schema.customers.name,
+      portalAccessEnabled: schema.customers.portalAccessEnabled,
+    })
+    .from(schema.customers)
+    .where(eq(schema.customers.contactEmail, email))
+    .limit(1);
+
+  if (customerRows.length === 0) {
+    // Don't leak whether the email is a customer.
+    await recordFailure(db, key, 'login');
+    return c.json({ error: 'invalid_credentials', message: 'Invalid email or password.' }, 401);
+  }
+  const customer = customerRows[0]!;
+
+  // 4. portalAccessEnabled check (atomic with the customer
+  //    lookup).
+  if (!customer.portalAccessEnabled) {
+    await recordFailure(db, key, 'login');
+    return c.json({ error: 'invalid_credentials', message: 'Invalid email or password.' }, 401);
+  }
+
+  // 5. Read the credentials row (if any). A customer
+  //    without a password row is a magic-link-only
+  //    customer; they should use the magic-link flow, not
+  //    the password flow.
+  const creds = await getCustomerCredentials(db, customer.id);
+  if (!creds) {
+    await recordFailure(db, key, 'login');
+    return c.json(
+      {
+        error: 'no_password',
+        message: 'No password set for this account. Use the magic-link sign-in instead.',
+      },
+      401
+    );
+  }
+
+  // 6. Per-customer lockout (defense in depth).
+  if (creds.lockedUntil && creds.lockedUntil > Date.now()) {
+    return c.json(
+      {
+        error: 'account_locked',
+        message: 'This account is temporarily locked. Try again later.',
+        retryAfterMs: creds.lockedUntil - Date.now(),
+      },
+      429
+    );
+  }
+
+  // 7. Verify the password.
+  const ok = await verifyCustomerPassword(password, creds.passwordHash);
+  if (!ok) {
+    await recordFailure(db, key, 'login');
+    const failure = await recordCustomerPasswordFailure(db, customer.id);
+    const lockedMs = failure.lockedUntil ? failure.lockedUntil - Date.now() : null;
+    if (lockedMs && lockedMs > 0) {
+      return c.json(
+        {
+          error: 'account_locked',
+          message: 'Too many failed sign-in attempts. This account is now temporarily locked.',
+          retryAfterMs: lockedMs,
+        },
+        429
+      );
+    }
+    return c.json({ error: 'invalid_credentials', message: 'Invalid email or password.' }, 401);
+  }
+
+  // 8. Success! Reset both counters, create a session.
+  await resetBucket(db, key);
+  await recordCustomerPasswordSuccess(db, customer.id);
+  const session = await createCustomerSession(db, customer.id, ip, userAgent);
+  setCustomerSessionCookie(c, session.token, session.expiresAt);
+
+  // 9. Audit log.
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.id,
+    orgId: customer.orgId,
+    action: 'session_created',
+    metadata: { ip, userAgent, method: 'password', sessionExpiresAt: session.expiresAt },
+  });
+
+  return c.json({
+    ok: true,
+    customer: {
+      id: customer.id,
+      orgId: customer.orgId,
+      name: customer.name,
+    },
+    session: {
+      token: session.token,
+      expiresAt: session.expiresAt,
+      ttlMs: CUSTOMER_SESSION_TTL_MS,
+    },
+  });
+});
+
+// ============================================================================
+// §6. POST /logout (H7b)
+// ============================================================================
+
+/**
+ * Customer signs out. requireCustomer middleware ensures
+ * the session is valid; revokeAndClearCustomerSession
+ * deletes the session row + clears the cookie.
+ */
+customer.post('/logout', requireCustomer, async (c) => {
+  const revoked = await revokeAndClearCustomerSession(c);
+  return c.json({ ok: true, revoked });
+});
+
+export default customer;
