@@ -147,8 +147,20 @@ export function parseUserAgent(ua: string | null | undefined): {
 /**
  * Build a UI-friendly summary from a raw better-auth
  * session row. Pure function — no DB calls, no env access.
- * The caller passes `currentToken` (the current request's
- * session token) so we can mark the row that matches.
+ * The caller passes `currentToken` (the session row's
+ * `token` field, extracted from the signed session
+ * cookie's first part) so we can mark the row that
+ * matches.
+ *
+ * Why `token` and not `id`: better-auth's signed session
+ * cookie is `<token>.<HMAC signature>` (per the
+ * `setSignedCookie` call at better-auth's
+ * cookies/index.mjs:127 — the value is `session.session.token`).
+ * The `token` field of the session row is the first part
+ * of the cookie. The `id` field is the row's primary key
+ * (used internally for joins) but is NOT what's stored
+ * in the cookie. So the "is this the current session?"
+ * check compares against `token`, not `id`.
  *
  * Date fields accept Date | number | string. better-auth's
  * better-call API returns Dates in the typed response, but
@@ -239,26 +251,39 @@ const MONTH_NAMES = [
 /**
  * Best-effort: extract the current request's session
  * token from a Cookie header. better-auth sets the
- * session cookie as `<cookiePrefix>_session_token=<token>`
+ * session cookie as `<cookiePrefix>.session_token=<token>`
  * where cookiePrefix defaults to "tidy" (per the H1a
  * config). The cookieCache also sets a separate
- * `<prefix>_session_data` cookie with the cached
+ * `<prefix>.session_data` cookie with the cached
  * user/session shape — we skip that one (it doesn't
  * contain the live session token).
  *
- * We parse the cookie header manually instead of pulling
- * in the Hono cookie helper because we only need ONE
- * specific value and the helper would bring in parsing
- * for the rest of the cookies too.
+ * Cookie name format: better-auth's `createCookie`
+ * helper builds the name as `${prefix}.${cookieName}`
+ * (with a DOT separator, not an underscore). The default
+ * prefix is "better-auth"; Tidy's `auth.ts` sets
+ * `cookiePrefix: 'tidy'`, so the cookie is `tidy.session_token`.
+ * The H1e helper originally had the wrong separator
+ * (underscore instead of dot) — the live-verify caught
+ * it when the THIS DEVICE badge failed to appear on the
+ * current session row.
+ *
+ * We also accept the legacy `<prefix>_session_token=<token>`
+ * form (with an underscore) for older better-auth configs
+ * or hand-rolled cookies that don't follow the dot
+ * convention. The legacy form is checked second so the
+ * canonical dot form wins when both are present.
  */
 export function extractSessionToken(cookieHeader: string | null, cookiePrefix = 'tidy'): string | null {
   if (!cookieHeader) return null;
-  // The session cookie is `<prefix>_session_token=<token>`.
-  // We also check for the bare `<prefix>_session=<token>`
-  // form (some better-auth configs use it; the source code
-  // is "session_token" but tests / older docs reference
-  // "session"). Either form wins.
+  // Canonical (dot separator) + legacy (underscore separator)
+  // forms. The token in the value can be URL-encoded; we
+  // pass the raw value back to the caller (the caller
+  // already has the raw token from the server side, so
+  // URL-decoding isn't needed for matching).
   const candidates = [
+    `${cookiePrefix}.session_token=`,
+    `${cookiePrefix}.session=`,
     `${cookiePrefix}_session_token=`,
     `${cookiePrefix}_session=`,
   ];

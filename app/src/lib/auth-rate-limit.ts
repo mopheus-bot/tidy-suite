@@ -45,7 +45,7 @@
  */
 import { getDb } from '../db/client';
 import { authRateLimits } from '../db/schema';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 export const RATE_LIMIT_POLICY = {
   /** Sign-in: 5 failed attempts in 10 min -> 15 min lock. */
