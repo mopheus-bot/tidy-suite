@@ -485,6 +485,183 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
 .reply-form-status-error {
   color: var(--danger);
 }
+/* v2 M2+ H7d.4 (2026-08-16) — Settings sub-nav + the
+   active-sessions list. The sub-nav is a horizontal pill
+   row that sits at the top of every /portal/settings/*
+   page. The current page is highlighted. The "soon"
+   items are disabled (the href is "#"). */
+.settings-nav {
+  background: rgba(245, 239, 230, 0.06);
+  border: 1px solid rgba(245, 239, 230, 0.12);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+.settings-nav ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+.settings-nav-item a {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  color: rgba(245, 239, 230, 0.78);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+.settings-nav-item a:hover {
+  background: rgba(245, 239, 230, 0.08);
+  color: var(--paper);
+  text-decoration: none;
+}
+.settings-nav-item.active a {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+.settings-nav-item-disabled {
+  padding: 8px 14px;
+  color: rgba(245, 239, 230, 0.4);
+  font-family: var(--sans);
+  font-size: 14px;
+  cursor: not-allowed;
+}
+.settings-nav-soon {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(245, 239, 230, 0.1);
+  color: rgba(245, 239, 230, 0.5);
+  border-radius: 9999px;
+}
+/* The settings list on the overview page. Each item is
+   a title + a one-line description. Future items are
+   rendered as a span (no link) + the "soon" badge. */
+.settings-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+}
+.settings-list li {
+  padding: 16px 0;
+  border-bottom: 1px solid rgba(36, 21, 56, 0.08);
+}
+.settings-list li:last-child {
+  border-bottom: 0;
+}
+.settings-list li a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.settings-list li a:hover strong {
+  color: var(--primary-deep);
+  text-decoration: underline;
+}
+.settings-list li p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: rgba(36, 21, 56, 0.6);
+}
+.settings-list-soon {
+  color: rgba(36, 21, 56, 0.5);
+}
+/* The active-sessions list. Each row shows the device +
+   IP + last seen + the "Log out" button (or the
+   "THIS DEVICE" badge on the current row). */
+.sessions-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+}
+.session-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid rgba(36, 21, 56, 0.08);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  background: #fff;
+}
+.session-row:last-child {
+  margin-bottom: 0;
+}
+.session-row-current {
+  border-color: var(--primary);
+  background: rgba(102, 51, 153, 0.04);
+}
+.session-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.session-row-title {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.session-current-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: 9999px;
+}
+.session-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+}
+.session-revoke-btn {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid rgba(139, 0, 0, 0.3);
+  padding: 8px 16px;
+  border-radius: 9999px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.session-revoke-btn:hover {
+  background: rgba(139, 0, 0, 0.08);
+}
+.session-revoke-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.session-revoke-status {
+  display: block;
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.6);
+  margin-top: 4px;
+}
+.session-revoke-status-error {
+  color: var(--danger);
+}
 /* v2 M2+ H7c.3c (2026-08-16) — The /portal/settings/
    password page. The 5 password rules flip from gray
    (not met) to green (met) as the customer types. */

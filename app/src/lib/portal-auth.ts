@@ -70,7 +70,7 @@
  *   token. The middleware does an O(1) `WHERE token = ?` on
  *   every request.
  */
-import { and, eq, gt } from 'drizzle-orm';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 
@@ -1072,4 +1072,120 @@ export async function setCustomerPortalAccess(
     .where(eq(schema.customerInvites.customerId, customerId))
     .returning({ id: schema.customerInvites.id });
   return { sessionsWiped: sessions.length, invitesWiped: invites.length };
+}
+
+// ============================================================================
+// §11. listCustomerPortalSessions (H7d.4 — 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.4 (2026-08-16) — List the customer's active
+ * portal sessions. The /portal/settings/sessions page
+ * renders this. Each session row includes the `isCurrent`
+ * flag (true when the session's token matches the
+ * caller's current session) so the page can render the
+ * "THIS DEVICE" badge + hide the "Log out" button on the
+ * current row.
+ *
+ * Only NON-EXPIRED sessions are returned. The middleware
+ * rejects expired sessions, so showing them on the page
+ * would be confusing (the user would see "this session is
+ * active" + the session would be rejected on the next
+ * request).
+ *
+ * The `currentToken` is the bare token from the caller's
+ * cookie. The `token` column is indexed, so the lookup is
+ * O(1). The customerId filter is also indexed. The query
+ * is fast even with many sessions.
+ *
+ * Returns sessions newest-first (most recent createdAt
+ * first). The current session is the one the user is
+ * looking at; the others are "other devices" (laptop +
+ * phone + etc., in practice usually just 1).
+ */
+export type CustomerPortalSessionRow = {
+  id: string;
+  token: string;
+  ip: string | null;
+  userAgent: string | null;
+  lastSeenAt: number | null;
+  createdAt: number;
+  /** True when the session's token matches `currentToken`. */
+  isCurrent: boolean;
+};
+
+export async function listCustomerPortalSessions(
+  db: ReturnType<typeof getDb>,
+  customerId: string,
+  currentToken: string
+): Promise<CustomerPortalSessionRow[]> {
+  const now = Date.now();
+  const rows = await db
+    .select({
+      id: schema.customerPortalSessions.id,
+      token: schema.customerPortalSessions.token,
+      ip: schema.customerPortalSessions.ip,
+      userAgent: schema.customerPortalSessions.userAgent,
+      lastSeenAt: schema.customerPortalSessions.lastSeenAt,
+      createdAt: schema.customerPortalSessions.createdAt,
+    })
+    .from(schema.customerPortalSessions)
+    .where(
+      and(
+        eq(schema.customerPortalSessions.customerId, customerId),
+        sql`${schema.customerPortalSessions.expiresAt} > ${new Date(now).toISOString()}`
+      )
+    )
+    .orderBy(desc(schema.customerPortalSessions.createdAt));
+  return rows.map((r) => ({
+    id: r.id,
+    token: r.token,
+    ip: r.ip,
+    userAgent: r.userAgent,
+    lastSeenAt: r.lastSeenAt ? r.lastSeenAt.getTime() : null,
+    createdAt: r.createdAt.getTime(),
+    isCurrent: r.token === currentToken,
+  }));
+}
+
+// ============================================================================
+// §12. revokeCustomerPortalSession (H7d.4 — 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.4 (2026-08-16) — Revoke a single customer
+ * portal session. Called by the POST /portal/settings/
+ * sessions/revoke endpoint when the user clicks "Log out"
+ * on a row in the active sessions list.
+ *
+ * The customer can NOT revoke their own current session
+ * via this endpoint (the route handler enforces this;
+ * the user has to use the "Sign out" form on the
+ * dashboard for that). Revoking the current session
+ * via a "Log out" button on the sessions page would be
+ * confusing — the user would be logged out before the
+ * success response is rendered.
+ *
+ * Returns true if a row was deleted, false if the session
+ * was already gone (idempotent — the UI can show "OK"
+ * either way). The customerId filter prevents a user
+ * from revoking another customer's session (defense in
+ * depth; the route handler also checks the session
+ * belongs to the caller).
+ */
+export async function revokeCustomerPortalSession(
+  db: ReturnType<typeof getDb>,
+  sessionId: string,
+  customerId: string
+): Promise<boolean> {
+  const deleted = await db
+    .delete(schema.customerPortalSessions)
+    .where(
+      and(
+        eq(schema.customerPortalSessions.id, sessionId),
+        eq(schema.customerPortalSessions.customerId, customerId)
+      )
+    )
+    .returning({ id: schema.customerPortalSessions.id });
+  return deleted.length > 0;
 }
