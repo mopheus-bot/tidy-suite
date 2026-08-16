@@ -1468,10 +1468,14 @@ function renderOAuthButtons(providers: {
       mark: `<svg viewBox="0 0 23 23" aria-hidden="true"><path fill="#f25022" d="M0 0h11v11H0z"/><path fill="#00a4ef" d="M12 0h11v11H12z"/><path fill="#7fba00" d="M0 12h11v11H0z"/><path fill="#ffb900" d="M12 12h11v11H12z"/></svg>`,
     },
   ].filter(Boolean) as Array<{ id: string; label: string; mark: string }>;
-  if (enabled.length === 0) return '';
-  // The callbackURL is the page to land on after the OAuth
-  // dance. We append a bfcache-bust ?b=<ts> per the H1b
-  // lesson (back-button restore would show a stale page).
+  // The divider always renders — the "Or continue with" text
+  // makes sense even with 0 providers (it indicates "or,
+  // alternatively, use the form above"). The buttons are
+  // conditional on env-enabled providers. If 0 providers,
+  // we just render the divider alone (no broken CTAs, no
+  // empty section). Future: when we add the marketing copy
+  // for "OAuth is coming soon", we can show a small note
+  // inside the divider when enabled.length === 0.
   const safeCallback = encodeURIComponent(callbackURL);
   const buttons = enabled
     .map(

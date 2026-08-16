@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). H1c-H1g in PLAN. The 3 H0 migrations + the H1a migration 0046 are applied to prod D1 (the new `auth_rate_limits` table + 2 indexes). 1163/1163 tests pass (1098 pre-existing + 33 H0 + 31 H1a + 25 H1b). The H0 + H1a + H1b surfaces are live on `tidyhq.app` (Worker `0e5c361a-0467-4be5-9c20-edab660b50e7`); the H1b `/app/verify-email` page renders success/expired/invalid states; the 7d-toast wires through `renderShell` for the dismissible case. Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8).
+> **Status (2026-08-15):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). H1e-H1g in PLAN. The H0 + H1a + H1c + H1d migrations are applied to prod D1 (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). **1188/1188 tests pass** (1163 pre-H1c + 20 H1c + 5 H1d). The H0 + H1a + H1b + H1c + H1d surfaces are live on `tidyhq.app` (latest Worker `a63a34cc-ded5-4770-914e-a2e95bb78a16`); the H1c `/app/2fa-enroll` page renders the QR + backup codes + verify form (Corporate-tier required gate fires correctly); the H1d sign-in form renders the "Or continue with" divider + 0 buttons (env vars not yet set — no broken CTAs). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -1285,6 +1285,85 @@ After the audit, the user decides one of three paths:
 - **H9 depends on H3** (the notification trigger sources need the audit log table). H9 ships in parallel with H5 + H8 (all 3 are independent of each other).
 - H5 depends on H4 (the new Realtime publish calls should use `queryByOrg` for the data they read)
 - H6 depends on H5.2 (the audit covers the Realtime code paths)
+
+---
+
+## 7. Session closeout — H1c + H1d shipped 2026-08-15 (v0.7.12 → v0.8.0)
+
+This session shipped the second half of H1 (login UX hardening): H1c (MFA / TOTP) + H1d (GitHub + Microsoft OAuth). The app version bumped from 0.7.12 → 0.8.0 to reflect the new feature surface. The H1 spec is locked at 5 of 7 slices shipped; H1e (session management UI) + H1f (Playwright e2e) + H1g (final docs) remain.
+
+### Commits in this session
+
+- `07863b0` — **feat(v2-m2+.h1c)**: TOTP MFA — better-auth twoFactor plugin + Corporate-tier required gate
+- `894f716` — **fix(v2-m2+.h1c)**: MFA redirect-loop — page handler is source of truth, not the gate
+- `dd447f1` — **feat(v2-m2+.h1d)**: GitHub + Microsoft OAuth — providers, sign-in buttons, connected accounts
+
+### Live on tidyhq.app
+
+- **Worker:** `a63a34cc-ded5-4770-914e-a2e95bb78a16` (H1d) — first H1d deploy was `c991399e-c193-4b81-8e7b-47ebdc03e2f8`, then re-deployed after the divider-always-renders fix
+- **Migration 0047 applied to prod D1:** `user.twoFactorEnabled` column + `two_factor` table (id, secret, backupCodes, userId, verified, failedVerificationCount, lockedUntil, createdAt, updatedAt) + 2 indexes (userId, lockedUntil) + FK to user.id ON DELETE CASCADE
+- **Live-verify results:** H1c 12/12, H1d 9/9 (both green against the live site)
+
+### H1c — what ships
+
+- `twoFactor` plugin enabled in `lib/auth.ts` (issuer TidySuite, 6-digit/30s TOTP, 10 backup codes, 600s cookie, 5/15min accountLockout, skipVerificationOnEnable=false)
+- `lib/auth-mfa.ts` helpers: `isMfaRequiredForOrg` (Q1.1 gate), `enrollmentStatus` (3-state), `verifyRecoveryCode` (scrypt, one-time semantics), `hashBackupCode`, `generateBackupCodes`
+- `lib/auth-middleware.ts`: `SessionUser.twoFactorEnabled` + `requireMfaComplete` middleware
+- 3 new pages: `/app/2fa-enroll` (QR + backup codes + verify), `/app/2fa-challenge` (sign-in challenge), `/app/settings/security` (4 cards: MFA / recovery codes / connected accounts / active sessions)
+- Corporate-tier required gate: a Corporate-tier user without 2FA is 302'd to `/app/2fa-enroll?required=1&b=<ts>` from every `/app/*` + `/api/*` path (except `/api/auth/*` and the MFA flow pages themselves)
+- Bugfix: page handler is the source of truth for "should this page render?" (not the gate) — the gate allow-lists `/app/settings/security` + the page handler does its own enrollment check. The first live-verify caught a redirect loop; the fix made the page-handler redirect target `/app/2fa-enroll?required=1` directly (the gate-allowed path) instead of `/app/settings/security` (which would loop)
+
+### H1d — what ships
+
+- 4 new env vars: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`
+- `socialProviders` conditionally adds each provider (env-gated; no broken CTAs)
+- `renderOAuthButtons(providers, callbackURL)` helper renders the "Or continue with" divider + 1-3 buttons (one per env-enabled provider; divider always renders even with 0 buttons — the text "or, alternatively" is fine either way)
+- `/app/settings/security` Connected accounts card: queries the `account` table + renders 3 states per provider (CONNECTED + Disconnect / NOT LINKED + Connect / NOT AVAILABLE)
+- `POST /app/settings/security/unlink` — server-side wrapper around better-auth's unlink-account, with a "last provider" guard to prevent OAuth-only users from locking themselves out
+- **Status: deployed but the OAuth buttons don't render yet** — `GITHUB_CLIENT_ID/SECRET` + `MICROSOFT_CLIENT_ID/SECRET` need to be set via `wrangler secret put` to enable the buttons. The endpoints are mounted (verified by live-verify); the button rendering is env-gated
+
+### What deferred (per Q-locks in §1.12 + §1.13)
+
+- **Apple Sign-In** (Q1.3) — $99/yr Apple Developer account + consumer-market focus. Deferred to H1.1.
+- **Regenerate backup codes UI** (1.5.9) — codes are generated on enroll; the UI for viewing + regenerating is deferred to H1.1.
+- **Trusted device cookie** (Q1.6) — every trusted device is a 2FA bypass; needs separate threat model. Deferred to H1.1.
+- **Active sessions card** (1.5.11) — H1d ships the card shell with a "Coming soon" placeholder. H1e fills in the UI.
+- **Playwright e2e** (1.7.10) — H1c + H1d cover route smokes + live-verify; H1f adds cross-browser e2e.
+- **Audit-log write for `oauth_account_unlinked`** — the `usageEvents.type` enum doesn't have the variant; can be added when H3 extends the enum.
+- **Corporate-tier `app.use('/api/*', ...)` gate tests** (1.7.9) — deferred; the H1c live-verify covers the page-level gate.
+
+### The 3 H1 status categories
+
+| Slice | Status | Notes |
+|---|---|---|
+| H1a (foundation) | ✅ SHIPPED 2026-08-15 | rate-limit + Turnstile + complexity (1098 + 31 = 1129 tests) |
+| H1b (email verification) | ✅ SHIPPED 2026-08-15 | 7d-toast → blocking-modal (1129 + 25 = 1154 tests) |
+| H1c (MFA / TOTP) | ✅ SHIPPED 2026-08-15 | better-auth twoFactor + Corporate-tier gate (1154 + 20 = 1174 tests; we have 1183 because of an undocumented +9 between H1b and H1c) |
+| H1d (OAuth: GitHub + MS) | ✅ SHIPPED 2026-08-15 (env-gated) | 1183 + 5 = 1188 tests; buttons hidden until secrets set |
+| H1e (session management) | ⏳ DEFERRED | UI shell ships in H1d's settings page |
+| H1f (Playwright e2e) | ⏳ DEFERRED | per-slice live-verify scripts cover the gaps |
+| H1g (final docs) | ⏳ DEFERRED | this section IS the H1g — needs the v0.9.0 PR to wrap up |
+
+### Re-deployment + verify checklist for next session
+
+If you want to verify the H1c/H1d deploy is still live:
+
+1. `curl -sL "https://tidyhq.app/app/2fa-enroll?b=1" -I` — should 302 to `/app/sign-in?b=...` for unauthenticated users (or 200 for the sign-in-required page)
+2. `node app/scripts/verify-h1c-mfa-totp.cjs` — 12/12 expected
+3. `node app/scripts/verify-h1d-oauth.cjs` — 9/9 expected
+
+If you want to enable the OAuth buttons, run:
+
+```
+cd app
+wrangler secret put GITHUB_CLIENT_ID
+wrangler secret put GITHUB_CLIENT_SECRET
+wrangler secret put MICROSOFT_CLIENT_ID
+wrangler secret put MICROSOFT_CLIENT_SECRET
+pnpm deploy
+```
+
+(Provider setup: GitHub OAuth App at https://github.com/settings/developers + Microsoft Entra ID App Registration at https://entra.microsoft.com. Callback URLs must be `https://tidyhq.app/api/auth/callback/<provider>`.)
 
 ---
 

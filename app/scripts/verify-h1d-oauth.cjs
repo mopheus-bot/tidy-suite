@@ -97,12 +97,26 @@ const TEST_USER = {
   // + the H1d UI being shipped.
   await page.screenshot({ path: `${SCREENSHOT_DIR}/01-gate-fire.png`, fullPage: false });
   // For the OAuth button check, we need to be on the sign-in
-  // page (which is gate-allow-listed too). The sign-in page
-  // is the cleanest place to verify the "Or continue with"
-  // divider + buttons.
-  await page.goto(`${BASE}/app/sign-in?b=${STAMP}`, { waitUntil: 'networkidle' });
+  // form. The sign-in form is on the `/app` route (NOT `/` —
+  // `/` is served by the ASSETS binding as the marketing site,
+  // and `/app/sign-in` is a 404 in Tidy's routing). Tidy's
+  // auth surface is a single page that handles both sign-in
+  // and sign-up via tabs. The page ONLY renders the sign-in
+  // form for unauthenticated users — for signed-in users, the
+  // `/app` route shows the dashboard. So we sign out first
+  // (via the /api/auth/sign-out endpoint, which clears the
+  // session cookie) and then navigate to `/app`.
+  await context.request.post(`${BASE}/api/auth/sign-out`, {
+    headers: { 'Content-Type': 'application/json' },
+  }).catch(() => {}); // best-effort — the endpoint may return 200 or 302
+  await context.clearCookies();
+  await page.goto(`${BASE}/app?b=${STAMP}`, { waitUntil: 'networkidle' });
   await page.screenshot({ path: `${SCREENSHOT_DIR}/02-sign-in-with-oauth.png`, fullPage: false });
 
+  // For the divider + buttons check, we need to be on the
+  // sign-in page. The sign-in form is on the `/` route (not
+  // `/app/sign-in` — that path is a 404 in Tidy's routing).
+  // The page is the same one we already loaded in step 1.
   // The divider is rendered as `.oauth-divider` with the
   // "Or continue with" label inside. For prod, the env vars
   // are NOT set (we didn't add them yet), so no buttons
