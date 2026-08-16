@@ -19,6 +19,12 @@ export type { SessionUser, TrialState };
 import { entityPopupCss } from './entity-popup';
 import { renderOrgPickerDialog, orgPickerScript, orgPickerCss, type OrgPickerRow } from './org-picker';
 import { renderAppFooter, appFooterCss } from './app-footer';
+// v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip + capability
+// matrix modal need the CAPABILITY_MATRIX as a static lookup. The
+// matrix is the build-time source of truth (no DB calls, no runtime
+// computation). Imported at SSR time; the rendered HTML is inlined
+// into the page.
+import { CAPABILITY_MATRIX, type Capability } from './permissions';
 
 export const PAGE_CSS = `
 :root {
@@ -7088,6 +7094,217 @@ ${appFooterCss()}
 .lost-bid-card-side .bid-card-money { text-align: right; }
 .lost-bid-card-side .bid-card-date { text-align: right; }
 
+/* ============================================================================
+ * v2 M2+ H0 (RBAC refactor, 2026-08-15) — role chip + capability matrix
+ * ============================================================================ */
+
+/* The role chip in the topbar. A small pill next to the avatar showing
+ * the user's role. Color-coded per the RBAC role matrix:
+ *   - owner = indigo
+ *   - admin = violet
+ *   - manager = blue
+ *   - accountant = teal
+ *   - member = neutral (slate)
+ *   - crew = amber
+ *   - viewer = gray
+ * The chip is clickable — opens the capability matrix modal (the
+ * "View permissions" surface per UI-UX-ROADMAP.md §3.3). */
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: capitalize;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: filter 120ms ease, transform 120ms ease;
+  user-select: none;
+}
+.role-chip:hover { filter: brightness(1.08); }
+.role-chip:active { transform: scale(0.97); }
+.role-chip:focus-visible { outline: 2px solid #A78BFA; outline-offset: 2px; }
+.role-chip::before {
+  content: "";
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
+}
+.role-chip-owner      { background: #EEF2FF; color: #4338CA; border-color: #C7D2FE; }
+.role-chip-admin      { background: #F5F3FF; color: #6D28D9; border-color: #DDD6FE; }
+.role-chip-manager    { background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE; }
+.role-chip-accountant { background: #F0FDFA; color: #0F766E; border-color: #99F6E4; }
+.role-chip-member     { background: #F1F5F9; color: #475569; border-color: #CBD5E1; }
+.role-chip-crew       { background: #FFFBEB; color: #B45309; border-color: #FDE68A; }
+.role-chip-viewer     { background: #F9FAFB; color: #4B5563; border-color: #E5E7EB; }
+
+/* The capability matrix modal. A popup that shows the user's role +
+ * a green check / red X per capability, grouped by category. Opened
+ * by clicking the role chip in the topbar (per UI-UX-ROADMAP.md §3.3). */
+.cap-matrix-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 12, 41, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  padding: 20px;
+}
+.cap-matrix-modal[hidden] { display: none; }
+.cap-matrix-modal-content {
+  background: #FFFFFF;
+  border-radius: 16px;
+  max-width: 640px;
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  box-shadow: 0 24px 60px rgba(15, 12, 41, 0.4);
+  padding: 24px;
+}
+.cap-matrix-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #E5E7EB;
+}
+.cap-matrix-modal-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0F0C29;
+  margin: 0;
+}
+.cap-matrix-modal-subtitle {
+  font-size: 13px;
+  color: #6B7280;
+  margin: 4px 0 0 0;
+}
+.cap-matrix-modal-close {
+  background: transparent;
+  border: 0;
+  font-size: 24px;
+  line-height: 1;
+  color: #6B7280;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.cap-matrix-modal-close:hover { background: #F3F4F6; color: #0F0C29; }
+
+.cap-matrix-category {
+  margin-bottom: 20px;
+}
+.cap-matrix-category-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6B7280;
+  margin: 0 0 8px 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #F3F4F6;
+}
+.cap-matrix-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.cap-matrix-row-name {
+  color: #0F0C29;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+}
+.cap-matrix-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cap-matrix-row-icon-yes {
+  background: #D1FAE5;
+  color: #047857;
+}
+.cap-matrix-row-icon-no {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+
+/* The role-change modal on /app/team/roster. Confirmation modal
+ * showing the 7 roles + a one-line description each. Owner-only. */
+.role-change-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 12, 41, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  padding: 20px;
+}
+.role-change-modal-overlay[hidden] { display: none; }
+.role-change-modal {
+  background: #FFFFFF;
+  border-radius: 16px;
+  max-width: 560px;
+  width: 100%;
+  box-shadow: 0 24px 60px rgba(15, 12, 41, 0.4);
+  padding: 24px;
+}
+.role-change-modal-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0F0C29;
+  margin: 0 0 4px 0;
+}
+.role-change-modal-subtitle {
+  font-size: 13px;
+  color: #6B7280;
+  margin: 0 0 20px 0;
+}
+.role-change-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.role-change-option:hover { border-color: #A78BFA; background: #FAF5FF; }
+.role-change-option-selected { border-color: #7C3AED; background: #F5F3FF; }
+.role-change-option-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0F0C29;
+  text-transform: capitalize;
+}
+.role-change-option-description {
+  font-size: 12px;
+  color: #6B7280;
+  line-height: 1.4;
+}
+.role-change-modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #E5E7EB;
+}
 `;
 
 export function escape(s: string): string {
@@ -7306,6 +7523,12 @@ export function renderTopbarV3(opts: {
   /** User's display name + email for the avatar. Optional — when
    *  missing, the avatar shows a generic "?" placeholder. */
   user?: { name?: string; email?: string } | null;
+  /** v2 M2+ H0 (RBAC refactor, 2026-08-15) — the user's role in
+   *  the active org. Rendered as a colored chip in the topbar
+   *  (the .role-chip class). Clicking the chip opens the
+   *  capability matrix modal. Optional — when missing, no chip
+   *  renders. */
+  activeOrgRole?: string;
   /** When true, render the org-switcher section at the top of the
    *  avatar dropdown. The full list of orgs is rendered in the
    *  popup dialog (org-picker), so the dropdown only needs to know
@@ -7314,7 +7537,7 @@ export function renderTopbarV3(opts: {
   /** The active org's name — shown at the top of the avatar dropdown. */
   activeOrgName?: string;
 }): string {
-  const { currentPath = '', signedIn, user = null, hasMultipleOrgs = false, activeOrgName = '' } = opts;
+  const { currentPath = '', signedIn, user = null, hasMultipleOrgs = false, activeOrgName = '', activeOrgRole = '' } = opts;
 
   // Compute the active parent tab (longest match wins).
   let activeParent: ParentTab | null = null;
@@ -7460,6 +7683,7 @@ export function renderTopbarV3(opts: {
       <button class="icon-btn" type="button" aria-label="Search (Cmd+K)" data-search-btn data-action="open-search">
         <span class="icon-search" aria-hidden="true"></span>
       </button>
+      ${activeOrgRole ? `<button class="role-chip role-chip-${escape(activeOrgRole)}" type="button" data-role-chip data-role="${escape(activeOrgRole)}" aria-label="Your role: ${escape(activeOrgRole)}. Click to view permissions.">${escape(activeOrgRole)}</button>` : ''}
       <div class="avatar-wrap" data-avatar-wrap>
         <button class="avatar-btn" type="button" aria-label="Account menu" aria-expanded="false" aria-controls="avatarDropdown" data-avatar-btn>
           <span class="avatar-initial" aria-hidden="true">${escape(avatarInitial)}</span>
@@ -8637,6 +8861,9 @@ export function renderShell(opts: {
     user: user ? { name: user.name, email: user.email } : null,
     hasMultipleOrgs,
     activeOrgName: activeOrg?.name,
+    // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip in the
+    // topbar. Pass the role from the ActiveOrg (already in scope).
+    activeOrgRole: activeOrg?.role,
   });
 
   return `<!doctype html>
@@ -8888,6 +9115,8 @@ export function renderShell(opts: {
   ${env === 'signed-in' ? renderTopbarModalsScript() : ''}
   ${env === 'signed-in' ? renderMarkAsLostDialog() : ''}
   ${env === 'signed-in' ? markAsLostDialogScript() : ''}
+  ${env === 'signed-in' && activeOrg ? renderCapabilityMatrixModal(activeOrg.role) : ''}
+  ${env === 'signed-in' && activeOrg ? capabilityMatrixModalScript() : ''}
 </body>
 </html>`;
 }
@@ -8967,4 +9196,154 @@ export function formatTrialCountdownMessage(daysRemaining: number, hoursRemainin
   if (daysRemaining === 1) return '1 day remaining';
   if (hoursRemaining > 0) return `ends in ${hoursRemaining} hour${hoursRemaining === 1 ? '' : 's'}`;
   return 'ends today';
+}
+
+/**
+ * v2 M2+ H0 (RBAC refactor, 2026-08-15) — the capability matrix modal.
+ *
+ * Renders the "View permissions" popup that opens when the user clicks
+ * the role chip in the topbar. Shows the user's role + a description +
+ * a green check / red X per capability, grouped by category.
+ *
+ * Per UI-UX-ROADMAP.md §3.3 + RBAC.md §1.7: the 403 error pages
+ * link to this modal so the user can see "you can read this but not
+ * delete it" instead of a generic "forbidden" message. The modal is
+ * the "explain your permissions" surface.
+ *
+ * Why this is a separate modal: the matrix is the build-time source
+ * of truth (the CAPABILITY_MATRIX constant). Rendering it inline at
+ * SSR time means the user always sees the current matrix — no stale
+ * data, no fetch, no JS dependency.
+ */
+export function renderCapabilityMatrixModal(role: string): string {
+  // One-line role descriptions. Surfaced in the modal header so the
+  // user knows what their role means. Kept here (not in the matrix)
+  // because the descriptions are user-facing copy, not capability
+  // logic.
+  const ROLE_DESCRIPTIONS: Record<string, string> = {
+    owner: 'The org belongs to you. Billing, member roles, org-delete — everything is yours.',
+    admin: 'All data + manage members + manage service providers. No billing / no org-delete.',
+    manager: 'Regional manager. All customer/bid/contract ops. View-only on members. No role changes. Pro+ tier only.',
+    accountant: 'Read+write on invoices, payments, contracts. Read-only on customers, bids. Pro+ tier only.',
+    member: 'Day-to-day ops. Create customers, bids, contracts, schedule jobs.',
+    crew: 'Field worker. /app/crew surface only. Clock in/out. See assigned jobs.',
+    viewer: 'Read-only on /app. For investors, board members, external auditors. Pro+ tier only.',
+  };
+  const description = ROLE_DESCRIPTIONS[role] ?? 'No description for this role.';
+
+  // Group capabilities by category for readability. The category
+  // prefix is the first dot-segment of the capability name.
+  const byCategory = new Map<string, Capability[]>();
+  for (const cap of Object.keys(CAPABILITY_MATRIX) as Capability[]) {
+    const category = cap.split('.')[0]!;
+    if (!byCategory.has(category)) byCategory.set(category, []);
+    byCategory.get(category)!.push(cap);
+  }
+  // Stable category order (matches the order in RBAC.md §1.4)
+  const CATEGORY_ORDER = [
+    'customers', 'bids', 'contracts', 'invoices', 'payments',
+    'crews', 'crew', 'schedules', 'service_providers',
+    'activity', 'members', 'billing', 'org',
+  ];
+  const CATEGORY_LABELS: Record<string, string> = {
+    customers: 'Customer data',
+    bids: 'Bids',
+    contracts: 'Contracts',
+    invoices: 'Invoices',
+    payments: 'Payments',
+    crews: 'Crews',
+    crew: 'Crew actions',
+    schedules: 'Schedules',
+    service_providers: 'Service providers',
+    activity: 'Activity log',
+    members: 'Members',
+    billing: 'Billing',
+    org: 'Organization',
+  };
+
+  const categoriesHtml = CATEGORY_ORDER
+    .filter((cat) => byCategory.has(cat))
+    .map((cat) => {
+      const caps = byCategory.get(cat)!;
+      const rowsHtml = caps.map((cap) => {
+        const allowed = CAPABILITY_MATRIX[cap].includes(role as never);
+        const iconClass = allowed ? 'cap-matrix-row-icon-yes' : 'cap-matrix-row-icon-no';
+        const iconChar = allowed ? '✓' : '✗';
+        return `<div class="cap-matrix-row">
+          <span class="cap-matrix-row-name">${escape(cap)}</span>
+          <span class="cap-matrix-row-icon ${iconClass}" aria-label="${allowed ? 'Allowed' : 'Denied'}">${iconChar}</span>
+        </div>`;
+      }).join('');
+      return `<div class="cap-matrix-category">
+        <h3 class="cap-matrix-category-title">${escape(CATEGORY_LABELS[cat] ?? cat)}</h3>
+        ${rowsHtml}
+      </div>`;
+    })
+    .join('');
+
+  return `<div class="cap-matrix-modal" id="capMatrixModal" role="dialog" aria-modal="true" aria-labelledby="capMatrixModalTitle" hidden>
+    <div class="cap-matrix-modal-content">
+      <div class="cap-matrix-modal-header">
+        <div>
+          <h2 class="cap-matrix-modal-title" id="capMatrixModalTitle">Your role: <span class="role-chip role-chip-${escape(role)}">${escape(role)}</span></h2>
+          <p class="cap-matrix-modal-subtitle">${escape(description)}</p>
+        </div>
+        <button class="cap-matrix-modal-close" type="button" data-action="close-cap-matrix" aria-label="Close">×</button>
+      </div>
+      ${categoriesHtml}
+    </div>
+  </div>`;
+}
+
+/**
+ * v2 M2+ H0 (RBAC refactor, 2026-08-15) — the JS for the capability
+ * matrix modal. Wires up the role chip click → open the modal,
+ * plus the close button + backdrop click + Escape key. Mirrors
+ * the pattern used by the search modal + bell drawer in
+ * renderTopbarModalsScript().
+ */
+export function capabilityMatrixModalScript(): string {
+  return `<script>
+  (function () {
+    var modal = document.getElementById('capMatrixModal');
+    if (!modal) return;
+    var lastFocus = null;
+
+    function openCapMatrix() {
+      lastFocus = document.activeElement;
+      modal.hidden = false;
+      // Focus the close button for keyboard users.
+      var closeBtn = modal.querySelector('[data-action="close-cap-matrix"]');
+      if (closeBtn) closeBtn.focus();
+      document.body.style.overflow = 'hidden';
+    }
+    function closeCapMatrix() {
+      modal.hidden = true;
+      document.body.style.overflow = '';
+      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    }
+
+    // Open on role chip click.
+    var chip = document.querySelector('[data-role-chip]');
+    if (chip) {
+      chip.addEventListener('click', function () { openCapMatrix(); });
+    }
+
+    // Close on close button click.
+    var closeBtn = modal.querySelector('[data-action="close-cap-matrix"]');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () { closeCapMatrix(); });
+    }
+
+    // Close on backdrop click (clicking outside the modal content).
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) closeCapMatrix();
+    });
+
+    // Close on Escape.
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !modal.hidden) closeCapMatrix();
+    });
+  })();
+  </script>`;
 }
