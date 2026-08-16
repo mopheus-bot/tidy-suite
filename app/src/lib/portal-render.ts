@@ -197,12 +197,12 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
 .status-success { background: rgba(45, 90, 48, 0.12); color: var(--success); }
 .counts {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 12px;
   margin: 16px 0 0;
 }
 @media (max-width: 600px) {
-  .counts { grid-template-columns: 1fr; }
+  .counts { grid-template-columns: 1fr 1fr; }
   .topbar { padding: 16px; }
   .page { padding: 8px 16px 48px; }
   .card { padding: 24px 20px; }
@@ -213,6 +213,18 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   border-radius: 12px;
   padding: 16px;
   text-align: center;
+}
+.count-link {
+  display: block;
+  text-decoration: none;
+  color: var(--paper);
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+.count-link:hover {
+  background: rgba(245, 239, 230, 0.1);
+  border-color: rgba(245, 239, 230, 0.32);
+  transform: translateY(-1px);
+  text-decoration: none;
 }
 .count-num {
   display: block;
@@ -304,6 +316,58 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
 .status-completed { background: rgba(45, 90, 48, 0.2); color: var(--success); }
 .status-cancelled { background: rgba(36, 21, 56, 0.06); color: rgba(36, 21, 56, 0.5); }
 .status-skipped { background: rgba(139, 0, 0, 0.1); color: var(--danger); }
+.messages {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.message {
+  border: 1px solid rgba(36, 21, 56, 0.1);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: #fff;
+}
+.message-from-operator {
+  background: rgba(102, 51, 153, 0.06);
+  border-color: rgba(102, 51, 153, 0.18);
+}
+.message-from-customer {
+  background: rgba(245, 239, 230, 0.5);
+  border-color: rgba(36, 21, 56, 0.1);
+}
+.message-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.message-meta strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.message-meta span {
+  color: rgba(36, 21, 56, 0.55);
+  font-size: 12px;
+}
+.message-body {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.message-note {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(36, 21, 56, 0.08);
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+  font-style: italic;
+}
 .footer {
   margin-top: 48px;
   padding-top: 24px;
