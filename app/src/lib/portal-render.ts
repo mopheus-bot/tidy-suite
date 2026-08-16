@@ -216,6 +216,8 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   .message-meta span { font-size: 11px; }
   .signout-form { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
   .signout-btn { text-align: center; }
+  .dashboard-actions { flex-direction: column; align-items: stretch; }
+  .dashboard-action { width: 100%; }
 }
 .count {
   background: rgba(245, 239, 230, 0.06);
@@ -293,6 +295,65 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   cursor: pointer;
 }
 .signout-btn:hover { background: rgba(245, 239, 230, 0.06); color: var(--paper); }
+/* v2 M2+ H7d.9 (2026-08-16) — Dashboard action row.
+   The row holds the "Settings" link + the "Sign out"
+   button (the only two persistent actions on the
+   customer dashboard). The two share the same neutral
+   cream-on-purple styling so the customer doesn't
+   read "Settings" as a sign-out action.
+
+   v0.x had the Settings link using .signout-btn
+   (visually identical to Sign out, AND wrapped in
+   the same <form> — technically invalid HTML).
+   v2 M2+ H7d.9 fixes both: Settings is now its own
+   class + sits in its own element outside the
+   sign-out form. The "Sign out" button uses the
+   .dashboard-action-danger variant (red border +
+   red hover) to signal the destructive consequence. */
+.dashboard-actions {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(245, 239, 230, 0.12);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dashboard-action-form {
+  margin: 0;
+  display: inline-flex;
+}
+.dashboard-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 20px;
+  border-radius: 9999px;
+  border: 1px solid rgba(245, 239, 230, 0.24);
+  background: transparent;
+  color: rgba(245, 239, 230, 0.72);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.dashboard-action:hover {
+  background: rgba(245, 239, 230, 0.06);
+  color: var(--paper);
+  text-decoration: none;
+}
+.dashboard-action-danger {
+  border-color: rgba(199, 90, 60, 0.32);
+  color: rgba(245, 239, 230, 0.85);
+}
+.dashboard-action-danger:hover {
+  background: rgba(199, 90, 60, 0.12);
+  border-color: var(--danger);
+  color: var(--paper);
+}
 .list {
   list-style: none;
   padding: 0;
@@ -331,6 +392,44 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   text-align: right;
   white-space: nowrap;
 }
+/* v2 M2+ H7d.9 (2026-08-16) — Per-row Pay button on
+   /portal/invoices. Sits to the RIGHT of the amount. The
+   primary purple (--primary) matches the .cta button on
+   the empty state, so the customer sees one consistent
+   "this is the action you should take" color. On mobile
+   (max-width: 600px) the row's flex-wrap drops the Pay
+   button onto its own line below the amount. */
+.row-pay {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 120ms ease, transform 120ms ease;
+}
+.row-pay:hover {
+  background: var(--primary-deep);
+  transform: translateY(-1px);
+  color: var(--paper);
+  text-decoration: none;
+}
+/* v2 M2+ H7d.9 (2026-08-16) — Tidy-branded 404 page
+   (/portal/* catch-all). The action row mirrors the
+   primary CTA pattern. On mobile, the row stays
+   full-width (the .cta button is already full-width
+   via its own rules). */
+.portal-404-actions {
+  margin-top: 24px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 .status-pill {
   display: inline-block;
   padding: 2px 10px;
@@ -355,6 +454,167 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
 .status-completed { background: rgba(45, 90, 48, 0.2); color: var(--success); }
 .status-cancelled { background: rgba(36, 21, 56, 0.06); color: rgba(36, 21, 56, 0.5); }
 .status-skipped { background: rgba(139, 0, 0, 0.1); color: var(--danger); }
+/* v2 M2+ H7d.9 (2026-08-16) — List-row link styles
+   (per-bid "View" link on /portal/bids). The bid title
+   is the primary link (.list-row-link — full-strength
+   purple), and a small "View →" link sits in the meta
+   row for keyboard / a11y users (lighter purple). Both
+   point to the same /portal/bids/:id target. */
+.list-row-link {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+.list-row-link:hover {
+  color: var(--primary-deep);
+  text-decoration: underline;
+}
+.list-row-view {
+  color: rgba(36, 21, 56, 0.6);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.list-row-view:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+/* v2 M2+ H7d.9 (2026-08-16) — Per-bid detail page
+   (/portal/bids/:id). The "back" link sits above the
+   title; the meta row holds status + dates; the line
+   items render as a clean scope list with sqft/hours
+   sub-line; the totals block mirrors the bid detail
+   popup in the operator app. */
+.bid-detail-back {
+  display: inline-block;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+  text-decoration: none;
+  margin-bottom: 8px;
+}
+.bid-detail-back:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.bid-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+  margin: 4px 0 24px;
+  flex-wrap: wrap;
+}
+.bid-detail-section-title {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 24px 0 12px;
+}
+.bid-detail-lines {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+}
+.bid-detail-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(36, 21, 56, 0.08);
+}
+.bid-detail-line:last-child { border-bottom: 0; }
+.bid-detail-line-main { flex: 1; min-width: 0; }
+.bid-detail-line-name {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 500;
+}
+.bid-detail-line-scope {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.55);
+  margin-top: 2px;
+}
+.bid-detail-line-amount {
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.bid-detail-totals {
+  border-top: 2px solid rgba(36, 21, 56, 0.12);
+  padding-top: 12px;
+  margin-bottom: 24px;
+}
+.bid-detail-total-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  color: rgba(36, 21, 56, 0.7);
+  padding: 4px 0;
+}
+.bid-detail-total-row > span:last-child {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 13px;
+}
+.bid-detail-total-grand {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 18px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(36, 21, 56, 0.08);
+}
+.bid-detail-total-grand > span:last-child {
+  font-family: var(--serif);
+  font-size: 20px;
+}
+.bid-detail-notes {
+  margin: 24px 0;
+  padding: 16px;
+  background: rgba(102, 51, 153, 0.05);
+  border-radius: 8px;
+  border-left: 3px solid var(--primary);
+}
+.bid-detail-notes h2 {
+  font-family: var(--serif);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-deep);
+  margin: 0 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bid-detail-notes p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+  margin: 0;
+  white-space: pre-wrap;
+}
+.bid-detail-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 12px 20px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+.bid-detail-pdf:hover {
+  background: var(--primary);
+  color: var(--paper);
+  text-decoration: none;
+}
 .messages {
   list-style: none;
   padding: 0;

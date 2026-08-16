@@ -105,6 +105,7 @@ import {
   formatServiceDate,
   formatMessageTime,
   listBidsForCustomer,
+  getBidForCustomer,
   listInvoicesForCustomer,
   listServicesForCustomer,
   listMessagesForCustomer,
@@ -716,10 +717,12 @@ portal.get('/dashboard', requireCustomer, async (c) => {
           ${unreadBadgeHtml}
         </a>
       </div>
-      <form class="signout-form" method="post" action="/portal/logout">
-        <button type="submit" class="signout-btn">Sign out</button>
-        <a class="signout-btn" href="/portal/settings">Settings</a>
-      </form>
+      <div class="dashboard-actions">
+        <a class="dashboard-action" href="/portal/settings">Settings</a>
+        <form class="dashboard-action-form" method="post" action="/portal/logout">
+          <button type="submit" class="dashboard-action dashboard-action-danger">Sign out</button>
+        </form>
+      </div>
     </div>
   `;
   return c.html(
@@ -793,8 +796,12 @@ portal.get('/bids', requireCustomer, async (c) => {
 
   // 4. Render. The bid list is a list of cards (the same
   // .card primitive from the dashboard). Each card shows
-  // title + status pill + total + date. The H7c.4 polish
-  // pass may add a per-bid detail popup.
+  // title + status pill + total + date. v2 M2+ H7d.9
+  // (2026-08-16) — each row now links to /portal/bids/:id
+  // (the per-bid detail page), with the title being the
+  // primary link and a small "View" link on the right
+  // for keyboard / a11y users. The H7c.4 "polish pass
+  // may add a per-bid detail popup" comment is resolved.
   let bidsContent: string;
   if (bids.length === 0) {
     bidsContent = `
@@ -811,10 +818,13 @@ portal.get('/bids', requireCustomer, async (c) => {
       return `
         <li class="list-row">
           <div class="list-row-main">
-            <div class="list-row-title">${escapeHtml(b.title)}</div>
+            <div class="list-row-title">
+              <a class="list-row-link" href="/portal/bids/${escapeHtml(b.id)}">${escapeHtml(b.title)}</a>
+            </div>
             <div class="list-row-meta">
               <span class="status-pill status-${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
               <span>${dateStr}</span>
+              <a class="list-row-view" href="/portal/bids/${escapeHtml(b.id)}" aria-label="View bid: ${escapeHtml(b.title)}">View →</a>
             </div>
           </div>
           <div class="list-row-amount">${escapeHtml(formatCents(b.totalCents))}</div>
@@ -835,6 +845,232 @@ portal.get('/bids', requireCustomer, async (c) => {
     200,
     { 'Cache-Control': 'no-store' }
   );
+});
+
+// ============================================================================
+// §6b. GET /bids/:id — the customer's per-bid detail page (H7d.9)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.9 (2026-08-16) — Per-bid detail page for the
+ * customer. Resolves the H7c.4 deferred "polish pass may
+ * add a per-bid detail popup" comment. The page shows the
+ * bid's title, status, total, sent date, line items, notes,
+ * and a "Download PDF" link (when the bid has a rendered
+ * PDF in R2).
+ *
+ * The bid is scoped to the customer (the customerId
+ * filter is the auth boundary; a bid that doesn't belong
+ * to this customer returns null → 404). The page is
+ * dedicated (not a modal) — a modal would require
+ * client-side JS + a state machine; a dedicated page
+ * works without JS + is mobile-friendly + is shareable
+ * via URL.
+ *
+ * The id is constrained to 32-char hex via the route
+ * pattern (matches the operator-side /app/bids/:id pattern
+ * at app/src/index.ts:609 — 32-char hex covers cuid-style
+ * ids and prevents /portal/bids/new / /portal/bids/random
+ * from accidentally matching).
+ */
+portal.get('/bids/:id{[a-f0-9]{32}}', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const bidId = c.req.param('id');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  const orgRows = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, customer.orgId))
+    .limit(1);
+  const orgName = orgRows[0]?.name ?? 'your operator';
+
+  const bid = await getBidForCustomer(db, customer.customerId, bidId);
+  if (!bid) {
+    // 404 — the bid doesn't exist OR it doesn't belong
+    // to this customer. Never tell a customer "this bid
+    // exists but isn't yours."
+    return c.html(
+      renderPortalShell({
+        title: 'Bid not found',
+        orgName,
+        content: `
+          <div class="card">
+            <h1>Bid not found</h1>
+            <p class="lede">This bid doesn't exist or isn't available on your portal. If you expected to see it, contact ${escapeHtml(orgName)}.</p>
+            <a class="cta" href="/portal/bids">Back to bids</a>
+          </div>
+        `,
+      }),
+      404,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  // Audit log: 'bid_detail_viewed' (new action — distinct
+  // from 'bid_viewed' which is the list page). The
+  // detail view is a higher-intent action (the customer
+  // is engaging with the specific bid), so a separate
+  // audit row makes the funnel analysis cleaner.
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'bid_detail_viewed',
+    metadata: { ip, userAgent, bidId, lineItemCount: bid.lineItems.length },
+  });
+
+  const date = new Date(bid.createdAt);
+  const dateStr = `${MONTH_NAMES[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+  const sentStr = bid.sentAt
+    ? `Sent ${new Date(bid.sentAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+    : '';
+  // Line items. Each row: description + (sqft / hours if present) +
+  // total. The "scope" sub-line is a small muted text under the
+  // description (e.g. "1,200 sqft · 4.0 hrs" or "2.5 hrs").
+  const lineItemsHtml = bid.lineItems.length === 0
+    ? '<p class="lede">No line items on this bid.</p>'
+    : `<ul class="bid-detail-lines">${bid.lineItems.map((li) => {
+        const scopeParts: string[] = [];
+        if (li.sqft > 0) scopeParts.push(`${li.sqft.toLocaleString('en-US')} sqft`);
+        if (li.hoursX100 > 0) {
+          const hrs = (li.hoursX100 / 100).toFixed(1);
+          scopeParts.push(`${hrs} hrs`);
+        }
+        const scopeStr = scopeParts.length > 0
+          ? `<div class="bid-detail-line-scope">${scopeParts.map(escapeHtml).join(' · ')}</div>`
+          : '';
+        return `
+          <li class="bid-detail-line">
+            <div class="bid-detail-line-main">
+              <div class="bid-detail-line-name">${escapeHtml(li.description)}</div>
+              ${scopeStr}
+            </div>
+            <div class="bid-detail-line-amount">${escapeHtml(formatCents(li.totalCents))}</div>
+          </li>
+        `;
+      }).join('')}</ul>`;
+
+  // PDF link: only when the bid has a rendered PDF in R2.
+  // The link goes to /portal/bids/:id/pdf (the H7d.9
+  // PDF-serve route) which authenticates + checks the
+  // bid belongs to the customer + streams the PDF from
+  // R2. No "Download PDF" link when pdfR2Key is null
+  // (the bid was created but never had a PDF generated —
+  // shouldn't happen in practice but guard against it).
+  const pdfLink = bid.pdfR2Key
+    ? `<a class="bid-detail-pdf" href="/portal/bids/${escapeHtml(bid.id)}/pdf" target="_blank" rel="noopener">Download PDF →</a>`
+    : '';
+
+  // Notes: only show if present. The notes field is the
+  // operator's free-text on the bid; the customer may
+  // have not seen this context before (it's typically
+  // a "scope discussion" or "follow-up" note from the
+  // operator).
+  const notesHtml = bid.notes
+    ? `<div class="bid-detail-notes"><h2>Notes</h2><p>${escapeHtml(bid.notes).replace(/\n/g, '<br>')}</p></div>`
+    : '';
+
+  const content = `
+    <div class="card">
+      <a class="bid-detail-back" href="/portal/bids">← All bids</a>
+      <h1>${escapeHtml(bid.title)}</h1>
+      <div class="bid-detail-meta">
+        <span class="status-pill status-${escapeHtml(bid.status)}">${escapeHtml(bid.status)}</span>
+        <span>${dateStr}</span>
+        ${sentStr ? `<span>· ${escapeHtml(sentStr)}</span>` : ''}
+      </div>
+      <h2 class="bid-detail-section-title">Scope</h2>
+      ${lineItemsHtml}
+      <div class="bid-detail-totals">
+        <div class="bid-detail-total-row bid-detail-total-grand"><span>Total</span><span>${escapeHtml(formatCents(bid.totalCents))}</span></div>
+      </div>
+      ${notesHtml}
+      ${pdfLink}
+    </div>
+  `;
+  return c.html(
+    renderPortalShell({ title: bid.title, orgName, content }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// ============================================================================
+// §6c. GET /portal/bids/:id/pdf — PDF download (H7d.9)
+// ============================================================================
+//
+// Mounted on the portal sub-app at /portal/bids/:id/pdf
+// (the portal sub-app is mounted at /portal/* in index.ts).
+// The route streams the PDF binary from R2 after the
+// customer auth + ownership check. The customer opens the
+// URL directly from /portal/bids/:id (a "Download PDF →"
+// link with target="_blank"), so the browser either
+// renders the PDF inline (the Content-Disposition is
+// `inline`) or downloads it (when the user clicks the
+// browser's save button).
+//
+// Reuses the same pattern as the operator-side /share/:token/pdf
+// (app/src/routes/share.ts:140): the R2 object is returned
+// directly as a streaming Response (no buffering). The
+// customerId filter is the auth boundary — the customer
+// can only fetch PDFs for their own bids.
+
+portal.get('/bids/:id{[a-f0-9]{32}}/pdf', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const bidId = c.req.param('id');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  // Look up the bid, scoped to the customer.
+  const bid = await getBidForCustomer(db, customer.customerId, bidId);
+  if (!bid) {
+    return c.json(
+      { error: 'not_found', message: 'Bid not found.' },
+      404
+    );
+  }
+  if (!bid.pdfR2Key) {
+    return c.json(
+      { error: 'pdf_missing', message: 'No PDF is available for this bid yet.' },
+      404
+    );
+  }
+
+  // Audit log: 'bid_pdf_downloaded' (new action). The
+  // download is a higher-intent engagement signal than
+  // the detail view, so it gets its own audit row.
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'bid_pdf_downloaded',
+    metadata: { ip, userAgent, bidId },
+  });
+
+  // Stream the PDF from R2.
+  const r2 = c.env.TIDY_ASSETS;
+  if (!r2) {
+    return c.json({ error: 'storage_unavailable' }, 503);
+  }
+  const obj = await r2.get(bid.pdfR2Key);
+  if (!obj) {
+    return c.json(
+      { error: 'pdf_missing', message: 'The PDF is no longer available.' },
+      500
+    );
+  }
+  const filenameSafe = bid.title.replace(/[^a-zA-Z0-9-_. ]/g, '_').slice(0, 80);
+  const headers = new Headers();
+  headers.set('Content-Type', obj.httpMetadata?.contentType ?? 'application/pdf');
+  if (obj.size !== null) headers.set('Content-Length', String(obj.size));
+  headers.set('Content-Disposition', `inline; filename="tidy-proposal-${filenameSafe}.pdf"`);
+  // Short cache (30s) — the customer may re-open the page
+  // and the browser will refetch the PDF; longer would
+  // // risk staleness if the operator regenerates the PDF.
+  headers.set('Cache-Control', 'private, max-age=30');
+  return new Response(obj.body, { headers });
 });
 
 // ============================================================================
@@ -889,6 +1125,21 @@ portal.get('/invoices', requireCustomer, async (c) => {
       const dueStr = inv.dueDate
         ? `Due ${new Date(inv.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
         : '';
+      // The Pay button is shown for unpaid, non-void invoices.
+      // The link goes to /pay/:id — the public, unauthenticated
+      // payment page. The invoice id is the unguessable token;
+      // the customer doesn't need to be signed in to the portal
+      // to pay (the operator may have sent the pay link via
+      // email/SMS too). The button is a primary pill that
+      // stands out from the row but doesn't compete with the
+      // status pill. v2 M2+ H7d.9 (2026-08-16) — polish pass
+      // before H2 revisit; per CUSTOMER-PORTAL.md Phase 3
+      // ("invoices have a Pay button that hits Stripe's
+      // payment link").
+      const isPayable = inv.status !== 'paid' && inv.status !== 'void';
+      const payLink = isPayable
+        ? `<a class="row-pay" href="/pay/${escapeHtml(inv.id)}" rel="noopener">Pay ${escapeHtml(formatCents(inv.totalCents))}</a>`
+        : '';
       return `
         <li class="list-row">
           <div class="list-row-main">
@@ -899,6 +1150,7 @@ portal.get('/invoices', requireCustomer, async (c) => {
             </div>
           </div>
           <div class="list-row-amount">${escapeHtml(formatCents(inv.totalCents))}</div>
+          ${payLink}
         </li>
       `;
     }).join('');
@@ -1708,6 +1960,53 @@ portal.get('/settings/password', requireCustomer, (c) => {
   return c.html(
     renderPortalShell({ title: 'Set password', orgName: null, content }),
     200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// ============================================================================
+// §15. GET /portal/* — Tidy-branded 404 catch-all (H7d.9)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.9 (2026-08-16) — Tidy-branded 404 for any
+ * /portal/* path that didn't match a real route. The
+ * route is the LAST definition on the portal sub-app
+ * (after all the specific /portal/* + /portal/bids/:id
+ * + /portal/settings/* paths) so it only fires for
+ * unmatched paths. Returns 404 + a Tidy-branded page
+ * (the same shell as the rest of the portal).
+ *
+ * The 404 is intentionally NOT behind requireCustomer
+ * — if the customer is signed out and types a bad URL,
+ * we still want to show the same Tidy-branded "page
+ * not found" page (the customer isn't redirected to
+ * /portal/login because we don't know if the URL they
+ * were trying to reach is auth-required or not; the
+ * 404 is the safer answer).
+ *
+ * The page has 2 actions: "Back to dashboard" (for
+ * signed-in customers; falls back to "Back to sign in"
+ * if no cookie) and "Sign in" (the fallback). Both
+ * use the .secondary / .cta class set.
+ */
+portal.get('*', (c) => {
+  const cookieHeader = c.req.header('cookie') ?? '';
+  const hasSession = cookieHeader.includes('tidy_customer_session=');
+  const backHref = hasSession ? '/portal/dashboard' : '/portal/login';
+  const backLabel = hasSession ? 'Back to dashboard' : 'Back to sign in';
+  const content = `
+    <div class="card">
+      <h1>Page not found</h1>
+      <p class="lede">We couldn't find what you were looking for. The link may be out of date, or the page may have moved.</p>
+      <div class="portal-404-actions">
+        <a class="cta" href="${backHref}">${backLabel}</a>
+      </div>
+    </div>
+  `;
+  return c.html(
+    renderPortalShell({ title: 'Page not found', orgName: null, content }),
+    404,
     { 'Cache-Control': 'no-store' }
   );
 });

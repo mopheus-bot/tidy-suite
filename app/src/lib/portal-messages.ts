@@ -86,6 +86,113 @@ import * as schema from '../db/schema';
 // ============================================================================
 
 /**
+ * v2 M2+ H7d.9 (2026-08-16) — Get a single bid for a customer,
+ * scoped to the customer (the customerId filter is the auth
+ * boundary; a bid that doesn't belong to this customer
+ * returns null). Returns the bid header + its line items,
+ * ordered by sortOrder ascending.
+ *
+ * The function is the data source for /portal/bids/:id
+ * (the bid detail page added in the H7d.9 polish pass).
+ * The line items are joined via bidId; both rows are
+ * fetched in 2 queries (a JOIN would also work but the
+ * schema's bid_line_items table is its own table with its
+ * own FK; two queries is clearer).
+ *
+ * Returns null if the bid doesn't exist OR doesn't belong
+ * to the customer. The route handler renders a 404 in both
+ * cases (deliberately — never tell a customer "this bid
+ * exists but isn't yours").
+ */
+export async function getBidForCustomer(
+  db: ReturnType<typeof getDb>,
+  customerId: string,
+  bidId: string
+): Promise<
+  | {
+      id: string;
+      title: string;
+      status: string;
+      totalCents: number;
+      notes: string | null;
+      pdfR2Key: string | null;
+      sentAt: number | null;
+      viewedAt: number | null;
+      createdAt: number;
+      lineItems: Array<{
+        id: string;
+        description: string;
+        sqft: number;
+        hoursX100: number;
+        rateCentsPerHour: number;
+        totalCents: number;
+        sortOrder: number;
+      }>;
+    }
+  | null
+> {
+  const bidRows = await db
+    .select({
+      id: schema.bids.id,
+      title: schema.bids.title,
+      status: schema.bids.status,
+      totalCents: schema.bids.totalCents,
+      notes: schema.bids.notes,
+      pdfR2Key: schema.bids.pdfR2Key,
+      sentAt: schema.bids.sentAt,
+      viewedAt: schema.bids.viewedAt,
+      createdAt: schema.bids.createdAt,
+    })
+    .from(schema.bids)
+    .where(
+      and(
+        eq(schema.bids.id, bidId),
+        eq(schema.bids.customerId, customerId)
+      )
+    )
+    .limit(1);
+  if (bidRows.length === 0) return null;
+  const bid = bidRows[0]!;
+  const lineItemRows = await db
+    .select({
+      id: schema.bidLineItems.id,
+      description: schema.bidLineItems.description,
+      sqft: schema.bidLineItems.sqft,
+      hoursX100: schema.bidLineItems.hoursX100,
+      rateCentsPerHour: schema.bidLineItems.rateCentsPerHour,
+      totalCents: schema.bidLineItems.totalCents,
+      sortOrder: schema.bidLineItems.sortOrder,
+    })
+    .from(schema.bidLineItems)
+    .where(eq(schema.bidLineItems.bidId, bidId))
+    .orderBy(asc(schema.bidLineItems.sortOrder));
+  return {
+    id: bid.id,
+    title: bid.title,
+    status: bid.status,
+    totalCents: bid.totalCents,
+    notes: bid.notes,
+    pdfR2Key: bid.pdfR2Key,
+    sentAt: bid.sentAt ? bid.sentAt.getTime() : null,
+    viewedAt: bid.viewedAt ? bid.viewedAt.getTime() : null,
+    createdAt: bid.createdAt.getTime(),
+    lineItems: lineItemRows.map((r) => ({
+      id: r.id,
+      description: r.description,
+      sqft: r.sqft,
+      hoursX100: r.hoursX100,
+      rateCentsPerHour: r.rateCentsPerHour,
+      totalCents: r.totalCents,
+      sortOrder: r.sortOrder,
+    })),
+  };
+}
+
+// ============================================================================
+// §1a. listBidsForCustomer (original)
+// ============================================================================
+
+/**
  * Bids for this customer, newest first, cap 100.
  * Joins to `customers` is unnecessary — the FK is on
  * `bids.customerId` (the customer's id is the direct FK).
