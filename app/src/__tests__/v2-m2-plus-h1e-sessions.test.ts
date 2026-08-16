@@ -307,14 +307,35 @@ describe('v2 M2+ H1e — formatRelativeTime (unit)', () => {
 // ============================================================================
 
 describe('v2 M2+ H1e — extractSessionToken (unit)', () => {
-  it('returns the token from a `tidy_session_token=...` cookie header', () => {
-    const cookie = 'tidy_session_token=abc123; tidy_session_data=ignored-cache-value';
+  it('returns the token from a `tidy.session_token=...` cookie header (canonical better-auth form, dot separator)', () => {
+    // better-auth's createCookie helper builds the name as
+    // `${prefix}.${cookieName}` (with a DOT). Tidy's
+    // `cookiePrefix: 'tidy'` + better-auth's `session_token`
+    // = `tidy.session_token`. The original H1e helper had
+    // the wrong separator (underscore) — the live-verify
+    // caught it when the THIS DEVICE badge failed to
+    // appear on the current session row.
+    const cookie = 'tidy.session_token=abc123; tidy.session_data=ignored-cache-value';
     expect(extractSessionToken(cookie)).toBe('abc123');
   });
 
-  it('falls back to the `tidy_session=...` form for older better-auth configs', () => {
-    const cookie = 'tidy_session=legacy-token; other=foo';
+  it('returns the token from a `tidy.session=...` cookie header (canonical bare form)', () => {
+    const cookie = 'tidy.session=bare-token; other=foo';
+    expect(extractSessionToken(cookie)).toBe('bare-token');
+  });
+
+  it('falls back to the `tidy_session_token=...` form (legacy underscore separator)', () => {
+    // Older better-auth configs (or hand-rolled cookies)
+    // may use an underscore separator. The helper accepts
+    // both forms; the canonical dot form wins when both
+    // are present.
+    const cookie = 'tidy_session_token=legacy-token; other=foo';
     expect(extractSessionToken(cookie)).toBe('legacy-token');
+  });
+
+  it('falls back to the `tidy_session=...` form for the legacy bare-session cookie', () => {
+    const cookie = 'tidy_session=legacy-bare; other=foo';
+    expect(extractSessionToken(cookie)).toBe('legacy-bare');
   });
 
   it('returns null when the cookie header is empty or missing', () => {
@@ -324,7 +345,7 @@ describe('v2 M2+ H1e — extractSessionToken (unit)', () => {
   });
 
   it('handles a custom cookiePrefix (e.g. "better-auth" in dev)', () => {
-    const cookie = 'better-auth_session_token=dev-token';
+    const cookie = 'better-auth.session_token=dev-token';
     expect(extractSessionToken(cookie, 'better-auth')).toBe('dev-token');
   });
 
@@ -332,8 +353,17 @@ describe('v2 M2+ H1e — extractSessionToken (unit)', () => {
     // The cookieCache is for performance (avoid a DB hit on
     // every request). It doesn't contain the live session
     // token — we don't want to mistake it for one.
-    const cookie = 'tidy_session_data=cached-payload';
+    const cookie = 'tidy.session_data=cached-payload';
     expect(extractSessionToken(cookie)).toBeNull();
+  });
+
+  it('prefers the canonical dot form when both forms are present', () => {
+    // The canonical form is listed first in the candidates
+    // array, so it wins when both forms are in the header.
+    // This is a defensive check — in practice only one form
+    // is ever present.
+    const cookie = 'tidy.session_token=canonical; tidy_session_token=legacy';
+    expect(extractSessionToken(cookie)).toBe('canonical');
   });
 });
 
@@ -343,6 +373,14 @@ describe('v2 M2+ H1e — extractSessionToken (unit)', () => {
 
 describe('v2 M2+ H1e — summarizeSession (unit)', () => {
   it('marks the row that matches the currentToken as isCurrent=true', () => {
+    // v2 M2+ H1g polish (2026-08-16) — the second arg is
+    // the session row's `token` field (extracted from the
+    // signed cookie's first part). better-auth's signed
+    // session cookie is `<token>.<HMAC signature>` (per
+    // the setSignedCookie call at cookies/index.mjs:127,
+    // where the value is `session.session.token`). The
+    // `id` field is the row's primary key but is NOT
+    // what's stored in the cookie.
     const s = summarizeSession(
       {
         id: 'sess_1',
@@ -375,11 +413,30 @@ describe('v2 M2+ H1e — summarizeSession (unit)', () => {
     expect(s.isCurrent).toBe(false);
   });
 
+  it('does NOT match when the arg matches `id` but not `token` (regression test for the H1g polish)', () => {
+    // The H1g polish tried comparing against `id` instead
+    // of `token` (the cookie value is the session.token,
+    // not the session.id — verified by a live probe against
+    // /api/auth/list-sessions). If a future refactor
+    // accidentally swaps to `id`-comparison, this test
+    // fails.
+    const s = summarizeSession(
+      {
+        id: 'matching-id',
+        token: 'tok',
+        createdAt: new Date('2026-08-14T10:00:00Z'),
+        expiresAt: new Date('2026-09-13T10:00:00Z'),
+      },
+      'matching-id'
+    );
+    expect(s.isCurrent).toBe(false);
+  });
+
   it('falls back to createdAt for lastActiveAt when updatedAt is null (sessions that were never refreshed)', () => {
     const created = new Date('2026-08-15T10:00:00Z');
     const s = summarizeSession(
       {
-        id: 'sess_3',
+        id: 'sess_4',
         token: 'tok',
         createdAt: created,
         updatedAt: null,
@@ -396,7 +453,7 @@ describe('v2 M2+ H1e — summarizeSession (unit)', () => {
     // ISO strings. After response.json() they're strings.
     const s = summarizeSession(
       {
-        id: 'sess_4',
+        id: 'sess_5',
         token: 'tok',
         createdAt: '2026-08-15T10:00:00.000Z',
         updatedAt: '2026-08-15T11:30:00.000Z',

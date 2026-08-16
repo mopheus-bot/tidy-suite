@@ -36,7 +36,7 @@ export interface PasswordCheckResult {
   strength: 'weak' | 'fair' | 'strong';
 }
 
-const SYMBOL_REGEX = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~]/;
+const SYMBOL_REGEX = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~]/;
 const UPPER_REGEX = /[A-Z]/;
 const LOWER_REGEX = /[a-z]/;
 const NUMBER_REGEX = /[0-9]/;

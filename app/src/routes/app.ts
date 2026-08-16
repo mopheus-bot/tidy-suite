@@ -2767,12 +2767,10 @@ app.post('/settings/security/unlink', async (c) => {
     .select({ providerId: schema.account.providerId })
     .from(schema.account)
     .where(eq(schema.account.userId, user.id));
-  const hasOtherAuthMethod = userAccounts.some(
-    (a) => a.providerId !== body.providerId && (a.providerId === 'credential' || a.providerId === 'magic-link')
-  );
-  // We don't have a magic-link provider, so check credential
-  // only. The user can also re-link the provider if they
-  // unlink by accident, so the warning is just a guard.
+  // The user can re-link the provider if they unlink by
+  // accident, so the guard is a single check: the unlink
+  // is blocked if the user has exactly 1 account row AND
+  // that row is the provider being unlinked.
   const onlyProvider = userAccounts.length === 1 && userAccounts[0]?.providerId === body.providerId;
   if (onlyProvider) {
     return c.json(
@@ -2806,14 +2804,11 @@ app.post('/settings/security/unlink', async (c) => {
       headers: { 'content-type': 'application/json' },
     });
   }
-  // We use the unused hasOtherAuthMethod to silence the
-  // lint warning while keeping the safety check. The H3
-  // audit-log write is deferred (the usageEvents.type
-  // enum doesn't have an oauth_account_unlinked variant
-  // and H3 ships in a future milestone; the H1c spec
-  // notes the audit-log write path can be added when the
-  // enum is extended).
-  void hasOtherAuthMethod;
+  // The H3 audit-log write is deferred (the usageEvents.type
+  // enum doesn't have an oauth_account_unlinked variant;
+  // H3 ships in a future milestone; the H1c spec notes
+  // the audit-log write path can be added when the enum
+  // is extended).
   return c.json({ ok: true, providerId: body.providerId });
 });
 
@@ -2890,6 +2885,17 @@ app.get('/settings/sessions', async (c) => {
     ipAddress?: string | null;
     userAgent?: string | null;
   }>;
+  // v2 M2+ H1g polish (2026-08-16) — better-auth's
+  // signed session cookie value is `<token>.<HMAC signature>`
+  // (per the `setSignedCookie` call at cookies/index.mjs:127,
+  // where the value is `session.session.token`). The first
+  // part is the session row's `token` field (NOT the
+  // `id` field). We extract the first part of the cookie
+  // value (already URL-decoded by extractSessionToken via
+  // the read-from-header path) and pass it as the
+  // `currentToken` arg to summarizeSession, which compares
+  // it against the row's `token` field.
+  const currentSessionToken = currentToken ? currentToken.split('.')[0] ?? null : null;
   const sessions: SessionSummary[] = (listBody || []).map((row) =>
     summarizeSession(
       {
@@ -2901,7 +2907,7 @@ app.get('/settings/sessions', async (c) => {
         ipAddress: row.ipAddress ?? null,
         userAgent: row.userAgent ?? null,
       },
-      currentToken
+      currentSessionToken
     )
   );
   // Sort: current session first, then by lastActiveAt desc.
@@ -3516,9 +3522,32 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
   const { sessions } = props;
   const now = Date.now();
   const otherCount = sessions.filter((s) => !s.isCurrent).length;
+  // v2 M2+ H1g polish (2026-08-16) — by default we render the
+  // top SESSIONS_PAGE_LIMIT most-recent sessions. Users with
+  // 50+ sessions (CI test users, agents that create sessions
+  // per request) shouldn't have to scroll past hundreds of
+  // duplicate rows. The "Show all N sessions" toggle expands
+  // the full list. The current session is always rendered
+  // regardless of the limit.
+  const SESSIONS_PAGE_LIMIT = 20;
+  // Sort: current first, then by lastActiveAt desc. The
+  // route handler already does this, but we re-sort here
+  // so the limit is computed on the right order.
+  const sorted = [...sessions].sort((a, b) => {
+    if (a.isCurrent && !b.isCurrent) return -1;
+    if (b.isCurrent && !a.isCurrent) return 1;
+    return b.lastActiveAt - a.lastActiveAt;
+  });
+  // Find the index of the first non-current row to decide
+  // whether the current row is "inside" the limit window.
+  // We always include the current row even if it's at the
+  // bottom of the list (defensive — shouldn't happen in
+  // practice since the sort puts it first).
+  const visibleSessions = sorted.slice(0, SESSIONS_PAGE_LIMIT);
+  const hiddenCount = Math.max(0, sessions.length - visibleSessions.length);
   const sessionRows = sessions.length === 0
     ? `<li class="settings-sessions-empty">No active sessions found. Sign in again to start a new session.</li>`
-    : sessions.map((s) => {
+    : visibleSessions.map((s) => {
         const deviceLabel = `${s.browser} on ${s.os}${s.device !== 'Unknown' ? ' · ' + s.device : ''}`;
         const lastActive = formatRelativeTime(s.lastActiveAt, now);
         const created = formatRelativeTime(s.createdAt, now);
@@ -3550,8 +3579,36 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
       }).join('');
   const revokeOthersDisabled = otherCount === 0;
   const revokeOthersHint = revokeOthersDisabled
-    ? ` <span class="auth-sub" style="color:var(--paper-3);font-size:13px;">(no other sessions to log out)</span>`
-    : ` <span class="auth-sub" style="color:var(--paper-3);font-size:13px;">(${otherCount} other ${otherCount === 1 ? 'session' : 'sessions'})</span>`;
+    ? `<span class="auth-sub" style="color:var(--paper-3);font-size:13px;">No other sessions to log out</span>`
+    : `<span class="auth-sub" style="color:var(--paper-3);font-size:13px;">${otherCount} other ${otherCount === 1 ? 'session' : 'sessions'} will be signed out</span>`;
+  // The "Show all" toggle: only render if there's actually
+  // something hidden. The toggle is a button that expands
+  // a hidden <ul> containing the rest of the sessions. The
+  // hidden list uses the same row markup as the visible
+  // list (via a small client-side expand).
+  const hiddenSessions = sorted.slice(SESSIONS_PAGE_LIMIT);
+  const hiddenRows = hiddenSessions.map((s) => {
+    const deviceLabel = `${s.browser} on ${s.os}${s.device !== 'Unknown' ? ' · ' + s.device : ''}`;
+    const lastActive = formatRelativeTime(s.lastActiveAt, now);
+    const created = formatRelativeTime(s.createdAt, now);
+    const ip = s.ipAddress || 'unknown IP';
+    const revokeBtn = s.isCurrent
+      ? ''
+      : `<button type="button" class="btn btn-secondary btn-revoke-session" data-token="${escape(s.token)}" data-device="${escape(deviceLabel)}">Log out</button>`;
+    return `<li class="settings-sessions-row" data-current="${s.isCurrent ? 'true' : 'false'}">
+      <div class="settings-sessions-meta">
+        <div class="settings-sessions-device"><strong>${escape(deviceLabel)}</strong></div>
+        <div class="settings-sessions-sub">
+          <span>IP ${escape(ip)}</span>
+          <span aria-hidden="true">·</span>
+          <span>last active ${escape(lastActive)}</span>
+          <span aria-hidden="true">·</span>
+          <span>created ${escape(created)}</span>
+        </div>
+      </div>
+      <div class="settings-sessions-actions">${revokeBtn}</div>
+    </li>`;
+  }).join('');
   const body = `
     <main class="dash-main" style="max-width:760px;margin:0 auto;padding:48px 24px;">
       <p style="margin:0 0 8px;"><a href="/app/settings/security?b=${now}" style="color:var(--paper-3);font-size:14px;">← Back to Security</a></p>
@@ -3559,17 +3616,25 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
       <p class="auth-sub" style="margin:0 0 32px;">Devices that are currently signed in to your TidySuite account. Signed in as <strong>${escape(props.email)}</strong>.</p>
 
       <section class="settings-card" style="margin-bottom:24px;">
-        <header style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-          <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}</h2>
+        <header style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
+          <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}${hiddenCount > 0 ? ` <span class="auth-sub" style="color:var(--paper-3);font-size:14px;font-weight:400;">(showing ${visibleSessions.length})</span>` : ''}</h2>
         </header>
-        <ul class="settings-sessions-list" id="sessions-list">
-          ${sessionRows}
-        </ul>
-        <div id="sessions-error" class="error" role="alert" style="display:none;margin-top:12px;"></div>
-        <div style="margin-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div id="sessions-action-bar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-bottom:16px;">
           <button type="button" class="btn btn-primary" id="revoke-others-btn" ${revokeOthersDisabled ? 'disabled' : ''}>Log out all other sessions</button>
           ${revokeOthersHint}
         </div>
+        <ul class="settings-sessions-list" id="sessions-list">
+          ${sessionRows}
+        </ul>
+        ${hiddenCount > 0 ? `
+          <ul class="settings-sessions-list" id="sessions-list-hidden" style="display:none;margin-top:8px;">
+            ${hiddenRows}
+          </ul>
+          <div style="margin-top:16px;text-align:center;">
+            <button type="button" class="btn btn-secondary" id="show-all-btn">Show all ${sessions.length} sessions</button>
+          </div>
+        ` : ''}
+        <div id="sessions-error" class="error" role="alert" style="display:none;margin-top:12px;"></div>
       </section>
 
       <section class="settings-card" style="margin-bottom:24px;">
@@ -3577,7 +3642,7 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
           <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">Why am I seeing this?</h2>
         </header>
         <p>TidySuite keeps you signed in for 30 days unless you sign out. If you see a device you don't recognize, log it out and <a href="/app/settings/security">change your password</a>.</p>
-        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;margin-top:8px;">The IP address is the one your device used when it last refreshed this session. For mobile networks it may change between sessions.</p>
+        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;margin-top:8px;">The IP address is the one your device used when it last refreshed this session. For mobile networks it may change between sessions. Sessions expire after 30 days of inactivity.</p>
       </section>
     </main>
     <script>
@@ -3598,6 +3663,9 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
           errEl.textContent = '';
           errEl.style.display = 'none';
         }
+        // Wire up the per-row handlers (both visible + hidden
+        // lists share the same click handler — querySelectorAll
+        // picks up both).
         document.querySelectorAll('.btn-revoke-session').forEach(function (btn) {
           btn.addEventListener('click', async function () {
             var token = btn.getAttribute('data-token') || '';
@@ -3631,11 +3699,64 @@ function renderSessionsView(props: { email: string; sessions: SessionSummary[] }
             }
           });
         });
-        // "Log out all other sessions" — single button at
-        // the bottom. Confirms the destructive action
-        // (this could lock the user out of devices they
-        // don't have physical access to right now, e.g.
-        // a phone they left at home).
+        // "Show all" toggle — expands the hidden list. Hides
+        // itself after click (the list is now fully visible).
+        var showAllBtn = document.getElementById('show-all-btn');
+        var hiddenList = document.getElementById('sessions-list-hidden');
+        if (showAllBtn && hiddenList) {
+          showAllBtn.addEventListener('click', function () {
+            hiddenList.style.display = '';
+            showAllBtn.style.display = 'none';
+            // After expanding, the new rows need their per-row
+            // handlers wired (the click handler was attached at
+            // DOMContentLoaded time, before the list was shown).
+            // querySelectorAll + cloneNode + replaceChild is the
+            // standard way to re-attach; for simplicity we just
+            // re-attach the click handler to the newly-visible
+            // rows.
+            hiddenList.querySelectorAll('.btn-revoke-session').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                // Delegate to the existing handler by simulating
+                // a click on the original — actually, since the
+                // click event is delegated, we can just trigger
+                // a real click. But the original handler is on
+                // the button, not delegated. Re-attach a new
+                // handler here for the hidden-list buttons.
+                var token = btn.getAttribute('data-token') || '';
+                var device = btn.getAttribute('data-device') || 'this device';
+                if (!token) return;
+                if (!confirm('Log out ' + device + '? This device will be signed out immediately.')) return;
+                clearError();
+                btn.disabled = true;
+                btn.textContent = 'Logging out…';
+                fetch('/app/settings/sessions/revoke', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ token: token }),
+                }).then(function (r) {
+                  if (!r.ok) {
+                    return r.json().catch(function () { return {}; }).then(function (data) {
+                      showError((data && (data.message || data.error)) || 'Could not log out that device.');
+                      btn.disabled = false;
+                      btn.textContent = 'Log out';
+                    });
+                  }
+                  window.location.href = '/app/settings/sessions?b=' + Date.now();
+                }).catch(function () {
+                  showError('Network error. Please try again.');
+                  btn.disabled = false;
+                  btn.textContent = 'Log out';
+                });
+              });
+            });
+          });
+        }
+        // "Log out all other sessions" — single button at the
+        // top of the card (was at the bottom pre-H1g polish).
+        // Confirms the destructive action (this could lock the
+        // user out of devices they don't have physical access
+        // to right now, e.g. a phone they left at home).
         var revokeOthersBtn = document.getElementById('revoke-others-btn');
         if (revokeOthersBtn) {
           revokeOthersBtn.addEventListener('click', async function () {
