@@ -403,18 +403,16 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 
 | Slice | ✅ Done | 🟡 Partial | ⏳ Deferred | Total |
 |---|---|---|---|---|
-| §1.2 Capabilities | 5 | 3 | 9 | 17 |
-| §1.3 Data model | 5 | 0 | 3 | 8 |
-| §1.4 API | 3 | 2 | 9 | 14 |
-| §1.5 UI | 2 | 2 | 12 | 16 |
+| §1.2 Capabilities | 7 | 3 | 7 | 17 |
+| §1.3 Data model | 6 | 0 | 2 | 8 |
+| §1.4 API | 4 | 2 | 8 | 14 |
+| §1.5 UI | 5 | 2 | 9 | 16 |
 | §1.6 CSS | 6 | 0 | 0 | 6 |
-| §1.7 Tests | 4 | 2 | 5 | 11 |
+| §1.7 Tests | 5 | 2 | 4 | 11 |
 | §1.8 Q's | 3 | 0 | 0 | 3 |
-| **Total** | **28** | **9** | **38** | **75** |
+| **Total** | **36** | **9** | **30** | **75** |
 
-**H1a shipped: 28 of 75 reqs (37%). 9 partial (Turnstile opt-in via env). 38 deferred to H1b-g.**
-
-**H1b shipped: 8 of 75 reqs → 36 of 75 reqs (48%). 9 partial (still Turnstile). 30 deferred to H1c-g.**
+**H0 + H1a + H1b shipped (2026-08-15): 36 of 75 reqs (48%). 9 partial (Turnstile opt-in via env). 30 deferred to H1c-g.**
 
 ### 1.11 H1b — SHIPPED 2026-08-15 (email verification + 7d-toast → blocking-modal gate)
 
