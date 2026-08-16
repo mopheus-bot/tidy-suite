@@ -1133,6 +1133,20 @@ input[type="date"].form-search,
   font-size: 13px; color: #4a4458;
   margin-bottom: 14px;
 }
+/* v2 M2+ H7c.3b (2026-08-16) — The customer portal
+   sub-section in the customer popup. Two buttons sit
+   side-by-side: the toggle (Enable / Disable) and the
+   "Send sign-in link" (visible only when enabled). The
+   message row below the buttons surfaces API errors
+   (tier-locked, rate-limited, network) in a friendly
+   inline format. */
+.portal-access-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+  justify-content: flex-end;
+}
 /* The hidden HTML attribute should always win over the author
    stylesheet display values (form-section, form-row, etc. all
    set display: block by default, which would override the hidden
