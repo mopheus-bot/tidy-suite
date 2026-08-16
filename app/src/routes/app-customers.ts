@@ -358,6 +358,18 @@ appCustomers.get('/', async (c) => {
     queryParam: 'customer',
     apiPrefix: '/api/customers',
     supportsCreate: true,
+    // v2 M2+ H7d.1 (2026-08-16) — The portal-access sub-section
+    // needs `portalAccessEnabled` + the canonical contactEmail
+    // (the form field has it, but the H7c.3b inline script
+    // wanted a single source of truth). The shared script
+    // fetches this URL when the popup opens, stashes the JSON
+    // on popup.dataset.customData, and dispatches
+    // 'entity-popup-custom-data' on the document. The H7c.3b
+    // inline script listens for the event and populates the
+    // portal-access section. Replaces the H7c.3b double-fetch
+    // (the shared script + the inline script both fetched
+    // /api/customers/:id).
+    customDataUrl: ({ entityId }) => '/api/customers/' + encodeURIComponent(entityId),
     renderBody: ({ mode }) => {
       // NAV-RESTRUCTURE PR 3 form parity (2026-08-12). The
       // create-mode + view-mode bodies use the SAME form-row
@@ -453,13 +465,15 @@ appCustomers.get('/', async (c) => {
             </div>
           </div>
           <script>
-            // v2 M2+ H7c.3b — Customer portal access toggle.
-            // The shared entity-popup script loaded the
-            // customer data via GET /api/customers/:id and
-            // populated the form fields. This inline script
-            // reads the customer ID from the popup, fetches
-            // the customer data (cached in the popup's
-            // form state if present), and wires the 2
+            // v2 M2+ H7c.3b + H7d.1 (2026-08-16) — Customer portal
+            // access toggle. The shared entity-popup script has
+            // a customDataUrl config that fetches
+            // /api/customers/:id when the popup opens and stashes
+            // the response on popup.dataset.customData + dispatches
+            // 'entity-popup-custom-data' on the document. This
+            // inline script listens for the event (no more
+            // double-fetch + no more 50ms setTimeout dance — the
+            // event IS the synchronization point). Wires the 2
             // buttons: the toggle + the send-invite.
             (function () {
               var popup = document.currentScript && document.currentScript.parentElement;
@@ -467,10 +481,6 @@ appCustomers.get('/', async (c) => {
                 popup = popup.parentElement;
               }
               if (!popup) return;
-              // The shared script sets the popup's
-              // data-entity-id on open. We listen for the
-              // entity-popup-opened event (the shared script
-              // dispatches it).
               var section = popup.querySelector('[data-popup="portal-access-section"]');
               var toggleBtn = popup.querySelector('[data-action="portal-access-toggle"]');
               var sendInviteBtn = popup.querySelector('[data-action="portal-access-send-invite"]');
@@ -505,43 +515,47 @@ appCustomers.get('/', async (c) => {
                 }
               }
 
-              // The shared script reads the customer data
-              // and stashes it on the popup's data-populated
-              // attribute. We use the entity-popup-opened
-              // event (or the form-mode='view' becoming
-              // visible) to populate the section.
-              function populateFromPopup() {
-                // The shared script doesn't expose the
-                // loaded customer object directly, but
-                // the form fields are populated. We read
-                // the contactEmail value as a proxy for
-                // "has email" + use a custom data attribute
-                // the shared script could set in the
-                // future. For H7c.3b, we do a separate
-                // fetch to get the canonical state.
-                var contactEmailInput = popup.querySelector('[data-form-field="contactEmail"]');
-                var hasEmail = !!(contactEmailInput && contactEmailInput.value && contactEmailInput.value.trim());
-                var customerId = popup.getAttribute('data-entity-id');
-                if (!customerId) {
+              // v2 M2+ H7d.1 — No more double-fetch. The shared
+              // script (configured with customDataUrl on the
+              // customer popup config) fetches
+              // /api/customers/:id when the popup opens, stashes
+              // the result, and dispatches
+              // 'entity-popup-custom-data' on the document. We
+              // listen for the event + read the data.
+              function populateFromCustomData(data) {
+                if (!data || !data.customer) {
                   section.hidden = true;
                   return;
                 }
-                fetch('/api/customers/' + encodeURIComponent(customerId), {
-                  credentials: 'same-origin',
-                  headers: { 'Accept': 'application/json' }
-                })
-                  .then(function (r) { return r.json(); })
-                  .then(function (data) {
-                    if (!data || !data.customer) {
-                      section.hidden = true;
-                      return;
-                    }
-                    setStatus(!!data.customer.portalAccessEnabled, !!(data.customer.contactEmail && data.customer.contactEmail.trim()));
-                  })
-                  .catch(function () {
-                    section.hidden = true;
-                  });
+                setStatus(!!data.customer.portalAccessEnabled, !!(data.customer.contactEmail && data.customer.contactEmail.trim()));
               }
+
+              // Initial state for a freshly-opened popup: section
+              // hidden until the customData event fires. This
+              // avoids showing the section in its "Disabled"
+              // default before the real data arrives.
+              section.hidden = true;
+
+              document.addEventListener('entity-popup-custom-data', function (e) {
+                if (!e.detail) return;
+                // The event is document-level (multiple popups
+                // could share). Filter by entityId so only the
+                // open customer popup reacts.
+                var openId = popup.getAttribute('data-entity-id');
+                if (openId && e.detail.entityId === openId) {
+                  populateFromCustomData(e.detail.data);
+                }
+              });
+              document.addEventListener('entity-popup-custom-data-error', function (e) {
+                if (!e.detail) return;
+                var openId = popup.getAttribute('data-entity-id');
+                if (openId && e.detail.entityId === openId) {
+                  // Hide the section on fetch error (no stale
+                  // state). The user can close + reopen the
+                  // popup to retry.
+                  section.hidden = true;
+                }
+              });
 
               function showMessage(text, isError) {
                 if (!text) {
@@ -615,18 +629,6 @@ appCustomers.get('/', async (c) => {
                   sendInviteBtn.disabled = false;
                   showMessage('Network error. Please try again.', true);
                 });
-              });
-
-              // Populate when the popup opens. The shared
-              // script dispatches 'entity-popup-opened' on
-              // the document; we listen for the customer
-              // popup opening.
-              document.addEventListener('entity-popup-opened', function (e) {
-                if (e.detail && e.detail.entityName === 'customer') {
-                  // Small delay so the shared script's
-                  // fetch + form population finishes first.
-                  setTimeout(populateFromPopup, 50);
-                }
               });
             })();
           </script>
