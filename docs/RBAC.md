@@ -1,6 +1,8 @@
 # RBAC.md — Role-based access control refactor (H0)
 
-> **Status (2026-08-15):** PLAN, **all 5 open questions LOCKED 2026-08-15.** This is the H0 PR that ships BEFORE everything in [`DB-HARDEN.md`](./DB-HARDEN.md) (H1-H6). The role model must be locked before H1 (MFA) wires roles to feature gates, H2 (service providers) needs `requireManager`, and H3 (activity page) needs `requireActivityAccess`.
+> **Status (2026-08-15):** **SHIPPED 2026-08-15 to `tidyhq.app` (Worker `deadbeef-0000-4000-8000-000000000001`).** 3 migrations applied (0043 expands the `members.role` CHECK to 7 values, 0044 backfills the `crew` type's role to `'crew'`, 0045 creates `permission_grants`). 9 call sites refactored from `requireRole/hasRoleAtLeast` to `requireCapability/can` (per §1.1). 33 source-read tests pass (1098/1098 total). Role chip in topbar + 41-capability matrix modal verified live. Role-change modal opens from the entity-popup's "Change role" button (owner-only, gated to `members.update_role`; hidden for self + last owner). The 7-role enum is enforced at the DB, schema, and validator layers (PATCH + invite). `app/scripts/verify-h0-rbac.cjs` is the live-verify (7/7 steps pass on `tidyhq.app`).
+>
+> **Earlier (2026-08-15):** PLAN, **all 5 open questions LOCKED 2026-08-15.** This is the H0 PR that ships BEFORE everything in [`DB-HARDEN.md`](./DB-HARDEN.md) (H1-H6). The role model must be locked before H1 (MFA) wires roles to feature gates, H2 (service providers) needs `requireManager`, and H3 (activity page) needs `requireActivityAccess`.
 >
 > **Author:** Morgan Getkin (with user direction 2026-08-15).
 > **Supersedes:** the `V2-PLAN.md` "Q4.2: per-org data isolation hardening" stub (this is the role model, not the isolation concern — those are separate PRs); the inline `requireRole(...)` calls scattered across 18 routes (replaced by a central `can()` helper + capability matrix).
@@ -457,11 +459,14 @@ The `GET /api/orgs/:id/members/:userId/permissions` endpoint is the foundation f
 
 **`/app/team/roster` (existing, updated):**
 
-- Each member row gets a "Change role" button (owner-only; gated to `members.update_role`)
-- Click → opens a confirmation modal showing the 7 roles + a one-line description each
-- Confirm → POSTs the PATCH to `/api/orgs/:id/members/:userId/role`
-- The change is logged to `auditLog` (action: `role_changed`, metadata: `{ fromRole, toRole, byUserId }`)
-- The new role takes effect on the user's next request (the `members` row is updated, the session middleware re-reads it on every request)
+- The page uses a card-based layout (entity-cards; each card opens an entity-popup on click). The popup for a member shows their name, email, role pill, joined date, and an actions row.
+- The actions row has a "Change role" button (owner-only; gated to `members.update_role`; hidden for self + last owner — the server enforces, but the client reflects the guard for clarity).
+- Click "Change role" → opens a confirmation modal showing the 7 roles + a one-line description each (the 4 new roles — `manager`, `accountant`, `crew`, `viewer` — have tier-gated labels in the UI: "Manager (Pro+)", "Accountant (Pro+)", "Crew", "Viewer (Pro+)").
+- Confirm → PATCH `/api/orgs/:id/members/:userId/role` with `{ role: <selected> }`
+- The change is logged to `auditLog` (action: `role_changed`, metadata: `{ fromRole, toRole, byUserId }`) — audit log UI is H3.
+- The new role takes effect on the user's next request (the `members` row is updated, the session middleware re-reads it on every request).
+- The "Invite teammate" form (also in the actions row) exposes all 7 roles — owners can invite for any non-owner role; owner is set via the role PATCH after acceptance (intentional — promotes are separate from invites).
+- **Implementation note (added 2026-08-15 during live-verify):** the original H0 plan said "each member row gets a Change role button". The live page uses a card layout, not a row layout, so the button is inside the entity-popup, not on the card. The capability matrix modal (topbar chip) is unchanged from the original plan.
 
 **`/app/settings/profile` (existing, updated):**
 
