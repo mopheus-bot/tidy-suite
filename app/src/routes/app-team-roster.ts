@@ -98,6 +98,11 @@ function renderTeamPage(opts: {
   const membersRows = members.map((m) => {
     const isSelf = m.userId === user.id;
     const isLastOwner = m.role === 'owner' && members.filter((x) => x.role === 'owner').length === 1;
+    // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the inline <select>
+    // was a 3-role list (owner/admin/member). With 7 roles, the
+    // dropdown became unreadable. The new pattern is a "Change
+    // role" button that opens a modal showing the 7 roles with
+    // descriptions. Owner-only. Gated by 'members.update_role'.
     return `
       <tr data-member-id="${escapeAttr(m.id)}" data-user-id="${escapeAttr(m.userId)}">
         <td>
@@ -105,14 +110,11 @@ function renderTeamPage(opts: {
           <div class="muted mono" style="font-size:12px;">${escape(m.user?.email ?? '')}</div>
         </td>
         <td>
-          <select class="role-select" data-user-id="${escapeAttr(m.userId)}" ${!isOwner ? 'disabled' : ''}>
-            <option value="owner" ${m.role === 'owner' ? 'selected' : ''}>Owner</option>
-            <option value="admin" ${m.role === 'admin' ? 'selected' : ''}>Admin</option>
-            <option value="member" ${m.role === 'member' ? 'selected' : ''}>Member</option>
-          </select>
+          <span class="role-chip role-chip-${escape(m.role)}" data-member-role-chip>${escape(m.role)}</span>
         </td>
         <td class="muted">${m.acceptedAt ? formatDate(m.acceptedAt) : '—'}</td>
         <td style="text-align:right;">
+          <button class="btn-ghost btn-change-role" data-user-id="${escapeAttr(m.userId)}" data-user-name="${escapeAttr(m.user?.name ?? '')}" data-current-role="${escape(m.role)}" ${!isOwner ? 'disabled' : ''}>Change role</button>
           <button class="btn-ghost btn-remove-member" data-user-id="${escapeAttr(m.userId)}" data-user-name="${escapeAttr(m.user?.name ?? '')}" ${!isOwner || isLastOwner ? 'disabled' : ''} title="${isLastOwner ? 'Cannot remove the last owner' : 'Remove this member'}">Remove</button>
         </td>
       </tr>`;
@@ -405,6 +407,22 @@ function renderTeamPage(opts: {
     ${entityPopupScript({ entityName: 'member', queryParam: 'member', apiPrefix: '/api/orgs', supportsCreate: false, renderBody: () => '', renderActions: () => '' })}
     ${entityPopupScript({ entityName: 'invite', queryParam: 'invite', apiPrefix: '/api/orgs', supportsCreate: true, renderBody: () => '', renderActions: () => '' })}
 
+    <!-- v2 M2+ H0 (RBAC refactor, 2026-08-15) — role-change modal.
+         Owner-only. The "Change role" button on each member row
+         opens this modal. Confirm → POST /api/orgs/:id/members/:userId/role
+         (gated by requireCapability('members.update_role')). -->
+    <div class="role-change-modal-overlay" id="roleChangeModal" role="dialog" aria-modal="true" aria-labelledby="roleChangeModalTitle" hidden>
+      <div class="role-change-modal">
+        <h2 class="role-change-modal-title" id="roleChangeModalTitle">Change role for <span data-popup="role-change-user"></span></h2>
+        <p class="role-change-modal-subtitle">Select a new role. The change is logged to the audit log.</p>
+        <div data-popup="role-change-options"></div>
+        <div class="role-change-modal-actions">
+          <button type="button" class="btn btn-ghost" data-action="close-role-change">Cancel</button>
+          <button type="button" class="btn btn-primary" data-action="confirm-role-change" disabled>Change role</button>
+        </div>
+      </div>
+    </div>
+
     <script>
       (function () {
         var orgId = ${JSON.stringify(org.id)};
@@ -625,6 +643,132 @@ function renderTeamPage(opts: {
           }
         });
       })();
+
+      // v2 M2+ H0 (RBAC refactor, 2026-08-15) — role-change modal.
+      // Owner-only. The "Change role" button on each member row
+      // opens this modal. The modal shows the 7 roles with
+      // descriptions. Confirm → POST /api/orgs/:id/members/:userId/role
+      // (gated by requireCapability('members.update_role')).
+      // The change is logged to the audit log (per H3).
+      (function () {
+        var modal = document.getElementById('roleChangeModal');
+        if (!modal) return;
+        var selectedRole = null;
+        var targetUserId = null;
+        var targetUserName = null;
+        var lastFocus = null;
+
+        var ROLE_OPTIONS = [
+          { role: 'owner',      label: 'Owner',      desc: 'The org belongs to them. Billing, member roles, org-delete.' },
+          { role: 'admin',      label: 'Admin',      desc: 'All data + manage members + manage service providers.' },
+          { role: 'manager',    label: 'Manager',    desc: 'Regional manager. All customer/bid/contract ops. Pro+ tier only.' },
+          { role: 'accountant', label: 'Accountant', desc: 'Invoices + payments only. Never sees bid pricing. Pro+ tier only.' },
+          { role: 'member',     label: 'Member',     desc: 'Day-to-day ops. Create customers, bids, contracts, schedule jobs.' },
+          { role: 'crew',       label: 'Crew',       desc: 'Field worker. /app/crew surface only. Clock in/out.' },
+          { role: 'viewer',     label: 'Viewer',     desc: 'Read-only on /app. For investors, board members, auditors. Pro+ tier only.' },
+        ];
+
+        function openModal(userId, userName, currentRole) {
+          lastFocus = document.activeElement;
+          targetUserId = userId;
+          targetUserName = userName;
+          selectedRole = null;
+          modal.querySelector('[data-popup="role-change-user"]').textContent = userName;
+          // Render the 7 role options.
+          var optionsHtml = ROLE_OPTIONS.map(function (opt) {
+            var selectedCls = opt.role === currentRole ? ' role-change-option-selected' : '';
+            return '<div class="role-change-option' + selectedCls + '" data-role-option="' + opt.role + '">'
+              + '<div class="role-change-option-name">' + opt.label + '</div>'
+              + '<div class="role-change-option-description">' + opt.desc + '</div>'
+              + '</div>';
+          }).join('');
+          modal.querySelector('[data-popup="role-change-options"]').innerHTML = optionsHtml;
+          // Disable the confirm button until a role is selected.
+          var confirmBtn = modal.querySelector('[data-action="confirm-role-change"]');
+          if (confirmBtn) confirmBtn.disabled = true;
+          modal.hidden = false;
+          document.body.style.overflow = 'hidden';
+        }
+        function closeModal() {
+          modal.hidden = true;
+          document.body.style.overflow = '';
+          if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+        }
+
+        // Wire the "Change role" buttons.
+        document.querySelectorAll('[data-action="change-role"]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            openModal(
+              btn.getAttribute('data-user-id'),
+              btn.getAttribute('data-user-name'),
+              btn.getAttribute('data-current-role')
+            );
+          });
+        });
+        // Wire the role option clicks.
+        modal.addEventListener('click', function (e) {
+          var opt = e.target.closest('[data-role-option]');
+          if (!opt) return;
+          var role = opt.getAttribute('data-role-option');
+          selectedRole = role;
+          // Highlight the selected option.
+          modal.querySelectorAll('[data-role-option]').forEach(function (el) {
+            el.classList.toggle('role-change-option-selected', el.getAttribute('data-role-option') === role);
+          });
+          // Enable the confirm button.
+          var confirmBtn = modal.querySelector('[data-action="confirm-role-change"]');
+          if (confirmBtn) confirmBtn.disabled = false;
+        });
+        // Wire the close button + backdrop click + Escape.
+        modal.querySelector('[data-action="close-role-change"]').addEventListener('click', closeModal);
+        modal.addEventListener('click', function (e) {
+          if (e.target === modal) closeModal();
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && !modal.hidden) closeModal();
+        });
+        // Wire the confirm button.
+        modal.querySelector('[data-action="confirm-role-change"]').addEventListener('click', async function () {
+          if (!selectedRole || !targetUserId) return;
+          var confirmBtn = modal.querySelector('[data-action="confirm-role-change"]');
+          if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Saving...'; }
+          try {
+            var orgId = window.location.pathname.split('/')[3] || ''; // /app/team/roster/:orgId
+            // The route is PATCH /api/orgs/:id/members/:userId/role
+            // (per the team.ts handler in app/src/routes/team.ts).
+            var res = await fetch('/api/orgs/' + orgId + '/members/' + targetUserId + '/role', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ role: selectedRole })
+            });
+            if (!res.ok) {
+              var err = await res.json().catch(function () { return {}; });
+              toast(err.message || 'Failed to change role', 'error');
+              if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Change role'; }
+              return;
+            }
+            toast('Role updated to ' + selectedRole, 'success');
+            // Reload the page to reflect the new state.
+            // The bfcache-bust query param is the load-bearing
+            // pattern for state-changing navigations (per
+            // page.ts's bfcache handler).
+            var bust = '?b=' + Date.now();
+            window.location.href = window.location.pathname + bust;
+          } catch (err) {
+            toast('Network error', 'error');
+            if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Change role'; }
+          }
+        });
+      })();
+
+      // Wire the new "Change role" button (replaces the old
+      // inline <select> from the pre-H0 era).
+      document.querySelectorAll('.btn-change-role').forEach(function (btn) {
+        btn.setAttribute('data-action', 'change-role');
+        btn.setAttribute('data-user-id', btn.getAttribute('data-user-id') || '');
+        btn.setAttribute('data-user-name', btn.getAttribute('data-user-name') || '');
+        btn.setAttribute('data-current-role', btn.getAttribute('data-current-role') || '');
+      });
     </script>
   `;
   return renderShell({
