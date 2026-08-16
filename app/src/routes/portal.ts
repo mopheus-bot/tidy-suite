@@ -93,6 +93,13 @@ import {
   consumeMagicLinkAndCreateSession,
   writeCustomerPortalAuditLog,
 } from '../lib/portal-auth';
+import {
+  formatCents,
+  formatServiceDate,
+  listBidsForCustomer,
+  listInvoicesForCustomer,
+  listServicesForCustomer,
+} from '../lib/portal-messages';
 import { renderPortalShell, escapeHtml } from '../lib/portal-render';
 
 // ============================================================================
@@ -519,5 +526,251 @@ portal.post('/logout', requireCustomer, async (c) => {
   await revokeAndClearCustomerSession(c);
   return c.redirect('/portal/login', 302);
 });
+
+// ============================================================================
+// §6. GET /bids — the customer's bid history (H7c.2b)
+// ============================================================================
+
+/**
+ * The customer's bid history. Read-only — the customer
+ * can't create bids (the operator does that). The page
+ * shows every bid the customer has been on (any status),
+ * newest first, capped at 100. Each row shows the bid
+ * title + status pill + total + date.
+ *
+ * The page load fires a 'bid_viewed' audit log row (new
+ * action; follows the H7a "actions are added per feature"
+ * pattern). The audit fires per page load, not per row —
+ * the customer's "viewing the bids list" is the event.
+ */
+portal.get('/bids', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  // 1. Look up the org name for the topbar.
+  const orgRows = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, customer.orgId))
+    .limit(1);
+  const orgName = orgRows[0]?.name ?? 'your operator';
+
+  // 2. The bid list (capped at 100, newest first).
+  const bids = await listBidsForCustomer(db, customer.customerId);
+
+  // 3. Audit log: 'bid_viewed' (the page load).
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'bid_viewed',
+    metadata: { ip, userAgent, count: bids.length },
+  });
+
+  // 4. Render. The bid list is a list of cards (the same
+  // .card primitive from the dashboard). Each card shows
+  // title + status pill + total + date. The H7c.4 polish
+  // pass may add a per-bid detail popup.
+  let bidsContent: string;
+  if (bids.length === 0) {
+    bidsContent = `
+      <div class="card">
+        <h1>Your bids</h1>
+        <p class="lede">No bids yet. When your operator sends you a proposal, it'll show up here.</p>
+        <a class="cta" href="/portal/dashboard">Back to dashboard</a>
+      </div>
+    `;
+  } else {
+    const rows = bids.map((b) => {
+      const date = new Date(b.createdAt);
+      const dateStr = `${MONTH_NAMES[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+      return `
+        <li class="list-row">
+          <div class="list-row-main">
+            <div class="list-row-title">${escapeHtml(b.title)}</div>
+            <div class="list-row-meta">
+              <span class="status-pill status-${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
+              <span>${dateStr}</span>
+            </div>
+          </div>
+          <div class="list-row-amount">${escapeHtml(formatCents(b.totalCents))}</div>
+        </li>
+      `;
+    }).join('');
+    bidsContent = `
+      <div class="card">
+        <h1>Your bids</h1>
+        <p class="lede">Every proposal ${escapeHtml(orgName)} has sent you, newest first.</p>
+        <ul class="list">${rows}</ul>
+        <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
+      </div>
+    `;
+  }
+  return c.html(
+    renderPortalShell({ title: 'Bids', orgName, content: bidsContent }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// ============================================================================
+// §7. GET /invoices — the customer's invoice list (H7c.2b)
+// ============================================================================
+
+/**
+ * The customer's invoice list. Read-only — the customer
+ * can see the invoice + the "Pay" link (which goes to
+ * Stripe's payment link), but can't pay in-place. The
+ * page shows every invoice (any status), newest first,
+ * capped at 100.
+ *
+ * The 'invoice_viewed' audit log action fires on page
+ * load. (The H7c.2c polish may add a "Mark as paid"
+ * webhook for when the customer pays via the Stripe link;
+ * that's a future integration.)
+ */
+portal.get('/invoices', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  const orgRows = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, customer.orgId))
+    .limit(1);
+  const orgName = orgRows[0]?.name ?? 'your operator';
+
+  const invoices = await listInvoicesForCustomer(db, customer.customerId);
+
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'invoice_viewed',
+    metadata: { ip, userAgent, count: invoices.length },
+  });
+
+  let invoicesContent: string;
+  if (invoices.length === 0) {
+    invoicesContent = `
+      <div class="card">
+        <h1>Your invoices</h1>
+        <p class="lede">No invoices yet. When ${escapeHtml(orgName)} sends you an invoice, it'll show up here.</p>
+        <a class="cta" href="/portal/dashboard">Back to dashboard</a>
+      </div>
+    `;
+  } else {
+    const rows = invoices.map((inv) => {
+      const dueStr = inv.dueDate
+        ? `Due ${new Date(inv.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+        : '';
+      return `
+        <li class="list-row">
+          <div class="list-row-main">
+            <div class="list-row-title">Invoice ${escapeHtml(inv.invoiceNumber)}</div>
+            <div class="list-row-meta">
+              <span class="status-pill status-${escapeHtml(inv.status)}">${escapeHtml(inv.status)}</span>
+              ${dueStr ? `<span>${escapeHtml(dueStr)}</span>` : ''}
+            </div>
+          </div>
+          <div class="list-row-amount">${escapeHtml(formatCents(inv.totalCents))}</div>
+        </li>
+      `;
+    }).join('');
+    invoicesContent = `
+      <div class="card">
+        <h1>Your invoices</h1>
+        <p class="lede">Every invoice ${escapeHtml(orgName)} has sent you, newest first.</p>
+        <ul class="list">${rows}</ul>
+        <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
+      </div>
+    `;
+  }
+  return c.html(
+    renderPortalShell({ title: 'Invoices', orgName, content: invoicesContent }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// ============================================================================
+// §8. GET /services — the customer's upcoming service schedule (H7c.2b)
+// ============================================================================
+
+/**
+ * The customer's upcoming service schedule. Read-only —
+ * the operator schedules jobs; the customer sees them.
+ * Filters to startAt >= now; soonest first; capped at 50.
+ * Each row shows the building name + the formatted date +
+ * the status pill.
+ *
+ * The 'service_viewed' audit log action fires on page
+ * load.
+ */
+portal.get('/services', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  const orgRows = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, customer.orgId))
+    .limit(1);
+  const orgName = orgRows[0]?.name ?? 'your operator';
+
+  const services = await listServicesForCustomer(db, customer.customerId);
+
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'service_viewed',
+    metadata: { ip, userAgent, count: services.length },
+  });
+
+  let servicesContent: string;
+  if (services.length === 0) {
+    servicesContent = `
+      <div class="card">
+        <h1>Upcoming visits</h1>
+        <p class="lede">No upcoming visits scheduled. When ${escapeHtml(orgName)} adds a visit to your schedule, it'll show up here.</p>
+        <a class="cta" href="/portal/dashboard">Back to dashboard</a>
+      </div>
+    `;
+  } else {
+    const rows = services.map((s) => `
+      <li class="list-row">
+        <div class="list-row-main">
+          <div class="list-row-title">${escapeHtml(s.buildingName ?? 'Visit')}</div>
+          <div class="list-row-meta">
+            <span>${escapeHtml(formatServiceDate(s.startAt))}</span>
+            <span class="status-pill status-${escapeHtml(s.status)}">${escapeHtml(s.status)}</span>
+          </div>
+        </div>
+      </li>
+    `).join('');
+    servicesContent = `
+      <div class="card">
+        <h1>Upcoming visits</h1>
+        <p class="lede">Your scheduled visits with ${escapeHtml(orgName)}, soonest first.</p>
+        <ul class="list">${rows}</ul>
+        <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
+      </div>
+    `;
+  }
+  return c.html(
+    renderPortalShell({ title: 'Services', orgName, content: servicesContent }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+const MONTH_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
 
 export default portal;

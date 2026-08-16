@@ -67,6 +67,7 @@ import {
   writeCustomerPortalAuditLog,
   consumeMagicLinkAndCreateSession,
 } from '../lib/portal-auth';
+import { listMessagesForCustomer } from '../lib/portal-messages';
 import { trySendEmail } from '../lib/email';
 import { customerMagicLink } from '../lib/email-templates';
 
@@ -550,6 +551,70 @@ customer.post('/login', async (c) => {
 customer.post('/logout', requireCustomer, async (c) => {
   const revoked = await revokeAndClearCustomerSession(c);
   return c.json({ ok: true, revoked });
+});
+
+// ============================================================================
+// §7. GET /messages (H7c.2b, 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7c.2b — Customer's thread read API.
+ *
+ * Returns the customer's messages, oldest first,
+ * paginated by `sent_at` cursor. The H7c.2c /portal/messages
+ * page reads this; the future customer-side SDK + the
+ * H7c.3 operator-side outbound comms integration can also
+ * call it.
+ *
+ * Auth: requireCustomer (the customer is the only one who
+ * can read their own thread). The query filters by
+ * customerId from c.get('customer').customerId — no other
+ * customer can be read.
+ *
+ * Pagination: the `cursor` query param is the `sent_at` of
+ * the last message in the previous page. The query returns
+ * messages with `sent_at > cursor`. Default page size is
+ * 50; `limit` caps it at 200.
+ *
+ * Response shape:
+ *   { messages: [{ id, sentBy, operatorUserId, body, sentAt, readAt }, ...],
+ *     nextCursor: <ms epoch> | null }
+ *
+ * No audit log row on this endpoint (the audit fires from
+ * the page load — /portal/messages calls
+ * markCustomerMessagesRead + writes 'message_viewed'; the
+ * JSON API is a read API for non-browser callers + the page).
+ */
+customer.get('/messages', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const cursorStr = c.req.query('cursor');
+  const limitStr = c.req.query('limit');
+
+  const cursor = cursorStr ? parseInt(cursorStr, 10) : null;
+  let limit = limitStr ? parseInt(limitStr, 10) : 50;
+  if (!Number.isFinite(limit) || limit <= 0) limit = 50;
+  if (limit > 200) limit = 200;
+
+  const messages = await listMessagesForCustomer(
+    db,
+    customer.customerId,
+    cursor,
+    limit
+  );
+
+  // The next cursor is the sentAt of the last message in
+  // this page, or null if the page is short (no more).
+  const nextCursor =
+    messages.length === limit && messages.length > 0
+      ? messages[messages.length - 1]!.sentAt
+      : null;
+
+  return c.json({
+    ok: true,
+    messages,
+    nextCursor,
+  });
 });
 
 export default customer;
