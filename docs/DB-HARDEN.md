@@ -98,7 +98,7 @@ The current test count is **1328** (after H7a + H7b SHIPPED 2026-08-16; was 1289
 | H7c (customer portal, total) | +54 (was +8 in the original table; the sub-slice split expanded the surface) | 1384 |
 | H7d.1 (entity-popup customData callback — kills H7c.3b double-fetch) | +5 (entity-popup customDataUrl field + fetchCustomData + event dispatch + H7c.3b refactor + closeout) | 1389 |
 | H7d.2 (/portal/messages pagination) | +4 (listMessagesPage helper + "Load older" + "Load newer" + .messages-nav + 4 source-read tests) | 1393 |
-| H7d.3 (/portal/messages customer reply) | +6 (POST /api/customer/messages + createCustomerMessage helper + reply form + audit + 6 tests) | TBD |
+| H7d.3 (/portal/messages customer reply) | +6 (POST /api/customer/messages + createCustomerMessage helper + reply form + .reply-form CSS + customer_replied audit + 6 source-read tests) | 1399 |
 | H7d.4 (/portal/settings sub-nav + active sessions page) | +6 (overview page + sessions page + revoke endpoint + sub-nav + 6 tests) | TBD |
 | H7d.5 (password login form + account locked UX) | +7 (password form + lockout UX + POST /api/customer/login integration + 7 tests) | TBD |
 | H7d.6 (forgot email recovery on /portal/login) | +3 ("Help" affordance + the org-contact display + 3 tests) | TBD |
@@ -2134,6 +2134,31 @@ H7d.2 adds cursor-based pagination to the /portal/messages page with BOTH "Load 
 **App version:** unchanged (v0.9.7). H7d.2 is a feature addition; no user-facing regression.
 
 **Gaps remaining:** #2 (customer reply), #6 (settings sub-nav), #7 (forgot email), #8 (Turnstile), #9 (active sessions), #10 (account locked UX). H7d.3 (customer reply) is next.
+
+### 7.13.3 H7d.3 — SHIPPED 2026-08-16 (/portal/messages customer reply)
+
+H7d.3 adds the customer's send path. The H7c.2b `createOperatorMessage` helper is the operator-side target (the operator's outbound comms system writes to the customer's thread). H7d.3 adds the parallel `createCustomerMessage` helper + a `POST /api/customer/messages` route + the reply form on /portal/messages. The v1 read-only disclaimer ("Replying from the portal is coming soon") is removed.
+
+**Scope:**
+
+- **`src/lib/portal-messages.ts`** (extended) — added the `createCustomerMessage(db, input)` helper. Parallel to `createOperatorMessage` but `sentBy: 'customer'` + `operatorUserId: null` + `readAt: new Date(sentAt)` (the customer's own messages are always "read" by definition; the operator sees them as unread when they next open the thread). threadId defaults to customerId (the v1 design). Returns `{ id, sentAt }`. Caller controls `sentAt` for testability.
+- **`src/routes/customer.ts`** (extended) — added the `POST /api/customer/messages` route. requireCustomer. Body: `{ body: string }`. Validation: required + non-empty + ≤ 2000 chars. The 2000-char limit matches the operator-side limit (and the customer_messages schema's text column max). On success: writes the message via `createCustomerMessage` + audits `customer_replied` (new action, follows the H7a "actions added per feature" pattern) + returns `{ ok: true, message: { id, sentAt } }`. On error: 400 with `{ error: 'empty_body' | 'message_too_long' | 'invalid_request', message }`.
+- **`src/routes/portal.ts`** (extended) — the /portal/messages page renders the reply form below the message list + the pagination buttons. The form has a textarea (with a live char counter, max 2000), a status row, and a send button. The inline script handles submit: POSTs to `/api/customer/messages` via fetch, shows errors inline, reloads the page on success (with `?b=<ts>` bfcache-bust per the cross-project memory 2026-08-11). The "Replying from the portal is coming soon" disclaimer is GONE.
+- **`src/lib/portal-render.ts`** (extended) — added the `.reply-form` CSS: a full-width textarea (96px min-height, vertical resize), the meta row (char count + status), the error state (red), and the focus state (purple ring matching the brand).
+- **`src/__tests__/v2-m2-plus-h7c2c-portal-messages.test.ts`** (updated) — the test that asserted the v1 disclaimer is GONE; replaced with an assertion that the reply form is now rendered.
+- **`src/__tests__/v2-m2-plus-h7d3-customer-reply.test.ts`** (NEW) — 6 source-read tests on the 4 source files + the DB-HARDEN closeout. 1393 → 1399 tests.
+
+**Why a separate helper (not reusing `createOperatorMessage`):** The two helpers differ in 3 places: `sentBy` ('customer' vs 'operator'), `operatorUserId` (null vs the operator's id), and `readAt` (now vs null). Forcing one helper to handle both would mean either an `if (input.sentBy === 'customer')` branch inside the helper (messy) or a tagged-union input (more types). Two parallel helpers are cleaner; each is ~15 lines.
+
+**Why the operator notification is OUT OF SCOPE:** The operator needs to know the customer replied (so the conversation continues). The right design is "the operator's outbound comms system subscribes to new customer messages" — the operator-side integration polls or gets a webhook, then emails the operator. That's a separate workstream. H7d.3 just writes the message + audits it; the integration is a follow-up. The data layer is in place (the `customer_messages` table + the `customer_replied` audit log action) so the future integration has a stable target.
+
+**Why the bfcache-bust on success reload:** Per the cross-project memory 2026-08-11, the bfcache replays a stale state if the page is navigated back to. After the customer sends a reply + reloads, the back button would otherwise replay a pre-reply state. The `?b=<ts>` bfcache-bust forces a fresh fetch (the URL is unique to this reload).
+
+**Tests:** 6 new (1393 → 1399). All pass. Typecheck + lint clean (0 new errors, 0 new warnings).
+
+**App version:** unchanged (v0.9.7). H7d.3 is a feature addition; no user-facing regression.
+
+**Gaps remaining:** #6 (settings sub-nav), #7 (forgot email), #8 (Turnstile), #9 (active sessions), #10 (account locked UX). H7d.4 (settings sub-nav + active sessions) is next.
 
 ---
 

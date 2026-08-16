@@ -434,6 +434,57 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   border-color: rgba(102, 51, 153, 0.4);
   text-decoration: none;
 }
+/* v2 M2+ H7d.3 (2026-08-16) — Customer reply form on
+   /portal/messages. The form sits below the message list
+   + the pagination buttons. The textarea is full-width;
+   the meta row (char count + status) sits below; the
+   send button is the full-width primary pill (matches
+   the .cta style). The error state is red. */
+.reply-form {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(36, 21, 56, 0.08);
+}
+.reply-form label {
+  margin-bottom: 8px;
+}
+.reply-form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid rgba(36, 21, 56, 0.18);
+  border-radius: 10px;
+  font-family: var(--sans);
+  font-size: 15px;
+  color: var(--ink);
+  line-height: 1.5;
+  resize: vertical;
+  min-height: 96px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.reply-form textarea:focus {
+  outline: 0;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
+.reply-form-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.6);
+}
+.reply-form-count {
+  font-variant-numeric: tabular-nums;
+}
+.reply-form-status {
+  font-weight: 600;
+}
+.reply-form-status-error {
+  color: var(--danger);
+}
 /* v2 M2+ H7c.3c (2026-08-16) — The /portal/settings/
    password page. The 5 password rules flip from gray
    (not met) to green (met) as the customer types. */

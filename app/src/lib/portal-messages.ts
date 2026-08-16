@@ -44,6 +44,10 @@
  *     handler in H7c.2 (the operator-side integration is a
  *     separate workstream; the helper exists for that future
  *     caller + the live-verify).
+ *   createCustomerMessage(db, input) — H7d.3 — the
+ *     customer's send path. Called by the POST /api/customer/
+ *     messages route. Parallel to createOperatorMessage
+ *     but sentBy='customer' + readAt=sentAt.
  *
  * Format helpers:
  *   formatCents(cents) — "$1,234.56" (locked format; the
@@ -530,7 +534,65 @@ export async function markCustomerMessagesRead(
 }
 
 // ============================================================================
-// §8. createOperatorMessage
+// §8. createCustomerMessage (H7d.3 — 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.3 (2026-08-16) — Create a customer-sent message
+ * in the customer's thread. Parallel to `createOperatorMessage`
+ * but `sentBy: 'customer'`, no `operatorUserId`, and the
+ * caller doesn't need to know the orgId (the helper reads
+ * it from the customer's record).
+ *
+ * Called by the `POST /api/customer/messages` route (the
+ * customer's reply path on the portal). The audit log
+ * `customer_replied` action fires from the route handler
+ * (the helper is data-only).
+ *
+ * threadId defaults to customerId (the v1 design — one
+ * thread per customer; future iterations may split
+ * threads per-bid / per-invoice).
+ *
+ * Read_at is set to "now" (the customer just wrote the
+ * message; the customer's own messages are always
+ * "read" by definition). The operator sees the message
+ * as unread when they next open the customer's thread.
+ *
+ * Returns the created row's id + sentAt. Sent_at is
+ * caller-controlled via `input.sentAt` (the route
+ * handler passes Date.now() — the helper doesn't read
+ * the clock itself, so tests can pin a known timestamp).
+ */
+export async function createCustomerMessage(
+  db: ReturnType<typeof getDb>,
+  input: {
+    id: string;
+    customerId: string;
+    orgId: string;
+    body: string;
+    threadId?: string;
+    sentAt?: number;
+  }
+): Promise<{ id: string; sentAt: number }> {
+  const threadId = input.threadId ?? input.customerId;
+  const sentAt = input.sentAt ?? Date.now();
+  await db.insert(schema.customerMessages).values({
+    id: input.id,
+    customerId: input.customerId,
+    orgId: input.orgId,
+    threadId,
+    sentBy: 'customer',
+    operatorUserId: null,
+    body: input.body,
+    sentAt: new Date(sentAt),
+    readAt: new Date(sentAt),
+    createdAt: new Date(sentAt),
+  });
+  return { id: input.id, sentAt };
+}
+
+// ============================================================================
+// §9. createOperatorMessage
 // ============================================================================
 
 /**
@@ -577,7 +639,7 @@ export async function createOperatorMessage(
 }
 
 // ============================================================================
-// §9. Format helpers
+// §10. Format helpers
 // ============================================================================
 
 /**

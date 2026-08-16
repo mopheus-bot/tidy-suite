@@ -70,7 +70,7 @@ import {
   writeCustomerPortalAuditLog,
   consumeMagicLinkAndCreateSession,
 } from '../lib/portal-auth';
-import { listMessagesForCustomer } from '../lib/portal-messages';
+import { listMessagesForCustomer, createCustomerMessage } from '../lib/portal-messages';
 import { trySendEmail } from '../lib/email';
 import { customerMagicLink } from '../lib/email-templates';
 
@@ -617,6 +617,100 @@ customer.get('/messages', requireCustomer, async (c) => {
     ok: true,
     messages,
     nextCursor,
+  });
+});
+
+// ============================================================================
+// §7.5. POST /messages (H7d.3, 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.3 (2026-08-16) — Customer-side message send
+ * path. The customer can reply to the operator's messages
+ * from the portal. The /portal/messages page has a reply
+ * form (textarea + send button) that POSTs here.
+ *
+ * Per DB-HARDEN.md §7.13 (H7d plan) + §7.12 gap #2:
+ *   H7d.3 ships the customer's send path. The H7c.2b
+ *   `createOperatorMessage` helper is the operator-side
+ *   target (the operator's outbound comms system writes
+ *   to the customer's thread). H7d.3 adds the parallel
+ *   `createCustomerMessage` helper + this route.
+ *
+ * Body: { body: string }
+ * Auth: requireCustomer (the customer is writing to their
+ *   own thread; the operator doesn't have a path to
+ *   impersonate the customer from the operator-side).
+ *
+ * Validation:
+ *   - body is required, non-empty, ≤ 2000 chars (matches
+ *     the operator-side limit per the customer_messages
+ *     schema).
+ *   - Customer must have portal access enabled (the
+ *     requireCustomer middleware enforces this).
+ *
+ * Audit: 'customer_replied' (new action, follows the
+ *   H7a "actions added per feature" pattern).
+ *
+ * Response: 200 { ok: true, message: { id, sentAt } }
+ *   On 400: { error: 'invalid_request' | 'message_too_long' | 'empty_body' }
+ *
+ * The integration with the operator's outbound comms
+ * system (so the operator gets an email "the customer
+ * replied") is a SEPARATE workstream. H7d.3 just writes
+ * the message; the operator-side notification is a
+ * follow-up.
+ */
+customer.post('/messages', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  let body: { body?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_request', message: 'Request body must be JSON.' }, 400);
+  }
+  const messageBody = typeof body.body === 'string' ? body.body : '';
+  const trimmed = messageBody.trim();
+  if (trimmed.length === 0) {
+    return c.json({ error: 'empty_body', message: 'Message body is required.' }, 400);
+  }
+  if (messageBody.length > 2000) {
+    return c.json({ error: 'message_too_long', message: 'Message body is too long (max 2000 characters).' }, 400);
+  }
+
+  // v2 M2+ H7d.3 — Write the message. The helper sets
+  // sentBy='customer' + readAt=sentAt (the customer's own
+  // messages are always "read" by definition). threadId
+  // defaults to customerId (the v1 design — one thread
+  // per customer; future iterations may split threads
+  // per-bid / per-invoice).
+  const sentAt = Date.now();
+  const messageId = `msg_${customer.customerId}_${sentAt}_${Math.random().toString(36).slice(2, 10)}`;
+  const result = await createCustomerMessage(db, {
+    id: messageId,
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    body: messageBody,
+    sentAt,
+  });
+
+  // Audit log: 'customer_replied' (new action; the
+  // H7c.2b 'message_viewed' fires on page load; this
+  // fires on reply).
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'customer_replied',
+    metadata: { ip, userAgent, messageId: result.id, sentAt: result.sentAt, bodyLength: messageBody.length },
+  });
+
+  return c.json({
+    ok: true,
+    message: { id: result.id, sentAt: result.sentAt },
   });
 });
 

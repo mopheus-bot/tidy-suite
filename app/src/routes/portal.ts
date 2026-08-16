@@ -803,11 +803,10 @@ const MONTH_NAMES = [
 // ============================================================================
 
 /**
- * The customer's messages thread, oldest-first, read-only
- * in v1. The customer sees the whole conversation (both
- * their messages AND the operator's replies); the customer
- * can't reply yet (that's H7d.3 — coming next in this
- * series).
+ * The customer's messages thread, oldest-first. H7d.3
+ * (2026-08-16) adds a reply form at the bottom of the
+ * thread; the customer can now send messages back to
+ * the operator (the v1 read-only disclaimer is gone).
  *
  * The page calls markCustomerMessagesRead on initial load
  * (the customer's "reading" is implicit in the page load
@@ -821,6 +820,15 @@ const MONTH_NAMES = [
  * params. The helper (listMessagesPage, H7d.2) returns
  * { messages, hasMoreOlder, hasMoreNewer } so the page
  * can show/hide the nav buttons.
+ *
+ * v2 M2+ H7d.3 (2026-08-16) — Customer reply. The reply
+ * form posts to POST /api/customer/messages (the H7d.3
+ * route). The form has a textarea (with a char counter
+ * to match the 2000-char limit) + a send button. The
+ * form submits via fetch; on success the page reloads
+ * to show the new message. The 'Replying from the portal
+ * is coming soon' disclaimer is GONE (the customer can
+ * now reply).
  */
 portal.get('/messages', requireCustomer, async (c) => {
   const db = getDb(c.env.DB);
@@ -933,6 +941,81 @@ portal.get('/messages', requireCustomer, async (c) => {
     const newerButton = newerHref
       ? `<a class="messages-nav" href="${escapeHtml(newerHref)}">↓ Load newer messages</a>`
       : '';
+    // v2 M2+ H7d.3 (2026-08-16) — Customer reply form.
+    // The form posts to /api/customer/messages (the H7d.3
+    // route). The inline script handles the submit: it
+    // POSTs via fetch, shows the success/error inline, and
+    // reloads the page on success to show the new message.
+    // The char counter is a small UX touch (matches the
+    // 2000-char server-side limit).
+    const replyForm = `
+      <form id="reply-form" class="reply-form" data-msg-endpoint="/api/customer/messages" data-redirect="/portal/messages" novalidate>
+        <label for="reply-body">Reply to ${escapeHtml(orgName)}</label>
+        <textarea id="reply-body" name="body" rows="4" maxlength="2000" required placeholder="Type your reply here…"></textarea>
+        <div class="reply-form-meta">
+          <span class="reply-form-count"><span id="reply-count">0</span> / 2000</span>
+          <span class="reply-form-status" id="reply-status"></span>
+        </div>
+        <button id="reply-submit" type="submit" class="cta">Send reply</button>
+      </form>
+      <script>
+        (function () {
+          var form = document.getElementById('reply-form');
+          var body = document.getElementById('reply-body');
+          var count = document.getElementById('reply-count');
+          var status = document.getElementById('reply-status');
+          var submit = document.getElementById('reply-submit');
+          if (!form || !body || !count || !status || !submit) return;
+          // Live char counter.
+          body.addEventListener('input', function () {
+            count.textContent = String(body.value.length);
+          });
+          // Submit handler.
+          form.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            var text = body.value.trim();
+            if (!text) {
+              status.textContent = 'Type a message first.';
+              status.className = 'reply-form-status reply-form-status-error';
+              return;
+            }
+            submit.disabled = true;
+            submit.textContent = 'Sending…';
+            status.textContent = '';
+            status.className = 'reply-form-status';
+            fetch(form.getAttribute('data-msg-endpoint'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ body: body.value })
+            }).then(function (r) {
+              return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; });
+            }).then(function (res) {
+              if (res.ok) {
+                // Success — reload the page to show the new
+                // message in the thread. The bfcache-bust is
+                // needed (per the cross-project memory 2026-08-11):
+                // the back button would otherwise replay a
+                // pre-reply state.
+                var redirect = form.getAttribute('data-redirect') + '?b=' + Date.now();
+                window.location.href = redirect;
+                return;
+              }
+              submit.disabled = false;
+              submit.textContent = 'Send reply';
+              var msg = (res.body && (res.body.message || res.body.error)) || 'Could not send. Please try again.';
+              status.textContent = msg;
+              status.className = 'reply-form-status reply-form-status-error';
+            }).catch(function () {
+              submit.disabled = false;
+              submit.textContent = 'Send reply';
+              status.textContent = 'Network error. Please try again.';
+              status.className = 'reply-form-status reply-form-status-error';
+            });
+          });
+        })();
+      </script>
+    `;
     messagesContent = `
       <div class="card">
         <h1>Messages</h1>
@@ -940,7 +1023,7 @@ portal.get('/messages', requireCustomer, async (c) => {
         <ul class="messages">${rows}</ul>
         ${olderButton}
         ${newerButton}
-        <p class="message-note">Replying from the portal is coming soon. For now, just reply to ${escapeHtml(orgName)}'s email.</p>
+        ${replyForm}
         <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
       </div>
     `;
