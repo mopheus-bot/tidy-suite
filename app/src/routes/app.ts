@@ -2861,32 +2861,37 @@ app.get('/settings/sessions', async (c) => {
     );
   }
   const listBody = (await listResp.json()) as Array<{
-    session: {
-      id: string;
-      token: string;
-      // better-auth's better-call response is JSON-serialized;
-      // Date fields arrive as ISO strings. We coerce via
-      // `new Date(...)` in summarizeSession (toEpochMs handles
-      // both Date and number). We type the fields loosely here
-      // (Date | string | number) to cover both the runtime
-      // shape (Date) and the JSON shape (string).
-      createdAt: Date | string | number;
-      updatedAt?: Date | string | number | null;
-      expiresAt: Date | string | number;
-      ipAddress?: string | null;
-      userAgent?: string | null;
-    };
+    // better-auth's list-sessions runtime response is a
+    // FLAT array of session rows — the type declaration
+    // in @types/better-call says the rows are wrapped in
+    // { session: { session: {...}, user: {...} } }, but
+    // the actual JSON is just the session shape at the
+    // top level (per the OpenAPI schema at
+    // better-auth's session.mjs:387 — `items: { $ref:
+    // "#/components/schemas/Session" }` — and per the
+    // probe response from a live /api/auth/list-sessions
+    // call). The type is wrong; the runtime is right.
+    // We type the fields loosely (Date | string | number)
+    // because better-call JSON-serializes Date fields to
+    // ISO strings over the wire.
+    id: string;
+    token: string;
+    createdAt: Date | string | number;
+    updatedAt?: Date | string | number | null;
+    expiresAt: Date | string | number;
+    ipAddress?: string | null;
+    userAgent?: string | null;
   }>;
   const sessions: SessionSummary[] = (listBody || []).map((row) =>
     summarizeSession(
       {
-        id: row.session.id,
-        token: row.session.token,
-        createdAt: row.session.createdAt,
-        updatedAt: row.session.updatedAt ?? null,
-        expiresAt: row.session.expiresAt,
-        ipAddress: row.session.ipAddress ?? null,
-        userAgent: row.session.userAgent ?? null,
+        id: row.id,
+        token: row.token,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt ?? null,
+        expiresAt: row.expiresAt,
+        ipAddress: row.ipAddress ?? null,
+        userAgent: row.userAgent ?? null,
       },
       currentToken
     )
