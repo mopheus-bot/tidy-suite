@@ -98,6 +98,7 @@ import {
   listCustomerPortalSessions,
   revokeCustomerPortalSession,
 } from '../lib/portal-auth';
+import { setCustomerSessionCookie } from '../lib/auth-customer-middleware';
 import { turnstileSiteKey } from '../lib/auth-turnstile';
 import {
   formatCents,
@@ -501,18 +502,22 @@ portal.get('/login', (c) => {
  * invite row before DELETE).
  */
 async function renderVerifyResult(args: {
+  c: any;
   outcome: 'success' | 'expired' | 'used' | 'disabled' | 'unknown';
   redirectTo?: string;
 }): Promise<Response> {
-  const { outcome, redirectTo } = args;
+  const { c, outcome, redirectTo } = args;
   if (outcome === 'success' && redirectTo) {
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: redirectTo,
-        'Cache-Control': 'no-store',
-      },
-    });
+    // v2 M2+ H7d.8 hotfix (2026-08-16) — Use Hono's
+    // c.redirect() (not new Response()) so the
+    // context's set-cookie headers (added by
+    // setCustomerSessionCookie just before this call)
+    // are included in the 302 response. A raw
+    // `new Response(null, { status: 302, headers: ... })`
+    // drops the context's cookies — that's the bug
+    // the live-verify caught (the cookie was created
+    // in the DB but never made it to the browser).
+    return c.redirect(redirectTo, 302);
   }
   let title = 'Sign-in link problem';
   let body = 'This sign-in link is no longer valid. Request a new one and try again.';
@@ -552,18 +557,28 @@ portal.get('/verify', async (c) => {
   const userAgent = c.req.header('user-agent') ?? null;
 
   if (!token) {
-    return renderVerifyResult({ outcome: 'unknown' });
+    return renderVerifyResult({ c, outcome: 'unknown' });
   }
 
   const result = await consumeMagicLinkAndCreateSession(db, { token, ip, userAgent });
 
   if (result.ok) {
+    // v2 M2+ H7d.8 hotfix (2026-08-16) — Set the
+    // session cookie on the redirect response. The
+    // helper created the session row in the DB; without
+    // the cookie the customer can't authenticate on
+    // /portal/dashboard. The H7b JSON
+    // /api/customer/magic-link/verify route does the
+    // same call; the /portal/verify page route was
+    // missing it.
+    setCustomerSessionCookie(c, result.session.token, result.session.expiresAt);
     return renderVerifyResult({
+      c,
       outcome: 'success',
       redirectTo: '/portal/dashboard',
     });
   }
-  return renderVerifyResult({ outcome: result.reason });
+  return renderVerifyResult({ c, outcome: result.reason });
 });
 
 // ============================================================================

@@ -498,8 +498,14 @@ try {
     bad(`POST /api/customer/magic-link/request returned ${res.status}`, JSON.stringify(res.json).slice(0, 300));
   }
   if (res.json && res.json.orgs && res.json.orgs.length === 2) {
-    const orgIds = res.json.orgs.map(o => o.id).sort();
-    if (orgIds[0] === testOrgId && orgIds[1] === testOrg2Id) {
+    // v2 M2+ H7d.8 hotfix (2026-08-16) — Use set
+    // membership (not sorted index) because the org
+    // ids sort differently than the locals (the
+    // testOrg2Id has "2" in it, which sorts before
+    // "_" alphabetically). The previous sort()
+    // comparison was order-fragile.
+    const orgIds = new Set(res.json.orgs.map(o => o.id));
+    if (orgIds.has(testOrgId) && orgIds.has(testOrg2Id)) {
       ok('multi-org response includes both test org ids');
     } else {
       bad('multi-org response missing one of the test orgs', JSON.stringify(res.json.orgs));

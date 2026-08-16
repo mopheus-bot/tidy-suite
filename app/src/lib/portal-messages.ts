@@ -77,7 +77,7 @@
  *   (the requireCustomer middleware guarantees the session
  *   is valid + portalAccessEnabled=1).
  */
-import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, isNull, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 
@@ -222,7 +222,14 @@ export async function listServicesForCustomer(
     .where(
       and(
         eq(schema.buildings.customerId, customerId),
-        sql`${schema.scheduleEntries.startAt} >= ${new Date(now).toISOString()}`
+        // v2 M2+ H7d.8 hotfix (2026-08-16) — Pass the
+        // integer epoch ms (not an ISO string). The
+        // column is `integer timestamp_ms`; SQLite
+        // does TEXT comparison with the ISO string
+        // (which never matches). Passing the integer
+        // directly makes SQLite do NUMERIC comparison,
+        // which is what we want.
+        gte(schema.scheduleEntries.startAt, new Date(now))
       )
     )
     .orderBy(asc(schema.scheduleEntries.startAt))
