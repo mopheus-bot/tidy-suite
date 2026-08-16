@@ -52,6 +52,11 @@ import {
   requireTier,
   type AppContext,
 } from '../lib/auth-middleware';
+// v2 M2+ H0 (RBAC refactor, 2026-08-15) — capability-based
+// middleware. The crew.invite + crew.force_clock_in capabilities
+// are the action-level gates; the tier gate (corporate) is a
+// product-level gate (only Corporate customers can have crews).
+import { requireCapability } from '../lib/permissions';
 import { createAuth } from '../lib/auth';
 import { haversineMeters, isValidLatLng, formatDistance } from '../lib/geo';
 import { recordEvent } from '../lib/usage-events';
@@ -85,7 +90,7 @@ const crew = new Hono<AppContext>();
 // POST /api/crew/invite — office owner/admin invites a crew member.
 // Auth + role + tier are stacked middleware; they run in order and
 // each can short-circuit with the appropriate error response.
-crew.post('/invite', requireAuth, requireRole('owner', 'admin'), requireTier('corporate'), async (c) => {
+crew.post('/invite', requireAuth, requireCapability('crew.invite'), requireTier('corporate'), async (c) => {
   const org = c.get('org');
   if (!org) return c.json({ error: 'unauthorized' }, 401);
   const me = c.get('user');
@@ -564,7 +569,7 @@ crew.post('/clock-out', async (c) => {
 // ever" policy. M3 keeps the safety valve per the user's
 // 2026-08-11 sign-off.
 
-crew.post('/force-clock-in', requireRole('owner', 'admin'), requireTier('corporate'), async (c) => {
+crew.post('/force-clock-in', requireCapability('crew.force_clock_in'), requireTier('corporate'), async (c) => {
   const org = c.get('org');
   if (!org) return c.json({ error: 'unauthorized' }, 401);
   const me = c.get('user');
