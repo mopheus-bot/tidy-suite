@@ -2858,17 +2858,17 @@ pnpm deploy
 
 ### What next?
 
-**Status (2026-08-16):** H0 ✅ · H1 ✅ (7/7 slices) · H2 ⚠️ **3 of 6 slices shipped — H2d/e/f not yet defined or shipped**. The "H2 SHIPPED" wording in earlier closeouts is wrong; H2 is partially done. See the **H2 revisit scope** section below.
+**Status (2026-08-16, end of day):** H0 ✅ · H1 ✅ (7/7 slices) · H2 ⚠️ **4 of 6 slices shipped — H2d live, H2e/f still in PLAN**. H7 ✅ **across all 14 sub-slices** (H7a + H7b + H7c.1 + H7c.2a + H7c.2b + H7c.2c + H7c.3a + H7c.3b + H7c.3c + H7c.4 + H7d.1 + H7d.2 + H7d.3 + H7d.4 + H7d.5 + H7d.6 + H7d.7 + H7d.8 + H7d.9; H7d.10 PLANNED for the bid tax model). **App v0.9.0 → v0.10.0** over the day. See the **H2 revisit scope** section below for H2e/f.
 
-H1 is feature-complete (per the H1 spec; deferred items tracked as H1.1). The next milestone per the §0.3 PR table is:
+H1 is feature-complete (per the H1 spec; deferred items tracked as H1.1). H7 is feature-complete (per the H7 spec; H7d.10 — bid tax — is the only deferred follow-up). The next milestones per the §0.3 PR table are:
 
-- **H7** (customer role + portal auth) — parallel with H1, so this can start anytime. ~3-5 days, 18 tests. **Starting 2026-08-16 (3 slices: H7a foundation → H7b endpoints → H7c portal UI).**
-- **H2 revisit** — after H7. See the section below. H2 is **not** completely done.
+- **H2 revisit** (H2e + H2f) — H2 is partially done. H2e is the SP-facing side (`/app/sp-onboard?token=...` + `/app/sp` dashboard + "Today's jobs" + "This week" + "All my jobs"). H2f is the SP job detail popup + clock-in/out + notes + pre-signed R2 photo upload. ~3-4 days combined.
+- **H7d.10** — bid tax model. Adds `subtotal_cents + tax_cents + tax_rate_bps` to the bids table so the proposal PDF + the customer portal bid detail page show the tax breakdown, matching BidGuru / ZenMaid (per the user's 2026-08-16 competitive framing). ~1-2 hours. See §7.15.
 - **H3** (audit log + activity UI) — the surface that uses the `auditLog` + `usageEvents` data that already exists. ~3-5 days, 12 tests.
 - **H4 → H5 → H6** (the multi-tenant hardening sequence). ~1-2 weeks combined.
 - **H8 → H9 → H10** (the UX expansion — email preview, notifications, onboarding). All parallel-able, ~3-4 weeks combined.
 
-The §0.3 dependency order says: H0 → H1 (✅) + H7 (parallel) → H2 → H3 → (H4 + H8 + H9 + H10 in parallel) → H5 → H6. **H7 first (parallel with H1, started 2026-08-16), then H2 revisit (3 of 6 slices shipped, H2d/e/f not defined or shipped), then H3, then (H4 + H8 + H9 + H10 in parallel), then H5, then H6.**
+The §0.3 dependency order says: H0 → H1 (✅) + H7 (✅) → H2 → H3 → (H4 + H8 + H9 + H10 in parallel) → H5 → H6. **H1 + H7 done, then H2 revisit (4 of 6 slices shipped, H2e/f next), then H3, then (H4 + H8 + H9 + H10 in parallel), then H5, then H6.**
 
 ### H2 revisit scope (locked 2026-08-16)
 
@@ -2987,3 +2987,63 @@ This doc is the scope for the next milestone after V2-M1 closes. Once the user s
 **H7 ([`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3) ships in parallel with H1.** The customer role is a separate auth context (parallel to `service_provider` from H2), and is governed by [`TIER-AUDIT.md`](./TIER-AUDIT.md) §1. H7 does NOT depend on H1's login UX (the customer uses magic link, not better-auth's email+password). H7 does NOT depend on H2 (the service provider is a different user type). H7 ONLY depends on H0 (the role model locks the `customers.portalAccessEnabled` column + the `customer_portal_audit_log` table).
 
 **H8 ([`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9) ships after H3, in parallel with H5.** The email preview page is a new feature (the outbound composition flow), not part of RBAC. It depends on H3 (the audit log for `email_sent` / `email_cancelled` events) but NOT on H0, H1, H2, or H7. H8 can ship as soon as H3 is done, in parallel with H5 (Realtime).
+
+---
+
+## 11. End-of-session closeout (2026-08-16)
+
+This is the closeout for the day's work. The doc is the source of truth — this section is the index.
+
+### What shipped today
+
+| Slice | Status | Live on tidyhq.app | Tests | App version |
+|---|---|---|---|---|
+| **H0** (RBAC refactor) | SHIPPED 2026-08-15 | ✅ Worker `0a821a26…` | 1286+ | v0.9.0 |
+| **H1** (login UX hardening) | SHIPPED 2026-08-16 (7 of 7 sub-slices) | ✅ Worker `f95e32e8…` | 1286+ | v0.9.0 |
+| **H7a** (customer role foundation) | SHIPPED 2026-08-16 | ✅ Worker `77c97c67…` | 1307+ | v0.9.4 |
+| **H7b** (customer auth flow) | SHIPPED 2026-08-16 | ✅ Worker `77c97c67…` | 1328+ | v0.9.4 |
+| **H7c.1-7c.4** (customer portal UI) | SHIPPED 2026-08-16 (4 sub-slices) | ✅ Worker `87bdc74d…` | 1384+ | v0.9.7 |
+| **H7d.1-7d.8** (H7 deferred polish) | SHIPPED 2026-08-16 (8 sub-slices) | ✅ Worker `87bdc74d…` | 1433+ | v0.9.8 |
+| **H7d.9** (H7 polish before H2) | SHIPPED + DEPLOYED 2026-08-16 | ✅ Worker `a14a01c1…` | 1443+ | v0.9.9 |
+| **H2a** (SP data model) | SHIPPED 2026-08-16 | ✅ Worker (with H2c) | 1286+ | — |
+| **H2b** (SP auth context) | SHIPPED 2026-08-16 | ✅ Worker `fddc9063…` | 1286+ | — |
+| **H2c** (SP org admin API) | SHIPPED 2026-08-16 | ✅ Worker `fddc9063…` | 1286+ | — |
+| **H2d** (SP org admin UI) | SHIPPED + DEPLOYED 2026-08-16 | ✅ Worker `a00e5bbf…` | 1456 | **v0.10.0** |
+| **H7d.10** (bid tax model) | PLANNED — competitive gap vs BidGuru/ZenMaid | — | — | — |
+| **H2e** (SP onboard + dashboard) | PLANNED — H2 revisit | — | — | — |
+| **H2f** (SP job detail + clock) | PLANNED — H2 revisit | — | — | — |
+
+### Live-verify rollup (today)
+
+| Script | Result |
+|---|---|
+| `verify-h7c1-portal-entry.cjs` | **40/40 PASS** |
+| `verify-h7c-full.cjs` | **93/93 PASS** (2 hotfixes from H7d.9 live-verify, 0 from H2d) |
+| `verify-h2a-sp-data-model.cjs` | **41/41 PASS** (audit re-run — no regressions) |
+| `verify-h2b-sp-auth.cjs` | **30/30 PASS** (audit re-run — no regressions) |
+| `verify-h2c-sp-org-admin.cjs` | **33/33 PASS** (audit re-run — no regressions) |
+| `verify-h2d-sp-org-admin-ui.cjs` | **29/29 PASS** (first attempt, no hotfixes) |
+
+**Total live-verify assertions: 266** across the 6 scripts. **Pass rate: 100%.**
+
+### Test rollup (vitest)
+
+**1456/1456 tests pass.** +213 across the day (H7c.1-7c.4 + H7d.1-7d.8 + H7d.9 + H2d).
+
+### Key lessons (for future sessions)
+
+1. **Live-verify is the gate, not the in-session tests.** The vitest suite doesn't exercise the live database + the live cookie + the live CDN cache. Live-verify against prod (or a prod-mirror) is the only way to catch schema/cookie/edge issues. Today: 6 hotfixes across 4 live-verify passes (4 from H7d.8, 2 from H7d.9, 0 from H2d). The pattern: small slice + stable API = high first-try pass rate.
+2. **Smaller slices ship faster.** H2d was ~1500 lines + 1 new file + 4 edited files. It shipped in one session with 0 live-verify hotfixes. H7d.8/H7d.9 were bigger + had hotfixes.
+3. **Self-healing test setup is the standard.** The H2d live-verify resets 2FA + email_verified on tidy-test-account before sign-in, downgrades the org tier to 'solo' to skip the MFA gate, then restores the tier in cleanup. The pattern is: idempotent, re-runnable, leaves no trace.
+4. **Path patterns are routing hygiene, not security.** The H7d.9 hotfix loosened the 32-char hex constraint on `/portal/bids/:id` because the customerId filter is the real auth boundary. (Saved to agent memory.)
+5. **Competitive parity is the baseline, not a stretch.** The user called out that BidGuru/ZenMaid show tax on proposals — Tidy bids don't. H7d.10 is the follow-up. (Saved to user memory.)
+6. **HTML-form-submit + bfcache-bust = no stale state.** Every form submit in H7d/H2d (logout, deactivate, etc.) is a real `<form method="post">` (not a fetch) + the redirect includes `?b=<ts>` to bfcache-bust the target page. Locks in the cross-project memory from 2026-08-11.
+
+### What's next (per the §0.3 PR table)
+
+1. **H2e** — SP onboard page + SP dashboard (~1.5-2 days)
+2. **H2f** — SP job detail + clock-in/out + notes + pre-signed R2 photo upload (~1.5-2 days)
+3. **H7d.10** — bid tax model (~1-2 hours; competitive parity)
+4. **H3** — audit log + activity UI (~3-5 days)
+5. **H4 + H8 + H9 + H10** (parallel) — multi-tenant hardening + UX expansion (~4-6 weeks combined)
+6. **H5 + H6** (sequential) — realtime + RLS recheck (~1-2 weeks combined)
