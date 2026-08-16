@@ -10,6 +10,7 @@
  */
 import { Hono, type Context } from 'hono';
 import type { Env } from './lib/env';
+import type { AppContext } from './lib/auth-middleware';
 import health from './routes/health';
 import auth from './routes/auth';
 import me from './routes/me';
@@ -107,9 +108,16 @@ import inviteAccept from './routes/invite-accept';
 import eligibility from './routes/eligibility';
 import admin from './routes/admin';
 
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<AppContext>();
 
 // ----- Middleware -----
+
+// v2 M2+ H1c (2026-08-15) — TOTP MFA gate middleware import.
+// Imported at top of the middleware section so the global
+// /api/* gate (below) can use it. The same export is also
+// available to per-route files (e.g. routes/app.ts uses
+// `enrollmentStatus` for the page-level gate).
+import { requireMfaComplete } from './lib/auth-middleware';
 
 // Hostname canonicalization: redirect www.tidyhq.app → tidyhq.app.
 // The custom domain in wrangler.toml only covers the apex; this catches
@@ -744,6 +752,31 @@ app.get('/app/team/schedule/:id{[a-f0-9]{32}}', (c) =>
 // Auth: requireAuth (cookie session). All endpoints live under
 // /app/api/dashboard/* and return JSON only.
 app.route('/app/api/dashboard', dashboardApi);
+
+// v2 M2+ H1c (2026-08-15) — TOTP MFA gate for /api/*.
+//
+// Per DB-HARDEN.md §1.12 + Q1.1 (locked 2026-08-15): TOTP MFA is
+// REQUIRED for the Corporate tier. This global middleware fires
+// AFTER `requireAuth` (which sets `c.get('user')` + `c.get('org')`)
+// and short-circuits with a 403 JSON for any /api/* path where
+// the user is on a Corporate-tier org and has not enabled MFA.
+//
+// Skip-list: /api/auth/* (better-auth's twoFactor plugin endpoints
+// handle their own challenge; the gate would deadlock the verify
+// flow). The other /api/* routes are all post-`requireAuth` — the
+// gate short-circuits before the handler runs.
+//
+// Note: the global middleware in `routes/app.ts` handles the same
+// gate for /app/* page requests (302 to /app/2fa-enroll). This
+// one is the API mirror.
+app.use('/api/*', async (c, next) => {
+  const path = c.req.path;
+  if (path.startsWith('/api/auth/')) {
+    await next();
+    return;
+  }
+  await requireMfaComplete(c, next);
+});
 // Concierge support: API + form (signed-in) + admin (TidySuite team).
 app.route('/api/concierge', concierge);
 app.route('/app/concierge', conciergePage);

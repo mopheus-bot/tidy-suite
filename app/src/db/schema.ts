@@ -86,6 +86,15 @@ export const user = sqliteTable('user', {
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
+  // v2 M2+ H1c (2026-08-15) — TOTP MFA flag. Managed by better-auth's
+  // twoFactor plugin. Boolean (0/1 in SQLite). When true, the user
+  // must complete a 6-digit TOTP challenge on every sign-in. For
+  // Corporate-tier orgs, this is REQUIRED (see DB-HARDEN.md §1.12 +
+  // `lib/auth-mfa.ts` `isMfaRequiredForOrg`). Optional for all other
+  // tiers. See migration 0047_two_factor.sql.
+  twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' })
+    .notNull()
+    .default(false),
 });
 
 export const session = sqliteTable(
@@ -199,6 +208,71 @@ export const authRateLimits = sqliteTable(
   (t) => ({
     keyIdx: index('auth_rate_limits_key_idx').on(t.key),
     lockedUntilIdx: index('auth_rate_limits_locked_until_idx').on(t.lockedUntil),
+  })
+);
+
+/**
+ * v2 M2+ H1c — twoFactor (TOTP MFA).
+ *
+ * Per DB-HARDEN.md §1.3 + §1.12 (locked 2026-08-15): better-auth's
+ * `twoFactor` plugin manages this table. Each row is one user's
+ * TOTP enrollment (or "no enrollment yet" — there's at most one
+ * row per user).
+ *
+ * Columns mirror better-auth's twoFactor schema
+ * (better-auth/dist/plugins/two-factor/schema.mjs):
+ *   - secret: base32 TOTP secret. generated server-side, never
+ *     returned to the client after enroll (better-auth's
+ *     `returned: false`).
+ *   - backupCodes: JSON array of bcrypt/scrypt-hashed one-time
+ *     recovery codes. 10 codes by default.
+ *   - userId: FK to user.id. The plugin's API is "one user, one
+ *     TOTP enrollment" — re-enrolling overwrites the row.
+ *   - verified: has the user confirmed the TOTP code? false during
+ *     the pending-enroll window (between secret generation and
+ *     the first valid code submission). Once verified, the user
+ *     can sign in with TOTP.
+ *   - failedVerificationCount: consecutive failed TOTP attempts.
+ *     Resets to 0 on a successful verify. When it crosses the
+ *     lockout threshold (5 per better-auth's accountLockout
+ *     config), `lockedUntil` is set.
+ *   - lockedUntil: epoch ms when the per-user TOTP lock expires.
+ *     NULL = not locked.
+ *
+ * The `twoFactor_user_id_idx` index covers the per-user SELECT on
+ * every verify attempt. The `twoFactor_locked_until_idx` index
+ * covers the (deferred-to-H1.1) "show all currently locked users"
+ * admin view + any future cron sweep of expired locks.
+ *
+ * Access: only better-auth's twoFactor plugin + the
+ * `lib/auth-mfa.ts` helpers (`verifyRecoveryCode` for the
+ * post-enroll backup-code regeneration path) touch this table.
+ * No other module should write here directly.
+ */
+export const twoFactor = sqliteTable(
+  'two_factor',
+  {
+    id: text('id').primaryKey(),
+    secret: text('secret').notNull(),
+    backupCodes: text('backup_codes').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    verified: integer('verified', { mode: 'boolean' }).notNull().default(true),
+    failedVerificationCount: integer('failed_verification_count')
+      .notNull()
+      .default(0),
+    lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    userIdIdx: index('two_factor_user_id_idx').on(t.userId),
+    lockedUntilIdx: index('two_factor_locked_until_idx').on(t.lockedUntil),
   })
 );
 

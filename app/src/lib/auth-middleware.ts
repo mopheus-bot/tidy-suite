@@ -28,6 +28,7 @@ import { createAuth } from './auth';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
+import { isMfaRequiredForOrg, enrollmentStatus, type EnrollmentStatus } from './auth-mfa';
 
 export type SessionUser = {
   id: string;
@@ -61,6 +62,16 @@ export type SessionUser = {
    * Optional for the same reason as emailVerified.
    */
   createdAt?: Date | number | null;
+  /**
+   * v2 M2+ H1c (2026-08-15) — TOTP MFA flag. Read by the
+   * `requireMfaComplete` middleware + the /app/settings/security
+   * UI. Optional for the same reason as emailVerified: a
+   * route that doesn't go through `requireAuth` may have a
+   * SessionUser without this field loaded; treat undefined
+   * as "unknown — load from the user table before checking
+   * the gate."
+   */
+  twoFactorEnabled?: boolean;
 };
 
 export type ActiveOrg = {
@@ -227,13 +238,21 @@ export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
   // authenticated request. One extra SELECT per request, but it's
   // indexed on `id` so it's a fast PK lookup. Future optimization:
   // cache via context locals and refresh on PATCH /api/me.
+  //
+  // v2 M2+ H1c (2026-08-15) — also load `twoFactorEnabled` so the
+  // `requireMfaComplete` middleware can short-circuit without a
+  // separate DB read. Same PK lookup, one extra column.
   const userRow = await getDb(c.env.DB)
-    .select({ forwardingEmail: schema.user.forwardingEmail })
+    .select({
+      forwardingEmail: schema.user.forwardingEmail,
+      twoFactorEnabled: schema.user.twoFactorEnabled,
+    })
     .from(schema.user)
     .where(eq(schema.user.id, session.user.id))
     .limit(1);
   const su = session.user as SessionUser;
   su.forwardingEmail = userRow[0]?.forwardingEmail ?? null;
+  su.twoFactorEnabled = userRow[0]?.twoFactorEnabled ?? false;
   c.set('user', su);
   c.set('session', session.session);
 
@@ -524,3 +543,150 @@ export async function getTrialState(
     hoursRemaining: Math.max(0, hoursRemaining),
   };
 }
+
+// ============================================================================
+// v2 M2+ H1c (2026-08-15) — MFA / TOTP gate
+// ============================================================================
+
+/**
+ * v2 M2+ H1c — MFA gate state. Derived from the user's
+ * `twoFactorEnabled` flag + the active org's tier. The
+ * `requireMfaComplete` middleware reads this to decide
+ * whether to short-circuit the request.
+ *
+ * Three states (the same three as `enrollmentStatus` in
+ * `lib/auth-mfa.ts`):
+ *   - 'not_required': the org tier doesn't require MFA.
+ *     The request proceeds; the user can still OPT IN
+ *     from /app/settings/security, but the gate doesn't
+ *     fire.
+ *   - 'required_pending': the org tier REQUIRES MFA but the
+ *     user has not enabled it yet. The gate 302s to
+ *     /app/2fa-enroll.
+ *   - 'required_active': the user has enabled MFA. The gate
+ *     passes; a 2FA challenge on sign-in (handled by
+ *     better-auth's plugin) is still possible.
+ */
+export type MfaGateState = 'not_required' | 'required_pending' | 'required_active';
+
+export function mfaGateState(
+  orgTier: string | null | undefined,
+  twoFactorEnabled: boolean | null | undefined
+): MfaGateState {
+  if (twoFactorEnabled) return 'required_active';
+  if (isMfaRequiredForOrg(orgTier)) return 'required_pending';
+  return 'not_required';
+}
+
+/**
+ * v2 M2+ H1c (2026-08-15) — `requireMfaComplete` middleware.
+ *
+ * Per DB-HARDEN.md §1.12 + Q1.1 (locked 2026-08-15): TOTP MFA is
+ * REQUIRED for the Corporate tier. This middleware enforces that
+ * gate: if the active org is Corporate and the user has not yet
+ * enabled MFA, the request is short-circuited with a 302 to
+ * /app/2fa-enroll (for HTML page requests) or a 403 JSON (for
+ * /api/* requests — the client can detect and redirect).
+ *
+ * Mount AFTER `requireAuth` (which sets `c.get('user')` and
+ * `c.get('org')`). The middleware is a no-op if either is missing
+ * (so it can be safely chained with the per-route `requireAuth`
+ * pattern; on routes that don't call `requireAuth`, the user is
+ * treated as anonymous and the gate just `next()`s).
+ *
+ * The middleware does NOT apply to:
+ *   - /api/auth/* (better-auth's own twoFactor plugin endpoints
+ *     handle their own challenge; the gate would deadlock the
+ *     verify flow).
+ *   - /app/2fa-enroll, /app/2fa-challenge (the gate itself — the
+ *     user needs to reach these to complete the flow).
+ *   - /app/sign-out (escape hatch — the user needs to be able to
+ *     leave the gated area).
+ *
+ * The H1c spec says: "Mount it on every /api/* route except
+ * /api/auth/* ... and on /app/*." We do both via the global
+ * `app.use('/api/*', ...)` and the per-route `app.use('*', ...)`
+ * in `routes/app.ts`. The path-skip logic lives in the caller,
+ * not in this middleware, so this function is reusable.
+ *
+ * The redirect target is /app/2fa-enroll (not /api/auth/two-factor/enable)
+ * because the user needs a UI surface to scan the QR code, enter
+ * the 6-digit code, and save the backup codes. better-auth's raw
+ * /api/auth/two-factor/enable endpoint returns JSON, which the
+ * browser can't render without a JS client.
+ */
+export const requireMfaComplete: MiddlewareHandler<AppContext> = async (c, next) => {
+  const user = c.get('user');
+  const org = c.get('org');
+  // Defensive: if `requireAuth` didn't run, the user is anonymous.
+  // The /app/* and /api/* routes that need auth call `requireAuth`
+  // themselves; the public ones don't need MFA.
+  if (!user || !org) {
+    await next();
+    return;
+  }
+
+  // We need the org tier + the user's twoFactorEnabled flag.
+  // Both may have been pre-loaded by the caller (the /app/*
+  // global middleware pre-loads these into the session user);
+  // fall back to the DB if not.
+  let twoFactorEnabled = user.twoFactorEnabled;
+  let orgTier: string | null = null;
+
+  if (twoFactorEnabled === undefined) {
+    // Read both fields in one round-trip. The user PK is
+    // indexed, so this is fast.
+    const db = getDb(c.env.DB);
+    const rows = await db
+      .select({
+        twoFactorEnabled: schema.user.twoFactorEnabled,
+        tier: schema.organizations.tier,
+      })
+      .from(schema.user)
+      .innerJoin(schema.members, eq(schema.members.userId, schema.user.id))
+      .innerJoin(schema.organizations, eq(schema.organizations.id, schema.members.orgId))
+      .where(eq(schema.user.id, user.id))
+      .limit(1);
+    twoFactorEnabled = rows[0]?.twoFactorEnabled ?? false;
+    orgTier = rows[0]?.tier ?? null;
+  } else {
+    // twoFactorEnabled was pre-loaded; we still need the org
+    // tier (not on the SessionUser — it's a per-org field).
+    const db = getDb(c.env.DB);
+    const rows = await db
+      .select({ tier: schema.organizations.tier })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, org.id))
+      .limit(1);
+    orgTier = rows[0]?.tier ?? null;
+  }
+
+  const gate: EnrollmentStatus = enrollmentStatus(orgTier, twoFactorEnabled);
+  if (gate !== 'pending') {
+    // Either not required (not Corporate) or already enabled.
+    // The 2FA challenge on sign-in is handled by better-auth
+    // separately; this middleware only enforces enrollment.
+    await next();
+    return;
+  }
+
+  // Gate fires. The user is on a Corporate-tier org and has
+  // not enabled MFA. 302 to the enroll page (HTML) or 403 JSON
+  // (API) so the client can react.
+  const path = c.req.path;
+  if (path.startsWith('/api/')) {
+    return c.json(
+      {
+        error: 'mfa_required',
+        message: 'Two-factor authentication is required for your org tier. Complete enrollment at /app/2fa-enroll.',
+        redirect: '/app/2fa-enroll',
+      },
+      403
+    );
+  }
+  // bfcache-bust per the H1b lesson (AGENTS.md): append ?b=<ts>
+  // to the redirect so a back-button restore doesn't show a
+  // stale "MFA not required" page.
+  return c.redirect(`/app/2fa-enroll?b=${Date.now()}`, 302);
+};
+
