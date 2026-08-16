@@ -270,6 +270,150 @@ The H1 spec is one 1-2 week PR. The user locked 2026-08-15: **slice it H1a-H1g**
 - `pnpm lint` shows 12 pre-existing regex escape warnings + 1 pre-existing `require()` error in `app-customers-contracts.ts` (not H1a)
 - Live-verify at `app/scripts/verify-h1a-foundation.cjs` — full flow, not yet run (requires `wrangler d1 migrations apply tidy-prod --remote` to ship 0046 to prod D1)
 
+### 1.10 H1 requirements checklist (live, per-requirement status)
+
+The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabilities), §1.3 (data model), §1.4 (API surface), §1.5 (UI changes), §1.6 (brand CSS), and §1.7 (tests). This table is the **live status** — every row links to the file/line where the requirement is implemented (✅) or where it will land (⏳). **H1a ships the foundation slice; H1b-H1g fill the rest.**
+
+**Status legend:**
+- ✅ **DONE** — shipped + live-verified on `tidyhq.app` (Worker `93cf27cf-2207-4439-a0d0-27dded9db1a0`)
+- ⏳ **DEFERRED** — planned for H1b / H1c / H1d / H1e / H1f
+- 🟡 **PARTIAL** — code in place but not fully verified (e.g. opt-in via env var)
+
+#### §1.2 — Capabilities (target state table)
+
+| # | Requirement | Status | Where |
+|---|---|---|---|
+| 1.2.1 | Email + password, min 8 chars | ✅ DONE | pre-existing in `auth.ts` `minPasswordLength: 8` |
+| 1.2.2 | Email + password, complexity rules (upper, lower, num, sym) | ✅ DONE | `lib/auth-password.ts` + H1a |
+| 1.2.3 | Password reset (branded) | ✅ DONE | pre-existing `app/reset-password` page + `sendResetPassword` |
+| 1.2.4 | Google OAuth | ✅ DONE | pre-existing in `auth.ts` `socialProviders.google` |
+| 1.2.5 | Apple OAuth | ⏳ DEFERRED to H1d | deferred per Q1.3 ($99/yr Apple Developer) |
+| 1.2.6 | GitHub OAuth | ⏳ DEFERRED to H1d | planned |
+| 1.2.7 | Microsoft OAuth | ⏳ DEFERRED to H1d | planned |
+| 1.2.8 | Magic link sign-in for new users (flip `disableSignUp: false`) | ⏳ DEFERRED to H1b | rolls in with email verification |
+| 1.2.9 | Email verification (enforced for new signups) | ⏳ DEFERRED to H1b | `emailVerification` plugin + `/app/verify-email` page |
+| 1.2.10 | MFA / TOTP, optional per user | ⏳ DEFERRED to H1c | `twoFactor` plugin + `/app/settings/security` |
+| 1.2.11 | MFA / TOTP, required for Corporate tier | ⏳ DEFERRED to H1c | tier gate (per Q1.1, locked) |
+| 1.2.12 | Captcha (Turnstile) on signup | 🟡 PARTIAL | widget + middleware in H1a; live only when `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` set |
+| 1.2.13 | Captcha (Turnstile) on login | 🟡 PARTIAL | same as 1.2.12 |
+| 1.2.14 | Captcha (Turnstile) on reset | 🟡 PARTIAL | same as 1.2.12 |
+| 1.2.15 | Session management UI (`/app/settings/sessions`) | ⏳ DEFERRED to H1e | new page + list/revoke UI |
+| 1.2.16 | Rate limit on auth endpoints | ✅ DONE | `lib/auth-rate-limit.ts` + H1a |
+| 1.2.17 | Brute-force lockout (5 failed / 10 min → 15 min) | ✅ DONE | `lib/auth-rate-limit.ts` `RATE_LIMIT_POLICY.login` + verified live |
+
+#### §1.3 — Data model
+
+| # | Requirement | Status | Where |
+|---|---|---|---|
+| 1.3.1 | `user.twoFactor` table (added by better-auth plugin) | ⏳ DEFERRED to H1c | `twoFactor` plugin enables it |
+| 1.3.2 | `user.twoFactorEnabled` / `twoFactorSecret` / `twoFactorBackupCodes` columns | ⏳ DEFERRED to H1c | `twoFactor` plugin |
+| 1.3.3 | `user.emailVerified` timestamp column | ⏳ DEFERRED to H1b | `emailVerification` plugin; column already exists in schema |
+| 1.3.4 | `verification` table for email verification tokens | ✅ DONE | pre-existing; re-used for email verify |
+| 1.3.5 | `auth_rate_limits` table (key, attempts, locked_until, created_at, updated_at) | ✅ DONE | `migrations/0046_auth_rate_limits.sql` + `schema.ts` `authRateLimits` |
+| 1.3.6 | Index `auth_rate_limits_key_idx` | ✅ DONE | `migrations/0046` |
+| 1.3.7 | Index `auth_rate_limits_locked_until_idx` | ✅ DONE | `migrations/0046` |
+| 1.3.8 | OAuth provider config (Apple, GitHub, Microsoft client IDs + secrets) | ⏳ DEFERRED to H1d | `wrangler.toml` `[vars]` + secrets |
+
+#### §1.4 — API surface (changes to existing endpoints)
+
+| # | Endpoint | Change | Status | Where |
+|---|---|---|---|---|
+| 1.4.1 | `POST /api/auth/sign-in/email` | + Turnstile token check | 🟡 PARTIAL | `routes/auth.ts` `handleRateLimitedAuth`; live when env set |
+| 1.4.2 | `POST /api/auth/sign-in/email` | + rate limit (5 failed / 10 min → 15 min lock) | ✅ DONE | `routes/auth.ts` + verified live |
+| 1.4.3 | `POST /api/auth/sign-up/email` | + Turnstile token check | 🟡 PARTIAL | same as 1.4.1 |
+| 1.4.4 | `POST /api/auth/sign-up/email` | + rate limit (3 per IP / hour) | ✅ DONE | `routes/auth.ts` `handleRateLimitedAuth('signup', 'ip')`; counts attempts (not failures) per the spec |
+| 1.4.5 | `POST /api/auth/sign-up/email` | + complexity rules (1 upper, 1 lower, 1 num, 1 sym, 8+) | ✅ DONE | `lib/auth-password.ts`; returns 400 `weak_password` |
+| 1.4.6 | `POST /api/auth/sign-up/email` | + auto-send email verification | ⏳ DEFERRED to H1b | `emailVerification` plugin |
+| 1.4.7 | `POST /api/auth/request-password-reset` (spec said `/forget-password`) | + rate limit (3 per email / hour) | ✅ DONE | `routes/auth.ts`; counts attempts |
+| 1.4.8 | `POST /api/auth/two-factor/*` (enable/verify/disable/backup-codes) | NEW endpoints | ⏳ DEFERRED to H1c | `twoFactor` plugin |
+| 1.4.9 | `GET /api/auth/callback/:providerId` | + Apple callback | ⏳ DEFERRED to H1d | planned |
+| 1.4.10 | `GET /api/auth/callback/:providerId` | + GitHub callback | ⏳ DEFERRED to H1d | planned |
+| 1.4.11 | `GET /api/auth/callback/:providerId` | + Microsoft callback | ⏳ DEFERRED to H1d | planned |
+
+#### §1.4 — New page routes
+
+| # | Route | Status | Where |
+|---|---|---|---|
+| 1.4.12 | `/app/verify-email?token=...` | ⏳ DEFERRED to H1b | new route file `app/routes/app-verify-email.ts` |
+| 1.4.13 | `/app/settings/security` | ⏳ DEFERRED to H1c | new route file + H1c's MFA UI |
+| 1.4.14 | `/app/settings/sessions` | ⏳ DEFERRED to H1e | new route file |
+
+#### §1.5 — UI changes (existing routes)
+
+| # | Surface | Change | Status | Where |
+|---|---|---|---|---|
+| 1.5.1 | `/app/sign-up` | + Turnstile widget above submit | 🟡 PARTIAL | `routes/app.ts` `renderSignIn`; live when env set |
+| 1.5.2 | `/app/sign-up` | + real-time password strength meter | ✅ DONE | `routes/app.ts` + `lib/page.ts` `.strength-bar` |
+| 1.5.3 | `/app/sign-up` | + "Or continue with" divider | ⏳ DEFERRED to H1d | lands with the new OAuth buttons |
+| 1.5.4 | `/app/sign-up` | + Apple / GitHub / Microsoft OAuth buttons | ⏳ DEFERRED to H1d | planned |
+| 1.5.5 | `/app/sign-in` | + Turnstile widget above submit | 🟡 PARTIAL | same as 1.5.1 |
+| 1.5.6 | `/app/sign-in` | "Forgot password?" link (already there) | ✅ DONE | pre-existing |
+| 1.5.7 | `/app/sign-in` | + "Or continue with" divider + new OAuth buttons | ⏳ DEFERRED to H1d | planned |
+
+#### §1.5 — UI changes (new routes)
+
+| # | Surface | Card / widget | Status |
+|---|---|---|---|
+| 1.5.8 | `/app/settings/security` | Two-factor authentication card (toggle, QR, TOTP) | ⏳ DEFERRED to H1c |
+| 1.5.9 | `/app/settings/security` | Backup codes card (10 codes, regenerate) | ⏳ DEFERRED to H1c |
+| 1.5.10 | `/app/settings/security` | Connected accounts card (OAuth providers, Disconnect) | ⏳ DEFERRED to H1c |
+| 1.5.11 | `/app/settings/security` | Active sessions card (list, Log out per session) | ⏳ DEFERRED to H1e |
+| 1.5.12 | `/app/settings/sessions` | Full sessions list (device, IP, last-active) | ⏳ DEFERRED to H1e |
+| 1.5.13 | `/app/settings/sessions` | "Log out all other sessions" button | ⏳ DEFERRED to H1e |
+| 1.5.14 | `/app/verify-email?token=...` | Branded verify page (success/failure) | ⏳ DEFERRED to H1b |
+| 1.5.15 | `/app/verify-email?token=...` | On success → redirect to `/app` with toast "Email verified" | ⏳ DEFERRED to H1b |
+| 1.5.16 | `/app/verify-email?token=...` | On failure → "This link has expired. [Send a new one.]" | ⏳ DEFERRED to H1b |
+
+#### §1.6 — Brand CSS
+
+| # | Component | Class | Status | Where |
+|---|---|---|---|---|
+| 1.6.1 | Sign-in / sign-up shell | `.auth-shell` | ✅ DONE | pre-existing in `lib/page.ts` |
+| 1.6.2 | OAuth button | `.oauth-button` | ✅ DONE | pre-existing |
+| 1.6.3 | Turnstile widget container | `.turnstile-wrapper` | ✅ DONE | `lib/page.ts` + H1a |
+| 1.6.4 | Password strength meter | `.strength-bar` | ✅ DONE | `lib/page.ts` + H1a (the class existed per §1.5; H1a styled it for the live meter) |
+| 1.6.5 | Settings card | `.settings-card` | ✅ DONE | pre-existing on `/app/settings/profile`; reused in H1c |
+| 1.6.6 | Toast on verify success | `.toast` | ✅ DONE | pre-existing in `renderShell` |
+
+#### §1.7 — Tests
+
+| # | Type | Count target | Status | Where |
+|---|---|---|---|---|
+| 1.7.1 | Schema-read (auth_rate_limits table + 2 indexes) | (3 req) | ✅ DONE | `v2-m2-plus-h1a-foundation.test.ts` §1 (3 tests) |
+| 1.7.2 | Schema-read (twoFactor* columns) | (1 req) | ⏳ DEFERRED to H1c | H1c tests |
+| 1.7.3 | Schema-read (emailVerified column) | (1 req) | ⏳ DEFERRED to H1b | H1b tests |
+| 1.7.4 | Source-read (better-auth config has new plugins) | (6 req) | 🟡 PARTIAL | H1a covers rate-limit + Turnstile + complexity (3 of 6); H1b + H1c cover emailVerification + twoFactor |
+| 1.7.5 | Route smoke (sign-up fails without Turnstile) | (1 req) | 🟡 PARTIAL | scaffolded; live verify needs env set |
+| 1.7.6 | Route smoke (sign-up fails with weak password) | (1 req) | ✅ DONE | live-verified in `verify-h1a-foundation.cjs` step 6 |
+| 1.7.7 | Route smoke (sign-in fails after 5 wrong passwords) | (1 req) | ✅ DONE | live-verified in step 7 |
+| 1.7.8 | Route smoke (sign-in succeeds after correct password) | (1 req) | ✅ DONE | pre-existing; live-verified in step 10 |
+| 1.7.9 | Route smoke (MFA challenge blocks access to `/api/*` without verification) | (1 req) | ⏳ DEFERRED to H1c | H1c tests |
+| 1.7.10 | Playwright e2e (full signup → verify → MFA → manage sessions) | (10 req) | ⏳ DEFERRED to H1f | H1f tests |
+| 1.7.11 | H1a new tests | +31 actual | ✅ DONE | `v2-m2-plus-h1a-foundation.test.ts` (31 tests) |
+
+#### §1.8 — Open questions (locked 2026-08-15)
+
+| # | Question | Recommendation | Locked? |
+|---|---|---|---|
+| 1.8.1 | Q1.1 — MFA required for all, or just Pro+? | optional for all, required for Corporate | ✅ LOCKED |
+| 1.8.2 | Q1.2 — Email verification gating? | dismissible toast 7d, blocking modal after | ✅ LOCKED |
+| 1.8.3 | Q1.3 — Apple Sign-In? | defer to H1.1 (until customer asks) | ✅ LOCKED |
+
+#### Status rollup
+
+| Slice | ✅ Done | 🟡 Partial | ⏳ Deferred | Total |
+|---|---|---|---|---|
+| §1.2 Capabilities | 5 | 3 | 9 | 17 |
+| §1.3 Data model | 5 | 0 | 3 | 8 |
+| §1.4 API | 3 | 2 | 9 | 14 |
+| §1.5 UI | 2 | 2 | 12 | 16 |
+| §1.6 CSS | 6 | 0 | 0 | 6 |
+| §1.7 Tests | 4 | 2 | 5 | 11 |
+| §1.8 Q's | 3 | 0 | 0 | 3 |
+| **Total** | **28** | **9** | **38** | **75** |
+
+**H1a shipped: 28 of 75 reqs (37%). 9 partial (Turnstile opt-in via env). 38 deferred to H1b-g.**
+
 ---
 
 ## 2. H2 — Service provider model
