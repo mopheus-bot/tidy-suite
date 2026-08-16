@@ -2490,11 +2490,22 @@ app.get('/2fa-enroll', async (c) => {
     const orgTier = orgRows[0]?.tier ?? null;
     required = isMfaRequiredForOrg(orgTier);
   }
+  // v2 M2+ H1g polish (2026-08-16) — load the user's orgs
+  // so renderShell can render the topbar (role chip +
+  // entity tabs). The previous version passed `user: null`,
+  // which hid the role chip on this page. The H0 verify
+  // navigates to /app, which gets gate-redirected to
+  // /app/2fa-enroll for Corporate-tier users — without
+  // the role chip, the verify times out on the
+  // [data-role-chip] selector.
+  const { orgs } = await loadUserOrgs(c, user);
   return c.html(
     renderTwoFactorEnrollView({
       email: user.email,
       required,
       redirect: url.searchParams.get('redirect') ?? '/app',
+      user,
+      orgs: orgs as OrgSummary[],
     }),
     200,
     { 'Cache-Control': 'no-store' }
@@ -3042,6 +3053,16 @@ function renderTwoFactorEnrollView(props: {
   email: string;
   required: boolean;
   redirect: string;
+  // v2 M2+ H1g polish (2026-08-16) — optional user + orgs
+  // for the topbar. When provided, the role chip +
+  // org switcher render in the topbar (the rest of the
+  // topbar is already signed-in). When omitted, the
+  // topbar renders without the role chip (the historical
+  // behavior; preserved for callers that don't have
+  // orgs handy — the H1g fix migrates the only caller
+  // that needs this).
+  user?: SessionUser | null;
+  orgs?: OrgSummary[];
 }): string {
   const banner = props.required
     ? `<div class="mfa-required-banner" role="alert">
@@ -3228,7 +3249,13 @@ function renderTwoFactorEnrollView(props: {
     title: 'Set up two-factor authentication — TidySuite',
     body,
     env: 'signed-in',
-    user: null,
+    // v2 M2+ H1g polish (2026-08-16) — when the route
+    // handler passes the user + orgs, the topbar renders
+    // the role chip + org switcher. When omitted (older
+    // callers), the topbar still renders (env='signed-in')
+    // but without the role chip.
+    user: props.user ?? null,
+    orgs: props.orgs,
   });
 }
 
