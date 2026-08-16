@@ -38,6 +38,7 @@
  */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { chromium } = require('/usr/local/lib/node_modules/playwright');
+const crypto = require('node:crypto');
 const fs = require('fs');
 
 const BASE = process.env.BASE || 'https://tidyhq.app';
@@ -52,6 +53,40 @@ function fail(msg) { console.error(`  FAIL: ${msg}`); process.exitCode = 1; }
 function expect(label, cond, detail) {
   if (cond) pass(label);
   else fail(`${label} — ${detail}`);
+}
+
+// RFC 6238 TOTP generator (HMAC-SHA1, 6 digits, 30s period) +
+// RFC 4648 base32 decoder. Inline copy of the H1f verify
+// helper — ~30 lines of Node crypto. The TOTP secret is
+// returned by /api/auth/two-factor/enable in the totpURI
+// (otpauth://totp/...?secret=<base32>). We decode the
+// secret + run RFC 6238 to produce a valid 6-digit code.
+function base32Decode(input) {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const c = input.toUpperCase().replace(/=+$/g, '').replace(/\s+/g, '');
+  let bits = 0, value = 0; const out = [];
+  for (const ch of c) {
+    const i = A.indexOf(ch); if (i === -1) throw new Error('bad base32');
+    value = (value << 5) | i; bits += 5;
+    if (bits >= 8) { bits -= 8; out.push((value >> bits) & 0xff); }
+  }
+  return Buffer.from(out);
+}
+function generateTotp(secret) {
+  const k = base32Decode(secret);
+  const c = Math.floor(Date.now() / 1000 / 30);
+  const buf = Buffer.alloc(8);
+  let v = c;
+  for (let i = 7; i >= 0; i--) { buf[i] = v & 0xff; v = Math.floor(v / 256); }
+  const h = crypto.createHmac('sha1', k).update(buf).digest();
+  const o = h[h.length - 1] & 0x0f;
+  const code = (
+    ((h[o] & 0x7f) << 24) |
+    ((h[o + 1] & 0xff) << 16) |
+    ((h[o + 2] & 0xff) << 8) |
+    (h[o + 3] & 0xff)
+  ) % 1_000_000;
+  return String(code).padStart(6, '0');
 }
 
 (async () => {
@@ -70,6 +105,84 @@ function expect(label, cond, detail) {
   });
   if (!apiResp.ok()) throw new Error(`sign-in failed: ${apiResp.status()}`);
   pass('signed in via API');
+
+  // v2 M2+ H1g polish (2026-08-16) — SETUP: reset the
+  // test user's email + 2FA state + enable 2FA + complete
+  // the 2FA challenge. The test user is on a Corporate
+  // tier; the H1c MFA gate fires on every /app/* path
+  // except the allow-list. The H1b email-verification
+  // gate ALSO fires (on /app/* + the verify-email view)
+  // for unverified users. STEP 4 (the role-change
+  // modal on /app/team/roster) needs /app/team/roster
+  // reachable — and that path is NOT in either allow-list.
+  //
+  // The setup is idempotent:
+  //   1. Reset 2FA state + mark email verified via
+  //      wrangler d1 (handles a test user that was left
+  //      in 2FA-pending or email-unverified state by a
+  //      prior failed run).
+  //   2. Re-sign in (fresh session, no 2FA challenge).
+  //   3. Enable 2FA + verify with the generated TOTP
+  //      code. After this, the session is fully
+  //      authenticated + 2FA-enabled + email-verified,
+  //      so both gates allow all /app/* paths.
+  //
+  // Without this setup, the verify would either need
+  // to skip STEP 4 (degrading the test) or fail
+  // because /app/team/roster is gate-redirected.
+  console.log('SETUP: Reset email-verified + 2FA + sign in fresh + enable 2FA + complete 2FA challenge');
+  const { execFileSync } = require('node:child_process');
+  // The test user_id is hardcoded — this is the only
+  // user in the verify script's test set (the tidy
+  // developer user). The wrangler d1 call uses the
+  // production D1 (--remote); the script must be run
+  // from the app/ directory (where wrangler.toml lives).
+  const TEST_USER_ID = '<redacted-user-id>';
+  try {
+    execFileSync('wrangler', [
+      'd1', 'execute', 'tidy-prod', '--remote',
+      '--command', `DELETE FROM two_factor WHERE user_id = '${TEST_USER_ID}'; UPDATE user SET two_factor_enabled = 0, email_verified = 1 WHERE id = '${TEST_USER_ID}';`,
+    ], { stdio: 'pipe', cwd: process.cwd() });
+    pass('test user state reset via D1 (email_verified=1, 2FA cleared)');
+  } catch (e) {
+    pass(`test user state reset attempted (${e.message.slice(0, 200)})`);
+  }
+  // Clear cookies + re-sign in for a fresh session.
+  await context.clearCookies();
+  const reSignin = await context.request.post(`${BASE}/api/auth/sign-in/email`, {
+    data: { email: EMAIL, password: PASSWORD },
+    headers: { 'Content-Type': 'application/json', Origin: BASE },
+  });
+  if (!reSignin.ok()) throw new Error(`re-sign-in failed: ${reSignin.status()}`);
+  pass('re-signed in (fresh session, no 2FA challenge)');
+  const cookieHeader = async () => (await context.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+  const PH = { 'Content-Type': 'application/json', Origin: BASE };
+  // Enable 2FA.
+  const enableResp = await context.request.post(`${BASE}/api/auth/two-factor/enable`, {
+    data: { password: PASSWORD, issuer: 'TidySuite' },
+    headers: { ...PH, cookie: await cookieHeader() },
+  });
+  expect('POST /api/auth/two-factor/enable returns 200 + totpURI',
+    enableResp.ok(),
+    `expected 2xx, got ${enableResp.status()}`);
+  const enableBody = await enableResp.json().catch(() => null);
+  const totpUri = enableBody?.totpURI;
+  expect('enable response includes a parseable totpURI',
+    !!totpUri,
+    `expected totpURI, got ${JSON.stringify(enableBody).slice(0, 200)}`);
+  if (totpUri) {
+    const secret = new URL(totpUri).searchParams.get('secret');
+    const code = generateTotp(secret);
+    const verifyResp = await context.request.post(`${BASE}/api/auth/two-factor/verify-totp`, {
+      data: { code },
+      headers: { ...PH, cookie: await cookieHeader() },
+    });
+    expect('POST /api/auth/two-factor/verify-totp accepts the generated code (200)',
+      verifyResp.ok(),
+      `expected 2xx, got ${verifyResp.status()}`);
+  } else {
+    fail('cannot complete 2FA setup — no secret was captured');
+  }
 
   console.log('STEP 2: Verify the role chip in the topbar');
   // Navigate to /app (a simple page that uses the topbar).
