@@ -1,0 +1,742 @@
+/**
+ * Live-verify v2 M2+ H7c FULL (2026-08-16) — Customer
+ * portal end-to-end, against `tidyhq.app`.
+ *
+ * Per DB-HARDEN.md §7.12 (H7c.4 closeout, locked 2026-08-16) +
+ * CUSTOMER-PORTAL.md Phase 3:
+ *   H7c ships the full customer-facing portal: entry surface
+ *   (login, verify, dashboard, logout) + data views (bids,
+ *   invoices, services, messages) + settings (password) +
+ *   polish (unread badge, mobile). This script walks the
+ *   whole customer journey end-to-end in a single run.
+ *
+ * What this script verifies (steps run end-to-end against
+ * `tidyhq.app`):
+ *   1. Self-healing setup: wipe the test customer + their
+ *      sessions + invites + credentials + audit log +
+ *      bids + invoices + buildings + schedule_entries +
+ *      customer_messages. Idempotent.
+ *   2. POST-APPLY: 4 H7a/H7b + 1 H7c.2a tables are still
+ *      on prod D1 (UI slice doesn't add tables, but the
+ *      H7c.2a data slice did).
+ *   3. INSERT: test customer with portalAccessEnabled=1 +
+ *      a test building + a test bid + a test invoice + a
+ *      test schedule entry + 2 customer_messages (1 from
+ *      operator, 1 from customer). The operator-sent
+ *      message is unread (read_at IS NULL) so the H7c.4
+ *      unread badge has something to render.
+ *   4. /portal redirects to /portal/login.
+ *   5. /portal/login renders the email form.
+ *   6. POST /api/customer/magic-link/request returns 200
+ *      + magicLinkUrl.
+ *   7. /portal/verify?token=... returns 302 to
+ *      /portal/dashboard + sets the cookie.
+ *   8. /portal/dashboard returns 200 + 4 count cards
+ *      + the welcome line + the org name + the unread
+ *      badge (H7c.4: 1 unread message in the thread).
+ *   9. /portal/bids returns 200 + the seeded bid title.
+ *  10. /portal/invoices returns 200 + the seeded invoice
+ *      number.
+ *  11. /portal/services returns 200 + the seeded building
+ *      name.
+ *  12. /portal/messages returns 200 + the 2 seeded
+ *      messages + the "Replying soon" note. The unread
+ *      message is rendered (it was unread before the
+ *      page load; the page marks it read on load).
+ *  13. /portal/settings/password returns 200 + the
+ *      5 rule indicators (12+ chars / upper / lower /
+ *      number / symbol).
+ *  14. POST /portal/logout returns 302 to /portal/login
+ *      + clears the cookie.
+ *  15. /portal/dashboard after logout returns 401.
+ *  16. Magic-link failure: /portal/verify with an unknown
+ *      token returns 410 + the "Link expired" page.
+ *  17. Cross-cookie isolation: a better-auth session does
+ *      NOT grant portal access.
+ *  18. Audit log: 7+ rows in customer_portal_audit_log
+ *      (dashboard_viewed, bid_viewed, invoice_viewed,
+ *      service_viewed, message_viewed) for the test
+ *      customer.
+ *  19. CLEANUP: deletes the test customer + their
+ *      downstream rows.
+ *
+ * Self-healing pattern (per H0/H1f/H2b lessons):
+ *   At the start, the script does `DELETE FROM ...` for
+ *   every test row keyed by the test id (idempotent).
+ *   If a prior run left the test customer behind, the
+ *   setup clears them. The INSERT + verify + cleanup
+ *   cycle is then safe to re-run any number of times.
+ *
+ * Run from the project root:
+ *   node app/scripts/verify-h7c-full.cjs
+ *
+ * Requires: a deployed Worker on tidyhq.app + wrangler
+ * authenticated (the D1 INSERT + SELECT use wrangler).
+ *
+ * The H7c.1 verify-h7c1-portal-entry.cjs still exists
+ * and runs the entry-surface-only subset. This script
+ * is the FULL stream verify (H7c.1 + H7c.2 + H7c.3 +
+ * H7c.4) — it supersedes the H7c.1 script for the
+ * "does the whole portal work?" check, but the H7c.1
+ * script stays for the focused entry-surface regression
+ * check.
+ */
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
+
+const BASE = process.env.BASE || 'https://tidyhq.app';
+const APP_DIR = process.cwd();
+const TEST_CUSTOMER_ID = `h7cfull_cust_${Date.now()}`;
+const TEST_BUILDING_ID = `h7cfull_bldg_${Date.now()}`;
+const TEST_BID_ID = `h7cfull_bid_${Date.now()}`;
+const TEST_INVOICE_ID = `h7cfull_inv_${Date.now()}`;
+const TEST_SCHEDULE_ID = `h7cfull_sched_${Date.now()}`;
+const TEST_MSG_ID = `h7cfull_msg_${Date.now()}`;
+const TEST_MSG2_ID = `h7cfull_msg2_${Date.now()}`;
+const TEST_CUSTOMER_EMAIL = `h7cfull-test-${Date.now()}@example.com`;
+
+let pass = 0;
+let fail = 0;
+const log = (m) => process.stdout.write(m + '\n');
+const ok = (m) => { pass++; log(`  PASS  ${m}`); };
+const bad = (m, e) => { fail++; log(`  FAIL  ${m}${e ? ' :: ' + (typeof e === 'string' ? e : e.message) : ''}`); };
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+function d1Exec(sql) {
+  return execFileSync(
+    'pnpm',
+    ['exec', 'wrangler', 'd1', 'execute', 'tidy-prod', '--remote',
+     '--command', sql],
+    { cwd: APP_DIR, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] }
+  );
+}
+
+function parseCookies(setCookieHeader) {
+  if (!setCookieHeader) return {};
+  const arr = Array.isArray(setCookieHeader) ? setCookieHeader : [setCookieHeader];
+  const cookies = {};
+  for (const c of arr) {
+    const semi = c.indexOf(';');
+    const nameValue = semi === -1 ? c : c.slice(0, semi);
+    const eq = nameValue.indexOf('=');
+    if (eq === -1) continue;
+    cookies[nameValue.slice(0, eq).trim()] = nameValue.slice(eq + 1).trim();
+  }
+  return cookies;
+}
+
+function cookieHeaderFromJar(jar) {
+  return Object.entries(jar)
+    .filter(([k]) => k === 'tidy_customer_session' || k === 'tidy_session' || k === 'tidy_sp_session')
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+}
+
+async function http(method, path, { cookies = {}, body = null, headers = {}, redirect = 'manual' } = {}) {
+  const url = `${BASE}${path}`;
+  const init = { method, headers: { ...headers }, redirect };
+  const cookieStr = cookieHeaderFromJar(cookies);
+  if (cookieStr) init.headers['cookie'] = cookieStr;
+  if (body !== null) {
+    init.headers['content-type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, init);
+  const setCookie = res.headers.get('set-cookie');
+  const newCookies = parseCookies(setCookie);
+  for (const [k, v] of Object.entries(newCookies)) {
+    if (v === '' || v === 'deleted') {
+      delete cookies[k];
+    } else {
+      cookies[k] = v;
+    }
+  }
+  let json = null;
+  let text = null;
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('application/json')) {
+    try { json = await res.json(); } catch { /* ignore */ }
+  } else {
+    try { text = await res.text(); } catch { /* ignore */ }
+  }
+  return { status: res.status, json, text, cookies, setCookieHeader: setCookie, location: res.headers.get('location') };
+}
+
+// ============================================================================
+// §1. SETUP — wipe the test customer + their downstream rows (idempotent)
+// ============================================================================
+
+async function main() {
+log('H7c FULL live-verify (tidyhq.app) — H7c.1 + H7c.2 + H7c.3 + H7c.4');
+log('============================================================');
+log('');
+log('§1. Setup: wiping the test customer + downstream rows (idempotent)...');
+
+try {
+  // Order matters: leaf rows first, then the customer.
+  d1Exec(`DELETE FROM customer_portal_audit_log WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customer_portal_sessions WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customer_invites WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customer_credentials WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customer_messages WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM schedule_entries WHERE id = '${TEST_SCHEDULE_ID}';`);
+  d1Exec(`DELETE FROM invoices WHERE id = '${TEST_INVOICE_ID}';`);
+  d1Exec(`DELETE FROM bids WHERE id = '${TEST_BID_ID}';`);
+  d1Exec(`DELETE FROM buildings WHERE id = '${TEST_BUILDING_ID}';`);
+  d1Exec(`DELETE FROM customers WHERE id = '${TEST_CUSTOMER_ID}';`);
+  ok('wiped test customer + their downstream rows');
+} catch (e) {
+  bad('setup wipe failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §2. POST-APPLY ASSERT — 5 H7 customer tables are still on prod D1
+// ============================================================================
+
+log('');
+log('§2. Asserting 5 H7 customer_* tables are on prod D1...');
+try {
+  const out = d1Exec("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'customer_%' ORDER BY name;");
+  const expected = [
+    'customer_credentials',
+    'customer_invites',
+    'customer_messages',
+    'customer_portal_audit_log',
+    'customer_portal_sessions',
+  ];
+  for (const t of expected) {
+    if (out.includes(`"name": "${t}"`)) {
+      ok(`table ${t} exists on prod D1`);
+    } else {
+      bad(`table ${t} missing on prod D1`);
+    }
+  }
+} catch (e) {
+  bad('table existence check failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §3. INSERT — test customer + building + bid + invoice + schedule + 2 messages
+// ============================================================================
+
+log('');
+log('§3. Inserting test customer + building + bid + invoice + schedule + 2 messages...');
+let testOrgId, testUserId;
+try {
+  testUserId = `h7cfull_user_${Date.now()}`;
+  testOrgId = `h7cfull_org_${Date.now()}`;
+  const now = Date.now();
+
+  // user + org
+  d1Exec(
+    `INSERT INTO user (id, name, email) VALUES ('${testUserId}', 'H7c Full Test User', 'h7cfull-test-user-${Date.now()}@example.com');`
+  );
+  d1Exec(
+    `INSERT INTO organizations (id, name, created_by, created_at, updated_at) VALUES ('${testOrgId}', 'H7c Full Test Org', '${testUserId}', ${now}, ${now});`
+  );
+  // customer
+  d1Exec(
+    `INSERT INTO customers (id, org_id, name, contact_email, portal_access_enabled, created_at, updated_at) VALUES ('${TEST_CUSTOMER_ID}', '${testOrgId}', 'H7c Full Test Customer', '${TEST_CUSTOMER_EMAIL}', 1, ${now}, ${now});`
+  );
+  // building (for the schedule entry JOIN)
+  d1Exec(
+    `INSERT INTO buildings (id, org_id, customer_id, name, created_at, updated_at) VALUES ('${TEST_BUILDING_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'H7c Full Test Building', ${now}, ${now});`
+  );
+  // bid
+  d1Exec(
+    `INSERT INTO bids (id, org_id, customer_id, title, status, total_cents, created_at, updated_at) VALUES ('${TEST_BID_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'H7c Full Test Bid', 'sent', 12500, ${now}, ${now});`
+  );
+  // invoice
+  d1Exec(
+    `INSERT INTO invoices (id, org_id, customer_id, invoice_number, status, total_cents, due_date, created_at, updated_at) VALUES ('${TEST_INVOICE_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'INV-H7CFULL-1', 'sent', 12500, ${now + 30 * 24 * 60 * 60 * 1000}, ${now}, ${now});`
+  );
+  // schedule entry (start_at >= now so it shows on /portal/services)
+  const startAt = now + 24 * 60 * 60 * 1000;
+  const endAt = startAt + 2 * 60 * 60 * 1000;
+  d1Exec(
+    `INSERT INTO schedule_entries (id, org_id, building_id, start_at, end_at, status, created_at, updated_at) VALUES ('${TEST_SCHEDULE_ID}', '${testOrgId}', '${TEST_BUILDING_ID}', ${startAt}, ${endAt}, 'scheduled', ${now}, ${now});`
+  );
+  // 2 messages: 1 from operator (unread), 1 from customer (read)
+  d1Exec(
+    `INSERT INTO customer_messages (id, customer_id, org_id, thread_id, sent_by, operator_user_id, body, sent_at) VALUES ('${TEST_MSG_ID}', '${TEST_CUSTOMER_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'operator', '${testUserId}', 'H7c full test message from operator', ${now - 60000});`
+  );
+  d1Exec(
+    `INSERT INTO customer_messages (id, customer_id, org_id, thread_id, sent_by, body, sent_at) VALUES ('${TEST_MSG2_ID}', '${TEST_CUSTOMER_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'customer', 'H7c full test message from customer', ${now - 30000});`
+  );
+  ok('inserted test customer + building + bid + invoice + schedule + 2 messages (1 unread)');
+} catch (e) {
+  bad('test data insert failed', e.message.slice(0, 300));
+  process.exit(1);
+}
+
+// ============================================================================
+// §4. UI — /portal → /portal/login
+// ============================================================================
+
+log('');
+log('§4. UI: /portal redirects to /portal/login...');
+const jar = {};
+try {
+  const res = await http('GET', '/portal', { cookies: jar });
+  if (res.status === 302 && res.location === '/portal/login') {
+    ok('GET /portal returned 302 to /portal/login');
+  } else {
+    bad(`GET /portal returned ${res.status} (location=${res.location})`);
+  }
+} catch (e) {
+  bad('GET /portal failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §5. Magic-link request — H7b endpoint under the H7c stream
+// ============================================================================
+
+log('');
+log('§5. Magic-link request: POST /api/customer/magic-link/request...');
+let magicToken;
+try {
+  const res = await http('POST', '/api/customer/magic-link/request', {
+    cookies: jar,
+    body: { email: TEST_CUSTOMER_EMAIL },
+  });
+  if (res.status === 200 && res.json && res.json.ok === true) {
+    ok('POST /api/customer/magic-link/request returned 200');
+  } else {
+    bad(`POST /api/customer/magic-link/request returned ${res.status}`, JSON.stringify(res.json).slice(0, 200));
+  }
+  if (res.json && res.json.magicLinkUrl) {
+    const match = res.json.magicLinkUrl.match(/token=([^&]+)/);
+    if (match) {
+      magicToken = match[1];
+      ok(`extracted token from magicLinkUrl: ${magicToken.slice(0, 12)}…`);
+    } else {
+      bad('could not extract token from magicLinkUrl');
+    }
+  } else {
+    bad('magic-link response missing magicLinkUrl');
+  }
+} catch (e) {
+  bad('magic-link request failed', e.message.slice(0, 200));
+}
+
+if (!magicToken) {
+  // Fallback: direct D1 INSERT.
+  log('  WARN  using direct D1 INSERT fallback');
+  try {
+    const now = Date.now();
+    const expiresAt = now + 15 * 60 * 1000;
+    magicToken = crypto.randomBytes(24).toString('base64url');
+    d1Exec(
+      `INSERT INTO customer_invites (id, customer_id, org_id, token, created_at, expires_at) VALUES ('h7cfull_inv', '${TEST_CUSTOMER_ID}', '${testOrgId}', '${magicToken}', ${now}, ${expiresAt});`
+    );
+    ok('inserted customer_invites row with known token (15-min expiry)');
+  } catch (e) {
+    bad('invite insert fallback failed', e.message.slice(0, 200));
+    process.exit(1);
+  }
+}
+
+// ============================================================================
+// §6. /portal/verify — server-side magic-link click
+// ============================================================================
+
+log('');
+log('§6. /portal/verify: server-side magic-link click → /portal/dashboard...');
+try {
+  const res = await http('GET', `/portal/verify?token=${magicToken}`, { cookies: jar });
+  if (res.status === 302 && res.location === '/portal/dashboard') {
+    ok('GET /portal/verify?token=… returned 302 to /portal/dashboard');
+  } else {
+    bad(`GET /portal/verify?token=… returned ${res.status} (location=${res.location})`);
+  }
+  if (jar.tidy_customer_session) {
+    ok('tidy_customer_session cookie was set on the verify response');
+  } else {
+    bad('tidy_customer_session cookie was NOT set');
+  }
+} catch (e) {
+  bad('/portal/verify failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §7. /portal/dashboard — 4 count cards + unread badge (H7c.4)
+// ============================================================================
+
+log('');
+log('§7. /portal/dashboard: 4 count cards + unread badge (H7c.4)...');
+try {
+  const res = await http('GET', '/portal/dashboard', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    ok('GET /portal/dashboard returned 200');
+    if (res.text.includes('Welcome back,')) ok('dashboard renders the welcome line');
+    else bad('dashboard missing the welcome line');
+    if (res.text.includes('H7c Full Test Customer')) ok('dashboard renders the customer name (escaped)');
+    else bad('dashboard missing the customer name');
+    if (res.text.includes('H7c Full Test Org')) ok('dashboard renders the org name (escaped)');
+    else bad('dashboard missing the org name');
+    // 4 count cards
+    const cards = [
+      { label: 'Bids', href: '/portal/bids' },
+      { label: 'Invoices', href: '/portal/invoices' },
+      { label: 'Upcoming visits', href: '/portal/services' },
+      { label: 'Messages', href: '/portal/messages' },
+    ];
+    for (const card of cards) {
+      const re = new RegExp(
+        `<a class="count count-link" href="${card.href.replace(/\//g, '\\/')}">` +
+          `[\\s\\S]*?${card.label.replace(/ /g, '\\s')}` +
+          `[\\s\\S]*?</a>`,
+      );
+      if (re.test(res.text)) ok(`dashboard has the ${card.label} count card → ${card.href}`);
+      else bad(`dashboard missing the ${card.label} count card`);
+    }
+    // Count values (1 bid, 1 invoice, 1 service, 2 messages)
+    if (res.text.includes('class="count-num">1</span>')) ok('dashboard counts 1 of something (the bid/invoice/service)');
+    else bad('dashboard missing the 1-count for the bid/invoice/service');
+    if (res.text.includes('class="count-num">2</span>')) ok('dashboard counts 2 messages (the total in the thread)');
+    else bad('dashboard missing the 2-count for the messages');
+    // Unread badge (H7c.4): 1 unread operator-sent message.
+    if (res.text.includes('class="unread-badge"')) ok('dashboard renders the unread badge (H7c.4)');
+    else bad('dashboard missing the unread badge');
+    if (res.text.includes('class="unread-badge"') && res.text.match(/<span class="unread-badge"[^>]*>1<\/span>/)) ok('unread badge count is 1 (the seeded operator-sent message)');
+    else bad('unread badge count is not 1');
+    // Sign-out form (H7c.1) + Set a password link (H7c.3c)
+    if (res.text.includes('action="/portal/logout"')) ok('dashboard has the sign-out form (action=/portal/logout)');
+    else bad('dashboard missing the sign-out form');
+    if (res.text.includes('href="/portal/settings/password"')) ok('dashboard has the "Set a password" link (H7c.3c)');
+    else bad('dashboard missing the "Set a password" link');
+  } else {
+    bad(`GET /portal/dashboard returned ${res.status}`);
+  }
+} catch (e) {
+  bad('/portal/dashboard failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §8. /portal/bids — the bid list (H7c.2b)
+// ============================================================================
+
+log('');
+log('§8. /portal/bids: bid list with the seeded bid...');
+try {
+  const res = await http('GET', '/portal/bids', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    ok('GET /portal/bids returned 200');
+    if (res.text.includes('Your bids')) ok('bids page renders the H1 ("Your bids")');
+    else bad('bids page missing the H1');
+    if (res.text.includes('H7c Full Test Bid')) ok('bids page renders the seeded bid title (escaped)');
+    else bad('bids page missing the seeded bid title');
+    if (res.text.includes('status-sent')) ok('bids page renders the status pill');
+    else bad('bids page missing the status pill');
+    if (res.text.includes('Back to dashboard')) ok('bids page has the "Back to dashboard" link');
+    else bad('bids page missing the "Back to dashboard" link');
+  } else {
+    bad(`GET /portal/bids returned ${res.status}`);
+  }
+} catch (e) {
+  bad('/portal/bids failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §9. /portal/invoices — the invoice list (H7c.2b)
+// ============================================================================
+
+log('');
+log('§9. /portal/invoices: invoice list with the seeded invoice...');
+try {
+  const res = await http('GET', '/portal/invoices', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    ok('GET /portal/invoices returned 200');
+    if (res.text.includes('Your invoices')) ok('invoices page renders the H1 ("Your invoices")');
+    else bad('invoices page missing the H1');
+    if (res.text.includes('INV-H7CFULL-1')) ok('invoices page renders the seeded invoice number (escaped)');
+    else bad('invoices page missing the seeded invoice number');
+    if (res.text.includes('status-sent')) ok('invoices page renders the status pill');
+    else bad('invoices page missing the status pill');
+  } else {
+    bad(`GET /portal/invoices returned ${res.status}`);
+  }
+} catch (e) {
+  bad('/portal/invoices failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §10. /portal/services — the upcoming visits list (H7c.2b)
+// ============================================================================
+
+log('');
+log('§10. /portal/services: upcoming visits with the seeded building...');
+try {
+  const res = await http('GET', '/portal/services', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    ok('GET /portal/services returned 200');
+    if (res.text.includes('Upcoming visits')) ok('services page renders the H1 ("Upcoming visits")');
+    else bad('services page missing the H1');
+    if (res.text.includes('H7c Full Test Building')) ok('services page renders the seeded building name (escaped)');
+    else bad('services page missing the seeded building name');
+    if (res.text.includes('status-scheduled')) ok('services page renders the status pill');
+    else bad('services page missing the status pill');
+  } else {
+    bad(`GET /portal/services returned ${res.status}`);
+  }
+} catch (e) {
+  bad('/portal/services failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §11. /portal/messages — the read-only thread (H7c.2c) + mark-read
+// ============================================================================
+
+log('');
+log('§11. /portal/messages: thread view + mark-read on page load...');
+try {
+  const res = await http('GET', '/portal/messages', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    ok('GET /portal/messages returned 200');
+    if (res.text.includes('Messages')) ok('messages page renders the H1 ("Messages")');
+    else bad('messages page missing the H1');
+    if (res.text.includes('H7c full test message from operator')) ok('messages page renders the operator-sent message body (escaped)');
+    else bad('messages page missing the operator-sent message body');
+    if (res.text.includes('H7c full test message from customer')) ok('messages page renders the customer-sent message body (escaped)');
+    else bad('messages page missing the customer-sent message body');
+    if (res.text.includes('message-from-operator')) ok('messages page renders the operator bubble (.message-from-operator)');
+    else bad('messages page missing the operator bubble class');
+    if (res.text.includes('message-from-customer')) ok('messages page renders the customer bubble (.message-from-customer)');
+    else bad('messages page missing the customer bubble class');
+    if (res.text.includes('Replying from the portal is coming soon')) ok('messages page renders the v1 read-only disclaimer');
+    else bad('messages page missing the v1 read-only disclaimer');
+  } else {
+    bad(`GET /portal/messages returned ${res.status}`);
+  }
+  // The page load should have marked the 1 unread operator-sent
+  // message as read. Verify the read_at column is no longer null.
+  try {
+    const out = d1Exec(
+      `SELECT read_at FROM customer_messages WHERE id = '${TEST_MSG_ID}';`
+    );
+    if (out.includes('"read_at":') && !out.match(/"read_at":\s*null/)) {
+      ok('operator-sent message was marked read on /portal/messages page load');
+    } else {
+      bad('operator-sent message was NOT marked read on page load', out.slice(0, 200));
+    }
+  } catch (e) {
+    bad('mark-read check failed', e.message.slice(0, 200));
+  }
+} catch (e) {
+  bad('/portal/messages failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §12. /portal/settings/password — the password set page (H7c.3c)
+// ============================================================================
+
+log('');
+log('§12. /portal/settings/password: the password set page...');
+try {
+  const res = await http('GET', '/portal/settings/password', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    ok('GET /portal/settings/password returned 200');
+    if (res.text.includes('Set a password')) ok('password page renders the H1 ("Set a password")');
+    else bad('password page missing the H1');
+    if (res.text.includes('password-rules')) ok('password page renders the .password-rules list');
+    else bad('password page missing the .password-rules list');
+    if (res.text.includes('At least 12 characters')) ok('password page renders the length rule');
+    else bad('password page missing the length rule');
+    if (res.text.includes('One uppercase letter')) ok('password page renders the upper rule');
+    else bad('password page missing the upper rule');
+    if (res.text.includes('One lowercase letter')) ok('password page renders the lower rule');
+    else bad('password page missing the lower rule');
+    if (res.text.includes('One number')) ok('password page renders the number rule');
+    else bad('password page missing the number rule');
+    if (res.text.includes('One symbol')) ok('password page renders the symbol rule');
+    else bad('password page missing the symbol rule');
+    if (res.text.includes('action="/api/customer/password"')) ok('password page form posts to /api/customer/password');
+    else bad('password page form action missing');
+  } else {
+    bad(`GET /portal/settings/password returned ${res.status}`);
+  }
+} catch (e) {
+  bad('/portal/settings/password failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §13. /portal/logout — HTML-aware logout
+// ============================================================================
+
+log('');
+log('§13. /portal/logout: HTML-aware logout → /portal/login...');
+try {
+  const res = await http('POST', '/portal/logout', { cookies: jar });
+  if (res.status === 302 && res.location === '/portal/login') {
+    ok('POST /portal/logout returned 302 to /portal/login');
+  } else {
+    bad(`POST /portal/logout returned ${res.status} (location=${res.location})`);
+  }
+  if (!jar.tidy_customer_session) {
+    ok('tidy_customer_session cookie was cleared on logout');
+  } else {
+    bad('tidy_customer_session cookie was NOT cleared');
+  }
+} catch (e) {
+  bad('/portal/logout failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §14. /portal/dashboard after logout — middleware rejects
+// ============================================================================
+
+log('');
+log('§14. /portal/dashboard after logout: middleware 401s...');
+try {
+  const res = await http('GET', '/portal/dashboard', { cookies: jar });
+  if (res.status === 401) {
+    ok('GET /portal/dashboard returned 401 (requireCustomer middleware rejected)');
+  } else {
+    bad(`GET /portal/dashboard returned ${res.status} (expected 401)`);
+  }
+} catch (e) {
+  bad('GET /portal/dashboard after logout failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §15. Magic-link failure UX — unknown token → 410 + HTML page
+// ============================================================================
+
+log('');
+log('§15. /portal/verify with unknown token: 410 + "Link expired" page...');
+try {
+  const res = await http('GET', '/portal/verify?token=does-not-exist', { cookies: jar });
+  if (res.status === 410) {
+    ok('GET /portal/verify?token=unknown returned 410');
+  } else {
+    bad(`GET /portal/verify?token=unknown returned ${res.status} (expected 410)`);
+  }
+  if (res.text && (res.text.includes('Link expired') || res.text.includes('Link already used'))) {
+    ok('verify failure page renders the friendly message');
+  } else {
+    bad('verify failure page missing the friendly message');
+  }
+  if (res.text && res.text.includes('Send me a new link')) {
+    ok('verify failure page has the "Send me a new link" CTA');
+  } else {
+    bad('verify failure page missing the CTA');
+  }
+} catch (e) {
+  bad('/portal/verify failure UX check failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §16. Cross-cookie isolation — better-auth cookie does NOT grant portal access
+// ============================================================================
+
+log('');
+log('§16. Cross-cookie isolation: tidy.session_token does NOT grant portal access...');
+try {
+  const fakeJar = { tidy_session: 'fake-better-auth-session-token' };
+  const res = await http('GET', '/portal/dashboard', { cookies: fakeJar });
+  if (res.status === 401) {
+    ok('GET /portal/dashboard with a better-auth session returned 401 (no cross-cookie access)');
+  } else {
+    bad(`GET /portal/dashboard with better-auth session returned ${res.status} (expected 401)`);
+  }
+} catch (e) {
+  bad('cross-cookie isolation check failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §17. Audit log — 5+ rows in customer_portal_audit_log
+// ============================================================================
+
+log('');
+log('§17. Audit log: 5+ per-page actions in customer_portal_audit_log...');
+try {
+  // Re-establish a session for the test customer (we logged out in §13).
+  const now = Date.now();
+  const expiresAt = now + 15 * 60 * 1000;
+  const token = crypto.randomBytes(24).toString('base64url');
+  d1Exec(
+    `INSERT INTO customer_invites (id, customer_id, org_id, token, created_at, expires_at) VALUES ('h7cfull_inv2', '${TEST_CUSTOMER_ID}', '${testOrgId}', '${token}', ${now}, ${expiresAt});`
+  );
+  await http('GET', `/portal/verify?token=${token}`, { cookies: jar });
+
+  // Walk the pages that write per-page audit actions.
+  await http('GET', '/portal/dashboard', { cookies: jar });
+  await http('GET', '/portal/bids', { cookies: jar });
+  await http('GET', '/portal/invoices', { cookies: jar });
+  await http('GET', '/portal/services', { cookies: jar });
+  await http('GET', '/portal/messages', { cookies: jar });
+  await http('GET', '/portal/settings/password', { cookies: jar });
+
+  const expectedActions = [
+    'dashboard_viewed',
+    'bid_viewed',
+    'invoice_viewed',
+    'service_viewed',
+    'message_viewed',
+  ];
+  for (const action of expectedActions) {
+    const out = d1Exec(
+      `SELECT action FROM customer_portal_audit_log WHERE customer_id = '${TEST_CUSTOMER_ID}' AND action = '${action}' ORDER BY created_at DESC LIMIT 1;`
+    );
+    if (out.includes(`"action": "${action}"`)) {
+      ok(`customer_portal_audit_log has a ${action} row for the test customer`);
+    } else {
+      bad(`customer_portal_audit_log is missing the ${action} row`, out.slice(0, 200));
+    }
+  }
+  // H7c.4: the dashboard row should include messagesUnreadCount=1.
+  const dashOut = d1Exec(
+    `SELECT metadata FROM customer_portal_audit_log WHERE customer_id = '${TEST_CUSTOMER_ID}' AND action = 'dashboard_viewed' ORDER BY created_at DESC LIMIT 1;`
+  );
+  if (dashOut.includes('"messagesUnreadCount":1') || dashOut.includes('"messagesUnreadCount": 1')) {
+    ok('dashboard_viewed audit log row includes messagesUnreadCount=1 (H7c.4)');
+  } else {
+    bad('dashboard_viewed audit log row is missing messagesUnreadCount=1', dashOut.slice(0, 300));
+  }
+} catch (e) {
+  bad('audit log check failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §18. CLEANUP — delete the test customer + their downstream rows
+// ============================================================================
+
+log('');
+log('§18. Cleanup: deleting the test customer + downstream rows...');
+try {
+  d1Exec(`DELETE FROM customer_portal_audit_log WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customer_portal_sessions WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customer_invites WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customer_credentials WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customer_messages WHERE customer_id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM schedule_entries WHERE id = '${TEST_SCHEDULE_ID}';`);
+  d1Exec(`DELETE FROM invoices WHERE id = '${TEST_INVOICE_ID}';`);
+  d1Exec(`DELETE FROM bids WHERE id = '${TEST_BID_ID}';`);
+  d1Exec(`DELETE FROM buildings WHERE id = '${TEST_BUILDING_ID}';`);
+  d1Exec(`DELETE FROM customers WHERE id = '${TEST_CUSTOMER_ID}';`);
+  if (testOrgId) d1Exec(`DELETE FROM organizations WHERE id = '${testOrgId}';`);
+  if (testUserId) d1Exec(`DELETE FROM user WHERE id = '${testUserId}';`);
+  ok('wiped test customer + org + user + downstream rows');
+} catch (e) {
+  bad('cleanup delete failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// Summary
+// ============================================================================
+
+log('');
+log('=================================');
+log(`H7c FULL live-verify: ${pass} pass, ${fail} fail`);
+log('=================================');
+process.exit(fail === 0 ? 0 : 1);
+}
+
+main().catch((e) => {
+  log(`FATAL  ${e.message}`);
+  process.exit(1);
+});

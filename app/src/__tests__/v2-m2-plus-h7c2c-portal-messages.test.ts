@@ -105,12 +105,17 @@ describe('v2 M2+ H7c.2c — portal/messages (read-only) + dashboard links (2026-
     });
 
     it('the dashboard now counts customer_messages (4th count, the Messages card)', () => {
-      // The 4th COUNT(*) is on customer_messages.
-      expect(PORTAL_TS).toMatch(
-        /from\(schema\.customerMessages\)[\s\S]*?where\(eq\(schema\.customerMessages\.customerId/
-      );
+      // H7c.4: the dashboard's 4th count is computed by the
+      // shared countMessagesForCustomer helper (not inline).
+      // The helper returns { total, unread }; the dashboard
+      // uses total for the count + unread for the badge.
+      expect(PORTAL_TS).toMatch(/countMessagesForCustomer/);
       // The messagesCount is in the audit log metadata.
       expect(PORTAL_TS).toMatch(/messagesCount/);
+      // The Messages count card has the href + the label.
+      expect(PORTAL_TS).toMatch(
+        /href="\/portal\/messages"[\s\S]*?Messages/
+      );
     });
   });
 
