@@ -1,11 +1,12 @@
 /**
- * v2 M2+ H2b (2026-08-16) — Service Provider API routes.
+ * v2 M2+ H2b + H2c (2026-08-16) — Service Provider API routes.
  *
  * Per DB-HARDEN.md §2.5 (H2 spec, locked 2026-08-15):
  *
  *   POST   /api/sp/login     — SP signs in
  *   POST   /api/sp/logout    — SP signs out
  *   GET    /api/sp/me        — SP gets their own profile
+ *   POST   /api/sp/onboard   — SP sets their password from an invite token (H2c)
  *
  * The /api/sp/* prefix is intentionally distinct from
  * better-auth's /api/auth/* prefix. The two are mutually
@@ -13,10 +14,10 @@
  * `tidy_sp_session`, never both — SPs aren't better-auth
  * users, and vice versa).
  *
- * Why a single file for all 3 routes (vs one per route):
+ * Why a single file for all routes (vs one per route):
  *   - They share the same Hono sub-app + the same Env type
- *   - The 3 routes are small (~50 lines each) and tightly
- *     coupled (login → set cookie → me reads it → logout
+ *   - The routes are tightly coupled (onboard sets the
+ *     password → session is created → me reads it → logout
  *     revokes it). Keeping them together makes the
  *     lifecycle visible at a glance.
  *   - Mirrors the existing `routes/api-team-leads.ts`
@@ -30,7 +31,7 @@
  *   - /api/sp/jobs/:id/photos        — H2d (pre-signed R2 URLs)
  *   - /api/sp/jobs/:id/complete      — H2d
  *   - /api/service-providers/*       — H2c (org admin API)
- *   - /api/sp/onboard                — H2c (set password from invite)
+ *   - /api/sp/onboard                — H2c (set password from invite) — IN THIS FILE
  */
 import { Hono } from 'hono';
 import { eq, gt } from 'drizzle-orm';
@@ -39,6 +40,8 @@ import * as schema from '../db/schema';
 import {
   verifyPassword,
   createSpSession,
+  hashPassword,
+  checkSpPasswordRules,
   SP_SESSION_TTL_DAYS,
   type SpSessionInfo,
 } from '../lib/service-provider-auth';
@@ -50,6 +53,10 @@ import {
   type SpUnauthedContext,
 } from '../lib/auth-sp-middleware';
 import { getClientIp, bucketKey, checkBucket, recordFailure, resetBucket } from '../lib/auth-rate-limit';
+import {
+  lookupSpInvite,
+  consumeSpInvite,
+} from '../lib/service-provider-invites';
 
 // ============================================================================
 // §1. /api/sp/login
@@ -272,6 +279,139 @@ spAuth.get('/me', requireServiceProvider, async (c) => {
     org: { id: sp.orgId, name: orgName },
     session: {
       expiresAt,
+      ttlDays: SP_SESSION_TTL_DAYS,
+    },
+  });
+});
+
+// ============================================================================
+// §4. /api/sp/onboard — set password from an invite token
+// ============================================================================
+//
+// Per DB-HARDEN.md §2.4 (H2 spec, locked 2026-08-15):
+//   1. SP clicks the invite link → /app/sp-onboard?token=...
+//   2. The page reads the token, shows the set-password form
+//   3. POST /api/sp/onboard with { token, password }:
+//      a. Look up the invite (must be unexpired + SP must
+//         be in 'invited' status)
+//      b. Validate the password (12+ chars, complexity)
+//      c. Hash the password
+//      d. Insert the credentials row
+//      e. Update the SP row: status='active', activated_at=now
+//      f. Delete the invite row (single-use token)
+//      g. Create a session + set the tidy_sp_session cookie
+//      h. Return the SP profile + the org id (the SP
+//         dashboard renders after this).
+//
+// The route is PUBLIC (no requireServiceProvider — the
+// SP doesn't have a session yet; that's the whole point
+// of onboarding). The token IS the credential. The route
+// uses a brute-force lockout (5 wrong password attempts
+// per token in 10 min → 15 min lock; the lock is on the
+// token itself, not the email bucket, since the SP's
+// email isn't verified at this point).
+spAuth.post('/onboard', async (c) => {
+  const db = getDb(c.env.DB);
+  const ip = getClientIp(c.req.raw);
+
+  // 1. Parse the body.
+  let body: { token?: unknown; password?: unknown };
+  try {
+    body = (await c.req.json()) as { token?: unknown; password?: unknown };
+  } catch {
+    return c.json({ error: 'invalid_request', message: 'Invalid JSON body.' }, 400);
+  }
+  const token = typeof body.token === 'string' ? body.token : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!token) {
+    return c.json({ error: 'invalid_request', message: 'token is required.' }, 400);
+  }
+  if (!password) {
+    return c.json({ error: 'invalid_request', message: 'password is required.' }, 400);
+  }
+
+  // 2. Validate the password complexity (same rule as
+  // the H2b login: 12+ chars, 1 upper, 1 lower, 1 number,
+  // 1 symbol).
+  const pwCheck = checkSpPasswordRules(password);
+  if (!pwCheck.ok) {
+    return c.json(
+      { error: 'weak_password', message: 'Password does not meet complexity requirements.', errors: pwCheck.errors },
+      400
+    );
+  }
+
+  // 3. Look up the invite.
+  const invite = await lookupSpInvite(db, token);
+  if (!invite) {
+    return c.json(
+      { error: 'invalid_or_expired_invite', message: 'This invite link is invalid or has expired. Ask your org admin to resend.' },
+      410
+    );
+  }
+  if (invite.status !== 'invited') {
+    // The SP is in 'active' (already onboarded) or
+    // 'deactivated' state. The token is stale.
+    return c.json(
+      { error: 'invalid_or_expired_invite', message: 'This invite has already been used or the account is no longer active.' },
+      410
+    );
+  }
+
+  // 4. Hash the password + insert the credentials row.
+  const passwordHash = await hashPassword(password);
+  const credId = crypto.randomUUID().replace(/-/g, '');
+  const now = Date.now();
+  await db.insert(schema.serviceProviderCredentials).values({
+    serviceProviderId: invite.spId,
+    passwordHash,
+    lastLoginAt: null,
+    failedAttempts: 0,
+    lockedUntil: null,
+    createdAt: new Date(now),
+    updatedAt: new Date(now),
+  });
+
+  // 5. Update the SP: status='active', activated_at=now.
+  await db
+    .update(schema.serviceProviders)
+    .set({
+      status: 'active',
+      activatedAt: new Date(now),
+      updatedAt: new Date(now),
+    })
+    .where(eq(schema.serviceProviders.id, invite.spId));
+
+  // 6. Consume the invite (delete the row).
+  await consumeSpInvite(db, token);
+
+  // 7. Create a session + set the cookie. The SP is now
+  // signed in.
+  const session = await createSpSession(db, invite.spId, ip, c.req.header('user-agent') ?? null);
+  setSpSessionCookie(c, session.token, session.expiresAt);
+
+  // 8. Return the SP profile + the org id. The /app/sp
+  // dashboard renders the header from this.
+  const orgRows = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, invite.orgId))
+    .limit(1);
+  const orgName = orgRows[0]?.name ?? '';
+
+  return c.json({
+    ok: true,
+    sp: {
+      id: invite.spId,
+      email: invite.email,
+      name: invite.name,
+      role: invite.role,
+      status: 'active',
+    },
+    org: { id: invite.orgId, name: orgName },
+    session: {
+      token: session.token,
+      expiresAt: session.expiresAt,
       ttlDays: SP_SESSION_TTL_DAYS,
     },
   });

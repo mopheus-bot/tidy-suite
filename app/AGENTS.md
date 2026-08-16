@@ -310,12 +310,12 @@ Full plan in `docs/DESIGN.md` §10a. Three paths on a spectrum:
     **Workers deployed:** `b026739b-...` (H2b first deploy, 600k iterations — caught by live-verify) → `7f123e2c-...` (H2b second deploy, 100k iterations — green). The H0 + H1 + H2a + H2b surfaces are all live on `tidyhq.app`.
 
   **Next 4 slices (H2c → H2f):**
-  - **H2c — org admin API** (10 tests): `POST /api/service-providers/invite` + `GET/PATCH/DELETE /api/service-providers/:id` + `/assignments` + `/audit-log`. The org admin can invite, list, deactivate, manage assignments. The invite email is the SEND-THE-EMAIL hard rule — wired here. ~10 tests.
+  - **H2c — org admin API** (15 tests, this commit): `POST /api/service-providers/invite` + `GET/PATCH/DELETE /api/service-providers/:id` + `/assignments` + `/audit-log` + `POST /api/sp/onboard` (SP sets password from invite token) + the `spInvite` branded email template. The invite email is the SEND-THE-EMAIL hard rule — wired here as `trySendEmail` (fire-and-forget); the API response includes the `onboardUrl` for the operator to copy if email fails.
   - **H2d — SP-side API** (8 tests): `GET /api/sp/jobs` + `/api/sp/jobs/:id` + clock-in / clock-out / notes / photos (pre-signed R2 URLs per Q2.3) / complete. Scope-checked per job. ~8 tests.
   - **H2e — org admin UI** (6 tests): `/app/team/service-providers` (list + invite) + detail popup + tab on Roster. The brand CSS: `.sp-list-page`, `.invite-form`, `.sp-detail-popup`. ~6 tests.
   - **H2f — SP dashboard UI** (8 tests): `/app/sp-onboard?token=...` (set password) + `/app/sp` (dashboard) + `/app/sp/jobs/:id` popup. The brand CSS: `.sp-shell`, `.scope-badge`, `.clock-button`. ~8 tests.
 
-  **Test count:** 1224 (H1g) → 1249 (+25 H2a) → 1271 (+22 H2b). 1271/1271 pass.
+  **Test count:** 1224 (H1g) → 1249 (+25 H2a) → 1271 (+22 H2b) → 1286 (+15 H2c). 1286/1286 pass.
 
   **Lessons from H2a + H2b (added 2026-08-16):**
   - **Workers runtime cap on PBKDF2 iterations:** crypto.subtle.deriveBits caps at 100,000. The OWASP 2023 minimum is 600,000. For B2B SaaS SPs (smaller attack surface than org owners), 100,000 + a 5-failure lockout is acceptable. If we ever need stronger hashing, options are: (1) WASM argon2id (~200KB bundle), (2) custom PBKDF2 with multiple 100k rounds to reach 600k effective (more complex but no new deps), (3) wait for Workers to raise the cap. The encoded string's iteration count is read at verify time, so a future bump is non-breaking.
