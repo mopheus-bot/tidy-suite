@@ -2586,6 +2586,64 @@ input[type="date"].form-search,
 .auth-card h1 { font-size: 32px; margin: 0; }
 .auth-card .auth-sub { color: var(--paper-2); font-size: 14px; margin: 8px 0 28px; }
 .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); margin-bottom: 24px; }
+
+/* v2 M2+ H1a (2026-08-15) — Cloudflare Turnstile widget
+   wrapper. The widget is async-loaded by CF's JS bundle, so
+   we reserve a min-height to prevent layout shift (the 8px
+   top margin + the widget's natural height of ~65px). When
+   the widget is loading or has loaded, the min-height holds;
+   when the widget fails to load, the empty space collapses
+   naturally. The wrapper also has a min-width so the widget
+   doesn't squish on narrow mobile screens. */
+.turnstile-wrapper {
+  margin-top: 16px;
+  min-height: 65px;
+  min-width: 300px;
+  display: flex;
+  justify-content: center;
+}
+/* When the widget is hidden (data-needs-turnstile is not set),
+   the wrapper collapses. The !important isn't needed in
+   practice but belt-and-suspenders against CF's CSS overrides. */
+.turnstile-wrapper:empty { display: none; }
+
+/* v2 M2+ H1a (2026-08-15) — password strength meter. The
+   .strength-bar is hidden by default (data-visible="false")
+   and shown only on signup. The fill bar grows in 20%
+   increments based on rule count (5 rules = 100%). The label
+   sits to the right of the bar. The brand colors: weak=fog
+   (paper-3), fair=amber, strong=green-tinted with brand
+   palette. */
+.strength-bar {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--paper-3);
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.strength-bar[data-visible="true"] { display: flex; }
+.strength-bar-fill {
+  display: inline-block;
+  height: 4px;
+  width: 0%;
+  border-radius: 2px;
+  background: var(--paper-3);
+  transition: width 200ms ease, background-color 200ms ease;
+  flex: 1;
+  max-width: 180px;
+}
+.strength-bar-fill-weak { background: #c66b6b; }
+.strength-bar-fill-fair { background: var(--amber); }
+.strength-bar-fill-strong { background: #6bbf8a; }
+.strength-bar-label {
+  font-weight: 600;
+  min-width: 56px;
+  text-align: right;
+}
 .tab {
   background: none; border: 0; padding: 10px 16px; margin-bottom: -1px;
   color: var(--paper-3); font-size: 14px; font-weight: 500;

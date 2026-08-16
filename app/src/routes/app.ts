@@ -1232,7 +1232,22 @@ function renderDashboard({
   return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, currentPath });
 }
 
-function renderSignIn({ error }: { error: string | null }): string {
+function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turnstileSiteKey: string | null }): string {
+  // v2 M2+ H1a (2026-08-15) — Cloudflare Turnstile widget.
+  // Renders only when TURNSTILE_SITE_KEY is set. The widget
+  // writes the verification token into the hidden
+  // `cf-turnstile-response` form field; better-auth's handler
+  // (via routes/auth.ts) validates it before letting the auth
+  // request through. The class `.turnstile-wrapper` reserves
+  // 16px of top margin + an 8px-8px layout-shift guard so the
+  // page doesn't reflow when the widget JS loads.
+  const turnstileBlock = turnstileSiteKey
+    ? `
+        <div class="turnstile-wrapper">
+          <div class="cf-turnstile" data-sitekey="${escape(turnstileSiteKey)}" data-callback="onTurnstileSuccess" data-error-callback="onTurnstileError"></div>
+        </div>
+      `
+    : '';
   const body = `
     <div class="auth-shell">
       <div class="auth-card">
@@ -1262,21 +1277,39 @@ function renderSignIn({ error }: { error: string | null }): string {
           <div class="field">
             <label for="f-password">Password</label>
             <input id="f-password" name="password" type="password" required minlength="8" placeholder="At least 8 characters" autocomplete="current-password" />
+            <div class="strength-bar" id="password-strength" data-visible="false" aria-hidden="true">
+              <div class="strength-bar-fill" id="password-strength-fill"></div>
+              <span class="strength-bar-label" id="password-strength-label"></span>
+            </div>
+            <span class="field-hint" id="password-hint" style="display:none;">
+              8+ chars, 1 uppercase, 1 lowercase, 1 number, 1 symbol.
+            </span>
           </div>
+          ${turnstileBlock}
           <div class="submit-row submit-row-split">
-            <button class="btn btn-primary" type="submit" id="submit-btn">Sign in</button>
+            <button class="btn btn-primary" type="submit" id="submit-btn" ${turnstileSiteKey ? 'data-needs-turnstile="true"' : ''}>Sign in</button>
             <button class="btn-link" type="button" id="forgot-btn">Forgot password?</button>
           </div>
         </form>
 
         <!-- PR E (§18) — "send reset link" view. Hidden by default;
-             the Forgot password? button swaps the form to this. -->
+             the Forgot password? button swaps the form to this.
+             v2 M2+ H1a (2026-08-15) — also includes the Turnstile
+             widget when TURNSTILE_SITE_KEY is configured. The
+             widget data-callback points at onForgotTurnstileSuccess
+             (a separate handler that gates the Send reset link
+             button). -->
         <form id="forgot-form" autocomplete="on" novalidate style="display:none;">
           <p class="auth-sub" style="margin-bottom:16px;">Enter your email and we'll send you a link to set a new password.</p>
           <div class="field">
             <label for="f-forgot-email">Email</label>
             <input id="f-forgot-email" name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
           </div>
+          ${turnstileSiteKey
+            ? `<div class="turnstile-wrapper">
+                 <div class="cf-turnstile" data-sitekey="${escape(turnstileSiteKey)}" data-callback="onForgotTurnstileSuccess" data-error-callback="onForgotTurnstileError"></div>
+               </div>`
+            : ''}
           <div class="submit-row">
             <button class="btn btn-primary" type="submit" id="forgot-submit-btn">Send reset link</button>
           </div>
@@ -1426,17 +1459,55 @@ function renderSignIn({ error }: { error: string | null }): string {
             forgotSubmitBtn.disabled = true;
             var oldText = forgotSubmitBtn.textContent;
             forgotSubmitBtn.textContent = 'Sending…';
+            // v2 M2+ H1a (2026-08-15) — pre-flight Turnstile check.
+            if (${turnstileSiteKey ? 'true' : 'false'}) {
+              var fts = forgotForm.querySelector('[name="cf-turnstile-response"]');
+              if (!fts || !fts.value) {
+                errorEl.textContent = 'Please complete the captcha.';
+                errorEl.classList.add('show');
+                forgotSubmitBtn.disabled = false;
+                forgotSubmitBtn.textContent = oldText;
+                return;
+              }
+            }
             try {
+              // v2 M2+ H1a (2026-08-15) — also send the Turnstile
+              // token if the widget is on the forgot form. The
+              // server-side handler in routes/auth.ts validates it
+              // before letting the request through.
+              var forgotBody = { email: forgotEmailInput.value };
+              if (${turnstileSiteKey ? 'true' : 'false'}) {
+                var forgotTs = forgotForm.querySelector('[name="cf-turnstile-response"]');
+                if (forgotTs) forgotBody['cf-turnstile-response'] = forgotTs.value;
+              }
               var r = await fetch('/api/auth/request-password-reset', {
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: forgotEmailInput.value }),
+                body: JSON.stringify(forgotBody),
               });
               // Always show the success message — even on 4xx/5xx
               // (better-auth returns 200 with a generic message even
               // for non-existent emails, so this is belt-and-suspenders
               // for an older version that might error out).
+              // EXCEPT (H1a): if rate-limited, the server returns
+              // 429 with retry_after_seconds. Show the friendly
+              // countdown instead of the generic success.
+              if (r.status === 429) {
+                var rlData = {};
+                try { rlData = await r.json(); } catch (e) {}
+                var secs = (rlData && rlData.retry_after_seconds) || 60;
+                var fm = Math.ceil(secs / 60);
+                errorEl.textContent = 'Too many password-reset attempts. Try again in ' + fm + ' minute' + (fm === 1 ? '' : 's') + '.';
+                errorEl.classList.add('show');
+                return;
+              }
+              if (r.status === 403) {
+                errorEl.textContent = 'Captcha verification failed. Please refresh and try again.';
+                errorEl.classList.add('show');
+                if (window.turnstile) { try { window.turnstile.reset(); } catch (e) {} }
+                return;
+              }
               void r;
               forgotForm.style.display = 'none';
               forgotSuccess.style.display = '';
@@ -1452,11 +1523,31 @@ function renderSignIn({ error }: { error: string | null }): string {
           });
         }
 
+        // v2 M2+ H1a (2026-08-15) — forgot-form Turnstile
+        // callbacks. The widget auto-injects the token into a
+        // hidden input; we just gate the submit + surface
+        // errors. Separate from the main form's callbacks so
+        // success on one doesn't unblock the other.
+        var forgotTurnstileSolved = ${turnstileSiteKey ? 'false' : 'true'};
+        window.onForgotTurnstileSuccess = function () {
+          forgotTurnstileSolved = true;
+        };
+        window.onForgotTurnstileError = function () {
+          forgotTurnstileSolved = false;
+          errorEl.textContent = 'Captcha failed to load. Please refresh the page.';
+          errorEl.classList.add('show');
+        };
+
         function applyMode(next) {
           document.querySelectorAll('[data-tab]').forEach(function (t) { t.classList.remove('active'); });
           var tab = document.querySelector('[data-tab="' + next + '"]');
           if (tab) tab.classList.add('active');
           mode = next;
+          // v2 M2+ H1a (2026-08-15) — show the password strength
+          // meter only on signup. On signin, the password is
+          // already set + the meter would be noise.
+          var strengthEl = document.getElementById('password-strength');
+          var hintEl = document.getElementById('password-hint');
           if (next === 'signup') {
             nameField.style.display = 'flex';
             nameInput.required = true;
@@ -1464,6 +1555,8 @@ function renderSignIn({ error }: { error: string | null }): string {
             submitBtn.textContent = 'Create account';
             titleEl.textContent = 'Create your Tidy account';
             subEl.textContent = 'Start a 14-day trial. No card required.';
+            if (strengthEl) strengthEl.setAttribute('data-visible', 'true');
+            if (hintEl) hintEl.style.display = '';
           } else {
             nameField.style.display = 'none';
             nameInput.required = false;
@@ -1471,9 +1564,66 @@ function renderSignIn({ error }: { error: string | null }): string {
             submitBtn.textContent = 'Sign in';
             titleEl.textContent = 'Sign in to TidySuite';
             subEl.textContent = 'Welcome back. Pick up where you left off.';
+            if (strengthEl) strengthEl.setAttribute('data-visible', 'false');
+            if (hintEl) hintEl.style.display = 'none';
           }
           errorEl.classList.remove('show');
         }
+
+        // v2 M2+ H1a (2026-08-15) — password strength meter.
+        // Mirrors checkPasswordComplexity in lib/auth-password.ts
+        // (kept in sync intentionally — the server is the source
+        // of truth, this is the UX nicety). On signup, as the
+        // user types, the bar fills + the label updates.
+        var strengthBar = document.getElementById('password-strength');
+        var strengthFill = document.getElementById('password-strength-fill');
+        var strengthLabel = document.getElementById('password-strength-label');
+        function refreshStrength() {
+          if (!strengthBar || !strengthFill || !strengthLabel) return;
+          if (mode !== 'signup') return;
+          var pw = passwordInput.value;
+          if (!pw) {
+            strengthFill.style.width = '0%';
+            strengthFill.className = 'strength-bar-fill';
+            strengthLabel.textContent = '';
+            return;
+          }
+          var upper = /[A-Z]/.test(pw);
+          var lower = /[a-z]/.test(pw);
+          var num = /[0-9]/.test(pw);
+          var sym = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~]/.test(pw);
+          var long = pw.length >= 8;
+          var count = (upper ? 1 : 0) + (lower ? 1 : 0) + (num ? 1 : 0) + (sym ? 1 : 0) + (long ? 1 : 0);
+          var label = count <= 2 ? 'weak' : count === 3 ? 'fair' : 'strong';
+          strengthFill.style.width = (count * 20) + '%';
+          strengthFill.className = 'strength-bar-fill strength-bar-fill-' + label;
+          strengthLabel.textContent = label.charAt(0).toUpperCase() + label.slice(1);
+        }
+        passwordInput.addEventListener('input', refreshStrength);
+
+        // v2 M2+ H1a (2026-08-15) — Turnstile callbacks. The
+        // widget renders when the .cf-turnstile div is on the
+        // page; these callbacks wire the widget's state into
+        // the submit button. The token is auto-injected into
+        // a hidden cf-turnstile-response input by the widget
+        // itself, so we just gate the submit on whether the
+        // callback fired.
+        var turnstileSolved = ${turnstileSiteKey ? 'false' : 'true'};
+        var turnstileError = false;
+        window.onTurnstileSuccess = function () {
+          turnstileSolved = true;
+          turnstileError = false;
+          submitBtn.disabled = false;
+        };
+        window.onTurnstileError = function () {
+          turnstileSolved = false;
+          turnstileError = true;
+          errorEl.textContent = 'Captcha failed to load. Please refresh the page.';
+          errorEl.classList.add('show');
+        };
+        window.onTurnstileExpired = function () {
+          turnstileSolved = false;
+        };
 
         document.querySelectorAll('[data-tab]').forEach(function (tab) {
           tab.addEventListener('click', function () {
@@ -1491,9 +1641,55 @@ function renderSignIn({ error }: { error: string | null }): string {
           var oldText = submitBtn.textContent;
           submitBtn.textContent = mode === 'signin' ? 'Signing in…' : 'Creating account…';
 
+          // v2 M2+ H1a (2026-08-15) — pre-flight checks before
+          // hitting the server. These mirror the server-side
+          // checks in routes/auth.ts so the user gets instant
+          // feedback (no roundtrip) and we don't waste a request.
+          // The server is still the source of truth — these are
+          // UX niceties.
+
+          // 1. Turnstile: if enabled, ensure the user has solved
+          // the challenge. The widget writes the token into the
+          // hidden cf-turnstile-response field on success; we
+          // just check it's non-empty.
+          if (${turnstileSiteKey ? 'true' : 'false'}) {
+            var tsInput = form.querySelector('[name="cf-turnstile-response"]');
+            if (!tsInput || !tsInput.value) {
+              errorEl.textContent = 'Please complete the captcha.';
+              errorEl.classList.add('show');
+              submitBtn.disabled = false;
+              submitBtn.textContent = oldText;
+              return;
+            }
+          }
+
+          // 2. Sign-up complexity: same rules as the server's
+          // checkPasswordComplexity. Cheap client-side check.
+          if (mode === 'signup') {
+            var pw = passwordInput.value;
+            var upper = /[A-Z]/.test(pw);
+            var lower = /[a-z]/.test(pw);
+            var num = /[0-9]/.test(pw);
+            var sym = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~]/.test(pw);
+            if (pw.length < 8 || !upper || !lower || !num || !sym) {
+              errorEl.textContent = 'Password must be 8+ chars with 1 uppercase, 1 lowercase, 1 number, and 1 symbol.';
+              errorEl.classList.add('show');
+              submitBtn.disabled = false;
+              submitBtn.textContent = oldText;
+              return;
+            }
+          }
+
           var endpoint = mode === 'signin' ? '/api/auth/sign-in/email' : '/api/auth/sign-up/email';
           var body = { email: emailInput.value, password: passwordInput.value };
           if (mode === 'signup') body.name = nameInput.value;
+          // Turnstile token: the widget auto-injects into a
+          // hidden input; we forward it as cf-turnstile-response
+          // so the server-side siteverify can find it.
+          if (${turnstileSiteKey ? 'true' : 'false'}) {
+            var ts = form.querySelector('[name="cf-turnstile-response"]');
+            if (ts) body['cf-turnstile-response'] = ts.value;
+          }
 
           try {
             var res = await fetch(endpoint, {
@@ -1530,9 +1726,25 @@ function renderSignIn({ error }: { error: string | null }): string {
             }
             var data = {};
             try { data = await res.json(); } catch (err) {}
+            // v2 M2+ H1a (2026-08-15) — friendlier error messages
+            // for the new error kinds. rate_limited + weak_password
+            // include structured data; turnstile_failed is opaque.
             var msg = (data && (data.message || data.error)) || ('Sign-in failed (' + res.status + ').');
+            if (data && data.error === 'weak_password' && Array.isArray(data.errors) && data.errors.length) {
+              msg = 'Password: ' + data.errors.join(' ');
+            } else if (data && data.error === 'rate_limited' && data.retry_after_seconds) {
+              var mins = Math.ceil(data.retry_after_seconds / 60);
+              msg = 'Too many attempts. Try again in ' + mins + ' minute' + (mins === 1 ? '' : 's') + '.';
+            } else if (data && data.error === 'turnstile_failed') {
+              msg = 'Captcha verification failed. Please refresh and try again.';
+            }
             errorEl.textContent = msg;
             errorEl.classList.add('show');
+            // If Turnstile is enabled, reset the widget on failure
+            // (the token is one-shot; the user has to re-solve).
+            if (${turnstileSiteKey ? 'true' : 'false'} && window.turnstile) {
+              try { window.turnstile.reset(); } catch (e) {}
+            }
           } catch (err) {
             errorEl.textContent = 'Network error. Please try again.';
             errorEl.classList.add('show');
@@ -1543,6 +1755,7 @@ function renderSignIn({ error }: { error: string | null }): string {
         });
       })();
     </script>
+    ${turnstileSiteKey ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}
   `;
   return renderShell({ title: 'Sign in to TidySuite', body, env: 'signed-out', user: null });
 }
@@ -1699,7 +1912,18 @@ function renderResetPasswordView(token: string, error: string | null): string {
 app.get('/', async (c) => {
   const user = c.get('user');
   if (!user) {
-    return c.html(renderSignIn({ error: null }), 200, { 'Cache-Control': 'no-store' });
+    // v2 M2+ H1a (2026-08-15) — thread the Turnstile site key
+    // through to the sign-in form. When TURNSTILE_SITE_KEY is
+    // unset, the widget is hidden + the server-side siteverify
+    // is a no-op. When set, the widget renders above the submit
+    // button and the form must include the cf-turnstile-response
+    // field. The env var is the public site key (not a secret).
+    const turnstileSiteKey = c.env.TURNSTILE_SITE_KEY ?? null;
+    return c.html(
+      renderSignIn({ error: null, turnstileSiteKey }),
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
   }
 
   // PR E (§18) — "Check your email" success view, shown when

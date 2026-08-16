@@ -159,6 +159,49 @@ export const verification = sqliteTable(
   })
 );
 
+/**
+ * v2 M2+ H1a — auth_rate_limits.
+ *
+ * Per DB-HARDEN.md §1.3 (locked 2026-08-15): the rate-limit +
+ * brute-force lockout bucket store for /api/auth/* endpoints.
+ * See migrations/0046_auth_rate_limits.sql for the full design
+ * rationale + the policy.
+ *
+ * Key format: '<action>:<scope>'
+ *   - 'login:<email>'   — failed sign-in attempts (5 in 10 min → 15 min lock)
+ *   - 'signup:<ip>'     — sign-up rate per IP (3 in 1 hour → 1 hour lock)
+ *   - 'forget:<email>'  — forget-password rate per email (3 in 1 hour → 1 hour lock)
+ *   - 'verify:<email>'  — email verification resend (H1b; deferred)
+ *   - 'mfa:<userId>'    — failed TOTP attempts (H1c; deferred)
+ *
+ * NOT unique on `key` by design — the middleware does
+ * SELECT-then-UPDATE-or-INSERT in a single transaction. The
+ * auth_rate_limits_key_idx index covers the hot-path read.
+ *
+ * The auth middleware in lib/auth-rate-limit.ts owns all
+ * read/write traffic on this table. No other module should
+ * touch it directly.
+ */
+export const authRateLimits = sqliteTable(
+  'auth_rate_limits',
+  {
+    id: text('id').primaryKey(),
+    key: text('key').notNull(),
+    attempts: integer('attempts').notNull().default(1),
+    lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    keyIdx: index('auth_rate_limits_key_idx').on(t.key),
+    lockedUntilIdx: index('auth_rate_limits_locked_until_idx').on(t.lockedUntil),
+  })
+);
+
 // ============================================================================
 // §B. Organizations + memberships
 // ============================================================================
