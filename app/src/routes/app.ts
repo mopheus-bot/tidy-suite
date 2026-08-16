@@ -2785,9 +2785,17 @@ app.post('/settings/security/unlink', async (c) => {
   }
   // Forward to better-auth's unlink-account endpoint.
   const ba = createAuth(c.env);
+  // v2 M2+ H1f (2026-08-16) — same as the revoke-session
+  // / revoke-others routes: forward the caller's Origin so
+  // better-auth's trustedOrigins check doesn't 403.
+  const origin = c.req.header('origin') ?? `${new URL(c.req.url).protocol}//${new URL(c.req.url).host}`;
   const unlinkReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/unlink-account`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: c.req.header('cookie') ?? '' },
+    headers: {
+      cookie: c.req.header('cookie') ?? '',
+      'content-type': 'application/json',
+      origin,
+    },
     body: JSON.stringify({ providerId: body.providerId }),
   });
   const unlinkResp = await ba.handler(unlinkReq);
@@ -2945,9 +2953,18 @@ app.post('/settings/sessions/revoke', async (c) => {
     return c.json({ error: 'missing_token', message: 'token is required.' }, 400);
   }
   const ba = createAuth(c.env);
+  // v2 M2+ H1f (2026-08-16) — same as the revoke-others
+  // route below: better-auth's trustedOrigins check fires
+  // on the internal proxy too. We forward the caller's
+  // Origin so the proxy doesn't return 403.
+  const origin = c.req.header('origin') ?? `${new URL(c.req.url).protocol}//${new URL(c.req.url).host}`;
   const revokeReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/revoke-session`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: c.req.header('cookie') ?? '' },
+    headers: {
+      cookie: c.req.header('cookie') ?? '',
+      'content-type': 'application/json',
+      origin,
+    },
     body: JSON.stringify({ token: body.token }),
   });
   const revokeResp = await ba.handler(revokeReq);
@@ -2979,9 +2996,20 @@ app.post('/settings/sessions/revoke-others', async (c) => {
     return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
   }
   const ba = createAuth(c.env);
+  // v2 M2+ H1f (2026-08-16) — better-auth's trustedOrigins
+  // check fires on the internal proxy too. Without an
+  // Origin header, the proxy returns 403 MISSING_OR_NULL_ORIGIN
+  // (caught by the H1f live-verify). We forward the
+  // caller's Origin + add a content-type so the request
+  // looks the same as a browser-initiated POST.
+  const origin = c.req.header('origin') ?? `${new URL(c.req.url).protocol}//${new URL(c.req.url).host}`;
   const revokeReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/revoke-other-sessions`, {
     method: 'POST',
-    headers: { cookie: c.req.header('cookie') ?? '' },
+    headers: {
+      cookie: c.req.header('cookie') ?? '',
+      'content-type': 'application/json',
+      origin,
+    },
   });
   const revokeResp = await ba.handler(revokeReq);
   if (!revokeResp.ok) {
