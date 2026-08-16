@@ -40,6 +40,7 @@ import type { Env } from '../lib/env';
 import { requireAuth, loadUserOrgs, getTrialState, hasTierAtLeast, type AppContext } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser } from '../lib/page';
 import { renderContractPopup as renderContractPopupShared, installContractPopupRenderer } from '../lib/contract-popup';
+import { renderUpgradeStub } from '../lib/upgrade-stub';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 
@@ -197,7 +198,7 @@ appCustomersContracts.get('/', async (c) => {
         </div>
       </div>
     </div>` +
-      require('../lib/upgrade-stub').renderUpgradeStub({
+      renderUpgradeStub({
         featureName: 'Contracts',
         requiredTier: 'pro',
         pitch: 'Active contracts with start and end dates, renewal proposals, and an at-risk queue. Auto-created when a bid wins.',

@@ -82,7 +82,17 @@ export type SpAuthContext = {
  */
 export type SpUnauthedContext = {
   Bindings: Env;
-  Variables: {};
+  /**
+   * `Record<string, never>` (not `{}`) satisfies the
+   * `@typescript-eslint/no-empty-object-type` rule. `{}`
+   * is the same as `unknown` in TS — it allows any
+   * non-nullish value, including literals like 0 and "".
+   * The intent here is "this context has NO variables";
+   * `Record<string, never>` is the strict form.
+   * Mirrors the `CustomerUnauthedContext` pattern in
+   * `auth-customer-middleware.ts:99`.
+   */
+  Variables: Record<string, never>;
 };
 
 /**
