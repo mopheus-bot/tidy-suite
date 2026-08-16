@@ -7540,8 +7540,13 @@ export function renderTopbarV3(opts: {
   hasMultipleOrgs?: boolean;
   /** The active org's name — shown at the top of the avatar dropdown. */
   activeOrgName?: string;
+  /** v2 M2+ H0 (RBAC refactor, 2026-08-15) — the signed-in user's
+   *  ID. Rendered as data-user-id on the role chip so the
+   *  live-verify script (and any future programmatic use) can
+   *  read it. Optional — when missing, the attribute is omitted. */
+  userId?: string;
 }): string {
-  const { currentPath = '', signedIn, user = null, hasMultipleOrgs = false, activeOrgName = '', activeOrgRole = '', activeOrgId = '' } = opts;
+  const { currentPath = '', signedIn, user = null, hasMultipleOrgs = false, activeOrgName = '', activeOrgRole = '', activeOrgId = '', userId = '' } = opts;
 
   // Compute the active parent tab (longest match wins).
   let activeParent: ParentTab | null = null;
@@ -7687,7 +7692,7 @@ export function renderTopbarV3(opts: {
       <button class="icon-btn" type="button" aria-label="Search (Cmd+K)" data-search-btn data-action="open-search">
         <span class="icon-search" aria-hidden="true"></span>
       </button>
-      ${activeOrgRole ? `<button class="role-chip role-chip-${escape(activeOrgRole)}" type="button" data-role-chip data-role="${escape(activeOrgRole)}" ${activeOrgId ? `data-org-id="${escape(activeOrgId)}"` : ''} aria-label="Your role: ${escape(activeOrgRole)}. Click to view permissions.">${escape(activeOrgRole)}</button>` : ''}
+      ${activeOrgRole ? `<button class="role-chip role-chip-${escape(activeOrgRole)}" type="button" data-role-chip data-role="${escape(activeOrgRole)}" ${activeOrgId ? `data-org-id="${escape(activeOrgId)}"` : ''} ${userId ? `data-user-id="${escape(userId)}"` : ''} aria-label="Your role: ${escape(activeOrgRole)}. Click to view permissions.">${escape(activeOrgRole)}</button>` : ''}
       <div class="avatar-wrap" data-avatar-wrap>
         <button class="avatar-btn" type="button" aria-label="Account menu" aria-expanded="false" aria-controls="avatarDropdown" data-avatar-btn>
           <span class="avatar-initial" aria-hidden="true">${escape(avatarInitial)}</span>
@@ -8869,6 +8874,9 @@ export function renderShell(opts: {
     // topbar. Pass the role + orgId from the ActiveOrg (already in scope).
     activeOrgRole: activeOrg?.role,
     activeOrgId: activeOrg?.id,
+    // The signed-in user's ID (rendered as data-user-id on the
+    // role chip so the live-verify script can read it).
+    userId: user?.id,
   });
 
   return `<!doctype html>

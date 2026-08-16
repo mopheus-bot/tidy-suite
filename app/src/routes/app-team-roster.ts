@@ -95,43 +95,13 @@ function renderTeamPage(opts: {
   const isOwner = org.role === 'owner';
   const isOwnerOrAdmin = org.role === 'owner' || org.role === 'admin';
 
-  const membersRows = members.map((m) => {
-    const isSelf = m.userId === user.id;
-    const isLastOwner = m.role === 'owner' && members.filter((x) => x.role === 'owner').length === 1;
-    // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the inline <select>
-    // was a 3-role list (owner/admin/member). With 7 roles, the
-    // dropdown became unreadable. The new pattern is a "Change
-    // role" button that opens a modal showing the 7 roles with
-    // descriptions. Owner-only. Gated by 'members.update_role'.
-    return `
-      <tr data-member-id="${escapeAttr(m.id)}" data-user-id="${escapeAttr(m.userId)}">
-        <td>
-          <div style="font-weight:500;">${escape(m.user?.name ?? '(unknown)')}${isSelf ? ' <span class="muted">(you)</span>' : ''}</div>
-          <div class="muted mono" style="font-size:12px;">${escape(m.user?.email ?? '')}</div>
-        </td>
-        <td>
-          <span class="role-chip role-chip-${escape(m.role)}" data-member-role-chip>${escape(m.role)}</span>
-        </td>
-        <td class="muted">${m.acceptedAt ? formatDate(m.acceptedAt) : '—'}</td>
-        <td style="text-align:right;">
-          <button class="btn-ghost btn-change-role" data-user-id="${escapeAttr(m.userId)}" data-user-name="${escapeAttr(m.user?.name ?? '')}" data-current-role="${escape(m.role)}" ${!isOwner ? 'disabled' : ''}>Change role</button>
-          <button class="btn-ghost btn-remove-member" data-user-id="${escapeAttr(m.userId)}" data-user-name="${escapeAttr(m.user?.name ?? '')}" ${!isOwner || isLastOwner ? 'disabled' : ''} title="${isLastOwner ? 'Cannot remove the last owner' : 'Remove this member'}">Remove</button>
-        </td>
-      </tr>`;
-  }).join('');
-
-  const invitesRows = invites.length === 0
-    ? `<tr><td colspan="4" class="muted" style="text-align:center;padding:24px;">No pending invites.</td></tr>`
-    : invites.map((i) => `
-      <tr data-invite-id="${escapeAttr(i.id)}">
-        <td><div class="mono" style="font-size:13px;">${escape(i.email)}</div></td>
-        <td><span class="pill">${escape(i.role)}</span></td>
-        <td class="muted">${formatDate(i.expiresAt)}</td>
-        <td style="text-align:right;">
-          <button class="btn-ghost btn-copy-invite" data-invite-email="${escapeAttr(i.email)}">Copy link</button>
-          ${isOwnerOrAdmin ? `<button class="btn-ghost btn-cancel-invite" data-invite-id="${escapeAttr(i.id)}" style="color:var(--danger);margin-left:6px;">Cancel</button>` : ''}
-        </td>
-      </tr>`).join('');
+  // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role-change modal
+  // is now opened from the entity-popup's "Change role" button
+  // (replaces the old inline 3-role <select>). The member-list
+  // uses the card-based layout below; the table-based rows
+  // (membersRows / invitesRows) from a prior era were removed
+  // 2026-08-15 because they were dead code — the cards below are
+  // what's actually rendered.
 
   const body = `
     <div class="shell team-shell">
@@ -325,11 +295,7 @@ function renderTeamPage(opts: {
           <div class="form-row" data-form-field="role">
             <span class="form-label">Role</span>
             <span data-form-mode="view">
-              <select class="form-input" id="member-role-select" data-popup="member-role-select" autocomplete="off" disabled style="width:auto;display:inline-block;padding:4px 10px;font-size:14px;font-weight:500;">
-                <option value="owner">Owner</option>
-                <option value="admin">Admin</option>
-                <option value="member">Member</option>
-              </select>
+              <span class="team-role-pill" data-popup="member-role-pill">—</span>
             </span>
             <span data-form-mode="create" hidden></span>
           </div>
@@ -342,6 +308,7 @@ function renderTeamPage(opts: {
       `,
       renderActions: () => `
         <div class="entity-popup-actions-row">
+          <button type="button" class="btn btn-primary" data-action="popup-open-role-change" hidden>Change role</button>
           <button type="button" class="btn btn-danger" data-action="popup-remove-member" hidden>Remove from team</button>
           <button type="button" class="btn btn-ghost" data-popup="member-self-note" hidden>You cannot remove yourself. Ask another owner.</button>
         </div>
@@ -366,8 +333,12 @@ function renderTeamPage(opts: {
                 defaultValue: 'member',
                 required: true,
                 options: [
-                  { value: 'member', label: 'Member' },
                   { value: 'admin', label: 'Admin' },
+                  { value: 'manager', label: 'Manager (Pro+)' },
+                  { value: 'accountant', label: 'Accountant (Pro+)' },
+                  { value: 'member', label: 'Member' },
+                  { value: 'crew', label: 'Crew' },
+                  { value: 'viewer', label: 'Viewer (Pro+)' },
                 ],
               })}
               <div class="form-footer">
@@ -408,10 +379,11 @@ function renderTeamPage(opts: {
     ${entityPopupScript({ entityName: 'invite', queryParam: 'invite', apiPrefix: '/api/orgs', supportsCreate: true, renderBody: () => '', renderActions: () => '' })}
 
     <!-- v2 M2+ H0 (RBAC refactor, 2026-08-15) — role-change modal.
-         Owner-only. The "Change role" button on each member row
-         opens this modal. Confirm → POST /api/orgs/:id/members/:userId/role
-         (gated by requireCapability('members.update_role')). -->
-    <div class="role-change-modal-overlay" id="roleChangeModal" role="dialog" aria-modal="true" aria-labelledby="roleChangeModalTitle" hidden>
+         Owner-only. The "Change role" button in the member
+         entity-popup opens this modal. Confirm → PATCH
+         /api/orgs/:id/members/:userId/role (gated by
+         requireCapability('members.update_role')). -->
+    <div class="role-change-modal-overlay" id="roleChangeModal" data-org-id="${escapeAttr(org.id)}" role="dialog" aria-modal="true" aria-labelledby="roleChangeModalTitle" hidden>
       <div class="role-change-modal">
         <h2 class="role-change-modal-title" id="roleChangeModalTitle">Change role for <span data-popup="role-change-user"></span></h2>
         <p class="role-change-modal-subtitle">Select a new role. The change is logged to the audit log.</p>
@@ -457,45 +429,28 @@ function renderTeamPage(opts: {
             // Email.
             var emailEl = memberPopup.querySelector('[data-popup="member-email"]');
             if (emailEl) emailEl.textContent = email;
-            // Role select (auto-save on change).
-            var roleSel = memberPopup.querySelector('[data-popup="member-role-select"]');
-            if (roleSel) {
-              roleSel.value = role;
-              // Only owners can change roles. Non-owners see a
-              // disabled select. Self + last owner is also
-              // disabled (server enforces, but client reflects).
-              roleSel.disabled = !isOwner || isLastOwner;
-              // Replace any previous change handler.
-              roleSel.onchange = async function () {
-                var newRole = roleSel.value;
-                if (newRole === role) return;
-                if (!confirm('Change ' + name + "'s role to " + newRole + '?')) {
-                  roleSel.value = role;
-                  return;
-                }
-                var userId = card.getAttribute('data-entity-id');
-                roleSel.disabled = true;
-                try {
-                  var res = await fetch('/api/orgs/' + encodeURIComponent(orgId) + '/members/' + encodeURIComponent(userId) + '/role', {
-                    method: 'PATCH', credentials: 'include',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({ role: newRole })
-                  });
-                  var data = await res.json().catch(function () { return {}; });
-                  if (res.ok) {
-                    toast('Role updated', 'success');
-                    setTimeout(function () { window.location.reload(); }, 400);
-                  } else {
-                    toast(data.message || 'Failed', 'error');
-                    roleSel.value = role;
-                    roleSel.disabled = !isOwner || isLastOwner;
-                  }
-                } catch (err) {
-                  toast('Network error', 'error');
-                  roleSel.value = role;
-                  roleSel.disabled = !isOwner || isLastOwner;
-                }
-              };
+            // Role pill (read-only) + "Change role" button (owner-only,
+            // not self, not last owner). The button opens the
+            // H0 role-change modal (see below) — the modal
+            // shows all 7 roles with descriptions. v2 M2+ H0
+            // (RBAC refactor, 2026-08-15).
+            var rolePill = memberPopup.querySelector('[data-popup="member-role-pill"]');
+            if (rolePill) {
+              rolePill.textContent = role;
+              rolePill.className = 'team-role-pill team-role-' + role;
+            }
+            // Store the role + userId on the popup so the
+            // H0 modal can pick them up when the "Change role"
+            // button is clicked.
+            memberPopup.dataset.memberUserId = card.getAttribute('data-entity-id') || '';
+            memberPopup.dataset.memberUserName = name;
+            memberPopup.dataset.memberCurrentRole = role;
+            // Show / hide the "Change role" button.
+            // Owner-only. Not for self. Not for last owner
+            // (server enforces, but client reflects).
+            var changeRoleBtn = memberPopup.querySelector('[data-action="popup-open-role-change"]');
+            if (changeRoleBtn) {
+              changeRoleBtn.hidden = !(isOwner && !isLastOwner && !isSelf);
             }
             // Joined date.
             var joinedEl = memberPopup.querySelector('[data-popup="member-joined"]');
@@ -695,15 +650,21 @@ function renderTeamPage(opts: {
           if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
         }
 
-        // Wire the "Change role" buttons.
-        document.querySelectorAll('[data-action="change-role"]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            openModal(
-              btn.getAttribute('data-user-id'),
-              btn.getAttribute('data-user-name'),
-              btn.getAttribute('data-current-role')
-            );
-          });
+        // Wire the "Change role" button in the entity-popup.
+        // The popup is opened when a member card is clicked;
+        // the button inside the popup fires this handler. The
+        // popup's data-member-* attributes (set during hydration)
+        // carry the target user + current role.
+        document.addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-action="popup-open-role-change"]');
+          if (!btn) return;
+          var popup = btn.closest('.entity-popup-overlay');
+          if (!popup) return;
+          openModal(
+            popup.dataset.memberUserId || '',
+            popup.dataset.memberUserName || '',
+            popup.dataset.memberCurrentRole || ''
+          );
         });
         // Wire the role option clicks.
         modal.addEventListener('click', function (e) {
@@ -733,7 +694,10 @@ function renderTeamPage(opts: {
           var confirmBtn = modal.querySelector('[data-action="confirm-role-change"]');
           if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Saving...'; }
           try {
-            var orgId = window.location.pathname.split('/')[3] || ''; // /app/team/roster/:orgId
+            // The orgId is on the modal element's data-org-id
+            // attribute (set during render — the URL is
+            // /app/team/roster, not /app/team/roster/:orgId).
+            var orgId = modal.getAttribute('data-org-id') || '';
             // The route is PATCH /api/orgs/:id/members/:userId/role
             // (per the team.ts handler in app/src/routes/team.ts).
             var res = await fetch('/api/orgs/' + orgId + '/members/' + targetUserId + '/role', {
@@ -760,15 +724,6 @@ function renderTeamPage(opts: {
           }
         });
       })();
-
-      // Wire the new "Change role" button (replaces the old
-      // inline <select> from the pre-H0 era).
-      document.querySelectorAll('.btn-change-role').forEach(function (btn) {
-        btn.setAttribute('data-action', 'change-role');
-        btn.setAttribute('data-user-id', btn.getAttribute('data-user-id') || '');
-        btn.setAttribute('data-user-name', btn.getAttribute('data-user-name') || '');
-        btn.setAttribute('data-current-role', btn.getAttribute('data-current-role') || '');
-      });
     </script>
   `;
   return renderShell({
