@@ -1414,3 +1414,91 @@ If you didn't request this, you can safely ignore the email — your password wi
 
   return { subject, html, text };
 }
+
+// ----------------------------------------------------------------------------
+// Service Provider (v2 M2+ H2c, 2026-08-16)
+// ----------------------------------------------------------------------------
+//
+// v2 M2+ H2c — SP invite email. Sent by the org admin's
+// "Invite service provider" flow (`POST /api/service-providers/invite`).
+// The recipient is an external party (cleaner, plumber,
+// electrician, etc.) who is NOT a Tidy user yet. The link
+// takes them to /app/sp-onboard?token=... where they set
+// their password + finish the onboarding.
+//
+// Voice: same TidySuite brand as the rest of the system.
+// First-name casual. One button. No marketing fluff.
+// The "what is this?" framing is the second paragraph —
+// the SP didn't sign up, they were invited by a cleaning
+// company they (presumably) work with, so the context
+// is "this is what Tidy is + why they got this email."
+//
+// The 7-day TTL matches the `SP_INVITE_TTL_DAYS` constant
+// in `service-provider-auth.ts`. The onboarding page
+// checks `expires_at` and shows a "this link has expired,
+// ask your org admin to resend" message if the user
+// clicks after the window.
+
+/**
+ * v2 M2+ H2c — Service Provider invite email.
+ *
+ * Sent to the SP's email when an org admin invites them
+ * via `POST /api/service-providers/invite`. The link in
+ * the body is the per-invite URL (single-use, 7-day TTL).
+ *
+ * The orgName + inviterName come from the route handler
+ * (the invite row stores them implicitly via the SP's
+ * org_id + the inviting user's id).
+ */
+export function spInvite(input: {
+  /** The SP's first name (we send to one person at a time). */
+  firstName: string;
+  /** The org's display name. */
+  orgName: string;
+  /** The inviter's display name (the org admin who clicked "Invite SP"). */
+  inviterName: string;
+  /** Full URL: `${baseUrl}/app/sp-onboard?token=${token}`. */
+  onboardUrl: string;
+  /** Days until the invite expires (always 7 per H2a spec). */
+  expiresInDays: number;
+}): { subject: string; html: string; text: string } {
+  const subject = `${input.inviterName} added you to ${input.orgName} on TidySuite`;
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">You've been added as a service provider at ${escapeHtml(input.orgName)}.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">Hi ${escapeHtml(input.firstName)} — ${escapeHtml(input.inviterName)} added you to ${escapeHtml(input.orgName)} on TidySuite so you can see your assigned jobs, clock in, and upload photos from the field.</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 20px;">Tap the button below to set your password and get started. The link is yours alone — it expires in ${input.expiresInDays} days.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.onboardUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Set your password</a>
+    </p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:0 0 8px;">Or paste this link into your browser:</p>
+    <p style="font-size:12px;color:${COLORS.paper3};word-break:break-all;background:${COLORS.ink2};padding:10px 12px;border-radius:6px;font-family:ui-monospace,monospace;">${escapeHtml(input.onboardUrl)}</p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">If you weren't expecting this, please ignore the email — no account will be created until you click the link and set a password.</p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:16px 0 0;">Need help? Reply to this email and we'll route it to ${escapeHtml(input.inviterName)}.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `You've been added as a service provider at ${input.orgName}.
+
+Hi ${input.firstName} — ${input.inviterName} added you to ${input.orgName} on TidySuite so you can see your assigned jobs, clock in, and upload photos from the field.
+
+Set your password: ${input.onboardUrl}
+
+The link is yours alone — it expires in ${input.expiresInDays} days.
+
+If you weren't expecting this, please ignore the email — no account will be created until you click the link and set a password.
+
+Need help? Reply to this email and we'll route it to ${input.inviterName}.
+
+— ${FROM_NAME}`;
+
+  return { subject, html, text };
+}

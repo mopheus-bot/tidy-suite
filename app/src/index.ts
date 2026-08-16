@@ -35,7 +35,8 @@ import onboarding from './routes/onboarding';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import { crew } from './routes/crew';
 // v2 M2+ H2b (2026-08-16) — Service Provider auth context.
-// 3 routes: /api/sp/login, /api/sp/logout, /api/sp/me.
+// 4 routes: /api/sp/login, /api/sp/logout, /api/sp/me,
+// /api/sp/onboard (H2c).
 // The SP auth context is SEPARATE from better-auth: separate
 // cookie (`tidy_sp_session`), separate session store
 // (`service_provider_sessions` table), separate middleware
@@ -44,6 +45,12 @@ import { crew } from './routes/crew';
 // /api/auth/* routes — a browser has either `tidy_session`
 // (better-auth) OR `tidy_sp_session` (SP), never both.
 import spAuth from './routes/sp';
+// v2 M2+ H2c (2026-08-16) — Service Provider org admin API.
+// 9 routes under /api/service-providers/*: invite, list,
+// get, patch, delete (deactivate), assignments CRUD, audit log.
+// All require auth + service_providers.read or .manage
+// capability. Cross-org isolation via the `isActiveOrg` check.
+import apiServiceProviders from './routes/api-service-providers';
 import { schedule } from './routes/schedule';
 // IA-V3 PR-C (2026-08-14): the V2 /app/team/schedule week view
 // splits into two V3 surfaces (Customers > Schedule + Team >
@@ -236,14 +243,25 @@ app.route('/api/invites', publicInvites);
 //   /api/crew/invite             — auth + owner/admin + corporate
 //   /api/crew/magic-link/request — public (for re-requesting a link)
 app.route('/api/crew', crew);
-// v2 M2+ H2b (2026-08-16) — Service Provider auth.
-// 3 routes, all under /api/sp/*:
-//   POST /api/sp/login   — public (email + password → cookie)
-//   POST /api/sp/logout  — requireServiceProvider
-//   GET  /api/sp/me      — requireServiceProvider
-// The H2c-f slices add /api/sp/onboard, /api/sp/jobs/*,
-// /api/sp/jobs/:id/clock-in, etc.
+// v2 M2+ H2b + H2c (2026-08-16) — Service Provider auth.
+// 4 routes, all under /api/sp/*:
+//   POST /api/sp/login    — public (email + password → cookie)
+//   POST /api/sp/logout   — requireServiceProvider
+//   GET  /api/sp/me       — requireServiceProvider
+//   POST /api/sp/onboard  — public (invite token + password → cookie; H2c)
 app.route('/api/sp', spAuth);
+// v2 M2+ H2c (2026-08-16) — Service Provider org admin API.
+// 9 routes under /api/service-providers/*:
+//   POST   /invite              — create SP + invite token + send email
+//   GET    /                    — list SPs
+//   GET    /:id                — get one
+//   PATCH  /:id                — update name/phone/role
+//   DELETE /:id                — deactivate (revoke sessions + delete invite)
+//   GET    /:id/assignments    — list assignments
+//   POST   /:id/assignments    — add assignment (UNIQUE caught as 409)
+//   DELETE /:id/assignments/:aid — remove assignment
+//   GET    /:id/audit-log      — list SP audit log (newest first, cap 200)
+app.route('/api/service-providers', apiServiceProviders);
 // M3 — office schedule CRUD. All routes gated to corporate tier.
 app.route('/api/schedule', schedule);
 // IA-V3 PR-C (2026-08-14): the V2 office-side schedule route at

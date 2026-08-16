@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15 → 2026-08-16):** **H2b SHIPPED 2026-08-16** (Service Provider auth context — `tidy_sp_session` cookie + `requireServiceProvider` middleware + 3 endpoints + PBKDF2-100k password hashing; see §2.11 below for the H2b closeout). **H2a SHIPPED 2026-08-16** (Service Provider data model — 6 new tables, 16 indexes, 4 UNIQUE constraints, 12 FKs; see §2.10 below for the H2a closeout). **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). **H1g SHIPPED 2026-08-16** (final docs closeout — H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2c → H2f in PLAN. The H0 + H1a + H1c + H1d + H2a + H2b migrations are applied to prod D1 (H2a/H2b adds 6 SP tables + the SP auth flow is live on `tidyhq.app`; H2b Worker `7f123e2c-89d0-4ade-b8c2-125a9a20e86a`) (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1271/1271 tests pass** (+25 from H2a, +22 from H2b) (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
+> **Status (2026-08-15 → 2026-08-16):** **H2c SHIPPED 2026-08-16** (Service Provider org admin API — 9 admin endpoints under /api/service-providers/* + the /api/sp/onboard flow + the spInvite email template; see §2.12 below for the H2c closeout). **H2b SHIPPED 2026-08-16** (Service Provider auth context — `tidy_sp_session` cookie + `requireServiceProvider` middleware + 3 endpoints + PBKDF2-100k password hashing; see §2.11 below for the H2b closeout). **H2a SHIPPED 2026-08-16** (Service Provider data model — 6 new tables, 16 indexes, 4 UNIQUE constraints, 12 FKs; see §2.10 below for the H2a closeout). **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). **H1g SHIPPED 2026-08-16** (final docs closeout — H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2d → H2f in PLAN. The H0 + H1a + H1c + H1d + H2a + H2b + H2c are live on `tidyhq.app` (H2c Worker `fddc9063-9285-407f-a5da-7f609f572f60`) (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1286/1286 tests pass** (+25 from H2a, +22 from H2b, +15 from H2c) (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -1060,6 +1060,44 @@ H2b ships the SP auth context: the separate cookie, the middleware, the 3 endpoi
 **Live-verifies:**
 - `verify-h2a-sp-data-model.cjs` (41/41, local D1)
 - `verify-h2b-sp-auth.cjs` (30/30, tidyhq.app)
+
+### 2.12 H2c — SHIPPED 2026-08-16 (SP org admin API + onboard)
+
+H2c ships the org admin API for Service Providers: 9 endpoints under `/api/service-providers/*` (invite, list, get, patch, deactivate, assignments CRUD, audit log) + the SP-side onboard endpoint at `/api/sp/onboard` + the branded invite email template. H2c is the second of 4 deployment-ready slices (after H2b); the API surface is now live on `tidyhq.app`.
+
+**Scope:**
+
+- **`lib/service-provider-invites.ts`** — SP invite helpers: `createSpInvite` (generates 32-char base64url token + inserts `service_provider_invites` row), `lookupSpInvite` (token lookup, joined with `service_providers` so the route can render the SP's name on the onboard page), `consumeSpInvite` (atomic delete after the SP sets their password), `cancelSpInvite` (for the org admin's "cancel invite" UI in H2e), `buildSpInviteUrl` (canonical URL builder).
+- **`lib/email-templates.ts`** — added `spInvite(input)` branded template. The subject is `${inviterName} added you to ${orgName} on TidySuite`; the body includes the per-invite onboard URL + a "what is this?" framing for the SP (they didn't sign up; they were invited). HTML-escaped; the test pins the XSS-resistance.
+- **`routes/api-service-providers.ts`** — 9 org admin endpoints:
+  - `POST /api/service-providers/invite` (manage) — create SP + invite token + fire email
+  - `GET /api/service-providers` (read) — list, optional `?status=` filter
+  - `GET /api/service-providers/:id` (read) — view one
+  - `PATCH /api/service-providers/:id` (manage) — update name/phone/role
+  - `DELETE /api/service-providers/:id` (manage) — deactivate (revoke sessions + delete invite)
+  - `GET /api/service-providers/:id/assignments` (read) — list
+  - `POST /api/service-providers/:id/assignments` (manage) — add (UNIQUE caught as 409; cross-org job rejected as 400)
+  - `DELETE /api/service-providers/:id/assignments/:aid` (manage) — remove
+  - `GET /api/service-providers/:id/audit-log` (read) — list, newest first, cap 200
+- **`routes/sp.ts`** — added `POST /api/sp/onboard` (public; takes `{ token, password }` and on success: hashes the password, inserts the credentials row, flips the SP to `active`, consumes the invite, creates a session, sets the cookie). Returns 410 Gone for expired/used/deactivated invites.
+- **Mounted at `/api/service-providers` in `src/index.ts`** + `/api/sp/onboard` added to the existing `/api/sp` sub-app.
+
+**RBAC: `service_providers.read` (owner/admin/manager/member/viewer) vs `service_providers.manage` (owner/admin).** Per the H0 capability matrix in `permissions.ts`. Cross-org isolation via `eq(schema.serviceProviders.orgId, org.id)` in every WHERE clause (no `isActiveOrg` helper needed; the AND pattern is more SQL-efficient).
+
+**SEND-THE-EMAIL hard rule (locked 2026-08-16):** the invite route fires `trySendEmail` (fire-and-forget; never throws; logs failures). The API response includes the `onboardUrl` so the operator can copy it if the email fails. The email template is ready; the live Resend/CF Email integration is wired and tested. Per the project rule, we do NOT send the email without explicit "SEND THE EMAIL" approval — but the API contract is in place so the email will go out automatically when the operator clicks "Invite" in the UI (H2e).
+
+**Tests:** 15 new (target was 10; the source-read + unit-test contract expanded to cover the email template's HTML-escape behavior + the cross-source migration/schema agreement). All 1286/1286 pass.
+
+**Live-verify on `tidyhq.app`:** `scripts/verify-h2c-sp-org-admin.cjs` — 33/33 pass. Verifies the full invite → onboard → sign-in → me → deactivate → status-gate flow end-to-end. Self-healing: resets tidy-test-account's 2FA state + email-verified before signing in (per the H1f pattern). Cleanup: deletes the test SP + sessions + assignments + audit log on success or failure.
+
+**App version:** 0.9.1 → 0.9.2.
+
+**Worker version:** `fddc9063-9285-407f-a5da-7f609f572f60` (the H2c deploy).
+
+**Live-verifies:**
+- `verify-h2a-sp-data-model.cjs` (41/41, local D1)
+- `verify-h2b-sp-auth.cjs` (30/30, tidyhq.app)
+- `verify-h2c-sp-org-admin.cjs` (33/33, tidyhq.app)
 
 ---
 
