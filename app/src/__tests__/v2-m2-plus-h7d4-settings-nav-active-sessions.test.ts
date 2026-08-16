@@ -171,21 +171,43 @@ describe('v2 M2+ H7d.4 — /portal/settings sub-nav + active sessions page (2026
   // §4. portal.ts — the dashboard "Settings" link
   // ------------------------------------------------------------------
   describe('portal.ts — the dashboard "Settings" link now points to /portal/settings', () => {
-    it('the dashboard sign-out form has a Settings link to /portal/settings (not /portal/settings/password)', () => {
-      // The new link. The class comes BEFORE the href
-      // in the rendered HTML.
+    it('the dashboard has a Settings link to /portal/settings wrapped in a .dashboard-actions row', () => {
+      // v2 M2+ H7d.9 (2026-08-16) — The Settings link
+      // moved out of the signout form + dropped the
+      // .signout-btn class (which made it visually
+      // identical to the "Sign out" button). The link
+      // now uses the .dashboard-action class + sits
+      // inside a .dashboard-actions wrapper that's a
+      // sibling of the signout <form>.
       expect(PORTAL_TS).toMatch(
-        /class="signout-btn"\s+href="\/portal\/settings"/
+        /class="dashboard-actions"/
       );
-      // The old "Set a password" link (was a signout-btn
-      // pointing to /portal/settings/password) is gone.
-      // We look for a signout-btn specifically pointing
-      // to the old password URL — not just any
-      // /portal/settings/password mention (the settings
-      // sub-nav + the password route handler still use it).
-      expect(PORTAL_TS).not.toMatch(
-        /class="signout-btn"\s+href="\/portal\/settings\/password"/
+      expect(PORTAL_TS).toMatch(
+        /class="dashboard-action"\s+href="\/portal\/settings"/
       );
+      // The signout form is now its own element (not
+      // wrapping the Settings link). The form has the
+      // .dashboard-action-form class + action="/portal/logout".
+      expect(PORTAL_TS).toMatch(
+        /<form class="dashboard-action-form" method="post" action="\/portal\/logout">/
+      );
+      // The old .signout-form / .signout-btn classes
+      // are GONE from the dashboard (they still exist
+      // in the CSS for backward compat, but no route
+      // renders them).
+      // We assert the absence of .signout-form on the
+      // dashboard by checking the dashboard content
+      // (the card with the action row).
+      const dashboardMarker = 'Welcome back';
+      const dashboardIdx = PORTAL_TS.indexOf(dashboardMarker);
+      expect(dashboardIdx).toBeGreaterThan(0);
+      // Slice from the dashboard marker to the end of
+      // the card div (the action row is the last child
+      // of the dashboard card). 800 chars is a safe
+      // window for the action row + closing tags.
+      const dashboardTail = PORTAL_TS.slice(dashboardIdx, dashboardIdx + 1500);
+      expect(dashboardTail).not.toMatch(/class="signout-form"/);
+      expect(dashboardTail).not.toMatch(/class="signout-btn"/);
     });
   });
 

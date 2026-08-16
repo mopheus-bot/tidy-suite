@@ -709,6 +709,18 @@ try {
       bad(`customer_portal_audit_log is missing the ${action} row`, out.slice(0, 200));
     }
   }
+  // v2 M2+ H7d.9 (2026-08-16) — The per-bid detail
+  // page writes a new 'bid_detail_viewed' audit action
+  // (distinct from the list page's 'bid_viewed'). §17b.2
+  // exercises the route; the row should be in the log.
+  const detailOut = d1Exec(
+    `SELECT action FROM customer_portal_audit_log WHERE customer_id = '${TEST_CUSTOMER_ID}' AND action = 'bid_detail_viewed' ORDER BY created_at DESC LIMIT 1;`
+  );
+  if (detailOut.includes('"action": "bid_detail_viewed"')) {
+    ok("customer_portal_audit_log has a bid_detail_viewed row (H7d.9)");
+  } else {
+    bad('customer_portal_audit_log is missing the bid_detail_viewed row', detailOut.slice(0, 200));
+  }
   // v2 M2+ H7d.8 hotfix (2026-08-16) — The dashboard row
   // should include the `messagesUnreadCount` field. We
   // check for the field's presence (not its value) —
@@ -726,6 +738,201 @@ try {
   }
 } catch (e) {
   bad('audit log check failed', e.message.slice(0, 200));
+}
+
+// ============================================================================
+// §17b. H7d.9 polish pass (2026-08-16) — Pay button, bid
+// detail page, dashboard action row, Tidy-branded 404
+// ============================================================================
+//
+// The 4 new surfaces are exercised end-to-end against
+// prod D1. Each section is independent — failures in
+// one section don't affect the others. The seed data
+// from §3 is still in place (the §18 cleanup hasn't
+// run yet).
+
+log('');
+log('§17b. H7d.9 polish pass — 4 new surfaces (Pay button + bid detail + dashboard actions + 404)...');
+
+// §17b.1 — /portal/invoices: the Pay button on each
+// unpaid invoice. The button is a .row-pay link
+// pointing to /pay/:id. We assert the button is
+// present for the unpaid seeded invoice + absent for
+// a paid/void invoice (none of those are seeded, so
+// we just assert the button is present).
+try {
+  const res = await http('GET', '/portal/invoices', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    if (res.text.includes(`href="/pay/${TEST_INVOICE_ID}"`)) {
+      ok(`/portal/invoices has a Pay button for the seeded invoice → /pay/${TEST_INVOICE_ID}`);
+    } else {
+      bad('/portal/invoices is missing the Pay button for the seeded invoice');
+    }
+    if (res.text.includes('class="row-pay"')) {
+      ok('/portal/invoices has the .row-pay class (the new primary pill style)');
+    } else {
+      bad('/portal/invoices is missing the .row-pay class');
+    }
+  } else {
+    bad(`GET /portal/invoices returned ${res.status} (H7d.9 polish check)`);
+  }
+} catch (e) {
+  bad('/portal/invoices H7d.9 check failed', e.message.slice(0, 200));
+}
+
+// §17b.2 — /portal/bids/:id: the per-bid detail page.
+// We assert the page renders the bid title, line items
+// (none seeded; the test asserts the empty-state
+// message), and the "Back to bids" link. We also assert
+// the page is NOT a Tidy-branded 404 (the bid exists
+// + belongs to the customer).
+try {
+  const res = await http('GET', `/portal/bids/${TEST_BID_ID}`, { cookies: jar });
+  if (res.status === 200 && res.text) {
+    if (res.text.includes('H7c Full Test Bid')) {
+      ok('/portal/bids/:id renders the bid title');
+    } else {
+      bad('/portal/bids/:id is missing the bid title');
+    }
+    if (res.text.includes('Back to bids') || res.text.includes('All bids')) {
+      ok('/portal/bids/:id has the "Back to all bids" link');
+    } else {
+      bad('/portal/bids/:id is missing the "Back to all bids" link');
+    }
+    if (res.text.includes('No line items on this bid')) {
+      ok('/portal/bids/:id renders the empty-state for bids with no line items');
+    } else {
+      bad('/portal/bids/:id is missing the empty-state for bids with no line items');
+    }
+  } else {
+    bad(`GET /portal/bids/${TEST_BID_ID} returned ${res.status}`);
+  }
+} catch (e) {
+  bad('/portal/bids/:id H7d.9 check failed', e.message.slice(0, 200));
+}
+
+// §17b.2b — /portal/bids/:id: 404 for an unknown bid id.
+// We assert the catch-all returns a Tidy-branded 404
+// with a "Back to dashboard" link (the customer is
+// signed in, so the cookie check picks the dashboard
+// path, not the sign-in path).
+try {
+  const fakeId = '0'.repeat(32);
+  const res = await http('GET', `/portal/bids/${fakeId}`, { cookies: jar });
+  if (res.status === 404 && res.text) {
+    if (res.text.includes('Page not found') || res.text.includes('Bid not found')) {
+      ok('/portal/bids/<unknown> returns 404 with a Tidy-branded page');
+    } else {
+      bad('/portal/bids/<unknown> 404 is missing the Tidy-branded message');
+    }
+  } else {
+    bad(`/portal/bids/<unknown> returned ${res.status} (expected 404)`);
+  }
+} catch (e) {
+  bad('/portal/bids/<unknown> H7d.9 check failed', e.message.slice(0, 200));
+}
+
+// §17b.3 — /portal/dashboard: the new action row.
+// The Settings link uses .dashboard-action (not
+// .signout-btn) + sits in a .dashboard-actions wrapper
+// that's a sibling of the signout <form> (not a child).
+try {
+  const res = await http('GET', '/portal/dashboard', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    if (res.text.includes('class="dashboard-actions"')) {
+      ok('/portal/dashboard has the .dashboard-actions wrapper');
+    } else {
+      bad('/portal/dashboard is missing the .dashboard-actions wrapper');
+    }
+    if (res.text.includes('class="dashboard-action" href="/portal/settings"')) {
+      ok('/portal/dashboard Settings link uses .dashboard-action class');
+    } else {
+      bad('/portal/dashboard Settings link is missing the .dashboard-action class');
+    }
+    if (res.text.includes('class="dashboard-action dashboard-action-danger"')) {
+      ok('/portal/dashboard Sign out button uses the .dashboard-action-danger variant');
+    } else {
+      bad('/portal/dashboard Sign out button is missing the danger variant');
+    }
+    if (res.text.includes('class="dashboard-action-form" method="post" action="/portal/logout"')) {
+      ok('/portal/dashboard Sign out is a separate <form> (not wrapping Settings)');
+    } else {
+      bad('/portal/dashboard Sign out <form> is missing or wrapped around Settings');
+    }
+  } else {
+    bad(`GET /portal/dashboard returned ${res.status} (H7d.9 polish check)`);
+  }
+} catch (e) {
+  bad('/portal/dashboard H7d.9 check failed', e.message.slice(0, 200));
+}
+
+// §17b.4 — /portal/<unknown>: Tidy-branded 404 for an
+// arbitrary unmatched path. The catch-all returns 404
+// + the Tidy-branded "Page not found" page. We pick
+// a path that doesn't match any /portal/* route.
+try {
+  const res = await http('GET', '/portal/this-does-not-exist', { cookies: jar });
+  if (res.status === 404 && res.text) {
+    if (res.text.includes('Page not found')) {
+      ok('/portal/<unknown> returns 404 with a Tidy-branded page');
+    } else {
+      bad('/portal/<unknown> 404 is missing the Tidy-branded message');
+    }
+    // The back link should be /portal/dashboard (the
+    // customer is signed in via the jar).
+    if (res.text.includes('href="/portal/dashboard"') && res.text.includes('Back to dashboard')) {
+      ok('/portal/<unknown> links to "Back to dashboard" (customer is signed in)');
+    } else {
+      bad('/portal/<unknown> back link is missing or wrong');
+    }
+  } else {
+    bad(`/portal/<unknown> returned ${res.status} (expected 404)`);
+  }
+} catch (e) {
+  bad('/portal/<unknown> H7d.9 check failed', e.message.slice(0, 200));
+}
+
+// §17b.5 — /portal/<unknown> WITHOUT the session
+// cookie: the 404 should still render, but the back
+// link should be /portal/login (the cookie check
+// picks the sign-in path). Uses a fresh empty jar.
+try {
+  const anonJar = {};
+  const res = await http('GET', '/portal/this-does-not-exist', { cookies: anonJar });
+  if (res.status === 404 && res.text) {
+    if (res.text.includes('href="/portal/login"') && res.text.includes('Back to sign in')) {
+      ok('/portal/<unknown> with no session links to "Back to sign in"');
+    } else {
+      bad('/portal/<unknown> with no session has the wrong back link');
+    }
+  } else {
+    bad(`/portal/<unknown> with no session returned ${res.status} (expected 404)`);
+  }
+} catch (e) {
+  bad('/portal/<unknown> no-session H7d.9 check failed', e.message.slice(0, 200));
+}
+
+// §17b.6 — /portal/bids: the list now links each row
+// to /portal/bids/:id. We assert the new .list-row-link
+// + .list-row-view classes are present.
+try {
+  const res = await http('GET', '/portal/bids', { cookies: jar });
+  if (res.status === 200 && res.text) {
+    if (res.text.includes(`class="list-row-link" href="/portal/bids/${TEST_BID_ID}"`)) {
+      ok('/portal/bids list rows link to /portal/bids/:id via .list-row-link');
+    } else {
+      bad('/portal/bids list rows are missing the .list-row-link');
+    }
+    if (res.text.includes(`class="list-row-view" href="/portal/bids/${TEST_BID_ID}"`)) {
+      ok('/portal/bids list rows have a "View →" link via .list-row-view');
+    } else {
+      bad('/portal/bids list rows are missing the .list-row-view');
+    }
+  } else {
+    bad(`GET /portal/bids returned ${res.status} (H7d.9 polish check)`);
+  }
+} catch (e) {
+  bad('/portal/bids H7d.9 check failed', e.message.slice(0, 200));
 }
 
 // ============================================================================
