@@ -20,7 +20,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
 import { trySendEmail } from './email';
-import { crewInvite, welcomeEmail, passwordReset } from './email-templates';
+import { crewInvite, welcomeEmail, passwordReset, verifyEmail } from './email-templates';
 import { notifyWhiteGloveSignup } from './crm';
 
 function generateId(): string {
@@ -43,6 +43,60 @@ export function createAuth(env: Env) {
       'https://tidyhq.app',
       'https://tidy-tidy.surge.sh',
     ],
+    // v2 M2+ H1b (2026-08-15) — email verification.
+    // Per DB-HARDEN.md §1.3 + §1.5: every new sign-up gets a
+    // branded verification email. The user clicks the link,
+    // lands on /app/verify-email?token=... (our branded page
+    // — not better-auth's default /api/auth/verify-email),
+    // which calls auth.api.verifyEmail() and redirects to
+    // /app. The 7d-toast / blocking-modal gate is in
+    // `lib/auth-email-verify.ts` + the /app render path
+    // (not in this config — better-auth's gate is server-side
+    // and we want a softer client-side UX per Q1.2).
+    //
+    // `sendOnSignUp: true` — auto-send on every new user.
+    // `autoSignInAfterVerification: true` — the verify page
+    // signs the user in immediately, no second click.
+    // `expiresIn: 86400` — 24h link TTL (matches the password
+    // reset TTL — same audience, same urgency).
+    emailVerification: {
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 60 * 60 * 24,
+      sendVerificationEmail: async ({ user, url, token }) => {
+        try {
+          // better-auth's default `url` is
+          // `${baseURL}/api/auth/verify-email?token=...&callbackURL=...`.
+          // We ignore that and build our own URL pointing at the
+          // branded page. The token is what better-auth uses to
+          // verify on /api/auth/verify-email, so we pass it
+          // through unchanged.
+          const baseUrl = env.BETTER_AUTH_URL || 'https://tidyhq.app';
+          const verifyUrl = `${baseUrl}/app/verify-email?token=${encodeURIComponent(token)}`;
+          const message = verifyEmail({
+            firstName: user.name,
+            verifyUrl,
+            expiresInHours: 24,
+          });
+          await trySendEmail(env, {
+            to: user.email,
+            subject: message.subject,
+            html: message.html,
+            text: message.text,
+            tags: [
+              { name: 'type', value: 'email_verification' },
+              { name: 'user', value: user.id },
+            ],
+          });
+        } catch (err) {
+          // Best-effort — the verification row is in the DB
+          // (better-auth creates it before calling this), so
+          // the user can request a fresh link from
+          // /app/verify-email if this send fails.
+          console.error('Failed to send verification email', user.id, err);
+        }
+      },
+    },
     database: drizzleAdapter(db, {
       provider: 'sqlite',
       schema: {
@@ -118,11 +172,15 @@ export function createAuth(env: Env) {
     // (TidySuite amber wordmark, Fraunces heading, "Your sign-in link
     // to {Org} on Tidy Crew" copy).
     //
-    // `disableSignUp: true` is the load-bearing flag: random emails
-    // cannot create accounts via the public magic-link endpoint. The
-    // only way to be in the `user` table as a crew member is via the
-    // office invite flow (POST /api/crew/invite, gated to corporate
-    // tier + owner/admin role). Magic links only flow to known crew.
+    // v2 M2+ H1b (2026-08-15) — flipped `disableSignUp: false` per
+    // DB-HARDEN.md §1.2.5: magic link sign-in is now allowed for
+    // new users too (was existing-only). The `sendMagicLink`
+    // callback below only sends when the user is already a crew
+    // member of some org; for non-crew emails the function returns
+    // without sending. The "if userRow.length === 0" branch is
+    // the new-user check — without it, random emails could
+    // land in /api/auth/sign-in/magic-link and get auto-created
+    // via the magic-link plugin's own sign-up path.
     //
     // `expiresIn: 86400` = 24 hours, not the default 5 minutes.
     // Crew members check email on their phone, possibly in a parking
@@ -130,7 +188,7 @@ export function createAuth(env: Env) {
     plugins: [
       magicLink({
         expiresIn: 60 * 60 * 24,
-        disableSignUp: true,
+        disableSignUp: false,
         sendMagicLink: async ({ email, url }) => {
           try {
             const db = getDb(env.DB);

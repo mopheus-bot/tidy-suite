@@ -2810,6 +2810,11 @@ input[type="date"].form-search,
 .toast.show { opacity: 1; transform: translateY(0); }
 .toast.toast-success { border-color: var(--success); }
 .toast.toast-error { border-color: var(--danger); }
+/* v2 M2+ H1b (2026-08-15) — the email-verification toast
+   kind. Amber-tinged border + slightly longer display (the
+   default 2.4s is too quick for "Verify your email — click
+   here"). */
+.toast.toast-verify { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, var(--ink-2)); }
 
 .auth-footer { margin-top: 24px; text-align: center; font-size: 13px; color: var(--paper-3); }
 .auth-footer a { color: var(--paper-2); }
@@ -8946,6 +8951,15 @@ export function renderShell(opts: {
    *  the Prospects tab (not the Dashboard tab). */
   currentPath?: string;
   /**
+   * v2 M2+ H1b (2026-08-15) — email verification toast. When set,
+   * the bottom page script calls window.tidyToast(this message) on
+   * page load. Used by the dismissible-toast case of the
+   * verification gate (per Q1.2, locked 2026-08-15). For the
+   * blocking case, the page is short-circuited entirely — the
+   * toast isn't used.
+   */
+  verifyToast?: string;
+  /**
    * v0.7.8 (2026-08-14): the V2 `topnav` param was the 4-item
    * segmented control from NAV-RESTRUCTURE.md PR 1 (2026-08-11).
    * The V3 topbar (PR-A, 2026-08-14) replaced the segmented
@@ -9093,6 +9107,18 @@ export function renderShell(opts: {
       var c = abs - d * 100;
       return sign + '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' : '') + c;
     };
+    // v2 M2+ H1b (2026-08-15) — auto-show the email-verification
+    // toast when the route handler sets it via the verifyToast
+    // option on renderShell. The dismissible case of the
+    // verification gate (per Q1.2, locked 2026-08-15) — the
+    // user is <7 days unverified, we want a friendly nudge.
+    if (${opts.verifyToast ? 'true' : 'false'}) {
+      setTimeout(function () {
+        if (window.tidyToast) {
+          window.tidyToast(${JSON.stringify(opts.verifyToast || '')}, 'verify');
+        }
+      }, 400);
+    }
     // IA-V3 PR-A (2026-08-14) — Avatar dropdown. Replaces the V2
     // hamburger. Click the avatar to toggle the popup. Outside
     // click and Escape both close. Focus moves to the first menu

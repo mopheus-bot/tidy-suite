@@ -24,6 +24,7 @@ import * as schema from '../db/schema';
 import { EMPTY_ONBOARDING, type OnboardingState } from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middleware';
+import { verificationGate } from '../lib/auth-email-verify';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import {
   computeDashboardTransition,
@@ -63,7 +64,25 @@ app.use('*', async (c, next) => {
   try {
     const ba = createAuth(c.env);
     const session = await ba.api.getSession({ headers: c.req.raw.headers });
-    c.set('user', (session?.user as SessionUser) ?? null);
+    const u = (session?.user as SessionUser) ?? null;
+    // v2 M2+ H1b (2026-08-15) — load emailVerified + createdAt
+    // from the user table so the verification gate (see
+    // lib/auth-email-verify.ts) can run on every /app page.
+    // One extra SELECT per request, indexed by PK.
+    if (u) {
+      const db = getDb(c.env.DB);
+      const row = await db
+        .select({
+          emailVerified: schema.user.emailVerified,
+          createdAt: schema.user.createdAt,
+        })
+        .from(schema.user)
+        .where(eq(schema.user.id, u.id))
+        .limit(1);
+      u.emailVerified = row[0]?.emailVerified ?? false;
+      u.createdAt = row[0]?.createdAt ?? null;
+    }
+    c.set('user', u);
   } catch {
     c.set('user', null);
   }
@@ -84,6 +103,82 @@ app.get('/reset-password', async (c) => {
     error = 'This reset link is expired or already used. Request a new one from the sign-in page.';
   }
   return c.html(renderResetPasswordView(token, error), 200, { 'Cache-Control': 'no-store' });
+});
+
+// v2 M2+ H1b (2026-08-15) — /app/verify-email?token=...
+// The page calls better-auth's verifyEmail API on the server,
+// which validates the token + sets emailVerified=true on the
+// user. Per `autoSignInAfterVerification: true` in lib/auth.ts,
+// better-auth also sets the session cookie on success, so the
+// user lands on the dashboard immediately on the next /app
+// request.
+//
+// No auth check — the token IS the auth. Mirrors the
+// /app/reset-password route above.
+//
+// Failure mode: expired or invalid token. The page renders
+// a friendly error with a "Send a new link" button that calls
+// /api/auth/send-verification-email (better-auth's built-in
+// endpoint — re-uses the same sendVerificationEmail callback
+// we registered in lib/auth.ts).
+app.get('/verify-email', async (c) => {
+  const url = new URL(c.req.url);
+  const token = url.searchParams.get('token') ?? '';
+  if (!token || token.length < 16) {
+    return c.html(
+      renderVerifyEmailView({ kind: 'invalid', error: 'Missing or malformed token.' }),
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+  const ba = createAuth(c.env);
+  // We proxy the verify-email request through better-auth's
+  // own handler so the Set-Cookie (for auto-sign-in) makes it
+  // back to the browser. Construct a request that hits
+  // /api/auth/verify-email?token=... and call ba.handler on it.
+  const baseUrl = c.env.BETTER_AUTH_URL || 'https://tidyhq.app';
+  const proxyUrl = `${baseUrl}/api/auth/verify-email?token=${encodeURIComponent(token)}`;
+  const proxyReq = new Request(proxyUrl, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  let response: Response;
+  try {
+    response = await ba.handler(proxyReq);
+  } catch (err) {
+    console.error('verifyEmail handler threw', err);
+    return c.html(
+      renderVerifyEmailView({ kind: 'expired' }),
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+  // Forward better-auth's response headers (Set-Cookie for
+  // auto-sign-in) and replace the body with our branded page.
+  // The CF Headers type doesn't have getSetCookie() in this
+  // type version; fall back to the raw Set-Cookie header and
+  // split on the (rare) case of multiple cookies joined by
+  // a comma + space. (better-auth emits one Set-Cookie per
+  // call, so the split is usually a no-op.)
+  const rawSetCookie = response.headers.get('set-cookie');
+  const setCookies = rawSetCookie
+    ? rawSetCookie.split(/,\s*(?=[A-Za-z0-9_-]+=)/)
+    : [];
+  const verifyHeaders: Record<string, string> = {
+    'Cache-Control': 'no-store',
+  };
+  for (const sc of setCookies) {
+    if (verifyHeaders['Set-Cookie']) {
+      verifyHeaders['Set-Cookie'] += ', ' + sc;
+    } else {
+      verifyHeaders['Set-Cookie'] = sc;
+    }
+  }
+  if (response.ok) {
+    return c.html(renderVerifyEmailView({ kind: 'success' }), 200, verifyHeaders);
+  }
+  // 4xx = invalid/expired token
+  return c.html(renderVerifyEmailView({ kind: 'expired' }), 200, verifyHeaders);
 });
 
 /**
@@ -136,7 +231,7 @@ function renderDashboardV2({
   user, orgs, trial, widgetRowHtml,
   processFlowsHtml,
   onboardingState, autoMarkedSent, hasCustomers, hasProspects, hasPdf, tier, currentPath,
-  canEdit, isEditMode, layout,
+  canEdit, isEditMode, layout, verifyToast,
 }: {
   user: SessionUser;
   orgs: OrgSummary[];
@@ -153,6 +248,7 @@ function renderDashboardV2({
   canEdit: boolean;
   isEditMode: boolean;
   layout: LayoutShape;
+  verifyToast?: string;
 }): string {
   const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
   const accountCardBody = activeOrg
@@ -1022,12 +1118,12 @@ function renderDashboardV2({
       })();
     </script>
   `;
-  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, currentPath });
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, currentPath, verifyToast });
 }
 
 function renderDashboard({
   user, orgs, trial, hasBids, hasCustomers, hasProspects, hasPdf,
-  onboardingState, autoMarkedSent, currentPath,
+  onboardingState, autoMarkedSent, currentPath, verifyToast,
 }: {
   user: SessionUser;
   orgs: OrgSummary[];
@@ -1039,6 +1135,7 @@ function renderDashboard({
   onboardingState: OnboardingState;
   autoMarkedSent: boolean;
   currentPath: string;
+  verifyToast?: string;
 }): string {
   const orgsList = orgs.length > 0
     ? orgs.map(o => `
@@ -1229,7 +1326,7 @@ function renderDashboard({
       ` : ''}
     </div>
   `;
-  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, currentPath });
+  return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, currentPath, verifyToast });
 }
 
 function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turnstileSiteKey: string | null }): string {
@@ -1830,6 +1927,192 @@ function renderResetSentView(): string {
   return renderShell({ title: 'Check your email — TidySuite', body, env: 'signed-out', user: null });
 }
 
+// v2 M2+ H1b (2026-08-15) — /app/verify-required view.
+// The blocking-modal state from verificationGate(): the user
+// is past 7 days unverified, so the dashboard can't render.
+// Instead, we show a minimal "you must verify" page with a
+// "Send a new link" button (calls /api/auth/send-verification-
+// email). The "Sign out" escape hatch lets the user exit if
+// they want to abandon the account.
+function renderVerifyRequiredView(props: { email: string; daysOverdue: number }): string {
+  const body = `
+    <div class="auth-shell">
+      <div class="auth-card">
+        <div class="auth-brand">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+        </div>
+        <h1 id="form-title">Verify your email to continue.</h1>
+        <p class="auth-sub" id="form-sub">We sent a verification link to <strong>${escape(props.email)}</strong> when you signed up ${props.daysOverdue === 0 ? 'today' : props.daysOverdue + ' days ago'}. Until you click it, the dashboard stays locked.</p>
+        <div id="verify-required-error" class="error"></div>
+        <form id="resend-form" novalidate>
+          <button class="btn btn-primary" type="submit" id="resend-btn">Send a new link</button>
+        </form>
+        <div id="resend-success" class="success" style="display:none;margin-top:16px;">
+          Check your inbox. The new link expires in 24 hours.
+        </div>
+        <div class="auth-footer" style="margin-top:24px;">
+          <a href="/api/auth/sign-out">Sign out</a>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var form = document.getElementById('resend-form');
+        var btn = document.getElementById('resend-btn');
+        var errEl = document.getElementById('verify-required-error');
+        var okEl = document.getElementById('resend-success');
+        if (!form) return;
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          errEl.textContent = '';
+          errEl.classList.remove('show');
+          okEl.style.display = 'none';
+          btn.disabled = true;
+          var oldText = btn.textContent;
+          btn.textContent = 'Sending…';
+          try {
+            var r = await fetch('/api/auth/send-verification-email', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: ${JSON.stringify(props.email)} }),
+            });
+            void r;
+            form.style.display = 'none';
+            okEl.style.display = '';
+          } catch (err) {
+            errEl.textContent = 'Could not send the link. Please try again.';
+            errEl.classList.add('show');
+            btn.disabled = false;
+            btn.textContent = oldText;
+          }
+        });
+      })();
+    </script>
+  `;
+  // env='signed-in' so the topbar + user context render (we
+  // want the user to see they're still signed in, just blocked).
+  return renderShell({ title: 'Verify your email — TidySuite', body, env: 'signed-in', user: null });
+}
+
+// v2 M2+ H1b (2026-08-15) — /app/verify-email view.
+// Three states: success (the user is now signed in + verified;
+// render a "you're in" page with a CTA to /app), expired (the
+// token is invalid/expired; render a "send a new link" form
+// that posts to /api/auth/send-verification-email), and invalid
+// (no token in the URL; render an error with a back-to-sign-in
+// link).
+function renderVerifyEmailView(props: {
+  kind: 'success' | 'expired' | 'invalid';
+  error?: string;
+}): string {
+  let body = '';
+  if (props.kind === 'success') {
+    body = `
+      <div class="auth-wrap">
+        <div class="auth-card auth-card-narrow">
+          <div class="auth-brand">
+            <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+          </div>
+          <h1 id="form-title">Email verified.</h1>
+          <p class="auth-sub" id="form-sub">You're in. The full TidySuite dashboard is unlocked.</p>
+          <div class="success" style="margin-top:16px;">
+            <strong>What to do next:</strong> open your dashboard, add a customer, and build your first bid.
+          </div>
+          <div class="auth-footer" style="margin-top:24px;">
+            <a class="btn btn-primary" href="/app">Open your dashboard</a>
+          </div>
+        </div>
+      </div>
+    `;
+    return renderShell({ title: 'Email verified — TidySuite', body, env: 'signed-in', user: null });
+  }
+  if (props.kind === 'expired') {
+    body = `
+      <div class="auth-wrap">
+        <div class="auth-card auth-card-narrow">
+          <div class="auth-brand">
+            <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+          </div>
+          <h1 id="form-title">This link has expired.</h1>
+          <p class="auth-sub" id="form-sub">Verification links are good for 24 hours. We can send a fresh one — just enter the email you signed up with.</p>
+          <form id="resend-form" novalidate>
+            <div class="field">
+              <label for="f-email">Email</label>
+              <input id="f-email" name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+            </div>
+            <div id="resend-error" class="error"></div>
+            <div class="submit-row" style="margin-top:16px;">
+              <button class="btn btn-primary" type="submit" id="resend-btn">Send a new link</button>
+            </div>
+            <div id="resend-success" class="success" style="display:none;margin-top:16px;">
+              Check your inbox. The new link expires in 24 hours.
+            </div>
+          </form>
+          <div class="auth-footer" style="margin-top:24px;">
+            <a href="/app">← Back to sign in</a>
+          </div>
+        </div>
+      </div>
+      <script>
+        (function () {
+          var form = document.getElementById('resend-form');
+          var btn = document.getElementById('resend-btn');
+          var errEl = document.getElementById('resend-error');
+          var okEl = document.getElementById('resend-success');
+          if (!form) return;
+          form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            errEl.textContent = '';
+            errEl.classList.remove('show');
+            okEl.style.display = 'none';
+            btn.disabled = true;
+            var oldText = btn.textContent;
+            btn.textContent = 'Sending…';
+            try {
+              var r = await fetch('/api/auth/send-verification-email', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: document.getElementById('f-email').value }),
+              });
+              void r;
+              // Always show success (per better-auth's "no
+              // enumeration leak" rule — we don't reveal whether
+              // the email exists in our user table).
+              form.style.display = 'none';
+              okEl.style.display = '';
+            } catch (err) {
+              errEl.textContent = 'Could not send the link. Please try again.';
+              errEl.classList.add('show');
+              btn.disabled = false;
+              btn.textContent = oldText;
+            }
+          });
+        })();
+      </script>
+    `;
+    return renderShell({ title: 'Verify email — TidySuite', body, env: 'signed-out', user: null });
+  }
+  // invalid
+  body = `
+    <div class="auth-wrap">
+      <div class="auth-card auth-card-narrow">
+        <div class="auth-brand">
+          <span class="brand-mark">T</span><span class="brand-wordmark">TidySuite</span>
+        </div>
+        <h1 id="form-title">Invalid link.</h1>
+        <p class="auth-sub" id="form-sub">${escape(props.error ?? 'This link is missing a token.')}</p>
+        <div class="auth-footer" style="margin-top:24px;">
+          <a href="/app">← Back to sign in</a>
+        </div>
+      </div>
+    </div>
+  `;
+  return renderShell({ title: 'Verify email — TidySuite', body, env: 'signed-out', user: null });
+}
+
 // PR E (§18) — server-rendered password-reset form. The
 // user lands here from the email link. The form has two
 // fields (new + confirm) and POSTs to /api/auth/reset-password
@@ -1969,6 +2252,25 @@ app.get('/', async (c) => {
       { 'Cache-Control': 'no-store' }
     );
   }
+
+  // v2 M2+ H1b (2026-08-15) — email verification gate.
+  // Per Q1.2 (locked 2026-08-15): dismissible toast for first
+  // 7 days, blocking modal after 7 days. The blocking case
+  // short-circuits the dashboard render — the user MUST
+  // verify before any /app content shows.
+  const gate = verificationGate(user.emailVerified, user.createdAt);
+  let verifyToast: string | undefined;
+  if (gate.kind === 'blocking') {
+    return c.html(
+      renderVerifyRequiredView({ email: user.email, daysOverdue: gate.daysOverdue }),
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+  if (gate.kind === 'dismissible') {
+    verifyToast = `Verify your email to keep using Tidy — ${gate.daysRemaining} day${gate.daysRemaining === 1 ? '' : 's'} left. [Send a new link]`;
+  }
+  // gate.kind === 'verified' — no toast, just the dashboard.
 
   // PR E (§18) — "Check your email" success view, shown when
   // the user just submitted the Forgot password? form. The
@@ -2203,6 +2505,7 @@ app.get('/', async (c) => {
         canEdit: hasRoleAtLeast(activeOrgRole, 'admin'),
         isEditMode,
         layout,
+        verifyToast,
       }),
       200,
       { 'Cache-Control': 'no-store' },
@@ -2215,6 +2518,7 @@ app.get('/', async (c) => {
       hasBids, hasCustomers, hasProspects, hasPdf,
       onboardingState, autoMarkedSent,
       currentPath: c.req.path,
+      verifyToast,
     }),
     200,
     { 'Cache-Control': 'no-store' }
