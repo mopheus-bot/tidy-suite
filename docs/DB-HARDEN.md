@@ -1,6 +1,8 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
+> **Status (2026-08-15):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). H1-H10 in PLAN. The 3 H0 migrations are applied to prod D1 (0043 expands `members.role` CHECK to 7 values, 0044 backfills crew-type role, 0045 creates `permission_grants`); the 9 H0 call-site refactors + 33 tests are live (1098/1098 tests pass); the role chip + capability matrix modal + role-change modal are live on `tidyhq.app` (Worker `deadbeef-0000-4000-8000-000000000001`). Live-verify at `app/scripts/verify-h0-rbac.cjs` is green (7/7 steps).
+>
+> **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
 > **Author:** Morgan Getkin (with user direction 2026-08-15).
 > **Supersedes:** the V2-PLAN.md "Q4.2: per-org data isolation hardening" stub; the V2-M1.md §10 "open questions" deferred items related to auth/audit/SAML.
@@ -979,7 +981,7 @@ The "build SAML ourselves with `samlify`" option is the last resort — it's 2-3
 
 This doc is the scope for the next milestone after V2-M1 closes. Once the user signs off, the PR table in §7 is the work plan. New questions that arise mid-PR go into §9 (not into the active PR). The v0.7.10–v0.7.12 churn in `AGENTS.md` is the cautionary tale — every lesson in that file is in force for H0-H8.
 
-**H0 ([`RBAC.md`](./RBAC.md)) ships FIRST.** Lock the role model + capability matrix before any of H1-H8 touches roles. H0 is a foundational PR — every subsequent PR that involves roles, permissions, or access control builds on it.
+**H0 ([`RBAC.md`](./RBAC.md)) — SHIPPED 2026-08-15.** Lock the role model + capability matrix before any of H1-H8 touches roles. H0 is a foundational PR — every subsequent PR that involves roles, permissions, or access control builds on it. Live on `tidyhq.app` (Worker `deadbeef-0000-4000-8000-000000000001`); 7/7 live-verify steps pass.
 
 **H7 ([`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3) ships in parallel with H1.** The customer role is a separate auth context (parallel to `service_provider` from H2), and is governed by [`TIER-AUDIT.md`](./TIER-AUDIT.md) §1. H7 does NOT depend on H1's login UX (the customer uses magic link, not better-auth's email+password). H7 does NOT depend on H2 (the service provider is a different user type). H7 ONLY depends on H0 (the role model locks the `customers.portalAccessEnabled` column + the `customer_portal_audit_log` table).
 
