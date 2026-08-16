@@ -658,7 +658,11 @@ function renderTeamPage(opts: {
         document.addEventListener('click', function (e) {
           var btn = e.target.closest('[data-action="popup-open-role-change"]');
           if (!btn) return;
-          var popup = btn.closest('.entity-popup-overlay');
+          // The popup element carries the .entity-popup class
+          // (not .entity-popup-overlay — that was the wrong
+          // selector from a prior implementation). Walk up
+          // until we find the popup.
+          var popup = btn.closest('.entity-popup');
           if (!popup) return;
           openModal(
             popup.dataset.memberUserId || '',
