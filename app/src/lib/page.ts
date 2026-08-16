@@ -2887,6 +2887,100 @@ input[type="date"].form-search,
   color: var(--paper-3);
 }
 
+/* v2 M2+ H1d (2026-08-15) — connected-accounts list on
+   /app/settings/security. Each row shows the provider
+   name + a status badge (CONNECTED / NOT LINKED / NOT
+   AVAILABLE) + a Disconnect or Connect button. The
+   layout is flex (label + badge + action) with a
+   1px bottom border between rows. */
+.settings-connected-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.settings-connected-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.settings-connected-row:last-child {
+  border-bottom: 0;
+}
+.settings-connected-label {
+  flex: 1;
+  font-size: 14px;
+  color: var(--paper);
+}
+.settings-connected-row .btn {
+  flex-shrink: 0;
+}
+
+/* v2 M2+ H1d (2026-08-15) — OAuth provider buttons.
+   Reused by /app/sign-in + /app/sign-up (and the
+   "Connected accounts" card on /app/settings/security).
+   The button is a full-width anchor styled like a secondary
+   button with the provider's brand mark on the left.
+   The .oauth-divider class is the "Or continue with"
+   horizontal rule + label. */
+.oauth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 16px;
+  color: var(--paper-3);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.oauth-divider::before,
+.oauth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+.oauth-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  background: var(--ink-2);
+  color: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.oauth-button:hover {
+  background: color-mix(in srgb, var(--ink-2) 60%, var(--ink-3));
+  border-color: var(--paper-3);
+}
+.oauth-button:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+.oauth-button-mark {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.oauth-button-mark svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
 .auth-footer { margin-top: 24px; text-align: center; font-size: 13px; color: var(--paper-3); }
 .auth-footer a { color: var(--paper-2); }
 .auth-footer a:hover { color: var(--paper); }

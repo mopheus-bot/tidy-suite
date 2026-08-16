@@ -22,6 +22,26 @@ export interface Env {
   /** Google OAuth client secret. */
   GOOGLE_CLIENT_SECRET?: string;
 
+  // v2 M2+ H1d (2026-08-15) — additional OAuth providers.
+  // Per DB-HARDEN.md §1.3 (locked 2026-08-15, H1d scope): GitHub
+  // and Microsoft Entra ID ship in H1d. Apple is deferred to
+  // H1.1 per Q1.3 ($99/yr Apple Developer account + consumer-
+  // market focus that's not relevant for B2B SaaS today).
+  // Each provider is enabled IFF both client id + secret are set
+  // (matching the existing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET
+  // pattern). Public client IDs (e.g. GITHUB_CLIENT_ID) are
+  // safe in wrangler.toml [vars]; the secrets are set via
+  // `wrangler secret put <NAME>`.
+
+  /** GitHub OAuth App client id. */
+  GITHUB_CLIENT_ID?: string;
+  /** GitHub OAuth App client secret. */
+  GITHUB_CLIENT_SECRET?: string;
+  /** Microsoft Entra ID OAuth client id. */
+  MICROSOFT_CLIENT_ID?: string;
+  /** Microsoft Entra ID OAuth client secret. */
+  MICROSOFT_CLIENT_SECRET?: string;
+
   // ============================================================================
   // v2 M2+ H1a — Cloudflare Turnstile (DB-HARDEN.md §1.3, 2026-08-15)
   // ============================================================================
