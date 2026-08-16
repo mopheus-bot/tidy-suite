@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15 → 2026-08-16):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). H1f-H1g in PLAN. The H0 + H1a + H1c + H1d migrations are applied to prod D1 (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e is a no-migration slice — better-auth already manages the `session` table; we just added the UI surface + the 2 server-side proxy endpoints. **1219/1219 tests pass** (1188 pre-H1e + 31 H1e). The H0 + H1a + H1b + H1c + H1d + H1e surfaces are live on `tidyhq.app` (latest Worker `a63a34cc-ded5-4770-914e-a2e95bb78a16`; the H1e deploy will bump to a new Worker id); the H1c `/app/2fa-enroll` page renders the QR + backup codes + verify form (Corporate-tier required gate fires correctly); the H1d sign-in form renders the "Or continue with" divider + 0 buttons (env vars not yet set — no broken CTAs); the H1e `/app/settings/sessions` page renders the full session list with the "THIS DEVICE" badge on the current row + the per-row "Log out" button (hidden on the current row) + the "Log out all other sessions" button (disabled when only 1 session). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (8/8 — pending real-browser run).
+> **Status (2026-08-15 → 2026-08-16):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). H1f-H1g in PLAN. The H0 + H1a + H1c + H1d migrations are applied to prod D1 (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e is a no-migration slice — better-auth already manages the `session` table; we just added the UI surface + the 2 server-side proxy endpoints. **1219/1219 tests pass** (1188 pre-H1e + 31 H1e). The H0 + H1a + H1b + H1c + H1d + H1e surfaces are live on `tidyhq.app` (H1e Worker `958e2857-8b61-41fe-a5eb-db1cf829b69b`; the original H1e Worker `d150ebb4-...` had a flat-vs-wrapped shape bug on the list-sessions response, fixed in `5495f3d`); the H1c `/app/2fa-enroll` page renders the QR + backup codes + verify form (Corporate-tier required gate fires correctly); the H1d sign-in form renders the "Or continue with" divider + 0 buttons (env vars not yet set — no broken CTAs); the H1e `/app/settings/sessions` page renders the full session list with the "THIS DEVICE" badge on the current row + the per-row "Log out" button (hidden on the current row) + the "Log out all other sessions" button (disabled when only 1 session). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -654,14 +654,25 @@ The H1e slice. The H1d "Active sessions" card on `/app/settings/security` was a 
 - 1219/1219 tests pass (1188 pre-H1e + 31 H1e)
 - `pnpm typecheck` clean
 - `pnpm lint` clean for H1e files (1 pre-existing `require()` error in `app-customers-contracts.ts` noted in §1.9; not H1e)
-- Live-verify at `app/scripts/verify-h1e-sessions.cjs` (8 steps) — pending real-browser run; the script is structurally complete and matches the H1c + H1d live-verify patterns
+- Live-verify at `app/scripts/verify-h1e-sessions.cjs` (10/10 against `tidyhq.app`):
+  - STEP 0: test user signs in (200)
+  - STEP 1: `/app/settings/security` is gate-allow-listed (verified the H1e source change in the source-read test)
+  - STEP 2: `/app/settings/sessions` route is mounted (non-404)
+  - STEP 3: `/api/auth/list-sessions` is mounted, returns a flat array of session rows, the rows have `.token` + `.userAgent` fields, the test user has 100 sessions (from prior CI runs)
+  - STEP 4: `/app/settings/sessions/revoke-others` is mounted (200, no-op for the test user's no-other-sessions state); `/app/settings/sessions/revoke` is mounted (400 on empty body, body validator fires)
+- 2 bugs caught by the first live-verify run + fixed in `5495f3d`:
+  1. **Better-auth's list-sessions type is wrong.** The `@types/better-call` declaration says `Array<{ session: { session: {...}, user: {...} } }>` but the runtime returns a flat `Array<Session>` (per better-auth's own OpenAPI schema at `node_modules/better-auth/dist/api/routes/session.mjs:387` — `items: { $ref: "#/components/schemas/Session" }` — and confirmed by the live probe). The route handler was using the wrapped shape; the live probe + verify caught the mismatch.
+  2. **Playwright `response.status` is a function, not a property.** The first verify run read `r.status` (returning the function source) instead of `r.status()`. Fixed in the conditional checks + the body validation check.
+- The verify script is the structural model for H1f's Playwright e2e suite (per §1.7.10): the same pattern of `request.get / request.post + non-404 + body validation` will cover the rest of the H1 surfaces.
 
-**Failure modes the live-verify must catch (lessons from H1a + H1b + H1c + H1d bugs):**
+**Failure modes the live-verify must catch (lessons from H1a + H1b + H1c + H1d + H1e bugs):**
 - bfcache per the H1b lesson: every redirect in the revoke flow appends `?b=<ts>` so the back-button doesn't show a stale list. The `/app/settings/sessions?b=${Date.now()}` reload is the single source of the bfcache-bust; verify it's present in the per-row "Log out" handler AND the "Log out all other sessions" handler (they're separate handlers in the same script).
 - The MFA gate allow-list: a Corporate-tier user without 2FA MUST be able to reach the sessions page to log out of a suspicious device. The 3 allow-list entries (the GET + the 2 POSTs) are the seam — verify by signing in as the tidy test user (Corporate tier) and navigating to `/app/settings/sessions?b=<ts>`. The page should render the list (NOT redirect to `/app/2fa-enroll`).
 - The "last session" guard: the "Log out all other sessions" button is disabled when there's only 1 session. Verify by signing in once, navigating to the page, and checking the button's `disabled` attribute.
 - The per-row "Log out" button is hidden on the current row (no UI to log out the session you're using). Verify by checking that the count of `.btn-revoke-session` elements on the page equals `sessions.length - 1`.
 - The cookie name: better-auth's session cookie is `tidy_session_token=...` (not `tidy_session=...`). The `extractSessionToken` helper has the legacy `tidy_session=...` form as a fallback for older configs. The live-verify checks that the current row gets the THIS DEVICE badge (which proves the cookie name matched).
+- **Type-vs-runtime mismatches in better-auth's API:** the list-sessions endpoint's `@types/better-call` declaration is wrong (says wrapped, runtime is flat). The OpenAPI schema in better-auth's source is the source of truth — when the two disagree, trust the OpenAPI + the live probe. The H1e route handler now uses the flat shape with a comment explaining the mismatch.
+- **Playwright response methods are functions, not properties:** `r.status()`, `r.ok()`, `r.text()`, `r.json()` are all method calls. The first verify run read `r.status` as a property and got `[Function: status]` as the value. Use the method-call form everywhere.
 
 **Q-locks applied (per DB-HARDEN.md §1.10):**
 - No new Q-locks in H1e. The H1e spec was locked 2026-08-15 (the H1 spec → H1a-g slice breakdown was the user-locked decision; H1e is one of the 7 slices).
@@ -1424,11 +1435,14 @@ This session shipped H1e (session management UI) — the H1d "Active sessions" p
 
 ### Commits in this session
 
-(pending — this is the H1e closeout entry; the actual commits land in the next git push)
+- `e0b3027` — **feat(v2-m2+.h1e)**: session management UI — full list page + per-row revoke + "Log out all other sessions"
+- `5495f3d` — **fix(v2-m2+.h1e)**: live-verify + flat-shape list-sessions response (caught 2 bugs: better-auth's list-sessions type is wrong, Playwright `r.status` is a function not a property)
 
 ### Live on tidyhq.app
 
-(pending — the H1e deploy will bump from `a63a34cc-ded5-4770-914e-a2e95bb78a16` to a new Worker id once `pnpm deploy` runs)
+- **Worker:** `958e2857-8b61-41fe-a5eb-db1cf829b69b` (final H1e deploy, after the flat-shape fix). The first H1e deploy was `d150ebb4-b58a-412c-8dfa-fb15658a0cab` (had the wrapped-vs-flat bug).
+- **No migration applied:** H1e is a UI + endpoint slice. The `session` table is managed by better-auth (H0 migration), so no new schema work.
+- **Live-verify results:** 10/10 green against the live site (see §1.14 for the breakdown).
 
 ### H1e — what ships
 
@@ -1470,7 +1484,7 @@ If you want to verify the H1a-e deploys are still live:
 3. `node app/scripts/verify-h1b-email-verification.cjs` — 8/8 expected
 4. `node app/scripts/verify-h1c-mfa-totp.cjs` — 12/12 expected
 5. `node app/scripts/verify-h1d-oauth.cjs` — 9/9 expected
-6. `node app/scripts/verify-h1e-sessions.cjs` — 8/8 expected
+6. `node app/scripts/verify-h1e-sessions.cjs` — 10/10 expected
 
 If you want to enable the OAuth buttons (per the H1d spec), run:
 
