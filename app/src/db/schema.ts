@@ -2622,3 +2622,110 @@ export const customerCredentials = sqliteTable(
       .default(sql`(unixepoch() * 1000)`),
   }
 );
+
+// ---- §M.5 customer_messages — the customer ↔ operator thread ----
+
+/**
+ * v2 M2+ H7c.2a (2026-08-16) — Customer messages.
+ *
+ * Per DB-HARDEN.md §7.5 (H7c.2 plan, locked 2026-08-16) +
+ * CUSTOMER-PORTAL.md Phase 3 §"Scope" (the threaded messages
+ * requirement) + RBAC.md §6.3 (the customer data scope):
+ *   The customer ↔ operator thread. One row per message.
+ *   The H7c.2 v1 design is read-only for the customer (the
+ *   operator's outbound comms integration writes 'operator'
+ *   rows; 'customer' rows are deferred to a future "customer
+ *   can send a message" iteration).
+ *
+ * Threading:
+ *   In v1, thread_id = customerId (one thread per customer).
+ *   The column is a string so a future iteration can split
+ *   threads per-bid / per-invoice (thread_id = "bid:<id>" or
+ *   "invoice:<id>") without a migration. The UI groups by
+ *   thread_id; the queries filter by customerId.
+ *
+ * FK behaviors (locked 2026-08-16):
+ *   - customer_id → customers.id RESTRICT. Mirrors
+ *     customer_portal_audit_log. Hard-deletes of the customer
+ *     must fail (the app must soft-delete first).
+ *   - org_id → organizations.id CASCADE. Denormalized for
+ *     fast org-scoped queries (the operator's outbound view
+ *     is the source of these). Mirrors customer_portal_sessions.
+ *   - operator_user_id → user.id SET NULL. Best-effort
+ *     attribution; if the operator leaves, the message stays
+ *     (the UI shows "Sent by a former team member").
+ *
+ * Why a separate table (not a column on customer_portal_audit_log):
+ *   The audit log is sparse (1 row per action) and not
+ *   customer-facing. Messages are a different shape:
+ *   persistent + bidirectional + body text + threaded +
+ *   read tracking. Two tables, two retention rules.
+ *
+ * Indexes (3):
+ *   - (customer_id): the /portal/messages "show me my
+ *     thread" hot path
+ *   - (org_id, sent_at): the operator's outbound comms
+ *     view (future integration)
+ *   - (thread_id, sent_at): the per-thread ordered read
+ *     (also future per-bid / per-invoice thread splits)
+ *
+ * Migration 0051.
+ */
+export const customerMessages = sqliteTable(
+  'customer_messages',
+  {
+    id: text('id').primaryKey(),
+    /** FK to customers.id. RESTRICT — see migration 0051. */
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'restrict' }),
+    /** Denormalized org_id. CASCADE — see migration 0051. */
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /**
+     * The thread grouping key. In H7c.2 v1, this is the
+     * customer's id (one thread per customer). Future
+     * iterations can use "bid:<id>" or "invoice:<id>" to
+     * split threads per-bid / per-invoice.
+     */
+    threadId: text('thread_id').notNull(),
+    /** 'customer' | 'operator'. CHECK constraint at DB layer. */
+    sentBy: text('sent_by', { enum: ['customer', 'operator'] }).notNull(),
+    /**
+     * The operator's user.id when sentBy='operator'. NULL
+     * for sentBy='customer'. SET NULL on user delete.
+     */
+    operatorUserId: text('operator_user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    /** The message body. NOT capped at the schema layer; the
+     *  route handler validates the length (4000 chars in
+     *  H7c.2b). The page renders via escapeHtml (XSS-safe). */
+    body: text('body').notNull(),
+    /** Epoch ms when the message was sent. */
+    sentAt: integer('sent_at', { mode: 'timestamp_ms' }).notNull(),
+    /** Epoch ms when the recipient first read the message.
+     *  NULL = unread. Set by the page load (H7c.2c) or the
+     *  operator's outbound view (future). */
+    readAt: integer('read_at', { mode: 'timestamp_ms' }),
+    /** Redundant with sentAt today; kept for parity + future. */
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /** "Show me this customer's thread" hot path. */
+    customerIdx: index('customer_messages_customer_id_idx').on(t.customerId),
+    /** "Show me all messages for this org" hot path
+     *  (operator's outbound view, future). */
+    orgIdx: index('customer_messages_org_id_idx').on(t.orgId, t.sentAt),
+    /** "Show me this thread" hot path (per-thread ordered
+     *  read for /portal/messages + future per-bid / per-invoice
+     *  thread views). */
+    threadIdx: index('customer_messages_thread_id_idx').on(
+      t.threadId,
+      t.sentAt
+    ),
+  })
+);

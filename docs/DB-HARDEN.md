@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15 → 2026-08-16):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H2 ⚠️ 3 of 6 PLANNED SLICES SHIPPED 2026-08-16** — H2a (data model, §2.10), H2b (SP auth context, §2.11), H2c (org admin API + onboard, §2.12) are SHIPPED. **H2d / H2e / H2f are NOT defined and NOT shipped** — the §2.6 UI (org admin list/invite/detail, SP onboard page, `/app/sp` dashboard, `/app/sp/jobs/:id` job detail with clock-in/notes/photos) is all unbuilt. The H2 revisit (per the "H2 revisit scope" section at the bottom of this doc) defines + ships the remaining 3 slices + re-verifies H2a-c didn't regress. **H7a SHIPPED 2026-08-16** (customer role + portal auth foundation — `customer_portal_sessions` + `customer_portal_audit_log` tables + `customers.portalAccessEnabled` ALTER + `tidy_customer_session` cookie + `requireCustomer` middleware + the smoke-test `GET /api/customer/me` endpoint; see §7.1 below for the H7a closeout). **H7b SHIPPED 2026-08-16** (customer auth flow — `customer_invites` + `customer_credentials` tables + 4 routes: `/api/customer/magic-link/request` + `/verify` + `/login` + `/logout` + `customerMagicLink` email template + the `magic_link_request` rate-limit action; see §7.3 below for the H7b closeout). **H7a + H7b deployed to tidyhq.app 2026-08-16** (Worker `77c97c67-f26d-40a1-9571-706046e8e6b8`; tidyhq.app live-verify 22/22 pass). App v0.9.3 → v0.9.4. **H7c.1 READY TO SHIP 2026-08-16** (customer portal entry surface — `/portal` + `/portal/login` + `/portal/verify` + `/portal/dashboard` + `/portal/logout` routes + `portal-render.ts` shared shell helper + the `consumeMagicLinkAndCreateSession` shared helper in `portal-auth.ts` + the H7b route refactor + the new `orgId` filter on `/api/customer/magic-link/request` for the multi-org picker; see §7.4 below for the closeout; +16 tests 1328 → 1344; typecheck + lint clean). **H7c.2 / H7c.3 / H7c.4** are the remaining 3 H7c sub-slices (per the H7c sub-slice plan locked 2026-08-16): H7c.2 = `customer_messages` table + `/portal/bids` + `/portal/invoices` + `/portal/services` + `/portal/messages` (read-only); H7c.3 = org-admin "Enable portal access" UI + `customerInvite` email template + `/portal/settings/password`; H7c.4 = polish + e2e + DB-HARDEN §7.5 closeout. (The H1 sub-slice closeouts — H1a rate-limit/Turnstile/complexity, H1b email verification, H1c MFA, H1d GitHub+MS OAuth, H1e sessions UI, H1f e2e suite, H1g docs — are documented in §1.9–§1.17; collapsed here for brevity. The H1 SHIPPED line above is the canonical summary.) **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that. + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2d → H2f in PLAN. The H0 + H1a + H1c + H1d + H2a + H2b + H2c are live on `tidyhq.app` (H2c Worker `fddc9063-9285-407f-a5da-7f609f572f60`) (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1286/1286 tests pass** (+25 from H2a, +22 from H2b, +15 from H2c) (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
+> **Status (2026-08-15 → 2026-08-16):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H2 ⚠️ 3 of 6 PLANNED SLICES SHIPPED 2026-08-16** — H2a (data model, §2.10), H2b (SP auth context, §2.11), H2c (org admin API + onboard, §2.12) are SHIPPED. **H2d / H2e / H2f are NOT defined and NOT shipped** — the §2.6 UI (org admin list/invite/detail, SP onboard page, `/app/sp` dashboard, `/app/sp/jobs/:id` job detail with clock-in/notes/photos) is all unbuilt. The H2 revisit (per the "H2 revisit scope" section at the bottom of this doc) defines + ships the remaining 3 slices + re-verifies H2a-c didn't regress. **H7a SHIPPED 2026-08-16** (customer role + portal auth foundation — `customer_portal_sessions` + `customer_portal_audit_log` tables + `customers.portalAccessEnabled` ALTER + `tidy_customer_session` cookie + `requireCustomer` middleware + the smoke-test `GET /api/customer/me` endpoint; see §7.1 below for the H7a closeout). **H7b SHIPPED 2026-08-16** (customer auth flow — `customer_invites` + `customer_credentials` tables + 4 routes: `/api/customer/magic-link/request` + `/verify` + `/login` + `/logout` + `customerMagicLink` email template + the `magic_link_request` rate-limit action; see §7.3 below for the H7b closeout). **H7a + H7b deployed to tidyhq.app 2026-08-16** (Worker `77c97c67-f26d-40a1-9571-706046e8e6b8`; tidyhq.app live-verify 22/22 pass). App v0.9.3 → v0.9.4. **H7c.1 READY TO SHIP 2026-08-16** (customer portal entry surface — `/portal` + `/portal/login` + `/portal/verify` + `/portal/dashboard` + `/portal/logout` routes + `portal-render.ts` shared shell helper + the `consumeMagicLinkAndCreateSession` shared helper in `portal-auth.ts` + the H7b route refactor + the new `orgId` filter on `/api/customer/magic-link/request` for the multi-org picker; see §7.4 below for the closeout; +16 tests 1328 → 1344; typecheck + lint clean). **H7c.2a READY TO SHIP 2026-08-16** (customer_messages table + Drizzle §M.5 export + migration 0051 + 4 source-read tests; see §7.5 below for the closeout; +4 tests 1344 → 1348; typecheck + lint clean). **H7c.2b / H7c.2c / H7c.3 / H7c.4** are the remaining H7c sub-slices (per the H7c sub-slice plan locked 2026-08-16): H7c.2b = `/portal/bids` + `/portal/invoices` + `/portal/services` + the 3 audit actions; H7c.2c = `/portal/messages` (read-only) + dashboard count card links; H7c.3 = org-admin "Enable portal access" UI + `customerInvite` email template + `/portal/settings/password`; H7c.4 = polish + e2e + DB-HARDEN §7.5 closeout. (The H1 sub-slice closeouts — H1a rate-limit/Turnstile/complexity, H1b email verification, H1c MFA, H1d GitHub+MS OAuth, H1e sessions UI, H1f e2e suite, H1g docs — are documented in §1.9–§1.17; collapsed here for brevity. The H1 SHIPPED line above is the canonical summary.) **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that. + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2d → H2f in PLAN. The H0 + H1a + H1c + H1d + H2a + H2b + H2c are live on `tidyhq.app` (H2c Worker `fddc9063-9285-407f-a5da-7f609f572f60`) (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1286/1286 tests pass** (+25 from H2a, +22 from H2b, +15 from H2c) (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -86,11 +86,14 @@ The current test count is **1328** (after H7a + H7b SHIPPED 2026-08-16; was 1289
 | H6 (RLS recheck) | +8 (per-org isolation test suite, anomaly detector) | 1246 |
 | H7b (customer magic-link flow, SHIPPED 2026-08-16) | +21 (4 routes, password helpers, email template, rate-limit) | 1328 |
 | H7c.1 (customer portal entry surface) | +16 (4 routes + shared shell + shared helper + H7b refactor) | 1344 |
-| H7c.2 (portal data views + customer_messages table) | +12 (5 routes + the new table + 2-3 audit actions) | 1356 |
-| H7c.3 (org-admin invite + password set) | +10 (org-admin UI + customerInvite email + /portal/settings/password) | 1366 |
-| H7c.4 (polish + e2e + closeout) | +5 (empty states, mobile, full e2e live-verify) | 1371 |
-| H7c (customer portal, total) | +43 (was +8 in the original table; the sub-slice split expanded the surface) | 1371 |
-| H7 (customer role, total) | +78 (was +18 in the original table; +20 from H7b + +43 from H7c; see §7.4 for the sub-slice rationale) | 1399 |
+| H7c.2a (customer_messages table) | +4 (migration 0051 + Drizzle §M.5 + 4 source-read tests) | 1348 |
+| H7c.2b (portal/bids + /invoices + /services) | +6 (3 pages + portal-messages helpers + GET /api/customer/messages + 3 audit actions) | 1354 |
+| H7c.2c (portal/messages + dashboard count card links) | +3 (1 page + dashboard links + 1 audit action) | 1357 |
+| H7c.2 (customer portal data views, total) | +13 (was +12 in the original table; the sub-slice split into 2a/2b/2c expanded the surface slightly) | 1357 |
+| H7c.3 (org-admin invite + password set) | +10 (org-admin UI + customerInvite email + /portal/settings/password) | 1367 |
+| H7c.4 (polish + e2e + closeout) | +5 (empty states, mobile, full e2e live-verify) | 1372 |
+| H7c (customer portal, total) | +44 (was +8 in the original table; the sub-slice split expanded the surface) | 1372 |
+| H7 (customer role, total) | +79 (was +18 in the original table; +20 from H7b + +44 from H7c; see §7.4 + §7.5 for the sub-slice rationale) | 1400 |
 | H8 (email preview) | +20 (compose, send, cancel, save-draft, 5+ refactored call sites) | 1284 |
 | H9 (notifications) | +25 (bell, inbox, 11 trigger sources, preferences) | 1309 |
 | H10 (onboarding) | +15 (5-step tour, checklist, dismissable + resumable) | 1324 |
@@ -1767,6 +1770,58 @@ H7c is a 4-sub-slice PR (H7c.1 → H7c.4) per the sub-slice plan locked 2026-08-
 4. **No "Set password from dashboard" prompt** — the H7b `setCustomerPassword` helper is in place; H7c.3 ships the /portal/settings/password page.
 5. **No "Your account is locked" UX** — the H7b password path locks for 15 min after 5 failed attempts. The /portal/login page doesn't surface the lock (it just shows 401). H7c.3 may add a friendlier lockout page.
 6. **The dashboard's count cards are display-only** — the per-section links (bids, invoices, services) are deferred to H7c.2.
+
+### 7.5 H7c.2a — READY TO SHIP 2026-08-16 (customer_messages table)
+
+H7c.2 ships in 3 sub-slices (H7c.2a → H7c.2c, per the sub-slice plan locked 2026-08-16). H7c.2a is the data-model slice — the smallest, unblocking slice. It ships the `customer_messages` table that the H7c.2b + H7c.2c pages read from.
+
+**Scope:**
+
+- **Migration 0051** — 1 new table (`customer_messages`) + 3 custom indexes + 1 CHECK constraint. Hand-written (not `pnpm db:generate`) to match the migration 0049 + 0050 layout (deeply commented, rationale-first).
+- **Drizzle §M.5** — `customerMessages` export added to `src/db/schema.ts`. The 10 columns + the 3 indexes match the migration 0051 shape.
+- **NO API routes** — H7c.2b adds `GET /api/customer/messages`.
+- **NO UI pages** — H7c.2b adds `/portal/bids` + `/portal/invoices` + `/portal/services`; H7c.2c adds `/portal/messages`.
+- **NO `portal-messages.ts` helpers** — H7c.2b adds the `listMessagesForCustomer` + `markMessageRead` + `createOperatorMessage` helpers.
+
+**Tables (per the spec + RBAC §6.3 + TIER-AUDIT §1.5):**
+
+1. `customer_messages` — 10 columns. PK is the row id. 3 indexes: `customer_id_idx` (the `/portal/messages` "show me my thread" hot path), `org_id_idx` (the operator's outbound comms view, composite with `sent_at`), `thread_id_idx` (the per-thread ordered read, composite with `sent_at`). 1 CHECK constraint pins the allowed `sent_by` values ('customer' | 'operator').
+
+**FK choices (the subtle ones):**
+
+- `customer_messages.customer_id` → `customers.id` ON DELETE **RESTRICT** — matches the `customer_portal_audit_log` FK behavior. The messages are a customer record; hard-deletes of the customer must fail (the app must soft-delete first). The H7c.2 read API rejects with 410 if the customer is gone (defense in depth).
+- `customer_messages.org_id` → `organizations.id` ON DELETE **CASCADE** — `org_id` is denormalized for fast org-scoped queries (the operator's outbound view is the source of these). If the org is deleted, the messages go with them. Mirrors `customer_portal_sessions`.
+- `customer_messages.operator_user_id` → `user.id` ON DELETE **SET NULL** — best-effort attribution. If the operator leaves the org, the message stays (the UI shows "Sent by a former team member" or similar).
+
+**Threading design (locked 2026-08-16):**
+
+In H7c.2 v1, `thread_id = customerId` (one thread per customer; the customer ↔ operator pair has a single conversation). The column is a string so a future iteration can split threads per-bid / per-invoice (set `thread_id = "bid:<id>"` or `"invoice:<id>"`) without a migration. The H7c.2b /portal/messages page filters by `customerId`; the `thread_id` is the grouping key in the UI (one thread per customer for v1).
+
+**CHECK constraint (locked 2026-08-16):**
+
+The `sent_by` column has a CHECK constraint at the DB layer (`sent_by IN ('customer', 'operator')`). The Drizzle enum mirrors the same 2 values. If a future iteration adds 'system' (for automated status messages), BOTH the CHECK constraint AND the Drizzle enum must be updated together. The 4th H7c.2a test pins the constraint + the enum as the source of truth for the allowed values.
+
+**Tests:** 4 new (1344 → 1348). All pass.
+
+**Live-verify (local D1):** `scripts/verify-h7c2a-customer-messages.cjs` — pending. Will run after the H7c.2a deploy (combined with H7c.2b + H7c.2c + H7c.3 + H7c.4 in the next Worker push). Asserts the new table + 3 indexes + the CHECK constraint + a sample INSERT/SELECT round-trip + the FK CASCADE / RESTRICT / SET NULL behaviors. Self-healing per the H1f pattern (deletes test data on re-run).
+
+**App version:** unchanged from H7c.1 (v0.9.5). H7c.2a is a data-only slice; no UI; the version bumps when the H7c.2b + H7c.2c UI ships.
+
+**H7c.2b next (per the H7c sub-slice plan, locked 2026-08-16):**
+
+- `src/lib/portal-messages.ts` (NEW) — `listMessagesForCustomer` (paginated thread read, cursor on `sent_at`), `markMessageRead` (sets `read_at` on operator-sent messages when the customer loads `/portal/messages`), `createOperatorMessage` (the integration entry point for the operator's outbound comms system to write to the thread).
+- `GET /api/customer/messages` (NEW) — the customer's thread read API. Returns the messages oldest-first, paginated (cursor on `sent_at`, default 50 per page).
+- 3 new portal pages: `/portal/bids` (the customer's bid history with status pills), `/portal/invoices` (the customer's invoice list with pay links), `/portal/services` (the customer's upcoming service schedule, read-only).
+- 3 new audit actions: `bid_viewed`, `invoice_viewed`, `service_viewed`.
+- Estimated: ~1 day, +6 tests.
+
+**H7c.2c after that:**
+
+- `src/lib/portal-messages.ts` extends with `createCustomerMessage` (the future customer-reply path, not in H7c.2 v1).
+- 1 new portal page: `/portal/messages` (read-only thread view, paginated).
+- The H7c.1 dashboard's count cards become clickable links to the per-section pages.
+- 1 new audit action: `message_sent` (deferred — the customer can't send in v1).
+- Estimated: ~0.5 day, +3 tests.
 
 ---
 
