@@ -1920,3 +1920,408 @@ export const chatSessions = sqliteTable(
     orgUpdatedIdx: index('chat_sessions_org_updated_idx').on(t.orgId, t.updatedAt),
   })
 );
+
+// ============================================================================
+// §L. Service providers (H2 in DB-HARDEN)
+// ============================================================================
+//
+// Service Providers (SPs) are a NEW user type — NOT better-auth
+// users. They have a separate lifecycle (invited -> active ->
+// deactivated), a separate credential store (argon2id), a
+// separate session store (tidy_sp_session cookie), a separate
+// audit log (7-year retention for compliance), and scoped access
+// to specific jobs. See DB-HARDEN.md §2.3 + §2.4 for the full
+// design rationale + the Q2.1-Q2.4 locked decisions.
+//
+// Why NOT reuse better-auth's user table:
+//   The SP lifecycle is fundamentally different. A better-auth
+//   user is a full org member with role-based access to
+//   everything in the org; an SP is a scoped external party who
+//   should ONLY see the jobs they're assigned to. Forcing SPs
+//   through better-auth would mean either (a) creating a fake
+//   "viewer" role for them (gives them org-wide read access —
+//   too broad), or (b) building a parallel auth system anyway
+//   (more work, more risk). This section ships the parallel
+//   system up front. Migration 0048.
+
+// ---- §L.1 service_providers — the SP table itself -----------------------
+
+/**
+ * v2 M2+ H2a (2026-08-16) — Service Providers.
+ *
+ * One row per SP across all orgs. The UNIQUE(org_id, email)
+ * constraint means the same email CAN be invited to two
+ * different orgs as two different SPs (the natural model — a
+ * cleaner might work for 2 cleaning companies). Within a
+ * single org, the email is the unique identifier.
+ *
+ * status: 'invited' (invite email sent, no password yet),
+ *         'active' (password set, signed in at least once),
+ *         'deactivated' (org admin marked inactive; sessions
+ *         revoked but the row stays for audit history).
+ *
+ * role: the SP's JOB role (cleaner/plumber/electrician/other).
+ * NOT a Tidy role (those are owner/admin/manager/accountant/
+ * member/crew/viewer in `Role`). The SP has no Tidy role and
+ * no app-level permissions beyond their per-job scope.
+ *
+ * Migration 0048.
+ */
+export const serviceProviders = sqliteTable(
+  'service_providers',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    phone: text('phone'),
+    role: text('role', {
+      enum: ['cleaner', 'plumber', 'electrician', 'other'],
+    }).notNull(),
+    status: text('status', {
+      enum: ['invited', 'active', 'deactivated'],
+    })
+      .notNull()
+      .default('invited'),
+    invitedByUserId: text('invited_by_user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    invitedAt: integer('invited_at', { mode: 'timestamp_ms' }).notNull(),
+    activatedAt: integer('activated_at', { mode: 'timestamp_ms' }),
+    deactivatedAt: integer('deactivated_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /**
+     * Per-org uniqueness: the same email CAN be invited to
+     * different orgs as different SPs, but within one org the
+     * email identifies exactly one SP. Mirrors the SQL
+     * UNIQUE constraint in migration 0048.
+     */
+    orgEmailUnique: uniqueIndex('service_providers_org_email_unique').on(
+      t.orgId,
+      t.email
+    ),
+    /** Per-org list-page hot path. */
+    orgIdx: index('service_providers_org_id_idx').on(t.orgId),
+    /** Status filter hot path ("show me all invited SPs"). */
+    statusIdx: index('service_providers_status_idx').on(t.status),
+  })
+);
+
+// ---- §L.2 service_provider_credentials — the password store -------------
+
+/**
+ * v2 M2+ H2a — SP credentials.
+ *
+ * One row per active SP. NOT created at invite time — the
+ * password row is inserted on the SP's first successful
+ * onboard (when they set their password at /app/sp-onboard).
+ * Until then, the SP is in 'invited' status with no row here
+ * (the invite token in service_provider_invites is the
+ * onboarding credential).
+ *
+ * The hash is argon2id (the H2b spec choice). The format is
+ * `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>` — a
+ * self-describing string. We store the FULL encoded string
+ * so the verify path doesn't need to know the parameters.
+ *
+ * failed_attempts: consecutive failed sign-ins. When it
+ * crosses 5 (per the same 5-failed/10-min rule as better-auth
+ * users, see lib/auth-rate-limit.ts), locked_until is set
+ * for 15 minutes.
+ *
+ * Migration 0048.
+ */
+export const serviceProviderCredentials = sqliteTable(
+  'service_provider_credentials',
+  {
+    /** 1:1 with service_providers. PK is the SP id. */
+    serviceProviderId: text('service_provider_id')
+      .primaryKey()
+      .references(() => serviceProviders.id, { onDelete: 'cascade' }),
+    passwordHash: text('password_hash').notNull(),
+    lastLoginAt: integer('last_login_at', { mode: 'timestamp_ms' }),
+    failedAttempts: integer('failed_attempts').notNull().default(0),
+    lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  }
+);
+
+// ---- §L.3 service_provider_assignments — the per-job access list ---------
+
+/**
+ * v2 M2+ H2a — SP assignments.
+ *
+ * The access control. An SP is scoped to (job_type, job_id,
+ * scope) tuples. The /api/sp/jobs endpoint queries this table
+ * filtered by the SP's id and returns the list.
+ *
+ * job_type: 'cleaning' | 'maintenance' | 'inspection' |
+ * 'other'. The job_id alone is not enough to look up the job
+ * (different job_types may live in different tables in the
+ * future). job_type+job_id is the (table, pk) coordinate.
+ *
+ * scope: 'read_only' (SP sees the job but cannot interact),
+ * 'scheduling_only' (clock in/out, no notes/photos), or 'full'
+ * (default — see, clock, notes, photos, complete).
+ *
+ * UNIQUE(sp, job_type, job_id): an SP is either assigned to
+ * a job or not. The route handler catches the UNIQUE violation
+ * and surfaces it as a 409.
+ *
+ * Migration 0048.
+ */
+export const serviceProviderAssignments = sqliteTable(
+  'service_provider_assignments',
+  {
+    id: text('id').primaryKey(),
+    serviceProviderId: text('service_provider_id')
+      .notNull()
+      .references(() => serviceProviders.id, { onDelete: 'cascade' }),
+    jobType: text('job_type', {
+      enum: ['cleaning', 'maintenance', 'inspection', 'other'],
+    }).notNull(),
+    /** FK enforced at the app layer (polymorphic). */
+    jobId: text('job_id').notNull(),
+    scope: text('scope', {
+      enum: ['read_only', 'scheduling_only', 'full'],
+    })
+      .notNull()
+      .default('full'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /**
+     * UNIQUE(sp, job_type, job_id): an SP is either assigned
+     * to a job or not. The route handler catches the UNIQUE
+     * violation and surfaces it as a 409.
+     */
+    spJobUnique: uniqueIndex(
+      'service_provider_assignments_sp_job_unique'
+    ).on(t.serviceProviderId, t.jobType, t.jobId),
+    /** "What jobs are assigned to this SP?" hot path. */
+    spIdx: index('service_provider_assignments_sp_id_idx').on(
+      t.serviceProviderId
+    ),
+    /** "Who's assigned to this job?" reverse lookup. */
+    jobIdx: index('service_provider_assignments_job_idx').on(
+      t.jobType,
+      t.jobId
+    ),
+  })
+);
+
+// ---- §L.4 service_provider_audit_log — the SP's actions -----------------
+
+/**
+ * v2 M2+ H2a — SP audit log.
+ *
+ * Separate from usageEvents (13-month retention for product
+ * analytics) and from auditLog (sparse, 1 writer, product-
+ * internal). SP actions need 7-year retention for compliance
+ * (regulators + insurance audits).
+ *
+ * Every SP action writes a row here. The H3 activity page
+ * reads this table to render the SP slice of the org-wide
+ * activity timeline.
+ *
+ * action: a stable enum — 'login' | 'password_set' |
+ * 'job_viewed' | 'clock_in' | 'clock_out' | 'note_added' |
+ * 'photo_uploaded' | 'job_completed' | 'session_revoked' |
+ * 'deactivated'. New actions are added in later slices as the
+ * SP feature surface grows.
+ *
+ * metadata: JSON. Common keys: 'ip', 'userAgent', 'geo' (the
+ * SP's geolocation, populated when they grant permission on
+ * the dashboard for the clock-in geofence check in H2d).
+ *
+ * The org_id is DENORMALIZED for fast org-scoped queries
+ * (the H3 page's "Service provider actions" scope filter).
+ * Without this, the org-scoped query would JOIN through
+ * service_providers. The denormalized org_id is updated
+ * atomically with the SP's other fields — see the
+ * writeServiceProviderAuditLog helper in H2b.
+ *
+ * Migration 0048.
+ */
+export const serviceProviderAuditLog = sqliteTable(
+  'service_provider_audit_log',
+  {
+    id: text('id').primaryKey(),
+    /**
+     * RESTRICT on delete: we keep the audit log even when the
+     * SP is hard-deleted (rare; the audit log is the compliance
+     * record). Deactivations don't delete the SP, so the FK
+     * still resolves.
+     */
+    serviceProviderId: text('service_provider_id')
+      .notNull()
+      .references(() => serviceProviders.id, { onDelete: 'restrict' }),
+    /** Denormalized for fast org-scoped queries. */
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    /** 'job' | 'building' | 'note' | 'photo' | null. */
+    targetType: text('target_type'),
+    /** Polymorphic FK (validated at the app layer). */
+    targetId: text('target_id'),
+    metadata: text('metadata'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /** "Show me this SP's activity" hot path. */
+    spIdx: index('service_provider_audit_log_sp_id_idx').on(
+      t.serviceProviderId
+    ),
+    /**
+     * "Show me all SP activity for this org" hot path.
+     * Composite with created_at for the date-range query.
+     */
+    orgIdx: index('service_provider_audit_log_org_id_idx').on(
+      t.orgId,
+      t.createdAt
+    ),
+    /** Date-range query on the activity page's default 7d filter. */
+    createdAtIdx: index('service_provider_audit_log_created_at_idx').on(
+      t.createdAt
+    ),
+  })
+);
+
+// ---- §L.5 service_provider_invites — the invite tokens ------------------
+
+/**
+ * v2 M2+ H2a — SP invite tokens.
+ *
+ * The onboarding credential. An org admin POSTs to
+ * /api/service-providers/invite (H2c); the route creates a
+ * row here with a 32-char base64url token, sends an email
+ * with the link /app/sp-onboard?token=... (the email send is
+ * the SEND-THE-EMAIL hard rule — wired in H2c, not H2a).
+ *
+ * The SP clicks the link, the onboard page reads the token
+ * and looks up the row here. On successful password set, the
+ * row is deleted (single-use token). Tokens expire after 7
+ * days (same window as better-auth's email verification).
+ *
+ * Migration 0048.
+ */
+export const serviceProviderInvites = sqliteTable(
+  'service_provider_invites',
+  {
+    id: text('id').primaryKey(),
+    serviceProviderId: text('service_provider_id')
+      .notNull()
+      .references(() => serviceProviders.id, { onDelete: 'cascade' }),
+    /** Denormalized for the org-scoped "pending invites" view. */
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /**
+     * 32-char base64url token (256 bits of entropy). UNIQUE
+     * so the onboard page can look up the invite by token in
+     * O(1). A re-invite (resending the email) must DELETE the
+     * old row + INSERT a new one (not UPDATE the token) or
+     * the route will fail with a UNIQUE violation. H2c
+     * handles this.
+     */
+    token: text('token').notNull().unique(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    /** created_at + INVITE_TTL_DAYS (7) in ms. */
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    /** NULL until the SP completes onboarding. */
+    acceptedAt: integer('accepted_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => ({
+    /** "Find the invite by token" hot path. */
+    tokenIdx: index('service_provider_invites_token_idx').on(t.token),
+    /** "Show me all pending invites for this org" hot path. */
+    orgIdx: index('service_provider_invites_org_id_idx').on(t.orgId),
+  })
+);
+
+// ---- §L.6 service_provider_sessions — the session store -----------------
+
+/**
+ * v2 M2+ H2a — SP sessions.
+ *
+ * The SP's auth session. The /api/sp/login endpoint creates
+ * a row here; subsequent /api/sp/* requests look it up by
+ * the session id (which is in the tidy_sp_session cookie).
+ *
+ * Separate from better-auth's `session` table because the SP
+ * is NOT a better-auth user. The cookie name is
+ * `tidy_sp_session` (vs better-auth's `tidy_session`), so the
+ * two don't collide. The `requireServiceProvider` middleware
+ * (H2b) reads ONLY `tidy_sp_session`; the `requireAuth`
+ * middleware reads ONLY `tidy_session`. A browser with both
+ * cookies (impossible in practice) would have its access
+ * scoped to whichever middleware ran first.
+ *
+ * The token column is a 32-char base64url string (256 bits).
+ * It's the part of the cookie that's looked up on every
+ * request; the cookie is a bare token (no signing — the
+ * token itself is unguessable). expires_at defaults to
+ * now() + 30 days (same as better-auth's session TTL).
+ *
+ * last_active_at: updated on every authenticated request
+ * (cheap — the middleware does a single UPDATE on every
+ * /api/sp/* call). Used to compute "X minutes ago" on the
+ * session list.
+ *
+ * Migration 0048.
+ */
+export const serviceProviderSessions = sqliteTable(
+  'service_provider_sessions',
+  {
+    id: text('id').primaryKey(),
+    serviceProviderId: text('service_provider_id')
+      .notNull()
+      .references(() => serviceProviders.id, { onDelete: 'cascade' }),
+    /** The bare 32-char base64url session token. UNIQUE. */
+    token: text('token').notNull().unique(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    /** The request IP at login time. */
+    ip: text('ip'),
+    /** The request UA at login time. */
+    userAgent: text('user_agent'),
+    /** Updated on every authenticated request. */
+    lastActiveAt: integer('last_active_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /** "Look up the session by token" hot path. */
+    tokenIdx: index('service_provider_sessions_token_idx').on(t.token),
+    /**
+     * "Show me all sessions for this SP" hot path on the
+     * /app/sp/settings/sessions page + the "revoke all
+     * other sessions" action.
+     */
+    spIdx: index('service_provider_sessions_sp_id_idx').on(
+      t.serviceProviderId
+    ),
+  })
+);
