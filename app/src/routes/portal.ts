@@ -96,9 +96,12 @@ import {
 import {
   formatCents,
   formatServiceDate,
+  formatMessageTime,
   listBidsForCustomer,
   listInvoicesForCustomer,
   listServicesForCustomer,
+  listMessagesForCustomer,
+  markCustomerMessagesRead,
 } from '../lib/portal-messages';
 import { renderPortalShell, escapeHtml } from '../lib/portal-render';
 
@@ -412,20 +415,21 @@ portal.get('/dashboard', requireCustomer, async (c) => {
     .limit(1);
   const orgName = orgRows[0]?.name ?? 'your operator';
 
-  // 2. The 3 counts. Each is a COUNT(*) — bids + invoices
-  //    are direct (customerId column on the row); services
-  //    require a JOIN through buildings (scheduleEntries
+  // 2. The 4 counts. Each is a COUNT(*) — bids + invoices +
+  //    messages are direct (customerId column on the row);
+  //    services require a JOIN through buildings (scheduleEntries
   //    has buildingId, not customerId; buildings has
-  //    customerId). The JOIN is cheap (both FKs are
-  //    indexed).
+  //    customerId). The JOIN is cheap (both FKs are indexed).
   //    - Bids: all bids for this customer (any status).
   //    - Invoices: all invoices for this customer (any status).
   //    - Upcoming services: schedule_entries JOIN buildings
   //      where startAt >= now AND buildings.customerId =
   //      customerId. The org admin's "Schedule" tab is the
   //      source of these.
+  //    - Messages: total messages in the customer's thread
+  //      (any direction). H7c.2c adds the 4th card.
   const now = Date.now();
-  const [bidsCountRow, invoicesCountRow, servicesCountRow] = await Promise.all([
+  const [bidsCountRow, invoicesCountRow, servicesCountRow, messagesCountRow] = await Promise.all([
     db
       .select({ c: sql<number>`count(*)` })
       .from(schema.bids)
@@ -447,14 +451,19 @@ portal.get('/dashboard', requireCustomer, async (c) => {
           gte(schema.scheduleEntries.startAt, new Date(now))
         )
       ),
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(schema.customerMessages)
+      .where(eq(schema.customerMessages.customerId, customer.customerId)),
   ]);
   const bidsCount = Number(bidsCountRow[0]?.c ?? 0);
   const invoicesCount = Number(invoicesCountRow[0]?.c ?? 0);
   const servicesCount = Number(servicesCountRow[0]?.c ?? 0);
+  const messagesCount = Number(messagesCountRow[0]?.c ?? 0);
 
-  // 3. Audit log: 'dashboard_viewed'. H7c.2 will add
-  //    'bid_viewed', 'invoice_viewed', 'message_sent',
-  //    etc. as the deeper routes ship.
+  // 3. Audit log: 'dashboard_viewed'. H7c.2 adds the per-page
+  //    audit actions (bid_viewed, invoice_viewed,
+  //    service_viewed, message_viewed).
   await writeCustomerPortalAuditLog(db, {
     customerId: customer.customerId,
     orgId: customer.orgId,
@@ -465,34 +474,39 @@ portal.get('/dashboard', requireCustomer, async (c) => {
       bidsCount,
       invoicesCount,
       servicesCount,
+      messagesCount,
     },
   });
 
-  // 4. Render. The H7c.2 routes will add links on each count
-  //    card to /portal/bids + /portal/invoices + /portal/services.
-  //    For H7c.1, the cards are display-only (the link is
-  //    commented out — kept in the markup so the H7c.2 PR is
-  //    a 1-line change per card).
+  // 4. Render. The H7c.2 count cards are clickable links
+  //    to /portal/bids + /portal/invoices + /portal/services
+  //    + /portal/messages. The .count <a> wrapper turns each
+  //    card into a real link (preserves the visual + adds
+  //    the hover state).
   const displayName = customer.contactName || customer.name;
   const safeName = escapeHtml(displayName);
   const safeOrg = escapeHtml(orgName);
   const content = `
     <div class="card">
       <h1>Welcome back, ${safeName}.</h1>
-      <p class="lede">Here's a quick look at your ${safeOrg} portal. Your full bid, invoice, and service history lands in a future update.</p>
+      <p class="lede">Here's a quick look at your ${safeOrg} portal.</p>
       <div class="counts">
-        <div class="count">
+        <a class="count count-link" href="/portal/bids">
           <span class="count-num">${bidsCount}</span>
           <span class="count-label">Bids</span>
-        </div>
-        <div class="count">
+        </a>
+        <a class="count count-link" href="/portal/invoices">
           <span class="count-num">${invoicesCount}</span>
           <span class="count-label">Invoices</span>
-        </div>
-        <div class="count">
+        </a>
+        <a class="count count-link" href="/portal/services">
           <span class="count-num">${servicesCount}</span>
           <span class="count-label">Upcoming visits</span>
-        </div>
+        </a>
+        <a class="count count-link" href="/portal/messages">
+          <span class="count-num">${messagesCount}</span>
+          <span class="count-label">Messages</span>
+        </a>
       </div>
       <form class="signout-form" method="post" action="/portal/logout">
         <button type="submit" class="signout-btn">Sign out</button>
@@ -772,5 +786,107 @@ const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
+
+// ============================================================================
+// §9. GET /messages — the customer's read-only thread (H7c.2c)
+// ============================================================================
+
+/**
+ * The customer's messages thread, oldest-first, read-only
+ * in v1. The customer sees the whole conversation (both
+ * their messages AND the operator's replies); the customer
+ * can't reply yet (that's a future iteration, possibly
+ * H7c.3).
+ *
+ * The page calls markCustomerMessagesRead on initial load
+ * (the customer's "reading" is implicit in the page load
+ * — sets read_at on every operator-sent message in the
+ * thread). Fires 'message_viewed' audit on page load.
+ *
+ * Pagination: cursor on sent_at (50 per page). The H7c.2
+ * v1 doesn't show a "Next page" link (the thread is
+ * typically < 50 messages); the H7c.4 polish may add
+ * pagination if real threads grow large.
+ */
+portal.get('/messages', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  const orgRows = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, customer.orgId))
+    .limit(1);
+  const orgName = orgRows[0]?.name ?? 'your operator';
+
+  // 1. Fetch the thread (oldest first, page 1).
+  const messages = await listMessagesForCustomer(db, customer.customerId);
+
+  // 2. Mark unread operator-sent messages as read. The
+  //    customer's page load is the implicit "read" event.
+  //    Fire-and-forget: the page renders even if the
+  //    mark-read UPDATE fails (it's audit, not a gate).
+  const markedRead = await markCustomerMessagesRead(db, customer.customerId);
+
+  // 3. Audit log: 'message_viewed' (the page load).
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'message_viewed',
+    metadata: { ip, userAgent, count: messages.length, markedRead },
+  });
+
+  // 4. Render. v1 is read-only — no reply form, no
+  //    message-input box. Each message row shows the
+  //    sender (operator / customer), the timestamp, and
+  //    the body (HTML-escaped, with newlines preserved).
+  let messagesContent: string;
+  if (messages.length === 0) {
+    messagesContent = `
+      <div class="card">
+        <h1>Messages</h1>
+        <p class="lede">No messages yet. When ${escapeHtml(orgName)} sends you a message, it'll show up here.</p>
+        <a class="cta" href="/portal/dashboard">Back to dashboard</a>
+      </div>
+    `;
+  } else {
+    const rows = messages.map((m) => {
+      const senderLabel =
+        m.sentBy === 'operator'
+          ? escapeHtml(orgName)
+          : 'You';
+      // The body is plain text (the operator's outbound
+      // integration writes plain text; the page escapes
+      // via escapeHtml). Newlines are preserved as <br>
+      // (the page renders them as line breaks).
+      const bodyHtml = escapeHtml(m.body).replace(/\n/g, '<br>');
+      return `
+        <li class="message ${m.sentBy === 'operator' ? 'message-from-operator' : 'message-from-customer'}">
+          <div class="message-meta">
+            <strong>${senderLabel}</strong>
+            <span>${escapeHtml(formatMessageTime(m.sentAt))}</span>
+          </div>
+          <div class="message-body">${bodyHtml}</div>
+        </li>
+      `;
+    }).join('');
+    messagesContent = `
+      <div class="card">
+        <h1>Messages</h1>
+        <p class="lede">Your conversation with ${escapeHtml(orgName)}, oldest first.</p>
+        <ul class="messages">${rows}</ul>
+        <p class="message-note">Replying from the portal is coming soon. For now, just reply to ${escapeHtml(orgName)}'s email.</p>
+        <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
+      </div>
+    `;
+  }
+  return c.html(
+    renderPortalShell({ title: 'Messages', orgName, content: messagesContent }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
 
 export default portal;
