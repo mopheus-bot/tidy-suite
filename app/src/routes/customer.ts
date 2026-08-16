@@ -71,6 +71,7 @@ import {
   consumeMagicLinkAndCreateSession,
 } from '../lib/portal-auth';
 import { listMessagesForCustomer, createCustomerMessage } from '../lib/portal-messages';
+import { verifyTurnstile } from '../lib/auth-turnstile';
 import { trySendEmail } from '../lib/email';
 import { customerMagicLink } from '../lib/email-templates';
 
@@ -149,7 +150,7 @@ customer.post('/magic-link/request', async (c) => {
   const userAgent = c.req.header('user-agent') ?? null;
 
   // 1. Parse the body.
-  let body: { email?: unknown; orgId?: unknown };
+  let body: { email?: unknown; orgId?: unknown; 'cf-turnstile-response'?: unknown };
   try {
     body = await c.req.json();
   } catch {
@@ -163,6 +164,30 @@ customer.post('/magic-link/request', async (c) => {
   const orgIdFilter = typeof body.orgId === 'string' ? body.orgId : null;
   if (!email) {
     return c.json({ error: 'invalid_request', message: 'Email is required.' }, 400);
+  }
+
+  // 1.5 v2 M2+ H7d.7 (2026-08-16) — Turnstile gate. The
+  //     magic-link request endpoint is the most exposed
+  //     surface on the customer portal (it accepts any
+  //     email and fires an outbound email). Per the
+  //     cross-project memory 2026-08-15 + the H1a pattern,
+  //     we validate the cf-turnstile-response token
+  //     against Cloudflare's siteverify endpoint before
+  //     firing the email. When the env vars are unset
+  //     (dev / preview), verifyTurnstile returns
+  //     success=true with skipped=true and the gate is
+  //     a no-op.
+  const turnstileToken = typeof body['cf-turnstile-response'] === 'string' ? body['cf-turnstile-response'] : null;
+  const turnstile = await verifyTurnstile(c.env, turnstileToken, ip);
+  if (!turnstile.success) {
+    return c.json(
+      {
+        error: 'turnstile_failed',
+        message: 'Bot check failed. Please try again.',
+        errorCodes: turnstile.errorCodes,
+      },
+      403
+    );
   }
 
   // 2. Rate limit. 5 requests per email per hour.
@@ -414,7 +439,7 @@ customer.post('/login', async (c) => {
   const userAgent = c.req.header('user-agent') ?? null;
 
   // 1. Parse the body.
-  let body: { email?: unknown; password?: unknown };
+  let body: { email?: unknown; password?: unknown; 'cf-turnstile-response'?: unknown };
   try {
     body = await c.req.json();
   } catch {
@@ -424,6 +449,24 @@ customer.post('/login', async (c) => {
   const password = typeof body.password === 'string' ? body.password : '';
   if (!email || !password) {
     return c.json({ error: 'invalid_request', message: 'Email and password are required.' }, 400);
+  }
+
+  // 1.5 v2 M2+ H7d.7 (2026-08-16) — Turnstile gate. Same
+  //     pattern as the magic-link/request endpoint above.
+  //     The password form is gated on a valid
+  //     cf-turnstile-response token (the H1a pattern).
+  //     When the env vars are unset, the gate is a no-op.
+  const turnstileToken = typeof body['cf-turnstile-response'] === 'string' ? body['cf-turnstile-response'] : null;
+  const turnstile = await verifyTurnstile(c.env, turnstileToken, ip);
+  if (!turnstile.success) {
+    return c.json(
+      {
+        error: 'turnstile_failed',
+        message: 'Bot check failed. Please try again.',
+        errorCodes: turnstile.errorCodes,
+      },
+      403
+    );
   }
 
   // 2. Per-email rate limit.
