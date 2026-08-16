@@ -106,6 +106,36 @@ export type EntityPopupConfig = {
    *  can't be parsed, the patch is aborted (returns null) so the
    *  server never receives a half-converted body. */
   fieldMap?: Record<string, { apiField: string; transform?: (formValue: string) => unknown }>;
+  /** Optional URL (or URL builder) the shared script fetches when
+   *  the popup opens in VIEW mode (NOT in create mode — create
+   *  has no entity id yet). The response is JSON-parsed and
+   *  stashed on `popup.dataset.customData` as a JSON string +
+   *  the shared script dispatches `entity-popup-custom-data` on
+   *  the DOCUMENT with `detail = { entityId, data }`. Inline
+   *  scripts (e.g. the H7c.3b portal-access toggle) can listen
+   *  for the event to populate bespoke UI without doing their
+   *  own fetch. The fetch happens in parallel with the popup's
+   *  open animation; the bespoke UI should start hidden + unhide
+   *  on the event (or on the data being non-empty).
+   *
+   *  Why a URL (not a callback): the shared script is rendered
+   *  as a `<script>` tag — closures can't cross the server-to-
+   *  client boundary. A URL is serializable. The page author
+   *  hard-codes the URL; the user can't inject one.
+   *
+   *  Why the function variant: the URL may need the entity id
+   *  (e.g. `/api/customers/<id>/portal-access`). The shared
+   *  script calls the function with `{ entityId }` to get the
+   *  final URL. A static string is allowed for cases where the
+   *  data is per-popup (not per-entity).
+   *
+   *  Failure mode: if the fetch errors or returns non-2xx, the
+   *  shared script sets `popup.dataset.customDataError = '1'`
+   *  and dispatches `entity-popup-custom-data-error` with
+   *  `detail = { entityId, error }`. The bespoke UI stays
+   *  hidden (the page author can show an error state if it
+   *  wants). */
+  customDataUrl?: string | ((opts: { entityId: string }) => string);
 };
 
 // ---------------------------------------------------------------------------
@@ -400,6 +430,20 @@ export function entityPopupScript(config: EntityPopupConfig): string {
       };
     }
   }
+  // v2 M2+ H7d.1 (2026-08-16) — entity-popup customDataUrl
+  // support. The customDataUrl is a string (or a function that
+  // returns a string). We can't serialize a closure, so the
+  // function variant is serialized as a string + eval'd inside
+  // the script (the fieldMap pattern). The page author hard-codes
+  // the function; the user can't inject one.
+  let customDataUrlSerial: string | { fnSrc: string } | null = null;
+  if (config.customDataUrl) {
+    if (typeof config.customDataUrl === 'string') {
+      customDataUrlSerial = config.customDataUrl;
+    } else {
+      customDataUrlSerial = { fnSrc: config.customDataUrl.toString() };
+    }
+  }
   // The JS is wrapped in a <script> tag so the browser executes it.
   // See the comment on the function above.
   return `<script>
@@ -416,6 +460,44 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     var e = fieldMapSerial[k];
     fieldMap[k] = { apiField: e.apiField, transform: e.transformSrc ? eval('(' + e.transformSrc + ')') : null };
   });
+  // v2 M2+ H7d.1 (2026-08-16) — Rehydrate the customDataUrl
+  // function (if it was a function). String variants are used
+  // as-is.
+  var customDataUrlSerial = ${JSON.stringify(customDataUrlSerial)};
+  var customDataUrlFn = null;
+  if (customDataUrlSerial) {
+    if (typeof customDataUrlSerial === 'string') {
+      customDataUrlFn = function () { return customDataUrlSerial; };
+    } else if (customDataUrlSerial.fnSrc) {
+      try { customDataUrlFn = eval('(' + customDataUrlSerial.fnSrc + ')'); } catch (e) { customDataUrlFn = null; }
+    }
+  }
+  // The fetch + stash logic. Called from openPopup. The fetch
+  // is fire-and-forget (the popup opens immediately; the
+  // bespoke UI unhides on the event).
+  function fetchCustomData(entityId) {
+    if (!customDataUrlFn) return;
+    var url;
+    try { url = customDataUrlFn({ entityId: entityId }); } catch (e) { return; }
+    if (!url) return;
+    fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        popup.dataset.customData = JSON.stringify(data || {});
+        try {
+          document.dispatchEvent(new CustomEvent('entity-popup-custom-data', { detail: { entityId: entityId, data: data || {} } }));
+        } catch (e) { /* CustomEvent missing; not a real concern. */ }
+      })
+      .catch(function (err) {
+        popup.dataset.customDataError = '1';
+        try {
+          document.dispatchEvent(new CustomEvent('entity-popup-custom-data-error', { detail: { entityId: entityId, error: String(err) } }));
+        } catch (e) { /* ignore */ }
+      });
+  }
   var popup = document.getElementById(${JSON.stringify(id)});
   if (!popup) return;
   var lastFocus = null;
@@ -565,6 +647,13 @@ export function entityPopupScript(config: EntityPopupConfig): string {
     try {
       popup.dispatchEvent(new CustomEvent('entity-popup-opened', { bubbles: true, detail: { card: card, entity: entity, mode: 'view' } }));
     } catch (err) { /* CustomEvent may not exist on very old browsers; not a real concern on CF Workers. */ }
+    // v2 M2+ H7d.1 (2026-08-16) — Fire-and-forget the customData
+    // fetch (if a customDataUrl is configured). The bespoke UI
+    // listens for the 'entity-popup-custom-data' document event
+    // (dispatched by fetchCustomData above on success) or the
+    // '-error' variant. No 50ms setTimeout dance — the event
+    // IS the synchronization point.
+    fetchCustomData(entity.id);
   }
   function closePopup(returnFocus) {
     if (popup.hidden) return;

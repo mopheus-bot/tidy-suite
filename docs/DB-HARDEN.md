@@ -96,7 +96,16 @@ The current test count is **1328** (after H7a + H7b SHIPPED 2026-08-16; was 1289
 | H7c.3 (org-admin invite + password set, total) | +14 (was +10; the sub-slice split into 3a/3b/3c expanded the surface) | 1377 |
 | H7c.4 (polish + e2e + closeout) | +7 (countMessagesForCustomer helper + unread badge + mobile tightening + verify-h7c-full.cjs + closeout) | 1384 |
 | H7c (customer portal, total) | +54 (was +8 in the original table; the sub-slice split expanded the surface) | 1384 |
-| H7 (customer role, total) | +89 (was +18 in the original table; +20 from H7b + +54 from H7c; see §7.4 + §7.5 + §7.6 + §7.7 + §7.8 + §7.10 + §7.12 for the sub-slice rationale) | 1411 |
+| H7d.1 (entity-popup customData callback — kills H7c.3b double-fetch) | +5 (entity-popup customDataUrl field + fetchCustomData + event dispatch + H7c.3b refactor + closeout) | 1389 |
+| H7d.2 (/portal/messages pagination) | +4 (cursor-based pagination + "Load more" button + 4 source-read tests) | TBD |
+| H7d.3 (/portal/messages customer reply) | +6 (POST /api/customer/messages + createCustomerMessage helper + reply form + audit + 6 tests) | TBD |
+| H7d.4 (/portal/settings sub-nav + active sessions page) | +6 (overview page + sessions page + revoke endpoint + sub-nav + 6 tests) | TBD |
+| H7d.5 (password login form + account locked UX) | +7 (password form + lockout UX + POST /api/customer/login integration + 7 tests) | TBD |
+| H7d.6 (forgot email recovery on /portal/login) | +3 ("Help" affordance + the org-contact display + 3 tests) | TBD |
+| H7d.7 (Turnstile on /portal/login) | +4 (Turnstile widget on both forms + server-side validation + 4 tests) | TBD |
+| H7d.8 (H7d session closeout) | +2 (DB-HARDEN §7.13 closeout + version bump + 2 tests) | TBD |
+| H7d (H7 deferred polish, total) | +35 (8 sub-slices; the "no deferring" mandate resolved every §7.12 gap in this session) | TBD |
+| H7 (customer role, total) | +89 + TBD (= +89 from H7c + TBD from H7d; the running total lands at end of H7d.8) | TBD |
 | H8 (email preview) | +20 (compose, send, cancel, save-draft, 5+ refactored call sites) | 1284 |
 | H9 (notifications) | +25 (bell, inbox, 11 trigger sources, preferences) | 1309 |
 | H10 (onboarding) | +15 (5-step tour, checklist, dismissable + resumable) | 1324 |
@@ -2045,6 +2054,65 @@ H7c.4 is the polish + e2e slice that wraps the H7c stream. The H7c.1-3c slices s
 - #8 No Turnstile on /portal/login (rate-limited; defer until real attack)
 - #9 No "Active sessions" page on the portal (1 session max; theoretical gap)
 - #10 No "Account locked" UX for the 5-fail/15-min password lockout (the password login form is a future iteration)
+
+**Update (later this session, 2026-08-16):** Per the user's "no deferring" directive, every gap above is being resolved in the new **H7d** sub-slice series (H7d.1 → H7d.8). The original rationales (some of which were "out of scope" or "defer until X") are revisited now that the gaps are real work, not someday work. See §7.13 below for the H7d plan + each sub-slice's closeout.
+
+---
+
+### 7.13 H7d — H7 deferred polish (8 sub-slices, 2026-08-16)
+
+H7d resolves every gap that was deferred at the end of the H7c.4 closeout (§7.12). The user explicitly said "bake all of this in now. that was the whole point of defining the scope. no deferring" — so the 8 gaps from the §7.12 list are each promoted to a sub-slice. The sub-slices are independent + shippable; each gets its own commit + closeout entry.
+
+**Why a separate H7d series (not extending H7c):** H7c was the customer portal stream (entry + data + settings + polish). H7d is the "deferred polish" series — the gaps that were intentionally punted in the H7c closeout. They cut across portal + operator surfaces (#4 is operator-side; #2-#10 are portal-side). Grouping them as a new H7d series keeps H7c's "shipped + done" status clean + gives each gap its own audit trail in §7.13.
+
+**Why 8 sub-slices (not 1 mega-PR):** Each gap has a different shape + a different risk profile + a different surface area. Sub-slicing per gap means:
+- A botched H7d.7 (Turnstile) doesn't block H7d.2 (pagination)
+- The operator-side H7d.1 can ship independently of the portal-side gaps
+- Each sub-slice has a small, focused live-verify target
+
+**The 8 sub-slices (planned):**
+
+- **H7d.1 — entity-popup customData callback** (#4) — the shared `entity-popup-script` exposes a `customData` callback so the page can extract data from the already-loaded entity. The H7c.3b inline script (which currently does a second `fetch('/api/customers/:id')` to get `portalAccessEnabled` + `contactEmail`) is refactored to use the callback. Removes the double-fetch + makes the pattern reusable for any future "show this on the popup" feature. ~0.5 day, +5 tests.
+- **H7d.2 — /portal/messages pagination** (#5) — cursor-based pagination on the messages thread. The `listMessagesForCustomer` helper already takes a `cursor` param (H7c.2b); H7d.2 wires it to the UI (a "Load older messages" button at the bottom of the thread). No API change. ~0.5 day, +4 tests.
+- **H7d.3 — /portal/messages customer reply** (#2) — adds the customer's send path. A reply form (textarea + send button) at the bottom of /portal/messages, a `POST /api/customer/messages` route, the `createCustomerMessage` helper (already partial in H7c.2b — H7d.3 finishes it), and the `customer_replied` audit action. The "Replying from the portal is coming soon" disclaimer on H7c.2c is removed. The integration with the operator's outbound comms system is a future workstream (the `createOperatorMessage` helper is the integration target; the customer-reply path is independent). ~1 day, +6 tests.
+- **H7d.4 — /portal/settings sub-nav + active sessions page** (#6 + #9) — a new `/portal/settings` overview page with a sub-nav: "Password" (links to the existing H7c.3c page) + "Active sessions" (links to the new sessions page) + placeholders for "Email preferences" + "Notifications" + "Account delete" (coming soon). The sessions page shows the customer's current session (device + IP + signed-in-at + "THIS DEVICE" badge for the current row) + a "Sign out of this session" button. The session list comes from `better-auth`'s `listSessions` API (the same pattern the H1g polish uses for the member's sessions page). No "revoke all other sessions" since the customer has 1 session max. ~1 day, +6 tests.
+- **H7d.5 — password login form + account locked UX** (#10) — adds a password form to /portal/login (below the magic-link form, separated by "or"). The form POSTs to the H7b `POST /api/customer/login` endpoint. The lockout UX surfaces the 429 `account_locked` response with a friendly "Your account is temporarily locked. Try again in N minutes" message. The form is gated on the customer having a password set (the H7b `customer_credentials` row); the v1 /portal/login hides the password form for magic-link-only customers. ~1 day, +7 tests.
+- **H7d.6 — forgot email recovery on /portal/login** (#7) — adds a small "I forgot my email" link below the email input. Clicking it shows a panel with the org's contact info (the operator can reset the customer's email from the customer popup, per the H7b's "no customer-facing recovery flow" design). The panel is a `<details>` element (no extra page). The message is honest: "Reach out to [Org Name] — they can reset your email from your customer record." ~0.25 day, +3 tests.
+- **H7d.7 — Turnstile on /portal/login** (#8) — adds the Turnstile widget to the magic-link form (H7d.5's password form gets it too). Reuses the H1a `auth-turnstile.ts` helper + the `turnstileSiteKey(env)` + the `.cf-turnstile` CSS. Server-side validation in the magic-link/request + customer/login routes. When the env vars are unset, the widget is hidden + the validation is skipped (the H1a pattern). ~0.5 day, +4 tests.
+- **H7d.8 — H7d session closeout** — final closeout. DB-HARDEN §7.13 sub-slice closeouts collapsed into a single "H7d SHIPPED" entry + the test count table finalized + app version bumped. The `verify-h7c-full.cjs` script gets 4 new assertions for H7d (the customer reply + the active sessions + the forgot-email panel + the lockout UX). +2 tests.
+
+**Total H7d (8 sub-slices):** ~4.5 days, +35 tests. The H7c series was +54 tests across 7 sub-slices; H7d lands at +35 across 8 sub-slices (smaller per-slice because each gap is a more focused surface area).
+
+**H7d order:** H7d.1 first (operator-side refactor; clean + independent), then H7d.2 → H7d.3 (messages thread v2), then H7d.4 (settings nav + sessions), then H7d.5 → H7d.6 → H7d.7 (login hardening — these build on each other: H7d.5 adds the password form, H7d.6 adds the forgot-email link below the email input, H7d.7 adds Turnstile to both), then H7d.8 (closeout).
+
+**Status:** H7d.0 (this plan) is in place. H7d.1 → H7d.8 ship in this session, one per commit. Each sub-slice's closeout lands in its own §7.13.X subsection below as it ships.
+
+### 7.13.1 H7d.1 — SHIPPED 2026-08-16 (entity-popup customDataUrl — kills the H7c.3b double-fetch)
+
+H7d.1 is the first H7d sub-slice. The H7c.3b closeout flagged the customer popup's "do a second `fetch('/api/customers/:id')` to get `portalAccessEnabled`" as a deferred polish item. H7d.1 resolves it by adding a `customDataUrl` option to the shared `EntityPopupConfig` + refactoring the H7c.3b inline script to use the new hook.
+
+**Scope:**
+
+- **`src/lib/entity-popup.ts`** (extended) — added the `customDataUrl?: string | (({ entityId }) => string)` field to `EntityPopupConfig`. The shared `entityPopupScript` serializes the field (string variant as-is; function variant as `{ fnSrc }` + eval'd inside the script via the fieldMap pattern) + defines a `fetchCustomData(entityId)` function. The `openPopup` function calls `fetchCustomData(entity.id)` after dispatching the existing `entity-popup-opened` event. On success, the script stashes the JSON on `popup.dataset.customData` and dispatches `entity-popup-custom-data` on the document with `detail = { entityId, data }`. On error, the script sets `popup.dataset.customDataError = '1'` and dispatches `entity-popup-custom-data-error`.
+- **`src/routes/app-customers.ts`** (extended) — the customer popup config wires `customDataUrl: ({ entityId }) => '/api/customers/' + encodeURIComponent(entityId)`. The H7c.3b inline script is refactored: `populateFromPopup` (which did the second fetch + the 50ms setTimeout dance) is replaced by `populateFromCustomData(data)`, which reads the data from the event. The script listens for `entity-popup-custom-data` (filters by `entityId === openId` to handle multiple open popups) and `entity-popup-custom-data-error` (hides the section on fetch error). The portal-access section starts `hidden` and unhides only when the data arrives.
+- **`src/__tests__/v2-m2-plus-h7c3b-portal-access-ui.test.ts`** (updated) — the 3rd test (the cross-script integration) was updated from the old `entity-popup-opened` pattern to the new `entity-popup-custom-data` pattern. The other 2 tests are unchanged.
+- **`src/__tests__/v2-m2-plus-h7d1-entity-popup-customdata.test.ts`** (NEW) — 5 source-read tests on the 2 source files + DB-HARDEN §7.13.1 closeout. 1384 → 1389 tests.
+
+**Why a `customDataUrl` URL (not a callback):** The shared script is rendered as a `<script>` tag — closures can't cross the server-to-client boundary. A URL is serializable. The page author hard-codes the URL; the user can't inject one (same security model as the existing `apiPrefix` + `queryParam` + `supportsCreate` fields).
+
+**Why the function variant:** The URL may need the entity id (e.g. `/api/customers/<id>/portal-access`). The shared script calls the function with `{ entityId }` to get the final URL. A static string is allowed for cases where the data is per-popup (not per-entity). The function source is eval'd inside the script via the same pattern as `fieldMap.transformSrc` (hard-coded by the page author; not user input).
+
+**Why the event-based interface (not just the dataset stash):** The dataset stash (`popup.dataset.customData`) is the persistent record. The event is the synchronous signal — the inline script doesn't need to poll or use a setTimeout. Multiple popups can share the document-level event by filtering by `entityId` (the H7d.1 inline script does this).
+
+**Why the customer popup's section starts hidden:** Before H7d.1, the section's default state was "Disabled" (visible). If the data fetch was slow, the user briefly saw "Disabled" then it flipped to "Enabled" — a flicker. With H7d.1, the section starts hidden + unhides only on data. The user sees a brief blank spot (~50-200ms typically) instead of a wrong state.
+
+**Tests:** 5 new (1384 → 1389). All pass. Typecheck + lint clean (0 new errors, 0 new warnings).
+
+**App version:** unchanged from H7c.4 (v0.9.7). H7d.1 is an internal refactor; no user-facing change beyond the flicker fix.
+
+**Gaps remaining:** #2-#10 still in queue. H7d.2 (messages pagination) is next.
+
+---
 
 ---
 

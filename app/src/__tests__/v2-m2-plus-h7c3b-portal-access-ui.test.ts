@@ -111,15 +111,22 @@ describe('v2 M2+ H7c.3b — portal-access UI (customer popup) (2026-08-16)', () 
       );
     });
 
-    it('the inline script listens for the shared entity-popup-opened event (the cross-script integration)', () => {
-      // The shared entity-popup script dispatches
-      // 'entity-popup-opened' on the document when the
-      // popup opens. The H7c.3b inline script listens
-      // for it and populates the section.
-      expect(APP_CUSTOMERS_TS).toMatch(/entity-popup-opened/);
-      // The handler checks the entityName.
+    it('the inline script listens for the shared entity-popup-custom-data event (the H7d.1 hook — replaces the H7c.3b double-fetch)', () => {
+      // v2 M2+ H7d.1 (2026-08-16) — The shared entity-popup
+      // script dispatches 'entity-popup-custom-data' on the
+      // document when the customDataUrl fetch resolves. The
+      // H7c.3b inline script listens for it (filters by
+      // entityId so only the open customer popup reacts)
+      // + populates the section. Replaces the H7c.3b
+      // double-fetch + the 50ms setTimeout dance.
+      expect(APP_CUSTOMERS_TS).toMatch(/entity-popup-custom-data/);
+      // The handler filters by entityId.
       expect(APP_CUSTOMERS_TS).toMatch(
-        /e\.detail && e\.detail\.entityName === 'customer'/
+        /e\.detail\.entityId === openId/
+      );
+      // The customerPopupConfig wires the customDataUrl.
+      expect(APP_CUSTOMERS_TS).toMatch(
+        /customDataUrl:[\s\S]*?\/api\/customers\//
       );
     });
   });
