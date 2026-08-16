@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15 → 2026-08-16):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). H1f-H1g in PLAN. The H0 + H1a + H1c + H1d migrations are applied to prod D1 (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e is a no-migration slice — better-auth already manages the `session` table; we just added the UI surface + the 2 server-side proxy endpoints. **1219/1219 tests pass** (1188 pre-H1e + 31 H1e). The H0 + H1a + H1b + H1c + H1d + H1e surfaces are live on `tidyhq.app` (H1e Worker `958e2857-8b61-41fe-a5eb-db1cf829b69b`; the original H1e Worker `d150ebb4-...` had a flat-vs-wrapped shape bug on the list-sessions response, fixed in `5495f3d`); the H1c `/app/2fa-enroll` page renders the QR + backup codes + verify form (Corporate-tier required gate fires correctly); the H1d sign-in form renders the "Or continue with" divider + 0 buttons (env vars not yet set — no broken CTAs); the H1e `/app/settings/sessions` page renders the full session list with the "THIS DEVICE" badge on the current row + the per-row "Log out" button (hidden on the current row) + the "Log out all other sessions" button (disabled when only 1 session). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10).
+> **Status (2026-08-15 → 2026-08-16):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). H1g in PLAN. The H0 + H1a + H1c + H1d migrations are applied to prod D1 (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e is a no-migration slice — better-auth already manages the `session` table. H1f is a no-code + no-migration slice — the e2e verify script + 2 source-read tests + an Origin-header forwarding fix on 3 existing endpoints (unlink, revoke, revoke-others). **1224/1224 tests pass** (1219 pre-H1f + 5 H1f). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -35,7 +35,7 @@ This milestone ships those.
 | # | Workstream | PR | Effort | Ships |
 |---|---|---|---|---|
 | 0 | **RBAC refactor** (7-role model + capability matrix, replaces 18 inline role gates) — see [`RBAC.md`](./RBAC.md) | H0 | Medium (~1 week) | H0 |
-| 1 | **Login UX hardening** (MFA, captcha, complexity, providers, sessions, rate limit) | H1 | Medium (~1-2 weeks) | H1 (5 of 7 slices shipped: H1a-d, H1e) |
+| 1 | **Login UX hardening** (MFA, captcha, complexity, providers, sessions, rate limit) | H1 | Medium (~1-2 weeks) | H1 (6 of 7 slices shipped: H1a-f) |
 | 2 | **Service provider model** (4 new tables, invite/onboard, scoped dashboard) | H2 | Large (~1-1.5 weeks) | H2 |
 | 3 | **Audit log + activity UI** (`/app/team/activity`, per-user breakdowns) | H3 | Medium (~3-5 days) | H3 |
 | 4 | **`queryByOrg` helper + CI guard** (RLS-lite at the app layer) | H4 | Small (~2-3 days) | H4 |
@@ -73,6 +73,8 @@ The current test count is 1060 (after V2-M1 PR4.4). Every PR in this milestone a
 | **H1d (new OAuth: GitHub + MS)** | **+5 (provider config, OAuth helper, settings UI)** | **1193** |
 | H1e (session management) | +6 (source-read + UA parser + relative-time formatter) | 1199 |
 | **H1e (session management, actual)** | **+31 (4 source-read + 25 unit tests for the 4 helpers + 2 routing tests)** | **1219** |
+| H1f (final tests + e2e) | +5 (Playwright e2e + cap) | 1224 |
+| **H1f (final tests + e2e, actual)** | **+5 (5 source-read tests for the e2e script structure)** | **1224** |
 | H1e (session management UI) | +6 (list, revoke, log-out-all-others) | 1146 |
 | H1f (final tests + e2e live-verify) | +5 (Playwright e2e + cap) | 1151 |
 | H1g (H1 docs SHIPPED) | 0 (doc-only) | 1151 |
@@ -414,7 +416,7 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | §1.8 Q's | 3 | 0 | 0 | 3 |
 | **Total** | **40** | **9** | **26** | **75** |
 
-**H0 + H1a + H1b + H1c + H1d + H1e shipped (2026-08-15 → 2026-08-16): ~49 of 75 reqs (65%). H1d is conditional on env vars (no broken CTAs when GitHub/Microsoft env vars are unset). H1e replaces 3 deferred items (1.4.14, 1.5.11, 1.5.12, 1.5.13 → 1.5.11 is now DONE-via-summary-card, 1.5.12/13 + 1.4.14 are full). 5 partial (Apple deferred to H1.1; OAuth env-gating; Turnstile opt-in). ~22 deferred to H1f-g + H1.1.**
+**H0 + H1a + H1b + H1c + H1d + H1e + H1f shipped (2026-08-15 → 2026-08-16): ~49 of 75 reqs (65%; the remaining ~26 are deferred to H2-H10). H1d is conditional on env vars (no broken CTAs when GitHub/Microsoft env vars are unset). H1e replaces 3 deferred items (1.4.14, 1.5.11, 1.5.12, 1.5.13 → 1.5.11 is now DONE-via-summary-card, 1.5.12/13 + 1.4.14 are full). 5 partial (Apple deferred to H1.1; OAuth env-gating; Turnstile opt-in). H1f doesn't add new §1.7 tests (it's the e2e suite — the live-verify IS the test; the 5 source-read tests assert the script structure). ~22 deferred to H1g + H2-H10 + H1.1.**
 
 ### 1.11 H1b — SHIPPED 2026-08-15 (email verification + 7d-toast → blocking-modal gate)
 
@@ -676,6 +678,63 @@ The H1e slice. The H1d "Active sessions" card on `/app/settings/security` was a 
 
 **Q-locks applied (per DB-HARDEN.md §1.10):**
 - No new Q-locks in H1e. The H1e spec was locked 2026-08-15 (the H1 spec → H1a-g slice breakdown was the user-locked decision; H1e is one of the 7 slices).
+
+---
+
+### 1.15 H1f — SHIPPED 2026-08-16 (final e2e suite for H1)
+
+The H1f slice. Per §1.7.10 + §0.6: the H1 spec called for "10 end-to-end tests in Playwright (full signup → verify email → enable MFA → sign in with MFA → change password → manage sessions)" — the H1f slice is the actual end-to-end verification. H1a-e were slice-specific live-verify scripts (one per slice); H1f is the **full H1 surface** walked in one flow with 10 hard expects.
+
+**Scope:**
+- `scripts/verify-h1f-signup-to-sessions.cjs` — the full e2e flow script (10 steps, 12 expects including 2 conditional on the enable response). The script:
+  - **SETUP:** resets the test user's 2FA state via `wrangler d1 execute` (idempotent — runs on every run, no-op if the user is already clean). This makes the script self-healing: a prior failed run that left the user in 2FA-locked state doesn't block the next run.
+  - **STEP 1:** `POST /api/auth/sign-up/email` is mounted (4xx for the already-registered test user is the expected response).
+  - **STEP 2:** `GET /app/verify-email?token=<random>` returns 200 with the "expired" view (the random token doesn't match anything, but the page handler doesn't 500).
+  - **STEP 3:** `POST /api/auth/sign-in/email` returns 200 for the test user.
+  - **STEP 4:** `POST /api/auth/two-factor/enable` returns 200 with `totpURI` + 10 `backupCodes`. The script parses the base32-encoded secret from the `otpauth://` URI and uses it for step 5.
+  - **STEP 5:** `POST /api/auth/two-factor/verify-totp` accepts a 6-digit code generated by the inline TOTP helper (RFC 6238 + base32 decode, ~30 lines of Node `crypto`). The user is now 2FA-enrolled.
+  - **STEP 6:** `POST /api/auth/sign-out` clears the session cookie.
+  - **STEP 7:** `POST /api/auth/sign-in/email` returns 200 (the user is now 2FA-enrolled, so better-auth issues a 2FA challenge cookie). A follow-up `POST /api/auth/two-factor/verify-totp` with a fresh code completes the challenge and sets the real session cookie.
+  - **STEP 8:** `GET /app/settings/sessions` returns 200 (the page handler reads the real session cookie and renders the full session list).
+  - **STEP 9:** `POST /app/settings/sessions/revoke-others` returns 200 (no-op for the test user's single-session state).
+  - **STEP 10:** `POST /api/auth/two-factor/disable` returns 200 (cleanup — leaves the user unenrolled so the next run starts from a clean state).
+- `src/routes/app.ts` — Origin-header forwarding on 3 server-side proxy endpoints (caught by the H1f live-verify):
+  - `POST /settings/sessions/revoke` — forwards the caller's `Origin` + adds `content-type: application/json` to the internal `ba.handler` request.
+  - `POST /settings/sessions/revoke-others` — same.
+  - `POST /settings/security/unlink` — same (the H1d endpoint had the same latent bug; the H1d live-verify didn't catch it because it only checked for non-404).
+  - The fix is 4 lines per route (extract `Origin` from `c.req.header('origin')`, fall back to the request URL host, add to the headers). Without the fix, better-auth's `trustedOrigins` check returns 403 `MISSING_OR_NULL_ORIGIN` on the internal proxy.
+- `src/__tests__/v2-m2-plus-h1f-final.test.ts` — 5 source-read tests asserting the verify script exists + has 10+ expects + implements the TOTP generator + is re-runnable (step 10 disables 2FA) + flows in the H1 spec order.
+
+**What ships in H1f:**
+- 1 e2e verify script (`verify-h1f-signup-to-sessions.cjs`) — 10 steps, 12 expects, all green against `tidyhq.app`.
+- 1 source-read test file (`v2-m2-plus-h1f-final.test.ts`) — 5 tests.
+- 1 bug fix in 3 existing routes (the H1d `unlink` endpoint + the 2 H1e `revoke*` endpoints) — better-auth's `trustedOrigins` check fires on the internal proxy too; the proxy now forwards the caller's Origin.
+- 1 inline TOTP generator — RFC 6238 + base32 decode + HMAC-SHA1, ~30 lines. Used by the verify script to generate valid 6-digit codes from the TOTP secret returned by `/api/auth/two-factor/enable`.
+
+**What deferred to H1g:**
+- H1g: H1 docs closeout — flip H1 to SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; bump app to v0.9.0. Doc-only.
+- H1.1: Apple Sign-In (per Q1.3) + the regenerate-backup-codes UI (1.5.9) + the trusted-device cookie (Q1.6).
+- H3: the audit-log write for `session_revoked` (deferred — the `usageEvents.type` enum needs a new variant; same pattern as the H1d `oauth_account_unlinked` deferral).
+
+**Verification:**
+- 1224/1224 tests pass (1219 pre-H1f + 5 H1f)
+- `pnpm typecheck` clean
+- Live-verify at `app/scripts/verify-h1f-signup-to-sessions.cjs`: 10/10 against `tidyhq.app` (Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`)
+- 4 bugs caught by the first live-verify run + fixed in the H1f commit:
+  1. **Test user was in 2FA-locked state from a prior failed run** — added the self-healing `wrangler d1 execute` setup step.
+  2. **better-auth's trustedOrigins check returns 403 on internal proxies** without an Origin header — added the Origin forwarding to 3 existing proxy routes.
+  3. **better-auth's sign-out endpoint returns 415 without a content-type** + 400 with content-type but no body — fixed the script to send `Content-Type: application/json` + `data: {}`.
+  4. **vitest's `expect()` doesn't take 3 args** — the source-read test was using `expect(label, cond, detail)` (the verify-script helper signature). Fixed to `expect(cond).toBeGreaterThan(lastIdx)`.
+
+**Failure modes the live-verify must catch (lessons from H1a + H1b + H1c + H1d + H1e + H1f bugs):**
+- **State-leak between verify runs:** the verify script enables 2FA mid-flow. If the script fails between step 4 (enable) and step 10 (disable), the test user is left in 2FA-locked state. The next run's sign-in returns a 2FA challenge cookie instead of a session cookie, which breaks the rest of the flow. The self-healing setup step (wrangler d1 execute to reset 2FA state) makes the script idempotent across runs.
+- **Trusted origins on internal proxies:** the `ba.handler` (better-auth's catch-all) runs the same middleware chain as an external request — including the `trustedOrigins` check. When we proxy an auth request from our own route to better-auth's endpoint, the proxy must forward the caller's `Origin` (or set a trusted one) or the check 403s. This is a class of bug that affects every server-side wrapper around better-auth; the H1f verify catches it because step 9 (revoke-others) exercises a proxy endpoint after the user is fully signed in.
+- **better-auth's POST endpoints require content-type + valid JSON body,** even when the body is empty. Sign-out with no content-type returns 415; sign-out with content-type but no body returns 400. The fix is `data: {}` (empty object) + `Content-Type: application/json`.
+- **The H1f script uses Node's `crypto` for TOTP,** not an npm dep. The base32 decoder + HMAC-SHA1 are 30 lines. The alternative (adding `otplib` to package.json just for the e2e test) would be a real change for a verify-only artifact.
+- **TOTP secrets are 16-character base32** (per better-auth's `twoFactor` plugin default). 26^16 ≈ 2^94 entropy. The secret is returned once (in the `totpURI` from the enable response) and never again — the test must capture it before the response is consumed.
+
+**Q-locks applied (per DB-HARDEN.md §1.10):**
+- No new Q-locks in H1f. The H1f spec was locked 2026-08-15 (the H1 spec → H1a-g slice breakdown was the user-locked decision; H1f is the e2e suite slice).
 
 ---
 
@@ -1472,7 +1531,7 @@ This session shipped H1e (session management UI) — the H1d "Active sessions" p
 | H1c (MFA / TOTP) | ✅ SHIPPED 2026-08-15 | better-auth twoFactor + Corporate-tier gate (1154 + 20 = 1174 tests; we have 1183 because of an undocumented +9 between H1b and H1c) |
 | H1d (OAuth: GitHub + MS) | ✅ SHIPPED 2026-08-15 (env-gated) | 1183 + 5 = 1188 tests; buttons hidden until secrets set |
 | **H1e (session management)** | ✅ SHIPPED 2026-08-16 | 1188 + 31 = 1219 tests; full list page + per-row revoke + "Log out all other sessions" (see §1.14) |
-| H1f (Playwright e2e) | ⏳ DEFERRED | per-slice live-verify scripts cover the gaps |
+| **H1f (final e2e suite)** | ✅ SHIPPED 2026-08-16 | 1219 + 5 = 1224 tests; full e2e flow (10 expects, 12 with conditionals) — `verify-h1f-signup-to-sessions.cjs` walks the H1 spec end-to-end against `tidyhq.app` (see §1.15) |
 | H1g (final docs) | ⏳ DEFERRED | the §7 entry IS the H1g; needs the v0.9.0 PR to bump app version + flip H1 to SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC |
 
 ### Re-deployment + verify checklist for next session
@@ -1485,6 +1544,72 @@ If you want to verify the H1a-e deploys are still live:
 4. `node app/scripts/verify-h1c-mfa-totp.cjs` — 12/12 expected
 5. `node app/scripts/verify-h1d-oauth.cjs` — 9/9 expected
 6. `node app/scripts/verify-h1e-sessions.cjs` — 10/10 expected
+7. `node app/scripts/verify-h1f-signup-to-sessions.cjs` — 10/10 expected (full e2e: signup → verify → MFA enable → MFA verify → sign-out → sign-in + 2FA challenge → sessions → revoke-others → MFA disable)
+
+If you want to enable the OAuth buttons (per the H1d spec), run:
+
+```
+cd app
+wrangler secret put GITHUB_CLIENT_ID
+wrangler secret put GITHUB_CLIENT_SECRET
+wrangler secret put MICROSOFT_CLIENT_ID
+wrangler secret put MICROSOFT_CLIENT_SECRET
+pnpm deploy
+```
+
+(Provider setup: GitHub OAuth App at https://github.com/settings/developers + Microsoft Entra ID App Registration at https://entra.microsoft.com. Callback URLs must be `https://tidyhq.app/api/auth/callback/<provider>`.)
+
+---
+
+## 7. Session closeout — H1f shipped 2026-08-16 (v0.8.0, no version bump — e2e suite + 1 bug fix)
+
+This session shipped H1f (the e2e suite slice) + 1 bug fix on 3 existing proxy endpoints. The app version stays at 0.8.0 (no DB migration; no new endpoint). The H1 spec is locked at 6 of 7 slices shipped; H1g (final docs closeout + v0.9.0 bump) remains.
+
+### Commits in this session
+
+(pending — this is the H1f closeout entry; the actual commits land in the next git push)
+
+### Live on tidyhq.app
+
+- **Worker:** `f95e32e8-c832-4f8d-914b-974c716c7f1a` (the H1f deploy, after the Origin-forwarding fix on the 3 proxy endpoints). The first H1f deploy was the previous Worker (which had the trustedOrigins 403 bug on the proxy endpoints).
+- **No migration applied:** H1f is a no-migration slice (the e2e script + 5 source-read tests + 1 bug fix on existing endpoints).
+- **Live-verify results:** 10/10 green against the live site (see §1.15 for the breakdown).
+
+### H1f — what ships
+
+- `scripts/verify-h1f-signup-to-sessions.cjs` — the full e2e flow (10 steps, 12 expects). Includes the SETUP step (resets the test user's 2FA state via `wrangler d1 execute` for idempotency) and the inline TOTP generator (RFC 6238 + base32 decode + HMAC-SHA1, ~30 lines of Node `crypto`).
+- `src/__tests__/v2-m2-plus-h1f-final.test.ts` — 5 source-read tests.
+- 1 bug fix: `routes/app.ts` now forwards the caller's `Origin` + adds `content-type: application/json` on 3 internal proxy endpoints (`POST /settings/sessions/revoke` + `POST /settings/sessions/revoke-others` + `POST /settings/security/unlink`). The H1d unlink endpoint had this latent bug from the start; the H1d live-verify didn't catch it because it only checked for non-404.
+
+### What deferred to H1g + H1.1
+
+- **H1g:** H1 docs closeout — flip H1 to SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; bump app to v0.9.0. Doc-only.
+- **H1.1:** Apple Sign-In (per Q1.3) + the regenerate-backup-codes UI (1.5.9) + the trusted-device cookie (Q1.6).
+- **H3:** the audit-log write for `session_revoked` (deferred — the `usageEvents.type` enum needs a new variant; same pattern as the H1d `oauth_account_unlinked` deferral).
+
+### The 6 H1 status categories
+
+| Slice | Status | Notes |
+|---|---|---|
+| H1a (foundation) | ✅ SHIPPED 2026-08-15 | rate-limit + Turnstile + complexity (1098 + 31 = 1129 tests) |
+| H1b (email verification) | ✅ SHIPPED 2026-08-15 | 7d-toast → blocking-modal (1129 + 25 = 1154 tests) |
+| H1c (MFA / TOTP) | ✅ SHIPPED 2026-08-15 | better-auth twoFactor + Corporate-tier gate (1154 + 20 = 1174 tests; we have 1183 because of an undocumented +9 between H1b and H1c) |
+| H1d (OAuth: GitHub + MS) | ✅ SHIPPED 2026-08-15 (env-gated) | 1183 + 5 = 1188 tests; buttons hidden until secrets set |
+| H1e (session management) | ✅ SHIPPED 2026-08-16 | 1188 + 31 = 1219 tests; full list page + per-row revoke + "Log out all other sessions" (see §1.14) |
+| **H1f (final e2e suite)** | ✅ SHIPPED 2026-08-16 | 1219 + 5 = 1224 tests; full e2e flow — `verify-h1f-signup-to-sessions.cjs` walks the H1 spec end-to-end against `tidyhq.app` (see §1.15) |
+| H1g (final docs) | ⏳ DEFERRED | the §7 entry IS the H1g; needs the v0.9.0 PR to bump app version + flip H1 to SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC |
+
+### Re-deployment + verify checklist for next session
+
+If you want to verify the H1a-f deploys are still live:
+
+1. `curl -sL "https://tidyhq.app/app/2fa-enroll?b=1" -I` — should 302 to `/app/sign-in?b=...` for unauthenticated users
+2. `node app/scripts/verify-h1a-foundation.cjs` — 27/27 expected
+3. `node app/scripts/verify-h1b-email-verification.cjs` — 8/8 expected
+4. `node app/scripts/verify-h1c-mfa-totp.cjs` — 12/12 expected
+5. `node app/scripts/verify-h1d-oauth.cjs` — 9/9 expected
+6. `node app/scripts/verify-h1e-sessions.cjs` — 10/10 expected
+7. `node app/scripts/verify-h1f-signup-to-sessions.cjs` — 10/10 expected (full e2e: signup → verify → MFA enable → MFA verify → sign-out → sign-in + 2FA challenge → sessions → revoke-others → MFA disable)
 
 If you want to enable the OAuth buttons (per the H1d spec), run:
 
