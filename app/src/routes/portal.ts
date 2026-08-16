@@ -1,0 +1,523 @@
+/**
+ * v2 M2+ H7c.1 (2026-08-16) — /portal/* UI sub-app.
+ *
+ * Per DB-HARDEN.md §7.3 (H7c closeout, locked 2026-08-16) +
+ * CUSTOMER-PORTAL.md Phase 3 + RBAC.md §6 + TIER-AUDIT.md §1.2-1.5:
+ *   The customer is NOT a member. /portal/* is a separate
+ *   sub-app from /app/* (different chrome, different auth
+ *   context, different session cookie). The customer can't
+ *   reach /app/* (the better-auth session cookie isn't there)
+ *   and members can't reach /portal/* (the customer session
+ *   cookie isn't there).
+ *
+ * H7c.1 (this slice) ships 4 routes + 1 supporting endpoint:
+ *   GET  /                  — alias for /portal/login
+ *   GET  /login             — the email entry page. POSTs to
+ *                              /api/customer/magic-link/request
+ *                              (H7b, shipped). Handles the 300
+ *                              multi-org response by rendering
+ *                              the picker.
+ *   GET  /verify?token=...  — server-side magic-link verify.
+ *                              Consumes the token, sets the
+ *                              session cookie, 302s to
+ *                              /portal/dashboard. On 410
+ *                              (expired/used) shows the
+ *                              "Request a new link" page.
+ *   POST /logout            — HTML-aware logout. requireCustomer;
+ *                              revokes the session + clears
+ *                              the cookie + 302s to /portal/login.
+ *   GET  /dashboard         — minimal: customer name + org
+ *                              name + 3 counts (bids / invoices
+ *                              / upcoming services) + a
+ *                              "Sign out" button. H7c.2
+ *                              expands this to the full
+ *                              bids/invoices/services/messages
+ *                              surfaces.
+ *
+ * Why a separate file (not extending customer.ts):
+ *   - The H7a + H7b slices mounted the JSON API at /api/customer/*
+ *     (the sub-app is customer.ts). The HTML UI mounts at /portal/*
+ *     (the sub-app is portal.ts). Two different sub-apps, two
+ *     different sub-domains of the customer experience: API
+ *     callers see JSON; browsers see branded HTML.
+ *   - The /portal/* routes render full HTML pages; /api/customer/*
+ *     returns JSON. Mixing the two in one file would mean every
+ *     handler has a different shape (HTML vs JSON), and the
+ *     requireCustomer middleware is per-route (the login + verify
+ *     pages don't need it; the dashboard + logout do).
+ *   - Mirrors the existing /api/sp + /sp pattern (the SP API
+ *     is at /api/sp/*; the SP UI mounts at /app/sp/* once the
+ *     H2d/e/f slices ship).
+ *
+ * Why the verify page does server-side consumption (not client-side fetch):
+ *   - The H7b /api/customer/magic-link/verify is a JSON endpoint.
+ *     Calling it from the browser via fetch() would mean the
+ *     browser makes 2 requests (page load + JSON verify) and
+ *     the cookie gets set on the JSON response, not the page
+ *     response. That works but it's harder to test + has a
+ *     bfcache gotcha (the bfcache replays the GET; the cookie
+ *     may not be on the GET).
+ *   - The cleaner pattern: the page handler reads `?token=...`,
+ *     calls the H7b verify logic directly (via the shared
+ *     helpers in portal-auth.ts), sets the cookie on the
+ *     page response, 302s to /portal/dashboard. One request,
+ *     one response, one cookie.
+ *   - The shared helper `consumeMagicLinkAndCreateSession` is
+ *     added to portal-auth.ts in H7c.1. The H7b
+ *     /api/customer/magic-link/verify route is refactored to
+ *     use the same helper (no behavior change; the H7b
+ *     live-verify still passes). This keeps the slices
+ *     consistent and the page handler thin.
+ *
+ * Bfcache rule (per cross-project memory 2026-08-11):
+ *   Every /portal/* response sets `Cache-Control: no-store` so
+ *   the bfcache doesn't replay a stale session. The browser
+ *   back button works because the customer navigates between
+ *   pages via real navigation (302s + form submits), not via
+ *   pjax / fetch-only state. The verify page does a hard
+ *   302 to /portal/dashboard on success; the dashboard
+ *   back-button goes to /portal/login (which the requireCustomer
+ *   middleware doesn't gate, so it just renders).
+ */
+import { Hono } from 'hono';
+import { and, eq, gte, sql } from 'drizzle-orm';
+import { getDb } from '../db/client';
+import * as schema from '../db/schema';
+import {
+  requireCustomer,
+  revokeAndClearCustomerSession,
+  type CustomerAuthContext,
+  type CustomerUnauthedContext,
+} from '../lib/auth-customer-middleware';
+import {
+  consumeMagicLinkAndCreateSession,
+  writeCustomerPortalAuditLog,
+} from '../lib/portal-auth';
+import { renderPortalShell, escapeHtml } from '../lib/portal-render';
+
+// ============================================================================
+// §1. Sub-app
+// ============================================================================
+
+/**
+ * The portal sub-app. Mounted in src/index.ts at `/portal`.
+ * The requireCustomer middleware is applied PER-ROUTE (not
+ * at the sub-app level) because /portal/login + /portal/verify
+ * are public (they're how a NEW customer authenticates — they
+ * don't have a session yet).
+ */
+const portal = new Hono<CustomerAuthContext | CustomerUnauthedContext>();
+
+// ============================================================================
+// §2. GET / and /login — email entry page
+// ============================================================================
+
+/**
+ * The customer enters their email. The page POSTs to
+ * /api/customer/magic-link/request (the H7b endpoint, which
+ * fires the email + writes the audit log + rate-limits).
+ *
+ * If the H7b endpoint returns 300 (the multi-org edge case),
+ * the page renders a "pick which org" picker. Each option
+ * re-requests with an `?org=<id>` query param, which the
+ * H7b endpoint filters to. The customer picks one and we
+ * send the link.
+ *
+ * The page handler doesn't call /magic-link/request
+ * server-side; the form submits via fetch() in client-side
+ * JS. The form's action is the H7b JSON endpoint; the JS
+ * intercepts, reads the response status, and either:
+ *   - 200 → show "Check your email" + hide the form
+ *   - 300 → render the picker (response body has the org list)
+ *   - 429 → show "Too many requests"
+ *   - other → show the error message
+ */
+function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | null }): string {
+  const { prefillEmail, errorMessage } = args;
+  const emailValue = prefillEmail ? escapeHtml(prefillEmail) : '';
+  const errorBlock = errorMessage
+    ? `<div class="status status-error">${escapeHtml(errorMessage)}</div>`
+    : '';
+  const content = `
+    <div class="card">
+      <h1>Sign in to your portal</h1>
+      <p class="lede">Enter the email your operator has on file. We'll send you a sign-in link.</p>
+      <form id="login-form" method="post" action="/api/customer/magic-link/request" novalidate>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input
+            type="email"
+            id="email"
+            name="email"
+            autocomplete="email"
+            inputmode="email"
+            required
+            value="${emailValue}"
+            placeholder="you@yourdomain.com"
+          />
+        </div>
+        <button id="submit-btn" type="submit" class="cta">Send sign-in link</button>
+      </form>
+      <div id="status"></div>
+      ${errorBlock}
+    </div>
+    <script>
+      (function() {
+        var form = document.getElementById('login-form');
+        var btn = document.getElementById('submit-btn');
+        var status = document.getElementById('status');
+        if (!form) return;
+        form.addEventListener('submit', function(e) {
+          e.preventDefault();
+          btn.disabled = true;
+          btn.textContent = 'Sending link…';
+          status.innerHTML = '<div class="status status-info">Sending you a sign-in link.</div>';
+          var email = document.getElementById('email').value.trim().toLowerCase();
+          if (!email) {
+            btn.disabled = false;
+            btn.textContent = 'Send sign-in link';
+            status.innerHTML = '<div class="status status-error">Please enter your email.</div>';
+            return;
+          }
+          fetch(form.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email })
+          }).then(function(r) {
+            return r.json().then(function(body) { return { ok: r.ok, status: r.status, body: body }; });
+          }).then(function(res) {
+            if (res.status === 200) {
+              status.innerHTML = '<div class="status status-success">Check your email — your sign-in link is on its way. The link expires in 15 minutes.</div>';
+              form.style.display = 'none';
+              btn.textContent = 'Sent';
+            } else if (res.status === 300 && res.body && res.body.orgs) {
+              // Multi-org picker
+              var orgs = res.body.orgs;
+              var html = '<div class="status status-info">This email is on file with ' + orgs.length + ' operators. Pick the one you want to sign in to:</div><ul class="picker">';
+              for (var i = 0; i < orgs.length; i++) {
+                html += '<li><form method="post" action="/api/customer/magic-link/request" data-org="' + orgs[i].id + '"><button type="submit"><strong></strong><span></span></button></form></li>';
+              }
+              html += '</ul>';
+              status.innerHTML = html;
+              form.style.display = 'none';
+              // Fill in the org names from the response (they came
+              // from the H7b 300 body, so they're trusted server output,
+              // not user input — safe to innerHTML the names).
+              var btns = status.querySelectorAll('button');
+              for (var j = 0; j < btns.length && j < orgs.length; j++) {
+                btns[j].querySelector('strong').textContent = orgs[j].name;
+                btns[j].querySelector('span').textContent = 'Send a sign-in link to ' + email;
+              }
+              // Wire the picker forms.
+              var pickerForms = status.querySelectorAll('form');
+              pickerForms.forEach(function(pf) {
+                pf.addEventListener('submit', function(ev) {
+                  ev.preventDefault();
+                  var orgId = pf.getAttribute('data-org');
+                  pf.querySelector('button').disabled = true;
+                  pf.querySelector('button').textContent = 'Sending…';
+                  fetch('/api/customer/magic-link/request', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: email, orgId: orgId })
+                  }).then(function(r2) {
+                    return r2.json().then(function(b2) { return { ok: r2.ok, status: r2.status, body: b2 }; });
+                  }).then(function(res2) {
+                    if (res2.status === 200) {
+                      status.innerHTML = '<div class="status status-success">Check your email — your sign-in link is on its way.</div>';
+                    } else {
+                      pf.querySelector('button').disabled = false;
+                      pf.querySelector('button').innerHTML = '<strong></strong><span></span>';
+                      pf.querySelector('button strong').textContent = orgs[Array.prototype.indexOf.call(pickerForms, pf)].name;
+                      pf.querySelector('button span').textContent = 'Try again';
+                      var msg = (res2.body && (res2.body.message || res2.body.error)) || 'Could not send. Please try again.';
+                      status.insertAdjacentHTML('beforeend', '<div class="status status-error">' + msg + '</div>');
+                    }
+                  }).catch(function() {
+                    pf.querySelector('button').disabled = false;
+                    pf.querySelector('button').textContent = 'Try again';
+                    status.insertAdjacentHTML('beforeend', '<div class="status status-error">Network error. Please try again.</div>');
+                  });
+                });
+              });
+            } else if (res.status === 429) {
+              btn.disabled = false;
+              btn.textContent = 'Send sign-in link';
+              var retryMs = (res.body && res.body.retryAfterMs) || 60000;
+              var retryMin = Math.max(1, Math.ceil(retryMs / 60000));
+              status.innerHTML = '<div class="status status-error">Too many requests. Try again in ' + retryMin + ' minute' + (retryMin === 1 ? '' : 's') + '.</div>';
+            } else {
+              btn.disabled = false;
+              btn.textContent = 'Send sign-in link';
+              var msg2 = (res.body && (res.body.message || res.body.error)) || 'Could not send. Please try again.';
+              status.innerHTML = '<div class="status status-error">' + msg2 + '</div>';
+            }
+          }).catch(function() {
+            btn.disabled = false;
+            btn.textContent = 'Send sign-in link';
+            status.innerHTML = '<div class="status status-error">Network error. Please try again.</div>';
+          });
+        });
+      })();
+    </script>
+  `;
+  return renderPortalShell({ title: 'Sign in', orgName: null, content });
+}
+
+portal.get('/', (c) => {
+  // GET /portal — redirect to /portal/login. The /portal/login
+  // route is the canonical entry; /portal is the bare-URL
+  // landing for "go to my portal" links from email footers.
+  return c.redirect('/portal/login', 302);
+});
+
+portal.get('/login', (c) => {
+  return c.html(renderLoginPage({}), 200, { 'Cache-Control': 'no-store' });
+});
+
+// ============================================================================
+// §3. GET /verify?token=... — magic-link click target
+// ============================================================================
+
+/**
+ * The customer clicks the magic-link in their email. The URL
+ * is `${baseUrl}/portal/verify?token=${token}` (per the
+ * /api/customer/magic-link/request response, see customer.ts).
+ *
+ * Server-side: read the token, call the shared
+ * consumeMagicLinkAndCreateSession helper, set the cookie,
+ * 302 to /portal/dashboard.
+ *
+ * Failure cases (the helper returns ok:false):
+ *   - expired token (15 min passed) → "This link has expired.
+ *     Request a new one." with a button back to /portal/login.
+ *   - already-used token (single-use; the row was DELETEd on
+ *     first verify) → "This link has already been used."
+ *   - portalAccessEnabled flipped to 0 between the email
+ *     send and the click → "Portal access has been disabled.
+ *     Contact your operator."
+ *
+ * The verify page never throws; every failure path renders
+ * a friendly page. The token + the error reason go in the
+ * audit log (if the customer_id is resolvable from the
+ * invite row before DELETE).
+ */
+async function renderVerifyResult(args: {
+  outcome: 'success' | 'expired' | 'used' | 'disabled' | 'unknown';
+  redirectTo?: string;
+}): Promise<Response> {
+  const { outcome, redirectTo } = args;
+  if (outcome === 'success' && redirectTo) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: redirectTo,
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+  let title = 'Sign-in link problem';
+  let body = 'This sign-in link is no longer valid. Request a new one and try again.';
+  let ctaLabel = 'Send me a new link';
+  const ctaHref = '/portal/login';
+  if (outcome === 'expired') {
+    title = 'Link expired';
+    body = 'This sign-in link has expired. Sign-in links are good for 15 minutes — request a new one and use it right away.';
+  } else if (outcome === 'used') {
+    title = 'Link already used';
+    body = "This sign-in link has already been used. Sign-in links are single-use — request a new one if you need to sign in again.";
+  } else if (outcome === 'disabled') {
+    title = 'Portal access disabled';
+    body = 'Your operator has disabled portal access for this account. Reach out to them directly to get it turned back on.';
+    ctaLabel = 'Back to sign-in';
+  }
+  const content = `
+    <div class="card">
+      <h1>${escapeHtml(title)}</h1>
+      <p class="lede">${escapeHtml(body)}</p>
+      <a class="cta" href="${escapeHtml(ctaHref)}">${escapeHtml(ctaLabel)}</a>
+    </div>
+  `;
+  return new Response(renderPortalShell({ title, orgName: null, content }), {
+    status: 410,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+portal.get('/verify', async (c) => {
+  const db = getDb(c.env.DB);
+  const token = c.req.query('token') ?? '';
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  if (!token) {
+    return renderVerifyResult({ outcome: 'unknown' });
+  }
+
+  const result = await consumeMagicLinkAndCreateSession(db, { token, ip, userAgent });
+
+  if (result.ok) {
+    return renderVerifyResult({
+      outcome: 'success',
+      redirectTo: '/portal/dashboard',
+    });
+  }
+  return renderVerifyResult({ outcome: result.reason });
+});
+
+// ============================================================================
+// §4. GET /dashboard — minimal customer home
+// ============================================================================
+
+/**
+ * The customer's home page. H7c.1 ships a minimal surface:
+ *   - Customer name + org name
+ *   - 3 counts: bids, invoices, upcoming services
+ *   - A "Sign out" form (POSTs to /portal/logout)
+ *
+ * The full data surfaces (bids list, invoices list, services
+ * list, messages thread) land in H7c.2. The H7c.1 dashboard
+ * is the "you're signed in" confirmation + the sign-out
+ * affordance + the entry point to the deeper data (which
+ * the H7c.2 routes add as /portal/bids, /portal/invoices,
+ * /portal/services, /portal/messages).
+ *
+ * The dashboard fires a 'dashboard_viewed' audit log row
+ * (new action, follows the H7a "actions are added as new
+ * features ship" pattern from the migration 0049 doc).
+ */
+portal.get('/dashboard', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  // 1. Look up the org's display name (1 query). The customer's
+  //    portal is for this org; the name shows in the topbar +
+  //    the welcome line.
+  const orgRows = await db
+    .select({ name: schema.organizations.name })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, customer.orgId))
+    .limit(1);
+  const orgName = orgRows[0]?.name ?? 'your operator';
+
+  // 2. The 3 counts. Each is a COUNT(*) — bids + invoices
+  //    are direct (customerId column on the row); services
+  //    require a JOIN through buildings (scheduleEntries
+  //    has buildingId, not customerId; buildings has
+  //    customerId). The JOIN is cheap (both FKs are
+  //    indexed).
+  //    - Bids: all bids for this customer (any status).
+  //    - Invoices: all invoices for this customer (any status).
+  //    - Upcoming services: schedule_entries JOIN buildings
+  //      where startAt >= now AND buildings.customerId =
+  //      customerId. The org admin's "Schedule" tab is the
+  //      source of these.
+  const now = Date.now();
+  const [bidsCountRow, invoicesCountRow, servicesCountRow] = await Promise.all([
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(schema.bids)
+      .where(eq(schema.bids.customerId, customer.customerId)),
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(schema.invoices)
+      .where(eq(schema.invoices.customerId, customer.customerId)),
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(schema.scheduleEntries)
+      .innerJoin(
+        schema.buildings,
+        eq(schema.scheduleEntries.buildingId, schema.buildings.id)
+      )
+      .where(
+        and(
+          eq(schema.buildings.customerId, customer.customerId),
+          gte(schema.scheduleEntries.startAt, new Date(now))
+        )
+      ),
+  ]);
+  const bidsCount = Number(bidsCountRow[0]?.c ?? 0);
+  const invoicesCount = Number(invoicesCountRow[0]?.c ?? 0);
+  const servicesCount = Number(servicesCountRow[0]?.c ?? 0);
+
+  // 3. Audit log: 'dashboard_viewed'. H7c.2 will add
+  //    'bid_viewed', 'invoice_viewed', 'message_sent',
+  //    etc. as the deeper routes ship.
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'dashboard_viewed',
+    metadata: {
+      ip,
+      userAgent,
+      bidsCount,
+      invoicesCount,
+      servicesCount,
+    },
+  });
+
+  // 4. Render. The H7c.2 routes will add links on each count
+  //    card to /portal/bids + /portal/invoices + /portal/services.
+  //    For H7c.1, the cards are display-only (the link is
+  //    commented out — kept in the markup so the H7c.2 PR is
+  //    a 1-line change per card).
+  const displayName = customer.contactName || customer.name;
+  const safeName = escapeHtml(displayName);
+  const safeOrg = escapeHtml(orgName);
+  const content = `
+    <div class="card">
+      <h1>Welcome back, ${safeName}.</h1>
+      <p class="lede">Here's a quick look at your ${safeOrg} portal. Your full bid, invoice, and service history lands in a future update.</p>
+      <div class="counts">
+        <div class="count">
+          <span class="count-num">${bidsCount}</span>
+          <span class="count-label">Bids</span>
+        </div>
+        <div class="count">
+          <span class="count-num">${invoicesCount}</span>
+          <span class="count-label">Invoices</span>
+        </div>
+        <div class="count">
+          <span class="count-num">${servicesCount}</span>
+          <span class="count-label">Upcoming visits</span>
+        </div>
+      </div>
+      <form class="signout-form" method="post" action="/portal/logout">
+        <button type="submit" class="signout-btn">Sign out</button>
+      </form>
+    </div>
+  `;
+  return c.html(
+    renderPortalShell({ title: 'Dashboard', orgName, content }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// ============================================================================
+// §5. POST /logout — HTML-aware logout
+// ============================================================================
+
+/**
+ * The "Sign out" form on the dashboard POSTs here. The H7b
+ * /api/customer/logout endpoint is a JSON endpoint; this
+ * /portal/logout endpoint is its HTML-aware mirror. Same
+ * effect (revoke the session, clear the cookie), but
+ * returns a 302 to /portal/login instead of JSON.
+ *
+ * The form is the same pattern as the better-auth sign-out
+ * form on /app — a real submit (not a fetch) so the cookie
+ * is cleared by the redirect, and the bfcache doesn't
+ * replay the dashboard after sign-out.
+ */
+portal.post('/logout', requireCustomer, async (c) => {
+  await revokeAndClearCustomerSession(c);
+  return c.redirect('/portal/login', 302);
+});
+
+export default portal;

@@ -275,6 +275,30 @@ app.route('/api/service-providers', apiServiceProviders);
 //               /api/customer/messages.
 import customer from './routes/customer';
 app.route('/api/customer', customer);
+// v2 M2+ H7c.1 (2026-08-16) — Customer portal UI sub-app.
+// 4 routes mounted at /portal/*:
+//   GET  /           — alias → /portal/login
+//   GET  /login      — email entry page (calls the H7b
+//                       /api/customer/magic-link/request
+//                       endpoint via client-side fetch)
+//   GET  /verify     — server-side magic-link click target
+//                       (consumes the token + sets the
+//                       session cookie + 302s to /portal/dashboard).
+//                       Uses the shared
+//                       consumeMagicLinkAndCreateSession helper
+//                       from portal-auth.ts (same one the H7b
+//                       JSON route uses).
+//   GET  /dashboard  — minimal: customer name + org name +
+//                       3 counts (bids / invoices / upcoming
+//                       services) + a Sign out button.
+//   POST /logout     — HTML-aware logout (the H7b /api/customer/logout
+//                       is the JSON variant; this one sets the
+//                       cookie clear + 302s to /portal/login).
+// H7c.2 (deferred): /portal/bids, /portal/invoices, /portal/services,
+//                    /portal/messages. H7c.3 (deferred): org-admin
+//                    "Enable portal access" UI, /portal/settings/password.
+import portal from './routes/portal';
+app.route('/portal', portal);
 // M3 — office schedule CRUD. All routes gated to corporate tier.
 app.route('/api/schedule', schedule);
 // IA-V3 PR-C (2026-08-14): the V2 office-side schedule route at

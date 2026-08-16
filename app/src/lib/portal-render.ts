@@ -1,0 +1,328 @@
+/**
+ * v2 M2+ H7c.1 (2026-08-16) — Tidy-branded shell for /portal/* pages.
+ *
+ * Per DB-HARDEN.md §7.3 (H7c closeout, locked 2026-08-16) +
+ * CUSTOMER-PORTAL.md Phase 3 + RBAC.md §6 + TIER-AUDIT.md §1.2-1.5:
+ *   The customer is NOT a member. They see a different chrome
+ *   from /app (no topnav, no role chip, no team selector).
+ *   This module exports the shared shell so every /portal/*
+ *   page is visually consistent + the brand tokens are in
+ *   one place.
+ *
+ * Why a separate file (not page.ts):
+ *   - The audience is different (the customer, not the
+ *     operator's office user). The chrome is simpler — no
+ *     topnav, no role chip, no parent tabs.
+ *   - The brand tokens are the same (purple, paper, ink) —
+ *     mirrors the share-customer.ts pattern. The H7c.4
+ *     polish pass may layer org-specific branding on top
+ *     (CUSTOMER-PORTAL Phase 4).
+ *   - The escapeHtml helper duplicates the one in
+ *     share-customer.ts intentionally — keeping it local
+ *     means the /portal/* pages have no implicit dependency
+ *     on the /share/* page renderers.
+ *
+ * Always-true properties (the test suite pins these):
+ *   - Every user-supplied string (customer name, org name,
+ *     bid title, invoice number) is HTML-escaped before
+ *     interpolation. XSS-resistance is enforced by the
+ *     renderShell signature, not by lint rules.
+ *   - The "Tidy" mark is always visible at the top of every
+ *     portal page — the customer must always know which
+ *     product they're in.
+ *   - The footer names the operator (the org) so the
+ *     customer knows who the portal is for.
+ *   - The "Powered by Tidy" link is the only outbound link
+ *     on the page (no analytics, no third-party scripts).
+ *   - Pages set `Cache-Control: no-store` (set by the
+ *     route handler, not the shell) so the bfcache
+ *     doesn't replay a stale session.
+ */
+
+/** HTML-escape a string for safe interpolation. Mirrors the
+ *  helper in share-customer.ts and page.ts. */
+export function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>
+  )[c]!);
+}
+
+/** The portal CSS. Mirrors the share-customer.ts tokens —
+ *  deep ink background, paper cards, RebeccaPurple primary,
+ *  Fraunces serif mark + headings, Inter sans body. */
+export const PORTAL_CSS = `
+:root {
+  --ink: #241538;
+  --ink-2: #2e1a45;
+  --ink-3: #38234f;
+  --paper: #F5EFE6;
+  --paper-2: #D4CABA;
+  --paper-3: #9A8E80;
+  --primary: #663399;
+  --primary-deep: #4F2670;
+  --primary-glow: rgba(102, 51, 153, 0.18);
+  --on-primary: #FFFFFF;
+  --success: #2d5a30;
+  --danger: #8B0000;
+  --serif: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--sans);
+  color: var(--ink);
+  background: var(--ink);
+  min-height: 100vh;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.topbar-mark {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--paper);
+  letter-spacing: -0.02em;
+}
+.topbar-mark span { color: #E8B847; }
+.topbar-org {
+  margin-left: auto;
+  color: rgba(245, 239, 230, 0.72);
+  font-size: 14px;
+}
+.topbar-org strong {
+  color: var(--paper);
+  font-weight: 600;
+}
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 24px 64px;
+}
+.card {
+  background: var(--paper);
+  border-radius: 16px;
+  padding: 32px 28px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.card + .card { margin-top: 24px; }
+h1 {
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+h2 {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+.lede {
+  color: rgba(36, 21, 56, 0.78);
+  margin: 0 0 24px;
+  font-size: 15px;
+}
+label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(36, 21, 56, 0.78);
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+input[type="email"], input[type="text"], input[type="password"] {
+  width: 100%;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid rgba(36, 21, 56, 0.18);
+  border-radius: 10px;
+  font-family: var(--sans);
+  font-size: 16px;
+  color: var(--ink);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focus {
+  outline: 0;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
+.field { margin-bottom: 16px; }
+.cta {
+  display: inline-block;
+  width: 100%;
+  padding: 14px 24px;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 0;
+  border-radius: 9999px;
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+.cta:hover { background: var(--primary-deep); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); }
+.cta:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.cta[disabled] { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+.cta[disabled]:hover { background: var(--primary); }
+.secondary {
+  display: inline-block;
+  margin-top: 12px;
+  color: rgba(36, 21, 56, 0.72);
+  font-size: 13px;
+  text-align: center;
+  width: 100%;
+}
+.status { padding: 12px 16px; border-radius: 8px; margin-top: 16px; font-size: 14px; }
+.status-error { background: rgba(220, 38, 38, 0.12); color: var(--danger); }
+.status-info { background: var(--primary-glow); color: var(--ink); }
+.status-success { background: rgba(45, 90, 48, 0.12); color: var(--success); }
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 16px 0 0;
+}
+@media (max-width: 600px) {
+  .counts { grid-template-columns: 1fr; }
+  .topbar { padding: 16px; }
+  .page { padding: 8px 16px 48px; }
+  .card { padding: 24px 20px; }
+}
+.count {
+  background: rgba(245, 239, 230, 0.06);
+  border: 1px solid rgba(245, 239, 230, 0.18);
+  border-radius: 12px;
+  padding: 16px;
+  text-align: center;
+}
+.count-num {
+  display: block;
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--paper);
+  line-height: 1.1;
+}
+.count-label {
+  display: block;
+  color: rgba(245, 239, 230, 0.72);
+  font-size: 12px;
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.signout-form { margin-top: 24px; padding-top: 24px; border-top: 1px solid rgba(245, 239, 230, 0.12); }
+.signout-btn {
+  background: transparent;
+  color: rgba(245, 239, 230, 0.72);
+  border: 1px solid rgba(245, 239, 230, 0.24);
+  padding: 10px 20px;
+  border-radius: 9999px;
+  font-family: var(--sans);
+  font-size: 13px;
+  cursor: pointer;
+}
+.signout-btn:hover { background: rgba(245, 239, 230, 0.06); color: var(--paper); }
+.footer {
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(245, 239, 230, 0.12);
+  color: rgba(245, 239, 230, 0.6);
+  font-size: 13px;
+  text-align: center;
+}
+.footer a { color: rgba(245, 239, 230, 0.85); }
+.picker {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+}
+.picker li { margin-bottom: 8px; }
+.picker button {
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid rgba(36, 21, 56, 0.18);
+  border-radius: 10px;
+  font-family: var(--sans);
+  font-size: 15px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.picker button:hover { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-glow); }
+.picker button strong { display: block; font-weight: 600; }
+.picker button span { display: block; font-size: 12px; color: rgba(36, 21, 56, 0.6); margin-top: 2px; }
+`;
+
+/** Args for the /portal/* shell. */
+export type PortalShellArgs = {
+  /** Page <title>. Will be HTML-escaped. */
+  title: string;
+  /** The org's display name (e.g. "Acme Cleaning Co."). Shown in the
+   *  topbar so the customer always knows which operator's portal
+   *  they're in. Will be HTML-escaped. */
+  orgName: string | null;
+  /** The main page content (a string of HTML). Already escaped by
+   *  the caller — the shell does NOT escape this. */
+  content: string;
+  /** Optional nonce for inline scripts (H7c.1 doesn't need any;
+   *  the magic-link/verify flow is server-side). */
+  nonce?: string;
+};
+
+/** Render a full HTML page with the Tidy portal chrome. */
+export function renderPortalShell(args: PortalShellArgs): string {
+  const { title, orgName, content, nonce } = args;
+  const safeTitle = escapeHtml(title);
+  const safeOrg = orgName ? escapeHtml(orgName) : '';
+  const orgHtml = orgName
+    ? `<div class="topbar-org">Portal for <strong>${safeOrg}</strong></div>`
+    : '';
+  const nonceAttr = nonce ? ` nonce="${escapeHtml(nonce)}"` : '';
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${safeTitle} · Tidy portal</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>${PORTAL_CSS}</style>
+</head>
+<body>
+  <div class="topbar">
+    <a class="topbar-mark" href="/portal"${nonceAttr}>Tidy<span>portal</span></a>
+    ${orgHtml}
+  </div>
+  <div class="page">
+    ${content}
+    <div class="footer">
+      Powered by <a href="https://tidyhq.app">Tidy</a> · the bidding engine all cleaning companies actually want.
+    </div>
+  </div>
+</body>
+</html>`;
+}

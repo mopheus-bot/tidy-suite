@@ -549,6 +549,139 @@ export async function consumeCustomerMagicLink(
 }
 
 /**
+ * v2 M2+ H7c.1 (2026-08-16) — Shared "verify magic-link + create
+ * session" flow.
+ *
+ * Per DB-HARDEN.md §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
+ * Phase 3, the magic-link verify step is the same regardless
+ * of whether the caller is:
+ *   - the H7b JSON endpoint /api/customer/magic-link/verify
+ *     (a non-browser API caller, e.g. a future native app)
+ *   - the H7c.1 /portal/verify HTML page (a customer clicking
+ *     the link in their email)
+ *
+ * Both paths: look up the invite by token, check it's not
+ * expired, check portalAccessEnabled, consume the invite
+ * (single-use), create a session, write the audit log.
+ * The only difference is the response shape (JSON vs HTML
+ * 302 to /portal/dashboard).
+ *
+ * This helper returns a tagged result so the caller can
+ * pick its response shape without re-running the lookup +
+ * consume + session create dance.
+ *
+ * Why not just call the H7b route from the H7c.1 page:
+ *   - The H7b route sets the cookie on its response; the
+ *     H7c.1 page needs the cookie on its own response (so
+ *     the 302 to /portal/dashboard carries the cookie).
+ *   - Server-side fetch() from the H7c.1 handler to the
+ *     H7b route would work but adds latency + a wasted
+ *     second hop. The shared helper is the right shape.
+ *
+ * Why this lives in portal-auth.ts (not a separate file):
+ *   - The session primitives (createCustomerSession,
+ *     writeCustomerPortalAuditLog) live here. This helper
+ *     composes them; it belongs next to them.
+ */
+export type ConsumeMagicLinkResult =
+  | {
+      ok: true;
+      customerId: string;
+      orgId: string;
+      customerName: string;
+      contactName: string | null;
+      session: { token: string; expiresAt: number };
+    }
+  | {
+      ok: false;
+      /**
+       * Why the verify failed.
+       *  - 'expired'   — token past CUSTOMER_MAGIC_LINK_TTL_MS (15 min)
+       *  - 'used'      — token already consumed (row was DELETEd on first verify)
+       *  - 'disabled'  — customer's portalAccessEnabled flipped to 0 between
+       *                   the email send and the click
+       *  - 'unknown'   — token didn't match any invite row
+       */
+      reason: 'expired' | 'used' | 'disabled' | 'unknown';
+    };
+
+export async function consumeMagicLinkAndCreateSession(
+  db: ReturnType<typeof getDb>,
+  input: { token: string; ip: string | null; userAgent: string | null }
+): Promise<ConsumeMagicLinkResult> {
+  // 1. Look up the invite by token (atomic with the
+  //    portalAccessEnabled check via the inner join).
+  const invite = await lookupCustomerMagicLink(db, input.token);
+  if (!invite) {
+    // Two reasons the lookup returns null: the token is
+    // expired, OR the customer's portalAccessEnabled was
+    // flipped to 0. Disambiguate by reading the raw row
+    // (ignoring expiry + the portalAccessEnabled check).
+    const rawRows = await db
+      .select({
+        expiresAt: schema.customerInvites.expiresAt,
+        portalAccessEnabled: schema.customers.portalAccessEnabled,
+      })
+      .from(schema.customerInvites)
+      .innerJoin(
+        schema.customers,
+        eq(schema.customerInvites.customerId, schema.customers.id)
+      )
+      .where(eq(schema.customerInvites.token, input.token))
+      .limit(1);
+    const raw = rawRows[0];
+    if (!raw) return { ok: false, reason: 'used' }; // row DELETEd on first verify
+    if (!raw.portalAccessEnabled) return { ok: false, reason: 'disabled' };
+    return { ok: false, reason: 'expired' };
+  }
+
+  // 2. Consume the invite (single-use). A concurrent verify
+  //    that won the race returns false here — we 410.
+  const consumed = await consumeCustomerMagicLink(db, input.token);
+  if (!consumed) {
+    return { ok: false, reason: 'used' };
+  }
+
+  // 3. Create the session. The caller is responsible for
+  //    setting the cookie on its response (the H7b JSON
+  //    route uses setCustomerSessionCookie from
+  //    auth-customer-middleware; the H7c.1 page handler
+  //    imports the same helper).
+  const session = await createCustomerSession(
+    db,
+    invite.customerId,
+    input.ip,
+    input.userAgent
+  );
+
+  // 4. Audit log: 'session_created' via the magic-link path.
+  //    The H7b password sign-in route writes the same
+  //    'session_created' action with method=password; this
+  //    one uses method=magic_link. The metadata is the
+  //    disambiguator.
+  await writeCustomerPortalAuditLog(db, {
+    customerId: invite.customerId,
+    orgId: invite.orgId,
+    action: 'session_created',
+    metadata: {
+      ip: input.ip,
+      userAgent: input.userAgent,
+      method: 'magic_link',
+      sessionExpiresAt: session.expiresAt,
+    },
+  });
+
+  return {
+    ok: true,
+    customerId: invite.customerId,
+    orgId: invite.orgId,
+    customerName: invite.customerName,
+    contactName: invite.contactName,
+    session,
+  };
+}
+
+/**
  * Revoke all pending magic-link invites for a customer.
  * Used on the org-admin "disable portal access" action
  * (H7c) — set portalAccessEnabled=0 + wipe pending invites

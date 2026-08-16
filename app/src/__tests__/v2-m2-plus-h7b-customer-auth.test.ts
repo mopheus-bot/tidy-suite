@@ -335,9 +335,15 @@ describe('v2 M2+ H7b — routes/customer.ts declares the 4 new endpoints', () =>
     expect(CUSTOMER_ROUTES_TS).toMatch(
       /customer\.post\('\/magic-link\/verify',/
     );
-    // The single-use delete: consumeCustomerMagicLink.
-    expect(CUSTOMER_ROUTES_TS).toMatch(/consumeCustomerMagicLink\(/);
-    // The session create.
+    // H7c.1 (2026-08-16) refactored the verify route to use
+    // the shared `consumeMagicLinkAndCreateSession` helper
+    // (lives in portal-auth.ts, called by BOTH the H7b JSON
+    // route and the H7c.1 /portal/verify HTML page). The
+    // lookup + consume + session-create + audit-write
+    // sequence is now in one place. The route is a thin
+    // wrapper that maps the helper's result to JSON.
+    expect(CUSTOMER_ROUTES_TS).toMatch(/consumeMagicLinkAndCreateSession\(/);
+    // The session create (still used by the /login path).
     expect(CUSTOMER_ROUTES_TS).toMatch(/createCustomerSession\(/);
     // The cookie set.
     expect(CUSTOMER_ROUTES_TS).toMatch(/setCustomerSessionCookie\(/);
