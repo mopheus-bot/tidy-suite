@@ -69,10 +69,12 @@ describe('v2 M2+ H7c.2c — portal/messages (read-only) + dashboard links (2026-
       expect(PORTAL_TS).toMatch(/markCustomerMessagesRead\(/);
       // The 'message_viewed' audit fires on page load.
       expect(PORTAL_TS).toMatch(/action:\s*['"]message_viewed['"]/);
-      // The "Replying from the portal is coming soon" note
-      // is the v1 read-only disclaimer (the customer can't
-      // reply yet; that's H7d.3).
-      expect(PORTAL_TS).toMatch(/Replying from the portal is coming soon/);
+      // v2 M2+ H7d.3 (2026-08-16) — The v1 "Replying from
+      // the portal is coming soon" disclaimer is GONE (the
+      // customer can now reply via the form on the same
+      // page). The page now renders the reply form instead.
+      expect(PORTAL_TS).not.toMatch(/Replying from the portal is coming soon/);
+      expect(PORTAL_TS).toMatch(/<form id="reply-form" class="reply-form"/);
     });
 
     it('the body is HTML-escaped + newlines are preserved as <br> (XSS-resistance + readable messages)', () => {
