@@ -41,6 +41,39 @@ const UPPER_REGEX = /[A-Z]/;
 const LOWER_REGEX = /[a-z]/;
 const NUMBER_REGEX = /[0-9]/;
 
+export interface PasswordRule {
+  /** Stable id used for the DOM data-rule attribute + tests. */
+  id: 'minLength' | 'upper' | 'lower' | 'number' | 'symbol';
+  /** Human-readable label for the rule list in the UI. */
+  label: string;
+  /** Whether the current password meets the rule. */
+  met: boolean;
+}
+
+/**
+ * Per-rule status for the live requirements checklist. Each rule
+ * has a stable id (used for the DOM data-rule attribute), a
+ * human-readable label (rendered in the UI), and a `met` flag
+ * that's true when the current password satisfies the rule.
+ *
+ * The H1 spec says "8+ chars, 1 upper, 1 lower, 1 num, 1 sym" —
+ * the rule list mirrors that exactly. The order is the order
+ * shown in the UI (top to bottom).
+ */
+export function checkPasswordRules(
+  password: string | null | undefined,
+  minLength = 8
+): PasswordRule[] {
+  const pw = typeof password === 'string' ? password : '';
+  return [
+    { id: 'minLength', label: `${minLength}+ characters`, met: pw.length >= minLength },
+    { id: 'upper', label: '1 uppercase letter', met: UPPER_REGEX.test(pw) },
+    { id: 'lower', label: '1 lowercase letter', met: LOWER_REGEX.test(pw) },
+    { id: 'number', label: '1 number', met: NUMBER_REGEX.test(pw) },
+    { id: 'symbol', label: '1 symbol (!@#$%^&* etc.)', met: SYMBOL_REGEX.test(pw) },
+  ];
+}
+
 /**
  * Validate a password against the H1a complexity rules.
  *
@@ -51,37 +84,18 @@ export function checkPasswordComplexity(
   password: string | null | undefined,
   minLength = 8
 ): PasswordCheckResult {
-  const errors: string[] = [];
   if (!password || typeof password !== 'string') {
     return { ok: false, errors: ['Password is required.'], strength: 'weak' };
   }
-  if (password.length < minLength) {
-    errors.push(`At least ${minLength} characters.`);
+  const rules = checkPasswordRules(password, minLength);
+  const errors = rules.filter((r) => !r.met).map((r) => r.label + '.');
+  if (errors.length > 0) {
+    // Re-format the first character to upper for friendliness.
+    errors[0] = errors[0]!.charAt(0).toUpperCase() + errors[0]!.slice(1);
   }
-  if (!UPPER_REGEX.test(password)) {
-    errors.push('At least 1 uppercase letter.');
-  }
-  if (!LOWER_REGEX.test(password)) {
-    errors.push('At least 1 lowercase letter.');
-  }
-  if (!NUMBER_REGEX.test(password)) {
-    errors.push('At least 1 number.');
-  }
-  if (!SYMBOL_REGEX.test(password)) {
-    errors.push('At least 1 symbol (!@#$%^&* etc.).');
-  }
-
   // Coarse strength: 0-2 rules = weak, 3 = fair, 4+ = strong.
-  // Counts the minLength as one of the rules.
-  const ruleCount = [
-    password.length >= minLength,
-    UPPER_REGEX.test(password),
-    LOWER_REGEX.test(password),
-    NUMBER_REGEX.test(password),
-    SYMBOL_REGEX.test(password),
-  ].filter(Boolean).length;
+  const metCount = rules.filter((r) => r.met).length;
   const strength: 'weak' | 'fair' | 'strong' =
-    ruleCount <= 2 ? 'weak' : ruleCount === 3 ? 'fair' : 'strong';
-
+    metCount <= 2 ? 'weak' : metCount === 3 ? 'fair' : 'strong';
   return { ok: errors.length === 0, errors, strength };
 }

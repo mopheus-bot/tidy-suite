@@ -39,6 +39,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { checkPasswordRules } from '../lib/auth-password';
+
 const APP_DIR = join(import.meta.dirname, '..', '..');
 const MIGRATION_0046 = readFileSync(join(APP_DIR, 'migrations/0046_auth_rate_limits.sql'), 'utf-8');
 const SCHEMA_TS = readFileSync(join(APP_DIR, 'src/db/schema.ts'), 'utf-8');
@@ -53,6 +55,7 @@ const PAGE_TS = readFileSync(join(APP_DIR, 'src/lib/page.ts'), 'utf-8');
 // Dynamic import of the actual helpers — they don't depend on
 // D1, so we can unit-test them in isolation.
 import { checkPasswordComplexity } from '../lib/auth-password';
+// checkPasswordRules is imported above alongside checkPasswordComplexity
 import { bucketKey, RATE_LIMIT_POLICY } from '../lib/auth-rate-limit';
 
 // ============================================================================
@@ -205,32 +208,32 @@ describe('v2 M2+ H1a — password complexity (unit)', () => {
     // length rule in isolation.
     const r = checkPasswordComplexity('Ab1!a');
     expect(r.ok).toBe(false);
-    expect(r.errors).toContain('At least 8 characters.');
+    expect(r.errors).toContain('8+ characters.');
     expect(r.errors.length).toBe(1);
   });
 
   it('rejects passwords with no uppercase letter', () => {
     const r = checkPasswordComplexity('abcdefg1!');
     expect(r.ok).toBe(false);
-    expect(r.errors).toContain('At least 1 uppercase letter.');
+    expect(r.errors).toContain('1 uppercase letter.');
   });
 
   it('rejects passwords with no lowercase letter', () => {
     const r = checkPasswordComplexity('ABCDEFG1!');
     expect(r.ok).toBe(false);
-    expect(r.errors).toContain('At least 1 lowercase letter.');
+    expect(r.errors).toContain('1 lowercase letter.');
   });
 
   it('rejects passwords with no number', () => {
     const r = checkPasswordComplexity('Abcdefgh!');
     expect(r.ok).toBe(false);
-    expect(r.errors).toContain('At least 1 number.');
+    expect(r.errors).toContain('1 number.');
   });
 
   it('rejects passwords with no symbol', () => {
     const r = checkPasswordComplexity('Abcdefgh1');
     expect(r.ok).toBe(false);
-    expect(r.errors).toContain('At least 1 symbol (!@#$%^&* etc.).');
+    expect(r.errors).toContain('1 symbol (!@#$%^&* etc.).');
   });
 
   it('accepts a password that meets all 5 rules', () => {
@@ -264,6 +267,60 @@ describe('v2 M2+ H1a — password complexity (unit)', () => {
     expect(checkPasswordComplexity(null).ok).toBe(false);
     expect(checkPasswordComplexity(undefined).ok).toBe(false);
     expect(checkPasswordComplexity('').ok).toBe(false);
+  });
+});
+
+// ============================================================================
+// §4b. UNIT TESTS — per-rule checklist (the live UI rules)
+// ============================================================================
+
+describe('v2 M2+ H1a — per-rule checklist (unit)', () => {
+  it('returns 5 rules in the locked UI order', () => {
+    const rules = checkPasswordRules('');
+    expect(rules.map((r) => r.id)).toEqual(['minLength', 'upper', 'lower', 'number', 'symbol']);
+    // The labels are the human-readable strings rendered in
+    // the .password-rule-label <span> on the sign-up form.
+    expect(rules[0]!.label).toBe('8+ characters');
+    expect(rules[1]!.label).toBe('1 uppercase letter');
+    expect(rules[2]!.label).toBe('1 lowercase letter');
+    expect(rules[3]!.label).toBe('1 number');
+    expect(rules[4]!.label).toBe('1 symbol (!@#$%^&* etc.)');
+  });
+
+  it('empty password → 0 met, 5 unmet', () => {
+    const rules = checkPasswordRules('');
+    expect(rules.every((r) => !r.met)).toBe(true);
+  });
+
+  it('"Abc1" (4 chars, has upper + lower + num) → 3 met (minLength, upper, lower, number)', () => {
+    // "Abc1" has length 4 (fails minLength), A (upper), b (lower), 1 (number), no symbol.
+    const rules = checkPasswordRules('Abc1');
+    const byId = Object.fromEntries(rules.map((r) => [r.id, r.met]));
+    expect(byId.minLength).toBe(false);
+    expect(byId.upper).toBe(true);
+    expect(byId.lower).toBe(true);
+    expect(byId.number).toBe(true);
+    expect(byId.symbol).toBe(false);
+  });
+
+  it('"abcdefgh" (length OK, only lower) → 2 met (minLength, lower)', () => {
+    const rules = checkPasswordRules('abcdefgh');
+    const byId = Object.fromEntries(rules.map((r) => [r.id, r.met]));
+    expect(byId.minLength).toBe(true);
+    expect(byId.upper).toBe(false);
+    expect(byId.lower).toBe(true);
+    expect(byId.number).toBe(false);
+    expect(byId.symbol).toBe(false);
+  });
+
+  it('"Abcdefg1!" (the canonical strong example) → all 5 met', () => {
+    const rules = checkPasswordRules('Abcdefg1!');
+    expect(rules.every((r) => r.met)).toBe(true);
+  });
+
+  it('null / undefined password → 0 met (all rules unmet)', () => {
+    expect(checkPasswordRules(null).every((r) => !r.met)).toBe(true);
+    expect(checkPasswordRules(undefined).every((r) => !r.met)).toBe(true);
   });
 });
 
@@ -332,6 +389,32 @@ describe('v2 M2+ H1a — /app sign-in form (source-read)', () => {
     expect(APP_ROUTES_TS).toContain("setAttribute('data-visible', 'false')");
   });
 
+  it('shows the per-rule requirements checklist on signup (5 rules)', () => {
+    // The .password-rules <ul> has 5 <li data-rule="..."> items,
+    // one per requirement. The JS toggles each to .met (✓) or
+    // .unmet (×) on every keystroke. The list is hidden by
+    // default (data-visible="false") and shown only on signup.
+    expect(APP_ROUTES_TS).toContain('id="password-rules"');
+    expect(APP_ROUTES_TS).toContain('data-rule="minLength"');
+    expect(APP_ROUTES_TS).toContain('data-rule="upper"');
+    expect(APP_ROUTES_TS).toContain('data-rule="lower"');
+    expect(APP_ROUTES_TS).toContain('data-rule="number"');
+    expect(APP_ROUTES_TS).toContain('data-rule="symbol"');
+    expect(APP_ROUTES_TS).toContain("rulesEl.setAttribute('data-visible', 'true')");
+    expect(APP_ROUTES_TS).toContain("rulesEl.setAttribute('data-visible', 'false')");
+  });
+
+  it('refreshRules() flips each <li> to .met or .unmet on every keystroke', () => {
+    // The function reads the password value, evaluates the 5
+    // rules, and toggles the .met / .unmet classes on each
+    // <li data-rule="...">. It's wired to the password input's
+    // 'input' event via refreshAll().
+    expect(APP_ROUTES_TS).toContain('function refreshRules()');
+    expect(APP_ROUTES_TS).toContain("passwordInput.addEventListener('input', refreshAll)");
+    expect(APP_ROUTES_TS).toMatch(/li\.classList\.add\('met'\)/);
+    expect(APP_ROUTES_TS).toMatch(/li\.classList\.add\('unmet'\)/);
+  });
+
   it('client-side complexity pre-check mirrors the server rules (upper + lower + num + sym + 8+)', () => {
     // The client check is a UX nicety — the server is the
     // source of truth. Both must agree on the 5 rules.
@@ -362,5 +445,17 @@ describe('v2 M2+ H1a — page.ts CSS (source-read)', () => {
     expect(PAGE_TS).toContain('.strength-bar-fill-weak');
     expect(PAGE_TS).toContain('.strength-bar-fill-fair');
     expect(PAGE_TS).toContain('.strength-bar-fill-strong');
+  });
+
+  it('declares the .password-rules + .password-rule.met / .unmet states', () => {
+    // The checklist is the per-requirement live feedback. The
+    // .met <li> shows a green check; the .unmet <li> shows a
+    // muted ×. The list is hidden by default (data-visible="false")
+    // and shown on signup.
+    expect(PAGE_TS).toContain('.password-rules');
+    expect(PAGE_TS).toContain('.password-rule');
+    expect(PAGE_TS).toContain('.password-rule.met');
+    expect(PAGE_TS).toContain('.password-rule.unmet');
+    expect(PAGE_TS).toContain('.password-rule-mark');
   });
 });
