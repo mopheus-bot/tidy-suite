@@ -23,6 +23,32 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
 
   // ============================================================================
+  // v2 M2+ H1a — Cloudflare Turnstile (DB-HARDEN.md §1.3, 2026-08-15)
+  // ============================================================================
+
+  /**
+   * Cloudflare Turnstile site key (public, used by the widget JS).
+   * Set via `wrangler secret put TURNSTILE_SITE_KEY`. When unset,
+   * the Turnstile widget is hidden in the sign-in / sign-up / forgot
+   * forms AND the server-side siteverify check is a no-op (the
+   * auth endpoints skip the captcha). This lets the dev environment
+   * run without a Turnstile account.
+   *
+   * Public var (site keys are not sensitive) — could also live in
+   * wrangler.toml [vars]. Kept as a secret-by-default for the
+   * "no widget until you opt in" UX.
+   */
+  TURNSTILE_SITE_KEY?: string;
+  /**
+   * Cloudflare Turnstile secret key (server-side siteverify).
+   * Set via `wrangler secret put TURNSTILE_SECRET_KEY`. When unset
+   * alongside TURNSTILE_SITE_KEY, the captcha is fully bypassed.
+   * When set, every sign-in / sign-up / forget-password POST must
+   * include a valid `cf-turnstile-response` token.
+   */
+  TURNSTILE_SECRET_KEY?: string;
+
+  // ============================================================================
   // Future bindings (v0.1: not bound, kept here for the schema reference)
   // ============================================================================
 

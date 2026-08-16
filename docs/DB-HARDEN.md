@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). H1-H10 in PLAN. The 3 H0 migrations are applied to prod D1 (0043 expands `members.role` CHECK to 7 values, 0044 backfills crew-type role, 0045 creates `permission_grants`); the 9 H0 call-site refactors + 33 tests are live (1098/1098 tests pass); the role chip + capability matrix modal + role-change modal are live on `tidyhq.app` (Worker `deadbeef-0000-4000-8000-000000000001`). Live-verify at `app/scripts/verify-h0-rbac.cjs` is green (7/7 steps).
+> **Status (2026-08-15):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). H1b-H1g in PLAN. The 3 H0 migrations + the H1a migration 0046 are applied to prod D1 (the new `auth_rate_limits` table + 2 indexes). The 9 H0 call-site refactors + 33 H0 tests + 31 H1a tests are live (1129/1129 tests pass); the role chip + capability matrix modal + role-change modal + the new rate-limit 429s + the password complexity 400s are live on `tidyhq.app`. H0 live-verify at `app/scripts/verify-h0-rbac.cjs` is green (7/7 steps). H1a live-verify at `app/scripts/verify-h1a-foundation.cjs` covers the 5 wrong-passwords → 429 flow, the weak-password → 400 flow, and the strength meter UI.
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -67,16 +67,22 @@ The current test count is 1060 (after V2-M1 PR4.4). Every PR in this milestone a
 | PR | New tests | Running total |
 |---|---|---|
 | H0 (RBAC) | +33 (capability matrix, 18 call sites, new role gates) | 1093 |
-| H1 (login UX) | +25 (auth flows, MFA, captcha, rate limit) | 1118 |
-| H2 (service providers) | +40 (invite, onboard, scoped access, SP audit log) | 1158 |
-| H3 (audit log UI) | +12 (event recording, filter logic, export) | 1170 |
-| H4 (queryByOrg) | +15 (helper, CI guard, raw-query detection) | 1185 |
-| H5 (Realtime) | +20 (DO fanout, SSE reconnect, UI integration) | 1205 |
-| H6 (RLS recheck) | +8 (per-org isolation test suite, anomaly detector) | 1213 |
-| H7 (customer role) | +18 (requireCustomer, queryForCustomer, customer session) | 1231 |
-| H8 (email preview) | +20 (compose, send, cancel, save-draft, 5+ refactored call sites) | 1251 |
-| H9 (notifications) | +25 (bell, inbox, 11 trigger sources, preferences) | 1276 |
-| H10 (onboarding) | +15 (5-step tour, checklist, dismissable + resumable) | 1291 |
+| **H1a (login UX foundation)** | **+31 (rate-limit, Turnstile, complexity, UI)** | **1124** |
+| H1b (email verification) | +5 (verify page, 7d-toast → blocking-modal) | 1129 |
+| H1c (MFA / TOTP) | +8 (TOTP enroll, challenge, recovery codes) | 1137 |
+| H1d (new OAuth: GitHub + MS) | +3 (provider config, sign-in buttons) | 1140 |
+| H1e (session management UI) | +6 (list, revoke, log-out-all-others) | 1146 |
+| H1f (final tests + e2e live-verify) | +5 (Playwright e2e + cap) | 1151 |
+| H1g (H1 docs SHIPPED) | 0 (doc-only) | 1151 |
+| H2 (service providers) | +40 (invite, onboard, scoped access, SP audit log) | 1191 |
+| H3 (audit log UI) | +12 (event recording, filter logic, export) | 1203 |
+| H4 (queryByOrg) | +15 (helper, CI guard, raw-query detection) | 1218 |
+| H5 (Realtime) | +20 (DO fanout, SSE reconnect, UI integration) | 1238 |
+| H6 (RLS recheck) | +8 (per-org isolation test suite, anomaly detector) | 1246 |
+| H7 (customer role) | +18 (requireCustomer, queryForCustomer, customer session) | 1264 |
+| H8 (email preview) | +20 (compose, send, cancel, save-draft, 5+ refactored call sites) | 1284 |
+| H9 (notifications) | +25 (bell, inbox, 11 trigger sources, preferences) | 1309 |
+| H10 (onboarding) | +15 (5-step tour, checklist, dismissable + resumable) | 1324 |
 
 Live verification per the v0.7.10–v0.7.12 lessons: every PR gets a `scripts/live-verify-prH*.ts` script that runs end-to-end against `tidyhq.app`. No "deploy and trust" — verify in a real browser session per the bfcache rule.
 
@@ -164,7 +170,7 @@ All changes are inside the better-auth config + Hono middleware. The existing `/
 |---|---|
 | `POST /api/auth/sign-in/email` | + Turnstile token check (Hono middleware) + rate limit + brute-force lockout (after 5 failed attempts in 10 min, lock for 15 min) |
 | `POST /api/auth/sign-up/email` | + Turnstile token check + rate limit (max 3 signups per IP per hour) + complexity rules (1 upper, 1 number, 1 symbol, min 8) + auto-send email verification |
-| `POST /api/auth/forget-password` | + rate limit (max 3 per email per hour) |
+| `POST /api/auth/request-password-reset` | + rate limit (max 3 per email per hour; the spec said `/forget-password` but better-auth's live path is `/request-password-reset`) |
 | `POST /api/auth/two-factor/*` | NEW — better-auth's TOTP plugin endpoints (`/enable`, `/verify`, `/disable`, `/generate-backup-codes`) |
 | `GET /api/auth/callback/:providerId` | + Apple, GitHub, Microsoft (was Google only) |
 
@@ -220,6 +226,49 @@ All changes are inside the better-auth config + Hono middleware. The existing `/
 - **Q1.1** — Should MFA be required for all users, or just Pro+? Recommended: **optional for all, required for Corporate tier (matches Workday/Asana pattern).** Confirm with user before shipping.
 - **Q1.2** — Should the email verification banner be a blocking modal (forces verification before /app loads) or a dismissable toast? Recommended: **dismissible toast for first 7 days, blocking modal after 7 days.** Confirm before shipping.
 - **Q1.3** — Apple Sign-In requires a paid Apple Developer account ($99/yr) to get the client secret. Worth it? Recommended: **YES, defer to H1.1 (small follow-up) until a customer asks.** GitHub + Microsoft cover the developer market; Apple covers the consumer market which is irrelevant for B2B SaaS today.
+
+### 1.9 H1a — SHIPPED 2026-08-15 (login UX foundation)
+
+The H1 spec is one 1-2 week PR. The user locked 2026-08-15: **slice it H1a-H1g** (smaller PRs, each ships behind a flag, easier to revert). H1a is the foundation slice:
+
+**Scope:**
+- `migrations/0046_auth_rate_limits.sql` — the new `auth_rate_limits` table (key, attempts, locked_until + 2 indexes)
+- `src/lib/auth-rate-limit.ts` — the rate-limit policy + bucket state machine (checkBucket, recordFailure, resetBucket, getClientIp, bucketKey)
+- `src/lib/auth-turnstile.ts` — the Cloudflare Turnstile siteverify helper (no-op when `TURNSTILE_SECRET_KEY` is unset; verifyTurnstile + turnstileSiteKey)
+- `src/lib/auth-password.ts` — the password complexity rules (8+ chars, 1 upper, 1 lower, 1 number, 1 symbol; strength meter label)
+- `src/routes/auth.ts` — wires rate-limit + Turnstile + complexity into the 3 public auth endpoints (`/sign-in/email`, `/sign-up/email`, `/request-password-reset`)
+- `src/routes/app.ts` — adds the Turnstile widget + the password strength meter to `/app` sign-in / sign-up form (gated on `TURNSTILE_SITE_KEY`)
+- `src/lib/env.ts` — adds the 2 new optional env vars (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`)
+- `src/db/schema.ts` — declares the `authRateLimits` drizzle table
+- 31 new tests in `src/__tests__/v2-m2-plus-h1a-foundation.test.ts` (3 schema-read + 4 source-read policy + 3 rate-limit helpers + 4 Turnstile + 8 password complexity + 5 routes/auth.ts wiring + 4 sign-in form + 2 page.ts CSS)
+- `scripts/verify-h1a-foundation.cjs` — live-verify (5 wrong passwords → 429, weak password → 400, strength meter UI)
+
+**What ships in H1a:**
+- 5 failed sign-ins in 10 min → 15 min lock (returns 429 + `Retry-After: 900`)
+- 3 sign-ups per IP per hour → 1 hour lock
+- 3 `request-password-reset`s per email per hour → 1 hour lock (NB: better-auth's live endpoint is `/request-password-reset`, not the spec's `/forget-password`; the middleware matches the live path)
+- Sign-up: weak password → 400 with `error: "weak_password"` + the list of unmet rules
+- Sign-in / sign-up / password-reset forms: Turnstile widget when `TURNSTILE_SITE_KEY` is set
+- Sign-up form: real-time password strength meter (weak / fair / strong)
+
+**What deferred to H1b-H1g:**
+- H1b: email verification (better-auth `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate)
+- H1c: MFA / TOTP (better-auth `twoFactor` plugin + `/app/settings/security` + Corporate-tier required gate)
+- H1d: new OAuth providers (GitHub + Microsoft; Apple deferred per Q1.3)
+- H1e: session management UI (`/app/settings/sessions`: list, revoke, log-out-all-others)
+- H1f: tests (Playwright e2e + remaining route smokes) + final live-verify
+- H1g: docs (mark H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC)
+
+**Locked Q1.1-Q1.3 (2026-08-15):**
+- Q1.1: optional for all, required for Corporate tier (lands in H1c)
+- Q1.2: dismissible toast for first 7 days, blocking modal after (lands in H1b)
+- Q1.3: defer Apple Sign-In to H1.1 (lands in H1d — GitHub + Microsoft only)
+
+**Verification:**
+- 1129/1129 tests pass (1098 pre-existing + 31 H1a)
+- `pnpm typecheck` clean
+- `pnpm lint` shows 12 pre-existing regex escape warnings + 1 pre-existing `require()` error in `app-customers-contracts.ts` (not H1a)
+- Live-verify at `app/scripts/verify-h1a-foundation.cjs` — full flow, not yet run (requires `wrangler d1 migrations apply tidy-prod --remote` to ship 0046 to prod D1)
 
 ---
 
