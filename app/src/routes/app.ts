@@ -1281,8 +1281,15 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
               <div class="strength-bar-fill" id="password-strength-fill"></div>
               <span class="strength-bar-label" id="password-strength-label"></span>
             </div>
+            <ul class="password-rules" id="password-rules" data-visible="false" aria-label="Password requirements">
+              <li class="password-rule" data-rule="minLength"><span class="password-rule-mark" aria-hidden="true"></span><span class="password-rule-label">8+ characters</span></li>
+              <li class="password-rule" data-rule="upper"><span class="password-rule-mark" aria-hidden="true"></span><span class="password-rule-label">1 uppercase letter</span></li>
+              <li class="password-rule" data-rule="lower"><span class="password-rule-mark" aria-hidden="true"></span><span class="password-rule-label">1 lowercase letter</span></li>
+              <li class="password-rule" data-rule="number"><span class="password-rule-mark" aria-hidden="true"></span><span class="password-rule-label">1 number</span></li>
+              <li class="password-rule" data-rule="symbol"><span class="password-rule-mark" aria-hidden="true"></span><span class="password-rule-label">1 symbol (!@#$%^&amp;* etc.)</span></li>
+            </ul>
             <span class="field-hint" id="password-hint" style="display:none;">
-              8+ chars, 1 uppercase, 1 lowercase, 1 number, 1 symbol.
+              Use 8+ characters with 1 uppercase, 1 lowercase, 1 number, and 1 symbol.
             </span>
           </div>
           ${turnstileBlock}
@@ -1547,6 +1554,7 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
           // meter only on signup. On signin, the password is
           // already set + the meter would be noise.
           var strengthEl = document.getElementById('password-strength');
+          var rulesEl = document.getElementById('password-rules');
           var hintEl = document.getElementById('password-hint');
           if (next === 'signup') {
             nameField.style.display = 'flex';
@@ -1556,6 +1564,13 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
             titleEl.textContent = 'Create your Tidy account';
             subEl.textContent = 'Start a 14-day trial. No card required.';
             if (strengthEl) strengthEl.setAttribute('data-visible', 'true');
+            if (rulesEl) {
+              rulesEl.setAttribute('data-visible', 'true');
+              // Re-evaluate immediately so the rule list reflects
+              // any pre-filled value (e.g. browser autofill on
+              // a return visit).
+              refreshRules();
+            }
             if (hintEl) hintEl.style.display = '';
           } else {
             nameField.style.display = 'none';
@@ -1565,6 +1580,7 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
             titleEl.textContent = 'Sign in to TidySuite';
             subEl.textContent = 'Welcome back. Pick up where you left off.';
             if (strengthEl) strengthEl.setAttribute('data-visible', 'false');
+            if (rulesEl) rulesEl.setAttribute('data-visible', 'false');
             if (hintEl) hintEl.style.display = 'none';
           }
           errorEl.classList.remove('show');
@@ -1578,6 +1594,15 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
         var strengthBar = document.getElementById('password-strength');
         var strengthFill = document.getElementById('password-strength-fill');
         var strengthLabel = document.getElementById('password-strength-label');
+        // v2 M2+ H1a (2026-08-15) -- per-rule checklist. The
+        // .password-rules <ul> has one <li data-rule="..."> per
+        // requirement. As the user types, each <li> flips to
+        // .met (green check) or .unmet (muted x mark). The
+        // server-side rule list lives in lib/auth-password.ts
+        // checkPasswordRules. The JS mirrors the 5 rules
+        // inline so we don't have to bundle the helper in the
+        // page (it's a TS module, not a browser ESM).
+        var rulesList = document.getElementById('password-rules');
         function refreshStrength() {
           if (!strengthBar || !strengthFill || !strengthLabel) return;
           if (mode !== 'signup') return;
@@ -1599,7 +1624,26 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
           strengthFill.className = 'strength-bar-fill strength-bar-fill-' + label;
           strengthLabel.textContent = label.charAt(0).toUpperCase() + label.slice(1);
         }
-        passwordInput.addEventListener('input', refreshStrength);
+        function refreshRules() {
+          if (!rulesList) return;
+          if (mode !== 'signup') return;
+          var pw = passwordInput.value;
+          var upper = /[A-Z]/.test(pw);
+          var lower = /[a-z]/.test(pw);
+          var num = /[0-9]/.test(pw);
+          var sym = /[!@#$%^&*()_+\-={};':"\\|,.<>/?~]/.test(pw);
+          var long = pw.length >= 8;
+          var map = { minLength: long, upper: upper, lower: lower, number: num, symbol: sym };
+          var items = rulesList.querySelectorAll('[data-rule]');
+          items.forEach(function (li) {
+            var id = li.getAttribute('data-rule');
+            var met = !!map[id];
+            if (met) li.classList.add('met'), li.classList.remove('unmet');
+            else li.classList.add('unmet'), li.classList.remove('met');
+          });
+        }
+        function refreshAll() { refreshStrength(); refreshRules(); }
+        passwordInput.addEventListener('input', refreshAll);
 
         // v2 M2+ H1a (2026-08-15) — Turnstile callbacks. The
         // widget renders when the .cf-turnstile div is on the

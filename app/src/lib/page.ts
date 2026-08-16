@@ -2644,6 +2644,58 @@ input[type="date"].form-search,
   min-width: 56px;
   text-align: right;
 }
+
+/* v2 M2+ H1a (2026-08-15) — per-rule requirements checklist.
+   Each <li data-rule="..."> gets .met (✓) or .unmet (✗) by the
+   JS as the user types. The marks use a 12px-square before the
+   label; the check is the brand-amber, the x is the muted
+   paper-3. The list is hidden on signin (data-visible="false")
+   and shown on signup (data-visible="true"). */
+.password-rules {
+  display: none;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+.password-rules[data-visible="true"] { display: block; }
+.password-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  color: var(--paper-3);
+  transition: color 200ms ease;
+}
+.password-rule-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.password-rule.unmet .password-rule-mark {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--paper-3) 40%, transparent);
+  color: var(--paper-3);
+}
+.password-rule.unmet .password-rule-mark::before { content: '×'; }
+.password-rule.met {
+  color: #6bbf8a;
+}
+.password-rule.met .password-rule-mark {
+  background: color-mix(in srgb, #6bbf8a 22%, transparent);
+  color: #6bbf8a;
+  border: 0;
+}
+.password-rule.met .password-rule-mark::before { content: '✓'; }
 .tab {
   background: none; border: 0; padding: 10px 16px; margin-bottom: -1px;
   color: var(--paper-3); font-size: 14px; font-weight: 500;

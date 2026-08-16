@@ -127,12 +127,53 @@ function expect(label, cond, detail) {
   const weakLabel = await page.locator('#password-strength-label').textContent();
   expect('weak password → meter shows "Weak"', (weakLabel || '').toLowerCase() === 'weak',
     `expected "Weak", got "${weakLabel}"`);
-  // Now type a strong password — the meter should show "Strong".
+
+  // STEP 5b: per-rule checklist — the 5 rules should each flip
+  // to .met or .unmet as the user types. 'abc' is 3 chars, has
+  // only lowercase letters, so:
+  //   - minLength: unmet (3 < 8)
+  //   - upper:     unmet (no A-Z)
+  //   - lower:     MET (a, b, c are all lower)
+  //   - number:    unmet (no 0-9)
+  //   - symbol:    unmet (no !@#$%^&*)
+  const rulesById = await page.evaluate(() => {
+    const items = document.querySelectorAll('#password-rules [data-rule]');
+    const out = {};
+    items.forEach((li) => {
+      const id = li.getAttribute('data-rule');
+      out[id] = li.classList.contains('met');
+    });
+    return out;
+  });
+  expect('checklist: minLength unmet for "abc"', rulesById.minLength === false,
+    `expected minLength unmet, got ${rulesById.minLength}`);
+  expect('checklist: upper unmet for "abc"', rulesById.upper === false,
+    `expected upper unmet, got ${rulesById.upper}`);
+  expect('checklist: lower MET for "abc"', rulesById.lower === true,
+    `expected lower met, got ${rulesById.lower}`);
+  expect('checklist: number unmet for "abc"', rulesById.number === false,
+    `expected number unmet, got ${rulesById.number}`);
+  expect('checklist: symbol unmet for "abc"', rulesById.symbol === false,
+    `expected symbol unmet, got ${rulesById.symbol}`);
+
+  // Now type a strong password — all 5 should flip to MET.
   await page.fill('#f-password', 'Abcdefg1!');
   await page.waitForTimeout(100);
   const strongLabel = await page.locator('#password-strength-label').textContent();
   expect('strong password → meter shows "Strong"', (strongLabel || '').toLowerCase() === 'strong',
     `expected "Strong", got "${strongLabel}"`);
+  const rulesByIdStrong = await page.evaluate(() => {
+    const items = document.querySelectorAll('#password-rules [data-rule]');
+    const out = {};
+    items.forEach((li) => {
+      const id = li.getAttribute('data-rule');
+      out[id] = li.classList.contains('met');
+    });
+    return out;
+  });
+  expect('checklist: all 5 rules MET for "Abcdefg1!"',
+    rulesByIdStrong.minLength && rulesByIdStrong.upper && rulesByIdStrong.lower && rulesByIdStrong.number && rulesByIdStrong.symbol,
+    `expected all met, got ${JSON.stringify(rulesByIdStrong)}`);
   await page.screenshot({ path: `${SCREENSHOT_DIR}/03-strong-password.png`, fullPage: false });
 
   console.log('STEP 6: Server-side complexity check — sign up with a weak password → 400');
