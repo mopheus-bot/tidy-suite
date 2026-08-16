@@ -368,6 +368,38 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   color: rgba(36, 21, 56, 0.6);
   font-style: italic;
 }
+/* v2 M2+ H7c.3c (2026-08-16) — The /portal/settings/
+   password page. The 5 password rules flip from gray
+   (not met) to green (met) as the customer types. */
+.password-rules {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+}
+.password-rules li {
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.55);
+  padding: 4px 0;
+  padding-left: 20px;
+  position: relative;
+  transition: color 120ms ease;
+}
+.password-rules li::before {
+  content: '○';
+  position: absolute;
+  left: 0;
+  color: rgba(36, 21, 56, 0.4);
+  transition: color 120ms ease;
+}
+.password-rules li.met {
+  color: var(--success);
+}
+.password-rules li.met::before {
+  content: '✓';
+  color: var(--success);
+  font-weight: 700;
+}
+.settings-form { margin: 0; }
 .footer {
   margin-top: 48px;
   padding-top: 24px;

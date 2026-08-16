@@ -60,9 +60,12 @@ import {
   createCustomerSession,
   CUSTOMER_MAGIC_LINK_TTL_MS,
   CUSTOMER_SESSION_TTL_MS,
+  checkCustomerPasswordRules,
   getCustomerCredentials,
+  hashCustomerPassword,
   recordCustomerPasswordFailure,
   recordCustomerPasswordSuccess,
+  setCustomerPassword,
   verifyCustomerPassword,
   writeCustomerPortalAuditLog,
   consumeMagicLinkAndCreateSession,
@@ -615,6 +618,108 @@ customer.get('/messages', requireCustomer, async (c) => {
     messages,
     nextCursor,
   });
+});
+
+// ============================================================================
+// §8. POST /password (H7c.3c, 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7c.3c — Customer-facing "set a password" endpoint.
+ *
+ * Per DB-HARDEN.md §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
+ * Phase 3 + RBAC.md §6.3:
+ *   The customer uses magic-link by default. After the
+ *   first sign-in, they can set a password for faster
+ *   access on future visits. The /portal/settings/password
+ *   page posts here.
+ *
+ * Body: { password: string, confirmPassword: string }
+ * Auth: requireCustomer (the customer is setting their
+ *   OWN password; the org admin doesn't have a path to
+ *   set it from the operator-side).
+ *
+ * The H7b password rules apply (12+ chars + 1 upper +
+ * 1 lower + 1 number + 1 symbol — same as the SP rules).
+ * The confirmPassword check catches typos before the
+ * password is hashed.
+ *
+ * On success: hashes the password + upserts the row +
+ * resets the per-customer failure counters + audit
+ * log. The customer can then sign in via the
+ * /api/customer/login endpoint (H7b) with email +
+ * password.
+ */
+customer.post('/password', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  // 1. Parse + validate the body.
+  let body: { password?: unknown; confirmPassword?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json(
+      { error: 'invalid_request', message: 'Invalid JSON body.' },
+      400
+    );
+  }
+  const password = typeof body.password === 'string' ? body.password : '';
+  const confirmPassword = typeof body.confirmPassword === 'string' ? body.confirmPassword : '';
+
+  if (!password) {
+    return c.json(
+      { error: 'invalid_request', message: 'Password is required.' },
+      400
+    );
+  }
+
+  // 2. Confirm match (catches typos before hashing).
+  if (password !== confirmPassword) {
+    return c.json(
+      { error: 'password_mismatch', message: 'Passwords do not match.' },
+      400
+    );
+  }
+
+  // 3. Complexity rules (12+ chars + 1 upper + 1 lower +
+  //    1 number + 1 symbol). The H7b helper returns the
+  //    list of failed rules; we surface the joined message.
+  const rulesCheck = checkCustomerPasswordRules(password);
+  if (!rulesCheck.ok) {
+    return c.json(
+      {
+        error: 'weak_password',
+        message: rulesCheck.errors.join(' '),
+        errors: rulesCheck.errors,
+      },
+      400
+    );
+  }
+
+  // 4. Hash + upsert.
+  const passwordHash = await hashCustomerPassword(password);
+  await setCustomerPassword(db, customer.customerId, passwordHash);
+
+  // 5. Reset the per-customer failure counters (a fresh
+  //    password = a fresh start; any prior 5-fail lockout
+  //    is cleared).
+  await recordCustomerPasswordSuccess(db, customer.customerId);
+
+  // 6. Audit log: 'password_set'. New action, follows the
+  //    H7a "actions are added per feature" pattern. The
+  //    metadata is the actor (the customer) + the user
+  //    agent (so we know which device the customer used).
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'password_set',
+    metadata: { ip, userAgent, method: 'portal_settings' },
+  });
+
+  return c.json({ ok: true });
 });
 
 export default customer;
