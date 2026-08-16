@@ -407,6 +407,33 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   color: rgba(36, 21, 56, 0.6);
   font-style: italic;
 }
+/* v2 M2+ H7d.2 (2026-08-16) — Messages thread pagination.
+   The "Load older" + "Load newer" buttons are full-width
+   pill buttons that sit between the message list + the
+   v1 read-only disclaimer. They use the brand's primary
+   (purple) so the user can see they're interactive (the
+   v1 disclaimer is gray italic). The arrows give a
+   hint about the direction. */
+.messages-nav {
+  display: block;
+  margin-top: 16px;
+  padding: 12px 16px;
+  text-align: center;
+  background: rgba(102, 51, 153, 0.08);
+  border: 1px solid rgba(102, 51, 153, 0.24);
+  border-radius: 10px;
+  color: var(--primary-deep);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.messages-nav:hover {
+  background: rgba(102, 51, 153, 0.14);
+  border-color: rgba(102, 51, 153, 0.4);
+  text-decoration: none;
+}
 /* v2 M2+ H7c.3c (2026-08-16) — The /portal/settings/
    password page. The 5 password rules flip from gray
    (not met) to green (met) as the customer types. */

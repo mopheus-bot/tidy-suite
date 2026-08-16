@@ -22,7 +22,15 @@
  *     first, cap 50.
  *   listMessagesForCustomer(db, customerId, cursor?) —
  *     customer's thread, oldest first, paginated by sent_at
- *     cursor, default 50 per page.
+ *     cursor, default 50 per page. (H7c.2b; the GET /api/
+ *     customer/messages API uses this for forward
+ *     pagination.)
+ *   listMessagesPage(db, customerId, opts) — H7d.2 — the
+ *     /portal/messages page cursor-paginated view with
+ *     BOTH "load older" + "load newer" support. Returns
+ *     { messages, hasMoreOlder, hasMoreNewer }. Pass
+ *     exactly one of opts.before / opts.after; pass neither
+ *     for page 1 (the 50 oldest).
  *   countMessagesForCustomer(db, customerId) — summary stats
  *     for the dashboard: total + unread (operator-sent +
  *     read_at IS NULL) in a single query. H7c.4.
@@ -282,7 +290,175 @@ export async function listMessagesForCustomer(
 }
 
 // ============================================================================
-// §5. countMessagesForCustomer (H7c.4 — 2026-08-16)
+// §5. listMessagesPage (H7d.2 — 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.2 (2026-08-16) — Cursor-paginated messages
+ * page with BOTH "load older" + "load newer" support.
+ *
+ * The v1 `listMessagesForCustomer` (H7c.2b) only supports
+ * a "newer than cursor" filter (the GET /api/customer/
+ * messages API uses it for forward pagination). The /portal/
+ * messages page shows the thread oldest-first, so the user
+ * needs both directions:
+ *   - "Load older" (above the current page) → ?before=<oldestShownSentAt>
+ *   - "Load newer" (below the current page) → ?after=<newestShownSentAt>
+ *
+ * The helper takes EXACTLY ONE of `before` or `after` (or
+ * neither for page 1 = the 50 oldest). It returns the
+ * messages in the requested slice + the `hasMoreOlder` +
+ * `hasMoreNewer` flags so the page can show/hide the
+ * navigation buttons.
+ *
+ * The query is `ORDER BY sent_at ASC LIMIT 50` (oldest
+ * first within the page — matches the v1 thread view).
+ *
+ * hasMore detection uses 2 queries:
+ *   1. The page query with `LIMIT 50` (the limit+1 trick
+ *      would save a query, but we want both flags from the
+ *      same call, and 2 queries is still O(1) — the LIMIT
+ *      keeps both cheap).
+ *   2. A combined `SELECT 1 FROM ... WHERE (older OR
+ *      newer) LIMIT 1` check.
+ *
+ * The 2nd query is the "is there anything on the other
+ * side?" probe. We only need to know if the count is > 0
+ * (we don't fetch the actual row). The LIMIT 1 keeps it
+ * cheap.
+ *
+ * @param opts.before Exclusive cursor: return messages
+ *   with `sent_at < before` (older). Pass `undefined` to
+ *   start from the oldest.
+ * @param opts.after Exclusive cursor: return messages
+ *   with `sent_at > after` (newer). Pass `undefined` to
+ *   start from the newest in the unbounded direction.
+ *   Exactly one of `before` / `after` is set; if both
+ *   are set, the function uses `before` (the older
+ *   direction) and ignores `after`.
+ * @param opts.limit Page size. Default 50. Hard cap 200
+ *   (matches the H7c.2b GET /api/customer/messages cap).
+ */
+export type MessagesPage = {
+  messages: Array<{
+    id: string;
+    sentBy: 'customer' | 'operator';
+    operatorUserId: string | null;
+    body: string;
+    sentAt: number;
+    readAt: number | null;
+  }>;
+  /** True if there are messages with sent_at < oldestShown. */
+  hasMoreOlder: boolean;
+  /** True if there are messages with sent_at > newestShown. */
+  hasMoreNewer: boolean;
+};
+
+export async function listMessagesPage(
+  db: ReturnType<typeof getDb>,
+  customerId: string,
+  opts: { before?: number; after?: number; limit?: number } = {}
+): Promise<MessagesPage> {
+  const limit = Math.max(1, Math.min(opts.limit ?? 50, 200));
+  const before = opts.before;
+  const after = opts.after;
+  // Page query. The direction is determined by which
+  // cursor is set. If neither, page 1 = the 50 oldest.
+  const conditions = [eq(schema.customerMessages.customerId, customerId)];
+  if (before !== undefined) {
+    conditions.push(
+      sql`${schema.customerMessages.sentAt} < ${new Date(before).toISOString()}`,
+    );
+  } else if (after !== undefined) {
+    conditions.push(
+      sql`${schema.customerMessages.sentAt} > ${new Date(after).toISOString()}`,
+    );
+  }
+  const rows = await db
+    .select({
+      id: schema.customerMessages.id,
+      sentBy: schema.customerMessages.sentBy,
+      operatorUserId: schema.customerMessages.operatorUserId,
+      body: schema.customerMessages.body,
+      sentAt: schema.customerMessages.sentAt,
+      readAt: schema.customerMessages.readAt,
+    })
+    .from(schema.customerMessages)
+    .where(and(...conditions))
+    .orderBy(asc(schema.customerMessages.sentAt))
+    .limit(limit);
+  const messages = rows.map((r) => ({
+    id: r.id,
+    sentBy: r.sentBy,
+    operatorUserId: r.operatorUserId,
+    body: r.body,
+    sentAt: r.sentAt.getTime(),
+    readAt: r.readAt ? r.readAt.getTime() : null,
+  }));
+  // Opposite-direction probe. If the page is non-empty,
+  // check the boundaries. If the page is empty (the
+  // cursor excluded everything), the page 1 should be
+  // re-fetched — but in practice the route handler
+  // handles that case (if the customer navigates to a
+  // stale cursor, the page shows "no messages here"
+  // + a "back to dashboard" link, not an empty page).
+  let hasMoreOlder = false;
+  let hasMoreNewer = false;
+  if (messages.length > 0) {
+    const oldest = messages[0]!.sentAt;
+    const newest = messages[messages.length - 1]!.sentAt;
+    // The opposite direction depends on which cursor was
+    // set. If the user is on a "before=X" page (older),
+    // we probe for "any newer than the newest shown" (the
+    // bottom button). If the user is on "after=X" or
+    // page 1, we probe for "any older than the oldest
+    // shown" (the top button).
+    if (before !== undefined) {
+      // "Load older" page. Probe for "newer than newest".
+      const newer = await db
+        .select({ id: schema.customerMessages.id })
+        .from(schema.customerMessages)
+        .where(
+          and(
+            eq(schema.customerMessages.customerId, customerId),
+            sql`${schema.customerMessages.sentAt} > ${new Date(newest).toISOString()}`,
+          ),
+        )
+        .limit(1);
+      hasMoreNewer = newer.length > 0;
+      // hasMoreOlder = we got `limit` rows (or fewer);
+      // there MIGHT be more older, but we don't show that
+      // button on a "load older" page (the user just
+      // clicked "load older" — they don't need another
+      // "load older" button above).
+      hasMoreOlder = false;
+    } else {
+      // "after=X" or page 1. Probe for "older than oldest".
+      const older = await db
+        .select({ id: schema.customerMessages.id })
+        .from(schema.customerMessages)
+        .where(
+          and(
+            eq(schema.customerMessages.customerId, customerId),
+            sql`${schema.customerMessages.sentAt} < ${new Date(oldest).toISOString()}`,
+          ),
+        )
+        .limit(1);
+      hasMoreOlder = older.length > 0;
+      // "Load newer" button shows if the page is full
+      // (a partial page means no more newer messages).
+      hasMoreNewer = messages.length === limit;
+    }
+  } else {
+    // Empty page (stale cursor). Don't show any nav.
+    hasMoreOlder = false;
+    hasMoreNewer = false;
+  }
+  return { messages, hasMoreOlder, hasMoreNewer };
+}
+
+// ============================================================================
+// §6. countMessagesForCustomer (H7c.4 — 2026-08-16)
 // ============================================================================
 
 /**
@@ -321,7 +497,7 @@ export async function countMessagesForCustomer(
 }
 
 // ============================================================================
-// §6. markCustomerMessagesRead
+// §7. markCustomerMessagesRead
 // ============================================================================
 
 /**
@@ -354,7 +530,7 @@ export async function markCustomerMessagesRead(
 }
 
 // ============================================================================
-// §7. createOperatorMessage
+// §8. createOperatorMessage
 // ============================================================================
 
 /**
@@ -401,7 +577,7 @@ export async function createOperatorMessage(
 }
 
 // ============================================================================
-// §7. Format helpers
+// §9. Format helpers
 // ============================================================================
 
 /**
