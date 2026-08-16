@@ -97,7 +97,7 @@ The current test count is **1328** (after H7a + H7b SHIPPED 2026-08-16; was 1289
 | H7c.4 (polish + e2e + closeout) | +7 (countMessagesForCustomer helper + unread badge + mobile tightening + verify-h7c-full.cjs + closeout) | 1384 |
 | H7c (customer portal, total) | +54 (was +8 in the original table; the sub-slice split expanded the surface) | 1384 |
 | H7d.1 (entity-popup customData callback — kills H7c.3b double-fetch) | +5 (entity-popup customDataUrl field + fetchCustomData + event dispatch + H7c.3b refactor + closeout) | 1389 |
-| H7d.2 (/portal/messages pagination) | +4 (cursor-based pagination + "Load more" button + 4 source-read tests) | TBD |
+| H7d.2 (/portal/messages pagination) | +4 (listMessagesPage helper + "Load older" + "Load newer" + .messages-nav + 4 source-read tests) | 1393 |
 | H7d.3 (/portal/messages customer reply) | +6 (POST /api/customer/messages + createCustomerMessage helper + reply form + audit + 6 tests) | TBD |
 | H7d.4 (/portal/settings sub-nav + active sessions page) | +6 (overview page + sessions page + revoke endpoint + sub-nav + 6 tests) | TBD |
 | H7d.5 (password login form + account locked UX) | +7 (password form + lockout UX + POST /api/customer/login integration + 7 tests) | TBD |
@@ -2111,6 +2111,29 @@ H7d.1 is the first H7d sub-slice. The H7c.3b closeout flagged the customer popup
 **App version:** unchanged from H7c.4 (v0.9.7). H7d.1 is an internal refactor; no user-facing change beyond the flicker fix.
 
 **Gaps remaining:** #2-#10 still in queue. H7d.2 (messages pagination) is next.
+
+### 7.13.2 H7d.2 — SHIPPED 2026-08-16 (/portal/messages pagination)
+
+H7d.2 adds cursor-based pagination to the /portal/messages page with BOTH "Load older" + "Load newer" buttons. The H7c.2 v1 only showed page 1 (50 oldest); the H7c.2b API GET /api/customer/messages supports forward pagination but the portal page didn't expose it. H7d.2 closes the gap.
+
+**Scope:**
+
+- **`src/lib/portal-messages.ts`** (extended) — added the `listMessagesPage(db, customerId, opts)` helper (returns `MessagesPage = { messages, hasMoreOlder, hasMoreNewer }`). The opts take `before` (exclusive sentAt cursor for "older than") or `after` (exclusive sentAt cursor for "newer than"); if neither is set, page 1 = the 50 oldest. The `hasMore` flags are computed by a separate `LIMIT 1` probe query (one extra query per page load; the page query itself is `LIMIT 50`). The existing `listMessagesForCustomer` helper is unchanged (the GET /api/customer/messages API still uses it).
+- **`src/routes/portal.ts`** (extended) — the /portal/messages route reads `?before=<sentAt>` + `?after=<sentAt>` query params, calls `listMessagesPage`, and renders the "Load older" / "Load newer" buttons between the message list + the v1 read-only disclaimer. The button hrefs encode the boundary sentAt as the next page's cursor. The audit log (`message_viewed`) now includes the cursor + the hasMore flags + the page count in the metadata.
+- **`src/lib/portal-render.ts`** (extended) — added the `.messages-nav` style: a full-width purple pill button (the brand's primary at 8% opacity background, 24% opacity border, 14px text). The arrow characters (`↑ Load older` / `↓ Load newer`) hint at the direction.
+- **`src/__tests__/v2-m2-plus-h7d2-messages-pagination.test.ts`** (NEW) — 4 source-read tests on the 3 source files + the DB-HARDEN closeout. 1389 → 1393 tests.
+
+**Why a NEW helper (not extending the existing `listMessagesForCustomer`):** The v1 helper is "newer than cursor" only (the GET /api/customer/messages API uses it for forward pagination). Adding "older" support would mean either (a) changing the return type to `{ messages, hasMore }` (breaks the API caller) or (b) adding more positional args (makes the signature confusing). A separate helper is the cleanest split: the existing helper stays simple for the API caller; the new helper handles the page-rendering concerns (both directions + hasMore detection).
+
+**Why a separate "probe" query for hasMore (not the limit+1 trick):** The limit+1 trick works for one direction (the page query returns 51 rows; if 51 came back, there's more in the same direction). But the portal page needs BOTH flags (hasMoreOlder + hasMoreNewer), and the page query only tells us about ONE direction (the one the cursor is filtering on). For the opposite direction, a separate `LIMIT 1` probe is needed. 2 queries per page load is still O(1) — both queries hit the `customer_messages` indexes.
+
+**Why the "Load older" / "Load newer" buttons are inside the card (not at the very top / bottom of the page):** The card primitive has a fixed visual hierarchy (h1 + lede + content + footer). The buttons sit between the message list + the v1 read-only disclaimer (which is the v1 footer). Future H7d.3 (customer reply) will sit at the very bottom (below the disclaimer). For H7d.2 the nav is co-located with the content it paginates.
+
+**Tests:** 4 new (1389 → 1393). All pass. Typecheck + lint clean (0 new errors, 0 new warnings).
+
+**App version:** unchanged (v0.9.7). H7d.2 is a feature addition; no user-facing regression.
+
+**Gaps remaining:** #2 (customer reply), #6 (settings sub-nav), #7 (forgot email), #8 (Turnstile), #9 (active sessions), #10 (account locked UX). H7d.3 (customer reply) is next.
 
 ---
 

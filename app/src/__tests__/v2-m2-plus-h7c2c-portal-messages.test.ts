@@ -53,19 +53,25 @@ describe('v2 M2+ H7c.2c — portal/messages (read-only) + dashboard links (2026-
   // §1. /portal/messages route
   // ------------------------------------------------------------------
   describe('/portal/messages — the read-only thread', () => {
-    it('is mounted with requireCustomer + listMessagesForCustomer + markCustomerMessagesRead + the message_viewed audit', () => {
+    it('is mounted with requireCustomer + listMessagesPage (H7d.2) + markCustomerMessagesRead + the message_viewed audit', () => {
       // The H7c.2c route.
       expect(PORTAL_TS).toMatch(
         /portal\.get\(['"]\/messages['"],\s*requireCustomer/
       );
-      // It calls the shared listMessagesForCustomer + markCustomerMessagesRead.
-      expect(PORTAL_TS).toMatch(/listMessagesForCustomer\(/);
+      // v2 M2+ H7d.2 (2026-08-16) — The route now uses
+      // listMessagesPage (the H7d.2 pagination helper)
+      // instead of listMessagesForCustomer (the H7c.2b
+      // single-page helper).
+      expect(PORTAL_TS).toMatch(/listMessagesPage\(/);
+      // The thread-wide markCustomerMessagesRead still runs
+      // on every page load (the customer's "reading" is
+      // implicit in the page load).
       expect(PORTAL_TS).toMatch(/markCustomerMessagesRead\(/);
       // The 'message_viewed' audit fires on page load.
       expect(PORTAL_TS).toMatch(/action:\s*['"]message_viewed['"]/);
       // The "Replying from the portal is coming soon" note
       // is the v1 read-only disclaimer (the customer can't
-      // reply yet; that's a future iteration).
+      // reply yet; that's H7d.3).
       expect(PORTAL_TS).toMatch(/Replying from the portal is coming soon/);
     });
 

@@ -104,6 +104,7 @@ import {
   listInvoicesForCustomer,
   listServicesForCustomer,
   listMessagesForCustomer,
+  listMessagesPage,
   markCustomerMessagesRead,
   countMessagesForCustomer,
 } from '../lib/portal-messages';
@@ -805,18 +806,21 @@ const MONTH_NAMES = [
  * The customer's messages thread, oldest-first, read-only
  * in v1. The customer sees the whole conversation (both
  * their messages AND the operator's replies); the customer
- * can't reply yet (that's a future iteration, possibly
- * H7c.3 or H7c.4).
+ * can't reply yet (that's H7d.3 — coming next in this
+ * series).
  *
  * The page calls markCustomerMessagesRead on initial load
  * (the customer's "reading" is implicit in the page load
  * — sets read_at on every operator-sent message in the
  * thread). Fires 'message_viewed' audit on page load.
  *
- * Pagination: cursor on sent_at (50 per page). The H7c.2
- * v1 doesn't show a "Next page" link (the thread is
- * typically < 50 messages); the H7c.4 polish may add
- * pagination if real threads grow large.
+ * v2 M2+ H7d.2 (2026-08-16) — Pagination. The H7c.2 v1
+ * only showed page 1 (50 oldest). H7d.2 adds both
+ * "Load older" (above) and "Load newer" (below) buttons
+ * using the `?before=<sentAt>` / `?after=<sentAt>` query
+ * params. The helper (listMessagesPage, H7d.2) returns
+ * { messages, hasMoreOlder, hasMoreNewer } so the page
+ * can show/hide the nav buttons.
  */
 portal.get('/messages', requireCustomer, async (c) => {
   const db = getDb(c.env.DB);
@@ -831,13 +835,35 @@ portal.get('/messages', requireCustomer, async (c) => {
     .limit(1);
   const orgName = orgRows[0]?.name ?? 'your operator';
 
-  // 1. Fetch the thread (oldest first, page 1).
-  const messages = await listMessagesForCustomer(db, customer.customerId);
+  // 1. Parse the cursor query params. ?before=<sentAt>
+  //    means "show 50 messages older than <sentAt>".
+  //    ?after=<sentAt> means "show 50 messages newer
+  //    than <sentAt>". If neither, page 1 = the 50
+  //    oldest.
+  const beforeStr = c.req.query('before');
+  const afterStr = c.req.query('after');
+  const before = beforeStr ? parseInt(beforeStr, 10) : undefined;
+  const after = afterStr ? parseInt(afterStr, 10) : undefined;
+  // The helper takes exactly one of before/after. If
+  // both are set, the helper uses before (older) and
+  // ignores after. The route handler doesn't need to
+  // enforce that — the helper does it. (Both being set
+  // is a user error; the older page is the safer
+  // default.)
+  const { messages, hasMoreOlder, hasMoreNewer } = await listMessagesPage(
+    db,
+    customer.customerId,
+    { before, after, limit: 50 }
+  );
 
   // 2. Mark unread operator-sent messages as read. The
-  //    customer's page load is the implicit "read" event.
+  //    customer's page load is the implicit "read" event
+  //    (same on every page — the entire thread is
+  //    "read" when the customer lands on the messages
+  //    surface, not just the page they're viewing). The
+  //    mark-read is thread-wide, not page-scoped.
   //    Fire-and-forget: the page renders even if the
-  //    mark-read UPDATE fails (it's audit, not a gate).
+  //    mark-read UPDATE fails.
   const markedRead = await markCustomerMessagesRead(db, customer.customerId);
 
   // 3. Audit log: 'message_viewed' (the page load).
@@ -845,13 +871,32 @@ portal.get('/messages', requireCustomer, async (c) => {
     customerId: customer.customerId,
     orgId: customer.orgId,
     action: 'message_viewed',
-    metadata: { ip, userAgent, count: messages.length, markedRead },
+    metadata: {
+      ip,
+      userAgent,
+      count: messages.length,
+      markedRead,
+      hasMoreOlder,
+      hasMoreNewer,
+      cursor: before !== undefined ? `before:${before}` : after !== undefined ? `after:${after}` : 'page1',
+    },
   });
 
   // 4. Render. v1 is read-only — no reply form, no
   //    message-input box. Each message row shows the
   //    sender (operator / customer), the timestamp, and
   //    the body (HTML-escaped, with newlines preserved).
+  //    H7d.2: "Load older" button above the list (if
+  //    hasMoreOlder), "Load newer" button below the list
+  //    (if hasMoreNewer).
+  const oldestShown = messages.length > 0 ? messages[0]!.sentAt : null;
+  const newestShown = messages.length > 0 ? messages[messages.length - 1]!.sentAt : null;
+  const olderHref = hasMoreOlder && oldestShown !== null
+    ? `/portal/messages?before=${oldestShown}`
+    : null;
+  const newerHref = hasMoreNewer && newestShown !== null
+    ? `/portal/messages?after=${newestShown}`
+    : null;
   let messagesContent: string;
   if (messages.length === 0) {
     messagesContent = `
@@ -882,11 +927,19 @@ portal.get('/messages', requireCustomer, async (c) => {
         </li>
       `;
     }).join('');
+    const olderButton = olderHref
+      ? `<a class="messages-nav" href="${escapeHtml(olderHref)}">↑ Load older messages</a>`
+      : '';
+    const newerButton = newerHref
+      ? `<a class="messages-nav" href="${escapeHtml(newerHref)}">↓ Load newer messages</a>`
+      : '';
     messagesContent = `
       <div class="card">
         <h1>Messages</h1>
         <p class="lede">Your conversation with ${escapeHtml(orgName)}, oldest first.</p>
         <ul class="messages">${rows}</ul>
+        ${olderButton}
+        ${newerButton}
         <p class="message-note">Replying from the portal is coming soon. For now, just reply to ${escapeHtml(orgName)}'s email.</p>
         <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
       </div>
