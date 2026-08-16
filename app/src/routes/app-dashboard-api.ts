@@ -41,6 +41,10 @@ import {
   type AppContext,
   type Tier,
 } from '../lib/auth-middleware';
+// v2 M2+ H0 (RBAC refactor, 2026-08-15) — capability-based
+// check for the admin-only dashboard widgets. See
+// CAPABILITY_MATRIX in app/src/lib/permissions.ts.
+import { can } from '../lib/permissions';
 import {
   WIDGET_IDS,
   DEFAULT_LAYOUT_JSON,
@@ -390,10 +394,12 @@ dashboardApi.put('/layout', async (c) => {
   if (!org) return c.json({ error: 'no_active_org' }, 404);
 
   // Role gate. Only owner + admin can edit the layout; member is
-  // read-only per the spec. The role lives on the ActiveOrg, not
-  // the SessionUser, so we pull from c.get('org').role.
+  // read-only per the spec. v2 M2+ H0: use 'activity.read' as the
+  // forward-compat capability (when the activity page ships in H3,
+  // it'll use the same gate — owner+admin only). The role lives
+  // on the ActiveOrg, not the SessionUser.
   const orgRecord = c.get('org');
-  if (!orgRecord || !hasRoleAtLeast(orgRecord.role, 'admin')) {
+  if (!orgRecord || !can(orgRecord.role, 'activity.read')) {
     return c.json({ error: 'forbidden', reason: 'owner_or_admin_required' }, 403);
   }
 

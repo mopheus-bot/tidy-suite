@@ -39,7 +39,14 @@ import { Hono } from 'hono';
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
-import { generateId, loadUserOrgs, hasRoleAtLeast } from '../lib/auth-middleware';
+import { generateId, loadUserOrgs } from '../lib/auth-middleware';
+// v2 M2+ H0 (RBAC refactor, 2026-08-15) — building templates are
+// part of customer ops. The capability is 'customers.update'. The
+// previous hasRoleAtLeast('owner') check was over-restrictive (a
+// manager should be able to update templates for their region); the
+// new gate is the right scope. Use can() (sync) for the inline
+// check; requireCapability is the route-middleware variant.
+import { can } from '../lib/permissions';
 import { safeJson } from '../lib/safe-json';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
@@ -190,8 +197,15 @@ buildingTemplates.post('/', async (c) => {
   const { orgs } = await loadUserOrgs(c, su);
   const activeOrg = orgs.find((o) => o.isActive) ?? orgs[0];
   if (!activeOrg) return c.json({ error: 'no_org' }, 404);
-  if (!hasRoleAtLeast(activeOrg.role, 'owner')) {
-    return c.json({ error: 'forbidden', message: 'Only org owners can create building templates.' }, 403);
+  // v2 M2+ H0: building templates are part of customer ops. The
+  // gate is 'customers.update' (owner+admin+manager+member — per
+  // CAPABILITY_MATRIX). The previous owner-only check was
+  // over-restrictive. Managers and members can now create templates
+  // for their region. Inline check (not a route gate) because
+  // this endpoint has manual session lookup; use the sync can()
+  // function rather than the requireCapability middleware.
+  if (!can(activeOrg.role, 'customers.update')) {
+    return c.json({ error: 'forbidden', message: 'Your role does not allow creating building templates.' }, 403);
   }
 
   // Body parse. We accept a plain JSON body; the existing

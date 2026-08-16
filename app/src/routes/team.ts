@@ -40,6 +40,10 @@ import {
   type AppContext,
   type Role,
 } from '../lib/auth-middleware';
+// v2 M2+ H0 (RBAC refactor, 2026-08-15) — capability-based gates.
+// members.invite is owner+admin; members.update_role + members.remove
+// are owner-only. See CAPABILITY_MATRIX in app/src/lib/permissions.ts.
+import { requireCapability } from '../lib/permissions';
 import { recordEvent } from '../lib/usage-events';
 import { trySendEmail } from '../lib/email';
 import { teamInvite } from '../lib/email-templates';
@@ -110,7 +114,7 @@ function validateCreateInvite(raw: unknown): CreateInviteBody | { error: string 
 }
 
 // POST /api/orgs/:id/invites — create invite, send email
-invites.post('/', requireRole('owner', 'admin'), async (c) => {
+invites.post('/', requireCapability('members.invite'), async (c) => {
   const orgId = c.req.param('id');
   if (!orgId) return c.json({ error: 'missing_org_id' }, 400);
   if (!isActiveOrg(c, orgId)) {
@@ -248,7 +252,7 @@ invites.post('/', requireRole('owner', 'admin'), async (c) => {
 });
 
 // GET /api/orgs/:id/invites — list pending invites
-invites.get('/', requireRole('owner', 'admin'), async (c) => {
+invites.get('/', requireCapability('members.invite'), async (c) => {
   const orgId = c.req.param('id');
   if (!orgId) return c.json({ error: 'missing_org_id' }, 400);
   if (!isActiveOrg(c, orgId)) {
@@ -274,7 +278,7 @@ invites.get('/', requireRole('owner', 'admin'), async (c) => {
 });
 
 // DELETE /api/orgs/:id/invites/:inviteId — cancel a pending invite
-invites.delete('/:inviteId', requireRole('owner', 'admin'), async (c) => {
+invites.delete('/:inviteId', requireCapability('members.invite'), async (c) => {
   const orgId = c.req.param('id');
   const inviteId = c.req.param('inviteId');
   if (!orgId || !inviteId) return c.json({ error: 'missing_params' }, 400);
@@ -344,7 +348,7 @@ function validatePatchRole(raw: unknown): PatchRoleBody | { error: string } {
   return { role: r.role };
 }
 
-members.patch('/:userId/role', requireRole('owner'), async (c) => {
+members.patch('/:userId/role', requireCapability('members.update_role'), async (c) => {
   const orgId = c.req.param('id');
   const targetUserId = c.req.param('userId');
   if (!orgId || !targetUserId) return c.json({ error: 'missing_params' }, 400);
@@ -400,7 +404,7 @@ members.patch('/:userId/role', requireRole('owner'), async (c) => {
 });
 
 // DELETE /api/orgs/:id/members/:userId — owner only. Last-owner protected.
-members.delete('/:userId', requireRole('owner'), async (c) => {
+members.delete('/:userId', requireCapability('members.remove'), async (c) => {
   const orgId = c.req.param('id');
   const targetUserId = c.req.param('userId');
   if (!orgId || !targetUserId) return c.json({ error: 'missing_params' }, 400);
