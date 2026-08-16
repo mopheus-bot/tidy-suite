@@ -177,6 +177,36 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
       </form>
       <div id="status"></div>
       ${errorBlock}
+      <div class="login-divider"><span>or</span></div>
+      <form id="password-form" method="post" action="/api/customer/login" novalidate>
+        <div class="field">
+          <label for="email-password">Email address</label>
+          <input
+            type="email"
+            id="email-password"
+            name="email"
+            autocomplete="email"
+            inputmode="email"
+            required
+            value="${emailValue}"
+            placeholder="you@yourdomain.com"
+          />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            autocomplete="current-password"
+            required
+            minlength="12"
+            placeholder="At least 12 characters"
+          />
+        </div>
+        <button id="password-submit-btn" type="submit" class="cta">Sign in with password</button>
+      </form>
+      <div id="password-status"></div>
     </div>
     <script>
       (function() {
@@ -272,6 +302,95 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
           }).catch(function() {
             btn.disabled = false;
             btn.textContent = 'Send sign-in link';
+            status.innerHTML = '<div class="status status-error">Network error. Please try again.</div>';
+          });
+        });
+      })();
+    </script>
+    <script>
+      // v2 M2+ H7d.5 (2026-08-16) — Password sign-in handler.
+      // The password form posts to /api/customer/login
+      // (the H7b JSON endpoint). On success the endpoint
+      // sets the tidy_customer_session cookie + returns
+      // 200 {ok, customer, expiresAt}; the client navigates
+      // to /portal/dashboard. On 429 account_locked the
+      // response includes retryAfterMs — the page shows
+      // "Your account is temporarily locked. Try again in
+      // N minutes." with a count-down. On 401 no_password
+      // the page suggests the magic-link flow. On 401
+      // invalid_credentials the page shows a generic
+      // "Invalid email or password."
+      (function () {
+        var form = document.getElementById('password-form');
+        var emailInput = document.getElementById('email-password');
+        var pwInput = document.getElementById('password');
+        var btn = document.getElementById('password-submit-btn');
+        var status = document.getElementById('password-status');
+        if (!form || !emailInput || !pwInput || !btn || !status) return;
+        // Keep the email field in sync with the magic-link
+        // form's email field (so the user types once).
+        var mlEmail = document.getElementById('email');
+        if (mlEmail) {
+          mlEmail.addEventListener('input', function () {
+            if (document.activeElement !== emailInput) {
+              emailInput.value = mlEmail.value;
+            }
+          });
+          emailInput.addEventListener('input', function () {
+            if (document.activeElement !== mlEmail) {
+              mlEmail.value = emailInput.value;
+            }
+          });
+        }
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          btn.disabled = true;
+          btn.textContent = 'Signing in…';
+          status.innerHTML = '';
+          var email = emailInput.value.trim().toLowerCase();
+          var password = pwInput.value;
+          if (!email || !password) {
+            btn.disabled = false;
+            btn.textContent = 'Sign in with password';
+            status.innerHTML = '<div class="status status-error">Enter your email and password.</div>';
+            return;
+          }
+          fetch('/api/customer/login', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email, password: password })
+          }).then(function (r) {
+            return r.json().then(function (body) { return { ok: r.ok, status: r.status, body: body }; });
+          }).then(function (res) {
+            if (res.ok) {
+              // Success — the cookie was set on the
+              // response. Navigate to /portal/dashboard.
+              // bfcache-bust per the cross-project memory.
+              window.location.href = '/portal/dashboard?b=' + Date.now();
+              return;
+            }
+            btn.disabled = false;
+            btn.textContent = 'Sign in with password';
+            if (res.status === 429 && res.body && res.body.error === 'account_locked') {
+              // v2 M2+ H7d.5 — Account locked UX. The
+              // retryAfterMs is the time until the lock
+              // expires; show a friendly "Try again in N
+              // minutes" message.
+              var retryMs = (res.body && res.body.retryAfterMs) || 15 * 60 * 1000;
+              var retryMin = Math.max(1, Math.ceil(retryMs / 60000));
+              status.innerHTML = '<div class="status status-error">Your account is temporarily locked because of too many failed sign-in attempts. Try again in ' + retryMin + ' minute' + (retryMin === 1 ? '' : 's') + '.</div>';
+            } else if (res.status === 401 && res.body && res.body.error === 'no_password') {
+              // No password is set for this account —
+              // suggest the magic-link flow.
+              status.innerHTML = '<div class="status status-info">No password is set for this account. Use the magic-link sign-in above to sign in.</div>';
+            } else {
+              var msg = (res.body && (res.body.message || res.body.error)) || 'Could not sign in. Please try again.';
+              status.innerHTML = '<div class="status status-error">' + msg + '</div>';
+            }
+          }).catch(function () {
+            btn.disabled = false;
+            btn.textContent = 'Sign in with password';
             status.innerHTML = '<div class="status status-error">Network error. Please try again.</div>';
           });
         });

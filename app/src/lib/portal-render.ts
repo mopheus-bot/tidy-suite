@@ -662,6 +662,32 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
 .session-revoke-status-error {
   color: var(--danger);
 }
+/* v2 M2+ H7d.5 (2026-08-16) — The "or" divider between
+   the magic-link form and the password form on
+   /portal/login. A horizontal line with the word "or"
+   centered. The line uses the same border color as the
+   rest of the card primitives. */
+.login-divider {
+  display: flex;
+  align-items: center;
+  margin: 24px 0;
+  color: rgba(36, 21, 56, 0.5);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(36, 21, 56, 0.12);
+}
+.login-divider span {
+  padding: 0 12px;
+}
 /* v2 M2+ H7c.3c (2026-08-16) — The /portal/settings/
    password page. The 5 password rules flip from gray
    (not met) to green (met) as the customer types. */

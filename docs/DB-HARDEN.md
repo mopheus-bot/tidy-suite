@@ -100,7 +100,7 @@ The current test count is **1328** (after H7a + H7b SHIPPED 2026-08-16; was 1289
 | H7d.2 (/portal/messages pagination) | +4 (listMessagesPage helper + "Load older" + "Load newer" + .messages-nav + 4 source-read tests) | 1393 |
 | H7d.3 (/portal/messages customer reply) | +6 (POST /api/customer/messages + createCustomerMessage helper + reply form + .reply-form CSS + customer_replied audit + 6 source-read tests) | 1399 |
 | H7d.4 (/portal/settings sub-nav + active sessions page) | +6 (overview + sessions + revoke endpoint + listCustomerPortalSessions + revokeCustomerPortalSession + renderSettingsNav + 6 source-read tests) | 1405 |
-| H7d.5 (password login form + account locked UX) | +7 (password form + lockout UX + POST /api/customer/login integration + 7 tests) | TBD |
+| H7d.5 (password login form + account locked UX) | +7 (password form + "or" divider + lockout UX + no_password UX + .login-divider CSS + 7 source-read tests) | 1412 |
 | H7d.6 (forgot email recovery on /portal/login) | +3 ("Help" affordance + the org-contact display + 3 tests) | TBD |
 | H7d.7 (Turnstile on /portal/login) | +4 (Turnstile widget on both forms + server-side validation + 4 tests) | TBD |
 | H7d.8 (H7d session closeout) | +2 (DB-HARDEN §7.13 closeout + version bump + 2 tests) | TBD |
@@ -2193,6 +2193,34 @@ H7d.4 ships the /portal/settings sub-nav + the active sessions page. Resolves §
 **App version:** unchanged (v0.9.7). H7d.4 is a feature addition; no user-facing regression.
 
 **Gaps remaining:** #7 (forgot email), #8 (Turnstile), #10 (account locked UX). H7d.5 (password login form + lockout UX) is next.
+
+### 7.13.5 H7d.5 — SHIPPED 2026-08-16 (password login form + account locked UX)
+
+H7d.5 adds the "Sign in with password" form to /portal/login + surfaces the account-locked UX. Resolves §7.12 gap #10 (the 5-fail/15-min password lockout). The H7b `POST /api/customer/login` endpoint already exists; H7d.5 is the UI surface + the friendly error states.
+
+**Scope:**
+
+- **`src/routes/portal.ts`** (extended) — the `renderLoginPage` function now renders BOTH the magic-link form (above) AND a "Sign in with password" form (below), separated by an "or" divider. The 2 email fields are kept in sync (the user types once; typing in one updates the other). The password form posts to `/api/customer/login` (the H7b endpoint). The inline script handles 4 response cases:
+  - 200: navigate to `/portal/dashboard?b=<ts>` (bfcache-bust per the cross-project memory).
+  - 429 `account_locked`: show "Your account is temporarily locked because of too many failed sign-in attempts. Try again in N minute(s)." with `N` from the response's `retryAfterMs`.
+  - 401 `no_password`: show "No password is set for this account. Use the magic-link sign-in above to sign in." (the customer hasn't set a password yet; the magic-link flow is the right path).
+  - 401 `invalid_credentials` (or any other error): show the response's message (default: "Could not sign in. Please try again.").
+- **`src/lib/portal-render.ts`** (extended) — added the `.login-divider` CSS: a horizontal line with the word "or" centered between the 2 forms. Uses the same border color as the rest of the card primitives.
+- **`src/__tests__/v2-m2-plus-h7d5-password-login.test.ts`** (NEW) — 7 source-read tests on the 2 source files + the DB-HARDEN closeout. 1405 → 1412 tests.
+
+**Why a separate form (not a tabbed UI or a single "use password" toggle):** A separate form is the simplest, most discoverable UX — the user sees both options at a glance. The "tabbed UI" pattern hides the password option behind a click (the user has to know it exists). The customer may not know that the H7c.3c /portal/settings/password page exists; surfacing the password login on /portal/login is the better discovery.
+
+**Why the email field is shared (not duplicated):** Two separate email fields would force the user to type their email twice. The inline script syncs them (typing in one updates the other). The user types their email once, then picks the auth method (magic-link or password).
+
+**Why the account-locked message uses `retryAfterMs` (not a fixed 15 minutes):** The H7b lockout is `min(2^failures, 15)` minutes (exponential backoff capped at 15). The exact remaining time is in the response's `retryAfterMs`. Using the response value (not a hardcoded "15 minutes") is honest — the customer sees the real time, not a worst-case estimate.
+
+**Why the 401 `no_password` suggests the magic-link flow:** A customer with `customer_credentials.portalAccessEnabled=1` but no password row is a "magic-link-only" customer. The /portal/settings/password page lets them set a password for future use. For v1 sign-in, the magic-link is the only option. The 401 message tells them this without confusion.
+
+**Tests:** 7 new (1405 → 1412). All pass. Typecheck + lint clean (0 new errors, 0 new warnings).
+
+**App version:** unchanged (v0.9.7). H7d.5 is a feature addition; no user-facing regression.
+
+**Gaps remaining:** #7 (forgot email), #8 (Turnstile). H7d.6 (forgot email) is next.
 
 ---
 
