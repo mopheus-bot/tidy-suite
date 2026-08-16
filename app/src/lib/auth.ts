@@ -14,13 +14,13 @@
  */
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { magicLink } from 'better-auth/plugins';
+import { magicLink, twoFactor } from 'better-auth/plugins';
 import { and, desc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
 import { trySendEmail } from './email';
-import { crewInvite, welcomeEmail, passwordReset, verifyEmail } from './email-templates';
+import { crewInvite, welcomeEmail, passwordReset, verifyEmail, mfaBackupCodesRegenerated } from './email-templates';
 import { notifyWhiteGloveSignup } from './crm';
 
 function generateId(): string {
@@ -104,6 +104,11 @@ export function createAuth(env: Env) {
         session: schema.session,
         account: schema.account,
         verification: schema.verification,
+        // v2 M2+ H1c (2026-08-15) — TOTP MFA. The twoFactor plugin
+        // owns this table. Adding it to the drizzleAdapter schema
+        // is what wires the plugin to our hand-written drizzle
+        // table (see src/db/schema.ts `twoFactor`).
+        twoFactor: schema.twoFactor,
       },
     }),
     emailAndPassword: {
@@ -252,6 +257,52 @@ export function createAuth(env: Env) {
             console.error('Failed to send crew magic link', email, err);
           }
         },
+      }),
+      // v2 M2+ H1c (2026-08-15) — TOTP MFA.
+      //
+      // Per DB-HARDEN.md §1.12 + Q1.1 (locked 2026-08-15): TOTP-based
+      // MFA is OPTIONAL for Solo / Pro / Business tiers, REQUIRED
+      // for the Corporate tier. The org-tier gate is enforced by
+      // the `requireMfaComplete` middleware in `auth-middleware.ts`
+      // (which reads `isMfaRequiredForOrg(orgTier)` from
+      // `lib/auth-mfa.ts`); this plugin is tier-agnostic and just
+      // provides the TOTP primitives.
+      //
+      // Config (locked 2026-08-15):
+      //   - issuer 'TidySuite' — what shows in the user's
+      //     authenticator app (Authy, 1Password, etc.).
+      //   - totpOptions: 6-digit, 30s period (RFC 6238 default).
+      //   - backupCodeOptions: 10 codes per enrollment, generated
+      //     by better-auth's built-in helper. The codes are 8 chars
+      //     of base32 (no case ambiguity at transcribe-time).
+      //   - twoFactorCookieMaxAge 600: 10 min between sign-in and
+      //     the TOTP verify. After that the session is invalidated
+      //     and the user re-signs-in. Matches the Workday/Asana
+      //     pattern.
+      //   - accountLockout (5/15 min): 5 consecutive failed TOTP
+      //     or backup-code attempts -> 15 min lock. Resets on the
+      //     next successful verify. Matches the brute-force
+      //     lockout shape from H1a (auth-rate-limit.ts).
+      //   - skipVerificationOnEnable: false — the user MUST enter
+      //     a valid code to confirm enroll. Without this, a user
+      //     could click "Enable 2FA", see the QR code, and never
+      //     set up their authenticator — the enrollment would
+      //     succeed with a secret they don't own.
+      //   - allowPasswordless: false — Tidy users always have a
+      //     password (per H1a complexity rules). passkey-only
+      //     users are not in scope.
+      twoFactor({
+        issuer: 'TidySuite',
+        totpOptions: { digits: 6, period: 30 },
+        backupCodeOptions: { length: 10 },
+        twoFactorCookieMaxAge: 600,
+        accountLockout: {
+          enabled: true,
+          maxFailedAttempts: 5,
+          durationSeconds: 60 * 15,
+        },
+        skipVerificationOnEnable: false,
+        allowPasswordless: false,
       }),
     ],
     advanced: {

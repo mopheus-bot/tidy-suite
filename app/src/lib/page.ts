@@ -2816,6 +2816,77 @@ input[type="date"].form-search,
    here"). */
 .toast.toast-verify { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, var(--ink-2)); }
 
+/* v2 M2+ H1c (2026-08-15) — TOTP MFA / 2FA surfaces.
+   Reused by /app/2fa-enroll, /app/2fa-challenge, and the
+   MFA card on /app/settings/security. The QR frame holds
+   the otpauth:// URI as a data-URL image; the backup-code
+   grid is a 2-col CSS grid with the brand --font-mono; the
+   required-banner is the blocking-modal variant of the
+   .toast.toast-verify banner (purple-tinted vs amber). */
+.mfa-qr-frame {
+  width: 200px;
+  height: 200px;
+  background: var(--paper);
+  border: 1px solid var(--border, var(--rule));
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+}
+.mfa-qr-frame img,
+.mfa-qr-frame canvas {
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+}
+.backup-code-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 16px 0;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+}
+.mfa-code-cell {
+  padding: 8px 12px;
+  background: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: var(--paper);
+  text-align: center;
+  user-select: all;
+}
+.mfa-required-banner {
+  border: 1px solid color-mix(in srgb, var(--amber) 60%, var(--rule));
+  background: color-mix(in srgb, var(--amber) 12%, var(--ink-2));
+  color: var(--paper);
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.mfa-required-banner strong { color: var(--amber); }
+.mfa-required-banner a { color: var(--amber); text-decoration: underline; }
+.settings-card-mfa-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.settings-card-mfa-status[data-on="true"] {
+  background: color-mix(in srgb, #6bbf8a 18%, var(--ink-2));
+  color: #6bbf8a;
+}
+.settings-card-mfa-status[data-on="false"] {
+  background: color-mix(in srgb, var(--paper-3) 14%, var(--ink-2));
+  color: var(--paper-3);
+}
+
 .auth-footer { margin-top: 24px; text-align: center; font-size: 13px; color: var(--paper-3); }
 .auth-footer a { color: var(--paper-2); }
 .auth-footer a:hover { color: var(--paper); }

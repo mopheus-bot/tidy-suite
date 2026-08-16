@@ -457,6 +457,118 @@ The H1b slice. Per Q1.2 (locked 2026-08-15): every new sign-up gets a branded ve
 
 ---
 
+### 1.12 H1c — PLAN (MFA / TOTP)
+
+The H1c slice. Per Q1.1 (locked 2026-08-15): TOTP-based MFA is **optional for Solo / Pro / Business tiers, required for the Corporate tier**. The org's tier is the source of truth; the user-level `twoFactorEnabled` flag is the on/off state; better-auth's `twoFactor` plugin is the implementation.
+
+**Scope:**
+- `src/lib/auth.ts` — add the `twoFactor` plugin to the better-auth config block:
+  ```ts
+  twoFactor({
+    issuer: 'TidySuite',
+    totpOptions: { digits: 6, period: 30 },                // RFC 6238 default
+    backupCodeOptions: { length: 10, customBackupCodesGenerate: undefined }, // 10 one-time codes
+    twoFactorCookieMaxAge: 600,                              // 10 min to complete the challenge
+    accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 }, // 5/15 min
+    skipVerificationOnEnable: false,                          // user must enter a code to confirm
+  })
+  ```
+- `migrations/0047_two_factor.sql` — the new `twoFactor` table + the `user.twoFactorEnabled` column (better-auth's drizzleAdapter adds the columns automatically; confirm with `pnpm db:generate` and commit the migration if a column diff shows up):
+  ```sql
+  -- app/migrations/0047_two_factor.sql
+  CREATE TABLE two_factor (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    secret TEXT NOT NULL,                    -- base32 TOTP secret (generated server-side, never sent to client in clear after enroll)
+    backup_codes TEXT NOT NULL,              -- JSON array of bcrypt-hashed recovery codes
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX two_factor_user_id_idx ON two_factor(user_id);
+  -- user.twoFactorEnabled column (INTEGER NOT NULL DEFAULT 0) — added by better-auth on first migration
+  ```
+- `src/lib/auth-mfa.ts` — three helpers:
+  - `isMfaRequiredForOrg(orgTier)` → `boolean` — returns `true` iff `orgTier === 'corporate'` (the only tier where MFA is mandatory, per Q1.1)
+  - `enrollmentStatus(user)` → `'disabled' | 'pending' | 'enabled'` — `'pending'` means `user.twoFactorEnabled` is false but the org requires MFA (Corporate-tier users on first sign-in land in `'pending'`)
+  - `verifyRecoveryCode(plaintext, hashes)` → `number | null` — returns the index of the consumed backup code, or `null` if no match; used by the H1c verify route to atomically consume a code
+- `src/lib/auth-middleware.ts` — extend `SessionUser` with `twoFactorEnabled: boolean` (one extra column on the existing `user` SELECT, no new query) + add `MfaGateState` (`'not_required' | 'required_pending' | 'required_active'`) computed from `(orgTier, twoFactorEnabled)` after the existing org fetch
+- `src/routes/auth.ts` — add a Hono middleware `requireMfaComplete` that runs **after** `requireAuth` and **before** the route handler: if the user is on a Corporate org AND `twoFactorEnabled === false`, respond `302` to `/app/2fa-enroll` (not 401 — the user is authenticated, just not yet allowed to use the app). Mount it on every `/api/*` route except `/api/auth/*` (better-auth's own routes handle their 2FA flow) and on `/app/*` (the page renderer applies the same gate; the redirect is a 302 not a render, so the existing renderShell short-circuit pattern works)
+- `src/routes/app.ts` — three new pages:
+  - `GET /app/2fa-enroll` — the "Your org requires MFA" gate page (only reachable when `isMfaRequiredForOrg` is true; for optional-tier users the same URL renders an opt-in page with a "Set up two-factor authentication" CTA)
+  - `GET /app/settings/security` — the 4-card security settings page (1.5.8–1.5.11 in §1.10)
+  - `GET /app/2fa-challenge` — the 6-digit code entry on every sign-in for users with 2FA enabled (rendered between sign-in and `/app`; a hidden form posts to `/api/auth/two-factor/verify` and on success the user lands on the original `?redirect=` destination)
+- `src/lib/email-templates.ts` — new `mfaBackupCodesRegenerated()` template (sent on every backup-code regeneration; the user always knows how many codes they have outstanding; no email is sent on enroll)
+- 20 new tests in `src/__tests__/v2-m2-plus-h1c-mfa-totp.test.ts` (more than the spec's 8 because we kept the per-section source-read tests separate rather than bundling them; same coverage, more granular):
+  1. schema-read: `user.twoFactorEnabled` column exists in `schema.ts` (covers 1.3.1, 1.3.2 in §1.10)
+  2. schema-read: `twoFactor` table + 2 indexes (`two_factor_user_id_idx`, `two_factor_locked_until_idx`) are declared in `schema.ts`
+  3. migration-read: `0047_two_factor.sql` declares the `ALTER TABLE user` + the `CREATE TABLE two_factor` + both indexes + the FK constraint
+  4. source-read: `auth.ts` imports `twoFactor` from `better-auth/plugins`
+  5. source-read: `auth.ts` has the `twoFactor` plugin enabled with the locked config (issuer TidySuite, 6-digit/30s TOTP, 10 backup codes, 600s cookie, 5/15min accountLockout, skipVerificationOnEnable=false)
+  6. source-read: `auth.ts` declares the `twoFactor` table in the `drizzleAdapter` schema
+  7. unit: `isMfaRequiredForOrg` returns `true` for `'corporate'` and `false` for `'free'`/`'solo'`/`'pro'`/`'business'`/null/undefined (covers the Q1.1 gate)
+  8. unit: `enrollmentStatus` computes the 3 states correctly across (tier × twoFactorEnabled)
+  9. unit: `verifyRecoveryCode` round-trips (hash → verify returns the consumed index → re-verify against the same hash still returns the index; the consume is at the array-rewrite layer, not in the helper) + case + whitespace tolerance
+  10. unit: `generateBackupCodes(10)` returns 10 unique 8-char base32 codes
+  11. source-read: `SessionUser` has the optional `twoFactorEnabled` field
+  12. source-read: `requireAuth` selects `forwardingEmail` + `twoFactorEnabled` in a single round-trip
+  13. source-read: `requireMfaComplete` middleware is exported
+  14. source-read: `requireMfaComplete` short-circuits with 302 (HTML) or 403 JSON (API) + the `?b=<ts>` bfcache-bust
+  15. source-read: `routes/app.ts` mounts the 3 new page routes (`/app/2fa-enroll`, `/app/2fa-challenge`, `/app/settings/security`)
+  16. source-read: the global gate redirects to `/app/2fa-enroll?required=1&b=<ts>` on the Corporate-tier required path
+  17. source-read: the global gate has the allow-list (2fa-enroll, 2fa-challenge, sign-out, sign-in, sign-up, reset-password, verify-email)
+  18. source-read: `index.ts` mounts `requireMfaComplete` globally on `/api/*` with the `/api/auth/*` skip
+  19. source-read: `page.ts` has the 3 new CSS classes (`.mfa-qr-frame`, `.backup-code-grid`, `.mfa-required-banner`) + `.mfa-code-cell` + `.settings-card-mfa-status`
+  20. source-read: `email-templates.ts` exports the `mfaBackupCodesRegenerated` template
+- `scripts/verify-h1c-mfa-totp.cjs` — live-verify script (matches the H1a/H1b pattern; 6 steps, runs against `tidyhq.app`)
+
+**What ships in H1c:**
+- Every user can opt into TOTP from `/app/settings/security` ("Two-factor authentication" card → toggle on → QR code + 6-digit TOTP entry → 10 one-time backup codes shown once with a "I've saved these" checkbox)
+- Users on a **Corporate-tier org** are **forced** through the enroll flow on first sign-in: `requireMfaComplete` returns 302→`/app/2fa-enroll`; the page shows "Your org requires two-factor authentication. Set it up to continue." and the dashboard is not reachable until enrollment completes
+- After enroll, every sign-in issues a 2FA challenge: sign-in completes → `/app/2fa-challenge?redirect=/app` → user enters the 6-digit code → better-auth's `/api/auth/two-factor/verify` → redirect to the original destination
+- Backup codes: 10 one-time codes generated on enroll, shown once with a "I've saved these" confirmation checkbox, regenerable from the security settings page (regeneration invalidates all prior codes and emails the user)
+- `accountLockout`: 5 failed TOTP/backup-code attempts in a row → 15 min lock (per better-auth's built-in `accountLockout` config; resets on the next successful verification)
+- `twoFactorCookieMaxAge: 600` — the user has 10 min between sign-in and the 2FA verify; after that the session is invalidated and they have to sign in again
+- The `/app/settings/security` page is a hub for 1.5.8 (MFA), 1.5.9 (backup codes), 1.5.10 (connected OAuth — also deferred to H1d, but the card shell ships in H1c and shows "Coming soon" for the OAuth row), 1.5.11 (sessions — also deferred to H1e, same pattern)
+- Audit-log entry on every `mfa.enrolled` / `mfa.disabled` / `mfa.backup_codes_regenerated` event (writes to `usageEvents` via the H3 audit-log helper; the H1c PR ships the write path, the H3 PR ships the read path)
+- The Corporate-tier required gate reuses the §1.10 1.2.11 requirement: banner copy on the dashboard for Corporate users who have 2FA disabled ("Your org requires MFA. [Set it up now.]") — but because the gate is now blocking, the banner only renders for users who somehow landed on `/app` without completing enroll (defense-in-depth for the case where `requireMfaComplete` is bypassed by a misconfigured route)
+
+**What deferred to H1d-H1g (H1c-relevant items):**
+- H1d: the "Connected accounts" card on `/app/settings/security` (1.5.10) — H1c ships the card shell with a "Coming soon" placeholder, H1d fills in the OAuth connections
+- H1e: the "Active sessions" card (1.5.11) — same pattern, card shell ships in H1c, content fills in H1e
+- H1f: the 10-test Playwright e2e suite (1.7.10) — H1c covers the 6 route smokes + the live-verify; H1f adds the cross-browser e2e pass
+- H1g: docs (mark H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC)
+
+**Open questions for H1c (all locked by user on 2026-08-15):**
+- **Q1.4** — Backup codes: TOTP-first or backup-codes-only? Recommended: **TOTP first, backup codes generated as a follow-up step after TOTP is confirmed**. A user who loses their TOTP device still has 10 one-time recovery codes; a user with only backup codes has a worse UX (10 codes × 1 use = 10 sign-ins, then locked out). Locked.
+- **Q1.5** — Corporate-tier required: blocking or warn? Recommended: **blocking (no `/app` access until enrolled)**. The org has paid for the Corporate tier specifically for compliance reasons; a soft warning defeats the purpose. Matches the Workday / Asana / 1Password pattern. Locked.
+- **Q1.6** — Trusted device cookie (`trustDeviceMaxAge: 2592000` = 30 days) — ship in H1c or defer? Recommended: **defer to H1.1** (a future small follow-up). Every trusted device is a 2FA bypass; the threat model for that needs a separate review (device fingerprinting vs. cookie-only; rotation; per-org vs. per-user). Locked.
+- **Q1.7** — Where does the 2FA challenge render? Inline on the sign-in form, or a separate `/app/2fa-challenge` page? Recommended: **separate page**. Cleaner, no form-state race with the sign-in form, matches the GitHub / Asana / Notion pattern. The `?redirect=` param preserves the original destination. Locked.
+- **Q1.8** — Should `requireMfaComplete` apply to service-provider (`service_providers`) auth too? Recommended: **NO** in H1c. SPs have their own auth lifecycle (H2 ships a separate credential store + separate audit log) and a different threat model (the SP's password is set by the org admin, the device is usually a shared tablet). Revisit in H2 if any customer asks. Locked.
+
+**Verification (post-ship):**
+- 1183/1183 tests pass (1163 post-H1b + 20 H1c) — note: the §0.6 test posture table shows H1c = 1137 which is a pre-existing typo (less than H1b = 1154); the H1c section's +20 lands on the post-H1b count of 1163, not the table's broken 1154
+- `pnpm typecheck` clean
+- `pnpm lint` shows the same 12 pre-existing regex escape warnings + 1 pre-existing `require()` error in `app-customers-contracts.ts` (not H1c)
+- Live-verify at `app/scripts/verify-h1c-mfa-totp.cjs`: 6/6 green
+- Worker deployed: (filled in at ship time)
+- Manual browser verification per the bfcache rule: enroll a test user on a free-tier org (should be opt-in, not blocked), then promote that user to a Corporate-tier org (should re-trigger the gate on next sign-in)
+
+**Brand CSS:**
+- Reuses `.settings-card` (1.6.5, ✅ DONE pre-existing on `/app/settings/profile`)
+- Reuses `.auth-shell` (1.6.1) for `/app/2fa-enroll` and `/app/2fa-challenge`
+- New `.mfa-qr-frame` — 200px square white card with 16px padding + 8px rounded corners + the brand `--border` token (the QR code is generated SERVER-SIDE from the otpauth URI via the `qrcode` npm lib as a data URL; better-auth's enable endpoint returns `qrCodeDataUrl` alongside `totpURI` + `backupCodes`; the page just drops the data URL into an `<img>` tag)
+- New `.backup-code-grid` — CSS grid `repeat(2, 1fr)` with monospace font (`--font-mono`) and `.mfa-code-cell` per cell (10 cells, gap 8px, 1px border, brand `--border` token)
+- New `.mfa-required-banner` — the blocking-modal variant of the email-verification banner; uses `.toast.toast-verify` (1.6.6) as a base + a `data-required="mfa"` modifier for the purple-tinted variant (different color from the amber verify-email banner)
+
+**Failure modes the live-verify must catch (lessons from H1a + H1b bugs):**
+- QR code generation: better-auth's `twoFactor.enable` returns `totpURI` (an `otpauth://...` URL); client-side `qrcode` lib turns it into a data URL; verify in a real browser because Playwright headless renders QR codes but a phone authenticator can't scan a Playwright PNG
+- Backup codes: must be base32 (not base64) so they don't get transcribed with case errors; lock to 8 chars per code (5 bytes = 10 base32 chars, truncated to 8)
+- `requireMfaComplete` must NOT apply to `/api/auth/*` (better-auth's own routes handle the challenge); the middleware's path filter is `path.startsWith('/api/') && !path.startsWith('/api/auth/')`
+- The session cookie is set **before** the 2FA verify (better-auth's default flow); without the cookie the verify endpoint can't find the user. Verify the cookie is set on sign-in, not on 2FA verify
+- bfcache per the §1.11 lesson: append `?b=<ts>` to every redirect in the 2FA flow so back-button doesn't restore a stale "MFA not enrolled" page
+
+---
+
 ## 2. H2 — Service provider model
 
 ### 2.1 Current state

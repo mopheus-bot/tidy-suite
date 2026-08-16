@@ -454,6 +454,65 @@ Sent via ${FROM_NAME}
 }
 
 /**
+ * v2 M2+ H1c (2026-08-15) — MFA backup codes regenerated.
+ *
+ * Per DB-HARDEN.md §1.12 + the "10 backup codes" rule: every
+ * time the user regenerates their recovery codes (from
+ * /app/settings/security), we email them a heads-up. The user
+ * always knows how many codes they have outstanding (the
+ * emails are a paper trail, not the storage).
+ *
+ * What this email does NOT do:
+ *   - It does NOT include the new codes. The codes are
+ *     shown ONCE on the security settings page right after
+ *     generation. The email is a "you just did this; your
+ *     old codes are now invalid" heads-up.
+ *   - It does NOT include a link to disable 2FA. If a bad
+ *     actor triggered this, they'd already be in the user's
+ *     session; a disable link in the email would just give
+ *     them a second path.
+ *
+ * Per project rule: the only email on a the authoring agent public
+ * surface is `morgan@tidyhq.app`. The email-tables are
+ * internal-facing. So the FROM here is just FROM_NAME (which
+ * is whatever the org's emailFrom is set to — see
+ * `lib/email.ts`). No the authoring agent surface is touched.
+ */
+export function mfaBackupCodesRegenerated(input: {
+  firstName: string;
+  /** ISO 8601 timestamp of when the codes were regenerated. */
+  regeneratedAt: string;
+}): { subject: string; html: string; text: string } {
+  const subject = 'Your TidySuite backup codes were regenerated';
+  const friendlyTime = new Date(input.regeneratedAt).toUTCString();
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:30px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">New recovery codes.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">Hi ${escapeHtml(input.firstName)} — your two-factor authentication backup codes were regenerated ${escapeHtml(friendlyTime)}. Your 10 old codes no longer work; if you saved any of them, delete them now.</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">If you didn't trigger this, sign in to <a href="https://tidyhq.app/app/settings/security" style="color:${COLORS.primary};">your security settings</a> and disable 2FA, then re-enable it. Someone may have accessed your account.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `New recovery codes.
+
+Hi ${input.firstName} — your two-factor authentication backup codes were regenerated ${friendlyTime}. Your 10 old codes no longer work; if you saved any of them, delete them now.
+
+If you didn't trigger this, sign in to https://tidyhq.app/app/settings/security and disable 2FA, then re-enable it. Someone may have accessed your account.
+
+Sent via ${FROM_NAME}
+`;
+  return { subject, html, text };
+}
+
+/**
  * Day-0 welcome email. Sent immediately after the org is auto-created
  * by `databaseHooks.user.create.after` in `lib/auth.ts`. Confirms the
  * 14-day Business trial is live and points the operator at the

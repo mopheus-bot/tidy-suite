@@ -25,6 +25,7 @@ import { EMPTY_ONBOARDING, type OnboardingState } from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middleware';
 import { verificationGate } from '../lib/auth-email-verify';
+import { enrollmentStatus } from '../lib/auth-mfa';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import {
   computeDashboardTransition,
@@ -69,22 +70,94 @@ app.use('*', async (c, next) => {
     // from the user table so the verification gate (see
     // lib/auth-email-verify.ts) can run on every /app page.
     // One extra SELECT per request, indexed by PK.
+    //
+    // v2 M2+ H1c (2026-08-15) — also load twoFactorEnabled so
+    // the MFA gate (lib/auth-mfa.ts `isMfaRequiredForOrg`) can
+    // run on every /app page. Same PK lookup, one extra column.
     if (u) {
       const db = getDb(c.env.DB);
       const row = await db
         .select({
           emailVerified: schema.user.emailVerified,
           createdAt: schema.user.createdAt,
+          twoFactorEnabled: schema.user.twoFactorEnabled,
         })
         .from(schema.user)
         .where(eq(schema.user.id, u.id))
         .limit(1);
       u.emailVerified = row[0]?.emailVerified ?? false;
       u.createdAt = row[0]?.createdAt ?? null;
+      u.twoFactorEnabled = row[0]?.twoFactorEnabled ?? false;
     }
     c.set('user', u);
   } catch {
     c.set('user', null);
+  }
+  await next();
+});
+
+// v2 M2+ H1c (2026-08-15) — TOTP MFA gate.
+//
+// Per DB-HARDEN.md §1.12 + Q1.1 (locked 2026-08-15): TOTP MFA is
+// REQUIRED for the Corporate tier. The gate fires when the user
+// is on a Corporate-tier org AND has not enabled MFA. The user
+// is 302'd to /app/2fa-enroll.
+//
+// This middleware sits between the session-resolver above and
+// the per-route handlers. The exceptions (the user must be
+// able to reach /app/2fa-enroll + /app/2fa-challenge to
+// complete the flow, and /app/sign-out as an escape hatch)
+// are explicit allow-lists below.
+app.use('*', async (c, next) => {
+  const path = c.req.path;
+  // Allow-list: these paths are part of the MFA flow or the
+  // escape hatch. The gate must not block them.
+  if (
+    path === '/app/2fa-enroll' ||
+    path.startsWith('/app/2fa-enroll?') ||
+    path === '/app/2fa-challenge' ||
+    path.startsWith('/app/2fa-challenge?') ||
+    path === '/app/sign-out' ||
+    path.startsWith('/app/sign-out?') ||
+    path === '/app/sign-in' ||
+    path.startsWith('/app/sign-in?') ||
+    path === '/app/sign-up' ||
+    path.startsWith('/app/sign-up?') ||
+    path === '/app/reset-password' ||
+    path.startsWith('/app/reset-password?') ||
+    path === '/app/verify-email' ||
+    path.startsWith('/app/verify-email?')
+  ) {
+    await next();
+    return;
+  }
+  // The middleware chain needs the user + the active org.
+  // We re-use the session-resolver result from the previous
+  // middleware (c.get('user')), and resolve the active org
+  // here (cheap — it's a PK + a cookie read).
+  const user = c.get('user');
+  if (!user) {
+    await next();
+    return;
+  }
+  // Compute the gate from the user fields + the org tier.
+  // If the user has not enabled 2FA but the org is Corporate,
+  // 302 to /app/2fa-enroll.
+  const db = getDb(c.env.DB);
+  const orgRows = await db
+    .select({ id: schema.organizations.id, tier: schema.organizations.tier })
+    .from(schema.organizations)
+    .innerJoin(schema.members, eq(schema.members.orgId, schema.organizations.id))
+    .where(eq(schema.members.userId, user.id))
+    .limit(1);
+  const orgTier = orgRows[0]?.tier ?? null;
+  const status = enrollmentStatus(orgTier, user.twoFactorEnabled ?? false);
+  if (status === 'pending') {
+    // The `?required=1` param tells the page to render the
+    // "Your org requires MFA" banner instead of the opt-in
+    // copy. The bfcache-bust ?b=<ts> prevents a back-button
+    // restore from showing a stale "MFA not required" page.
+    return c.redirect(`/app/2fa-enroll?required=1&b=${Date.now()}`, 302);
   }
   await next();
 });
@@ -2234,6 +2307,589 @@ function renderResetPasswordView(token: string, error: string | null): string {
   `;
   return renderShell({ title: 'Set a new password — TidySuite', body, env: 'signed-out', user: null });
 }
+
+// ============================================================================
+// v2 M2+ H1c (2026-08-15) — TOTP MFA enrollment + challenge + settings pages
+// ============================================================================
+
+/**
+ * GET /app/2fa-enroll
+ *
+ * Two flows:
+ *   - "pending" (Corporate tier, not yet enrolled): the global
+ *     gate in app.use('*', ...) redirects here with
+ *     `?required=1`. The page renders a "Your org requires MFA"
+ *     banner + an enrollment form (asks for password to confirm,
+ *     then on submit calls better-auth's /api/auth/two-factor/enable
+ *     to generate a TOTP secret + 10 backup codes; the response
+ *     is rendered into the same page as a QR code + code list +
+ *     a 6-digit TOTP verify form).
+ *   - "opt-in" (non-Corporate tier, not yet enrolled): the user
+ *     navigated here voluntarily. Same enrollment form, but the
+ *     copy says "Add an extra layer of security" instead of
+ *     "Your org requires MFA".
+ *
+ * The page is server-rendered for the password-prompt step, then
+ * the client-side JS calls /api/auth/two-factor/enable + renders
+ * the QR + codes. The 6-digit TOTP verify form posts to
+ * /api/auth/two-factor/verify-totp (better-auth's endpoint);
+ * on success, the page redirects to ?redirect=... or /app.
+ *
+ * Skip-list: the global /app/* gate excludes this path so the
+ * user can reach it.
+ */
+app.get('/2fa-enroll', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.redirect('/app/sign-in?b=' + Date.now(), 302);
+  }
+  // If the user has already enabled 2FA, they don't need to
+  // re-enroll — bounce them to the settings page.
+  if (user.twoFactorEnabled) {
+    return c.redirect('/app/settings/security?b=' + Date.now(), 302);
+  }
+  const url = new URL(c.req.url);
+  const required = url.searchParams.get('required') === '1';
+  return c.html(
+    renderTwoFactorEnrollView({
+      email: user.email,
+      required,
+      redirect: url.searchParams.get('redirect') ?? '/app',
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+/**
+ * GET /app/2fa-challenge
+ *
+ * Rendered when the user has 2FA enabled and is signing in.
+ * better-auth's twoFactor plugin handles the underlying
+ * challenge cookie; the /api/auth/two-factor/verify-totp
+ * endpoint accepts the 6-digit code. On success, the page
+ * redirects to ?redirect=... or /app.
+ *
+ * If the user has not enabled 2FA, bounce to the settings page
+ * (the challenge should never fire in that case).
+ */
+app.get('/2fa-challenge', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.redirect('/app/sign-in?b=' + Date.now(), 302);
+  }
+  if (!user.twoFactorEnabled) {
+    return c.redirect('/app/settings/security?b=' + Date.now(), 302);
+  }
+  const url = new URL(c.req.url);
+  return c.html(
+    renderTwoFactorChallengeView({
+      email: user.email,
+      redirect: url.searchParams.get('redirect') ?? '/app',
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+/**
+ * POST /app/2fa-enroll/enable
+ *
+ * Server-side wrapper around better-auth's
+ * /api/auth/two-factor/enable. We wrap it for one reason:
+ * better-auth's response includes `totpURI` (an `otpauth://`
+ * URL) but NOT a rendered QR code. The page needs a
+ * `qrCodeDataUrl` (a `data:image/png;base64,...` URL) to
+ * drop into an `<img>` tag. The server-side `qrcode` lib
+ * (already in dependencies for H1c) turns the otpauth URL
+ * into a PNG data URL in one round-trip.
+ *
+ * The body shape is the same as better-auth's: `{ password, issuer? }`.
+ * The response shape is the same plus `qrCodeDataUrl`.
+ *
+ * Note: this endpoint does NOT mark the user as 2FA-enabled
+ * on its own. Better-auth's plugin only sets
+ * `user.twoFactorEnabled = true` after the user confirms
+ * the TOTP code via /api/auth/two-factor/verify-totp. So
+ * the flow is:
+ *   1. POST /app/2fa-enroll/enable (this endpoint) — get
+ *      totpURI + backupCodes + qrCodeDataUrl. The
+ *      two_factor table row is created with `verified=false`.
+ *   2. User scans the QR + enters the 6-digit code.
+ *   3. POST /api/auth/two-factor/verify-totp — better-auth
+ *      verifies the code + sets user.twoFactorEnabled=true.
+ *   4. Client-side JS redirects to the original `?redirect=`.
+ */
+app.post('/2fa-enroll/enable', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
+  }
+  if (user.twoFactorEnabled) {
+    return c.json({ error: 'already_enabled', message: 'Two-factor authentication is already enabled.' }, 400);
+  }
+  let body: { password?: string; issuer?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_json', message: 'Body must be valid JSON.' }, 400);
+  }
+  if (!body.password || typeof body.password !== 'string') {
+    return c.json({ error: 'missing_password', message: 'Password is required.' }, 400);
+  }
+
+  // Call better-auth's enable endpoint. The catch-all handler
+  // at /api/auth/* in routes/auth.ts runs the twoFactor
+  // plugin's enableTwoFactor endpoint, which creates the
+  // two_factor table row with `verified=false` + the secret +
+  // the hashed backup codes.
+  const ba = createAuth(c.env);
+  // The twoFactor plugin requires a request-shaped object.
+  // We forward via a fresh Request with the same body.
+  const enableReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/two-factor/enable`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: c.req.header('cookie') ?? '' },
+    body: JSON.stringify({ password: body.password, issuer: body.issuer ?? 'TidySuite' }),
+  });
+  const enableResp = await ba.handler(enableReq);
+  if (!enableResp.ok) {
+    // Forward better-auth's error verbatim. The shape is
+    // typically `{ error: 'invalid_password' | ..., message }`.
+    const errText = await enableResp.text();
+    return new Response(errText, {
+      status: enableResp.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  const enableData = (await enableResp.json()) as { totpURI?: string; backupCodes?: string[] };
+  if (!enableData.totpURI || !enableData.backupCodes) {
+    return c.json(
+      { error: 'unexpected_response', message: 'Two-factor enable returned no totpURI/backupCodes.' },
+      500
+    );
+  }
+
+  // Render the QR code as a PNG data URL. The qrcode lib
+  // is small (~25kb) and synchronous — fine for a one-shot
+  // server-side render. We use the toDataURL API (returns
+  // a `data:image/png;base64,...` URL) so the client just
+  // drops it into an <img src=...>.
+  let qrCodeDataUrl: string;
+  try {
+    // Dynamic import to keep the cold-start small. The lib
+    // is in dependencies (added in H1c) and uses a Node-style
+    // require under the hood; Cloudflare Workers' nodejs
+    // compat shim handles it.
+    const QRCode = await import('qrcode');
+    qrCodeDataUrl = await QRCode.toDataURL(enableData.totpURI, {
+      errorCorrectionLevel: 'M',
+      width: 200,
+      margin: 1,
+    });
+  } catch (err) {
+    console.error('Failed to render QR code for 2fa enroll', err);
+    // Fall back to returning the totpURI only — the page has
+    // a fallback that shows the URI as text + the secret.
+    qrCodeDataUrl = '';
+  }
+
+  return c.json({
+    totpURI: enableData.totpURI,
+    backupCodes: enableData.backupCodes,
+    qrCodeDataUrl,
+  });
+});
+
+/**
+ * GET /app/settings/security
+ *
+ * The 4-card security settings page (per DB-HARDEN.md §1.5.8–1.5.11).
+ * H1c ships:
+ *   - MFA card (toggle on / off; on-enroll jumps to /app/2fa-enroll)
+ *   - Backup codes card (placeholder; full UI lands in H1.1)
+ *   - Connected accounts card (placeholder for H1d)
+ *   - Active sessions card (placeholder for H1e)
+ *
+ * H1c is a slice — only the MFA card is fully wired. The other
+ * three ship as card shells with "Coming soon" placeholders so
+ * the page has a stable layout that H1d / H1e can fill in
+ * without re-doing the chrome.
+ */
+app.get('/settings/security', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.redirect('/app/sign-in?b=' + Date.now(), 302);
+  }
+  return c.html(
+    renderSecuritySettingsView({
+      email: user.email,
+      twoFactorEnabled: user.twoFactorEnabled ?? false,
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+/**
+ * Render /app/2fa-enroll. Two states:
+ *   - step='password' (default): a password form to confirm
+ *     the enrollment. On submit, the client-side JS POSTs to
+ *     /api/auth/two-factor/enable with { password, issuer: 'TidySuite' }
+ *     and re-renders the page with step='qr'.
+ *   - step='qr': the QR code (data URL) + 10 backup codes +
+ *     6-digit TOTP verify form. The verify form POSTs to
+ *     /api/auth/two-factor/verify-totp.
+ */
+function renderTwoFactorEnrollView(props: {
+  email: string;
+  required: boolean;
+  redirect: string;
+}): string {
+  const banner = props.required
+    ? `<div class="mfa-required-banner" role="alert">
+         <strong>Required.</strong> Your organization is on the Corporate tier, which requires two-factor authentication. Set it up to continue using TidySuite.
+       </div>`
+    : `<div class="mfa-required-banner" role="status">
+         <strong>Optional.</strong> Add an extra layer of security to your TidySuite account.
+       </div>`;
+  const body = `
+    <div class="auth-shell">
+      <div class="auth-card">
+        <div class="auth-brand">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+        </div>
+        <h1 id="form-title">Set up two-factor authentication</h1>
+        <p class="auth-sub" id="form-sub">${banner}</p>
+        <p class="auth-sub" id="form-sub-2">Signed in as <strong>${escape(props.email)}</strong>. Confirm your password to generate a TOTP secret + 10 one-time recovery codes.</p>
+        <div id="step-password">
+          <form id="enable-form" novalidate>
+            <div class="field">
+              <label for="f-password">Password</label>
+              <input id="f-password" name="password" type="password" required autocomplete="current-password" />
+            </div>
+            <div id="enable-error" class="error" role="alert"></div>
+            <div class="submit-row" style="margin-top:16px;">
+              <button class="btn btn-primary" type="submit" id="enable-btn">Generate codes</button>
+            </div>
+          </form>
+        </div>
+        <div id="step-qr" style="display:none;">
+          <p class="auth-sub">Scan this QR code with your authenticator app (Authy, 1Password, Google Authenticator):</p>
+          <div class="mfa-qr-frame" id="mfa-qr"></div>
+          <p class="auth-sub" style="margin-top:16px;">Or enter this secret manually:</p>
+          <pre id="mfa-secret" style="background:var(--ink-2);padding:12px;border-radius:6px;word-break:break-all;font-family:var(--font-mono,ui-monospace,monospace);font-size:13px;"></pre>
+          <p class="auth-sub" style="margin-top:24px;color:var(--amber);"><strong>Save your 10 recovery codes.</strong> Each one works once if you lose access to your authenticator:</p>
+          <div class="backup-code-grid" id="mfa-codes"></div>
+          <form id="verify-form" novalidate style="margin-top:24px;">
+            <div class="field">
+              <label for="f-code">6-digit code from your authenticator</label>
+              <input id="f-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="123456" />
+            </div>
+            <div id="verify-error" class="error" role="alert"></div>
+            <div class="submit-row" style="margin-top:16px;">
+              <button class="btn btn-primary" type="submit" id="verify-btn">Confirm and enable</button>
+            </div>
+          </form>
+        </div>
+        <div class="auth-footer" style="margin-top:24px;">
+          <a href="${escape(props.redirect)}">Cancel</a>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var enableForm = document.getElementById('enable-form');
+        var stepPassword = document.getElementById('step-password');
+        var stepQr = document.getElementById('step-qr');
+        var enableError = document.getElementById('enable-error');
+        var verifyForm = document.getElementById('verify-form');
+        var verifyError = document.getElementById('verify-error');
+        var qrEl = document.getElementById('mfa-qr');
+        var secretEl = document.getElementById('mfa-secret');
+        var codesEl = document.getElementById('mfa-codes');
+        var totpUri = null;
+        var backupCodes = null;
+        if (!enableForm) return;
+
+        // Step 1: enable — POST to our server-side wrapper
+        // (/app/2fa-enroll/enable), which calls better-auth's
+        // /api/auth/two-factor/enable under the hood AND adds
+        // a qrCodeDataUrl (PNG data URL) to the response. The
+        // page just drops that data URL into an <img> tag.
+        enableForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          enableError.textContent = '';
+          enableError.classList.remove('show');
+          var btn = document.getElementById('enable-btn');
+          var pwd = document.getElementById('f-password').value || '';
+          btn.disabled = true;
+          btn.textContent = 'Generating…';
+          try {
+            var r = await fetch('/app/2fa-enroll/enable', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ password: pwd, issuer: 'TidySuite' }),
+            });
+            var data = r.ok ? await r.json() : null;
+            if (!r.ok) {
+              var errMsg = (data && (data.message || data.error)) || 'Could not enable 2FA. Check your password.';
+              enableError.textContent = errMsg;
+              enableError.classList.add('show');
+              btn.disabled = false;
+              btn.textContent = 'Generate codes';
+              return;
+            }
+            totpUri = data && data.totpURI;
+            backupCodes = (data && data.backupCodes) || [];
+            if (!totpUri || !backupCodes.length) {
+              enableError.textContent = 'Unexpected response from server.';
+              enableError.classList.add('show');
+              btn.disabled = false;
+              btn.textContent = 'Generate codes';
+              return;
+            }
+            // Render the QR code as an <img> with a data URL. We use
+            // the server-rendered QR (better-auth's enable returns
+            // the otpauth:// URI; we encoded it as a data URL on
+            // the server side via the qrcode npm lib, attached to
+            // the response). If the response doesn't include a
+            // data URL, we fall back to drawing on a canvas via
+            // the otpauth:// URI string + a tiny inline QR
+            // generator.
+            var qrImg = data && data.qrCodeDataUrl;
+            if (qrImg) {
+              qrEl.innerHTML = '<img alt="TOTP QR code" src="' + qrImg + '" />';
+            } else {
+              qrEl.textContent = totpUri;
+            }
+            // The secret in the otpauth:// URI is the part after
+            // 'secret='. Show it so the user can enter it manually
+            // in an authenticator that doesn't support QR.
+            var secretMatch = /secret=([A-Z2-7]+)/i.exec(totpUri || '');
+            secretEl.textContent = secretMatch ? secretMatch[1] : '';
+            // Render the backup codes.
+            codesEl.innerHTML = backupCodes.map(function (c) {
+              return '<div class="mfa-code-cell">' + c + '</div>';
+            }).join('');
+            stepPassword.style.display = 'none';
+            stepQr.style.display = '';
+          } catch (err) {
+            enableError.textContent = 'Network error. Please try again.';
+            enableError.classList.add('show');
+            btn.disabled = false;
+            btn.textContent = 'Generate codes';
+          }
+        });
+
+        // Step 2: verify — POST the 6-digit code to better-auth.
+        verifyForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          verifyError.textContent = '';
+          verifyError.classList.remove('show');
+          var btn = document.getElementById('verify-btn');
+          var code = (document.getElementById('f-code').value || '').trim();
+          if (!/^[0-9]{6}$/.test(code)) {
+            verifyError.textContent = 'Enter the 6-digit code from your authenticator.';
+            verifyError.classList.add('show');
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = 'Verifying…';
+          try {
+            var r = await fetch('/api/auth/two-factor/verify-totp', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: code }),
+            });
+            if (!r.ok) {
+              var data = await r.json().catch(function () { return {}; });
+              var errMsg = (data && (data.message || data.error)) || 'Invalid code. Try again.';
+              verifyError.textContent = errMsg;
+              verifyError.classList.add('show');
+              btn.disabled = false;
+              btn.textContent = 'Confirm and enable';
+              return;
+            }
+            // Success — redirect to the original destination.
+            // bfcache-bust per the H1b lesson: ?b=<ts>.
+            window.location.href = ${JSON.stringify(props.redirect)} + '?b=' + Date.now();
+          } catch (err) {
+            verifyError.textContent = 'Network error. Please try again.';
+            verifyError.classList.add('show');
+            btn.disabled = false;
+            btn.textContent = 'Confirm and enable';
+          }
+        });
+      })();
+    </script>
+  `;
+  return renderShell({
+    title: 'Set up two-factor authentication — TidySuite',
+    body,
+    env: 'signed-in',
+    user: null,
+  });
+}
+
+/**
+ * Render /app/2fa-challenge. The 6-digit code entry that fires
+ * after sign-in when the user has 2FA enabled.
+ */
+function renderTwoFactorChallengeView(props: {
+  email: string;
+  redirect: string;
+}): string {
+  const body = `
+    <div class="auth-shell">
+      <div class="auth-card">
+        <div class="auth-brand">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span class="brand-wordmark" aria-hidden="true">idyOS</span>
+        </div>
+        <h1 id="form-title">Enter your 6-digit code</h1>
+        <p class="auth-sub" id="form-sub">Open your authenticator app and enter the 6-digit code for <strong>TidySuite</strong>.</p>
+        <form id="challenge-form" novalidate>
+          <div class="field">
+            <label for="f-code">6-digit code</label>
+            <input id="f-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="123456" autofocus />
+          </div>
+          <div id="challenge-error" class="error" role="alert"></div>
+          <div class="submit-row" style="margin-top:16px;">
+            <button class="btn btn-primary" type="submit" id="challenge-btn">Verify</button>
+          </div>
+        </form>
+        <p class="auth-sub" style="margin-top:24px;font-size:13px;color:var(--paper-3);">Lost your device? <a href="/app/settings/security">Use a recovery code</a> (you'll need to enter your password).</p>
+        <div class="auth-footer" style="margin-top:24px;">
+          <a href="/api/auth/sign-out">Sign out</a>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var form = document.getElementById('challenge-form');
+        var errEl = document.getElementById('challenge-error');
+        if (!form) return;
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          errEl.textContent = '';
+          errEl.classList.remove('show');
+          var btn = document.getElementById('challenge-btn');
+          var code = (document.getElementById('f-code').value || '').trim();
+          if (!/^[0-9]{6}$/.test(code)) {
+            errEl.textContent = 'Enter the 6-digit code from your authenticator.';
+            errEl.classList.add('show');
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = 'Verifying…';
+          try {
+            var r = await fetch('/api/auth/two-factor/verify-totp', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: code }),
+            });
+            if (!r.ok) {
+              var data = await r.json().catch(function () { return {}; });
+              var errMsg = (data && (data.message || data.error)) || 'Invalid code. Try again.';
+              errEl.textContent = errMsg;
+              errEl.classList.add('show');
+              btn.disabled = false;
+              btn.textContent = 'Verify';
+              return;
+            }
+            window.location.href = ${JSON.stringify(props.redirect)} + '?b=' + Date.now();
+          } catch (err) {
+            errEl.textContent = 'Network error. Please try again.';
+            errEl.classList.add('show');
+            btn.disabled = false;
+            btn.textContent = 'Verify';
+          }
+        });
+      })();
+    </script>
+  `;
+  return renderShell({
+    title: 'Enter your 6-digit code — TidySuite',
+    body,
+    env: 'signed-in',
+    user: null,
+  });
+}
+
+/**
+ * Render /app/settings/security. The 4-card settings page.
+ *
+ * H1c ships only the MFA card fully wired. The other 3
+ * cards (backup codes, connected accounts, active sessions)
+ * are rendered as shells with "Coming soon" placeholders
+ * that H1d / H1e / H1.1 can fill in without re-doing the
+ * page chrome.
+ */
+function renderSecuritySettingsView(props: {
+  email: string;
+  twoFactorEnabled: boolean;
+}): string {
+  const mfaStatus = props.twoFactorEnabled
+    ? `<span class="settings-card-mfa-status" data-on="true">ON</span>`
+    : `<span class="settings-card-mfa-status" data-on="false">OFF</span>`;
+  const mfaBody = props.twoFactorEnabled
+    ? `<p>Two-factor authentication is enabled. You'll enter a 6-digit code from your authenticator app every time you sign in.</p>
+       <p><a class="btn btn-secondary" href="/app/settings/security/regenerate-backup-codes">View recovery codes</a> &nbsp; <a class="btn btn-secondary" href="/app/settings/security/disable">Disable 2FA</a></p>`
+    : `<p>Two-factor authentication is currently disabled. Enable it to add an extra layer of security to your account.</p>
+       <p><a class="btn btn-primary" href="/app/2fa-enroll">Enable two-factor authentication</a></p>`;
+  const body = `
+    <main class="dash-main" style="max-width:760px;margin:0 auto;padding:48px 24px;">
+      <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:32px;margin:0 0 8px;">Security</h1>
+      <p class="auth-sub" style="margin:0 0 32px;">Manage how you sign in to TidySuite. Signed in as <strong>${escape(props.email)}</strong>.</p>
+
+      <section class="settings-card" style="margin-bottom:24px;">
+        <header style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">Two-factor authentication</h2>
+          ${mfaStatus}
+        </header>
+        ${mfaBody}
+      </section>
+
+      <section class="settings-card" style="margin-bottom:24px;">
+        <header style="margin-bottom:12px;">
+          <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">Recovery codes</h2>
+        </header>
+        <p>Recovery codes let you sign in if you lose access to your authenticator app. Each code works once.</p>
+        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;">Coming soon — the regenerate-backup-codes UI ships in H1.1 (a small follow-up to H1c). The codes are already generated on enroll; this card is the UI surface for viewing + regenerating them.</p>
+      </section>
+
+      <section class="settings-card" style="margin-bottom:24px;">
+        <header style="margin-bottom:12px;">
+          <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">Connected accounts</h2>
+        </header>
+        <p>Sign in with Google, GitHub, or Microsoft in addition to your email + password.</p>
+        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;">Coming soon — additional OAuth providers ship in H1d.</p>
+      </section>
+
+      <section class="settings-card" style="margin-bottom:24px;">
+        <header style="margin-bottom:12px;">
+          <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">Active sessions</h2>
+        </header>
+        <p>See the devices that are currently signed in to your account. Log out other devices if you see something unfamiliar.</p>
+        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;">Coming soon — the sessions management UI ships in H1e.</p>
+      </section>
+
+      <p style="margin-top:32px;"><a href="/app">← Back to dashboard</a></p>
+    </main>
+  `;
+  return renderShell({
+    title: 'Security — TidySuite',
+    body,
+    env: 'signed-in',
+    user: null,
+  });
+}
+
+// GET /app
 
 // GET /app
 app.get('/', async (c) => {
