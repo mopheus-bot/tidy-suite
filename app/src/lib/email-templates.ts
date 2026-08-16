@@ -1585,3 +1585,109 @@ Need help? Reply to this email and we'll route it to ${input.orgName}.
 
   return { subject, html, text };
 }
+
+/**
+ * v2 M2+ H7c.3a (2026-08-16) — Customer invite email
+ * (the org-admin-initiated variant).
+ *
+ * Per DB-HARDEN.md §7.3 (H7c closeout) + CUSTOMER-PORTAL.md
+ * Phase 3 + RBAC.md §6.3:
+ *   When the operator clicks "Enable portal access" on a
+ *   customer, we fire this email. It's separate from
+ *   `customerMagicLink` because the intent is different:
+ *     - `customerMagicLink` (H7b) — the customer ASKED for
+ *       a link (they know who they are; they want to sign
+ *       in). The "what is this?" framing.
+ *     - `customerInvite` (H7c.3a) — the operator TOLD the
+ *       customer they have access (the customer might not
+ *       know Tidy has a portal yet). The "you've been
+ *       invited" framing.
+ *   Different intent, different framing, different CTAs.
+ *
+ * Why the operator is "from" instead of "Tidy":
+ *   The customer doesn't have a direct relationship with
+ *   Tidy — they have a relationship with the operator. So
+ *   the "from" voice is the operator's, even though the
+ *   email is signed by Tidy. The first line is
+ *   "Hi {customerName} — {orgName} has set you up…".
+ *
+ * The subject is "Your {orgName} portal is ready" (not
+ * "Tidy" — the customer doesn't know the Tidy brand at
+ * this point; they know their operator). The link is the
+ * SAME verify-link pattern as `customerMagicLink` (the
+ * customer clicks → /portal/verify → session set). The
+ * link expires in 15 min (the H7b magic-link TTL).
+ *
+ * Always-true properties (the test suite pins these):
+ *   - The subject names the org (so the customer
+ *     recognizes the sender in their inbox).
+ *   - The body includes the per-request magic-link URL.
+ *   - The body explains what portal access is + how to use
+ *     the link.
+ *   - The body has the TTL (15 min) so the customer knows
+ *     when to ask for a new one.
+ *   - The body is HTML-escaped (the test pins
+ *     XSS-resistance — even if the customer name
+ *     contains `<script>`, the rendered email is safe).
+ */
+export function customerInvite(input: {
+  /** The customer's name (from the customers table). */
+  customerName: string;
+  /** The org's display name. Shown in the subject + body. */
+  orgName: string;
+  /** Full URL: `${baseUrl}/portal/verify?token=${token}`. */
+  magicLinkUrl: string;
+  /** Minutes until the link expires (always 15 per H7b spec). */
+  expiresInMinutes: number;
+  /**
+   * Optional: the operator's display name (so the email
+   * can sign off with the operator's name instead of the
+   * generic Tidy footer). If omitted, signs as "the team
+   * at {orgName}".
+   */
+  operatorName?: string;
+}): { subject: string; html: string; text: string } {
+  const subject = `Your ${input.orgName} portal is ready`;
+  const signoff = input.operatorName
+    ? `${input.operatorName} (via ${input.orgName})`
+    : `the team at ${input.orgName}`;
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:28px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">Hi ${escapeHtml(input.customerName)} — ${escapeHtml(input.orgName)} has set you up with a customer portal.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">${escapeHtml(input.orgName)} uses Tidy to manage your service, bids, invoices, and schedule. You've been invited to view everything in one place — no more digging through email threads.</p>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">Tap the button below to sign in. The link expires in ${input.expiresInMinutes} minutes and can be used once.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.magicLinkUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Sign in to your portal</a>
+    </p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:0 0 8px;">Or paste this link into your browser:</p>
+    <p style="font-size:12px;color:${COLORS.paper3};word-break:break-all;background:${COLORS.ink2};padding:10px 12px;border-radius:6px;font-family:ui-monospace,monospace;">${escapeHtml(input.magicLinkUrl)}</p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">You can sign in with the email address this message was sent to. After your first sign-in, you can set a password for faster access on future visits.</p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:16px 0 0;">If you didn't expect this, or if you have questions about what ${escapeHtml(input.orgName)} has shared with you, just reply to this email and we'll route it to them.</p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent by ${escapeHtml(signoff)} via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `Hi ${input.customerName} — ${input.orgName} has set you up with a customer portal.
+
+${input.orgName} uses Tidy to manage your service, bids, invoices, and schedule. You've been invited to view everything in one place — no more digging through email threads.
+
+Tap the button to sign in. The link expires in ${input.expiresInMinutes} minutes and can be used once.
+
+Sign in: ${input.magicLinkUrl}
+
+You can sign in with the email address this message was sent to. After your first sign-in, you can set a password for faster access on future visits.
+
+If you didn't expect this, or if you have questions about what ${input.orgName} has shared with you, just reply to this email and we'll route it to them.
+
+Sent by ${signoff} via ${FROM_NAME}`;
+
+  return { subject, html, text };
+}
