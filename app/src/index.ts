@@ -192,6 +192,24 @@ app.route('/api/orgs', orgs);
 app.route('/api/profiles', profiles);
 // Protected: customers CRUD (week 3).
 app.route('/api/customers', customers);
+// v2 M2+ H7c.3a (2026-08-16) — Org-admin "Enable / disable
+// customer portal access" API. 1 route mounted at
+// /api/customers/:id/portal-access:
+//   POST /api/customers/:id/portal-access
+//     Body: { enabled: boolean, sendInvite?: boolean }
+//     Tier: requireTier('business') (the Customer Portal
+//       Lite tier per TIER-AUDIT §3.4; the full custom
+//       branding from Phase 4 is Corporate-only + future).
+//     On enable: sets portalAccessEnabled=1 + fires the
+//       customerInvite email (org-admin-initiated variant,
+//       separate from customerMagicLink) + audit log.
+//     On disable: sets portalAccessEnabled=0 + revokes
+//       all sessions + wipes all pending invites + audit log.
+// H7c.3b ships the operator-side button (the UI on the
+// customer popup). H7c.3c ships the customer-side
+// /portal/settings/password page.
+import apiCustomerPortalAccess from './routes/api-customer-portal-access';
+app.route('/api/customers/:id/portal-access', apiCustomerPortalAccess);
 // Protected: prospects CRUD + convert (week 8).
 app.route('/api/prospects', prospects);
 // Protected: invoices CRUD + manual payments + PDF (week 9).

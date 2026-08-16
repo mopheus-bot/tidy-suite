@@ -1008,3 +1008,68 @@ export async function recordCustomerPasswordFailure(
     .where(eq(schema.customerCredentials.customerId, customerId));
   return { failedAttempts, lockedUntil };
 }
+
+// ============================================================================
+// §7. Portal access flag (H7c.3a, 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7c.3a (2026-08-16) — Set the customer's
+ * `portalAccessEnabled` flag. The org-admin "Enable
+ * portal access" button calls this from the
+ * `POST /api/customers/:id/portal-access` route.
+ *
+ * When enabling (enabled=true): just sets the flag. The
+ * route handler creates the customer_invites row + fires
+ * the `customerInvite` email AFTER this returns. (The
+ * route handler is the integration point with the email
+ * service + the magic-link TTL.)
+ *
+ * When disabling (enabled=false): sets the flag to 0 +
+ * revokes all active sessions + wipes all pending
+ * magic-link invites. The customer is logged out
+ * everywhere immediately + any in-flight magic links
+ * stop working.
+ *
+ * Returns the count of sessions + invites wiped (for the
+ * audit log metadata).
+ *
+ * Why a separate helper (not just inline UPDATE in the
+ * route handler): the H7c.3 UI + the H7c.4 polish + the
+ * future "auto-disable on churn" automation all need the
+ * same "flag + wipe" sequence. Centralizing here makes
+ * the invariant (the flag and the wipe happen atomically)
+ * enforceable.
+ */
+export async function setCustomerPortalAccess(
+  db: ReturnType<typeof getDb>,
+  customerId: string,
+  enabled: boolean
+): Promise<{ sessionsWiped: number; invitesWiped: number }> {
+  // 1. Update the flag. The Drizzle schema serializes
+  //    boolean as 0/1.
+  await db
+    .update(schema.customers)
+    .set({ portalAccessEnabled: enabled, updatedAt: new Date() })
+    .where(eq(schema.customers.id, customerId));
+
+  if (enabled) {
+    // Enabling: the route handler creates the magic-link
+    // row + fires the email. We don't wipe anything
+    // (existing sessions + invites stay valid).
+    return { sessionsWiped: 0, invitesWiped: 0 };
+  }
+
+  // 2. Disabling: revoke all sessions + wipe all pending
+  //    invites. The customer is logged out everywhere
+  //    immediately.
+  const sessions = await db
+    .delete(schema.customerPortalSessions)
+    .where(eq(schema.customerPortalSessions.customerId, customerId))
+    .returning({ id: schema.customerPortalSessions.id });
+  const invites = await db
+    .delete(schema.customerInvites)
+    .where(eq(schema.customerInvites.customerId, customerId))
+    .returning({ id: schema.customerInvites.id });
+  return { sessionsWiped: sessions.length, invitesWiped: invites.length };
+}
