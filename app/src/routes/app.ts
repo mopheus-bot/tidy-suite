@@ -1591,7 +1591,7 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
           var upper = /[A-Z]/.test(pw);
           var lower = /[a-z]/.test(pw);
           var num = /[0-9]/.test(pw);
-          var sym = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~]/.test(pw);
+          var sym = /[!@#$%^&*()_+\-={};':"\\|,.<>/?~]/.test(pw);
           var long = pw.length >= 8;
           var count = (upper ? 1 : 0) + (lower ? 1 : 0) + (num ? 1 : 0) + (sym ? 1 : 0) + (long ? 1 : 0);
           var label = count <= 2 ? 'weak' : count === 3 ? 'fair' : 'strong';
@@ -1670,7 +1670,7 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
             var upper = /[A-Z]/.test(pw);
             var lower = /[a-z]/.test(pw);
             var num = /[0-9]/.test(pw);
-            var sym = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~]/.test(pw);
+            var sym = /[!@#$%^&*()_+\-={};':"\\|,.<>/?~]/.test(pw);
             if (pw.length < 8 || !upper || !lower || !num || !sym) {
               errorEl.textContent = 'Password must be 8+ chars with 1 uppercase, 1 lowercase, 1 number, and 1 symbol.';
               errorEl.classList.add('show');

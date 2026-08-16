@@ -199,9 +199,14 @@ describe('v2 M2+ H1a — Turnstile (source-read)', () => {
 
 describe('v2 M2+ H1a — password complexity (unit)', () => {
   it('rejects passwords shorter than 8 chars', () => {
+    // 'Ab1!a' is 5 chars, has 1 upper (A), 1 lower (b+a), 1 num (1), 1 sym (!).
+    // Only the length rule is violated. The lowercase rule is met
+    // (a, b, a are all lowercase) — the test exercises the
+    // length rule in isolation.
     const r = checkPasswordComplexity('Ab1!a');
     expect(r.ok).toBe(false);
     expect(r.errors).toContain('At least 8 characters.');
+    expect(r.errors.length).toBe(1);
   });
 
   it('rejects passwords with no uppercase letter', () => {

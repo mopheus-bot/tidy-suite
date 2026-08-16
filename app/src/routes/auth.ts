@@ -68,6 +68,19 @@ async function readBodyFields(
  * Apply rate-limit + Turnstile + (optionally) password complexity,
  * then call better-auth's handler. Returns the Response (either
  * from us or from better-auth).
+ *
+ * Counting policy (locked 2026-08-15, DB-HARDEN.md §1.3):
+ *   - login  (sign-in/email)   -> count FAILED attempts (4xx).
+ *                                 Successful sign-in resets.
+ *   - signup (sign-up/email)   -> count ALL attempts (2xx + 4xx).
+ *                                 3 per IP per hour, lock 1 hour.
+ *   - forget (request-password-reset) -> count ALL attempts.
+ *                                 3 per email per hour, lock 1 hour.
+ *   Why: better-auth's request-password-reset always returns 200
+ *   (no enumeration leak), so we can't distinguish success from
+ *   failure from the response. The cap is on attempts, not
+ *   failures — same for sign-up where 409 (email taken) is a
+ *   "user-visible failure" but counts toward the cap.
  */
 async function handleRateLimitedAuth(
   c: { req: { raw: Request }; env: Env },
@@ -86,11 +99,12 @@ async function handleRateLimitedAuth(
 
   // 1b. Sign-up only: check password complexity (H1a §1.5).
   // We do this AFTER reading the body but BEFORE better-auth runs.
-  // A 400 here does NOT count toward the rate-limit failure counter
+  // A 400 here does NOT count toward the rate-limit counter
   // (we return early without calling recordFailure), so a flood of
   // weak-password attempts is throttled by the IP rate-limit + the
   // Turnstile challenge but does not consume the user's "3 signups
-  // per IP per hour" quota.
+  // per IP per hour" quota. The complexity check is a UX gate,
+  // not a security gate.
   if (options?.requirePasswordComplexity) {
     const passwordField = bodyText ? (() => {
       try { return JSON.parse(bodyText)?.password; } catch { return null; }
@@ -150,15 +164,30 @@ async function handleRateLimitedAuth(
   const ba = createAuth(c.env);
   const response = await ba.handler(c.req.raw);
 
-  // 6. Post-check on the response:
-  //   - 2xx            -> success, reset the bucket
-  //   - 4xx (not 429)  -> failed creds, recordFailure
-  //   - 5xx            -> server error, do NOT count (don't lock
-  //                       users out because of our bugs)
-  if (response.status >= 200 && response.status < 300) {
-    await resetBucket(db, key);
-  } else if (response.status >= 400 && response.status < 500) {
+  // 6. Post-check on the response. The counting policy differs
+  // by action (see the function doc above).
+  if (action === 'login') {
+    // Login: count failures only.
+    if (response.status >= 200 && response.status < 300) {
+      await resetBucket(db, key);
+    } else if (response.status >= 400 && response.status < 500) {
+      await recordFailure(db, key, action);
+    }
+  } else {
+    // Signup + forget: count all attempts (200, 4xx, 5xx — we
+    // accept that 5xx may count, but the cap is per-hour so the
+    // blast radius is small; a 5xx storm is rare). The bucket
+    // is NOT reset on success — the cap is "max 3 attempts
+    // per hour" not "max 3 failures per hour", and resetting
+    // would let an attacker cap the bucket indefinitely.
     await recordFailure(db, key, action);
+    // 6b. For sign-up, a successful 2xx means the user is created
+    // and the email is verified-by-default (better-auth sets
+    // emailVerified=true on signup). We don't need to do anything
+    // — the bucket row will age out after the window. (Future:
+    // when email verification lands in H1b, a successful sign-up
+    // that bounces verification should NOT count toward the cap.
+    // For now, every sign-up attempt counts.)
   }
 
   return response;

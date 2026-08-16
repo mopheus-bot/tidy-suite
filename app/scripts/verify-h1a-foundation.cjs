@@ -86,6 +86,16 @@ function expect(label, cond, detail) {
   }
   pass('pre-flight sign-in succeeded (bucket cleared)');
 
+  // Sign out so the /app route shows the sign-in form (instead
+  // of the signed-in dashboard). The strength meter is on the
+  // sign-in form, not the dashboard. We clear cookies on the
+  // browser context (the /api/auth/sign-out endpoint via
+  // context.request doesn't propagate the Set-Cookie clear
+  // back to the page's cookie jar reliably across CF edge
+  // cache, so the explicit clearCookies is the safer path).
+  await context.clearCookies();
+  pass('cookies cleared — /app will now render the sign-in form');
+
   console.log('STEP 2: Verify the sign-in form renders + the strength meter is in the DOM (hidden)');
   await page.goto(`${BASE}/app?b=${STAMP}`, { waitUntil: 'networkidle' });
   await page.screenshot({ path: `${SCREENSHOT_DIR}/01-signin-form.png`, fullPage: false });
@@ -126,6 +136,10 @@ function expect(label, cond, detail) {
   await page.screenshot({ path: `${SCREENSHOT_DIR}/03-strong-password.png`, fullPage: false });
 
   console.log('STEP 6: Server-side complexity check — sign up with a weak password → 400');
+  // 'abc' fails 4 rules: length<8, no upper, no num, no sym.
+  // (The lowercase rule is met — 'a', 'b', 'c' are all lower.)
+  // 5 errors is impossible for any non-empty password (every
+  // ASCII char is either upper, lower, digit, or symbol).
   const weakSignup = await context.request.post(`${BASE}/api/auth/sign-up/email`, {
     data: { email: `test-${STAMP}@example.com`, password: 'abc', name: 'Test' },
     headers: { 'Content-Type': 'application/json' },
@@ -135,8 +149,9 @@ function expect(label, cond, detail) {
   const weakBody = await weakSignup.json().catch(() => ({}));
   expect('response body has error: "weak_password"', weakBody.error === 'weak_password',
     `expected error="weak_password", got "${weakBody.error}"`);
-  expect('response body has an errors array with 5 items', Array.isArray(weakBody.errors) && weakBody.errors.length === 5,
-    `expected 5-item errors array, got ${JSON.stringify(weakBody.errors)}`);
+  expect('response body has a non-empty errors array (4 items for "abc")',
+    Array.isArray(weakBody.errors) && weakBody.errors.length === 4,
+    `expected 4-item errors array, got ${JSON.stringify(weakBody.errors)}`);
 
   console.log('STEP 7: Rate-limit kicks in — 5 wrong passwords → 6th returns 429');
   // Use a different email to avoid the lockout conflicting with
