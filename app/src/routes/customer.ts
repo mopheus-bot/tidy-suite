@@ -56,17 +56,16 @@ import {
   type CustomerUnauthedContext,
 } from '../lib/auth-customer-middleware';
 import {
-  consumeCustomerMagicLink,
   createCustomerMagicLink,
   createCustomerSession,
   CUSTOMER_MAGIC_LINK_TTL_MS,
   CUSTOMER_SESSION_TTL_MS,
   getCustomerCredentials,
-  lookupCustomerMagicLink,
   recordCustomerPasswordFailure,
   recordCustomerPasswordSuccess,
   verifyCustomerPassword,
   writeCustomerPortalAuditLog,
+  consumeMagicLinkAndCreateSession,
 } from '../lib/portal-auth';
 import { trySendEmail } from '../lib/email';
 import { customerMagicLink } from '../lib/email-templates';
@@ -146,13 +145,18 @@ customer.post('/magic-link/request', async (c) => {
   const userAgent = c.req.header('user-agent') ?? null;
 
   // 1. Parse the body.
-  let body: { email?: unknown };
+  let body: { email?: unknown; orgId?: unknown };
   try {
     body = await c.req.json();
   } catch {
     return c.json({ error: 'invalid_request', message: 'Invalid JSON body.' }, 400);
   }
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  // H7c.1 (2026-08-16) — optional orgId filter. The H7c.1
+  // multi-org picker sends this after the customer picks
+  // an org from the 300-response list. Empty/undefined
+  // means "no filter" (the default H7b behavior).
+  const orgIdFilter = typeof body.orgId === 'string' ? body.orgId : null;
   if (!email) {
     return c.json({ error: 'invalid_request', message: 'Email is required.' }, 400);
   }
@@ -195,9 +199,25 @@ customer.post('/magic-link/request', async (c) => {
   //    `portalAccessEnabled: integer('portal_access_enabled',
   //    { mode: 'boolean' })`, so we read it as boolean and
   //    compare to true.
-  const eligible = customerRows.filter(
+  //
+  // H7c.1 (2026-08-16) — if the H7c.1 picker sent an
+  // orgId filter, narrow the candidates to that one
+  // org (the customer picked it from the 300-response
+  // list). The picked org's customer row must still have
+  // portalAccessEnabled=1 (we don't trust the client
+  // filter alone).
+  let eligible = customerRows.filter(
     (c) => c.portalAccessEnabled === true
   );
+  if (orgIdFilter) {
+    eligible = eligible.filter((c) => c.orgId === orgIdFilter);
+    if (eligible.length === 0) {
+      // Picker sent an orgId that doesn't match any
+      // eligible customer — don't leak. Return 200 (the
+      // picker will just show "no email sent").
+      return c.json({ ok: true });
+    }
+  }
 
   if (eligible.length === 0) {
     // Don't leak whether the email is a customer. Return
@@ -205,7 +225,7 @@ customer.post('/magic-link/request', async (c) => {
     return c.json({ ok: true });
   }
 
-  if (eligible.length > 1) {
+  if (eligible.length > 1 && !orgIdFilter) {
     // Multi-org edge case: the customer's email is the
     // contact for multiple orgs. Show the org names so
     // the customer can pick which one to sign in to.
@@ -213,9 +233,8 @@ customer.post('/magic-link/request', async (c) => {
     // we return the list of org names + ids; the UI sends
     // back the chosen orgId + a new request to disambiguate.
     //
-    // For now (H7b ships without the multi-org picker UI),
-    // we return 300 + the list of {id, name} tuples. The
-    // H7c UI uses this to render the picker.
+    // The H7c.1 /portal/login UI renders the picker from
+    // this 300 response.
     return c.json(
       {
         error: 'multiple_orgs',
@@ -226,7 +245,8 @@ customer.post('/magic-link/request', async (c) => {
     );
   }
 
-  // 5. Single match: insert the magic-link row + fire the email.
+  // 5. Single match (or single match after orgId filter):
+  //    insert the magic-link row + fire the email.
   const target = eligible[0]!;
   const magic = await createCustomerMagicLink(db, {
     customerId: target.id,
@@ -314,58 +334,49 @@ customer.post('/magic-link/verify', async (c) => {
     return c.json({ error: 'invalid_request', message: 'Token is required.' }, 400);
   }
 
-  // 2. Look up the magic link (atomic with the
-  //    portalAccessEnabled check).
-  const invite = await lookupCustomerMagicLink(db, token);
-  if (!invite) {
+  // 2. Shared "verify + create session" flow (H7c.1,
+  //    2026-08-16). The H7c.1 /portal/verify page uses the
+  //    same helper — the helper is the source of truth for
+  //    the lookup + consume + session + audit sequence. The
+  //    H7b JSON route is a thin wrapper that calls the
+  //    helper + maps the result to a JSON response + sets
+  //    the cookie.
+  const result = await consumeMagicLinkAndCreateSession(db, { token, ip, userAgent });
+  if (!result.ok) {
+    // 410 Gone for all failure modes. The error code +
+    // message distinguish them for the (rare) API caller
+    // that cares; the browser-facing H7c.1 /portal/verify
+    // page uses the same 410 + a friendlier HTML page.
+    const reasonToMessage: Record<typeof result.reason, string> = {
+      expired: 'This link has expired or is no longer valid. Request a new one.',
+      used: 'This link has already been used. Request a new one.',
+      disabled: 'Your operator has disabled portal access for this account.',
+      unknown: 'This link is not valid. Request a new one.',
+    };
     return c.json(
       {
         error: 'invalid_token',
-        message: 'This link has expired or is no longer valid. Request a new one.',
+        reason: result.reason,
+        message: reasonToMessage[result.reason],
       },
       410
     );
   }
 
-  // 3. Consume the invite (single-use). If a concurrent
-  //    verify already consumed it, this returns false and
-  //    we 410.
-  const consumed = await consumeCustomerMagicLink(db, token);
-  if (!consumed) {
-    return c.json(
-      {
-        error: 'invalid_token',
-        message: 'This link has already been used. Request a new one.',
-      },
-      410
-    );
-  }
-
-  // 4. Create the session + set the cookie.
-  const session = await createCustomerSession(db, invite.customerId, ip, userAgent);
-  setCustomerSessionCookie(c, session.token, session.expiresAt);
-
-  // 5. Audit log: 'session_created' (the magic-link verify
-  //    path). The 'session_created' action covers all
-  //    session-creation events (magic-link verify + future
-  //    password sign-in).
-  await writeCustomerPortalAuditLog(db, {
-    customerId: invite.customerId,
-    orgId: invite.orgId,
-    action: 'session_created',
-    metadata: { ip, userAgent, method: 'magic_link', sessionExpiresAt: session.expiresAt },
-  });
+  // 3. Set the cookie on this response (the H7c.1 page
+  //    handler does the same).
+  setCustomerSessionCookie(c, result.session.token, result.session.expiresAt);
 
   return c.json({
     ok: true,
     customer: {
-      id: invite.customerId,
-      orgId: invite.orgId,
-      name: invite.customerName,
+      id: result.customerId,
+      orgId: result.orgId,
+      name: result.customerName,
     },
     session: {
-      token: session.token,
-      expiresAt: session.expiresAt,
+      token: result.session.token,
+      expiresAt: result.session.expiresAt,
       ttlMs: CUSTOMER_SESSION_TTL_MS,
     },
   });
