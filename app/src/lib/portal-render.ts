@@ -1,5 +1,8 @@
 /**
  * v2 M2+ H7c.1 (2026-08-16) — Tidy-branded shell for /portal/* pages.
+ * v2 M2+ H7c.4 (2026-08-16) — Unread badge on the dashboard's
+ *   Messages count card + mobile tightening of the message
+ *   thread, list rows, and the sign-out form.
  *
  * Per DB-HARDEN.md §7.3 (H7c closeout, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 + RBAC.md §6 + TIER-AUDIT.md §1.2-1.5:
@@ -206,6 +209,13 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   .topbar { padding: 16px; }
   .page { padding: 8px 16px 48px; }
   .card { padding: 24px 20px; }
+  .count-num { font-size: 26px; }
+  .list-row { flex-wrap: wrap; gap: 8px; padding: 14px 12px; }
+  .list-row-amount { font-size: 15px; }
+  .message-meta { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .message-meta span { font-size: 11px; }
+  .signout-form { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+  .signout-btn { text-align: center; }
 }
 .count {
   background: rgba(245, 239, 230, 0.06);
@@ -241,6 +251,35 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   margin-top: 4px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+}
+/* v2 M2+ H7c.4 (2026-08-16) — Unread badge on the dashboard's
+   Messages count card. The badge overlays the count card
+   when the customer has unread operator-sent messages. It
+   uses a small purple pill (the brand's primary) so it
+   reads as "you have new stuff" without competing with the
+   big number. Hidden when unread = 0 (no badge, no extra
+   visual noise). */
+.count-link {
+  position: relative;
+}
+.unread-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--ink);
 }
 .signout-form { margin-top: 24px; padding-top: 24px; border-top: 1px solid rgba(245, 239, 230, 0.12); }
 .signout-btn {

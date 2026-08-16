@@ -1,6 +1,8 @@
 /**
  * v2 M2+ H7c.2b (2026-08-16) — Customer portal messaging +
  * data-view helpers.
+ * v2 M2+ H7c.4 (2026-08-16) — Added countMessagesForCustomer
+ *   (the dashboard's unread badge count).
  *
  * Per DB-HARDEN.md §7.5 (H7c.2b plan, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 + RBAC.md §6.3 (the customer
@@ -21,6 +23,9 @@
  *   listMessagesForCustomer(db, customerId, cursor?) —
  *     customer's thread, oldest first, paginated by sent_at
  *     cursor, default 50 per page.
+ *   countMessagesForCustomer(db, customerId) — summary stats
+ *     for the dashboard: total + unread (operator-sent +
+ *     read_at IS NULL) in a single query. H7c.4.
  *   markCustomerMessagesRead(db, customerId, now) — sets
  *     read_at on every operator-sent message in the thread
  *     that the customer hasn't read yet. The /portal/messages
@@ -277,7 +282,46 @@ export async function listMessagesForCustomer(
 }
 
 // ============================================================================
-// §5. markCustomerMessagesRead
+// §5. countMessagesForCustomer (H7c.4 — 2026-08-16)
+// ============================================================================
+
+/**
+ * Summary counts for the customer's messages thread. Returns
+ * the total count + the unread count in a single query.
+ *
+ * "Unread" = sent by the operator AND read_at is null. The
+ * customer's own messages are never "unread" (the customer
+ * wrote them; they're "read" by definition).
+ *
+ * Used by the dashboard's "Messages" count card (H7c.4) —
+ * the total drives the big number, the unread drives the
+ * small badge next to it. The two values come from one
+ * query (a conditional SUM) so the dashboard doesn't pay
+ * for a second round trip.
+ *
+ * Returns `{ total, unread }`. Both are 0 when the customer
+ * has no messages.
+ */
+export async function countMessagesForCustomer(
+  db: ReturnType<typeof getDb>,
+  customerId: string
+): Promise<{ total: number; unread: number }> {
+  const rows = await db
+    .select({
+      total: sql<number>`count(*)`,
+      unread: sql<number>`sum(case when ${schema.customerMessages.sentBy} = 'operator' and ${schema.customerMessages.readAt} is null then 1 else 0 end)`,
+    })
+    .from(schema.customerMessages)
+    .where(eq(schema.customerMessages.customerId, customerId));
+  const row = rows[0];
+  return {
+    total: Number(row?.total ?? 0),
+    unread: Number(row?.unread ?? 0),
+  };
+}
+
+// ============================================================================
+// §6. markCustomerMessagesRead
 // ============================================================================
 
 /**
@@ -310,7 +354,7 @@ export async function markCustomerMessagesRead(
 }
 
 // ============================================================================
-// §6. createOperatorMessage
+// §7. createOperatorMessage
 // ============================================================================
 
 /**

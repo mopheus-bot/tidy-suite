@@ -1,5 +1,8 @@
 /**
  * v2 M2+ H7c.1 (2026-08-16) — /portal/* UI sub-app.
+ * v2 M2+ H7c.4 (2026-08-16) — Polish pass: unread badge on
+ *   the dashboard's Messages count card (countMessagesForCustomer
+ *   helper from portal-messages.ts).
  *
  * Per DB-HARDEN.md §7.3 (H7c closeout, locked 2026-08-16) +
  * CUSTOMER-PORTAL.md Phase 3 + RBAC.md §6 + TIER-AUDIT.md §1.2-1.5:
@@ -102,6 +105,7 @@ import {
   listServicesForCustomer,
   listMessagesForCustomer,
   markCustomerMessagesRead,
+  countMessagesForCustomer,
 } from '../lib/portal-messages';
 import { renderPortalShell, escapeHtml } from '../lib/portal-render';
 
@@ -429,7 +433,7 @@ portal.get('/dashboard', requireCustomer, async (c) => {
   //    - Messages: total messages in the customer's thread
   //      (any direction). H7c.2c adds the 4th card.
   const now = Date.now();
-  const [bidsCountRow, invoicesCountRow, servicesCountRow, messagesCountRow] = await Promise.all([
+  const [bidsCountRow, invoicesCountRow, servicesCountRow, messagesSummary] = await Promise.all([
     db
       .select({ c: sql<number>`count(*)` })
       .from(schema.bids)
@@ -451,19 +455,18 @@ portal.get('/dashboard', requireCustomer, async (c) => {
           gte(schema.scheduleEntries.startAt, new Date(now))
         )
       ),
-    db
-      .select({ c: sql<number>`count(*)` })
-      .from(schema.customerMessages)
-      .where(eq(schema.customerMessages.customerId, customer.customerId)),
+    countMessagesForCustomer(db, customer.customerId),
   ]);
   const bidsCount = Number(bidsCountRow[0]?.c ?? 0);
   const invoicesCount = Number(invoicesCountRow[0]?.c ?? 0);
   const servicesCount = Number(servicesCountRow[0]?.c ?? 0);
-  const messagesCount = Number(messagesCountRow[0]?.c ?? 0);
+  const messagesCount = messagesSummary.total;
+  const messagesUnreadCount = messagesSummary.unread;
 
   // 3. Audit log: 'dashboard_viewed'. H7c.2 adds the per-page
   //    audit actions (bid_viewed, invoice_viewed,
-  //    service_viewed, message_viewed).
+  //    service_viewed, message_viewed). H7c.4 adds
+  //    messagesUnreadCount (the unread badge count).
   await writeCustomerPortalAuditLog(db, {
     customerId: customer.customerId,
     orgId: customer.orgId,
@@ -475,6 +478,7 @@ portal.get('/dashboard', requireCustomer, async (c) => {
       invoicesCount,
       servicesCount,
       messagesCount,
+      messagesUnreadCount,
     },
   });
 
@@ -482,10 +486,14 @@ portal.get('/dashboard', requireCustomer, async (c) => {
   //    to /portal/bids + /portal/invoices + /portal/services
   //    + /portal/messages. The .count <a> wrapper turns each
   //    card into a real link (preserves the visual + adds
-  //    the hover state).
+  //    the hover state). H7c.4 adds the unread badge on
+  //    the Messages card (only renders when unread > 0).
   const displayName = customer.contactName || customer.name;
   const safeName = escapeHtml(displayName);
   const safeOrg = escapeHtml(orgName);
+  const unreadBadgeHtml = messagesUnreadCount > 0
+    ? `<span class="unread-badge" aria-label="${messagesUnreadCount} unread message${messagesUnreadCount === 1 ? '' : 's'}">${messagesUnreadCount}</span>`
+    : '';
   const content = `
     <div class="card">
       <h1>Welcome back, ${safeName}.</h1>
@@ -506,6 +514,7 @@ portal.get('/dashboard', requireCustomer, async (c) => {
         <a class="count count-link" href="/portal/messages">
           <span class="count-num">${messagesCount}</span>
           <span class="count-label">Messages</span>
+          ${unreadBadgeHtml}
         </a>
       </div>
       <form class="signout-form" method="post" action="/portal/logout">
