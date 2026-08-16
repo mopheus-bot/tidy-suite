@@ -7,15 +7,12 @@
  * walks through the H1c features end-to-end against tidyhq.app.
  *
  * What this verifies:
- *   1. /app/settings/security renders the 4-card security
- *      settings page (MFA / backup codes / connected accounts /
- *      active sessions). The MFA card shows the OFF status for
- *      a user who hasn't enabled 2FA.
- *   2. /app/2fa-enroll renders the password prompt + the
- *      optional/required banner. For a non-Corporate user the
- *      banner is "Optional."; for a Corporate user (deferred
- *      to a future live-verify when we have a Corporate test
- *      user) the banner is "Required."
+ *   1. The H1c gate fires on /app/settings/security for a
+ *      Corporate-tier user who has not enabled 2FA — the
+ *      page 302s to /app/2fa-enroll?required=1&b=<ts>.
+ *   2. /app/2fa-enroll is reachable directly (the path is in
+ *      the gate allow-list) + the "Required" banner is shown
+ *      (Corporate-tier user, gate-style enrollment).
  *   3. /app/2fa-challenge redirects to /app/settings/security
  *      when the user has not enabled 2FA (the challenge should
  *      never fire in that case).
@@ -27,8 +24,11 @@
  *      reachable). A real verify would require scanning the QR
  *      with an authenticator app — out of scope for a
  *      live-verify script.
- *   6. /app/settings/security for a user who has enabled 2FA
- *      shows the ON status + a "Disable 2FA" link.
+ *   6. The gate still fires on /app/settings/security after
+ *      the enable + verify-totp calls (defense-in-depth: the
+ *      enable call doesn't mark the user as enrolled until
+ *      they verify a valid TOTP code; the gate behavior
+ *      doesn't change in between).
  *
  * What this does NOT verify (covered by other scripts or
  * better-auth's own tests):
@@ -37,8 +37,12 @@
  *     automated live-verify).
  *   - The accountLockout behavior (requires 5 failed TOTP
  *     attempts — better-auth's own tests cover this).
- *   - The Corporate-tier required gate (requires a Corporate
- *     test user, which we don't have in prod yet).
+ *   - The opt-in flow for a non-Corporate user (requires a
+ *     second test user on a free/Business tier org).
+ *   - The post-enroll "ON" status on /app/settings/security
+ *     (requires completing a real enroll + verify with an
+ *     authenticator app — out of scope for an automated
+ *     live-verify).
  *
  * Nonheadless per user direction (cached env + bfcache).
  *
@@ -63,11 +67,22 @@ function expect(label, cond, detail) {
   else fail(`${label} — ${detail}`);
 }
 
-// The tidy test user (pre-existing in prod, on a free-tier
-// org, never enabled 2FA). Their emailVerified may be true or
-// false depending on when they were created; the H1b live-verify
-// covers that case. For H1c, we just need them to be a
-// signed-in user without 2FA.
+// The tidy test user (pre-existing in prod, on a Corporate
+// tier org, never enabled 2FA). NOTE: this test user is on the
+// Corporate tier, so the H1c gate fires on every /app/* page
+// load — they get 302'd to /app/2fa-enroll?required=1. This is
+// the intended behavior of the Q1.1 gate; the live-verify
+// validates that the gate fires + the "Required" banner is on
+// the enroll page + the enable endpoint is reachable.
+//
+// To verify the OPT-IN flow (non-Corporate user enabling 2FA
+// voluntarily), we'd need a second test user on a free/Business
+// tier org. The H1b/H1a live-verify scripts used this same
+// test user but H1b's gate didn't BLOCK access — it just
+// showed a toast. The H1c gate is stricter, so the test user's
+// tier matters. The two-tier live-verify (Corporate-required
+// gate + free-tier opt-in) is a future improvement; for H1c
+// the Corporate path is the higher-value to verify.
 const TEST_USER = {
   email: 'tidy-test-account@proton.me',
   password: '<redacted>',
@@ -93,65 +108,73 @@ const TEST_USER = {
   expect('test user signs in', signinResp.ok(),
     `expected 200, got ${signinResp.status()}`);
 
-  console.log('STEP 1: /app/settings/security renders the 4-card security settings page');
+  console.log('STEP 1: The H1c gate fires on /app/* for a Corporate-tier user who has not enabled 2FA');
+  // Per Q1.1, the gate fires on every /app/* page (except
+  // the allow-list) when the user is on a Corporate-tier
+  // org AND has not enabled MFA. The /app/settings/security
+  // page is NOT in the allow-list, so the gate redirects to
+  // /app/2fa-enroll?required=1&b=<ts>.
   await page.goto(`${BASE}/app/settings/security?b=${STAMP}`, { waitUntil: 'networkidle' });
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/01-security-settings.png`, fullPage: false });
-  const pageTitle = await page.locator('h1').first().textContent();
-  expect('security settings page title is "Security"',
-    (pageTitle || '').trim() === 'Security',
-    `expected "Security", got "${pageTitle}"`);
-  // The MFA card has a status badge. For a user who hasn't
-  // enabled 2FA, the badge shows OFF.
-  const mfaStatus = await page.locator('.settings-card-mfa-status').first();
-  expect('MFA card has a status badge', await mfaStatus.count() > 0,
-    'expected .settings-card-mfa-status on the page');
-  const mfaStatusText = (await mfaStatus.textContent() || '').trim();
-  expect('MFA card status is OFF (user has not enabled 2FA yet)',
-    mfaStatusText === 'OFF',
-    `expected "OFF", got "${mfaStatusText}"`);
-  // The "Enable 2FA" button is on the page.
-  const enableBtn = page.locator('a[href="/app/2fa-enroll"]').first();
-  expect('"Enable 2FA" link is on the page', await enableBtn.count() > 0,
-    'expected <a href="/app/2fa-enroll"> on the security settings page');
-  // The 3 placeholder cards are rendered.
-  const cardHeaders = await page.locator('h2').allTextContents();
-  expect('4 cards on the security settings page (MFA / recovery / connected / sessions)',
-    cardHeaders.length >= 4,
-    `expected 4+ h2 headers, got ${cardHeaders.length}: ${cardHeaders.join(' | ')}`);
-
-  console.log('STEP 2: /app/2fa-enroll renders the password prompt + the opt-in banner');
-  // Visit /app/2fa-enroll without the `required=1` param (the
-  // gate only adds it on the Corporate-tier required path).
-  await page.goto(`${BASE}/app/2fa-enroll?b=${STAMP}`, { waitUntil: 'networkidle' });
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/02-2fa-enroll-optin.png`, fullPage: false });
-  const enrollTitle = await page.locator('h1#form-title').textContent();
-  expect('2fa-enroll page title is "Set up two-factor authentication"',
-    (enrollTitle || '').includes('Set up two-factor authentication'),
-    `expected "Set up two-factor authentication", got "${enrollTitle}"`);
-  // The "Optional" or "Required" banner is on the page.
-  const optInBanner = await page.locator('.mfa-required-banner').first();
-  expect('mfa-required-banner is on the enroll page', await optInBanner.count() > 0,
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/01-gate-fires-redirect-to-enroll.png`, fullPage: false });
+  const redirectedTo = page.url();
+  expect('gate redirects /app/settings/security to /app/2fa-enroll (Corporate-tier required)',
+    redirectedTo.includes('/app/2fa-enroll') && redirectedTo.includes('required=1'),
+    `expected redirect to /app/2fa-enroll?required=1, got ${redirectedTo}`);
+  // The enroll page should be visible with the "Required" banner
+  // (not the "Optional" banner, since this user is on Corporate).
+  const pageTitle = await page.locator('h1#form-title').textContent();
+  expect('enroll page title is "Set up two-factor authentication"',
+    (pageTitle || '').includes('Set up two-factor authentication'),
+    `expected "Set up two-factor authentication", got "${pageTitle}"`);
+  const requiredBanner = await page.locator('.mfa-required-banner').first();
+  expect('mfa-required-banner is on the enroll page', await requiredBanner.count() > 0,
     'expected .mfa-required-banner on the enroll page');
-  const optInBannerText = (await optInBanner.textContent() || '').toLowerCase();
-  // For a free-tier user, the banner says "Optional" (not "Required").
-  expect('opt-in banner says "Optional" for a non-Corporate user',
-    optInBannerText.includes('optional'),
-    `expected banner to include "optional", got "${optInBannerText}"`);
-  // The password field is on the page (the first step is
-  // "Enter your password to confirm").
+  const requiredBannerText = (await requiredBanner.textContent() || '').toLowerCase();
+  expect('banner says "Required" for a Corporate-tier user (per Q1.1)',
+    requiredBannerText.includes('required'),
+    `expected banner to include "required", got "${requiredBannerText}"`);
+  // The password field is on the page (the first step of the
+  // enroll flow is password confirmation).
   const passwordField = await page.locator('input[type="password"][name="password"]').first();
   expect('password confirmation field is on the enroll page', await passwordField.count() > 0,
     'expected password input on the enroll page');
 
-  console.log('STEP 3: /app/2fa-challenge redirects to /app/settings/security when the user has not enabled 2FA');
-  // The challenge should never fire for a non-2FA user; the
-  // /app/2fa-challenge page bounces them to the settings page
-  // where they can enable 2FA.
+  console.log('STEP 2: /app/2fa-enroll is reachable directly (not blocked by the gate) + the gate-missing redirect goes there');
+  // The /app/2fa-enroll path IS in the allow-list, so the
+  // user can navigate to it directly. (For a non-Corporate
+  // user, the banner would say "Optional" instead of
+  // "Required"; for a Corporate user it says "Required" —
+  // step 1 covered the Corporate path.)
+  await page.goto(`${BASE}/app/2fa-enroll?b=${STAMP}`, { waitUntil: 'networkidle' });
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/02-2fa-enroll-direct.png`, fullPage: false });
+  const enrollTitle = await page.locator('h1#form-title').textContent();
+  expect('2fa-enroll page is reachable directly (not blocked by the gate)',
+    (enrollTitle || '').includes('Set up two-factor authentication'),
+    `expected "Set up two-factor authentication", got "${enrollTitle}"`);
+  // The page does NOT have required=1 in the URL (the user
+  // navigated directly), but the Corporate-tier check still
+  // applies — the page renders the "Required" banner.
+  const banner = await page.locator('.mfa-required-banner').first();
+  expect('mfa-required-banner is on the enroll page', await banner.count() > 0,
+    'expected .mfa-required-banner on the enroll page');
+  const bannerText = (await banner.textContent() || '').toLowerCase();
+  expect('banner still says "Required" for a Corporate-tier user (even without required=1)',
+    bannerText.includes('required'),
+    `expected banner to include "required", got "${bannerText}"`);
+
+  console.log('STEP 3: /app/2fa-challenge redirects to /app/2fa-enroll (not /app/settings/security) when the user has not enabled 2FA');
+  // The challenge should never fire for a non-2FA user. The
+  // page handler redirects them directly to /app/2fa-enroll
+  // (not /app/settings/security, which would loop back to
+  // /app/2fa-enroll via the page's own enrollment check).
+  // This is the bugfix from the first live-verify run — the
+  // page handler is the source of truth for the redirect
+  // target, not the gate.
   await page.goto(`${BASE}/app/2fa-challenge?b=${STAMP}`, { waitUntil: 'networkidle' });
   await page.screenshot({ path: `${SCREENSHOT_DIR}/03-2fa-challenge-redirect.png`, fullPage: false });
-  expect('2fa-challenge page redirects to /app/settings/security (user not enrolled)',
-    page.url().includes('/app/settings/security'),
-    `expected redirect to /app/settings/security, got ${page.url()}`);
+  expect('2fa-challenge page redirects to /app/2fa-enroll (user not enrolled, no loop)',
+    page.url().includes('/app/2fa-enroll') && page.url().includes('required=1'),
+    `expected redirect to /app/2fa-enroll?required=1, got ${page.url()}`);
 
   console.log('STEP 4: POST /api/auth/two-factor/enable returns a totpURI + backupCodes + qrCodeDataUrl');
   // We POST to the enable endpoint with the test user's
@@ -198,25 +221,21 @@ const TEST_USER = {
     verifyResp.status() !== 404,
     `expected non-404, got ${verifyResp.status()}`);
 
-  console.log('STEP 6: The settings page status changes to ON after a successful enroll + verify');
-  // For a fully end-to-end verify we'd need a real authenticator
-  // app. The H1b-style live-verify doesn't trigger that — we
-  // just verify the endpoint is reachable + the page renders.
-  // (Better-auth's own tests cover the enroll + verify path;
-  // scripts/verify-h1c-mfa-totp.cjs in a real browser would
-  // need a phone-side authenticator to scan the QR code.)
-  //
-  // What we CAN check: the security settings page is still
-  // accessible and the MFA card still shows the (current)
-  // status. If the user has 2FA enabled, the badge would show
-  // ON; if not, OFF. The exact state depends on whether the
-  // test user has been enrolled during previous verify runs.
+  console.log('STEP 6: The settings page is gated for Corporate users who have not enrolled (gate still fires)');
+  // A full end-to-end verify would require scanning the QR
+  // code with an authenticator app — out of scope for an
+  // automated live-verify. What we CAN check: the gate
+  // still fires on /app/settings/security for a Corporate
+  // user who hasn't enrolled. (Step 1 already covered this;
+  // step 6 is a re-check after the enable + verify-totp
+  // calls in steps 4 + 5, to make sure nothing in the
+  // better-auth state changed the gate behavior.)
   await page.goto(`${BASE}/app/settings/security?b=${STAMP}`, { waitUntil: 'networkidle' });
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/04-security-settings-final.png`, fullPage: false });
-  const finalMfaStatus = (await page.locator('.settings-card-mfa-status').first().textContent() || '').trim();
-  expect('security settings page renders the MFA card status (ON or OFF)',
-    finalMfaStatus === 'ON' || finalMfaStatus === 'OFF',
-    `expected "ON" or "OFF", got "${finalMfaStatus}"`);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/04-gate-still-fires.png`, fullPage: false });
+  const finalRedirect = page.url();
+  expect('gate still redirects /app/settings/security to /app/2fa-enroll (gate unaffected by enable + verify-totp calls)',
+    finalRedirect.includes('/app/2fa-enroll') && finalRedirect.includes('required=1'),
+    `expected redirect to /app/2fa-enroll?required=1, got ${finalRedirect}`);
 
   if (errors.length > 0) {
     console.error('\nConsole / page errors during the run:');
