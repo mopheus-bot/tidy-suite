@@ -110,6 +110,16 @@ import appTeamRoster from './routes/app-team-roster';
 // Read-only directory of crew members (members.type='crew') with
 // per-week activity. See app-team-crews.ts for the full spec.
 import appTeamCrews from './routes/app-team-crews';
+// v2 M2+ H2d (2026-08-16) — Service provider org-admin UI.
+// The H2a-c stream shipped the data model + SP auth context
+// + the 9 org admin API endpoints. H2d is the operator-facing
+// surface that calls those APIs: the list page
+// (/app/team/service-providers), the invite form, the
+// per-SP detail page, + the deactivate action. The page
+// reuses the H0 RBAC capabilities (service_providers.read
+// for the list + detail, service_providers.manage for
+// the invite + deactivate).
+import appTeamServiceProviders from './routes/app-team-service-providers';
 // IA-V3 PR-B (2026-08-14): the V3 Prospects + Customers Overview
 // pages. These are the new section-home pages per IA-V3.md §2.
 import appProspectsOverview from './routes/app-prospects-overview';
@@ -513,6 +523,13 @@ app.route('/api/contracts', apiContracts);
 // data model. The PR-F directory is the v1 deliverable; the
 // subtab loses its `future: true` flag in this PR.
 app.route('/app/team/crews', appTeamCrews);
+// v2 M2+ H2d (2026-08-16) — Service provider org-admin UI.
+// 4 routes mounted at /app/team/service-providers/*:
+//   GET  /                       — list (filters by status + role)
+//   GET  /invite                 — invite form
+//   GET  /:id                    — detail (profile + assignments + audit log + deactivate)
+//   POST /:id/deactivate         — deactivate action (form submit)
+app.route('/app/team/service-providers', appTeamServiceProviders);
 
 // IA-V3 PR-B (2026-08-14): the V3 Prospects + Customers Overview
 // pages. These are the new section-home pages per IA-V3.md §2.

@@ -1133,6 +1133,51 @@ input[type="date"].form-search,
   font-size: 13px; color: #4a4458;
   margin-bottom: 14px;
 }
+/* v2 M2+ H2d (2026-08-16) — Team sub-nav. The Members /
+   Crews / Service providers sub-nav sits at the top of
+   each /app/team/* sub-page. The active item gets the
+   cream-tinted background + the primary text color. The
+   nav is a horizontal pill row that wraps on mobile
+   (the team page is dense enough on desktop that 3 items
+   fit on one line; mobile is the exception). */
+.team-subnav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 4px;
+  background: rgba(245, 239, 230, 0.6);
+  border-radius: 10px;
+  width: max-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.team-subnav-item {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(36, 21, 56, 0.7);
+  text-decoration: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+.team-subnav-item:hover {
+  background: rgba(102, 51, 153, 0.06);
+  color: var(--primary-deep);
+  text-decoration: none;
+}
+.team-subnav-item.active {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.team-subnav-item.active:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
 /* v2 M2+ H7c.3b (2026-08-16) — The customer portal
    sub-section in the customer popup. Two buttons sit
    side-by-side: the toggle (Enable / Disable) and the
@@ -1147,6 +1192,298 @@ input[type="date"].form-search,
   margin-bottom: 8px;
   justify-content: flex-end;
 }
+/* v2 M2+ H2d (2026-08-16) — Service Provider management UI.
+   The list page is a cream-card with cream-card-sm SP
+   rows; the detail page is a focused profile + assignments
+   + audit log layout; the invite form is a 2-column form
+   with an inline status panel. The scope badge is a small
+   pill that color-codes the SP's scope level (read-only
+   is muted, scheduling is amber, full is primary). All
+   4 classes mirror the §2.7 spec's "SP list page" /
+   "SP invite form" / "SP detail popup" / "Scope badge"
+   entries. The class names match the spec verbatim; even
+   though .sp-detail-popup is a dedicated page (not a
+   popup), the class name preserves the §2.7 wording for
+   grep-ability. */
+.sp-list-page {
+  /* The list page wrapper. Reuses the cream-card pattern. */
+}
+.sp-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.sp-list-header h1 {
+  margin: 0;
+}
+.sp-list-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 16px 0 12px;
+  padding: 8px 12px;
+  background: rgba(245, 239, 230, 0.5);
+  border-radius: 8px;
+}
+.sp-list-filters-label {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.6);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 4px;
+}
+.sp-filter-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: transparent;
+  color: rgba(36, 21, 56, 0.7);
+  text-decoration: none;
+  border: 1px solid rgba(36, 21, 56, 0.12);
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.sp-filter-pill:hover {
+  background: rgba(102, 51, 153, 0.06);
+  color: var(--primary-deep);
+  text-decoration: none;
+}
+.sp-filter-pill-active {
+  background: var(--primary);
+  color: var(--paper);
+  border-color: var(--primary);
+}
+.sp-filter-pill-active:hover {
+  background: var(--primary-deep);
+  color: var(--paper);
+}
+.sp-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.sp-list-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid rgba(36, 21, 56, 0.08);
+  flex-wrap: wrap;
+}
+.sp-list-row:last-child { border-bottom: 0; }
+.sp-list-name {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+  text-decoration: none;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.sp-list-name:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.sp-list-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+  flex-wrap: wrap;
+  flex: 2 1 400px;
+}
+.sp-list-email {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.55);
+}
+.sp-list-action {
+  flex: 0 0 auto;
+}
+.invite-form {
+  /* The invite form wrapper. Reuses the cream-card pattern. */
+}
+.invite-form-body {
+  margin: 16px 0;
+}
+.invite-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.invite-form-status {
+  margin-top: 16px;
+  font-size: 14px;
+}
+.sp-detail-popup {
+  /* The detail page wrapper. Despite the name, this is a
+     dedicated page, not a popup — the class name mirrors
+     the §2.7 spec wording for grep-ability. */
+}
+.sp-detail-back {
+  display: inline-block;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+  text-decoration: none;
+  margin-bottom: 8px;
+}
+.sp-detail-back:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.sp-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+  margin: 4px 0 24px;
+  flex-wrap: wrap;
+}
+.sp-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+@media (max-width: 720px) {
+  .sp-detail-grid { grid-template-columns: 1fr; }
+}
+.sp-detail-section h2 {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sp-detail-count {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.55);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sp-detail-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+.sp-detail-dl dt {
+  color: rgba(36, 21, 56, 0.6);
+  font-weight: 500;
+}
+.sp-detail-dl dd {
+  margin: 0;
+  color: var(--ink);
+}
+.sp-detail-faint {
+  color: rgba(36, 21, 56, 0.55);
+  font-size: 12px;
+  margin-left: 4px;
+}
+.sp-assignments, .sp-audit {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.sp-assignment-row, .sp-audit-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(36, 21, 56, 0.08);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.sp-assignment-row:last-child, .sp-audit-row:last-child { border-bottom: 0; }
+.sp-assignment-job {
+  font-weight: 500;
+  color: var(--ink);
+  text-transform: capitalize;
+}
+.sp-assignment-date, .sp-audit-when {
+  color: rgba(36, 21, 56, 0.55);
+  font-size: 12px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+}
+.sp-audit-action {
+  font-weight: 500;
+  color: var(--ink);
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 12px;
+  padding: 2px 8px;
+  background: rgba(102, 51, 153, 0.08);
+  border-radius: 4px;
+}
+.sp-audit-meta {
+  color: rgba(36, 21, 56, 0.55);
+  font-size: 11px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  flex: 1 1 200px;
+  min-width: 0;
+  word-break: break-all;
+}
+.sp-deactivate-form {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(36, 21, 56, 0.08);
+}
+.sp-deactivate-btn {
+  display: inline-block;
+  padding: 10px 20px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 120ms ease, color 120ms ease;
+}
+.sp-deactivate-btn:hover {
+  background: var(--danger);
+  color: var(--paper);
+}
+/* Scope badge — color-coded by scope level. Per the H2a
+   spec the scope enum is 'read_only' | 'scheduling_only'
+   | 'full'. The badge sits on each assignment row + the
+   SP row in the list. */
+.scope-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(36, 21, 56, 0.1);
+  color: rgba(36, 21, 56, 0.7);
+}
+.scope-read_only { background: rgba(36, 21, 56, 0.08); color: rgba(36, 21, 56, 0.65); }
+.scope-scheduling_only { background: rgba(232, 184, 71, 0.2); color: #8b6914; }
+.scope-full { background: rgba(102, 51, 153, 0.12); color: var(--primary-deep); }
+/* The SP list page also reuses the .status-pill class set
+   for the SP status. The status colors match the rest of
+   the app (cream surface, primary-deep for invited/active,
+   danger for deactivated). The names are scoped to
+   .sp-list-page so they don't collide with the bid /
+   invoice / schedule status pills. */
+.sp-list-page .status-invited { background: rgba(232, 184, 71, 0.2); color: #8b6914; }
+.sp-list-page .status-active { background: rgba(45, 90, 48, 0.2); color: var(--success); }
+.sp-list-page .status-deactivated { background: rgba(36, 21, 56, 0.06); color: rgba(36, 21, 56, 0.5); }
 /* The hidden HTML attribute should always win over the author
    stylesheet display values (form-section, form-row, etc. all
    set display: block by default, which would override the hidden
