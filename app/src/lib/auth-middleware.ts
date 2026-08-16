@@ -51,20 +51,54 @@ export type SessionUser = {
 export type ActiveOrg = {
   id: string;
   name: string;
-  role: 'owner' | 'admin' | 'member';
+  role: 'owner' | 'admin' | 'manager' | 'accountant' | 'member' | 'crew' | 'viewer';
 };
 
-export type Role = 'owner' | 'admin' | 'member';
+/**
+ * v2 M2+ H0 (RBAC refactor, 2026-08-15) — 7-role enum.
+ *
+ * Per RBAC.md §1.3 + the locked CAPABILITY_MATRIX in
+ * app/src/lib/permissions.ts:
+ *   - owner (rank 6): full control. The org belongs to you.
+ *   - admin (rank 5): all data + manage members + manage SPs.
+ *     No billing / no org-delete.
+ *   - manager (rank 4, NEW): regional manager. All customer/bid/
+ *     contract ops. View-only on members. No role changes.
+ *     Pro+ tier only.
+ *   - accountant (rank 3, NEW): read+write on invoices,
+ *     payments, contracts. Read-only on customers, bids.
+ *     Pro+ tier only.
+ *   - member (rank 2): day-to-day ops. Create customers, bids,
+ *     contracts, schedule jobs.
+ *   - viewer (rank 1, NEW): read-only on /app. For investors,
+ *     board members, external auditors. Pro+ tier only.
+ *   - crew (rank 0, NEW): the field worker. /app/crew only.
+ *     Clock in/out. See assigned jobs. CREW IS A SEPARATE AXIS,
+ *     not a tier below member — hasRoleAtLeast('member') returns
+ *     false for crew. Use the capability matrix for fine-grained
+ *     checks.
+ *
+ * The rank is for hierarchical UI checks (e.g. "show the admin
+ * button to admin+"). For action-level checks, use the
+ * can(role, capability) function in app/src/lib/permissions.ts.
+ */
+export type Role = 'owner' | 'admin' | 'manager' | 'accountant' | 'member' | 'crew' | 'viewer';
 
 /**
- * Numeric rank for "at-least-this-role" checks. Owner > admin > member.
- * Use `hasRoleAtLeast(user.role, 'admin')` instead of writing the
- * `>=` comparison inline at every call site.
+ * Numeric rank for "at-least-this-role" checks. The 6 hierarchical
+ * roles rank 1-6; crew is rank 0 because it's a separate axis.
+ * Use `hasRoleAtLeast(user.role, 'admin')` for hierarchical UI
+ * checks (e.g. "show the admin button to admin+"). Use
+ * `can(user.role, 'customers.delete')` for action-level checks.
  */
 const ROLE_RANK: Record<Role, number> = {
-  owner: 3,
-  admin: 2,
-  member: 1,
+  owner: 6,
+  admin: 5,
+  manager: 4,
+  accountant: 3,
+  member: 2,
+  viewer: 1,
+  crew: 0, // separate axis, NOT a tier below member
 };
 
 export function hasRoleAtLeast(role: string | null | undefined, min: Role): boolean {
@@ -75,7 +109,13 @@ export function hasRoleAtLeast(role: string | null | undefined, min: Role): bool
 }
 
 export function isValidRole(role: string | null | undefined): role is Role {
-  return role === 'owner' || role === 'admin' || role === 'member';
+  return role === 'owner'
+    || role === 'admin'
+    || role === 'manager'
+    || role === 'accountant'
+    || role === 'member'
+    || role === 'crew'
+    || role === 'viewer';
 }
 
 export type AppContext = {

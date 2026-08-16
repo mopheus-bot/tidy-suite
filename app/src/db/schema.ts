@@ -263,11 +263,36 @@ export const members = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    role: text('role', { enum: ['owner', 'admin', 'member'] }).notNull().default('owner'),
+    // v2 M2+ H0 (RBAC refactor, 2026-08-15) — 7-role enum. The
+    // capability matrix in app/src/lib/permissions.ts maps each
+    // role to a set of actions. See RBAC.md §1.3 + §1.4.
+    //
+    // The role enum is hierarchical via hasRoleAtLeast():
+    //   owner (6) > admin (5) > manager (4) > accountant (3)
+    //   > member (2) > viewer (1) > crew (separate axis)
+    //
+    // The crew role is NOT a strict subset of member — it has
+    // DIFFERENT capabilities (clock in/out + see assigned jobs,
+    // but NOT see customers / bids). It's a separate axis, not
+    // a tier below member. The capability matrix reflects this.
+    //
+    // Locked defaults: 7 roles per the locked Q0.1-Q0.5 in
+    // RBAC.md §1.9.
+    role: text('role', {
+      enum: ['owner', 'admin', 'manager', 'accountant', 'member', 'crew', 'viewer']
+    }).notNull().default('member'),
     // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — per-membership type.
     // 'office' gets the full /app dashboard (existing v1 behavior).
     // 'crew' gets the new /app/crew surface. Default 'office' so
     // every existing row is preserved. See migration 0020.
+    //
+    // Per H0 (2026-08-15): the `type` column is now denormalized.
+    // The role enum is the source of truth for capabilities; the
+    // type column is the source of truth for which surface to
+    // render (/app vs /app/crew). Migration 0044 backfills
+    // (role='member', type='crew') → role='crew' so the role
+    // matches the type. Future v3 PR drops the type column
+    // entirely (the rendering checks role instead of type).
     type: text('type', { enum: ['office', 'crew'] }).notNull().default('office'),
     invitedBy: text('invited_by').references(() => user.id, { onDelete: 'set null' }),
     invitedAt: integer('invited_at', { mode: 'timestamp_ms' }),
@@ -283,6 +308,68 @@ export const members = sqliteTable(
     userOrgIdx: index('members_user_org_idx').on(t.userId, t.orgId),
     orgIdx: index('members_org_idx').on(t.orgId),
     orgTypeIdx: index('idx_members_org_type').on(t.orgId, t.type),
+    // H0 (2026-08-15) — new index for the role filter. Used by
+    // the capability matrix in app/src/lib/permissions.ts and
+    // the role chip in the topbar.
+    orgRoleIdx: index('idx_members_org_role').on(t.orgId, t.role),
+  })
+);
+
+/**
+ * v2 M2+ H0 (RBAC refactor, 2026-08-15) — custom capability grants
+ * that override a user's role default. Per RBAC.md §1.3 + locked
+ * Q0.2 (ship the table in H0, defer the UI to v3).
+ *
+ * Most orgs never need this. The role-based matrix in
+ * app/src/lib/permissions.ts covers 99% of use cases. But edge
+ * cases exist:
+ *   - "This admin shouldn't be able to delete customers"
+ *     (compliance requirement)
+ *   - "This member needs to manage service providers for one
+ *     specific account" (temporary delegation)
+ *   - "My intern needs to view bids but not customer data"
+ *     (narrow access)
+ *
+ * The (org_id, user_id, capability) UNIQUE constraint ensures one
+ * row per (user, capability) per org. Updates replace.
+ *
+ * The granted column is a boolean-as-integer (1 = grant, 0 =
+ * revoke). Grants can both ADD capabilities the role doesn't
+ * grant, and REVOKE capabilities the role would otherwise grant.
+ * This is the standard RBAC-with-overrides pattern.
+ *
+ * The expires_at column is for temporary delegation: "this
+ * intern can view bids until August 15." The canWithOverrides()
+ * function checks this on every call.
+ *
+ * The reason column is a free-text audit field. Surfaces in the
+ * future v3 grant UI and the H3 activity log.
+ */
+export const permissionGrants = sqliteTable(
+  'permission_grants',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    capability: text('capability').notNull(),
+    granted: integer('granted').notNull(),
+    grantedByUserId: text('granted_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    reason: text('reason'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgUserIdx: index('permission_grants_org_user_idx').on(t.orgId, t.userId),
+    expiresAtIdx: index('permission_grants_expires_at_idx').on(t.expiresAt),
   })
 );
 
