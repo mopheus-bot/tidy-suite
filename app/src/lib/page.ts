@@ -2917,6 +2917,76 @@ input[type="date"].form-search,
   flex-shrink: 0;
 }
 
+/* v2 M2+ H1e (2026-08-15) — active sessions list on
+   /app/settings/sessions. The layout is the same
+   flex-row pattern as .settings-connected-row (label +
+   meta + action), but with a 2-line label (device + IP /
+   last-active / created) and a "THIS DEVICE" badge on
+   the row that matches the current request's session
+   cookie. The current row uses a 1px --primary-glow
+   border on the left to make it scannable at a glance
+   (the badge is the primary signal, the border is the
+   secondary signal for users who skim past badges). */
+.settings-sessions-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.settings-sessions-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--rule);
+  border-left: 3px solid transparent;
+}
+.settings-sessions-row:last-child {
+  border-bottom: 0;
+}
+.settings-sessions-row[data-current="true"] {
+  border-left-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-glow) 60%, transparent);
+}
+.settings-sessions-meta {
+  flex: 1;
+  min-width: 0;
+}
+.settings-sessions-device {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--paper);
+  margin-bottom: 4px;
+}
+.settings-sessions-current-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 24%, var(--ink-2));
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.settings-sessions-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--paper-3);
+}
+.settings-sessions-actions {
+  flex-shrink: 0;
+}
+.settings-sessions-empty {
+  padding: 16px 12px;
+  text-align: center;
+  color: var(--paper-3);
+  font-size: 14px;
+  list-style: none;
+}
+
 /* v2 M2+ H1d (2026-08-15) — OAuth provider buttons.
    Reused by /app/sign-in + /app/sign-up (and the
    "Connected accounts" card on /app/settings/security).

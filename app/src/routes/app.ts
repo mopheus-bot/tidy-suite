@@ -26,6 +26,19 @@ import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middleware';
 import { verificationGate } from '../lib/auth-email-verify';
 import { enrollmentStatus, isMfaRequiredForOrg } from '../lib/auth-mfa';
+// v2 M2+ H1e (2026-08-15) — session management helpers.
+// Per DB-HARDEN.md §1.5.11–1.5.13: the H1d placeholder
+// on /app/settings/security ships in H1e as a full
+// /app/settings/sessions page (list, per-row revoke,
+// "Log out all other sessions"). The helpers below do
+// the UA parsing + relative-time formatting + the
+// current-session detection from the request cookie.
+import {
+  summarizeSession,
+  formatRelativeTime,
+  extractSessionToken,
+  type SessionSummary,
+} from '../lib/auth-sessions';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import {
   computeDashboardTransition,
@@ -132,6 +145,17 @@ app.use('*', async (c, next) => {
     path.startsWith('/app/2fa-challenge?') ||
     path === '/app/settings/security' ||
     path.startsWith('/app/settings/security?') ||
+    path === '/app/settings/sessions' ||
+    path.startsWith('/app/settings/sessions?') ||
+    // The 2 POST endpoints that proxy to better-auth's
+    // revoke-session / revoke-other-sessions. The gate
+    // must not block them — a Corporate-tier user without
+    // 2FA enabled needs to be able to log out of a
+    // suspicious device even if they haven't enrolled yet.
+    path === '/app/settings/sessions/revoke' ||
+    path.startsWith('/app/settings/sessions/revoke?') ||
+    path === '/app/settings/sessions/revoke-others' ||
+    path.startsWith('/app/settings/sessions/revoke-others?') ||
     path === '/app/sign-out' ||
     path.startsWith('/app/sign-out?') ||
     path === '/app/sign-in' ||
@@ -2786,6 +2810,186 @@ app.post('/settings/security/unlink', async (c) => {
 });
 
 /**
+ * GET /app/settings/sessions
+ *
+ * v2 M2+ H1e (2026-08-15) — full session list.
+ * Per DB-HARDEN.md §1.5.12 + §1.5.13. Lists every active
+ * session for the current user (device, IP, last-active,
+ * "this device" badge) with a per-row "Log out" button +
+ * a "Log out all other sessions" button at the bottom.
+ *
+ * Data flow:
+ *   1. Extract the current session token from the request
+ *      cookie (so we can mark the row that matches).
+ *   2. Forward the request cookie to better-auth's
+ *      /api/auth/list-sessions endpoint (better-auth
+ *      returns the rows for the current user based on
+ *      the cookie — we never accept a userId param).
+ *   3. Map each row through `summarizeSession` for the
+ *      UI-friendly shape.
+ *   4. Render via `renderSessionsView`.
+ *
+ * bfcache-bust per the v0.7.10–v0.7.12 lessons: the
+ * render uses `?b=<ts>` on every internal link so the
+ * back-button doesn't show a stale list.
+ */
+app.get('/settings/sessions', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.redirect('/app/sign-in?b=' + Date.now(), 302);
+  }
+  const cookieHeader = c.req.header('cookie') ?? '';
+  const currentToken = extractSessionToken(cookieHeader);
+  // Forward to better-auth's list-sessions. better-auth
+  // returns the rows for the user identified by the
+  // session cookie — we never accept a userId param.
+  const ba = createAuth(c.env);
+  const listReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/list-sessions`, {
+    method: 'GET',
+    headers: { cookie: cookieHeader },
+  });
+  const listResp = await ba.handler(listReq);
+  if (!listResp.ok) {
+    return c.html(
+      `<main class="dash-main" style="max-width:760px;margin:0 auto;padding:48px 24px;">
+         <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:32px;margin:0 0 8px;">Active sessions</h1>
+         <p class="error" role="alert">Could not load your sessions. Please refresh the page.</p>
+         <p style="margin-top:24px;"><a href="/app">← Back to dashboard</a></p>
+       </main>`,
+      500,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+  const listBody = (await listResp.json()) as Array<{
+    session: {
+      id: string;
+      token: string;
+      // better-auth's better-call response is JSON-serialized;
+      // Date fields arrive as ISO strings. We coerce via
+      // `new Date(...)` in summarizeSession (toEpochMs handles
+      // both Date and number). We type the fields loosely here
+      // (Date | string | number) to cover both the runtime
+      // shape (Date) and the JSON shape (string).
+      createdAt: Date | string | number;
+      updatedAt?: Date | string | number | null;
+      expiresAt: Date | string | number;
+      ipAddress?: string | null;
+      userAgent?: string | null;
+    };
+  }>;
+  const sessions: SessionSummary[] = (listBody || []).map((row) =>
+    summarizeSession(
+      {
+        id: row.session.id,
+        token: row.session.token,
+        createdAt: row.session.createdAt,
+        updatedAt: row.session.updatedAt ?? null,
+        expiresAt: row.session.expiresAt,
+        ipAddress: row.session.ipAddress ?? null,
+        userAgent: row.session.userAgent ?? null,
+      },
+      currentToken
+    )
+  );
+  // Sort: current session first, then by lastActiveAt desc.
+  sessions.sort((a, b) => {
+    if (a.isCurrent && !b.isCurrent) return -1;
+    if (b.isCurrent && !a.isCurrent) return 1;
+    return b.lastActiveAt - a.lastActiveAt;
+  });
+  return c.html(
+    renderSessionsView({
+      email: user.email,
+      sessions,
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+/**
+ * POST /app/settings/sessions/revoke
+ *
+ * v2 M2+ H1e (2026-08-15) — server-side wrapper around
+ * better-auth's POST /api/auth/revoke-session.
+ *
+ * Body: { token: string }  — the session token to revoke.
+ * Response: 200 on success, 400 on invalid body, 401 on
+ * no session, 500 on better-auth failure.
+ *
+ * Safety: better-auth's revoke-session endpoint already
+ * checks that the session's userId matches the current
+ * user (line 434 of better-auth's session.mjs:
+ * `findSession(token)?.session.userId === ctx.context.session.user.id`).
+ * If the user tries to revoke a session that belongs to
+ * someone else, better-auth returns 401. We just proxy
+ * the body + cookie + check the response status.
+ */
+app.post('/settings/sessions/revoke', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
+  }
+  let body: { token?: string };
+  try {
+    body = (await c.req.json()) as { token?: string };
+  } catch {
+    return c.json({ error: 'invalid_json', message: 'Body must be valid JSON.' }, 400);
+  }
+  if (!body.token || typeof body.token !== 'string' || body.token.length < 8) {
+    return c.json({ error: 'missing_token', message: 'token is required.' }, 400);
+  }
+  const ba = createAuth(c.env);
+  const revokeReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/revoke-session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: c.req.header('cookie') ?? '' },
+    body: JSON.stringify({ token: body.token }),
+  });
+  const revokeResp = await ba.handler(revokeReq);
+  if (!revokeResp.ok) {
+    const errText = await revokeResp.text();
+    return new Response(errText, {
+      status: revokeResp.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  return c.json({ ok: true, revoked: body.token.slice(0, 8) + '…' });
+});
+
+/**
+ * POST /app/settings/sessions/revoke-others
+ *
+ * v2 M2+ H1e (2026-08-15) — server-side wrapper around
+ * better-auth's POST /api/auth/revoke-other-sessions.
+ * No body required — better-auth identifies the user
+ * from the session cookie and revokes every session
+ * EXCEPT the current one.
+ *
+ * Response: 200 on success, 401 on no session, 500 on
+ * better-auth failure.
+ */
+app.post('/settings/sessions/revoke-others', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
+  }
+  const ba = createAuth(c.env);
+  const revokeReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/revoke-other-sessions`, {
+    method: 'POST',
+    headers: { cookie: c.req.header('cookie') ?? '' },
+  });
+  const revokeResp = await ba.handler(revokeReq);
+  if (!revokeResp.ok) {
+    const errText = await revokeResp.text();
+    return new Response(errText, {
+      status: revokeResp.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  return c.json({ ok: true });
+});
+
+/**
  * Render /app/2fa-enroll. Two states:
  *   - step='password' (default): a password form to confirm
  *     the enrollment. On submit, the client-side JS POSTs to
@@ -3078,11 +3282,17 @@ function renderTwoFactorChallengeView(props: {
 /**
  * Render /app/settings/security. The 4-card settings page.
  *
- * H1c ships only the MFA card fully wired. The other 3
- * cards (backup codes, connected accounts, active sessions)
- * are rendered as shells with "Coming soon" placeholders
- * that H1d / H1e / H1.1 can fill in without re-doing the
- * page chrome.
+ * H1c ships the MFA card fully wired. H1d fills in the
+ * Connected accounts card. H1e replaces the "Active
+ * sessions" placeholder with a summary card that links
+ * to the full /app/settings/sessions page (the per-row
+ * revoke UI + the "Log out all other sessions" button
+ * live there, not on this page — the 4-card layout
+ * doesn't have room for a sessions list).
+ *
+ * The Recovery codes card remains a "Coming soon"
+ * placeholder (the regenerate-backup-codes UI ships in
+ * H1.1, per the H1c spec).
  */
 function renderSecuritySettingsView(props: {
   email: string;
@@ -3172,11 +3382,12 @@ function renderSecuritySettingsView(props: {
       </section>
 
       <section class="settings-card" style="margin-bottom:24px;">
-        <header style="margin-bottom:12px;">
+        <header style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
           <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">Active sessions</h2>
+          <a class="btn btn-secondary" href="/app/settings/sessions?b=${Date.now()}" data-sessions-link>View all</a>
         </header>
         <p>See the devices that are currently signed in to your account. Log out other devices if you see something unfamiliar.</p>
-        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;">Coming soon — the sessions management UI ships in H1e.</p>
+        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;margin-top:8px;">The full list (browser, OS, IP, last-active, per-device "Log out" button) lives on the sessions page. The "Log out all other sessions" button is at the bottom of that page.</p>
       </section>
 
       <p style="margin-top:32px;"><a href="/app">← Back to dashboard</a></p>
@@ -3234,6 +3445,199 @@ function renderSecuritySettingsView(props: {
   `;
   return renderShell({
     title: 'Security — TidySuite',
+    body,
+    env: 'signed-in',
+    user: null,
+  });
+}
+
+/**
+ * Render /app/settings/sessions. v2 M2+ H1e (2026-08-15).
+ *
+ * Per DB-HARDEN.md §1.5.12 + §1.5.13. The full session
+ * list — one row per active session, with:
+ *   - browser + OS (parsed from the UA string)
+ *   - device class (Desktop / Mobile / Tablet)
+ *   - IP address (raw, no geo lookup)
+ *   - last-active + created (relative + absolute timestamps)
+ *   - "THIS DEVICE" badge on the row that matches the
+ *     current request's session cookie
+ *   - per-row "Log out" button (hidden for the current
+ *     session — you can't log out the session you're
+ *     using via UI; use the topbar's "Sign out" for that)
+ *   - "Log out all other sessions" button at the bottom
+ *     (disabled when there's only one session)
+ *
+ * The page also has a single error region for the
+ * per-row revoke failures and a confirm() dialog before
+ * each revoke (the "Log out all other sessions" button
+ * has a separate confirm()).
+ *
+ * bfcache-bust per the v0.7.10–v0.7.12 lessons: the
+ * script appends `?b=<ts>` to the post-revoke redirect
+ * to /app/settings/sessions so the back-button doesn't
+ * show a stale list. The page also has
+ * `Cache-Control: no-store` (set by the route handler).
+ */
+function renderSessionsView(props: { email: string; sessions: SessionSummary[] }): string {
+  const { sessions } = props;
+  const now = Date.now();
+  const otherCount = sessions.filter((s) => !s.isCurrent).length;
+  const sessionRows = sessions.length === 0
+    ? `<li class="settings-sessions-empty">No active sessions found. Sign in again to start a new session.</li>`
+    : sessions.map((s) => {
+        const deviceLabel = `${s.browser} on ${s.os}${s.device !== 'Unknown' ? ' · ' + s.device : ''}`;
+        const lastActive = formatRelativeTime(s.lastActiveAt, now);
+        const created = formatRelativeTime(s.createdAt, now);
+        const ip = s.ipAddress || 'unknown IP';
+        const currentBadge = s.isCurrent
+          ? `<span class="settings-sessions-current-badge" data-current="true">THIS DEVICE</span>`
+          : '';
+        const revokeBtn = s.isCurrent
+          ? ''
+          : `<button type="button" class="btn btn-secondary btn-revoke-session" data-token="${escape(s.token)}" data-device="${escape(deviceLabel)}">Log out</button>`;
+        return `<li class="settings-sessions-row" data-current="${s.isCurrent ? 'true' : 'false'}">
+          <div class="settings-sessions-meta">
+            <div class="settings-sessions-device">
+              <strong>${escape(deviceLabel)}</strong>
+              ${currentBadge}
+            </div>
+            <div class="settings-sessions-sub">
+              <span>IP ${escape(ip)}</span>
+              <span aria-hidden="true">·</span>
+              <span>last active ${escape(lastActive)}</span>
+              <span aria-hidden="true">·</span>
+              <span>created ${escape(created)}</span>
+            </div>
+          </div>
+          <div class="settings-sessions-actions">
+            ${revokeBtn}
+          </div>
+        </li>`;
+      }).join('');
+  const revokeOthersDisabled = otherCount === 0;
+  const revokeOthersHint = revokeOthersDisabled
+    ? ` <span class="auth-sub" style="color:var(--paper-3);font-size:13px;">(no other sessions to log out)</span>`
+    : ` <span class="auth-sub" style="color:var(--paper-3);font-size:13px;">(${otherCount} other ${otherCount === 1 ? 'session' : 'sessions'})</span>`;
+  const body = `
+    <main class="dash-main" style="max-width:760px;margin:0 auto;padding:48px 24px;">
+      <p style="margin:0 0 8px;"><a href="/app/settings/security?b=${now}" style="color:var(--paper-3);font-size:14px;">← Back to Security</a></p>
+      <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:32px;margin:0 0 8px;">Active sessions</h1>
+      <p class="auth-sub" style="margin:0 0 32px;">Devices that are currently signed in to your TidySuite account. Signed in as <strong>${escape(props.email)}</strong>.</p>
+
+      <section class="settings-card" style="margin-bottom:24px;">
+        <header style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}</h2>
+        </header>
+        <ul class="settings-sessions-list" id="sessions-list">
+          ${sessionRows}
+        </ul>
+        <div id="sessions-error" class="error" role="alert" style="display:none;margin-top:12px;"></div>
+        <div style="margin-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" id="revoke-others-btn" ${revokeOthersDisabled ? 'disabled' : ''}>Log out all other sessions</button>
+          ${revokeOthersHint}
+        </div>
+      </section>
+
+      <section class="settings-card" style="margin-bottom:24px;">
+        <header style="margin-bottom:12px;">
+          <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">Why am I seeing this?</h2>
+        </header>
+        <p>TidySuite keeps you signed in for 30 days unless you sign out. If you see a device you don't recognize, log it out and <a href="/app/settings/security">change your password</a>.</p>
+        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;margin-top:8px;">The IP address is the one your device used when it last refreshed this session. For mobile networks it may change between sessions.</p>
+      </section>
+    </main>
+    <script>
+      (function () {
+        // Per-row "Log out" — each .btn-revoke-session button
+        // POSTs the row's session token to
+        // /app/settings/sessions/revoke and reloads the page
+        // on success. The bfcache-bust ?b=<ts> on the reload
+        // prevents the back-button from showing a stale list.
+        var errEl = document.getElementById('sessions-error');
+        function showError(msg) {
+          if (!errEl) return;
+          errEl.textContent = msg;
+          errEl.style.display = '';
+        }
+        function clearError() {
+          if (!errEl) return;
+          errEl.textContent = '';
+          errEl.style.display = 'none';
+        }
+        document.querySelectorAll('.btn-revoke-session').forEach(function (btn) {
+          btn.addEventListener('click', async function () {
+            var token = btn.getAttribute('data-token') || '';
+            var device = btn.getAttribute('data-device') || 'this device';
+            if (!token) return;
+            if (!confirm('Log out ' + device + '? This device will be signed out immediately.')) return;
+            clearError();
+            btn.disabled = true;
+            var oldText = btn.textContent;
+            btn.textContent = 'Logging out…';
+            try {
+              var r = await fetch('/app/settings/sessions/revoke', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: token }),
+              });
+              if (!r.ok) {
+                var data = await r.json().catch(function () { return {}; });
+                showError((data && (data.message || data.error)) || 'Could not log out that device.');
+                btn.disabled = false;
+                btn.textContent = oldText;
+                return;
+              }
+              // Success — reload with bfcache-bust.
+              window.location.href = '/app/settings/sessions?b=' + Date.now();
+            } catch (err) {
+              showError('Network error. Please try again.');
+              btn.disabled = false;
+              btn.textContent = oldText;
+            }
+          });
+        });
+        // "Log out all other sessions" — single button at
+        // the bottom. Confirms the destructive action
+        // (this could lock the user out of devices they
+        // don't have physical access to right now, e.g.
+        // a phone they left at home).
+        var revokeOthersBtn = document.getElementById('revoke-others-btn');
+        if (revokeOthersBtn) {
+          revokeOthersBtn.addEventListener('click', async function () {
+            if (revokeOthersBtn.disabled) return;
+            if (!confirm('Log out every other device? This device will stay signed in. Other devices will need to sign in again.')) return;
+            clearError();
+            revokeOthersBtn.disabled = true;
+            var oldText = revokeOthersBtn.textContent;
+            revokeOthersBtn.textContent = 'Logging out other devices…';
+            try {
+              var r = await fetch('/app/settings/sessions/revoke-others', {
+                method: 'POST',
+                credentials: 'include',
+              });
+              if (!r.ok) {
+                var data = await r.json().catch(function () { return {}; });
+                showError((data && (data.message || data.error)) || 'Could not log out other devices.');
+                revokeOthersBtn.disabled = false;
+                revokeOthersBtn.textContent = oldText;
+                return;
+              }
+              // Success — reload with bfcache-bust.
+              window.location.href = '/app/settings/sessions?b=' + Date.now();
+            } catch (err) {
+              showError('Network error. Please try again.');
+              revokeOthersBtn.disabled = false;
+              revokeOthersBtn.textContent = oldText;
+            }
+          });
+        }
+      })();
+    </script>
+  `;
+  return renderShell({
+    title: 'Active sessions — TidySuite',
     body,
     env: 'signed-in',
     user: null,
