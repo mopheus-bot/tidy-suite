@@ -25,7 +25,7 @@ import { EMPTY_ONBOARDING, type OnboardingState } from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middleware';
 import { verificationGate } from '../lib/auth-email-verify';
-import { enrollmentStatus } from '../lib/auth-mfa';
+import { enrollmentStatus, isMfaRequiredForOrg } from '../lib/auth-mfa';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import {
   computeDashboardTransition,
@@ -108,15 +108,30 @@ app.use('*', async (c, next) => {
 // able to reach /app/2fa-enroll + /app/2fa-challenge to
 // complete the flow, and /app/sign-out as an escape hatch)
 // are explicit allow-lists below.
+//
+// /app/settings/security is allow-listed so the page handler
+// can run for users who have enabled 2FA. For users who
+// haven't, the page handler itself checks the enrollment
+// status and redirects to /app/2fa-enroll (the page is the
+// source of truth for "should this page render?", not the
+// gate). This avoids a redirect loop where the page
+// redirects to settings/security only for the gate to
+// redirect back to /app/2fa-enroll.
 app.use('*', async (c, next) => {
   const path = c.req.path;
-  // Allow-list: these paths are part of the MFA flow or the
-  // escape hatch. The gate must not block them.
+  // Allow-list: these paths are part of the MFA flow, the
+  // security settings page, or the auth escape hatches. The
+  // gate must not block them. The page handlers themselves
+  // are responsible for the "is the user allowed to see this
+  // page?" check (e.g. /app/2fa-challenge redirects to
+  // /app/2fa-enroll if the user hasn't enabled 2FA).
   if (
     path === '/app/2fa-enroll' ||
     path.startsWith('/app/2fa-enroll?') ||
     path === '/app/2fa-challenge' ||
     path.startsWith('/app/2fa-challenge?') ||
+    path === '/app/settings/security' ||
+    path.startsWith('/app/settings/security?') ||
     path === '/app/sign-out' ||
     path.startsWith('/app/sign-out?') ||
     path === '/app/sign-in' ||
@@ -2349,7 +2364,25 @@ app.get('/2fa-enroll', async (c) => {
     return c.redirect('/app/settings/security?b=' + Date.now(), 302);
   }
   const url = new URL(c.req.url);
-  const required = url.searchParams.get('required') === '1';
+  // The `required` prop is true when the gate forced the
+  // user here (the `?required=1` param is set) OR when the
+  // user's active org tier is Corporate (regardless of how
+  // they got here). The org-tier check catches the case
+  // where a Corporate-tier user navigates to /app/2fa-enroll
+  // directly without the query param — the page should
+  // still show the "Your org requires MFA" banner.
+  let required = url.searchParams.get('required') === '1';
+  if (!required) {
+    const db = getDb(c.env.DB);
+    const orgRows = await db
+      .select({ tier: schema.organizations.tier })
+      .from(schema.organizations)
+      .innerJoin(schema.members, eq(schema.members.orgId, schema.organizations.id))
+      .where(eq(schema.members.userId, user.id))
+      .limit(1);
+    const orgTier = orgRows[0]?.tier ?? null;
+    required = isMfaRequiredForOrg(orgTier);
+  }
   return c.html(
     renderTwoFactorEnrollView({
       email: user.email,
@@ -2379,7 +2412,14 @@ app.get('/2fa-challenge', async (c) => {
     return c.redirect('/app/sign-in?b=' + Date.now(), 302);
   }
   if (!user.twoFactorEnabled) {
-    return c.redirect('/app/settings/security?b=' + Date.now(), 302);
+    // The user landed on the challenge page but they haven't
+    // enrolled yet. We need to redirect to the enroll page
+    // directly (not to /app/settings/security, which would
+    // loop back to /app/2fa-enroll via the page handler's
+    // own enrollment check). The `?required=1` param tells
+    // the enroll page to render the "Your org requires MFA"
+    // banner instead of the opt-in copy.
+    return c.redirect('/app/2fa-enroll?required=1&b=' + Date.now(), 302);
   }
   const url = new URL(c.req.url);
   return c.html(
@@ -2519,6 +2559,24 @@ app.get('/settings/security', async (c) => {
   const user = c.get('user');
   if (!user) {
     return c.redirect('/app/sign-in?b=' + Date.now(), 302);
+  }
+  // The gate allow-lists this path (so users with 2FA
+  // enabled can reach it), but the page itself is the
+  // source of truth for "should this page render?". If the
+  // user is on a Corporate-tier org and has NOT enabled
+  // 2FA, we redirect to /app/2fa-enroll?required=1 — the
+  // same target the gate would have used.
+  const db = getDb(c.env.DB);
+  const orgRows = await db
+    .select({ tier: schema.organizations.tier })
+    .from(schema.organizations)
+    .innerJoin(schema.members, eq(schema.members.orgId, schema.organizations.id))
+    .where(eq(schema.members.userId, user.id))
+    .limit(1);
+  const orgTier = orgRows[0]?.tier ?? null;
+  const status = enrollmentStatus(orgTier, user.twoFactorEnabled ?? false);
+  if (status === 'pending') {
+    return c.redirect('/app/2fa-enroll?required=1&b=' + Date.now(), 302);
   }
   return c.html(
     renderSecuritySettingsView({
