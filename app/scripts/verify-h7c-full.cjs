@@ -733,6 +733,128 @@ log('');
 log('=================================');
 log(`H7c FULL live-verify: ${pass} pass, ${fail} fail`);
 log('=================================');
+
+// ============================================================================
+// §19. v2 M2+ H7d.8 (2026-08-16) — H7d-specific assertions
+// ============================================================================
+// The 8 H7d sub-slices (H7d.1 → H7d.7) all shipped in this
+// session. The 4 assertions below cover the most
+// user-visible H7d surfaces that aren't already covered
+// by the §1-§18 flow above. They're separate sections
+// (not interleaved) so a failure in one doesn't block the
+// others.
+log('');
+log('§19. H7d.8 closeout assertions (H7d.1 → H7d.7 surfaces)...');
+
+// 19.1. H7d.4 — /portal/settings/sessions renders the
+//        THIS DEVICE badge for the current session. We
+//        re-establish a session + GET the sessions page
+//        + assert the badge + the session list is present.
+try {
+  const now = Date.now();
+  const expiresAt = now + 15 * 60 * 1000;
+  const token = crypto.randomBytes(24).toString('base64url');
+  d1Exec(
+    `INSERT INTO customer_invites (id, customer_id, org_id, token, created_at, expires_at) VALUES ('h7cfull_inv_sessions', '${TEST_CUSTOMER_ID}', '${testOrgId}', '${token}', ${now}, ${expiresAt});`
+  );
+  const verifyRes = await http('GET', `/portal/verify?token=${token}`, { cookies: jar });
+  if (verifyRes.status === 302) {
+    const sessionsRes = await http('GET', '/portal/settings/sessions', { cookies: jar });
+    if (sessionsRes.status === 200 && sessionsRes.text) {
+      if (sessionsRes.text.includes('session-current-badge') && sessionsRes.text.includes('THIS DEVICE')) {
+        ok('H7d.4 /portal/settings/sessions renders the THIS DEVICE badge for the current session');
+      } else {
+        bad('H7d.4 /portal/settings/sessions missing the THIS DEVICE badge');
+      }
+      if (sessionsRes.text.includes('settings-nav')) {
+        ok('H7d.4 /portal/settings/sessions renders the settings sub-nav');
+      } else {
+        bad('H7d.4 /portal/settings/sessions missing the settings sub-nav');
+      }
+    } else {
+      bad(`H7d.4 /portal/settings/sessions returned ${sessionsRes.status} (expected 200)`);
+    }
+  } else {
+    bad(`H7d.4 verify re-establishment returned ${verifyRes.status}`);
+  }
+} catch (e) {
+  bad('H7d.4 sessions page check failed', e.message.slice(0, 200));
+}
+
+// 19.2. H7d.6 — /portal/login renders the "I forgot my
+//        email" <details> element with the operator-
+//        contact body.
+try {
+  const loginRes = await http('GET', '/portal/login', {});
+  if (loginRes.status === 200 && loginRes.text) {
+    if (loginRes.text.includes('I forgot my email') && loginRes.text.includes('Reach out to your operator directly')) {
+      ok('H7d.6 /portal/login renders the "I forgot my email" <details> with the operator-contact body');
+    } else {
+      bad('H7d.6 /portal/login missing the forgot-email disclosure');
+    }
+  } else {
+    bad(`H7d.6 /portal/login returned ${loginRes.status} (expected 200)`);
+  }
+} catch (e) {
+  bad('H7d.6 forgot-email check failed', e.message.slice(0, 200));
+}
+
+// 19.3. H7d.5 — /portal/login renders BOTH the magic-
+//        link form AND the password form, separated by
+//        the "or" divider.
+try {
+  const loginRes2 = await http('GET', '/portal/login', {});
+  if (loginRes2.status === 200 && loginRes2.text) {
+    if (loginRes2.text.includes('id="login-form"') && loginRes2.text.includes('id="password-form"') && loginRes2.text.includes('class="login-divider"')) {
+      ok('H7d.5 /portal/login renders BOTH forms + the "or" divider');
+    } else {
+      bad('H7d.5 /portal/login missing the 2 forms or the "or" divider');
+    }
+    if (loginRes2.text.includes('Sign in with password')) {
+      ok('H7d.5 /portal/login renders the "Sign in with password" button');
+    } else {
+      bad('H7d.5 /portal/login missing the "Sign in with password" button');
+    }
+  } else {
+    bad(`H7d.5 /portal/login returned ${loginRes2.status} (expected 200)`);
+  }
+} catch (e) {
+  bad('H7d.5 password form check failed', e.message.slice(0, 200));
+}
+
+// 19.4. H7d.3 — POST /api/customer/messages (the customer
+//        reply endpoint) accepts a body + writes a row +
+//        returns 200 {ok, message:{id, sentAt}}. We use
+//        a fresh session (from §19.1) so the cookie is
+//        still valid.
+try {
+  const msgBody = 'H7d.8 verify-h7c-full reply assertion at ' + new Date().toISOString();
+  const replyRes = await http('POST', '/api/customer/messages', {
+    cookies: jar,
+    body: { body: msgBody },
+  });
+  if (replyRes.status === 200 && replyRes.json && replyRes.json.ok === true && replyRes.json.message && replyRes.json.message.id) {
+    ok('H7d.3 POST /api/customer/messages returned 200 + the new message id');
+    // Check the message was actually written to D1.
+    const out = d1Exec(
+      `SELECT body FROM customer_messages WHERE id = '${replyRes.json.message.id}';`
+    );
+    if (out.includes('H7d.8 verify-h7c-full reply assertion')) {
+      ok('H7d.3 the new message is in customer_messages on prod D1');
+    } else {
+      bad('H7d.3 the new message was not found in customer_messages', out.slice(0, 200));
+    }
+  } else {
+    bad(`H7d.3 POST /api/customer/messages returned ${replyRes.status}`, JSON.stringify(replyRes.json).slice(0, 200));
+  }
+} catch (e) {
+  bad('H7d.3 customer reply check failed', e.message.slice(0, 200));
+}
+
+log('');
+log('=================================');
+log(`H7c + H7d FULL live-verify: ${pass} pass, ${fail} fail`);
+log('=================================');
 process.exit(fail === 0 ? 0 : 1);
 }
 
