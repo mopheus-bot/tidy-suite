@@ -31,6 +31,17 @@ function generateId(): string {
 export function createAuth(env: Env) {
   const db = getDb(env.DB);
   const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  // v2 M2+ H1d (2026-08-15) — GitHub + Microsoft Entra ID.
+  // Per DB-HARDEN.md §1.3 (locked 2026-08-15): each provider is
+  // enabled IFF both client id + secret are set. When a
+  // provider's env vars are missing, the sign-in button for
+  // that provider is hidden (see renderSignIn / renderSignUp).
+  // The Microsoft provider uses tenantId='common' for now —
+  // any Microsoft account (personal + work + school) can sign
+  // in. When we know our specific Entra ID tenant, we can
+  // narrow this to a single tenant for SSO.
+  const githubEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
+  const microsoftEnabled = Boolean(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET);
 
   return betterAuth({
     appName: 'Tidy',
@@ -158,16 +169,45 @@ export function createAuth(env: Env) {
         }
       },
     },
-    ...(googleEnabled
-      ? {
-          socialProviders: {
+    // v2 M2+ H1d (2026-08-15) — GitHub + Microsoft Entra ID
+    // social providers. Per §1.3, the `socialProviders` object
+    // is built conditionally: only providers with both env
+    // vars set are exposed. When a provider is missing, the
+    // sign-in button for it is hidden (no broken CTA). The
+    // order is intentional: Google first (most common in
+    // TidySuite's audience), then GitHub (developer market),
+    // then Microsoft (enterprise market).
+    socialProviders: {
+      ...(googleEnabled
+        ? {
             google: {
               clientId: env.GOOGLE_CLIENT_ID!,
               clientSecret: env.GOOGLE_CLIENT_SECRET!,
             },
-          },
-        }
-      : {}),
+          }
+        : {}),
+      ...(githubEnabled
+        ? {
+            github: {
+              clientId: env.GITHUB_CLIENT_ID!,
+              clientSecret: env.GITHUB_CLIENT_SECRET!,
+            },
+          }
+        : {}),
+      ...(microsoftEnabled
+        ? {
+            microsoft: {
+              clientId: env.MICROSOFT_CLIENT_ID!,
+              clientSecret: env.MICROSOFT_CLIENT_SECRET!,
+              // tenantId 'common' allows personal + work + school
+              // Microsoft accounts. When we lock down to a
+              // specific Entra ID tenant, change this to the
+              // tenant's GUID (e.g. '12345678-1234-1234-1234-123456789012').
+              tenantId: 'common',
+            },
+          }
+        : {}),
+    },
     // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — magic-link crew auth.
     //
     // The crew invite flow (POST /api/crew/invite) pre-creates the

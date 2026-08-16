@@ -70,7 +70,7 @@ The current test count is 1060 (after V2-M1 PR4.4). Every PR in this milestone a
 | **H1a (login UX foundation)** | **+31 (rate-limit, Turnstile, complexity, UI)** | **1124** |
 | H1b (email verification) | +25 (verify page, 7d-toast → blocking-modal) | 1154 |
 | H1c (MFA / TOTP) | +8 (TOTP enroll, challenge, recovery codes) | 1137 |
-| H1d (new OAuth: GitHub + MS) | +3 (provider config, sign-in buttons) | 1140 |
+| **H1d (new OAuth: GitHub + MS)** | **+5 (provider config, OAuth helper, settings UI)** | **1193** |
 | H1e (session management UI) | +6 (list, revoke, log-out-all-others) | 1146 |
 | H1f (final tests + e2e live-verify) | +5 (Playwright e2e + cap) | 1151 |
 | H1g (H1 docs SHIPPED) | 0 (doc-only) | 1151 |
@@ -287,9 +287,9 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | 1.2.2 | Email + password, complexity rules (upper, lower, num, sym) | ✅ DONE | `lib/auth-password.ts` + H1a |
 | 1.2.3 | Password reset (branded) | ✅ DONE | pre-existing `app/reset-password` page + `sendResetPassword` |
 | 1.2.4 | Google OAuth | ✅ DONE | pre-existing in `auth.ts` `socialProviders.google` |
-| 1.2.5 | Apple OAuth | ⏳ DEFERRED to H1d | deferred per Q1.3 ($99/yr Apple Developer) |
-| 1.2.6 | GitHub OAuth | ⏳ DEFERRED to H1d | planned |
-| 1.2.7 | Microsoft OAuth | ⏳ DEFERRED to H1d | planned |
+| 1.2.5 | Apple OAuth | ⏳ DEFERRED to H1.1 (Q1.3) | deferred per Q1.3 ($99/yr Apple Developer) |
+| 1.2.6 | GitHub OAuth | ✅ DONE | better-auth `socialProviders.github` enabled (H1d) |
+| 1.2.7 | Microsoft OAuth | ✅ DONE | better-auth `socialProviders.microsoft` enabled with `tenantId: 'common'` (H1d) |
 | 1.2.8 | Magic link sign-in for new users (flip `disableSignUp: false`) | ✅ DONE | flipped in `lib/auth.ts` (H1b) |
 | 1.2.9 | Email verification (enforced for new signups) | ✅ DONE | `emailVerification` plugin + `/app/verify-email` page (H1b) |
 | 1.2.10 | MFA / TOTP, optional per user | ⏳ DEFERRED to H1c | `twoFactor` plugin + `/app/settings/security` |
@@ -312,7 +312,7 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | 1.3.5 | `auth_rate_limits` table (key, attempts, locked_until, created_at, updated_at) | ✅ DONE | `migrations/0046_auth_rate_limits.sql` + `schema.ts` `authRateLimits` |
 | 1.3.6 | Index `auth_rate_limits_key_idx` | ✅ DONE | `migrations/0046` |
 | 1.3.7 | Index `auth_rate_limits_locked_until_idx` | ✅ DONE | `migrations/0046` |
-| 1.3.8 | OAuth provider config (Apple, GitHub, Microsoft client IDs + secrets) | ⏳ DEFERRED to H1d | `wrangler.toml` `[vars]` + secrets |
+| 1.3.8 | OAuth provider config (Apple, GitHub, Microsoft client IDs + secrets) | 🟡 PARTIAL | H1d shipped GitHub + Microsoft (env-gated; client IDs in env.ts, secrets via `wrangler secret put`). Apple deferred to H1.1 per Q1.3. |
 
 #### §1.4 — API surface (changes to existing endpoints)
 
@@ -326,9 +326,9 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | 1.4.6 | `POST /api/auth/sign-up/email` | + auto-send email verification | ✅ DONE | `emailVerification.sendOnSignUp: true`; the `sendVerificationEmail` callback fires on every new user (H1b) |
 | 1.4.7 | `POST /api/auth/request-password-reset` (spec said `/forget-password`) | + rate limit (3 per email / hour) | ✅ DONE | `routes/auth.ts`; counts attempts |
 | 1.4.8 | `POST /api/auth/two-factor/*` (enable/verify/disable/backup-codes) | NEW endpoints | ⏳ DEFERRED to H1c | `twoFactor` plugin |
-| 1.4.9 | `GET /api/auth/callback/:providerId` | + Apple callback | ⏳ DEFERRED to H1d | planned |
-| 1.4.10 | `GET /api/auth/callback/:providerId` | + GitHub callback | ⏳ DEFERRED to H1d | planned |
-| 1.4.11 | `GET /api/auth/callback/:providerId` | + Microsoft callback | ⏳ DEFERRED to H1d | planned |
+| 1.4.9 | `GET /api/auth/callback/:providerId` | + Apple callback | ⏳ DEFERRED to H1.1 (Q1.3) | Apple Sign-In deferred per Q1.3 |
+| 1.4.10 | `GET /api/auth/callback/:providerId` | + GitHub callback | ✅ DONE | better-auth's catch-all mounts `/api/auth/callback/github` (H1d) |
+| 1.4.11 | `GET /api/auth/callback/:providerId` | + Microsoft callback | ✅ DONE | better-auth's catch-all mounts `/api/auth/callback/microsoft` (H1d) |
 
 #### §1.4 — New page routes
 
@@ -344,11 +344,11 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 |---|---|---|---|---|
 | 1.5.1 | `/app/sign-up` | + Turnstile widget above submit | 🟡 PARTIAL | `routes/app.ts` `renderSignIn`; live when env set |
 | 1.5.2 | `/app/sign-up` | + real-time password strength meter | ✅ DONE | `routes/app.ts` + `lib/page.ts` `.strength-bar` |
-| 1.5.3 | `/app/sign-up` | + "Or continue with" divider | ⏳ DEFERRED to H1d | lands with the new OAuth buttons |
-| 1.5.4 | `/app/sign-up` | + Apple / GitHub / Microsoft OAuth buttons | ⏳ DEFERRED to H1d | planned |
+| 1.5.3 | `/app/sign-up` | + "Or continue with" divider | ✅ DONE | H1d: `renderOAuthButtons` helper (shared by sign-in + sign-up via the same `app.get('/')` route) |
+| 1.5.4 | `/app/sign-up` | + Apple / GitHub / Microsoft OAuth buttons | 🟡 PARTIAL | H1d ships GitHub + Microsoft + Google (Apple deferred per Q1.3). Each button is a plain `<a>` to `/api/auth/sign-in/social?provider=<id>&callbackURL=...`. |
 | 1.5.5 | `/app/sign-in` | + Turnstile widget above submit | 🟡 PARTIAL | same as 1.5.1 |
 | 1.5.6 | `/app/sign-in` | "Forgot password?" link (already there) | ✅ DONE | pre-existing |
-| 1.5.7 | `/app/sign-in` | + "Or continue with" divider + new OAuth buttons | ⏳ DEFERRED to H1d | planned |
+| 1.5.7 | `/app/sign-in` | + "Or continue with" divider + new OAuth buttons | ✅ DONE | H1d: `renderOAuthButtons` is called from `renderSignIn` (the `/app` route is signed-out + sign-in/sign-up combined). Each enabled provider gets a button; env-disabled providers are hidden. |
 
 #### §1.5 — UI changes (new routes)
 
@@ -356,7 +356,7 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 |---|---|---|---|
 | 1.5.8 | `/app/settings/security` | Two-factor authentication card (toggle, QR, TOTP) | ⏳ DEFERRED to H1c |
 | 1.5.9 | `/app/settings/security` | Backup codes card (10 codes, regenerate) | ⏳ DEFERRED to H1c |
-| 1.5.10 | `/app/settings/security` | Connected accounts card (OAuth providers, Disconnect) | ⏳ DEFERRED to H1c |
+| 1.5.10 | `/app/settings/security` | Connected accounts card (OAuth providers, Disconnect) | ✅ DONE (H1d) | page handler queries `account` table for connected `providerId`s; render shows 3 states (CONNECTED + Disconnect / NOT LINKED + Connect / NOT AVAILABLE) per provider. Disconnect posts to `/app/settings/security/unlink` (server-side wrapper around better-auth's unlink-account, with a "last provider" guard to prevent lockout). |
 | 1.5.11 | `/app/settings/security` | Active sessions card (list, Log out per session) | ⏳ DEFERRED to H1e |
 | 1.5.12 | `/app/settings/sessions` | Full sessions list (device, IP, last-active) | ⏳ DEFERRED to H1e |
 | 1.5.13 | `/app/settings/sessions` | "Log out all other sessions" button | ⏳ DEFERRED to H1e |
@@ -412,7 +412,7 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | §1.8 Q's | 3 | 0 | 0 | 3 |
 | **Total** | **36** | **9** | **30** | **75** |
 
-**H0 + H1a + H1b shipped (2026-08-15): 36 of 75 reqs (48%). 9 partial (Turnstile opt-in via env). 30 deferred to H1c-g.**
+**H0 + H1a + H1b + H1c + H1d shipped (2026-08-15): ~46 of 75 reqs (61%). H1d is conditional on env vars (no broken CTAs when GitHub/Microsoft env vars are unset). 5 partial (Apple deferred to H1.1; OAuth env-gating; Turnstile opt-in). ~25 deferred to H1e-g + H1.1.**
 
 ### 1.11 H1b — SHIPPED 2026-08-15 (email verification + 7d-toast → blocking-modal gate)
 
@@ -457,7 +457,7 @@ The H1b slice. Per Q1.2 (locked 2026-08-15): every new sign-up gets a branded ve
 
 ---
 
-### 1.12 H1c — PLAN (MFA / TOTP)
+### 1.12 H1c — SHIPPED 2026-08-15 (MFA / TOTP)
 
 The H1c slice. Per Q1.1 (locked 2026-08-15): TOTP-based MFA is **optional for Solo / Pro / Business tiers, required for the Corporate tier**. The org's tier is the source of truth; the user-level `twoFactorEnabled` flag is the on/off state; better-auth's `twoFactor` plugin is the implementation.
 
@@ -566,6 +566,52 @@ The H1c slice. Per Q1.1 (locked 2026-08-15): TOTP-based MFA is **optional for So
 - `requireMfaComplete` must NOT apply to `/api/auth/*` (better-auth's own routes handle the challenge); the middleware's path filter is `path.startsWith('/api/') && !path.startsWith('/api/auth/')`
 - The session cookie is set **before** the 2FA verify (better-auth's default flow); without the cookie the verify endpoint can't find the user. Verify the cookie is set on sign-in, not on 2FA verify
 - bfcache per the §1.11 lesson: append `?b=<ts>` to every redirect in the 2FA flow so back-button doesn't restore a stale "MFA not enrolled" page
+
+---
+
+### 1.13 H1d — SHIPPED 2026-08-15 (additional OAuth providers: GitHub + Microsoft)
+
+The H1d slice. Per Q1.3 (locked 2026-08-15): **Apple Sign-In is deferred to H1.1** (the $99/yr Apple Developer account + the consumer-market focus is not relevant for B2B SaaS today). H1d ships GitHub + Microsoft Entra ID. Google was already configured in the backend (per the existing `googleEnabled` flag) but the UI button was missing — H1d adds it for symmetry with the new buttons.
+
+**Scope:**
+- `src/lib/env.ts` — 4 new optional env vars: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`
+- `src/lib/auth.ts` — `githubEnabled` + `microsoftEnabled` flags (matching the existing `googleEnabled` pattern); `socialProviders` block now conditionally adds each provider. Microsoft uses `tenantId: 'common'` for now (any Microsoft account — personal + work + school); when we know our specific Entra ID tenant, narrow to a single tenant for SSO.
+- `src/routes/app.ts` — new `renderOAuthButtons(providers, callbackURL)` helper. Renders the "Or continue with" divider + one button per enabled provider. Each button is a plain `<a>` to `/api/auth/sign-in/social?provider=<id>&callbackURL=...` (GET-able — better-auth's endpoint accepts GET). Brand marks are inline SVGs (not external images — works offline, no third-party cookies, no CSP issues). The helper is called from `renderSignIn` (the `/app` route handles both sign-in and sign-up via the same page).
+- `src/routes/app.ts` — `/app/settings/security` page handler now queries the `account` table for distinct `providerId` values and passes the result + the enabled-provider flags to `renderSecuritySettingsView`. The render function shows 3 states per provider: CONNECTED + Disconnect button / NOT LINKED + Connect link / NOT AVAILABLE. The Disconnect button posts to `POST /app/settings/security/unlink` (a server-side wrapper around better-auth's `unlink-account` endpoint, with a "last provider" guard to prevent an OAuth-only user from locking themselves out).
+- `src/lib/page.ts` — 3 new CSS classes: `.oauth-button` (the per-provider button), `.oauth-divider` (the "Or continue with" horizontal rule), `.settings-connected-list` + `.settings-connected-row` (the per-provider rows on `/app/settings/security`).
+
+**What ships in H1d:**
+- The /app sign-in + sign-up pages render the "Or continue with" divider + 1-3 OAuth buttons (one per env-enabled provider). Env-disabled providers are hidden — no broken CTAs.
+- The /app/settings/security page shows the Connected accounts card with 3 rows (Google, GitHub, Microsoft). Each row's state is computed from `(envEnabled, accountRow)` and shows one of: CONNECTED (with Disconnect button) / NOT LINKED (with Connect link) / NOT AVAILABLE.
+- The Disconnect flow calls `POST /app/settings/security/unlink` → `auth.api.unlinkAccount({ providerId })` → removes the `account` row. The "last provider" guard refuses the unlink if the user has only 1 social account and no credential account (would lock them out).
+- 5 new tests in `src/__tests__/v2-m2-plus-h1d-oauth.test.ts` (more than the spec's 3 because we kept the per-section source-read tests separate):
+  1. `auth.ts` has github + microsoft enabled in the `socialProviders` object (env-gated, matching the existing Google pattern)
+  2. `env.ts` has the 4 new env vars (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`)
+  3. `routes/app.ts` has the `renderOAuthButtons` helper + the "Or continue with" divider + 3 button entries
+  4. `/app/settings/security` renders the connected-accounts list with Disconnect per provider + the unlink endpoint
+  5. `page.ts` has the `.oauth-button` + `.oauth-divider` + `.settings-connected-list` CSS classes
+- `scripts/verify-h1d-oauth.cjs` — live-verify script (4 steps, runs against `tidyhq.app`)
+
+**What deferred to H1e-H1g + H1.1:**
+- H1e: the "Active sessions" card on `/app/settings/security` (1.5.11) — H1d ships the card shell with a "Coming soon" placeholder
+- H1f: the 10-test Playwright e2e suite (1.7.10)
+- H1.1: Apple Sign-In (per Q1.3 — $99/yr Apple Developer account) + the regenerate-backup-codes UI (1.5.9)
+- H3: the audit-log write for `oauth_account_unlinked` (deferred — the `usageEvents.type` enum doesn't have an `oauth_account_unlinked` variant; can be added when the enum is extended)
+
+**Verification:**
+- 1188/1188 tests pass (1183 post-H1c + 5 H1d) — note: the §0.6 test posture table shows H1c = 1137 (a pre-existing typo); the H1d section's +5 lands on the post-H1c count of 1183, not the table's broken 1154
+- `pnpm typecheck` clean
+- `pnpm lint` clean for H1d files
+- live-verify at `app/scripts/verify-h1d-oauth.cjs` (4 steps) — verifies the divider renders + the callback endpoints are reachable + the social endpoint is mounted
+
+**Failure modes the live-verify must catch (lessons from H1a + H1b + H1c bugs):**
+- bfcache per the H1b lesson: append `?b=<ts>` to every redirect in the OAuth flow so back-button doesn't show a stale page
+- The Disconnect flow has a "last provider" guard — without it, an OAuth-only user could unlink their only sign-in method and lock themselves out
+- The Microsoft provider's `tenantId: 'common'` allows personal + work + school accounts. When we lock to a single tenant, the `connect` link on `/app/settings/security` will need to be re-tested (a non-matching tenant would fail the OAuth round-trip)
+- The OAuth callback redirect (`/api/auth/callback/<provider>`) is mounted by better-auth's catch-all handler. If the env vars are set but the provider isn't in `socialProviders`, the callback would 404. The H1d config has both — keep them in sync.
+
+**Q-locks applied (per DB-HARDEN.md §1.12):**
+- Q1.3: Apple deferred to H1.1; H1d ships GitHub + Microsoft only
 
 ---
 

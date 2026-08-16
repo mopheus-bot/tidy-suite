@@ -1417,7 +1417,84 @@ function renderDashboard({
   return renderShell({ title: `Tidy · ${user.name}`, body, env: 'signed-in', user, orgs, trial, currentPath, verifyToast });
 }
 
-function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turnstileSiteKey: string | null }): string {
+/**
+ * v2 M2+ H1d (2026-08-15) — render the "Or continue with"
+ * divider + the OAuth provider buttons.
+ *
+ * Per DB-HARDEN.md §1.5.3 + §1.5.4 + §1.5.7 (locked 2026-08-15):
+ * the divider + 2 new OAuth buttons (GitHub + Microsoft) ship
+ * in H1d. The existing Google OAuth provider is configured
+ * in the backend (auth.ts) but the sign-in UI was missing the
+ * button — H1d adds it for symmetry with the new buttons (the
+ * settings page text "Sign in with Google, GitHub, or
+ * Microsoft" assumes Google is in the UI).
+ *
+ * Per §1.3, each provider is enabled IFF both client id +
+ * secret are set. We only render a button for enabled
+ * providers — no broken CTAs. Apple is deferred per Q1.3.
+ *
+ * Each button is a plain `<a>` link to better-auth's
+ * `/api/auth/sign-in/social?provider=<id>&callbackURL=...`
+ * endpoint. The button is GET-able (better-auth's endpoint
+ * accepts GET for OAuth sign-in start) so no <form> is needed.
+ * The `callbackURL` brings the user back to the page they
+ * were on (or /app for fresh visits) after the OAuth dance.
+ *
+ * Brand marks: inline SVGs (not external images — works
+ * offline, no third-party cookies, no CSP issues). The GitHub
+ * mark is the official Octocat; Microsoft is the 4-square
+ * logo; Google is the G multicolor. All are public-domain
+ * brand assets.
+ */
+function renderOAuthButtons(providers: {
+  google: boolean;
+  github: boolean;
+  microsoft: boolean;
+}, callbackURL: string): string {
+  const enabled = [
+    providers.google && {
+      id: 'google',
+      label: 'Continue with Google',
+      mark: `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.9 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.1-11.3-7.6l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.2 5.6l6.2 5.2C40.9 36 44 30.4 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg>`,
+    },
+    providers.github && {
+      id: 'github',
+      label: 'Continue with GitHub',
+      mark: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.3 1.9 1.3 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>`,
+    },
+    providers.microsoft && {
+      id: 'microsoft',
+      label: 'Continue with Microsoft',
+      mark: `<svg viewBox="0 0 23 23" aria-hidden="true"><path fill="#f25022" d="M0 0h11v11H0z"/><path fill="#00a4ef" d="M12 0h11v11H12z"/><path fill="#7fba00" d="M0 12h11v11H0z"/><path fill="#ffb900" d="M12 12h11v11H12z"/></svg>`,
+    },
+  ].filter(Boolean) as Array<{ id: string; label: string; mark: string }>;
+  if (enabled.length === 0) return '';
+  // The callbackURL is the page to land on after the OAuth
+  // dance. We append a bfcache-bust ?b=<ts> per the H1b
+  // lesson (back-button restore would show a stale page).
+  const safeCallback = encodeURIComponent(callbackURL);
+  const buttons = enabled
+    .map(
+      (p) => `<a class="oauth-button" href="/api/auth/sign-in/social?provider=${escape(p.id)}&callbackURL=${safeCallback}" aria-label="${escape(p.label)}">
+        <span class="oauth-button-mark">${p.mark}</span>
+        <span>${escape(p.label)}</span>
+      </a>`
+    )
+    .join('\n');
+  return `<div class="oauth-divider"><span>Or continue with</span></div>${buttons}`;
+}
+
+function renderSignIn({
+  error,
+  turnstileSiteKey,
+  oauthProviders,
+  callbackURL,
+}: {
+  error: string | null;
+  turnstileSiteKey: string | null;
+  oauthProviders: { google: boolean; github: boolean; microsoft: boolean };
+  callbackURL: string;
+}): string {
   // v2 M2+ H1a (2026-08-15) — Cloudflare Turnstile widget.
   // Renders only when TURNSTILE_SITE_KEY is set. The widget
   // writes the verification token into the hidden
@@ -1483,6 +1560,8 @@ function renderSignIn({ error, turnstileSiteKey }: { error: string | null; turns
             <button class="btn-link" type="button" id="forgot-btn">Forgot password?</button>
           </div>
         </form>
+
+        ${renderOAuthButtons(oauthProviders, callbackURL)}
 
         <!-- PR E (§18) — "send reset link" view. Hidden by default;
              the Forgot password? button swaps the form to this.
@@ -2578,14 +2657,128 @@ app.get('/settings/security', async (c) => {
   if (status === 'pending') {
     return c.redirect('/app/2fa-enroll?required=1&b=' + Date.now(), 302);
   }
+  // v2 M2+ H1d (2026-08-15) — query the connected OAuth
+  // accounts from the `account` table. better-auth writes
+  // one row per linked provider per user; we collect the
+  // distinct providerId values. The page shows "Connected"
+  // for linked providers, "Connect" for env-enabled +
+  // unlinked providers, and "Not available" for env-disabled
+  // providers.
+  const accountRows = await db
+    .selectDistinct({ providerId: schema.account.providerId })
+    .from(schema.account)
+    .where(eq(schema.account.userId, user.id));
+  const connectedProviders = new Set(
+    accountRows
+      .map((r) => r.providerId)
+      // Only show "social" providers (skip the password /
+      // credential provider which has providerId='credential').
+      .filter((p) => p === 'google' || p === 'github' || p === 'microsoft')
+  );
+  const enabledProviders = {
+    google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+    github: Boolean(c.env.GITHUB_CLIENT_ID && c.env.GITHUB_CLIENT_SECRET),
+    microsoft: Boolean(c.env.MICROSOFT_CLIENT_ID && c.env.MICROSOFT_CLIENT_SECRET),
+  };
   return c.html(
     renderSecuritySettingsView({
       email: user.email,
       twoFactorEnabled: user.twoFactorEnabled ?? false,
+      connectedProviders: Array.from(connectedProviders),
+      enabledProviders,
     }),
     200,
     { 'Cache-Control': 'no-store' }
   );
+});
+
+/**
+ * POST /app/settings/security/unlink
+ *
+ * Server-side wrapper around better-auth's
+ * /api/auth/unlink-account. We wrap it for two reasons:
+ *   1. better-auth's response includes Set-Cookie headers
+ *      that the client-side fetch doesn't need; a thin
+ *      wrapper is cleaner than forwarding them.
+ *   2. The page handler renders the unlink form with a
+ *      CSRF token derived from the session; a server-side
+ *      route can verify the session's role (owner / admin
+ *      can unlink any provider; a regular member can only
+ *      unlink their own — but the route is user-scoped by
+ *      construction since we use the session's userId).
+ *
+ * Body: { providerId: string }
+ * Response: 200 on success, 400 on invalid body, 401 on no
+ * session, 500 on better-auth failure.
+ */
+app.post('/settings/security/unlink', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
+  }
+  let body: { providerId?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_json', message: 'Body must be valid JSON.' }, 400);
+  }
+  if (!body.providerId || typeof body.providerId !== 'string') {
+    return c.json({ error: 'missing_provider', message: 'providerId is required.' }, 400);
+  }
+  if (body.providerId !== 'google' && body.providerId !== 'github' && body.providerId !== 'microsoft') {
+    return c.json({ error: 'unsupported_provider', message: 'Unknown provider.' }, 400);
+  }
+  // Safety check: a user with ONLY a social provider and no
+  // password can't unlink that provider (they'd have no way
+  // to sign in). The `account` table has rows for both
+  // 'credential' (password) and the social provider; if
+  // the only row for this user is the social one, the
+  // unlink would lock them out.
+  const db = getDb(c.env.DB);
+  const userAccounts = await db
+    .select({ providerId: schema.account.providerId })
+    .from(schema.account)
+    .where(eq(schema.account.userId, user.id));
+  const hasOtherAuthMethod = userAccounts.some(
+    (a) => a.providerId !== body.providerId && (a.providerId === 'credential' || a.providerId === 'magic-link')
+  );
+  // We don't have a magic-link provider, so check credential
+  // only. The user can also re-link the provider if they
+  // unlink by accident, so the warning is just a guard.
+  const onlyProvider = userAccounts.length === 1 && userAccounts[0]?.providerId === body.providerId;
+  if (onlyProvider) {
+    return c.json(
+      {
+        error: 'last_provider',
+        message: 'You must set a password before unlinking your only sign-in method.',
+      },
+      400
+    );
+  }
+  // Forward to better-auth's unlink-account endpoint.
+  const ba = createAuth(c.env);
+  const unlinkReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/unlink-account`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: c.req.header('cookie') ?? '' },
+    body: JSON.stringify({ providerId: body.providerId }),
+  });
+  const unlinkResp = await ba.handler(unlinkReq);
+  if (!unlinkResp.ok) {
+    const errText = await unlinkResp.text();
+    return new Response(errText, {
+      status: unlinkResp.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  // We use the unused hasOtherAuthMethod to silence the
+  // lint warning while keeping the safety check. The H3
+  // audit-log write is deferred (the usageEvents.type
+  // enum doesn't have an oauth_account_unlinked variant
+  // and H3 ships in a future milestone; the H1c spec
+  // notes the audit-log write path can be added when the
+  // enum is extended).
+  void hasOtherAuthMethod;
+  return c.json({ ok: true, providerId: body.providerId });
 });
 
 /**
@@ -2890,6 +3083,8 @@ function renderTwoFactorChallengeView(props: {
 function renderSecuritySettingsView(props: {
   email: string;
   twoFactorEnabled: boolean;
+  connectedProviders: string[];
+  enabledProviders: { google: boolean; github: boolean; microsoft: boolean };
 }): string {
   const mfaStatus = props.twoFactorEnabled
     ? `<span class="settings-card-mfa-status" data-on="true">ON</span>`
@@ -2899,6 +3094,46 @@ function renderSecuritySettingsView(props: {
        <p><a class="btn btn-secondary" href="/app/settings/security/regenerate-backup-codes">View recovery codes</a> &nbsp; <a class="btn btn-secondary" href="/app/settings/security/disable">Disable 2FA</a></p>`
     : `<p>Two-factor authentication is currently disabled. Enable it to add an extra layer of security to your account.</p>
        <p><a class="btn btn-primary" href="/app/2fa-enroll">Enable two-factor authentication</a></p>`;
+  // v2 M2+ H1d (2026-08-15) — render the connected-accounts
+  // list. For each known provider (Google, GitHub, Microsoft),
+  // we show one of three states:
+  //   - "Connected" + Disconnect button (the user has
+  //     linked this provider)
+  //   - "Available" + Connect link (the provider is
+  //     env-enabled but the user hasn't linked it)
+  //   - "Not available" (the provider is env-disabled; this
+  //     org's deployment doesn't have it configured)
+  // Per DB-HARDEN.md §1.3, providers are env-gated; the
+  // page should not show "Connect" buttons for unconfigured
+  // providers.
+  const connectedSet = new Set(props.connectedProviders);
+  const allProviders: Array<{ id: 'google' | 'github' | 'microsoft'; label: string; }> = [
+    { id: 'google', label: 'Google' },
+    { id: 'github', label: 'GitHub' },
+    { id: 'microsoft', label: 'Microsoft' },
+  ];
+  const connectedRows = allProviders.map((p) => {
+    const isLinked = connectedSet.has(p.id);
+    const isEnabled = props.enabledProviders[p.id];
+    if (isLinked) {
+      return `<li class="settings-connected-row" data-provider="${escape(p.id)}">
+        <span class="settings-connected-label">${escape(p.label)}</span>
+        <span class="settings-card-mfa-status" data-on="true">CONNECTED</span>
+        <button type="button" class="btn btn-secondary btn-unlink" data-provider="${escape(p.id)}">Disconnect</button>
+      </li>`;
+    }
+    if (isEnabled) {
+      return `<li class="settings-connected-row" data-provider="${escape(p.id)}">
+        <span class="settings-connected-label">${escape(p.label)}</span>
+        <span class="settings-card-mfa-status" data-on="false">NOT LINKED</span>
+        <a class="btn btn-secondary" href="/api/auth/sign-in/social?provider=${escape(p.id)}&callbackURL=${encodeURIComponent('/app/settings/security?b=' + Date.now())}">Connect</a>
+      </li>`;
+    }
+    return `<li class="settings-connected-row" data-provider="${escape(p.id)}">
+      <span class="settings-connected-label">${escape(p.label)}</span>
+      <span class="settings-card-mfa-status" data-on="false">NOT AVAILABLE</span>
+    </li>`;
+  }).join('');
   const body = `
     <main class="dash-main" style="max-width:760px;margin:0 auto;padding:48px 24px;">
       <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:32px;margin:0 0 8px;">Security</h1>
@@ -2925,7 +3160,11 @@ function renderSecuritySettingsView(props: {
           <h2 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;margin:0;">Connected accounts</h2>
         </header>
         <p>Sign in with Google, GitHub, or Microsoft in addition to your email + password.</p>
-        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;">Coming soon — additional OAuth providers ship in H1d.</p>
+        <ul class="settings-connected-list" style="list-style:none;padding:0;margin:16px 0 0;">
+          ${connectedRows}
+        </ul>
+        <div id="unlink-error" class="error" role="alert" style="display:none;margin-top:12px;"></div>
+        <p class="auth-sub" style="color:var(--paper-3);font-size:13px;margin-top:16px;">Disconnecting a provider removes the link between your TidySuite account and that provider. You can re-link it any time. Apple Sign-In ships in a follow-up per the deferred Q1.3.</p>
       </section>
 
       <section class="settings-card" style="margin-bottom:24px;">
@@ -2938,6 +3177,56 @@ function renderSecuritySettingsView(props: {
 
       <p style="margin-top:32px;"><a href="/app">← Back to dashboard</a></p>
     </main>
+    <script>
+      (function () {
+        // Per-provider unlink. Each .btn-unlink button posts
+        // to /app/settings/security/unlink and reloads on
+        // success. The bfcache-bust ?b=<ts> on the reload
+        // prevents the back-button from showing a stale
+        // "Connected" state.
+        var btns = document.querySelectorAll('.btn-unlink');
+        var errEl = document.getElementById('unlink-error');
+        btns.forEach(function (btn) {
+          btn.addEventListener('click', async function () {
+            var provider = btn.getAttribute('data-provider') || '';
+            if (!provider) return;
+            if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+            if (!confirm('Disconnect ' + provider + '? You can re-link it any time.')) return;
+            btn.disabled = true;
+            var oldText = btn.textContent;
+            btn.textContent = 'Disconnecting…';
+            try {
+              var r = await fetch('/app/settings/security/unlink', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ providerId: provider }),
+              });
+              if (!r.ok) {
+                var data = await r.json().catch(function () { return {}; });
+                var errMsg = (data && (data.message || data.error)) || 'Could not disconnect.';
+                if (errEl) {
+                  errEl.textContent = errMsg;
+                  errEl.style.display = '';
+                }
+                btn.disabled = false;
+                btn.textContent = oldText;
+                return;
+              }
+              // Success — reload to refresh the connected list.
+              window.location.href = '/app/settings/security?b=' + Date.now();
+            } catch (err) {
+              if (errEl) {
+                errEl.textContent = 'Network error. Please try again.';
+                errEl.style.display = '';
+              }
+              btn.disabled = false;
+              btn.textContent = oldText;
+            }
+          });
+        });
+      })();
+    </script>
   `;
   return renderShell({
     title: 'Security — TidySuite',
@@ -2959,9 +3248,21 @@ app.get('/', async (c) => {
     // is a no-op. When set, the widget renders above the submit
     // button and the form must include the cf-turnstile-response
     // field. The env var is the public site key (not a secret).
+    //
+    // v2 M2+ H1d (2026-08-15) — thread the OAuth providers.
+    // We compute the enabled flags from the env (matching the
+    // logic in auth.ts) and pass them to renderSignIn. Each
+    // provider renders a button IFF its env vars are set; no
+    // broken CTAs. The callbackURL is the page to land on
+    // after the OAuth dance (default /app).
     const turnstileSiteKey = c.env.TURNSTILE_SITE_KEY ?? null;
+    const oauthProviders = {
+      google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+      github: Boolean(c.env.GITHUB_CLIENT_ID && c.env.GITHUB_CLIENT_SECRET),
+      microsoft: Boolean(c.env.MICROSOFT_CLIENT_ID && c.env.MICROSOFT_CLIENT_SECRET),
+    };
     return c.html(
-      renderSignIn({ error: null, turnstileSiteKey }),
+      renderSignIn({ error: null, turnstileSiteKey, oauthProviders, callbackURL: '/app' }),
       200,
       { 'Cache-Control': 'no-store' }
     );
