@@ -407,7 +407,7 @@ GET    /app/outbound/history                # the outbound history page (per H3 
 | PR | UI changes | Doc reference |
 |---|---|---|
 | **H0** | Role chip in topbar, capability matrix popup, role-aware topnav, role-change modal, capability matrix data in profile | This doc §3 + [`RBAC.md`](./RBAC.md) §1.7 |
-| **H1** | New `/app/settings/security` page, `/app/settings/sessions` page, MFA setup wizard, OAuth connection UI, complexity rules in sign-up, captcha widget | This doc §2.3 + §2.4 + [`DB-HARDEN.md`](./DB-HARDEN.md) §1.5 |
+| **H1** ✅ SHIPPED 2026-08-16 (app v0.9.0) | New `/app/settings/security` page, `/app/settings/sessions` page, MFA setup wizard, OAuth connection UI, complexity rules in sign-up, captcha widget | This doc §2.3 + §2.4 + [`DB-HARDEN.md`](./DB-HARDEN.md) §1.5, §1.9, §1.11–§1.16 |
 | **H2** | New `/app/team/service-providers` page, SP detail popup, SP invite form, new `/app/sp/*` dashboard (mobile-first), scope badges, SP photo upload | This doc §1.2 + §2.2 + [`DB-HARDEN.md`](./DB-HARDEN.md) §2.6 |
 | **H3** | New `/app/team/activity` page, filter bar, per-user breakdown cards, event pills, CSV export | This doc §2.1 + [`DB-HARDEN.md`](./DB-HARDEN.md) §3.5 |
 | **H5** | Realtime status indicator in topbar, "Updated 2 seconds ago" labels, animated row insertions, presence avatars on live viewers | This doc §4.6 + [`DB-HARDEN.md`](./DB-HARDEN.md) §5.6 |

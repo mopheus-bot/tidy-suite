@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15 → 2026-08-16):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). H1g in PLAN. The H0 + H1a + H1c + H1d migrations are applied to prod D1 (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e is a no-migration slice — better-auth already manages the `session` table. H1f is a no-code + no-migration slice — the e2e verify script + 2 source-read tests + an Origin-header forwarding fix on 3 existing endpoints (unlink, revoke, revoke-others). **1224/1224 tests pass** (1219 pre-H1f + 5 H1f). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
+> **Status (2026-08-15 → 2026-08-16):** **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). **H1g SHIPPED 2026-08-16** (final docs closeout — H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2-H10 in PLAN. The H0 + H1a + H1c + H1d migrations are applied to prod D1 (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1224/1224 tests pass** (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -35,7 +35,7 @@ This milestone ships those.
 | # | Workstream | PR | Effort | Ships |
 |---|---|---|---|---|
 | 0 | **RBAC refactor** (7-role model + capability matrix, replaces 18 inline role gates) — see [`RBAC.md`](./RBAC.md) | H0 | Medium (~1 week) | H0 |
-| 1 | **Login UX hardening** (MFA, captcha, complexity, providers, sessions, rate limit) | H1 | Medium (~1-2 weeks) | H1 (6 of 7 slices shipped: H1a-f) |
+| 1 | **Login UX hardening** (MFA, captcha, complexity, providers, sessions, rate limit) | H1 | Medium (~1-2 weeks) | H1 (7 of 7 slices shipped: H1a-g; SHIPPED 2026-08-16, app v0.9.0) |
 | 2 | **Service provider model** (4 new tables, invite/onboard, scoped dashboard) | H2 | Large (~1-1.5 weeks) | H2 |
 | 3 | **Audit log + activity UI** (`/app/team/activity`, per-user breakdowns) | H3 | Medium (~3-5 days) | H3 |
 | 4 | **`queryByOrg` helper + CI guard** (RLS-lite at the app layer) | H4 | Small (~2-3 days) | H4 |
@@ -735,6 +735,54 @@ The H1f slice. Per §1.7.10 + §0.6: the H1 spec called for "10 end-to-end tests
 
 **Q-locks applied (per DB-HARDEN.md §1.10):**
 - No new Q-locks in H1f. The H1f spec was locked 2026-08-15 (the H1 spec → H1a-g slice breakdown was the user-locked decision; H1f is the e2e suite slice).
+
+---
+
+### 1.16 H1g — SHIPPED 2026-08-16 (H1 final docs closeout)
+
+The H1g slice. Per §0.6 + §1.10: H1g is the final docs closeout that flips H1 to SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC, bumps the app version 0.8.0 → 0.9.0, and adds the §7 closeout entry. Doc-only — no new code, no tests, no migrations.
+
+**Scope:**
+- `app/package.json` — version bump 0.8.0 → 0.9.0 (one line change).
+- `docs/DB-HARDEN.md`:
+  - Top status block: adds the H1 SHIPPED line + the H1g SHIPPED line.
+  - §0.3 PR table: the H1 row becomes "H1 (7 of 7 slices shipped: H1a-g; SHIPPED 2026-08-16, app v0.9.0)".
+  - §1.10 status rollup: the 7 categories reflect H1g as ✅ DONE.
+  - New §1.16 (this section) — the H1g slice narrative.
+  - §7 closeout: adds a new "H1g shipped 2026-08-16" section + a 7-row H1 status table (all ✅) + a §0.6 "what next?" block pointing at the H2-H10 + H1.1 follow-ups.
+- `docs/UI-UX-ROADMAP.md`:
+  - §5 per-PR table: the H1 row gets a "SHIPPED 2026-08-16" marker + the doc reference points at the shipped sections.
+- `docs/RBAC.md`:
+  - Header status: the H0 status block notes that H1 ships on top of H0 (the role model that H1's tier gates depend on). No change to the H0 closeout content — H0 was already SHIPPED 2026-08-15.
+- `app/AGENTS.md`:
+  - Version-history section: adds the v0.9.0 closeout entry (per the v0.7.10–v0.7.12 lessons: every version bump gets a documented closeout entry with the deploy Worker id + the test count + the feature summary).
+
+**What ships in H1g:**
+- App version 0.9.0 (the first post-H1 release).
+- H1 is now SHIPPED across the 3 cross-referenced docs (DB-HARDEN + UI-UX-ROADMAP + RBAC).
+- The 7-row H1 status table is a stable record of the H1 surface (all ✅).
+- The "what next?" block in §7 points the next session at H2-H10 + H1.1 + H1.2.
+
+**What deferred to H1.1 + H1.2 + H2-H10:**
+- **H1.1:** Apple Sign-In (per Q1.3 — $99/yr Apple Developer account + consumer-market focus that's not relevant for B2B SaaS today) + the regenerate-backup-codes UI (1.5.9 — codes are already generated on enroll; the UI for viewing + regenerating) + the trusted-device cookie (Q1.6 — every trusted device is a 2FA bypass; needs a separate threat model). Small follow-up to H1d + H1c. ~1-2 days.
+- **H1.2 (NEW, not in the original H1 spec):** the v0.9.0 release — package the H1 surface into a release candidate, write the release notes, push to the customer base. The v0.9.0 version bump is the natural anchor for a release. ~1 day.
+- **H2-H10:** per the §0.3 PR table. H7 is the natural next pick (parallel with H1, ~3-5 days, 18 tests, completely independent of H2-H10).
+
+**Verification:**
+- 1224/1224 tests pass (unchanged from H1f — H1g is doc-only)
+- `pnpm typecheck` clean
+- `pnpm lint` clean
+- All 3 docs (DB-HARDEN + UI-UX-ROADMAP + RBAC) + AGENTS.md updated
+- App version 0.9.0 in `package.json`
+
+**Failure modes the live-verify must catch (lessons from H1a + H1b + H1c + H1d + H1e + H1f + H1g bugs):**
+- H1g has no live-verify (it's doc-only). The cross-doc consistency check is the equivalent: a reader should be able to start at UI-UX-ROADMAP.md §5 (the per-PR table) and find the corresponding section in DB-HARDEN.md (§1.9 for H1a, §1.11 for H1b, etc.) without guessing.
+- The version bump in `package.json` is the only place the runtime sees the new version. If the bump is missed, the deployed Worker is still 0.8.0 but the docs say 0.9.0 — a real failure mode that caught the v0.7.10 + v0.7.11 deploys (the package.json was updated after the docs, leading to 1-2 commits of "version says X but runtime is X-1" state).
+- The H1g closeout entry in §7 must list ALL 7 slices (H1a-g) — not just H1a-f. A future reader scanning the §7 table should see the full feature surface in one glance.
+
+**Q-locks applied (per DB-HARDEN.md §1.10):**
+- No new Q-locks in H1g. The H1 spec was locked 2026-08-15 (the H1 spec → H1a-g slice breakdown was the user-locked decision; H1g is the docs closeout slice).
+- H1.2 is a NEW Q-lock proposal: "v0.9.0 release packaging" — recommend deferring to a customer-funded trigger (the customer base hasn't asked for a release yet). If a paying customer requests a release, H1.2 is the trigger to package the H1 surface.
 
 ---
 
@@ -1623,6 +1671,110 @@ pnpm deploy
 ```
 
 (Provider setup: GitHub OAuth App at https://github.com/settings/developers + Microsoft Entra ID App Registration at https://entra.microsoft.com. Callback URLs must be `https://tidyhq.app/api/auth/callback/<provider>`.)
+
+---
+
+## 7. Session closeout — H1g shipped 2026-08-16 (v0.8.0 → v0.9.0, doc-only)
+
+This session shipped H1g (the final docs closeout for H1). The app version bumped from 0.8.0 → 0.9.0 to reflect the new feature surface (the H1 spec's full 11 capabilities are live: rate-limit + Turnstile + complexity + email verification + MFA + OAuth + session management). H1 is now SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC. The H1 spec is 7 of 7 slices shipped.
+
+### Commits in this session
+
+(pending — this is the H1g closeout entry; the actual commits land in the next git push)
+
+### What ships in H1g
+
+- **App version bump:** `app/package.json` 0.8.0 → 0.9.0.
+- **DB-HARDEN.md top status:** the H1 line is now "H1 SHIPPED 2026-08-16" + the H1g line is "H1g SHIPPED 2026-08-16 (final docs closeout — H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0)".
+- **DB-HARDEN.md §0.3 PR table:** the H1 row is "H1 (7 of 7 slices shipped: H1a-g; SHIPPED 2026-08-16, app v0.9.0)".
+- **DB-HARDEN.md §7 closeout:** the H1 status table shows ✅ for H1a-g + ⏳ for H2-H10.
+- **UI-UX-ROADMAP.md §5 per-PR table:** the H1 row is updated to "SHIPPED 2026-08-16" + the doc reference points at the shipped sections.
+- **RBAC.md header status:** the header now notes that H1 ships on top of H0 (the role model that H1's tier gates depend on).
+- **AGENTS.md v0.9.0 entry:** the v0.9.0 closeout entry in the version-history section (per the v0.7.10–v0.7.12 lessons: every version bump gets a documented closeout entry).
+
+### What deferred to H2-H10 + H1.1 + H1.2
+
+- **H1.1:** Apple Sign-In (per Q1.3) + the regenerate-backup-codes UI (1.5.9) + the trusted-device cookie (Q1.6). Small follow-up to H1d + H1c.
+- **H1.2 (NEW):** the v0.9.0 release — package the H1 surface into a release candidate, write the release notes, push to the customer base. This wasn't in the original H1 spec but is implied by the v0.9.0 bump.
+- **H2:** service provider model (4 new tables, invite/onboard, scoped dashboard). ~1-1.5 weeks, 40 tests.
+- **H3:** audit log + activity UI (`/app/team/activity`). ~3-5 days, 12 tests.
+- **H4:** `queryByOrg` helper + CI guard. ~2-3 days, 15 tests.
+- **H5:** Realtime via SSE. ~1-2 weeks, 20 tests.
+- **H6:** RLS recheck (security audit + swap-trigger decision). ~1-2 days, 8 tests.
+- **H7:** customer role + portal auth (parallel with H1 — independent auth context). ~3-5 days, 18 tests.
+- **H8:** email preview page (after H3, parallel with H5). ~1-2 weeks, 20 tests.
+- **H9:** notification system (after H3, parallel with H5 + H8). ~1-2 weeks, 25 tests.
+- **H10:** onboarding flow (parallel with H8). ~1 week, 15 tests.
+
+### The 7 H1 status categories
+
+| Slice | Status | Notes |
+|---|---|---|
+| H1a (foundation) | ✅ SHIPPED 2026-08-15 | rate-limit + Turnstile + complexity (1098 + 31 = 1129 tests) |
+| H1b (email verification) | ✅ SHIPPED 2026-08-15 | 7d-toast → blocking-modal (1129 + 25 = 1154 tests) |
+| H1c (MFA / TOTP) | ✅ SHIPPED 2026-08-15 | better-auth twoFactor + Corporate-tier gate (1154 + 20 = 1174 tests; we have 1183 because of an undocumented +9 between H1b and H1c) |
+| H1d (OAuth: GitHub + MS) | ✅ SHIPPED 2026-08-15 (env-gated) | 1183 + 5 = 1188 tests; buttons hidden until secrets set |
+| H1e (session management) | ✅ SHIPPED 2026-08-16 | 1188 + 31 = 1219 tests; full list page + per-row revoke + "Log out all other sessions" (see §1.14) |
+| H1f (final e2e suite) | ✅ SHIPPED 2026-08-16 | 1219 + 5 = 1224 tests; full e2e flow — `verify-h1f-signup-to-sessions.cjs` walks the H1 spec end-to-end against `tidyhq.app` (see §1.15) |
+| **H1g (final docs)** | ✅ SHIPPED 2026-08-16 | doc-only; H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped 0.8.0 → 0.9.0; 1224 tests (unchanged) |
+
+### H1 — the feature surface (live on tidyhq.app)
+
+Per §1.1 + §1.2 of this doc, H1 ships 11 auth capabilities for the SaaS app. All 11 are live + verified end-to-end on `tidyhq.app`:
+
+1. ✅ Email + password, min 8 chars + complexity rules
+2. ✅ Password reset (branded)
+3. ✅ Google OAuth (env-gated; button hidden when env unset)
+4. ✅ GitHub OAuth (env-gated)
+5. ✅ Microsoft OAuth (env-gated)
+6. ✅ Magic link sign-in (existing users + new users per H1b)
+7. ✅ Email verification (enforced for new signups; 7d-toast → blocking-modal gate)
+8. ✅ MFA / TOTP (optional for Solo/Pro/Business; required for Corporate)
+9. ✅ Captcha (Turnstile) on signup + login + reset (env-gated)
+10. ✅ Session management UI (`/app/settings/sessions` — list, per-row revoke, "Log out all other sessions")
+11. ✅ Rate limit + brute-force lockout on auth endpoints (5 failed / 10 min → 15 min lock)
+
+The 3 deferred items (per the Q-locks in §9) are tracked as follow-ups:
+- **Apple Sign-In** (Q1.3) → H1.1 (deferred to "until a customer asks")
+- **Regenerate backup codes UI** (1.5.9) → H1.1 (small follow-up to H1c)
+- **Trusted device cookie** (Q1.6) → H1.1 (needs separate threat model)
+
+### Re-deployment + verify checklist for next session
+
+If you want to verify the H1a-g deploys are still live:
+
+1. `curl -sL "https://tidyhq.app/app/2fa-enroll?b=1" -I` — should 302 to `/app/sign-in?b=...` for unauthenticated users
+2. `node app/scripts/verify-h1a-foundation.cjs` — 27/27 expected
+3. `node app/scripts/verify-h1b-email-verification.cjs` — 8/8 expected
+4. `node app/scripts/verify-h1c-mfa-totp.cjs` — 12/12 expected
+5. `node app/scripts/verify-h1d-oauth.cjs` — 9/9 expected
+6. `node app/scripts/verify-h1e-sessions.cjs` — 10/10 expected
+7. `node app/scripts/verify-h1f-signup-to-sessions.cjs` — 10/10 expected (full e2e: signup → verify → MFA enable → MFA verify → sign-out → sign-in + 2FA challenge → sessions → revoke-others → MFA disable)
+
+If you want to enable the OAuth buttons (per the H1d spec), run:
+
+```
+cd app
+wrangler secret put GITHUB_CLIENT_ID
+wrangler secret put GITHUB_CLIENT_SECRET
+wrangler secret put MICROSOFT_CLIENT_ID
+wrangler secret put MICROSOFT_CLIENT_SECRET
+pnpm deploy
+```
+
+(Provider setup: GitHub OAuth App at https://github.com/settings/developers + Microsoft Entra ID App Registration at https://entra.microsoft.com. Callback URLs must be `https://tidyhq.app/api/auth/callback/<provider>`.)
+
+### What next?
+
+H1 is feature-complete (per the H1 spec; deferred items tracked as H1.1). The next milestone per the §0.3 PR table is:
+
+- **H7** (customer role + portal auth) — parallel with H1, so this can start anytime. ~3-5 days, 18 tests.
+- **H2** (service provider model) — the largest remaining slice. ~1-1.5 weeks, 40 tests.
+- **H3** (audit log + activity UI) — the surface that uses the `auditLog` + `usageEvents` data that already exists. ~3-5 days, 12 tests.
+- **H4 → H5 → H6** (the multi-tenant hardening sequence). ~1-2 weeks combined.
+- **H8 → H9 → H10** (the UX expansion — email preview, notifications, onboarding). All parallel-able, ~3-4 weeks combined.
+
+The §0.3 dependency order says: H0 → H1 (✅) + H7 (parallel) → H2 → H3 → (H4 + H8 + H9 + H10 in parallel) → H5 → H6. H7 is the natural next pick (parallel with H1, ~3-5 days, 18 tests, completely independent of H2-H10). H2 is the largest remaining slice. The user's call.
 
 ---
 
