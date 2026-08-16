@@ -314,6 +314,12 @@ function renderCrewsPage(opts: RenderOpts): string {
       </div>
     </div>
 
+    <nav class="team-subnav" aria-label="Team sections">
+      <a class="team-subnav-item" href="/app/team/roster">Members</a>
+      <a class="team-subnav-item active" href="/app/team/crews">Crews</a>
+      <a class="team-subnav-item" href="/app/team/service-providers">Service providers</a>
+    </nav>
+
     <div class="cream-card" style="margin-bottom:24px;">
       <div class="cream-card-sm" style="margin-bottom:16px;">
         <h2 style="margin-top:0;">This week <span class="muted" style="font-weight:400;font-size:14px;">${escape(weekStartLabel)}</span></h2>

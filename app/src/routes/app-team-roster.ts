@@ -115,6 +115,12 @@ function renderTeamPage(opts: {
         </div>
       </div>
 
+      <nav class="team-subnav" aria-label="Team sections">
+        <a class="team-subnav-item active" href="/app/team/roster">Members</a>
+        <a class="team-subnav-item" href="/app/team/crews">Crews</a>
+        <a class="team-subnav-item" href="/app/team/service-providers">Service providers</a>
+      </nav>
+
       <div class="cream-section" style="margin-top:24px;">
         <div class="cream-card-sm" style="margin-bottom:16px;">
           <div class="filter-bar">
