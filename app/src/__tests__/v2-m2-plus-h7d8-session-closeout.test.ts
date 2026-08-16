@@ -8,8 +8,9 @@
  *   feature tests are in the 7 prior sub-slices (H7d.1
  *   → H7d.7 = 41 tests). H7d.8's 2 tests pin the closeout
  *   artifacts:
- *     - The version bump in app/package.json (0.9.7 →
- *       0.9.8).
+ *     - The version bump in app/package.json (was 0.9.7
+ *       after H7c.4 → 0.9.8 after H7d.8 → 0.9.9 after
+ *       H7d.9).
  *     - The 4 new H7d assertions in
  *       app/scripts/verify-h7c-full.cjs (the H7d.4
  *       sessions page badge + the H7d.6 forgot-email +
@@ -35,13 +36,16 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is bumped to 0.9.8', () => {
-    it('the version field is "0.9.8" (was 0.9.7 after H7c.4)', () => {
-      // The version field is bumped from 0.9.7 to 0.9.8
-      // (a minor bump — H7d adds features, no breaking
-      // changes).
+  describe('app/package.json — version is bumped to 0.9.9 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.9.9" (was 0.9.7 after H7c.4, 0.9.8 after H7d.8, 0.9.9 after H7d.9)', () => {
+      // v2 M2+ H7d.9 hotfix (2026-08-16) — the version
+      // is now 0.9.9 (was 0.9.8 after the H7d.8 closeout;
+      // the H7d.9 polish pass bumped it to 0.9.9). The
+      // H7d.8 test was written when the version was
+      // 0.9.8; it's updated to 0.9.9 to track the
+      // post-H7d.9 state.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.9.8');
+      expect(packageJson.version).toBe('0.9.9');
     });
   });
 

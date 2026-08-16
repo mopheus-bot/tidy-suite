@@ -102,19 +102,23 @@ describe('v2 M2+ H7d.9 — H7 polish pass (2026-08-16)', () => {
   // §3. portal.ts — /portal/bids/:id detail page
   // ------------------------------------------------------------------
   describe('portal.ts — /portal/bids/:id detail page', () => {
-    it('defines the per-bid detail route with 32-char hex id pattern', () => {
-      // The route is defined with the 32-char hex
-      // pattern (matches the operator-side /app/bids/:id
-      // pattern at index.ts:609).
+    it('defines the per-bid detail route (loose :id — the customerId filter is the auth boundary)', () => {
+      // v2 M2+ H7d.9 hotfix (2026-08-16) — the route
+      // pattern was loosened from 32-char hex to any
+      // non-empty single segment. The customerId filter
+      // inside getBidForCustomer is the real auth
+      // boundary. The 32-char hex pattern was
+      // overengineered (real bids have UUIDs, but test
+      // data + imported data may not).
       expect(PORTAL_TS).toMatch(
-        /portal\.get\('\/bids\/:id\{\[a-f0-9\]\{32\}\}'/
+        /portal\.get\('\/bids\/:id',\s*requireCustomer/
       );
     });
 
     it('renders the bid line items, notes, and a Download PDF link when pdfR2Key is set', () => {
       // The detail handler renders the line items.
       expect(PORTAL_TS).toMatch(
-        /portal\.get\('\/bids\/:id\{\[a-f0-9\]\{32\}\}',\s*requireCustomer,[\s\S]*?bid-detail-lines/
+        /portal\.get\('\/bids\/:id',\s*requireCustomer,[\s\S]*?bid-detail-lines/
       );
       // The PDF link is conditional on pdfR2Key.
       expect(PORTAL_TS).toMatch(
@@ -230,13 +234,16 @@ describe('v2 M2+ H7d.9 — H7 polish pass (2026-08-16)', () => {
   // ------------------------------------------------------------------
   describe('portal.ts — PDF download route at /portal/bids/:id/pdf', () => {
     it('defines the PDF route with requireCustomer + R2 stream + application/pdf', () => {
-      // The route is defined with the 32-char hex pattern.
+      // v2 M2+ H7d.9 hotfix (2026-08-16) — the route
+      // pattern was loosened from 32-char hex to any
+      // non-empty single segment (the customerId filter
+      // is the auth boundary).
       expect(PORTAL_TS).toMatch(
-        /portal\.get\('\/bids\/:id\{\[a-f0-9\]\{32\}\}\/pdf'/
+        /portal\.get\('\/bids\/:id\/pdf'/
       );
       // The route uses requireCustomer.
       expect(PORTAL_TS).toMatch(
-        /portal\.get\('\/bids\/:id\{\[a-f0-9\]\{32\}\}\/pdf',\s*requireCustomer/
+        /portal\.get\('\/bids\/:id\/pdf',\s*requireCustomer/
       );
       // The route fetches from R2 (c.env.TIDY_ASSETS).
       expect(PORTAL_TS).toMatch(

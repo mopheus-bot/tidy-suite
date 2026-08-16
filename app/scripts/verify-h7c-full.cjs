@@ -687,6 +687,12 @@ try {
   // Walk the pages that write per-page audit actions.
   await http('GET', '/portal/dashboard', { cookies: jar });
   await http('GET', '/portal/bids', { cookies: jar });
+  // v2 M2+ H7d.9 (2026-08-16) — the per-bid detail
+  // page writes a separate 'bid_detail_viewed' audit
+  // action (distinct from the list page's 'bid_viewed').
+  // The walk includes the detail page so the §17 audit
+  // log check finds the new row.
+  await http('GET', `/portal/bids/${TEST_BID_ID}`, { cookies: jar });
   await http('GET', '/portal/invoices', { cookies: jar });
   await http('GET', '/portal/services', { cookies: jar });
   await http('GET', '/portal/messages', { cookies: jar });

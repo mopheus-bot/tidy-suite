@@ -867,13 +867,20 @@ portal.get('/bids', requireCustomer, async (c) => {
  * works without JS + is mobile-friendly + is shareable
  * via URL.
  *
- * The id is constrained to 32-char hex via the route
- * pattern (matches the operator-side /app/bids/:id pattern
- * at app/src/index.ts:609 — 32-char hex covers cuid-style
- * ids and prevents /portal/bids/new / /portal/bids/random
- * from accidentally matching).
+ * The id is loosely matched (any non-empty single
+ * segment). The customerId filter inside
+ * getBidForCustomer is the real auth boundary — a bid
+ * that doesn't belong to this customer returns null →
+ * 404. The 32-char hex pattern that the operator-side
+ * /app/bids/:id uses is too strict for the customer
+ * portal (test data + imported data may not be
+ * 32-char hex; the handler's customerId check is the
+ * security boundary, not the path pattern). v2 M2+
+ * H7d.9 hotfix (2026-08-16) — loosened the pattern
+ * after the live-verify caught a 404 for a non-hex
+ * test bid id.
  */
-portal.get('/bids/:id{[a-f0-9]{32}}', requireCustomer, async (c) => {
+portal.get('/bids/:id', requireCustomer, async (c) => {
   const db = getDb(c.env.DB);
   const customer = c.get('customer');
   const bidId = c.req.param('id');
@@ -1017,7 +1024,7 @@ portal.get('/bids/:id{[a-f0-9]{32}}', requireCustomer, async (c) => {
 // customerId filter is the auth boundary — the customer
 // can only fetch PDFs for their own bids.
 
-portal.get('/bids/:id{[a-f0-9]{32}}/pdf', requireCustomer, async (c) => {
+portal.get('/bids/:id/pdf', requireCustomer, async (c) => {
   const db = getDb(c.env.DB);
   const customer = c.get('customer');
   const bidId = c.req.param('id');
