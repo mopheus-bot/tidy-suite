@@ -822,12 +822,12 @@ Reply in Tidy admin: ${input.adminUrl}/${input.ticketId}
 export function teamInvite(input: {
   inviterName: string;
   orgName: string;
-  role: 'admin' | 'member';
+  role: 'admin' | 'manager' | 'accountant' | 'member' | 'crew' | 'viewer';
   acceptUrl: string;
   /** Days until the invite expires. Shown so the recipient knows to act. */
   expiresInDays: number;
 }): { subject: string; html: string; text: string } {
-  const roleLabel = input.role === 'admin' ? 'admin' : 'member';
+  const roleLabel = input.role;
   const subject = `${input.inviterName} invited you to ${input.orgName} on Tidy`;
   const html = `<!doctype html>
 <html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>

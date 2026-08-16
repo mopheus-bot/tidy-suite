@@ -395,7 +395,7 @@ export const orgInvites = sqliteTable(
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
-    role: text('role', { enum: ['owner', 'admin', 'member'] }).notNull().default('member'),
+    role: text('role', { enum: ['owner', 'admin', 'manager', 'accountant', 'member', 'crew', 'viewer'] }).notNull().default('member'),
     token: text('token').notNull().unique(),
     invitedBy: text('invited_by').references(() => user.id, { onDelete: 'set null' }),
     expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),

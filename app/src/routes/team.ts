@@ -93,9 +93,10 @@ function isActiveOrg(c: { get: (k: 'org') => { id: string } | undefined }, id: s
 const invites = new Hono<AppContext>();
 invites.use('*', requireAuth);
 
+type InviteRole = 'admin' | 'manager' | 'accountant' | 'member' | 'crew' | 'viewer';
 type CreateInviteBody = {
   email: string;
-  role?: Role;
+  role?: InviteRole;
 };
 
 function validateCreateInvite(raw: unknown): CreateInviteBody | { error: string } {
@@ -106,11 +107,16 @@ function validateCreateInvite(raw: unknown): CreateInviteBody | { error: string 
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) return { error: 'email is not a valid email address' };
   if (r.role !== undefined) {
     if (typeof r.role !== 'string') return { error: 'role must be a string' };
-    if (r.role !== 'admin' && r.role !== 'member') {
-      return { error: "role must be one of: 'admin', 'member'. (Use a separate flow to invite an owner.)" };
+    // v2 M2+ H0 (RBAC refactor, 2026-08-15) — invites can be for
+    // any non-owner role. Owner is set via the PATCH /role endpoint
+    // after the invitee accepts (intentional — promotes are
+    // separate from invites).
+    const INVITE_ROLES: readonly InviteRole[] = ['admin', 'manager', 'accountant', 'member', 'crew', 'viewer'];
+    if (!INVITE_ROLES.includes(r.role as InviteRole)) {
+      return { error: `role must be one of: ${INVITE_ROLES.map((v) => `'${v}'`).join(', ')}. (Owners are promoted after accepting the invite.)` };
     }
   }
-  return { email: r.email.trim().toLowerCase(), role: (r.role as Role | undefined) ?? 'member' };
+  return { email: r.email.trim().toLowerCase(), role: (r.role as InviteRole | undefined) ?? 'member' };
 }
 
 // POST /api/orgs/:id/invites — create invite, send email
@@ -175,9 +181,10 @@ invites.post('/', requireCapability('members.invite'), async (c) => {
   const id = generateId();
   const token = generateInviteToken();
   const expiresAt = new Date(now.getTime() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
-  // body.role was validated to be 'admin' | 'member' (the route refuses
-  // to invite an owner via this endpoint — use PATCH /role instead).
-  const role: 'admin' | 'member' = (body.role ?? 'member') as 'admin' | 'member';
+  // body.role was validated against INVITE_ROLES above. The route
+  // refuses to invite an owner via this endpoint — owner is set via
+  // the PATCH /role endpoint after the invitee accepts.
+  const role: InviteRole = (body.role ?? 'member') as InviteRole;
 
   await db.insert(schema.orgInvites).values({
     id,
@@ -338,14 +345,15 @@ members.get('/', async (c) => {
 
 // PATCH /api/orgs/:id/members/:userId/role — owner only
 type PatchRoleBody = { role: Role };
+const ROLE_VALUES: readonly Role[] = ['owner', 'admin', 'manager', 'accountant', 'member', 'crew', 'viewer'];
 function validatePatchRole(raw: unknown): PatchRoleBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
   const r = raw as Record<string, unknown>;
   if (typeof r.role !== 'string') return { error: 'role is required' };
-  if (r.role !== 'owner' && r.role !== 'admin' && r.role !== 'member') {
-    return { error: "role must be one of: 'owner', 'admin', 'member'" };
+  if (!ROLE_VALUES.includes(r.role as Role)) {
+    return { error: `role must be one of: ${ROLE_VALUES.map((v) => `'${v}'`).join(', ')}` };
   }
-  return { role: r.role };
+  return { role: r.role as Role };
 }
 
 members.patch('/:userId/role', requireCapability('members.update_role'), async (c) => {
