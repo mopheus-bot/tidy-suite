@@ -99,7 +99,7 @@ The current test count is **1328** (after H7a + H7b SHIPPED 2026-08-16; was 1289
 | H7d.1 (entity-popup customData callback — kills H7c.3b double-fetch) | +5 (entity-popup customDataUrl field + fetchCustomData + event dispatch + H7c.3b refactor + closeout) | 1389 |
 | H7d.2 (/portal/messages pagination) | +4 (listMessagesPage helper + "Load older" + "Load newer" + .messages-nav + 4 source-read tests) | 1393 |
 | H7d.3 (/portal/messages customer reply) | +6 (POST /api/customer/messages + createCustomerMessage helper + reply form + .reply-form CSS + customer_replied audit + 6 source-read tests) | 1399 |
-| H7d.4 (/portal/settings sub-nav + active sessions page) | +6 (overview page + sessions page + revoke endpoint + sub-nav + 6 tests) | TBD |
+| H7d.4 (/portal/settings sub-nav + active sessions page) | +6 (overview + sessions + revoke endpoint + listCustomerPortalSessions + revokeCustomerPortalSession + renderSettingsNav + 6 source-read tests) | 1405 |
 | H7d.5 (password login form + account locked UX) | +7 (password form + lockout UX + POST /api/customer/login integration + 7 tests) | TBD |
 | H7d.6 (forgot email recovery on /portal/login) | +3 ("Help" affordance + the org-contact display + 3 tests) | TBD |
 | H7d.7 (Turnstile on /portal/login) | +4 (Turnstile widget on both forms + server-side validation + 4 tests) | TBD |
@@ -2159,6 +2159,40 @@ H7d.3 adds the customer's send path. The H7c.2b `createOperatorMessage` helper i
 **App version:** unchanged (v0.9.7). H7d.3 is a feature addition; no user-facing regression.
 
 **Gaps remaining:** #6 (settings sub-nav), #7 (forgot email), #8 (Turnstile), #9 (active sessions), #10 (account locked UX). H7d.4 (settings sub-nav + active sessions) is next.
+
+### 7.13.4 H7d.4 — SHIPPED 2026-08-16 (/portal/settings sub-nav + active sessions page)
+
+H7d.4 ships the /portal/settings sub-nav + the active sessions page. Resolves §7.12 gaps #6 (settings sub-nav) + #9 (active sessions page) — both portal-side settings surfaces that were intentionally deferred from H7c.
+
+**Scope:**
+
+- **`src/lib/portal-auth.ts`** (extended) — added 2 helpers:
+  - `listCustomerPortalSessions(db, customerId, currentToken)` returns `CustomerPortalSessionRow[]` with an `isCurrent` flag (true when the session's token matches the caller's cookie). Filters out expired sessions (the middleware rejects them; showing them on the page would be confusing).
+  - `revokeCustomerPortalSession(db, sessionId, customerId)` deletes a single session row. The customerId filter in the WHERE clause is defense in depth — a user can't revoke another customer's session even if they guess the id.
+- **`src/routes/portal.ts`** (extended) — 3 new routes + 1 helper:
+  - `GET /portal/settings` (overview page) — sub-nav + a list of available settings with one-line descriptions. "Coming soon" items render with a "soon" badge + a no-op href.
+  - `GET /portal/settings/sessions` (active sessions list) — sub-nav + the sessions list. Each row: device + IP + last seen + signed-in-ago + the "THIS DEVICE" badge on the current row + a "Log out" button on other rows. The "Log out" button POSTs to the revoke endpoint. The audit `sessions_viewed` action fires on page load.
+  - `POST /portal/settings/sessions/revoke` (revoke endpoint) — requireCustomer. Refuses to revoke the current session (403 `cannot_revoke_current` — use Sign out for that). Returns 404 if the session doesn't exist. Fires `session_revoked_other` audit.
+  - `renderSettingsNav(current)` helper — the sub-nav HTML. Used by all 3 settings pages (overview + password + sessions). The current page is highlighted; "soon" items are disabled.
+  - The H7c.3c `/portal/settings/password` page now renders the sub-nav too. The "Back to dashboard" link became "Back to settings" (the sub-nav is the new home for settings navigation).
+  - The dashboard's "Set a password" link became "Settings" (points to /portal/settings — the new overview).
+- **`src/lib/portal-render.ts`** (extended) — added the `.settings-nav` (the sub-nav pill row), `.settings-list` (the overview's settings list), `.sessions-list` + `.session-row` + `.session-row-current` (the active-sessions list). The "soon" badge is a small pill. The "THIS DEVICE" badge is a primary-color pill on the current row.
+- **`src/__tests__/v2-m2-plus-h7c3c-portal-password.test.ts`** (unchanged) — the existing 4 tests still pass; the H7c.3c password page now has the sub-nav but the page's purpose is unchanged.
+- **`src/__tests__/v2-m2-plus-h7d4-settings-nav-active-sessions.test.ts`** (NEW) — 6 source-read tests on the 3 source files + the DB-HARDEN closeout. 1399 → 1405 tests.
+
+**Why the `isCurrent` flag (not just comparing in the UI):** The list is rendered server-side. The server knows the customer's current token (from the cookie via the `requireCustomer` middleware). Sending the flag down with the list is cheaper than the UI doing the comparison (the UI doesn't have the token).
+
+**Why the customer can't revoke their current session via the sessions page:** Logging out the current session via a button on the sessions page would log the user out before the success response renders — confusing UX. The dashboard's "Sign out" form is the right place for that. The route handler enforces the rule (403 `cannot_revoke_current`) so even a hand-crafted request can't bypass the UI.
+
+**Why a 6-item sub-nav now (3 active + 3 "soon"):** Future settings (email preferences + notifications + account delete) are real surfaces, not "maybe someday". Listing them as "soon" makes the sub-nav feel complete + lets the user know what's coming. The "soon" badge is honest: clicking is a no-op.
+
+**Why the dashboard "Settings" link (not "Set a password"):** The H7c.3c dashboard had "Set a password" (a single-purpose link). With H7d.4, /portal/settings is a real overview with multiple items — the link label should reflect that.
+
+**Tests:** 6 new (1399 → 1405). All pass. Typecheck + lint clean (0 new errors, 0 new warnings).
+
+**App version:** unchanged (v0.9.7). H7d.4 is a feature addition; no user-facing regression.
+
+**Gaps remaining:** #7 (forgot email), #8 (Turnstile), #10 (account locked UX). H7d.5 (password login form + lockout UX) is next.
 
 ---
 

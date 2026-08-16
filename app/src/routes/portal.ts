@@ -95,6 +95,8 @@ import {
 import {
   consumeMagicLinkAndCreateSession,
   writeCustomerPortalAuditLog,
+  listCustomerPortalSessions,
+  revokeCustomerPortalSession,
 } from '../lib/portal-auth';
 import {
   formatCents,
@@ -520,7 +522,7 @@ portal.get('/dashboard', requireCustomer, async (c) => {
       </div>
       <form class="signout-form" method="post" action="/portal/logout">
         <button type="submit" class="signout-btn">Sign out</button>
-        <a class="signout-btn" href="/portal/settings/password">Set a password</a>
+        <a class="signout-btn" href="/portal/settings">Settings</a>
       </form>
     </div>
   `;
@@ -1054,11 +1056,349 @@ portal.get('/messages', requireCustomer, async (c) => {
  * password; the org admin doesn't have a path to set it
  * from the operator-side.
  */
+// ============================================================================
+// §11. /portal/settings — settings sub-nav (H7d.4, 2026-08-16)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.4 (2026-08-16) — Render the settings sub-nav.
+ * The sub-nav is a small horizontal list of links at the
+ * top of every /portal/settings/* page. The current page
+ * is highlighted (the .active class). Future settings
+ * (email preferences, notifications, account delete) will
+ * land here as additional <li> items.
+ *
+ * The nav is a single function so the styling + the
+ * current-page logic is consistent across the 3
+ * settings pages (overview + password + sessions). If a
+ * future page needs a different nav, it can re-implement.
+ *
+ * @param current  the slug of the current sub-page
+ *   ('overview' | 'password' | 'sessions' | 'email' | 'notifications' | 'delete')
+ *   — anything else renders with no item highlighted.
+ */
+function renderSettingsNav(current: string): string {
+  const items = [
+    { slug: 'overview', label: 'Overview', href: '/portal/settings' },
+    { slug: 'password', label: 'Password', href: '/portal/settings/password' },
+    { slug: 'sessions', label: 'Active sessions', href: '/portal/settings/sessions' },
+    { slug: 'email', label: 'Email preferences', href: '#', disabled: true },
+    { slug: 'notifications', label: 'Notifications', href: '#', disabled: true },
+    { slug: 'delete', label: 'Account', href: '#', disabled: true },
+  ];
+  const lis = items.map((it) => {
+    if (it.disabled) {
+      return `<li class="settings-nav-item settings-nav-item-disabled"><span>${escapeHtml(it.label)} <span class="settings-nav-soon">soon</span></span></li>`;
+    }
+    const cls = it.slug === current ? ' class="settings-nav-item active"' : ' class="settings-nav-item"';
+    return `<li${cls}><a href="${escapeHtml(it.href)}">${escapeHtml(it.label)}</a></li>`;
+  }).join('');
+  return `<nav class="settings-nav" aria-label="Settings sections"><ul>${lis}</ul></nav>`;
+}
+
+// ============================================================================
+// §12. GET /portal/settings — settings overview (H7d.4)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.4 (2026-08-16) — Settings overview page. The
+ * landing page for /portal/settings; lists the available
+ * sub-pages with a one-line description for each. The
+ * sub-nav is at the top so the user can navigate directly
+ * to any settings sub-page.
+ *
+ * Future sub-pages (email preferences, notifications,
+ * account delete) are listed in the sub-nav with a "soon"
+ * badge — clicking them is a no-op (the href is "#"). The
+ * list here is the source of truth for "what settings
+ * exist".
+ */
+portal.get('/settings', requireCustomer, (c) => {
+  const customer = c.get('customer');
+  const displayName = customer.contactName || customer.name;
+  const safeName = escapeHtml(displayName);
+  const content = `
+    ${renderSettingsNav('overview')}
+    <div class="card">
+      <h1>Settings</h1>
+      <p class="lede">Hi ${safeName} — manage your portal account.</p>
+      <ul class="settings-list">
+        <li>
+          <a href="/portal/settings/password"><strong>Password</strong></a>
+          <p>Set or change the password you use to sign in to the portal.</p>
+        </li>
+        <li>
+          <a href="/portal/settings/sessions"><strong>Active sessions</strong></a>
+          <p>See the devices that are currently signed in to your portal account.</p>
+        </li>
+        <li>
+          <span class="settings-list-soon"><strong>Email preferences</strong> <span class="settings-nav-soon">soon</span></span>
+          <p>Choose which emails we send you (invoice reminders, schedule changes, etc.).</p>
+        </li>
+        <li>
+          <span class="settings-list-soon"><strong>Notifications</strong> <span class="settings-nav-soon">soon</span></span>
+          <p>Get a heads-up when something changes on your account.</p>
+        </li>
+        <li>
+          <span class="settings-list-soon"><strong>Account</strong> <span class="settings-nav-soon">soon</span></span>
+          <p>Delete your portal account and remove your data.</p>
+        </li>
+      </ul>
+      <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
+    </div>
+  `;
+  return c.html(
+    renderPortalShell({ title: 'Settings', orgName: null, content }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// ============================================================================
+// §13. POST /portal/settings/sessions/revoke (H7d.4)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.4 (2026-08-16) — Revoke a single customer
+ * portal session. Called by the "Log out" button on each
+ * row of the /portal/settings/sessions page.
+ *
+ * The customer can NOT revoke their own current session
+ * via this endpoint (the form excludes the current
+ * session's "Log out" button + the route handler also
+ * enforces the rule). Revoking the current session
+ * would log the user out before the success response is
+ * rendered, which is confusing UX. The user uses the
+ * dashboard's "Sign out" form for that.
+ *
+ * Body: { sessionId: string }
+ * Auth: requireCustomer
+ * Response: 200 { ok: true } on success; 400 if sessionId
+ *   is missing; 403 if the session is the current session;
+ *   404 if the session doesn't exist (or belongs to
+ *   another customer — the customerId filter hides that).
+ */
+portal.post('/settings/sessions/revoke', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+
+  let body: { sessionId?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_request', message: 'Request body must be JSON.' }, 400);
+  }
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId : '';
+  if (!sessionId) {
+    return c.json({ error: 'invalid_request', message: 'sessionId is required.' }, 400);
+  }
+
+  // Refuse to revoke the current session via this endpoint.
+  // The session's id is internal; the token is what the
+  // cookie carries. We compare by looking up the session
+  // row by id and comparing its token to the caller's
+  // token. If they match, reject.
+  const targetRow = await db
+    .select({ token: schema.customerPortalSessions.token })
+    .from(schema.customerPortalSessions)
+    .where(
+      and(
+        eq(schema.customerPortalSessions.id, sessionId),
+        eq(schema.customerPortalSessions.customerId, customer.customerId)
+      )
+    )
+    .limit(1);
+  if (targetRow.length === 0) {
+    return c.json({ error: 'not_found', message: 'Session not found.' }, 404);
+  }
+  if (targetRow[0]!.token === customer.token) {
+    return c.json({ error: 'cannot_revoke_current', message: 'Use Sign out to end the current session.' }, 403);
+  }
+
+  // Revoke. The customerId filter in the helper prevents
+  // a user from revoking another customer's session
+  // (defense in depth; the lookup above also checks).
+  await revokeCustomerPortalSession(db, sessionId, customer.customerId);
+
+  // Audit log: 'session_revoked_other' (the H7a
+  // 'session_revoked' fires when the user signs out; this
+  // is a different action — the user is revoking ANOTHER
+  // session from the sessions page).
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'session_revoked_other',
+    metadata: { ip, userAgent, revokedSessionId: sessionId },
+  });
+
+  return c.json({ ok: true });
+});
+
+// ============================================================================
+// §14. GET /portal/settings/sessions — active sessions list (H7d.4)
+// ============================================================================
+
+/**
+ * v2 M2+ H7d.4 (2026-08-16) — Active sessions page. Lists
+ * the customer's current sessions (newest first). Each
+ * row shows: device class (parsed from UA), IP, last
+ * seen (relative), created (relative), and a "THIS
+ * DEVICE" badge on the current row. The current row's
+ * "Log out" button is hidden (the user uses Sign out for
+ * that). Other rows have a "Log out" button that POSTs
+ * to /portal/settings/sessions/revoke.
+ *
+ * v1 customer has 1 session in practice; the page still
+ * works for >1 (the data model supports it).
+ */
+portal.get('/settings/sessions', requireCustomer, async (c) => {
+  const db = getDb(c.env.DB);
+  const customer = c.get('customer');
+  const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for') ?? null;
+  const userAgent = c.req.header('user-agent') ?? null;
+
+  const sessions = await listCustomerPortalSessions(db, customer.customerId, customer.token);
+
+  // Audit log: 'sessions_viewed' (new action).
+  await writeCustomerPortalAuditLog(db, {
+    customerId: customer.customerId,
+    orgId: customer.orgId,
+    action: 'sessions_viewed',
+    metadata: { ip, userAgent, count: sessions.length },
+  });
+
+  const rows = sessions.map((s) => {
+    const deviceLabel = s.userAgent ? parseUserAgentSummary(s.userAgent) : 'Unknown device';
+    const ipLabel = s.ip || 'unknown IP';
+    const lastSeen = s.lastSeenAt ? formatRelativeTime(Date.now() - s.lastSeenAt) : 'just now';
+    const created = formatRelativeTime(Date.now() - s.createdAt);
+    const currentBadge = s.isCurrent ? `<span class="session-current-badge">THIS DEVICE</span>` : '';
+    const revokeButton = s.isCurrent ? '' : `<button type="button" class="session-revoke-btn" data-session-id="${escapeHtml(s.id)}">Log out</button>`;
+    const revokeStatus = s.isCurrent ? '' : `<span class="session-revoke-status" data-session-id="${escapeHtml(s.id)}"></span>`;
+    return `
+      <li class="session-row ${s.isCurrent ? 'session-row-current' : ''}">
+        <div class="session-row-main">
+          <div class="session-row-title">${escapeHtml(deviceLabel)} ${currentBadge}</div>
+          <div class="session-row-meta">
+            <span>${escapeHtml(ipLabel)}</span>
+            <span>Last seen ${escapeHtml(lastSeen)}</span>
+            <span>Signed in ${escapeHtml(created)} ago</span>
+          </div>
+        </div>
+        <div class="session-row-action">
+          ${revokeButton}
+          ${revokeStatus}
+        </div>
+      </li>
+    `;
+  }).join('');
+
+  const content = `
+    ${renderSettingsNav('sessions')}
+    <div class="card">
+      <h1>Active sessions</h1>
+      <p class="lede">Devices that are currently signed in to your portal account. You can log out any device below — the device you're using right now is marked.</p>
+      ${sessions.length === 0
+        ? '<p class="lede">No active sessions. (This is unexpected — you should be signed in to see this page. Sign in again to fix it.)</p>'
+        : `<ul class="sessions-list">${rows}</ul>`
+      }
+      <a class="secondary" href="/portal/settings">Back to settings</a>
+    </div>
+    <script>
+      (function () {
+        var btns = document.querySelectorAll('.session-revoke-btn');
+        btns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var sessionId = btn.getAttribute('data-session-id');
+            if (!sessionId) return;
+            if (!confirm('Log out this device?')) return;
+            btn.disabled = true;
+            btn.textContent = 'Logging out…';
+            var status = document.querySelector('.session-revoke-status[data-session-id="' + sessionId + '"]');
+            fetch('/portal/settings/sessions/revoke', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ sessionId: sessionId })
+            }).then(function (r) {
+              return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; });
+            }).then(function (res) {
+              if (res.ok) {
+                // Reload the page to reflect the new
+                // sessions list (bfcache-bust).
+                window.location.href = '/portal/settings/sessions?b=' + Date.now();
+                return;
+              }
+              btn.disabled = false;
+              btn.textContent = 'Log out';
+              if (status) {
+                status.textContent = (res.body && (res.body.message || res.body.error)) || 'Could not log out.';
+                status.className = 'session-revoke-status session-revoke-status-error';
+              }
+            }).catch(function () {
+              btn.disabled = false;
+              btn.textContent = 'Log out';
+              if (status) {
+                status.textContent = 'Network error. Please try again.';
+                status.className = 'session-revoke-status session-revoke-status-error';
+              }
+            });
+          });
+        });
+      })();
+    </script>
+  `;
+  return c.html(
+    renderPortalShell({ title: 'Active sessions', orgName: null, content }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// Lightweight UA summary (just device class + browser).
+function parseUserAgentSummary(ua: string): string {
+  // The full H1e helper (parseUserAgent) is in
+  // auth-sessions.ts; the customer portal page only needs
+  // a small summary. Keep it simple.
+  const lc = ua.toLowerCase();
+  let os = 'Unknown OS';
+  if (lc.includes('mac os') || lc.includes('macintosh')) os = 'macOS';
+  else if (lc.includes('windows')) os = 'Windows';
+  else if (lc.includes('iphone') || lc.includes('ipad')) os = 'iOS';
+  else if (lc.includes('android')) os = 'Android';
+  else if (lc.includes('linux')) os = 'Linux';
+  let browser = 'Unknown browser';
+  if (lc.includes('firefox/')) browser = 'Firefox';
+  else if (lc.includes('edg/')) browser = 'Edge';
+  else if (lc.includes('chrome/') || lc.includes('chromium/')) browser = 'Chrome';
+  else if (lc.includes('safari/') && !lc.includes('chrome/')) browser = 'Safari';
+  return `${browser} on ${os}`;
+}
+
+function formatRelativeTime(ms: number): string {
+  if (ms < 0) ms = 0;
+  const sec = Math.floor(ms / 1000);
+  if (sec < 60) return 'just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} minute${min === 1 ? '' : 's'}`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} hour${hr === 1 ? '' : 's'}`;
+  const day = Math.floor(hr / 24);
+  if (day < 30) return `${day} day${day === 1 ? '' : 's'}`;
+  const month = Math.floor(day / 30);
+  if (month < 12) return `${month} month${month === 1 ? '' : 's'}`;
+  const year = Math.floor(day / 365);
+  return `${year} year${year === 1 ? '' : 's'}`;
+}
+
 portal.get('/settings/password', requireCustomer, (c) => {
   const customer = c.get('customer');
   const displayName = customer.contactName || customer.name;
   const safeName = escapeHtml(displayName);
   const content = `
+    ${renderSettingsNav('password')}
     <div class="card">
       <h1>Set a password</h1>
       <p class="lede">Hi ${safeName} — set a password to sign in faster on future visits. You can still use the magic-link sign-in if you prefer.</p>
@@ -1097,7 +1437,7 @@ portal.get('/settings/password', requireCustomer, (c) => {
         <button id="submit-btn" type="submit" class="cta">Set password</button>
       </form>
       <div id="status"></div>
-      <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
+      <a class="secondary" href="/portal/settings">Back to settings</a>
     </div>
     <script>
       (function () {
