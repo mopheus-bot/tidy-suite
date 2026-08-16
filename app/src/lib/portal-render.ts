@@ -688,6 +688,44 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
 .login-divider span {
   padding: 0 12px;
 }
+/* v2 M2+ H7d.6 (2026-08-16) — "I forgot my email"
+   disclosure on /portal/login. A <details> element
+   (no extra page) with a small "I forgot my email"
+   summary. The body explains that the operator has the
+   email on file + the customer should reach out to
+   them directly. The <details> default state is closed
+   (the customer clicks to expand). */
+.forgot-email {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.forgot-email details {
+  border-top: 1px solid rgba(36, 21, 56, 0.08);
+  padding-top: 12px;
+}
+.forgot-email summary {
+  cursor: pointer;
+  color: var(--primary-deep);
+  font-weight: 600;
+  list-style: none;
+}
+.forgot-email summary::-webkit-details-marker {
+  display: none;
+}
+.forgot-email summary::before {
+  content: '→ ';
+  display: inline-block;
+  margin-right: 4px;
+  transition: transform 120ms ease;
+}
+.forgot-email details[open] summary::before {
+  content: '↓ ';
+}
+.forgot-email p {
+  margin: 8px 0 0;
+  color: rgba(36, 21, 56, 0.7);
+  line-height: 1.5;
+}
 /* v2 M2+ H7c.3c (2026-08-16) — The /portal/settings/
    password page. The 5 password rules flip from gray
    (not met) to green (met) as the customer types. */

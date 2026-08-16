@@ -101,7 +101,7 @@ The current test count is **1328** (after H7a + H7b SHIPPED 2026-08-16; was 1289
 | H7d.3 (/portal/messages customer reply) | +6 (POST /api/customer/messages + createCustomerMessage helper + reply form + .reply-form CSS + customer_replied audit + 6 source-read tests) | 1399 |
 | H7d.4 (/portal/settings sub-nav + active sessions page) | +6 (overview + sessions + revoke endpoint + listCustomerPortalSessions + revokeCustomerPortalSession + renderSettingsNav + 6 source-read tests) | 1405 |
 | H7d.5 (password login form + account locked UX) | +7 (password form + "or" divider + lockout UX + no_password UX + .login-divider CSS + 7 source-read tests) | 1412 |
-| H7d.6 (forgot email recovery on /portal/login) | +3 ("Help" affordance + the org-contact display + 3 tests) | TBD |
+| H7d.6 (forgot email recovery on /portal/login) | +3 (<details> disclosure + the operator-contact body + .forgot-email CSS + 3 source-read tests) | 1415 |
 | H7d.7 (Turnstile on /portal/login) | +4 (Turnstile widget on both forms + server-side validation + 4 tests) | TBD |
 | H7d.8 (H7d session closeout) | +2 (DB-HARDEN §7.13 closeout + version bump + 2 tests) | TBD |
 | H7d (H7 deferred polish, total) | +35 (8 sub-slices; the "no deferring" mandate resolved every §7.12 gap in this session) | TBD |
@@ -2221,6 +2221,28 @@ H7d.5 adds the "Sign in with password" form to /portal/login + surfaces the acco
 **App version:** unchanged (v0.9.7). H7d.5 is a feature addition; no user-facing regression.
 
 **Gaps remaining:** #7 (forgot email), #8 (Turnstile). H7d.6 (forgot email) is next.
+
+### 7.13.6 H7d.6 — SHIPPED 2026-08-16 ("I forgot my email" recovery on /portal/login)
+
+H7d.6 adds the customer-facing "I forgot my email" recovery affordance. Resolves §7.12 gap #7. The H7b design intentionally excluded a customer-facing email-recovery flow (the customer doesn't have a separate "I forgot my email" endpoint; the operator resets it from the customer popup). H7d.6 ships a UI that explains this to the customer — the operator has the email on file, and the customer should reach out directly.
+
+**Scope:**
+
+- **`src/routes/portal.ts`** (extended) — the `renderLoginPage` function now renders a `<div class="forgot-email">` below the email input. Inside: a `<details>` element (no extra page) with a `<summary>I forgot my email</summary>` and a `<p>` body that explains the email is on file with the operator + the customer should reach out to them directly. The default state is closed (the customer clicks to expand).
+- **`src/lib/portal-render.ts`** (extended) — added the `.forgot-email` CSS: the summary is a purple link, the open state shows a "↓" arrow (instead of "→"), the body text uses the same muted color as the rest of the card's secondary text. The arrow rotates on open/close (CSS-only, no JS).
+- **`src/__tests__/v2-m2-plus-h7d6-forgot-email.test.ts`** (NEW) — 3 source-read tests on the 2 source files + the DB-HARDEN closeout. 1412 → 1415 tests.
+
+**Why a `<details>` element (not a new page or a JS toggle):** A `<details>` is native HTML, works without JS, is keyboard-accessible (Enter/Space toggles), and is the right semantic element for a disclosure. A separate page would require navigation; a JS toggle would be inaccessible to keyboard-only users. The `<details>` is the standard.
+
+**Why the message says "reach out to your operator directly" (not "we'll email you a reminder"):** The H7b design has no customer-facing email-recovery flow. Adding one would require: a new endpoint, a new email template, a new rate-limit action, a new audit log action, and a new DB column for the reset token. That's a significant workstream. H7d.6 ships the HONEST UX: the customer should call/email their operator. The operator can reset the customer's email from the customer popup (a 1-click action that's already in H7c.3b). The H7d.6 message is intentionally short + direct.
+
+**Why the H7d plan called this "out of scope" originally:** The H7c.3b closeout (and the §7.12 gap list) marked this as "out of scope; operator resets via customer popup". The rationale was: a customer-facing recovery flow is significant work for an edge case. The user's "no deferring" directive flips this — H7d.6 ships the honest, minimal UI (the operator-contact disclosure) which is a small, focused surface. The full email-recovery flow (endpoint + email + rate limit + audit) can still be a future iteration if the operator-contact path turns out to be insufficient.
+
+**Tests:** 3 new (1412 → 1415). All pass. Typecheck + lint clean (0 new errors, 0 new warnings).
+
+**App version:** unchanged (v0.9.7). H7d.6 is a UX disclosure addition; no user-facing regression.
+
+**Gaps remaining:** #8 (Turnstile). H7d.7 (Turnstile on /portal/login) is next.
 
 ---
 

@@ -177,6 +177,12 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
       </form>
       <div id="status"></div>
       ${errorBlock}
+      <div class="forgot-email">
+        <details>
+          <summary>I forgot my email</summary>
+          <p>The email you sign in with is the one your operator has on file for you. Reach out to your operator directly — they can look up the email from your customer record.</p>
+        </details>
+      </div>
       <div class="login-divider"><span>or</span></div>
       <form id="password-form" method="post" action="/api/customer/login" novalidate>
         <div class="field">
