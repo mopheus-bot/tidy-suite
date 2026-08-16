@@ -34,6 +34,16 @@ import seedRoute from './routes/seed';
 import onboarding from './routes/onboarding';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import { crew } from './routes/crew';
+// v2 M2+ H2b (2026-08-16) — Service Provider auth context.
+// 3 routes: /api/sp/login, /api/sp/logout, /api/sp/me.
+// The SP auth context is SEPARATE from better-auth: separate
+// cookie (`tidy_sp_session`), separate session store
+// (`service_provider_sessions` table), separate middleware
+// (`requireServiceProvider` in `auth-sp-middleware.ts`).
+// The /api/sp/* routes are mutually exclusive from the
+// /api/auth/* routes — a browser has either `tidy_session`
+// (better-auth) OR `tidy_sp_session` (SP), never both.
+import spAuth from './routes/sp';
 import { schedule } from './routes/schedule';
 // IA-V3 PR-C (2026-08-14): the V2 /app/team/schedule week view
 // splits into two V3 surfaces (Customers > Schedule + Team >
@@ -226,6 +236,14 @@ app.route('/api/invites', publicInvites);
 //   /api/crew/invite             — auth + owner/admin + corporate
 //   /api/crew/magic-link/request — public (for re-requesting a link)
 app.route('/api/crew', crew);
+// v2 M2+ H2b (2026-08-16) — Service Provider auth.
+// 3 routes, all under /api/sp/*:
+//   POST /api/sp/login   — public (email + password → cookie)
+//   POST /api/sp/logout  — requireServiceProvider
+//   GET  /api/sp/me      — requireServiceProvider
+// The H2c-f slices add /api/sp/onboard, /api/sp/jobs/*,
+// /api/sp/jobs/:id/clock-in, etc.
+app.route('/api/sp', spAuth);
 // M3 — office schedule CRUD. All routes gated to corporate tier.
 app.route('/api/schedule', schedule);
 // IA-V3 PR-C (2026-08-14): the V2 office-side schedule route at

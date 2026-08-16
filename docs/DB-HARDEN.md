@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15 → 2026-08-16):** **H2a SHIPPED 2026-08-16** (Service Provider data model — 6 new tables, 16 indexes, 4 UNIQUE constraints, 12 FKs; see §2.10 below for the H2a closeout). **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). **H1g SHIPPED 2026-08-16** (final docs closeout — H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2b → H2f in PLAN. The H0 + H1a + H1c + H1d + H2a migrations are applied to local D1 (H2a adds 6 SP tables; prod D1 apply lands in H2b) (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1249/1249 tests pass** (+25 from H2a) (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
+> **Status (2026-08-15 → 2026-08-16):** **H2b SHIPPED 2026-08-16** (Service Provider auth context — `tidy_sp_session` cookie + `requireServiceProvider` middleware + 3 endpoints + PBKDF2-100k password hashing; see §2.11 below for the H2b closeout). **H2a SHIPPED 2026-08-16** (Service Provider data model — 6 new tables, 16 indexes, 4 UNIQUE constraints, 12 FKs; see §2.10 below for the H2a closeout). **H1 SHIPPED 2026-08-16** (login UX hardening — 7 of 7 slices shipped; app version bumped 0.8.0 → 0.9.0; see §1.16 below for the H1g closeout). **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). **H1c SHIPPED 2026-08-15** (MFA / TOTP — better-auth `twoFactor` plugin + Corporate-tier required gate per Q1.1; see §1.12 below). **H1d SHIPPED 2026-08-15** (GitHub + Microsoft OAuth — provider config + sign-in buttons + connected accounts card; Apple deferred to H1.1 per Q1.3; see §1.13 below). **H1e SHIPPED 2026-08-16** (session management UI — `/app/settings/sessions` page with per-row revoke + "Log out all other sessions" + the H1d "Active sessions" placeholder replaced with a "View all" link; see §1.14 below). **H1f SHIPPED 2026-08-16** (end-to-end suite — `verify-h1f-signup-to-sessions.cjs` runs the full flow against `tidyhq.app` in 10 steps: signup → verify → sign-in → enable MFA → verify TOTP → sign-out → sign-in + 2FA challenge → sessions list → revoke-others → disable 2FA cleanup; see §1.15 below). **H1g SHIPPED 2026-08-16** (final docs closeout — H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC; app bumped to v0.9.0; see §1.16 below). H2c → H2f in PLAN. The H0 + H1a + H1c + H1d + H2a + H2b migrations are applied to prod D1 (H2a/H2b adds 6 SP tables + the SP auth flow is live on `tidyhq.app`; H2b Worker `7f123e2c-89d0-4ade-b8c2-125a9a20e86a`) (H1c adds `user.twoFactorEnabled` + the `two_factor` table + 2 indexes). H1e + H1f + H1g are no-migration slices. **1271/1271 tests pass** (+25 from H2a, +22 from H2b) (unchanged from H1f — H1g is doc-only). The H0 + H1a + H1b + H1c + H1d + H1e + H1f surfaces are live on `tidyhq.app` (H1f Worker `f95e32e8-c832-4f8d-914b-974c716c7f1a`). Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8), `verify-h1c-mfa-totp.cjs` (12/12), `verify-h1d-oauth.cjs` (9/9), `verify-h1e-sessions.cjs` (10/10), `verify-h1f-signup-to-sessions.cjs` (10/10).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -1006,6 +1006,60 @@ H2 ships in 6 slices (H2a → H2f), mirroring the H1a-g cadence. H2a is the data
 **Live-verify:** `scripts/verify-h2a-sp-data-model.cjs` runs the round-trip: `wrangler d1 execute --local --file migrations/0048_service_providers.sql` + counts the 6 tables + asserts all 11 custom indexes + a sample INSERT/SELECT round-trips cleanly + the UNIQUE(org_id, email) constraint fires.
 
 **Status:** Drizzle schema added, migration 0048 applied to local D1 (verified 6 tables + 11 indexes + INSERT/SELECT + UNIQUE constraint + FK CASCADE). NOT applied to prod D1 yet — the H2b slice does the prod apply + the live-verify on `tidyhq.app` (mirroring the H1f pattern).
+
+### 2.11 H2b — SHIPPED 2026-08-16 (SP auth context)
+
+H2b ships the SP auth context: the separate cookie, the middleware, the 3 endpoints, and the password hashing. H2b is the deployment slice (the H1f equivalent for H2) — it lands the auth flow live on `tidyhq.app` + the migration on prod D1.
+
+**Scope:**
+
+- **`lib/service-provider-auth.ts`** — the SP auth primitives. PBKDF2-SHA256 password hashing (100k iterations, see iteration rationale below), session create/revoke/lookup, the `tidy_sp_session` cookie helpers.
+- **`lib/auth-sp-middleware.ts`** — Hono middleware: `requireServiceProvider`. Reads the `tidy_sp_session` cookie, looks up the session, checks the SP status, stashes the SP info on the context. Fires `waitUntil(touchSpSession)` to update `last_active_at` (cheap, non-blocking).
+- **`routes/sp.ts`** — 3 endpoints:
+  - `POST /api/sp/login` — public. Email + password → cookie. Reuses the existing `auth-rate-limit` for the 5-failed/10-min → 15-min lockout. Rejects 'invited' (must onboard first) and 'deactivated' (org admin kicked them out) with 401/403.
+  - `POST /api/sp/logout` — `requireServiceProvider`. Revokes the session row + clears the cookie.
+  - `GET /api/sp/me` — `requireServiceProvider`. Returns the SP's profile + the org's name + the session expiry.
+- **Mounted at `/api/sp` in `src/index.ts`** — alongside the existing `/api/auth` (better-auth), `/api/crew`, etc. The /api/sp/* routes are mutually exclusive from /api/auth/* — a browser has either `tidy_session` OR `tidy_sp_session`, never both (SPs are NOT better-auth users).
+- **Brute-force lockout (reused)** — 5 failed in 10 min → 15 min lock. The login route reuses the existing `checkBucket` + `recordFailure` + `resetBucket` helpers (H1a). Same numbers as better-auth users for consistency.
+- **Per-SP TOTP-style lockout** — second line of defense. The `service_provider_credentials.lockedUntil` column backs a per-SP lock that fires after 5 wrong passwords (separate from the per-email bucket). An attacker brute-forcing a known email still gets locked per-SP, even across different email-bucket scopes.
+
+**Password hashing: PBKDF2-SHA256, 100k iterations:**
+
+- The DB-HARDEN §2.3 spec called for argon2id, but Cloudflare's Workers runtime does NOT have native argon2. Options: @node-rs/argon2 (WASM, ~200KB bundle), @noble/hashes argon2 (pure JS, ~50KB), or `crypto.subtle` PBKDF2 (built-in, 0KB).
+- **Initial attempt: 600,000 iterations** (OWASP 2023 minimum). The live-verify caught the issue: `crypto.subtle.deriveBits` returned `"Pbkdf2 failed: iteration counts above 100000 are not supported (requested 600000)."` Workers caps at 100k.
+- **Shipped: 100,000 iterations** (OWASP 2017 minimum). Acceptable for the SP threat model (smaller than the org-owner threat model; passwords are reset by the org admin per Q2.4, not self-serve).
+- The encoded string is self-describing (`pbkdf2$N$salt$hash`), so when Workers raises the cap (or we ship a WASM argon2id), we can bump the constant + add a rehash-on-next-sign-in migration. Old + new hashes co-exist; the verify function reads the iteration count from the encoded string.
+
+**Cookie contract: `tidy_sp_session`:**
+
+- Name: `tidy_sp_session` (vs better-auth's `tidy.session_token`). Mutually exclusive.
+- Attributes: `HttpOnly; Secure; SameSite=Lax; Path=/` (the standard pattern).
+- Value: 32-char base64url token (256 bits of entropy). No signing — the token itself is unguessable.
+- TTL: 30 days (same as better-auth's session).
+- Cross-cookie isolation: verified by §8 of the live-verify — a `tidy.session_token=fake` cookie returns 401 from `/api/sp/me`.
+
+**Tests:** 22 new (target was 10; the source-read contract expanded to cover the lib + middleware + routes + index mount). All 1271/1271 pass.
+
+**Live-verify on `tidyhq.app`:** `scripts/verify-h2b-sp-auth.cjs` — 30/30 pass. Verifies:
+
+1. All 6 SP tables present on prod D1.
+2. Direct D1 INSERT creates an active SP with a known PBKDF2 hash.
+3. `/api/sp/login` with the right password returns 200 + sets the cookie with HttpOnly/Secure/SameSite=Lax.
+4. `/api/sp/me` with the cookie returns 200 + the SP's profile + org info.
+5. `/api/sp/logout` with the cookie returns 200 + clears the cookie.
+6. `/api/sp/me` after logout returns 401.
+7. `/api/sp/login` with a wrong password returns 401 (no info leak).
+8. Cross-cookie isolation: a `tidy.session_token` cookie does NOT grant `/api/sp/me` access.
+9. Status gate: a deactivated SP cannot sign in.
+10. Cleanup: deletes the test SP from D1 (re-runnable).
+
+**App version:** 0.9.0 → 0.9.1 (data-only bump; no UI changes yet — those land in H2e/H2f).
+
+**Worker version:** `7f123e2c-89d0-4ade-b8c2-125a9a20e86a` (the post-fix deploy, after the 100k-iterations correction). Earlier `b026739b-57a6-4071-9bd7-00de4347b339` was the 600k-iterations deploy that the live-verify caught.
+
+**Live-verifies:**
+- `verify-h2a-sp-data-model.cjs` (41/41, local D1)
+- `verify-h2b-sp-auth.cjs` (30/30, tidyhq.app)
 
 ---
 
