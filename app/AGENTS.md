@@ -322,6 +322,16 @@ Full plan in `docs/DESIGN.md` §10a. Three paths on a spectrum:
   - **Direct D1 INSERT for live-verify setup:** the H2b live-verify creates an 'active' SP via direct D1 INSERT (not via the H2c invite flow) because H2b is the auth context and H2c is the org admin API. The self-healing pattern (DELETE prior test SPs at the start of the script) makes the verify idempotent. The full invite → onboard → sign-in flow lands in H2c's live-verify.
   - **Cross-cookie isolation:** the `tidy_sp_session` cookie is mutually exclusive with the `tidy.session_token` cookie. The middleware checks the SP-specific cookie only, so a better-auth session does NOT grant SP access (and vice versa). Verified by §8 of the live-verify.
 
+- [x] **v0.9.3 — 2fa-enroll cancel button fix (post-H1g polish, 2026-08-16)** — user-reported bug: the "Cancel" link on `/app/2fa-enroll` used to point at `props.redirect` (default `/app`), which the global MFA gate would re-bounce to `/app/2fa-enroll` — an infinite loop. The page effectively had no way out for Corporate-tier users (where 2FA is required).
+
+  **The fix:** the cancel button is now `<a id="mfa-cancel-btn" data-required="${required ? '1' : '0'}">Cancel</a>`. The IIFE attaches a click handler that branches on `data-required`:
+  - **Corporate tier (data-required="1"):** fires `POST /api/auth/sign-out` (the same sign-out pattern as the topbar's `data-action="sign-out"` handler in `lib/page.ts`), then navigates to `/app/sign-in?b=<ts>`. The sign-out is the only escape from the infinite loop.
+  - **Free/Solo/Pro tier (data-required="0"):** 2FA is optional, so the user can back out cleanly. The handler navigates to `cancelBtn.href + '?b=' + Date.now()` — the original destination (their dashboard), no sign-out.
+
+  **Tests:** 3 new source-read tests in `v2-m2-plus-h1c-mfa-totp.test.ts` pin the data-required attribute, the Corporate branch (POST sign-out + navigate to `/app/sign-in`), and the non-Corporate branch. 1289/1289 pass (was 1286).
+
+  **Worker:** `5c84a8b4-0786-4c61-bda4-55d42c84240e`. H1c live-verify (`verify-h1c-mfa-totp.cjs`) re-ran cleanly: 12/12 pass.
+
 
   - **vitest's `expect()` takes 1-2 args, not 3** — the H1f source-read test initially used `expect(label, cond, detail)` (the verify-script helper signature) and failed typecheck. The vitest form is `expect(cond).toBeGreaterThan(lastIdx)` or `expect(cond).toBe(detail)`. The verify-script helper (`function expect(label, cond, detail)`) is a custom function, NOT vitest's. Two different APIs with the same name.
 

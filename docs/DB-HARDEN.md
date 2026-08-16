@@ -784,7 +784,29 @@ The H1g slice. Per §0.6 + §1.10: H1g is the final docs closeout that flips H1 
 - No new Q-locks in H1g. The H1 spec was locked 2026-08-15 (the H1 spec → H1a-g slice breakdown was the user-locked decision; H1g is the docs closeout slice).
 - H1.2 is a NEW Q-lock proposal: "v0.9.0 release packaging" — recommend deferring to a customer-funded trigger (the customer base hasn't asked for a release yet). If a paying customer requests a release, H1.2 is the trigger to package the H1 surface.
 
+### 1.17 v0.9.3 — 2fa-enroll cancel button fix (post-H1g, 2026-08-16)
+
+A user-reported bug from 2026-08-16: the "Cancel" link on `/app/2fa-enroll` used to point at `props.redirect` (default `/app`), which the global MFA gate would re-bounce to `/app/2fa-enroll` — an infinite loop. The page effectively had no way out for Corporate-tier users (where 2FA is required).
+
+**The fix (deployed 2026-08-16, Worker `5c84a8b4-0786-4c61-bda4-55d42c84240e`, app v0.9.3):**
+
+- The cancel button is now an `<a id="mfa-cancel-btn" data-required="${required ? '1' : '0'}">Cancel</a>`. The `data-required` attribute is set server-side from the same `required` prop the banner uses.
+- The IIFE attaches a click handler that branches on `data-required`:
+  - **Corporate tier (data-required="1"):** fires `POST /api/auth/sign-out` (the same sign-out pattern as the topbar's `data-action="sign-out"` handler in `lib/page.ts` — POST + empty JSON body + `credentials:include`), then navigates to `/app/sign-in?b=<ts>`. The sign-out is the only escape from the infinite loop (otherwise the gate would loop them back).
+  - **Free/Solo/Pro tier (data-required="0"):** 2FA is optional, so the user can back out cleanly. The handler navigates to `cancelBtn.href + '?b=' + Date.now()` — i.e. the original destination (their dashboard), no sign-out.
+- 3 new source-read tests in `v2-m2-plus-h1c-mfa-totp.test.ts` pin the behavior: the data-required attribute, the Corporate branch (POST sign-out + navigate to `/app/sign-in`), and the non-Corporate branch (navigate to the redirect).
+
+**Why this isn't a new H1 slice:** the change is a 5-line bug fix in the H1c page render function + a click handler. No new endpoints, no new tables, no new tests beyond the 3 source-read assertions. The H1g slice (the H1 final closeout) is already SHIPPED; this is a documented follow-up that lands in the same v0.9.x series.
+
+**Verification:**
+- `pnpm typecheck` clean
+- `pnpm test` — 1289/1289 pass (was 1286; +3 for the cancel button source-read tests)
+- `node scripts/verify-h1c-mfa-totp.cjs` — 12/12 pass (H1c live-verify re-ran cleanly; the 2fa-enroll page renders correctly with the new attribute + handler)
+- Deployed to `tidyhq.app` (Worker `5c84a8b4-0786-4c61-bda4-55d42c84240e`)
+
 ---
+
+
 
 ## 2. H2 — Service provider model
 

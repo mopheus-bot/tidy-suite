@@ -399,3 +399,58 @@ describe('v2 M2+ H1c — page.ts brand CSS + email template (source-read)', () =
     );
   });
 });
+
+// ============================================================================
+// §6. 2fa-enroll cancel button (H1g polish, 2026-08-16)
+// ============================================================================
+
+describe('v2 M2+ H1g — 2fa-enroll cancel button goes back to sign-in', () => {
+  // Per the user feedback 2026-08-16: the cancel link
+  // on /app/2fa-enroll used to point at props.redirect
+  // (default /app), which the global MFA gate would
+  // re-bounce to /app/2fa-enroll — an infinite loop.
+  // The fix: for Corporate-tier users (2FA required),
+  // the cancel button signs the user out + redirects
+  // to /app/sign-in. For non-Corporate tiers (2FA
+  // optional), the cancel button just goes back to
+  // the redirect.
+  it('cancel button has the required-data attribute (drives the tier-conditional behavior)', () => {
+    // The data-required attribute is set server-side
+    // from the same `required` prop the banner uses.
+    // It tells the JS click handler which branch to
+    // take (sign-out + sign-in for Corporate, plain
+    // redirect for non-Corporate).
+    expect(APP_ROUTES_TS).toMatch(
+      /id="mfa-cancel-btn"\s*data-required="\$\{props\.required \? '1' : '0'\}/
+    );
+  });
+
+  it('cancel button click handler signs out for Corporate-tier (data-required="1")', () => {
+    // The JS handler reads data-required. When "1", it
+    // fires POST /api/auth/sign-out + navigates to
+    // /app/sign-in. The pattern matches the topbar's
+    // data-action="sign-out" handler in lib/page.ts
+    // (POST + empty JSON body + credentials:include).
+    expect(APP_ROUTES_TS).toMatch(
+      /cancelBtn\.dataset\.required === '1'/
+    );
+    expect(APP_ROUTES_TS).toMatch(
+      /fetch\(['"]\/api\/auth\/sign-out['"],\s*\{[\s\S]*?method:\s*['"]POST['"][\s\S]*?body:\s*JSON\.stringify\(\{\}\)/
+    );
+    // The redirect target is /app/sign-in (NOT props.redirect,
+    // which would loop back to the gate for Corporate).
+    expect(APP_ROUTES_TS).toMatch(
+      /window\.location\.href\s*=\s*['"]\/app\/sign-in\?b=/
+    );
+  });
+
+  it('cancel button click handler returns to redirect for non-Corporate (data-required="0")', () => {
+    // For free/Solo/Pro tiers, 2FA is optional. The user
+    // can cancel and go back to where they were (their
+    // dashboard). The redirect prop is still used as the
+    // target — no sign-out.
+    expect(APP_ROUTES_TS).toMatch(
+      /window\.location\.href\s*=\s*cancelBtn\.href/
+    );
+  });
+});

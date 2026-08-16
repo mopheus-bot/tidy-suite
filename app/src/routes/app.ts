@@ -3112,7 +3112,7 @@ function renderTwoFactorEnrollView(props: {
           </form>
         </div>
         <div class="auth-footer" style="margin-top:24px;">
-          <a href="${escape(props.redirect)}">Cancel</a>
+          <a href="${escape(props.redirect)}" id="mfa-cancel-btn" data-required="${props.required ? '1' : '0'}">Cancel</a>
         </div>
       </div>
     </div>
@@ -3242,6 +3242,44 @@ function renderTwoFactorEnrollView(props: {
             btn.textContent = 'Confirm and enable';
           }
         });
+
+        // Cancel button behavior (H1g polish, 2026-08-16):
+        //   - Free/Solo/Pro tier (2FA optional, data-required="0"):
+        //     cancel just goes back to the original destination
+        //     (the same href as the link's default).
+        //   - Corporate tier (2FA required, data-required="1"):
+        //     cancel signs the user out + redirects to
+        //     /app/sign-in. Otherwise the global MFA gate would
+        //     bounce them right back to /app/2fa-enroll (the
+        //     "infinite loop" the user reported 2026-08-16).
+        //
+        // The sign-out POST matches the pattern in
+        // app/src/lib/page.ts (the topbar's data-action="sign-out"
+        // handler): POST + empty JSON body + credentials:include.
+        // better-auth returns 200 + clears the cookies; we ignore
+        // the response and navigate.
+        var cancelBtn = document.getElementById('mfa-cancel-btn');
+        if (cancelBtn) {
+          cancelBtn.addEventListener('click', async function (e) {
+            e.preventDefault();
+            if (cancelBtn.dataset.required === '1') {
+              // Corporate tier: 2FA is required, so the gate
+              // would loop us back. Sign out + go to sign-in.
+              try {
+                await fetch('/api/auth/sign-out', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({})
+                });
+              } catch (err) { /* sign-out best-effort */ }
+              window.location.href = '/app/sign-in?b=' + Date.now();
+            } else {
+              // Free/Solo/Pro: 2FA is optional. Just go back.
+              window.location.href = cancelBtn.href + '?b=' + Date.now();
+            }
+          });
+        }
       })();
     </script>
   `;
