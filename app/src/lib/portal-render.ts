@@ -805,11 +805,20 @@ export type PortalShellArgs = {
   /** Optional nonce for inline scripts (H7c.1 doesn't need any;
    *  the magic-link/verify flow is server-side). */
   nonce?: string;
+  /** v2 M2+ H7d.7 (2026-08-16) — Optional Turnstile
+   *  public site key. When set, the shell loads the CF
+   *  Turnstile JS bundle (so widgets on the page can
+   *  render). The widgets themselves are rendered by
+   *  the caller (e.g. /portal/login renders 2 widget
+   *  divs — one for the magic-link form, one for the
+   *  password form). When unset, the bundle is not
+   *  loaded + the widgets render as empty divs. */
+  turnstileSiteKey?: string | null;
 };
 
 /** Render a full HTML page with the Tidy portal chrome. */
 export function renderPortalShell(args: PortalShellArgs): string {
-  const { title, orgName, content, nonce } = args;
+  const { title, orgName, content, nonce, turnstileSiteKey } = args;
   const safeTitle = escapeHtml(title);
   const safeOrg = orgName ? escapeHtml(orgName) : '';
   const orgHtml = orgName
@@ -827,6 +836,7 @@ export function renderPortalShell(args: PortalShellArgs): string {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>${PORTAL_CSS}</style>
+  ${turnstileSiteKey ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}
 </head>
 <body>
   <div class="topbar">

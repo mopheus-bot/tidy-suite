@@ -98,6 +98,7 @@ import {
   listCustomerPortalSessions,
   revokeCustomerPortalSession,
 } from '../lib/portal-auth';
+import { turnstileSiteKey } from '../lib/auth-turnstile';
 import {
   formatCents,
   formatServiceDate,
@@ -149,11 +150,20 @@ const portal = new Hono<CustomerAuthContext | CustomerUnauthedContext>();
  *   - 429 → show "Too many requests"
  *   - other → show the error message
  */
-function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | null }): string {
-  const { prefillEmail, errorMessage } = args;
+function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | null; turnstileSiteKey?: string | null }): string {
+  const { prefillEmail, errorMessage, turnstileSiteKey } = args;
   const emailValue = prefillEmail ? escapeHtml(prefillEmail) : '';
   const errorBlock = errorMessage
     ? `<div class="status status-error">${escapeHtml(errorMessage)}</div>`
+    : '';
+  // v2 M2+ H7d.7 (2026-08-16) — Turnstile widgets. The
+  // site key is passed in from the route handler. When
+  // it's null (env vars unset), the widget divs are
+  // hidden + the client-side gate is a no-op. The 2
+  // widgets share the same site key (1 Turnstile account
+  // per environment, per the H1a pattern).
+  const turnstileWidget = turnstileSiteKey
+    ? `<div class="cf-turnstile" data-sitekey="${escapeHtml(turnstileSiteKey)}" data-callback="onPortalTurnstileSuccess" data-error-callback="onPortalTurnstileError"></div>`
     : '';
   const content = `
     <div class="card">
@@ -175,6 +185,7 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
         </div>
         <button id="submit-btn" type="submit" class="cta">Send sign-in link</button>
       </form>
+      <div class="turnstile-wrapper">${turnstileWidget}</div>
       <div id="status"></div>
       ${errorBlock}
       <div class="forgot-email">
@@ -212,6 +223,7 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
         </div>
         <button id="password-submit-btn" type="submit" class="cta">Sign in with password</button>
       </form>
+      <div class="turnstile-wrapper">${turnstileWidget}</div>
       <div id="password-status"></div>
     </div>
     <script>
@@ -220,6 +232,26 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
         var btn = document.getElementById('submit-btn');
         var status = document.getElementById('status');
         if (!form) return;
+        // v2 M2+ H7d.7 — Turnstile gate (SHARED between
+        // the magic-link + password forms). The widget's
+        // success callback sets window.portalTurnstileSolved
+        // to true. The CF JS bundle is loaded once (at
+        // the bottom of the page; both forms share the
+        // same widgets). When turnstileSiteKey is unset
+        // (no env var), the widget divs are empty +
+        // window.portalTurnstileSolved is initialized to
+        // true (the gate is a no-op).
+        window.portalTurnstileSiteKey = ${turnstileSiteKey ? 'true' : 'false'};
+        window.portalTurnstileSolved = ${turnstileSiteKey ? 'false' : 'true'};
+        // The callback is global (CF's contract); both
+        // widgets use the same callback. The success
+        // callback sets the shared state to true.
+        window.onPortalTurnstileSuccess = function () {
+          window.portalTurnstileSolved = true;
+        };
+        window.onPortalTurnstileError = function () {
+          window.portalTurnstileSolved = false;
+        };
         form.addEventListener('submit', function(e) {
           e.preventDefault();
           btn.disabled = true;
@@ -232,10 +264,22 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
             status.innerHTML = '<div class="status status-error">Please enter your email.</div>';
             return;
           }
+          // v2 M2+ H7d.7 — Turnstile gate. When the
+          // widget is configured (env var set), block
+          // the submit until the widget has solved.
+          if (window.portalTurnstileSiteKey && !window.portalTurnstileSolved) {
+            btn.disabled = false;
+            btn.textContent = 'Send sign-in link';
+            status.innerHTML = '<div class="status status-error">Please complete the bot check first.</div>';
+            return;
+          }
+          var tsValue = window.portalTurnstileSiteKey
+            ? (document.querySelector('.cf-turnstile input[name="cf-turnstile-response"]') || {}).value
+            : null;
           fetch(form.action, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: email })
+            body: JSON.stringify({ email: email, 'cf-turnstile-response': tsValue })
           }).then(function(r) {
             return r.json().then(function(body) { return { ok: r.ok, status: r.status, body: body }; });
           }).then(function(res) {
@@ -361,11 +405,23 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
             status.innerHTML = '<div class="status status-error">Enter your email and password.</div>';
             return;
           }
+          // v2 M2+ H7d.7 — Turnstile gate. The widget
+          // is shared between the magic-link + password
+          // forms. Read the same hidden field the magic-
+          // link form reads. When the env var is unset,
+          // the gate is a no-op.
+          var tsValue = (document.querySelector('.cf-turnstile input[name="cf-turnstile-response"]') || {}).value || null;
+          if (window.portalTurnstileSiteKey && !window.portalTurnstileSolved) {
+            btn.disabled = false;
+            btn.textContent = 'Sign in with password';
+            status.innerHTML = '<div class="status status-error">Please complete the bot check first.</div>';
+            return;
+          }
           fetch('/api/customer/login', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: email, password: password })
+            body: JSON.stringify({ email: email, password: password, 'cf-turnstile-response': tsValue })
           }).then(function (r) {
             return r.json().then(function (body) { return { ok: r.ok, status: r.status, body: body }; });
           }).then(function (res) {
@@ -403,7 +459,7 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
       })();
     </script>
   `;
-  return renderPortalShell({ title: 'Sign in', orgName: null, content });
+  return renderPortalShell({ title: 'Sign in', orgName: null, content, turnstileSiteKey });
 }
 
 portal.get('/', (c) => {
@@ -414,7 +470,7 @@ portal.get('/', (c) => {
 });
 
 portal.get('/login', (c) => {
-  return c.html(renderLoginPage({}), 200, { 'Cache-Control': 'no-store' });
+  return c.html(renderLoginPage({ turnstileSiteKey: turnstileSiteKey(c.env) }), 200, { 'Cache-Control': 'no-store' });
 });
 
 // ============================================================================

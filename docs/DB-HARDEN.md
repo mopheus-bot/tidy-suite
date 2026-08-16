@@ -102,7 +102,7 @@ The current test count is **1328** (after H7a + H7b SHIPPED 2026-08-16; was 1289
 | H7d.4 (/portal/settings sub-nav + active sessions page) | +6 (overview + sessions + revoke endpoint + listCustomerPortalSessions + revokeCustomerPortalSession + renderSettingsNav + 6 source-read tests) | 1405 |
 | H7d.5 (password login form + account locked UX) | +7 (password form + "or" divider + lockout UX + no_password UX + .login-divider CSS + 7 source-read tests) | 1412 |
 | H7d.6 (forgot email recovery on /portal/login) | +3 (<details> disclosure + the operator-contact body + .forgot-email CSS + 3 source-read tests) | 1415 |
-| H7d.7 (Turnstile on /portal/login) | +4 (Turnstile widget on both forms + server-side validation + 4 tests) | TBD |
+| H7d.7 (Turnstile on /portal/login) | +4 (Turnstile widget on both forms + server-side validation in 2 routes + shared window state + 4 source-read tests) | 1419 |
 | H7d.8 (H7d session closeout) | +2 (DB-HARDEN §7.13 closeout + version bump + 2 tests) | TBD |
 | H7d (H7 deferred polish, total) | +35 (8 sub-slices; the "no deferring" mandate resolved every §7.12 gap in this session) | TBD |
 | H7 (customer role, total) | +89 + TBD (= +89 from H7c + TBD from H7d; the running total lands at end of H7d.8) | TBD |
@@ -2243,6 +2243,29 @@ H7d.6 adds the customer-facing "I forgot my email" recovery affordance. Resolves
 **App version:** unchanged (v0.9.7). H7d.6 is a UX disclosure addition; no user-facing regression.
 
 **Gaps remaining:** #8 (Turnstile). H7d.7 (Turnstile on /portal/login) is next.
+
+### 7.13.7 H7d.7 — SHIPPED 2026-08-16 (Turnstile on /portal/login)
+
+H7d.7 adds the Cloudflare Turnstile bot check to the /portal/login page. Resolves §7.12 gap #8. The H1a `auth-turnstile.ts` helper + the `turnstileSiteKey(env)` + the `.cf-turnstile` CSS are reused — this is the same pattern the H1a sign-up + sign-in forms use. Server-side validation in the magic-link/request + customer/login routes. When the env vars are unset (dev / preview), the widget is hidden + the validation is a no-op.
+
+**Scope:**
+
+- **`src/lib/portal-render.ts`** (extended) — `PortalShellArgs` gets a new optional `turnstileSiteKey` field. The shell conditionally loads the Turnstile JS bundle (`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>`) when the site key is set. The widgets themselves are rendered by the caller (the login page renders 2 widget divs — one for the magic-link form, one for the password form).
+- **`src/routes/portal.ts`** (extended) — the `renderLoginPage` function accepts a `turnstileSiteKey` parameter + renders the widget divs. The 2 forms share a single `window.portalTurnstileSolved` boolean (the H1a pattern). The success callback (`window.onPortalTurnstileSuccess`) sets the shared state to `true`; the error callback (`window.onPortalTurnstileError`) sets it to `false`. The submit handlers gate on the shared state + read the `cf-turnstile-response` field from the widget + include it in the request body. When the env var is unset, the widget divs are empty + the gate is a no-op.
+- **`src/routes/customer.ts`** (extended) — both the magic-link/request + customer/login routes import `verifyTurnstile` from `auth-turnstile.ts`. After the body parse, each route calls `verifyTurnstile(c.env, turnstileToken, ip)` (where `turnstileToken` is the `cf-turnstile-response` field from the body). On failure, the route returns 403 `turnstile_failed` with the error codes. On success, the route proceeds with its normal flow (rate limit + email send for magic-link; rate limit + lockout check + password verify for login).
+- **`src/__tests__/v2-m2-plus-h7d7-turnstile.test.ts`** (NEW) — 4 source-read tests on the 3 source files. 1415 → 1419 tests.
+
+**Why Turnstile on BOTH forms (not just magic-link):** The H7d plan said "Turnstile on /portal/login" — both forms are on the same page. The magic-link form is the most exposed (it accepts any email + fires an outbound email), so it's the priority. The password form also has rate limits + lockout, but adding Turnstile there too is defense in depth (and consistent — the user only solves the captcha once per page, since the widget is shared via the shared `window.portalTurnstileSolved` flag).
+
+**Why the 2 forms share a single widget state (not 2 independent widgets):** The CF Turnstile widget renders 1 captcha per `.cf-turnstile` div. If the page has 2 divs, the user has to solve 2 captchas (or the widgets both render in the same row, which is ugly UX). Sharing the state means: 1 widget per form (so each form has its own visible captcha badge), but the user solving either widget unlocks both forms. The callback is global (CF's contract), so a single `onPortalTurnstileSuccess` handles both widgets.
+
+**Why the H1a pattern (env vars control everything):** Same reason as H1a — when `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` are unset (dev / preview), the widget is hidden + the validation is skipped. This lets the dev environment run without the captcha + lets prod roll it out by setting the env vars. No code change needed.
+
+**Tests:** 4 new (1415 → 1419; the test file has 7 `it()` blocks because some tests check multiple invariants). All pass. Typecheck + lint clean (0 new errors, 0 new warnings).
+
+**App version:** unchanged (v0.9.7). H7d.7 is a security addition; no user-facing regression.
+
+**Gaps remaining:** NONE. All §7.12 gaps resolved. H7d.8 (session closeout) is next.
 
 ---
 
