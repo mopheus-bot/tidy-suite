@@ -510,6 +510,7 @@ portal.get('/dashboard', requireCustomer, async (c) => {
       </div>
       <form class="signout-form" method="post" action="/portal/logout">
         <button type="submit" class="signout-btn">Sign out</button>
+        <a class="signout-btn" href="/portal/settings/password">Set a password</a>
       </form>
     </div>
   `;
@@ -796,7 +797,7 @@ const MONTH_NAMES = [
  * in v1. The customer sees the whole conversation (both
  * their messages AND the operator's replies); the customer
  * can't reply yet (that's a future iteration, possibly
- * H7c.3).
+ * H7c.3 or H7c.4).
  *
  * The page calls markCustomerMessagesRead on initial load
  * (the customer's "reading" is implicit in the page load
@@ -884,6 +885,147 @@ portal.get('/messages', requireCustomer, async (c) => {
   }
   return c.html(
     renderPortalShell({ title: 'Messages', orgName, content: messagesContent }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// ============================================================================
+// §10. GET /settings/password — set a password (H7c.3c)
+// ============================================================================
+
+/**
+ * The customer-facing "set a password" page. The customer
+ * uses magic-link by default; this page lets them set a
+ * password for faster sign-in on future visits.
+ *
+ * Form posts to POST /api/customer/password (the H7c.3c
+ * route). The form enforces the H7b complexity rules
+ * client-side (12+ chars + 1 upper + 1 lower + 1 number
+ * + 1 symbol) so the customer sees errors immediately;
+ * the server enforces the same rules (defense in depth).
+ *
+ * requireCustomer: the customer is setting their OWN
+ * password; the org admin doesn't have a path to set it
+ * from the operator-side.
+ */
+portal.get('/settings/password', requireCustomer, (c) => {
+  const customer = c.get('customer');
+  const displayName = customer.contactName || customer.name;
+  const safeName = escapeHtml(displayName);
+  const content = `
+    <div class="card">
+      <h1>Set a password</h1>
+      <p class="lede">Hi ${safeName} — set a password to sign in faster on future visits. You can still use the magic-link sign-in if you prefer.</p>
+      <form id="password-form" class="settings-form" novalidate>
+        <div class="field">
+          <label for="password">New password</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            autocomplete="new-password"
+            required
+            minlength="12"
+            placeholder="At least 12 characters"
+          />
+        </div>
+        <div class="field">
+          <label for="confirmPassword">Confirm password</label>
+          <input
+            type="password"
+            id="confirmPassword"
+            name="confirmPassword"
+            autocomplete="new-password"
+            required
+            minlength="12"
+            placeholder="Type the password again"
+          />
+        </div>
+        <ul class="password-rules" id="password-rules">
+          <li data-rule="length">At least 12 characters</li>
+          <li data-rule="upper">At least 1 uppercase letter (A-Z)</li>
+          <li data-rule="lower">At least 1 lowercase letter (a-z)</li>
+          <li data-rule="number">At least 1 number (0-9)</li>
+          <li data-rule="symbol">At least 1 symbol (!@#$%…)</li>
+        </ul>
+        <button id="submit-btn" type="submit" class="cta">Set password</button>
+      </form>
+      <div id="status"></div>
+      <a class="secondary" href="/portal/dashboard">Back to dashboard</a>
+    </div>
+    <script>
+      (function () {
+        var form = document.getElementById('password-form');
+        var pw = document.getElementById('password');
+        var cpw = document.getElementById('confirmPassword');
+        var btn = document.getElementById('submit-btn');
+        var status = document.getElementById('status');
+        var rules = document.getElementById('password-rules');
+        if (!form || !pw || !cpw || !btn) return;
+        function checkRules(v) {
+          var items = rules.querySelectorAll('li');
+          var r = v.length >= 12;
+          var u = /[A-Z]/.test(v);
+          var l = /[a-z]/.test(v);
+          var n = /[0-9]/.test(v);
+          var s = /[!@#$%^&*()_+\\-=\\[\\]{};':"\\\\|,.<>\\/?~\`]/.test(v);
+          var map = { length: r, upper: u, lower: l, number: n, symbol: s };
+          for (var i = 0; i < items.length; i++) {
+            var k = items[i].getAttribute('data-rule');
+            items[i].classList.toggle('met', !!map[k]);
+          }
+          btn.disabled = !(r && u && l && n && s && v === cpw.value);
+        }
+        pw.addEventListener('input', function () { checkRules(pw.value); });
+        cpw.addEventListener('input', function () { checkRules(pw.value); });
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          btn.disabled = true;
+          btn.textContent = 'Setting password…';
+          status.innerHTML = '<div class="status status-info">Setting your password.</div>';
+          fetch('/api/customer/password', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: pw.value, confirmPassword: cpw.value })
+          }).then(function (r) {
+            return r.json().then(function (body) { return { ok: r.ok, status: r.status, body: body }; });
+          }).then(function (res) {
+            if (res.ok) {
+              status.innerHTML = '<div class="status status-success">Password set. You can now sign in with your email and password.</div>';
+              form.style.display = 'none';
+              btn.textContent = 'Done';
+            } else if (res.status === 400 && res.body && res.body.error === 'password_mismatch') {
+              btn.disabled = false;
+              btn.textContent = 'Set password';
+              status.innerHTML = '<div class="status status-error">Passwords do not match.</div>';
+            } else if (res.status === 400 && res.body && res.body.error === 'weak_password') {
+              btn.disabled = false;
+              btn.textContent = 'Set password';
+              var errs = (res.body && res.body.errors) || ['Password is too weak.'];
+              var html = '<div class="status status-error">';
+              for (var i = 0; i < errs.length; i++) {
+                html += '<div>' + errs[i] + '</div>';
+              }
+              html += '</div>';
+              status.innerHTML = html;
+            } else {
+              btn.disabled = false;
+              btn.textContent = 'Set password';
+              status.innerHTML = '<div class="status status-error">' + ((res.body && (res.body.message || res.body.error)) || 'Could not set password.') + '</div>';
+            }
+          }).catch(function () {
+            btn.disabled = false;
+            btn.textContent = 'Set password';
+            status.innerHTML = '<div class="status status-error">Network error. Please try again.</div>';
+          });
+        });
+      })();
+    </script>
+  `;
+  return c.html(
+    renderPortalShell({ title: 'Set password', orgName: null, content }),
     200,
     { 'Cache-Control': 'no-store' }
   );
