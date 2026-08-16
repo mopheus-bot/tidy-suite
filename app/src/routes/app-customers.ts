@@ -392,6 +392,17 @@ appCustomers.get('/', async (c) => {
       // buildings widget, the user's pick for the customer full
       // overview) renders the customer's buildings server-side
       // from data-customer-buildings on the source card.
+      //
+      // v2 M2+ H7c.3b (2026-08-16) — The "Customer portal"
+      // sub-section is the operator's portal-access toggle.
+      // The section is initially hidden; the inline script
+      // at the bottom populates it from the customer data
+      // the shared script loaded (via GET /api/customers/:id,
+      // which now includes portalAccessEnabled). The two
+      // buttons POST to /api/customers/:id/portal-access
+      // (the H7c.3a route). The section follows the same
+      // data-popup convention as the buildings + contracts
+      // sections.
       return `
         <div data-form-mode="view">
           ${renderEntityNameField({ value: '' })}
@@ -401,6 +412,27 @@ appCustomers.get('/', async (c) => {
             ${renderEntityFieldRow({ field: 'contactEmail', label: 'Email', value: '' })}
             ${renderEntityFieldRow({ field: 'contactPhone', label: 'Phone', value: '' })}
             ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', value: '' })}
+          </div>
+          <div class="form-section" data-popup="portal-access-section" hidden>
+            <div class="form-section-label">Customer portal</div>
+            <div class="form-section-hint" data-popup="portal-access-missing-email" hidden>
+              Add a contact email to this customer before enabling portal access.
+            </div>
+            <div class="form-section-hint" data-popup="portal-access-tier-locked" hidden>
+              The customer portal is available on the Business tier and up.
+            </div>
+            <div class="form-section-hint" data-popup="portal-access-status" hidden>
+              Status: <strong data-popup="portal-access-state">Disabled</strong>
+            </div>
+            <div class="portal-access-actions">
+              <button type="button" class="btn btn-ghost" data-action="portal-access-toggle">
+                <span data-popup="portal-access-toggle-label">Enable portal access</span>
+              </button>
+              <button type="button" class="btn btn-ghost" data-action="portal-access-send-invite" hidden>
+                Send sign-in link
+              </button>
+            </div>
+            <div class="form-section-hint" data-popup="portal-access-message" hidden></div>
           </div>
           <div class="form-section" data-popup="buildings-section" hidden>
             <div class="form-section-label">Buildings</div>
@@ -420,6 +452,184 @@ appCustomers.get('/', async (c) => {
               <button type="button" class="btn btn-ghost" style="color:var(--danger);" data-action="delete" data-entity-popup-close>Delete</button>
             </div>
           </div>
+          <script>
+            // v2 M2+ H7c.3b — Customer portal access toggle.
+            // The shared entity-popup script loaded the
+            // customer data via GET /api/customers/:id and
+            // populated the form fields. This inline script
+            // reads the customer ID from the popup, fetches
+            // the customer data (cached in the popup's
+            // form state if present), and wires the 2
+            // buttons: the toggle + the send-invite.
+            (function () {
+              var popup = document.currentScript && document.currentScript.parentElement;
+              while (popup && !popup.matches('[data-entity-popup="customer"]')) {
+                popup = popup.parentElement;
+              }
+              if (!popup) return;
+              // The shared script sets the popup's
+              // data-entity-id on open. We listen for the
+              // entity-popup-opened event (the shared script
+              // dispatches it).
+              var section = popup.querySelector('[data-popup="portal-access-section"]');
+              var toggleBtn = popup.querySelector('[data-action="portal-access-toggle"]');
+              var sendInviteBtn = popup.querySelector('[data-action="portal-access-send-invite"]');
+              var statusEl = popup.querySelector('[data-popup="portal-access-status"]');
+              var stateEl = popup.querySelector('[data-popup="portal-access-state"]');
+              var toggleLabel = popup.querySelector('[data-popup="portal-access-toggle-label"]');
+              var missingEmailEl = popup.querySelector('[data-popup="portal-access-missing-email"]');
+              var messageEl = popup.querySelector('[data-popup="portal-access-message"]');
+              if (!section || !toggleBtn || !sendInviteBtn) return;
+
+              function setStatus(enabled, hasEmail) {
+                if (!hasEmail) {
+                  section.hidden = false;
+                  missingEmailEl.hidden = false;
+                  statusEl.hidden = true;
+                  toggleBtn.hidden = true;
+                  sendInviteBtn.hidden = true;
+                  return;
+                }
+                missingEmailEl.hidden = true;
+                section.hidden = false;
+                statusEl.hidden = false;
+                toggleBtn.hidden = false;
+                if (enabled) {
+                  stateEl.textContent = 'Enabled';
+                  toggleLabel.textContent = 'Disable portal access';
+                  sendInviteBtn.hidden = false;
+                } else {
+                  stateEl.textContent = 'Disabled';
+                  toggleLabel.textContent = 'Enable portal access';
+                  sendInviteBtn.hidden = true;
+                }
+              }
+
+              // The shared script reads the customer data
+              // and stashes it on the popup's data-populated
+              // attribute. We use the entity-popup-opened
+              // event (or the form-mode='view' becoming
+              // visible) to populate the section.
+              function populateFromPopup() {
+                // The shared script doesn't expose the
+                // loaded customer object directly, but
+                // the form fields are populated. We read
+                // the contactEmail value as a proxy for
+                // "has email" + use a custom data attribute
+                // the shared script could set in the
+                // future. For H7c.3b, we do a separate
+                // fetch to get the canonical state.
+                var contactEmailInput = popup.querySelector('[data-form-field="contactEmail"]');
+                var hasEmail = !!(contactEmailInput && contactEmailInput.value && contactEmailInput.value.trim());
+                var customerId = popup.getAttribute('data-entity-id');
+                if (!customerId) {
+                  section.hidden = true;
+                  return;
+                }
+                fetch('/api/customers/' + encodeURIComponent(customerId), {
+                  credentials: 'same-origin',
+                  headers: { 'Accept': 'application/json' }
+                })
+                  .then(function (r) { return r.json(); })
+                  .then(function (data) {
+                    if (!data || !data.customer) {
+                      section.hidden = true;
+                      return;
+                    }
+                    setStatus(!!data.customer.portalAccessEnabled, !!(data.customer.contactEmail && data.customer.contactEmail.trim()));
+                  })
+                  .catch(function () {
+                    section.hidden = true;
+                  });
+              }
+
+              function showMessage(text, isError) {
+                if (!text) {
+                  messageEl.hidden = true;
+                  messageEl.textContent = '';
+                  return;
+                }
+                messageEl.hidden = false;
+                messageEl.textContent = text;
+                messageEl.style.color = isError ? 'var(--danger)' : 'var(--success)';
+              }
+
+              function postPortalAccess(customerId, enabled) {
+                toggleBtn.disabled = true;
+                sendInviteBtn.disabled = true;
+                return fetch('/api/customers/' + encodeURIComponent(customerId) + '/portal-access', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ enabled: enabled, sendInvite: true })
+                }).then(function (r) {
+                  return r.json().then(function (body) { return { ok: r.ok, status: r.status, body: body }; });
+                });
+              }
+
+              toggleBtn.addEventListener('click', function () {
+                var customerId = popup.getAttribute('data-entity-id');
+                if (!customerId) return;
+                var enabled = toggleLabel.textContent.indexOf('Enable') === 0;
+                showMessage('', false);
+                postPortalAccess(customerId, enabled).then(function (res) {
+                  toggleBtn.disabled = false;
+                  sendInviteBtn.disabled = false;
+                  if (res.ok) {
+                    setStatus(!!res.body.customer.portalAccessEnabled, true);
+                    showMessage(
+                      enabled
+                        ? 'Portal access enabled. Sign-in link sent to ' + (res.body.customer.email || 'the customer') + '.'
+                        : 'Portal access disabled. Existing sessions signed out.',
+                      false
+                    );
+                  } else if (res.status === 402) {
+                    showMessage('The customer portal is available on the Business tier and up.', true);
+                  } else if (res.status === 429) {
+                    showMessage('Too many invites. Try again later.', true);
+                  } else {
+                    showMessage((res.body && (res.body.message || res.body.error)) || 'Could not update portal access.', true);
+                  }
+                }).catch(function () {
+                  toggleBtn.disabled = false;
+                  sendInviteBtn.disabled = false;
+                  showMessage('Network error. Please try again.', true);
+                });
+              });
+
+              sendInviteBtn.addEventListener('click', function () {
+                var customerId = popup.getAttribute('data-entity-id');
+                if (!customerId) return;
+                showMessage('', false);
+                sendInviteBtn.disabled = true;
+                postPortalAccess(customerId, true).then(function (res) {
+                  sendInviteBtn.disabled = false;
+                  if (res.ok) {
+                    showMessage('Sign-in link sent. The link expires in 15 minutes.', false);
+                  } else if (res.status === 429) {
+                    showMessage('Too many invites. Try again later.', true);
+                  } else {
+                    showMessage((res.body && (res.body.message || res.body.error)) || 'Could not send invite.', true);
+                  }
+                }).catch(function () {
+                  sendInviteBtn.disabled = false;
+                  showMessage('Network error. Please try again.', true);
+                });
+              });
+
+              // Populate when the popup opens. The shared
+              // script dispatches 'entity-popup-opened' on
+              // the document; we listen for the customer
+              // popup opening.
+              document.addEventListener('entity-popup-opened', function (e) {
+                if (e.detail && e.detail.entityName === 'customer') {
+                  // Small delay so the shared script's
+                  // fetch + form population finishes first.
+                  setTimeout(populateFromPopup, 50);
+                }
+              });
+            })();
+          </script>
         </div>
       `;
     },

@@ -93,6 +93,12 @@ function serializeCustomer(c: typeof schema.customers.$inferSelect) {
     contactEmail: c.contactEmail,
     contactPhone: c.contactPhone,
     notes: c.notes,
+    // v2 M2+ H7c.3b (2026-08-16) — The H7c.3b "Enable
+    // portal access" button on the customer popup reads
+    // this. The customer portal is a new auth context;
+    // the org-admin UI shows the current state + the
+    // toggle + the "Send sign-in link" action.
+    portalAccessEnabled: Boolean(c.portalAccessEnabled),
     createdAt: c.createdAt instanceof Date ? c.createdAt.toISOString() : c.createdAt,
     updatedAt: c.updatedAt instanceof Date ? c.updatedAt.toISOString() : c.updatedAt,
   };
