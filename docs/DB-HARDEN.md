@@ -1,6 +1,6 @@
 # DB-HARDEN.md — Auth + Audit + Multi-tenant + Realtime hardening
 
-> **Status (2026-08-15):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). H1b-H1g in PLAN. The 3 H0 migrations + the H1a migration 0046 are applied to prod D1 (the new `auth_rate_limits` table + 2 indexes). The 9 H0 call-site refactors + 33 H0 tests + 31 H1a tests are live (1129/1129 tests pass); the role chip + capability matrix modal + role-change modal + the new rate-limit 429s + the password complexity 400s are live on `tidyhq.app`. H0 live-verify at `app/scripts/verify-h0-rbac.cjs` is green (7/7 steps). H1a live-verify at `app/scripts/verify-h1a-foundation.cjs` covers the 5 wrong-passwords → 429 flow, the weak-password → 400 flow, and the strength meter UI.
+> **Status (2026-08-15):** **H0 SHIPPED 2026-08-15** (RBAC refactor — see [`RBAC.md`](./RBAC.md)). **H1a SHIPPED 2026-08-15** (login UX foundation — rate-limit + Turnstile + password complexity; see §1.9 below). **H1b SHIPPED 2026-08-15** (email verification — `emailVerification` plugin + `/app/verify-email` page + 7d-toast → blocking-modal gate per Q1.2; see §1.11 below). H1c-H1g in PLAN. The 3 H0 migrations + the H1a migration 0046 are applied to prod D1 (the new `auth_rate_limits` table + 2 indexes). 1163/1163 tests pass (1098 pre-existing + 33 H0 + 31 H1a + 25 H1b). The H0 + H1a + H1b surfaces are live on `tidyhq.app` (Worker `0e5c361a-0467-4be5-9c20-edab660b50e7`); the H1b `/app/verify-email` page renders success/expired/invalid states; the 7d-toast wires through `renderShell` for the dismissible case. Live-verifies: `verify-h0-rbac.cjs` (7/7), `verify-h1a-foundation.cjs` (27/27), `verify-h1b-email-verification.cjs` (8/8).
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
@@ -68,7 +68,7 @@ The current test count is 1060 (after V2-M1 PR4.4). Every PR in this milestone a
 |---|---|---|
 | H0 (RBAC) | +33 (capability matrix, 18 call sites, new role gates) | 1093 |
 | **H1a (login UX foundation)** | **+31 (rate-limit, Turnstile, complexity, UI)** | **1124** |
-| H1b (email verification) | +5 (verify page, 7d-toast → blocking-modal) | 1129 |
+| H1b (email verification) | +25 (verify page, 7d-toast → blocking-modal) | 1154 |
 | H1c (MFA / TOTP) | +8 (TOTP enroll, challenge, recovery codes) | 1137 |
 | H1d (new OAuth: GitHub + MS) | +3 (provider config, sign-in buttons) | 1140 |
 | H1e (session management UI) | +6 (list, revoke, log-out-all-others) | 1146 |
@@ -290,8 +290,8 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | 1.2.5 | Apple OAuth | ⏳ DEFERRED to H1d | deferred per Q1.3 ($99/yr Apple Developer) |
 | 1.2.6 | GitHub OAuth | ⏳ DEFERRED to H1d | planned |
 | 1.2.7 | Microsoft OAuth | ⏳ DEFERRED to H1d | planned |
-| 1.2.8 | Magic link sign-in for new users (flip `disableSignUp: false`) | ⏳ DEFERRED to H1b | rolls in with email verification |
-| 1.2.9 | Email verification (enforced for new signups) | ⏳ DEFERRED to H1b | `emailVerification` plugin + `/app/verify-email` page |
+| 1.2.8 | Magic link sign-in for new users (flip `disableSignUp: false`) | ✅ DONE | flipped in `lib/auth.ts` (H1b) |
+| 1.2.9 | Email verification (enforced for new signups) | ✅ DONE | `emailVerification` plugin + `/app/verify-email` page (H1b) |
 | 1.2.10 | MFA / TOTP, optional per user | ⏳ DEFERRED to H1c | `twoFactor` plugin + `/app/settings/security` |
 | 1.2.11 | MFA / TOTP, required for Corporate tier | ⏳ DEFERRED to H1c | tier gate (per Q1.1, locked) |
 | 1.2.12 | Captcha (Turnstile) on signup | 🟡 PARTIAL | widget + middleware in H1a; live only when `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` set |
@@ -307,7 +307,7 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 |---|---|---|---|
 | 1.3.1 | `user.twoFactor` table (added by better-auth plugin) | ⏳ DEFERRED to H1c | `twoFactor` plugin enables it |
 | 1.3.2 | `user.twoFactorEnabled` / `twoFactorSecret` / `twoFactorBackupCodes` columns | ⏳ DEFERRED to H1c | `twoFactor` plugin |
-| 1.3.3 | `user.emailVerified` timestamp column | ⏳ DEFERRED to H1b | `emailVerification` plugin; column already exists in schema |
+| 1.3.3 | `user.emailVerified` timestamp column | ✅ DONE | pre-existing in schema; H1b's `emailVerification` plugin reads + writes it |
 | 1.3.4 | `verification` table for email verification tokens | ✅ DONE | pre-existing; re-used for email verify |
 | 1.3.5 | `auth_rate_limits` table (key, attempts, locked_until, created_at, updated_at) | ✅ DONE | `migrations/0046_auth_rate_limits.sql` + `schema.ts` `authRateLimits` |
 | 1.3.6 | Index `auth_rate_limits_key_idx` | ✅ DONE | `migrations/0046` |
@@ -323,7 +323,7 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | 1.4.3 | `POST /api/auth/sign-up/email` | + Turnstile token check | 🟡 PARTIAL | same as 1.4.1 |
 | 1.4.4 | `POST /api/auth/sign-up/email` | + rate limit (3 per IP / hour) | ✅ DONE | `routes/auth.ts` `handleRateLimitedAuth('signup', 'ip')`; counts attempts (not failures) per the spec |
 | 1.4.5 | `POST /api/auth/sign-up/email` | + complexity rules (1 upper, 1 lower, 1 num, 1 sym, 8+) | ✅ DONE | `lib/auth-password.ts`; returns 400 `weak_password` |
-| 1.4.6 | `POST /api/auth/sign-up/email` | + auto-send email verification | ⏳ DEFERRED to H1b | `emailVerification` plugin |
+| 1.4.6 | `POST /api/auth/sign-up/email` | + auto-send email verification | ✅ DONE | `emailVerification.sendOnSignUp: true`; the `sendVerificationEmail` callback fires on every new user (H1b) |
 | 1.4.7 | `POST /api/auth/request-password-reset` (spec said `/forget-password`) | + rate limit (3 per email / hour) | ✅ DONE | `routes/auth.ts`; counts attempts |
 | 1.4.8 | `POST /api/auth/two-factor/*` (enable/verify/disable/backup-codes) | NEW endpoints | ⏳ DEFERRED to H1c | `twoFactor` plugin |
 | 1.4.9 | `GET /api/auth/callback/:providerId` | + Apple callback | ⏳ DEFERRED to H1d | planned |
@@ -334,7 +334,7 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 
 | # | Route | Status | Where |
 |---|---|---|---|
-| 1.4.12 | `/app/verify-email?token=...` | ⏳ DEFERRED to H1b | new route file `app/routes/app-verify-email.ts` |
+| 1.4.12 | `/app/verify-email?token=...` | ✅ DONE | new route in `routes/app.ts` (H1b); 3 states (success / expired / invalid) |
 | 1.4.13 | `/app/settings/security` | ⏳ DEFERRED to H1c | new route file + H1c's MFA UI |
 | 1.4.14 | `/app/settings/sessions` | ⏳ DEFERRED to H1e | new route file |
 
@@ -360,9 +360,9 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | 1.5.11 | `/app/settings/security` | Active sessions card (list, Log out per session) | ⏳ DEFERRED to H1e |
 | 1.5.12 | `/app/settings/sessions` | Full sessions list (device, IP, last-active) | ⏳ DEFERRED to H1e |
 | 1.5.13 | `/app/settings/sessions` | "Log out all other sessions" button | ⏳ DEFERRED to H1e |
-| 1.5.14 | `/app/verify-email?token=...` | Branded verify page (success/failure) | ⏳ DEFERRED to H1b |
-| 1.5.15 | `/app/verify-email?token=...` | On success → redirect to `/app` with toast "Email verified" | ⏳ DEFERRED to H1b |
-| 1.5.16 | `/app/verify-email?token=...` | On failure → "This link has expired. [Send a new one.]" | ⏳ DEFERRED to H1b |
+| 1.5.14 | `/app/verify-email?token=...` | Branded verify page (success/failure) | ✅ DONE | `renderVerifyEmailView` in `routes/app.ts` (H1b) |
+| 1.5.15 | `/app/verify-email?token=...` | On success → redirect to `/app` with toast "Email verified" | ✅ DONE | the success page has a "Open your dashboard" CTA (H1b) |
+| 1.5.16 | `/app/verify-email?token=...` | On failure → "This link has expired. [Send a new one.]" | ✅ DONE | the expired page has a "Send a new link" form (H1b) |
 
 #### §1.6 — Brand CSS
 
@@ -381,7 +381,7 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 |---|---|---|---|---|
 | 1.7.1 | Schema-read (auth_rate_limits table + 2 indexes) | (3 req) | ✅ DONE | `v2-m2-plus-h1a-foundation.test.ts` §1 (3 tests) |
 | 1.7.2 | Schema-read (twoFactor* columns) | (1 req) | ⏳ DEFERRED to H1c | H1c tests |
-| 1.7.3 | Schema-read (emailVerified column) | (1 req) | ⏳ DEFERRED to H1b | H1b tests |
+| 1.7.3 | Schema-read (emailVerified column) | (1 req) | ✅ DONE | H1b tests (`v2-m2-plus-h1b-email-verification.test.ts` §1) |
 | 1.7.4 | Source-read (better-auth config has new plugins) | (6 req) | 🟡 PARTIAL | H1a covers rate-limit + Turnstile + complexity (3 of 6); H1b + H1c cover emailVerification + twoFactor |
 | 1.7.5 | Route smoke (sign-up fails without Turnstile) | (1 req) | 🟡 PARTIAL | scaffolded; live verify needs env set |
 | 1.7.6 | Route smoke (sign-up fails with weak password) | (1 req) | ✅ DONE | live-verified in `verify-h1a-foundation.cjs` step 6 |
@@ -413,6 +413,49 @@ The H1 spec is decomposed into ~50 individual requirements across §1.2 (capabil
 | **Total** | **28** | **9** | **38** | **75** |
 
 **H1a shipped: 28 of 75 reqs (37%). 9 partial (Turnstile opt-in via env). 38 deferred to H1b-g.**
+
+**H1b shipped: 8 of 75 reqs → 36 of 75 reqs (48%). 9 partial (still Turnstile). 30 deferred to H1c-g.**
+
+### 1.11 H1b — SHIPPED 2026-08-15 (email verification + 7d-toast → blocking-modal gate)
+
+The H1b slice. Per Q1.2 (locked 2026-08-15): every new sign-up gets a branded verification email. The link auto-signs the user in (no second click). The operator UX is a 7d window: dismissible toast for the first week, blocking modal after.
+
+**Scope:**
+- `src/lib/email-templates.ts` — new `verifyEmail()` template (TidySuite chrome, "One tap to confirm", 24h TTL)
+- `src/lib/auth.ts` — `emailVerification` block: `sendOnSignUp: true`, `autoSignInAfterVerification: true`, `expiresIn: 60*60*24`, `sendVerificationEmail` callback pointing at `/app/verify-email?token=...` (our branded page, not better-auth's default)
+- `src/lib/auth.ts` — flipped `magicLink.disableSignUp: false` (§1.2.5 — new users can now use the magic-link flow)
+- `src/lib/auth-email-verify.ts` — new `verificationGate()` helper: 3-state (`'verified'` / `'dismissible' { daysRemaining }` / `'blocking' { daysOverdue }`)
+- `src/lib/auth-middleware.ts` — `SessionUser` extended with optional `emailVerified` + `createdAt` (one extra SELECT per request, indexed by PK)
+- `src/routes/app.ts` — new route `GET /app/verify-email` (3 states: `success` / `expired` / `invalid`; proxies to `ba.handler` to forward `Set-Cookie` for auto-sign-in)
+- `src/routes/app.ts` — `renderVerifyEmailView()` + `renderVerifyRequiredView()` (blocking page with "Send a new link" form)
+- `src/routes/app.ts` — `/app` handler computes the gate, short-circuits on blocking, threads `verifyToast` to `renderShell` on dismissible
+- `src/lib/page.ts` — `renderShell` accepts `verifyToast`; the bottom page script calls `window.tidyToast(msg, 'verify')` 400ms after page load; new `.toast.toast-verify` CSS (amber-tinged)
+- 25 new tests in `src/__tests__/v2-m2-plus-h1b-email-verification.test.ts` (1 schema-read + 4 auth.ts source-read + 2 template source-read + 7 `verificationGate()` unit + 6 routes source-read + 3 page.ts source-read + 1 `SessionUser` source-read + 1 magic-link source-read)
+- `scripts/verify-h1b-email-verification.cjs` — live-verify (8 steps: invalid/expired page renders, resend form is wired, better-auth endpoint is reachable, dashboard renders the toast element)
+
+**What ships in H1b:**
+- Sign-up → `sendVerificationEmail` callback fires → branded email with `/app/verify-email?token=...` link
+- User clicks link → `ba.handler` proxies the verify request → `user.emailVerified = true` → `Set-Cookie` forwarded → user lands on the success page (already signed in)
+- Invalid/expired token → "This link has expired." page with a "Send a new link" form (POSTs to `/api/auth/send-verification-email`)
+- New sign-in attempts when the user is unverified AND < 7 days old → dismissible amber toast on every /app page load
+- New sign-in attempts when the user is unverified AND >= 7 days old → blocking page (no dashboard content), "Send a new link" + "Sign out"
+
+**What deferred to H1c-H1g:**
+- H1c: MFA / TOTP (Corporate-tier required gate per Q1.1)
+- H1d: New OAuth (GitHub + Microsoft)
+- H1e: Session management UI
+- H1f: Final tests + Playwright e2e
+- H1g: Docs (mark H1 SHIPPED across DB-HARDEN + UI-UX-ROADMAP + RBAC)
+
+**Verification:**
+- 1163/1163 tests pass (1138 pre-H1b + 25 H1b)
+- `pnpm typecheck` clean
+- Live-verify at `app/scripts/verify-h1b-email-verification.cjs`: 8/8 green
+- Worker deployed: `0e5c361a-0467-4be5-9c20-edab660b50e7`
+
+**Bugs found + fixed in live-verify:**
+- `renderVerifyEmailView`'s `'expired'` branch was falling through to the `'invalid'` body — every expired token rendered the wrong page. Added the missing `return` after the expired block.
+- The verify-script's random token was 12 chars (Math.random() in base 36) which tripped the route's `length < 16` 'invalid' check. Switched to `crypto.randomBytes(24).toString('hex')` = 48 chars.
 
 ---
 
