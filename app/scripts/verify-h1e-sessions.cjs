@@ -27,6 +27,11 @@
  *      200 and the next /api/auth/list-sessions call
  *      should show only the current session.
  *
+ * Steps 2 + 3 (about 5 expect calls) also exercise the
+ * per-user session count + the per-row shape. The total
+ * expect count is 8-9 (6 base + 3 conditional on
+ * list-sessions returning 200 with a non-empty array).
+ *
  * What this does NOT verify (covered by other scripts or
  * better-auth's own tests):
  *   - The full /api/auth/revoke-session call (requires
@@ -147,23 +152,30 @@ const TEST_USER = {
   // endpoint is mounted and returns a JSON array.
   const listResp = await context.request.get(`${BASE}/api/auth/list-sessions`, {
     headers: { cookie: (await context.cookies()).map((c) => `${c.name}=${c.value}`).join('; ') },
-  }).catch((err) => ({ status: 0, _err: err.message, ok: () => false }));
+  }).catch((err) => ({ status: () => 0, _err: err.message, ok: () => false }));
   expect('/api/auth/list-sessions endpoint is mounted (non-404)',
-    listResp.status !== 404,
-    `expected non-404, got ${listResp.status}`);
-  if (listResp.ok && listResp.status === 200) {
+    listResp.status() !== 404,
+    `expected non-404, got ${listResp.status()}`);
+  if (listResp.ok() && listResp.status() === 200) {
     const listBody = await listResp.json().catch(() => null);
     expect('list-sessions returns an array',
       Array.isArray(listBody),
       `expected array, got ${typeof listBody}`);
     if (Array.isArray(listBody) && listBody.length > 0) {
+      // better-auth's runtime response is a FLAT array
+      // of session rows. The @types/better-call type
+      // says rows are wrapped in { session: {...}, user:
+      // {...} }, but the actual JSON shape is flat (per
+      // the OpenAPI schema in better-auth's session.mjs
+      // and per the live probe). The flat shape is what
+      // the route handler maps through summarizeSession.
       const first = listBody[0];
-      expect('list-sessions rows have a session.token field',
-        first && first.session && typeof first.session.token === 'string',
-        `expected session.token on first row, got ${JSON.stringify(first).slice(0, 100)}`);
-      expect('list-sessions rows have a session.userAgent field',
-        first && first.session && typeof first.session.userAgent === 'string',
-        `expected session.userAgent on first row`);
+      expect('list-sessions rows have a .token field (flat shape, NOT { session: { token } })',
+        first && typeof first.token === 'string',
+        `expected .token on first row, got ${JSON.stringify(first).slice(0, 100)}`);
+      expect('list-sessions rows have a .userAgent field',
+        first && typeof first.userAgent === 'string',
+        `expected .userAgent on first row`);
       pass(`list-sessions returned ${listBody.length} session(s) for the test user`);
     } else {
       pass('list-sessions returned 0 sessions (test user is not signed in; expected for a fresh sign-in)');
@@ -178,11 +190,11 @@ const TEST_USER = {
   // sessions" as a successful no-op).
   const revokeOthersResp = await context.request.post(`${BASE}/app/settings/sessions/revoke-others`, {
     headers: { cookie: (await context.cookies()).map((c) => `${c.name}=${c.value}`).join('; ') },
-  }).catch((err) => ({ status: 0, _err: err.message, ok: () => false }));
+  }).catch((err) => ({ status: () => 0, _err: err.message, ok: () => false }));
   expect('/app/settings/sessions/revoke-others is mounted (non-404)',
-    revokeOthersResp.status !== 404,
-    `expected non-404, got ${revokeOthersResp.status}`);
-  if (revokeOthersResp.ok && revokeOthersResp.status === 200) {
+    revokeOthersResp.status() !== 404,
+    `expected non-404, got ${revokeOthersResp.status()}`);
+  if (revokeOthersResp.ok() && revokeOthersResp.status() === 200) {
     pass('revoke-others returns 200 (no-op when only 1 session — the expected steady state)');
   }
 
@@ -192,10 +204,10 @@ const TEST_USER = {
   const revokeResp = await context.request.post(`${BASE}/app/settings/sessions/revoke`, {
     data: { token: '' }, // empty → 400 from the body validator
     headers: { 'Content-Type': 'application/json', cookie: (await context.cookies()).map((c) => `${c.name}=${c.value}`).join('; ') },
-  }).catch((err) => ({ status: 0, _err: err.message, ok: () => false }));
+  }).catch((err) => ({ status: () => 0, _err: err.message, ok: () => false }));
   expect('/app/settings/sessions/revoke is mounted (returns 400 on empty token, not 404)',
-    revokeResp.status === 400,
-    `expected 400 (body validation), got ${revokeResp.status}`);
+    revokeResp.status() === 400,
+    `expected 400 (body validation), got ${revokeResp.status()}`);
 
   if (errors.length > 0) {
     console.error('\nConsole / page errors during the run:');
