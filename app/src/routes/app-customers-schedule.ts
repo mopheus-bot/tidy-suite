@@ -28,7 +28,7 @@ import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier, type Role } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup } from '../lib/entity-popup';
 import { renderUpgradeStub } from '../lib/upgrade-stub';
@@ -133,7 +133,7 @@ type ScheduleEntry = {
 
 function renderCustomersSchedulePage(opts: {
   user: SessionUser;
-  org: { id: string; name: string; role: 'owner' | 'admin' | 'member' };
+  org: { id: string; name: string; role: Role };
   orgs: OrgSummary[];
   currentPath: string;
   weekStart: Date;

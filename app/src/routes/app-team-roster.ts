@@ -25,7 +25,7 @@ import * as schema from '../db/schema';
 import { createAuth } from '../lib/auth';
 import { escape, renderShell, type SessionUser, type OrgSummary,  } from '../lib/page';
 import { readSort, sortTh, searchForm, buildHref, type SortDir } from '../lib/list';
-import { loadUserOrgs, getTrialState, type AppContext } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState, type AppContext, type Role } from '../lib/auth-middleware';
 import {
   renderEntityPopup,
   renderEntityFieldRow,
@@ -68,13 +68,13 @@ function escapeAttr(s: string): string {
 
 function renderTeamPage(opts: {
   user: SessionUser;
-  org: { id: string; name: string; role: 'owner' | 'admin' | 'member' };
+  org: { id: string; name: string; role: Role };
   orgs: OrgSummary[];
   currentPath: string;
   members: Array<{
     id: string;
     userId: string;
-    role: 'owner' | 'admin' | 'member';
+    role: Role;
     type?: 'office' | 'crew';
     user: { name: string; email: string } | null;
     acceptedAt: string | null;
@@ -83,7 +83,7 @@ function renderTeamPage(opts: {
   invites: Array<{
     id: string;
     email: string;
-    role: 'owner' | 'admin' | 'member';
+    role: Role;
     expiresAt: string;
   }>;
   sort: TeamSortField;

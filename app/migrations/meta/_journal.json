@@ -232,6 +232,27 @@
       "when": 1763163600000,
       "tag": "0035_building_templates_per_org",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1763200000000,
+      "tag": "0043_members_role_expansion",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1763200001000,
+      "tag": "0044_crew_role_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1763200002000,
+      "tag": "0045_permission_grants",
+      "breakpoints": true
     }
   ]
 }

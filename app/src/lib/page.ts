@@ -8570,10 +8570,19 @@ export function markAsLostDialogScript(): string {
   `;
 }
 
+/**
+ * v2 M2+ H0 (RBAC refactor, 2026-08-15) — the 7-role enum from
+ * auth-middleware. The OrgSummary.role field now accepts all
+ * 7 values (was the 3-value `owner | admin | member` before
+ * H0). Existing renderShell callers that pass an `ActiveOrg[]`
+ * (the 7-value version) now typecheck.
+ */
+import type { Role } from './auth-middleware';
+
 export type OrgSummary = {
   id: string;
   name: string;
-  role: 'owner' | 'admin' | 'member';
+  role: Role;
   isActive: boolean;
 };
 
