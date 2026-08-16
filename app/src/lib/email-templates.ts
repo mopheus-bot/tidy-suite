@@ -387,6 +387,72 @@ export type WelcomeEmailInput = {
   appUrl: string;
 };
 
+export type VerifyEmailInput = {
+  firstName: string;
+  /** The branded /app/verify-email?token=... URL. The token IS the
+   *  auth — clicking the link in the email verifies the address
+   *  AND signs the user in (per `autoSignInAfterVerification: true`
+   *  in lib/auth.ts). */
+  verifyUrl: string;
+  /** How many hours the link is valid for (24h by default per
+   *  better-auth's emailVerification plugin default). */
+  expiresInHours: number;
+};
+
+/**
+ * v2 M2+ H1b (2026-08-15) — email verification email.
+ *
+ * Sent by better-auth's emailVerification plugin on sign-up (and
+ * on email change). The user clicks the link in the email, lands
+ * on /app/verify-email?token=... which calls
+ * `auth.api.verifyEmail({ query: { token } })`. On success, the
+ * user is signed in + redirected to /app with an "Email verified"
+ * toast. On failure (expired token), the page shows a friendly
+ * "send a new one" link.
+ *
+ * Per Q1.2 (locked 2026-08-15): the verification gate is a
+ * dismissible toast for the first 7 days, then a blocking modal.
+ * This email is the friendly "click here to verify" — no
+ * deadline pressure in the first 7 days.
+ */
+export function verifyEmail(input: VerifyEmailInput): { subject: string; html: string; text: string } {
+  const subject = 'Verify your TidySuite email';
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.primary};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME}</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:30px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">One tap to confirm.</h1>
+    <p style="font-size:16px;color:${COLORS.paper2};margin:0 0 16px;">Hi ${escapeHtml(input.firstName)} — click the button below to verify your email and unlock the full TidySuite dashboard. The link works once and signs you in automatically.</p>
+    <p style="text-align:center;margin:0 0 24px;">
+      <a href="${escapeHtml(input.verifyUrl)}" style="display:inline-block;background:${COLORS.primary};color:${COLORS.paper};padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">Verify my email</a>
+    </p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:24px 0 0;">The link expires in ${input.expiresInHours} hours. If you didn't sign up for TidySuite, you can ignore this email — nothing happens on your end.</p>
+    <p style="font-size:14px;color:${COLORS.paper3};margin:8px 0 0;">If the button doesn't work, paste this URL into your browser:<br><span style="word-break:break-all;color:${COLORS.paper2};">${escapeHtml(input.verifyUrl)}</span></p>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent via ${FROM_NAME}
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `One tap to confirm.
+
+Hi ${input.firstName} — click the button below to verify your email and unlock the full TidySuite dashboard. The link works once and signs you in automatically.
+
+Verify my email: ${input.verifyUrl}
+
+The link expires in ${input.expiresInHours} hours. If you didn't sign up for TidySuite, you can ignore this email — nothing happens on your end.
+
+If the button doesn't work, paste this URL into your browser:
+${input.verifyUrl}
+
+Sent via ${FROM_NAME}
+`;
+  return { subject, html, text };
+}
+
 /**
  * Day-0 welcome email. Sent immediately after the org is auto-created
  * by `databaseHooks.user.create.after` in `lib/auth.ts`. Confirms the

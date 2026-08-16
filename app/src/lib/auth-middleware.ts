@@ -46,6 +46,21 @@ export type SessionUser = {
    * back to the user.email" if you need a value.
    */
   forwardingEmail?: string | null;
+  /**
+   * v2 M2+ H1b (2026-08-15) — email verification state. Read
+   * by `lib/auth-email-verify.ts` `verificationGate()` to
+   * decide whether to show the 7d-toast or the blocking modal
+   * on /app. Optional because non-protected routes may not
+   * load this field; treat undefined as "unknown — load from
+   * the user table before checking the gate."
+   */
+  emailVerified?: boolean;
+  /**
+   * v2 M2+ H1b (2026-08-15) — user creation timestamp. Used
+   * to compute the 7d window in the verification gate.
+   * Optional for the same reason as emailVerified.
+   */
+  createdAt?: Date | number | null;
 };
 
 export type ActiveOrg = {
