@@ -2442,6 +2442,76 @@ export function useRealtime(eventType: string, handler: (event: RealtimeEvent) =
 - **Q5.2** — Should we use WebSockets (bi-directional) instead of SSE (one-way)? Recommended: **SSE** for v1 (one-way is enough — the client only needs to receive updates, not send). If a future feature needs bi-directional (e.g. live chat), upgrade to WebSockets in a follow-up. Confirm.
 - **Q5.3** — What's the reconnect strategy? EventSource auto-reconnects, but should we also persist missed events (e.g. if a user is offline for 5 min, do they see the 3 changes that happened during that window)? Recommended: **NO, just the latest state** (the next page reload shows the current state). Adding missed-event delivery is 2-3x the code. Confirm.
 
+### 5.10 H5.1 sub-slice spec — Core realtime infrastructure
+
+**Scope:** Ship the load-bearing pieces of H5 — the DO class, the publish helper, the SSE endpoint, the client-side EventSource wrapper, the connection status indicator. No UI changes yet; H5.1 ends with a live SSE stream that the next slice (H5.2) can subscribe to.
+
+**The 1-day implementation plan:**
+
+1. **`OrgRealtimeDO` Durable Object class** (`app/src/durable-objects/org-realtime.ts`):
+   - One instance per org, keyed `org-{orgId}` via `idFromName`
+   - `fetch(request)` handler with 2 routes:
+     - `GET /stream?orgId=...&userId=...` — register a new SSE connection; respond with `text/event-stream` + `:connected` + 30s heartbeat
+     - `POST /publish` — broadcast an event to all connections of the same orgId
+   - In-memory `Map<writer, {orgId, userId}>` for the connection registry
+   - No SQLite storage (events are ephemeral, in-memory only)
+   - No RPC methods (the DO is invoked via `stub.fetch()` only — the Worker forwards both the SSE GET + the publish POST to the DO)
+
+2. **wrangler.toml binding + migration**:
+   ```toml
+   [[durable_objects.bindings]]
+   name = "ORG_REALTIME"
+   class_name = "OrgRealtimeDO"
+
+   [[migrations]]
+   tag = "v1"
+   new_classes = ["OrgRealtimeDO"]
+   ```
+
+3. **`lib/realtime.ts`** (publish helper + event type):
+   ```ts
+   export type RealtimeEvent = {
+     type: 'bid_status_changed' | 'prospect_created' | ...;
+     orgId: string;
+     payload: Record<string, unknown>;
+     timestamp: number;
+   };
+
+   export async function publishRealtimeEvent(
+     env: Env, orgId: string, event: Omit<RealtimeEvent, 'orgId' | 'timestamp'>
+   ): Promise<void> { ... }
+   ```
+
+4. **`routes/api-realtime.ts`** (SSE endpoint):
+   - `GET /api/realtime/stream` — `requireAuth` + active-org check, then forward to the DO with `orgId` + `userId` in the URL
+   - Returns the DO's Response (the SSE stream)
+
+5. **`lib/realtime-client.ts`** (client-side wrapper):
+   - `useRealtime(eventType, handler)` — opens an EventSource to `/api/realtime/stream`, dispatches matching events to the handler, exposes the connection state (`'connecting' | 'open' | 'closed'`)
+   - Returns a cleanup function for use in `useEffect` or page-unload handlers
+   - Also exports a low-level `connectRealtimeStream()` for non-React pages (the dispatcher etc.)
+
+6. **CSS** — `.realtime-status` pill in `lib/page.ts` (green "● Live" when connected, amber "○ Reconnecting…" when reconnecting)
+
+7. **Tests** (~12 new tests):
+   - 4 DO unit tests (the connection is accepted, broadcast to N clients of the same org, broadcast filters by orgId, the heartbeat fires every 30s)
+   - 5 source-read tests (the DO is exported, the binding is in wrangler.toml, the publish helper is in lib/realtime.ts, the SSE endpoint is mounted, the EventSource wrapper is in lib/realtime-client.ts)
+   - 3 route smoke tests (no auth → 401, valid session → 200 with text/event-stream content-type, the publish POST is also auth-gated)
+
+8. **Live-verify** (`scripts/verify-h5-1-realtime-infrastructure.cjs`):
+   - GET /api/realtime/stream (no auth) → 401
+   - GET /api/realtime/stream (with auth) → 200, content-type=text/event-stream
+   - The SSE stream emits `:connected` within 1s
+   - The SSE stream emits a heartbeat (`:keepalive`) within 35s (would take too long for a CI test — skip in live-verify, covered by the DO unit test)
+   - A POST to the DO's `/publish` endpoint broadcasts to all connections of that org
+
+**Why this is the first slice:** the SSE infrastructure is the load-bearing piece. Without it, no UI surface can subscribe to real-time events. With it, H5.2-N are pure UI wiring (subscribe to a type, update the DOM). Same pattern as H1.1 v1 → v2: ship the load-bearing piece first, get the integration work in front of the user early.
+
+**What's NOT in H5.1 (deferred to H5.2-N):**
+- Wiring the publish call into any specific mutation route (H5.2 = dispatch board + SP clock-in/out, H5.3 = bid pipeline, H5.4 = prospect list, H5.5 = customer detail popup, H5.6 = crews page)
+- The page-level useRealtime subscriptions
+- The "Realtime status" pill in the topbar (the status pill in the .realtime-status class is ready; the topbar integration is a H5.7 polish item)
+
 ---
 
 ## 6. H6 — RLS recheck (security audit + swap-trigger decision)

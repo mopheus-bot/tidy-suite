@@ -3,9 +3,20 @@
  * Single source of truth for what bindings + secrets the Worker expects.
  * Anything you add here must also be referenced in wrangler.toml or .dev.vars.
  */
+import type { OrgRealtimeDO } from '../durable-objects/org-realtime';
+
 export interface Env {
   /** D1 database binding. Required. */
   DB: D1Database;
+
+  // ============================================================================
+  // v2 M2+ H5.1 (2026-08-17) — Durable Object for realtime SSE fanout.
+  // One DO per org, keyed `org-{orgId}` via idFromName. The DO holds
+  // the SSE connections + broadcasts published events. See
+  // DB-HARDEN.md §5.10 + `src/durable-objects/org-realtime.ts` for
+  // the full design.
+  // ============================================================================
+  ORG_REALTIME: DurableObjectNamespace<OrgRealtimeDO>;
   /** Environment name for logs. */
   ENVIRONMENT?: 'development' | 'staging' | 'production';
 
