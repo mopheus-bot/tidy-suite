@@ -3011,6 +3011,82 @@ This is a breaking change to the publish contract, but the only consumer was the
 
 ---
 
+### 5.18 H5.3.1 sub-slice spec — Bid pipeline live row insert + cross-column move
+
+**Scope:** When a `bid_created` event arrives, the matching bid pipeline page (`/app/prospects/pipeline`) inserts a new card into the "drafts" column in real time. When a `bid_status_changed` event arrives, the matching card moves from its current column to the new status column in real time. No page reload, no manual refetch. The v1 H5.3 wiring only showed a `tidyToast` + `.live-pulse` animation on the matching card; H5.3.1 ships the row insert + cross-column move (per the H5.3 spec's "what's NOT in H5.3" section: "Auto-insert the new bid card in the pipeline. Auto-move the card between columns on status change").
+
+**The §5.12 prep work is already done:** the bid pipeline page already has extensive in-place update machinery in its popup IIFE (added in v0.12.14, 2026-08-13, well before the H5 series shipped):
+- `moveCardToColumn(card, newStatus)` — detaches the card from its current column, updates the bar color to match the new status, prepends to the target column, updates the column dots + empty state. Already used by the popup's local status-change handlers.
+- `buildCardHtml(b)` — renders a fresh card DOM from a bid object. Mirrors the server-side `renderColumn` card HTML. Already used by the popup's duplicate handler.
+- `insertNewCard(b)` — calls `buildCardHtml` + inserts into the Drafts column. Already used by the popup's duplicate handler.
+- `updateColumnDots(column)` / `ensureEmptyState(column)` / `removeEmptyState(column)` — the column bookkeeping helpers used by `moveCardToColumn` + `insertNewCard`.
+
+**Why H5.3.1 is a thin wire, not a from-scratch implementation:** the H5.2.1 row-update pattern (in `dispatchRealtimeScript`) is also a "find the matching card + update the data-entity-* attrs + pulse" pattern, but it had to build the helper from scratch (the dispatch board's entry card doesn't have an existing JS-side update machinery). The bid pipeline already has the machinery; H5.3.1 just exposes it to the SSE event handlers + wires the SSE events to call it.
+
+**The 1-day implementation plan:**
+
+1. **Expose the popup IIFE helpers as `window.__pipelineUpdate`** (`app/src/routes/app-bids-pipeline.ts`):
+   - At the top of the popup's IIFE (line 295+), create `window.__pipelineUpdate = { moveCardToColumn, buildCardHtml, insertNewCard, updateColumnDots, ensureEmptyState, removeEmptyState }`.
+   - The popup's local mutation handlers (status change, duplicate, etc.) continue to use the local function references (no change to the popup's behavior).
+   - The `bidsRealtimeScript` (a separate IIFE in `lib/realtime-client.ts`) reads `window.__pipelineUpdate` and calls the same functions on the SSE events.
+   - **Why a global:** the page is server-rendered HTML with no static asset pipeline; inlining a shared module is the established pattern (the H5.7 topbar pill uses `window.__scheduleStatusPill`; the H5.2.1 dispatch pill uses the same global pattern). The popup + the SSE script are separate IIFEs in different `<script>` tags; the global is the lightest IPC.
+
+2. **Wire the `bid_status_changed` SSE event to call `moveCardToColumn`** (`app/src/lib/realtime-client.ts` `bidsRealtimeScript`):
+   - On `bid_status_changed` event:
+     - Find the matching card via `[data-entity-card="bid"][data-entity-id="<event.payload.bidId>"]`.
+     - If the card + `window.__pipelineUpdate.moveCardToColumn` are both present, call `moveCardToColumn(card, event.payload.newStatus)`.
+     - The function handles the bar-color update, the column move, the column dots + empty-state bookkeeping, and the "lost" special case (fade out + detach).
+   - The v1 toast + `.live-pulse` (the existing H5.3 v1 affordances) still fire.
+   - If the card is NOT in the current DOM (e.g. the bid is on a page the user isn't viewing, or the user filtered it out), the move is a no-op; the toast is the affordance. Same pattern as H5.2.1.
+
+3. **Wire the `bid_created` SSE event to fetch the full bid + call `insertNewCard`** (`app/src/lib/realtime-client.ts` `bidsRealtimeScript`):
+   - On `bid_created` event, the v1 toast fires (immediate user feedback).
+   - In parallel, `fetch('/api/bids/<event.payload.bidId>')` retrieves the full bid data (the `GET /api/bids/:id` route at `bids.ts:791` already returns `{ bid: serializeBid(...) }` with all the fields `buildCardHtml` needs: id, title, customerId, customerName, buildingId, buildingName, priceProfileId, profileName, status, totalCents, subtotalCents, taxCents, taxRateBps, visitsPerMonth, lineItemCount, pdfR2Key, updatedAt).
+   - When the fetch resolves, call `window.__pipelineUpdate.insertNewCard(bid)` to render the full card + insert into the Drafts column. Add `.live-pulse` (the same reflow trick).
+   - **Why a fetch:** the SSE event payload for `bid_created` is `{ bidId, bidName }` — just the ID + name, not the full bid data. A "minimal" card with just the name + ID would be a degraded view (no price, no customer). The fetch adds ~100-200ms latency (the user is already on the page; the pipeline is fast) and the user sees the full card. The toast is the immediate signal; the full card is the follow-up.
+   - **De-dupe check:** if a card with the same `data-entity-id` is already in the DOM (e.g. the user just refreshed, the page is in a re-fetch state, or the SSE delivered a stale event), skip the insert. Prevents the same card from appearing twice.
+   - **Error handling:** if the fetch fails (404, network error, etc.), the insert is a no-op. The toast already fired; the user reloads to see the new card. The fetch error is logged to `console.warn` for diagnostics.
+   - If `window.__pipelineUpdate.insertNewCard` is not present (the page hasn't loaded the popup IIFE yet — race condition), the insert is a no-op. Same outcome.
+
+4. **Tests (~12 new source-read tests in `v2-m2-plus-h5-3-1-bid-pipeline-row-update.test.ts`)**:
+   - 3 popup-IIFE tests (`app-bids-pipeline.ts`):
+     - The popup IIFE exposes `window.__pipelineUpdate = { moveCardToColumn, buildCardHtml, insertNewCard, ... }`.
+     - The exposed `moveCardToColumn` function is the same one used by the popup's local mutation handlers.
+     - The exposed `insertNewCard` function is the same one used by the popup's duplicate handler.
+   - 5 `bidsRealtimeScript` tests (`realtime-client.ts`):
+     - On `bid_status_changed`, the script calls `window.__pipelineUpdate.moveCardToColumn(card, newStatus)`.
+     - The move call happens AFTER the toast (so the user sees the toast immediately + the move follows).
+     - On `bid_created`, the script calls `fetch('/api/bids/<bidId>')` to fetch the full bid.
+     - After the fetch resolves, the script calls `window.__pipelineUpdate.insertNewCard(bid)`.
+     - The insert de-dupe check skips the insert if a card with the same `data-entity-id` is already in the DOM.
+   - 4 cross-page invariants:
+     - The v1 `tidyToast` still fires on both `bid_created` + `bid_status_changed` (no regression).
+     - The v1 `.live-pulse` animation still fires (no regression).
+     - The H5.2.1 dispatch row-update pattern is preserved (H5.2.1 is not regressed by the H5.3.1 changes).
+     - The H5.7 topbar pill IIFE is not regressed (H5.7 is preserved).
+
+5. **No separate H5.3.1 live-verify script.** Same as H5.2.1: the row-insert + cross-column move are JS-driven in the browser, not curl-assertable. The H5.3 verify (existing) covers the publish contract; the source-read tests cover the JS wire. A real browser session would see the new card appear in the Drafts column + the existing card move between columns within 2s of the corresponding API call. The contract is the combination of publish + JS wire + the spec.
+
+**Why H5.3.1 is the right second H5.X.1 sub-slice:** the bid pipeline is the most visually clear (kanban with cards moving between columns). The H5.2.1 helper pattern was the dispatch board's row update; H5.3.1 uses the existing pipeline machinery (no from-scratch helper). The pattern is:
+- H5.2.1 (dispatch): built the helper from scratch (`flipEntryCardStatus` in `dispatchRealtimeScript`).
+- H5.3.1 (pipeline): exposes existing helpers + wires the SSE events to call them. No from-scratch helper needed.
+- H5.4.1 / H5.5.1 / H5.6.1 (prospect list / customer popup / crews page): each is its own surface with its own machinery; the H5.2.1 pattern (or the H5.3.1 expose-and-wire pattern) applies.
+
+The H5.2.1 + H5.3.1 together cover the "row update" + "row insert + cross-column move" patterns. The remaining H5.X.1 sub-slices are variations on these patterns.
+
+**What's NOT in H5.3.1 (deferred to follow-ups):**
+- The same live-pulse on cross-column move (the H5.3 v1 pulses the card in place; H5.3.1 adds the move. The pulse still fires in the card's old position OR new position — whichever the JS finds first).
+- Auto-update the bid's `data-entity-*` attrs after a move (e.g. `data-entity-customerName` if the bid's customer changed). Out of scope — the `bid_status_changed` event only carries the status change, not customer/price changes.
+- Cross-page consistency: the bid list view at `/app/prospects/bids` (separate from the pipeline kanban) doesn't get the H5.3.1 row update. Out of scope — the bid list is a different page with different DOM; H5.3.1 focuses on the pipeline.
+- The "lost" status special case: `moveCardToColumn` already handles "lost" (fade out + detach) for the popup's local handlers. H5.3.1 uses the same function, so the SSE-triggered move to "lost" also fades + detaches. No new code.
+
+**Why the H5.3.1 row-insert uses an API call instead of a server-pushed event with full data:**
+- The SSE publish event payload is fixed at H5.1 spec time (10 event types × ~3-4 fields each). Adding a `fullBid` field to `bid_created` would inflate every event (memory + bandwidth).
+- The API call is fetch-on-demand — only fires when a user is actually on the pipeline page AND the H5.3.1 wire is active. Most of the time (95%+ of `bid_created` events), the user is on a different page and the API call is skipped (the bidsRealtimeScript IIFE is not loaded).
+- The API endpoint is already there + already used by the bid list view. No new endpoint, no new auth, no new rate limit concerns (the user makes 1 bid every few minutes at most; the H5.3.1 fetch is conditional on the user being on the pipeline page).
+
+---
+
 ## 6. H6 — RLS recheck (security audit + swap-trigger decision)
 
 ### 6.1 Why this is its own PR

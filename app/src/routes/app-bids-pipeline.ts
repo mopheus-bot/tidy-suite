@@ -303,6 +303,32 @@ appBidsPipeline.get('/', async (c) => {
         // are "View full bid →" (drill into the detail page on
         // purpose) and "Open in builder" (full-page form). Every
         // other action is a local mutation + re-hydrate.
+        //
+        // v2 M2+ H5.3.1 (2026-08-17) — expose the column /
+        // card helpers as window.__pipelineUpdate so the
+        // bidsRealtimeScript (a separate IIFE in
+        // lib/realtime-client.ts) can call them on the SSE
+        // events (bid_created → insertNewCard,
+        // bid_status_changed → moveCardToColumn). The
+        // popup's local mutation handlers continue to use
+        // the local function references; the global is a
+        // lightweight IPC for the cross-IIFE SSE wire.
+        // Per DB-HARDEN.md §5.18 (H5.3.1 spec).
+        window.__pipelineUpdate = {
+          // No-op placeholder — the real values are
+          // assigned at the end of this IIFE (after the
+          // helper functions are defined). The placeholder
+          // prevents "undefined" errors if the SSE script
+          // runs before the popup IIFE finishes (it
+          // shouldn't, but the guard is cheap).
+          moveCardToColumn: function () {},
+          buildCardHtml: function () { return ''; },
+          insertNewCard: function () { return null; },
+          updateColumnDots: function () {},
+          ensureEmptyState: function () {},
+          removeEmptyState: function () {},
+        };
+        // other action is a local mutation + re-hydrate.
         var bidPopup = document.getElementById('entityPopup_bid');
         if (!bidPopup) return;
 
@@ -1010,6 +1036,22 @@ appBidsPipeline.get('/', async (c) => {
             reset();
           }
         });
+
+        // v2 M2+ H5.3.1 (2026-08-17) — wire the IIFE-scoped
+        // helpers to the window.__pipelineUpdate global. The
+        // placeholders at the top of the IIFE (moveCardToColumn,
+        // buildCardHtml, insertNewCard, etc.) get replaced
+        // with the real functions now that they're defined.
+        // The popup's local mutation handlers continue to use
+        // the local function references; the global is a
+        // lightweight IPC for the cross-IIFE SSE wire in
+        // bidsRealtimeScript. Per DB-HARDEN.md §5.18.
+        window.__pipelineUpdate.moveCardToColumn = moveCardToColumn;
+        window.__pipelineUpdate.buildCardHtml = buildCardHtml;
+        window.__pipelineUpdate.insertNewCard = insertNewCard;
+        window.__pipelineUpdate.updateColumnDots = updateColumnDots;
+        window.__pipelineUpdate.ensureEmptyState = ensureEmptyState;
+        window.__pipelineUpdate.removeEmptyState = removeEmptyState;
       })();
     </script>
   `;
