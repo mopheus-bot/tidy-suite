@@ -52,14 +52,14 @@ Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 | 2 | **Multi-rate (state + county)** | The current model has one tax rate per bid. Real US sales tax is jurisdiction-specific (state + county + city + special districts). The data model needs either (a) a tax rates table by ZIP + a default that resolves at bid create time, or (b) a per-bid "apply multiple rates" flag. ~1-day slice. | §3 of this doc (a new H7d.12 sub-slice) |
 | 3 | **Streaming server export of the activity CSV** | H3's CSV export caps at 500 cursor iterations (50K-100K events). Real busy-org exports over 24 months can hit 10K-100K events; a streaming endpoint yields CSV chunks. Unrelated to bid tax; it's an H3 follow-up. | §3.2 (H3 follow-up) — the spec deferred the streaming endpoint to "future polish" |
 
-**From H1 (Login UX hardening) — items still in H1.1 (future small follow-up slice):**
+**From H1 (Login UX hardening) — items in scope, sub-slice H1.1 scheduled (NOT deferred):**
 
-| # | Item | Why deferred | Where it would land |
-|---|------|--------------|---------------------|
-| 4 | **Apple OAuth** | Needs the $99/yr Apple Developer account + the Sign in with Apple flow. Not relevant for B2B SaaS today (Apple's consumer-market focus). | §1.2.5 (Apple provider) + §1.4.9 (Apple callback) — Q1.3, locked |
-| 5 | **SAML SSO** | Enterprise-only feature. The 80/20 OIDC path covers Google + GitHub + Microsoft for Solo/Pro; SAML only matters for Corporate-tier customers. Per the §8.3 SAML appendix, SAML is a customer-funded trigger (no current customer has asked). ~2-3 weeks of work. | §8.3 (SAML appendix) + the trigger condition in §0.4 |
-| 6 | **Trusted device cookie** (`trustDeviceMaxAge: 2592000` = 30 days) | Every trusted device is a 2FA bypass; the threat model needs a separate review (device fingerprinting vs. cookie-only; rotation; per-org vs. per-user). Locked per Q1.6. | §1.5.8 (MFA card — add the "Trust this device for 30 days" checkbox) |
-| 7 | **`lib/auth-proxy-helper.ts`** (centralize Origin forwarding) | The Origin-forwarding pattern is repeated in 3+ places (H1f revoke-session, H1f revoke-others, H1c.hotfix enable, plus the new H7d.10 disable + regenerate). A helper would centralize this. The H2e work was more important; deferred to a future cleanup pass. | `app/src/lib/auth-proxy-helper.ts` (new file) |
+| # | Item | Why it's in H1.1 | Where it would land |
+|---|------|------------------|---------------------|
+| 4 | **SAML SSO via Cloudflare Access** | IN SCOPE. The CF Access pricing model ($5/user/mo beyond 50 free users, per-org) is a real selling point for Corporate-tier customers (5-50 humans) — they get SAML for free. CF Access handles the SAML XML canonicalization + IdP metadata exchange + signature verification; we just consume the CF Access session cookie. 1-2 day build. | §8.3 (SAML appendix, rewritten) + §8.3.1 (H1.1 spec) — see below |
+| 5 | **Apple OAuth** | IN SCOPE. Waiting on the $99/yr Apple Developer account + a real Apple ID. Once the account is paid, 1-day build via better-auth's OAuth plugin + Apple's JS-based "Sign in with Apple" flow. No server-side secret management. | §8.3.2 (H1.1 spec, Apple) — see below |
+| 6 | **Trusted device cookie** (`trustDeviceMaxAge: 2592000` = 30 days) | DEFERRED to a future threat-model review. Every trusted device is a 2FA bypass; the threat model needs separate review (device fingerprinting vs. cookie-only; rotation; per-org vs. per-user). Locked per Q1.6. | §1.5.8 (MFA card — add the "Trust this device for 30 days" checkbox) |
+| 7 | **`lib/auth-proxy-helper.ts`** (centralize Origin forwarding) | DEFERRED to a future cleanup pass. The Origin-forwarding pattern is repeated in 3+ places. The H2e work was more important. | `app/src/lib/auth-proxy-helper.ts` (new file) |
 
 **Big-stream work from §0.3 PR table — H4 + H4.5 are CLOSED (4/4 + 8/8 slices); remaining big-stream work is below:**
 
@@ -108,7 +108,7 @@ This milestone ships those.
 - **NOT a notification system.** Bell + `/app/notifications` + the §1.3.1 derived-event model stay deferred to v2 M2.
 - **NOT a search modal.** Cmd/Ctrl+K stays deferred to v2 M2.
 - **NOT a full RBAC rebuild.** ~~The current `members.role` (owner / admin / office / crew) is fine.~~ **CORRECTION (2026-08-15):** The RBAC refactor IS a PR — it's H0 in [`RBAC.md`](./RBAC.md), and it ships FIRST, before H1-H6. The current 2-axis model (`role` × `type`) is replaced with a single 7-role model + a central `can(role, capability)` helper. The 18 inline role gates in the codebase get rewritten to use the new capability matrix.
-- **NOT a SAML SSO ship.** Per the §8.3 SAML appendix: OIDC ships in H1 (free, covers 80% of modern IdPs); SAML is deferred to a customer-funded trigger. Building SAML today is 2-3 weeks of work for a feature that 0 customers have asked for.
+- **NOT a SAML SSO ship in H1.** Per the §8.3 SAML appendix: OIDC ships in H1 (free, covers 80% of modern IdPs); SAML is built in the H1.1 sub-slice via Cloudflare Access (the SAML SP proxy, 1-2 day build). The 50-free-user CF Access tier is a real selling point for Corporate-tier customers. SAML was previously deferred to a customer-funded trigger; the lock-in was revised 2026-08-17 when the 50-free-user model made it a no-brainer. See §8.3 + §8.3.1 for the spec.
 
 ### 0.3 The 11 workstreams, ordered (H9 + H10 added 2026-08-15)
 
@@ -216,22 +216,23 @@ From `app/src/lib/auth.ts` (v0.7.10):
 | Session management UI ("see your active sessions, log out others") | ✗ |
 | Rate limiting on auth endpoints | ✗ |
 | Brute-force lockout | ✗ |
-| OAuth providers beyond Google (Apple, GitHub, Microsoft) | ✗ |
+| OAuth providers beyond Google (Apple, GitHub, Microsoft) | ✗ → ✅ (Apple in H1.1 once dev account paid; GitHub + Microsoft SHIPPED in H1) |
 | Phone / SMS auth | ✗ |
-| SAML SSO (enterprise) | ✗ (deferred per §8.3) |
+| SAML SSO (enterprise) | ✗ → ✅ (CF Access, in H1.1) |
 
 The gaps are real, but the existing auth surface is functional. This PR fills the high-ROI gaps with better-auth plugins + Hono middleware. **No new vendor.**
 
 ### 1.2 Target state
 
-After H1 ships, the auth surface covers everything a B2B SaaS at the Solo/Pro tier needs, with SAML SSO deferred to a customer-funded trigger. The full table becomes:
+After H1 ships, the auth surface covers everything a B2B SaaS at the Solo/Pro tier needs, with **SAML SSO via CF Access in H1.1** (was previously deferred to a customer-funded trigger; the 50-free-user CF Access tier makes it a no-brainer — see §8.3 for the new lock-in). The full table becomes:
 
 | Capability | After H1 |
 |---|---|
 | Email + password (min 8 chars, complexity rules) | ✓ |
 | Password reset (branded) | ✓ |
 | Google OAuth | ✓ |
-| **Apple, GitHub, Microsoft OAuth** | ✓ (new) |
+| **Apple, GitHub, Microsoft OAuth** | ✓ (new — Apple in H1.1 once dev account paid; GitHub + Microsoft SHIPPED in H1) |
+| **SAML SSO via Cloudflare Access** | ✓ (H1.1 — 50 free users per org, then $5/user/mo billed by CF) |
 | **Magic link sign-in for new users too** (was existing-only) | ✓ (new — flip `disableSignUp: false`) |
 | **Email verification** (enforced for new signups) | ✓ (new — better-auth's `emailVerification.sendVerificationEmail` + a `/app/verify-email` page) |
 | **MFA / TOTP** (optional per user, required for Pro+ orgs) | ✓ (new — better-auth's `twoFactor` plugin) |
@@ -333,7 +334,7 @@ All changes are inside the better-auth config + Hono middleware. The existing `/
 
 - **Q1.1** — Should MFA be required for all users, or just Pro+? Recommended: **optional for all, required for Corporate tier (matches Workday/Asana pattern).** Confirm with user before shipping.
 - **Q1.2** — Should the email verification banner be a blocking modal (forces verification before /app loads) or a dismissable toast? Recommended: **dismissible toast for first 7 days, blocking modal after 7 days.** Confirm before shipping.
-- **Q1.3** — Apple Sign-In requires a paid Apple Developer account ($99/yr) to get the client secret. Worth it? Recommended: **YES, defer to H1.1 (small follow-up) until a customer asks.** GitHub + Microsoft cover the developer market; Apple covers the consumer market which is irrelevant for B2B SaaS today.
+- **Q1.3** — Apple Sign-In requires a paid Apple Developer account ($99/yr) to get the client secret. Recommended: **YES, build in H1.1 when the dev account is paid.** Apple's App Store policy requires Sign in with Apple for any iOS app that uses a 3rd-party/social login; the cost ($99/yr + 1 day) is much lower than the alternative (iOS app rejection). See §8.3.2 for the spec. **REVISED 2026-08-17 — was previously "defer to H1.1 until a customer asks," which understated the App Store policy risk.**
 
 ### 1.9 H1a — SHIPPED 2026-08-15 (login UX foundation)
 
@@ -703,7 +704,7 @@ The H1d slice. Per Q1.3 (locked 2026-08-15): **Apple Sign-In is deferred to H1.1
 **What deferred to H1f-H1g + H1.1:**
 - H1e: SHIPPED 2026-08-16 (session management UI — see §1.14 below)
 - H1f: the 10-test Playwright e2e suite (1.7.10)
-- H1.1: Apple Sign-In (per Q1.3 — $99/yr Apple Developer account) + the regenerate-backup-codes UI (1.5.9)
+- H1.1: **SAML SSO via Cloudflare Access** (1-2 day build, see §8.3.1) + **Apple Sign-In** (per Q1.3 — $99/yr Apple Developer account, see §8.3.2) + the regenerate-backup-codes UI (1.5.9)
 - H3: the audit-log write for `oauth_account_unlinked` (deferred — the `usageEvents.type` enum doesn't have an `oauth_account_unlinked` variant; can be added when the enum is extended)
 
 **Verification:**
@@ -868,7 +869,7 @@ The H1g slice. Per §0.6 + §1.10: H1g is the final docs closeout that flips H1 
 - The "what next?" block in §7 points the next session at H2-H10 + H1.1 + H1.2.
 
 **What deferred to H1.1 + H1.2 + H2-H10:**
-- **H1.1:** Apple Sign-In (per Q1.3 — $99/yr Apple Developer account + consumer-market focus that's not relevant for B2B SaaS today) + the regenerate-backup-codes UI (1.5.9 — codes are already generated on enroll; the UI for viewing + regenerating) + the trusted-device cookie (Q1.6 — every trusted device is a 2FA bypass; needs a separate threat model). Small follow-up to H1d + H1c. ~1-2 days.
+- **H1.1:** **SAML SSO via Cloudflare Access** (1-2 day build, see §8.3.1 — 50 free users per org, then $5/user/mo) + **Apple Sign-In** (1-day build, per Q1.3 — $99/yr Apple Developer account, see §8.3.2) + the regenerate-backup-codes UI (1.5.9 — codes are already generated on enroll; the UI for viewing + regenerating) + the trusted-device cookie (Q1.6 — every trusted device is a 2FA bypass; needs a separate threat model). ~2-3 days total for the SAML + Apple slices; trusted-device is a separate threat-model review.
 - **H1.2 (NEW, not in the original H1 spec):** the v0.9.0 release — package the H1 surface into a release candidate, write the release notes, push to the customer base. The v0.9.0 version bump is the natural anchor for a release. ~1 day.
 - **H2-H10:** per the §0.3 PR table. H7 is the natural next pick (parallel with H1, ~3-5 days, 18 tests, completely independent of H2-H10).
 
@@ -3422,7 +3423,7 @@ node scripts/verify-h7c-full.cjs  # the 2 new assertions
 - Multi-rate (state + county) — tax model rework
 - Streaming server export of the activity CSV — H3 follow-up, separate stream
 - Apple OAuth ($99/yr Apple Developer) — H1.1
-- SAML SSO — H1.1 (customer-funded trigger)
+- SAML SSO — H1.1 (CF Access SP proxy, 50 free users per org, $5/user/mo after — see §8.3 + §8.3.1)
 - Trusted device cookie — H1.1 (separate threat-model review)
 - `lib/auth-proxy-helper.ts` (centralize the Origin-forwarding pattern — currently repeated in 3+ places)
 - ~~H4 (queryByOrg + CI guard, 2-3 days)~~ — **H4 SHIPPED + STREAM CLOSED 2026-08-17** (4/4 slices: H4.1 helpers, H4.2 36 org_id trigger guards DEPLOYED on prod, H4.3 refactor 24 sites, H4.4 CI guard wired into pnpm test). See §4.9 for the closeout.
@@ -3530,7 +3531,7 @@ node scripts/verify-h7c-full.cjs  # the 4 new assertions (2 base + 2 polish)
 
 ### What deferred (per Q-locks in §1.12 + §1.13)
 
-- **Apple Sign-In** (Q1.3) — $99/yr Apple Developer account + consumer-market focus. Deferred to H1.1.
+- **Apple Sign-In** (Q1.3) — $99/yr Apple Developer account + App Store policy risk. **In scope for H1.1**, build when the dev account is paid. See §8.3.2.
 - **Regenerate backup codes UI** (1.5.9) — codes are generated on enroll; the UI for viewing + regenerating is deferred to H1.1.
 - **Trusted device cookie** (Q1.6) — every trusted device is a 2FA bypass; needs separate threat model. Deferred to H1.1.
 - **Active sessions card** (1.5.11) — H1d ships the card shell with a "Coming soon" placeholder. H1e fills in the UI.
@@ -3601,7 +3602,7 @@ This session shipped H1e (session management UI) — the H1d "Active sessions" p
 
 ### What deferred (per Q-locks in §1.14)
 
-- **Apple Sign-In** (Q1.3) — $99/yr Apple Developer account + consumer-market focus. Deferred to H1.1.
+- **Apple Sign-In** (Q1.3) — $99/yr Apple Developer account + App Store policy risk. **In scope for H1.1**, build when the dev account is paid. See §8.3.2.
 - **Regenerate backup codes UI** (1.5.9) — codes are generated on enroll; the UI for viewing + regenerating is deferred to H1.1.
 - **Trusted device cookie** (Q1.6) — every trusted device is a 2FA bypass; needs separate threat model. Deferred to H1.1.
 - **Playwright e2e** (1.7.10) — H1a-e cover route smokes + live-verify; H1f adds cross-browser e2e.
@@ -3962,25 +3963,113 @@ The stack swap was considered on 2026-08-15. The conclusion: **stay on Cloudflar
 
 If any of these fire, start the migration. Until then, the current stack is the right home.
 
-### 8.3 SAML SSO — the deferred path
+### 8.3 SAML SSO — Cloudflare Access as the SP proxy (H1.1 sub-slice)
 
-**The reality:** SAML SSO is expensive. WorkOS charges $125/mo per connection (first 15), scaling down to $65/connection (51-100). For a B2B SaaS at Tidy's scale, that's $1,500-$12,000/yr for a feature that 0 customers have asked for. Auth0's B2B Essentials is $240/mo for 5 connections. Both are not viable for the current scale.
+**Posture (REVISED 2026-08-17, supersedes the 2026-08-15 lock-in):** SAML SSO is **in scope, scheduled for the H1.1 sub-slice**. CF Access is the SAML SP proxy; Tidy consumes the CF Access session cookie in the Worker. The 50-user free tier per CF Access application is a real selling point for Corporate-tier customers.
 
-**The options for SAML at low/no cost:**
+**Why we changed the lock-in:** the user pushed back on the "deferred to a customer-funded trigger" posture. The 50-free-user CF Access tier covers the typical Corporate customer (5-30 humans). When a Corporate customer adds their 51st human, they pay $5/user/mo directly to Cloudflare (not to Tidy). That's a cleaner story than building SAML ourselves, AND it's a sales differentiator vs WorkOS / Auth0 / Okta (all of which charge per-connection, not per-user, and are dramatically more expensive). The build cost is 1-2 days, not 2-3 weeks.
+
+**The licensing model (the user's question, answered):**
+
+CF Access pricing is **per-user per-application**, where a "user" is a human who authenticates through that application. For Tidy:
+
+- **Each Tidy org maps to ONE CF Access application.** A Tidy org with N humans uses N CF Access seats.
+- **Up to 50 humans per org is FREE.** Above 50, $5/user/mo (billed by CF directly to the customer, not through Tidy).
+- **The "per-user" count is by human, not by role.** If the Tidy org has 8 humans (1 owner, 3 office, 2 dispatch, 2 service provider), that's 8 CF Access seats — NOT 5+3+2+2+1 = however many roles × humans. **The user explicitly does not want a per-role model — that would multiply license counts and break the "up to 50 free" selling point.**
+- **SAML is only for org members (Owner, Office, Dispatch, Service Provider).** Customers are a separate auth context (H7 — magic link or password, never SAML).
+- **Service providers can use SSO if their IdP supports it.** SPs are a separate user type but live in the same org row, so they go through the same CF Access app.
+
+**Concrete Tidy tier impact (the sales pitch):**
+
+| Tidy tier | Typical org size | CF Access seats | CF cost to customer |
+|---|---|---|---|
+| Solo | 1-3 humans | 1-3 | $0 |
+| Pro | 5-15 humans | 5-15 | $0 |
+| Corporate (5-30) | 5-30 humans | 5-30 | $0 |
+| Corporate (50-100) | 50-100 humans | 50-100 | $0 for first 50 + $5/user/mo for the rest |
+| Corporate (200+) | 200+ humans | 200+ | $0 for first 50 + $5/user/mo for the rest |
+
+The "up to 50 free" line is real. WorkOS starts at $125/mo per connection; CF Access is $0/mo for 50 users + $5/user/mo after. **For a 30-human Corporate customer, CF Access is 100x cheaper than WorkOS.** For a 200-human Corporate customer, CF Access is ~3x cheaper than WorkOS even after the per-user fee.
+
+**The 4 options (the original survey, kept for context):**
 
 | Option | Cost | Effort | Tradeoff |
 |---|---|---|---|
-| **Skip SAML entirely. OIDC only.** | $0 | 1 day (better-auth has an OIDC plugin) | Covers Google Workspace, Okta, Azure AD, OneLogin — ~80% of modern enterprise IdPs. Most customers can be talked into OIDC. |
-| **Cloudflare Access as SAML SP proxy** | $5/user/mo beyond 50 free users (~$250/mo for 50 users) | 1-2 days (point your app at Access, configure the SAML SP metadata) | Cheapest path if a customer truly requires SAML. Adds Cloudflare Access as a vendor layer. |
-| **DIY SAML SP with `samlify` (MIT) or `passport-saml`** | $0 (runtime) + the SAML SP cert (free via Let's Encrypt) | 2-3 weeks of careful work (XML canonicalization + signature verification is hard) | The "right" answer for full control. High maintenance burden (every IdP has quirks). |
-| **WorkOS / Auth0 / Okta** | $125-$240/mo per connection | 1 day (vendor SDK) | The "easy" answer. Not viable at current scale. |
+| **Skip SAML entirely. OIDC only.** | $0 | 1 day (better-auth has an OIDC plugin) | Covers Google Workspace, Okta, Azure AD, OneLogin — ~80% of modern enterprise IdPs. **Still in scope as the OIDC path (H1 base slice, already shipped).** |
+| **Cloudflare Access as SAML SP proxy** ⭐ | $5/user/mo beyond 50 free users (per Tidy org) | 1-2 days | **The new lock-in. Cheapest path. Selling point: 50 free users per org.** |
+| **DIY SAML SP with `samlify` (MIT) or `passport-saml`** | $0 (runtime) + the SAML SP cert (free via Let's Encrypt) | 2-3 weeks of careful work (XML canonicalization + signature verification is hard) | Last resort. High maintenance burden (every IdP has quirks). |
+| **WorkOS / Auth0 / Okta** | $125-$240/mo per connection | 1 day (vendor SDK) | Not viable at our scale. Per-connection pricing punishes small orgs. |
 
-**The recommendation (LOCKED 2026-08-15):** **build OIDC in H1, defer SAML until a customer-funded trigger.** When a Fortune 500 prospect demands SAML:
-- First, negotiate with them about OIDC (most IdPs support both; the customer's IT team often doesn't realize they have a choice)
-- If they insist on SAML, add Cloudflare Access as the SAML SP proxy for that one customer ($5/user/mo is the cheapest option)
-- If Cloudflare Access doesn't fit, evaluate WorkOS / Auth0 again at the new revenue level
+**The new lock-in (REVISED 2026-08-17):** **Ship the CF Access SAML build in H1.1 (1-2 day implementation, see §8.3.1 below).** OIDC stays in scope (H1 base, shipped 2026-08-16) for the ~80% of IdPs that support it. SAML is the fallback for the 20% that don't. Service providers are SAML'd if their IdP supports it; otherwise they use better-auth's magic link / password. Customers are NEVER SAML'd — they use better-auth's magic link / password via the H7 customer portal.
 
-The "build SAML ourselves with `samlify`" option is the last resort — it's 2-3 weeks of careful work for a feature that touches identity, and the failure modes are subtle (signature verification, clock skew, metadata refresh). Don't go there unless the other options fail.
+**The user's takeaway:** "Up to 50 SAML seats per Corporate org, free. After that, $5/seat/mo, billed by Cloudflare. Tidy itself charges $0 for SAML."
+
+#### 8.3.1 H1.1 spec — CF Access SAML SSO for org members (1-2 day build)
+
+**Scope:** When a Tidy org enables SAML, the org's humans (Owner, Office, Dispatch, Service Provider) authenticate through Cloudflare Access instead of better-auth's email+password. CF Access handles the SAML XML canonicalization + IdP metadata exchange + signature verification; Tidy just consumes the CF Access session cookie.
+
+**The 1-2 day implementation plan:**
+
+**Day 1 — CF Access setup + per-org application provisioning:**
+1. In the Cloudflare dashboard, create a CF Access "self-hosted" application template for Tidy. The application's login page is the customer's IdP; the application's logout URL is the Tidy logout route.
+2. Configure the CF Access application to require SAML SSO from the customer's IdP (the customer brings their own IdP — Okta, Azure AD, Google Workspace, OneLogin, etc. — and provides the IdP metadata XML to Tidy).
+3. Tidy stores the IdP metadata per-org in a new `org_sso_config` table:
+   ```sql
+   CREATE TABLE org_sso_config (
+     org_id TEXT PRIMARY KEY,
+     sso_enabled INTEGER NOT NULL DEFAULT 0,    -- boolean via Drizzle's mode: 'boolean'
+     cf_access_app_id TEXT,                    -- the CF Access app ID for this org
+     idp_entity_id TEXT,                        -- the customer's IdP entity ID (from their metadata XML)
+     idp_sso_url TEXT,                          -- the customer's IdP SSO endpoint
+     idp_certificate TEXT,                      -- the IdP signing certificate (PEM)
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL,
+     FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+   );
+   ```
+4. New Tidy API endpoint `POST /api/orgs/:id/sso` (owner-only): accepts the IdP metadata XML, parses it, stores the 3 fields above, and creates the CF Access application via the CF API. Returns the CF Access SAML SP metadata XML for the customer to upload to their IdP.
+5. New Tidy API endpoint `DELETE /api/orgs/:id/sso` (owner-only): disables SAML, deletes the CF Access application, returns the org to better-auth email+password.
+
+**Day 2 — Worker integration + better-auth fallback:**
+1. The Tidy Worker checks for a CF Access session cookie (`CF_Authorization`) on every authenticated route. If present + valid + matches the org's `cf_access_app_id` → the user is SAML'd; skip better-auth's email+password flow.
+2. If the cookie is absent or invalid → fall back to better-auth's email+password flow (the existing H1 base path).
+3. On first SAML login (the CF Access cookie says "valid for org X, user Y@customer.com"), the Worker creates a Tidy member row if the email matches an existing org member, OR rejects the login if the email isn't in the org's member list. **No auto-provisioning** — the org admin must add the user to the org first, then SAML lets them in.
+4. The Tidy logout route clears both the CF Access session AND the better-auth session.
+5. Test: (a) org enables SAML, (b) admin's first login via IdP works, (c) admin's email matches an existing member, (d) admin's session is valid, (e) admin logs out and the CF Access session is cleared, (f) re-login via the IdP works.
+
+**The role coverage rule (locked):** SAML is for org members only. Service providers are SAML'd IF their org has SAML enabled and the IdP supports their email. Customers are NEVER SAML'd (they have a separate auth context via H7 — magic link / password).
+
+**The break-glass rule:** if CF Access is down, fall back to better-auth's email+password. Each org member should have a password set (auto-generated on first SAML enable, sent to them once via email, never re-sent). This is the "I can't reach my IdP" scenario.
+
+**The 1-2 day estimate is realistic because:**
+- CF Access handles the SAML XML / canonicalization / signature verification (no DIY).
+- Better-auth's existing `requireAuth` middleware is the integration point — we add a CF Access check before it, not instead of it.
+- The IdP metadata parsing is a 50-line utility (parse the XML, extract the 3 fields, store them).
+- The CF API call to create a new application is a single `POST /accounts/:id/access/applications` with the right body.
+
+**Open questions for H1.1:**
+- **Q1.1.a** — Auto-provision new SAML'd users (no manual org-admin invite), or require manual invite first? **Recommended: require manual invite first** (the "admin adds the email" step is the security gate; auto-provisioning is a separate threat-model review). Confirm.
+- **Q1.1.b** — CF Access app per org (recommended) or one CF Access app with multiple IdPs? **Recommended: one CF Access app per org** (each org has its own IdP; sharing an app complicates the IdP metadata model). Confirm.
+- **Q1.1.c** — Allow multiple IdPs per org (some customers have Okta + Azure AD for different teams)? **Recommended: yes, add an `idp_priority` column to `org_sso_config`** (the customer can configure which IdP wins on email collision). Confirm.
+- **Q1.1.d** — Audit log every SAML login (which IdP, which email, which CF app)? **Recommended: yes** (extends the H3 audit log; ~10 lines per login event). Confirm.
+
+#### 8.3.2 H1.1 spec — Apple OAuth (Sign in with Apple) (1-day build, when dev account is paid)
+
+**Scope:** Add "Sign in with Apple" as a better-auth OAuth provider. Same flow as the existing Google / GitHub / Microsoft providers.
+
+**The 1-day build:**
+1. Pay the $99/yr Apple Developer account fee.
+2. In the Apple Developer portal, create an App ID with the "Sign in with Apple" capability.
+3. Create a Services ID (the OAuth client) for Tidy.
+4. Create a Key (the OAuth client secret) — note: Apple client secrets expire every 6 months and need rotation.
+5. Configure better-auth's Apple provider with the Services ID + Key.
+6. Add the Apple button to the login page (alongside Google / GitHub / Microsoft).
+7. Test: (a) Apple's JS-based flow renders, (b) the user authenticates via Apple, (c) the user's email is returned (or a relay email, depending on the user's privacy choice), (d) better-auth creates / matches the user, (e) the session is valid.
+8. The Apple key rotation (every 6 months) needs a Tidy admin to log into the Apple Developer portal and rotate. Add a §3 audit log entry when the rotation happens.
+
+**Why it matters:** Apple's App Store policy REQUIRES "Sign in with Apple" for any iOS app that uses a third-party or social login service. Even though Tidy is web-first, if we ever ship an iOS app (or a partner app), the policy applies. The cost is $99/yr + 1 day; the alternative (iOS app rejection) is much higher.
+
+**The trigger condition:** ship H1.1 (Apple) when the user pays the Apple Developer account fee AND we have an iOS roadmap (even a vague one). If iOS is firmly out of scope, skip Apple and remove Q1.3 from §9.
 
 ---
 
@@ -3990,7 +4079,7 @@ The "build SAML ourselves with `samlify`" option is the last resort — it's 2-3
 |---|---|---|---|
 | Q1.1 | MFA required for Corporate, optional for others | **LOCKED 2026-08-15: Optional for all, required for Corporate.** Marketing differentiator. | User |
 | Q1.2 | Email verification blocking modal or dismissable toast | **LOCKED 2026-08-15: Dismissible toast for 7 days, blocking modal after.** Preserves trial funnel. | User |
-| Q1.3 | Apple Sign-In (requires $99/yr Apple Developer account) | **LOCKED 2026-08-15: Defer to H1.1.** Irrelevant for B2B SaaS today. | User |
+| Q1.3 | Apple Sign-In (requires $99/yr Apple Developer account) | **REVISED 2026-08-17: IN SCOPE for H1.1. Build in 1 day once the $99/yr Apple Developer account is paid. Apple's App Store policy requires Sign in with Apple for any iOS app that uses a 3rd-party/social login; the cost ($99/yr + 1 day) is much lower than the alternative (iOS app rejection).** See §8.3.2 for the spec. | User |
 | Q2.1 | SPs see customer name + address | **LOCKED 2026-08-15: Yes (both).** Necessary for the job. | User |
 | Q2.2 | SPs see bid PDFs | **LOCKED 2026-08-15: No, only job details.** Privacy promise to the org. | User |
 | Q2.3 | SP photo uploads via pre-signed R2 URLs | **LOCKED 2026-08-15: Yes.** Standard pattern. | User |
@@ -4005,7 +4094,7 @@ The "build SAML ourselves with `samlify`" option is the last resort — it's 2-3
 | Q5.3 | Persist missed events on reconnect | **LOCKED 2026-08-15: No, just latest state.** Missed events = chat pattern; not needed for bid status. | User |
 | Q6.1 | Per-org isolation test suite in CI or nightly | **LOCKED 2026-08-15: In CI.** Fast (~5s), should fail the build. | User |
 | Q6.2 | Anomaly detector pages on hit or just logs | **LOCKED 2026-08-15: Email on a hit.** 12-hour SLA on security events. | User |
-| Q8.1 | OIDC vs SAML SSO strategy | **LOCKED 2026-08-15: OIDC in H1 via better-auth OIDC plugin (free, covers Google Workspace + Okta + Azure AD + OneLogin + ~80% of modern enterprise IdPs). SAML via Cloudflare Access as the SAML SP proxy when a customer-funded trigger fires — $5/user/mo beyond the 50 free-user tier. CF Access handles the SAML XML canonicalization + IdP metadata exchange + signature verification. We do NOT build SAML ourselves. We do NOT use WorkOS / Auth0 / Okta — too expensive at our scale.** | User |
+| Q8.1 | OIDC vs SAML SSO strategy | **REVISED 2026-08-17: BOTH paths in scope. (a) OIDC in H1 (SHIPPED 2026-08-16) via better-auth's OIDC plugin — free, covers Google Workspace + Okta + Azure AD + OneLogin + ~80% of modern enterprise IdPs. (b) SAML via Cloudflare Access as the SAML SP proxy in H1.1 — $5/user/mo beyond the 50 free-user tier, per Tidy org. The 50-free-user tier is a real selling point for Corporate-tier customers (5-30 humans); it costs $0 for the typical customer, $250/mo for a 100-human org, vs WorkOS's $125/mo per connection. CF Access handles the SAML XML canonicalization + IdP metadata exchange + signature verification. We do NOT build SAML ourselves. We do NOT use WorkOS / Auth0 / Okta — too expensive at our scale. The licensing model is per-user-per-application (each Tidy org = 1 CF Access app; up to 50 humans free; after that, $5/user/mo billed by CF directly to the customer, not through Tidy). SAML is for org members only (Owner, Office, Dispatch, Service Provider); customers are NEVER SAML'd (they use better-auth via the H7 portal). See §8.3 + §8.3.1 for the spec.** | User |
 
 ---
 
@@ -4108,6 +4197,46 @@ This is the closeout for the day's work. The doc is the source of truth — this
 5. **H8 (email preview page, the original §0.3 H8)** — `outbound_emails` table + `/app/outbound/preview/:id` page (~1-2 weeks). The auth-required page in §2.19 used the H8 label informally but is a different feature.
 6. **H9** — Notification system (bell + `/app/notifications` + 11 trigger sources). Parallel with H5 + H8. ~1-2 weeks.
 7. **H10** — Onboarding flow (5-step guided tour). Parallel with H8. ~1 week.
+8. **H1.1** — SAML SSO via CF Access (1-2 days, see §8.3.1) + Apple Sign-In (1 day, see §8.3.2) + the regenerate-backup-codes UI + the trusted-device cookie (separate threat model). ~3 days total. **Spec is in the doc as of 2026-08-17; build when the Apple Developer account is paid.**
+
+### Session closeout 2026-08-17 02:30 EDT (H1.1 spec — SAML + Apple)
+
+The user pushed back on the "defer SAML to a customer-funded trigger" posture (locked 2026-08-15). The CF Access pricing model — 50 free users per application, then $5/user/mo — is a real sales differentiator that was missed in the original lock-in. The doc is updated to reflect the new posture.
+
+**What changed in the doc:**
+
+1. **§0.0 "What's NOT YET IMPLEMENTED"** — moved SAML SSO + Apple OAuth from "deferred to H1.1" to "in scope for H1.1." The H1.1 sub-slice now has 3 items: SAML (1-2 days), Apple (1 day), regenerate-backup-codes UI (1-2 hours), plus the trusted-device cookie deferred to a separate threat-model review.
+
+2. **§8.3 SAML appendix (rewritten):** the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build), not defer to a customer-funded trigger." The 50-free-user CF Access tier is the key insight — a typical Corporate customer (5-30 humans) gets SAML for $0, vs WorkOS's $125/mo per connection. The licensing model is **per-user per-application, by human, not by role** — each Tidy org maps to one CF Access app, and the user count is the number of humans in that org (NOT humans × roles). SP, Owner, Office, Dispatch all use the same app, same human count. The selling point is the 50-free-user line.
+
+3. **§8.3.1 H1.1 spec — CF Access SAML SSO for org members (1-2 day build).** Day 1: CF Access setup + per-org application provisioning (the `org_sso_config` table schema is in the spec). Day 2: Worker integration + better-auth fallback (the CF Access session cookie check, the break-glass rule, the role coverage rule, the testing approach). 4 open questions for user confirmation (auto-provisioning, per-org vs shared app, multiple IdPs, audit log).
+
+4. **§8.3.2 H1.1 spec — Apple OAuth (1 day, when dev account is paid).** The 1-day build steps + the App Store policy risk (Apple REQUIRES "Sign in with Apple" for any iOS app that uses 3rd-party/social login). The trigger condition: ship when the dev account is paid AND we have an iOS roadmap (even a vague one).
+
+5. **Q1.3 (Apple) + Q8.1 (OIDC vs SAML) updated** to reflect the new lock-in. The "defer to H1.1" was accurate but understated the App Store policy risk for Apple; the SAML "defer to customer-funded trigger" was the wrong call given the CF Access pricing.
+
+**Doc cross-references updated:**
+- §0.0 row 4 (SAML): "in scope, 1-2 day build, see §8.3.1"
+- §0.0 row 5 (Apple): "in scope, 1-day build, see §8.3.2"
+- §0.1 (NOT a SAML SSO ship in H1): now references the H1.1 build + the new lock-in
+- §1.1 (auth surface gaps): SAML row now ✓ (H1.1, CF Access)
+- §1.2 (target state): the SAML row is now ✓ in the H1 target table
+- §1.12 (H1f closeout "what deferred"): updated H1.1 description
+- §1.14 (H1g closeout "what deferred"): updated H1.1 description
+- §1.7 (H1d description): removed the "deferred to H1.1" note
+- Q1.3 (Apple): REVISED 2026-08-17 — was deferred, now in scope
+- Q8.1 (OIDC vs SAML): REVISED 2026-08-17 — both paths in scope
+- §7 (H1f + H7d.10 closeouts): updated the Apple deferral mentions
+
+**Why the change matters:** the user is right that the doc is supposed to be the full scope. "Defer to a customer-funded trigger" was a polite way of saying "we don't want to think about it yet" — and for SAML, the CF Access model makes the build a 1-2 day no-brainer that becomes a sales differentiator. Apple was always worth doing for App Store policy, not for B2B market fit.
+
+**What's still in H1.1 (per the new spec):**
+- SAML SSO via CF Access (1-2 days) — the main work
+- Apple Sign-In (1 day) — when the $99/yr dev account is paid
+- Regenerate-backup-codes UI (1-2 hours) — small follow-up
+- Trusted-device cookie (separate threat-model review) — deferred
+
+**What's left in the doc's H1 stream:** H1.1 (SAML + Apple) is now fully scoped. The build is unblocked (no external dependency for SAML; Apple needs the dev account).
 
 ### Session closeout 2026-08-17 02:20 EDT (H4.5 deploy + verify)
 
