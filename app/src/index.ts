@@ -520,7 +520,22 @@ app.route('/app/customers/contracts', appCustomersContracts);
 // /app/team/roster (linked from the Overview's "View roster" CTA).
 app.route('/app/team', appTeamOverview);
 app.route('/app/api/team/clock-status', apiTeamClockStatus);
+// v2 M2+ H3a (2026-08-16) — Activity feed API. 2 routes:
+//   GET /app/api/team/activity          — paginated feed (the table)
+//   GET /app/api/team/activity/top-users — per-user breakdown card
+// See DB-HARDEN.md §3.4 for the spec + lib/activity.ts for
+// the helper. The page at /app/team/activity (added in H3a,
+// see app-team-activity.ts) consumes these.
+import apiTeamActivity from './routes/api-team-activity';
+app.route('/app/api/team/activity', apiTeamActivity);
 app.route('/app/team/roster', appTeamRoster);
+// v2 M2+ H3a (2026-08-16) — Activity page. /app/team/activity
+// is the per-org event feed (usageEvents + auditLog +
+// service_provider_audit_log merged). Filter bar + table +
+// per-user breakdown card. See DB-HARDEN.md §3.5 + the
+// app-team-activity.ts file header for the full spec.
+import appTeamActivity from './routes/app-team-activity';
+app.route('/app/team/activity', appTeamActivity);
 // v2 M1 PR3 (2026-08-14) — Crews build-out. 6 new endpoints
 // (POST/GET/DELETE /api/crews, POST/DELETE /api/crews/:id/members,
 // POST /api/crews/:id/members/swap) + the default-lead picker

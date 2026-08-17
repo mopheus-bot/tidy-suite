@@ -1408,6 +1408,13 @@ export const usageEvents = sqliteTable(
   (t) => ({
     orgCreatedIdx: index('usage_events_org_created_idx').on(t.orgId, t.createdAt),
     orgTypeIdx: index('usage_events_org_type_idx').on(t.orgId, t.type),
+    // v2 M2+ H3a (2026-08-16) — per-user hot path for the activity
+    // page. Covers "user X's activity in the date range" +
+    // the per-user breakdown card. user_id is the leading column
+    // (more selective than org_id in the per-user path); created_at
+    // is second (matches the ORDER BY for the page).
+    // Migration 0054.
+    userIdCreatedIdx: index('usage_events_user_id_idx').on(t.userId, t.createdAt),
   })
 );
 

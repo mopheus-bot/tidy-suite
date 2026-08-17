@@ -63,6 +63,7 @@ app.use('*', async (c, next) => {
 /** The 3 sub-nav items, in the order they appear on the team sub-pages. */
 const TEAM_SUBNAV_ITEMS: Array<{ label: string; href: string }> = [
   { label: 'Members', href: '/app/team/roster' },
+  { label: 'Activity', href: '/app/team/activity' },
   { label: 'Crews', href: '/app/team/crews' },
   { label: 'Service providers', href: '/app/team/service-providers' },
 ];

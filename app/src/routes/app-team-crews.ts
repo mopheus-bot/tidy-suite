@@ -316,6 +316,7 @@ function renderCrewsPage(opts: RenderOpts): string {
 
     <nav class="team-subnav" aria-label="Team sections">
       <a class="team-subnav-item" href="/app/team/roster">Members</a>
+      <a class="team-subnav-item" href="/app/team/activity">Activity</a>
       <a class="team-subnav-item active" href="/app/team/crews">Crews</a>
       <a class="team-subnav-item" href="/app/team/service-providers">Service providers</a>
     </nav>
