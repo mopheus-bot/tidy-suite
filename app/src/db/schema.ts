@@ -1448,6 +1448,15 @@ export const usageEvents = sqliteTable(
         'session_revoked',         // H1e (H7d.10 polish) — revoke an active session
         'two_factor_disabled',     // H1.1 (H7d.10 polish) — disable 2FA
         'backup_codes_regenerated', // H1.1 (H7d.10 polish) — regenerate backup codes
+        // v2 M2+ H8.1 (2026-08-17) — H8 email preview page events.
+        // `email_composed` = a new draft was created (the compose
+        // endpoint). `email_sent` = the email was sent (the send
+        // endpoint). `email_cancelled` = the draft was discarded.
+        // `email_drafted` = an existing draft was updated.
+        'email_composed',
+        'email_sent',
+        'email_cancelled',
+        'email_drafted',
       ],
     }).notNull(),
     // Free-form metadata. e.g. for `bid_status_changed`: { from: 'sent', to: 'won' }.
@@ -3078,5 +3087,130 @@ export const orgSsoConfig = sqliteTable(
     cfAppIdx: index('org_sso_config_cf_access_app_id_idx').on(
       t.cfAccessAppId
     ),
+  })
+);
+
+// -----------------------------------------------------------------------------
+// v2 M2+ H8.1 (2026-08-17) — outbound_emails for the email preview page.
+//
+// Per DB-HARDEN.md §7.3 (H8.1 sub-slice spec — Core data model + API):
+//   The H8 email preview page intercepts every operator-actionable
+//   email send. The flow: the route creates an `outbound_emails` row
+//   with status='draft', then 302s the operator to the preview page.
+//   The preview page shows the recipient, subject, body, and the
+//   dynamic variables. The operator can edit, then send/cancel/
+//   save-draft. The send endpoint transitions the row to status='sent'
+//   + writes the resend_message_id.
+//
+// Why a separate table (not just columns on email_log):
+//   - email_log is the human-readable history (per-org chronological,
+//     surfaced in the Outbound view). It's append-only.
+//   - outbound_emails is the pre-send composition (the draft + the
+//     variable snapshot). It's lifecycle-aware (draft → sent/cancelled/
+//     failed) + mutable (the operator can edit the draft before
+//     sending).
+//   - Two tables, two retention rules. email_log keeps a record of
+//     what was sent; outbound_emails keeps a record of what was
+//     composed (including the drafts that never went out).
+//
+// Why the variables are stored as JSON text (not individual columns):
+//   Each email template has its own variable shape (bidSent has
+//   bidTitle + shareUrl + totalCents, bidFollowup has bidTitle +
+//   dayBucket, etc.). The H8.1 spec captures this as a JSON
+//   snapshot of the dynamic fields. The preview page re-substitutes
+//   the variables in the body for the operator to review. The
+//   full template rendering is done in the Worker (in JS, via the
+//   email-templates.ts functions) — the table stores the rendered
+//   html/text + the variable snapshot for the audit trail.
+//
+// CHECK constraint on status: enforced at the SQL layer via the
+// migration (SQLite CHECK). The Drizzle enum also enforces it at
+// the type level.
+//
+// Migration 0062.
+// -----------------------------------------------------------------------------
+export const outboundEmails = sqliteTable(
+  'outbound_emails',
+  {
+    id: text('id').primaryKey(),
+    /** FK to organizations.id. CASCADE — see migration 0062. */
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /**
+     * The composing operator. RESTRICT — see migration 0062.
+     * The operator who composed the email cannot be hard-deleted
+     * while they have outbound_emails rows. Soft-delete the user
+     * first (the H1 sessions / H2 SP pattern).
+     */
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /**
+     * The template name (e.g. 'bidSent', 'bidFollowup',
+     * 'invoiceReminder'). Used to re-render the body in the preview
+     * page (the email-templates.ts functions look up by name).
+     */
+    template: text('template').notNull(),
+    /**
+     * The dynamic fields substituted into the template. JSON text.
+     * The preview page shows the variables as a read-only block so
+     * the operator can confirm the values look right.
+     */
+    variables: text('variables').notNull(),
+    /** The recipient email (rendered in the To: field). */
+    toAddress: text('to_address').notNull(),
+    /** The sender email (rendered in the From: field). */
+    fromAddress: text('from_address').notNull(),
+    /** The email subject (the operator can edit in the preview). */
+    subject: text('subject').notNull(),
+    /** The rendered HTML body. */
+    bodyHtml: text('body_html').notNull(),
+    /** The rendered plain-text body (the Resend/email provider prefers both). */
+    bodyText: text('body_text').notNull(),
+    /**
+     * The operator's optional personal note, prepended to the body
+     * on send. NULL by default. Set via the preview page's
+     * "Add a personal note" textarea.
+     */
+    personalNote: text('personal_note'),
+    /**
+     * 'draft' | 'sent' | 'cancelled' | 'failed'. CHECK constraint
+     * at the SQL layer. The compose endpoint sets 'draft'; the
+     * send endpoint transitions to 'sent' or 'failed'; the
+     * cancel endpoint transitions to 'cancelled'.
+     */
+    status: text('status', {
+      enum: ['draft', 'sent', 'cancelled', 'failed'],
+    })
+      .notNull()
+      .default('draft'),
+    /** Epoch ms when the email was successfully sent. NULL until then. */
+    sentAt: integer('sent_at', { mode: 'timestamp_ms' }),
+    /**
+     * The Resend / Cloudflare Email error message when status='failed'.
+     * NULL otherwise.
+     */
+    failureReason: text('failure_reason'),
+    /**
+     * The Resend / Cloudflare Email message ID after a successful
+     * send. NULL until then. Used for delivery status webhooks.
+     */
+    resendMessageId: text('resend_message_id'),
+    /** Standard audit timestamps. */
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /** "Show me this org's drafts" hot path. */
+    orgUserIdx: index('outbound_emails_org_user_idx').on(t.orgId, t.userId),
+    /** "Show me all drafts" filter. */
+    statusIdx: index('outbound_emails_status_idx').on(t.status),
+    /** "Newest first" sort for the outbound history page. */
+    createdAtIdx: index('outbound_emails_created_at_idx').on(t.createdAt),
   })
 );
