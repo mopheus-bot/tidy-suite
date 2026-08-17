@@ -27,6 +27,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, requireTier, type AppContext, generateId } from '../lib/auth-middleware';
 import { createRenewalBid } from '../lib/contract-renewal';
+import { updateByOrg } from '../lib/db-safety';
 
 const contractsApi = new Hono<AppContext>();
 
@@ -256,7 +257,7 @@ contractsApi.patch('/:id', async (c) => {
     updates.notes = body.notes;
   }
 
-  await db.update(schema.contracts).set(updates).where(eq(schema.contracts.id, id));
+  await updateByOrg(db, schema.contracts, org.id).set(updates).where(eq(schema.contracts.id, id));
   return c.json({ ok: true });
 });
 

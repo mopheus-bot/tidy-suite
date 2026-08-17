@@ -34,6 +34,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, type AppContext, generateId } from '../lib/auth-middleware';
+import { deleteByOrg } from '../lib/db-safety';
 
 const crewsApi = new Hono<AppContext>();
 
@@ -127,8 +128,8 @@ crewsApi.delete('/:id', async (c) => {
   // DELETE on crews removes the membership rows automatically.
   // The crew_membership_history rows are SET NULL on crew_id
   // (preserved across crew deletion).
-  const result = await db.delete(schema.crews)
-    .where(and(eq(schema.crews.id, id), eq(schema.crews.orgId, org.id)));
+  const result = await deleteByOrg(db, schema.crews, org.id)
+    .where(eq(schema.crews.id, id));
   // D1 doesn't return rowsAffected reliably; just return success.
   return c.json({ ok: true });
 });
@@ -235,7 +236,7 @@ crewsApi.delete('/:id/members/:userId', async (c) => {
     leftAt: now,
   });
   // Delete the current membership row
-  await db.delete(schema.crewMembers)
+  await deleteByOrg(db, schema.crewMembers, org.id)
     .where(eq(schema.crewMembers.id, cm.id));
   return c.json({ ok: true });
 });
@@ -283,7 +284,7 @@ crewsApi.post('/:id/members/swap', async (c) => {
       orgId: org.id, crewId: fromCrewId, userId,
       role: cm.role, joinedAt: cm.joinedAt, leftAt: now,
     });
-    await db.delete(schema.crewMembers).where(eq(schema.crewMembers.id, cm.id));
+    await deleteByOrg(db, schema.crewMembers, org.id).where(eq(schema.crewMembers.id, cm.id));
   }
   // Step 2: insert the new membership + history row
   try {

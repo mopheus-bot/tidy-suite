@@ -22,6 +22,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
+import { queryByOrg } from '../lib/db-safety';
 
 const bidTemplates = new Hono<AppContext>();
 
@@ -159,7 +160,7 @@ bidTemplates.post('/', async (c) => {
     createdAt: now,
     updatedAt: now,
   });
-  const rows = await db.select().from(schema.bidTemplates).where(eq(schema.bidTemplates.id, id)).limit(1);
+  const rows = await queryByOrg(db, schema.bidTemplates, org.id).where(eq(schema.bidTemplates.id, id)).limit(1);
   return c.json({ template: serializeTemplate(rows[0]!) }, 201);
 });
 
@@ -190,7 +191,7 @@ bidTemplates.patch('/:id', async (c) => {
     .set(updates)
     .where(and(eq(schema.bidTemplates.id, id), eq(schema.bidTemplates.orgId, org.id)));
 
-  const updated = await db.select().from(schema.bidTemplates).where(eq(schema.bidTemplates.id, id)).limit(1);
+  const updated = await queryByOrg(db, schema.bidTemplates, org.id).where(eq(schema.bidTemplates.id, id)).limit(1);
   return c.json({ template: serializeTemplate(updated[0]!) });
 });
 
