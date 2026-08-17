@@ -78,7 +78,7 @@ Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 | — | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | §5 of this doc (15 sub-slices: H5.1-5.7.4) |
 | — | **H5 polish sprint** (auto-reconnect backoff, customer-schedule mirror, topbar toast fan-out, SP+customer portal pills) | SHIPPED + DEPLOYED 2026-08-17 | §5.22 / §5.23 / §5.24 / §5.25 |
 | — | **H6 — RLS recheck** (security audit + swap-trigger decision) | SHIPPED 2026-08-17 (H6.1 + H6.2 + H6.3 + H6.4 done; decision: Path A — stay on Cloudflare) | §6 of this doc |
-| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §0.3 row 8; the auth-required side-slice (§2.19) used the H8 label informally but is a different feature |
+| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 IN PROGRESS (2026-08-17); H8.2-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
 | 13 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
 | 14 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
 
@@ -133,7 +133,7 @@ This milestone ships those.
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | ✅ **H5 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17** (15 sub-slices: H5.1-5.7 + H5.X.1 polish + H5.7.1-5.7.4 + H5.2.2 customer-schedule mirror) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
-| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8 (PLANNED) |
+| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 IN PROGRESS (2026-08-17); H8.2-H8.5 PLANNED. See §7. |
 | 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
 | **—** | **Auth-required branded page** (unplanned side-slice — closes the 401 gap the H7d.9 branded 404 fix missed) | "H8" (§2.19) | Small (~1 day) | ✅ SHIPPED + DEPLOYED 2026-08-16 |
@@ -7461,4 +7461,166 @@ Per §0.3, the remaining PR table items are H8 (email preview) + H9 (notificatio
 - **The "1 finding = seeded test" verification step is non-negotiable.** The H6.1 detector returned 1 finding on its 2nd run. A naive reading would have flagged a false positive. The verify script's seed-and-cleanup pattern is what made this verifiable. Any future "anomaly detector" (e.g., a H6.1.1 ML-based detector) should ship with the same seed-and-cleanup test, AND the closeout should call out which findings are real vs. test seeds.
 
 - **The "decision gate" framing converts a vague audit into a concrete choice.** §6.3's A/B/C structure made the H6 audit actionable: instead of "we're fine, but should we be more fine?" the answer is "Path A — continue the roadmap." The same structure would work for any future audit (e.g., an H8.1 audit for the email preview page, a H9.1 audit for the notifications system).
+
+---
+
+## 7. H8 — Email preview page (per UI-UX-ROADMAP.md §4.9)
+
+### 7.1 Why this is its own PR
+
+**The gap:** today, every email-send click goes directly to `trySendEmail()` (8 call sites in `app/src/routes/` + `app/src/lib/`). The email goes out within seconds. No preview, no confirmation, no ability to edit the fields. If `customer.contactEmail` is wrong, the email goes to the wrong person. If the template is broken, the email is broken. The operator has no chance to review.
+
+**The fix:** every operator-actionable email-send click intercepts at a new preview page before the email goes out. The page shows the recipient(s), sender, subject, body, and the dynamic variables that were substituted. The operator can edit the subject, the body, and add a personal note before sending.
+
+**Why H8 is launch-critical (per the user's 2026-08-16 competitive framing — "we want to compete with BidGuru and ZenMaid"):**
+
+- **Quality control.** The bid-send email is the highest-stakes moment. A wrong salutation, a broken link, a typo — these are lost sales. The preview page catches them.
+- **Personalization.** Operators want to add "Hey [name], looking forward to working with you!" before sending. Today they'd have to update the template (which affects all future sends). With the preview, they can personalize per-send without changing the template.
+- **Compliance.** For regulated industries (HIPAA, SOC 2), you need a record of what was sent. The `outbound_emails` table is the audit trail.
+- **Premium feel.** Every modern email tool (Mailchimp, HubSpot, ConvertKit, BidGuru, ZenMaid) has a preview-before-send step. Tidy not having one feels dated.
+
+**H8 depends on H3 (closed 2026-08-16, the activity log) for the audit log integration + H5 (closed 2026-08-17, Realtime) for any future "another operator is editing this draft" surface.** It runs in parallel with H9 (notifications) + H10 (onboarding) per the §0.3 PR table.
+
+### 7.2 The H8 sub-slice breakdown
+
+H8 is a 1-2 week slice per UI-UX-ROADMAP.md §4.9. Breaking it into 5 sub-slices keeps each session bounded + shippable:
+
+| # | Sub-slice | Scope | Effort | Status |
+|---|---|---|---|---|
+| H8.1 | **Core data model + API** | `outbound_emails` table + Drizzle schema + `/api/outbound/compose` + `/api/outbound/:id/{send,cancel,save-draft,GET}` + 5+ source-read + 5+ unit tests | ~1 day | 🟡 IN PROGRESS (this commit) |
+| H8.2 | **Preview page UI** | `/app/outbound/preview/:id` Hono page (Tidy-branded, edit-in-place, send/cancel/save-draft actions) + the `/app/outbound/history` page stub | ~1-2 days | ⏳ PLANNED |
+| H8.3 | **Call site refactor** | Refactor 4-5 operator-actionable call sites (`bids.ts:1587` bid-sent, `lost-bids-api.ts:188` re-engagement, `team.ts:214` team invite, `crew.ts:???` crew invite, `customer.ts:312` customer portal invite) to use `compose()` + 302 to preview. System-sent emails (cron followups, subscription confirmed, concierge notifications) stay direct. | ~1-2 days | ⏳ PLANNED |
+| H8.4 | **Tier gates** | Free + Solo = confirmation modal (subject only). Pro+ = full preview page. Business + Corporate = full preview + scheduled-send stub (future polish). | ~1 day | ⏳ PLANNED |
+| H8.5 | **Audit log integration** | Every `compose` / `send` / `cancel` / `save-draft` event writes to `usageEvents` with `type: 'email_composed' | 'email_sent' | 'email_cancelled' | 'email_drafted'`. The activity log page (H3) shows the full email history per org. | ~0.5 day | ⏳ PLANNED |
+
+**Why H8.1 is the right first sub-slice:** the preview page (H8.2) needs the compose endpoint to feed it. The call site refactor (H8.3) needs the compose endpoint to call. The tier gates (H8.4) need the send endpoint to gate. The audit log (H8.5) needs the events to log. H8.1 is the foundation — the other 4 sub-slices depend on it.
+
+**Cross-project lesson worth saving:** the H8.1 plan is similar to H6.1 — start with the data model + the API endpoints + the tests, then the UI + the integrations + the gates follow in order. Same pattern as H6 (H6.1 anomaly detector → H6.2 test suite → H6.3 narrative → H6.4 manual review). The "1-day sub-slice" cadence is the right rhythm for Tidy-sized scope.
+
+### 7.3 H8.1 sub-slice spec — Core data model + API
+
+**Scope:** the new `outbound_emails` table (migration 0062) + the Drizzle schema entry + the 5 API endpoints (`compose` + `send` + `cancel` + `save-draft` + GET-by-id) + the source-read + unit tests. **No UI in this sub-slice** (the preview page is H8.2). The endpoints are the foundation.
+
+**The data model (`migrations/0062_outbound_emails.sql`):**
+
+```sql
+CREATE TABLE outbound_emails (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,                  -- the operator composing
+  template TEXT NOT NULL,                 -- e.g. 'bidSent', 'bidFollowup', 'invoiceReminder'
+  variables TEXT NOT NULL,                -- JSON of the dynamic fields
+  to_address TEXT NOT NULL,
+  from_address TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body_html TEXT NOT NULL,
+  body_text TEXT NOT NULL,
+  personal_note TEXT,                     -- operator's optional note (prepended to body)
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'cancelled', 'failed')),
+  sent_at INTEGER,
+  failure_reason TEXT,
+  resend_message_id TEXT,                 -- the Resend / Cloudflare Email message ID after send
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (org_id) REFERENCES organizations(id),
+  FOREIGN KEY (user_id) REFERENCES user(id)
+);
+CREATE INDEX outbound_emails_org_user_idx ON outbound_emails(org_id, user_id);
+CREATE INDEX outbound_emails_status_idx ON outbound_emails(status);
+CREATE INDEX outbound_emails_created_at_idx ON outbound_emails(created_at);
+```
+
+**The Drizzle schema entry (`src/db/schema.ts`):** added to the `OUTBOUND` table group. Follows the same pattern as the other 38 org-scoped tables (per the H6.2 source-read test). The table is org-scoped (every consumer applies `eq(outboundEmails.orgId, orgId)`), and INSERTs include `orgId: org.id`.
+
+**The 5 API endpoints (mounted at `/api/outbound` per the §4.9 spec):**
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/api/outbound/compose` | `requireAuth` + `requireCapability('outbound.compose')` | Create a new `outbound_emails` row with `status='draft'` from a template + variables. Returns the row id. |
+| GET | `/api/outbound/:id` | `requireAuth` + `queryByOrg` | Fetch the composition (for the preview page or for a refresh). |
+| POST | `/api/outbound/:id/send` | `requireAuth` + `queryByOrg` | Send the email via `trySendEmail`. Sets `status='sent'` + `sent_at` + `resend_message_id`. Writes `usageEvents` row. |
+| POST | `/api/outbound/:id/cancel` | `requireAuth` + `queryByOrg` | Set `status='cancelled'`. No email sent. No `usageEvents` row (the spec §4.9 says no audit log entry for cancel). |
+| POST | `/api/outbound/:id/save-draft` | `requireAuth` + `queryByOrg` | Update the `subject` + `body_html` + `body_text` + `personal_note` fields. Set `status='draft'`. Used by the preview page's "Save as draft" action. |
+
+**The capability (`outbound.compose`):** added to the RBAC capability matrix (per `RBAC.md` §1.6). All 4 office roles (owner / admin / office / manager) have this capability. SP + customer do NOT have it (they don't send outbound emails from the portal — they receive them). The capability gate is at the `compose` endpoint only; the other 4 endpoints use `queryByOrg` + an inline `user.id` ownership check (you can only send/cancel/save-draft YOUR OWN compositions).
+
+**The send pipeline (`/api/outbound/:id/send`):**
+
+1. Load the row (via `queryByOrg`).
+2. If `status !== 'draft'`, return 409 (can't send a sent/cancelled/failed email).
+3. Call `trySendEmail(env, { to, from, subject, html, text, tags })` with the row's fields.
+4. On success: update `status='sent'`, `sent_at=now`, `resend_message_id=<id>`. Write `usageEvents` row (H8.5 adds the audit log entry; for H8.1 the event is written inline).
+5. On failure: update `status='failed'`, `failure_reason=<error>`. Return 502.
+
+**The tests (H8.1 ships ~5+ source-read + ~5+ unit tests):**
+
+Source-read tests (lock the structure):
+1. `outbound_emails` is in the H6.2 per-table source-read test (already wired up; just need the table in the `ORG_SCOPED_TABLES` array).
+2. The migration 0062 is in the H4.3 migration source-read test.
+3. The compose endpoint uses `queryByOrg` + `eq(outboundEmails.orgId, org.id)` in the INSERT.
+4. The send endpoint uses `queryByOrg` + writes a `resend_message_id` on success.
+5. The cancel endpoint uses `queryByOrg` + sets `status='cancelled'`.
+
+Unit tests (verify runtime behavior):
+1. `compose` returns the row id + sets `status='draft'`.
+2. `send` with a draft row transitions to `status='sent'` + sets `resend_message_id`.
+3. `send` with a sent/cancelled/failed row returns 409.
+4. `cancel` with a draft row transitions to `status='cancelled'`.
+5. `save-draft` with a draft row updates the fields + keeps `status='draft'`.
+6. Cross-org access (an org A user tries to send org B's draft) returns 404.
+
+**The H8.1 closeout mirrors H6.1's format:** the migration + the Drizzle schema + the 5 API endpoints + the 10+ tests + the §0.0 update (move H8 from "NOT YET IMPLEMENTED" to "H8.1 in flight, H8.2-H8.5 planned") + the §0.3 PR table update.
+
+**H8.1 commits:** 1 (the migration + the Drizzle schema + the 5 endpoints + the tests + the closeout). Total: 1 commit for H8.1. **NO DEPLOY** — the endpoints need a deploy + a live-verify (verify-h8-1-outbound-compose.cjs, similar to the H6.1 live-verify pattern). The H8.1 deploy is a separate turn (per the §0.0 "wait for explicit 'go' before deploying" rule).
+
+**H8.1 work fits in ~1 day.** H8.1 is the foundation; H8.2 (preview page UI) is the next sub-slice after H8.1 deploys + live-verifies.
+
+### 7.4 The H8.1 expected outcome (locked 2026-08-17)
+
+The 5 API endpoints work end-to-end against a real org + user. The test suite catches the cross-org access case. The preview page (H8.2) + the call site refactor (H8.3) + the tier gates (H8.4) + the audit log (H8.5) all build on this foundation.
+
+### 7.5 Open questions for H8
+
+- **Q8.1** — The compose endpoint takes a `template` + `variables` and renders the email. Should the rendering happen in the Worker (in JS) or in the SQL (using the existing `bidSent()` etc. functions)? Recommended: **in the Worker** (the existing email-templates.ts functions are already in TS; composing + rendering in one call is cleaner than a SQL roundtrip). Confirm.
+- **Q8.2** — The send endpoint writes to `usageEvents` for the activity log (H8.5 deferred to H8.1 inline). Should the H8.1 events be `'email_composed' | 'email_sent'` (just the 2 actions) or all 4 (`'email_composed' | 'email_sent' | 'email_cancelled' | 'email_drafted'`)? Recommended: **all 4** (consistent with the H8 spec, no need to backfill). Confirm.
+- **Q8.3** — The "save as draft" action (H8.1's `save-draft` endpoint) — should it overwrite the existing row, or create a new version? Recommended: **overwrite** (the spec says "the composition persists; the operator can come back later to send" — implies single row, multiple saves). Confirm.
+
+### 7.6 Session closeout 2026-08-17 19:30 EDT (H6.4 polish — bid-signature orgId filter + H8.1 spec + H8 stream kickoff)
+
+H6.4 closed cleanly + the polish item landed + the H8 stream is now scoped + the H8.1 sub-slice is in flight.
+
+**What H6.4 polished:** the `POST /api/bids/:id/send-for-signature` route's customer/prospect lookups now carry an explicit `eq(.orgId, org.id)` filter (the canonical Tidy pattern, matching the bid gate query on line 76). The fix:
+- 2 lines added to `bid-signature.ts` (the `.where(and(eq(id), eq(orgId)))` change for both the customer + prospect lookups)
+- 1 new test file: `app/src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` (3 tests, locks the pattern in place)
+- 2231/2231 vitest pass
+- 0 CI guard offenders
+- 45/45 H6.2 isolation tests still pass
+- NO DEPLOY (consistency refactor + a test, no Worker runtime change)
+
+**What H8.1 ships (this commit, the spec only — implementation in a follow-up commit):**
+
+- **§7 (this section) — the H8 sub-slice breakdown + the H8.1 spec.** H8 = 5 sub-slices (H8.1 core API, H8.2 preview UI, H8.3 call site refactor, H8.4 tier gates, H8.5 audit log). H8.1 = data model + 5 API endpoints + ~10 tests, ~1 day of work.
+- **§0.0 NOT YET IMPLEMENTED update** — H8 moves from "1-2 weeks PLANNED" to "H8.1 IN PROGRESS" + H8.2-H8.5 PLANNED.
+- **§0.3 PR table update** — H8 row gains a "H8.1 in progress, H8.2-H8.5 planned" sub-status.
+
+**The H8.1 sub-slice list (5 total sub-slices):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H8.1 (this spec) | 🟡 IN PROGRESS | outbound_emails table + 5 API endpoints + 10+ tests (the core data + API) |
+| H8.2 | ⏳ PLANNED | /app/outbound/preview/:id page + /app/outbound/history page stub |
+| H8.3 | ⏳ PLANNED | Refactor 4-5 call sites to use compose() + 302 to preview |
+| H8.4 | ⏳ PLANNED | Tier gates (Free/Solo modal, Pro+ full preview, Business/Corporate scheduled-send stub) |
+| H8.5 | ⏳ PLANNED | Audit log integration (H3 activity page shows the email history) |
+
+**The H8 series is now scoped + ready to start.** The first sub-slice (H8.1) is the foundation that unblocks H8.2-H8.5. The H8.1 implementation lands in the next commit (after this spec is committed + pushed).
+
+**Cross-project lessons (worth saving to agent memory):**
+
+- **"Sub-slice spec before implementation" is the right cadence for multi-day features.** The H8 spec was 1-2 weeks of work — too big for one session. The H6 series (H6.1-H6.4) was the proof that sub-slicing + specing each sub-slice before implementing is the right cadence. H8.1 follows the same pattern: write the sub-slice spec, get the data model right, then implement. The sub-slice spec is the planning artifact; the implementation is the next session.
+
+- **The competitive-parity framing (BidGuru/ZenMaid) shapes the scope, not just the prioritization.** The user said "we want to compete with BidGuru and ZenMaid" — that framing turned H8 from "would be nice" to "launch-critical" + shaped the H8.1 scope (the preview page is the surface that competitors have; the table + API is the foundation). The same pattern applies to any future "compete with X" decision: ask "what does X have that we don't?" + scope the answer.
+
+- **The H8.1 spec reuses the H6.1 sub-slice pattern.** Both ship a data model + an API + tests in ~1 day. Both have a closeout that mirrors the format. The "1-day sub-slice + closeout" cadence is the right rhythm for Tidy-sized scope — bigger sub-slices ship slower + have more hotfixes; smaller sub-slices have higher coordination overhead.
+
 
