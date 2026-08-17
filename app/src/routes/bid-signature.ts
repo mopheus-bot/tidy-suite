@@ -97,14 +97,20 @@ bidSignature.post('/:id/send-for-signature', async (c) => {
     }, 400);
   }
 
-  // Resolve the recipient.
+  // Resolve the recipient. The bid is already org-scoped
+  // (line 76 above), so the customer/prospect is by
+  // definition in the same org — but we add the explicit
+  // orgId filter to keep the "every query is org-scoped"
+  // canonical pattern (the H6.4 manual code review
+  // flagged this as a consistency improvement, not a
+  // security gap). Per DB-HARDEN.md §6.9 polish note.
   let recipientName = '';
   let recipientEmail = '';
   if (bid.customerId) {
     const cRow = await db
       .select({ name: schema.customers.name, contactName: schema.customers.contactName, contactEmail: schema.customers.contactEmail })
       .from(schema.customers)
-      .where(eq(schema.customers.id, bid.customerId))
+      .where(and(eq(schema.customers.id, bid.customerId), eq(schema.customers.orgId, org.id)))
       .limit(1);
     const cust = cRow[0];
     if (cust) {
@@ -115,7 +121,7 @@ bidSignature.post('/:id/send-for-signature', async (c) => {
     const pRow = await db
       .select({ name: schema.prospects.name, contactName: schema.prospects.contactName, contactEmail: schema.prospects.contactEmail })
       .from(schema.prospects)
-      .where(eq(schema.prospects.id, bid.prospectId))
+      .where(and(eq(schema.prospects.id, bid.prospectId), eq(schema.prospects.orgId, org.id)))
       .limit(1);
     const p = pRow[0];
     if (p) {
