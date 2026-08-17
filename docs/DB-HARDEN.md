@@ -1949,7 +1949,7 @@ The target denormalization is a per-request JOIN (the route handler does 1-3 sma
 
 ---
 
-### 3.9 H3b — SHIPPED 2026-08-16 (CSV export + 24-month retention; NOT YET DEPLOYED)
+### 3.9 H3b — SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16 (CSV export + 24-month retention)
 
 H3b is the second of 2 H3 slices. It ships the CSV export (the page's "Export to CSV" button) + the Q3.2 24-month retention cron. Q3.1 stays at "any org member" per the H3a closeout; Q3.3 was already done in H3a.
 
@@ -3518,15 +3518,12 @@ pnpm deploy
 
 ### What next?
 
-**Status (2026-08-16, end of day, refreshed after the final session closeout):** H0 ✅ · H1 ✅ (7/7 slices + H1c.hotfix) · H2 ✅ **6 of 6 slices SHIPPED + DEPLOYED** (H2 stream CLOSED) · H3 ⚠️ **1 of 2 slices SHIPPED** (H3a activity feed + page; H3b CSV export + Q-locks PLANNED) · H7 ✅ **across all 19 sub-slices SHIPPED + DEPLOYED** (H7d.10 bid tax model PLANNED) · H8 (auth-required page, side-slice) ✅ SHIPPED + DEPLOYED. **App v0.9.0 → v0.10.4** over the day. 1635/1635 tests pass; 0 lint errors.
+**Status (2026-08-16, end of day, refreshed after the final session closeout + H3 deploy):** H0 ✅ · H1 ✅ (7/7 slices + H1c.hotfix) · H2 ✅ **6 of 6 slices SHIPPED + DEPLOYED** (H2 stream CLOSED) · H3 ✅ **2 of 2 slices SHIPPED + DEPLOYED + LIVE-VERIFIED** (H3a activity feed + page; H3b CSV export + 24-month retention; H3 stream CLOSED) · H7 ✅ **across all 19 sub-slices SHIPPED + DEPLOYED** (H7d.10 bid tax model PLANNED) · H8 (auth-required page, side-slice) ✅ SHIPPED + DEPLOYED. **App v0.9.0 → v0.10.5** over the day. 1635/1635 tests pass; 0 lint errors.
 
-H1 is feature-complete (per the H1 spec; deferred items tracked as H1.1). H2 is feature-complete (the SP feature surface is 100% done — clock + complete + notes + photos). H7 is feature-complete (per the H7 spec; H7d.10 — bid tax — is the only deferred follow-up). The H8 auth-required page (side-slice, §2.19) is also feature-complete. H3 is **in progress**: H3a shipped, H3b is next.
-
-**Pending deploys (waiting for explicit "go"):** H3a (`pnpm exec wrangler d1 execute tidy-prod --remote --file=migrations/0054_usage_events_user_id_idx.sql && pnpm deploy && node app/scripts/verify-h3a-activity-page.cjs`).
+H1 is feature-complete (per the H1 spec; deferred items tracked as H1.1). H2 is feature-complete (the SP feature surface is 100% done — clock + complete + notes + photos). H3 is feature-complete (activity feed + page + CSV export + 24-month retention, all live-verified on `tidyhq.app` as of 23:30 EDT 2026-08-16, worker version `b5c23320-…`). H7 is feature-complete (per the H7 spec; H7d.10 — bid tax — is the only deferred follow-up). The H8 auth-required page (side-slice, §2.19) is also feature-complete.
 
 **The next milestones per the §0.3 PR table are:**
 
-- **H3b** — CSV export + the 3 Q-locks applied (admins-only gate, 24-month retention cron, SP audit log in scope — already done in H3a). Small slice (~200 lines). Closes the H3 stream.
 - **H7d.10** — bid tax model. Adds `subtotal_cents + tax_cents + tax_rate_bps` to the bids table so the proposal PDF + the customer portal bid detail page show the tax breakdown, matching BidGuru / ZenMaid (per the user's 2026-08-16 competitive framing). ~1-2 hours. See §7.15.
 - **H4** — `queryByOrg` helper + CI guard (RLS-lite at the app layer). ~2-3 days.
 - **H5** — Realtime via SSE (Durable Object fanout, dispatch board + bid status + crew membership). ~1-2 weeks.
@@ -3535,7 +3532,7 @@ H1 is feature-complete (per the H1 spec; deferred items tracked as H1.1). H2 is 
 - **H9** — Notification system (bell + `/app/notifications` + 11 trigger sources). After H3, parallel with H5 + H8. ~1-2 weeks.
 - **H10** — Onboarding flow (5-step guided tour). Parallel with H8. ~1 week.
 
-The §0.3 dependency order says: H0 → H1 (✅) + H7 (✅) → H2 (✅) → H3 (⚠️ in progress) → (H4 + H8 + H9 + H10 in parallel) → H5 → H6. **H1 + H2 + H7 done, H3 in progress, then (H4 + H8 + H9 + H10 in parallel), then H5, then H6.**
+The §0.3 dependency order says: H0 → H1 (✅) + H7 (✅) → H2 (✅) → H3 (✅ closed) → (H4 + H8 + H9 + H10 in parallel) → H5 → H6. **H1 + H2 + H3 + H7 done, then (H4 + H8 + H9 + H10 in parallel), then H5, then H6.**
 
 ### H2 revisit scope (locked 2026-08-16)
 
@@ -3560,7 +3557,7 @@ The §0.3 dependency order says: H0 → H1 (✅) + H7 (✅) → H2 (✅) → H3 
 - **H7b** — Magic-link request/verify endpoints + password sign-in + customer_messages table + the org-admin "enable portal access" flow + the spInvite-style `customerInvite` email template. ~2-3 days, +12 tests. Depends on H7a (deployed).
 - **H7c** — `/portal/*` UI surface (login + dashboard + bids + invoices + messages). ~2-3 days, +8 tests. Depends on H7b.
 
-**Then:** H2 revisit (per the section above) → H3 → (H4 + H8 + H9 + H10 in parallel) → H5 → H6.
+**Then:** H2 revisit (per the section above) → H3 (✅ closed) → (H4 + H8 + H9 + H10 in parallel) → H5 → H6.
 
 ---
 
@@ -3735,30 +3732,23 @@ This is the closeout for the day's work. The doc is the source of truth — this
 9. **Self-contained branded error pages beat 302 redirects for unauthenticated access.** The 302 dance is standard, but a page that says "you were trying to view X, please sign in" is more direct. The SP case is asymmetric (no public sign-in page) — one helper for all 3 user types keeps the UX consistent. (H8 design choice.)
 10. **When the user says "go", deploy + live-verify is the action.** Per the project memory: don't ask for confirmation on the deploy — the "go" IS the confirmation. The deploy + live-verify sequence is the canonical closeout for every slice.
 
-### What's next (per the §0.3 PR table, refreshed 2026-08-16 end of day)
+### What's next (per the §0.3 PR table, refreshed 2026-08-16 end of day + H3 deploy)
 
-1. **H3b** — CSV export + the 3 Q-locks (admins-only gate, 24-month retention cron, SP audit log in scope — already done in H3a). ~200 lines. **Closes the H3 stream.**
-2. **H7d.10** — bid tax model (~1-2 hours; competitive parity with BidGuru/ZenMaid).
-3. **H4** — `queryByOrg` helper + CI guard (~2-3 days).
-4. **H5** — Realtime via SSE (~1-2 weeks).
-5. **H6** — RLS recheck (~1-2 days).
-6. **H8 (email preview page, the original §0.3 H8)** — `outbound_emails` table + `/app/outbound/preview/:id` page (~1-2 weeks). The auth-required page in §2.19 used the H8 label informally but is a different feature.
-7. **H9** — Notification system (bell + `/app/notifications` + 11 trigger sources). After H3, parallel with H5 + H8. ~1-2 weeks.
-8. **H10** — Onboarding flow (5-step guided tour). Parallel with H8. ~1 week.
+1. **H7d.10** — bid tax model (~1-2 hours; competitive parity with BidGuru/ZenMaid).
+2. **H4** — `queryByOrg` helper + CI guard (~2-3 days).
+3. **H5** — Realtime via SSE (~1-2 weeks).
+4. **H6** — RLS recheck (~1-2 days).
+5. **H8 (email preview page, the original §0.3 H8)** — `outbound_emails` table + `/app/outbound/preview/:id` page (~1-2 weeks). The auth-required page in §2.19 used the H8 label informally but is a different feature.
+6. **H9** — Notification system (bell + `/app/notifications` + 11 trigger sources). Parallel with H5 + H8. ~1-2 weeks.
+7. **H10** — Onboarding flow (5-step guided tour). Parallel with H8. ~1 week.
 
 ### Session closeout 2026-08-16 (end of day)
 
 This doc covers the full v2 M2+ milestone scope. As of 2026-08-16 end of day:
 
-- **H0 ✅** (RBAC), **H1 ✅** (7/7 slices + hotfix), **H2 ✅** (6/6 slices, all deployed), **H3 ⚠️** (1/2 slices shipped, H3a not yet deployed), **H7 ✅** (19 sub-slices across H7a-H7d.9, all deployed; H7d.10 PLANNED), **H8 side-slice ✅** (Tidy-branded auth-required page, deployed).
-- **App v0.10.4** on `tidyhq.app` (H2f.2 is the live Worker `f979da88-…`). **1635/1635 tests pass; 0 lint errors.** All H7x live-verifies green (504 total assertions across 18 scripts).
-- **H3a** is the only slice sitting in "shipped but not yet deployed" state. When the user says go:
-  ```
-  pnpm exec wrangler d1 execute tidy-prod --remote --file=migrations/0054_usage_events_user_id_idx.sql
-  pnpm deploy
-  node app/scripts/verify-h3a-activity-page.cjs
-  ```
-- **H7d.10** (bid tax model, competitive parity) is the next natural small slice after H3a deploys. ~1-2 hours.
-- **H3b** (CSV export) is the next natural H3 follow-up after H3a deploys. ~200 lines.
+- **H0 ✅** (RBAC), **H1 ✅** (7/7 slices + hotfix), **H2 ✅** (6/6 slices, all deployed), **H3 ✅** (2/2 slices — H3a activity feed + page, H3b CSV export + 24-month retention — both SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-16), **H7 ✅** (19 sub-slices across H7a-H7d.9, all deployed; H7d.10 PLANNED), **H8 side-slice ✅** (Tidy-branded auth-required page, deployed).
+- **App v0.10.5** on `tidyhq.app` (H3b is the live Worker `b5c23320-…`). **1635/1635 tests pass; 0 lint errors.** All H7x + H3 live-verifies green (504+22 = 526 total assertions across 19 scripts).
+- **No pending deploys.** Every shipped slice is live on `tidyhq.app`.
+- **H7d.10** (bid tax model, competitive parity) is the next natural small slice. ~1-2 hours.
 - **H4 → H5 → H6** (the multi-tenant hardening sequence) is the natural next big-stream work.
 - **H8 (email preview) + H9 (notifications) + H10 (onboarding)** are parallel-able UX expansion streams.
