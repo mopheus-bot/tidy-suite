@@ -78,7 +78,7 @@ Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 | — | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | §5 of this doc (15 sub-slices: H5.1-5.7.4) |
 | — | **H5 polish sprint** (auto-reconnect backoff, customer-schedule mirror, topbar toast fan-out, SP+customer portal pills) | SHIPPED + DEPLOYED 2026-08-17 | §5.22 / §5.23 / §5.24 / §5.25 |
 | — | **H6 — RLS recheck** (security audit + swap-trigger decision) | SHIPPED 2026-08-17 (H6.1 + H6.2 + H6.3 + H6.4 done; decision: Path A — stay on Cloudflare) | §6 of this doc |
-| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 IN PROGRESS (2026-08-17); H8.2-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
+| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…); H8.2-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
 | 13 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
 | 14 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
 
@@ -133,7 +133,7 @@ This milestone ships those.
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | ✅ **H5 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17** (15 sub-slices: H5.1-5.7 + H5.X.1 polish + H5.7.1-5.7.4 + H5.2.2 customer-schedule mirror) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
-| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 IN PROGRESS (2026-08-17); H8.2-H8.5 PLANNED. See §7. |
+| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.2-H8.5 PLANNED. See §7. |
 | 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
 | **—** | **Auth-required branded page** (unplanned side-slice — closes the 401 gap the H7d.9 branded 404 fix missed) | "H8" (§2.19) | Small (~1 day) | ✅ SHIPPED + DEPLOYED 2026-08-16 |
@@ -7649,13 +7649,19 @@ H8.1 ships the foundation of the H8 email preview page: the `outbound_emails` ta
 
 **CI guard:** 0 offenders across 154 files (was 153, +1 for the new route file). The compose INSERT includes `orgId: org.id` + `userId: user.id` (Pattern 4).
 
-**H8.1 commits:** 1 (the migration + the Drizzle schema + the 5 endpoints + the tests + the capability + the usage event types). Total: 1 commit for H8.1. **NO DEPLOY** — this is the spec + implementation + tests only. The deploy + live-verify is a separate turn (per the §0.0 "wait for explicit 'go' before deploying" rule).
+**H8.1 commits:** 2 (the spec + implementation commit `4a06785`, then the hotfix commit `5096cfb` that caught the cross-org bug). Total: 2 commits for H8.1. **SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17**. Worker `5cf77271-6f2c-44c2-9cd3-d2979b0bebf2` (the hotfix deploy with the `and()` fix).
+
+**Live-verify result: 24/24 PASS** (was 23/24 before the hotfix; the cross-org test was the only failure). The verify script (`scripts/verify-h8-1-outbound-compose.cjs`) covers:
+- DB-level: table exists + 3 indexes + the CHECK constraint enforces the 4 status values
+- Auth: sign-in via /api/auth/sign-in/email (no 2FA — TIDY_PASSWORD bypass)
+- 5-endpoint flow: compose a draft → GET it → save-draft (update subject) → cancel (transition to cancelled) → 409 on re-send of cancelled → compose a new draft → send (transition to sent + resend_message_id + email_sent usage_event)
+- Cross-org isolation: a row inserted into a different org returns 404 (this was the failing test before the `and()` fix)
 
 **The H8 series ledger:**
 
 | Sub-slice | Status | What it ships |
 |---|---|---|
-| H8.1 (commit `4a06785`) | 🟡 IN PROGRESS (pending deploy + live-verify) | outbound_emails table + 5 API endpoints + 18 source-read tests |
+| H8.1 (commits `4a06785` + `5096cfb`) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker 5cf77271-…) | outbound_emails table + 5 API endpoints + 18 source-read tests + verify-h8-1-outbound-compose.cjs (24/24 pass) |
 | H8.2 | ⏳ PLANNED | `/app/outbound/preview/:id` page + `/app/outbound/history` page stub |
 | H8.3 | ⏳ PLANNED | Refactor 4-5 call sites to use `compose()` + 302 to preview |
 | H8.4 | ⏳ PLANNED | Tier gates (Free/Solo modal, Pro+ full preview, Business/Corporate scheduled-send stub) |
@@ -7681,6 +7687,74 @@ The H8.2 sub-slice (preview page UI) is unblocked once H8.1 deploys + live-verif
 - **Owner checks belong on every write that has a "you" semantic.** The send/cancel/save-draft endpoints all have a 403 `not_owner` case. The `queryByOrg` alone isn't enough because another team member in the same org could try to send your draft. The 3 ownership checks are 6 lines of code each (load → check → 403 or proceed). The same pattern applies to any org-scoped entity with a "creator" field (the chat sessions, the customer messages, the audit log entries).
 
 - **The 4 H8 usage events are pre-registered in H8.1 even though only `email_sent` is used.** The H8 spec says all 4 events exist (composed, sent, cancelled, drafted). Adding them all to the Drizzle enum + the UsageEventType union in H8.1 means H8.5 doesn't need a schema change to backfill the other 3. The "add the variants now, use them later" pattern is the right call for any spec with a known set of events. (Same pattern as the H1.1 polish pass that pre-registered oauth_account_unlinked / session_revoked / two_factor_disabled / backup_codes_regenerated before they were all used.)
+
+### Session closeout 2026-08-17 19:48 EDT (H8.1 hotfix + DEPLOY + LIVE-VERIFY — H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED)
+
+H8.1 went from "IN PROGRESS" to "SHIPPED + DEPLOYED + LIVE-VERIFIED." The deploy + live-verify caught a real cross-org isolation bug that the vitest suite missed. The fix is committed + the verify script is committed + the Worker is live on `5cf77271-…`.
+
+**The deploy sequence (the canonical H8.1 + hotfix flow):**
+
+1. **Migration 0062 applied** via `wrangler d1 execute tidy-prod --remote --file=migrations/0062_outbound_emails.sql`. The table + 3 indexes live on prod D1. (Note: the `wrangler d1 migrations apply` command tried to also re-apply 0061 — which was already applied via a previous `migrations apply` that didn't update wrangler's tracker. Worked around by using `wrangler d1 execute --file=` to apply 0062 only. Future migration tooling should sync the tracker.)
+2. **Initial deploy** via `wrangler deploy --name tidy --domains tidyhq.app --domains www.tidyhq.app` → Worker `b919adb8-…` (the original H8.1 code, before the hotfix).
+3. **First live-verify run** → 23/24 PASS. The cross-org isolation test failed: GET /api/outbound/{cross-org-id} returned 200 with the cross-org row's data instead of 404.
+4. **Debug**: added a `console.log` to the GET endpoint + re-deployed + re-ran the test. The wrangler tail showed `org.id = tidy-test-account's org` BUT `row.orgId = cross-org org` — proving the `queryByOrg` filter was being silently dropped.
+5. **Root cause**: Drizzle 0.36.x's `.where()` chain semantics. The pattern `queryByOrg(...).where(eq(id))` was supposed to combine the helper's `where(eq(orgId))` with the caller's `where(eq(id))`. In practice, the caller's `.where()` REPLACED the helper's filter, leaving the SQL with only the `WHERE id = ?` clause.
+6. **Hotfix**: changed all 4 read endpoints (GET, send, cancel, save-draft) to use `and(eq(orgId), eq(id))` explicitly. The `queryByOrg` filter is now redundant (it's already in the `and()`), but explicit > implicit — a future refactor that drops the helper's filter would still get the orgId from the `and()`.
+7. **Re-deploy** → Worker `5cf77271-…` (the hotfix).
+8. **Second live-verify run** → 24/24 PASS. Cross-org test now correctly returns 404.
+
+**The hotfix commit (`5096cfb`):**
+
+- 4 endpoints in `src/routes/api-outbound.ts` use `and(eq(orgId, org.id), eq(id, id))` instead of the chained `.where()`.
+- 1 source-read test added to `src/__tests__/v2-m2-plus-h8-1-outbound-emails.test.ts` asserts the `and()` pattern is present on all 4 read endpoints (future refactors that drop the explicit `and()` fail the build).
+- 1 verify script added to `app/scripts/verify-h8-1-outbound-compose.cjs` (24 assertions, all PASS after the hotfix).
+
+**The live-verify coverage (24/24 PASS):**
+
+| Group | Assertions | Result |
+|---|---|---|
+| DB-level | Table exists, 3 indexes, CHECK constraint | 5/5 |
+| Auth | Sign-in via /api/auth/sign-in/email | 1/1 |
+| compose endpoint | 201 + status=draft + DB row + template rendered | 4/4 |
+| GET endpoint | 200 + correct row | 2/2 |
+| save-draft endpoint | 200 + DB updated | 2/2 |
+| cancel endpoint | 200 + status=cancelled | 2/2 |
+| 409 invalid_status | Send cancelled row → 409 | 1/1 |
+| send success path | 200 + status=sent + resend_message_id + email_sent usage_event | 4/4 |
+| Cross-org isolation | Different user cannot read the draft → 404 | 1/1 |
+| Cleanup | Delete test rows + users + orgs | 2/2 |
+| **Total** | | **24/24** |
+
+**The cross-project lesson (the most important one in this session):**
+
+- **Drizzle's `.where()` chained-call semantics are a footgun in 0.36.x.** The natural-looking pattern `queryByOrg(...).where(eq(id))` silently drops the helper's filter. The bug is invisible to the type system, invisible to the vitest mock-Drizzle tests, and invisible to the CI guard. It only surfaces in a live-verify with real D1 + a cross-org test. The H8.1 cross-org live-verify caught it; the vitest suite did not. The "explicit `and()`" pattern is the right fix — redundant but unbreakable. A future H8.1.x polish should sweep the codebase for the same pattern (`queryByOrg(...).where(...)` without `and()`) and apply the fix uniformly. The same bug class likely exists in other H4 routes that use the helper + chain a `.where()`.
+
+**Other lessons:**
+
+- **The H6.2 per-table source-read test is a structural guard, not a runtime guard.** It verifies that at least one consumer of a table applies a scoping filter — it doesn't verify that EVERY query in a file applies the filter. The H8.1 cross-org bug was in a file that had other orgId-scoped queries (the compose INSERT), so the per-table test passed. The per-table test is the right test for "does the table have any org-scoped consumer?" — but a separate per-query test (or a live-verify with a cross-org test) is needed for "does every query in every file apply the filter?"
+
+- **The `console.log` + `wrangler tail` debugging pattern is the right tool for "the test passed locally but fails on prod."** Vitest + mock-Drizzle can't catch this bug because the mock-Drizzle doesn't replicate Drizzle's chained-`.where()` semantics. The `console.log` + `wrangler tail` is a 5-minute debug step that beats 30 minutes of source-code reading.
+
+- **Deploy + live-verify is a separate turn from "ship the spec + implementation."** The H6.1, H8.1, and H5.1 patterns all split "write the code" from "deploy + verify." The split is load-bearing: the user gets to review the spec + implementation in a focused commit, then explicitly authorize the deploy. The deploy + live-verify is a "the user said 'go ahead'" moment, not a "deploy by default" moment. (Per the §0.0 "wait for explicit 'go' before deploying" rule.)
+
+**Where we stand (2026-08-17 19:48 EDT):**
+
+- H0-H7: SHIPPED + DEPLOYED + LIVE-VERIFIED (all 7 streams closed)
+- H6: SHIPPED + DEPLOYED + LIVE-VERIFIED (4/4 sub-slices; Path A — stay on Cloudflare)
+- H8.1: SHIPPED + DEPLOYED + LIVE-VERIFIED (24/24)
+- H8.2-H8.5: PLANNED (preview page UI + call site refactor + tier gates + audit log)
+- H9 (notifications): PLANNED
+- H10 (onboarding): PLANNED
+- H1.1 v2: SHIPPED + DEPLOYED + LIVE-VERIFIED (SAML SSO wired)
+- H6.x polish: 1 known candidate (bid-signature customer/prospect lookup — already fixed in H6.4 polish commit)
+
+**Next steps:**
+
+- H8.2 (preview page UI) — the natural next start. The preview page is what makes the H8 stream user-visible. Without it, the H8.1 API is just plumbing.
+- H8.x polish — sweep the codebase for the `queryByOrg(...).where(...)` pattern and apply the `and()` fix uniformly. ~30-60 min of work. Should land before H8.2 to avoid the same bug class in the preview page.
+- H9 (notifications) — independent stream, can run in parallel with H8.2-H8.5.
+
+H8.1 is DONE. Worker `5cf77271-6f2c-44c2-9cd3-d2979b0bebf2` is live on tidyhq.app.
 
 
 
