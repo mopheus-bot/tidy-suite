@@ -54,6 +54,17 @@ export interface Env {
   MICROSOFT_CLIENT_SECRET?: string;
 
   // ============================================================================
+  // v2 M2+ H6.1 (2026-08-17) — Static token for the internal anomaly
+  // detector endpoint (/api/_internal/anomaly-detector/run). Set via
+  // `wrangler secret put ANOMALY_DETECTOR_TOKEN`. The token is checked
+  // via the X-Anomaly-Detector-Token header. When unset, the endpoint
+  // returns 503. See routes/api-cron-anomaly-detector.ts for the
+  // matching check + the live-verify (scripts/verify-h6-1-anomaly-detector.cjs)
+  // for the expected wire.
+  // ============================================================================
+  ANOMALY_DETECTOR_TOKEN?: string;
+
+  // ============================================================================
   // v2 M2+ H1a — Cloudflare Turnstile (DB-HARDEN.md §1.3, 2026-08-15)
   // ============================================================================
 

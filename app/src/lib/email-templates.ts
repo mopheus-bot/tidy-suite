@@ -1691,3 +1691,124 @@ Sent by ${signoff} via ${FROM_NAME}`;
 
   return { subject, html, text };
 }
+
+/**
+ * v2 M2+ H6.1 (2026-08-17) — Audit log anomaly email.
+ *
+ * Per DB-HARDEN.md §6.6 (H6.1 spec — Audit log anomaly detector + nightly
+ * cron wire): when the anomaly detector finds suspicious activity, it
+ * emails the user (the tidy-test-account@proton.me inbox per the the authoring agent
+ * brand spec). The email lists every finding with pattern, key, org
+ * count, and sample org ids. The recipient can drill in via the run id.
+ *
+ * Voice: this is a security event. Direct, factual, no marketing. The
+ * operator needs to see WHAT was detected + WHEN + the run id for the
+ * full findings JSON in the database.
+ */
+export function auditLogAnomaly(input: {
+  /** The unique run id from the detector (for cross-referencing the
+   *  full findings JSON in the anomaly_detector_runs table). */
+  runId: string;
+  /** The lookback window in hours. */
+  windowHours: number;
+  /** All findings. */
+  findings: Array<{
+    pattern: string;
+    table: string;
+    key: string;
+    orgCount: number;
+    sampleOrgIds: string[];
+    sampleAction?: string;
+  }>;
+  /** Epoch ms when the detector started. */
+  startedAt: number;
+  /** Epoch ms when the detector finished. */
+  finishedAt: number;
+}): { subject: string; html: string; text: string } {
+  const n = input.findings.length;
+  const subject = `Tidy security: ${n} anomal${n === 1 ? 'y' : 'ies'} detected in the last ${input.windowHours}h`;
+
+  // Build the findings table rows. Escape every interpolated value.
+  const findingRowsHtml = input.findings
+    .map((f) => {
+      const sampleIds = f.sampleOrgIds.slice(0, 5).join(', ') || '(none)';
+      return `<tr>
+        <td style="padding:8px 10px;border-bottom:1px solid ${COLORS.ink2};font-family:ui-monospace,monospace;font-size:12px;color:${COLORS.paper};">${escapeHtml(f.pattern)}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid ${COLORS.ink2};font-family:ui-monospace,monospace;font-size:12px;color:${COLORS.paper};">${escapeHtml(f.table)}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid ${COLORS.ink2};font-family:ui-monospace,monospace;font-size:12px;color:${COLORS.paper};word-break:break-all;">${escapeHtml(f.key)}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid ${COLORS.ink2};font-size:13px;color:${COLORS.paper};text-align:right;">${f.orgCount}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid ${COLORS.ink2};font-family:ui-monospace,monospace;font-size:11px;color:${COLORS.paper3};word-break:break-all;">${escapeHtml(sampleIds)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const findingRowsText = input.findings
+    .map((f) => {
+      const sampleIds = f.sampleOrgIds.slice(0, 5).join(', ') || '(none)';
+      return `  ${f.pattern} | ${f.table} | ${f.key} | orgs=${f.orgCount} | sample=[${sampleIds}]`;
+    })
+    .join('\n');
+
+  const startedAtStr = new Date(input.startedAt).toISOString();
+  const finishedAtStr = new Date(input.finishedAt).toISOString();
+  const durationMs = input.finishedAt - input.startedAt;
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>
+<body style="${baseStyles()}">
+  <div style="max-width:720px;margin:0 auto;padding:32px 24px;">
+    <div style="background:${COLORS.danger};border-radius:8px;padding:18px 22px;margin-bottom:28px;">
+      <div style="font-family:'Fraunces',Georgia,serif;font-size:22px;color:${COLORS.paper};font-weight:500;letter-spacing:-0.02em;">${FROM_NAME} — Security Alert</div>
+    </div>
+    <h1 style="font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:26px;line-height:1.15;color:${COLORS.paper};margin:0 0 16px;letter-spacing:-0.02em;">${n} anomal${n === 1 ? 'y' : 'ies'} detected</h1>
+    <p style="font-size:15px;color:${COLORS.paper2};margin:0 0 8px;">The audit log anomaly detector found <strong style="color:${COLORS.paper};">${n} finding${n === 1 ? '' : 's'}</strong> in the last ${input.windowHours}h.</p>
+    <p style="font-size:13px;color:${COLORS.paper3};margin:0 0 24px;">
+      Run id: <code style="background:${COLORS.ink2};padding:2px 6px;border-radius:3px;font-family:ui-monospace,monospace;">${escapeHtml(input.runId)}</code><br>
+      Window: ${input.windowHours}h &middot; Started: ${escapeHtml(startedAtStr)} &middot; Finished: ${escapeHtml(finishedAtStr)} &middot; Duration: ${durationMs}ms
+    </p>
+    <table style="width:100%;border-collapse:collapse;margin:0 0 24px;">
+      <thead>
+        <tr style="background:${COLORS.ink2};">
+          <th style="padding:10px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:${COLORS.paper3};font-weight:600;">Pattern</th>
+          <th style="padding:10px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:${COLORS.paper3};font-weight:600;">Table</th>
+          <th style="padding:10px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:${COLORS.paper3};font-weight:600;">Key</th>
+          <th style="padding:10px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:${COLORS.paper3};font-weight:600;">Orgs</th>
+          <th style="padding:10px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:${COLORS.paper3};font-weight:600;">Sample</th>
+        </tr>
+      </thead>
+      <tbody>${findingRowsHtml}</tbody>
+    </table>
+    <p style="font-size:14px;color:${COLORS.paper2};margin:0 0 8px;">The full findings JSON is in the <code style="background:${COLORS.ink2};padding:2px 6px;border-radius:3px;font-family:ui-monospace,monospace;">anomaly_detector_runs</code> table on the run id above.</p>
+    <p style="font-size:14px;color:${COLORS.paper2};margin:0 0 8px;">Next steps:</p>
+    <ol style="font-size:14px;color:${COLORS.paper2};margin:0 0 16px;padding-left:20px;">
+      <li>Check the run id in the <code style="background:${COLORS.ink2};padding:2px 6px;border-radius:3px;font-family:ui-monospace,monospace;">anomaly_detector_runs</code> table for the full findings JSON.</li>
+      <li>If the findings are legit (e.g. a support engineer hitting 20+ orgs), no action needed.</li>
+      <li>If the findings are suspicious, check the per-org access logs in the <code style="background:${COLORS.ink2};padding:2px 6px;border-radius:3px;font-family:ui-monospace,monospace;">audit_log</code> + <code style="background:${COLORS.ink2};padding:2px 6px;border-radius:3px;font-family:ui-monospace,monospace;">usage_events</code> tables for the key actors / IPs.</li>
+    </ol>
+    <div style="margin-top:32px;padding-top:16px;border-top:1px solid ${COLORS.ink2};font-size:12px;color:${COLORS.paper3};">
+      Sent by the Tidy anomaly detector (cron, daily at 14:00 UTC).
+    </div>
+  </div>
+</body></html>`;
+
+  const text = `Tidy security: ${n} anomal${n === 1 ? 'y' : 'ies'} detected in the last ${input.windowHours}h
+
+The audit log anomaly detector found ${n} finding${n === 1 ? '' : 's'} in the last ${input.windowHours}h.
+
+Run id: ${input.runId}
+Window: ${input.windowHours}h | Started: ${startedAtStr} | Finished: ${finishedAtStr} | Duration: ${durationMs}ms
+
+Findings:
+${findingRowsText || '  (none)'}
+
+The full findings JSON is in the anomaly_detector_runs table on the run id above.
+
+Next steps:
+1. Check the run id in the anomaly_detector_runs table for the full findings JSON.
+2. If the findings are legit (e.g. a support engineer hitting 20+ orgs), no action needed.
+3. If the findings are suspicious, check the per-org access logs in the audit_log + usage_events tables for the key actors / IPs.
+
+Sent by the Tidy anomaly detector (cron, daily at 14:00 UTC).`;
+
+  return { subject, html, text };
+}
