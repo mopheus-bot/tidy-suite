@@ -21,7 +21,7 @@ import type { Env } from '../lib/env';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { safeJsonParse } from '../lib/safe-json';
-import { computeBidTotals } from '../lib/bid-tax';
+import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
 
 const appBidsNew = new Hono<{
   Bindings: Env;
@@ -1203,12 +1203,13 @@ appBidsNew.post('/new', async (c) => {
   const now = new Date();
   const bidId = crypto.randomUUID().replace(/-/g, '');
   // H7d.10 (2026-08-16) — stamp the org's default tax rate at create.
-  const orgTaxRows = await db
-    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, orgId))
-    .limit(1);
-  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+  // (a tax-exempt customer forces taxRateBps=0).
+  const initialTaxRateBps = await lookupInitialTaxRateBps(
+    db,
+    orgId,
+    customerIdRaw || null
+  );
   const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);
   await db.insert(schema.bids).values({
     id: bidId,

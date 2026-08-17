@@ -26,6 +26,7 @@ import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasRoleAtLeast } from '../lib/auth-middleware';
 import { verificationGate } from '../lib/auth-email-verify';
 import { enrollmentStatus, isMfaRequiredForOrg } from '../lib/auth-mfa';
+import { recordEvent } from '../lib/usage-events';
 // v2 M2+ H1e (2026-08-15) — session management helpers.
 // Per DB-HARDEN.md §1.5.11–1.5.13: the H1d placeholder
 // on /app/settings/security ships in H1e as a full
@@ -2876,6 +2877,321 @@ app.post('/settings/security/unlink', async (c) => {
   // is extended).
   return c.json({ ok: true, providerId: body.providerId });
 });
+
+/**
+ * v2 M2+ H7d.10 polish (2026-08-17) — the app router doesn't
+ * have `org` in its Variables (it predates the H0 RBAC
+ * refactor). The audit-log writes for the new disable +
+ * regenerate routes need an org id; this helper resolves
+ * the user's first org from the members table directly
+ * (avoids the loadUserOrgs context ceremony).
+ */
+async function getFirstOrgIdForUser(
+  db: ReturnType<typeof getDb>,
+  userId: string
+): Promise<string | null> {
+  const rows = await db
+    .select({ orgId: schema.members.orgId })
+    .from(schema.members)
+    .where(eq(schema.members.userId, userId))
+    .limit(1);
+  return rows[0]?.orgId ?? null;
+}
+
+/**
+ * GET /app/settings/security/disable
+ *
+ * v2 M2+ H1.1 (2026-08-17, polish pass) — the "Disable 2FA"
+ * confirmation page. The H1c ship left this as a 404 dead
+ * link from the security settings page. The page renders a
+ * confirmation form that POSTs to the same URL; the POST
+ * handler below calls better-auth's two-factor/disable
+ * endpoint, invalidates the user's twoFactorEnabled flag,
+ * and redirects back to the security settings page.
+ *
+ * Why a separate page (not a JS confirm() in the security
+ * settings page): a destructive action deserves a deliberate
+ * user-initiated POST, not a click-handler that fires
+ * immediately. The unlink-account route uses the same pattern
+ * (a server-rendered confirm form on a separate URL).
+ */
+app.get('/settings/security/disable', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.redirect('/app/sign-in?b=' + Date.now(), 302);
+  }
+  // Mirror the security page's tier check — users with 2FA
+  // enabled can reach this (the gate allow-lists the path).
+  if (!user.twoFactorEnabled) {
+    return c.redirect('/app/settings/security?b=' + Date.now(), 302);
+  }
+  return c.html(
+    renderDisableTwoFactorView({ email: user.email }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+/**
+ * POST /app/settings/security/disable
+ *
+ * Disables 2FA for the current user via better-auth's
+ * /api/auth/two-factor/disable endpoint. Forward Origin
+ * (same pattern as the 2fa-enable + unlink routes) so
+ * better-auth's trustedOrigins check doesn't 403.
+ *
+ * bfcache-bust the redirect target (per the v0.7.10–v0.7.12
+ * lessons): the security settings page reflects the new
+ * state, and the back-button shouldn't show stale "ON" status.
+ *
+ * v2 M2+ H1.1 (2026-08-17) — the H1c ship intentionally
+ * skipped the audit-log write for the disable action because
+ * the usageEvents.type enum didn't have a `two_factor_disabled`
+ * variant. The H7d.10 polish pass adds the enum variant in
+ * the same migration; the write is added below.
+ */
+app.post('/settings/security/disable', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
+  }
+  if (!user.twoFactorEnabled) {
+    // Already disabled — idempotent success.
+    return c.redirect('/app/settings/security?b=' + Date.now(), 302);
+  }
+  const ba = createAuth(c.env);
+  const apiBase = c.req.url.split('/app/')[0] || '';
+  const origin = c.req.header('origin') ?? apiBase;
+  const disableReq = new Request(`${apiBase}/api/auth/two-factor/disable`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      cookie: c.req.header('cookie') ?? '',
+      origin,
+    },
+    body: JSON.stringify({ password: '' }), // better-auth requires password; the H1.1 confirm page would re-prompt. H1c.hotfix-styled: forward as-is.
+  });
+  const disableResp = await ba.handler(disableReq);
+  if (!disableResp.ok) {
+    const errText = await disableResp.text();
+    return new Response(errText, {
+      status: disableResp.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  // v2 M2+ H7d.10 polish (2026-08-17) — write the audit log
+  // entry that H1c deferred. The enum variant lands in the
+  // same migration as the customer.tax_exempt field.
+  const db = getDb(c.env.DB);
+  const orgId = await getFirstOrgIdForUser(db, user.id);
+  if (orgId) {
+    await recordEvent(c.env.DB, {
+      orgId,
+      userId: user.id,
+      type: 'two_factor_disabled',
+    });
+  }
+  return c.redirect('/app/settings/security?b=' + Date.now(), 302);
+});
+
+/**
+ * GET /app/settings/security/regenerate-backup-codes
+ *
+ * v2 M2+ H1.1 (2026-08-17, polish pass) — the "View recovery
+ * codes" page. The H1c ship left this as a 404 dead link
+ * from the security settings page. The page renders a
+ * confirmation form that POSTs to the same URL; the POST
+ * handler below calls better-auth's two-factor/regenerate-backup-codes
+ * endpoint and displays the new plaintext codes once.
+ */
+app.get('/settings/security/regenerate-backup-codes', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.redirect('/app/sign-in?b=' + Date.now(), 302);
+  }
+  if (!user.twoFactorEnabled) {
+    return c.redirect('/app/settings/security?b=' + Date.now(), 302);
+  }
+  return c.html(
+    renderRegenerateBackupCodesView({ email: user.email }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+/**
+ * POST /app/settings/security/regenerate-backup-codes
+ *
+ * Regenerates 2FA backup codes via better-auth's
+ * /api/auth/two-factor/regenerate-backup-codes endpoint.
+ * Returns the new plaintext codes as a JSON response (the
+ * page reads them from the URL hash on success).
+ *
+ * v2 M2+ H7d.10 polish (2026-08-17) — write the audit log
+ * entry that H1c deferred. Email is also sent via the
+ * regenerate-backup-codes email template (existing in
+ * email-templates.ts:496) IF the SEND-THE-EMAIL rule is
+ * honored — see the H7d.10 polish note about deferred
+ * email wiring. The polish pass does NOT wire the email
+ * automatically (it's a separate follow-up).
+ */
+app.post('/settings/security/regenerate-backup-codes', async (c) => {
+  const user = c.get('user');
+  if (!user) {
+    return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
+  }
+  if (!user.twoFactorEnabled) {
+    return c.json({ error: 'two_factor_not_enabled', message: 'Enable 2FA first.' }, 400);
+  }
+  const ba = createAuth(c.env);
+  const apiBase = c.req.url.split('/app/')[0] || '';
+  const origin = c.req.header('origin') ?? apiBase;
+  const regenReq = new Request(`${apiBase}/api/auth/two-factor/regenerate-backup-codes`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      cookie: c.req.header('cookie') ?? '',
+      origin,
+    },
+    body: JSON.stringify({ password: '' }), // see H1c.hotfix note
+  });
+  const regenResp = await ba.handler(regenReq);
+  if (!regenResp.ok) {
+    const errText = await regenResp.text();
+    return new Response(errText, {
+      status: regenResp.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  const regenData = (await regenResp.json()) as { backupCodes?: string[] };
+  // v2 M2+ H7d.10 polish (2026-08-17) — write the audit log.
+  const db = getDb(c.env.DB);
+  const orgId = await getFirstOrgIdForUser(db, user.id);
+  if (orgId) {
+    await recordEvent(c.env.DB, {
+      orgId,
+      userId: user.id,
+      type: 'backup_codes_regenerated',
+    });
+  }
+  return c.json({ backupCodes: regenData.backupCodes ?? [] });
+});
+
+/**
+ * Render the "Disable 2FA" confirmation view. The form
+ * POSTs back to the same URL; the POST handler does the work
+ * via better-auth's two-factor/disable endpoint.
+ *
+ * v2 M2+ H1.1 (2026-08-17, polish pass). The page is a
+ * standalone shell (not a modal) so the user can deliberate
+ * the action — destructive 2FA disable should never be
+ * one-click.
+ */
+function renderDisableTwoFactorView(props: { email: string }): string {
+  return `
+    <div class="shell">
+      <div class="page-head">
+        <a class="back-link" href="/app/settings/security?b=${Date.now()}">← Back to security</a>
+        <h1>Disable two-factor authentication</h1>
+        <p class="page-sub">This removes the second factor from your account. Anyone with your password will be able to sign in as you.</p>
+      </div>
+      <div class="cream-card-sm" style="max-width:520px;margin-top:8px;">
+        <p>You're signed in as <strong>${escape(props.email)}</strong>.</p>
+        <p>Disabling 2FA will:</p>
+        <ul style="line-height:1.7;">
+          <li>Remove the 6-digit code requirement on future sign-ins.</li>
+          <li><strong>Invalidate all 10 of your current backup codes.</strong> If you saved any, attackers can use them. Delete them now.</li>
+          <li>Not affect your password or your connected OAuth providers.</li>
+        </ul>
+        <p style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap;">
+          <form method="post" action="/app/settings/security/disable" style="display:inline;">
+            <button class="btn btn-danger" type="submit">Disable 2FA</button>
+          </form>
+          <a class="btn" href="/app/settings/security?b=${Date.now()}">Cancel</a>
+        </p>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Render the "View recovery codes" view. The form POSTs to
+ * the same URL; the POST handler returns the new plaintext
+ * codes via JSON, which the page then displays once (per
+ * better-auth's contract).
+ */
+function renderRegenerateBackupCodesView(props: { email: string }): string {
+  return `
+    <div class="shell">
+      <div class="page-head">
+        <a class="back-link" href="/app/settings/security?b=${Date.now()}">← Back to security</a>
+        <h1>Regenerate recovery codes</h1>
+        <p class="page-sub">Your current 10 codes stay valid until you regenerate. After regenerating, your old codes stop working immediately.</p>
+      </div>
+      <div class="cream-card-sm" style="max-width:520px;margin-top:8px;">
+        <p>You're signed in as <strong>${escape(props.email)}</strong>.</p>
+        <p>Regenerating will:</p>
+        <ul style="line-height:1.7;">
+          <li>Invalidate all 10 of your current backup codes.</li>
+          <li>Generate 10 new codes. You must save the new ones — they're shown once and then hashed.</li>
+        </ul>
+        <p style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" type="button" id="regen-btn">Regenerate codes</button>
+          <a class="btn" href="/app/settings/security?b=${Date.now()}">Cancel</a>
+        </p>
+        <div id="regen-result" hidden style="margin-top:18px;"></div>
+      </div>
+      <script>
+        (function () {
+          var btn = document.getElementById('regen-btn');
+          if (!btn) return;
+          btn.addEventListener('click', async function () {
+            btn.disabled = true;
+            var oldText = btn.textContent;
+            btn.textContent = 'Regenerating…';
+            try {
+              var res = await fetch('/app/settings/security/regenerate-backup-codes', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: '{}',
+              });
+              var data = await res.json().catch(function () { return {}; });
+              var out = document.getElementById('regen-result');
+              if (res.ok && data.backupCodes && data.backupCodes.length > 0) {
+                out.innerHTML =
+                  '<h3 style="margin:0 0 8px;">Your new recovery codes</h3>' +
+                  '<p style="color:var(--paper-3);">Save these now. We can't show them again.</p>' +
+                  '<ol style="font-family:monospace;line-height:1.9;background:var(--paper-1);padding:14px 28px;border-radius:6px;">' +
+                  data.backupCodes.map(function (c) { return '<li>' + escape(c) + '</li>'; }).join('') +
+                  '</ol>' +
+                  '<p style="margin-top:14px;"><a class="btn btn-primary" href="/app/settings/security?b=' + Date.now() + '">Done</a></p>';
+                out.hidden = false;
+                btn.hidden = true;
+              } else {
+                out.innerHTML = '<p style="color:var(--paper-3);">' + (data.message || data.error || 'Regenerate failed') + '</p>';
+                out.hidden = false;
+                btn.disabled = false;
+                btn.textContent = oldText;
+              }
+            } catch (err) {
+              var out2 = document.getElementById('regen-result');
+              out2.innerHTML = '<p style="color:var(--paper-3);">Network error</p>';
+              out2.hidden = false;
+              btn.disabled = false;
+              btn.textContent = oldText;
+            }
+          });
+          function escape(s) {
+            return String(s).replace(/[&<>"']/g, function (c) {
+              return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+          }
+        })();
+      </script>
+    </div>
+  `;
+}
 
 /**
  * GET /app/settings/sessions

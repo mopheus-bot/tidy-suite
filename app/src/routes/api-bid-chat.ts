@@ -34,7 +34,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { calculateBid, type AreaInput } from '../lib/bidding/calculator';
-import { computeBidTotals } from '../lib/bid-tax';
+import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
 import {
   generateId,
   parseJson,
@@ -374,12 +374,13 @@ async function commitChatToBid(
   }
 
   // H7d.10 (2026-08-16) — stamp the org's default tax rate at create.
-  const orgTaxRows = await db
-    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, orgId))
-    .limit(1);
-  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+  // (tax-exempt customer forces taxRateBps=0).
+  const initialTaxRateBps = await lookupInitialTaxRateBps(
+    db,
+    orgId,
+    answers.customerId ?? null
+  );
   const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);
 
   // Chat-captured numRooms + segment. The workspace pre-fills

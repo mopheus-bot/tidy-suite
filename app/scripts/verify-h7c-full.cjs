@@ -88,8 +88,10 @@ const crypto = require('node:crypto');
 const BASE = process.env.BASE || 'https://tidyhq.app';
 const APP_DIR = process.cwd();
 const TEST_CUSTOMER_ID = `h7cfull_cust_${Date.now()}`;
+const TEST_CUSTOMER_EXEMPT_ID = `h7cfull_cust_exempt_${Date.now()}`;
 const TEST_BUILDING_ID = `h7cfull_bldg_${Date.now()}`;
 const TEST_BID_ID = `h7cfull_bid_${Date.now()}`;
+const TEST_BID_EXEMPT_ID = `h7cfull_bid_exempt_${Date.now()}`;
 const TEST_INVOICE_ID = `h7cfull_inv_${Date.now()}`;
 const TEST_SCHEDULE_ID = `h7cfull_sched_${Date.now()}`;
 const TEST_MSG_ID = `h7cfull_msg_${Date.now()}`;
@@ -239,8 +241,16 @@ try {
     `INSERT INTO organizations (id, name, created_by, created_at, updated_at) VALUES ('${testOrgId}', 'H7c Full Test Org', '${testUserId}', ${now}, ${now});`
   );
   // customer
+  // v2 M2+ H7d.10 polish (2026-08-17) — stamp tax_exempt=0 on the
+  // primary test customer (the bid flow uses the default +
+  // applies tax). A 2nd test customer (TEST_CUSTOMER_EXEMPT_ID)
+  // is stamped tax_exempt=1 below; a 2nd bid (TEST_BID_EXEMPT_ID)
+  // is stamped with subtotal=12500, tax_cents=0, tax_rate_bps=0
+  // to mirror what the create flow would produce for a
+  // tax-exempt customer. The portal assertion confirms the
+  // Subtotal + Tax rows are NOT shown for that bid.
   d1Exec(
-    `INSERT INTO customers (id, org_id, name, contact_email, portal_access_enabled, created_at, updated_at) VALUES ('${TEST_CUSTOMER_ID}', '${testOrgId}', 'H7c Full Test Customer', '${TEST_CUSTOMER_EMAIL}', 1, ${now}, ${now});`
+    `INSERT INTO customers (id, org_id, name, contact_email, portal_access_enabled, tax_exempt, created_at, updated_at) VALUES ('${TEST_CUSTOMER_ID}', '${testOrgId}', 'H7c Full Test Customer', '${TEST_CUSTOMER_EMAIL}', 1, 0, ${now}, ${now});`
   );
   // building (for the schedule entry JOIN)
   d1Exec(
@@ -253,6 +263,17 @@ try {
   // + 1031 = 13531 cents total.
   d1Exec(
     `INSERT INTO bids (id, org_id, customer_id, title, status, total_cents, subtotal_cents, tax_cents, tax_rate_bps, created_at, updated_at) VALUES ('${TEST_BID_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'H7c Full Test Bid', 'sent', 13531, 12500, 1031, 825, ${now}, ${now});`
+  );
+  // v2 M2+ H7d.10 polish (2026-08-17) — a 2nd customer stamped
+  // tax_exempt=1 + a 2nd bid stamped with subtotal=12500,
+  // tax_cents=0, tax_rate_bps=0 (what the create flow would
+  // produce for a tax-exempt customer). The portal assertion
+  // confirms the Subtotal + Tax rows are NOT shown for this bid.
+  d1Exec(
+    `INSERT INTO customers (id, org_id, name, contact_email, portal_access_enabled, tax_exempt, created_at, updated_at) VALUES ('${TEST_CUSTOMER_EXEMPT_ID}', '${testOrgId}', 'H7c Full Test Customer (Tax-Exempt)', 'exempt-${TEST_CUSTOMER_EMAIL}', 1, 1, ${now}, ${now});`
+  );
+  d1Exec(
+    `INSERT INTO bids (id, org_id, customer_id, title, status, total_cents, subtotal_cents, tax_cents, tax_rate_bps, created_at, updated_at) VALUES ('${TEST_BID_EXEMPT_ID}', '${testOrgId}', '${TEST_CUSTOMER_EXEMPT_ID}', 'H7c Full Test Bid (Tax-Exempt)', 'sent', 12500, 12500, 0, 0, ${now}, ${now});`
   );
   // invoice
   // v2 M2+ H7d.8 hotfix (2026-08-16) — invoices.subtotal_cents
@@ -835,6 +856,30 @@ try {
     } else {
       bad('/portal/bids/:id grand total is wrong (expected $135.31)');
     }
+    // v2 M2+ H7d.10 polish (2026-08-17) — fetch the 2nd test
+    // bid (tax-exempt customer, no tax row on the bid). The
+    // portal page must NOT show the "Subtotal" or "Tax" rows
+    // for this bid — the breakdown is hidden when taxCents=0.
+    try {
+      const exemptRes = await http('GET', `/portal/bids/${TEST_BID_EXEMPT_ID}`, { cookies: jar });
+      if (exemptRes.status === 200 && exemptRes.text) {
+        if (!exemptRes.text.includes('Subtotal</span>') && !exemptRes.text.includes('Tax (8.25%)</span>')) {
+          ok('/portal/bids/:id (tax-exempt customer) does NOT show Subtotal/Tax rows');
+        } else {
+          bad('/portal/bids/:id (tax-exempt) is showing tax rows it should not show');
+        }
+        // Grand total = subtotal (no tax added). $125.00.
+        if (exemptRes.text.includes('$125.00')) {
+          ok('/portal/bids/:id (tax-exempt) grand total is $125.00 (subtotal only)');
+        } else {
+          bad('/portal/bids/:id (tax-exempt) grand total is wrong (expected $125.00)');
+        }
+      } else {
+        bad(`GET /portal/bids/${TEST_BID_EXEMPT_ID} returned ${exemptRes.status}`);
+      }
+    } catch (e) {
+      bad('/portal/bids/:id (tax-exempt) H7d.10 polish check failed', e.message.slice(0, 200));
+    }
   } else {
     bad(`GET /portal/bids/${TEST_BID_ID} returned ${res.status}`);
   }
@@ -981,8 +1026,10 @@ try {
   d1Exec(`DELETE FROM schedule_entries WHERE id = '${TEST_SCHEDULE_ID}';`);
   d1Exec(`DELETE FROM invoices WHERE id = '${TEST_INVOICE_ID}';`);
   d1Exec(`DELETE FROM bids WHERE id = '${TEST_BID_ID}';`);
+  d1Exec(`DELETE FROM bids WHERE id = '${TEST_BID_EXEMPT_ID}';`);
   d1Exec(`DELETE FROM buildings WHERE id = '${TEST_BUILDING_ID}';`);
   d1Exec(`DELETE FROM customers WHERE id = '${TEST_CUSTOMER_ID}';`);
+  d1Exec(`DELETE FROM customers WHERE id = '${TEST_CUSTOMER_EXEMPT_ID}';`);
   if (testOrgId) d1Exec(`DELETE FROM organizations WHERE id = '${testOrgId}';`);
   if (testUserId) d1Exec(`DELETE FROM user WHERE id = '${testUserId}';`);
   ok('wiped test customer + org + user + downstream rows');

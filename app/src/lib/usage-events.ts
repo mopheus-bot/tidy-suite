@@ -27,7 +27,14 @@ export type UsageEventType =
   | 'bid_shared'
   | 'bid_status_changed'
   | 'llm_bid_draft'
-  | 'bid_sent';
+  | 'bid_sent'
+  // v2 M2+ H7d.10 polish (2026-08-17) — added by the polish pass.
+  // The Drizzle schema enum was extended (schema.ts: usageEvents.type)
+  // and the H1d/H1e/H1c-deferred audit log writes now use these.
+  | 'oauth_account_unlinked'
+  | 'session_revoked'
+  | 'two_factor_disabled'
+  | 'backup_codes_regenerated';
 
 /** Points awarded per event type. Tuned so a meaningful journey scores 50+. */
 const POINTS: Record<UsageEventType, number> = {
@@ -49,6 +56,15 @@ const POINTS: Record<UsageEventType, number> = {
   // Business+ after PR H). High-intent action; counts the same as
   // the older "bid_shared" event so existing dashboards keep working.
   bid_sent: 20,
+  // v2 M2+ H7d.10 polish (2026-08-17) — audit-log writes that the
+  // H1d/H1e/H1c slice closeouts deferred. Score 0 — these are
+  // security-relevant events, not engagement signals. The H3
+  // activity page surfaces them in the audit log; the trial
+  // health score stays engagement-focused.
+  oauth_account_unlinked: 0,
+  session_revoked: 0,
+  two_factor_disabled: 0,
+  backup_codes_regenerated: 0,
 };
 
 export type TrialHealth = {

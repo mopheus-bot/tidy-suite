@@ -33,7 +33,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
-import { computeBidTotals } from '../lib/bid-tax';
+import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
 
 const importRoute = new Hono<AppContext>();
 importRoute.use('*', requireAuth);
@@ -478,12 +478,13 @@ importRoute.post('/bids-csv', async (c) => {
     // import's subtotal. Imported bids are imported as-is (no
     // back-derivation of a historical tax); the operator can override
     // per-bid via Quick Edit on the bid detail page.
-    const orgTaxRows = await db
-      .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
-      .from(schema.organizations)
-      .where(eq(schema.organizations.id, org.id))
-      .limit(1);
-    const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+    // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+    // (tax-exempt customer forces taxRateBps=0).
+    const initialTaxRateBps = await lookupInitialTaxRateBps(
+      db,
+      org.id,
+      customerId
+    );
     const totals = computeBidTotals(subtotalCents, initialTaxRateBps);
     await db.insert(schema.bids).values({
       id: bidId,
