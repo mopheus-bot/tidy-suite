@@ -36,19 +36,18 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is bumped to 0.10.1 (was 0.9.7 after H7c.4)', () => {
-    it('the version field is "0.10.1" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix)', () => {
+  describe('app/package.json — version is bumped to 0.10.2 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.10.2" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e)', () => {
       // v2 M2+ version chain (each closeout bumps):
       //   - 0.9.7 after H7c.4
       //   - 0.9.8 after H7d.8
       //   - 0.9.9 after H7d.9
-      //   - 0.10.0 after H2d (the SP org-admin UI shipped
-      //     with a major version bump because the operator
-      //     could now actually use the H2 surface)
-      //   - 0.10.1 after H1c.hotfix (this hotfix fixes the
-      //     /app/2fa-enroll/enable gate that was silently
-      //     breaking 2FA enrollment for Corporate-tier
-      //     users — see DB-HARDEN.md §1.16)
+      //   - 0.10.0 after H2d (SP org-admin UI)
+      //   - 0.10.1 after H1c.hotfix (2FA enable gate +
+      //     Origin forward + QR fix — see DB-HARDEN.md §1.18)
+      //   - 0.10.2 after H2e (SP-facing UI: onboard
+      //     page + dashboard + /api/sp/jobs endpoint +
+      //     4 new brand CSS classes — see DB-HARDEN.md §2.14)
       //
       // This test was originally written at the H7d.8
       // closeout to pin 0.9.8, then updated at H7d.9 to
@@ -58,7 +57,7 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       // current prod version after this hotfix deploys.
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.1');
+      expect(packageJson.version).toBe('0.10.2');
     });
   });
 

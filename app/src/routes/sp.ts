@@ -1,12 +1,13 @@
 /**
- * v2 M2+ H2b + H2c (2026-08-16) — Service Provider API routes.
+ * v2 M2+ H2b + H2c + H2e (2026-08-16) — Service Provider API routes.
  *
  * Per DB-HARDEN.md §2.5 (H2 spec, locked 2026-08-15):
  *
- *   POST   /api/sp/login     — SP signs in
- *   POST   /api/sp/logout    — SP signs out
- *   GET    /api/sp/me        — SP gets their own profile
+ *   POST   /api/sp/login     — SP signs in (H2b)
+ *   POST   /api/sp/logout    — SP signs out (H2b)
+ *   GET    /api/sp/me        — SP gets their own profile (H2b)
  *   POST   /api/sp/onboard   — SP sets their password from an invite token (H2c)
+ *   GET    /api/sp/jobs      — SP gets their assigned jobs (H2e)
  *
  * The /api/sp/* prefix is intentionally distinct from
  * better-auth's /api/auth/* prefix. The two are mutually
@@ -34,7 +35,7 @@
  *   - /api/sp/onboard                — H2c (set password from invite) — IN THIS FILE
  */
 import { Hono } from 'hono';
-import { eq, gt } from 'drizzle-orm';
+import { eq, gt, and, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import {
@@ -485,3 +486,286 @@ async function resetSpFailedAttempts(
 }
 
 export default spAuth;
+
+// ============================================================================
+// §5. /api/sp/jobs — SP's assigned jobs (H2e)
+// ============================================================================
+//
+// Per DB-HARDEN.md §2.4 + §2.5 (H2 spec, locked 2026-08-15):
+//   The SP dashboard (`/app/sp`) needs to show the SP's
+//   assigned jobs grouped into "Today", "This week", and
+//   "All my jobs". This endpoint returns the raw assignment
+//   + joined job data; the dashboard's JS does the grouping
+//   (so a re-fetch is unnecessary if the user toggles the
+//   date range).
+//
+// Per H2e spec: the SP sees the customer name + address
+// (per Q2.1, locked 2026-08-16 — both, because the SP needs
+// to know who they're working for). They do NOT see the bid
+// PDF or pricing (per Q2.2, locked 2026-08-16).
+//
+// Job type handling:
+//   - jobType='cleaning' → the job lives in `schedule_entries`.
+//     The date is the schedule's startAt/endAt; the status is
+//     the schedule's status (scheduled/in_progress/completed/...).
+//   - jobType in ('maintenance', 'inspection', 'other') →
+//     the job lives in `bids`. The "date" is fuzzy — the bid
+//     has no scheduled time, just a decidedAt (when it was
+//     won). We use decidedAt as the proxy startAt, with a
+//     default 4-hour duration. The status is the bid's status
+//     (only 'won' bids are active jobs).
+//
+// Authentication: requireServiceProvider. The SP can only
+// see their own assignments (filtered by c.get('sp').spId).
+// Cross-SP isolation is implicit — the WHERE clause pins
+// the SP id from the session.
+//
+// Response shape:
+//   {
+//     jobs: [
+//       {
+//         assignmentId, jobType, jobId, scope,
+//         title, status, startAt (ms), endAt (ms),
+//         building: { id, name, address },
+//         customer: { id, name, contactName, contactPhone, contactEmail }
+//       },
+//       ...
+//     ]
+//   }
+//
+// The dashboard groups by date in JS. We return everything
+// in one call so the dashboard can re-group without a
+// re-fetch.
+spAuth.get('/jobs', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const db = getDb(c.env.DB);
+
+  // 1. Fetch all assignments for this SP. The
+  //    sp_job_unique index covers the lookup (per H2a).
+  const assignmentRows = await db
+    .select({
+      id: schema.serviceProviderAssignments.id,
+      jobType: schema.serviceProviderAssignments.jobType,
+      jobId: schema.serviceProviderAssignments.jobId,
+      scope: schema.serviceProviderAssignments.scope,
+      createdAt: schema.serviceProviderAssignments.createdAt,
+    })
+    .from(schema.serviceProviderAssignments)
+    .where(
+      eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId)
+    );
+
+  if (assignmentRows.length === 0) {
+    return c.json({ jobs: [], counts: { cleaning: 0, other: 0, total: 0 } });
+  }
+
+  // 2. Partition assignments by job type. Each job type
+  //    has a different "host" table (schedule_entries for
+  //    cleaning, bids for the rest), so we do 2 queries
+  //    and merge.
+  const cleaningIds = assignmentRows
+    .filter((a) => a.jobType === 'cleaning')
+    .map((a) => a.jobId);
+  const otherIds = assignmentRows
+    .filter((a) => a.jobType !== 'cleaning')
+    .map((a) => a.jobId);
+
+  // 3. Cleaning jobs: join assignments → schedule_entries
+  //    → buildings → customers. The schedule entry has the
+  //    real startAt/endAt; the building has the address; the
+  //    customer has the name + contact info.
+  //
+  //    We use a LEFT JOIN on customers (buildings.customerId
+  //    is nullable + a building can be tied to a prospect
+  //    instead — a pre-sale case the SP wouldn't normally
+  //    see, but the LEFT JOIN is defensive).
+  const cleaningJobs = cleaningIds.length > 0
+    ? await db
+        .select({
+          assignmentId: schema.serviceProviderAssignments.id,
+          scope: schema.serviceProviderAssignments.scope,
+          jobType: schema.serviceProviderAssignments.jobType,
+          jobId: schema.serviceProviderAssignments.jobId,
+          scheduleEntryId: schema.scheduleEntries.id,
+          scheduleStatus: schema.scheduleEntries.status,
+          scheduleNotes: schema.scheduleEntries.notes,
+          startAt: schema.scheduleEntries.startAt,
+          endAt: schema.scheduleEntries.endAt,
+          buildingId: schema.buildings.id,
+          buildingName: schema.buildings.name,
+          buildingAddress: schema.buildings.address,
+          customerId: schema.customers.id,
+          customerName: schema.customers.name,
+          customerContactName: schema.customers.contactName,
+          customerContactPhone: schema.customers.contactPhone,
+          customerContactEmail: schema.customers.contactEmail,
+        })
+        .from(schema.serviceProviderAssignments)
+        .innerJoin(
+          schema.scheduleEntries,
+          and(
+            eq(schema.serviceProviderAssignments.jobId, schema.scheduleEntries.id),
+            eq(schema.serviceProviderAssignments.jobType, 'cleaning')
+          )
+        )
+        .innerJoin(
+          schema.buildings,
+          eq(schema.scheduleEntries.buildingId, schema.buildings.id)
+        )
+        .leftJoin(
+          schema.customers,
+          eq(schema.buildings.customerId, schema.customers.id)
+        )
+        .where(
+          and(
+            eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId),
+            inArray(schema.serviceProviderAssignments.jobId, cleaningIds)
+          )
+        )
+    : [];
+
+  // 4. Other jobs (maintenance/inspection/other): join
+  //    assignments → bids → buildings → customers. Bids
+  //    have no scheduled time, so we use decidedAt as the
+  //    proxy startAt. We only show 'won' bids (the others
+  //    are drafts/sent/viewed/lost — not actual jobs).
+  const otherJobs = otherIds.length > 0
+    ? await db
+        .select({
+          assignmentId: schema.serviceProviderAssignments.id,
+          scope: schema.serviceProviderAssignments.scope,
+          jobType: schema.serviceProviderAssignments.jobType,
+          jobId: schema.serviceProviderAssignments.jobId,
+          bidTitle: schema.bids.title,
+          bidStatus: schema.bids.status,
+          bidDecidedAt: schema.bids.decidedAt,
+          bidCreatedAt: schema.bids.createdAt,
+          buildingId: schema.buildings.id,
+          buildingName: schema.buildings.name,
+          buildingAddress: schema.buildings.address,
+          customerId: schema.customers.id,
+          customerName: schema.customers.name,
+          customerContactName: schema.customers.contactName,
+          customerContactPhone: schema.customers.contactPhone,
+          customerContactEmail: schema.customers.contactEmail,
+        })
+        .from(schema.serviceProviderAssignments)
+        .innerJoin(
+          schema.bids,
+          and(
+            eq(schema.serviceProviderAssignments.jobId, schema.bids.id),
+            inArray(schema.serviceProviderAssignments.jobType, [
+              'maintenance',
+              'inspection',
+              'other',
+            ])
+          )
+        )
+        .innerJoin(
+          schema.buildings,
+          eq(schema.bids.buildingId, schema.buildings.id)
+        )
+        .leftJoin(
+          schema.customers,
+          eq(schema.buildings.customerId, schema.customers.id)
+        )
+        .where(
+          and(
+            eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId),
+            inArray(schema.serviceProviderAssignments.jobId, otherIds),
+            eq(schema.bids.status, 'won')
+          )
+        )
+    : [];
+
+  // 5. Merge + serialize. Each job is a single object the
+  //    dashboard can render directly. We normalize the
+  //    "date" field so the dashboard doesn't need to know
+  //    about schedule_entries vs bids.
+  const toEpochMs = (v: Date | number | null | undefined): number | null =>
+    v == null
+      ? null
+      : v instanceof Date
+        ? v.getTime()
+        : typeof v === 'number'
+          ? v
+          : null;
+
+  const jobs = [
+    ...cleaningJobs.map((j) => ({
+      assignmentId: j.assignmentId,
+      jobType: j.jobType,
+      jobId: j.jobId,
+      scope: j.scope,
+      title: j.scheduleNotes || 'Cleaning visit',
+      status: j.scheduleStatus,
+      startAt: toEpochMs(j.startAt),
+      endAt: toEpochMs(j.endAt),
+      building: {
+        id: j.buildingId,
+        name: j.buildingName,
+        address: j.buildingAddress || '',
+      },
+      customer: j.customerId
+        ? {
+            id: j.customerId,
+            name: j.customerName || '',
+            contactName: j.customerContactName || null,
+            contactPhone: j.customerContactPhone || null,
+            contactEmail: j.customerContactEmail || null,
+          }
+        : null,
+    })),
+    ...otherJobs.map((j) => {
+      // decidedAt is the proxy for "when the job started".
+      // If it's not set (bid.status='won' but no decidedAt
+      // — shouldn't happen but defensive), fall back to
+      // createdAt. Default duration is 4 hours.
+      const startAt = toEpochMs(j.bidDecidedAt) ?? toEpochMs(j.bidCreatedAt);
+      const endAt = startAt == null ? null : startAt + 4 * 60 * 60 * 1000;
+      return {
+        assignmentId: j.assignmentId,
+        jobType: j.jobType,
+        jobId: j.jobId,
+        scope: j.scope,
+        title: j.bidTitle,
+        status: j.bidStatus,
+        startAt,
+        endAt,
+        building: {
+          id: j.buildingId,
+          name: j.buildingName,
+          address: j.buildingAddress || '',
+        },
+        customer: j.customerId
+          ? {
+              id: j.customerId,
+              name: j.customerName || '',
+              contactName: j.customerContactName || null,
+              contactPhone: j.customerContactPhone || null,
+              contactEmail: j.customerContactEmail || null,
+            }
+          : null,
+      };
+    }),
+  ];
+
+  // 6. Sort by startAt (nulls last, ascending). The
+  //    dashboard will re-group; this just keeps the
+  //    natural reading order.
+  jobs.sort((a, b) => {
+    if (a.startAt == null && b.startAt == null) return 0;
+    if (a.startAt == null) return 1;
+    if (b.startAt == null) return -1;
+    return a.startAt - b.startAt;
+  });
+
+  return c.json({
+    jobs,
+    counts: {
+      cleaning: cleaningJobs.length,
+      other: otherJobs.length,
+      total: jobs.length,
+    },
+  });
+});

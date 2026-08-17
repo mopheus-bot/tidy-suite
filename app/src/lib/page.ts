@@ -1484,6 +1484,189 @@ input[type="date"].form-search,
 .sp-list-page .status-invited { background: rgba(232, 184, 71, 0.2); color: #8b6914; }
 .sp-list-page .status-active { background: rgba(45, 90, 48, 0.2); color: var(--success); }
 .sp-list-page .status-deactivated { background: rgba(36, 21, 56, 0.06); color: rgba(36, 21, 56, 0.5); }
+
+/* v2 M2+ H2e (2026-08-16) — SP-facing UI surface.
+ *
+ * Per DB-HARDEN.md section 2.7 (H2 spec, locked 2026-08-15), the
+ * SP dashboard uses a separate topnav variant (.sp-shell)
+ * because the SP is NOT a better-auth user. They don't have
+ * a role chip, org switcher, or any of the /app chrome.
+ * The .sp-shell provides: name + role pill in the top-left,
+ * org name + sign-out button in the top-right, and a stack
+ * of 3 sections (Today's jobs / This week / All my jobs).
+ *
+ * The .scope-badge (read-only / scheduling / full) is the
+ * at-a-glance indicator of what each assignment lets the SP
+ * do. Color-coded: green for full, amber for scheduling,
+ * blue-gray for read-only.
+ */
+.sp-shell {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+.sp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(36, 21, 56, 0.08);
+}
+.sp-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sp-topbar-left h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  font-family: 'Fraunces', Georgia, serif;
+}
+.sp-role-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  background: var(--primary);
+  color: var(--paper);
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.sp-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sp-org-name {
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+}
+.sp-section {
+  margin-bottom: 32px;
+}
+.sp-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(36, 21, 56, 0.7);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(36, 21, 56, 0.08);
+}
+.sp-jobs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.sp-jobs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sp-job-card {
+  background: var(--paper);
+  border: 1px solid rgba(36, 21, 56, 0.08);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sp-job-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sp-job-date {
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.7);
+  font-weight: 500;
+}
+.sp-job-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  font-family: 'Fraunces', Georgia, serif;
+}
+.sp-job-building {
+  font-size: 14px;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sp-job-address {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.6);
+}
+.sp-job-customer {
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.7);
+}
+.sp-job-contact {
+  color: rgba(36, 21, 56, 0.5);
+}
+.sp-job-status {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.5);
+  text-transform: capitalize;
+}
+.sp-job-details-link {
+  font-size: 13px;
+  color: var(--primary);
+  text-decoration: none;
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.sp-job-details-link:hover {
+  text-decoration: underline;
+}
+
+/* v2 M2+ H2e (2026-08-16) — scope badge.
+ *
+ * The H2 spec section 2.7 calls out the .scope-badge as a
+ * small color-coded pill ("Read-only" / "Scheduling" /
+ * "Full"). The three levels are stacked from least to
+ * most capability:
+ *   - read_only: blue-gray (informational; the SP can
+ *     only view the job, not interact)
+ *   - scheduling_only: amber (clock-in/out only)
+ *   - full: green (clock-in/out + notes + photos +
+ *     mark complete)
+ *
+ * The dashboard's job card uses these as the right-side
+ * pill in the card header.
+ */
+.scope-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.scope-read_only {
+  background: rgba(99, 102, 241, 0.15);
+  color: #4338ca;
+}
+.scope-scheduling_only {
+  background: rgba(232, 184, 71, 0.2);
+  color: #8b6914;
+}
+.scope-full {
+  background: rgba(45, 90, 48, 0.18);
+  color: var(--success);
+}
 /* The hidden HTML attribute should always win over the author
    stylesheet display values (form-section, form-row, etc. all
    set display: block by default, which would override the hidden
