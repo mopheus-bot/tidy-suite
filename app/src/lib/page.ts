@@ -19,6 +19,11 @@ export type { SessionUser, TrialState };
 import { entityPopupCss } from './entity-popup';
 import { renderOrgPickerDialog, orgPickerScript, orgPickerCss, type OrgPickerRow } from './org-picker';
 import { renderAppFooter, appFooterCss } from './app-footer';
+// v2 M2+ H5.7.3 (2026-08-17) — the topbar pill IIFE is
+// extracted to lib/realtime-client.ts: `topbarPillScript()`.
+// Shared by renderShell (office) + the customer portal +
+// the SP portal (which also goes through renderShell).
+import { topbarPillScript } from './realtime-client';
 // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip + capability
 // matrix modal need the CAPABILITY_MATRIX as a static lookup. The
 // matrix is the build-time source of truth (no DB calls, no runtime
@@ -10666,60 +10671,17 @@ export function renderShell(opts: {
 
     // v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill wiring.
     //
-    // Per DB-HARDEN.md §5.16: the topbar pill is a passive
-    // system-health indicator that shows the SSE connection state
-    // on every signed-in /app/* page. The pill is rendered by
-    // renderTopbarV3 (a <span class="realtime-topbar-pill"> in
-    // .topbar-right). This IIFE subscribes to the same SSE
-    // stream that the H5.2-H5.6 page-level subscriptions use,
-    // but it does NOT filter by event type — it only tracks the
-    // EventSource connection state (connecting / open / closed).
-    // The page-level subscriptions (dispatch / pipeline / prospect
-    // list / customer list / crews) still own the per-event
-    // toast + pulse behavior; the topbar pill is purely a
-    // connection-status indicator.
-    //
-    // The class is .realtime-topbar-pill (NOT .realtime-status)
-    // so the page-level scripts (which do
-    // document.querySelector('.realtime-status')) don't grab the
-    // topbar pill by mistake. Distinct class names keep the two
-    // pill systems independent — see the §5.16 spec for the
-    // full rationale.
-    //
-    // bfcache safety (the H1c bfcache lesson): the EventSource
-    // is closed on pagehide so the runtime can GC the connection.
-    // When the page is restored from bfcache, the 'pageshow'
-    // handler above forces a reload, which re-runs this IIFE
-    // and opens a fresh EventSource.
-    (function () {
-      var pill = document.querySelector('.realtime-topbar-pill');
-      if (!pill) {
-        // The topbar pill is not on this page (signed-out,
-        // marketing, SP portal, customer portal). The IIFE is
-        // a no-op — no EventSource is opened.
-        return;
-      }
-      function setState(s) {
-        pill.setAttribute('data-state', s);
-        if (s === 'open') pill.textContent = '\u25CF Live';
-        else if (s === 'connecting') pill.textContent = '\u25CB Connecting\u2026';
-        else pill.textContent = '\u25CB Offline';
-      }
-      setState('connecting');
-      // The EventSource auto-reconnects on transient disconnect.
-      // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
-      // events — a page reload shows the current state via the
-      // regular REST endpoints. The topbar pill reflects the
-      // underlying stream's connection state, not the event
-      // payload.
-      var es = new EventSource('/api/realtime/stream');
-      es.addEventListener('open', function () { setState('open'); });
-      es.addEventListener('error', function () { setState('closed'); });
-      window.addEventListener('pagehide', function () {
-        try { es.close(); } catch (_) { /* noop */ }
-      });
-    })();
+    // v2 M2+ H5.7.3 (2026-08-17) — extracted to
+    //   lib/realtime-client.ts: the topbarPillScript helper.
+    //   The same IIFE is used by the office topbar (this
+    //   renderShell), the SP portal topbar (also via
+    //   renderShell), and the customer portal topbar (via
+    //   renderPortalShell). The extracted helper is the
+    //   single source of truth for the topbar pill behavior
+    //   (H5.7 + H5.7.1 + H5.7.4).
+    //   Per DB-HARDEN.md §5.16 + §5.25.
   </script>
+  ${topbarPillScript()}
   ${env === 'signed-in' && orgs && orgs.length > 0 ? renderOrgPickerDialog({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
   ${env === 'signed-in' && orgs && orgs.length > 0 ? orgPickerScript({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
   ${env === 'signed-in' ? renderTopbarModals() : ''}

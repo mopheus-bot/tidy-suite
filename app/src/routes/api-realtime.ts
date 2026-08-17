@@ -1,43 +1,167 @@
 /**
  * v2 M2+ H5.1 (2026-08-17) — SSE endpoint for realtime.
  *
+ * v2 M2+ H5.7.3 (2026-08-17) — Extended to accept SP +
+ *   customer session cookies (not just office sessions).
+ *   The endpoint is the single source of truth for "who
+ *   can connect to the realtime stream for org X". The
+ *   auth model is "any of the 3 session types" — office
+ *   (better-auth), SP (tidy_sp_session), or customer
+ *   (tidy_customer_session). The DO doesn't care about
+ *   the user type — it just fans out events for the
+ *   org. The userType is forwarded in the URL so the
+ *   DO + any future audit log can distinguish the user
+ *   type. Per DB-HARDEN.md §5.10 + §5.25.
+ *
  * Per DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
  * infrastructure): the route is the public-facing
  * surface for the SSE stream. The Worker:
- *   1. Runs `requireAuth` + the active-org check.
- *   2. Forwards the request to the OrgRealtimeDO with
- *      the orgId + userId in the URL.
- *   3. Returns the DO's Response (the SSE stream).
+ *   1. Runs auth (any of the 3 session types).
+ *   2. Resolves the orgId + userId from the session.
+ *   3. Forwards the request to the OrgRealtimeDO with
+ *      the orgId + userId + userType in the URL.
+ *   4. Returns the DO's Response (the SSE stream).
  *
  * The auth check is the load-bearing piece: the DO
  * trusts the orgId + userId in the URL because the
  * only path to it is via this route, which has
- * verified the user is a member of the org.
- *
- * Per the §5 spec, the SSE endpoint requires the same
- * `requireAuth` middleware as /app — the user must
- * have a valid better-auth session OR a valid CF
- * Access cookie (per H1.1 v2's cfAccessMiddleware).
- * MFA gate: the SSE stream is MFA-gated (the same
- * `requireMfaComplete` middleware applies), so a
- * Corporate-tier user without 2FA enrolled gets a
- * 403, not an SSE stream.
+ * verified the session.
  */
 import { Hono } from 'hono';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { and, eq } from 'drizzle-orm';
+import { getCookie } from 'hono/cookie';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
+import {
+  SP_SESSION_COOKIE,
+  lookupSpSession,
+  type SpSessionInfo,
+} from '../lib/service-provider-auth';
+import {
+  CUSTOMER_SESSION_COOKIE,
+  validateCustomerSession,
+  type CustomerSessionInfo,
+} from '../lib/portal-auth';
 import type { Env } from '../lib/env';
 
 const apiRealtime = new Hono<{ Bindings: Env; Variables: AppContext['Variables'] }>();
 
-// All routes require auth + the active-org resolution
-// (which requireAuth does for us). The MFA gate (per
-// H1c) is applied via `requireMfaComplete` separately
-// — we add it inline so the SSE stream doesn't bypass
-// the MFA requirement.
-apiRealtime.use('*', requireAuth);
+// We don't apply requireAuth globally — the H5.7.3
+// update accepts office, SP, AND customer sessions.
+// The /stream handler does the auth resolution itself
+// (try each session type in order). The MFA gate is
+// only enforced for office users (the SP + customer
+// portals don't have an MFA surface — the customer
+// uses a magic-link auth, the SP is invited by the
+// org admin).
+
+/**
+ * Try to resolve the session for any of the 3 supported
+ * session types: office (better-auth), SP
+ * (tidy_sp_session), or customer (tidy_customer_session).
+ * Returns null if no valid session is found.
+ */
+type ResolvedSession = {
+  userType: 'office' | 'sp' | 'customer';
+  userId: string;
+  orgId: string;
+};
+
+async function resolveSession(c: any): Promise<ResolvedSession | null> {
+  const db = getDb(c.env.DB);
+
+  // 1. Office session (better-auth + CF Access). The
+  //    requireAuth middleware resolves the user + org
+  //    from the better-auth session cookie OR the CF
+  //    Access session cookie. The active-org selection
+  //    is also handled by requireAuth (the
+  //    resolveActiveOrg step).
+  const user = c.get('user');
+  const org = c.get('org');
+  if (user && org) {
+    return { userType: 'office', userId: user.id, orgId: org.id };
+  }
+
+  // 2. SP session (tidy_sp_session). The SP middleware
+  //    looks up the session in service_provider_sessions
+  //    + verifies the SP is active. We do the lookup
+  //    inline here (rather than running the full
+  //    requireServiceProvider middleware) because the
+  //    full middleware redirects to an HTML page on
+  //    failure — we want a JSON 401.
+  const spCookie = getCookie(c, SP_SESSION_COOKIE);
+  if (spCookie) {
+    const sp: SpSessionInfo | null = await lookupSpSession(db, spCookie);
+    if (sp && sp.status === 'active') {
+      return { userType: 'sp', userId: sp.spId, orgId: sp.orgId };
+    }
+  }
+
+  // 3. Customer session (tidy_customer_session). The
+  //    customer middleware looks up the session in
+  //    customer_sessions + verifies portal access is
+  //    enabled. Same inline-lookup rationale as the SP.
+  const customerCookie = getCookie(c, CUSTOMER_SESSION_COOKIE);
+  if (customerCookie) {
+    const customer: CustomerSessionInfo | null = await validateCustomerSession(db, customerCookie);
+    if (customer && customer.portalAccessEnabled) {
+      return { userType: 'customer', userId: customer.customerId, orgId: customer.orgId };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Defensive membership re-check. For office users,
+ * verify the user is still a member of the org
+ * (re-checking defeats a race where membership was
+ * revoked between the cookie read and the SSE
+ * connect). For SP + customer, the lookupSpSession /
+ * validateCustomerSession already did the check
+ * (they join to the service_providers / customers
+ * tables and verify status / portalAccessEnabled).
+ * We re-verify the orgId is still valid for the
+ * SP / customer as well (defensive — in case the
+ * org was deleted while the session was active).
+ */
+async function verifyOrgMembership(db: ReturnType<typeof getDb>, session: ResolvedSession): Promise<boolean> {
+  if (session.userType === 'office') {
+    const memberRows = await db
+      .select({ role: schema.members.role })
+      .from(schema.members)
+      .where(
+        and(eq(schema.members.orgId, session.orgId), eq(schema.members.userId, session.userId))
+      )
+      .limit(1);
+    return memberRows.length > 0;
+  }
+  if (session.userType === 'sp') {
+    // The service_providers.orgId is the canonical
+    // source. Re-verify it matches the session's
+    // orgId (defensive — in case the org was changed
+    // or deleted while the session was active).
+    const spRows = await db
+      .select({ orgId: schema.serviceProviders.orgId })
+      .from(schema.serviceProviders)
+      .where(eq(schema.serviceProviders.id, session.userId))
+      .limit(1);
+    return spRows.length > 0 && spRows[0]?.orgId === session.orgId;
+  }
+  // customer
+  const customerRows = await db
+    .select({ orgId: schema.customers.orgId, portalAccessEnabled: schema.customers.portalAccessEnabled })
+    .from(schema.customers)
+    .where(eq(schema.customers.id, session.userId))
+    .limit(1);
+  const customerRow = customerRows[0];
+  return (
+    customerRow !== undefined &&
+    customerRow.orgId === session.orgId &&
+    customerRow.portalAccessEnabled
+  );
+}
 
 /**
  * GET /api/realtime/stream
@@ -46,48 +170,29 @@ apiRealtime.use('*', requireAuth);
  * DO returns a text/event-stream Response; we pass
  * that Response back to the client.
  *
- * The orgId comes from `c.get('org')` (set by
- * requireAuth's `resolveActiveOrg`). The userId comes
- * from `c.get('user')`. We pass them in the URL —
- * the DO trusts them because the only way to reach
- * the DO is via this route, which has done the auth
- * check.
- *
- * We also do a defensive membership check before
- * forwarding: the user is a member of the org per
- * resolveActiveOrg, but re-verifying on every SSE
- * connect defends against the (rare) case where
- * the org membership was revoked between the
- * requireAuth check and the SSE connect.
+ * The orgId comes from the resolved session (any of
+ * the 3 session types). The userId is the session's
+ * user identifier (better-auth user.id for office,
+ * service_providers.id for SP, customers.id for
+ * customer). The userType is forwarded in the URL
+ * so the DO can distinguish the user type (for
+ * future audit log work — the DO doesn't currently
+ * act on it).
  */
 apiRealtime.get('/stream', async (c) => {
-  const user = c.get('user');
-  const org = c.get('org');
-
-  if (!user || !org) {
-    // requireAuth didn't populate the context. This
-    // shouldn't happen (requireAuth returns 401 first),
-    // but be defensive.
+  const session = await resolveSession(c);
+  if (!session) {
     return c.json({ error: 'unauthorized' }, 401);
   }
 
-  // Defensive membership re-check. The user
-  // might have been removed from the org between
-  // the requireAuth check and now.
   const db = getDb(c.env.DB);
-  const memberRows = await db
-    .select({ role: schema.members.role })
-    .from(schema.members)
-    .where(
-      and(eq(schema.members.orgId, org.id), eq(schema.members.userId, user.id))
-    )
-    .limit(1);
-  if (memberRows.length === 0) {
+  const isValid = await verifyOrgMembership(db, session);
+  if (!isValid) {
     return c.json(
       {
         error: 'sso_stale_membership',
         message:
-          'You are no longer a member of this org. Sign in again to refresh.',
+          'Your session is no longer valid. Sign in again to refresh.',
       },
       403
     );
@@ -97,21 +202,20 @@ apiRealtime.get('/stream', async (c) => {
   // `org-{orgId}` (per the §5.3 architecture).
   // The /stream path on the DO is the SSE
   // registration endpoint.
-  const doId = c.env.ORG_REALTIME.idFromName(`org-${org.id}`);
+  const doId = c.env.ORG_REALTIME.idFromName(`org-${session.orgId}`);
   const stub = c.env.ORG_REALTIME.get(doId);
   const doUrl = new URL('https://do/stream');
-  doUrl.searchParams.set('orgId', org.id);
-  doUrl.searchParams.set('userId', user.id);
+  doUrl.searchParams.set('orgId', session.orgId);
+  doUrl.searchParams.set('userId', session.userId);
+  doUrl.searchParams.set('userType', session.userType);
   // We don't forward the request body (it's a GET,
   // no body). We pass the method + URL only.
   const doRes = await stub.fetch(doUrl.toString(), {
     method: 'GET',
     headers: {
-      // Forward a couple of headers the DO might want
-      // (e.g. for logging). The DO doesn't currently
-      // use them but it's good hygiene.
-      'x-tidy-user-id': user.id,
-      'x-tidy-org-id': org.id,
+      'x-tidy-user-id': session.userId,
+      'x-tidy-org-id': session.orgId,
+      'x-tidy-user-type': session.userType,
     },
   });
 

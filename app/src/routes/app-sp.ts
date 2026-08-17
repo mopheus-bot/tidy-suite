@@ -962,6 +962,10 @@ function renderSpJobDetailView(props: {
           <h1>${escape(props.sp.name)}</h1>
           <span class="sp-role-pill">${escape(props.sp.role)}</span>
         </div>
+        <div class="sp-topbar-right">
+          ${'' /* v2 M2+ H5.7.3 — SP topbar "Live" pill (mirrors the office pill). */}
+          <span class="realtime-topbar-pill" data-state="connecting" aria-live="polite" title="Realtime connection status">○ Connecting…</span>
+        </div>
       </header>
       <section class="sp-job-info">
         <h2 class="sp-job-title">${escape(j.title)}</h2>
@@ -1176,6 +1180,8 @@ function renderSpDashboardView(props: {
           <span class="sp-role-pill">${escape(props.sp.role)}</span>
         </div>
         <div class="sp-topbar-right">
+          ${'' /* v2 M2+ H5.7.3 — SP dashboard topbar "Live" pill. */}
+          <span class="realtime-topbar-pill" data-state="connecting" aria-live="polite" title="Realtime connection status">○ Connecting…</span>
           <span class="sp-org-name">${escape(props.orgName)}</span>
           <form method="post" action="/app/sp/logout" style="display:inline;">
             <button class="btn btn-secondary" type="submit" id="sp-sign-out-btn">Sign out</button>

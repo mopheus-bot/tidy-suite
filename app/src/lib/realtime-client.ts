@@ -155,6 +155,143 @@ export function connectRealtimeStream(
 }
 
 // -----------------------------------------------------------------------------
+// v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill inline script
+// -----------------------------------------------------------------------------
+//
+// Per DB-HARDEN.md §5.16 (H5.7 spec) + §5.22 (H5.7.4) + §5.24
+// (H5.7.1) + §5.25 (H5.7.3): the topbar "Live" pill renders in
+// the V3 topbar on every signed-in /app/* page. The H5.7 IIFE
+// subscribes to the SSE stream and updates the pill on state
+// change. The H5.7.3 work extends this to the SP portal
+// (`/app/sp*`, uses .sp-topbar) + the customer portal
+// (`/portal/*`, uses .topbar). The IIFE is the same in all
+// three render paths — the only difference is which render
+// shell inlines the IIFE. The SP portal goes through
+// `renderShell` (env: 'signed-out'), so it inherits the IIFE
+// automatically once the pill HTML is added. The customer
+// portal uses a separate `renderPortalShell` and needs the
+// IIFE inlined explicitly.
+
+/**
+ * Render the inline `<script>` for the topbar "Live" pill.
+ * The script is a self-contained IIFE that:
+ *   1. Queries `.realtime-topbar-pill` (the topbar pill).
+ *   2. If the pill is not on the page, the IIFE is a no-op
+ *      (early return — the H5.7 spec).
+ *   3. Connects to `/api/realtime/stream` via EventSource.
+ *   4. Updates the pill's `data-state` on `open` / `error`.
+ *   5. H5.7.4 — shows "Reconnecting…" (the 'connecting' state)
+ *      for 5s on transient disconnect, then "Offline" (the
+ *      'closed' state) if reconnect fails.
+ *   6. H5.7.1 — fans out a `tidyToast` for every recognized
+ *      event type, unless the current page sets
+ *      `window.__realtimePageHandled = true` (the H5.2-H5.6
+ *      pages do this to avoid duplicate toasts).
+ *   7. Closes the EventSource on `pagehide` (bfcache safety
+ *      per the H1c bfcache lesson).
+ *
+ * Used by:
+ *   - `renderShell` (page.ts) — office topbar on every signed-in /app/* page
+ *   - `renderPortalShell` (portal-render.ts) — customer portal topbar
+ *
+ * The SP topbar (`.sp-topbar` in app-sp.ts) uses `renderShell`
+ * with `env: 'signed-out'`, so it inherits the IIFE
+ * automatically once the pill HTML is added.
+ */
+export function topbarPillScript(): string {
+  return `
+<script>
+(function () {
+  // v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill wiring.
+  //
+  // Per DB-HARDEN.md §5.16: the topbar pill is a passive
+  // system-health indicator that shows the SSE connection state
+  // on every signed-in /app/* page + the SP portal + the
+  // customer portal (H5.7.3). The pill is rendered as
+  // <span class="realtime-topbar-pill"> in the topbar. This
+  // IIFE subscribes to the same SSE stream that the H5.2-H5.6
+  // page-level subscriptions use, but it does NOT filter by
+  // event type — it tracks the EventSource connection state
+  // (connecting / open / closed) + fans out toasts (H5.7.1).
+  //
+  // The class is .realtime-topbar-pill (NOT .realtime-status)
+  // so the page-level scripts (which do
+  // document.querySelector('.realtime-status')) don't grab the
+  // topbar pill by mistake. Distinct class names keep the two
+  // pill systems independent.
+  //
+  // bfcache safety (the H1c bfcache lesson): the EventSource
+  // is closed on pagehide so the runtime can GC the connection.
+  // When the page is restored from bfcache, the 'pageshow'
+  // handler forces a reload, which re-runs this IIFE and
+  // opens a fresh EventSource.
+  var pill = document.querySelector('.realtime-topbar-pill');
+  if (!pill) {
+    return;
+  }
+  var RECONNECT_GRACE_MS = 5000;
+  var reconnectTimer = null;
+  function setState(s) {
+    pill.setAttribute('data-state', s);
+    if (s === 'open') pill.textContent = '\\u25CF Live';
+    else if (s === 'connecting') pill.textContent = '\\u25CB Reconnecting\\u2026';
+    else pill.textContent = '\\u25CB Offline';
+  }
+  setState('connecting');
+  function fanoutToast(ev) {
+    try {
+      if (!ev || typeof ev !== 'object' || !ev.type || !ev.payload) return;
+      if (window.__realtimePageHandled === true) return;
+      if (typeof window.tidyToast !== 'function') return;
+      var p = ev.payload;
+      var msg = null;
+      var kind = 'info';
+      switch (ev.type) {
+        case 'crew_clock_in': msg = (p.userName || 'Someone') + ' clocked in'; kind = 'success'; break;
+        case 'crew_clock_out': msg = (p.userName || 'Someone') + ' clocked out'; break;
+        case 'bid_created': msg = 'New bid: ' + (p.bidName || 'untitled'); kind = 'success'; break;
+        case 'bid_status_changed': msg = (p.bidName || 'bid') + ': ' + (p.oldStatus || '?') + ' \\u2192 ' + (p.newStatus || '?'); break;
+        case 'prospect_created': msg = 'New prospect: ' + (p.prospectName || 'untitled'); kind = 'success'; break;
+        case 'prospect_updated': msg = 'Prospect updated: ' + (p.prospectName || 'untitled'); break;
+        case 'contract_created': msg = 'New contract: ' + (p.contractName || 'untitled'); kind = 'success'; break;
+        case 'contract_renewed': msg = 'Contract renewed: ' + (p.contractName || 'untitled'); kind = 'success'; break;
+        case 'crew_member_added': msg = (p.userName || 'Someone') + ' added to ' + (p.crewName || 'a crew'); break;
+        case 'crew_member_removed': msg = (p.userName || 'Someone') + ' removed from ' + (p.crewName || 'a crew'); break;
+        default: return;
+      }
+      if (msg) window.tidyToast(msg, kind);
+    } catch (_) { /* noop */ }
+  }
+  var es = new EventSource('/api/realtime/stream');
+  es.addEventListener('open', function () {
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    setState('open');
+  });
+  es.addEventListener('error', function () {
+    setState('connecting');
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(function () {
+      setState('closed');
+      reconnectTimer = null;
+    }, RECONNECT_GRACE_MS);
+  });
+  es.addEventListener('message', function (e) {
+    var data = e.data;
+    if (typeof data !== 'string') return;
+    var ev;
+    try { ev = JSON.parse(data); } catch (_) { return; }
+    fanoutToast(ev);
+  });
+  window.addEventListener('pagehide', function () {
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    try { es.close(); } catch (_) { /* noop */ }
+  });
+})();
+</script>
+  `.trim();
+}
+
+// -----------------------------------------------------------------------------
 // v2 M2+ H5.2 (2026-08-17) — Dispatch board realtime script
 // -----------------------------------------------------------------------------
 //
@@ -208,9 +345,14 @@ export function dispatchRealtimeScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.2 (2026-08-17) — dispatch board realtime subscription.
+  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  //   window.__realtimePageHandled flag so the topbar pill
+  //   toast fan-out (H5.7.1) skips events on this page
+  //   (avoids duplicate toasts on the 5 H5.2-H5.6 pages).
   // Per DB-HARDEN.md §5.11: subscribe to crew_clock_in +
   // crew_clock_out, show a toast for each, update the
   // .realtime-status pill state.
+  window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
     if (!pill) return;
@@ -388,12 +530,16 @@ export function bidsRealtimeScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.3 (2026-08-17) — bid pipeline realtime subscription.
+  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  //   window.__realtimePageHandled flag so the topbar pill
+  //   toast fan-out (H5.7.1) skips events on this page.
   // v2 M2+ H5.3.1 (2026-08-17) — adds live row insert
   // (bid_created) + cross-column move (bid_status_changed) via
   // the page's window.__pipelineUpdate helpers.
   // Per DB-HARDEN.md §5.12 + §5.18: subscribe to bid_created +
   // bid_status_changed, show a toast for each, pulse the
   // matching card if present, update the .realtime-status pill.
+  window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
     if (!pill) return;
@@ -599,11 +745,15 @@ export function prospectsRealtimeScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.4 (2026-08-17) — prospect list realtime subscription.
+  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  //   window.__realtimePageHandled flag so the topbar pill
+  //   toast fan-out (H5.7.1) skips events on this page.
   // v2 M2+ H5.4.1 (2026-08-17) — adds row insert (gated on
   // window.__prospectsListContext) + full row update (fetch
   // GET /api/prospects/:id) + "Last bid" callout update
   // (subscribe to bid_* events + fetch GET /api/bids/:id).
   // Per DB-HARDEN.md §5.13 + §5.19.
+  window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
     if (!pill) return;
@@ -1308,11 +1458,15 @@ export function customersRealtimeScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.5 (2026-08-17) — customer list realtime subscription.
+  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  //   window.__realtimePageHandled flag so the topbar pill
+  //   toast fan-out (H5.7.1) skips events on this page.
   // v2 M2+ H5.5.1 (2026-08-17) — adds live contract row insert
   // (contract_created) + live contract row update + count badge
   // update (contract_renewed) via the customer popup's
   // window.__customerPopup helpers.
   // Per DB-HARDEN.md §5.14 + §5.20.
+  window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
     if (!pill) return;
@@ -1510,6 +1664,9 @@ export function crewsRealtimeScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.6 (2026-08-17) — crews page realtime subscription.
+  // v2 M2+ H5.7.1 (2026-08-17) — set the
+  //   window.__realtimePageHandled flag so the topbar pill
+  //   toast fan-out (H5.7.1) skips events on this page.
   // v2 M2+ H5.6.1 (2026-08-17) — adds live member row insert
   // (crew_member_added) + live member row remove +
   // member count update (crew_member_removed) via the crew
@@ -1518,6 +1675,7 @@ export function crewsRealtimeScript(): string {
   // selector that didn't match the actual [data-crew-card]
   // attribute — the pulse was a no-op).
   // Per DB-HARDEN.md §5.15 + §5.21.
+  window.__realtimePageHandled = true;
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
     if (!pill) return;
