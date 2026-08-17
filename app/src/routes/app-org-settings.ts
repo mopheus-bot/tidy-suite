@@ -34,6 +34,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { createAuth } from '../lib/auth';
+import { queryByOrg } from '../lib/db-safety';
 import {
   escape,
   renderShell,
@@ -86,9 +87,9 @@ appOrgSettings.get('/', async (c) => {
     }
     try {
       const [bidCountRow, customerCountRow, prospectCountRow] = await Promise.all([
-        db.select({ n: sql<number>`COUNT(*)` }).from(schema.bids).where(eq(schema.bids.orgId, o.id)),
-        db.select({ n: sql<number>`COUNT(*)` }).from(schema.customers).where(eq(schema.customers.orgId, o.id)),
-        db.select({ n: sql<number>`COUNT(*)` }).from(schema.prospects).where(eq(schema.prospects.orgId, o.id)),
+        queryByOrg(db, schema.bids, o.id, { n: sql<number>`COUNT(*)` }),
+        queryByOrg(db, schema.customers, o.id, { n: sql<number>`COUNT(*)` }),
+        queryByOrg(db, schema.prospects, o.id, { n: sql<number>`COUNT(*)` }),
       ]);
       return {
         ...o,

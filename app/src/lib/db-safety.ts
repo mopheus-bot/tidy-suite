@@ -18,6 +18,13 @@
  *     .where(eq(schema.bids.status, 'active'))
  *     .limit(50);
  *
+ *   // SELECT with typed field projection (H4.5 added 2026-08-17):
+ *   //   // Pass a fields object to project a subset of columns. Needed for
+ *   //   // COUNT()s and "just one column" reads.
+ *   const countRows = await queryByOrg(
+ *     db, schema.bids, orgId, { n: sql<number>`COUNT(*)` },
+ *   );
+ *
  *   // UPDATE — returns a Drizzle update builder with the orgId filter applied.
  *   // The caller chains .set({...}).
  *   const upd = await updateByOrg(db, schema.bids, orgId)
@@ -67,22 +74,32 @@ function requireOrgId(orgId: string, fnName: string): void {
  * `.offset()` / `.innerJoin()` / etc. The orgId filter is always present
  * (Drizzle ANDs the conditions).
  *
+ * Optional `fields` arg: pass a Drizzle fields object (e.g.
+ * `{ id: schema.bids.id, name: schema.bids.name }`) to project a typed
+ * subset of columns instead of the full row. This is needed for
+ * COUNT()s (`{ n: sql<number>\`COUNT(*)\` }`) and for "just one column"
+ * reads where pulling the full row would be wasteful. The fields arg
+ * is a no-op for the orgId-filter application — the filter is still
+ * added before the query is returned.
+ *
  * Implementation note: the return is cast to `any` because Drizzle's
- * inferred type for `db.select().from(table).where(...)` is
+ * inferred type for `db.select(...).from(table).where(...)` is
  * `Omit<SQLiteSelectBase<...>, ...>`, which strips methods (like
  * `.where()`) that would conflict with terminal operations. The cast
  * preserves the runtime behavior (the caller's chained `.where()` is
  * additive) while allowing the caller to chain freely. Caller-side
- * type safety is preserved because the chained methods are typed by
- * Drizzle after the cast.
+ * type safety on the RESULT ROWS is lost (caller gets `any[]`); the
+ * chained METHOD calls are typed by Drizzle after the cast.
  */
 export function queryByOrg<T extends OrgScopedTable>(
   db: Db,
   table: T,
-  orgId: string
+  orgId: string,
+  fields?: Record<string, unknown>
 ) {
   requireOrgId(orgId, 'queryByOrg');
-  return db.select().from(table).where(eq(table.orgId, orgId)) as any;
+  const selectClause = fields ? db.select(fields as any) : db.select();
+  return selectClause.from(table).where(eq(table.orgId, orgId)) as any;
 }
 
 /**

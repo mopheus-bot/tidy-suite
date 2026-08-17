@@ -635,14 +635,17 @@ portal.get('/dashboard', requireCustomer, async (c) => {
   //      (any direction). H7c.2c adds the 4th card.
   const now = Date.now();
   const [bidsCountRow, invoicesCountRow, servicesCountRow, messagesSummary] = await Promise.all([
+    /* @allow-raw — portal auth context (customer, not org); scoped by customerId */
     db
       .select({ c: sql<number>`count(*)` })
       .from(schema.bids)
       .where(eq(schema.bids.customerId, customer.customerId)),
+    /* @allow-raw — portal auth context (customer, not org); scoped by customerId */
     db
       .select({ c: sql<number>`count(*)` })
       .from(schema.invoices)
       .where(eq(schema.invoices.customerId, customer.customerId)),
+    /* @allow-raw — portal auth context (customer, not org); scoped via buildings.orgId */
     db
       .select({ c: sql<number>`count(*)` })
       .from(schema.scheduleEntries)

@@ -516,6 +516,7 @@ app.get('/:id', async (c) => {
       .from(schema.serviceProviderAssignments)
       .where(eq(schema.serviceProviderAssignments.serviceProviderId, sp.id))
       .orderBy(asc(schema.serviceProviderAssignments.createdAt)),
+    /* @allow-raw — scoped by serviceProviderId (SP is the org-scope, not the org) */
     db
       .select()
       .from(schema.serviceProviderAuditLog)

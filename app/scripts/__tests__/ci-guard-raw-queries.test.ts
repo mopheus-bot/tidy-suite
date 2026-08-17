@@ -1,26 +1,17 @@
 /**
- * v2 M2+ H4.4 (2026-08-17) — tests for the CI guard script.
+ * v2 M2+ H4.4 (2026-08-17) + H4.5 (2026-08-17) — tests for the CI guard script.
  *
  * Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard). The guard is
  * `app/scripts/ci-guard-raw-queries.ts` — it statically scans
- * `src/routes/` + `src/lib/` for raw `db.select/update/delete` calls
- * on org-scoped tables and fails the build if any are found outside
- * the allowlist.
+ * `src/routes/` + `src/lib/` + `src/cron.ts` for raw
+ * `db.select/update/delete/insert` calls on org-scoped tables and
+ * fails the build if any are found outside the allowlist or the
+ * /* @allow-raw * / escape hatch.
  *
- * These tests:
- *   1. The script file exists + exports the expected entry point.
- *   2. The package.json `lint:queries` script is wired in.
- *   3. The `test` script chains `lint:queries` as a pre-step.
- *   4. The guard's allowlist is the 5 expected tables.
- *   5. Running the guard against the current codebase PASSES
- *      (no offenders) — this is the regression guard for H4.3.
- *   6. A negative test: if a raw query is added to a file in the
- *      allowlist, the guard still passes. If it's added to a
- *      non-allowlist table, the guard fails.
+ * H4.5 added: extended Pattern 1 (typed selects), INSERT pattern with
+ * orgId check, the @allow-raw escape hatch, src/cron.ts in SCAN_DIRS.
  *
- * The 6th test creates a temporary file with a raw query on a
- * non-allowed table, runs the guard, asserts the exit code is 1,
- * and cleans up. This proves the guard actually fires.
+ * These tests cover the H4.4 contract + the H4.5 additions.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -56,14 +47,14 @@ function runGuard(): { stdout: string; status: number } {
   }
 }
 
-describe('CI guard for raw org-scoped queries (H4.4)', () => {
+describe('CI guard for raw org-scoped queries (H4.4 + H4.5)', () => {
   it('the script file exists at app/scripts/ci-guard-raw-queries.ts', () => {
     expect(existsSync(SCRIPT_PATH)).toBe(true);
   });
 
-  it('the script defines the 5 expected allowed tables (areas, bidLineItems, invoiceLineItems, payments, user)', () => {
+  it('the script defines the expected allowed tables (12 in H4.5: 5 from H4.4 + organizations + 6 auth/session/templates)', () => {
     const src = readScript();
-    // Each allowed table must appear in the ALLOWED_RAW_TABLES set.
+    // H4.4 set (5)
     for (const t of [
       'schema.areas',
       'schema.bidLineItems',
@@ -73,11 +64,29 @@ describe('CI guard for raw org-scoped queries (H4.4)', () => {
     ]) {
       expect(src).toContain(t);
     }
+    // H4.5 additions (7)
+    for (const t of [
+      'schema.organizations',
+      'schema.serviceProviderAssignments',
+      'schema.serviceProviderCredentials',
+      'schema.serviceProviderSessions',
+      'schema.customerPortalSessions',
+      'schema.customerCredentials',
+      'schema.buildingTemplates',
+    ]) {
+      expect(src).toContain(t);
+    }
   });
 
   it('the script excludes the db-safety helper file (so the helper\'s own raw calls are not flagged)', () => {
     const src = readScript();
     expect(src).toMatch(/EXCLUDED_FILES[\s\S]*db-safety\.ts/);
+  });
+
+  it('src/cron.ts is in the scan list (H4.5 addition)', () => {
+    const src = readScript();
+    expect(src).toContain('SCAN_FILES');
+    expect(src).toContain('src/cron.ts');
   });
 
   it('the package.json `lint:queries` script is wired in', () => {
@@ -101,14 +110,15 @@ describe('CI guard for raw org-scoped queries (H4.4)', () => {
     const result = runGuard();
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/PASS|no raw queries on org-scoped tables/);
-    // The summary should show the 5 allowed tables have at least 1
-    // raw query each (proves the allowlist is in active use, not
-    // dead code).
-    expect(result.stdout).toMatch(/schema\.areas: \d+ hit/);
-    expect(result.stdout).toMatch(/schema\.bidLineItems: \d+ hit/);
-    expect(result.stdout).toMatch(/schema\.invoiceLineItems: \d+ hit/);
-    expect(result.stdout).toMatch(/schema\.payments: \d+ hit/);
-    expect(result.stdout).toMatch(/schema\.user: \d+ hit/);
+    // The output should mention the allowlist tables with their kind
+    // (H4.5 format: "schema.areas (delete): 4 hit(s)").
+    expect(result.stdout).toMatch(/schema\.areas \((?:select|update|delete|insert)\): \d+ hit/);
+    expect(result.stdout).toMatch(/schema\.bidLineItems \((?:select|update|delete|insert)\): \d+ hit/);
+    expect(result.stdout).toMatch(/schema\.invoiceLineItems \((?:select|update|delete|insert)\): \d+ hit/);
+    expect(result.stdout).toMatch(/schema\.payments \((?:select|update|delete|insert)\): \d+ hit/);
+    expect(result.stdout).toMatch(/schema\.user \((?:select|update|delete|insert)\): \d+ hit/);
+    // H4.5: organizations is now in the allowlist.
+    expect(result.stdout).toMatch(/schema\.organizations \((?:select|update|delete|insert)\): \d+ hit/);
   });
 
   it('a raw query on a non-allowed table FAILS the guard (negative test)', () => {
@@ -163,8 +173,120 @@ export async function okRawQuery(db: any) {
       const result = runGuard();
       expect(result.status).toBe(0);
       // The allowed section should mention schema.areas with at
-      // least 1 hit.
-      expect(result.stdout).toMatch(/schema\.areas: \d+ hit/);
+      // least 1 hit (H4.5 format includes the kind).
+      expect(result.stdout).toMatch(/schema\.areas \((?:select|update|delete|insert)\): \d+ hit/);
+    } finally {
+      if (existsSync(tmpFile)) unlinkSync(tmpFile);
+    }
+  });
+
+  // ---------------------------------------------------------------------
+  // H4.5: new tests for the 4 guard improvements
+  // ---------------------------------------------------------------------
+
+  it('H4.5: a typed `db.select({...fields...})` on a non-allowlist table FAILS', () => {
+    // Pattern 1 was extended to match `db.select(<any-args>).from(schema.X)`.
+    // A typed select on schema.bids (not in allowlist) must FAIL.
+    const tmpFile = join(ROUTES_DIR, '__ci_guard_typed_select_test.ts');
+    writeFileSync(
+      tmpFile,
+      `// CI guard typed-select test fixture — should be removed by the test cleanup.
+import * as schema from '../db/schema';
+
+export async function typedSelect(db: any) {
+  return await db.select({ id: schema.bids.id, name: schema.bids.name })
+    .from(schema.bids)
+    .where(/* ... */ undefined as any);
+}
+`,
+      'utf8'
+    );
+    try {
+      const result = runGuard();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toMatch(/OFFENDERS/);
+      expect(result.stdout).toMatch(/schema\.bids/);
+    } finally {
+      if (existsSync(tmpFile)) unlinkSync(tmpFile);
+    }
+  });
+
+  it('H4.5: an INSERT without orgId: in .values() on a non-allowlist table FAILS', () => {
+    // Pattern 4 catches db.insert(schema.X).values() and verifies
+    // orgId: is in the values literal. A missing orgId must FAIL.
+    const tmpFile = join(ROUTES_DIR, '__ci_guard_insert_no_orgid_test.ts');
+    writeFileSync(
+      tmpFile,
+      `// CI guard INSERT-no-orgId test fixture — should be removed by the test cleanup.
+import * as schema from '../db/schema';
+
+export async function badInsert(db: any) {
+  return await db.insert(schema.bids).values({
+    name: 'no orgId here',
+  });
+}
+`,
+      'utf8'
+    );
+    try {
+      const result = runGuard();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toMatch(/OFFENDERS/);
+      expect(result.stdout).toMatch(/INSERT into org-scoped table without orgId/);
+    } finally {
+      if (existsSync(tmpFile)) unlinkSync(tmpFile);
+    }
+  });
+
+  it('H4.5: an INSERT with orgId: in .values() PASSES', () => {
+    // Pattern 4 should accept INSERTs that include orgId: in the values.
+    const tmpFile = join(ROUTES_DIR, '__ci_guard_insert_with_orgid_test.ts');
+    writeFileSync(
+      tmpFile,
+      `// CI guard INSERT-with-orgId test fixture — should be removed by the test cleanup.
+import * as schema from '../db/schema';
+
+export async function goodInsert(db: any) {
+  return await db.insert(schema.bids).values({
+    name: 'has orgId',
+    orgId: 'org_test_123',
+  });
+}
+`,
+      'utf8'
+    );
+    try {
+      const result = runGuard();
+      expect(result.status).toBe(0);
+      // The output should show bids with an insert hit in the allowed section.
+      expect(result.stdout).toMatch(/schema\.bids \(insert\): \d+ hit/);
+    } finally {
+      if (existsSync(tmpFile)) unlinkSync(tmpFile);
+    }
+  });
+
+  it('H4.5: the @allow-raw escape hatch (comment on the line above) ESCAPES a raw query', () => {
+    // The escape hatch exempts a raw query from the offender check
+    // when the comment appears on the line or 2 lines above.
+    const tmpFile = join(ROUTES_DIR, '__ci_guard_allow_raw_test.ts');
+    writeFileSync(
+      tmpFile,
+      `// CI guard @allow-raw test fixture — should be removed by the test cleanup.
+import * as schema from '../db/schema';
+
+export async function allowRaw(db: any) {
+  /* @allow-raw — system-level read; not org-scoped */
+  return await db.select().from(schema.bids).where(/* ... */ undefined as any);
+}
+`,
+      'utf8'
+    );
+    try {
+      const result = runGuard();
+      expect(result.status).toBe(0);
+      // The escaped section should mention the test file.
+      expect(result.stdout).toMatch(/Escaped raw queries/);
+      expect(result.stdout).toMatch(/__ci_guard_allow_raw_test\.ts/);
     } finally {
       if (existsSync(tmpFile)) unlinkSync(tmpFile);
     }

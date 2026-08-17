@@ -55,9 +55,13 @@ crewsApi.post('/', async (c) => {
   const defaultLeadUserId = typeof body.defaultLeadUserId === 'string' && body.defaultLeadUserId ? body.defaultLeadUserId : null;
   if (defaultLeadUserId) {
     // Validate the lead is a member of this org
-    const m = await db.select({ id: schema.members.userId })
-      .from(schema.members)
-      .where(and(eq(schema.members.orgId, org.id), eq(schema.members.userId, defaultLeadUserId)))
+    const m = await queryByOrg(
+      db,
+      schema.members,
+      org.id,
+      { id: schema.members.userId },
+    )
+      .where(eq(schema.members.userId, defaultLeadUserId))
       .limit(1);
     if (m.length === 0) return c.json({ error: 'invalid_lead', message: 'Lead is not a member of this org' }, 400);
   }
@@ -85,7 +89,9 @@ crewsApi.get('/:id', async (c) => {
     .limit(1);
   if (crewRows.length === 0) return c.json({ error: 'not_found' }, 404);
   const crew = crewRows[0]!;
-  // Members (user + role)
+  // Members (user + role) — JOIN to non-org-scoped `user` table; the
+  // orgId filter on `crewMembers` is explicit in the .where() below.
+  /* @allow-raw */
   const members = await db
     .select({
       id: schema.user.id,
@@ -147,17 +153,24 @@ crewsApi.post('/:id/members', async (c) => {
   if (userIds.length === 0) return c.json({ error: 'invalid_userIds' }, 400);
 
   // Validate the crew exists + is in this org
-  const crewRows = await db.select({ id: schema.crews.id })
-    .from(schema.crews)
-    .where(and(eq(schema.crews.id, id), eq(schema.crews.orgId, org.id)))
+  const crewRows = await queryByOrg(
+    db,
+    schema.crews,
+    org.id,
+    { id: schema.crews.id },
+  )
+    .where(eq(schema.crews.id, id))
     .limit(1);
   if (crewRows.length === 0) return c.json({ error: 'crew_not_found' }, 404);
 
   // Validate all users are members of this org + are crew-type
-  const userRows = await db.select({ id: schema.members.userId, type: schema.members.type })
-    .from(schema.members)
-    .where(and(eq(schema.members.orgId, org.id), inArray(schema.members.userId, userIds)));
-  const validUserIds = userRows.filter((u) => u.type === 'crew').map((u) => u.id);
+  const userRows = await queryByOrg(
+    db,
+    schema.members,
+    org.id,
+    { id: schema.members.userId, type: schema.members.type },
+  ).where(inArray(schema.members.userId, userIds));
+  const validUserIds = userRows.filter((u: { id: string; type: string }) => u.type === 'crew').map((u: { id: string; type: string }) => u.id);
   if (validUserIds.length === 0) {
     return c.json({ error: 'no_valid_users', message: 'None of the supplied user IDs are crew-type org members' }, 400);
   }
@@ -186,9 +199,13 @@ crewsApi.post('/:id/members', async (c) => {
       // re-query. For v1, the page JS shows "User is already
       // in a crew" and recommends the hot-swap.
       if (typeof e?.message === 'string' && /UNIQUE/i.test(e.message)) {
-        const existing = await db.select({ crewId: schema.crewMembers.crewId })
-          .from(schema.crewMembers)
-          .where(and(eq(schema.crewMembers.orgId, org.id), eq(schema.crewMembers.userId, userId)))
+        const existing = await queryByOrg(
+          db,
+          schema.crewMembers,
+          org.id,
+          { crewId: schema.crewMembers.crewId },
+        )
+          .where(eq(schema.crewMembers.userId, userId))
           .limit(1);
         conflicts.push({ userId, currentCrewId: existing[0]?.crewId ?? null });
       } else {

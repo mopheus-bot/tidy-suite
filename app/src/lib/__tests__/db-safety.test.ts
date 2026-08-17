@@ -140,6 +140,33 @@ describe('queryByOrg', () => {
     expect(extracted!.value).toBe('org_test_123');
   });
 
+  it('accepts an optional `fields` arg for typed field projection (H4.5)', () => {
+    // H4.5: queryByOrg now takes an optional 4th arg `fields` for
+    // typed field projection (e.g. COUNT(*)s, "just one column" reads).
+    // The fields arg is passed to db.select(fields), the orgId filter
+    // is still applied via .where().
+    const db = makeMockDb();
+    const fields = { n: 'count_star' as unknown as any };
+    queryByOrg(db, schema.bids, 'org_test_123', fields);
+    const methodCalls = db._calls.map((c: CallRecord) => c.method);
+    // The first call is .select(<fields>) — not .select() (empty).
+    const selectCall = db._calls.find((c: CallRecord) => c.method === 'select');
+    expect(selectCall).toBeDefined();
+    expect(selectCall!.args[0]).toBe(fields);
+    // The chain still includes .from() + .where() with the orgId filter.
+    expect(methodCalls).toContain('from');
+    expect(methodCalls).toContain('where');
+    const fromIdx = methodCalls.indexOf('from');
+    const helperWhereIdx = methodCalls.findIndex(
+      (m: string, i: number) => m === 'where' && i > fromIdx
+    );
+    expect(helperWhereIdx).toBeGreaterThan(fromIdx);
+    const extracted = extractEq(db._calls[helperWhereIdx]!.args[0]);
+    expect(extracted).not.toBeNull();
+    expect(extracted!.columnName).toBe('org_id');
+    expect(extracted!.value).toBe('org_test_123');
+  });
+
   it('throws when orgId is empty string', () => {
     const db = makeMockDb();
     expect(() => queryByOrg(db, schema.bids, '')).toThrow(
