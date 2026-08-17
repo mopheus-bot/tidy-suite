@@ -399,7 +399,7 @@ function renderSsoBody(
       ? `
       <div class="sso-card" style="margin-top:16px;">
         <h2>Disable single sign-on</h2>
-        <p class="sso-lede">Disabling removes the Cloudflare Access app and returns the org to email + password sign-in. Team members keep their break-glass passwords — they can sign in with them at <a href="/app/sign-in">/app/sign-in</a> if SSO is down.</p>
+        <p class="sso-lede">Disabling removes the Cloudflare Access app and returns the org to email + password sign-in. Team members keep their break-glass passwords — they can sign in with them at <a href="/app">/app</a> if SSO is down.</p>
         <div class="sso-actions">
           <button type="button" class="btn" id="sso-disable-btn" style="background:#b1315a;color:#fff;">Disable single sign-on</button>
           <span class="sso-status" id="sso-disable-status" data-status></span>
@@ -414,7 +414,7 @@ function renderSsoBody(
   // knows it WILL fire on enable).
   const breakGlassNote =
     sso && sso.ssoEnabled
-      ? `<div class="sso-break-glass-note"><strong>Backup passwords:</strong> every team member received a one-time email with a password to use if your IdP is unreachable. The password is in their inbox — they can sign in at <a href="/app/sign-in">/app/sign-in</a> with email + password.</div>`
+      ? `<div class="sso-break-glass-note"><strong>Backup passwords:</strong> every team member received a one-time email with a password to use if your IdP is unreachable. The password is in their inbox — they can sign in at <a href="/app">/app</a> with email + password.</div>`
       : `<div class="sso-break-glass-note"><strong>Heads up:</strong> when you enable SSO, every existing team member gets a one-time email with a backup password. Use it to sign in if your IdP is unreachable.</div>`;
 
   return `
