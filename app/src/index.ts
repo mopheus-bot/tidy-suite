@@ -184,8 +184,24 @@ app.use('*', async (c, next) => {
   const start = Date.now();
   await next();
   const ms = Date.now() - start;
-  c.res.headers.set('X-Response-Time', `${ms}ms`);
-  c.res.headers.set('X-Service', 'tidy');
+  // v2 M2+ H5.1 (2026-08-17) — for SSE responses (text/event-stream
+  // with a ReadableStream body), the response headers are
+  // immutable — the runtime freezes them as soon as the
+  // Response is constructed with the stream body. Setting
+  // X-Response-Time / X-Service on those throws
+  // "Can't modify immutable headers." We wrap the set in
+  // a try/catch so the SSE flow (the H5 realtime stream)
+  // doesn't 500.
+  //
+  // The X-Response-Time / X-Service headers are observability
+  // metadata — not load-bearing. Skipping them for SSE is
+  // fine (the streaming response is the important signal).
+  try {
+    c.res.headers.set('X-Response-Time', `${ms}ms`);
+    c.res.headers.set('X-Service', 'tidy');
+  } catch {
+    // Immutable headers — SSE response. Skip.
+  }
 });
 
 // v2 M2+ H1.1 v2 (2026-08-17) — Cloudflare Access session annotation.

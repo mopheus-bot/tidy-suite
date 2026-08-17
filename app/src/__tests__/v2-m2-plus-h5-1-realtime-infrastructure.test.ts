@@ -65,9 +65,13 @@ describe('H5.1 — wrangler.toml binding + migration', () => {
     );
   });
 
-  it('declares the OrgRealtimeDO in a new-classes migration', () => {
+  it('declares the OrgRealtimeDO in a new_sqlite_classes migration', () => {
+    // Per the 2025-04-04 CF change, new DOs must use
+    // `new_sqlite_classes` (key-value backed DOs are no
+    // longer supported on new accounts). See wrangler.toml
+    // for the full comment.
     expect(WRANGLER_TOML).toMatch(
-      /\[\[migrations\]\][\s\S]*?new_classes\s*=\s*\[\s*["']OrgRealtimeDO["']\s*\]/
+      /\[\[migrations\]\][\s\S]*?new_sqlite_classes\s*=\s*\[\s*["']OrgRealtimeDO["']\s*\]/
     );
   });
 });

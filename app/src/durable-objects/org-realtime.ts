@@ -159,21 +159,21 @@ export class OrgRealtimeDO extends DurableObject<Env> {
     };
     this.connections.set(writer, conn);
 
-    // Handle the client disconnecting (closing the
-    // EventSource on the client side or the browser
-    // navigating away). The pipeTo failure = the
-    // client closed. We catch + clean up.
-    void readable
-      .pipeTo(
-        new WritableStream<Uint8Array>({
-          write() {
-            // Sink — we don't care about the bytes on
-            // the readable side; the data is already
-            // pushed to the client.
-          },
-        })
-      )
+    // Detect client disconnect via `writer.closed`. When
+    // the client (browser EventSource) closes the
+    // connection, the Worker cancels the Response,
+    // which propagates to the `readable` side, which
+    // causes the writer's `closed` promise to resolve
+    // (or reject). We don't pipe to a sink here —
+    // that would consume the `readable` and break the
+    // Response body contract. The writer's `closed`
+    // promise is the right way to detect disconnects
+    // without consuming the stream.
+    writer.closed
       .catch(() => {
+        // Expected when the client disconnects — the
+        // writer rejects with a "stream closed" error.
+        // The .catch() is the disconnect signal.
         this.removeConnection(writer);
       });
 
