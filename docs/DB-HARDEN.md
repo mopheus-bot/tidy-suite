@@ -1359,6 +1359,120 @@ H2f is the natural next slice (~3-5 days combined, mirroring H2d's "small slice 
 
 ---
 
+### 2.16 H2f — PLANNED 2026-08-16 (SP job detail + clock + notes + photos)
+
+H2f is the last of the 6 H2 slices. It closes the SP experience: the dashboard's "View details" link stops 404-ing, the SP can clock in/out, add notes, upload photos, and mark jobs complete. The plan is to split H2f into **two slices** (H2f.1 + H2f.2) so each deploy stays small + the live-verify stays high-confidence — mirroring the H2a-c + H2d + H2e cadence.
+
+**Why split:** H2f combines 6 endpoints, 1 new page, 1 new table (H2f.1), 2 more new tables (H2f.2), and the R2 upload flow (H2f.2). Trying to ship all of it in one slice would replicate the H2b/c mistake of "defer the /jobs endpoint to H2d, then H2d forgets" — one large slice risks one thing getting missed. Two slices means two live-verifies + two PRs + two closeouts, but each deploy is small enough that the live-verify catches it on the first try.
+
+**User decisions (locked 2026-08-16, this section):**
+- **Q2.3 (R2 approach):** **stream through Worker**, not pre-signed. For 1-5MB phone-camera photos, the streaming path is simpler (no new deps, single-step client flow, ~50 lines vs ~150) and the pre-signed benefit (Worker doesn't buffer the file) doesn't apply at this file size. Revisit if the use case changes to large videos / 360° walkthroughs.
+- **Clock state storage:** **new `service_provider_clock_events` table**, not audit-log-derived. Owners need a queryable view ("what did Mike do on Tuesday at 123 Main St?") — that's per-job, per-worker, per-day queries on a real table, not JSON-parse on an audit log. The audit log stays for compliance (7-year retention); the events table is for product analytics + the operator's "verify what was done" view (H3 will use it).
+
+#### 2.16.1 H2f.1 — PLANNED (clock-in/out + complete + the detail page)
+
+**Slice scope (small, stable, no R2 dep):**
+
+- **Schema (1 new table, 1 new migration):**
+  - `service_provider_clock_events` (id, service_provider_id, service_provider_assignment_id, org_id, building_id, job_type, job_id, clock_in_at, clock_out_at, source TEXT — 'sp_manual' | 'system' default 'sp_manual', created_at, updated_at)
+  - The `org_id` + `building_id` are DENORMALIZED for fast org-scoped + building-scoped queries (H3 + future "what happened at this building" reports). Mirrors the H2a denormalization pattern.
+  - UNIQUE constraint: only ONE open clock-in per assignment (where `clock_out_at IS NULL`). The clock-in endpoint catches the UNIQUE violation and surfaces it as 409. This prevents double-clock-ins if the SP clicks twice.
+  - Indexes: `service_provider_id` (per-SP query), `org_id + clock_in_at` (per-org per-day query — the H3 hot path), `service_provider_assignment_id` (per-assignment query — the GET endpoint's hot path).
+
+- **API (4 endpoints, all under `/api/sp/jobs/:id/*`, `requireServiceProvider`-gated):**
+  - `GET /api/sp/jobs/:id` — scope-checked. Returns the job + building + customer + the latest open clock event (if any) + the audit log timeline for this assignment. **No notes + no photos in H2f.1** (those land in H2f.2).
+  - `POST /api/sp/jobs/:id/clock-in` — scope: `scheduling_only` OR `full`. Inserts a `service_provider_clock_events` row with `clock_in_at=now, clock_out_at=null`. For cleaning jobs (jobType='cleaning'), also updates `schedule_entries.status='in_progress'`. Writes `service_provider_audit_log` row with `action='clock_in'`.
+  - `POST /api/sp/jobs/:id/clock-out` — scope: `scheduling_only` OR `full`. Closes the open clock event (`clock_out_at=now`). For cleaning jobs, also updates `schedule_entries.status='completed'` IF the SP also called /complete (the schedule entry stays in_progress until the explicit /complete). The two actions are separate per the H2 spec §2.5.
+  - `POST /api/sp/jobs/:id/complete` — scope: `full` only. Marks the job complete: for cleaning jobs, `schedule_entries.status='completed'`. For other types, writes a `service_provider_audit_log` row with `action='job_completed'`. **Idempotent** — calling /complete twice is a no-op (returns 200 with `{alreadyCompleted: true}`).
+
+- **Page (1 new route):**
+  - `GET /app/sp/jobs/:assignmentId` — the job detail surface. Dedicated page (not a popup — mirrors the H2d pattern; the .sp-detail-popup class name preserves the §2.6 spec wording for grep-ability). Shows:
+    - Header: SP name + role pill + "Back to dashboard" link
+    - Job card: building name + address, customer name + contact name + phone + email, scope badge, status (cleaning: schedule.status, other: bid.status)
+    - Clock section: "Clock in" button (if no open event) OR "Clocked in at X:XX" with "Clock out" button (if open event) — visible only if scope allows
+    - Complete section: "Mark as complete" button (visible only if scope=full)
+    - **No notes section + no photos section in H2f.1** (those land in H2f.2). The page includes empty-state placeholders ("Notes — coming soon" / "Photos — coming soon") so the layout is stable.
+
+- **Brand CSS (3 new classes per §2.7 + 4 layout helpers):**
+  - `.clock-button` — the large green button per §2.7. Active state: "Clocked in at 9:42 AM" with a different color (e.g. amber). Disabled state: when scope doesn't allow or there's already an open clock event from a different device.
+  - `.sp-job-detail` — the page wrapper (reuses `.sp-shell` from H2e)
+  - `.clock-section` — the clock in/out section wrapper
+  - Plus layout helpers: `.sp-job-detail-header`, `.sp-job-info-row`, `.sp-job-customer-block`, `.sp-job-action-row`
+
+- **Tests (~20 source-read + 4 Playwright e2e):**
+  - Source-read: schema reads, route mounts, scope gates, the 4 endpoints' request/response shapes, the page's 3 sections render, the .clock-button class + active state, the Origin-forwarding pattern (locked in from H1c.hotfix)
+  - Playwright e2e: clock-in flow (button click → state change → clock-out → state change), complete flow (button click → schedule entry status flips), scope-restricted (read_only SP sees no clock button), no double-clock-in (second click returns 409)
+
+- **Live-verify:** `scripts/verify-h2f1-sp-clock-detail.cjs` — ~25 assertions. Steps:
+  1. Reset tidy-test-account (mirrors H2e setup) + sign in + invite SP + onboard + seed a cleaning assignment
+  2. `POST /api/sp/jobs/:id/clock-in` — verify 200, verify `service_provider_clock_events` row + `schedule_entries.status='in_progress'`
+  3. `GET /api/sp/jobs/:id` — verify the open clock event is returned
+  4. `POST /api/sp/jobs/:id/clock-in` again — verify 409 (UNIQUE caught)
+  5. `POST /api/sp/jobs/:id/clock-out` — verify 200, verify `clock_out_at` is set
+  6. `POST /api/sp/jobs/:id/complete` — verify 200, verify `schedule_entries.status='completed'`
+  7. `POST /api/sp/jobs/:id/complete` again — verify 200 + `{alreadyCompleted: true}`
+  8. Negative: read-only SP → 403 on clock-in
+  9. `GET /app/sp/jobs/:id` with the SP cookie — verify the page renders
+  10. Cleanup
+
+- **Version:** v0.10.2 → v0.10.3 (minor; new feature surface)
+
+- **Hotfix budget (realistic):** 1-2 hotfixes from the live-verify, mirroring H2e's pattern. The H1c.hotfix + H2e lessons (loopback + Origin + suffix-path) are baked in from the start, so the hotfix surface is smaller.
+
+#### 2.16.2 H2f.2 — PLANNED (notes + photos + the R2 stream)
+
+**Slice scope (medium, the R2 decision lives here):**
+
+- **Schema (2 new tables, 1 new migration OR same migration as H2f.1 — see "schema packaging" below):**
+  - `service_provider_notes` (id, service_provider_id, service_provider_assignment_id, org_id, body TEXT NOT NULL, created_at)
+  - `service_provider_photos` (id, service_provider_id, service_provider_assignment_id, org_id, r2_key TEXT NOT NULL, filename TEXT, content_type TEXT, size_bytes INTEGER, status TEXT NOT NULL DEFAULT 'uploaded' CHECK (status IN ('pending', 'uploaded')), uploaded_at INTEGER, created_at)
+  - For photos: `status='pending'` is reserved for the pre-signed URL flow (NOT used in the streaming flow — every row is 'uploaded' immediately because the Worker streams + writes in one step). Kept for forward-compat.
+  - Both tables denormalize `org_id` for fast org-scoped queries (H3 will use this).
+  - Indexes: `service_provider_id` (per-SP), `org_id + created_at` (per-org per-day).
+
+- **API (2 new endpoints + 1 GET extension):**
+  - `POST /api/sp/jobs/:id/notes` — scope: `full` only. Body: `{ body: string }` (1-2000 chars). Inserts the row + writes audit log (`action='note_added'`). Returns `{ id, body, createdAt }`.
+  - `POST /api/sp/jobs/:id/photos` — scope: `full` only. Body: the file (multipart/form-data) + `{ filename, contentType }` form fields. Worker reads the request body, calls `env.TIDY_ASSETS.put(r2_key, body, { httpMetadata: { contentType } })`, inserts the `service_provider_photos` row, writes audit log (`action='photo_uploaded'`), returns `{ id, r2Key, url, sizeBytes }`. The `url` is the public R2 URL (or a signed GET URL if the bucket is private).
+  - `GET /api/sp/jobs/:id` (extended from H2f.1) — adds `notes: [...]` + `photos: [...]` arrays to the response. The GET joins the new tables.
+
+- **Page extensions (H2f.1's detail page gets 2 new sections):**
+  - Notes section: list of notes (newest first) + "Add a note" form (textarea + submit). Visible only if scope=full.
+  - Photos section: thumbnail grid (3 columns) + "Upload photo" file input + upload button. Visible only if scope=full. After upload, the thumbnail appears in the grid (page reload — the form does a real POST, not fetch, per the H1b bfcache lesson).
+  - The H2f.1 empty-state placeholders ("Notes — coming soon" / "Photos — coming soon") are removed.
+
+- **R2 streaming helper (`lib/r2.ts` — new, ~60 lines):**
+  - `getSpPhotoKey(orgId, spId, photoId, filename)` — builds the canonical R2 key like `sp-photos/{orgId}/{spId}/{photoId}-{filename}`. The `orgId` prefix enables per-org lifecycle policies (delete all photos when an org is deleted).
+  - `putPhoto(env, key, body, contentType)` — thin wrapper over `env.TIDY_ASSETS.put()` with the httpMetadata.
+  - `getPhotoUrl(env, key)` — returns the public R2 URL (or signed URL if private). For v1 the bucket is public-readable for SP photos; we can flip to signed-URL later.
+  - No new deps. Uses the existing `TIDY_ASSETS` R2 binding.
+
+- **Tests (~15 source-read + 4 Playwright e2e):**
+  - Source-read: schema reads, the 2 new endpoints' shapes, the `lib/r2.ts` helper, the page's 2 new sections, the multipart upload, the audit log writes
+  - Playwright e2e: add a note (form submit + verify it appears), upload a photo (real file upload via Playwright's `setInputFiles` + verify the thumbnail appears), scope-restricted (read_only SP sees no note/photo UI)
+
+- **Live-verify:** `scripts/verify-h2f2-sp-notes-photos.cjs` — ~20 assertions. Steps:
+  1. Sign in as SP (from H2f.1's setup)
+  2. `POST /api/sp/jobs/:id/notes` with `{body: "Test note"}` — verify 200, verify row + audit log
+  3. `GET /api/sp/jobs/:id` — verify the note is in the response
+  4. `POST /api/sp/jobs/:id/photos` with a small image file — verify 200, verify the row + the R2 object exists (`env.TIDY_ASSETS.head(key)`)
+  5. `GET /app/sp/jobs/:id` — verify the note + photo are in the page
+  6. Negative: read_only SP → 403 on note add
+  7. Cleanup (delete R2 objects + rows)
+
+- **Version:** v0.10.3 → v0.10.4 (minor)
+
+**Schema packaging — open question for revisit:** should H2f.1 + H2f.2 share a single migration (0052_sp_clock_notes_photos.sql) or use two separate migrations (0052 + 0053)? Sharing is simpler (one D1 apply) but loses the audit trail of which schema went out when. Recommendation: **two separate migrations** — one per slice, mirroring the H2a (0048) + H2b (0049? — actually H2b didn't add tables) cadence. Each migration has a clear "this is what H2f.X shipped" comment header.
+
+**Q-locks for H2f.2 — pre-confirmed in this section:**
+- Q2.3: **streaming through Worker** (per the user, 2026-08-16). No pre-signed URLs. No new AWS SDK deps. The Worker reads the file body + writes to R2 in one step.
+- Photos are **public-readable** in v1 (the R2 bucket's public access is on; the `getPhotoUrl` returns a public URL). If the org wants private photos later, the helper can flip to signed URLs without a schema change.
+
+**What this is NOT:** this is a PLAN, not the implementation. H2f.1 + H2f.2 ship in subsequent sessions. The next session will start with H2f.1 (the clock + page + complete slice), not the plan implementation.
+
+**What deferred:** the `.clock-button` brand CSS class is the LAST class on the §2.7 list. All 6 H2-spec brand classes ship across H2d (4 classes) + H2e (5 classes) + H2f.1 (the clock-button + 2 layout helpers) + H2f.2 (4 layout helpers). The §2.7 brand CSS list is fully shipped by the end of H2f.2.
+
+---
+
 ## 3. H3 — Audit log + activity UI
 
 ### 3.1 Current state
