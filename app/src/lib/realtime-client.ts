@@ -570,23 +570,40 @@ export function bidsRealtimeScript(): string {
  * Render the inline `<script>` for the prospect list's realtime
  * subscription. The script:
  *   1. Connects to `/api/realtime/stream` via EventSource.
- *   2. On `prospect_created` event, shows a toast "New prospect: {prospectName}".
+ *   2. On `prospect_created` event, shows a toast
+ *      "New prospect: {prospectName}" + fetches the full prospect
+ *      via `GET /api/prospects/:id` + inserts a new card at the
+ *      right position (gated on `window.__prospectsListContext`).
  *   3. On `prospect_updated` event, shows a toast
- *      "Prospect updated: {prospectName}". If a row with the
- *      same `data-entity-id` is in the current DOM, it gets a
- *      brief `.live-pulse` animation.
- *   4. Updates the FIRST `.realtime-status` element's `data-state`
+ *      "Prospect updated: {prospectName}" + fetches the full
+ *      prospect + updates the matching row's all visible attrs
+ *      (name + status pill + contact line + updated timestamp).
+ *   4. On `bid_created` + `bid_status_changed` events (for bids
+ *      that have a `prospectId`), fetches the full bid via
+ *      `GET /api/bids/:id` + updates the matching prospect
+ *      card's `data-prospect-latest-bid-*` attrs (the popup's
+ *      "Last bid" callout).
+ *   5. Updates the FIRST `.realtime-status` element's `data-state`
  *      attribute as the EventSource state changes.
- *   5. Closes the EventSource on `pagehide` (bfcache safety).
+ *   6. Closes the EventSource on `pagehide` (bfcache safety).
+ *
+ * v2 M2+ H5.4.1 (2026-08-17) — expanded from the v1 H5.4
+ * scope (toast + pulse) to: row insert (gated on filter /
+ * search / sort, with binary-search insert for non-newest-first
+ * sorts) + full row update (fetch-on-demand, updates all
+ * visible attrs) + "Last bid" callout update (subscribes to
+ * bid_* events too). Per DB-HARDEN.md §5.19 (H5.4.1 spec).
  */
 export function prospectsRealtimeScript(): string {
   return `
 <script>
 (function () {
   // v2 M2+ H5.4 (2026-08-17) — prospect list realtime subscription.
-  // Per DB-HARDEN.md §5.13: subscribe to prospect_created +
-  // prospect_updated, show a toast for each, pulse the
-  // matching row if present, update the .realtime-status pill.
+  // v2 M2+ H5.4.1 (2026-08-17) — adds row insert (gated on
+  // window.__prospectsListContext) + full row update (fetch
+  // GET /api/prospects/:id) + "Last bid" callout update
+  // (subscribe to bid_* events + fetch GET /api/bids/:id).
+  // Per DB-HARDEN.md §5.13 + §5.19.
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
     if (!pill) return;
@@ -597,6 +614,15 @@ export function prospectsRealtimeScript(): string {
   }
   setState('connecting');
 
+  // v2 M2+ H5.4.1 (2026-08-17) — read the prospects list
+  // context (filter / search / sort state) from the page.
+  // The page inlines window.__prospectsListContext with
+  // { hasStatusFilter, hasSearch, sort } BEFORE this IIFE.
+  // We use it to decide whether to insert a new row
+  // (gated on !hasStatusFilter && !hasSearch) + where to
+  // insert (top vs sorted position via 'sort').
+  var ctx = window.__prospectsListContext || { hasStatusFilter: false, hasSearch: false, sort: 'updated-desc' };
+
   // The EventSource auto-reconnects on transient disconnect.
   // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
   // events — a page reload shows the current state via the
@@ -606,6 +632,317 @@ export function prospectsRealtimeScript(): string {
   es.addEventListener('open', function () { setState('open'); });
   es.addEventListener('error', function () { setState('closed'); });
 
+  // v2 M2+ H5.4.1 (2026-08-17) — escapeHtml helper for
+  // buildRowHtml. The page-side script mirrors the server-side
+  // render at app-prospects.ts:226-258 (the <li class=
+  // "prospect-card"> template). All user-controlled values
+  // must be HTML-escaped to prevent XSS via the SSE event
+  // payload (the prospect name + contact fields are
+  // user-controlled).
+  function escapeHtml(s) {
+    if (s == null) return '';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // v2 M2+ H5.4.1 (2026-08-17) — formatContactLine helper.
+  // Mirrors the server-side contactLine computation at
+  // app-prospects.ts:217-219: email > phone > contactName > '—'.
+  function formatContactLine(p) {
+    if (p.contactEmail) return escapeHtml(p.contactEmail);
+    if (p.contactPhone) return escapeHtml(p.contactPhone);
+    if (p.contactName) return escapeHtml(p.contactName);
+    return '\\u2014';
+  }
+
+  // v2 M2+ H5.4.1 (2026-08-17) — buildRowHtml helper. Mirrors
+  // the server-side render at app-prospects.ts:226-258. The
+  // popup's "Last bid" callout (data-prospect-latest-bid-*)
+  // starts empty — the callout is populated by the bid event
+  // handlers below (or by a full page reload).
+  function buildRowHtml(p) {
+    var initial = ((p.name || '?').trim().charAt(0) || '?').toUpperCase();
+    var statusLabel = ((p.status || 'new').charAt(0).toUpperCase() + (p.status || 'new').slice(1));
+    var contactLine = formatContactLine(p);
+    // We don't have a "latestBid" object from the publish
+    // payload (the row insert is from a prospect_created
+    // event with payload { prospectId, prospectName }). The
+    // "Last bid" attrs start empty — the popup's JS treats
+    // empty as "hide the callout" (per the existing
+    // server-side comment at app-prospects.ts:222-225).
+    // The bid event handlers below populate these attrs
+    // when a bid_created / bid_status_changed event lands
+    // for a bid whose prospectId matches this card.
+    return '<li class="prospect-card" data-entity-card="prospect" data-entity-id="' + escapeHtml(p.id) + '"'
+      + ' data-entity-name="' + escapeHtml(p.name) + '"'
+      + ' data-entity-contactName="' + escapeHtml(p.contactName || '') + '"'
+      + ' data-entity-contactEmail="' + escapeHtml(p.contactEmail || '') + '"'
+      + ' data-entity-contactPhone="' + escapeHtml(p.contactPhone || '') + '"'
+      + ' data-entity-status="' + escapeHtml(p.status) + '"'
+      + ' data-entity-source="' + escapeHtml(p.source) + '"'
+      + ' data-entity-notes="' + escapeHtml(p.notes || '') + '"'
+      + ' data-entity-updated="' + escapeHtml(p.updatedAt) + '"'
+      + ' data-prospect-latest-bid-id=""'
+      + ' data-prospect-latest-bid-status=""'
+      + ' data-prospect-latest-bid-amount=""'
+      + ' data-prospect-latest-bid-updated="">'
+      + ' <span class="prospect-avatar" aria-hidden="true">' + escapeHtml(initial) + '</span>'
+      + ' <div class="prospect-info">'
+      + '   <div class="prospect-name">' + escapeHtml(p.name) + '</div>'
+      + '   <div class="prospect-contact">' + contactLine + '</div>'
+      + ' </div>'
+      + ' <div style="position:relative;display:inline-block;" data-status-wrap>'
+      + '   <button class="prospect-status-pill prospect-status-' + escapeHtml(p.status) + '" data-action="open-status-menu" data-entity-stop aria-haspopup="menu" aria-expanded="false">' + escapeHtml(statusLabel) + '</button>'
+      + ' </div>'
+      + ' <div class="prospect-actions" data-entity-stop>'
+      + '   <button type="button" class="prospect-action" data-action="convert" aria-label="Convert ' + escapeHtml(p.name) + ' to customer">Convert</button>'
+      + '   <button type="button" class="prospect-action prospect-action-danger" data-action="delete" aria-label="Delete ' + escapeHtml(p.name) + '">\\u00D7</button>'
+      + ' </div>'
+      + ' <button type="button" class="prospect-card-link" aria-label="View ' + escapeHtml(p.name) + '"></button>'
+      + '</li>';
+  }
+
+  // v2 M2+ H5.4.1 (2026-08-17) — prependNewRow helper. Used
+  // for the "newest first" sorts (updated-desc + created-desc).
+  // The new card goes at the TOP of the list. Uses DOMParser
+  // to parse the HTML string (a <template> element's content
+  // is a DocumentFragment, not a single <li>).
+  function prependNewRow(p) {
+    try {
+      var listEl = document.getElementById('prospect-list');
+      if (!listEl) return;
+      var html = buildRowHtml(p);
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var newCard = doc.body.firstChild;
+      if (!newCard) return;
+      // Insert as the first child of the <ul>.
+      listEl.insertBefore(newCard, listEl.firstChild);
+      // Pulse the new card (reflow trick to restart the
+      // animation if the class is already on the card).
+      newCard.classList.remove('live-pulse');
+      void newCard.offsetWidth;
+      newCard.classList.add('live-pulse');
+    } catch (_) { /* noop */ }
+  }
+
+  // v2 M2+ H5.4.1 (2026-08-17) — insertNewRowSorted helper.
+  // Used for non-newest-first sorts (name-asc / name-desc /
+  // updated-asc / status-asc). The new card is inserted at
+  // the correct position via a binary-search-style compare.
+  // Ties on sort key are handled by inserting AFTER the last
+  // equal element (stable sort, like the server-side render).
+  function insertNewRowSorted(p, sortKey) {
+    try {
+      var listEl = document.getElementById('prospect-list');
+      if (!listEl) return;
+      var newKey;
+      // Compute the sort key for the new prospect.
+      if (sortKey === 'name-asc' || sortKey === 'name-desc') {
+        newKey = (p.name || '').toLowerCase();
+      } else if (sortKey === 'updated-asc' || sortKey === 'updated-asc') {
+        // ISO timestamps sort correctly lexicographically.
+        newKey = String(p.updatedAt || '');
+      } else if (sortKey === 'status-asc') {
+        newKey = String(p.status || '');
+      } else {
+        // Unknown sort key — prepend (safe default).
+        prependNewRow(p);
+        return;
+      }
+      var isDesc = sortKey === 'name-desc';
+      var html = buildRowHtml(p);
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var newCard = doc.body.firstChild;
+      if (!newCard) return;
+      // Find the insertion point. Iterate the existing
+      // children + compare each card's sort key. For ties,
+      // skip past (insert after the last equal element).
+      var beforeCard = null;
+      var children = listEl.querySelectorAll('li.prospect-card');
+      for (var i = 0; i < children.length; i++) {
+        var child = children[i];
+        var childKey;
+        if (sortKey === 'name-asc' || sortKey === 'name-desc') {
+          childKey = (child.getAttribute('data-entity-name') || '').toLowerCase();
+        } else if (sortKey === 'updated-asc') {
+          childKey = child.getAttribute('data-entity-updated') || '';
+        } else if (sortKey === 'status-asc') {
+          childKey = child.getAttribute('data-entity-status') || '';
+        } else {
+          break;
+        }
+        // Compare new vs child. For 'asc', insert before
+        // the first child where newKey < childKey. For
+        // 'desc', insert before the first child where
+        // newKey > childKey. Ties (newKey === childKey)
+        // skip past (insert after the last equal).
+        var cmp;
+        if (isDesc) {
+          cmp = newKey > childKey ? -1 : (newKey < childKey ? 1 : 0);
+        } else {
+          cmp = newKey < childKey ? -1 : (newKey > childKey ? 1 : 0);
+        }
+        if (cmp < 0) {
+          beforeCard = child;
+          break;
+        }
+        // cmp === 0 (tie): skip past — keep looking.
+        // cmp > 0: keep looking.
+      }
+      if (beforeCard) {
+        listEl.insertBefore(newCard, beforeCard);
+      } else {
+        listEl.appendChild(newCard);
+      }
+      // Pulse the new card.
+      newCard.classList.remove('live-pulse');
+      void newCard.offsetWidth;
+      newCard.classList.add('live-pulse');
+    } catch (_) { /* noop */ }
+  }
+
+  // v2 M2+ H5.4.1 (2026-08-17) — updateExistingRow helper.
+  // Updates the matching card's all visible attrs (name,
+  // status pill text + class, contact line, updated
+  // timestamp, source, notes) from the full prospect data.
+  // If the card isn't in the current DOM, the helper is a
+  // no-op (the toast is the affordance).
+  function updateExistingRow(prospectId, p) {
+    try {
+      var card = document.querySelector(
+        '[data-entity-card="prospect"][data-entity-id="' + prospectId + '"]'
+      );
+      if (!card) return;
+      // Update the data-entity-* attrs.
+      card.setAttribute('data-entity-name', p.name || '');
+      card.setAttribute('data-entity-contactName', p.contactName || '');
+      card.setAttribute('data-entity-contactEmail', p.contactEmail || '');
+      card.setAttribute('data-entity-contactPhone', p.contactPhone || '');
+      card.setAttribute('data-entity-status', p.status || '');
+      card.setAttribute('data-entity-source', p.source || '');
+      card.setAttribute('data-entity-notes', p.notes || '');
+      card.setAttribute('data-entity-updated', p.updatedAt || '');
+      // Update the visible text.
+      var nameEl = card.querySelector('.prospect-name');
+      if (nameEl) nameEl.textContent = p.name || '';
+      var contactEl = card.querySelector('.prospect-contact');
+      if (contactEl) contactEl.textContent = (function () {
+        if (p.contactEmail) return p.contactEmail;
+        if (p.contactPhone) return p.contactPhone;
+        if (p.contactName) return p.contactName;
+        return '\\u2014';
+      })();
+      // Update the status pill text + class.
+      var pillEl = card.querySelector('.prospect-status-pill');
+      if (pillEl) {
+        var newStatus = p.status || 'new';
+        // Remove all existing prospect-status-* classes.
+        var statusClasses = ['new', 'contacted', 'quoted', 'won', 'lost'];
+        for (var i = 0; i < statusClasses.length; i++) {
+          pillEl.classList.remove('prospect-status-' + statusClasses[i]);
+        }
+        pillEl.classList.add('prospect-status-' + newStatus);
+        pillEl.textContent = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
+        pillEl.setAttribute('aria-label', 'Change status of ' + (p.name || ''));
+      }
+      // Pulse the card.
+      card.classList.remove('live-pulse');
+      void card.offsetWidth;
+      card.classList.add('live-pulse');
+    } catch (_) { /* noop */ }
+  }
+
+  // v2 M2+ H5.4.1 (2026-08-17) — updateLatestBidForProspect
+  // helper. Updates the matching prospect card's
+  // data-prospect-latest-bid-* attrs from a bid object.
+  // If no matching card is in the DOM, the helper is a
+  // no-op.
+  function updateLatestBidForProspect(prospectId, bid) {
+    try {
+      if (!prospectId || !bid) return;
+      var card = document.querySelector(
+        '[data-entity-card="prospect"][data-entity-id="' + prospectId + '"]'
+      );
+      if (!card) return;
+      card.setAttribute('data-prospect-latest-bid-id', bid.id || '');
+      card.setAttribute('data-prospect-latest-bid-status', bid.status || '');
+      card.setAttribute('data-prospect-latest-bid-amount', bid.totalCents != null ? String(bid.totalCents) : '');
+      card.setAttribute('data-prospect-latest-bid-updated', bid.updatedAt || '');
+      // Pulse the card so the user sees the "Last bid"
+      // callout update visually.
+      card.classList.remove('live-pulse');
+      void card.offsetWidth;
+      card.classList.add('live-pulse');
+    } catch (_) { /* noop */ }
+  }
+
+  // v2 M2+ H5.4.1 (2026-08-17) — fetchProspectAndUpdate
+  // helper. Fetches GET /api/prospects/:id + calls
+  // updateExistingRow with the full prospect. Best-effort:
+  // if the fetch fails, the helper is a no-op (the publish
+  // payload's name is the fallback; the toast is the
+  // immediate user feedback).
+  function fetchProspectAndUpdate(prospectId, fallbackName) {
+    if (!prospectId) return;
+    fetch('/api/prospects/' + encodeURIComponent(prospectId), {
+      headers: { 'accept': 'application/json' },
+      credentials: 'include',
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          console.warn('[H5.4.1] GET /api/prospects/' + prospectId + ' returned ' + res.status);
+          return null;
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.prospect) return;
+        // Normalize the prospect: the GET endpoint returns
+        // updatedAt as an ISO string; the JS expects a
+        // string (we pass it through to data-entity-updated
+        // which is what the popup reads).
+        try { updateExistingRow(prospectId, data.prospect); } catch (_) { /* noop */ }
+      })
+      .catch(function (err) {
+        console.warn('[H5.4.1] fetch prospect ' + prospectId + ' failed:', err && err.message);
+      });
+  }
+
+  // v2 M2+ H5.4.1 (2026-08-17) — fetchBidAndUpdateLatest
+  // helper. Fetches GET /api/bids/:id + extracts the
+  // prospectId + status + totalCents + updatedAt + calls
+  // updateLatestBidForProspect. Best-effort: if the fetch
+  // fails or the bid has no prospectId, the helper is a
+  // no-op.
+  function fetchBidAndUpdateLatest(bidId) {
+    if (!bidId) return;
+    fetch('/api/bids/' + encodeURIComponent(bidId), {
+      headers: { 'accept': 'application/json' },
+      credentials: 'include',
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          console.warn('[H5.4.1] GET /api/bids/' + bidId + ' returned ' + res.status);
+          return null;
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.bid) return;
+        var bid = data.bid;
+        // Only update if the bid has a prospectId.
+        if (!bid.prospectId) return;
+        try { updateLatestBidForProspect(bid.prospectId, bid); } catch (_) { /* noop */ }
+      })
+      .catch(function (err) {
+        console.warn('[H5.4.1] fetch bid ' + bidId + ' failed:', err && err.message);
+      });
+  }
+
   es.addEventListener('message', function (e) {
     var data = e.data;
     if (typeof data !== 'string') return;
@@ -613,39 +950,300 @@ export function prospectsRealtimeScript(): string {
     try { ev = JSON.parse(data); } catch (_) { return; }
     if (!ev || typeof ev !== 'object') return;
 
-    // Only handle the H5.4 events (prospect create + update).
-    // Other event types (crew_*, bid_*, contract_*) are for
-    // H5.2 / H5.3 / H5.5 pages; the prospect list ignores them.
-    if (ev.type === 'prospect_created' && ev.payload && ev.payload.prospectName) {
+    // Only handle the H5.4 + H5.4.1 events (prospect create
+    // + update + bid create + bid status change). Other
+    // event types (crew_*, contract_*) are for H5.2 / H5.5
+    // pages; the prospect list ignores them.
+    if (ev.type === 'prospect_created' && ev.payload && ev.payload.prospectName && ev.payload.prospectId) {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('New prospect: ' + ev.payload.prospectName, 'success');
       }
-    } else if (ev.type === 'prospect_updated' && ev.payload && ev.payload.prospectName) {
+      // v2 M2+ H5.4.1 (2026-08-17) — row insert. Gated on
+      // !hasStatusFilter && !hasSearch (the new card
+      // doesn't belong in a filtered view). The sort
+      // chooses the insertion path: top for newest-first
+      // sorts, sorted position for the rest.
+      if (ctx.hasStatusFilter || ctx.hasSearch) return;
+      // De-dupe check: if a card with the same ID is
+      // already in the DOM, skip the insert.
+      if (document.querySelector(
+        '[data-entity-card="prospect"][data-entity-id="' + ev.payload.prospectId + '"]'
+      )) return;
+      // Fetch the full prospect + insert.
+      fetch('/api/prospects/' + encodeURIComponent(ev.payload.prospectId), {
+        headers: { 'accept': 'application/json' },
+        credentials: 'include',
+      })
+        .then(function (res) {
+          if (!res.ok) {
+            console.warn('[H5.4.1] GET /api/prospects/' + ev.payload.prospectId + ' returned ' + res.status);
+            return null;
+          }
+          return res.json();
+        })
+        .then(function (data) {
+          if (!data || !data.prospect) return;
+          var p = data.prospect;
+          // Normalize: convert updatedAt Date to ISO string
+          // if needed (the GET endpoint returns ISO strings,
+          // but the row insert's buildRowHtml uses the raw
+          // value as a data-attr).
+          if (p.updatedAt && p.updatedAt instanceof Date) {
+            p.updatedAt = p.updatedAt.toISOString();
+          } else if (p.updatedAt && typeof p.updatedAt === 'number') {
+            p.updatedAt = new Date(p.updatedAt).toISOString();
+          }
+          if (ctx.sort === 'updated-desc' || ctx.sort === 'created-desc') {
+            prependNewRow(p);
+          } else {
+            insertNewRowSorted(p, ctx.sort);
+          }
+        })
+        .catch(function (err) {
+          console.warn('[H5.4.1] fetch prospect ' + ev.payload.prospectId + ' failed:', err && err.message);
+        });
+    } else if (ev.type === 'prospect_updated' && ev.payload && ev.payload.prospectName && ev.payload.prospectId) {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('Prospect updated: ' + ev.payload.prospectName, 'info');
       }
-      // If the matching row is in the DOM, pulse it briefly.
-      // The list renders one row per visible prospect; the
-      // data-entity-id matches the prospectId. The pulse is
-      // the same .live-pulse class as the bid pipeline (the
-      // §5.3 implementation; reusable for H5.5-N).
-      if (ev.payload.prospectId) {
-        var row = document.querySelector(
-          '[data-entity-card="prospect"][data-entity-id="' + ev.payload.prospectId + '"]'
-        );
-        if (row && row.classList) {
-          row.classList.remove('live-pulse');
-          // Force a reflow so the animation restarts even if
-          // the class was already on the row.
-          void row.offsetWidth;
-          row.classList.add('live-pulse');
-        }
-      }
+      // v2 M2+ H5.4.1 (2026-08-17) — full row update. Fetch
+      // the full prospect + update the matching card's all
+      // visible attrs (name + status pill + contact line +
+      // updated timestamp + source + notes).
+      fetchProspectAndUpdate(ev.payload.prospectId, ev.payload.prospectName);
+    } else if (ev.type === 'bid_created' && ev.payload && ev.payload.bidId) {
+      // v2 M2+ H5.4.1 (2026-08-17) — "Last bid" callout
+      // update. Fetch the full bid + update the matching
+      // prospect card's data-prospect-latest-bid-* attrs.
+      // The bid_created event is shared with the bid
+      // pipeline (H5.3); the prospect list subscribes
+      // here as well (the H5.1 SSE endpoint broadcasts
+      // to all subscribers in the same org).
+      fetchBidAndUpdateLatest(ev.payload.bidId);
+    } else if (ev.type === 'bid_status_changed' && ev.payload && ev.payload.bidId) {
+      // v2 M2+ H5.4.1 (2026-08-17) — "Last bid" callout
+      // update on bid status change. The bid's status +
+      // amount + updatedAt may have changed.
+      fetchBidAndUpdateLatest(ev.payload.bidId);
     }
   });
 
   // bfcache safety — the H1c bfcache lesson. Close the
   // EventSource on pagehide so the runtime can GC the connection.
+  window.addEventListener('pagehide', function () {
+    try { es.close(); } catch (_) { /* noop */ }
+  });
+})();
+</script>
+`.trim();
+}
+
+// -----------------------------------------------------------------------------
+// v2 M2+ H5.4.1 (2026-08-17) — Prospects Overview realtime script
+// -----------------------------------------------------------------------------
+//
+// Per DB-HARDEN.md §5.19 (H5.4.1 spec — Prospect list live row
+// insert + row update + "Last bid" callout + overview
+// dashboard): the prospects overview page (`/app/prospects`,
+// `appProspectsOverview`) subscribes to `bid_created` +
+// `bid_status_changed` events. On each event, the script
+// updates the funnel counts + the active-bids list + the
+// recent-activity list in real time — no page reload, no
+// manual refetch.
+//
+// The overview shows BIDS (not prospects), so the helper
+// reuses the H5.3.1 fetch-on-demand pattern (fetch the full
+// bid via GET /api/bids/:id + update the matching DOM
+// element). The helper is from-scratch (the overview
+// doesn't have a popup IIFE to expose).
+//
+// Usage:
+//   const body = `
+//     ...
+//     <span class="realtime-status" data-state="connecting">○ Connecting…</span>
+//     ...
+//     <script>window.__prospectsOverviewContext = ${JSON.stringify({
+//       funnelCounts: { draft, sent, viewed, won, lost },
+//       activeBidIds,
+//       recentBidIds,
+//     })};</script>
+//     ${prospectsOverviewRealtimeScript()}
+//   `;
+
+/**
+ * Render the inline `<script>` for the prospects overview's
+ * realtime subscription. The script:
+ *   1. Connects to `/api/realtime/stream` via EventSource.
+ *   2. On `bid_created` event, fetches the full bid via
+ *      `GET /api/bids/:id` + updates the matching element in
+ *      the active-bids list (or the recent-activity list) +
+ *      increments the matching funnel count.
+ *   3. On `bid_status_changed` event, decrements the old
+ *      status's funnel count + increments the new status's +
+ *      updates the matching element in the active-bids list
+ *      (or the recent-activity list).
+ *   4. Updates the FIRST `.realtime-status` element's
+ *      `data-state` attribute as the EventSource state
+ *      changes.
+ *   5. Closes the EventSource on `pagehide` (bfcache
+ *      safety).
+ */
+export function prospectsOverviewRealtimeScript(): string {
+  return `
+<script>
+(function () {
+  // v2 M2+ H5.4.1 (2026-08-17) — prospects overview realtime
+  // subscription. Per DB-HARDEN.md §5.19 (H5.4.1 spec):
+  // subscribe to bid_created + bid_status_changed, update
+  // the funnel counts + the active-bids + recent-activity
+  // lists, update the .realtime-status pill.
+  var pill = document.querySelector('.realtime-status');
+  function setState(s) {
+    if (!pill) return;
+    pill.setAttribute('data-state', s);
+    if (s === 'open') pill.textContent = '\\u25CF Live';
+    else if (s === 'connecting') pill.textContent = '\\u25CB Connecting…';
+    else pill.textContent = '\\u25CB Reconnecting…';
+  }
+  setState('connecting');
+
+  // Read the overview context (initial funnel counts +
+  // active/recent bid IDs). The page inlines this BEFORE
+  // the IIFE.
+  var ctx = window.__prospectsOverviewContext || { funnelCounts: { draft: 0, sent: 0, viewed: 0, won: 0, lost: 0 }, activeBidIds: [], recentBidIds: [] };
+
+  var es = new EventSource('/api/realtime/stream');
+
+  es.addEventListener('open', function () { setState('open'); });
+  es.addEventListener('error', function () { setState('closed'); });
+
+  // Helper: update the funnel count for a given status.
+  // The funnel is rendered as 5 segments + 5 legend
+  // counts. Each status has a .funnel-legend-item with a
+  // .funnel-legend-label (the status text) and a
+  // .funnel-legend-count (the count). We find the
+  // matching item by label text.
+  function updateFunnelCount(status, delta) {
+    try {
+      var items = document.querySelectorAll('.funnel-legend-item');
+      for (var i = 0; i < items.length; i++) {
+        var item = items[i];
+        var label = item.querySelector('.funnel-legend-label');
+        if (label && label.textContent && label.textContent.trim() === status) {
+          var countEl = item.querySelector('.funnel-legend-count');
+          if (countEl) {
+            var current = parseInt(countEl.textContent || '0', 10) || 0;
+            countEl.textContent = String(Math.max(0, current + delta));
+          }
+          return;
+        }
+      }
+    } catch (_) { /* noop */ }
+  }
+
+  // Helper: find an overview-row element by bid ID. The
+  // overview's bid rows are <a class="overview-row"
+  // href="/app/prospects/bids?bid=<id>"> elements. We
+  // extract the bid ID from the href.
+  function findOverviewRow(bidId) {
+    if (!bidId) return null;
+    var rows = document.querySelectorAll('a.overview-row[href*="bid="]');
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var href = row.getAttribute('href') || '';
+      // Match ?bid=<id> or &bid=<id> in the href.
+      var m = href.match(/[?&]bid=([^&]+)/);
+      if (m && decodeURIComponent(m[1]) === bidId) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  // Helper: update an overview row's status pill + meta text.
+  // The row has: .overview-row-title (bid title),
+  // .overview-row-meta (prospect + total), .status-pill
+  // (status). We update the status pill class + text.
+  function updateOverviewRow(row, bid) {
+    try {
+      if (!row || !bid) return;
+      var pillEl = row.querySelector('.status-pill');
+      if (pillEl) {
+        // Remove all status-* classes, add the new one.
+        var statusClasses = ['draft', 'sent', 'viewed', 'won', 'lost'];
+        for (var i = 0; i < statusClasses.length; i++) {
+          pillEl.classList.remove('status-' + statusClasses[i]);
+        }
+        pillEl.classList.add('status-' + bid.status);
+        pillEl.textContent = bid.status;
+      }
+    } catch (_) { /* noop */ }
+  }
+
+  // Fetch the full bid + update the overview.
+  function fetchBidAndUpdate(bidId, oldStatus) {
+    if (!bidId) return;
+    fetch('/api/bids/' + encodeURIComponent(bidId), {
+      headers: { 'accept': 'application/json' },
+      credentials: 'include',
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          console.warn('[H5.4.1 overview] GET /api/bids/' + bidId + ' returned ' + res.status);
+          return null;
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.bid) return;
+        var bid = data.bid;
+        // Update the funnel count.
+        if (oldStatus && ctx.funnelCounts[oldStatus] != null) {
+          updateFunnelCount(oldStatus, -1);
+        }
+        if (bid.status && ctx.funnelCounts[bid.status] != null) {
+          updateFunnelCount(bid.status, 1);
+        }
+        // Update the matching overview row (if it's in the
+        // active-bids or recent-activity list).
+        var row = findOverviewRow(bid.id);
+        if (row) {
+          updateOverviewRow(row, bid);
+          row.classList.remove('live-pulse');
+          void row.offsetWidth;
+          row.classList.add('live-pulse');
+        }
+      })
+      .catch(function (err) {
+        console.warn('[H5.4.1 overview] fetch bid ' + bidId + ' failed:', err && err.message);
+      });
+  }
+
+  es.addEventListener('message', function (e) {
+    var data = e.data;
+    if (typeof data !== 'string') return;
+    var ev;
+    try { ev = JSON.parse(data); } catch (_) { return; }
+    if (!ev || typeof ev !== 'object') return;
+
+    // Only handle the bid events. Other event types
+    // (crew_*, prospect_*, contract_*) are for other
+    // pages; the prospects overview ignores them.
+    if (ev.type === 'bid_created' && ev.payload && ev.payload.bidId) {
+      // The bid's status defaults to 'draft' on create.
+      // Increment the 'draft' funnel count + update the
+      // matching overview row (if it's in the
+      // active-bids or recent-activity list).
+      fetchBidAndUpdate(ev.payload.bidId, null);
+    } else if (ev.type === 'bid_status_changed' && ev.payload && ev.payload.bidId && ev.payload.oldStatus && ev.payload.newStatus) {
+      // Decrement the old status's count + increment the
+      // new status's count + update the matching
+      // overview row.
+      fetchBidAndUpdate(ev.payload.bidId, ev.payload.oldStatus);
+    }
+  });
+
+  // bfcache safety — the H1c bfcache lesson.
   window.addEventListener('pagehide', function () {
     try { es.close(); } catch (_) { /* noop */ }
   });
