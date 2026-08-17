@@ -118,9 +118,17 @@ class_name = "OrgRealtimeDO"
 # be declared here before they can be bound (wrangler enforces this).
 # After this deploy, the class is permanent (subsequent deploys can
 # add methods / properties without a new migration).
+#
+# We use `new_sqlite_classes` (not `new_classes`) per Cloudflare's
+# 2025-04-04 change: key-value backed DO namespaces are no longer
+# supported. SQLite-backed DOs are the new default and give us the
+# same DurableObject API plus access to `ctx.storage.sql` if we
+# need persistent state in the future (we don't, for H5.1 — the
+# DO is in-memory only). The SQLite storage is essentially free
+# at our scale.
 [[migrations]]
 tag = "v1"
-new_classes = ["OrgRealtimeDO"]
+new_sqlite_classes = ["OrgRealtimeDO"]
 
 # Local-only overrides
 [env.staging]
