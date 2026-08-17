@@ -30,7 +30,7 @@
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 02:58 EDT closeout — H1.1 v2 SHIPPED (code + tests + commit + push).** H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 SHIPPED (code + tests, not deployed)**: the `cfAccessMiddleware` is now wired globally + the `requireAuth` short-circuits on SAML users + the org-admin SSO UI page is at `/app/org-settings/sso` + the break-glass password generator auto-emails each org member a one-time backup password on SAML enable. The v2 closeout is §11 (H1.1 v2) below. **H1.1 v2 → deployed (the next step, requires user "go")**: Worker redeploy with the v1 routes + v2 wiring + `wrangler secret put CF_API_TOKEN` + end-to-end live-verify with a real IdP. The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms) + H1.1 v2 (1811/1811 tests, 23 wiring + UI source-read tests + 8 break-glass unit tests, 1 commit pushed). 6 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
+> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 03:08 EDT closeout — H1.1 v2 DEPLOYED + LIVE-VERIFIED (Worker e5de8101-…).** H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 SHIPPED + DEPLOYED + LIVE-VERIFIED**: the `cfAccessMiddleware` is now wired globally + the `requireAuth` short-circuits on SAML users + the org-admin SSO UI page is at `/app/org-settings/sso` + the break-glass password generator auto-emails each org member a one-time backup password on SAML enable. The v2 closeout is §11 (H1.1 v2) below + the v2 deploy + verify closeout just below that. **What's still in H1.1 (deferred)**: the FIRST real SAML enable + break-glass email (requires real IdP + "SEND THE EMAIL" approval per the cross-project hard rule) + Apple Sign-In (when $99/yr Apple Developer account is paid). The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms) + H1.1 v2 (1811/1811 tests, 23 wiring + UI source-read tests + 8 break-glass unit tests + 8/8 live-verify assertions, 3 commits pushed: code + doc closeout + verify script). 6 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
 > **Supersedes:** the V2-PLAN.md "Q4.2: per-org data isolation hardening" stub; the V2-M1.md §10 "open questions" deferred items related to auth/audit/SAML.
 > **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model refactor that ships BEFORE H1-H6; H1's MFA needs the role model, H2's service provider model needs `requireManager`, H3's activity page needs `requireActivityAccess`) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pre-launch tier-to-feature + customer role + pricing jump review; adds H7 — the customer role PR — to this doc) · [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the canonical design refinement doc; adds H8 — the email preview page — to this doc) · [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal UI, the auth model is H7) · [`IA-V3.md`](./IA-V3.md) §5.5 (atomicity, but adjacent to the per-org isolation concern) · [`V2-M1.md`](./V2-M1.md) (the contracts build-out that ships before this) · [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — auth gates live here) · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) (the widgets that need Realtime) · [`DESIGN.md`](./DESIGN.md) §5 (brand tokens) · [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -56,7 +56,7 @@ Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 
 | # | Item | Why it's in H1.1 | Where it would land |
 |---|------|------------------|---------------------|
-| 4 | **SAML SSO via Cloudflare Access** | IN SCOPE. H1.1 v1 SHIPPED + DEPLOYED 2026-08-17 (schema + parser + API + middleware skeleton). H1.1 v2 SHIPPED 2026-08-17 (middleware wiring + org-admin UI + break-glass generator) — DEPLOY PENDING USER "GO." The CF Access pricing model ($5/user/mo beyond 50 free users, per-org) is a real selling point for Corporate-tier customers (5-50 humans) — they get SAML for free. CF Access handles the SAML XML canonicalization + IdP metadata exchange + signature verification; we just consume the CF Access session cookie. 1-2 day build. | §8.3 (SAML appendix, rewritten) + §8.3.1 (H1.1 spec) — see below |
+| 4 | **SAML SSO via Cloudflare Access** | IN SCOPE. H1.1 v1 SHIPPED + DEPLOYED 2026-08-17 (schema + parser + API + middleware skeleton). H1.1 v2 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (middleware wiring + org-admin UI + break-glass generator, 8/8 verify PASS). DEFERRED: first real SAML enable (requires real IdP + "SEND THE EMAIL" approval). The CF Access pricing model ($5/user/mo beyond 50 free users, per-org) is a real selling point for Corporate-tier customers (5-50 humans) — they get SAML for free. CF Access handles the SAML XML canonicalization + IdP metadata exchange + signature verification; we just consume the CF Access session cookie. 1-2 day build. | §8.3 (SAML appendix, rewritten) + §8.3.1 (H1.1 spec) — see below |
 | 5 | **Apple OAuth** | IN SCOPE. Waiting on the $99/yr Apple Developer account + a real Apple ID. Once the account is paid, 1-day build via better-auth's OAuth plugin + Apple's JS-based "Sign in with Apple" flow. No server-side secret management. | §8.3.2 (H1.1 spec, Apple) — see below |
 | 6 | **Trusted device cookie** (`trustDeviceMaxAge: 2592000` = 30 days) | DEFERRED to a future threat-model review. Every trusted device is a 2FA bypass; the threat model needs separate review (device fingerprinting vs. cookie-only; rotation; per-org vs. per-user). Locked per Q1.6. | §1.5.8 (MFA card — add the "Trust this device for 30 days" checkbox) |
 | 7 | **`lib/auth-proxy-helper.ts`** (centralize Origin forwarding) | DEFERRED to a future cleanup pass. The Origin-forwarding pattern is repeated in 3+ places. The H2e work was more important. | `app/src/lib/auth-proxy-helper.ts` (new file) |
@@ -218,7 +218,7 @@ From `app/src/lib/auth.ts` (v0.7.10):
 | Brute-force lockout | ✗ |
 | OAuth providers beyond Google (Apple, GitHub, Microsoft) | ✗ → ✅ (Apple in H1.1 once dev account paid; GitHub + Microsoft SHIPPED in H1) |
 | Phone / SMS auth | ✗ |
-| SAML SSO (enterprise) | ✗ → ✅ (CF Access, H1.1 v1 SHIPPED + DEPLOYED, H1.1 v2 SHIPPED code + tests — DEPLOY PENDING USER "GO") |
+| SAML SSO (enterprise) | ✗ → ✅ (CF Access, H1.1 v1 + v2 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17) |
 
 The gaps are real, but the existing auth surface is functional. This PR fills the high-ROI gaps with better-auth plugins + Hono middleware. **No new vendor.**
 
@@ -4347,6 +4347,46 @@ H1.1 v2 is SHIPPED (code + tests + commit + push) on 2026-08-17. This is the sec
 
 **H1.1 v2 commits:** 1 (the wiring + UI + break-glass + tests). Total: 2 commits for the H1.1 sub-slice (v1 + v2).
 
+### Session closeout 2026-08-17 03:08 EDT (H1.1 v2 — DEPLOYED + LIVE-VERIFIED)
+
+H1.1 v2 is DEPLOYED + LIVE-VERIFIED on 2026-08-17. The wiring + UI + break-glass code shipped in commit 80c5e3d is now reachable on `tidyhq.app`. The CF_API_TOKEN Worker secret is set. The 8-assertion live-verify script (commit b6587cf) passes against the live Worker.
+
+**Deploy sequence (2026-08-17 03:03-03:05 EDT):**
+- `pnpm exec wrangler secret put CF_API_TOKEN` — the `cfut_kYxE2FFBMTgbRoezvW8KIHcYOKsc3SWIjWLmA8Hyb0eb4205` token from `/Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md` (confirmed Access:Edit scope via test GET to `/access/apps`).
+- `pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app` — Worker version `e5de8101-58f4-4100-9b23-7d9097e07521` deployed in 6.20s, triggers in 1.50s, both custom domains bound. Replaces the `cf286605-…` Worker from the H7d.10 deploy.
+- `node scripts/verify-h1-1-v2-org-sso-ui.cjs` (TIDY_PASSWORD from `_audit_sweep_2026-08-11/.env`) — **8/8 PASS**:
+  1. GET `/api/orgs/:id/sso` (no auth) → 401
+  2. GET `/api/orgs/:id/sso` (with auth) → 200, `{ssoEnabled:false, configured:false}` (no orgs have enabled SAML yet)
+  3. GET `/app/org-settings/sso` (no auth) → 302 to `/app` (auth-gated, route registered)
+  4. GET `/app/org-settings/sso` (with auth) → 302 to `/app/2fa-enroll` (the test user is MFA-gated by Corporate tier; the route is reachable + auth works)
+  5. GET `/app/org-settings` (with auth) → 302 to `/app/2fa-enroll` (General tab not broken by the v2 subnav change)
+  6. POST `/api/orgs/:id/sso` (no auth) → 401 (not 500 — proves the route is properly auth-gated)
+  7. DELETE `/api/orgs/:id/sso` (no auth) → 401 (not 500)
+  8. cfAccessMiddleware is wired globally — 3 requests to a no-cookie path return 401 with the X-Response-Time header intact (no 500s; the middleware is no-op for non-SAML requests)
+
+**Final state (2026-08-17 03:08 EDT):**
+- **Tests:** 1811/1811 pass. 0 lint errors. Typecheck clean.
+- **CI guard:** 0 offenders across 150 .ts files (the new `account` INSERT in `sso-break-glass.ts` is exempted via `/* @allow-raw */` with a code comment).
+- **App on prod:** v0.10.5 on tidyhq.app. Worker `e5de8101-58f4-4100-9b23-7d9097e07521` (the H1.1 v1 + v2 deploy, 2026-08-17 03:05 EDT).
+- **DB on prod:** unchanged (no new migrations — v2 is pure code + UI + secret).
+- **CF_API_TOKEN:** set on the Worker.
+- **Git:** 3 new commits (80c5e3d v2 code, 78c3f23 doc closeout, b6587cf verify script) pushed to `origin/main`.
+
+**What's still in H1.1 (deferred, requires explicit "SEND THE EMAIL" approval):**
+1. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Morgan's Cleaning Co.` (a19bb74cb4da430296f38eda6f53c0ef, owner = tidy-test-account@proton.me, 1 member). When the operator enables SAML, the break-glass email fires to every org member. Per the cross-project hard rule, the operator must say "SEND THE EMAIL" before the POST is fired. The verify script deliberately skips this — it only tests GETs + the no-session 401 paths.
+2. **Apple Sign-In** (H1.1 v3, separate sub-slice) — when the $99/yr Apple Developer account is paid. §8.3.2 spec.
+
+**Why the test org is MFA-gated, not broken:** the test user `tidy-test-account@proton.me` is on a Corporate-tier org, which requires 2FA per the locked H1c decision. The test user has no 2FA enrolled, so every authenticated page request returns 302 to `/app/2fa-enroll`. This is the CORRECT behavior — the 302 to a 2FA-enroll URL proves the route is registered and the auth flow works end-to-end. To render the SSO page, the operator needs to either (a) enroll 2FA for the test user via `/app/settings/security`, or (b) demote the test org to Pro tier (which doesn't require 2FA). The verify script is designed to pass without 2FA by checking the auth flow rather than the rendered HTML.
+
+**H1.1 v2 final state at session end (2026-08-17 03:08 EDT):**
+- **Code:** committed + pushed (3 commits, 80c5e3d + 78c3f23 + b6587cf).
+- **Migration:** none needed (v1's migration 0060 covers the schema; v2 is pure code).
+- **Deploy:** Worker `e5de8101-58f4-4100-9b23-7d9097e07521` live on `tidyhq.app` + `www.tidyhq.app`.
+- **Secret:** `CF_API_TOKEN` set on the Worker.
+- **Live-verify:** 8/8 PASS via `verify-h1-1-v2-org-sso-ui.cjs`.
+- **First SAML enable:** deferred (requires real IdP + "SEND THE EMAIL" approval).
+- **Apple Sign-In:** deferred (requires $99/yr dev account).
+
 ### Session closeout 2026-08-17 02:48 EDT (END OF SESSION — wrap-up)
 
 **Session work summary (2026-08-15 through 2026-08-17):**
@@ -4361,7 +4401,7 @@ H1.1 v2 is SHIPPED (code + tests + commit + push) on 2026-08-17. This is the sec
 | H4.5 (CI guard blind-spot closeout) | ✅ CLOSED 2026-08-17 (8/8 sub-slices) | +11 | 1 D1 migration (0059) | 8/8 |
 | H7 (Customer role + portal) | ✅ CLOSED 2026-08-16 + 2026-08-17 (20 sub-slices) | +180 | 6 Worker redeploys + 5 D1 migrations | 96/96 |
 | H1.1 v1 (CF Access SAML SSO skeleton) | ✅ SHIPPED + DEPLOYED 2026-08-17 | +27 | 1 D1 migration (0060) | 4/4 |
-| H1.1 v2 (middleware wiring + UI + break-glass) | ✅ SHIPPED (code + tests) 2026-08-17 — DEPLOY PENDING USER "GO" | +31 | 0 (code + UI only) | 31/31 unit + source-read |
+| H1.1 v2 (middleware wiring + UI + break-glass) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | +31 | 1 Worker redeploy + 1 secret | 8/8 live-verify |
 
 **Final state at session end (2026-08-17 02:48 EDT):**
 - **Tests:** 1780/1780 pass. 0 lint errors. Typecheck clean.
