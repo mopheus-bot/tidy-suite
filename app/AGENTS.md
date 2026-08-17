@@ -174,12 +174,30 @@ app/
 
 ## Topbar JS trap (locked 2026-08-14)
 
-`app/src/lib/page.ts` ships an inline `<script>` inside the `renderShell()` HTML string. The IIFEs (avatar click handler, parent popup JS, bfcache invalidation, search/bell modals, mobile-drawer IIFE) are inside a template literal. **TypeScript does NOT parse template-literal contents** — it treats them as opaque strings. A stray `});` from an edit breaks the whole script. 659/659 tests pass + `tsc --noEmit` clean + the deployed Worker compiles, but the browser throws `Script parse error: Unexpected token '}'` and **every JS handler in the topbar silently fails** (CSS-only UI keeps working, which masks the issue).
+`app/src/lib/page.ts` ships an inline `<script>` inside the `renderShell()` HTML string. The IIFEs (avatar click handler, parent popup JS, bfcache invalidation, search/bell modals, mobile-drawer IIFE, the H5.7 topbar realtime pill) are inside a template literal. **TypeScript does NOT parse template-literal contents** — it treats them as opaque strings. A stray `});` from an edit breaks the whole script. 659/659 tests pass + `tsc --noEmit` clean + the deployed Worker compiles, but the browser throws `Script parse error: Unexpected token '}'` and **every JS handler in the topbar silently fails** (CSS-only UI keeps working, which masks the issue).
 
 **Rule (locked 2026-08-14):** after ANY edit to the inline `<script>` in `page.ts`, run this one-liner to catch syntax errors that tsc + tests miss:
 
 ```bash
-node -e "const m=require('fs').readFileSync('src/lib/page.ts','utf8').match(/<script>([\s\S]*?)<\/script>/); try { new Function(m[1]); console.log('OK'); } catch(e) { console.log('ERR:',e.message); }"
+node -e "
+const s=require('fs').readFileSync('src/lib/page.ts','utf8');
+const bustToken='function bust(url)';
+const bustIdx=s.indexOf(bustToken);
+const beforeScript=s.lastIndexOf('<script>',bustIdx);
+const afterClose=s.indexOf('</script>',bustIdx);
+let body=s.substring(beforeScript+8,afterClose);
+// Strip TS template-literal interpolations \${...} so the body parses as JS.
+// The original one-liner (from the 2026-08-14 entry) was always returning a
+// false-positive 'Unexpected token {' because the body contains
+// \${opts.verifyToast ? 'true' : 'false'} — a TS interpolation that the
+// JS parser doesn't understand. This version replaces each \${...} with
+// an empty string (simulating the runtime evaluation result) before
+// parsing.
+function stripInterpolations(str){let out='';let i=0;while(i<str.length){if(str[i]==='\$'&&str[i+1]==='{'){let d=1,j=i+2;while(j<str.length&&d>0){if(str[j]==='{')d++;else if(str[j]==='}')d--;if(d===0)break;if(str[j]==='\"'||str[j]===\"'\"||str[j]==='\`'){const q=str[j];j++;while(j<str.length&&str[j]!==q){if(str[j]==='\\\\')j++;j++;}}j++;}out+='\"\"';i=j+1;}else{out+=str[i];i++;}}return out;}
+body=stripInterpolations(body);
+const vm=require('vm');
+try{new vm.Script(body);console.log('OK ('+body.length+' bytes)');}catch(e){console.log('ERR:',e.message);console.log(e.stack.split('\n').slice(0,3).join('\n'));}
+"
 ```
 
 Add this as a pre-commit hook or a CI step. Symptom when this is broken: parent popup works (CSS), avatar menu / `?entry=:id` URL auto-open / bfcache refresh all silently fail. The topbar renders but the JS never runs. Look for the `Unexpected token` error in browser DevTools.
