@@ -279,6 +279,39 @@ export interface Env {
    * tied to a specific user. v1 admin ops are token-based.
    */
   CRON_TRIGGER_SECRET?: string;
+
+  // ============================================================================
+  // v2 M2+ H1.1 — Cloudflare Access (SAML SSO SP proxy)
+  // ============================================================================
+
+  /**
+   * Cloudflare Account ID. The CF Access API endpoints are scoped to
+   * the account. The wrangler.toml [vars] section has this as a public
+   * var (account IDs are not sensitive).
+   */
+  CF_ACCOUNT_ID?: string;
+  /**
+   * Cloudflare API token with `Access:Edit` (or broader) scope. Used
+   * by the H1.1 SAML flow to create / update / delete CF Access
+   * applications per org. Set via `wrangler secret put CF_API_TOKEN`.
+   *
+   * The same token is the cfut_* token used for zone-level ops
+   * (see /Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md)
+   * — that token has Account:Email Routing + zone scopes, which
+   * include Access:Edit for self-hosted SAML apps.
+   *
+   * When unset, the H1.1 SAML endpoints return 503 ("SAML not
+   * configured") and the UI shows "SAML SSO requires Cloudflare
+   * Access — contact support to enable."
+   */
+  CF_API_TOKEN?: string;
+  /**
+   * The Tidy domain that CF Access should protect. The CF Access app's
+   * "domain" field (the URL the user lands on after the IdP redirect).
+   * Defaults to BETTER_AUTH_URL's hostname. Configurable so we can
+   * point a dev CF Access app at a preview domain.
+   */
+  CF_ACCESS_DOMAIN?: string;
 }
 
 export const REQUIRED_BINDINGS: Array<keyof Env> = ['DB', 'AUTH_SECRET'];
