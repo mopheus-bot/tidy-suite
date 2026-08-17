@@ -141,10 +141,34 @@ app.use('*', async (c, next) => {
   if (
     path === '/app/2fa-enroll' ||
     path.startsWith('/app/2fa-enroll?') ||
+    // v2 M2+ H1c.hotfix (2026-08-16) — the POST endpoint that
+    // proxies to better-auth's /api/auth/two-factor/enable.
+    // Without this, the gate 302s the POST back to /app/2fa-enroll
+    // (the page), fetch follows the 302, returns HTML, JSON parse
+    // throws, and the client shows "Network error. Please try again."
+    // The same path-suffix pattern as the rest of the allow-list
+    // (exact + '?' prefix). A Corporate-tier user must be able to
+    // REACH this endpoint to enable 2FA — it's the whole point of
+    // the gate.
+    path === '/app/2fa-enroll/enable' ||
+    path.startsWith('/app/2fa-enroll/enable?') ||
     path === '/app/2fa-challenge' ||
     path.startsWith('/app/2fa-challenge?') ||
     path === '/app/settings/security' ||
     path.startsWith('/app/settings/security?') ||
+    // v2 M2+ H1c.hotfix (2026-08-16) — the OAuth unlink POST
+    // endpoint (better-auth's account unlink). Latent bug:
+    // only fires when 2FA is enabled (otherwise the unlink
+    // button is never shown), but at that point the gate would
+    // 302 the POST → "Network error". Add the endpoints that
+    // 404 today (disable + regenerate-backup-codes) so they
+    // 404 cleanly instead of redirecting in a loop.
+    path === '/app/settings/security/unlink' ||
+    path.startsWith('/app/settings/security/unlink?') ||
+    path === '/app/settings/security/disable' ||
+    path.startsWith('/app/settings/security/disable?') ||
+    path === '/app/settings/security/regenerate-backup-codes' ||
+    path.startsWith('/app/settings/security/regenerate-backup-codes?') ||
     path === '/app/settings/sessions' ||
     path.startsWith('/app/settings/sessions?') ||
     // The 2 POST endpoints that proxy to better-auth's
@@ -2604,9 +2628,29 @@ app.post('/2fa-enroll/enable', async (c) => {
   const ba = createAuth(c.env);
   // The twoFactor plugin requires a request-shaped object.
   // We forward via a fresh Request with the same body.
-  const enableReq = new Request(`${c.req.url.split('/app/')[0]}/api/auth/two-factor/enable`, {
+  //
+  // v2 M2+ H1c.hotfix (2026-08-16) — forward the Origin
+  // header. better-auth rejects requests with "Missing or
+  // null Origin" (HTTP 403) — the trustedOrigins check
+  // requires it. The previous version only forwarded
+  // `cookie` + `content-type`, so the internal call to
+  // /api/auth/two-factor/enable always failed with 403
+  // MISSING_OR_NULL_ORIGIN, and the wrapper returned that
+  // 403 to the client. The client would show
+  // "Network error" (the catch block) — but the underlying
+  // cause was a missing Origin header, not a real network
+  // failure. This is the same class of bug as the gate
+  // allow-list (a server-side proxy that didn't fully
+  // forward what better-auth needs).
+  const apiBase = c.req.url.split('/app/')[0] || '';
+  const origin = c.req.header('origin') ?? apiBase;
+  const enableReq = new Request(`${apiBase}/api/auth/two-factor/enable`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: c.req.header('cookie') ?? '' },
+    headers: {
+      'content-type': 'application/json',
+      cookie: c.req.header('cookie') ?? '',
+      origin,
+    },
     body: JSON.stringify({ password: body.password, issuer: body.issuer ?? 'TidySuite' }),
   });
   const enableResp = await ba.handler(enableReq);
@@ -2627,23 +2671,33 @@ app.post('/2fa-enroll/enable', async (c) => {
     );
   }
 
-  // Render the QR code as a PNG data URL. The qrcode lib
+  // Render the QR code as a SVG data URL. The qrcode lib
   // is small (~25kb) and synchronous — fine for a one-shot
-  // server-side render. We use the toDataURL API (returns
-  // a `data:image/png;base64,...` URL) so the client just
-  // drops it into an <img src=...>.
+  // server-side render. We use `toString({ type: 'svg' })`
+  // (NOT `toDataURL`) because the latter triggers a Node.js
+  // `fs` read for the embedded font, and Cloudflare Workers
+  // don't have a filesystem. SVG generation is pure-JS and
+  // works under nodejs_compat. The output is a
+  // `data:image/svg+xml;base64,...` URL — the page drops it
+  // into an <img src=...> the same way it would a PNG.
+  //
+  // v2 M2+ H1c.hotfix (2026-08-16) — switched from PNG
+  // to SVG. The PNG path was returning an empty string
+  // (the catch block at the bottom of this try fired on
+  // prod D1 because the lib's `fs` polyfill under
+  // nodejs_compat can't read the font file). The page
+  // fell back to showing the otpauth URI as text, which
+  // works but degrades the UX. SVG fixes it without
+  // changing the data URL shape or the page's <img> tag.
   let qrCodeDataUrl: string;
   try {
-    // Dynamic import to keep the cold-start small. The lib
-    // is in dependencies (added in H1c) and uses a Node-style
-    // require under the hood; Cloudflare Workers' nodejs
-    // compat shim handles it.
     const QRCode = await import('qrcode');
-    qrCodeDataUrl = await QRCode.toDataURL(enableData.totpURI, {
+    const svg = await QRCode.toString(enableData.totpURI, {
+      type: 'svg',
       errorCorrectionLevel: 'M',
-      width: 200,
       margin: 1,
     });
+    qrCodeDataUrl = `data:image/svg+xml;base64,${Buffer.from(svg, 'utf-8').toString('base64')}`;
   } catch (err) {
     console.error('Failed to render QR code for 2fa enroll', err);
     // Fall back to returning the totpURI only — the page has

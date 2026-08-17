@@ -36,16 +36,29 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is bumped to 0.9.9 (was 0.9.7 after H7c.4)', () => {
-    it('the version field is "0.9.9" (was 0.9.7 after H7c.4, 0.9.8 after H7d.8, 0.9.9 after H7d.9)', () => {
-      // v2 M2+ H7d.9 hotfix (2026-08-16) — the version
-      // is now 0.9.9 (was 0.9.8 after the H7d.8 closeout;
-      // the H7d.9 polish pass bumped it to 0.9.9). The
-      // H7d.8 test was written when the version was
-      // 0.9.8; it's updated to 0.9.9 to track the
-      // post-H7d.9 state.
+  describe('app/package.json — version is bumped to 0.10.1 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.10.1" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix)', () => {
+      // v2 M2+ version chain (each closeout bumps):
+      //   - 0.9.7 after H7c.4
+      //   - 0.9.8 after H7d.8
+      //   - 0.9.9 after H7d.9
+      //   - 0.10.0 after H2d (the SP org-admin UI shipped
+      //     with a major version bump because the operator
+      //     could now actually use the H2 surface)
+      //   - 0.10.1 after H1c.hotfix (this hotfix fixes the
+      //     /app/2fa-enroll/enable gate that was silently
+      //     breaking 2FA enrollment for Corporate-tier
+      //     users — see DB-HARDEN.md §1.16)
+      //
+      // This test was originally written at the H7d.8
+      // closeout to pin 0.9.8, then updated at H7d.9 to
+      // pin 0.9.9. The H2d bump to 0.10.0 was missed (the
+      // test stayed at 0.9.9). The H1c.hotfix bump to
+      // 0.10.1 is the right time to fix it: 0.10.1 is the
+      // current prod version after this hotfix deploys.
+      // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.9.9');
+      expect(packageJson.version).toBe('0.10.1');
     });
   });
 

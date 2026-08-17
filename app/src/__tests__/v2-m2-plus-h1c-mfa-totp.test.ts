@@ -454,3 +454,87 @@ describe('v2 M2+ H1g — 2fa-enroll cancel button goes back to sign-in', () => {
     );
   });
 });
+
+// ============================================================================
+// §9. H1c.hotfix (2026-08-16) — gate allow-list must include the POST
+// sub-paths the MFA + security pages POST to. Without this, a
+// Corporate-tier user with 2FA disabled gets a 302 from the gate on
+// the POST, the fetch follows the redirect, returns the HTML page of
+// /app/2fa-enroll, JSON.parse throws, and the client shows
+// "Network error. Please try again." — silently breaking the entire
+// MFA enrollment flow + the OAuth unlink flow.
+//
+// Real failure 2026-08-16: the user (morgan@tidyhq.app) tried to
+// enable 2FA on a Corporate-tier org, hit "Network error" in the
+// browser, and could not enroll. The H1c test suite + the H2d
+// live-verify both missed this because:
+//   - the H1c suite is source-read only (no live D1)
+//   - the H2d live-verify downgraded the test user to 'solo'
+//     (which doesn't require 2FA), so the gate never fired
+//
+// This regression test pins the allow-list entries so a future
+// refactor can't silently drop them again.
+// ============================================================================
+
+describe('v2 M2+ H1c.hotfix — gate allow-list covers MFA + security POST sub-paths (source-read)', () => {
+  it('allow-list includes /app/2fa-enroll/enable (the 2FA enable POST proxy)', () => {
+    // The exact + '?' prefix pattern matches the rest of the
+    // allow-list. If this entry is missing, a Corporate-tier
+    // user with 2FA disabled cannot enable 2FA — the entire
+    // purpose of the gate is to FORCE them to enable 2FA, but
+    // if the enable endpoint is gated, the loop is unsolvable.
+    expect(APP_ROUTES_TS).toMatch(
+      /path === '\/app\/2fa-enroll\/enable' \|\|\s*\n\s*path\.startsWith\('\/app\/2fa-enroll\/enable\?'\)/
+    );
+  });
+
+  it('allow-list includes /app/settings/security/unlink (the OAuth unlink POST proxy)', () => {
+    // Latent bug — only fires when 2FA IS enabled (the unlink
+    // button is only rendered then). Without this entry, a
+    // 2FA-enabled user trying to disconnect OAuth gets the same
+    // "Network error" failure as the enable flow.
+    expect(APP_ROUTES_TS).toMatch(
+      /path === '\/app\/settings\/security\/unlink' \|\|/
+    );
+  });
+
+  it('allow-list includes /app/settings/security/disable (currently a dead link that would 404)', () => {
+    // The "Disable 2FA" button on /app/settings/security
+    // currently links here but no backend handler exists
+    // (the H1.1 follow-up will add it). Without the allow-list
+    // entry, the gate 302s the GET to /app/2fa-enroll, and
+    // the user sees a confusing redirect when they try to
+    // disable. With the entry, they get a clean 404 that
+    // they (and we) can actually debug.
+    expect(APP_ROUTES_TS).toMatch(
+      /path === '\/app\/settings\/security\/disable' \|\|/
+    );
+  });
+
+  it('allow-list includes /app/settings/security/regenerate-backup-codes (H1.1 stub)', () => {
+    // Same rationale as /disable — it's a dead link today,
+    // but the allow-list entry ensures the future H1.1
+    // implementation has a non-gated path to land on.
+    expect(APP_ROUTES_TS).toMatch(
+      /path === '\/app\/settings\/security\/regenerate-backup-codes' \|\|/
+    );
+  });
+
+  it('the 5 new allow-list entries are documented with a H1c.hotfix comment (a future maintainer can see why they exist)', () => {
+    // Code-comment-level pin: the H1c.hotfix comment must
+    // appear in the file, somewhere near the new entries, so
+    // a future maintainer reading the allow-list sees WHY
+    // these paths are there. Without the comment, someone
+    // could "tidy up" by removing them as "unrelated to the
+    // gate" — the exact regression we are fixing.
+    //
+    // We don't pin a specific char-distance (the comment is
+    // multi-line and the exact size depends on the prose);
+    // we just assert the comment + the new path appear in
+    // the same file. The proximity is enforced by the
+    // source-code structure (the comment immediately
+    // precedes the new allow-list entries).
+    expect(APP_ROUTES_TS).toMatch(/H1c\.hotfix/);
+    expect(APP_ROUTES_TS).toMatch(/the gate 302s the POST back to \/app\/2fa-enroll/);
+  });
+});
