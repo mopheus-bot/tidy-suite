@@ -409,17 +409,61 @@ export function topbarPillScript(): string {
   }
   // v2 M2+ H5.7.2 — click handler. Toggles the popover.
   // Click-outside + Escape close the popover.
+  // v2 M2+ H5.7.2 polish (2026-08-17) — focus management:
+  // when the popover opens, focus moves to the first
+  // focusable element inside (the "View all activity" link
+  // or the popover itself if no focusable child). When the
+  // popover closes, focus returns to the pill (the trigger).
+  // This makes the popover keyboard-navigable + screen-
+  // reader-friendly. The H1c bfcache lesson is honored: the
+  // pagehide handler below closes the EventSource + clears
+  // the prune interval.
+  function getPopoverFocusable() {
+    if (!popover) return null;
+    // Prefer the first focusable child (a link, button, or
+    // input). If none, fall back to the popover element
+    // itself (the popover has tabindex=-1 so it can be
+    // focused programmatically).
+    var focusable = popover.querySelector('a, button, input, [tabindex]');
+    if (focusable) return focusable;
+    // Make the popover focusable as a fallback (so the
+    // focus ring is visible + screen readers announce the
+    // popover content).
+    popover.setAttribute('tabindex', '-1');
+    return popover;
+  }
   function openPopover() {
     if (!popover) return;
     popover.hidden = false;
     pill.setAttribute('aria-expanded', 'true');
     renderCount();
     renderLast();
+    // H5.7.2 polish — move focus to the first focusable
+    // element inside the popover. Use a microtask so the
+    // popover is visible + has its dimensions before we
+    // focus (avoids a "scroll-into-view" jank on some
+    // browsers).
+    var focusTarget = getPopoverFocusable();
+    if (focusTarget) {
+      Promise.resolve().then(function () { try { focusTarget.focus(); } catch (_) { /* noop */ } });
+    }
   }
   function closePopover() {
     if (!popover) return;
+    // H5.7.2 polish — return focus to the pill (the
+    // trigger), so keyboard users don't lose their place
+    // when the popover closes. Skip if focus is already
+    // elsewhere (e.g., the user clicked outside, the
+    // focus is on the click target — no need to yank it
+    // back).
+    if (popover.hidden) return;
+    var wasFocused = document.activeElement;
+    var focusWillReturnToPill = wasFocused && popover.contains(wasFocused);
     popover.hidden = true;
     pill.setAttribute('aria-expanded', 'false');
+    if (focusWillReturnToPill) {
+      try { pill.focus(); } catch (_) { /* noop */ }
+    }
   }
   function togglePopover() {
     if (!popover) return;

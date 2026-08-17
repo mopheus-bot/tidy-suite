@@ -1336,8 +1336,35 @@ input[type="date"].form-search,
   letter-spacing: 0;
   line-height: 1.4;
   overflow: hidden;
+  /* v2 M2+ H5.7.2 polish (2026-08-17) — subtle entrance
+     animation. Fade + slide-down (8px) over 180ms with
+     ease-out. The @media (prefers-reduced-motion) override
+     disables the animation for users who request it
+     (WCAG 2.3.3 AA). */
+  animation: realtime-pill-popover-in 180ms ease-out;
+  transform-origin: top right;
+}
+@keyframes realtime-pill-popover-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0)    scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .realtime-topbar-pill-popover { animation: none; }
 }
 .realtime-topbar-pill-popover[hidden] { display: none !important; }
+/* v2 M2+ H5.7.2 polish (2026-08-17) — focus styles for
+   keyboard navigation. The popover (or its first focusable
+   child) gets a focus ring when the user tabs into it. */
+.realtime-topbar-pill-popover:focus,
+.realtime-topbar-pill-popover a:focus,
+.realtime-topbar-pill-popover button:focus {
+  outline: 2px solid var(--primary, #663399);
+  outline-offset: 2px;
+}
+.realtime-topbar-pill:focus {
+  outline: 2px solid var(--primary, #663399);
+  outline-offset: 2px;
+}
 .realtime-topbar-pill-popover-head {
   padding: 10px 14px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
