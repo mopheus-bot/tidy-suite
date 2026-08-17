@@ -45,9 +45,20 @@
  *     the 24-month retention is H3b work.
  */
 import type { D1Database } from '@cloudflare/workers-types';
+import type { Context } from 'hono';
 import { and, desc, eq, gte, inArray, lte, sql, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
+
+/**
+ * Source discriminator for the activity feed. Each row in the
+ * merged feed comes from one of 3 source tables; the cursor
+ * encodes the source so the next page can be queried
+ * correctly. Without the source, the cursor's `id` would only
+ * be unique per-table and cross-table pagination would skip
+ * or duplicate rows.
+ */
+export type ActivitySource = 'user' | 'system' | 'sp';
 
 /** The merged activity feed row shape. Same shape as the
  *  §3.4 API response `events` element (minus the id and
@@ -63,7 +74,7 @@ export interface ActivityRow {
   userName: string | null;
   userAvatarUrl: string | null;
   /** "user" or "system" — drives the "Source" column in the table. */
-  source: 'user' | 'system' | 'sp';
+  source: ActivitySource;
   /** Event type. For usageEvents: the enum; for auditLog:
    *  the action string; for spAuditLog: the action string. */
   type: string;
@@ -97,28 +108,114 @@ export interface ActivityFilters {
 }
 
 /** Cursor + limit for pagination. The cursor is an
- *  opaque base64-encoded (timestamp + id) tuple — the
- *  page reads rows strictly older than the cursor, ordered
- *  by (timestamp DESC, id ASC) for a stable total ordering. */
+ *  opaque base64-encoded (source + timestamp + id) tuple —
+ *  the page reads rows strictly older than the cursor,
+ *  ordered by (timestamp DESC, id ASC) for a stable total
+ *  ordering. The source discriminator is load-bearing:
+ *  the `id` is unique per-table (e.g. usageEvents.id and
+ *  auditLog.id share a numeric namespace but are emitted
+ *  by different autoincrements), so without `s` the cursor
+ *  would silently skip or duplicate rows when the page
+ *  fills from multiple source tables. */
 export interface ActivityPagination {
   cursor: string | null;
   limit: number;
 }
 
-/** Decoded cursor. We encode `{t: timestamp, i: id}` as
- *  base64 so the wire format is URL-safe. */
-function encodeCursor(timestamp: number, id: string): string {
-  return Buffer.from(JSON.stringify({ t: timestamp, i: id })).toString('base64url');
+/** Decoded cursor. We encode `{s: source, t: timestamp, i: id}`
+ *  as base64 so the wire format is URL-safe. */
+interface DecodedCursor {
+  source: ActivitySource;
+  timestamp: number;
+  id: string;
 }
 
-function decodeCursor(cursor: string): { timestamp: number; id: string } | null {
+function encodeCursor(source: ActivitySource, timestamp: number, id: string): string {
+  return Buffer.from(JSON.stringify({ s: source, t: timestamp, i: id })).toString('base64url');
+}
+
+function decodeCursor(cursor: string): DecodedCursor | null {
   try {
     const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf-8'));
-    if (typeof decoded.t !== 'number' || typeof decoded.i !== 'string') return null;
-    return { timestamp: decoded.t, id: decoded.i };
+    if (
+      typeof decoded.s !== 'string' ||
+      (decoded.s !== 'user' && decoded.s !== 'system' && decoded.s !== 'sp') ||
+      typeof decoded.t !== 'number' ||
+      typeof decoded.i !== 'string'
+    ) {
+      return null;
+    }
+    return { source: decoded.s, timestamp: decoded.t, id: decoded.i };
   } catch {
     return null;
   }
+}
+
+/**
+ * Stable comparator: (timestamp DESC, source ASC, id ASC).
+ * The source is the secondary tiebreaker because the `id`
+ * namespaces differ across tables (usageEvents uses a cuid
+ * string, auditLog uses an autoincrement integer). Without
+ * `source` in the sort, the cross-table id comparison at
+ * the same timestamp is meaningless.
+ *
+ * The source order is alphabetical: 'sp' < 'system' < 'user'.
+ * Any consistent order is fine — alphabetical is the
+ * tiebreaker rule used by the cursor predicate below.
+ */
+function compareActivityRows(a: ActivityRow, b: ActivityRow): number {
+  if (b.timestamp !== a.timestamp) return b.timestamp - a.timestamp;
+  if (a.source !== b.source) return a.source < b.source ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * Return the SQL condition for "this row is strictly after
+ * the cursor in the (ts DESC, source ASC, id ASC) order"
+ * for a given source table.
+ *
+ * The predicate depends on how the source's source-key
+ * compares to the cursor's source-key (alphabetical):
+ *
+ *   same source:  ts < T OR (ts = T AND id > X)
+ *     (the standard strict-less rule — the cursor itself
+ *     is the boundary; rows after it have a higher id at
+ *     the same ts or a smaller ts)
+ *
+ *   source > S_cursor (alphabetically later):  ts <= T
+ *     (rows with ts = T and a "later" source sort AFTER
+ *     the cursor in the (ts DESC, source ASC) order, so
+ *     they belong in the next page; rows with ts = T and
+ *     an "earlier" source sort BEFORE the cursor and were
+ *     already in the previous page, so we exclude them
+ *     with ts < T)
+ *
+ *   source < S_cursor (alphabetically earlier):  ts < T
+ *     (no ts = T rows from this source can be in the next
+ *     page — any such row sorts before the cursor and was
+ *     already in the previous page)
+ *
+ * The `sourceCol` is the SQL column for the source's
+ * createdAt; the `idCol` is the source's id column. Both
+ * are passed in so the helper stays table-agnostic.
+ */
+function cursorPredicate(
+  decoded: DecodedCursor,
+  forSource: ActivitySource,
+  tsCol: typeof schema.usageEvents.createdAt | typeof schema.auditLog.createdAt | typeof schema.serviceProviderAuditLog.createdAt,
+  idCol: typeof schema.usageEvents.id | typeof schema.auditLog.id | typeof schema.serviceProviderAuditLog.id
+) {
+  const cursorTs = new Date(decoded.timestamp);
+  if (decoded.source === forSource) {
+    return or(
+      sql`${tsCol} < ${cursorTs}`,
+      and(sql`${tsCol} = ${cursorTs}`, sql`${idCol} > ${decoded.id}`)
+    )!;
+  }
+  if (forSource > decoded.source) {
+    return sql`${tsCol} <= ${cursorTs}`;
+  }
+  return sql`${tsCol} < ${cursorTs}`;
 }
 
 /**
@@ -162,21 +259,7 @@ export async function getActivityForOrg(
     conds.push(gte(schema.usageEvents.createdAt, new Date(filters.fromMs)));
     conds.push(lte(schema.usageEvents.createdAt, new Date(filters.toMs)));
     if (decoded) {
-      // Cursor: rows STRICTLY OLDER than (timestamp, id).
-      // Uses the standard "row < cursor" pattern for DESC
-      // ordering on (timestamp, id) — the `id` tiebreaker
-      // makes the total order stable even when two events
-      // share a timestamp (the H2f.2 SP clock events did
-      // the same thing; see the cursor pattern there).
-      conds.push(
-        or(
-          sql`${schema.usageEvents.createdAt} < ${new Date(decoded.timestamp)}`,
-          and(
-            sql`${schema.usageEvents.createdAt} = ${new Date(decoded.timestamp)}`,
-            sql`${schema.usageEvents.id} > ${decoded.id}`
-          )
-        )!
-      );
+      conds.push(cursorPredicate(decoded, 'user', schema.usageEvents.createdAt, schema.usageEvents.id));
     }
     const rows = await db
       .select({
@@ -252,15 +335,7 @@ export async function getActivityForOrg(
     conds.push(gte(schema.auditLog.createdAt, new Date(filters.fromMs)));
     conds.push(lte(schema.auditLog.createdAt, new Date(filters.toMs)));
     if (decoded) {
-      conds.push(
-        or(
-          sql`${schema.auditLog.createdAt} < ${new Date(decoded.timestamp)}`,
-          and(
-            sql`${schema.auditLog.createdAt} = ${new Date(decoded.timestamp)}`,
-            sql`${schema.auditLog.id} > ${decoded.id}`
-          )
-        )!
-      );
+      conds.push(cursorPredicate(decoded, 'system', schema.auditLog.createdAt, schema.auditLog.id));
     }
     const rows = await db
       .select({
@@ -307,13 +382,12 @@ export async function getActivityForOrg(
     conds.push(lte(schema.serviceProviderAuditLog.createdAt, new Date(filters.toMs)));
     if (decoded) {
       conds.push(
-        or(
-          sql`${schema.serviceProviderAuditLog.createdAt} < ${new Date(decoded.timestamp)}`,
-          and(
-            sql`${schema.serviceProviderAuditLog.createdAt} = ${new Date(decoded.timestamp)}`,
-            sql`${schema.serviceProviderAuditLog.id} > ${decoded.id}`
-          )
-        )!
+        cursorPredicate(
+          decoded,
+          'sp',
+          schema.serviceProviderAuditLog.createdAt,
+          schema.serviceProviderAuditLog.id
+        )
       );
     }
     const rows = await db
@@ -351,11 +425,9 @@ export async function getActivityForOrg(
     }
   }
 
-  // 4. Sort by (timestamp DESC, id ASC) for stable ordering.
-  allRows.sort((a, b) => {
-    if (b.timestamp !== a.timestamp) return b.timestamp - a.timestamp;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
+  // 4. Sort by (timestamp DESC, source ASC, id ASC) for stable ordering.
+  // The `source` is the secondary tiebreaker — see compareActivityRows.
+  allRows.sort(compareActivityRows);
 
   // 5. Truncate to the page + compute the next cursor.
   // If we over-fetched (got limit+1 rows), there's a next page.
@@ -364,6 +436,7 @@ export async function getActivityForOrg(
   const nextCursor =
     hasMore && pageRows.length > 0
       ? encodeCursor(
+          pageRows[pageRows.length - 1]!.source,
           pageRows[pageRows.length - 1]!.timestamp,
           pageRows[pageRows.length - 1]!.id
         )
@@ -646,3 +719,151 @@ export async function getTopUsersForOrg(
     eventCount: Number(c.eventCount),
   }));
 }
+
+// ============================================================================
+// §7. Shared query-param parser
+// ============================================================================
+
+/**
+ * The result of parsing the activity-feed query params from
+ * a Hono context. The API route uses this to validate + 400
+ * on bad input; the page route uses this and silently falls
+ * through to defaults on bad input (the page should never
+ * 404 the operator on a stale bookmark).
+ */
+export type ParsedActivityParams =
+  | { ok: true; filters: ActivityFilters; cursor: string | null; limit: number }
+  | { ok: false; error: 'invalid_date' | 'invalid_range' | 'invalid_scope' | 'invalid_limit'; message: string };
+
+/** Default page size for the activity feed (50 rows). */
+export const ACTIVITY_DEFAULT_LIMIT = 50;
+/** Max page size for the activity feed (200 rows). */
+export const ACTIVITY_MAX_LIMIT = 200;
+/** Default date range (the last 7 days). */
+export const ACTIVITY_DEFAULT_WINDOW_DAYS = 7;
+
+/**
+ * Parse the activity-feed query params from a Hono context.
+ * Single source of truth for the API + the page route.
+ *
+ *   userId — comma-separated user ids (multi-select)
+ *   type   — comma-separated event types (multi-select)
+ *   from   — ISO date string; defaults to "now - 7d"
+ *   to     — ISO date string; defaults to "now"
+ *   scope  — "all" | "user_actions" | "system_events" | "sp_actions"
+ *   cursor — opaque base64 cursor (the encodeCursor format)
+ *   limit  — integer 1-200, default 50
+ *
+ * Returns either a parsed result (with cursor + filters +
+ * clamped limit) or a structured error (the caller decides
+ * whether to 400 or fall through).
+ */
+export function parseActivityParams(c: Context): ParsedActivityParams {
+  const userIds = (c.req.query('userId') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const types = (c.req.query('type') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const fromParam = c.req.query('from');
+  const toParam = c.req.query('to');
+  const scopeParam = c.req.query('scope') ?? 'all';
+  const cursor = c.req.query('cursor') ?? null;
+  const limitParam = Number(c.req.query('limit') ?? String(ACTIVITY_DEFAULT_LIMIT));
+
+  const now = Date.now();
+  const defaultWindowMs = ACTIVITY_DEFAULT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const fromMs = fromParam ? Date.parse(fromParam) : now - defaultWindowMs;
+  const toMs = toParam ? Date.parse(toParam) : now;
+
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) {
+    return { ok: false, error: 'invalid_date', message: '`from` and `to` must be ISO date strings.' };
+  }
+  if (fromMs >= toMs) {
+    return { ok: false, error: 'invalid_range', message: '`from` must be before `to`.' };
+  }
+  if (!Number.isInteger(limitParam) || limitParam < 1 || limitParam > ACTIVITY_MAX_LIMIT) {
+    return {
+      ok: false,
+      error: 'invalid_limit',
+      message: `\`limit\` must be an integer 1-${ACTIVITY_MAX_LIMIT}.`,
+    };
+  }
+  const validScopes = ['all', 'user_actions', 'system_events', 'sp_actions'] as const;
+  if (!validScopes.includes(scopeParam as never)) {
+    return {
+      ok: false,
+      error: 'invalid_scope',
+      message: `\`scope\` must be one of: ${validScopes.join(', ')}.`,
+    };
+  }
+
+  return {
+    ok: true,
+    filters: { userIds, types, fromMs, toMs, scope: scopeParam as ActivityFilters['scope'] },
+    cursor,
+    limit: limitParam,
+  };
+}
+
+// ============================================================================
+// §8. Event-pill CSS class + label maps (shared)
+// ============================================================================
+
+/**
+ * Map an event type to a CSS class for the event pill. The
+ * 12 event-pill classes use the brand palette (per
+ * UI-UX-ROADMAP §3.2 — event type categories). Generic
+ * green/yellow/red would have been wrong — Tidy uses purple
+ * as the primary brand color.
+ */
+export const EVENT_PILL_CLASS: Record<string, string> = {
+  signup: 'event-pill-signup',
+  login_returned: 'event-pill-login',
+  profile_created: 'event-pill-profile',
+  customer_created: 'event-pill-customer',
+  building_created: 'event-pill-building',
+  bid_created: 'event-pill-bid',
+  bid_pdf_generated: 'event-pill-bid',
+  bid_shared: 'event-pill-bid',
+  bid_status_changed: 'event-pill-bid',
+  llm_bid_draft: 'event-pill-ai',
+  bid_sent: 'event-pill-bid',
+  // system events (auditLog.action)
+  crew_invited: 'event-pill-crew',
+  crew_joined: 'event-pill-crew',
+  // SP events (service_provider_audit_log.action)
+  clock_in: 'event-pill-clock',
+  clock_out: 'event-pill-clock',
+  job_completed: 'event-pill-job',
+  note_added: 'event-pill-note',
+  photo_uploaded: 'event-pill-photo',
+};
+
+/** Map an event type to a human-readable label. */
+export const EVENT_LABEL: Record<string, string> = {
+  signup: 'Signed up',
+  login_returned: 'Logged in',
+  profile_created: 'Created price profile',
+  customer_created: 'Created customer',
+  building_created: 'Created building',
+  bid_created: 'Created bid',
+  bid_pdf_generated: 'Generated bid PDF',
+  bid_shared: 'Shared bid',
+  bid_status_changed: 'Changed bid status',
+  llm_bid_draft: 'AI bid draft',
+  bid_sent: 'Sent bid',
+  crew_invited: 'Invited crew member',
+  crew_joined: 'Crew member joined',
+  clock_in: 'Clocked in',
+  clock_out: 'Clocked out',
+  job_completed: 'Completed job',
+  note_added: 'Added note',
+  photo_uploaded: 'Uploaded photo',
+};
+
+/** All event types known to the activity feed. Used to
+ *  populate the type-filter multi-select. */
+export const ALL_EVENT_TYPES = Object.keys(EVENT_LABEL);
