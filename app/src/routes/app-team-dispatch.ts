@@ -477,6 +477,13 @@ function renderTeamDispatchPage(opts: {
 
     ${schedulePopupScript()}
     ${schedulePopupPageScript({ targetPath: basePath })}
+    ${'' /* v2 M2+ H5.2.1 (2026-08-17) — dispatch row update. The
+      dispatchRealtimeScript needs the status pill palette
+      (label + bg + fg per status) to flip the pill on
+      clock-in/out. Inline the SCHEDULE_STATUS_PILL map as a
+      JSON global on the page so the script can read it. The
+      JSON is small (~250 bytes). Per DB-HARDEN.md §5.17. */}
+    <script>window.__scheduleStatusPill = ${JSON.stringify(SCHEDULE_STATUS_PILL)};</script>
     ${dispatchRealtimeScript()}
   `;
 
