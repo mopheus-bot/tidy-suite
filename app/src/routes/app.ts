@@ -2060,6 +2060,42 @@ function renderSignIn({
               body: JSON.stringify(body)
             });
             if (res.ok) {
+              // v2 M2+ H1c (2026-08-17) — handle the 2FA challenge
+              // case. When the user has 2FA enabled (better-auth's
+              // twoFactor plugin), the sign-in endpoint returns 200
+              // with the body "twoFactorRedirect: true,
+              // twoFactorMethods: [totp]" — NO session cookie, NO
+              // token. The user has to verify the TOTP code at
+              // /app/2fa-challenge before the session is created.
+              //
+              // Without this check, the JS would fall through to
+              // waitForSessionThenNavigate, which polls
+              // /api/auth/get-session for 2s. No session ever
+              // appears (the session is gated behind the TOTP
+              // verify). The polling times out, navigates to /app,
+              // /app sees no session, 302s to /app/sign-in. The
+              // user is back on the sign-in form with no error
+              // message — "the page just reloaded and didn't log me
+              // in." (Reported 2026-08-17 03:43 EDT.)
+              //
+              // The fix: read the response body, check for the
+              // twoFactorRedirect flag, and navigate to
+              // /app/2fa-challenge immediately. The bfcache-bust
+              // query string is the same pattern as the other
+              // navigations in this file.
+              var data = null;
+              try { data = await res.json(); } catch (e) { /* ignore */ }
+              if (data && data.twoFactorRedirect) {
+                // The user has 2FA enabled and just submitted
+                // email+password. The session is "pending" — the
+                // TOTP code is the next step. Bounce them to
+                // /app/2fa-challenge. The challenge page reads
+                // the pending 2FA cookie set by better-auth
+                // + verifies the TOTP code via
+                // /api/auth/two-factor/verify-totp.
+                window.location.replace('/app/2fa-challenge?b=' + Date.now());
+                return;
+              }
               // Race fix: the fetch response carries Set-Cookie (the session
               // + session_data cookies). Browsers commit those cookies
               // asynchronously; if we navigate immediately with
