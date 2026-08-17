@@ -2870,11 +2870,24 @@ app.post('/settings/security/unlink', async (c) => {
       headers: { 'content-type': 'application/json' },
     });
   }
-  // The H3 audit-log write is deferred (the usageEvents.type
-  // enum doesn't have an oauth_account_unlinked variant;
-  // H3 ships in a future milestone; the H1c spec notes
-  // the audit-log write path can be added when the enum
-  // is extended).
+  // v2 M2+ H7d.10 polish (2026-08-17) — the H1d closeout
+  // intentionally skipped writing the audit log for the
+  // unlink action because the usageEvents.type enum didn't
+  // have the `oauth_account_unlinked` variant. The polish
+  // pass added the variant in the same migration. Write the
+  // audit log now (matches the H1d closeout's deferred work).
+  // (Reuse the `db` variable from the userAccounts safety
+  // check above — both reads are by primary key, no
+  // transaction needed.)
+  const orgId = await getFirstOrgIdForUser(db, user.id);
+  if (orgId) {
+    await recordEvent(c.env.DB, {
+      orgId,
+      userId: user.id,
+      type: 'oauth_account_unlinked',
+      metadata: { providerId: body.providerId },
+    });
+  }
   return c.json({ ok: true, providerId: body.providerId });
 });
 
@@ -3362,6 +3375,19 @@ app.post('/settings/sessions/revoke', async (c) => {
       headers: { 'content-type': 'application/json' },
     });
   }
+  // v2 M2+ H7d.10 polish (2026-08-17) — write the audit log
+  // entry that H1e/H1f deferred. The enum variant lands in
+  // the same migration as the customer.tax_exempt field.
+  const db = getDb(c.env.DB);
+  const orgId = await getFirstOrgIdForUser(db, user.id);
+  if (orgId) {
+    await recordEvent(c.env.DB, {
+      orgId,
+      userId: user.id,
+      type: 'session_revoked',
+      metadata: { scope: 'single', tokenPrefix: body.token.slice(0, 8) },
+    });
+  }
   return c.json({ ok: true, revoked: body.token.slice(0, 8) + '…' });
 });
 
@@ -3404,6 +3430,18 @@ app.post('/settings/sessions/revoke-others', async (c) => {
     return new Response(errText, {
       status: revokeResp.status,
       headers: { 'content-type': 'application/json' },
+    });
+  }
+  // v2 M2+ H7d.10 polish (2026-08-17) — write the audit log
+  // entry that H1e deferred.
+  const db = getDb(c.env.DB);
+  const orgId = await getFirstOrgIdForUser(db, user.id);
+  if (orgId) {
+    await recordEvent(c.env.DB, {
+      orgId,
+      userId: user.id,
+      type: 'session_revoked',
+      metadata: { scope: 'others' },
     });
   }
   return c.json({ ok: true });
