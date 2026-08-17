@@ -139,6 +139,16 @@ export interface BidProposalInput {
     freq?: string;
   }>;
   /**
+   * H7d.10 (2026-08-16) — proposal-level tax breakdown for
+   * BidGuru/ZenMaid parity. When `taxCents > 0`, the PDF renders
+   * "Subtotal / Tax (X%) / Total" above the big italic total.
+   * Optional — historical bids (created before the H7d.10 migration)
+   * have taxCents=0 and render without a tax row, same as before.
+   * `taxRateBps` is shown in the tax row's label, e.g. "Tax (8.25%)".
+   */
+  taxCents?: number;
+  taxRateBps?: number;
+  /**
    * Unused in v3; kept for backward compatibility. The v3 renderer
    * derives the monthly total from `subtotals.monthlyCents` (or
    * sums line items if absent).
@@ -874,21 +884,66 @@ export async function renderBidProposal(input: BidProposalInput): Promise<Uint8A
   //    the lower 1/3 of the page, with the signature block + From +
   //    footer stacked beneath.
   //
+  //    H7d.10 (2026-08-16) — when `taxCents > 0`, the totals block
+  //    renders "Subtotal $X / Tax (8.25%) $Y" as 2 small rows above
+  //    the big italic "Total / month" row. The big italic amount is
+  //    unchanged: it's still the grand total (subtotal + tax).
+  //
   //    `totalSize` is set per-branch (28pt for 1-col ≤4, 24pt for
   //    1-col 5-8, 22pt for 2-col 9-16). The label cap-top alignment
   //    is computed from the actual font size.
   // =====================================================================
   const totalSize = settings.totalSize;
-  const totalAmountY = totalRuleY - (totalSize + 4);
+  // H7d.10 — if we have tax, push the big total down to make room
+  // for the 2 small subtotal/tax rows above it. The rows are 11pt
+  // helv with 14pt line gap; we need ~28pt of additional vertical
+  // space, which we add to the (totalSize + 4) offset.
+  const taxCentsRender = input.taxCents ?? 0;
+  const hasTaxRow = taxCentsRender > 0;
+  const taxBlockHeight = hasTaxRow ? 28 : 0;
+  const totalAmountY = totalRuleY - (totalSize + 4) - taxBlockHeight;
   // Cap top of the amount is at totalAmountY + (totalSize * 0.78).
   // Label baseline = cap top - 9 (for an 11pt label) ≈ totalAmountY + totalSize * 0.78 - 9.
   const labelBaseline = totalAmountY + totalSize * 0.78 - 9;
-  page.drawText('Monthly Total', {
+  // H7d.10 — Subtotal + Tax rows. The amounts are right-aligned to
+  // match the big total's right edge. 11pt helv, 14pt line gap.
+  if (hasTaxRow) {
+    const taxRateBps = input.taxRateBps ?? 0;
+    const taxPct = (taxRateBps / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
+    const subtotalCentsRender = (input.subtotals?.monthlyCents
+      ?? input.lineItems.reduce((s, li) => s + li.totalCents, 0));
+    const subText = formatCents(subtotalCentsRender);
+    const taxText = formatCents(taxCentsRender);
+    const subW = helv.widthOfTextAtSize(subText, 11);
+    const taxW = helv.widthOfTextAtSize(taxText, 11);
+    // Subtotal row: totalRuleY - 14 (baseline)
+    const subRowY = totalRuleY - 14;
+    const taxRowY = subRowY - 14;
+    page.drawText('Subtotal', {
+      x: MARGIN_X, y: subRowY,
+      size: 11, font: helv, color: INK_SOFT,
+    });
+    page.drawText(subText, {
+      x: PAGE_WIDTH - MARGIN_X - subW, y: subRowY,
+      size: 11, font: helv, color: INK,
+    });
+    page.drawText(`Tax (${taxPct})`, {
+      x: MARGIN_X, y: taxRowY,
+      size: 11, font: helv, color: INK_SOFT,
+    });
+    page.drawText(taxText, {
+      x: PAGE_WIDTH - MARGIN_X - taxW, y: taxRowY,
+      size: 11, font: helv, color: INK,
+    });
+  }
+  page.drawText('Total / month', {
     x: MARGIN_X, y: labelBaseline,
     size: 11, font: helv, color: INK_SOFT,
   });
   // Derive the monthly total. Prefer subtotals.monthlyCents; fall
-  // back to sum of line items if absent.
+  // back to sum of line items if absent. The big italic amount is
+  // the GRAND total (subtotal + tax) — same number, regardless of
+  // whether the tax row is shown. H7d.10.
   const monthlyCents = input.subtotals?.monthlyCents
     ?? input.lineItems.reduce((s, li) => s + li.totalCents, 0);
   const totalText = formatCents(monthlyCents);

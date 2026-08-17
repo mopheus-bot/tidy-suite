@@ -107,6 +107,8 @@ export const BID_POPUP_BODY = () => `
         <div class="form-grid">
           ${renderEntityFieldRow({ field: 'totalCents', label: 'Per visit', value: '', valueClass: 'mono' })}
           ${renderEntityFieldRow({ field: 'monthlyCents', label: 'Monthly', value: '', valueClass: 'mono' })}
+          ${renderEntityFieldRow({ field: 'subtotalCents', label: 'Subtotal', value: '', valueClass: 'mono' })}
+          ${renderEntityFieldRow({ field: 'taxCents', label: 'Tax', value: '', valueClass: 'mono' })}
           ${renderEntityFieldRow({ field: 'lineItemCount', label: 'Line items', value: '' })}
         </div>
       `,

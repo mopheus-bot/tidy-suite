@@ -33,6 +33,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
+import { computeBidTotals } from '../lib/bid-tax';
 
 const importRoute = new Hono<AppContext>();
 importRoute.use('*', requireAuth);
@@ -473,6 +474,17 @@ importRoute.post('/bids-csv', async (c) => {
     const viewedAt = status === 'draft' || status === 'sent' ? null : backdate(5);
     const decidedAt = status === 'won' || status === 'lost' ? backdate(2) : null;
     const bidId = generateId();
+    // H7d.10 (2026-08-16) — apply the org's default tax rate to the
+    // import's subtotal. Imported bids are imported as-is (no
+    // back-derivation of a historical tax); the operator can override
+    // per-bid via Quick Edit on the bid detail page.
+    const orgTaxRows = await db
+      .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, org.id))
+      .limit(1);
+    const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+    const totals = computeBidTotals(subtotalCents, initialTaxRateBps);
     await db.insert(schema.bids).values({
       id: bidId,
       orgId: org.id,
@@ -483,7 +495,10 @@ importRoute.post('/bids-csv', async (c) => {
       coverSubtitle: firstRow.bid_cover_subtitle || null,
       visitsPerMonth,
       status,
-      totalCents: subtotalCents,
+      totalCents: totals.totalCents,
+      subtotalCents: totals.subtotalCents,
+      taxCents: totals.taxCents,
+      taxRateBps: totals.taxCents > 0 ? initialTaxRateBps : 0,
       followUpCount: 0,
       sentAt,
       viewedAt,

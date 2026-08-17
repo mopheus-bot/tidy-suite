@@ -31,6 +31,7 @@ import { calculateBid, type CalculationResult, type AreaInput, type PriceProfile
 import { convertProspectToCustomer } from '../lib/prospect-conversion';
 import { trySendEmail } from '../lib/email';
 import { bidSent } from '../lib/email-templates';
+import { computeBidTotals } from '../lib/bid-tax';
 
 const bids = new Hono<AppContext>();
 
@@ -347,6 +348,9 @@ function serializeBidSummary(b: typeof schema.bids.$inferSelect) {
     coverSubtitle: b.coverSubtitle,
     status: b.status,
     totalCents: b.totalCents,
+    subtotalCents: b.subtotalCents,
+    taxCents: b.taxCents,
+    taxRateBps: b.taxRateBps,
     visitsPerMonth: b.visitsPerMonth,
     sentAt: b.sentAt ? (b.sentAt instanceof Date ? b.sentAt.toISOString() : b.sentAt) : null,
     viewedAt: b.viewedAt ? (b.viewedAt instanceof Date ? b.viewedAt.toISOString() : b.viewedAt) : null,
@@ -654,10 +658,23 @@ bids.post('/', async (c) => {
     minHoursPerVisit: body.minHoursPerVisit,
   });
 
+  // H7d.10 (2026-08-16) — copy the org's default tax rate onto the bid
+  // at create time. The bid is the source of truth from here on; changing
+  // the org's default later doesn't rewrite history. Operator can still
+  // override per-bid via PATCH /api/bids/:id (Quick Edit panel).
+  const orgTaxRows = await db
+    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);
+
   // Insert the bid row. totalCents is the per-visit total in v1 — v2 stores
   // per-visit + monthly separately. For a single-visit (one-time) bid this
   // IS the total. For a recurring bid, v1 also stores per-visit and the
   // monthly is the follow-up field on the bid (added in v2).
+  // H7d.10: stamp subtotal/tax/taxRate from the org's default tax rate.
   const bidId = generateId();
   await db.insert(schema.bids).values({
     id: bidId,
@@ -670,7 +687,13 @@ bids.post('/', async (c) => {
     coverSubtitle: body.coverSubtitle ?? null,
     visitsPerMonth: body.visitsPerMonth ?? 1,
     status: 'draft',
-    totalCents: calc.subtotals.perVisitCents,
+    totalCents: totals.totalCents,
+    subtotalCents: totals.subtotalCents,
+    taxCents: totals.taxCents,
+    // Only store the rate when there's actually tax. A bid with
+    // taxCents=0 also has taxRateBps=0 — keeps the field's
+    // meaning clean (a non-zero rate always implies non-zero tax).
+    taxRateBps: totals.taxCents > 0 ? initialTaxRateBps : 0,
     followUpCount: 0,
     createdAt: now,
     updatedAt: now,
@@ -824,6 +847,14 @@ type PatchBidBody = Partial<{
    * Array of 'count' | 'sqft' | 'hours' | 'rate'. NULL = all four.
    */
   showSubCategories: ShowSubCategory[] | null;
+  /**
+   * v2 M2+ H7d.10 (2026-08-16) — per-bid tax rate override in
+   * basis points (e.g. 825 = 8.25%). Re-stamped onto the bid
+   * on save; `tax_cents` is recomputed from the new rate. 0 means
+   * "no tax on this bid" (e.g. tax-exempt customer). 10000 means
+   * 100% (the cap — anything higher is rejected).
+   */
+  taxRateBps: number;
 }>;
 
 /** Allowed values for the v3 showSubCategories toggle. */
@@ -917,6 +948,13 @@ function validatePatchBidBody(raw: unknown): PatchBidBody | { error: string } {
       return { error: 'showSubCategories must be an array or null' };
     }
   }
+  // H7d.10 (2026-08-16) — per-bid tax rate override. Integer in [0, 10000].
+  if (r.taxRateBps !== undefined) {
+    if (typeof r.taxRateBps !== 'number' || !Number.isInteger(r.taxRateBps) || r.taxRateBps < 0 || r.taxRateBps > 10_000) {
+      return { error: 'taxRateBps must be an integer in [0, 10000]' };
+    }
+    out.taxRateBps = r.taxRateBps;
+  }
   if (out.customerId !== undefined && out.prospectId !== undefined) {
     return { error: 'Specify exactly one of customerId or prospectId, not both.' };
   }
@@ -975,6 +1013,10 @@ bids.patch('/:id', async (c) => {
 
   // If areas or profile changed, recalculate and replace line items.
   const needsRecalc = body.areas !== undefined || body.priceProfileId !== undefined || body.visitsPerMonth !== undefined;
+  // H7d.10 — track the latest subtotalCents. Updated by the recalc
+  // branch below; used by the `taxRateBps` branch in the scalar
+  // updates block to recompute the final tax + total.
+  let currentSubtotalCents = existing[0]!.subtotalCents;
   if (needsRecalc) {
     const profile = await resolveProfile(c, body.priceProfileId);
     // If areas not provided, leave them as-is. If buildingId is being changed
@@ -1039,11 +1081,26 @@ bids.patch('/:id', async (c) => {
       await db.insert(schema.bidLineItems).values(lineItemValues);
     }
 
-    // Update totalCents.
+    // Update subtotalCents + totalCents. tax_cents is recomputed below
+    // (in the scalar updates block) from the bid's tax_rate_bps — the
+    // recalc here uses the bid's CURRENT tax_rate_bps, which is the
+    // correct value if the body didn't include `taxRateBps`. If the
+    // body does include a new `taxRateBps`, the scalar block below
+    // overwrites the tax + total.
+    const subtotalAfterRecalc = calc.subtotals.perVisitCents;
+    const rateForRecalc = body.taxRateBps ?? existing[0]!.taxRateBps;
+    const totalsAfterRecalc = computeBidTotals(subtotalAfterRecalc, rateForRecalc);
     await db
       .update(schema.bids)
-      .set({ totalCents: calc.subtotals.perVisitCents, updatedAt: new Date() })
+      .set({
+        subtotalCents: totalsAfterRecalc.subtotalCents,
+        taxCents: totalsAfterRecalc.taxCents,
+        totalCents: totalsAfterRecalc.totalCents,
+        updatedAt: new Date(),
+      })
       .where(eq(schema.bids.id, id));
+    // Keep currentSubtotalCents in sync for the scalar block below.
+    currentSubtotalCents = totalsAfterRecalc.subtotalCents;
   }
 
   // Update scalar fields.
@@ -1061,6 +1118,16 @@ bids.patch('/:id', async (c) => {
       body.showSubCategories === null
         ? null
         : JSON.stringify(body.showSubCategories);
+  }
+  // H7d.10 (2026-08-16) — per-bid tax rate override. Re-stamp the rate
+  // + recompute tax + total from the bid's current subtotal.
+  if (body.taxRateBps !== undefined) {
+    updates.taxRateBps = body.taxRateBps;
+    // Use the post-recalc subtotal (if a recalc just happened) or
+    // the original subtotal (if this is a tax-rate-only update).
+    const finalTotals = computeBidTotals(currentSubtotalCents, body.taxRateBps);
+    updates.taxCents = finalTotals.taxCents;
+    updates.totalCents = finalTotals.totalCents;
   }
   if (Object.keys(updates).length > 1) {
     await db.update(schema.bids).set(updates).where(eq(schema.bids.id, id));
@@ -1580,6 +1647,11 @@ bids.post('/:id/duplicate', async (c) => {
     title: `${sourceBid.title} (copy)`,
     status: 'draft',
     totalCents: sourceBid.totalCents,
+    // H7d.10 (2026-08-16) — copy the source's tax profile verbatim.
+    // The duplicate is meant to be a clone, not a fresh proposal.
+    subtotalCents: sourceBid.subtotalCents,
+    taxCents: sourceBid.taxCents,
+    taxRateBps: sourceBid.taxRateBps,
     followUpCount: 0,
     createdAt: now,
     updatedAt: now,
@@ -1765,6 +1837,12 @@ async function renderBidPdf(
       freq: li.freq,
     })),
     subtotals,
+    // H7d.10 (2026-08-16) — proposal-level tax breakdown. Stored
+    // on the bid at create time; rendered above the big italic
+    // total when taxCents > 0 (the renderer also reads taxRateBps
+    // for the "Tax (8.25%)" label).
+    taxCents: bid.taxCents,
+    taxRateBps: bid.taxRateBps,
     // v3 (2026-08-11): per-bid toggle for sub-categories. NULL
     // means "use the v3 default (all four)" — the renderer handles
     // the fallback. Parse the stored JSON, validate it's a known

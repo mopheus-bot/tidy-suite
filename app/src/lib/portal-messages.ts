@@ -114,6 +114,13 @@ export async function getBidForCustomer(
       title: string;
       status: string;
       totalCents: number;
+      // H7d.10 (2026-08-16) — proposal-level tax breakdown.
+      // The customer portal bid detail page shows "Subtotal /
+      // Tax (X%) / Total" when taxCents > 0; historical bids
+      // (taxCents=0) render without the rows.
+      subtotalCents: number;
+      taxCents: number;
+      taxRateBps: number;
       notes: string | null;
       pdfR2Key: string | null;
       sentAt: number | null;
@@ -137,6 +144,9 @@ export async function getBidForCustomer(
       title: schema.bids.title,
       status: schema.bids.status,
       totalCents: schema.bids.totalCents,
+      subtotalCents: schema.bids.subtotalCents,
+      taxCents: schema.bids.taxCents,
+      taxRateBps: schema.bids.taxRateBps,
       notes: schema.bids.notes,
       pdfR2Key: schema.bids.pdfR2Key,
       sentAt: schema.bids.sentAt,
@@ -171,6 +181,9 @@ export async function getBidForCustomer(
     title: bid.title,
     status: bid.status,
     totalCents: bid.totalCents,
+    subtotalCents: bid.subtotalCents,
+    taxCents: bid.taxCents,
+    taxRateBps: bid.taxRateBps,
     notes: bid.notes,
     pdfR2Key: bid.pdfR2Key,
     sentAt: bid.sentAt ? bid.sentAt.getTime() : null,

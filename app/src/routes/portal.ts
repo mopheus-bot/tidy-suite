@@ -114,6 +114,7 @@ import {
   countMessagesForCustomer,
 } from '../lib/portal-messages';
 import { renderPortalShell, escapeHtml } from '../lib/portal-render';
+import { formatTaxRateBps } from '../lib/bid-tax';
 
 // ============================================================================
 // §1. Sub-app
@@ -991,6 +992,15 @@ portal.get('/bids/:id', requireCustomer, async (c) => {
       <h2 class="bid-detail-section-title">Scope</h2>
       ${lineItemsHtml}
       <div class="bid-detail-totals">
+        ${
+          // H7d.10 (2026-08-16) — show the subtotal + tax + total
+          // breakdown when the bid carries a tax. Historical bids
+          // (taxCents=0) render without the rows, same as before.
+          bid.taxCents > 0
+            ? `<div class="bid-detail-total-row"><span>Subtotal</span><span>${escapeHtml(formatCents(bid.subtotalCents))}</span></div>
+               <div class="bid-detail-total-row"><span>Tax (${escapeHtml(formatTaxRateBps(bid.taxRateBps))})</span><span>${escapeHtml(formatCents(bid.taxCents))}</span></div>`
+            : ''
+        }
         <div class="bid-detail-total-row bid-detail-total-grand"><span>Total</span><span>${escapeHtml(formatCents(bid.totalCents))}</span></div>
       </div>
       ${notesHtml}

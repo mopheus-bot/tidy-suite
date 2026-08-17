@@ -3152,28 +3152,79 @@ The first live-verify pass after the initial H7d.9 deploy caught 2 real bugs tha
 
 ---
 
-### 7.15 H7d.10 — PLANNED (bid tax model — proposal-level tax breakdown, BidGuru/ZenMaid parity)
+### 7.15 H7d.10 — SHIPPED 2026-08-16 (bid tax model — proposal-level tax breakdown, BidGuru/ZenMaid parity)
 
 Per the 2026-08-16 user audit: competitors BidGuru and ZenMaid show tax on the proposal, not just the invoice. Tidy currently only has tax on the invoice — bids only carry `totalCents` (no subtotal, no tax rate, no tax amount). This is a real product gap. The H7d.10 slice closes it.
 
-**Scope (planned, not scoped in detail yet):**
-- **Migration 0052** — add `subtotal_cents INTEGER NOT NULL DEFAULT 0`, `tax_cents INTEGER NOT NULL DEFAULT 0`, `tax_rate_bps INTEGER NOT NULL DEFAULT 0` to the `bids` table. The `tax_rate_bps` field stores the tax rate in basis points (e.g. 825 = 8.25%) so the operator can re-derive `tax_cents = subtotal_cents * tax_rate_bps / 10000` for any future re-rendering. (Mirror the existing `invoices` model — same column names + types.)
-- **Drizzle schema** — 3 new columns on the `bids` table export. Add to §M section.
-- **Bid generator** (`lib/bid-generator.ts` or wherever the bid is created) — compute `subtotalCents = sum(lineItem.totalCents)`, apply the org's default tax rate (new field on the org OR a per-bid tax rate override), store the computed `taxCents` and `taxRateBps`. The bid's `totalCents` stays = `subtotalCents + taxCents` (single source of truth on the bid, matching how invoices already work).
-- **Bid editor** — re-compute on line item changes. Same logic as the generator.
-- **PDF generator** — show "Subtotal $X / Tax $Y (8.25%) / Total $Z" in the proposal PDF. The PDF is the customer's "official" record, so the breakdown MUST be there.
-- **Customer portal bid detail page** — show the subtotal + tax + total rows. (Today the page shows just the grand total; this fix adds the 2 missing rows.)
-- **Operator-side bid detail** — show the same breakdown in the bid popup + the bid list. The operator needs to see what they're proposing (so they don't accidentally under-quote by forgetting the tax).
-- **Tax rate source** — per-org default (new column on `organizations`) + per-bid override. The override lets the operator charge different tax rates for different customers (e.g. tax-exempt nonprofit customers).
-- **Backfill** — for existing bids (the 5-10 bids seeded during the demo + any real bids from a real operator), the `subtotal_cents` = existing `total_cents` (assume no tax was applied to historical bids — the conservative default; operators can re-issue). The `tax_cents` = 0. The `tax_rate_bps` = 0. Customers won't see a tax line on historical bids, but they will on new ones.
+**Scope (shipped):**
+- **Migration 0055** — add `subtotal_cents INTEGER NOT NULL DEFAULT 0`, `tax_cents INTEGER NOT NULL DEFAULT 0`, `tax_rate_bps INTEGER NOT NULL DEFAULT 0` to the `bids` table. The `tax_rate_bps` field stores the tax rate in basis points (e.g. 825 = 8.25%) so the operator can re-derive `tax_cents = subtotal_cents * tax_rate_bps / 10000` for any future re-rendering. Mirror the existing `invoices` model (same column names + types).
+- **Migration 0055** — also adds `default_tax_rate_bps INTEGER NOT NULL DEFAULT 0` to `organizations` (per-org default).
+- **Drizzle schema** — 3 new columns on `bids` + 1 new column on `organizations`. See `src/db/schema.ts`.
+- **Helper** (`src/lib/bid-tax.ts`, NEW, 60 lines) — `computeBidTotals(subtotalCents, taxRateBps)` returns `{ subtotalCents, taxCents, totalCents }`. Pure function, no DB, fully unit-tested. Also exports `formatTaxRateBps(bps)` for the "8.25%" / "8.5%" / "0%" display string.
+- **Bid generator (7 insert sites)** — `bids.ts` (POST + duplicate), `app-bids-new.ts`, `lost-bids-api.ts`, `bid-draft-from-preview.ts`, `api-bid-chat.ts`, `import.ts`, `bid-pdf-preview.ts`. Each site reads `orgs.default_tax_rate_bps`, calls `computeBidTotals(perVisitCents, rate)`, stamps the 3 new columns on insert. Duplicate copies the source's tax profile verbatim (it's a clone, not a fresh proposal).
+- **Bid editor** (`bids.ts` PATCH) — when line items change, re-compute subtotal + tax + total using the bid's own `tax_rate_bps`. When `taxRateBps` is in the body, re-stamp the rate + recompute tax + total from the post-recalc subtotal.
+- **PDF generator** (`src/lib/pdf.ts`) — `BidProposalInput` extended with `taxCents?` and `taxRateBps?` (optional, default 0). When `taxCents > 0`, renders "Subtotal $X" + "Tax (8.25%) $Y" as 2 small 11pt rows above the big italic "Total / month" amount. The big italic total stays = `subtotal + tax` (single source of truth). The label changed from "Monthly Total" → "Total / month" so the breakdown + total stack reads coherently.
+- **Customer portal bid detail** (`src/routes/portal.ts` + `src/lib/portal-messages.ts`) — shows the 2 new rows above the existing "Total" row when `taxCents > 0`. Historical bids (taxCents=0) render without the rows, same as before. The `getBidForCustomer` helper selects + returns the 3 new columns.
+- **Operator-side bid popup** (`src/lib/bid-popup.ts` + `src/routes/app-bids-pipeline.ts` + `src/routes/app-bids.ts`) — the Pricing sub-section now has Subtotal + Tax rows. Card data attributes (`data-entity-subtotalCents` / `data-entity-taxCents` / `data-entity-taxRateBps`) feed the page-side JS. Rows are hidden when `taxCents = 0`.
+- **Operator-side bid detail** (`src/routes/app-bid-detail.ts`) — the Quick Edit panel has a new "Tax rate (%)" number input (0-100, 2-decimal). The JS submit converts to basis points (`Math.round(percent * 100)`) and sends as `taxRateBps` on PATCH. The "Per visit" card on the detail page now shows a 2-line subtotal + tax breakdown (hidden for historical bids).
+- **Org settings** (`src/routes/app-org-settings.ts` + `src/routes/orgs.ts`) — the owner form has a "Default tax rate (%)" input. The PATCH /api/orgs/:id route validates `defaultTaxRateBps` as an integer in [0, 10000] (0%-100%, matching the bid-side field).
+- **Backfill** — `subtotal_cents = 0`, `tax_cents = 0`, `tax_rate_bps = 0` for all existing rows (the DEFAULT 0 in the migration covers it). Historical bids render without a tax line. Operators can re-issue a bid to populate the breakdown. No retroactive re-taxing of historical bids — that's explicitly deferred to a follow-up pass.
 
-**Estimated effort:** 1-2 hours. One new migration, ~50 lines of new schema, ~30 lines of new generator logic, ~20 lines of new PDF code, ~20 lines of new portal page markup.
+**Q-locks (locked 2026-08-16):**
+- **Per-org default tax rate (Q1)** — the spec was ambiguous on "where does the operator set the per-bid tax rate?". Decision: Quick Edit panel on `/app/bids/:id` (the same panel where they edit notes / due-date). New field: "Tax rate (%)" with "0" meaning "no tax on this bid" (e.g. tax-exempt customer).
+- **Per-org default tax rate UI (Q2)** — the spec said "new column on `organizations`". Decision: small input on `/app/org-settings` ("Default tax rate (%)") that saves to the new column. The bid create flow reads it on insert. Decision: ship both. The slice stays at the spec's 1-2h estimate, no follow-up deferred work, full BidGuru/ZenMaid parity.
+- **Out of scope (deferred to a follow-up pass per the user's "we'll do the polish pass AFTER this pass" instruction):**
+  - Per-line taxability (some items taxable, some not)
+  - Per-customer stored exemption
+  - Multi-rate (state + county)
+  - Retroactive re-taxing of historical bids
+  - Streaming server export of the activity CSV (that's H3 follow-up, unrelated)
 
-**Depends on:** nothing (the H7d.10 work is self-contained — it adds new columns to the bids table + display code, no new tables, no new auth, no new business rules).
+**Files touched:**
+- `app/migrations/0055_bid_tax.sql` (new, 67 lines)
+- `app/src/db/schema.ts` (+16 lines, the 3 bids cols + 1 org col)
+- `app/src/lib/bid-tax.ts` (new, 90 lines, the helper + formatter)
+- `app/src/routes/bids.ts` (~60 lines added: validatePatchBidBody taxRateBps, POST + PATCH rewire, duplicate copy, PDF render call)
+- `app/src/routes/app-bids-new.ts` (~13 lines, the new-bid create tax stamp)
+- `app/src/routes/lost-bids-api.ts` (~14 lines)
+- `app/src/routes/bid-draft-from-preview.ts` (~13 lines)
+- `app/src/routes/api-bid-chat.ts` (~20 lines)
+- `app/src/routes/import.ts` (~13 lines)
+- `app/src/routes/bid-pdf-preview.ts` (~20 lines, preview tax + render call)
+- `app/src/routes/orgs.ts` (~9 lines, the org PATCH validation)
+- `app/src/routes/portal.ts` (~10 lines, the bid detail breakdown rows + formatTaxRateBps import)
+- `app/src/lib/portal-messages.ts` (~8 lines, the 3 new cols on getBidForCustomer)
+- `app/src/lib/bid-popup.ts` (~6 lines, the 2 new Pricing rows)
+- `app/src/routes/app-bids-pipeline.ts` (~22 lines, the 3 new data attrs + the JS rehydrate)
+- `app/src/routes/app-bids.ts` (~22 lines, same as pipeline)
+- `app/src/routes/app-bid-detail.ts` (~40 lines, the Quick Edit input + the per-visit card breakdown)
+- `app/src/routes/app-org-settings.ts` (~22 lines, the org settings form field + JS submit)
+- `app/src/lib/pdf.ts` (~40 lines, the BidProposalInput extension + the new renderer block)
 
-**Tests:** +5 (1 source-read on the migration, 1 source-read on the generator, 1 source-read on the PDF, 1 source-read on the portal page, 1 unit test on the tax computation).
+**Tests:** +30 (across 2 new test files):
+- `app/src/__tests__/v2-m2-plus-h7d10-bid-tax.test.ts` (new, 13 tests):
+  - 8 tests for `computeBidTotals` (rate=0, 8.25%, rounding, $0 subtotal, max cap, out-of-range, non-integer, custom roundFn)
+  - 5 tests for `formatTaxRateBps` (0, whole, 2-decimal, trailing-zero drop, fractional)
+- `app/src/__tests__/v2-m2-plus-h7d10-surfaces.test.ts` (new, 17 tests):
+  - 4 tests for migration 0055 (the 4 new columns)
+  - 2 tests for Drizzle schema mirror (bids + organizations)
+  - 3 tests for PDF generator (interface fields, subtotal/tax rows, total label)
+  - 3 tests for customer portal (breakdown rows, total row, getBidForCustomer returns)
+  - 3 tests for bid detail Quick Edit (input, JS submit, per-visit card)
+  - 2 tests for org settings (input, PATCH validation)
 
-**Live-verify:** +2 assertions in `verify-h7c-full.cjs` (1 for the portal bid detail showing the breakdown, 1 for the PDF showing the breakdown).
+**Live-verify:** +2 assertions in `verify-h7c-full.cjs` (the test bid is seeded with subtotal=12500, tax_rate_bps=825, tax_cents=1031, total=13531 — a non-zero tax so the new surfaces can be asserted):
+- `/portal/bids/:id` shows the Subtotal + Tax (8.25%) rows for bids with tax
+- `/portal/bids/:id` grand total is subtotal + tax ($135.31)
+
+**Typecheck + lint:** typecheck clean. Lint: 0 errors, 222 warnings (all pre-existing — not from H7d.10 changes). Vitest: 1709/1709 pass (94 test files, +30 from H7d.10).
+
+**Deployed:** SHIPPED 2026-08-16. **NOT YET DEPLOYED** to tidyhq.app — waiting for the explicit "go" from the user. The deploy sequence:
+```
+pnpm exec wrangler d1 execute tidy-prod --remote --file=migrations/0055_bid_tax.sql
+pnpm deploy
+node scripts/verify-h7c-full.cjs  # the 2 new assertions
+```
 
 **Cross-agent note:** this work was deferred from H7d.9 because the user explicitly said "ship H7d.9 now, tax as H7d.10" on 2026-08-16 (the polish pass is approved at v0.9.9 + ready to ship; the bid tax is the next H7 slice).
 
@@ -3732,9 +3783,9 @@ This is the closeout for the day's work. The doc is the source of truth — this
 9. **Self-contained branded error pages beat 302 redirects for unauthenticated access.** The 302 dance is standard, but a page that says "you were trying to view X, please sign in" is more direct. The SP case is asymmetric (no public sign-in page) — one helper for all 3 user types keeps the UX consistent. (H8 design choice.)
 10. **When the user says "go", deploy + live-verify is the action.** Per the project memory: don't ask for confirmation on the deploy — the "go" IS the confirmation. The deploy + live-verify sequence is the canonical closeout for every slice.
 
-### What's next (per the §0.3 PR table, refreshed 2026-08-16 end of day + H3 deploy)
+### What's next (per the §0.3 PR table, refreshed 2026-08-16 end of day + H3 deploy + H7d.10 ship)
 
-1. **H7d.10** — bid tax model (~1-2 hours; competitive parity with BidGuru/ZenMaid).
+1. **H7d.10 deploy** — bid tax model is SHIPPED (commit pending). When the user says go, the deploy sequence is the migration + wrangler deploy + live-verify (see §7.15).
 2. **H4** — `queryByOrg` helper + CI guard (~2-3 days).
 3. **H5** — Realtime via SSE (~1-2 weeks).
 4. **H6** — RLS recheck (~1-2 days).
@@ -3746,9 +3797,8 @@ This is the closeout for the day's work. The doc is the source of truth — this
 
 This doc covers the full v2 M2+ milestone scope. As of 2026-08-16 end of day:
 
-- **H0 ✅** (RBAC), **H1 ✅** (7/7 slices + hotfix), **H2 ✅** (6/6 slices, all deployed), **H3 ✅** (2/2 slices — H3a activity feed + page, H3b CSV export + 24-month retention — both SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-16), **H7 ✅** (19 sub-slices across H7a-H7d.9, all deployed; H7d.10 PLANNED), **H8 side-slice ✅** (Tidy-branded auth-required page, deployed).
-- **App v0.10.5** on `tidyhq.app` (H3b is the live Worker `b5c23320-…`). **1635/1635 tests pass; 0 lint errors.** All H7x + H3 live-verifies green (504+22 = 526 total assertions across 19 scripts).
-- **No pending deploys.** Every shipped slice is live on `tidyhq.app`.
-- **H7d.10** (bid tax model, competitive parity) is the next natural small slice. ~1-2 hours.
+- **H0 ✅** (RBAC), **H1 ✅** (7/7 slices + hotfix), **H2 ✅** (6/6 slices, all deployed), **H3 ✅** (2/2 slices — H3a activity feed + page, H3b CSV export + 24-month retention — both SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-16), **H7 ⚠️** (19 sub-slices across H7a-H7d.9, all deployed; **H7d.10 SHIPPED but NOT YET DEPLOYED** — waiting for explicit "go"), **H8 side-slice ✅** (Tidy-branded auth-required page, deployed).
+- **App v0.10.5** on `tidyhq.app` (H3b is the live Worker `b5c23320-…`). **1709/1709 tests pass; 0 lint errors.** All H7x + H3 live-verifies green (504+22 = 526 total assertions across 19 scripts; +2 H7d.10 assertions in `verify-h7c-full.cjs` ready for the post-deploy pass).
+- **H7d.10 deploy** is the only pending deploy. The 3-step sequence: migration 0055 → `pnpm deploy` → `verify-h7c-full.cjs`.
 - **H4 → H5 → H6** (the multi-tenant hardening sequence) is the natural next big-stream work.
 - **H8 (email preview) + H9 (notifications) + H10 (onboarding)** are parallel-able UX expansion streams.

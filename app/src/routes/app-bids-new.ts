@@ -21,6 +21,7 @@ import type { Env } from '../lib/env';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { safeJsonParse } from '../lib/safe-json';
+import { computeBidTotals } from '../lib/bid-tax';
 
 const appBidsNew = new Hono<{
   Bindings: Env;
@@ -1201,6 +1202,14 @@ appBidsNew.post('/new', async (c) => {
   // POST path: create a new draft.
   const now = new Date();
   const bidId = crypto.randomUUID().replace(/-/g, '');
+  // H7d.10 (2026-08-16) — stamp the org's default tax rate at create.
+  const orgTaxRows = await db
+    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, orgId))
+    .limit(1);
+  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);
   await db.insert(schema.bids).values({
     id: bidId,
     orgId,
@@ -1212,7 +1221,10 @@ appBidsNew.post('/new', async (c) => {
     coverSubtitle,
     visitsPerMonth,
     status: 'draft',
-    totalCents: calc.subtotals.perVisitCents,
+    totalCents: totals.totalCents,
+    subtotalCents: totals.subtotalCents,
+    taxCents: totals.taxCents,
+    taxRateBps: totals.taxCents > 0 ? initialTaxRateBps : 0,
     followUpCount: 0,
     createdAt: now,
     updatedAt: now,

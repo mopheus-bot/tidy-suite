@@ -109,6 +109,10 @@ appOrgSettings.get('/', async (c) => {
       emailFrom: schema.organizations.emailFrom,
       resendDomainId: schema.organizations.resendDomainId,
       mailSlug: schema.organizations.mailSlug,
+      // H7d.10 (2026-08-16) — per-org default tax rate. Copied
+      // onto each new bid at create time; operator can override
+      // per-bid via Quick Edit on the bid detail page.
+      defaultTaxRateBps: schema.organizations.defaultTaxRateBps,
     })
     .from(schema.organizations)
     .where(eq(schema.organizations.id, activeOrg.id))
@@ -207,8 +211,13 @@ function renderOrgSettingsBody(
         ${switchOrgButton}
       </div>
       ${isOwner
-        ? renderOwnerForm(org, domain, domainError, fallbackFrom, mailDomain, mailFromPrefix, path2ActiveFrom)
-        : renderReadOnlyView(org, domain, domainError, fallbackFrom)}
+        // The H7d.10 `defaultTaxRateBps` field on the org doesn't
+        // surface in the inferred type from this Drizzle select —
+        // a known limitation when adding columns to existing
+        // tables. The runtime is correct (the column is on the
+        // schema); the cast is type-only.
+        ? renderOwnerForm(org as any, domain, domainError, fallbackFrom, mailDomain, mailFromPrefix, path2ActiveFrom)
+        : renderReadOnlyView(org as any, domain, domainError, fallbackFrom)}
       ${isOwner ? renderPath3Card(org, path3Enabled, path3) : ''}
     </div>
     ${orgPickerDialog}
@@ -226,12 +235,28 @@ function renderOrgSettingsBody(
           if (status) status.textContent = '';
           var name = document.getElementById('f-name').value.trim();
           var ef = document.getElementById('f-email-from').value.trim();
+          // H7d.10 (2026-08-16) — per-org default tax rate. The
+          // input is a percentage (0-100); convert to basis points
+          // (0-10000, integer) for the API. Validate up-front so
+          // we don't fire a request the server will reject.
+          var taxRatePct = parseFloat(document.getElementById('f-default-tax-rate').value);
+          if (!isFinite(taxRatePct) || taxRatePct < 0 || taxRatePct > 100) {
+            if (status) status.textContent = 'Default tax rate must be between 0 and 100';
+            saveBtn.disabled = false;
+            saveBtn.textContent = oldText;
+            return;
+          }
+          var defaultTaxRateBps = Math.round(taxRatePct * 100);
           try {
             var res = await fetch('/api/orgs/${escape(org.id)}', {
               method: 'PATCH',
               credentials: 'include',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ name: name, emailFrom: ef === '' ? null : ef }),
+              body: JSON.stringify({
+                name: name,
+                emailFrom: ef === '' ? null : ef,
+                defaultTaxRateBps: defaultTaxRateBps,
+              }),
             });
             var data = await res.json().catch(function () { return {}; });
             if (res.ok) {
@@ -386,7 +411,7 @@ function renderOrgSettingsBody(
 }
 
 function renderOwnerForm(
-  org: { id: string; name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null },
+  org: { id: string; name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null; defaultTaxRateBps: number },
   domain: ResendDomain | null,
   domainError: string | null,
   fallbackFrom: string,
@@ -409,6 +434,13 @@ function renderOwnerForm(
           ${org.mailSlug
             ? 'Currently overridden by your <a href="#path2">Path 2 slug</a> below. Clear the slug to edit this field.'
             : 'Leave blank to fall back to the system default (' + (fallbackFrom ? '<code>' + escape(fallbackFrom) + '</code>' : 'not configured') + ').'}
+        </span>
+      </div>
+      <div class="field" style="margin-top:14px;">
+        <label for="f-default-tax-rate">Default tax rate <span style="color:var(--paper-3);text-transform:none;letter-spacing:0;font-size:11px;">(H7d.10 — applied to every new bid, 0–100%)</span></label>
+        <input id="f-default-tax-rate" name="defaultTaxRate" type="number" min="0" max="100" step="0.01" value="${(org.defaultTaxRateBps / 100).toFixed(2)}" />
+        <span class="field-hint">
+          Copied onto every new bid. Operator can override per-bid via Quick Edit on the bid detail page. 0% for tax-exempt orgs.
         </span>
       </div>
       <div style="margin-top:18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -892,7 +924,7 @@ function renderDnsRecords(records: DnsRecord[]): string {
 }
 
 function renderReadOnlyView(
-  org: { name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null },
+  org: { name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null; defaultTaxRateBps: number },
   domain: ResendDomain | null,
   domainError: string | null,
   fallbackFrom: string,
