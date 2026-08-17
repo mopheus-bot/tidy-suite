@@ -197,14 +197,32 @@ describe('H5.1 — SSE route (src/routes/api-realtime.ts)', () => {
     expect(API_REALTIME_TS).toMatch(/apiRealtime\.get\(\s*['"]\/stream['"]/);
   });
 
-  it('applies requireAuth middleware to all routes', () => {
-    expect(API_REALTIME_TS).toMatch(/apiRealtime\.use\(['"]\*['"],\s*requireAuth\)/);
+  // v2 M2+ H5.7.3 (2026-08-17) — the requireAuth middleware
+  // is no longer applied globally. The /stream handler does
+  // the auth resolution itself (try each session type in
+  // order: office, SP, customer). The test now asserts the
+  // resolveSession function is defined.
+  it('does NOT apply requireAuth globally (H5.7.3 update — multi-session auth)', () => {
+    expect(API_REALTIME_TS).not.toMatch(/apiRealtime\.use\(['"]\*['"],\s*requireAuth\)/);
   });
 
-  it('forwards the request to the DO with orgId + userId in the URL', () => {
-    expect(API_REALTIME_TS).toMatch(/idFromName\(`org-\$\{org\.id\}`\)/);
-    expect(API_REALTIME_TS).toMatch(/searchParams\.set\(['"]orgId['"],\s*org\.id\)/);
-    expect(API_REALTIME_TS).toMatch(/searchParams\.set\(['"]userId['"],\s*user\.id\)/);
+  it('defines a resolveSession helper that returns a ResolvedSession with userType + userId + orgId', () => {
+    expect(API_REALTIME_TS).toMatch(/async\s+function\s+resolveSession\s*\(\s*c/);
+    // All 3 userType strings (office / sp / customer) are
+    // returned from resolveSession in sequence.
+    expect(API_REALTIME_TS).toMatch(/userType:\s*['"]office['"]/);
+    expect(API_REALTIME_TS).toMatch(/userType:\s*['"]sp['"]/);
+    expect(API_REALTIME_TS).toMatch(/userType:\s*['"]customer['"]/);
+    // The ResolvedSession type has userId + orgId.
+    expect(API_REALTIME_TS).toMatch(/userId:\s*string/);
+    expect(API_REALTIME_TS).toMatch(/orgId:\s*string/);
+  });
+
+  it('forwards the request to the DO with orgId + userId + userType in the URL', () => {
+    expect(API_REALTIME_TS).toMatch(/idFromName\(`org-\$\{session\.orgId\}`\)/);
+    expect(API_REALTIME_TS).toMatch(/searchParams\.set\(['"]orgId['"],\s*session\.orgId\)/);
+    expect(API_REALTIME_TS).toMatch(/searchParams\.set\(['"]userId['"],\s*session\.userId\)/);
+    expect(API_REALTIME_TS).toMatch(/searchParams\.set\(['"]userType['"],\s*session\.userType\)/);
   });
 
   it('returns the DO response directly (SSE stream passthrough)', () => {

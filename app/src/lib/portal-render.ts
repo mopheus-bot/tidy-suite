@@ -42,6 +42,13 @@
  *     doesn't replay a stale session.
  */
 
+// v2 M2+ H5.7.3 (2026-08-17) — the customer portal topbar
+// pill mirrors the office topbar pill. The IIFE is the same
+// `topbarPillScript()` from lib/realtime-client.ts that the
+// office topbar uses; the SSE endpoint accepts the customer
+// session cookie as an auth source.
+import { topbarPillScript } from './realtime-client';
+
 /** HTML-escape a string for safe interpolation. Mirrors the
  *  helper in share-customer.ts and page.ts. */
 export function escapeHtml(s: string): string {
@@ -1046,6 +1053,51 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
+
+/* v2 M2+ H5.7.3 (2026-08-17) — Topbar "Live" pill in the
+   customer portal. Mirrors the office topbar pill in
+   PAGE_CSS. The IIFE is the same topbarPillScript() helper
+   from lib/realtime-client.ts. The pill sits in the
+   customer portal's .topbar (right of the org name). The
+   CSS uses the same 3 states (open / connecting / closed)
+   with slightly different palette colors tuned for the
+   portal's light theme. Per DB-HARDEN.md §5.25. */
+@keyframes realtime-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.realtime-topbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  user-select: none;
+  white-space: nowrap;
+  border: 1px solid rgba(36, 21, 56, 0.10);
+  transition: background 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+.realtime-topbar-pill[data-state="open"] {
+  background: rgba(34, 139, 84, 0.12);
+  color: #1f6f4a;
+  border-color: rgba(34, 139, 84, 0.22);
+}
+.realtime-topbar-pill[data-state="connecting"] {
+  background: rgba(232, 184, 71, 0.18);
+  color: #7a5a16;
+  border-color: rgba(232, 184, 71, 0.32);
+  animation: realtime-pulse 1.6s ease-in-out infinite;
+}
+.realtime-topbar-pill[data-state="closed"] {
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(36, 21, 56, 0.55);
+  border-color: rgba(0, 0, 0, 0.10);
+}
 .picker button:hover { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-glow); }
 .picker button strong { display: block; font-weight: 600; }
 .picker button span { display: block; font-size: 12px; color: rgba(36, 21, 56, 0.6); margin-top: 2px; }
@@ -1102,6 +1154,12 @@ export function renderPortalShell(args: PortalShellArgs): string {
   <div class="topbar">
     <a class="topbar-mark" href="/portal"${nonceAttr}>Tidy<span>portal</span></a>
     ${orgHtml}
+    ${'' /* v2 M2+ H5.7.3 (2026-08-17) — customer portal topbar
+       "Live" pill. Same .realtime-topbar-pill class as the office
+       topbar; the topbarPillScript() IIFE below connects to
+       /api/realtime/stream (which accepts the customer session
+       cookie via the H5.7.3 SSE endpoint update). */}
+    <span class="realtime-topbar-pill" data-state="connecting" aria-live="polite" title="Realtime connection status">○ Connecting…</span>
   </div>
   <div class="page">
     ${content}
@@ -1109,6 +1167,7 @@ export function renderPortalShell(args: PortalShellArgs): string {
       Powered by <a href="https://tidyhq.app">Tidy</a> · the bidding engine all cleaning companies actually want.
     </div>
   </div>
+  ${topbarPillScript()}
 </body>
 </html>`;
 }

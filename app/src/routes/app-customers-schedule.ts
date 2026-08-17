@@ -32,6 +32,7 @@ import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier, type Role } fro
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup } from '../lib/entity-popup';
 import { renderUpgradeStub } from '../lib/upgrade-stub';
+import { dispatchRealtimeScript } from '../lib/realtime-client';
 import {
   buildScheduleEntryPopupConfig,
   schedulePopupScript,
@@ -409,6 +410,9 @@ function renderCustomersSchedulePage(opts: {
 
     ${schedulePopupScript()}
     ${schedulePopupPageScript({ targetPath: basePath })}
+
+    <script>window.__scheduleStatusPill = ${JSON.stringify(SCHEDULE_STATUS_PILL)};</script>
+    ${dispatchRealtimeScript()}
   `;
 
   return renderShell({

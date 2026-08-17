@@ -153,23 +153,34 @@ describe('H5.7 — .realtime-topbar-pill CSS rules in PAGE_CSS', () => {
 // ============================================================================
 
 describe('H5.7 — Topbar pill IIFE in renderShell\'s inline <script>', () => {
-  // Extract the renderShell inline <script> body (the same body that the
-  // AGENTS.md "Topbar JS trap" one-liner parses). The body is between the
-  // <script> tag at the start of renderShell's output and the matching
-  // </script> after the bfcache pageshow handler.
-  function getRenderShellScriptBody(): string {
-    const bustToken = 'function bust(url)';
-    const bustIdx = PAGE_TS.indexOf(bustToken);
-    if (bustIdx < 0) throw new Error('bust token not found in page.ts');
-    const beforeScript = PAGE_TS.lastIndexOf('<script>', bustIdx);
-    const afterClose = PAGE_TS.indexOf('</script>', bustIdx);
-    if (beforeScript < 0 || afterClose < 0) {
-      throw new Error('renderShell script tags not found');
-    }
-    return PAGE_TS.substring(beforeScript + '<script>'.length, afterClose);
+  // v2 M2+ H5.7.3 (2026-08-17) — the topbar pill IIFE was
+  // extracted to `topbarPillScript()` in lib/realtime-client.ts
+  // so the same IIFE can be used by the office topbar
+  // (renderShell) + the SP portal topbar (also via
+  // renderShell) + the customer portal topbar
+  // (renderPortalShell). The H5.7 + H5.7.4 tests now check
+  // the function body in realtime-client.ts, where the IIFE
+  // is the single source of truth. The renderShell call site
+  // is `${topbarPillScript()}` (asserted in a separate test).
+  function getTopbarPillScriptBody(): string {
+    const fnIdx = REALTIME_CLIENT_TS.indexOf('export function topbarPillScript(): string {');
+    if (fnIdx < 0) throw new Error('topbarPillScript function not found');
+    // Find the return ` ... `.trim(); — the function body
+    // is between the `{` after the function signature and
+    // the closing backtick.
+    const openBrace = REALTIME_CLIENT_TS.indexOf('{', fnIdx);
+    // The function body is a template literal starting with
+    // a backtick. Find the closing backtick + semicolon +
+    // closing brace.
+    const backtickStart = REALTIME_CLIENT_TS.indexOf('`', openBrace);
+    if (backtickStart < 0) throw new Error('template literal start not found');
+    // The closing backtick is followed by `.trim();` — find it.
+    const closeIdx = REALTIME_CLIENT_TS.indexOf('`', backtickStart + 1);
+    if (closeIdx < 0) throw new Error('template literal end not found');
+    return REALTIME_CLIENT_TS.substring(backtickStart + 1, closeIdx);
   }
 
-  const scriptBody = getRenderShellScriptBody();
+  const scriptBody = getTopbarPillScriptBody();
 
   it('the IIFE selects .realtime-topbar-pill via document.querySelector', () => {
     expect(scriptBody).toMatch(
@@ -190,18 +201,96 @@ describe('H5.7 — Topbar pill IIFE in renderShell\'s inline <script>', () => {
     );
   });
 
-  it('the IIFE sets data-state on EventSource open and error', () => {
+  it('the IIFE sets data-state on EventSource open (immediate) + error (grace period per H5.7.4)', () => {
+    // v2 M2+ H5.7.4 (2026-08-17) — auto-reconnect backoff
+    // customization. The 'error' handler no longer flips to
+    // 'closed' immediately; it flips to 'connecting' and
+    // schedules a setTimeout that flips to 'closed' after
+    // RECONNECT_GRACE_MS (5000ms) if no 'open' arrives in the
+    // window. The 'open' handler clears the pending timer and
+    // flips to 'open'. The 200-char window accommodates the
+    // clearTimeout line in the 'open' handler.
     expect(scriptBody).toMatch(
-      /addEventListener\(\s*['"]open['"][\s\S]{0,80}?setState\(\s*['"]open['"]\s*\)/
+      /addEventListener\(\s*['"]open['"][\s\S]{0,200}?setState\(\s*['"]open['"]\s*\)/
     );
+    // The 'error' handler calls setState('connecting') immediately.
     expect(scriptBody).toMatch(
-      /addEventListener\(\s*['"]error['"][\s\S]{0,80}?setState\(\s*['"]closed['"]\s*\)/
+      /addEventListener\(\s*['"]error['"][\s\S]{0,600}?setState\(\s*['"]connecting['"]\s*\)/
+    );
+    // And schedules setState('closed') via setTimeout (no longer
+    // within 80 chars — the grace period is intentional).
+    expect(scriptBody).toMatch(
+      /addEventListener\(\s*['"]error['"][\s\S]*?setTimeout\([\s\S]*?setState\(\s*['"]closed['"]\s*\)/
     );
   });
 
   it('the IIFE closes the EventSource on pagehide (bfcache safety per the H1c bfcache lesson)', () => {
     expect(scriptBody).toMatch(
       /addEventListener\(\s*['"]pagehide['"][\s\S]{0,200}?es\.close\(\)/
+    );
+  });
+});
+
+// ============================================================================
+// §4b. H5.7.4 (2026-08-17) — auto-reconnect backoff customization
+// ============================================================================
+//
+// Per DB-HARDEN.md §5.22 (H5.7.4 spec): the topbar pill shows
+// "Reconnecting…" (not "Offline") for the first 5s of a
+// transient SSE disconnect. The browser's default EventSource
+// auto-reconnect is unchanged; the customization is purely in
+// the UI affordance. This adds ~6 new tests on top of the H5.7
+// base (~10 tests).
+
+describe('H5.7.4 — Auto-reconnect backoff customization (5s grace period)', () => {
+  // v2 M2+ H5.7.3 (2026-08-17) — the IIFE is now in the
+  // topbarPillScript() function in lib/realtime-client.ts.
+  // The scriptBody here is the function's template-literal
+  // body (extracted by getTopbarPillScriptBody from the
+  // H5.7 describe block above).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const scriptBody = (function () {
+    const fnIdx = REALTIME_CLIENT_TS.indexOf('export function topbarPillScript(): string {');
+    const backtickStart = REALTIME_CLIENT_TS.indexOf('`', fnIdx);
+    const closeIdx = REALTIME_CLIENT_TS.indexOf('`', backtickStart + 1);
+    return REALTIME_CLIENT_TS.substring(backtickStart + 1, closeIdx);
+  })();
+
+  it('the IIFE defines a RECONNECT_GRACE_MS constant set to 5000 (5 seconds)', () => {
+    expect(scriptBody).toMatch(/RECONNECT_GRACE_MS\s*=\s*5000/);
+  });
+
+  it('the IIFE initializes a reconnectTimer variable to null (no pending close)', () => {
+    expect(scriptBody).toMatch(/var\s+reconnectTimer\s*=\s*null/);
+  });
+
+  it('the "connecting" state text is "Reconnecting…" (not "Connecting…")', () => {
+    // The 'connecting' state is now used for both initial connect
+    // AND reconnect (the grace period). The text is "Reconnecting…"
+    // because once the user has seen "Live" once, any subsequent
+    // "Connecting…" means "we lost the connection, trying again".
+    // The text is defined inside the setState(s) helper, in the
+    // branch where s === 'connecting'.
+    expect(scriptBody).toMatch(
+      /['"]connecting['"][\s\S]{0,200}?Reconnecting/
+    );
+  });
+
+  it('the "open" handler clears the pending reconnectTimer (cancels the scheduled close)', () => {
+    expect(scriptBody).toMatch(
+      /addEventListener\(\s*['"]open['"][\s\S]{0,200}?clearTimeout\(\s*reconnectTimer/
+    );
+  });
+
+  it('the "error" handler schedules setState("closed") via setTimeout with the grace period', () => {
+    expect(scriptBody).toMatch(
+      /addEventListener\(\s*['"]error['"][\s\S]*?setTimeout\(\s*function\s*\(\s*\)\s*\{[\s\S]*?setState\(\s*['"]closed['"]\s*\)/
+    );
+  });
+
+  it('the pagehide handler clears the reconnectTimer (bfcache safety)', () => {
+    expect(scriptBody).toMatch(
+      /addEventListener\(\s*['"]pagehide['"][\s\S]{0,200}?clearTimeout\(\s*reconnectTimer/
     );
   });
 });
@@ -228,11 +317,13 @@ describe('H5.7 — Topbar pill uses a distinct class to avoid DOM-query collisio
     // The IIFE must query the topbar-specific class, not the
     // page-level class. The page-level pills are still updated
     // by their own per-page scripts.
-    const bustToken = 'function bust(url)';
-    const bustIdx = PAGE_TS.indexOf(bustToken);
-    const beforeScript = PAGE_TS.lastIndexOf('<script>', bustIdx);
-    const afterClose = PAGE_TS.indexOf('</script>', bustIdx);
-    const body = PAGE_TS.substring(beforeScript + '<script>'.length, afterClose);
+    // v2 M2+ H5.7.3 (2026-08-17) — the IIFE is now in
+    // topbarPillScript() in lib/realtime-client.ts. Read the
+    // function body.
+    const fnIdx = REALTIME_CLIENT_TS.indexOf('export function topbarPillScript(): string {');
+    const backtickStart = REALTIME_CLIENT_TS.indexOf('`', fnIdx);
+    const closeIdx = REALTIME_CLIENT_TS.indexOf('`', backtickStart + 1);
+    const body = REALTIME_CLIENT_TS.substring(backtickStart + 1, closeIdx);
     // The H5.7 IIFE queries .realtime-topbar-pill; it does NOT
     // touch .realtime-status (the page-level pills are owned
     // by the per-page dispatchRealtimeScript / bidsRealtimeScript
