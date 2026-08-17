@@ -87,6 +87,18 @@ export async function handleScheduled(
     console.error('[cron] error processing usage rollups:', err);
   }
 
+  // v2 M2+ H3b (§3.2) — usage_events 24-month retention. Runs
+  // AFTER the rollup so the rollup rebuild uses the un-pruned
+  // data. The other 2 activity-feed sources (audit_log,
+  // service_provider_audit_log) are compliance logs with no
+  // current retention — see cleanupOldUsageEvents comment for
+  // the rationale + the future extension path.
+  try {
+    await cleanupOldUsageEvents(todayUtcMidnight, env, db);
+  } catch (err) {
+    console.error('[cron] error cleaning up old usage_events:', err);
+  }
+
   // Find all orgs in trial. The trial is "in progress" if
   // trialEndsAt is set and trialConvertedAt is null.
   const trialOrgs = await db
@@ -1300,6 +1312,53 @@ async function processUsageRollups(
     `[cron] usage rollups done: created=${created} ` +
     `updated=${updated} errored=${errored} orgs=${orgs.length}`
   );
+}
+
+// ----------------------------------------------------------------------------
+// v2 M2+ H3b (§3.2) — usage_events 24-month retention
+// ----------------------------------------------------------------------------
+
+/** The activity page (§3) reads from `usage_events` + `audit_log`
+ *  + `service_provider_audit_log` and lets the operator look
+ *  back up to 2 years (per the §3.2 spec — Q3.2: "operators want
+ *  to look back 2 years for compliance reasons"). The health-
+ *  score rollup (§17.4) only needs the past 7 days, so the
+ *  rollup rebuild is fine.
+ *
+ *  Retention: 24 months from `createdAt` for `usage_events`.
+ *  The other 2 sources (audit_log, service_provider_audit_log)
+ *  are compliance logs with no current retention — they're
+ *  written rarely (1-10 per week per org) and don't grow fast
+ *  enough to need cleanup. If a future customer asks for a
+ *  retention on those, the same pattern applies: a
+ *  `createdAt < cutoff` DELETE, scheduled daily.
+ *
+ *  Runs AFTER the usage rollup so the rollup rebuild uses
+ *  the un-pruned data (the rollup reads the past 7 days, which
+ *  the retention never touches).
+ *
+ *  Cheap: 1 DELETE with a WHERE clause that hits the existing
+ *  `usage_events_org_created_idx` (org_id, created_at) — D1
+ *  prunes in place. For a 100K-row table, ~1-2 sec.
+ */
+async function cleanupOldUsageEvents(
+  todayUtcMidnight: Date,
+  env: Env,
+  db: Db
+): Promise<void> {
+  const RETENTION_MS = 24 * 30 * DAY_MS; // 24 months (~730 days)
+  const cutoff = new Date(todayUtcMidnight.getTime() - RETENTION_MS);
+  try {
+    const result = await db
+      .delete(schema.usageEvents)
+      .where(lt(schema.usageEvents.createdAt, cutoff));
+    console.log(
+      `[cron] usage_events retention done: cutoff=${cutoff.toISOString().slice(0, 10)} ` +
+      `deleted=${(result as { changes?: number }).changes ?? 'unknown'}`
+    );
+  } catch (err) {
+    console.error('[cron] error cleaning up old usage_events:', err);
+  }
 }
 
 // ----------------------------------------------------------------------------

@@ -126,6 +126,7 @@ appTeamActivity.get('/', async (c) => {
     pickerUsers,
     pageNum,
     limit,
+    orgName: org.name,
   });
 
   return c.html(
@@ -188,8 +189,9 @@ function renderActivityPage(props: {
   pickerUsers: Array<{ id: string; name: string; kind: 'member' | 'sp' }>;
   pageNum: number;
   limit: number;
+  orgName: string;
 }): string {
-  const { filters, feed, topUsers, pickerUsers, pageNum, limit } = props;
+  const { filters, feed, topUsers, pickerUsers, pageNum, limit, orgName } = props;
   const fromIso = new Date(filters.fromMs).toISOString();
   const toIso = new Date(filters.toMs).toISOString();
 
@@ -366,6 +368,7 @@ function renderActivityPage(props: {
         ${filters.userIds.length || filters.types.length || filters.scope !== 'all'
           ? `<a class="btn btn-ghost" href="/app/team/activity?from=${fromIso.slice(0, 10)}&to=${toIso.slice(0, 10)}">Clear filters</a>`
           : ''}
+        <button type="button" class="btn btn-ghost" id="activity-export-csv" data-org-name="${escape(orgName)}" data-from="${escape(fromIso.slice(0, 10))}" data-to="${escape(toIso.slice(0, 10))}">Export to CSV</button>
       </form>
 
       <div class="cream-section" style="margin-top:16px;">
@@ -451,7 +454,130 @@ function renderActivityPage(props: {
       .user-breakdown-meta { flex: 1; min-width: 0; }
       .user-breakdown-name { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .user-breakdown-count { font-size: 12px; color: rgba(36,21,56,0.6); }
-    </style>`;
+    </style>
+
+    <script>
+      // v2 M2+ H3b (2026-08-16) — activity export to CSV.
+      //
+      // The server-rendered page can't import modules (per
+      // the topbar-JS-trap rule in app/AGENTS.md), so the
+      // CSV builder + filename helper are embedded here.
+      // The testable copy lives in src/lib/csv.ts; the H3b
+      // page test asserts both the module AND the embed
+      // are in sync.
+      (function () {
+        // CSV escape (RFC 4180) — mirrors csvEscape in src/lib/csv.ts.
+        function csvEscape(v) {
+          if (v === null || v === undefined) return '';
+          var s = String(v);
+          if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+          return s;
+        }
+        // Filename builder — mirrors buildExportFilename in src/lib/csv.ts.
+        function buildExportFilename(orgName, fromDate, toDate) {
+          var safeOrg = (orgName || 'org')
+            .replace(/[^A-Za-z0-9._-]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 60) || 'org';
+          return 'tidy-activity-' + safeOrg + '-' + fromDate + '_to_' + toDate + '.csv';
+        }
+        // Fetch all events matching the current URL filter,
+        // paginating via the API's cursor. Returns the
+        // array of ActivityRow shapes.
+        async function fetchAllEvents() {
+          var params = new URLSearchParams(window.location.search);
+          var out = [];
+          var nextCursor = null;
+          var iter = 0;
+          do {
+            var qs = new URLSearchParams();
+            if (params.get('userId')) qs.set('userId', params.get('userId'));
+            if (params.get('type')) qs.set('type', params.get('type'));
+            if (params.get('scope')) qs.set('scope', params.get('scope'));
+            if (params.get('from')) qs.set('from', params.get('from'));
+            if (params.get('to')) qs.set('to', params.get('to'));
+            qs.set('limit', '200');
+            if (nextCursor) qs.set('cursor', nextCursor);
+            var r = await fetch('/app/api/team/activity?' + qs.toString(), { credentials: 'include' });
+            if (!r.ok) throw new Error('export fetch failed: ' + r.status);
+            var j = await r.json();
+            out.push.apply(out, j.events || []);
+            nextCursor = j.nextCursor || null;
+            iter += 1;
+            if (iter > 500) throw new Error('export loop exceeded 500 iterations');
+          } while (nextCursor);
+          return out;
+        }
+        // Build a CSV string from the events. Mirrors
+        // buildCsv + activityRowToCsvCells in src/lib/csv.ts.
+        function buildCsv(events) {
+          var header = ['Timestamp (UTC)', 'User', 'Source', 'Event', 'Target', 'Metadata'];
+          var lines = [header.map(csvEscape).join(',')];
+          for (var i = 0; i < events.length; i++) {
+            var e = events[i];
+            var cells = [
+              new Date(e.timestamp).toISOString(),
+              e.userName || e.userId || '',
+              e.source || '',
+              e.type || '',
+              e.targetLabel || e.targetType || '',
+              e.metadata ? JSON.stringify(e.metadata) : ''
+            ];
+            lines.push(cells.map(csvEscape).join(','));
+          }
+          return lines.join('\r\n') + '\r\n';
+        }
+        // Trigger a browser download for the given CSV string.
+        function triggerDownload(csv, filename) {
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.style.display = 'none';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          // Defer revoke so the browser has time to start
+          // the download (Chrome is finicky about immediate
+          // revoke).
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        }
+        // The click handler — delegated so the inline-script
+        // parse order doesn't matter (the button might not
+        // exist at script-eval time if the table is in a
+        // different DOM order).
+        document.addEventListener('click', function (ev) {
+          var t = ev.target;
+          if (!(t instanceof Element)) return;
+          var btn = t.closest && t.closest('#activity-export-csv');
+          if (!btn) return;
+          ev.preventDefault();
+          // Disable the button + show a "Exporting..." label
+          // so the operator doesn't click 5 times.
+          var orig = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = 'Exporting…';
+          var orgName = btn.getAttribute('data-org-name') || 'org';
+          var fromDate = btn.getAttribute('data-from') || '';
+          var toDate = btn.getAttribute('data-to') || '';
+          var filename = buildExportFilename(orgName, fromDate, toDate);
+          fetchAllEvents()
+            .then(function (events) {
+              var csv = buildCsv(events);
+              triggerDownload(csv, filename);
+              if (window.tidyToast) window.tidyToast('Exported ' + events.length + ' events');
+            })
+            .catch(function (err) {
+              if (window.tidyToast) window.tidyToast('Export failed: ' + err.message, 'err');
+            })
+            .then(function () {
+              btn.disabled = false;
+              btn.textContent = orig;
+            });
+        });
+      })();
+    </script>`;
 }
 
 export default appTeamActivity;
