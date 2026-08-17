@@ -3039,3 +3039,44 @@ export const customerMessages = sqliteTable(
     ),
   })
 );
+
+// -----------------------------------------------------------------------------
+// v2 M2+ H1.1 (2026-08-17) — org_sso_config for CF Access SAML SSO.
+//
+// Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
+//   When a Tidy org enables SAML SSO via Cloudflare Access, we store
+//   the IdP metadata (entity ID, SSO URL, signing certificate) +
+//   the CF Access app ID. The Tidy Worker reads this config on every
+//   request to validate the CF Access session cookie.
+//
+//   1:1 with organizations. Most orgs won't have this row (SAML is
+//   opt-in). The IdP certificate is multi-line PEM (~2-3 KB) so
+//   it doesn't live on the orgs table.
+//
+//   Role coverage rule (locked per §8.3.1): SAML is for org members
+//   only. Service providers are SAML'd if their org has SSO enabled
+//   and the IdP supports their email. Customers are NEVER SAML'd
+//   (they use the H7 portal's better-auth magic link / password).
+// -----------------------------------------------------------------------------
+export const orgSsoConfig = sqliteTable(
+  'org_sso_config',
+  {
+    orgId: text('org_id').primaryKey(),
+    ssoEnabled: integer('sso_enabled', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    cfAccessAppId: text('cf_access_app_id'),
+    cfAccessAud: text('cf_access_aud'),
+    idpEntityId: text('idp_entity_id'),
+    idpSsoUrl: text('idp_sso_url'),
+    idpCertificate: text('idp_certificate'),
+    idpMetadataXml: text('idp_metadata_xml'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => ({
+    cfAppIdx: index('org_sso_config_cf_access_app_id_idx').on(
+      t.cfAccessAppId
+    ),
+  })
+);

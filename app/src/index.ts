@@ -15,6 +15,10 @@ import health from './routes/health';
 import auth from './routes/auth';
 import me from './routes/me';
 import orgs from './routes/orgs';
+// v2 M2+ H1.1 (2026-08-17) — SAML SSO config endpoints (CF Access SP proxy).
+// Per DB-HARDEN.md §8.3.1: owner-only, accepts IdP metadata XML,
+// creates the CF Access app, returns the SP metadata XML.
+import sso from './routes/api-org-sso';
 import profiles from './routes/profiles';
 import customers from './routes/customers';
 import buildings from './routes/buildings';
@@ -201,6 +205,7 @@ app.route('/api/me', me);
 app.route('/api/onboarding', onboarding);
 // Protected: org management.
 app.route('/api/orgs', orgs);
+app.route('/api/orgs', sso);
 // Protected: price profiles CRUD (week 3).
 app.route('/api/profiles', profiles);
 // Protected: customers CRUD (week 3).
