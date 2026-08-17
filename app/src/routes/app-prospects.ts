@@ -27,6 +27,7 @@ import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/p
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { PROSPECT_STATUS_TRANSITIONS, type ProspectStatus } from './prospects';
 import { renderEntityPopup, entityPopupScript, entityPopupCss, renderEntityNameField, renderEntityFieldRow, renderEntitySelectRow, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
+import { prospectsRealtimeScript } from '../lib/realtime-client';
 
 const appProspects = new Hono<{
   Bindings: Env;
@@ -266,7 +267,15 @@ appProspects.get('/', async (c) => {
           <h1>Prospects</h1>
           <p class="page-sub">Leads in the pipeline. Convert to a customer when you close the deal.</p>
         </div>
-        <a class="btn btn-primary" href="#" data-entity-new="prospect">+ New prospect</a>
+        <div class="action-bar">
+          ${'' /* v2 M2+ H5.4 (2026-08-17) — prospect list realtime
+            status pill. Updated by the inline
+            `prospectsRealtimeScript()` below as the EventSource
+            state changes (connecting / open / closed). Per
+            DB-HARDEN.md §5.13. */}
+          <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
+          <a class="btn btn-primary" href="#" data-entity-new="prospect">+ New prospect</a>
+        </div>
       </div>
       ${tableBody}
     </div>
@@ -752,6 +761,8 @@ appProspects.get('/', async (c) => {
       })();
     </script>
     ${entityPopupScript({ entityName: 'prospect', queryParam: 'prospect', apiPrefix: '/api/prospects', supportsCreate: true, renderBody: () => '', renderActions: () => '' } satisfies EntityPopupConfig)}
+
+    ${prospectsRealtimeScript()}
   `;
 
   const { orgs } = await loadUserOrgs(c, user);

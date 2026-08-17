@@ -39,6 +39,7 @@ import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
 import { convertProspectToCustomer } from '../lib/prospect-conversion';
+import { publishRealtimeEvent } from '../lib/realtime';
 
 const prospects = new Hono<AppContext>();
 
@@ -228,6 +229,21 @@ prospects.post('/', async (c) => {
     .where(eq(schema.prospects.id, id))
     .limit(1);
 
+  // v2 M2+ H5.4 (2026-08-17) — broadcast a `prospect_created`
+  // realtime event to the org's DO so the prospect list
+  // (and any other subscribed view) updates within 2s.
+  // Per DB-HARDEN.md §5.13 (H5.4 spec): the publish is
+  // best-effort + waitUntil'd (H5.1 §5.10 contract).
+  publishRealtimeEvent(
+    c.env,
+    org.id,
+    {
+      type: 'prospect_created',
+      payload: { prospectId: id, prospectName: body.name },
+    },
+    c
+  );
+
   return c.json({ prospect: serializeProspect(rows[0]!) }, 201);
 });
 
@@ -283,6 +299,21 @@ prospects.patch('/:id', async (c) => {
     .from(schema.prospects)
     .where(eq(schema.prospects.id, id))
     .limit(1);
+
+  // v2 M2+ H5.4 (2026-08-17) — broadcast a `prospect_updated`
+  // realtime event. Mirrors the prospect_created publish above.
+  // The prospect list toast says "Prospect updated: {prospectName}".
+  // Best-effort + waitUntil'd (H5.1 §5.10 contract).
+  publishRealtimeEvent(
+    c.env,
+    org.id,
+    {
+      type: 'prospect_updated',
+      payload: { prospectId: id, prospectName: updated[0]!.name },
+    },
+    c
+  );
+
   return c.json({ prospect: serializeProspect(updated[0]!) });
 });
 

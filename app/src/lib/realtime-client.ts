@@ -390,6 +390,119 @@ export function bidsRealtimeScript(): string {
 `.trim();
 }
 
+// -----------------------------------------------------------------------------
+// v2 M2+ H5.4 (2026-08-17) — Prospect list realtime script
+// -----------------------------------------------------------------------------
+//
+// Per DB-HARDEN.md §5.13 (H5.4 spec): the prospect list page
+// (`/app/prospects/list`) subscribes to `prospect_created` +
+// `prospect_updated` events. On each event, a `tidyToast`
+// announces the change; if the matching row is currently in
+// the DOM (same `data-entity-id`), a brief `.live-pulse`
+// animation highlights the row.
+//
+// The v1 scope is: toast + status pill + row pulse. Cross-
+// operator live row insertion (adding a new row on
+// `prospect_created`) + cross-row updates (on
+// `prospect_updated`) are deferred to H5.4.1 — same DOM-diffing
+// infra as the bid pipeline's row updates.
+//
+// Usage:
+//   const body = `
+//     ...
+//     <span class="realtime-status" data-state="connecting">○ Connecting…</span>
+//     ...
+//     ${prospectsRealtimeScript()}
+//   `;
+
+/**
+ * Render the inline `<script>` for the prospect list's realtime
+ * subscription. The script:
+ *   1. Connects to `/api/realtime/stream` via EventSource.
+ *   2. On `prospect_created` event, shows a toast "New prospect: {prospectName}".
+ *   3. On `prospect_updated` event, shows a toast
+ *      "Prospect updated: {prospectName}". If a row with the
+ *      same `data-entity-id` is in the current DOM, it gets a
+ *      brief `.live-pulse` animation.
+ *   4. Updates the FIRST `.realtime-status` element's `data-state`
+ *      attribute as the EventSource state changes.
+ *   5. Closes the EventSource on `pagehide` (bfcache safety).
+ */
+export function prospectsRealtimeScript(): string {
+  return `
+<script>
+(function () {
+  // v2 M2+ H5.4 (2026-08-17) — prospect list realtime subscription.
+  // Per DB-HARDEN.md §5.13: subscribe to prospect_created +
+  // prospect_updated, show a toast for each, pulse the
+  // matching row if present, update the .realtime-status pill.
+  var pill = document.querySelector('.realtime-status');
+  function setState(s) {
+    if (!pill) return;
+    pill.setAttribute('data-state', s);
+    if (s === 'open') pill.textContent = '\\u25CF Live';
+    else if (s === 'connecting') pill.textContent = '\\u25CB Connecting…';
+    else pill.textContent = '\\u25CB Reconnecting…';
+  }
+  setState('connecting');
+
+  // The EventSource auto-reconnects on transient disconnect.
+  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // events — a page reload shows the current state via the
+  // regular REST endpoints.
+  var es = new EventSource('/api/realtime/stream');
+
+  es.addEventListener('open', function () { setState('open'); });
+  es.addEventListener('error', function () { setState('closed'); });
+
+  es.addEventListener('message', function (e) {
+    var data = e.data;
+    if (typeof data !== 'string') return;
+    var ev;
+    try { ev = JSON.parse(data); } catch (_) { return; }
+    if (!ev || typeof ev !== 'object') return;
+
+    // Only handle the H5.4 events (prospect create + update).
+    // Other event types (crew_*, bid_*, contract_*) are for
+    // H5.2 / H5.3 / H5.5 pages; the prospect list ignores them.
+    if (ev.type === 'prospect_created' && ev.payload && ev.payload.prospectName) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast('New prospect: ' + ev.payload.prospectName, 'success');
+      }
+    } else if (ev.type === 'prospect_updated' && ev.payload && ev.payload.prospectName) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast('Prospect updated: ' + ev.payload.prospectName, 'info');
+      }
+      // If the matching row is in the DOM, pulse it briefly.
+      // The list renders one row per visible prospect; the
+      // data-entity-id matches the prospectId. The pulse is
+      // the same .live-pulse class as the bid pipeline (the
+      // §5.3 implementation; reusable for H5.5-N).
+      if (ev.payload.prospectId) {
+        var row = document.querySelector(
+          '[data-entity-card="prospect"][data-entity-id="' + ev.payload.prospectId + '"]'
+        );
+        if (row && row.classList) {
+          row.classList.remove('live-pulse');
+          // Force a reflow so the animation restarts even if
+          // the class was already on the row.
+          void row.offsetWidth;
+          row.classList.add('live-pulse');
+        }
+      }
+    }
+  });
+
+  // bfcache safety — the H1c bfcache lesson. Close the
+  // EventSource on pagehide so the runtime can GC the connection.
+  window.addEventListener('pagehide', function () {
+    try { es.close(); } catch (_) { /* noop */ }
+  });
+})();
+</script>
+`.trim();
+}
+
 // Re-export the event types so the page-side scripts
 // don't have to import from `lib/realtime` separately.
 // (This keeps the import surface for page-side code to
