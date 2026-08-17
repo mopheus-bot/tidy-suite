@@ -149,11 +149,7 @@ async function main() {
     headers: { cookie: memberCookie, accept: 'application/json' },
   });
   expect('api returns 200', apiResp.status === 200, `status=${apiResp.status}`);
-  const apiJson = (await apiResp.json()) as {
-    events: Array<{ id: string; timestamp: number; type: string; userId: string | null; userName: string | null; source: string }>;
-    nextCursor: string | null;
-    total: number;
-  };
+  const apiJson = await apiResp.json();
   expect('response has events array', Array.isArray(apiJson.events), 'events not an array');
   expect('response has nextCursor (string or null)', typeof apiJson.nextCursor === 'string' || apiJson.nextCursor === null, 'nextCursor wrong type');
   expect('response has total (number)', typeof apiJson.total === 'number', 'total wrong type');
@@ -184,7 +180,7 @@ async function main() {
     `${BASE}/app/api/team/activity?userId=${TEST_USER_ID}&limit=10`,
     { headers: { cookie: memberCookie, accept: 'application/json' } }
   );
-  const userFilterJson = (await userFilterResp.json()) as { events: Array<{ userId: string | null }>; total: number };
+  const userFilterJson = await userFilterResp.json();
   expect(
     'user filter narrows the result to events from this user',
     userFilterJson.events.every((e) => e.userId === TEST_USER_ID),
@@ -200,7 +196,7 @@ async function main() {
     `${BASE}/app/api/team/activity?type=customer_created&limit=10`,
     { headers: { cookie: memberCookie, accept: 'application/json' } }
   );
-  const typeFilterJson = (await typeFilterResp.json()) as { events: Array<{ type: string }> };
+  const typeFilterJson = await typeFilterResp.json();
   expect(
     'type filter narrows the result to customer_created events',
     typeFilterJson.events.every((e) => e.type === 'customer_created'),
@@ -216,7 +212,7 @@ async function main() {
     `${BASE}/app/api/team/activity?scope=user_actions&limit=10`,
     { headers: { cookie: memberCookie, accept: 'application/json' } }
   );
-  const scopeFilterJson = (await scopeFilterResp.json()) as { events: Array<{ source: string }> };
+  const scopeFilterJson = await scopeFilterResp.json();
   expect(
     'scope filter narrows the result to user_actions (source=user)',
     scopeFilterJson.events.every((e) => e.source === 'user'),
@@ -231,7 +227,7 @@ async function main() {
   const topUsersResp = await fetch(`${BASE}/app/api/team/activity/top-users`, {
     headers: { cookie: memberCookie, accept: 'application/json' },
   });
-  const topUsersJson = (await topUsersResp.json()) as { top: Array<{ userId: string; userName: string; eventCount: number }> };
+  const topUsersJson = await topUsersResp.json();
   expect('top-users returns an array', Array.isArray(topUsersJson.top), 'top not an array');
   expect(
     'top-users are ordered by eventCount DESC',
@@ -314,11 +310,7 @@ async function main() {
       `&to=${new Date(sharedTsMs + 10_000).toISOString()}&scope=all&limit=1`,
     { headers: { cookie: memberCookie, accept: 'application/json' } }
   );
-  const cursorPage1Json = (await cursorPage1Resp.json()) as {
-    events: Array<{ id: string; source: string; timestamp: number }>;
-    nextCursor: string | null;
-    total: number;
-  };
+  const cursorPage1Json = await cursorPage1Resp.json();
   expect(
     'cross-table page 1 returns 1 row',
     cursorPage1Json.events.length === 1,
@@ -335,17 +327,15 @@ async function main() {
       `&to=${new Date(sharedTsMs + 10_000).toISOString()}&scope=all&limit=1&cursor=${encodeURIComponent(cursorPage1Json.nextCursor ?? '')}`,
     { headers: { cookie: memberCookie, accept: 'application/json' } }
   );
-  const cursorPage2Json = (await cursorPage2Resp.json()) as {
-    events: Array<{ id: string; source: string; timestamp: number }>;
-  };
+  const cursorPage2Json = await cursorPage2Resp.json();
   expect(
     'cross-table page 2 returns the OTHER row (not the same as page 1)',
-    cursorPage2Json.events.length === 1 && cursorPage2Json.events[0]!.id !== cursorPage1Json.events[0]!.id,
+    cursorPage2Json.events.length === 1 && cursorPage2Json.events[0].id !== cursorPage1Json.events[0].id,
     `page1 id=${cursorPage1Json.events[0]?.id} page2 id=${cursorPage2Json.events[0]?.id}`
   );
   expect(
     'cross-table page 2 has the other source (was the bug — the source-aware cursor)',
-    cursorPage2Json.events[0]!.source !== cursorPage1Json.events[0]!.source,
+    cursorPage2Json.events[0].source !== cursorPage1Json.events[0].source,
     `page1 source=${cursorPage1Json.events[0]?.source} page2 source=${cursorPage2Json.events[0]?.source}`
   );
   // Cleanup the verify rows
