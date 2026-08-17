@@ -97,6 +97,31 @@ migrations_dir = "migrations"
 binding = "TIDY_ASSETS"
 bucket_name = "tidy-assets"
 
+# v2 M2+ H5.1 (2026-08-17) — Durable Object for realtime SSE fanout.
+# One DO per org, keyed `org-{orgId}` via idFromName. The DO holds the
+# SSE connections + broadcasts published events to all clients of the
+# same org. See DB-HARDEN.md §5.10 (H5.1 spec — Core realtime
+# infrastructure) for the full design.
+#
+# Why a DO (not just a Worker): DOs give us (a) in-memory state across
+# requests (the connection registry), (b) a durable alarm for the
+# 30s heartbeat (survives DO eviction), and (c) per-org isolation
+# (one DO per org = one isolation boundary). Cost is ~free at our
+# scale: DOs are billed per-request + per-GB-second, and the heartbeat
+# is the only steady-state cost (~2.6M requests/mo per active org at
+# the 30s cadence).
+[[durable_objects.bindings]]
+name = "ORG_REALTIME"
+class_name = "OrgRealtimeDO"
+
+# Migration tag v1 — creates the OrgRealtimeDO class. New classes must
+# be declared here before they can be bound (wrangler enforces this).
+# After this deploy, the class is permanent (subsequent deploys can
+# add methods / properties without a new migration).
+[[migrations]]
+tag = "v1"
+new_classes = ["OrgRealtimeDO"]
+
 # Local-only overrides
 [env.staging]
 name = "tidy-staging"

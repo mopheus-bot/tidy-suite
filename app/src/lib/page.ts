@@ -1178,6 +1178,51 @@ input[type="date"].form-search,
   color: var(--ink);
 }
 
+/* v2 M2+ H5.1 (2026-08-17) — Realtime connection status pill.
+   Used by the topbar to show the SSE connection state. Three
+   states: 'connecting' (default + reconnecting), 'open' (green
+   "● Live"), 'closed' (muted "○ Offline"). The pill is
+   tiny (12px) and sits in the topbar's avatar dropdown or as
+   a standalone status indicator.
+
+   Usage:
+     <span class="realtime-status" data-state="open">● Live</span>
+   The page-side script (lib/realtime-client.ts) updates the
+   data-state attribute as the EventSource state changes. The
+   CSS handles the visual transition. */
+.realtime-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  user-select: none;
+  /* Subtle pulse animation on the "open" state to indicate
+     the connection is alive (not stale). */
+  transition: background 200ms ease, color 200ms ease;
+}
+.realtime-status[data-state="open"] {
+  background: rgba(34, 139, 84, 0.12);
+  color: #1f6f4a;
+}
+.realtime-status[data-state="connecting"] {
+  background: rgba(232, 184, 71, 0.18);
+  color: #7a5a16;
+  animation: realtime-pulse 1.6s ease-in-out infinite;
+}
+.realtime-status[data-state="closed"] {
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(36, 21, 56, 0.55);
+}
+@keyframes realtime-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
 /* v2 M2+ H1.1 v2 (2026-08-17) — The org-settings subnav
    (General + SSO). Mirrors the .team-subnav visual style
    (cream pill row, hover tint, active state) but uses a

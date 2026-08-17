@@ -84,6 +84,11 @@ import apiBidChatStep from './routes/api-bid-chat';
 import appReengagement from './routes/app-reengagement';
 import appProfile from './routes/app-profile';
 import appOrgSettings from './routes/app-org-settings';
+// v2 M2+ H5.1 (2026-08-17) — Realtime SSE endpoint. The route
+// forwards authenticated requests to the OrgRealtimeDO Durable
+// Object (see `routes/api-realtime.ts` + `durable-objects/org-realtime.ts`).
+// Mounted at /api/realtime per the §5.5 spec.
+import apiRealtime from './routes/api-realtime';
 import appImport from './routes/app-import';
 import appProfiles from './routes/app-profiles';
 import appCustomers from './routes/app-customers';
@@ -225,6 +230,12 @@ app.route('/api/onboarding', onboarding);
 // Protected: org management.
 app.route('/api/orgs', orgs);
 app.route('/api/orgs', sso);
+// v2 M2+ H5.1 (2026-08-17) — Realtime SSE endpoint. See
+// `routes/api-realtime.ts` for the auth flow + the DO
+// forward. The `requireAuth` middleware in that route
+// ensures only authenticated, MFA-complete users get a
+// stream. Mounted at /api/realtime per the §5.5 spec.
+app.route('/api/realtime', apiRealtime);
 // Protected: price profiles CRUD (week 3).
 app.route('/api/profiles', profiles);
 // Protected: customers CRUD (week 3).
@@ -1018,6 +1029,14 @@ import { handleScheduled } from './cron';
 // For tests: the test suite uses the named `app` export below to
 // call `app.fetch(new Request(...))` directly.
 export { app };
+// v2 M2+ H5.1 (2026-08-17) — re-export the OrgRealtimeDO so
+// wrangler can find the class at build time. The class is
+// declared in `src/durable-objects/org-realtime.ts`; the
+// `[[durable_objects.bindings]]` block in wrangler.toml
+// references `OrgRealtimeDO` by name, and wrangler looks up
+// the class in the Worker bundle. Re-exporting it from the
+// entrypoint makes it discoverable.
+export { OrgRealtimeDO } from './durable-objects/org-realtime';
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {

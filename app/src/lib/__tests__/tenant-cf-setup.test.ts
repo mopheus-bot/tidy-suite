@@ -100,6 +100,13 @@ const ENV_BASE = {
   DB: {} as D1Database,
   AUTH_SECRET: 'test-secret',
   ASSETS: {} as Fetcher,
+  // v2 M2+ H5.1 (2026-08-17) — the OrgRealtimeDO binding is a
+  // required Env field. The tenant-cf-setup tests don't
+  // exercise realtime, so we stub it. The `as never` bypasses
+  // the contravariance check (the real Env requires
+  // DurableObjectNamespace<OrgRealtimeDO>); the tenant-cf-setup
+  // code never touches this binding.
+  ORG_REALTIME: {} as never,
 };
 
 beforeEach(() => {
