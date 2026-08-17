@@ -32,7 +32,7 @@
  * registry — those are sent without preview.
  */
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import {
@@ -261,7 +261,7 @@ apiOutbound.get('/:id', async (c) => {
   if (!id) return c.json({ error: 'missing_id' }, 400);
 
   const rows = await queryByOrg(db, schema.outboundEmails, org.id)
-    .where(eq(schema.outboundEmails.id, id))
+    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)))
     .limit(1);
   if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
 
@@ -296,9 +296,13 @@ apiOutbound.post('/:id/send', requireCapability('outbound.send'), async (c) => {
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
 
-  // Load the row (org-scoped)
+  // Load the row (org-scoped). The and() is explicit because
+  // Drizzle's `.where()` second call can replace the first
+  // depending on the version — see the H8.1 closeout for the
+  // bug this caught (the v0.36.x Drizzle silently dropped the
+  // orgId filter when chained).
   const rows = await queryByOrg(db, schema.outboundEmails, org.id)
-    .where(eq(schema.outboundEmails.id, id))
+    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)))
     .limit(1);
   if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
   const row = rows[0]!;
@@ -421,9 +425,10 @@ apiOutbound.post('/:id/cancel', async (c) => {
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
 
-  // Load the row (org-scoped)
+  // Load the row (org-scoped). See GET /:id for the and() rationale
+  // (Drizzle's chained .where() drops the helper's orgId filter).
   const rows = await queryByOrg(db, schema.outboundEmails, org.id)
-    .where(eq(schema.outboundEmails.id, id))
+    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)))
     .limit(1);
   if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
   const row = rows[0]!;
@@ -492,9 +497,9 @@ apiOutbound.post('/:id/save-draft', async (c) => {
     );
   }
 
-  // Load the row (org-scoped)
+  // Load the row (org-scoped). See GET /:id for the and() rationale.
   const rows = await queryByOrg(db, schema.outboundEmails, org.id)
-    .where(eq(schema.outboundEmails.id, id))
+    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)))
     .limit(1);
   if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
   const row = rows[0]!;
