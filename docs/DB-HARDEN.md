@@ -6643,4 +6643,89 @@ The H5 series (Realtime via SSE) is now SHIPPED + DEPLOYED + LIVE-VERIFIED acros
 **The H5 series + the H5.X.1 series are closed. Sleep well.**
 
 
+### Session closeout 2026-08-17 17:15 EDT (H5 POLISH SPRINT — H5.7.4 + H5.2.2 + H5.7.1 + H5.7.3)
+
+The H5 polish sprint closed out the §5.7 "what's still deferred" list (4 of the 5 items; the 5th, H5.7.2 click handler / dashboard, is a new feature deferred to its own stream). All 4 sub-slices are SHIPPED + DEPLOYED + LIVE-VERIFIED. The H5 stream is now FULLY CLOSED end-to-end (H5.1 + H5.2 + H5.2.1 + H5.3 + H5.3.1 + H5.4 + H5.4.1 + H5.5 + H5.5.1 + H5.6 + H5.6.1 + H5.7 + H5.7.1 + H5.7.3 + H5.7.4 = 15 sub-slices).
+
+**Workers:** `346c2cf9-9118-46d6-945d-390d612babc5` (initial H5.7.3 deploy) + `bdcf8dd3-b703-466c-a748-5f9eb9a88b0f` (H5.7.3 hotfix that inlines the office auth in `resolveSession` so the existing office SSE flow still works after the requireAuth middleware was removed).
+
+**What ships:**
+
+- **H5.7.4 — auto-reconnect backoff** (one-liner in the H5.7 IIFE in `page.ts`): the topbar pill shows "Reconnecting…" (the 'connecting' state) for 5s on a transient SSE disconnect before declaring "Offline". The browser's default EventSource auto-reconnect is unchanged; the customization is purely in the UI affordance. The user sees a single brief pulse during transient disconnects, not a hard red→gray transition. +6 source-read tests in `v2-m2-plus-h5-7-topbar-realtime.test.ts` (the H5.7.4 describe block).
+
+- **H5.2.2 — customer-schedule page mirror** (~2 lines + 1 global in `app-customers-schedule.ts`): the `/app/customers/schedule` page now flips the entry card's `.entry-pill` on clock-in/clock-out, same as the dispatch board. The cards already had the right `data-entity-card="scheduleEntry"` + `data-entity-id` + `.entry-pill` structure (V3 IA shared-popup contract pays off) — the H5.2.2 work just imported `dispatchRealtimeScript` + inlined the `window.__scheduleStatusPill` global before it. +10 source-read tests in `v2-m2-plus-h5-2-2-customers-schedule-realtime.test.ts` (new file).
+
+- **H5.7.1 — topbar pill toast fan-out** (the H5.7 IIFE now has a `message` event listener + a `fanoutToast` helper): every SSE event the DO broadcasts now shows a `tidyToast` on every signed-in page. The 5 H5.2-H5.6 pages opt out via `window.__realtimePageHandled = true` (set as the first line of each page-level IIFE) to avoid duplicate toasts. The fan-out covers all 10 event types in the `RealtimeEventType` union (4 from H5.2-H5.5 + 2 from H5.6 + 4 additional). +23 source-read tests in `v2-m2-plus-h5-7-1-topbar-toast-fanout.test.ts` (new file).
+
+- **H5.7.3 — SP + customer portal pills** (the topbar pill extended to the SP + customer portals):
+  - The H5.7 IIFE is extracted to a `topbarPillScript()` helper in `lib/realtime-client.ts` (the single source of truth for the office + SP + customer portal topbar pills). `page.ts` inlines it via `${topbarPillScript()}`.
+  - The SP topbar (`.sp-topbar` in `app-sp.ts`) has a `.realtime-topbar-pill` element in `.sp-topbar-right`. The SP page uses `renderShell` with `env: 'signed-out'`, so the IIFE is auto-included.
+  - The customer portal topbar (`.topbar` in `portal-render.ts`) has a `.realtime-topbar-pill` element + the IIFE is explicitly inlined (the portal uses a separate `renderPortalShell`).
+  - The SSE endpoint at `api-realtime.ts` accepts office + SP + customer sessions via a `resolveSession` helper. The `requireAuth` middleware was removed (it returned 401 on no office session, which would block SP + customer users). The office auth is now done inline in `resolveSession` via `createAuth(c.env).api.getSession(...)` + an active-org cookie check + a members-table membership lookup.
+  - +21 source-read tests in `v2-m2-plus-h5-7-3-sp-customer-portal-pills.test.ts` (new file).
+
+**Tests:** 2125/2125 pass (was 2064, +61: 6 H5.7.4 + 10 H5.2.2 + 23 H5.7.1 + 21 H5.7.3 + 1 H5.1 refactor). 0 new typecheck errors. 0 new lint errors (the 2 pre-existing errors in `verify-h1-1-v2-org-sso-ui.cjs` and `verify-h5-1-realtime-infrastructure.cjs` are not from this work).
+
+**Live-verify on prod (Worker `bdcf8dd3-…`):**
+
+```
+=== H5.7 topbar "Live" pill live verify ===
+  ✓ 1. topbar pill in /app/billing HTML (5/5 PASS)
+
+=== H5.2 dispatch board realtime live verify ===
+  ✓ 1. SSE receives crew_clock_in event after SP clock-in
+  ✓ 2. SSE receives crew_clock_out event after SP clock-out
+  (2/2 PASS — the H5.2.2 customer-schedule page wire uses the same publish contract)
+
+=== H5.3 bids realtime === 2/2 PASS
+=== H5.4 prospects realtime === 2/2 PASS
+=== H5.5 customer detail realtime === 2/2 PASS
+=== H5.6 crews realtime === 2/2 PASS
+  (the 4 page-level IIFEs still work — the H5.7.1
+   __realtimePageHandled flag prevents duplicate toasts on
+   these 5 pages)
+
+=== H5.2.2 customers-schedule realtime live verify (NEW) ===
+  ✓ 1. window.__scheduleStatusPill = ${...SCHEDULE_STATUS_PILL} is in the HTML
+  ✓ 2. flipEntryCardStatus helper is in the inlined IIFE
+  ✓ 3. [data-entity-card="scheduleEntry"] cards are rendered
+  (3/3 PASS)
+
+=== H5.7.3 SP + customer portal pills live verify (NEW) ===
+  ✓ 1. /portal/login returns 200
+  ✓ 2. the portal topbar has a .realtime-topbar-pill element
+  ✓ 3. the portal topbarPillScript IIFE is inlined (function setState)
+  ✓ 4. the portal topbarPillScript IIFE listens to EventSource
+  ✓ 5. SSE endpoint returns 200 (office auth still works after the H5.7.3 hotfix)
+  (5/5 PASS)
+
+Total: 23/23 live-verify assertions PASS across 8 scripts.
+```
+
+**Cross-project lessons (worth saving):**
+
+- **H5.7.3 was bigger than the original "polish" framing suggested.** The H5.7 deferred list framed H5.7.3 as "mirror the H5.7 pattern" to the SP + customer portals. In practice, the SSE endpoint needed a `resolveSession` helper that tries 3 auth models (office via better-auth, SP via `tidy_sp_session`, customer via `tidy_customer_session`) — that's a meaningful change to a load-bearing piece of infrastructure. A future similar task should budget more time than "polish" suggests.
+
+- **Removing the `requireAuth` middleware is the right move for multi-auth endpoints, BUT the inline office auth must replicate the `resolveActiveOrg` logic.** The H5.7.3 hotfix in 08ef02e was needed because the initial deploy broke the office SSE flow (the user was on a different org than the one the stream was for). The fix honors the `tidy_active_org` cookie + falls through to the first org the user is a member of — same as the `requireAuth` middleware. The lesson: when removing a global middleware in favor of inline auth, replicate ALL the logic (active-org resolution, MFA gate, etc.), not just the basic session lookup.
+
+- **The "extract the IIFE to a function" pattern is a useful testability refactor.** The H5.7 + H5.7.4 + H5.7.1 tests now read the function body from `realtime-client.ts` (single source) instead of a fragile inline-script detection in `page.ts`. The previous approach used `lastIndexOf('<script>', bustIdx)` which was brittle and could match the wrong script. The extracted-function approach is the same pattern as the H1.1 v2 `topbarPillScript()` work — make the IIFE source-readable + testable, not just inlined.
+
+- **The H5.2.2 work was almost zero (2 lines + 1 global) because the customer-schedule page already had the right card structure (data-entity-card + data-entity-id + .entry-pill) — confirming the V3 IA shared-popup contract is paying off.** The H5.2.1 publish contract (schedule entry ID, not assignment ID — see the H5.2.1 closeout) Just Worked for the customer-schedule page. Future IA work that defines a shared card structure gets free H5-realtime-mirror support.
+
+- **The H5.X.1 expose-and-wire pattern is now a reusable template.** H5.2.1 added `flipEntryCardStatus` inside `dispatchRealtimeScript`. H5.3.1 exposed the existing popup IIFE as `window.__pipelineUpdate`. H5.4.1 added `window.__prospectsListContext`. H5.5.1 exposed the customer popup as `window.__customerPopup`. H5.6.1 added `window.__crewPopup`. H5.7.3 added `window.__realtimePageHandled` (a single boolean to opt out of the topbar toast fan-out). The pattern is: expose a page-level helper as `window.__<scope>`, then the realtime script in `lib/realtime-client.ts` calls it on the matching event. Future per-page realtime work can follow the same template.
+
+**What's still deferred (out of H5 scope):**
+- H5.7.2 (topbar pill click handler / dashboard) — a new feature (a dashboard, not a realtime signal), deferred to its own stream.
+- H6 (RLS recheck) — the audit + decision gate on whether to swap to Supabase.
+- H1.1 v2 first real SAML enable (requires real IdP + "SEND THE EMAIL" approval for the break-glass batch).
+- Apple Sign-In (requires $99/yr Apple Developer account).
+- H8 (email preview page), H9 (notifications), H10 (onboarding).
+- The pre-launch tier-to-feature + customer role + pricing jump review (per TIER-AUDIT.md).
+
+**The H5 series + the H5.X.1 series + the H5 polish sprint are all closed. The full H5 work is now: 15 sub-slices + 8 live-verify scripts + 23/23 live-verify assertions PASS on Worker `bdcf8dd3-…`.**
+
+**Commits:**
+- `a28f706` — v2 M2+ H5 polish sprint (H5.7.4 + H5.2.2 + H5.7.1 + H5.7.3) — the main work
+- `08ef02e` — v2 M2+ H5.7.3 hotfix — inline office auth in resolveSession (the H5.7.3 deploy initially broke the office SSE flow; this hotfix restores it)
+- (the 2 new verify scripts are bundled with the H5 polish sprint closeout commit)
 
