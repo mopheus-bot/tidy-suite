@@ -177,7 +177,7 @@ appOrgSettings.get('/', async (c) => {
 });
 
 function renderOrgSettingsBody(
-  org: { id: string; name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null },
+  org: { id: string; name: string; emailFrom: string | null; resendDomainId: string | null; mailSlug: string | null; defaultTaxRateBps: number },
   domain: ResendDomain | null,
   domainError: string | null,
   fallbackFrom: string,
@@ -211,13 +211,8 @@ function renderOrgSettingsBody(
         ${switchOrgButton}
       </div>
       ${isOwner
-        // The H7d.10 `defaultTaxRateBps` field on the org doesn't
-        // surface in the inferred type from this Drizzle select —
-        // a known limitation when adding columns to existing
-        // tables. The runtime is correct (the column is on the
-        // schema); the cast is type-only.
-        ? renderOwnerForm(org as any, domain, domainError, fallbackFrom, mailDomain, mailFromPrefix, path2ActiveFrom)
-        : renderReadOnlyView(org as any, domain, domainError, fallbackFrom)}
+        ? renderOwnerForm(org, domain, domainError, fallbackFrom, mailDomain, mailFromPrefix, path2ActiveFrom)
+        : renderReadOnlyView(org, domain, domainError, fallbackFrom)}
       ${isOwner ? renderPath3Card(org, path3Enabled, path3) : ''}
     </div>
     ${orgPickerDialog}
