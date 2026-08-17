@@ -1,0 +1,41 @@
+-- Migration 0054: usage_events user_id index (H3a — activity page)
+--
+-- Per DB-HARDEN.md §3.3 (H3 plan, locked 2026-08-16):
+--   The H3 activity page has 4 filters: userId, type, from, to.
+--   The existing indexes on usage_events cover the org-scoped
+--   queries:
+--     - usage_events_org_created_idx on (org_id, created_at) — the
+--       "all events in the date range" hot path
+--     - usage_events_org_type_idx on (org_id, type) — the
+--       "filter by event type" hot path
+--   But neither covers the per-user query hot path
+--   ("what did user X do this week?", "user X's event count
+--   in the date range"). That path is a full table scan on
+--   usage_events (filtered by org_id + user_id + created_at).
+--
+--   This new index covers the per-user hot path:
+--     - usage_events_user_id_idx on (user_id, created_at)
+--       The leading column is user_id (the filter); the second
+--       is created_at (the ORDER BY for the page).
+--
+-- Why user_id is the leading column (not org_id):
+--   The activity page ALWAYS filters by user (the per-user
+--   breakdown card + the user filter dropdown). When a user
+--   filter is set, the query is:
+--     SELECT ... FROM usage_events
+--     WHERE org_id = ? AND user_id = ? AND created_at BETWEEN ? AND ?
+--   Drizzle/SQLite can use the (user_id, created_at) index
+--   for the user_id + created_at filter, then filter the
+--   smaller result set by org_id. With (org_id, user_id, ...)
+--   the index would be larger (more distinct org_id values
+--   than user_id values, in practice) and less selective.
+--
+--   For the "no user filter" path (the default), the existing
+--   (org_id, created_at) index handles it — this new index
+--   is just for the per-user path.
+--
+-- The index is small (one extra B-tree). For a busy org with
+-- 100K events over 2 years, the index is ~3-5MB.
+
+CREATE INDEX usage_events_user_id_idx
+  ON usage_events (user_id, created_at);

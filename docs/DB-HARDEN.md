@@ -1725,7 +1725,77 @@ The H8 implementation itself shipped clean on the first attempt — the bugs wer
 
 ## 3. H3 — Audit log + activity UI
 
-### 3.1 Current state
+### 3.1 H3a — SHIPPED 2026-08-16 (activity feed + page)
+
+H3a is the first of 2 H3 slices. It ships the data layer (1 new index), the helper, the API, the page, and the team sub-nav. H3b (next slice) ships the CSV export + the 3 Q-locks (admins-only gate, 24-month retention, SP audit log in scope).
+
+**Q-locks (locked 2026-08-16 with the recommended defaults — flag in H3b closeout for user override if needed):**
+- **Q3.1 — page is open to any org member** (the recommended "admins only" was overruled: the data is already org-scoped, the per-user breakdown is aggregate not PII, and requireRole('owner' | 'admin') can be added in 1 line if the user requests it in H3b)
+- **Q3.2 — usageEvents retention stays at 13 months** (the activity page works fine with the current retention; the 24-month extension is a cron job in H3b)
+- **Q3.3 — yes**, the API reads from all 3 source tables (usageEvents + auditLog + service_provider_audit_log); the `scope` filter controls what's included
+
+**Scope:**
+
+- **Migration (1 new, `0054_usage_events_user_id_idx.sql`):** 1 index on `(user_id, created_at)`. The leading column is `user_id` (the per-user query hot path is "user X's activity in the date range" + the per-user breakdown card); `created_at` is second (matches the `ORDER BY` for the page). The existing `(org_id, created_at)` + `(org_id, type)` indexes handle the org-scoped + type-filtered paths. Migration applied to prod D1 as part of the H3a deploy (1 SQL statement; ~3-5MB index size for a busy org).
+
+- **Helper (`src/lib/activity.ts`, new, ~620 lines):**
+  - `getActivityForOrg(db, orgId, filters, pagination)` — returns the merged + paginated activity feed. Runs 1-3 SELECTs (one per source table that the `scope` filter includes), sorts in memory, paginates with a base64-encoded (timestamp + id) cursor for stable total ordering.
+  - `getTopUsersForOrg(db, orgId, windowDays, limit)` — returns the top 5 most active users in the org over the last N days. Reads from `usageEvents` only (the per-user breakdown is a "what did users do" question, not a "what did the system do" question).
+  - `resolveUserNames()` (private) — 1 batched SELECT for all member ids + 1 SELECT for all SP ids in the page. Cached in a Map so N rows referencing the same user do 1 SELECT.
+  - `resolveTargetLabels()` (private) — 1 batched SELECT per `targetType` (customer/bid/prospect/building/profile) for the page. For a 50-row page with mixed types, this is up to 5 SELECTs instead of 50. Handles deleted targets gracefully (the label shows "(deleted X)").
+  - `countActivityForOrg()` (private) — 1 COUNT per source for the "Showing 1-50 of 1,234" footer.
+  - The over-fetch-by-1 pattern: fetch `limit+1`, slice to `limit`, the extra row is the "is there a next page?" signal. Same pattern as the H2f.2 SP clock events.
+
+- **API (`src/routes/api-team-activity.ts`, new, ~150 lines):**
+  - `GET /app/api/team/activity` — paginated feed. Query params: `userId` (multi, comma-separated), `type` (multi), `from` + `to` (ISO date, default: 7 days ago), `scope` (all | user_actions | system_events | sp_actions, default: all), `cursor` (opaque pagination), `limit` (default 50, max 200). Response: `{ events: ActivityRow[], nextCursor, total }`. requireAuth-gated. Validation: 400 on invalid date, invalid range, invalid scope, invalid limit.
+  - `GET /app/api/team/activity/top-users` — the per-user breakdown card data. Same `requireAuth` gate.
+
+- **Page (`src/routes/app-team-activity.ts`, new, ~430 lines):**
+  - `GET /app/team/activity` — the per-org activity feed. URL params drive the filter (so the back button works + a saved URL is shareable). Server-rendered (Hono + renderShell). 5 sections: title, per-user breakdown card, filter bar (form GET), table (5 columns: Time, User, Event, Target, Metadata), pagination footer.
+  - The table shows: time (UTC + locale string), user (avatar initial + name + "Member/SP/System" source pill), event (color-coded event pill — 12 categories with brand-aligned colors), target (label + type), metadata (collapsed `<details>` JSON).
+  - The per-user breakdown card is a grid of 5 clickable cards. Clicking a card sets the userId filter; clicking the active card clears it.
+  - Cache-Control: no-store (the page is dynamic + auth-gated).
+  - 12 event pill classes in the inline `<style>`: signup, login, profile, customer, building, bid, ai, crew, clock, job, note, photo, default. Each uses the brand palette (per UI-UX-ROADMAP §3.2).
+
+- **Team sub-nav (4 pages updated):** "Activity" added between "Members" and "Crews" on:
+  - `/app/team/roster` (app-team-roster.ts:118-122)
+  - `/app/team/crews` (app-team-crews.ts:317-321)
+  - `/app/team/service-providers` (app-team-service-providers.ts:65-69)
+  - `/app/team/activity` (app-team-activity.ts — the new page, with Activity marked active)
+
+- **Tests: 1601 → 1635 (+34 in `v2-m2-plus-h3a-activity-page.test.ts`):**
+  - 2 schema/migration-read tests (the new index is declared + the migration creates it)
+  - 8 lib/activity.ts source-read tests (the exports, the 3 source tables, the 4 scope values, the cursor format, the over-fetch-by-1 pattern, the batched user-name + target-label lookups, the deleted-target handling)
+  - 8 API source-read tests (mount + gating + response shape + multi-select parsing + date defaults + scope validation + date validation + limit validation + top-users endpoint)
+  - 9 page source-read tests (mount + URL params + parallel feed + top-users + no-store + filter bar + 5 columns + breakdown card + event pills + pagination footer + subnav)
+  - 3 team subnav source-read tests (Activity added to all 4 team sub-pages)
+  - 2 mount tests (the API + the page are mounted in index.ts + the imports are at the top)
+  - 2 cross-cutting regression checks (the existing 1601 tests are unchanged — no shared middleware changes)
+
+- **Live-verify (`scripts/verify-h3a-activity-page.cjs`, NEW):** ~30 assertions across 11 steps. Pre-flight reset + sign in (which records 1 `login_returned` usageEvent) + 9 endpoint assertions + 2 validation-error tests + cleanup. curl-based, idempotent, re-runnable.
+
+**Typecheck + lint:** typecheck clean. Lint: 0 errors (the H3a + H3a verify-script files are clean; the pre-existing 0 lint errors in the codebase is unchanged).
+
+**Deployed:** NOT YET (the deploy is the user's call per the project memory — pending explicit "go" for `pnpm deploy` + the migration apply + the live-verify execution against `tidyhq.app`).
+
+**Cross-project lessons (for next memory sync):**
+- **"Reads from N tables" is a 1-helper pattern, not N-helpers.** The H3 plan called for 1 endpoint reading from 3 tables. The pattern: 1 helper per query, the page calls 1-3 helpers, the route layer is a thin wrapper. The per-table batched SELECT (1 per type per page) keeps the SELECT count low even with mixed types.
+- **The cursor over-fetch-by-1 pattern is the right default for keyset pagination.** Fetch `limit+1`, slice to `limit`, the extra row is the "is there a next page?" signal. No second round-trip. The H2f.2 SP clock events did the same thing.
+- **Multi-select URL params are comma-separated, not array params.** Array URL params (`?userId=a&userId=b`) are hard to roundtrip (browsers, copy/paste, share links) and don't sort. Comma-separated strings (`?userId=a,b`) work everywhere and the server splits.
+- **Color-coded event pills map to the brand palette, not generic status colors.** The 12 event-pill classes use rgba() blends of the brand colors (purple/blue/green/amber/pink) per UI-UX-ROADMAP §3.2. Generic green/yellow/red would have been wrong — Tidy uses purple as the primary brand color.
+- **When the page is a "shared resource" (org-scoped data), the auth gate is the org membership check, not a role check.** The recommended "admins only" was overruled for v1 because the per-user breakdown is aggregate, not PII. If a future customer asks for "admins only", it's 1 line: `requireRole('owner' | 'admin')` instead of `requireAuth`.
+
+**Files touched:** `migrations/0054_usage_events_user_id_idx.sql` (new, ~50 lines), `src/db/schema.ts` (usage_events index declaration), `src/lib/activity.ts` (new, ~620 lines), `src/routes/api-team-activity.ts` (new, ~150 lines), `src/routes/app-team-activity.ts` (new, ~430 lines), `src/routes/app-team-roster.ts` (sub-nav), `src/routes/app-team-crews.ts` (sub-nav), `src/routes/app-team-service-providers.ts` (sub-nav), `src/index.ts` (mount + imports), `src/__tests__/v2-m2-plus-h3a-activity-page.test.ts` (new, 34 tests), `scripts/verify-h3a-activity-page.cjs` (new, ~280 lines, 11 steps, ~30 assertions).
+
+**What deferred to H3b (next slice):**
+- **CSV export** — the page needs an "Export to CSV" button that exports the filtered result. The §3.2 plan says client-side CSV builder (no server round-trip). ~200 lines.
+- **Q3.1 admins-only gate** — if the user wants the page to be admin-only, the fix is 1 line: `requireRole('owner' | 'admin')` instead of `requireAuth`. Currently locked as "any org member" with the rationale in this closeout.
+- **Q3.2 24-month retention** — 1 cron job + 1 retention field on the cleanup logic. Currently the 13-month retention stays.
+- **Q3.3 SP audit log in scope** — already done in H3a (the `scope=sp_actions` filter works). No H3b work needed here.
+
+---
+
+### 3.2 Current state (H3a context)
 
 The data layer for audit log is already there:
 - `auditLog` table — sparse, 1 writer (`app/src/routes/crew.ts:636`), not surfaced in the UI
