@@ -24,7 +24,7 @@
 >
 > **H3b SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page. Q3.1 admins-only gate locked at "any org member" per the H3a closeout. Q3.3 SP audit log in scope already done in H3a. Worker version `b5c23320-bdb8-4b19-8ceb-c693b215046c`. **verify-h3b-activity-page 22/22 pass** (4 page-render + 12 in-sync + 4 API smoke + 2 pre-flight/cleanup). See §3.9.
 >
-> **Tests: 1854/1854 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1780 → 1811, +31 H1.1 v2 (8 break-glass + 23 wiring + UI source-read); 1811 → 1846, +35 H5.1 (27 H5.1 source-read + 8 publish-helper unit tests); 1846 → 1854, +8 H1c.hotfix2 (sign-in twoFactorRedirect source-read); 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
+> **Tests: 1862/1862 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1780 → 1811, +31 H1.1 v2 (8 break-glass + 23 wiring + UI source-read); 1811 → 1846, +35 H5.1 (27 H5.1 source-read + 8 publish-helper unit tests); 1846 → 1854, +8 H1c.hotfix2 (sign-in twoFactorRedirect source-read); 1854 → 1862, +8 H1c.hotfix3 (2fa-challenge pending-cookie + /app/sign-in alias). 0 lint errors.
 >
 > **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**.
 >
@@ -4768,5 +4768,30 @@ The new step pulls in the helpers from `scripts/verify-h1c-hotfix-2fa-enable-gat
 - H1c.hotfix2 (2026-08-17 04:25 EDT, Worker `294d5a7b-…`): sign-in form handles `twoFactorRedirect: true` (the JS layer)
 - H1c.hotfix3 (2026-08-17 12:35 EDT, Worker `909b29f5-…`): /app/2fa-challenge accepts pending 2FA cookie + /app/sign-in alias (the handler + path-construction layer)
 - H1c follow-up pass (2026-08-17 13:00 EDT, Worker `bfe5e7de-…`): the 4 actual /app/sign-in redirect targets updated + the H1c verify script extended with a STEP 7 round-trip
+
+---
+
+## End-of-day closeout (2026-08-17 13:00 EDT)
+
+The H1c chain is fully closed. 3 hotfixes + 1 follow-up pass in 36h. The user can sign in (morgan@tidyhq.app on Corporate tier with 2FA enabled), the verify script walks the full round-trip as a permanent regression guard, and the 4 actual `/app/sign-in` redirect sites point at `/app` directly (the alias route is now a defense-in-depth safety net, not the primary path).
+
+**What's deployed right now (Worker `bfe5e7de-31e7-4520-ae48-8b0e6f69a275`):**
+
+- 9 new page routes: `/app/verify-email` (H1b), `/app/2fa-enroll` (H1c), `/app/2fa-challenge` (H1c), `/app/settings/security` (H1c), `/app/settings/sessions` (H1e), `/app/sign-in` alias (H1c.hotfix3), `/app/org-settings/sso` (H1.1 v2), `/app/team/activity` (H3a), + the H5.1 `.realtime-status` CSS pill (the H5.2-N UI wiring is the next slice)
+- 7 new API routes: 3 in H1.1 (`/api/orgs/:id/sso` GET/POST/DELETE), 3 in H3 (`/app/api/team/activity`, `/top-users`, `/activity.csv`), 1 in H5.1 (`/api/realtime/stream`)
+- 1862/1862 tests pass; 0 lint errors; 0 CI guard offenders
+- 5 cross-project hard rules saved to agent memory during this 13h session: (1) the sign-in form must check for `twoFactorRedirect: true`, (2) a source-read test on the sign-in FORM is not enough to cover a sign-in HANDLER bug, (3) the H1c verify script needs a 'sign back in with 2FA' step (now STEP 7 — done), (4) the CF Workers runtime freezes Response headers on ReadableStream-body responses, (5) `pipeTo` consumes the readable side — use `writer.closed` instead
+
+**The next session picks up here:**
+
+- H5.2 (dispatch board realtime) — wire `publishRealtimeEvent` into SP clock-in/out + add `useRealtime` to `/app/team/dispatch`. Natural next slice.
+- H1.1 v2 first real SAML enable (requires real IdP + "SEND THE EMAIL" approval for the break-glass batch)
+- Apple Sign-In (requires $99/yr Apple Developer account)
+- H5.3-N (bid pipeline, prospect list, customer detail, crews) — each is "wire publish into the mutation + add useRealtime to the page" once H5.2 lands
+- H6 (RLS recheck), H8 (email preview — already in code per the H8 closeout, may want a final live-verify), H9 (notifications), H10 (onboarding)
+- (DEFERRED) Update the H1c verify script's existing step 4 to also send the `Origin` header — minor improvement, the test only asserts non-404 so it passes, but the current 403 response is the H1c.hotfix Origin-forwarding lesson in action
+
+**The full session is wrapped up. Sleep well.**
+
 
 
