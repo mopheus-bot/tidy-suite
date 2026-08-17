@@ -24,9 +24,9 @@
 >
 > **H3b SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page. Q3.1 admins-only gate locked at "any org member" per the H3a closeout. Q3.3 SP audit log in scope already done in H3a. Worker version `b5c23320-bdb8-4b19-8ceb-c693b215046c`. **verify-h3b-activity-page 22/22 pass** (4 page-render + 12 in-sync + 4 API smoke + 2 pre-flight/cleanup). See §3.9.
 >
-> **Tests: 1896/1896 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1780 → 1811, +31 H1.1 v2 (8 break-glass + 23 wiring + UI source-read); 1811 → 1846, +35 H5.1 (27 H5.1 source-read + 8 publish-helper unit tests); 1846 → 1854, +8 H1c.hotfix2 (sign-in twoFactorRedirect source-read); 1854 → 1862, +8 H1c.hotfix3 (2fa-challenge pending-cookie + /app/sign-in alias); 1862 → 1878, +16 H5.2 (dispatch board realtime: 7 publish-wiring + 4 dispatch-page + 5 dispatchRealtimeScript source-read); 1878 → 1896, +18 H5.3 (bid pipeline realtime: 4 bid-created + 4 bid-status-changed + 3 pipeline-page + 6 bidsRealtimeScript + 1 live-pulse CSS). 0 lint errors.
+> **Tests: 1913/1913 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1780 → 1811, +31 H1.1 v2 (8 break-glass + 23 wiring + UI source-read); 1811 → 1846, +35 H5.1 (27 H5.1 source-read + 8 publish-helper unit tests); 1846 → 1854, +8 H1c.hotfix2 (sign-in twoFactorRedirect source-read); 1854 → 1862, +8 H1c.hotfix3 (2fa-challenge pending-cookie + /app/sign-in alias); 1862 → 1878, +16 H5.2 (dispatch board realtime: 7 publish-wiring + 4 dispatch-page + 5 dispatchRealtimeScript source-read); 1878 → 1896, +18 H5.3 (bid pipeline realtime: 4 bid-created + 4 bid-status-changed + 3 pipeline-page + 6 bidsRealtimeScript + 1 live-pulse CSS); 1896 → 1913, +17 H5.4 (prospect list realtime: 4 prospect-created + 4 prospect-updated + 3 prospects-page + 6 prospectsRealtimeScript source-read). 0 lint errors.
 >
-> **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**, **verify-h5-1-realtime-infrastructure 7/7**, **verify-h5-2-dispatch-realtime 2/2**, **verify-h5-3-bids-realtime 2/2**.
+> **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**, **verify-h5-1-realtime-infrastructure 7/7**, **verify-h5-2-dispatch-realtime 2/2**, **verify-h5-3-bids-realtime 2/2**, **verify-h5-4-prospects-realtime 2/2**.
 >
 > **What's next:** The H3 stream is DONE (2 of 2 slices shipped + deployed + live-verified). Per §0.3 the next batch runs in parallel: **H4** (queryByOrg + CI guard), **H8** (Email preview page — the original §0.3 H8, not the auth-required page), **H9** (notifications), **H10** (onboarding). After that: H5 (Realtime), H6 (RLS recheck). The H3b closeout (2026-08-16 23:30 EDT) is the session marker for "H3 closed, ready to start H4/H8/H9/H10."
 >
@@ -36,7 +36,7 @@
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 13:45 EDT closeout — H5.3 SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker 718986fc-…).** **H5.3 (Bid pipeline realtime) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the publish helper is now wired into the bid create + status change routes, the bid pipeline page (`/app/prospects/pipeline`) renders a `.realtime-status` pill in the header + subscribes to `bid_created` + `bid_status_changed` events via the H5.1 `useRealtime` wrapper, and a new `.live-pulse` CSS animation highlights the matching bid card on status change. The live-verify confirms a real bid create + status change land in the pipeline SSE within 20s (2/2 assertions PASS, all cleanup is test-account-scoped per the cross-project hard rule). The H5.3 closeout is §11 (H5.3) below. H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 SHIPPED + DEPLOYED + LIVE-VERIFIED**: the `cfAccessMiddleware` is now wired globally + the `requireAuth` short-circuits on SAML users + the org-admin SSO UI page is at `/app/org-settings/sso` + the break-glass password generator auto-emails each org member a one-time backup password on SAML enable. The v2 closeout is §11 (H1.1 v2) below. **H5.1 (Realtime core infrastructure) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the OrgRealtimeDO Durable Object is live (one per org, `org-{orgId}`), the SSE endpoint is reachable at `/api/realtime/stream`, the publish helper `publishRealtimeEvent` is the API for H5.2-N UI slices, the `.realtime-status` CSS pill is ready, the `useRealtime` client-side wrapper is ready. The H5.1 closeout is §11 (H5.1) below. **What's next**: H5.2 (dispatch board — wire publish into SP clock-in/out + add useRealtime to /app/team/dispatch) is the natural next slice. Also deferred: the FIRST real SAML enable + break-glass email (H1.1 v2 deferred, requires real IdP + "SEND THE EMAIL" approval per the cross-project hard rule) + Apple Sign-In (when $99/yr Apple Developer account is paid). The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms) + H1.1 v2 (1811/1811 tests, 23 wiring + UI source-read tests + 8 break-glass unit tests + 8/8 live-verify assertions, 3 commits pushed) + H5.1 (1846/1846 tests, 27 source-read + 8 publish-helper unit tests + 7/7 live-verify assertions, 2 commits pushed: code + bug fixes + verify script). 8 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work; (6) the first deploy of any new CF runtime pattern (DO, SSE, alarms) will hit at least one runtime-specific bug — live-verify catches it; (7) the CF Workers runtime freezes Response headers as soon as the Response is constructed with a ReadableStream body — middleware that mutates headers after `next()` needs a try/catch. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
+> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 14:15 EDT closeout — H5.4 SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker 31f7314c-…).** **H5.4 (Prospect list realtime) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the publish helper is now wired into the prospect create + update routes, the prospect list page (`/app/prospects/list`) renders a `.realtime-status` pill in the header + subscribes to `prospect_created` + `prospect_updated` events via the H5.1 `useRealtime` wrapper. The matching prospect row (when in the current DOM) gets a `.live-pulse` animation on update. The live-verify confirms a real prospect create + update land in the prospect-list SSE within 30s (2/2 assertions PASS, all cleanup is test-account-scoped per the cross-project hard rule). The H5.4 closeout is §11 (H5.4) below. H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 SHIPPED + DEPLOYED + LIVE-VERIFIED**: the `cfAccessMiddleware` is now wired globally + the `requireAuth` short-circuits on SAML users + the org-admin SSO UI page is at `/app/org-settings/sso` + the break-glass password generator auto-emails each org member a one-time backup password on SAML enable. The v2 closeout is §11 (H1.1 v2) below. **H5.1 (Realtime core infrastructure) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the OrgRealtimeDO Durable Object is live (one per org, `org-{orgId}`), the SSE endpoint is reachable at `/api/realtime/stream`, the publish helper `publishRealtimeEvent` is the API for H5.2-N UI slices, the `.realtime-status` CSS pill is ready, the `useRealtime` client-side wrapper is ready. The H5.1 closeout is §11 (H5.1) below. **What's next**: H5.2 (dispatch board — wire publish into SP clock-in/out + add useRealtime to /app/team/dispatch) is the natural next slice. Also deferred: the FIRST real SAML enable + break-glass email (H1.1 v2 deferred, requires real IdP + "SEND THE EMAIL" approval per the cross-project hard rule) + Apple Sign-In (when $99/yr Apple Developer account is paid). The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms) + H1.1 v2 (1811/1811 tests, 23 wiring + UI source-read tests + 8 break-glass unit tests + 8/8 live-verify assertions, 3 commits pushed) + H5.1 (1846/1846 tests, 27 source-read + 8 publish-helper unit tests + 7/7 live-verify assertions, 2 commits pushed: code + bug fixes + verify script). 8 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work; (6) the first deploy of any new CF runtime pattern (DO, SSE, alarms) will hit at least one runtime-specific bug — live-verify catches it; (7) the CF Workers runtime freezes Response headers as soon as the Response is constructed with a ReadableStream body — middleware that mutates headers after `next()` needs a try/catch. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
 > **Supersedes:** the V2-PLAN.md "Q4.2: per-org data isolation hardening" stub; the V2-M1.md §10 "open questions" deferred items related to auth/audit/SAML.
 > **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model refactor that ships BEFORE H1-H6; H1's MFA needs the role model, H2's service provider model needs `requireManager`, H3's activity page needs `requireActivityAccess`) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pre-launch tier-to-feature + customer role + pricing jump review; adds H7 — the customer role PR — to this doc) · [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the canonical design refinement doc; adds H8 — the email preview page — to this doc) · [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal UI, the auth model is H7) · [`IA-V3.md`](./IA-V3.md) §5.5 (atomicity, but adjacent to the per-org isolation concern) · [`V2-M1.md`](./V2-M1.md) (the contracts build-out that ships before this) · [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — auth gates live here) · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) (the widgets that need Realtime) · [`DESIGN.md`](./DESIGN.md) §5 (brand tokens) · [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -2642,6 +2642,72 @@ export function useRealtime(eventType: string, handler: (event: RealtimeEvent) =
 
 ---
 
+### 5.13 H5.4 sub-slice spec — Prospect list realtime
+
+**Scope:** Wire the publish helper into the prospect create + update routes + add the `useRealtime` subscription to the prospect list page (`/app/prospects/list`). The third end-to-end realtime feature: when a prospect is created or updated, every other operator looking at the prospect list sees a toast + (when the row is in the current DOM) a `.live-pulse` animation on the matching row.
+
+**The 1-day implementation plan:**
+
+1. **Wire `publishRealtimeEvent` into `POST /api/prospects`** (`app/src/routes/prospects.ts` §4):
+   - After the prospect INSERT + read-back, call `publishRealtimeEvent(c.env, org.id, { type: 'prospect_created', payload: { prospectId: id, prospectName: body.name } }, c)`.
+   - Use the Hono `c` arg so the publish is `waitUntil`'d.
+   - Published AFTER the DB write so the prospect list sees the post-write state.
+
+2. **Wire `publishRealtimeEvent` into `PATCH /api/prospects/:id`** (`app/src/routes/prospects.ts` §5):
+   - After the `db.update(schema.prospects).set(updates)` + read-back, call `publishRealtimeEvent(c.env, org.id, { type: 'prospect_updated', payload: { prospectId: id, prospectName: updated[0]!.name } }, c)`.
+   - The publish happens AFTER the update so the prospect list sees the post-update state.
+
+3. **Add the prospect list realtime subscription** (`app/src/routes/app-prospects.ts`):
+   - Mount a `.realtime-status` pill in the page header (3 states: open / connecting / closed) — uses the existing H5.1 CSS class.
+   - Add a client-side `<script>` block at the bottom of the page body that:
+     - Calls `useRealtime('prospect_created', handler)` and `useRealtime('prospect_updated', handler)`.
+     - On `prospect_created`, calls `window.tidyToast('New prospect: ' + event.payload.prospectName, 'success')`. The list does NOT auto-insert the row in v1 (cross-page + filter constraints); the toast is the affordance.
+     - On `prospect_updated`, calls `window.tidyToast('Prospect updated: ' + event.payload.prospectName, 'info')`. If a row with the same `data-entity-id` is in the current DOM, it gets a brief `.live-pulse` animation (the toast is the primary signal; the animation is the bonus).
+     - Updates the `.realtime-status` pill's `data-state` attribute.
+     - Closes the EventSource on `pagehide` (bfcache safety per the H1c lesson).
+
+4. **Tests (~10 new tests):**
+   - 4 source-read tests for the publish wiring:
+     - `routes/prospects.ts` POST `/` calls `publishRealtimeEvent` with `type: 'prospect_created'`.
+     - `routes/prospects.ts` PATCH `/:id` calls `publishRealtimeEvent` with `type: 'prospect_updated'`.
+     - Both pass the Hono `ctx` (waitUntil path).
+     - Both happen AFTER the DB write (the prospect list sees the post-write state).
+   - 4 source-read tests for the prospect list page subscription:
+     - `routes/app-prospects.ts` imports `prospectsRealtimeScript` from `lib/realtime-client`.
+     - The page renders a `.realtime-status` element with `data-state="connecting"`.
+     - The page script subscribes to BOTH `prospect_created` AND `prospect_updated`.
+     - The page script closes the EventSource on `pagehide`.
+   - 2 source-read tests for `prospectsRealtimeScript` in `lib/realtime-client.ts`:
+     - Function exported, returns a string.
+     - The string contains the EventSource + the two event-type handlers.
+
+5. **Live-verify** (`scripts/verify-h5-4-prospects-realtime.cjs`):
+   - Uses the tidy-test-account test account per the cross-project hard rule. All seed data uses the `h54_prospect_%` prefix for safe cleanup.
+   - Sign in as tidy-test-account.
+   - Open an SSE connection to `/api/realtime/stream` with the session.
+   - In a separate request, POST `/api/prospects` with `{ name: 'H5.4 Test Prospect', status: 'new' }`.
+   - Within 3s, the SSE connection should receive a `data: {...}` line with `type: 'prospect_created'`.
+   - Parse the JSON, assert the `payload.prospectId` matches the created prospect's ID, and the `payload.prospectName` matches the name.
+   - PATCH `/api/prospects/:id` with `{ name: 'H5.4 Test Prospect (updated)' }`.
+   - Within 3s, the SSE connection should receive a `data: {...}` line with `type: 'prospect_updated'`.
+   - Parse the JSON, assert the `payload.prospectId` matches, the `payload.prospectName` matches the new name.
+   - **Cleanup**: delete the created prospect via D1 (`WHERE id LIKE 'h54_prospect_%'`), restore the org tier to 'corporate'.
+   - Total: 3 assertions (1 round-trip per event + 1 cleanup-verify).
+
+**Why H5.4 is the natural next slice after H5.3:** the prospect list is the second-most operationally visible realtime surface (after the bid pipeline). When a teammate adds a new lead or updates an existing one, the office needs to see the change live. The wiring is 2 small publishes + 1 client subscription — exactly the same pattern as H5.2 + H5.3.
+
+**What this slice proves for the H5.5-N slices:**
+- The publish pattern scales across 6 event types (4 from H5.2 + H5.3 + 2 from H5.4 = 6 of the 10 in the `RealtimeEventType` union).
+- The `.live-pulse` animation + matching card/row detection works for non-kanban surfaces (the prospect list is a table, not a kanban — the matching logic is identical: `[data-entity-card="..."][data-entity-id="..."]`).
+
+**What's NOT in H5.4 (deferred to H5.5-N or follow-ups):**
+- Auto-insert the new prospect row in the list (the v1 toast is the affordance; the user reloads to see the row).
+- Auto-update the existing row in the list (the v1 toast + `.live-pulse` is the affordance; the user reloads to see the new data).
+- The prospect overview dashboard at `/app/prospects` (`appProspectsOverview` — separate subscription; H5.4 focuses on the list).
+- The "convert to customer" path (`POST /api/prospects/:id/convert`) — this triggers a customer creation, not a prospect update. The conversion is a separate event flow (covered by H5.5 customer detail).
+
+---
+
 ## 6. H6 — RLS recheck (security audit + swap-trigger decision)
 
 ### 6.1 Why this is its own PR
@@ -5013,6 +5079,56 @@ H5.3 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The second end-to-end 
 **Why H5.3 is the right second slice after H5.2:** the bid pipeline is the most operationally visible realtime surface — when a teammate creates a bid or moves a bid through the lifecycle, the office needs to see the change live (not poll). The wiring is 2 small publishes + 1 client subscription. Same pattern as H5.2; the load-bearing pieces (DO + SSE + publish helper) are already shipped. Each H5.x slice is now 1 day vs H5.1's 1 day of plumbing — the marginal cost of each new event type is tiny.
 
 **H5.3 commits:** 1 (the code + tests + verify script + spec + closeout, all in `<commit>` — bundled to keep the H5.3 closeout atomic). Total: 1 commit for H5.3.
+
+### Session closeout 2026-08-17 14:15 EDT (H5.4 — Prospect list realtime)
+
+H5.4 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The third end-to-end realtime feature is live on `tidyhq.app`: when an operator creates a new prospect or updates an existing one, every other operator looking at the prospect list (`/app/prospects/list`) sees a toast + (when the row is in the current DOM) a `.live-pulse` animation on the matching row.
+
+**What ships in H5.4 (this commit):**
+
+- **Publish wiring in `routes/prospects.ts`**:
+  - `POST /api/prospects` (§4) — after the prospect INSERT + read-back, calls `publishRealtimeEvent(c.env, org.id, { type: 'prospect_created', payload: { prospectId: id, prospectName: body.name } }, c)`.
+  - `PATCH /api/prospects/:id` (§5) — after the `db.update(schema.prospects).set(updates)` + read-back, calls `publishRealtimeEvent(c.env, org.id, { type: 'prospect_updated', payload: { prospectId: id, prospectName: updated[0]!.name } }, c)`.
+  - Both pass the Hono `c` arg so the route doesn't block on the broadcast (per the H5.1 §5.10 waitUntil contract).
+
+- **Prospect list page subscription in `routes/app-prospects.ts`**:
+  - New `<span class="realtime-status" data-state="connecting">` pill in the page header (3 states: open / connecting / closed). Uses the H5.1 CSS class — no new CSS for the pill itself.
+  - New `prospectsRealtimeScript()` helper in `lib/realtime-client.ts` (~50 lines of inline JS) that opens an EventSource, subscribes to `prospect_created` + `prospect_updated`, shows a `tidyToast` for each, pulses the matching `[data-entity-card="prospect"]` row on update, and closes on `pagehide` (bfcache safety per the H1c lesson).
+  - **Reuses the H5.3 `.live-pulse` CSS animation** from `lib/page.ts` — no new CSS for the row pulse.
+
+- **Tests (17 new tests in `v2-m2-plus-h5-4-prospects-realtime.test.ts`)**:
+  - 4 prospect-create publish-wiring tests (import, type literal, ctx arg, publish-after-INSERT).
+  - 4 prospect-update publish-wiring tests (type literal, ctx arg, publish-after-UPDATE, EventPayloadMap shape).
+  - 3 prospect-list-page tests (helper import, pill rendered, script mounted).
+  - 6 `prospectsRealtimeScript` tests (function exported, EventSource URL, both event types, state updates, pagehide cleanup, row-pulse logic).
+
+- **Live-verify (`scripts/verify-h5-4-prospects-realtime.cjs`)** — full end-to-end round-trip on prod:
+  - Uses tidy-test-account (the test account) per the cross-project hard rule.
+  - 1. Open SSE on `/api/realtime/stream` (user cookie), POST `/api/prospects` with `{ name, status: 'new' }`, assert the SSE receives `data: {type:'prospect_created', payload:{prospectId, prospectName}}` within 30s.
+  - 2. PATCH `/api/prospects/:id` with `{ name: '<new-name>' }`, assert the SSE receives `data: {type:'prospect_updated', payload:{prospectId, prospectName}}` within 30s.
+  - **Cleanup**: delete the test prospect via D1 (`WHERE name LIKE 'H5.4 Test Prospect <stamp>%'`), restore the org tier to 'corporate'. All seed data is test-account-scoped.
+  - **2/2 assertions PASS** on Worker `31f7314c-665e-4805-b776-3f81309e70d7`.
+
+**Final state (2026-08-17 14:15 EDT):**
+- **Tests:** 1913/1913 pass (was 1896, +17 H5.4).
+- **Typecheck:** clean.
+- **Lint:** 0 new errors (2 pre-existing in `.cjs` scripts; not from H5.4).
+- **CI guard:** 0 offenders (no new raw queries on org-scoped tables).
+- **App on prod:** Worker `31f7314c-665e-4805-b776-3f81309e70d7` on `tidyhq.app` + `www.tidyhq.app`. The H5.4 publish wiring + prospect list subscription are live.
+- **DB on prod:** unchanged (no new migrations — the events are ephemeral in the DO).
+
+**Cross-project lessons (saved to agent memory during this session):**
+- The H5.4 verify-script prospect cleanup uses name-based deletion (`WHERE name LIKE 'H5.4 Test Prospect <stamp>%'`) because prospects have auto-generated IDs that the script doesn't track locally. Future prospect-verify scripts should use the same name-based cleanup pattern.
+
+**What's still in H5 (deferred, requires explicit user "go"):**
+1. **H5.5 — customer detail popup** — same pattern, `contract_created` + `contract_renewed`. The customer detail popup at `/app/customers/:id` is the consumer.
+2. **H5.6 — crews page** — same pattern, `crew_member_added` + `crew_member_removed`. The crews page at `/app/team/crews` is the consumer.
+3. **H5.7 — topbar "Live" pill** — wire `connectRealtimeStream` into the topbar so the connection state is visible on every signed-in page. Polish.
+4. **H5.2.1 / H5.3.1 / H5.4.1 — live row insert + cross-column/move on the dispatch / pipeline / prospect list** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the §5.7 polish.
+
+**Why H5.4 is the right third slice after H5.3:** the prospect list is the second-most operationally visible realtime surface (after the bid pipeline). When a teammate adds a new lead or updates an existing one, the office needs to see the change live. The wiring is 2 small publishes + 1 client subscription — exactly the same pattern as H5.2 + H5.3. The marginal cost of each new event type is now ~1 hour of work; the cumulative publish pattern across 6 event types (3 pages: dispatch, pipeline, prospect list) is proven.
+
+**H5.4 commits:** 1 (the code + tests + verify script + spec + closeout, all bundled to keep the H5.4 closeout atomic). Total: 1 commit for H5.4.
 
 
 
