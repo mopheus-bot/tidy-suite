@@ -13,6 +13,7 @@
  *        call)
  *     3. GET /app/team/activity — verify the page renders
  *        with the filter bar + table + per-user breakdown
+ *        (post-polish: wrapped in renderShell + V3 topnav)
  *     4. GET /app/api/team/activity — verify the JSON API
  *        returns events with the expected shape
  *     5. GET /app/api/team/activity?userId=... — verify
@@ -23,9 +24,18 @@
  *        verify the scope filter narrows the result
  *     8. GET /app/api/team/activity/top-users — verify
  *        the per-user breakdown card
- *     9. GET /app/team/activity (no params) — verify the
- *        default view (last 7 days, all scopes)
- *     10. Cleanup: restore the org tier
+ *     9. GET /app/api/team/activity?from=...&to=... —
+ *        verify the date range filter
+ *     10. GET /app/api/team/activity — verify the
+ *         validation errors (invalid scope, invalid limit)
+ *     10b. Cross-table cursor (H3a polish 2026-08-16):
+ *          insert 1 usageEvent + 1 auditLog at the same
+ *          timestamp, paginate, verify both rows come
+ *          back. The source-aware cursor is the fix.
+ *     10c. Page renders inside the V3 topnav shell
+ *          (H3a polish 2026-08-16): the topbar class
+ *          renders + no-store is set.
+ *     11. Cleanup: restore the org tier
  *
  * curl-based (no Playwright). Idempotent. Re-runnable.
  *
@@ -270,6 +280,110 @@ async function main() {
     'invalid limit (>200) returns 400',
     invalidLimitResp.status === 400,
     `status=${invalidLimitResp.status}`
+  );
+
+  // ------------------------------------------------------------------
+  // 10b. Cross-table cursor (H3a polish fix, 2026-08-16) —
+  //      insert 1 row into usageEvents + 1 row into auditLog
+  //      at the SAME timestamp, paginate, and verify both
+  //      rows come back (was: the second row could be
+  //      skipped because the cursor's id lex-comparison
+  //      was meaningless across tables). The fix added a
+  //      `source` discriminator to the cursor.
+  // ------------------------------------------------------------------
+  console.log('');
+  console.log('10b. Cross-table cursor — same-timestamp rows across tables');
+  const sharedTsMs = Date.now() + 5_000; // 5s in the future to dodge any clock-skew
+  // 1 usageEvents row (created_at is timestamp_ms, so the
+  // value is ms-since-epoch, NOT seconds).
+  d1Exec(
+    `INSERT INTO usage_events (id, org_id, user_id, type, metadata, created_at) ` +
+    `VALUES ('verify-cursor-usage-${STAMP}', '${orgId}', '${TEST_USER_ID}', 'login_returned', ` +
+    `'{"_verify": "cursor-test-${STAMP}"}', ${sharedTsMs});`
+  );
+  // 1 auditLog row at the same timestamp (target_type +
+  // target_id are nullable; we leave them NULL).
+  d1Exec(
+    `INSERT INTO audit_log (id, org_id, actor_id, action, metadata, created_at) ` +
+    `VALUES ('verify-cursor-audit-${STAMP}', '${orgId}', '${TEST_USER_ID}', 'crew_invited', ` +
+    `'{"_verify": "cursor-test-${STAMP}"}', ${sharedTsMs});`
+  );
+  // Page 1 with limit=1 — should return the first row + a nextCursor
+  const cursorPage1Resp = await fetch(
+    `${BASE}/app/api/team/activity?from=${new Date(sharedTsMs - 1000).toISOString()}` +
+      `&to=${new Date(sharedTsMs + 10_000).toISOString()}&scope=all&limit=1`,
+    { headers: { cookie: memberCookie, accept: 'application/json' } }
+  );
+  const cursorPage1Json = (await cursorPage1Resp.json()) as {
+    events: Array<{ id: string; source: string; timestamp: number }>;
+    nextCursor: string | null;
+    total: number;
+  };
+  expect(
+    'cross-table page 1 returns 1 row',
+    cursorPage1Json.events.length === 1,
+    `got ${cursorPage1Json.events.length} rows: ${JSON.stringify(cursorPage1Json.events)}`
+  );
+  expect(
+    'cross-table page 1 has a nextCursor',
+    typeof cursorPage1Json.nextCursor === 'string' && cursorPage1Json.nextCursor.length > 0,
+    `nextCursor=${cursorPage1Json.nextCursor}`
+  );
+  // Page 2 with the cursor — should return the OTHER row (different source)
+  const cursorPage2Resp = await fetch(
+    `${BASE}/app/api/team/activity?from=${new Date(sharedTsMs - 1000).toISOString()}` +
+      `&to=${new Date(sharedTsMs + 10_000).toISOString()}&scope=all&limit=1&cursor=${encodeURIComponent(cursorPage1Json.nextCursor ?? '')}`,
+    { headers: { cookie: memberCookie, accept: 'application/json' } }
+  );
+  const cursorPage2Json = (await cursorPage2Resp.json()) as {
+    events: Array<{ id: string; source: string; timestamp: number }>;
+  };
+  expect(
+    'cross-table page 2 returns the OTHER row (not the same as page 1)',
+    cursorPage2Json.events.length === 1 && cursorPage2Json.events[0]!.id !== cursorPage1Json.events[0]!.id,
+    `page1 id=${cursorPage1Json.events[0]?.id} page2 id=${cursorPage2Json.events[0]?.id}`
+  );
+  expect(
+    'cross-table page 2 has the other source (was the bug — the source-aware cursor)',
+    cursorPage2Json.events[0]!.source !== cursorPage1Json.events[0]!.source,
+    `page1 source=${cursorPage1Json.events[0]?.source} page2 source=${cursorPage2Json.events[0]?.source}`
+  );
+  // Cleanup the verify rows
+  d1Exec(
+    `DELETE FROM usage_events WHERE id = 'verify-cursor-usage-${STAMP}'; ` +
+    `DELETE FROM audit_log WHERE id = 'verify-cursor-audit-${STAMP}';`
+  );
+
+  // ------------------------------------------------------------------
+  // 10c. Page renders with the V3 topnav + renderShell (H3a polish
+  //      page-shell fix, 2026-08-16). The page used to ship its
+  //      own <!doctype html> + inline <style> + hand-rolled
+  //      team subnav, breaking the V3 brand consistency. After
+  //      the fix, the page is wrapped in renderShell (which
+  //      includes the topbar + bfcache refresh + sign-out +
+  //      app footer) + the shared .team-subnav class.
+  // ------------------------------------------------------------------
+  console.log('');
+  console.log('10c. Page renders inside the V3 topnav shell');
+  // The page assertion in step 3 already covers the page
+  // returning 200 + the activity-table + filter-bar +
+  // team-subnav. Here we add 2 V3-shell-specific
+  // assertions: the V3 topbar (the role chip + the parent
+  // tabs) renders, and the page sets no-store (the
+  // bfcache invalidation is wired in renderShell).
+  const shellPageResp = await fetch(`${BASE}/app/team/activity?b=${Date.now()}`, {
+    headers: { cookie: memberCookie, accept: 'text/html' },
+  });
+  const shellPageBody = await shellPageResp.text();
+  expect(
+    'page renders inside the V3 topnav shell (has the topbar class)',
+    shellPageBody.includes('class="topbar"') || shellPageBody.includes('class="topbar '),
+    'topbar class missing from rendered HTML'
+  );
+  expect(
+    'page sets no-store (the V3 bfcache refresh is wired in renderShell)',
+    shellPageResp.headers.get('cache-control')?.includes('no-store') ?? false,
+    `cache-control=${shellPageResp.headers.get('cache-control')}`
   );
 
   // ------------------------------------------------------------------

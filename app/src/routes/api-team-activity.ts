@@ -27,18 +27,21 @@
  *   if they want.
  *
  * Cursor format:
- *   Opaque base64-encoded (timestamp + id) tuple. Same pattern
- *   as the existing /api/bids cursor — stable for the
- *   (timestamp DESC, id ASC) ordering, with the `id` tiebreaker
- *   keeping the total order unique even when two events share
- *   a millisecond.
+ *   Opaque base64-encoded (source + timestamp + id) tuple. The
+ *   `source` discriminator is load-bearing: the `id` is unique
+ *   per-table (usageEvents uses a cuid, auditLog uses an
+ *   integer, serviceProviderAuditLog uses a cuid), so without
+ *   `source` the cross-table tiebreaker at the same timestamp
+ *   is meaningless and pages could skip or duplicate rows.
+ *   See `parseActivityParams` + the cursor comment in
+ *   `lib/activity.ts` for the full rule.
  */
 import { Hono } from 'hono';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import {
   getActivityForOrg,
   getTopUsersForOrg,
-  type ActivityFilters,
+  parseActivityParams,
 } from '../lib/activity';
 
 const activityApi = new Hono<AppContext>();
@@ -50,50 +53,10 @@ activityApi.get('/', async (c) => {
   if (!org) {
     return c.json({ error: 'unauthorized', message: 'No active org.' }, 401);
   }
-  const orgId = org.id;
-  const db = c.env.DB;
-
-  // Parse query params.
-  const userIds = (c.req.query('userId') ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const types = (c.req.query('type') ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const fromParam = c.req.query('from');
-  const toParam = c.req.query('to');
-  const scopeParam = c.req.query('scope') ?? 'all';
-  const cursor = c.req.query('cursor') ?? null;
-  const limitParam = Number(c.req.query('limit') ?? '50');
-
-  // Default to the last 7 days (per the §3.2 spec). Cap the
-  // upper bound to "now" so a future-dated `to` param doesn't
-  // return empty results.
-  const now = Date.now();
-  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-  const fromMs = fromParam ? Date.parse(fromParam) : now - SEVEN_DAYS_MS;
-  const toMs = toParam ? Date.parse(toParam) : now;
-
-  // Validate.
-  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) {
-    return c.json({ error: 'invalid_date', message: '`from` and `to` must be ISO date strings.' }, 400);
+  const parsed = parseActivityParams(c);
+  if (!parsed.ok) {
+    return c.json({ error: parsed.error, message: parsed.message }, 400);
   }
-  if (fromMs >= toMs) {
-    return c.json({ error: 'invalid_range', message: '`from` must be before `to`.' }, 400);
-  }
-  if (limitParam < 1 || limitParam > 200 || !Number.isInteger(limitParam)) {
-    return c.json({ error: 'invalid_limit', message: '`limit` must be an integer 1-200.' }, 400);
-  }
-  const validScopes = ['all', 'user_actions', 'system_events', 'sp_actions'] as const;
-  if (!validScopes.includes(scopeParam as never)) {
-    return c.json(
-      { error: 'invalid_scope', message: `\`scope\` must be one of: ${validScopes.join(', ')}.` },
-      400
-    );
-  }
-  const scope = scopeParam as ActivityFilters['scope'];
 
   // Q3.2 (locked 2026-08-16): activity page is admin-only.
   // The page is gated at the page layer; the API is
@@ -102,10 +65,10 @@ activityApi.get('/', async (c) => {
   // closeout. For now, any org member can call this API.
 
   const result = await getActivityForOrg(
-    db,
-    orgId,
-    { userIds, types, fromMs, toMs, scope },
-    { cursor, limit: limitParam }
+    c.env.DB,
+    org.id,
+    parsed.filters,
+    { cursor: parsed.cursor, limit: parsed.limit }
   );
 
   return c.json({

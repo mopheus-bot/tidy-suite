@@ -200,34 +200,21 @@ describe('v2 M2+ H3a — /api/team/activity API (source-read)', () => {
     );
   });
 
-  it('parses comma-separated userId + type query params (multi-select)', () => {
-    // The filter is comma-separated to support multi-select
-    // without an array URL param (which is hard to roundtrip).
-    expect(API_TEAM_ACTIVITY).toMatch(/\.split\(['"],['"]\)/);
+  it('delegates query-param parsing to parseActivityParams (the shared helper)', () => {
+    // Polish pass 2026-08-16: the API and the page route
+    // both use the same parser (lib/activity.ts) so they
+    // can't drift on validation, defaults, or the cursor
+    // format. The helper owns the comma-separated multi-
+    // select parsing, the 7-day default, the 4-scope
+    // validation, the date range validation, and the
+    // limit clamp.
+    expect(API_TEAM_ACTIVITY).toMatch(/parseActivityParams\(c\)/);
   });
 
-  it('defaults the date range to the last 7 days when from/to are missing', () => {
-    expect(API_TEAM_ACTIVITY).toMatch(/SEVEN_DAYS_MS = 7 \* 24 \* 60 \* 60 \* 1000/);
-    expect(API_TEAM_ACTIVITY).toMatch(/now - SEVEN_DAYS_MS/);
-  });
-
-  it('validates the scope param (4 valid values, 400 on invalid)', () => {
-    expect(API_TEAM_ACTIVITY).toMatch(
-      /validScopes = \[['"]all['"], ['"]user_actions['"], ['"]system_events['"], ['"]sp_actions['"]\] as const/
-    );
-    expect(API_TEAM_ACTIVITY).toMatch(/invalid_scope/);
-  });
-
-  it('validates the date range (from < to, ISO date strings, 400 on invalid)', () => {
-    expect(API_TEAM_ACTIVITY).toMatch(/invalid_date/);
-    expect(API_TEAM_ACTIVITY).toMatch(/invalid_range/);
-  });
-
-  it('validates the limit (integer 1-200, 400 on invalid)', () => {
-    expect(API_TEAM_ACTIVITY).toMatch(/invalid_limit/);
-    expect(API_TEAM_ACTIVITY).toMatch(/limitParam < 1 \|\| limitParam > 200 \|\| !Number\.isInteger\(limitParam\)/);
-    // The helper clamps the limit too (defense in depth):
-    expect(ACTIVITY_TS).toMatch(/Math\.min\(Math\.max\(pagination\.limit, 1\), 200\)/);
+  it('returns 400 with the structured error code on bad input', () => {
+    // The parser returns { ok: false, error, message };
+    // the API surfaces the error code + a 400.
+    expect(API_TEAM_ACTIVITY).toMatch(/c\.json\(\{ error: parsed\.error, message: parsed\.message \}, 400\)/);
   });
 
   it('also mounts the top-users endpoint', () => {
@@ -239,42 +226,185 @@ describe('v2 M2+ H3a — /api/team/activity API (source-read)', () => {
 });
 
 // ============================================================================
+// §3a. lib/activity.ts — the shared parser + cursor + event maps
+// (Polish pass 2026-08-16 — new exports)
+// ============================================================================
+
+describe('v2 M2+ H3a polish — lib/activity.ts shared parser (source-read)', () => {
+  it('exports parseActivityParams (the single source of truth for query parsing)', () => {
+    expect(ACTIVITY_TS).toMatch(/export function parseActivityParams/);
+  });
+
+  it('the parser returns a typed Result (ok=true with filters+cursor+limit; ok=false with error+message)', () => {
+    // The Result shape is the contract between the parser
+    // and its callers (the API 400s on !ok; the page falls
+    // through to defaults on !ok).
+    expect(ACTIVITY_TS).toMatch(/export type ParsedActivityParams/);
+    expect(ACTIVITY_TS).toMatch(/ok: true; filters: ActivityFilters/);
+    expect(ACTIVITY_TS).toMatch(/ok: false; error:/);
+  });
+
+  it('the parser splits comma-separated userId + type into arrays', () => {
+    // The multi-select is comma-separated (per the H3a
+    // closeout — array URL params are hard to roundtrip).
+    expect(ACTIVITY_TS).toMatch(/\.split\(['"],['"]\)/);
+  });
+
+  it('the parser defaults the date range to the last 7 days when from/to are missing', () => {
+    expect(ACTIVITY_TS).toMatch(/ACTIVITY_DEFAULT_WINDOW_DAYS = 7/);
+    expect(ACTIVITY_TS).toMatch(/now - defaultWindowMs/);
+  });
+
+  it('the parser validates the 4 scope values and returns invalid_scope on miss', () => {
+    expect(ACTIVITY_TS).toMatch(
+      /validScopes = \[['"]all['"], ['"]user_actions['"], ['"]system_events['"], ['"]sp_actions['"]\] as const/
+    );
+    expect(ACTIVITY_TS).toMatch(/invalid_scope/);
+  });
+
+  it('the parser validates the date range (ISO + from<to) and returns invalid_date / invalid_range', () => {
+    expect(ACTIVITY_TS).toMatch(/invalid_date/);
+    expect(ACTIVITY_TS).toMatch(/invalid_range/);
+  });
+
+  it('the parser validates the limit (integer 1-200) and returns invalid_limit on miss', () => {
+    expect(ACTIVITY_TS).toMatch(/invalid_limit/);
+    expect(ACTIVITY_TS).toMatch(/ACTIVITY_MAX_LIMIT = 200/);
+    // Defense in depth — the helper also clamps in getActivityForOrg:
+    expect(ACTIVITY_TS).toMatch(/Math\.min\(Math\.max\(pagination\.limit, 1\), 200\)/);
+  });
+});
+
+describe('v2 M2+ H3a polish — cross-table cursor (source-read)', () => {
+  // The cross-table cursor bug: when the page fills from
+  // multiple source tables at the same timestamp, the lex
+  // comparison of ids across tables is meaningless (cuid
+  // strings vs integer strings). The fix: add a `source`
+  // discriminator to the cursor, change the in-memory sort
+  // to (ts DESC, source ASC, id ASC), and apply a per-source
+  // cursor predicate.
+  it('the cursor format is now {s, t, i} (source-aware, was {t, i})', () => {
+    expect(ACTIVITY_TS).toMatch(/JSON\.stringify\(\{ s: source, t: timestamp, i: id \}\)/);
+  });
+
+  it('decodeCursor validates the source discriminator (3 valid values, reject otherwise)', () => {
+    expect(ACTIVITY_TS).toMatch(/decoded\.s !== ['"]user['"] && decoded\.s !== ['"]system['"] && decoded\.s !== ['"]sp['"]/);
+  });
+
+  it('the in-memory sort uses (ts DESC, source ASC, id ASC) — source is the secondary tiebreaker', () => {
+    // The new comparator is extracted into compareActivityRows.
+    expect(ACTIVITY_TS).toMatch(/function compareActivityRows/);
+    expect(ACTIVITY_TS).toMatch(/allRows\.sort\(compareActivityRows\)/);
+  });
+
+  it('the cursor predicate is per-source (same source: strict rule; cross-source: ts<=T or ts<T)', () => {
+    // The helper takes the source as a parameter and
+    // returns the right WHERE clause based on how the
+    // source's source-key compares to the cursor's
+    // source-key alphabetically.
+    expect(ACTIVITY_TS).toMatch(/function cursorPredicate/);
+    expect(ACTIVITY_TS).toMatch(/if \(forSource > decoded\.source\)/);
+    expect(ACTIVITY_TS).toMatch(/if \(decoded\.source === forSource\)/);
+  });
+});
+
+describe('v2 M2+ H3a polish — event-pill + event-label maps (source-read)', () => {
+  it('exports EVENT_PILL_CLASS (the 12 brand-palette CSS classes)', () => {
+    // The page no longer ships these inline; they're in
+    // the helper so the CSV export in H3b can reuse them.
+    expect(ACTIVITY_TS).toMatch(/export const EVENT_PILL_CLASS/);
+    expect(ACTIVITY_TS).toMatch(/event-pill-signup/);
+    expect(ACTIVITY_TS).toMatch(/event-pill-bid/);
+    expect(ACTIVITY_TS).toMatch(/event-pill-ai/);
+    expect(ACTIVITY_TS).toMatch(/event-pill-clock/);
+    expect(ACTIVITY_TS).toMatch(/event-pill-note/);
+    expect(ACTIVITY_TS).toMatch(/event-pill-photo/);
+  });
+
+  it('exports EVENT_LABEL (the human-readable event type labels)', () => {
+    expect(ACTIVITY_TS).toMatch(/export const EVENT_LABEL/);
+    expect(ACTIVITY_TS).toMatch(/Signed up/);
+    expect(ACTIVITY_TS).toMatch(/Logged in/);
+    expect(ACTIVITY_TS).toMatch(/Created customer/);
+  });
+
+  it('exports ALL_EVENT_TYPES (the union for the type-filter multi-select)', () => {
+    expect(ACTIVITY_TS).toMatch(/export const ALL_EVENT_TYPES/);
+    expect(ACTIVITY_TS).toMatch(/Object\.keys\(EVENT_LABEL\)/);
+  });
+});
+
+// ============================================================================
 // §4. /app/team/activity — the page
 // ============================================================================
 
 describe('v2 M2+ H3a — /app/team/activity page (source-read)', () => {
-  it('mounts the router with requireAuth gating', () => {
-    expect(APP_TEAM_ACTIVITY).toMatch(/appTeamActivity\.use\(['"]\*['"], requireAuth\)/);
+  it('mounts the router with session-resolving middleware (the requireAuth gate is at the /app/* boundary)', () => {
+    // Polish pass 2026-08-16: the page uses a local
+    // session-resolving middleware (matches the
+    // app-import.ts / app-team-roster.ts pattern) so
+    // loadUserOrgs gets the right typed context. The
+    // top-level requireAuth at /app/* still handles the
+    // branded 401 page.
+    expect(APP_TEAM_ACTIVITY).toMatch(/appTeamActivity\.use\(['"]\*['"]/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/c\.set\(['"]user['"], \(session\?\.user as SessionUser\) \?\? null\)/);
   });
 
-  it('parses the same query params as the API (userId, type, scope, from, to, cursor)', () => {
-    expect(APP_TEAM_ACTIVITY).toMatch(/c\.req\.query\(['"]userId['"]\)/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/c\.req\.query\(['"]type['"]\)/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/c\.req\.query\(['"]scope['"]\)/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/c\.req\.query\(['"]from['"]\)/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/c\.req\.query\(['"]to['"]\)/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/c\.req\.query\(['"]cursor['"]\)/);
+  it('uses renderShell + the V3 topnav (was a hand-rolled HTML shell — the page-shell polish)', () => {
+    // The page is now wrapped in renderShell, with the
+    // V3 topbar (Home / Customers / Team / Sales) +
+    // avatar menu + org switcher. The only inline HTML
+    // in the body is the page-specific team-shell +
+    // team-subnav + filter-bar + table.
+    expect(APP_TEAM_ACTIVITY).toMatch(/import \{[^}]*renderShell[^}]*\} from ['"]\.\.\/lib\/page['"]/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/renderShell\(\{/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/env: ['"]signed-in['"]/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/currentPath: c\.req\.path/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/orgs: orgs as OrgSummary\[\]/);
   });
 
-  it('fetches the feed + the top-users breakdown in parallel', () => {
-    // 2 SELECT calls share the runtime (Promise.all), not
-    // serialized. The page returns when both are done.
+  it('delegates query-param parsing to parseActivityParams (the shared helper)', () => {
+    // The parser is the single source of truth (see §3a).
+    // The page falls through to defaults on !ok so a
+    // stale bookmark with a bad date never 404s the
+    // operator.
+    expect(APP_TEAM_ACTIVITY).toMatch(/parseActivityParams\(c\)/);
+  });
+
+  it('fetches the feed + the top-users breakdown + the user picker in parallel', () => {
+    // 3 round-trips share the runtime (Promise.all), not
+    // serialized. The user picker adds 1 more SELECT
+    // (members + SPs) but is needed for the multi-select
+    // filter UI.
     expect(APP_TEAM_ACTIVITY).toMatch(/Promise\.all/);
     expect(APP_TEAM_ACTIVITY).toMatch(/getActivityForOrg/);
     expect(APP_TEAM_ACTIVITY).toMatch(/getTopUsersForOrg/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/getPickerUsers/);
   });
 
   it('returns no-store (the page is dynamic + auth-gated)', () => {
     expect(APP_TEAM_ACTIVITY).toMatch(/Cache-Control.*no-store/);
   });
 
-  it('renders the filter bar with userId, type, scope, from, to fields', () => {
+  it('renders the filter bar with userId, type, scope, from, to fields (multi-select dropdowns, not text inputs)', () => {
+    // Polish pass 2026-08-16: the 3.5 spec called for
+    // "user (multi-select, org's members)" and "event
+    // type (multi-select, from a fixed enum)". The
+    // original text inputs were a spec gap; replaced
+    // with proper <select multiple> dropdowns.
     expect(APP_TEAM_ACTIVITY).toMatch(/<form method="get" class="filter-bar"/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/name="userId"/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/name="type"/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/<select name="userId" id="userId" multiple/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/<select name="type" id="type" multiple/);
     expect(APP_TEAM_ACTIVITY).toMatch(/name="scope"/);
     expect(APP_TEAM_ACTIVITY).toMatch(/name="from"/);
     expect(APP_TEAM_ACTIVITY).toMatch(/name="to"/);
+  });
+
+  it('uses the EVENT_PILL_CLASS + EVENT_LABEL exports from the helper (not inline maps)', () => {
+    // The page imports the maps so the CSV export in H3b
+    // can reuse them (single source of truth for the
+    // type list + the colors).
+    expect(APP_TEAM_ACTIVITY).toMatch(/import \{[^}]*EVENT_PILL_CLASS[^}]*EVENT_LABEL[^}]*\} from ['"]\.\.\/lib\/activity['"]/);
   });
 
   it('renders the activity table with 5 columns (Time, User, Event, Target, Metadata)', () => {
@@ -291,22 +421,28 @@ describe('v2 M2+ H3a — /app/team/activity page (source-read)', () => {
     expect(APP_TEAM_ACTIVITY).toMatch(/Top users this week/);
   });
 
-  it('renders event pills with color-coding (per event type)', () => {
-    // The page has 12 event pill classes (signup, login,
-    // profile, customer, building, bid, ai, crew, clock,
-    // job, note, photo, default).
-    expect(APP_TEAM_ACTIVITY).toMatch(/event-pill-signup/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/event-pill-bid/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/event-pill-ai/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/event-pill-clock/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/event-pill-note/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/event-pill-photo/);
+  it('renders the event-pill CSS inline (the brand palette)', () => {
+    // The CSS still lives in the page (the activity
+    // page is the only place these 12 classes are used
+    // in v0.10; a future PAGE_CSS move would change
+    // this test).
+    expect(APP_TEAM_ACTIVITY).toMatch(/\.event-pill \{/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/\.event-pill-signup/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/\.event-pill-bid/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/\.event-pill-ai/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/\.event-pill-clock/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/\.event-pill-note/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/\.event-pill-photo/);
   });
 
-  it('renders the pagination footer (Showing N of M + Next page link)', () => {
+  it('renders the pagination footer with a Showing X-Y of Z range (was Showing N of T)', () => {
+    // Polish pass 2026-08-16: the spec said
+    // "Showing 1-50 of 1,234" (a range). The original
+    // page showed "Showing N of total" (no range).
     expect(APP_TEAM_ACTIVITY).toMatch(/activity-footer/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/Showing/);
-    expect(APP_TEAM_ACTIVITY).toMatch(/Next page/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/Showing \$\{rangeStart\}–\$\{rangeEnd\} of/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/Next →/);
+    expect(APP_TEAM_ACTIVITY).toMatch(/← Prev/);
   });
 
   it('renders the team subnav with the Activity item active', () => {
