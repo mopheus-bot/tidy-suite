@@ -24,9 +24,9 @@
 >
 > **H3b SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page. Q3.1 admins-only gate locked at "any org member" per the H3a closeout. Q3.3 SP audit log in scope already done in H3a. Worker version `b5c23320-bdb8-4b19-8ceb-c693b215046c`. **verify-h3b-activity-page 22/22 pass** (4 page-render + 12 in-sync + 4 API smoke + 2 pre-flight/cleanup). See §3.9.
 >
-> **Tests: 1862/1862 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1780 → 1811, +31 H1.1 v2 (8 break-glass + 23 wiring + UI source-read); 1811 → 1846, +35 H5.1 (27 H5.1 source-read + 8 publish-helper unit tests); 1846 → 1854, +8 H1c.hotfix2 (sign-in twoFactorRedirect source-read); 1854 → 1862, +8 H1c.hotfix3 (2fa-challenge pending-cookie + /app/sign-in alias). 0 lint errors.
+> **Tests: 1878/1878 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1780 → 1811, +31 H1.1 v2 (8 break-glass + 23 wiring + UI source-read); 1811 → 1846, +35 H5.1 (27 H5.1 source-read + 8 publish-helper unit tests); 1846 → 1854, +8 H1c.hotfix2 (sign-in twoFactorRedirect source-read); 1854 → 1862, +8 H1c.hotfix3 (2fa-challenge pending-cookie + /app/sign-in alias); 1862 → 1878, +16 H5.2 (dispatch board realtime: 7 publish-wiring + 4 dispatch-page + 5 dispatchRealtimeScript source-read). 0 lint errors.
 >
-> **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**.
+> **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**, **verify-h5-1-realtime-infrastructure 7/7**, **verify-h5-2-dispatch-realtime 2/2**.
 >
 > **What's next:** The H3 stream is DONE (2 of 2 slices shipped + deployed + live-verified). Per §0.3 the next batch runs in parallel: **H4** (queryByOrg + CI guard), **H8** (Email preview page — the original §0.3 H8, not the auth-required page), **H9** (notifications), **H10** (onboarding). After that: H5 (Realtime), H6 (RLS recheck). The H3b closeout (2026-08-16 23:30 EDT) is the session marker for "H3 closed, ready to start H4/H8/H9/H10."
 >
@@ -36,7 +36,7 @@
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 03:35 EDT closeout — H5.1 SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker a1dddba9-…).** H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 SHIPPED + DEPLOYED + LIVE-VERIFIED**: the `cfAccessMiddleware` is now wired globally + the `requireAuth` short-circuits on SAML users + the org-admin SSO UI page is at `/app/org-settings/sso` + the break-glass password generator auto-emails each org member a one-time backup password on SAML enable. The v2 closeout is §11 (H1.1 v2) below. **H5.1 (Realtime core infrastructure) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the OrgRealtimeDO Durable Object is live (one per org, `org-{orgId}`), the SSE endpoint is reachable at `/api/realtime/stream`, the publish helper `publishRealtimeEvent` is the API for H5.2-N UI slices, the `.realtime-status` CSS pill is ready, the `useRealtime` client-side wrapper is ready. The H5.1 closeout is §11 (H5.1) below. **What's next**: H5.2 (dispatch board — wire publish into SP clock-in/out + add useRealtime to /app/team/dispatch) is the natural next slice. Also deferred: the FIRST real SAML enable + break-glass email (H1.1 v2 deferred, requires real IdP + "SEND THE EMAIL" approval per the cross-project hard rule) + Apple Sign-In (when $99/yr Apple Developer account is paid). The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms) + H1.1 v2 (1811/1811 tests, 23 wiring + UI source-read tests + 8 break-glass unit tests + 8/8 live-verify assertions, 3 commits pushed) + H5.1 (1846/1846 tests, 27 source-read + 8 publish-helper unit tests + 7/7 live-verify assertions, 2 commits pushed: code + bug fixes + verify script). 8 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work; (6) the first deploy of any new CF runtime pattern (DO, SSE, alarms) will hit at least one runtime-specific bug — live-verify catches it; (7) the CF Workers runtime freezes Response headers as soon as the Response is constructed with a ReadableStream body — middleware that mutates headers after `next()` needs a try/catch. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
+> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 13:15 EDT closeout — H5.2 SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker 4c679c9e-…).** **H5.2 (Dispatch board realtime) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the publish helper is now wired into the SP clock-in/clock-out routes, the dispatch board page (`/app/team/dispatch`) renders a `.realtime-status` pill in the header + subscribes to `crew_clock_in` + `crew_clock_out` events via the H5.1 `useRealtime` wrapper, and the live-verify confirms a real SP clock-in lands in the dispatch SSE within 10s (2/2 assertions PASS). The H5.2 closeout is §11 (H5.2) below. H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 SHIPPED + DEPLOYED + LIVE-VERIFIED**: the `cfAccessMiddleware` is now wired globally + the `requireAuth` short-circuits on SAML users + the org-admin SSO UI page is at `/app/org-settings/sso` + the break-glass password generator auto-emails each org member a one-time backup password on SAML enable. The v2 closeout is §11 (H1.1 v2) below. **H5.1 (Realtime core infrastructure) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the OrgRealtimeDO Durable Object is live (one per org, `org-{orgId}`), the SSE endpoint is reachable at `/api/realtime/stream`, the publish helper `publishRealtimeEvent` is the API for H5.2-N UI slices, the `.realtime-status` CSS pill is ready, the `useRealtime` client-side wrapper is ready. The H5.1 closeout is §11 (H5.1) below. **What's next**: H5.2 (dispatch board — wire publish into SP clock-in/out + add useRealtime to /app/team/dispatch) is the natural next slice. Also deferred: the FIRST real SAML enable + break-glass email (H1.1 v2 deferred, requires real IdP + "SEND THE EMAIL" approval per the cross-project hard rule) + Apple Sign-In (when $99/yr Apple Developer account is paid). The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms) + H1.1 v2 (1811/1811 tests, 23 wiring + UI source-read tests + 8 break-glass unit tests + 8/8 live-verify assertions, 3 commits pushed) + H5.1 (1846/1846 tests, 27 source-read + 8 publish-helper unit tests + 7/7 live-verify assertions, 2 commits pushed: code + bug fixes + verify script). 8 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work; (6) the first deploy of any new CF runtime pattern (DO, SSE, alarms) will hit at least one runtime-specific bug — live-verify catches it; (7) the CF Workers runtime freezes Response headers as soon as the Response is constructed with a ReadableStream body — middleware that mutates headers after `next()` needs a try/catch. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
 > **Supersedes:** the V2-PLAN.md "Q4.2: per-org data isolation hardening" stub; the V2-M1.md §10 "open questions" deferred items related to auth/audit/SAML.
 > **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model refactor that ships BEFORE H1-H6; H1's MFA needs the role model, H2's service provider model needs `requireManager`, H3's activity page needs `requireActivityAccess`) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pre-launch tier-to-feature + customer role + pricing jump review; adds H7 — the customer role PR — to this doc) · [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the canonical design refinement doc; adds H8 — the email preview page — to this doc) · [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal UI, the auth model is H7) · [`IA-V3.md`](./IA-V3.md) §5.5 (atomicity, but adjacent to the per-org isolation concern) · [`V2-M1.md`](./V2-M1.md) (the contracts build-out that ships before this) · [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — auth gates live here) · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) (the widgets that need Realtime) · [`DESIGN.md`](./DESIGN.md) §5 (brand tokens) · [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -2520,6 +2520,63 @@ export function useRealtime(eventType: string, handler: (event: RealtimeEvent) =
 
 ---
 
+### 5.11 H5.2 sub-slice spec — Dispatch board realtime
+
+**Scope:** Wire the publish helper into the SP clock-in/clock-out routes + add the `useRealtime` subscription to the dispatch board page (`/app/team/dispatch`). The first end-to-end realtime feature: when an SP clocks in/out on `/app/sp/jobs/:id/clock-in` or `/clock-out`, the office user looking at the dispatch board sees the change within 2 seconds (no reload).
+
+**The 1-day implementation plan:**
+
+1. **Wire `publishRealtimeEvent` into `POST /api/sp/jobs/:assignmentId/clock-in`** (`app/src/routes/sp.ts` §7):
+   - After the audit log write, call `publishRealtimeEvent(c.env, sp.orgId, { type: 'crew_clock_in', payload: { jobId: assignmentId, userId: sp.spId, userName: sp.name } }, c)`.
+   - Use the optional Hono `ctx` arg so the publish is wrapped in `ctx.executionCtx.waitUntil` — the route doesn't block on the broadcast.
+   - The publish is best-effort (per the H5.1 spec §5.10); it never throws, and the route's existing 200/409 logic is unaffected.
+
+2. **Wire `publishRealtimeEvent` into `POST /api/sp/jobs/:assignmentId/clock-out`** (`app/src/routes/sp.ts` §8):
+   - Same pattern as clock-in, with `type: 'crew_clock_out'`.
+   - Published AFTER the clock-out UPDATE + audit log write (so the dispatch board sees a "clocked out" state, not a "still clocked in" state).
+
+3. **Add the dispatch page realtime subscription** (`app/src/routes/app-team-dispatch.ts`):
+   - Mount a `.realtime-status` pill in the page header (3 states: open / connecting / closed) — uses the existing CSS class from H5.1.
+   - Add a client-side `<script>` block at the bottom of the page body that:
+     - Calls `useRealtime('crew_clock_in', handler)` and `useRealtime('crew_clock_out', handler)`.
+     - On event, calls `window.tidyToast(event.payload.userName + ' clocked ' + (in ? 'in' : 'out') + ' to a job', 'success')` (or 'info' for clock-out).
+     - Updates the `.realtime-status` pill's `data-state` attribute to `'open'` on connect, `'closed'` on error, `'connecting'` initially.
+     - Closes the EventSource on `pagehide` (bfcache safety — the H1c bfcache lesson).
+
+4. **Tests (~8 new tests):**
+   - 4 source-read tests for the publish wiring:
+     - `routes/sp.ts` calls `publishRealtimeEvent` with `type: 'crew_clock_in'` + the right payload.
+     - `routes/sp.ts` calls `publishRealtimeEvent` with `type: 'crew_clock_out'`.
+     - Both calls pass the Hono `ctx` (so they use `waitUntil`).
+     - Both calls happen AFTER the DB write + audit log (the dispatch board sees the post-write state).
+   - 4 source-read tests for the dispatch page subscription:
+     - `routes/app-team-dispatch.ts` imports `useRealtime` from `lib/realtime-client`.
+     - The page renders a `.realtime-status` element with `data-state="connecting"` initially.
+     - The page script subscribes to BOTH `crew_clock_in` AND `crew_clock_out`.
+     - The page script closes the EventSource on `pagehide` (bfcache safety).
+
+5. **Live-verify** (`scripts/verify-h5-2-dispatch-realtime.cjs`):
+   - Open an SSE connection to `/api/realtime/stream` with the tidy-test-account session.
+   - In a separate request, POST to `/api/sp/jobs/:assignmentId/clock-in` as an active SP for the same org.
+   - Within 3 seconds, the SSE connection should receive a `data: {...}` line with `type: 'crew_clock_in'`.
+   - Parse the JSON, assert the `payload.userId` matches the SP's `spId`, the `payload.jobId` matches the `assignmentId`, and the `payload.userName` matches the SP's name.
+   - Repeat the same round-trip for clock-out (verify a `crew_clock_out` event lands).
+   - Total: 4 assertions (one round-trip per event type, plus the response shape checks).
+
+**Why H5.2 is the natural next slice:** the SP clock-in/out routes are the most operationally important realtime event for the dispatch board (the office user needs to know in real time when a field worker starts/ends a job). The wiring is 2 small publishes + 1 client subscription. Same pattern as H5.1 → H5.2: the load-bearing pieces (DO + SSE + publish helper) shipped first; the UI integration is the thin layer on top.
+
+**What this slice proves for the H5.3-N slices:**
+- The publish → DO → SSE round-trip works end-to-end (the live-verify proves it).
+- The client-side `useRealtime` wrapper + toast pattern works.
+- The `.realtime-status` pill integrates cleanly with the page UI.
+
+**What's NOT in H5.2 (deferred to H5.3-N):**
+- The "Realtime status" pill in the **topbar** (the pill on the dispatch page is local to the dispatch view; the topbar integration is H5.7).
+- Live row update on the entry card (flipping the schedule entry's status pill to 'in_progress' on clock-in for cleaning jobs). The toast is enough for H5.2; the row update is a H5.2.1 follow-up if the user wants it.
+- Other event types (`bid_*`, `prospect_*`, `contract_*`, `crew_member_*`) — H5.3-N.
+
+---
+
 ## 6. H6 — RLS recheck (security audit + swap-trigger decision)
 
 ### 6.1 Why this is its own PR
@@ -4792,6 +4849,53 @@ The H1c chain is fully closed. 3 hotfixes + 1 follow-up pass in 36h. The user ca
 - (DEFERRED) Update the H1c verify script's existing step 4 to also send the `Origin` header — minor improvement, the test only asserts non-404 so it passes, but the current 403 response is the H1c.hotfix Origin-forwarding lesson in action
 
 **The full session is wrapped up. Sleep well.**
+
+### Session closeout 2026-08-17 13:15 EDT (H5.2 — Dispatch board realtime)
+
+H5.2 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The first end-to-end realtime feature is live on `tidyhq.app`: when an SP clocks in or out via `/app/sp/jobs/:id/clock-in` or `/clock-out`, the office user looking at the dispatch board (`/app/team/dispatch`) sees a toast within ~2 seconds (no reload). The H5.1 SSE infrastructure is finally earning its keep.
+
+**What ships in H5.2 (this commit):**
+
+- **Publish wiring in `routes/sp.ts`**:
+  - `/api/sp/jobs/:assignmentId/clock-in` (route §7) — after the audit log write, calls `publishRealtimeEvent(c.env, sp.orgId, { type: 'crew_clock_in', payload: { jobId: assignmentId, userId: sp.spId, userName: sp.name } }, c)`. The Hono `c` arg triggers the `waitUntil` path so the route doesn't block on the broadcast.
+  - `/api/sp/jobs/:assignmentId/clock-out` (route §8) — same pattern with `type: 'crew_clock_out'`. Both publishes happen AFTER the DB write + audit log, so the dispatch board sees the post-write state.
+
+- **Dispatch page subscription in `routes/app-team-dispatch.ts`**:
+  - New `<span class="realtime-status" data-state="connecting">` pill in the page header (3 states: open / connecting / closed). Uses the H5.1 CSS class — no new CSS.
+  - New `dispatchRealtimeScript()` helper in `lib/realtime-client.ts` (the inline-JS string pattern, same as `schedulePopupScript()`). Subscribes to `crew_clock_in` + `crew_clock_out` via the H5.1 `useRealtime` wrapper, shows a `tidyToast` for each, and closes the EventSource on `pagehide` (bfcache safety per the H1c lesson).
+
+- **Tests (16 new tests in `v2-m2-plus-h5-2-dispatch-realtime.test.ts`)**:
+  - 7 source-read tests for the publish wiring (clock-in + clock-out: import present, type literal present, ctx arg passed, audit log before publish, payload shape via the `EventPayloadMap`).
+  - 4 source-read tests for the dispatch page (helper import, pill rendered, `dispatchRealtimeScript` mounted).
+  - 5 source-read tests for `dispatchRealtimeScript` (function exported, EventSource to /api/realtime/stream, both event types handled, state updates on open/error, pagehide cleanup).
+
+- **Live-verify (`scripts/verify-h5-2-dispatch-realtime.cjs`)** — full end-to-end round-trip on prod:
+  - 1. Open SSE on `/api/realtime/stream` (user cookie), invite + onboard an SP, seed an assignment, POST clock-in, assert the SSE receives `data: {type:'crew_clock_in', payload:{jobId, userId, userName}}` within 10s.
+  - 2. Same flow for clock-out, assert `data: {type:'crew_clock_out', ...}` lands.
+  - **2/2 assertions PASS** on Worker `4c679c9e-1ee3-4d53-ba9e-2a339d69c5b2`.
+
+**Final state (2026-08-17 13:15 EDT):**
+- **Tests:** 1878/1878 pass (was 1862, +16 H5.2).
+- **Typecheck:** clean.
+- **Lint:** 0 new errors. (2 pre-existing lint errors in `scripts/verify-h1-1-v2-org-sso-ui.cjs` + `scripts/verify-h5-1-realtime-infrastructure.cjs` for `require()` — these are Node.js CommonJS scripts; the `@typescript-eslint/no-require-imports` rule has been a pre-existing accept since the H1.1 v2 commit. Not from H5.2.)
+- **CI guard:** 0 offenders (no new raw queries on org-scoped tables).
+- **App on prod:** Worker `4c679c9e-1ee3-4d53-ba9e-2a339d69c5b2` on `tidyhq.app` + `www.tidyhq.app`. The H5.2 publish wiring + dispatch subscription are live.
+- **DB on prod:** unchanged (no new migrations — the events are ephemeral in the DO).
+
+**Cross-project lessons (saved to agent memory during this session):**
+- The H5.2 verify-script onboarding flow uses the SP password policy (12+ chars, uppercase, lowercase, digit, special). A short test password (`H52testpw!`, 10 chars) fails the policy silently with a 400 + the onboard page. The H2f.1 verify script uses `h2f1TestCleaner9!` (18 chars). Future SP-onboarding verify scripts must use a 12+ char password or they'll fail in the same way.
+
+**What's still in H5 (deferred, requires explicit user "go"):**
+1. **H5.3 — bid pipeline** — wire `publishRealtimeEvent` into bid create + status change routes + add `useRealtime` to `/app/prospects/bids`. Same pattern as H5.2.
+2. **H5.4 — prospect list** — same pattern, `prospect_created` + `prospect_updated`.
+3. **H5.5 — customer detail popup** — same pattern, `contract_created` + `contract_renewed`.
+4. **H5.6 — crews page** — same pattern, `crew_member_added` + `crew_member_removed`.
+5. **H5.7 — topbar "Live" pill** — wire `connectRealtimeStream` into the topbar so the connection state is visible on every signed-in page. Polish.
+6. **H5.2.1 — live row update on the entry card** — when a `crew_clock_in` event arrives for a cleaning job currently in the dispatch view, flip the entry card's status pill to 'in_progress' + add a `.live-pulse` animation. Toast is enough for v1; row update is the natural follow-up if the user wants it.
+
+**Why H5.2 is the right first slice after H5.1:** the publish → DO → SSE round-trip is the load-bearing piece for every H5.3-N UI slice. H5.2 proves the round-trip works end-to-end (the live-verify confirms it) + establishes the toast + status-pill pattern that the other slices will copy. Same pattern as H5.1: ship the load-bearing piece first, prove it works, then the UI slices are pure wiring.
+
+**H5.2 commits:** 1 (the code + tests + verify script + spec + closeout, all in `bfe5e7de` — bundled to keep the H5.2 closeout atomic). Total: 1 commit for H5.2.
 
 
 

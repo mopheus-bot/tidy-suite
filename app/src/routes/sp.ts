@@ -55,6 +55,7 @@ import {
   type SpUnauthedContext,
 } from '../lib/auth-sp-middleware';
 import { getClientIp, bucketKey, checkBucket, recordFailure, resetBucket } from '../lib/auth-rate-limit';
+import { publishRealtimeEvent } from '../lib/realtime';
 import {
   lookupSpInvite,
   consumeSpInvite,
@@ -1247,6 +1248,22 @@ spAuth.post('/jobs/:assignmentId/clock-in', requireServiceProvider, async (c) =>
     createdAt: new Date(now),
   });
 
+  // 6. v2 M2+ H5.2 (2026-08-17) — broadcast a `crew_clock_in`
+  // realtime event to the org's DO so the dispatch board
+  // (and any other subscribed view) updates within 2s.
+  // Per DB-HARDEN.md §5.11 (H5.2 spec): the publish is
+  // best-effort + waitUntil'd so the route doesn't block.
+  // The `c` (Hono Context) arg triggers the waitUntil path.
+  publishRealtimeEvent(
+    c.env,
+    sp.orgId,
+    {
+      type: 'crew_clock_in',
+      payload: { jobId: assignmentId, userId: sp.spId, userName: sp.name },
+    },
+    c
+  );
+
   return c.json({
     event: {
       id: eventId,
@@ -1339,6 +1356,20 @@ spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) =
     metadata: JSON.stringify({ eventId }),
     createdAt: new Date(now),
   });
+
+  // 6. v2 M2+ H5.2 (2026-08-17) — broadcast a `crew_clock_out`
+  // realtime event. Mirrors the clock-in publish above. The
+  // dispatch board toast says "{userName} clocked out".
+  // Best-effort + waitUntil'd (H5.1 §5.10 contract).
+  publishRealtimeEvent(
+    c.env,
+    sp.orgId,
+    {
+      type: 'crew_clock_out',
+      payload: { jobId: assignmentId, userId: sp.spId, userName: sp.name },
+    },
+    c
+  );
 
   return c.json({
     event: {
