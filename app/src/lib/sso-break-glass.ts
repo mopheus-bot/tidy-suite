@@ -298,7 +298,7 @@ export async function sendBreakGlassEmail(
   <p>Your organization <strong>${escapeHtml(args.orgName)}</strong> just enabled single sign-on (SSO) with Tidy. From now on, you'll usually sign in to Tidy through your company's identity provider.</p>
   <p>As a backup, here's a one-time password for the rare case SSO is unavailable:</p>
   <pre style="background:#f5efe6;padding:14px 16px;border-radius:8px;font-family:ui-monospace,Menlo,monospace;font-size:15px;word-break:break-all;">${escapeHtml(args.password)}</pre>
-  <p><strong>Save this in a password manager.</strong> We won't send it again. You can sign in with this password at <a href="https://tidyhq.app/app/sign-in">tidyhq.app/app/sign-in</a> if SSO is down.</p>
+  <p><strong>Save this in a password manager.</strong> We won't send it again. You can sign in with this password at <a href="https://tidyhq.app/app">tidyhq.app/app</a> if SSO is down.</p>
   <p style="margin-top:32px;color:#7a6c8b;font-size:13px;">— Tidy</p>
 </body></html>`;
 

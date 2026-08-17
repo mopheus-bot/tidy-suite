@@ -347,7 +347,12 @@ export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
           title: 'Sign in to continue',
           lede: 'This page is only available to signed-in users. Sign in to your Tidy account to continue.',
           ctaLabel: 'Sign in',
-          ctaHref: '/app/sign-in',
+          // v2 M2+ H1c.hotfix3 follow-up (2026-08-17) — the sign-in
+          // form is at `/app` (the root of the appPage sub-app), not
+          // `/app/sign-in`. The /app/sign-in path is now a 302→/app
+          // alias (added in H1c.hotfix3); pointing this CTA at /app
+          // directly saves the extra hop and is the correct target.
+          ctaHref: '/app',
         }),
         401,
         { 'Cache-Control': 'no-store' }

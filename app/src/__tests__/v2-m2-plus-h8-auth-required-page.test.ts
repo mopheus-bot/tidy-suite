@@ -177,10 +177,17 @@ describe('v2 M2+ H8 — requireAuth HTML branch (source-read)', () => {
 
   it('the HTML branch renders the branded page with the right CTA', () => {
     // The requireAuth case is the /app/* sign-in flow. The
-    // CTA points to /app/sign-in. The lede explains the
-    // user needs to sign in to view the page they were
-    // trying to reach.
-    expect(AUTH_MIDDLEWARE).toMatch(/ctaHref: ['"]\/app\/sign-in['"]/);
+    // CTA points to /app (the actual sign-in form root).
+    // The lede explains the user needs to sign in to view
+    // the page they were trying to reach.
+    //
+    // v2 M2+ H1c.hotfix3 follow-up (2026-08-17) — the CTA
+    // used to point at /app/sign-in (a 404 path before the
+    // hotfix3 alias route). The follow-up pass updated the
+    // 4 actual /app/sign-in redirect targets to /app directly.
+    // The /app/sign-in alias is a safety net; pointing the
+    // CTA at /app saves the extra hop.
+    expect(AUTH_MIDDLEWARE).toMatch(/ctaHref: ['"]\/app['"]/);
     expect(AUTH_MIDDLEWARE).toMatch(/ctaLabel: ['"]Sign in['"]/);
     expect(AUTH_MIDDLEWARE).toMatch(/title: ['"]Sign in to continue['"]/);
   });
