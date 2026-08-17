@@ -2582,13 +2582,57 @@ app.get('/2fa-enroll', async (c) => {
  * endpoint accepts the 6-digit code. On success, the page
  * redirects to ?redirect=... or /app.
  *
+ * v2 M2+ H1c.hotfix3 (2026-08-17) — accept a pending
+ * `tidy.two_factor` cookie in addition to a full session.
+ * Before the fix, the handler did `c.get('user')` and 302'd
+ * to `/app/sign-in` when no user was found. But the 2FA
+ * sign-in flow never creates a session until the TOTP code
+ * is verified — only a `tidy.two_factor` "pending 2FA" cookie
+ * is set by better-auth's twoFactor plugin. So `c.get('user')`
+ * was always null in the legitimate 2FA sign-in path, and the
+ * 302 to `/app/sign-in` (a 404 — the sign-in form is on
+ * `/app`) made every 2FA-enabled user land on a 404 after
+ * sign-in. The user reported "I can't log in still" 2026-08-17.
+ *
+ * Now: if a `tidy.two_factor` cookie is present, render the
+ * challenge form (with a generic copy — the form's existing
+ * copy doesn't expose the user's email). better-auth's
+ * `/api/auth/two-factor/verify-totp` reads the cookie
+ * internally to know which user is verifying, so we don't
+ * need to look up the user on this page.
+ *
  * If the user has not enabled 2FA, bounce to the settings page
  * (the challenge should never fire in that case).
  */
 app.get('/2fa-challenge', async (c) => {
   const user = c.get('user');
   if (!user) {
-    return c.redirect('/app/sign-in?b=' + Date.now(), 302);
+    // v2 M2+ H1c.hotfix3 (2026-08-17) — detect a pending 2FA
+    // cookie. better-auth's twoFactor plugin sets this cookie
+    // (name = `<prefix>.two_factor`) on credential sign-in when
+    // the user has 2FA enabled. The cookie is signed with
+    // `ctx.context.secret` and carries the user identifier;
+    // verify-totp reads it on the next POST to identify the
+    // user. The maxAge is 600s (per the twoFactor plugin's
+    // `twoFactorCookieMaxAge: 600` lock 2026-08-15). When
+    // present, render the challenge form.
+    const cookieHeader = c.req.header('cookie') ?? '';
+    if (/(?:^|;\s*)tidy\.two_factor=/.test(cookieHeader)) {
+      const url = new URL(c.req.url);
+      return c.html(
+        renderTwoFactorChallengeView({
+          email: '',
+          redirect: url.searchParams.get('redirect') ?? '/app',
+        }),
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+    // No user, no pending 2FA cookie — go back to the actual
+    // sign-in form. The form is on `/app` (the root of the
+    // appPage sub-app), NOT `/app/sign-in` (which was a 404
+    // before this fix). v2 M2+ H1c.hotfix3 (2026-08-17).
+    return c.redirect('/app?b=' + Date.now(), 302);
   }
   if (!user.twoFactorEnabled) {
     // The user landed on the challenge page but they haven't
@@ -2609,6 +2653,43 @@ app.get('/2fa-challenge', async (c) => {
     200,
     { 'Cache-Control': 'no-store' }
   );
+});
+
+/**
+ * GET /app/sign-in
+ *
+ * v2 M2+ H1c.hotfix3 (2026-08-17) — alias for the sign-in
+ * form. The form lives at `/app` (the root of the appPage
+ * sub-app), but 7 places in the codebase (auth-middleware,
+ * sso-break-glass, app-org-settings, app.ts gate, the H1c
+ * 2fa-challenge handler before this fix, and others) were
+ * redirecting to `/app/sign-in` — a path that 404'd. The
+ * breakage was invisible for most flows because they hit
+ * `/app` directly; the 2FA-challenge edge case (this fix's
+ * trigger) was the first to actually follow a `/app/sign-in`
+ * redirect in a normal user flow.
+ *
+ * Now `/app/sign-in` 302s to `/app?b=<ts>` (same bfcache-bust
+ * pattern as the other navigations in this file). The query
+ * string is preserved if the caller passed one (none of the
+ * 7 callers do, but future ones might — e.g. `?redirect=...`).
+ *
+ * This is a safety net, not a feature. The proper fix is
+ * to update each legacy `/app/sign-in` redirect to point at
+ * `/app` directly. A follow-up cleanup (not in this fix)
+ * can do that.
+ */
+app.get('/sign-in', (c) => {
+  // Preserve any existing query string from the caller, e.g.
+  // `/app/sign-in?redirect=/app/team` should land on
+  // `/app?b=<ts>&redirect=/app/team` (not `/app?b=<ts>?redirect=...`,
+  // which is a malformed URL — two `?` characters).
+  const url = new URL(c.req.url);
+  const originalSearch = url.search; // starts with '?' or is ''
+  const tail = originalSearch
+    ? '&' + originalSearch.slice(1) // drop the leading '?', replace with '&'
+    : '';
+  return c.redirect('/app?b=' + Date.now() + tail, 302);
 });
 
 /**
@@ -3744,6 +3825,16 @@ function renderTwoFactorEnrollView(props: {
 /**
  * Render /app/2fa-challenge. The 6-digit code entry that fires
  * after sign-in when the user has 2FA enabled.
+ *
+ * v2 M2+ H1c.hotfix3 (2026-08-17) — `email` is now optional.
+ * The 2FA-challenge handler renders this view in two states:
+ *   1. user is fully signed in (email known) — typical
+ *      navigation from /app/settings/security
+ *   2. user has only a `tidy.two_factor` pending cookie
+ *      (the post-sign-in 2FA gate) — email not available
+ *      without a DB lookup, but the form copy doesn't
+ *      need it (it just says "TidySuite"). Empty string is
+ *      fine; the view renders identically.
  */
 function renderTwoFactorChallengeView(props: {
   email: string;

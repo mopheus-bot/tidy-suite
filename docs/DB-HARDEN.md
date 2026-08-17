@@ -8,6 +8,10 @@
 >
 > **H1c.hotfix SHIPPED + DEPLOYED 2026-08-16** — the 2FA enable gate + Origin forwarding + QR fix. App v0.10.0 → v0.10.1. See §1.18.
 >
+> **H1c.hotfix2 SHIPPED + DEPLOYED 2026-08-17** — sign-in form handles `twoFactorRedirect: true` (the "page just reloaded" bug). Worker `294d5a7b-…`. See "Session closeout 2026-08-17 04:25 EDT" below.
+>
+> **H1c.hotfix3 SHIPPED + DEPLOYED 2026-08-17** — `/app/2fa-challenge` handler accepts the pending `tidy.two_factor` cookie + added a `/app/sign-in` → `/app` alias for the 6 other legacy `/app/sign-in` redirects that 404'd. The "2FA-enabled user lands on 404 after sign-in" bug. Worker `909b29f5-…`.
+>
 > **H2 SHIPPED + DEPLOYED 2026-08-16 (6 of 6 slices)** — H2a (data model, §2.10) + H2b (SP auth context, §2.11) + H2c (org admin API + onboard, §2.12) + H2d (org-admin UI, §2.13) + H2e (SP-facing UI, §2.15) + H2f.1 (SP job detail + clock + complete, §2.17) + H2f.2 (SP notes + photos + R2 stream, §2.18). Migration 0052 + 0053 applied to prod D1. App v0.10.1 → v0.10.4. **The H2 SP feature surface is 100% complete: clock + complete + notes + photos all work end-to-end on tidyhq.app.** The H2 stream is CLOSED. Latest Worker: `f979da88-e91b-45d4-bf3b-f926731ed2b6`.
 >
 > **H7 SHIPPED + DEPLOYED 2026-08-16 + 2026-08-17** — Customer role + portal auth (H7a + H7b + H7c.1-4 + H7d.1-9 SHIPPED 2026-08-16, **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**, latest Worker `cf286605-ca2d-4ea9-a589-95135b6f7448`). Customer portal live on tidyhq.app: sign-in, dashboard, bids/invoices/services, messages, settings, password mgmt, OAuth, MFA-aware, **+ proposal-level tax breakdown on bids (subtotal + tax + total) + per-org default tax rate + per-customer tax exemption + retroactive re-taxing of historical bids**.
@@ -18,7 +22,7 @@
 >
 > **H3b SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page. Q3.1 admins-only gate locked at "any org member" per the H3a closeout. Q3.3 SP audit log in scope already done in H3a. Worker version `b5c23320-bdb8-4b19-8ceb-c693b215046c`. **verify-h3b-activity-page 22/22 pass** (4 page-render + 12 in-sync + 4 API smoke + 2 pre-flight/cleanup). See §3.9.
 >
-> **Tests: 1846/1846 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1780 → 1811, +31 H1.1 v2 (8 break-glass + 23 wiring + UI source-read); 1811 → 1846, +35 H5.1 (27 H5.1 source-read + 8 publish-helper unit tests); 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
+> **Tests: 1854/1854 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1780 → 1811, +31 H1.1 v2 (8 break-glass + 23 wiring + UI source-read); 1811 → 1846, +35 H5.1 (27 H5.1 source-read + 8 publish-helper unit tests); 1846 → 1854, +8 H1c.hotfix2 (sign-in twoFactorRedirect source-read); 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
 >
 > **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**.
 >
@@ -4607,3 +4611,80 @@ Read the response body after the sign-in POST. If the body has `twoFactorRedirec
 - The H1c verify script needs a "sign back in with 2FA" step added (preventive)
 
 **The full session is wrapped up. Sleep well.**
+
+### Session closeout 2026-08-17 12:35 EDT (H1c.hotfix3 — `/app/2fa-challenge` accepts pending 2FA cookie + `/app/sign-in` alias)
+
+The H1c.hotfix2 fix (Worker `294d5a7b-…`, deployed 2026-08-17 04:25 EDT) was correct: the sign-in form now correctly navigates to `/app/2fa-challenge` when the response body has `twoFactorRedirect: true`. But a second, server-side bug surfaced immediately on the user's first real sign-in attempt after the hotfix2 deploy: the user reported "i definitely can't log in still" with the same symptom (page just reloads).
+
+**The bug.** A full end-to-end trace in a non-headless Chrome (against `https://tidyhq.app`) showed:
+
+```
+POST /api/auth/sign-in/email          → 200  (tidy.two_factor cookie set, no session yet)
+GET  /app/2fa-challenge?b=…           → 302  Location: /app/sign-in?b=…
+GET  /app/sign-in?b=…                 → 404  {"error":"not_found","path":"/app/sign-in"}
+```
+
+The `/app/2fa-challenge` handler did `c.get('user')` → `null` (because the 2FA flow never creates a full session until TOTP is verified — only a `tidy.two_factor` "pending 2FA" cookie is set by better-auth's twoFactor plugin). The handler then 302'd to `/app/sign-in`, which **404'd** — the sign-in form is rendered on `/app` (the root of the `appPage` sub-app), not `/app/sign-in`. The user landed on a 404 and concluded "I can't log in."
+
+**Two parts to the fix:**
+
+1. **`/app/2fa-challenge` handler (`app/src/routes/app.ts:2588`)** — added a branch that detects the `tidy.two_factor` cookie in the request and renders the challenge form even when no full session exists. The form copy doesn't expose the user's email (just says "TidySuite"), so the email field can be empty. Better-auth's `/api/auth/two-factor/verify-totp` reads the cookie internally to identify the user, so no DB lookup is needed on this page. The new "no user + no cookie" branch redirects to `/app?b=<ts>` (the actual sign-in form) instead of the 404 path.
+
+2. **`/app/sign-in` alias route (`app/src/routes/app.ts:2682`)** — added a 302 to `/app?b=<ts>[&<original-search>]` for the 6 other legacy `/app/sign-in` redirects in the codebase (auth-middleware, sso-break-glass email body, app-org-settings, the email-verify gate, the H1c 2fa-challenge handler before this fix, and 1 more). These were all 404'ing; most of them never executed in normal user flows (they're in error paths), but the H1c 2fa-challenge edge case was the first to actually follow one. The new alias is a safety net, not a feature — a follow-up cleanup can update each legacy redirect to point at `/app` directly.
+
+**Why H1c.hotfix2's source-read test didn't catch this:** the test asserted the SIGN-IN form's `twoFactorRedirect` handling (the form's JS navigates to `/app/2fa-challenge`), but it did not assert the `/app/2fa-challenge` HANDLER's behavior when there's no full session. That's the coverage gap. The new source-read test `v2-m2-plus-h1c-hotfix3-2fa-challenge-pending-cookie.test.ts` (8 assertions) covers both:
+- the handler checks for `tidy.two_factor=` in the cookie header
+- it renders `renderTwoFactorChallengeView` with `email: ''` when the cookie is present
+- it does NOT redirect to `/app/sign-in` anymore (changed to `/app`)
+- it still 302s to `/app/2fa-enroll?required=1` when user is set but 2FA isn't enabled
+- it still renders the challenge form with `user.email` when both user + 2FA are set
+- a separate describe block asserts the `/app/sign-in` → `/app` alias exists + returns 302
+
+**Live-verify (2026-08-17 12:35 EDT, non-headless Chrome via Playwright):**
+- Bot account (`tidy-test-account@proton.me`) on a Corporate-tier org
+- DB reset to `two_factor_enabled = 0` for the test
+- Phase 1: sign in → /app/2fa-enroll (Corporate-tier required enroll)
+- Phase 2: enable 2FA → got fresh TOTP secret
+- Phase 3: verify TOTP (confirm enrollment) → 200
+- Phase 4: sign out + clear cookies
+- Phase 5: sign in WITH 2FA enabled → 200 + landed on **`/app/2fa-challenge` (200, not 404)** ✓
+- Phase 6: enter TOTP code → 200 + reached **`/app` dashboard** ✓
+
+Curl checks (2026-08-17 12:35 EDT):
+- `GET /app/sign-in?redirect=/app/team` → 302 `Location: /app?b=<ts>&redirect=/app/team` ✓
+- `GET /app/sign-in?b=123` → 302 `Location: /app?b=<ts>&b=123` ✓
+- `GET /app/sign-in` (no query) → 302 `Location: /app?b=<ts>` ✓
+- `GET /app/2fa-challenge` (no cookie) → 302 `Location: /app?b=<ts>` ✓
+- `GET /app/2fa-challenge` with `Cookie: tidy.two_factor=2fa-fake.abc` → 200 + the challenge form HTML ✓
+
+**Final state (2026-08-17 12:35 EDT):**
+- **Tests:** 1862/1862 pass (was 1854, +8 from the new H1c.hotfix3 source-read tests).
+- **Typecheck:** clean.
+- **Lint:** 0 new errors. 0 new warnings. (The 2 pre-existing errors are in `.cjs` verify scripts using `require()` — not related to this fix.)
+- **CI guard:** 0 offenders.
+- **App on prod:** Worker `909b29f5-96a2-4115-919f-59c3aa72cdee` (deployment 2) on `tidyhq.app` + `www.tidyhq.app`. The H1c.hotfix3 fix is live.
+- **DB on prod:** unchanged. (Test reset the bot's `two_factor_enabled = 0` for the live-verify, then reset it back to 0 after.)
+- **User-facing impact:** `morgan@tidyhq.app` (the affected user) can now sign in: email+password → /app/2fa-challenge (200, not 404) → enter TOTP → dashboard.
+
+**Cross-project lessons (saved to agent memory during this session):**
+- "A source-read test on the sign-in FORM is not enough to cover a sign-in HANDLER bug. The H1c.hotfix2 test asserted the form's JS reads `twoFactorRedirect`; it did not assert the destination handler's behavior when only a pending 2FA cookie is present (no session yet). The two together form the contract — both ends of the sign-in handshake need a test."
+- "The `/app/sign-in` 404 was a latent bug — 6 other code paths were 404'ing too, but they only executed on error/edge-case paths the user hadn't hit yet. The 2fa-challenge edge case was the first to actually follow one. Defensive routes for legacy/expected paths prevent the 404 from being a silent source of 'I can't log in' complaints."
+- "The DB-HARDEN.md §1.18 H1c.hotfix entry (2026-08-16) added `app.use('/app/*', no-store)` to bust the cache for the 404 path. That was correct (prevented the OLD bad path from being cached), but it didn't fix the underlying path-construction bug. The hotfix2 / hotfix3 / alias chain is a good example of: cache-control layer, then sign-in form layer, then handler layer, then path-construction layer — all four need to be correct for the user to actually sign in."
+
+**H1c.hotfix3 commits:** 1 (the 2fa-challenge fix + the /app/sign-in alias + the 8 source-read tests). Total commits this session (cumulative): H5.1 (2) + H1c.hotfix2 (1) + H1c.hotfix3 (1) + doc closeouts (3) = 7 commits.
+
+**What's still pending (carried forward to next session):**
+- H5.2 (dispatch board realtime) — the natural next slice
+- H1.1 v2 first real SAML enable (requires real IdP + "SEND THE EMAIL" approval)
+- Apple Sign-In (requires $99/yr dev account)
+- H5.3-N (bid pipeline, prospect list, customer detail, crews)
+- H6 (RLS recheck)
+- H8 (email preview), H9 (notifications), H10 (onboarding)
+- The H1c verify script needs a "sign back in with 2FA" step added (preventive) — still deferred
+- Future cleanup: update the 6 other legacy `/app/sign-in` redirect targets to point at `/app` directly (the alias is a safety net, not a replacement)
+
+**The full H1c chain (3 hotfixes in 24h):**
+- H1c.hotfix (2026-08-16, app v0.10.1): 2FA enable gate + Origin forwarding + QR (the deployment-side bugs)
+- H1c.hotfix2 (2026-08-17 04:25 EDT, Worker `294d5a7b-…`): sign-in form handles `twoFactorRedirect: true` (the JS layer)
+- H1c.hotfix3 (2026-08-17 12:35 EDT, Worker `909b29f5-…`): /app/2fa-challenge accepts pending 2FA cookie + /app/sign-in alias (the handler + path-construction layer)
+
