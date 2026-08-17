@@ -20,6 +20,7 @@
  * so it never collides with the H2a/H2b/H2c test data.
  */
 
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 
