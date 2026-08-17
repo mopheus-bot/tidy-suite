@@ -1223,6 +1223,53 @@ input[type="date"].form-search,
   50% { opacity: 0.5; }
 }
 
+/* v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill.
+
+   Mirrors the .realtime-status pill above (same 3 states:
+   open / connecting / closed) with topbar-specific tweaks:
+   slightly larger font (12px vs 11px) and a subtle 1px border
+   so the pill stands out from the surrounding topbar buttons.
+   The class is .realtime-topbar-pill (NOT .realtime-status) to
+   avoid colliding with the per-page H5.2-H5.6 page-level pills
+   (the page-level scripts do document.querySelector('.realtime-status')
+   and would grab the topbar pill if it shared the class).
+
+   Updated by the inline IIFE in renderShell's <script> block
+   via the connectRealtimeStream helper from lib/realtime-client.ts.
+   Per DB-HARDEN.md §5.16. */
+.realtime-topbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  margin: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  user-select: none;
+  white-space: nowrap;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  transition: background 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+.realtime-topbar-pill[data-state="open"] {
+  background: rgba(34, 139, 84, 0.12);
+  color: #1f6f4a;
+  border-color: rgba(34, 139, 84, 0.22);
+}
+.realtime-topbar-pill[data-state="connecting"] {
+  background: rgba(232, 184, 71, 0.18);
+  color: #7a5a16;
+  border-color: rgba(232, 184, 71, 0.32);
+  animation: realtime-pulse 1.6s ease-in-out infinite;
+}
+.realtime-topbar-pill[data-state="closed"] {
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(36, 21, 56, 0.55);
+  border-color: rgba(0, 0, 0, 0.10);
+}
+
 /* v2 M2+ H5.3 (2026-08-17) — .live-pulse animation for bid cards
    (and any other entity card) that receive a realtime update.
    The class is added by the page-side useRealtime handler on
@@ -9151,6 +9198,21 @@ export function renderTopbarV3(opts: {
       <button class="icon-btn" type="button" aria-label="Search (Cmd+K)" data-search-btn data-action="open-search">
         <span class="icon-search" aria-hidden="true"></span>
       </button>
+      ${'' /* v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill. Sits between
+        the search button and the role chip. The pill is a passive
+        system-health indicator: green "● Live" when the SSE stream
+        is open, amber "○ Connecting…" while the EventSource is
+        reconnecting, muted "○ Offline" when the stream is closed.
+        The state is updated by the inline IIFE in renderShell's
+        <script> block (the connectRealtimeStream helper from
+        lib/realtime-client.ts). The class is .realtime-topbar-pill
+        (NOT .realtime-status) so it does NOT collide with the
+        per-page H5.2-H5.6 page-level pills — the page-level
+        scripts do document.querySelector('.realtime-status') and
+        would grab the topbar pill (which is earlier in the DOM)
+        if they shared the class. Distinct class names keep the
+        two pill systems independent. Per DB-HARDEN.md §5.16. */}
+      <span class="realtime-topbar-pill" data-state="connecting" aria-live="polite" title="Realtime connection status">○ Connecting…</span>
       ${activeOrgRole ? `<button class="role-chip role-chip-${escape(activeOrgRole)}" type="button" data-role-chip data-role="${escape(activeOrgRole)}" ${activeOrgId ? `data-org-id="${escape(activeOrgId)}"` : ''} ${userId ? `data-user-id="${escape(userId)}"` : ''} aria-label="Your role: ${escape(activeOrgRole)}. Click to view permissions.">${escape(activeOrgRole)}</button>` : ''}
       <div class="avatar-wrap" data-avatar-wrap>
         <button class="avatar-btn" type="button" aria-label="Account menu" aria-expanded="false" aria-controls="avatarDropdown" data-avatar-btn>
@@ -10601,6 +10663,62 @@ export function renderShell(opts: {
         window.location.reload();
       }
     });
+
+    // v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill wiring.
+    //
+    // Per DB-HARDEN.md §5.16: the topbar pill is a passive
+    // system-health indicator that shows the SSE connection state
+    // on every signed-in /app/* page. The pill is rendered by
+    // renderTopbarV3 (a <span class="realtime-topbar-pill"> in
+    // .topbar-right). This IIFE subscribes to the same SSE
+    // stream that the H5.2-H5.6 page-level subscriptions use,
+    // but it does NOT filter by event type — it only tracks the
+    // EventSource connection state (connecting / open / closed).
+    // The page-level subscriptions (dispatch / pipeline / prospect
+    // list / customer list / crews) still own the per-event
+    // toast + pulse behavior; the topbar pill is purely a
+    // connection-status indicator.
+    //
+    // The class is .realtime-topbar-pill (NOT .realtime-status)
+    // so the page-level scripts (which do
+    // document.querySelector('.realtime-status')) don't grab the
+    // topbar pill by mistake. Distinct class names keep the two
+    // pill systems independent — see the §5.16 spec for the
+    // full rationale.
+    //
+    // bfcache safety (the H1c bfcache lesson): the EventSource
+    // is closed on pagehide so the runtime can GC the connection.
+    // When the page is restored from bfcache, the 'pageshow'
+    // handler above forces a reload, which re-runs this IIFE
+    // and opens a fresh EventSource.
+    (function () {
+      var pill = document.querySelector('.realtime-topbar-pill');
+      if (!pill) {
+        // The topbar pill is not on this page (signed-out,
+        // marketing, SP portal, customer portal). The IIFE is
+        // a no-op — no EventSource is opened.
+        return;
+      }
+      function setState(s) {
+        pill.setAttribute('data-state', s);
+        if (s === 'open') pill.textContent = '\u25CF Live';
+        else if (s === 'connecting') pill.textContent = '\u25CB Connecting\u2026';
+        else pill.textContent = '\u25CB Offline';
+      }
+      setState('connecting');
+      // The EventSource auto-reconnects on transient disconnect.
+      // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+      // events — a page reload shows the current state via the
+      // regular REST endpoints. The topbar pill reflects the
+      // underlying stream's connection state, not the event
+      // payload.
+      var es = new EventSource('/api/realtime/stream');
+      es.addEventListener('open', function () { setState('open'); });
+      es.addEventListener('error', function () { setState('closed'); });
+      window.addEventListener('pagehide', function () {
+        try { es.close(); } catch (_) { /* noop */ }
+      });
+    })();
   </script>
   ${env === 'signed-in' && orgs && orgs.length > 0 ? renderOrgPickerDialog({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
   ${env === 'signed-in' && orgs && orgs.length > 0 ? orgPickerScript({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}

@@ -2849,6 +2849,76 @@ export function useRealtime(eventType: string, handler: (event: RealtimeEvent) =
 - The crews roster subpage at `/app/team/roster` (separate subscription; H5.6 focuses on the crews page).
 - The crew swap flow's 2-event fanout is OPTIONAL (H5.6.1 follow-up) — the v1 scope is the simple add/remove.
 - Auto-update the crew member count in the card on add/remove (the v1 toast is the affordance; the user reloads to see the new count).
+- The "Realtime status" pill in the **topbar** (the page-level pills on H5.2-H5.6 are local to each view; the topbar-wide pill is H5.7).
+
+---
+
+### 5.16 H5.7 sub-slice spec — Topbar "Live" pill
+
+**Scope:** Add a global "Live" status pill to the V3 topbar that shows the SSE connection state on every signed-in `/app/*` page. The pill uses the existing `.realtime-status` CSS class family (same 3 states: open / connecting / closed) + the existing `connectRealtimeStream` helper from `lib/realtime-client.ts` (which was added in H5.1 for exactly this purpose). It's a thin wrapper around the H5.1 infrastructure — the load-bearing pieces (DO + SSE + publish helper + per-page subscription pattern) are already shipped + live-verified.
+
+**Why this is the final H5 polish:** the per-page `.realtime-status` pills on the H5.2-H5.6 pages only show the SSE state when the user is on that specific page. The topbar pill makes the state visible on EVERY signed-in page, including pages without realtime subscriptions (the vast majority of `/app/*` — profile, org-settings, billing, customers-overview, prospects-overview, etc.). It's also the "system health" affordance — a user can see at a glance "the connection is live" without navigating to a specific realtime-enabled page.
+
+**The 1-day implementation plan:**
+
+1. **HTML** (`app/src/lib/page.ts` `renderTopbarV3`):
+   - Add a `<span class="realtime-topbar-pill" data-state="connecting" aria-live="polite">○ Connecting…</span>` element in the `.topbar-right` section, between the search button and the role chip.
+   - **Only render when `signedIn` is true.** Signed-out pages, the marketing site, the SP portal, and the customer portal all have different render paths — the topbar pill is office-side only.
+   - The pill starts in the `data-state="connecting"` state — the script flips it to `'open'` (green) on EventSource `open` or `'closed'` (muted) on EventSource `error`.
+   - **Class-name isolation:** the topbar pill uses `.realtime-topbar-pill`, NOT `.realtime-status`. The H5.2-H5.6 page-level scripts do `document.querySelector('.realtime-status')` and grab the first match — if the topbar pill used the same class, the per-page scripts on the dispatch / pipeline / prospect list / customer list / crews pages would grab the topbar pill (it's earlier in the DOM) and the per-page header pill would never update. Distinct class names avoid this collision.
+   - The pill has `aria-live="polite"` so screen readers announce the connection state change to "Live" (the open state) but not the transient connecting/reconnecting states.
+
+2. **CSS** (`app/src/lib/page.ts` `PAGE_CSS`):
+   - Add `.realtime-topbar-pill` rules that mirror the existing `.realtime-status` rules (3 states: `data-state="open"` green, `data-state="connecting"` amber + `realtime-pulse` animation, `data-state="closed"` muted).
+   - The topbar pill is slightly larger than the page-level pill (font-size: 12px vs 11px) and has a subtle border (1px solid rgba(0,0,0,0.06)) to make it stand out from the surrounding topbar buttons.
+   - The `realtime-pulse` keyframes are already defined (they're shared with `.realtime-status`), so the new pill reuses them.
+
+3. **Script** (`app/src/lib/page.ts` `renderShell`'s inline `<script>`):
+   - Add a new IIFE just before the closing `</script>` tag (after the existing avatar dropdown IIFE + the parent tab IIFE + the bfcache `pageshow` handler).
+   - The IIFE:
+     - Selects the pill via `document.querySelector('.realtime-topbar-pill')`. If the pill isn't on the page (signed-out, SP portal, customer portal, marketing), the IIFE is a no-op.
+     - Opens an EventSource to `/api/realtime/stream` and tracks the connection state.
+     - On EventSource `open`, sets `data-state="open"` + text "● Live".
+     - On EventSource `error`, sets `data-state="closed"` + text "○ Offline" (when the EventSource is permanently closed) or "○ Reconnecting…" (when transiently disconnected — auto-reconnect fires the `open` event again shortly).
+     - Closes the EventSource on `pagehide` (bfcache safety — the H1c bfcache lesson). The bfcache `pageshow` handler (already in the script) reloads the page on bfcache restoration, so a fresh EventSource is opened in the new page load.
+   - The IIFE is a standalone block — it does not depend on any other topbar state. It's a one-shot wiring, like the parent-tab IIFE.
+   - **The existing inline `<script>` syntax check one-liner from `app/AGENTS.md` MUST be run after the edit.** The "topbar JS trap" (locked 2026-08-14) is real: a stray `});` or backtick in a CSS comment inside the template literal breaks the whole script and silently disables every JS handler in the topbar. The vitest test + `tsc --noEmit` + `eslint` checks do NOT catch this — only the one-liner does.
+
+4. **Compatibility check** — the per-page pills on H5.2-H5.6 still use `.realtime-status`, NOT `.realtime-topbar-pill`. With the new topbar pill on a different class, the per-page scripts continue to grab the per-page pill (the only `.realtime-status` on the page) and the topbar pill updates independently via the new IIFE. The two pill systems are independent. The H5.2-H5.6 page-level scripts don't need to change.
+
+5. **Tests** (~10 new tests in `app/src/__tests__/v2-m2-plus-h5-7-topbar-realtime.test.ts`):
+   - `renderTopbarV3` (signedIn: true) renders a `.realtime-topbar-pill` element in `.topbar-right` (8 source-read assertions):
+     - The pill is present.
+     - The pill has `data-state="connecting"` initially.
+     - The pill has `aria-live="polite"`.
+     - The pill is between the search button and the role chip in the DOM (or at minimum: it's a child of `.topbar-right` — order in the HTML is preserved by the source read).
+     - The pill is NOT present when `signedIn: false`.
+   - `renderShell`'s inline `<script>` includes a new IIFE that:
+     - Selects `.realtime-topbar-pill` via `document.querySelector`.
+     - Opens an `EventSource('/api/realtime/stream')`.
+     - Updates `data-state` on the open/error events.
+     - Closes the EventSource on `pagehide` (bfcache safety).
+   - The CSS in `PAGE_CSS` includes `.realtime-topbar-pill` rules with all 3 states.
+   - The pill uses a different class name than the per-page pills (`.realtime-status`) to avoid the DOM-query collision in the H5.2-H5.6 page-level scripts.
+
+6. **Live-verify** (`scripts/verify-h5-7-topbar-realtime.cjs`):
+   - Sign in as tidy-test-account (the test account per the cross-project hard rule).
+   - GET `/app/billing` (a topbar-only page — no per-page realtime pill) and assert the response HTML contains `class="realtime-topbar-pill"` with `data-state="connecting"`.
+   - GET `/app/team/dispatch` (a topbar + per-page pill page) and assert the response HTML contains BOTH `class="realtime-topbar-pill"` (in `.topbar-right`) AND `class="realtime-status"` (in the page header) — proves the two pill systems coexist.
+   - GET `/api/realtime/stream` (the SSE endpoint) with the tidy-test-account session, assert the response is `text/event-stream` and emits `:connected` within 2s.
+   - In a separate request, POST `/api/bids` to publish a `bid_created` event. Within 3s, assert the SSE stream receives the `bid_created` event.
+   - This proves: (1) the topbar pill is in the page HTML on a topbar-only page; (2) the topbar + per-page pills coexist on a page-level-pill page; (3) the SSE round-trip works (the underlying stream the topbar pill subscribes to is alive and receiving events from the H5.2-H5.6 publish routes).
+   - Total: 4 assertions (1 HTML check + 1 coexistence check + 1 SSE connect + 1 publish round-trip).
+   - **Cleanup:** delete the created bid via D1 (`WHERE id LIKE 'h57_bid_%'`), since the test account is the source of truth for verify scripts.
+
+**Why H5.7 is the final H5 polish and not a separate stream:** the topbar pill is a pure UI affordance that reuses the H5.1 infrastructure (`connectRealtimeStream` + the DO + the SSE endpoint). The load-bearing pieces are already live. The H5.7 slice is purely a topbar-level consumer of the existing stream. Same pattern as H1.1 v1 → v2 (the SAML SSO infrastructure shipped in v1, the UI integration shipped in v2). ~1 day of work, no new dependencies, no new routes.
+
+**What's NOT in H5.7 (deferred to follow-ups):**
+- The topbar pill is a passive indicator. It does NOT show toast notifications — each page's own subscription does that. Adding toast fan-out to the topbar (e.g. "a new bid was just created, click to view") would be a separate sub-slice.
+- A click handler on the pill to show "last event" or "X events in the last hour" — that's a separate dashboard feature.
+- The SP portal topbar pill — the SP routes use a different render path (`.sp-topbar`). A follow-up could mirror the H5.7 pattern for the SP topbar (likely a one-line add to `app/src/routes/app-sp.ts` once the SP topbar HTML is rendered via a shared helper).
+- The customer portal pill — the customer portal uses a different auth + render path. Out of scope for the office-side polish.
+- Auto-reconnect backoff customization — the browser's default EventSource reconnect is used. If we ever need custom backoff (e.g. show "Reconnecting in 5s…" after a disconnect), it's a one-liner in the IIFE.
 
 ---
 
