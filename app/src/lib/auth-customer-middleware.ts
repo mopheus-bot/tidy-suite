@@ -59,6 +59,7 @@ import type { Context, MiddlewareHandler, Next } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { getDb } from '../db/client';
 import type { Env } from './env';
+import { renderAuthRequiredPage, wantsHtml } from './auth-required-page';
 import {
   CUSTOMER_SESSION_COOKIE,
   CUSTOMER_SESSION_COOKIE_ATTRS,
@@ -146,6 +147,22 @@ export const requireCustomer: MiddlewareHandler<CustomerAuthContext> = async (
   // 1. Read the cookie.
   const cookieValue = getCookie(c, CUSTOMER_SESSION_COOKIE);
   if (!cookieValue) {
+    // v2 M2+ H8 (2026-08-16) — Tidy-branded 401 page for browser
+    // navigations to /portal/* paths without a session cookie.
+    // /portal/login is the magic-link flow (the customer enters
+    // their email → gets a link → clicks the link → lands here).
+    if (wantsHtml(c)) {
+      return c.html(
+        renderAuthRequiredPage({
+          title: 'Sign in to the customer portal',
+          lede: 'Enter your email on the sign-in page and we will email you a sign-in link. No password needed.',
+          ctaLabel: 'Sign in to portal',
+          ctaHref: '/portal/login',
+        }),
+        401,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
     return c.json(
       {
         error: 'unauthorized',

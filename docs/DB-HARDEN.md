@@ -1649,6 +1649,64 @@ The deeper lesson: **the live-verify script is its own codebase, not a copy-past
 
 ---
 
+### 2.19 H8 — SHIPPED 2026-08-16 (Tidy-branded auth-required page)
+
+H8 was unplanned — it was caught on 2026-08-16 when the user pasted a raw JSON 401 from a browser navigation to a gated page. The H7d.9 closeout added a Tidy-branded 404 for unmatched `/portal/*` paths but missed the 401 case (a real path the user can't access because their session is missing). H8 closes that gap.
+
+**Scope (per the live-verify gap):**
+
+- **Helper (`src/lib/auth-required-page.ts`, new, ~220 lines):**
+  - `renderAuthRequiredPage({ title, lede, ctaLabel, ctaHref })` — renders a self-contained HTML page with the Tidy brand colors (the same `.auth-shell` + `.auth-card` + `.auth-lede` class set as `/app/sign-in` + `/app/2fa-enroll` + `/app/2fa-challenge`). The CSS is inlined in a `<style>` tag so the page is presentable even if the full `PAGE_CSS` bundle hasn't downloaded yet.
+  - `wantsHtml(c)` — the HTML vs JSON discriminator. Rules in priority order:
+    1. URL path matches `/api/*` + `/app/api/*` + `/portal/api/*` → JSON (API endpoints are never branded pages)
+    2. `Sec-Fetch-Dest: 'document' | 'iframe'` → HTML (modern browser full-page nav)
+    3. `Sec-Fetch-Dest: empty | script | image | ...` → JSON (fetch() / XHR)
+    4. Fall back to Accept-header sniffing (text/html → HTML, application/json → JSON, wildcard → GET/HEAD = HTML, else JSON)
+  - The URL-path rule is the regression check for the `/app/api/dashboard/widgets/.../html` endpoint (H1 dashboard widget sub-resource fetch — the existing in-session test caught the case where the test got HTML when it expected JSON, and the URL-path rule fixed it in 1 iteration).
+
+- **3 middlewares updated** — each gets a new `if (wantsHtml(c)) { return c.html(renderAuthRequiredPage(...), 401) }` branch BEFORE the existing `c.json(...)` branch:
+  - `requireAuth` (`auth-middleware.ts:234`) — title "Sign in to continue", CTA → `/app/sign-in`
+  - `requireCustomer` (`auth-customer-middleware.ts`) — title "Sign in to the customer portal", CTA → `/portal/login`. Lede explains the magic-link flow.
+  - `requireServiceProvider` (`auth-sp-middleware.ts:114`) — title "Sign in to view your jobs", CTA → `/app/sp-onboard` (SPs don't have a public sign-in page in v1; the CTA points to the invite-entry page which will render a "you need an invite" hint in a future H2b.1 follow-up)
+  - `requireServiceProvider` ALSO got a second HTML branch in the expired-session case (the cookie was set but the session was deleted or the SP was deactivated). Same CTA, different title ("Your session has expired").
+
+- **Status code stays 401** in both branches — the 401 status tells crawlers + monitoring this is an auth failure, not a successful page render. The `Cache-Control: no-store` header prevents bfcache + CDN caching of the branded 401 page (the same pattern as `/portal/login`).
+
+- **Tests: 1579 → 1601 (+22 in `v2-m2-plus-h8-auth-required-page.test.ts`):**
+  - 7 source-read tests on the helper (the HTML shape + the URL-path rule + the Sec-Fetch-Dest fallback + the Accept-header fallback)
+  - 5 source-read tests on the requireAuth branch (imports + structure + CTA + status + JSON-unchanged)
+  - 5 source-read tests on the requireCustomer branch
+  - 5 source-read tests on the requireServiceProvider branch (the no-cookie case + the expired-session case + the JSON-unchanged)
+  - The existing 1579 in-session tests are unchanged — the dashboard widget test (`GET /app/api/dashboard/widgets/.../html without session returns 401`) was the regression check that the URL-path rule correctly preserves the JSON 401 for API endpoints.
+
+- **Live-verify (`scripts/verify-h8-auth-required-page.cjs`, NEW):** 30+ assertions across 7 steps:
+  1. `GET /portal/dashboard` with `Accept: text/html` → 401 + branded HTML
+  2. `GET /portal/dashboard` with `Accept: application/json` → 401 + JSON
+  3. `GET /portal/dashboard` with `Sec-Fetch-Dest: document` → 401 + branded HTML
+  4. `GET /app/api/dashboard/widgets/xxx/html` with `Accept: text/html` → 401 + JSON (URL path wins over Accept header)
+  5. `GET /app/sign-in` (the public sign-in page) still renders 200 (H8 doesn't break the existing flow)
+  6. `GET /app/sp` with `Accept: text/html` → 401 + SP-branded HTML
+  7. `GET /app/dashboard` with `Accept: text/html` → 401 + requireAuth-branded HTML
+
+**Why a self-contained page, not a 302 redirect:**
+
+- A 302 to `/app/sign-in` would work for `requireAuth`, but the user typed a specific path. Landing on a page that says "you were trying to view X, please sign in" is more direct than a 302 dance.
+- The SP case has no public sign-in page (SPs are invited by the org admin). A 302 to `/app/sp-onboard` with no token would show the wrong form. The branded page is honest about the situation ("ask your admin for a new invite link").
+- A future enhancement could plumb `?redirect=` through to the destination sign-in pages (the `/portal/login` page already supports it via the H7b magic-link flow; the `/app/sign-in` page uses OAuth `callbackURL`; the `/app/sp-onboard` page uses `?redirect=` but is invite-only). That's a v2 polish item, not in v1.
+
+**Typecheck + lint:** typecheck clean. Lint: 0 errors (3 pre-existing in `verify-h2d-sp-org-admin-ui.cjs` were fixed earlier; the H8 verify script has the `eslint-disable` directive from the start).
+
+**Deployed:** NOT YET (the deploy is the user's call per the project memory — pending explicit "go" for `pnpm deploy` + the live-verify execution against `tidyhq.app`).
+
+**Cross-project lessons (for next memory sync):**
+- **The "wants HTML" decision is a 3-signal problem, not 1.** Accept-header alone is ambiguous (browsers + fetch() both can send `text/html`). The modern signal is `Sec-Fetch-Dest` (`document` = nav, `empty` = fetch). The URL path is the fallback (API patterns are always JSON). Combining all 3 catches the edge cases.
+- **When adding a new response shape to a shared middleware, the existing tests that hit the same middleware in a different context are the cheapest place to find the rule boundary.** The H1 dashboard widget test (`GET /app/api/dashboard/widgets/.../html returns 401`) caught the URL-path-vs-Accept-header conflict in 1 iteration. Without that test, this would have shipped as a regression.
+- **Self-contained branded error pages beat 302 redirects for unauthenticated access.** The 302 dance is the standard web pattern, but a page that says "you were trying to view X, please sign in" is more honest about the situation. The SP case is asymmetric (no public sign-in page) — one helper that handles all 3 user types keeps the UX consistent.
+
+**Files touched:** `src/lib/auth-required-page.ts` (new, ~220 lines), `src/lib/auth-middleware.ts` (requireAuth HTML branch), `src/lib/auth-customer-middleware.ts` (requireCustomer HTML branch), `src/lib/auth-sp-middleware.ts` (requireServiceProvider HTML branches × 2), `src/__tests__/v2-m2-plus-h8-auth-required-page.test.ts` (new, 22 tests), `scripts/verify-h8-auth-required-page.cjs` (new, ~250 lines, 7 steps, 30+ assertions).
+
+---
+
 ## 3. H3 — Audit log + activity UI
 
 ### 3.1 Current state

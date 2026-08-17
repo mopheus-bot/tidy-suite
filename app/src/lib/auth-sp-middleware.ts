@@ -43,6 +43,7 @@ import { getCookie } from 'hono/cookie';
 import { setCookie, deleteCookie } from 'hono/cookie';
 import { getDb } from '../db/client';
 import type { Env } from './env';
+import { renderAuthRequiredPage, wantsHtml } from './auth-required-page';
 import {
   extractSpSessionToken,
   lookupSpSession,
@@ -112,6 +113,25 @@ export const requireServiceProvider: MiddlewareHandler<SpAuthContext> = async (
   // 1. Read the cookie.
   const cookieValue = getCookie(c, SP_SESSION_COOKIE);
   if (!cookieValue) {
+    // v2 M2+ H8 (2026-08-16) — Tidy-branded 401 page for browser
+    // navigations to /app/sp* without a session cookie. SPs don't
+    // have a public sign-in page; they're invited by the org
+    // admin. The CTA points to /app/sp-onboard with no token —
+    // the page renders a "you need an invite" message in v1.
+    // A future H2b.1 follow-up will ship a proper SP sign-in
+    // page (see DB-HARDEN.md §2.5 future-work notes).
+    if (wantsHtml(c)) {
+      return c.html(
+        renderAuthRequiredPage({
+          title: 'Sign in to view your jobs',
+          lede: 'Service providers are invited by their org admin. Ask your admin to send you a new invite link, then sign in here.',
+          ctaLabel: 'Enter invite code',
+          ctaHref: '/app/sp-onboard',
+        }),
+        401,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
     return c.json(
       { error: 'unauthorized', message: 'Sign in first.' },
       401
@@ -126,6 +146,18 @@ export const requireServiceProvider: MiddlewareHandler<SpAuthContext> = async (
     // Clear the cookie so the next request doesn't loop
     // through this middleware with a stale value.
     deleteCookie(c, SP_SESSION_COOKIE, { path: '/' });
+    if (wantsHtml(c)) {
+      return c.html(
+        renderAuthRequiredPage({
+          title: 'Your session has expired',
+          lede: 'Sign in again to continue. If you were deactivated by your org admin, ask them to send a new invite.',
+          ctaLabel: 'Enter invite code',
+          ctaHref: '/app/sp-onboard',
+        }),
+        401,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
     return c.json(
       { error: 'unauthorized', message: 'Your session has expired. Sign in again.' },
       401
