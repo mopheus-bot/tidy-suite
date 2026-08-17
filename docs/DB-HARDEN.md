@@ -18,7 +18,7 @@
 >
 > **H3b SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page. Q3.1 admins-only gate locked at "any org member" per the H3a closeout. Q3.3 SP audit log in scope already done in H3a. Worker version `b5c23320-bdb8-4b19-8ceb-c693b215046c`. **verify-h3b-activity-page 22/22 pass** (4 page-render + 12 in-sync + 4 API smoke + 2 pre-flight/cleanup). See §3.9.
 >
-> **Tests: 1715/1715 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
+> **Tests: 1730/1730 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
 >
 > **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**.
 >
@@ -30,7 +30,7 @@
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-16 23:30 EDT closeout** — H3 stream closed (H3a + H3b both shipped + deployed + live-verified). Author note for H3 close: this doc picked up after V2-M1 closed, the H0 (RBAC refactor) shipped first, H1 (login UX) and H7 (customer role) shipped in parallel, H2 (service provider model) shipped after, H3 (audit log + activity UI) shipped last. The remaining big-stream work per §0.3 is the parallel batch of H4 / H8 / H9 / H10, then H5 (Realtime) and H6 (RLS recheck). 4 cross-project hard rules were saved to agent memory during the H3 stream (D1 Date binding + verify scripts in .cjs + vitest coverage gap + renderShell page-shell pattern); see the agent memory tail for the full text.
+> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 01:35 EDT closeout** — H4.1 (queryByOrg/updateByOrg/deleteByOrg helpers) + H4.2 (36 org_id trigger guards on prod + query_guard_audit table) SHIPPED + DEPLOYED + LIVE-VERIFIED. The H4 stream is now 2 of 4 slices complete; H4.3 (refactor raw queries) + H4.4 (CI guard) remain. 1 cross-project hard rule was saved to agent memory during the H4.2 deploy: D1's SQLite dialect does NOT support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers with `WHEN NEW.col IS NULL` + `RAISE(ABORT, ...)` instead (the standard SQLite workaround for adding CHECK-style constraints to existing tables). H3 stream closed 2026-08-16 23:30 EDT (H3a + H3b shipped + deployed + live-verified); see the prior closeout for the 4 cross-project hard rules saved during that stream (D1 Date binding + verify scripts in .cjs + vitest coverage gap + renderShell page-shell pattern).
 > **Supersedes:** the V2-PLAN.md "Q4.2: per-org data isolation hardening" stub; the V2-M1.md §10 "open questions" deferred items related to auth/audit/SAML.
 > **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model refactor that ships BEFORE H1-H6; H1's MFA needs the role model, H2's service provider model needs `requireManager`, H3's activity page needs `requireActivityAccess`) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pre-launch tier-to-feature + customer role + pricing jump review; adds H7 — the customer role PR — to this doc) · [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the canonical design refinement doc; adds H8 — the email preview page — to this doc) · [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal UI, the auth model is H7) · [`IA-V3.md`](./IA-V3.md) §5.5 (atomicity, but adjacent to the per-org isolation concern) · [`V2-M1.md`](./V2-M1.md) (the contracts build-out that ships before this) · [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — auth gates live here) · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) (the widgets that need Realtime) · [`DESIGN.md`](./DESIGN.md) §5 (brand tokens) · [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -42,7 +42,7 @@
 
 **This list is the single source of truth for "what was deferred and must not be forgotten." It lives at the top of the doc so it doesn't get buried under the closeout sections. Every item is an explicit non-ship. The reasons for deferral are real (cost, scope, external dependencies) but the items are NOT done.**
 
-Updated 2026-08-17 (after the H7d.10 + H7d.10-polish ship):
+Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 
 **From the H7d.10 bid tax model (explicit non-ships in §7.15):**
 
@@ -61,20 +61,21 @@ Updated 2026-08-17 (after the H7d.10 + H7d.10-polish ship):
 | 6 | **Trusted device cookie** (`trustDeviceMaxAge: 2592000` = 30 days) | Every trusted device is a 2FA bypass; the threat model needs a separate review (device fingerprinting vs. cookie-only; rotation; per-org vs. per-user). Locked per Q1.6. | §1.5.8 (MFA card — add the "Trust this device for 30 days" checkbox) |
 | 7 | **`lib/auth-proxy-helper.ts`** (centralize Origin forwarding) | The Origin-forwarding pattern is repeated in 3+ places (H1f revoke-session, H1f revoke-others, H1c.hotfix enable, plus the new H7d.10 disable + regenerate). A helper would centralize this. The H2e work was more important; deferred to a future cleanup pass. | `app/src/lib/auth-proxy-helper.ts` (new file) |
 
-**Big-stream work from §0.3 PR table — NOT started, NOT in the H7d.10 polish scope:**
+**Big-stream work from §0.3 PR table — H4 is 2/4 slices done; remaining big-stream work is below:**
 
 | # | Item | Effort | Where it lives |
 |---|------|--------|----------------|
-| 8 | **H4 — `queryByOrg` helper + CI guard** (RLS-lite at the app layer) | 2-3 days | §4 of this doc |
-| 9 | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | 1-2 weeks | §5 of this doc |
-| 10 | **H6 — RLS recheck** (security audit + swap-trigger decision) | 1-2 days (includes manual review) | §6 of this doc |
-| 11 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §0.3 row 8; the auth-required side-slice (§2.19) used the H8 label informally but is a different feature |
-| 12 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
-| 13 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
+| 8 | **H4.3 — refactor 36 raw queries** in `src/routes/` + `src/lib/` to use the new `queryByOrg/updateByOrg/deleteByOrg` helpers from H4.1. Mechanical multi-file change. ~2-3 hours. | ~2-3 hours | §4 of this doc |
+| 9 | **H4.4 — CI guard script** (`scripts/ci-guard-raw-queries.ts`) — AST-based scanner that fails the build if any raw `db.select/update/delete` call in `src/routes/` or `src/lib/` is missing the orgId filter or not in the allowlist. Wired into `pnpm test` as a pre-step. The `query_guard_audit` table (created in H4.2) is the observability home for the pass/fail log. ~1-2 hours. | ~1-2 hours | §4 of this doc |
+| 10 | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | 1-2 weeks | §5 of this doc |
+| 11 | **H6 — RLS recheck** (security audit + swap-trigger decision) | 1-2 days (includes manual review) | §6 of this doc |
+| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §0.3 row 8; the auth-required side-slice (§2.19) used the H8 label informally but is a different feature |
+| 13 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
+| 14 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
 
 **What this list does NOT include:**
-- **Work that's actively in flight** (none at the moment — the H7d.10 + H7d.10-polish slice is the last shipped work, no PRs open)
-- **Work that's complete** (H0 / H1 / H2 / H3 / H7 streams all closed; the H8 auth-required side-slice is closed; see §11 end-of-day for the current state)
+- **Work that's actively in flight** (none at the moment — the H4.1 + H4.2 slices are the last shipped work, no PRs open)
+- **Work that's complete** (H0 / H1 / H2 / H3 / H7 streams all closed; H4 is 2/4 slices done (H4.1 + H4.2); the H8 auth-required side-slice is closed; see §11 end-of-day for the current state)
 - **Future features that don't have a spec yet** (the H7d.10 closeout notes "future polish" items that ARE on the list above; anything not on the list is unscheduled)
 
 **What "not implemented" means here:**
@@ -119,7 +120,7 @@ This milestone ships those.
 | 1 | **Login UX hardening** (MFA, captcha, complexity, providers, sessions, rate limit) | H1 | Medium (~1-2 weeks) | ✅ H1 (7 of 7 slices SHIPPED 2026-08-16, app v0.9.0) + H1c.hotfix (SHIPPED + DEPLOYED 2026-08-16, app v0.10.1) |
 | 2 | **Service provider model** (4 new tables, invite/onboard, scoped dashboard, notes, photos) | H2 | Large (~1-1.5 weeks) | ✅ H2 (6 of 6 slices SHIPPED + DEPLOYED 2026-08-16, app v0.10.4; H2 stream CLOSED) |
 | 3 | **Audit log + activity UI** (`/app/team/activity`, per-user breakdowns, CSV export) | H3 | Medium (~3-5 days) | ✅ H3 (2 of 2 slices SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16: H3a feed + page; H3b CSV export + 24-month retention; both at app v0.11.0) |
-| 4 | **`queryByOrg` helper + CI guard** (RLS-lite at the app layer) | H4 | Small (~2-3 days) | H4 (PLANNED) |
+| 4 | **`queryByOrg` helper + CI guard** (RLS-lite at the app layer) | H4 | Small (~2-3 days) | ✅ H4.1 + H4.2 (SHIPPED + DEPLOYED 2026-08-17: helpers + 36 org_id trigger guards + query_guard_audit table) — H4.3 (refactor raw queries) + H4.4 (CI guard) PLANNED |
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | H5.1 + H5.2 (PLANNED) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | H6 (PLANNED) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
@@ -2170,6 +2171,37 @@ None — this PR is backend-only.
 - **Q4.1** — Should the CI guard be a hard fail (build broken) or a soft warn (CI passes, but the failure is logged to `query_guard_audit` for review)? Recommended: **hard fail for INSERTs (these are always scoped) + soft warn for SELECT/UPDATE/DELETE on tables that legitimately support unfiltered queries (e.g. cron jobs that scan all orgs).** Confirm.
 - **Q4.2** — The CHECK constraints will fail for any historical data that has a NULL `orgId`. Run a backfill migration first? Recommended: **YES, run `0046_backfill_org_id.sql` first to set `org_id = '<system_org_id>'` for any NULL rows, then apply the CHECK constraints in 0046.** Confirm.
 
+### 4.8 H4.1 + H4.2 closeout — 2026-08-17
+
+H4.1 + H4.2 are SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The H4 stream is now 2 of 4 slices complete; H4.3 (refactor raw queries) + H4.4 (CI guard) remain.
+
+**H4.1 — queryByOrg / updateByOrg / deleteByOrg helpers** (commit `fec7c27`)
+- New file: `app/src/lib/db-safety.ts` (~140 lines). Exports 3 helpers, each requires orgId (throws a clear programmer-error if missing) and applies the orgId filter before returning the Drizzle query builder. The TS constraint (`T extends OrgScopedTable = SQLiteTable & { orgId: AnyColumn }`) makes a table without an orgId column a compile error.
+- 10 unit tests in `app/src/lib/__tests__/db-safety.test.ts` (all PASS): 4 for queryByOrg (orgId filter applied; throws on empty/null/undefined), 2 for updateByOrg (set() chains orgId where; throws), 2 for deleteByOrg (orgId filter applied; throws), 2 source-read tests (3 exports exist; requireOrgId assertion in place).
+- No deploy (purely additive helper, no behavior change).
+
+**H4.2 — org_id trigger guards on prod** (commits `adac43f` + `d8f0070`)
+- Migration 0058 (`app/migrations/0058_org_id_not_null_check.sql`): 36 BEFORE INSERT triggers (one per org-scoped table) that RAISE(ABORT) with a clear message ("org_id is required for <table>") on any NULL insert. Also creates the `query_guard_audit` table + 2 indexes (created_at + guard_result) for the future H4.4 CI guard's observability log.
+- **Why triggers, not CHECK constraints:** D1's SQLite dialect does NOT support `ALTER TABLE ... ADD CONSTRAINT` (caught at deploy time on 2026-08-17 01:31 EDT — `near "CONSTRAINT": syntax error at offset 82`). The trigger form is the standard SQLite workaround. See the migration file's long comment for the full discussion + the tradeoff vs. a real CHECK constraint.
+- **Pre-deploy audit (prod, 2026-08-17):** 38 tables in the schema have `orgId: text('org_id')`. 36 of them (35 `.notNull()` + 1 `.primaryKey()`) get the trigger guard; 2 are intentionally skipped (`building_templates` has 11 system-template rows with NULL org_id by design; `stripe_events` legitimately receives pre-org events). Cleaned up 1 verify-test template + 4 test webhooks from prod before the audit.
+- 5 source-read tests in `app/src/migrations/__tests__/0058-org-id-not-null-check.test.ts` (all PASS).
+- **Live-verify:** `scripts/verify-h4-2-org-id-trigger-guards.cjs` → 7/7 PASS (36 triggers on prod, sample trigger names match, query_guard_audit has 8 expected columns, 2 indexes, NULL org_id insert REJECTED with the expected trigger message, non-NULL org_id insert SUCCEEDS, cleanup works).
+
+**Q4.1 + Q4.2 lock-in (2026-08-17):**
+- **Q4.1** — Confirmed: hard fail for the CI guard (ships in H4.4) for all raw queries on org-scoped tables, with an opt-in escape hatch via `/* @allow-raw */` comment for the ~3-5 legitimate unfiltered cases (cron jobs that scan all orgs, system-level admin tasks).
+- **Q4.2** — Confirmed: audit-then-decide. The pre-deploy audit found NULL rows in only 2 of the 38 org-scoped tables (`building_templates` + `stripe_events`), and both tables are intentionally nullable by design. The 2 tables are SKIPPED from the trigger guard; the other 36 get it. No backfill migration needed.
+
+**H4 status:**
+| Slice | Status | Notes |
+|---|---|---|
+| H4.1 (helpers) | ✅ SHIPPED 2026-08-17 | `app/src/lib/db-safety.ts`, +10 tests, no deploy |
+| H4.2 (trigger guards) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | 36 triggers live on prod, 7/7 verify PASS |
+| H4.3 (refactor raw queries) | PLANNED | ~36 call sites in `src/routes/` + `src/lib/` to migrate to the helpers |
+| H4.4 (CI guard) | PLANNED | `scripts/ci-guard-raw-queries.ts`, wires into `pnpm test` pre-step |
+
+**Cross-project lessons (saved to agent memory):**
+- D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT`. Use BEFORE INSERT triggers (with `WHEN NEW.org_id IS NULL` + `RAISE(ABORT, ...)`) for CHECK-style constraints on existing tables. The Drizzle `.notNull()` is the primary defense; the trigger is the DB-level backstop. (The H4 spec's `ALTER TABLE ... ADD CONSTRAINT ... CHECK (...)` form was written without testing against D1 — the deploy caught the gap.)
+
 ---
 
 ## 5. H5 — Realtime via SSE (Server-Sent Events)
@@ -3297,7 +3329,7 @@ node scripts/verify-h7c-full.cjs  # the 2 new assertions
 - SAML SSO — H1.1 (customer-funded trigger)
 - Trusted device cookie — H1.1 (separate threat-model review)
 - `lib/auth-proxy-helper.ts` (centralize the Origin-forwarding pattern — currently repeated in 3+ places)
-- H4 (queryByOrg + CI guard, 2-3 days)
+- ~~H4 (queryByOrg + CI guard, 2-3 days)~~ — **H4.1 + H4.2 SHIPPED + DEPLOYED 2026-08-17** (helpers + 36 org_id trigger guards on prod + query_guard_audit table). H4.3 (refactor raw queries) + H4.4 (CI guard) still PLANNED.
 - H5 (Realtime SSE, 1-2 weeks)
 - H6 (RLS recheck, 1-2 days)
 - H8 (email preview, 1-2 weeks)
@@ -3981,7 +4013,17 @@ This is the closeout for the day's work. The doc is the source of truth — this
 6. **H9** — Notification system (bell + `/app/notifications` + 11 trigger sources). Parallel with H5 + H8. ~1-2 weeks.
 7. **H10** — Onboarding flow (5-step guided tour). Parallel with H8. ~1 week.
 
-### Session closeout 2026-08-16 (end of day)
+### Session closeout 2026-08-17 01:35 EDT (H4.1 + H4.2)
+
+This doc covers the full v2 M2+ milestone scope. As of 2026-08-17 01:35 EDT:
+
+- **H0 ✅** (RBAC), **H1 ✅** (7/7 slices + hotfix), **H2 ✅** (6/6 slices, all deployed), **H3 ✅** (2/2 slices — H3a activity feed + page, H3b CSV export + 24-month retention — both SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-16), **H4 ⚠️** (2/4 slices SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17: H4.1 helpers, H4.2 36 org_id trigger guards on prod + query_guard_audit table; H4.3 refactor raw queries + H4.4 CI guard PLANNED), **H7 ✅** (20 sub-slices across H7a-H7d.10 + H7d.10 polish, all DEPLOYED on 2026-08-16 + 2026-08-17), **H8 side-slice ✅** (Tidy-branded auth-required page, deployed).
+- **App v0.10.5** on `tidyhq.app` (live Worker `cf286605-…` from the 2026-08-17 H7d.10 deploy; the H4.1 + H4.2 changes are pure helpers + D1 migration, no Worker redeploy needed). **1730/1730 tests pass; 0 lint errors.** All H7x + H3 + H7d.10 + H4.2 live-verifies green (526 + 7 = 533 total assertions across 20 scripts; `verify-h4-2-org-id-trigger-guards.cjs` ran at **7/7 PASS** post-deploy).
+- **H4.1 + H4.2 deploy** is **DONE 2026-08-17** (D1 migration 0058, 36 triggers live on prod, no Worker code change). The deploy sequence was: pre-deploy audit (found 1 verify-test template + 4 test webhooks to clean up) → `pnpm exec wrangler d1 migrations apply tidy-prod --remote` (0058, 40 commands: 36 triggers + 1 table + 2 indexes + 1 d1_migrations record) → `node scripts/verify-h4-2-org-id-trigger-guards.cjs` (7/7 PASS). The first deploy attempt hit a D1 gotcha: `ALTER TABLE ... ADD CONSTRAINT` is NOT supported (raises `near "CONSTRAINT": syntax error at offset 82`). Switched to BEFORE INSERT triggers; the D1 gotcha + the trigger approach is now locked in commit `d8f0070` and the test file.
+- **H4.3 → H4.4** (refactor + CI guard) are the next H4 slices, then **H5 → H6** (Realtime + RLS recheck) round out the multi-tenant hardening sequence.
+- **H8 (email preview) + H9 (notifications) + H10 (onboarding)** are parallel-able UX expansion streams.
+
+### Session closeout 2026-08-16 (end of day, prior)
 
 This doc covers the full v2 M2+ milestone scope. As of 2026-08-16 end of day:
 
