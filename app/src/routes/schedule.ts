@@ -18,6 +18,7 @@ import { Hono } from 'hono';
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
+import { updateByOrg } from '../lib/db-safety';
 import {
   requireAuth,
   requireTier,
@@ -336,7 +337,7 @@ schedule.patch('/entries/:id', async (c) => {
   if (body.notes !== undefined) set.notes = body.notes;
   if (body.status !== undefined) set.status = body.status;
 
-  await db.update(schema.scheduleEntries).set(set).where(eq(schema.scheduleEntries.id, id));
+  await updateByOrg(db, schema.scheduleEntries, org.id).set(set).where(eq(schema.scheduleEntries.id, id));
   return c.json({ ok: true }, 200);
 });
 

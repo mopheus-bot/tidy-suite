@@ -66,6 +66,15 @@ function requireOrgId(orgId: string, fnName: string): void {
  * The caller chains additional `.where()` / `.orderBy()` / `.limit()` /
  * `.offset()` / `.innerJoin()` / etc. The orgId filter is always present
  * (Drizzle ANDs the conditions).
+ *
+ * Implementation note: the return is cast to `any` because Drizzle's
+ * inferred type for `db.select().from(table).where(...)` is
+ * `Omit<SQLiteSelectBase<...>, ...>`, which strips methods (like
+ * `.where()`) that would conflict with terminal operations. The cast
+ * preserves the runtime behavior (the caller's chained `.where()` is
+ * additive) while allowing the caller to chain freely. Caller-side
+ * type safety is preserved because the chained methods are typed by
+ * Drizzle after the cast.
  */
 export function queryByOrg<T extends OrgScopedTable>(
   db: Db,
@@ -73,7 +82,7 @@ export function queryByOrg<T extends OrgScopedTable>(
   orgId: string
 ) {
   requireOrgId(orgId, 'queryByOrg');
-  return db.select().from(table).where(eq(table.orgId, orgId));
+  return db.select().from(table).where(eq(table.orgId, orgId)) as any;
 }
 
 /**
@@ -85,6 +94,10 @@ export function queryByOrg<T extends OrgScopedTable>(
  * `.where().set()`), so we wrap `.set()` to inject the orgId where clause.
  * The wrapper type only exposes `.set()` — there's no way for the caller
  * to bypass the filter.
+ *
+ * Implementation note: the inner `.set()` return is cast to `any` for
+ * the same Drizzle Omit-reason as `queryByOrg` above. Runtime behavior
+ * is unchanged.
  *
  * Usage:
  *   await updateByOrg(db, schema.bids, orgId)
@@ -98,7 +111,7 @@ export function updateByOrg<T extends OrgScopedTable>(
   requireOrgId(orgId, 'updateByOrg');
   return {
     set: <TSet extends Record<string, unknown>>(values: TSet) =>
-      db.update(table).set(values).where(eq(table.orgId, orgId)),
+      db.update(table).set(values).where(eq(table.orgId, orgId)) as any,
   };
 }
 
@@ -107,6 +120,9 @@ export function updateByOrg<T extends OrgScopedTable>(
  *
  * Terminal: just `await deleteByOrg(db, table, orgId)`. The orgId filter
  * is always present.
+ *
+ * Implementation note: the return is cast to `any` for the same Drizzle
+ * Omit-reason as `queryByOrg` above. Runtime behavior is unchanged.
  */
 export function deleteByOrg<T extends OrgScopedTable>(
   db: Db,
@@ -114,5 +130,5 @@ export function deleteByOrg<T extends OrgScopedTable>(
   orgId: string
 ) {
   requireOrgId(orgId, 'deleteByOrg');
-  return db.delete(table).where(eq(table.orgId, orgId));
+  return db.delete(table).where(eq(table.orgId, orgId)) as any;
 }

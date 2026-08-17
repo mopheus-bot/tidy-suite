@@ -22,6 +22,7 @@ import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/p
 import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { safeJsonParse } from '../lib/safe-json';
 import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
+import { queryByOrg } from '../lib/db-safety';
 
 const appBidsNew = new Hono<{
   Bindings: Env;
@@ -1134,8 +1135,8 @@ appBidsNew.post('/new', async (c) => {
 
   // Resolve the profile.
   const profileRow = profileId
-    ? (await db.select().from(schema.priceProfiles).where(eq(schema.priceProfiles.id, profileId)).limit(1))[0]
-    : (await db.select().from(schema.priceProfiles).where(eq(schema.priceProfiles.orgId, orgId)).limit(1))[0];
+    ? (await queryByOrg(db, schema.priceProfiles, orgId).where(eq(schema.priceProfiles.id, profileId)).limit(1))[0]
+    : (await queryByOrg(db, schema.priceProfiles, orgId).where(eq(schema.priceProfiles.id, profileId)).limit(1))[0];
   if (!profileRow) return c.text('no profile', 400);
 
   // Run the calculator (inline import to keep this route self-contained).
