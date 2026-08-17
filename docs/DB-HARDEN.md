@@ -1649,7 +1649,7 @@ The deeper lesson: **the live-verify script is its own codebase, not a copy-past
 
 ---
 
-### 2.19 H8 — SHIPPED 2026-08-16 (Tidy-branded auth-required page)
+### 2.19 H8 — SHIPPED + DEPLOYED 2026-08-16 (Tidy-branded auth-required page)
 
 H8 was unplanned — it was caught on 2026-08-16 when the user pasted a raw JSON 401 from a browser navigation to a gated page. The H7d.9 closeout added a Tidy-branded 404 for unmatched `/portal/*` paths but missed the 401 case (a real path the user can't access because their session is missing). H8 closes that gap.
 
@@ -1696,7 +1696,23 @@ H8 was unplanned — it was caught on 2026-08-16 when the user pasted a raw JSON
 
 **Typecheck + lint:** typecheck clean. Lint: 0 errors (3 pre-existing in `verify-h2d-sp-org-admin-ui.cjs` were fixed earlier; the H8 verify script has the `eslint-disable` directive from the start).
 
-**Deployed:** NOT YET (the deploy is the user's call per the project memory — pending explicit "go" for `pnpm deploy` + the live-verify execution against `tidyhq.app`).
+**Deployed:** `tidyhq.app` Worker `9cd11173-141b-4bda-8944-218d1f5444cf` (2026-08-16, 1 deploy — no hotfixes needed). Cache purged. No migration (pure code change). App version unchanged (v0.10.4).
+
+**Live-verify (`scripts/verify-h8-auth-required-page.cjs`, NEW):** **25/25 PASS** on the second run (the first run had 7 failures from using the wrong test URLs — `/app/sign-in` and `/app/dashboard` don't exist; the real test cases are `/app` for the public sign-in form and `/app/prospects` for the requireAuth HTML branch). The 7 steps verify the end-to-end behavior against `tidyhq.app`:
+
+1. `GET /portal/dashboard` + `Accept: text/html` → 401 + branded HTML (requireCustomer branch)
+2. `GET /portal/dashboard` + `Accept: application/json` → 401 + JSON (the API caller path)
+3. `GET /portal/dashboard` + `Sec-Fetch-Dest: document` → 401 + branded HTML (the modern browser nav signal)
+4. `GET /app/api/dashboard/widgets/xxx/html` + `Accept: text/html` → 401 + JSON (URL path wins over Accept header — the regression check for the H1 dashboard widget fetcher)
+5. `GET /app` + `Accept: text/html` → 200 + sign-in form (the public sign-in page still works)
+6. `GET /app/sp` + `Accept: text/html` → 401 + SP-branded HTML (requireServiceProvider branch)
+7. `GET /app/prospects` + `Accept: text/html` → 401 + requireAuth-branded HTML (the requireAuth HTML branch — `/app/prospects` is mounted to `appProspectsOverview` which uses `appProspectsOverview.use('/', requireAuth)`)
+
+The 2 hotfixes in the verify script:
+- Replaced `/app/sign-in` (404) with `/app` (200) — the sign-in form lives at `/app`, not `/app/sign-in`
+- Replaced `/app/dashboard` (404) with `/app/prospects` (401) — `/app/dashboard` is the wrong path; the real auth-gated `/app/*` page is `/app/prospects` (mounted via `appProspectsOverview`)
+
+The H8 implementation itself shipped clean on the first attempt — the bugs were in the verify script, not the code. Same pattern as the H2f.2 verify-script 5 hotfixes (see the agent memory rule "live-verify script is its own codebase, not a copy-paste").
 
 **Cross-project lessons (for next memory sync):**
 - **The "wants HTML" decision is a 3-signal problem, not 1.** Accept-header alone is ambiguous (browsers + fetch() both can send `text/html`). The modern signal is `Sec-Fetch-Dest` (`document` = nav, `empty` = fetch). The URL path is the fallback (API patterns are always JSON). Combining all 3 catches the edge cases.
