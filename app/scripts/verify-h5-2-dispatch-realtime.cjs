@@ -285,8 +285,15 @@ function cleanup(orgId) {
       fail('1. SSE receives a crew_clock_in event after SP clock-in (parse failed)');
     } else if (event.type !== 'crew_clock_in') {
       fail(`1. SSE receives a crew_clock_in event after SP clock-in (got type=${event.type})`);
-    } else if (event.payload.jobId !== TEST_ASSIGNMENT_ID) {
-      fail(`1. SSE receives a crew_clock_in event after SP clock-in (jobId mismatch: ${event.payload.jobId})`);
+    } else if (event.payload.jobId !== TEST_SCHED_ID) {
+      // v2 M2+ H5.2.1 (2026-08-17) — the publish payload now
+      // carries the SCHEDULE ENTRY ID (a.jobId on the
+      // assignment), not the assignment ID. The dispatch
+      // board's entry card uses data-entity-id="<scheduleEntry.id>"
+      // + the JS matches on event.payload.jobId. The H5.2 v1
+      // spec carried the assignment ID; the H5.2.1 fix
+      // changed it. Per DB-HARDEN.md §5.17 (H5.2.1 spec).
+      fail(`1. SSE receives a crew_clock_in event after SP clock-in (jobId mismatch: expected schedule entry id ${TEST_SCHED_ID}, got ${event.payload.jobId})`);
     } else if (event.payload.userId !== spId) {
       fail(`1. SSE receives a crew_clock_in event after SP clock-in (userId mismatch: ${event.payload.userId} vs ${spId})`);
     } else if (event.payload.userName !== TEST_SP_NAME) {
@@ -311,8 +318,11 @@ function cleanup(orgId) {
       fail('2. SSE receives a crew_clock_out event after SP clock-out (parse failed)');
     } else if (event2.type !== 'crew_clock_out') {
       fail(`2. SSE receives a crew_clock_out event after SP clock-out (got type=${event2.type})`);
-    } else if (event2.payload.jobId !== TEST_ASSIGNMENT_ID) {
-      fail(`2. SSE receives a crew_clock_out event after SP clock-out (jobId mismatch)`);
+    } else if (event2.payload.jobId !== TEST_SCHED_ID) {
+      // v2 M2+ H5.2.1 (2026-08-17) — same H5.2.1 fix as above:
+      // payload uses the schedule entry ID, not the assignment
+      // ID. Per DB-HARDEN.md §5.17.
+      fail(`2. SSE receives a crew_clock_out event after SP clock-out (jobId mismatch: expected schedule entry id ${TEST_SCHED_ID}, got ${event2.payload.jobId})`);
     } else {
       pass(`2. SSE receives a crew_clock_out event after SP clock-out (payload: ${JSON.stringify(event2.payload)})`);
     }

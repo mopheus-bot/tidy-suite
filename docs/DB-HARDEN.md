@@ -2922,6 +2922,95 @@ export function useRealtime(eventType: string, handler: (event: RealtimeEvent) =
 
 ---
 
+### 5.17 H5.2.1 sub-slice spec — Dispatch board live row update
+
+**Scope:** When an SP clocks in to a job (or out), the matching entry card on the dispatch board (`/app/team/dispatch`) updates its status pill in real time — no page reload, no manual refetch. The v1 H5.2 wiring only showed a `tidyToast` (the toast is enough for H5.2; the row update is a H5.2.1 follow-up if the user wants it — quoted from the H5.2 spec's "what's NOT in H5.2" section). H5.2.1 ships the row update.
+
+**Why H5.2.1 is the natural first H5.X.1 sub-slice:** the dispatch board is the most operationally visible H5 surface (the office user needs to see clock-in/clock-out changes in real time, not poll). It's also the first H5.x shipped (H5.2 = the first H5.2-N UI slice), so it's the right place to ship the DOM-diffing pattern that H5.3.1, H5.4.1, H5.5.1, H5.6.1 will reuse.
+
+**The H5.2 publish-payload bug (caught in the H5.2.1 scoping, must fix in the same slice):**
+
+The H5.2 spec wrote:
+```ts
+publishRealtimeEvent(c.env, sp.orgId, {
+  type: 'crew_clock_in',
+  payload: { jobId: assignmentId, userId: sp.spId, userName: sp.name },
+}, c);
+```
+
+The `jobId` here is the **assignment ID** (the SP-specific link from the SP to the schedule entry). But the dispatch board's entry card has `data-entity-id="${e.id}"` where `e.id` is the **schedule entry ID**. The two IDs are different (the assignment is the link, the schedule entry is the underlying job). A naive `event.payload.jobId === card.dataset.entityId` match in the JS would never find a card.
+
+The H5.2 verify didn't catch this because the verify only checks the SSE round-trip (`event.payload.jobId === TEST_ASSIGNMENT_ID`); it doesn't render a dispatch board page and try to match the event. The H5.2 spec's "v1 toasts only" stance meant the bug was latent — the toast didn't need to match a card.
+
+**The fix (in H5.2.1, not a separate slice):** change the publish payload to use the **schedule entry ID** (which the route already has as `a.jobId` on the assignment row). The schedule entry ID is the natural ID for the job — it's what the dispatch board shows, what the `scheduleEntries.id` row points to, and what the SP clock-in route's "for cleaning jobs, also flip the schedule entry to 'in_progress'" UPDATE already targets. The H5.2 verify is updated to expect the schedule entry ID; the H5.2 source-read tests are updated to assert the new payload shape.
+
+This is a breaking change to the publish contract, but the only consumer was the H5.2 v1 toast (which didn't use the ID) + the H5.2 verify (which I'm updating in the same commit). No production consumer breaks.
+
+**The 1-day implementation plan:**
+
+1. **Fix the publish payload in `app/src/routes/sp.ts`** (§7 + §8):
+   - In `POST /api/sp/jobs/:assignmentId/clock-in`, change `jobId: assignmentId` to `jobId: a.jobId` (the schedule entry ID, available on the assignment row).
+   - Same in `POST /api/sp/jobs/:assignmentId/clock-out`.
+   - The publish call signature is unchanged — only the payload value changes. No new fields, no new types. The H5.2 spec's EventPayloadMap stays the same (the `jobId` is just a different ID now).
+
+2. **Update the H5.2 verify script (`scripts/verify-h5-2-dispatch-realtime.cjs`)** to expect the schedule entry ID, not the assignment ID:
+   - Look up the schedule entry ID for the test assignment (via D1, `SELECT job_id FROM service_provider_assignments WHERE id = '...'`).
+   - Replace `TEST_ASSIGNMENT_ID` with `TEST_SCHEDULE_ENTRY_ID` in the SSE payload checks.
+   - The total assertion count stays the same (4: 2 round-trips + 2 payload-shape checks).
+
+3. **Update the H5.2 source-read tests (`app/src/__tests__/v2-m2-plus-h5-2-dispatch-realtime.test.ts`)** to assert the new payload shape:
+   - The 2 existing tests that check the publish payload literal (`'crew_clock_in'`, `'crew_clock_out'`) stay the same.
+   - The existing tests don't check the `jobId` value, so they continue to pass. No test changes needed (the H5.2 spec didn't have a test that asserted `payload.jobId === assignmentId` — the spec only said "publish the event", the verify script checked the SSE round-trip).
+
+4. **Expose `SCHEDULE_STATUS_PILL` as a JSON global on the dispatch page** (`app/src/routes/app-team-dispatch.ts`):
+   - Inline `<script>window.__scheduleStatusPill = ${JSON.stringify(SCHEDULE_STATUS_PILL)};</script>` just before the dispatchRealtimeScript() call.
+   - The JSON is small (~5 statuses × {label, bg, fg} = ~250 bytes) and is inlined in the page HTML.
+   - The dispatchRealtimeScript reads `window.__scheduleStatusPill` to get the colors per status when updating the pill.
+
+5. **Wire the dispatchRealtimeScript to flip the entry card's status pill on clock-in/out** (`app/src/lib/realtime-client.ts`):
+   - On `crew_clock_in` event:
+     - Find the card with `data-entity-id="<event.payload.jobId>"` via `document.querySelector('[data-entity-card="scheduleEntry"][data-entity-id="..."]')`.
+     - If the card is not in the current DOM (e.g. the user is looking at a different week), do nothing (the toast is the affordance; the row update is a bonus for users who happen to be on the right week).
+     - Update the card's `data-entity-status` attribute to `"in_progress"`.
+     - Replace the `status-scheduled` class with `status-in_progress` (and remove any other `status-*` class).
+     - Find the `.entry-pill` div inside the card, update its `style.background` + `style.color` + `textContent` to the in_progress pill (from `window.__scheduleStatusPill['in_progress']`).
+     - Add the `.live-pulse` class (the H5.3 keyframe, already in `lib/page.ts`) with a reflow trick to restart the animation.
+   - Same for `crew_clock_out` → status `"completed"`, pill `"Completed"` (completed colors).
+   - The H5.2 v1 toast still fires (the operator sees the change happened even if the card is on a different week). The row update is the additional affordance for users who happen to be on the right week.
+
+6. **Tests (~10 new source-read tests in `app/src/__tests__/v2-m2-plus-h5-2-1-dispatch-row-update.test.ts`)**:
+   - 2 publish-payload fix tests in `routes/sp.ts` (clock-in + clock-out publish `jobId: a.jobId`, not `assignmentId`).
+   - 3 page-handler tests (`app-team-dispatch.ts`):
+     - The page inlines `window.__scheduleStatusPill` with the full `SCHEDULE_STATUS_PILL` map.
+     - The page passes `window.__scheduleStatusPill` to the dispatchRealtimeScript (or the script reads it from the global).
+   - 4 `dispatchRealtimeScript` tests in `lib/realtime-client.ts`:
+     - On `crew_clock_in`, the script updates the matching card's `data-entity-status` to `"in_progress"`.
+     - On `crew_clock_in`, the script updates the card's class to add `status-in_progress` and remove other `status-*` classes.
+     - On `crew_clock_out`, the script updates the matching card's `data-entity-status` to `"completed"`.
+     - On `crew_clock_out`, the script updates the card's class to add `status-completed` and remove other `status-*` classes.
+   - 1 pill-update test: the script reads `window.__scheduleStatusPill` to get the new pill's label + bg + fg.
+
+7. **Live-verify (`scripts/verify-h5-2-1-dispatch-row-update.cjs`)** — the row-update assertion is JS-driven (not curl-driven), so the live-verify is curl-based for the publish + a server-render check for the initial state, with a documentation note that the actual pill flip is browser-only (Playwright-disabled, bfcache-disabled verification per the H1c bfcache lesson):
+   - Sign in as tidy-test-account.
+   - Open an SSE connection to `/api/realtime/stream`.
+   - In a separate request, POST `/api/sp/jobs/:assignmentId/clock-in` (the SP cookie).
+   - Within 60s, assert the SSE receives a `crew_clock_in` event with `payload.jobId === <schedule entry ID>` (not the assignment ID — the bug fix).
+   - Repeat for clock-out → `crew_clock_out` event with `payload.jobId === <schedule entry ID>`.
+   - **The DOM pill flip is not curl-assertable** — it's a JS-driven in-browser change. The verify proves the publish payload is correct; the source-read tests prove the JS wire is correct. A real browser session would see the pill flip within 2s of the clock-in (no Playwright run is needed — the JS wire is the contract, and the test + verify prove the contract).
+   - Total: 2 assertions (1 clock-in payload + 1 clock-out payload — same shape as the H5.2 verify, just with the corrected ID).
+   - **Cleanup:** delete the test assignment + clock event + schedule entry via D1 (`WHERE id LIKE 'h521_%'`), restore the org tier to 'corporate'.
+
+**Why H5.2.1 is the right first H5.X.1 slice:** the dispatch board is the most operationally visible H5 surface, the row update is the simplest H5.X.1 behavior (just flip a pill on a matching card), and the publish-payload bug fix unlocks the same wire for H5.3.1, H5.4.1, H5.5.1, H5.6.1 (those don't have the bug — only H5.2 publishes a different ID than the page's `data-entity-id`).
+
+**What's NOT in H5.2.1 (deferred to other H5.X.1 sub-slices or follow-ups):**
+- Auto-insert a new entry card on the dispatch board when an SP clocks in to a job that doesn't have a schedule entry yet (out of scope — SP clock-in only updates existing schedule entries, doesn't create them).
+- Auto-move the card between rows (the dispatch board is a 7-day × N-crew grid, not a kanban; cards don't move between columns).
+- Cross-page consistency: the same status flip should also happen on `/app/customers/schedule` (the customer-side view of the same data, per the V3 IA split). That's a H5.2.2 follow-up — mirror the JS wire to the customer-schedule page.
+
+**Why the pill flip is JS-driven, not SSR-rerendered:** the dispatch board is a server-rendered page. The H5.2.1 row update is a CSS-class + inline-style change to a DOM element that's already in the page. The JS reads the pill color map from the page's `window.__scheduleStatusPill` global and updates the element in place. A full page re-render would lose scroll position + cause a flash; the in-place update is instant. The user reloads to get a fresh view (e.g. when navigating weeks); the in-place update is the live case.
+
+---
+
 ## 6. H6 — RLS recheck (security audit + swap-trigger decision)
 
 ### 6.1 Why this is its own PR

@@ -193,8 +193,8 @@ export function connectRealtimeStream(
  * Render the inline `<script>` for the dispatch board's
  * realtime subscription. The script:
  *   1. Connects to `/api/realtime/stream` via EventSource.
- *   2. On `crew_clock_in` event, shows a toast "{userName} clocked in to a job".
- *   3. On `crew_clock_out` event, shows a toast "{userName} clocked out".
+ *   2. On crew_clock_in event, shows a toast "{userName} clocked in to a job".
+ *   3. On crew_clock_out event, shows a toast "{userName} clocked out".
  *   4. Updates the FIRST `.realtime-status` element's `data-state`
  *      attribute as the EventSource state changes.
  *   5. Closes the EventSource on `pagehide` (bfcache safety — the
@@ -244,12 +244,86 @@ export function dispatchRealtimeScript(): string {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast(ev.payload.userName + ' clocked in to a job', 'success');
       }
+      // v2 M2+ H5.2.1 (2026-08-17) — dispatch row update.
+      // Flip the matching entry card's status pill to
+      // 'in_progress' on clock-in. The card uses
+      // data-entity-id="<scheduleEntry.id>" and the event's
+      // payload.jobId now carries the schedule entry ID
+      // (a.jobId — the H5.2.1 publish-payload fix). If the
+      // card isn't in the current DOM (e.g. the user is
+      // looking at a different week), the row update is a
+      // no-op; the toast is the affordance. Per DB-HARDEN.md
+      // §5.17 (H5.2.1 spec).
+      if (ev.payload.jobId) {
+        flipEntryCardStatus(ev.payload.jobId, 'in_progress');
+      }
     } else if (ev.type === 'crew_clock_out' && ev.payload && ev.payload.userName) {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast(ev.payload.userName + ' clocked out', 'info');
       }
+      // v2 M2+ H5.2.1 (2026-08-17) — dispatch row update.
+      // Flip the matching entry card's status pill to
+      // 'completed' on clock-out. Same H5.2.1 pattern as
+      // the clock-in row update above.
+      if (ev.payload.jobId) {
+        flipEntryCardStatus(ev.payload.jobId, 'completed');
+      }
     }
   });
+
+  // v2 M2+ H5.2.1 (2026-08-17) — flipEntryCardStatus helper.
+  // Updates the .entry-card[data-entity-id=<jobId>]'s
+  //   - data-entity-status attribute
+  //   - status-* class on the card (removes all other status-*
+  //     classes, adds the new one)
+  //   - .entry-pill's text + inline style (label + bg + fg from
+  //     the page's window.__scheduleStatusPill global)
+  //   - .live-pulse class (the H5.3 keyframe, already in
+  //     lib/page.ts) with a reflow trick to restart the
+  //     animation
+  // If the card isn't in the current DOM (e.g. the user is
+  // looking at a different week), the helper is a no-op.
+  // Per DB-HARDEN.md §5.17 (H5.2.1 spec).
+  function flipEntryCardStatus(jobId, newStatus) {
+    try {
+      var card = document.querySelector(
+        '[data-entity-card="scheduleEntry"][data-entity-id="' + jobId + '"]'
+      );
+      if (!card) return;
+      var pill = card.querySelector('.entry-pill');
+      var palette = window.__scheduleStatusPill || {};
+      var newPill = palette[newStatus];
+      // Update the card's status class. Remove all existing
+      // status-* classes, then add the new one. The status
+      // values are 'scheduled' | 'in_progress' | 'completed'
+      // | 'skipped' | 'cancelled' — the in_progress value
+      // has an underscore, not a hyphen.
+      ['scheduled', 'in_progress', 'completed', 'skipped', 'cancelled'].forEach(function (cls) {
+        card.classList.remove('status-' + cls);
+      });
+      card.classList.add('status-' + newStatus);
+      // Update the data-entity-status attribute so the popup
+      // (when it opens) reads the right value.
+      card.setAttribute('data-entity-status', newStatus);
+      // Update the pill's text + inline style. The pill's
+      // initial render uses inline styles, so we use the
+      // same pattern for the live update (overrides any
+      // future CSS-class-based pill color rule).
+      if (pill && newPill) {
+        pill.textContent = newPill.label;
+        pill.style.background = newPill.bg;
+        pill.style.color = newPill.fg;
+      }
+      // Add the .live-pulse class. Force a reflow so the
+      // animation restarts even if the class was already on
+      // the card. The H5.3 + H5.4 + H5.5 + H5.6 page-level
+      // scripts use the same reflow trick (the H5.3 §5.12
+      // spec comment explains why).
+      card.classList.remove('live-pulse');
+      void card.offsetWidth;
+      card.classList.add('live-pulse');
+    } catch (_) { /* noop */ }
+  }
 
   // bfcache safety — the H1c bfcache lesson. When the page is
   // hidden (pagehide fires on bfcache store, tab close, nav

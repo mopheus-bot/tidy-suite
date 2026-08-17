@@ -1254,12 +1254,23 @@ spAuth.post('/jobs/:assignmentId/clock-in', requireServiceProvider, async (c) =>
   // Per DB-HARDEN.md §5.11 (H5.2 spec): the publish is
   // best-effort + waitUntil'd so the route doesn't block.
   // The `c` (Hono Context) arg triggers the waitUntil path.
+  //
+  // v2 M2+ H5.2.1 (2026-08-17) — payload uses the schedule
+  // entry ID (a.jobId), NOT the assignment ID. The H5.2 v1
+  // spec carried the assignment ID; the dispatch board's
+  // entry card uses the schedule entry ID as
+  // data-entity-id, so the JS would never have found a
+  // matching card. The schedule entry ID is the natural
+  // "job ID" — it's what the dispatch board shows + what
+  // the scheduleEntries.status UPDATE on line 1232-1235
+  // targets. The H5.2 verify is updated to match. Per
+  // DB-HARDEN.md §5.17 (H5.2.1 spec).
   publishRealtimeEvent(
     c.env,
     sp.orgId,
     {
       type: 'crew_clock_in',
-      payload: { jobId: assignmentId, userId: sp.spId, userName: sp.name },
+      payload: { jobId: a.jobId, userId: sp.spId, userName: sp.name },
     },
     c
   );
@@ -1286,9 +1297,17 @@ spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) =
   const db = getDb(c.env.DB);
 
   // 1. Load the assignment + verify scope.
+  // v2 M2+ H5.2.1 (2026-08-17) — the clock-out publish payload
+  // uses a.jobId (the schedule entry ID, per the §5.17 spec).
+  // The clock-in projection already selects jobId; the clock-out
+  // projection needs the same field. The clock-out route doesn't
+  // need jobType (it doesn't write to schedule_entries — only
+  // the clock-in route does, per the §7 comment for cleaning
+  // jobs), so we add jobId + keep the smaller projection.
   const aRows = await db
     .select({
       id: schema.serviceProviderAssignments.id,
+      jobId: schema.serviceProviderAssignments.jobId,
       scope: schema.serviceProviderAssignments.scope,
     })
     .from(schema.serviceProviderAssignments)
@@ -1361,12 +1380,18 @@ spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) =
   // realtime event. Mirrors the clock-in publish above. The
   // dispatch board toast says "{userName} clocked out".
   // Best-effort + waitUntil'd (H5.1 §5.10 contract).
+  //
+  // v2 M2+ H5.2.1 (2026-08-17) — same H5.2.1 fix as the
+  // clock-in publish above: payload uses a.jobId (the
+  // schedule entry ID), not the assignment ID. See the
+  // §5.17 (H5.2.1) spec + the H5.2.1 clock-in publish
+  // comment for the full rationale.
   publishRealtimeEvent(
     c.env,
     sp.orgId,
     {
       type: 'crew_clock_out',
-      payload: { jobId: assignmentId, userId: sp.spId, userName: sp.name },
+      payload: { jobId: a.jobId, userId: sp.spId, userName: sp.name },
     },
     c
   );
