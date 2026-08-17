@@ -617,6 +617,142 @@ export function customersRealtimeScript(): string {
 `.trim();
 }
 
+// -----------------------------------------------------------------------------
+// v2 M2+ H5.6 (2026-08-17) — Crews page realtime script
+// -----------------------------------------------------------------------------
+//
+// Per DB-HARDEN.md §5.15 (H5.6 spec): the crews page
+// (`/app/team/crews`) subscribes to `crew_member_added` +
+// `crew_member_removed` events. On each event, a `tidyToast`
+// announces the change; if the matching crew card is
+// currently in the DOM (same `data-entity-id`), a brief
+// `.live-pulse` animation highlights the card.
+//
+// The v1 scope is: toast + status pill + row pulse. Cross-
+// operator live row insert (adding a new crew card on
+// `crew_member_added`) + cross-row updates (on
+// `crew_member_removed`) are deferred to H5.6.1 — same
+// DOM-diffing infra as the bid pipeline's row updates.
+//
+// Usage:
+//   const body = `
+//     ...
+//     <span class="realtime-status" data-state="connecting">○ Connecting…</span>
+//     ...
+//     ${crewsRealtimeScript()}
+//   `;
+
+/**
+ * Render the inline `<script>` for the crews page's realtime
+ * subscription. The script:
+ *   1. Connects to `/api/realtime/stream` via EventSource.
+ *   2. On `crew_member_added` event, shows a toast
+ *      "{userName} added to {crewName}".
+ *   3. On `crew_member_removed` event, shows a toast
+ *      "{userName} removed from {crewName}". If a crew card
+ *      with the same `data-entity-id` is in the current DOM, it
+ *      gets a brief `.live-pulse` animation.
+ *   4. Updates the FIRST `.realtime-status` element's `data-state`
+ *      attribute as the EventSource state changes.
+ *   5. Closes the EventSource on `pagehide` (bfcache safety).
+ */
+export function crewsRealtimeScript(): string {
+  return `
+<script>
+(function () {
+  // v2 M2+ H5.6 (2026-08-17) — crews page realtime subscription.
+  // Per DB-HARDEN.md §5.15: subscribe to crew_member_added +
+  // crew_member_removed, show a toast for each, pulse the
+  // matching crew card if present, update the
+  // .realtime-status pill.
+  var pill = document.querySelector('.realtime-status');
+  function setState(s) {
+    if (!pill) return;
+    pill.setAttribute('data-state', s);
+    if (s === 'open') pill.textContent = '\\u25CF Live';
+    else if (s === 'connecting') pill.textContent = '\\u25CB Connecting…';
+    else pill.textContent = '\\u25CB Reconnecting…';
+  }
+  setState('connecting');
+
+  // The EventSource auto-reconnects on transient disconnect.
+  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // events — a page reload shows the current state via the
+  // regular REST endpoints.
+  var es = new EventSource('/api/realtime/stream');
+
+  es.addEventListener('open', function () { setState('open'); });
+  es.addEventListener('error', function () { setState('closed'); });
+
+  es.addEventListener('message', function (e) {
+    var data = e.data;
+    if (typeof data !== 'string') return;
+    var ev;
+    try { ev = JSON.parse(data); } catch (_) { return; }
+    if (!ev || typeof ev !== 'object') return;
+
+    // Only handle the H5.6 events (crew member add + remove).
+    // Other event types (crew_clock_*, bid_*, prospect_*,
+    // contract_*) are for H5.2 / H5.3 / H5.4 / H5.5 pages;
+    // the crews page ignores them.
+    if (
+      ev.type === 'crew_member_added' &&
+      ev.payload &&
+      ev.payload.userName &&
+      ev.payload.crewName
+    ) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast(
+          ev.payload.userName + ' added to ' + ev.payload.crewName,
+          'success'
+        );
+      }
+      // Pulse the matching crew card if present.
+      if (ev.payload.crewId) {
+        pulseCard('[data-entity-card="crew"][data-entity-id="' + ev.payload.crewId + '"]');
+      }
+    } else if (
+      ev.type === 'crew_member_removed' &&
+      ev.payload &&
+      ev.payload.userName &&
+      ev.payload.crewName
+    ) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast(
+          ev.payload.userName + ' removed from ' + ev.payload.crewName,
+          'info'
+        );
+      }
+      if (ev.payload.crewId) {
+        pulseCard('[data-entity-card="crew"][data-entity-id="' + ev.payload.crewId + '"]');
+      }
+    }
+  });
+
+  // The .live-pulse class is the same animation as H5.3 +
+  // H5.4 + H5.5 (defined in lib/page.ts). The pattern:
+  // remove the class, force a reflow, re-add the class so
+  // the animation restarts even if the class was already on
+  // the card.
+  function pulseCard(selector) {
+    var card = document.querySelector(selector);
+    if (card && card.classList) {
+      card.classList.remove('live-pulse');
+      void card.offsetWidth;
+      card.classList.add('live-pulse');
+    }
+  }
+
+  // bfcache safety — the H1c bfcache lesson. Close the
+  // EventSource on pagehide so the runtime can GC the connection.
+  window.addEventListener('pagehide', function () {
+    try { es.close(); } catch (_) { /* noop */ }
+  });
+})();
+</script>
+`.trim();
+}
+
 // Re-export the event types so the page-side scripts
 // don't have to import from `lib/realtime` separately.
 // (This keeps the import surface for page-side code to
