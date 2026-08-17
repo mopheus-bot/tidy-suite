@@ -7623,4 +7623,64 @@ H6.4 closed cleanly + the polish item landed + the H8 stream is now scoped + the
 
 - **The H8.1 spec reuses the H6.1 sub-slice pattern.** Both ship a data model + an API + tests in ~1 day. Both have a closeout that mirrors the format. The "1-day sub-slice + closeout" cadence is the right rhythm for Tidy-sized scope — bigger sub-slices ship slower + have more hotfixes; smaller sub-slices have higher coordination overhead.
 
+### Session closeout 2026-08-17 19:35 EDT (H8.1 — outbound_emails table + 5 API endpoints)
+
+H8.1 ships the foundation of the H8 email preview page: the `outbound_emails` table + the 5 API endpoints + the tests. The preview page UI is H8.2. The call site refactor is H8.3. The tier gates are H8.4. The audit log integration is H8.5.
+
+**What H8.1 ships (this commit, `4a06785`):**
+
+- **Migration 0062** — `outbound_emails` table with the 4 status enum (draft/sent/cancelled/failed) + the 3 indexes (org_user/status/created_at) + the FKs (org_id CASCADE, user_id RESTRICT).
+- **Drizzle schema** — `outboundEmails` table in `src/db/schema.ts` with the same shape + the new `email_composed` / `email_sent` / `email_cancelled` / `email_drafted` enum values for `usageEvents.type`.
+- **The 5 API endpoints** in `src/routes/api-outbound.ts` (mounted at `/api/outbound` per the H8 spec):
+  - `POST /compose` — create a draft (gated by `outbound.compose`)
+  - `GET /:id` — fetch (gated by `requireAuth` + `queryByOrg`)
+  - `POST /:id/send` — send the email (gated by `outbound.send`)
+  - `POST /:id/cancel` — discard the draft
+  - `POST /:id/save-draft` — update the draft fields
+- **The template registry** — maps `template` name → the `email-templates.ts` function. 6 templates registered (bidSent, bidFollowup, invoiceReminder, teamInvite, crewInvite, customerInvite). System-sent templates (cron followups, subscription confirmed, concierge notifications, etc.) are NOT in the registry — those are sent without preview.
+- **The owner check** — the send/cancel/save-draft endpoints verify the row's `userId` matches the session's `user.id`. Same-org users can't send each other's drafts (the 403 `not_owner` case).
+- **The personalNote field** — the operator's optional note, prepended to the body on send. The H8.1 API supports it; the H8.2 UI wires the textarea.
+
+**Test rollup:** 2250/2250 vitest pass (was 2231, +19). Breakdown:
+- 11 source-read tests in `v2-m2-plus-h8-1-outbound-emails.test.ts` (route structure: mount point, requireAuth, the 2 capabilities, the compose INSERT shape, the 4 queryByOrg calls, the send/cancel/failed status transitions, the 3 ownership checks, the 3 invalid_status checks, the personalNote wiring)
+- 6 migration source-read tests (table + enum + 3 indexes + 2 FKs)
+- 1 H6.2 per-table source-read test (outboundEmails added to the 40-table inventory)
+- 1 existing H6.2 test now covers the new table
+
+**CI guard:** 0 offenders across 154 files (was 153, +1 for the new route file). The compose INSERT includes `orgId: org.id` + `userId: user.id` (Pattern 4).
+
+**H8.1 commits:** 1 (the migration + the Drizzle schema + the 5 endpoints + the tests + the capability + the usage event types). Total: 1 commit for H8.1. **NO DEPLOY** — this is the spec + implementation + tests only. The deploy + live-verify is a separate turn (per the §0.0 "wait for explicit 'go' before deploying" rule).
+
+**The H8 series ledger:**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H8.1 (commit `4a06785`) | 🟡 IN PROGRESS (pending deploy + live-verify) | outbound_emails table + 5 API endpoints + 18 source-read tests |
+| H8.2 | ⏳ PLANNED | `/app/outbound/preview/:id` page + `/app/outbound/history` page stub |
+| H8.3 | ⏳ PLANNED | Refactor 4-5 call sites to use `compose()` + 302 to preview |
+| H8.4 | ⏳ PLANNED | Tier gates (Free/Solo modal, Pro+ full preview, Business/Corporate scheduled-send stub) |
+| H8.5 | ⏳ PLANNED | Audit log integration (H3 activity page shows the email history) |
+
+**H8.1 → next steps:**
+
+Per the §0.0 deploy rule, the H8.1 deploy + live-verify is a separate turn. The deploy plan:
+1. Run migration 0062 on prod D1 (`pnpm exec wrangler d1 migrations apply tidy-prod --remote`)
+2. Deploy the Worker (`pnpm exec wrangler deploy --name tidy-prod`)
+3. Run a live-verify script (`verify-h8-1-outbound-compose.cjs`) that:
+   - Asserts the 5 endpoints are mounted on prod
+   - Seeds a test outbound_emails row, exercises the compose/send/cancel/save-draft flow, asserts the state transitions
+   - Cleans up the seed row
+4. Report the live-verify result + commit the verify script
+
+The H8.2 sub-slice (preview page UI) is unblocked once H8.1 deploys + live-verifies. Per the §0.3 PR table, H8.2-H8.5 + H9 (notifications) + H10 (onboarding) are the next 3 streams.
+
+**Cross-project lessons (worth saving to agent memory):**
+
+- **The template registry is a better design than direct function imports.** The H8.1 compose endpoint takes a `template` name + variables and looks up the function via the registry. This is more flexible than importing each template function (which would couple the route to every template's exact input shape). The registry is open to extension (H8.3 adds more entries). The pattern generalizes to any "the route knows the function name as a string" use case.
+
+- **Owner checks belong on every write that has a "you" semantic.** The send/cancel/save-draft endpoints all have a 403 `not_owner` case. The `queryByOrg` alone isn't enough because another team member in the same org could try to send your draft. The 3 ownership checks are 6 lines of code each (load → check → 403 or proceed). The same pattern applies to any org-scoped entity with a "creator" field (the chat sessions, the customer messages, the audit log entries).
+
+- **The 4 H8 usage events are pre-registered in H8.1 even though only `email_sent` is used.** The H8 spec says all 4 events exist (composed, sent, cancelled, drafted). Adding them all to the Drizzle enum + the UsageEventType union in H8.1 means H8.5 doesn't need a schema change to backfill the other 3. The "add the variants now, use them later" pattern is the right call for any spec with a known set of events. (Same pattern as the H1.1 polish pass that pre-registered oauth_account_unlinked / session_revoked / two_factor_disabled / backup_codes_regenerated before they were all used.)
+
+
 
