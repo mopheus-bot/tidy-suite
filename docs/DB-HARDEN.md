@@ -71,13 +71,13 @@ Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 | 6 | **Trusted device cookie** (`trustDeviceMaxAge: 2592000` = 30 days) | DEFERRED to a future threat-model review. Every trusted device is a 2FA bypass; the threat model needs separate review (device fingerprinting vs. cookie-only; rotation; per-org vs. per-user). Locked per Q1.6. | §1.5.8 (MFA card — add the "Trust this device for 30 days" checkbox) |
 | 7 | **`lib/auth-proxy-helper.ts`** (centralize Origin forwarding) | DEFERRED to a future cleanup pass. The Origin-forwarding pattern is repeated in 3+ places. The H2e work was more important. | `app/src/lib/auth-proxy-helper.ts` (new file) |
 
-**Big-stream work from §0.3 PR table — H0 / H1 / H2 / H3 / H4 / H5 / H6 / H7 are CLOSED (H6 audit + decision gate complete; H6.4 manual code review is the last open item, see §6.9):**
+**Big-stream work from §0.3 PR table — H0 / H1 / H2 / H3 / H4 / H5 / H6 / H7 are CLOSED (H6 audit + decision gate complete, H6.4 manual code review SHIPPED, decision: Path A — stay on Cloudflare, see §6.9):**
 
 | # | Item | Effort | Where it lives |
 |---|------|--------|----------------|
 | — | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | §5 of this doc (15 sub-slices: H5.1-5.7.4) |
 | — | **H5 polish sprint** (auto-reconnect backoff, customer-schedule mirror, topbar toast fan-out, SP+customer portal pills) | SHIPPED + DEPLOYED 2026-08-17 | §5.22 / §5.23 / §5.24 / §5.25 |
-| — | **H6 — RLS recheck** (security audit + swap-trigger decision) | SHIPPED 2026-08-17 (H6.1 + H6.2 + H6.3 done; H6.4 manual review is the last open item) | §6 of this doc |
+| — | **H6 — RLS recheck** (security audit + swap-trigger decision) | SHIPPED 2026-08-17 (H6.1 + H6.2 + H6.3 + H6.4 done; decision: Path A — stay on Cloudflare) | §6 of this doc |
 | 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §0.3 row 8; the auth-required side-slice (§2.19) used the H8 label informally but is a different feature |
 | 13 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
 | 14 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
@@ -131,7 +131,7 @@ This milestone ships those.
 | 3 | **Audit log + activity UI** (`/app/team/activity`, per-user breakdowns, CSV export) | H3 | Medium (~3-5 days) | ✅ H3 (2 of 2 slices SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16: H3a feed + page; H3b CSV export + 24-month retention; both at app v0.11.0) |
 | 4 | **`queryByOrg` helper + CI guard** (RLS-lite at the app layer) | H4 + H4.5 | Small (~2-3 days + ~2 hours) | ✅ **H4 + H4.5 SHIPPED 2026-08-17** (4/4 + 8/8 sub-slices: H4.1 helpers + H4.2 36 INSERT trigger guards DEPLOYED + H4.3 refactor 24 sites + H4.4 CI guard wired into pnpm test + **H4.5 closeout (extended Pattern 1 for typed selects + cron.ts in SCAN_FILES + INSERT pattern + `/* @allow-raw */` escape hatch Q4.1 actually delivered + 12-table allowlist + helper `fields` arg + refactor 7 typed selects + migration 0059 with 36 UPDATE trigger guards DEPLOYED)**) — **H4 + H4.5 streams CLOSED** |
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | ✅ **H5 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17** (15 sub-slices: H5.1-5.7 + H5.X.1 polish + H5.7.1-5.7.4 + H5.2.2 customer-schedule mirror) |
-| 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED; H6.4 manual code review is the last open item) |
+| 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
 | 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8 (PLANNED) |
 | 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
@@ -7363,4 +7363,102 @@ H6.3 ships `docs/SECURITY-POSTURE.md` — the H6 audit's narrative evidence. The
 - **The "doc-only" sub-slice is a valid H6 sub-slice.** H6.1 is code + deploy + verify. H6.2 is code + tests. H6.3 is just a doc. The doc is the narrative evidence for the H6 audit (the §6.1 #1 question). Without the doc, the H6 audit has code + tests but no human-readable summary. The user would have to re-read all 3 sub-slices to understand the security story. The doc consolidates it into 1 file.
 
 - **The "swap trigger" doc (per §8.2) is a load-bearing document.** It tells future agents (and the user) when to consider migrating to Supabase. The 5 conditions are concrete (incident, enterprise demand, team growth, Postgres features, D1 transactions). Without the doc, the H6 audit would be "we're fine" + no future warning. With the doc, the audit is "we're fine + here's when we'd change our mind." The H6.3 closeout updates the current state of each trigger (no incident, no enterprise demand, no team growth, no Postgres need, no D1 transaction blocker) — this is the kind of data a future agent (or the user in 6 months) needs to re-evaluate the stack.
+
+### Session closeout 2026-08-17 19:16 EDT (H6.4 — Manual code review + decision gate)
+
+H6.4 is the last H6 sub-slice. The walkthrough verified the auth + orgId filter chain on the 5 most-critical endpoints + the 3 most-recently-added endpoints + the cron, then applied the §6.3 decision gate. The expected outcome (locked 2026-08-17 in §6.9) is **Path A — stay on Cloudflare**, and the evidence supports it.
+
+**The 5 most-critical endpoints — walkthrough findings:**
+
+1. **`GET /api/customers/:id`** (`src/routes/customers.ts:139-152`) — `requireAuth` middleware + `c.get('org').id` (line 141) + inline `and(eq(id), eq(orgId))` (line 148) + 404 on miss (line 150). **PASS.** The inline pattern is equivalent to `queryByOrg` (the H6.2 source-read test accepts both forms — see `src/__tests__/v2-m2-plus-h6-2-per-table-isolation.test.ts:125-144`).
+
+2. **`POST /api/bids`** (`src/routes/bids.ts:623-756`) — `requireAuth` + `c.get('org').id` (line 629) + INSERT with `orgId: org.id` (line 682) + optional `customerId`/`prospectId` validated with orgId filter (lines 637-652). Uses session's orgId, NOT a body field. **PASS.**
+
+3. **`GET /api/contracts/:id`** (`src/routes/api-contracts.ts:119-153`) — `requireAuth` (line 35) + `c.get('org').id` (line 121) + `and(eq(contracts.id), eq(contracts.orgId))` (line 144) + LEFT JOIN to `customers` (line 143, the customer name is the only JOINed column) + 404 on miss (line 146). **PASS.** The customer LEFT JOIN doesn't leak because the join target is by `id` (already org-scoped via the contract).
+
+4. **`GET /api/crews/:id`** (`src/routes/api-crews.ts:83-122`) — `requireAuth` (line 42) + `c.get('org').id` (line 85) + `queryByOrg(db, schema.crews, org.id).where(eq(crews.id, id))` (lines 88-89) + 404 on miss (line 91). The crew members JOIN (lines 96-107) has `/* @allow-raw */` + an explicit `eq(schema.crewMembers.orgId, org.id)` + `eq(schema.crewMembers.crewId, id)` filter (line 106). **PASS.** This is the only endpoint that uses the `queryByOrg` helper (good — demonstrates the canonical pattern).
+
+5. **`GET /api/service-providers/:id`** (`src/routes/api-service-providers.ts:357-378`) — `requireAuth` + `requireCapability('service_providers.read')` (line 357) + `c.get('org').id` (line 358) + `and(eq(id), eq(orgId))` (lines 367-372) + 404 on miss (line 374). **PASS.**
+
+**The 3 most-recently-added endpoints — walkthrough findings:**
+
+6. **`GET /api/realtime/stream`** (`src/routes/api-realtime.ts:224-270`) — 3-mode auth (office + SP + customer via `resolveSession`, lines 72-156) + `verifyOrgMembership` defensive re-check (lines 171-206) + 401/403/200 paths. The orgId comes from the resolved session, NOT a query/body param. **PASS.** This is the most complex endpoint and the H5.7.3 hotfix already established the multi-auth pattern. The DO is keyed by `org-${orgId}` so org scoping is implicit at the storage layer.
+
+7. **`GET /api/customer/messages`** (`src/routes/customer.ts:634-664`) — `requireCustomer` middleware + `c.get('customer').customerId` (line 636) + `listMessagesForCustomer(db, customerId, ...)` (lines 645-650). The helper (`src/lib/portal-messages.ts:381-413`) has an explicit `eq(schema.customerMessages.customerId, customerId)` (line 396) — customer-scoped, NOT org-scoped (which is correct for a customer session). **PASS.** Note: this endpoint uses the customer-scoped helper, not `queryByOrg`, because the auth context is customer (not office).
+
+8. **`POST /api/bids/:id/send-for-signature`** (`src/routes/bid-signature.ts:46-198`) — Custom auth (line 35-44) + `orgs.find((o) => o.isActive) ?? orgs[0]` (line 50) + `and(eq(schema.bids.id), eq(schema.bids.orgId))` (line 76) + 404 on miss (line 79). The bid is org-scoped. **PASS WITH MINOR POLISH NOTE:** the customer/prospect lookups at lines 104-108 + 115-119 use `eq(customers.id, ...)` / `eq(prospects.id, ...)` WITHOUT an explicit `eq(.orgId, org.id)`. Since the bid is already org-scoped (line 76), the customer/prospect is by definition in the same org as the bid — no actual leak. But adding the explicit orgId filter would be a consistency improvement (every query org-scoped, not just the gate query). This is a candidate for H6.x polish, NOT a Path B blocker.
+
+**The cron walkthrough — findings:**
+
+`src/cron.ts` (1681 lines). The cron is the documented exception to the "every query is org-scoped" rule. It legitimately scans all orgs (system-level baseline) for:
+- `processOnboardingCadence` (line 85) — orgs created in last 14 days
+- `processUsageRollups` (line 96) — re-aggregates last 7 days for all active orgs
+- `cleanupOldUsageEvents` (line 108) — 24-month retention sweep
+- `trialOrgs` query (lines 115-124) — all orgs in trial window
+- `processLateInvoices` (line 141) — late-invoice workflow
+- `processWhiteGloveCheckins` (line 153) — day-7/day-30 check-ins
+- `processStaleBids` (line 164) — day-3/7/14 bid follow-ups
+- H6.1 anomaly detector (line 178) — daily audit log scan
+
+**All 8 cron INSERTs include `orgId:` in the values:**
+- `trialEvents` (line 335, 416, 423, 1267) — `orgId: org.id`
+- `invoiceReminders` (line 974) — `orgId`
+- `emailLog` (line 986, 1633) — `orgId`
+- `bidsFollowups` (line 1620) — `orgId: bid.orgId`
+
+**PASS.** The cron is the canonical example of "system-level scan + per-row orgId" — the H6.1 detector does NOT flag the cron as an anomaly (the cron is the system-level baseline). Pattern 4 of the CI guard (`scripts/ci-guard-raw-queries.ts`) enforces the `orgId:` requirement on every cron INSERT.
+
+**The H6.1 anomaly detector — runtime state check:**
+
+Queried `anomaly_detector_runs` on prod D1 (`tidy-prod`):
+- 2 total runs since H6.1 deployed at 2026-08-17 22:43 UTC
+- Run 1 (`2026-08-17T22:49:48.532Z`): window 24h, 0 findings, ERROR `D1_ERROR: no such column: ip at offset 7` — the H6.1 hotfix (commit `348cd19`) fixed this. The `audit_log` column is `ipAddress`, not `ip`.
+- Run 2 (`2026-08-17T22:53:42.728Z`): window 1h, 1 finding, email_sent=1. This is the `verify-h6-1-anomaly-detector.cjs` live-verify run that seeds a test `cross_org_denied` action to confirm Pattern 3 works. The script cleans up the seed + the run row at the end.
+
+**0 real findings since H6.1 deployed.** The detector is catching the seeded test action correctly. No genuine cross-org attempts have occurred.
+
+**The §6.3 decision gate — Path A applied:**
+
+| Trigger | Current state | Path A? | Path B? | Path C? |
+|---|---|---|---|---|
+| Static defense (CI guard) | 0 offenders in 153 files | ✅ | — | — |
+| Source-read tests (H6.2) | 39/39 tables pass | ✅ | — | — |
+| Mock-Drizzle tests (H6.2) | 6/6 pass | ✅ | — | — |
+| Dynamic defense (anomaly detector) | 0 real findings | ✅ | — | — |
+| Security incidents | 0 since H4 shipped | ✅ | — | — |
+| Enterprise demand for DB-layer RLS | 0 in writing | ✅ | — | — |
+| App-layer gaps from the walkthrough | 1 minor polish (bid-signature customer lookup) | ✅ | (would be Path B territory) | — |
+| Structural gap (class of queries CI guard can't catch) | None | ✅ | — | — |
+| Cost of swap NOW (per §8.1) | 2-3 months of work, no new triggers | ✅ | — | — |
+
+**Decision: Path A — Stay on Cloudflare.** The audit passes cleanly. No incidents. No enterprise demand. The single minor polish (bid-signature:104-125) is a "consistency" improvement, not a security gap, and is documented as a follow-up candidate. The remaining PR table items are H8 (email preview) + H9 (notifications) + H10 (onboarding).
+
+**The H6 series is now 4/4 sub-slices SHIPPED.** The H6 stream is CLOSED.
+
+**The H6 series ledger (final):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H6.1 (commit `ee26faa` + `348cd19`) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED | Anomaly detector + nightly cron + email-on-hit + internal HTTP endpoint + 21 tests |
+| H6.2 (commit `614aaa3`) | ✅ SHIPPED (CI tests only, no deploy) | 39 per-table source-read + 6 mock-Drizzle integration tests |
+| H6.3 (commit `3a...`) | ✅ SHIPPED (doc only, no deploy) | `docs/SECURITY-POSTURE.md` — the narrative evidence |
+| H6.4 (this commit) | ✅ SHIPPED (doc only, no deploy) | Manual code review + decision gate (Path A) |
+
+**H6.4 commits:** 1 (this spec + the manual review notes + the decision gate outcome + the §0.0/§0.3 doc updates). Total: 1 commit for H6.4. **NO DEPLOY** — this is a doc-only sub-slice (per §6.9).
+
+**Bid-signature polish candidate (NOT a H6.4 blocker, tracked as H6.x polish):**
+
+The customer/prospect lookups at `bid-signature.ts:104-108` + `:115-119` use `eq(customers.id, ...)` / `eq(prospects.id, ...)` WITHOUT an explicit `eq(.orgId, org.id)`. Since the bid is already org-scoped (line 76), the customer/prospect is by definition in the same org as the bid — no actual leak. But the canonical Tidy pattern is "every query is org-scoped," not "the gate query is org-scoped." Adding the explicit orgId filter to lines 107 + 118 would be a consistency improvement. Estimated effort: 2 lines + 1 verify-script assertion. Tracked for a future H6.x polish slice (NOT a Path B trigger for the swap decision).
+
+**H6.4 → next steps:**
+
+Per §0.3, the remaining PR table items are H8 (email preview) + H9 (notifications) + H10 (onboarding). The next-stream-work question is which to start first. The user's 2026-08-16 competitive-framing memory ("we want to compete with bidguru and zenmaid") makes H8 (the email preview page — the outbound history, related to competitive parity with BidGuru/ZenMaid) the natural candidate. H8 also has a cross-stream dependency on H3 (closed) + H5 (closed) for the audit log + realtime infrastructure.
+
+**Cross-project lessons (worth saving to agent memory):**
+
+- **The "manual review" is the integration test for the audit.** H6.1 + H6.2 + H6.3 are the automated + narrative evidence. H6.4 is the manual integration test that confirms the static + dynamic + narrative defenses are actually catching the right things. The walkthrough found 1 minor polish (bid-signature) that none of the automated checks flagged (the CI guard allows it because the file has other orgId-scoped queries; the H6.2 source-read test allows it for the same reason). This is the value of human review — the automated defenses catch classes of bugs, the manual review catches the exceptions to the pattern.
+
+- **The "1 finding = seeded test" verification step is non-negotiable.** The H6.1 detector returned 1 finding on its 2nd run. A naive reading would have flagged a false positive. The verify script's seed-and-cleanup pattern is what made this verifiable. Any future "anomaly detector" (e.g., a H6.1.1 ML-based detector) should ship with the same seed-and-cleanup test, AND the closeout should call out which findings are real vs. test seeds.
+
+- **The "decision gate" framing converts a vague audit into a concrete choice.** §6.3's A/B/C structure made the H6 audit actionable: instead of "we're fine, but should we be more fine?" the answer is "Path A — continue the roadmap." The same structure would work for any future audit (e.g., an H8.1 audit for the email preview page, a H9.1 audit for the notifications system).
 
