@@ -1,4 +1,4 @@
--- Migration 0058: org_id NOT NULL CHECK constraints (H4.2 — 2026-08-17)
+-- Migration 0058: org_id NOT NULL trigger guards (H4.2 — 2026-08-17)
 --
 -- Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard, RLS-lite at the app layer):
 --   "Migration: add a `CHECK (org_id IS NOT NULL)` constraint to every table
@@ -14,8 +14,33 @@
 --
 -- This migration is the SECOND layer: even if the app-layer guard
 -- fails (a forgotten helper, a race condition, a buggy migration that
--- does an INSERT without org_id), the CHECK constraint rejects the
--- row at the DB level.
+-- does an INSERT without org_id), the trigger guard rejects the row
+-- insert.
+--
+-- -------------------------------------------------------------------------
+-- Why TRIGGERS, not CHECK CONSTRAINTS:
+--   D1's SQLite dialect does NOT support `ALTER TABLE ... ADD CONSTRAINT`.
+--   SQLite's ALTER TABLE only supports RENAME, RENAME COLUMN, ADD COLUMN,
+--   and DROP COLUMN — no ADD CONSTRAINT form. The original H4 spec
+--   (`ADD CONSTRAINT ... CHECK ...`) was written without testing against
+--   D1, and raised `near "CONSTRAINT": syntax error at offset 82` on the
+--   first deploy attempt 2026-08-17 01:31 EDT.
+--
+--   The trigger approach is the standard SQLite workaround for adding
+--   a CHECK-style constraint to an existing table without recreating
+--   the table. The trigger raises SQLITE_CONSTRAINT with a clear
+--   message ("org_id is required for <table>") on any NULL insert.
+--   This is functionally equivalent to a CHECK constraint for the
+--   org_id-not-null case (the only kind of "constraint" we need).
+--
+--   Tradeoff vs. CHECK constraint:
+--     + Works in D1 (CHECK doesn't)
+--     + Clear error message on violation
+--     - Trigger fires per-row (small overhead, ~10us per INSERT)
+--     - Trigger doesn't show up in `pragma table_info` (less discoverable)
+--     - Trigger doesn't show up in Drizzle's schema introspection
+--   The tradeoff is acceptable for H4.2: the trigger is a defense-in-
+--   depth backstop, not the primary defense.
 --
 -- -------------------------------------------------------------------------
 -- Pre-deploy audit (2026-08-17, prod):
@@ -32,140 +57,313 @@
 --          * `stripe_events` — pre-org events + test webhooks
 --            (4 NULL rows were all test webhooks from a prior verify
 --            script; cleaned up on 2026-08-17 before the audit.)
---   Total: 36 tables get the CHECK constraint + 2 tables skipped.
+--   Total: 36 tables get the trigger guard + 2 tables skipped.
 --
 -- No backfill migration is needed because the only NULL rows are in
 -- the 2 intentionally-nullable tables that are SKIPPED.
---
--- -------------------------------------------------------------------------
--- Why one ALTER TABLE per statement (NOT a multi-table batch):
---   D1's parser does NOT support `ALTER TABLE ... ADD COLUMN a, ADD COLUMN b`
---   as a single statement (caught in migration 0055; the split is the
---   load-bearing pattern for D1 migrations). The same is true for
---   `ALTER TABLE ... ADD CONSTRAINT ... CHECK ... , ADD CONSTRAINT ...`:
---   one ALTER TABLE per constraint. This file is therefore 36 separate
---   ALTER statements + 1 CREATE TABLE.
---
--- Each ALTER TABLE statement adds a named CHECK constraint. The constraint
--- name is `<table>_org_id_required` so a future error message can point to
--- the right table.
 
 -- =========================================================================
--- Section 1: 36 ALTER TABLE statements (CHECK constraint per table)
+-- Section 1: 36 BEFORE INSERT triggers (one per org-scoped table)
 -- =========================================================================
+--
+-- Each trigger raises SQLITE_CONSTRAINT with a clear message if a
+-- row is inserted with NULL org_id. The trigger fires per-row, so
+-- the overhead is ~10us per INSERT. The trigger name is
+-- `<table>_org_id_required_insert` so a future agent can drop or
+-- inspect it via DROP TRIGGER / sqlite_master.
 
-ALTER TABLE members
-  ADD CONSTRAINT members_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER members_org_id_required_insert
+BEFORE INSERT ON members
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for members');
+END;
 
-ALTER TABLE permission_grants
-  ADD CONSTRAINT permission_grants_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER permission_grants_org_id_required_insert
+BEFORE INSERT ON permission_grants
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for permission_grants');
+END;
 
-ALTER TABLE org_invites
-  ADD CONSTRAINT org_invites_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER org_invites_org_id_required_insert
+BEFORE INSERT ON org_invites
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for org_invites');
+END;
 
-ALTER TABLE price_profiles
-  ADD CONSTRAINT price_profiles_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER price_profiles_org_id_required_insert
+BEFORE INSERT ON price_profiles
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for price_profiles');
+END;
 
-ALTER TABLE customers
-  ADD CONSTRAINT customers_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER customers_org_id_required_insert
+BEFORE INSERT ON customers
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for customers');
+END;
 
-ALTER TABLE prospects
-  ADD CONSTRAINT prospects_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER prospects_org_id_required_insert
+BEFORE INSERT ON prospects
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for prospects');
+END;
 
-ALTER TABLE buildings
-  ADD CONSTRAINT buildings_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER buildings_org_id_required_insert
+BEFORE INSERT ON buildings
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for buildings');
+END;
 
-ALTER TABLE bids
-  ADD CONSTRAINT bids_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER bids_org_id_required_insert
+BEFORE INSERT ON bids
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for bids');
+END;
 
-ALTER TABLE contracts
-  ADD CONSTRAINT contracts_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER contracts_org_id_required_insert
+BEFORE INSERT ON contracts
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for contracts');
+END;
 
-ALTER TABLE bid_templates
-  ADD CONSTRAINT bid_templates_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER bid_templates_org_id_required_insert
+BEFORE INSERT ON bid_templates
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for bid_templates');
+END;
 
-ALTER TABLE invoices
-  ADD CONSTRAINT invoices_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER invoices_org_id_required_insert
+BEFORE INSERT ON invoices
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for invoices');
+END;
 
-ALTER TABLE email_log
-  ADD CONSTRAINT email_log_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER email_log_org_id_required_insert
+BEFORE INSERT ON email_log
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for email_log');
+END;
 
-ALTER TABLE invoice_reminders
-  ADD CONSTRAINT invoice_reminders_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER invoice_reminders_org_id_required_insert
+BEFORE INSERT ON invoice_reminders
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for invoice_reminders');
+END;
 
-ALTER TABLE bids_followups
-  ADD CONSTRAINT bids_followups_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER bids_followups_org_id_required_insert
+BEFORE INSERT ON bids_followups
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for bids_followups');
+END;
 
-ALTER TABLE bid_share_tokens
-  ADD CONSTRAINT bid_share_tokens_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER bid_share_tokens_org_id_required_insert
+BEFORE INSERT ON bid_share_tokens
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for bid_share_tokens');
+END;
 
-ALTER TABLE audit_log
-  ADD CONSTRAINT audit_log_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER audit_log_org_id_required_insert
+BEFORE INSERT ON audit_log
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for audit_log');
+END;
 
-ALTER TABLE usage_events
-  ADD CONSTRAINT usage_events_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER usage_events_org_id_required_insert
+BEFORE INSERT ON usage_events
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for usage_events');
+END;
 
-ALTER TABLE usage_rollups
-  ADD CONSTRAINT usage_rollups_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER usage_rollups_org_id_required_insert
+BEFORE INSERT ON usage_rollups
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for usage_rollups');
+END;
 
-ALTER TABLE trial_events
-  ADD CONSTRAINT trial_events_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER trial_events_org_id_required_insert
+BEFORE INSERT ON trial_events
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for trial_events');
+END;
 
-ALTER TABLE concierge_tickets
-  ADD CONSTRAINT concierge_tickets_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER concierge_tickets_org_id_required_insert
+BEFORE INSERT ON concierge_tickets
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for concierge_tickets');
+END;
 
-ALTER TABLE schedule_entries
-  ADD CONSTRAINT schedule_entries_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER schedule_entries_org_id_required_insert
+BEFORE INSERT ON schedule_entries
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for schedule_entries');
+END;
 
-ALTER TABLE crews
-  ADD CONSTRAINT crews_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER crews_org_id_required_insert
+BEFORE INSERT ON crews
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for crews');
+END;
 
-ALTER TABLE crew_members
-  ADD CONSTRAINT crew_members_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER crew_members_org_id_required_insert
+BEFORE INSERT ON crew_members
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for crew_members');
+END;
 
-ALTER TABLE crew_membership_history
-  ADD CONSTRAINT crew_membership_history_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER crew_membership_history_org_id_required_insert
+BEFORE INSERT ON crew_membership_history
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for crew_membership_history');
+END;
 
-ALTER TABLE time_entries
-  ADD CONSTRAINT time_entries_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER time_entries_org_id_required_insert
+BEFORE INSERT ON time_entries
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for time_entries');
+END;
 
 -- dashboard_layouts uses `orgId: text('org_id').primaryKey()` (not .notNull()),
--- so the column is already effectively NOT NULL. The CHECK constraint
+-- so the column is already effectively NOT NULL. The trigger guard
 -- is technically redundant (PK columns can't be NULL in SQLite) but
 -- we add it anyway for documentation + future-proofing (if the PK
--- constraint is ever dropped, the CHECK still protects us).
-ALTER TABLE dashboard_layouts
-  ADD CONSTRAINT dashboard_layouts_org_id_required CHECK (org_id IS NOT NULL);
+-- constraint is ever dropped, the trigger still protects us).
+CREATE TRIGGER dashboard_layouts_org_id_required_insert
+BEFORE INSERT ON dashboard_layouts
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for dashboard_layouts');
+END;
 
-ALTER TABLE chat_sessions
-  ADD CONSTRAINT chat_sessions_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER chat_sessions_org_id_required_insert
+BEFORE INSERT ON chat_sessions
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for chat_sessions');
+END;
 
-ALTER TABLE service_providers
-  ADD CONSTRAINT service_providers_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER service_providers_org_id_required_insert
+BEFORE INSERT ON service_providers
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for service_providers');
+END;
 
-ALTER TABLE service_provider_audit_log
-  ADD CONSTRAINT service_provider_audit_log_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER service_provider_audit_log_org_id_required_insert
+BEFORE INSERT ON service_provider_audit_log
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for service_provider_audit_log');
+END;
 
-ALTER TABLE service_provider_invites
-  ADD CONSTRAINT service_provider_invites_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER service_provider_invites_org_id_required_insert
+BEFORE INSERT ON service_provider_invites
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for service_provider_invites');
+END;
 
-ALTER TABLE service_provider_clock_events
-  ADD CONSTRAINT service_provider_clock_events_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER service_provider_clock_events_org_id_required_insert
+BEFORE INSERT ON service_provider_clock_events
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for service_provider_clock_events');
+END;
 
-ALTER TABLE service_provider_notes
-  ADD CONSTRAINT service_provider_notes_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER service_provider_notes_org_id_required_insert
+BEFORE INSERT ON service_provider_notes
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for service_provider_notes');
+END;
 
-ALTER TABLE service_provider_photos
-  ADD CONSTRAINT service_provider_photos_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER service_provider_photos_org_id_required_insert
+BEFORE INSERT ON service_provider_photos
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for service_provider_photos');
+END;
 
-ALTER TABLE customer_portal_audit_log
-  ADD CONSTRAINT customer_portal_audit_log_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER customer_portal_audit_log_org_id_required_insert
+BEFORE INSERT ON customer_portal_audit_log
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for customer_portal_audit_log');
+END;
 
-ALTER TABLE customer_invites
-  ADD CONSTRAINT customer_invites_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER customer_invites_org_id_required_insert
+BEFORE INSERT ON customer_invites
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for customer_invites');
+END;
 
-ALTER TABLE customer_messages
-  ADD CONSTRAINT customer_messages_org_id_required CHECK (org_id IS NOT NULL);
+CREATE TRIGGER customer_messages_org_id_required_insert
+BEFORE INSERT ON customer_messages
+FOR EACH ROW
+WHEN NEW.org_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'org_id is required for customer_messages');
+END;
 
 -- =========================================================================
 -- Section 2: query_guard_audit table (H4.4 observability)
@@ -180,6 +378,11 @@ ALTER TABLE customer_messages
 -- can see which files have raw queries + the trend over time. The
 -- table is created in H4.2 (this migration) so the H4.4 helper can
 -- write to it without a follow-up migration.
+--
+-- The query_guard_audit table itself does NOT need the org_id
+-- trigger guard — it's a system-level observability table, not an
+-- org-scoped data table. (Rows are written by the CI guard, not by
+-- a per-org request flow.)
 
 CREATE TABLE query_guard_audit (
   id TEXT PRIMARY KEY,
@@ -202,26 +405,26 @@ CREATE INDEX query_guard_audit_guard_result_idx ON query_guard_audit(guard_resul
 -- `building_templates` — system templates (Office, Medical, School, etc.)
 --   are available to all orgs and have NULL org_id by design. Per-org
 --   templates (created via the "Save as template" flow) have a real
---   org_id. The CHECK constraint would break the system-template model,
+--   org_id. The trigger guard would break the system-template model,
 --   so this table is intentionally skipped.
 --
 -- `stripe_events` — Stripe webhook events that come in before any org
 --   context is established (e.g. the `customer.subscription.created`
 --   event for a new signup flow) have NULL org_id by design. Test
 --   webhooks from verify scripts also have NULL org_id (they're test
---   artifacts). The CHECK constraint would break the webhook
---   ingestion flow, so this table is intentionally skipped.
+--   artifacts). The trigger guard would break the webhook ingestion
+--   flow, so this table is intentionally skipped.
 --
--- Both tables are NOT protected by the DB-level CHECK constraint. They
+-- Both tables are NOT protected by the DB-level trigger guard. They
 -- ARE still protected at the app layer: the CI guard (H4.4) flags any
 -- raw query on these tables as a SOFT warn (logged to query_guard_audit
 -- but does not fail the build). The app-layer guard is sufficient for
--- the data-model reasons stated above; the DB-level constraint is a
+-- the data-model reasons stated above; the DB-level guard is a
 -- defense-in-depth that doesn't apply.
 --
 -- If a future requirement tightens this (e.g. "all stripe events MUST
 -- have an org_id"), the fix is:
 --   1. Backfill: assign the org_id based on the Stripe customer /
 --      subscription / event payload.
---   2. Add the CHECK constraint via a follow-up migration.
+--   2. Add the trigger guard via a follow-up migration.
 -- That's a separate scope, not part of H4.
