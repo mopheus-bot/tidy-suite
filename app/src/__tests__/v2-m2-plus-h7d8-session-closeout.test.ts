@@ -36,8 +36,8 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is bumped to 0.10.3 (was 0.9.7 after H7c.4)', () => {
-    it('the version field is "0.10.3" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1)', () => {
+  describe('app/package.json — version is bumped to 0.10.4 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.10.4" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2)', () => {
       // v2 M2+ version chain (each closeout bumps):
       //   - 0.9.7 after H7c.4
       //   - 0.9.8 after H7d.8
@@ -48,16 +48,14 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       //   - 0.10.2 after H2e (SP-facing UI: onboard
       //     page + dashboard + /api/sp/jobs endpoint +
       //     4 new brand CSS classes — see DB-HARDEN.md §2.14)
+      //   - 0.10.3 after H2f.1 (SP job detail + clock +
+      //     complete — see DB-HARDEN.md §2.17)
+      //   - 0.10.4 after H2f.2 (SP notes + photos + R2
+      //     stream — see DB-HARDEN.md §2.18)
       //
-      // This test was originally written at the H7d.8
-      // closeout to pin 0.9.8, then updated at H7d.9 to
-      // pin 0.9.9. The H2d bump to 0.10.0 was missed (the
-      // test stayed at 0.9.9). The H1c.hotfix bump to
-      // 0.10.1 is the right time to fix it: 0.10.1 is the
-      // current prod version after this hotfix deploys.
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.3');
+      expect(packageJson.version).toBe('0.10.4');
     });
   });
 

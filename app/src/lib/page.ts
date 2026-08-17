@@ -1818,6 +1818,138 @@ input[type="date"].form-search,
   flex-direction: column;
   gap: 12px;
 }
+/* v2 M2+ H2f.2 (2026-08-16) — SP Notes section styles.
+   The notes list is a vertical stack of note cards; each
+   card has the body text + a small meta line (timestamp).
+   The form below the list has a textarea + a submit button
+   in a column layout. Reuses the brand border token
+   (var(--border)) for the textarea border + the .btn-secondary
+   for the submit (matches the org admin's "Save" button style). */
+.sp-notes-list {
+  margin-bottom: 16px;
+}
+.sp-notes-ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sp-note {
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.sp-note-body {
+  font-size: 15px;
+  color: var(--ink, #241538);
+  line-height: 1.5;
+  white-space: pre-wrap;       /* preserve \n in the textarea */
+  word-wrap: break-word;
+}
+.sp-note-meta {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.55);
+  margin-top: 6px;
+}
+.sp-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sp-note-textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: vertical;             /* the user can drag to make it taller */
+  background: #fff;
+  color: var(--ink, #241538);
+  box-sizing: border-box;
+}
+.sp-note-textarea:focus {
+  outline: none;
+  border-color: var(--brand-2, #5a2ca0);
+  box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.25);
+}
+.sp-note-submit {
+  align-self: flex-start;
+}
+/* v2 M2+ H2f.2 (2026-08-16) — SP Photos section styles.
+   The grid is 3 columns on desktop, 2 on mobile (the
+   @media query below). Each thumbnail is a 1:1 square
+   with the image object-fit cover; the meta line shows
+   the file size + the upload time. The form has a
+   styled file input + the .btn-secondary submit. */
+.sp-photos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+@media (max-width: 600px) {
+  .sp-photos-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.sp-photo {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.6);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.sp-photo:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(36, 21, 56, 0.12);
+}
+.sp-photo-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;          /* square thumbs regardless of the source aspect */
+  object-fit: cover;
+  background: rgba(36, 21, 56, 0.05);
+}
+.sp-photo-meta {
+  font-size: 11px;
+  color: rgba(36, 21, 56, 0.6);
+  padding: 6px 8px;
+  text-align: center;
+  border-top: 1px solid rgba(36, 21, 56, 0.08);
+}
+.sp-photo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sp-photo-input {
+  font-size: 14px;
+  padding: 8px 0;
+}
+.sp-photo-input::file-selector-button {
+  font-family: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  margin-right: 12px;
+  background: rgba(167, 139, 250, 0.15);
+  color: #5a2ca0;
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.sp-photo-input::file-selector-button:hover {
+  background: rgba(167, 139, 250, 0.25);
+}
+.sp-photo-submit {
+  align-self: flex-start;
+}
 /* The hidden HTML attribute should always win over the author
    stylesheet display values (form-section, form-row, etc. all
    set display: block by default, which would override the hidden

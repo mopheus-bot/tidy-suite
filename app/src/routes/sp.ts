@@ -1,5 +1,5 @@
 /**
- * v2 M2+ H2b + H2c + H2e (2026-08-16) — Service Provider API routes.
+ * v2 M2+ H2b + H2c + H2e + H2f (2026-08-16) — Service Provider API routes.
  *
  * Per DB-HARDEN.md §2.5 (H2 spec, locked 2026-08-15):
  *
@@ -8,6 +8,13 @@
  *   GET    /api/sp/me        — SP gets their own profile (H2b)
  *   POST   /api/sp/onboard   — SP sets their password from an invite token (H2c)
  *   GET    /api/sp/jobs      — SP gets their assigned jobs (H2e)
+ *   GET    /api/sp/jobs/:id  — single job detail (H2f.1)
+ *   POST   /api/sp/jobs/:id/clock-in   — clock in (H2f.1)
+ *   POST   /api/sp/jobs/:id/clock-out  — clock out (H2f.1)
+ *   POST   /api/sp/jobs/:id/complete   — mark complete (H2f.1)
+ *   POST   /api/sp/jobs/:id/notes      — add a job note (H2f.2)
+ *   POST   /api/sp/jobs/:id/photos     — upload a job photo, streamed to R2 (H2f.2)
+ *   GET    /api/sp/photos/:id/blob     — stream a photo's bytes from R2 (H2f.2)
  *
  * The /api/sp/* prefix is intentionally distinct from
  * better-auth's /api/auth/* prefix. The two are mutually
@@ -25,12 +32,6 @@
  *     pattern (small, focused route file per concern).
  *
  * Routes NOT in this file (deferred to later H2 slices):
- *   - /api/sp/jobs*                  — H2d
- *   - /api/sp/jobs/:id/clock-in      — H2d
- *   - /api/sp/jobs/:id/clock-out     — H2d
- *   - /api/sp/jobs/:id/notes         — H2d
- *   - /api/sp/jobs/:id/photos        — H2d (pre-signed R2 URLs)
- *   - /api/sp/jobs/:id/complete      — H2d
  *   - /api/service-providers/*       — H2c (org admin API)
  *   - /api/sp/onboard                — H2c (set password from invite) — IN THIS FILE
  */
@@ -58,6 +59,13 @@ import {
   lookupSpInvite,
   consumeSpInvite,
 } from '../lib/service-provider-invites';
+import {
+  getSpPhotoKey,
+  putPhoto,
+  getPhoto,
+  getPhotoUrl,
+  MAX_PHOTO_BYTES,
+} from '../lib/r2';
 
 // ============================================================================
 // §1. /api/sp/login
@@ -1008,6 +1016,37 @@ spAuth.get('/jobs/:assignmentId', requireServiceProvider, async (c) => {
     .orderBy(desc(schema.serviceProviderAuditLog.createdAt))
     .limit(20);
 
+  // 5. H2f.2 — load notes + photos for the new Notes/Photos
+  // sections on the page. Newest first, capped to keep the
+  // payload reasonable (50 notes + 50 photos = 100 rows max,
+  // ~10KB JSON). The page shows the most recent; pagination
+  // is a future H3 polish item.
+  const noteRows = await db
+    .select({
+      id: schema.serviceProviderNotes.id,
+      body: schema.serviceProviderNotes.body,
+      createdAt: schema.serviceProviderNotes.createdAt,
+    })
+    .from(schema.serviceProviderNotes)
+    .where(eq(schema.serviceProviderNotes.serviceProviderAssignmentId, assignmentId))
+    .orderBy(desc(schema.serviceProviderNotes.createdAt))
+    .limit(50);
+
+  const photoRows = await db
+    .select({
+      id: schema.serviceProviderPhotos.id,
+      r2Key: schema.serviceProviderPhotos.r2Key,
+      filename: schema.serviceProviderPhotos.filename,
+      contentType: schema.serviceProviderPhotos.contentType,
+      sizeBytes: schema.serviceProviderPhotos.sizeBytes,
+      uploadedAt: schema.serviceProviderPhotos.uploadedAt,
+      createdAt: schema.serviceProviderPhotos.createdAt,
+    })
+    .from(schema.serviceProviderPhotos)
+    .where(eq(schema.serviceProviderPhotos.serviceProviderAssignmentId, assignmentId))
+    .orderBy(desc(schema.serviceProviderPhotos.createdAt))
+    .limit(50);
+
   return c.json({
     job: {
       assignmentId: a.id,
@@ -1036,6 +1075,19 @@ spAuth.get('/jobs/:assignmentId', requireServiceProvider, async (c) => {
         source: r.source,
       })),
     },
+    notes: noteRows.map((n) => ({
+      id: n.id,
+      body: n.body,
+      createdAt: toMs(n.createdAt),
+    })),
+    photos: photoRows.map((p) => ({
+      id: p.id,
+      url: getPhotoUrl(p.id),
+      filename: p.filename,
+      contentType: p.contentType,
+      sizeBytes: p.sizeBytes,
+      uploadedAt: toMs(p.uploadedAt ?? p.createdAt),
+    })),
     audit: auditRows.map((r) => ({
       id: r.id,
       action: r.action,
@@ -1405,4 +1457,362 @@ spAuth.post('/jobs/:assignmentId/complete', requireServiceProvider, async (c) =>
   });
 
   return c.json({ ok: true, alreadyCompleted: false });
+});
+
+// ============================================================================
+// §10. /api/sp/jobs/:assignmentId/notes — add a note (H2f.2)
+// ============================================================================
+//
+// Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+//   The SP adds a free-form note to a job (e.g. "Front
+//   door lock was jammed, told customer"). Notes are
+//   append-only — no edit / no delete in v1 (the audit
+//   log captures who said what when, and editing would
+//   undermine that). The list is shown newest-first on
+//   the job detail page.
+//
+// Scope: `full` only. read_only and scheduling_only SPs
+// can't add notes (read_only: "I'm just looking";
+// scheduling_only: "I can schedule but I don't observe
+// anything"). This matches the clock/complete scoping
+// (those are scheduling_only or full).
+//
+// Validation:
+//   - body: 1-2000 chars, trimmed. Empty / whitespace-only
+//     → 400. > 2000 chars → 400.
+//   - assignmentId must belong to the caller (cross-SP
+//     isolation). Other SP's assignment → 404 (we don't
+//     leak that the assignment exists).
+spAuth.post('/jobs/:assignmentId/notes', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) {
+    return c.json({ error: 'missing_id' }, 400);
+  }
+  const db = getDb(c.env.DB);
+
+  // 1. Load the assignment + verify scope + cross-SP isolation.
+  const aRows = await db
+    .select({
+      id: schema.serviceProviderAssignments.id,
+      scope: schema.serviceProviderAssignments.scope,
+    })
+    .from(schema.serviceProviderAssignments)
+    .where(
+      and(
+        eq(schema.serviceProviderAssignments.id, assignmentId),
+        eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId)
+      )
+    )
+    .limit(1);
+  if (aRows.length === 0) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const a = aRows[0]!;
+  if (a.scope !== 'full') {
+    return c.json(
+      { error: 'scope_insufficient', message: 'Adding notes requires full scope.' },
+      403
+    );
+  }
+
+  // 2. Parse + validate the body.
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object') {
+    return c.json({ error: 'invalid_body' }, 400);
+  }
+  const rawBody = (body as { body?: unknown }).body;
+  if (typeof rawBody !== 'string') {
+    return c.json({ error: 'missing_body', message: '`body` (string) is required.' }, 400);
+  }
+  const trimmed = rawBody.trim();
+  if (trimmed.length === 0) {
+    return c.json({ error: 'empty_body', message: 'Note body cannot be empty.' }, 400);
+  }
+  if (trimmed.length > 2000) {
+    return c.json(
+      { error: 'body_too_long', message: 'Note body cannot exceed 2000 characters.' },
+      400
+    );
+  }
+
+  // 3. Insert the note.
+  const now = Date.now();
+  const noteId = crypto.randomUUID().replace(/-/g, '');
+  await db.insert(schema.serviceProviderNotes).values({
+    id: noteId,
+    serviceProviderId: sp.spId,
+    serviceProviderAssignmentId: assignmentId,
+    orgId: sp.orgId,
+    body: trimmed,
+    createdAt: new Date(now),
+  });
+
+  // 4. Write audit log. The action is 'note_added' so the
+  // H3 activity view can surface "X added a note to job Y" later.
+  const auditId = crypto.randomUUID().replace(/-/g, '');
+  await db.insert(schema.serviceProviderAuditLog).values({
+    id: auditId,
+    serviceProviderId: sp.spId,
+    orgId: sp.orgId,
+    action: 'note_added',
+    targetType: 'job',
+    targetId: assignmentId,
+    metadata: JSON.stringify({ noteId, bodyLength: trimmed.length }),
+    createdAt: new Date(now),
+  });
+
+  return c.json({
+    id: noteId,
+    body: trimmed,
+    createdAt: now,
+  });
+});
+
+// ============================================================================
+// §11. /api/sp/jobs/:assignmentId/photos — upload a photo (H2f.2)
+// ============================================================================
+//
+// Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+//   The SP uploads a photo of a job (e.g. before/after
+//   cleaning, broken faucet, completed work). The photo
+//   bytes stream through the Worker to the TIDY_ASSETS
+//   R2 bucket (per Q2.3, locked 2026-08-16: no pre-signed
+//   URLs in v1; the Worker does the read+write in one
+//   request). The DB row is inserted AFTER the R2 put
+//   succeeds, so a failed R2 write doesn't leave a
+//   dangling reference.
+//
+// Body format: multipart/form-data with:
+//   - file: the image bytes (the FormData file field)
+//   - filename (optional): the original filename
+//   - contentType (optional): the MIME type
+//
+// Hard cap: 10MB. The plan's typical photo is 1-5MB;
+// 10MB is a generous v1 cap that won't run into the
+// 100MB Workers body limit on the free plan. AR-grade
+// photos (50-200MB) require pre-signed URLs (post-H2)
+// — the `status='pending'` column is reserved for that
+// future flow.
+spAuth.post('/jobs/:assignmentId/photos', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) {
+    return c.json({ error: 'missing_id' }, 400);
+  }
+  const db = getDb(c.env.DB);
+
+  // 0. Pre-flight: check the R2 binding. Without it, the
+  // upload can't complete. The route layer is the only
+  // place that touches the binding; the helper is pure.
+  if (!c.env.TIDY_ASSETS) {
+    return c.json({ error: 'r2_not_configured' }, 500);
+  }
+
+  // 1. Load the assignment + verify scope + cross-SP isolation.
+  const aRows = await db
+    .select({
+      id: schema.serviceProviderAssignments.id,
+      scope: schema.serviceProviderAssignments.scope,
+    })
+    .from(schema.serviceProviderAssignments)
+    .where(
+      and(
+        eq(schema.serviceProviderAssignments.id, assignmentId),
+        eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId)
+      )
+    )
+    .limit(1);
+  if (aRows.length === 0) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const a = aRows[0]!;
+  if (a.scope !== 'full') {
+    return c.json(
+      { error: 'scope_insufficient', message: 'Uploading photos requires full scope.' },
+      403
+    );
+  }
+
+  // 2. Parse the multipart form. c.req.parseBody() returns
+  // FormData entries — strings for plain fields, File for
+  // the file. The Hono docs (and the bid-popup upload
+  // pattern) use this exact shape.
+  const form = await c.req.parseBody();
+  const fileField = form.file;
+  if (!(fileField instanceof File)) {
+    return c.json(
+      { error: 'missing_file', message: 'A `file` (multipart file) field is required.' },
+      400
+    );
+  }
+
+  // 3. Size check. The Worker won't catch a 50MB upload
+  // until it's already in memory; reject early from the
+  // Content-Length header (or the File.size if the client
+  // didn't send Content-Length — it always does for multipart).
+  const declaredSize =
+    Number(c.req.header('content-length') ?? 0) || fileField.size || 0;
+  if (declaredSize > MAX_PHOTO_BYTES) {
+    return c.json(
+      {
+        error: 'file_too_large',
+        message: `Photo exceeds the 10MB limit (${declaredSize} bytes).`,
+        maxBytes: MAX_PHOTO_BYTES,
+      },
+      413
+    );
+  }
+
+  // 4. Resolve the photoId + R2 key. We use the photo's
+  // generated id as the key suffix (not the filename —
+  // the R2 key needs to be URL-safe + unique; the
+  // filename is metadata only).
+  const photoId = crypto.randomUUID().replace(/-/g, '');
+  const filename =
+    typeof form.filename === 'string' && form.filename.length > 0
+      ? form.filename
+      : fileField.name || null;
+  const contentType =
+    typeof form.contentType === 'string' && form.contentType.length > 0
+      ? form.contentType
+      : fileField.type || null;
+  const r2Key = getSpPhotoKey(sp.orgId, sp.spId, photoId, filename);
+
+  // 5. Stream to R2. We read the file into an ArrayBuffer
+  // (the Workers R2 API takes ArrayBuffer | Uint8Array |
+  // ReadableStream; ArrayBuffer is the simplest for v1
+  // because we also need the byteLength for size_bytes).
+  // The R2 body limit is 10GB per object; we're well under
+  // that for a 1-10MB photo.
+  const bytes = await fileField.arrayBuffer();
+  await putPhoto(
+    c.env.TIDY_ASSETS,
+    r2Key,
+    bytes,
+    contentType,
+    photoId,
+    sp.spId
+  );
+
+  // 6. Insert the DB row AFTER the R2 put succeeded. If the
+  // R2 write fails, the route throws and we never insert —
+  // the row would have been a dangling reference otherwise.
+  const now = Date.now();
+  await db.insert(schema.serviceProviderPhotos).values({
+    id: photoId,
+    serviceProviderId: sp.spId,
+    serviceProviderAssignmentId: assignmentId,
+    orgId: sp.orgId,
+    r2Key,
+    filename,
+    contentType,
+    sizeBytes: bytes.byteLength,
+    status: 'uploaded',
+    uploadedAt: new Date(now),
+    createdAt: new Date(now),
+  });
+
+  // 7. Write audit log. H3 will surface "X uploaded a
+  // photo to job Y" via this row.
+  const auditId = crypto.randomUUID().replace(/-/g, '');
+  await db.insert(schema.serviceProviderAuditLog).values({
+    id: auditId,
+    serviceProviderId: sp.spId,
+    orgId: sp.orgId,
+    action: 'photo_uploaded',
+    targetType: 'job',
+    targetId: assignmentId,
+    metadata: JSON.stringify({
+      photoId,
+      filename,
+      sizeBytes: bytes.byteLength,
+      contentType,
+    }),
+    createdAt: new Date(now),
+  });
+
+  return c.json({
+    id: photoId,
+    r2Key,
+    url: getPhotoUrl(photoId),
+    filename,
+    contentType,
+    sizeBytes: bytes.byteLength,
+  });
+});
+
+// ============================================================================
+// §12. /api/sp/photos/:photoId/blob — stream photo bytes from R2 (H2f.2)
+// ============================================================================
+//
+// Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+//   In v1 the TIDY_ASSETS bucket is private (it holds
+//   invoice PDFs + bid PDFs). The UI's <img src=> points
+//   at this endpoint, which does the scope check +
+//   streams the bytes back with the right Content-Type.
+//
+// Scope: any active SP in the same org as the photo.
+// (We don't restrict to the SP who uploaded — photos
+// are a shared org resource once uploaded. Tightening
+// to "uploader only" is a future knob if abuse is
+// observed.)
+spAuth.get('/photos/:photoId/blob', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const photoId = c.req.param('photoId');
+  if (!photoId) {
+    return c.json({ error: 'missing_id' }, 400);
+  }
+  const db = getDb(c.env.DB);
+
+  // 1. Load the photo row + scope-check (must be in the SP's org).
+  const rows = await db
+    .select({
+      id: schema.serviceProviderPhotos.id,
+      orgId: schema.serviceProviderPhotos.orgId,
+      r2Key: schema.serviceProviderPhotos.r2Key,
+      contentType: schema.serviceProviderPhotos.contentType,
+      filename: schema.serviceProviderPhotos.filename,
+    })
+    .from(schema.serviceProviderPhotos)
+    .where(eq(schema.serviceProviderPhotos.id, photoId))
+    .limit(1);
+  if (rows.length === 0) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const p = rows[0]!;
+  if (p.orgId !== sp.orgId) {
+    // Same 404 as "doesn't exist" — we don't leak that
+    // the photo belongs to a different org.
+    return c.json({ error: 'not_found' }, 404);
+  }
+
+  // 2. Read the bytes from R2.
+  const obj = await getPhoto(c.env.TIDY_ASSETS, p.r2Key);
+  if (!obj) {
+    // The metadata says the photo exists, but the bytes
+    // are gone. Typically means the bucket was wiped or
+    // the lifecycle rule deleted the object. 404 is
+    // semantically correct (the resource isn't
+    // accessible), and the UI renders the broken-image
+    // icon — same as if the photo was never uploaded.
+    return c.json({ error: 'photo_missing', message: 'The photo bytes are missing from storage.' }, 404);
+  }
+
+  // 3. Return the bytes with proper Content-Type. The
+  // Content-Disposition is "inline" so the browser
+  // renders the image, not downloads it. We set a
+  // modest Cache-Control: SPs re-fetch the page when
+  // they upload a new photo, so per-visit caching is
+  // fine; the photo URL itself is the cache key.
+  const headers = new Headers();
+  headers.set('Content-Type', p.contentType || obj.httpMetadata?.contentType || 'application/octet-stream');
+  headers.set('Content-Length', String(obj.size));
+  if (p.filename) {
+    // RFC 5987 — escape the filename for the header.
+    const safe = p.filename.replace(/[^\w.\- ]/g, '_');
+    headers.set('Content-Disposition', `inline; filename="${safe}"`);
+  }
+  headers.set('Cache-Control', 'private, max-age=300');
+  return new Response(obj.body, { headers });
 });

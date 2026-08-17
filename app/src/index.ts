@@ -34,9 +34,11 @@ import seedRoute from './routes/seed';
 import onboarding from './routes/onboarding';
 import { teamInvites, teamMembers, publicInvites } from './routes/team';
 import { crew } from './routes/crew';
-// v2 M2+ H2b (2026-08-16) — Service Provider auth context.
-// 4 routes: /api/sp/login, /api/sp/logout, /api/sp/me,
-// /api/sp/onboard (H2c).
+// v2 M2+ H2b + H2f (2026-08-16) — Service Provider auth context.
+// 11 routes: /api/sp/login, /api/sp/logout, /api/sp/me,
+// /api/sp/onboard (H2c); /api/sp/jobs, /api/sp/jobs/:id (H2e + H2f.1);
+// /api/sp/jobs/:id/{clock-in,clock-out,complete} (H2f.1);
+// /api/sp/jobs/:id/{notes,photos} + /api/sp/photos/:id/blob (H2f.2).
 // The SP auth context is SEPARATE from better-auth: separate
 // cookie (`tidy_sp_session`), separate session store
 // (`service_provider_sessions` table), separate middleware
@@ -272,12 +274,20 @@ app.route('/api/invites', publicInvites);
 //   /api/crew/invite             — auth + owner/admin + corporate
 //   /api/crew/magic-link/request — public (for re-requesting a link)
 app.route('/api/crew', crew);
-// v2 M2+ H2b + H2c (2026-08-16) — Service Provider auth.
-// 4 routes, all under /api/sp/*:
-//   POST /api/sp/login    — public (email + password → cookie)
-//   POST /api/sp/logout   — requireServiceProvider
-//   GET  /api/sp/me       — requireServiceProvider
-//   POST /api/sp/onboard  — public (invite token + password → cookie; H2c)
+// v2 M2+ H2b + H2c + H2f (2026-08-16) — Service Provider auth + APIs.
+// 11 routes, all under /api/sp/*:
+//   POST /api/sp/login                       — public (email + password → cookie)
+//   POST /api/sp/logout                      — requireServiceProvider
+//   GET  /api/sp/me                          — requireServiceProvider
+//   POST /api/sp/onboard                     — public (invite token + password → cookie; H2c)
+//   GET  /api/sp/jobs                        — requireServiceProvider (H2e)
+//   GET  /api/sp/jobs/:assignmentId          — requireServiceProvider (H2f.1)
+//   POST /api/sp/jobs/:id/clock-in           — requireServiceProvider (H2f.1)
+//   POST /api/sp/jobs/:id/clock-out          — requireServiceProvider (H2f.1)
+//   POST /api/sp/jobs/:id/complete           — requireServiceProvider (H2f.1)
+//   POST /api/sp/jobs/:id/notes              — requireServiceProvider (H2f.2)
+//   POST /api/sp/jobs/:id/photos             — requireServiceProvider (H2f.2; multipart → R2)
+//   GET  /api/sp/photos/:photoId/blob       — requireServiceProvider (H2f.2; streams R2 bytes)
 app.route('/api/sp', spAuth);
 // v2 M2+ H2e (2026-08-16) — Service Provider UI surface.
 // 3 routes under /app/sp*:
