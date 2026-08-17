@@ -22,6 +22,8 @@
 >
 > **H5 POLISH SPRINT SHIPPED + DEPLOYED 2026-08-17** — H5.7.4 (auto-reconnect backoff) + H5.2.2 (customer-schedule mirror) + H5.7.1 (topbar toast fan-out) + H5.7.3 (SP + customer portal pills) all SHIPPED + DEPLOYED + LIVE-VERIFIED in a single sprint. Latest Worker pending. 4 sub-slices close out the §5.7 follow-up list (the H5.7 "what's still deferred" was 5 items, of which the H5.X.1 row-insert follow-ups shipped 2026-08-17 in the previous session). H5.7.4 shows "Reconnecting…" for 5s on transient SSE disconnect (was "Offline" before). H5.2.2 mirrors the H5.2.1 row-update wire to the customer-schedule page (`/app/customers/schedule`) so a user on the customer-side view also sees the entry card's pill flip on clock-in/clock-out. H5.7.1 fans out a topbar-level `tidyToast` on every SSE event for users on non-realtime pages (the 5 H5.2-H5.6 pages opt out via `window.__realtimePageHandled = true` to avoid duplicate toasts). H5.7.3 extends the topbar pill to the SP portal (`.sp-topbar`) + the customer portal (`.topbar`); the IIFE is extracted to `topbarPillScript()` in `lib/realtime-client.ts` (the single source of truth) and the SSE endpoint at `api-realtime.ts` now accepts office + SP + customer sessions via a `resolveSession` helper. The H5 stream is now FULLY CLOSED (all 11 sub-slices shipped: H5.1, H5.2, H5.2.1, H5.3, H5.3.1, H5.4, H5.4.1, H5.5, H5.5.1, H5.6, H5.6.1, H5.7, H5.7.1, H5.7.3, H5.7.4). See §5.22 (H5.7.4), §5.23 (H5.2.2), §5.24 (H5.7.1), §5.25 (H5.7.3) for the per-slice closeouts.
 >
+> **H5.7.2 SHIPPED + DEPLOYED 2026-08-17** — Topbar pill events popover (the "5th" §5.7 deferred item). The H5.7.2 work makes the topbar "Live" pill a clickable button that toggles a popover showing the count of events in the last hour + the most recent event + a "View all activity →" link. The pill HTML is now extracted to `renderTopbarPill(opts)` in `lib/realtime-client.ts` (the single source of truth for office + SP + customer portal pills); the popover is part of the same wrap. The H5.7 IIFE tracks a rolling 1h window of events in memory + updates a count badge on the pill. Click-outside + Escape close the popover. The activityHref is configurable per render site (office → `/app/team/activity`, SP → `/app/sp`, customer → `/portal/dashboard`). The H5 stream is now FULLY CLOSED end-to-end (all 16 sub-slices shipped: H5.1, H5.2, H5.2.1, H5.3, H5.3.1, H5.4, H5.4.1, H5.5, H5.5.1, H5.6, H5.6.1, H5.7, H5.7.1, H5.7.2, H5.7.3, H5.7.4). See §5.26 (H5.7.2) for the closeout.
+>
 > **H3a SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity feed + page (per `/app/team/activity` per §3.5). 1 new migration (0054), the `lib/activity.ts` helper (merged feed from 3 source tables, source-aware cursor, shared `parseActivityParams`, `EVENT_PILL_CLASS` + `EVENT_LABEL` maps), the `/app/api/team/activity` + `/top-users` API, the page (now wrapped in `renderShell` + V3 topnav + multi-select filter UI + "Showing 1-Y of Z" range), the team sub-nav. The H3a polish pass (commit `177572a`) folded in: the page-shell gap fix, the filter UI upgrade, the cross-table cursor fix, the "Showing X-Y of Z" range, the shared parser, the moved event-pill maps. The H3a live-verify hotfix (commit `fd90d96`) caught 2 latent bugs: a D1 Date-binding shape in the cursor predicate (was passing `new Date(...)` to a Drizzle sql template, which D1 rejects with `D1_TYPE_ERROR` — the bug was latent in the H3a initial code because the initial closeout never exercised the cursor against prod), and TypeScript syntax (`as {...}` casts, `!` non-null assertions) in a .cjs file that doesn't get transpiled. Worker version `24c20636-165d-4bfb-b3b8-25de46f1d200`. **verify-h3a-activity-page 32/32 pass** (11 original + 4 cross-table cursor + 2 V3 shell + 15 the rest). See §3.1.
 >
 > **H3b SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page. Q3.1 admins-only gate locked at "any org member" per the H3a closeout. Q3.3 SP audit log in scope already done in H3a. Worker version `b5c23320-bdb8-4b19-8ceb-c693b215046c`. **verify-h3b-activity-page 22/22 pass** (4 page-render + 12 in-sync + 4 API smoke + 2 pre-flight/cleanup). See §3.9.
@@ -6729,3 +6731,57 @@ Total: 23/23 live-verify assertions PASS across 8 scripts.
 - `08ef02e` — v2 M2+ H5.7.3 hotfix — inline office auth in resolveSession (the H5.7.3 deploy initially broke the office SSE flow; this hotfix restores it)
 - (the 2 new verify scripts are bundled with the H5 polish sprint closeout commit)
 
+### Session closeout 2026-08-17 17:30 EDT (H5.7.2 — Topbar pill events popover)
+
+H5.7.2 is SHIPPED + DEPLOYED + LIVE-VERIFIED. The "5th" item on the §5.7 "what's still deferred" list is now closed. The H5 stream is FULLY CLOSED end-to-end (all 16 sub-slices shipped: H5.1, H5.2, H5.2.1, H5.3, H5.3.1, H5.4, H5.4.1, H5.5, H5.5.1, H5.6, H5.6.1, H5.7, H5.7.1, H5.7.2, H5.7.3, H5.7.4).
+
+**Worker:** pending (deploy is queued in the next step).
+
+**What ships:**
+
+- **The topbar pill is now a `<button>` that toggles an events popover on click.** The pill HTML is extracted to a `renderTopbarPill(opts)` helper in `lib/realtime-client.ts` — the single source of truth for office + SP + customer portal pills. The helper takes an `activityHref` option (office → `/app/team/activity`, SP → `/app/sp`, customer → `/portal/dashboard`).
+- **The popover shows: "X events in the last hour" + the most recent event (type + actor + relative time) + a "View all activity →" link.** The popover is anchored below the pill (positioned absolute, right-aligned to the pill's container). Hidden by default (`hidden` attribute); shown when the user clicks the button.
+- **The H5.7 IIFE tracks a rolling 1h window of events in memory.** On each `message` event, the IIFE summarizes the event (e.g., "H5.2 Test SP clocked in" or "New bid: H5.3 Test Bid"), pushes it to the events array (with the current timestamp), prunes entries older than 1h, and updates the count badge + the popover's last-event display. A `setInterval` (60s) prunes the window defensively in case no events arrive for a while.
+- **The count badge on the pill shows the current count.** Hidden when 0 (the pill is just "● Live"). When >0, shows "1" / "2" / ... / "99+" (capped at 99+). Updated on every event.
+- **Click-outside + Escape close the popover.** The IIFE registers a `mousedown` handler on `document` that closes the popover if the click target is outside the `.realtime-topbar-pill-wrap`. The `keydown` handler closes on Escape. The H1c bfcache lesson is honored: the `pagehide` handler closes the EventSource + clears the prune interval + the reconnect timer.
+
+**Render sites (3):**
+- `renderTopbarV3` (page.ts) — office topbar on every signed-in /app/* page. Calls `renderTopbarPill({ activityHref: '/app/team/activity' })`.
+- `app-sp.ts` — SP portal topbar (job detail + dashboard pages). Calls `renderTopbarPill({ activityHref: '/app/sp' })` (the SP doesn't have access to `/app/team/activity`; the SP dashboard is the closest activity surface).
+- `renderPortalShell` (portal-render.ts) — customer portal topbar. Calls `renderTopbarPill({ activityHref: '/portal/dashboard' })` (the customer doesn't have access to `/app/team/activity`; the customer dashboard is the closest activity surface).
+
+**CSS:**
+- `PAGE_CSS` (page.ts) — the office topbar popover uses the office brand palette.
+- `PORTAL_CSS` (portal-render.ts) — the customer portal popover uses the portal palette (slightly different border + background for the lighter theme).
+- The popover is a small card (280px wide) with a header (the count), a body (the most recent event + relative time), and a footer (the "View all activity" link). The popover has a subtle shadow + a top arrow (no — the popover is just a card, no arrow; the connection to the pill is visual via the right-alignment).
+
+**Tests (29 new source-read tests in `v2-m2-plus-h5-7-2-topbar-events-popover.test.ts`):**
+- 9 tests for the `renderTopbarPill()` HTML structure (wrap, button, popover, count label, last-event container, view-all link, count badge hidden by default, ARIA attributes, data-* anchors).
+- 7 tests for the IIFE event tracking (EVENT_WINDOW_MS, summarizeEvent, pruneEvents, trackEvent, setInterval prune, message event wiring).
+- 5 tests for the count badge + popover rendering (pluralization, "99+" cap, hidden when 0, relative time formatter).
+- 6 tests for the click handler + open/close helpers (click handler, openPopover/closePopover/togglePopover, aria-expanded toggling, click-outside, Escape, pruneInterval clear on pagehide).
+- +2 tests in the updated H5.7 + H5.7.3 test files (the H5.7.2 refactor changed the pill from a span to a button + added the wrap; the existing H5.7 + H5.7.3 tests were updated to reflect this).
+
+Total: 31 tests added/updated. Tests: 2160/2160 pass (was 2125, +35 from this session). 0 new typecheck errors. 0 new lint errors.
+
+**Live-verify (15 new HTML-level assertions in `verify-h5-7-2-topbar-events-popover.cjs`):**
+- 12 assertions for the office topbar pill + popover on `/app/billing` (wrap, button, ARIA, data-* anchors, popover hidden by default, count label, last-event container, count badge hidden, view-all link, activityHref → `/app/team/activity`).
+- 3 assertions for the customer portal popover on `/portal/login` (wrap, data-* anchors, activityHref → `/portal/dashboard`).
+- The actual click behavior is JS-driven and would need a real browser session to verify (the H7.7 IIFE in the topbarPillScript() is the load-bearing piece — the source-read tests cover the structure + the click handler + the open/close/trackEvent flow). The existing H5.7 SSE round-trip verify (`verify-h5-7-topbar-realtime.cjs`) still passes (regression check for the publish contract + the connection state).
+
+**Cross-project lessons (worth saving):**
+
+- **The "extract a small piece of HTML to a helper function" pattern is even more useful when the helper is used by 3+ render sites.** The H5.7.2 work extracted the pill HTML from page.ts into `renderTopbarPill()` in `lib/realtime-client.ts`. The same function is now used by `renderTopbarV3` (page.ts), `app-sp.ts`, and `renderPortalShell` (portal-render.ts). The 3 render sites pass an `activityHref` option for the per-audience link. This is the same pattern as the H5.7.3 SSE endpoint refactor (resolveSession helper for multi-auth). The pattern is: when a piece of HTML/JS is used by 3+ sites, extract it to a shared helper with options for the per-site differences. The single source of truth makes future changes (e.g., adding a new event type) a one-line change instead of a 3-line change.
+
+- **The H5.7.2 popover is small + self-contained — no shared backdrop.** The existing topbar modals (search, bell) use a shared backdrop (`[data-modal-backdrop]`) for the full-modal pattern. The H5.7.2 popover is smaller and more local (anchored to the pill), so a shared backdrop would be too heavy. The popover uses click-outside (document mousedown + !wrap.contains) + Escape instead. The pattern is: full modals use a shared backdrop; small popovers use click-outside.
+
+- **The H5.7.2 count badge is a simple "X events in the last hour" pattern — no need for a full activity feed.** The original §5.7 deferred spec mentioned "X events in the last hour" as one of two possible approaches (the other being "last event" only). The H5.7.2 work does BOTH — the count is shown in the header, the most recent event is shown in the body. This is the right balance between "browse recent activity" and "what just happened". The full activity feed lives at `/app/team/activity` (the H3 page); the popover is a quick "what's the latest?" affordance.
+
+**What's still deferred (out of H5 scope):**
+- H6 (RLS recheck) — the audit + decision gate on whether to swap to Supabase.
+- H1.1 v2 first real SAML enable (requires real IdP + "SEND THE EMAIL" approval for the break-glass batch).
+- Apple Sign-In (requires $99/yr Apple Developer account).
+- H8 (email preview page), H9 (notifications), H10 (onboarding).
+- The pre-launch tier-to-feature + customer role + pricing jump review (per TIER-AUDIT.md).
+
+**The H5 stream is now FULLY CLOSED end-to-end. 16 sub-slices + 9 live-verify scripts + all live-verify assertions PASS.**

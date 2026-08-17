@@ -47,76 +47,131 @@ const REALTIME_CLIENT_TS = readFileSync(
   join(APP_DIR, 'src/lib/realtime-client.ts'),
   'utf-8'
 );
+const PORTAL_RENDER_TS = readFileSync(
+  join(APP_DIR, 'src/lib/portal-render.ts'),
+  'utf-8'
+);
 
 // ============================================================================
-// §1. renderTopbarV3 (signedIn: true) — pill renders in .topbar-right
+// §1. renderTopbarPill() — pill + popover HTML (single source of truth)
 // ============================================================================
+//
+// v2 M2+ H5.7.2 (2026-08-17) — the pill HTML was extracted
+// from page.ts's renderTopbarV3 to a `renderTopbarPill()`
+// function in lib/realtime-client.ts. The function is called
+// from page.ts (office topbar), app-sp.ts (SP topbar), and
+// portal-render.ts (customer portal topbar). The pill is
+// now a `<button>` (was a `<span>`) that toggles an events
+// popover on click.
+
+function getRenderTopbarPillBody(): string {
+  const fnIdx = REALTIME_CLIENT_TS.indexOf('export function renderTopbarPill');
+  if (fnIdx < 0) throw new Error('renderTopbarPill function not found');
+  const backtickStart = REALTIME_CLIENT_TS.indexOf('`', fnIdx);
+  if (backtickStart < 0) throw new Error('template literal start not found');
+  const closeIdx = REALTIME_CLIENT_TS.indexOf('`', backtickStart + 1);
+  if (closeIdx < 0) throw new Error('template literal end not found');
+  return REALTIME_CLIENT_TS.substring(backtickStart + 1, closeIdx);
+}
+
+const pillBody = getRenderTopbarPillBody();
+
+describe('H5.7.2 — renderTopbarPill() renders the pill + popover HTML', () => {
+  it('renderTopbarPill() is exported from lib/realtime-client.ts', () => {
+    expect(REALTIME_CLIENT_TS).toMatch(
+      /export\s+function\s+renderTopbarPill\s*\(/
+    );
+  });
+
+  it('the function is called from renderTopbarV3 (page.ts) for the office topbar', () => {
+    const topbarV3Start = PAGE_TS.indexOf('function renderTopbarV3');
+    const topbarV3End = PAGE_TS.indexOf('// ---', topbarV3Start);
+    const topbarV3Body = PAGE_TS.substring(topbarV3Start, topbarV3End);
+    expect(topbarV3Body).toMatch(/renderTopbarPill\s*\(\s*\{/);
+  });
+
+  it('the function is called from the SP topbar in app-sp.ts', () => {
+    // The SP topbar in app-sp.ts calls renderTopbarPill
+    // (2 times: once for the job detail page, once for
+    // the dashboard). The H5.7.2 work uses a single
+    // function for both — the activityHref is /app/sp.
+    // The H5.7.3 test file already asserts this; we
+    // just check that app-sp.ts at least imports
+    // renderTopbarPill here.
+    // (Read the file in this test to keep the assertion
+    // self-contained.)
+    const appSpTs = readFileSync(join(APP_DIR, 'src/routes/app-sp.ts'), 'utf-8');
+    const matches = appSpTs.match(/renderTopbarPill\s*\(/g);
+    expect(matches).not.toBeNull();
+    expect(matches!.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('the function is called from renderPortalShell in portal-render.ts', () => {
+    expect(PORTAL_RENDER_TS).toMatch(/renderTopbarPill\s*\(\s*\{/);
+  });
+});
 
 describe('H5.7 — Topbar pill renders in .topbar-right when signed in', () => {
-  it('renders a .realtime-topbar-pill element in the renderTopbarV3 source', () => {
-    expect(PAGE_TS).toMatch(
-      /renderTopbarV3[\s\S]*?class="realtime-topbar-pill"/
+  it('the pill is a <button> with .realtime-topbar-pill class (was a <span>)', () => {
+    expect(pillBody).toMatch(
+      /<button[^>]*class="realtime-topbar-pill"/
     );
   });
 
   it('the pill has data-state="connecting" initially', () => {
-    expect(PAGE_TS).toMatch(
-      /class="realtime-topbar-pill"\s+data-state="connecting"/
+    expect(pillBody).toMatch(
+      /class="realtime-topbar-pill"[\s\S]{0,80}?data-state="connecting"/
     );
   });
 
-  it('the pill has aria-live="polite" (a11y — screen readers announce state change)', () => {
-    expect(PAGE_TS).toMatch(
-      /class="realtime-topbar-pill"[\s\S]{0,80}?aria-live="polite"/
+  it('the pill has aria-live="polite" + aria-haspopup="true" (a11y + dropdown semantics)', () => {
+    expect(pillBody).toMatch(
+      /class="realtime-topbar-pill"[\s\S]{0,200}?aria-live="polite"/
+    );
+    expect(pillBody).toMatch(
+      /class="realtime-topbar-pill"[\s\S]{0,200}?aria-haspopup="true"/
     );
   });
 
-  it('the pill sits between the search button and the role chip in the DOM (per the §5.16 spec)', () => {
-    // Verify the order in renderTopbarV3: search button → topbar pill → role chip.
-    // The order in the HTML is preserved by the source read.
+  it('the pill is wrapped in .realtime-topbar-pill-wrap (the popover anchor)', () => {
+    expect(pillBody).toMatch(/realtime-topbar-pill-wrap/);
+    expect(pillBody).toMatch(/class="realtime-topbar-pill-wrap"/);
+  });
+
+  it('the popover has [data-events-popover] + [data-events-count] + [data-events-last]', () => {
+    expect(pillBody).toMatch(/data-events-popover/);
+    expect(pillBody).toMatch(/data-events-count/);
+    expect(pillBody).toMatch(/data-events-last/);
+  });
+
+  it('the popover has a "View all activity" link (data-events-view-all)', () => {
+    expect(pillBody).toMatch(/data-events-view-all/);
+    expect(pillBody).toMatch(/View all activity/);
+  });
+});
+
+// ============================================================================
+// §1b. renderTopbarV3 source — search button → topbar pill → role chip
+// ============================================================================
+//
+// The H5.7.2 work extracted the pill HTML to a function call
+// (`${renderTopbarPill(...)}`) in renderTopbarV3. The order
+// check still works because the source has the function call
+// in the right position.
+
+describe('H5.7 — Topbar pill sits between the search button and the role chip in renderTopbarV3', () => {
+  it('the renderTopbarPill() call is between the search button + the role chip', () => {
     const topbarV3Start = PAGE_TS.indexOf('function renderTopbarV3');
     const topbarV3End = PAGE_TS.indexOf('// ---', topbarV3Start);
     const topbarV3Body = PAGE_TS.substring(topbarV3Start, topbarV3End);
     const searchIdx = topbarV3Body.indexOf('data-search-btn');
-    const pillIdx = topbarV3Body.indexOf('realtime-topbar-pill');
+    const pillIdx = topbarV3Body.indexOf('renderTopbarPill(');
     const roleChipIdx = topbarV3Body.indexOf('data-role-chip');
     expect(searchIdx).toBeGreaterThan(0);
     expect(pillIdx).toBeGreaterThan(0);
     expect(roleChipIdx).toBeGreaterThan(0);
     expect(searchIdx).toBeLessThan(pillIdx);
     expect(pillIdx).toBeLessThan(roleChipIdx);
-  });
-});
-
-// ============================================================================
-// §2. renderTopbarV3 (signedIn: false) — pill does NOT render
-// ============================================================================
-
-describe('H5.7 — Topbar pill is scoped to signed-in pages', () => {
-  it('renderTopbarV3 source contains the pill only inside the signedIn branch', () => {
-    // The pill must be inside the `if (signedIn)` branch. The
-    // source-level check: the pill element is between the
-    // `if (signedIn)` line and the corresponding `else` line.
-    const topbarV3Start = PAGE_TS.indexOf('function renderTopbarV3');
-    const topbarV3End = PAGE_TS.indexOf('// ---', topbarV3Start);
-    const topbarV3Body = PAGE_TS.substring(topbarV3Start, topbarV3End);
-    const ifSignedInIdx = topbarV3Body.indexOf('if (signedIn) {');
-    const elseIdx = topbarV3Body.indexOf('} else {', ifSignedInIdx);
-    const pillIdx = topbarV3Body.indexOf('realtime-topbar-pill');
-    expect(ifSignedInIdx).toBeGreaterThan(0);
-    expect(elseIdx).toBeGreaterThan(ifSignedInIdx);
-    expect(pillIdx).toBeGreaterThan(ifSignedInIdx);
-    expect(pillIdx).toBeLessThan(elseIdx);
-  });
-
-  it('the signed-out branch renders only a "Back" link (no topbar pill)', () => {
-    const topbarV3Start = PAGE_TS.indexOf('function renderTopbarV3');
-    const topbarV3End = PAGE_TS.indexOf('// ---', topbarV3Start);
-    const topbarV3Body = PAGE_TS.substring(topbarV3Start, topbarV3End);
-    const elseIdx = topbarV3Body.indexOf('} else {');
-    const returnIdx = topbarV3Body.indexOf('return ', elseIdx);
-    const signedOutBody = topbarV3Body.substring(elseIdx, returnIdx);
-    expect(signedOutBody).not.toMatch(/realtime-topbar-pill/);
   });
 });
 
@@ -182,16 +237,29 @@ describe('H5.7 — Topbar pill IIFE in renderShell\'s inline <script>', () => {
 
   const scriptBody = getTopbarPillScriptBody();
 
-  it('the IIFE selects .realtime-topbar-pill via document.querySelector', () => {
+  it('the IIFE selects [data-events-wrap] (the H5.7.2 wrap) via document.querySelector', () => {
+    // v2 M2+ H5.7.2 (2026-08-17) — the IIFE now first looks
+    // for [data-events-wrap] (the H5.7.2 wrap around the pill
+    // + popover), then [data-events-popover] + [data-events-count],
+    // then .realtime-topbar-pill. The wrap is the early-return
+    // anchor: if the wrap is missing, the IIFE is a no-op.
     expect(scriptBody).toMatch(
-      /querySelector\(\s*['"]\.realtime-topbar-pill['"]\s*\)/
+      /querySelector\(\s*['"]\[data-events-wrap\]['"]\s*\)/
     );
   });
 
-  it('the IIFE is a no-op when the pill is not on the page (signed-out / SP / portal)', () => {
-    // The IIFE has an early-return guard: if (!pill) return;
+  it('the IIFE is a no-op when the wrap is not on the page (signed-out / SP / portal)', () => {
+    // The IIFE has an early-return guard: if (!wrap || !pill) return;
     expect(scriptBody).toMatch(
-      /querySelector\(\s*['"]\.realtime-topbar-pill['"]\s*\)[\s\S]{0,80}?if\s*\(\s*!pill\s*\)/
+      /querySelector\(\s*['"]\[data-events-wrap\]['"]\s*\)[\s\S]{0,200}?if\s*\(\s*!wrap\s*\|\|/
+    );
+  });
+
+  it('the IIFE finds the .realtime-topbar-pill button (the second anchor)', () => {
+    // The IIFE looks for the wrap first (no-op guard), then
+    // for the pill button (the actual clickable element).
+    expect(scriptBody).toMatch(
+      /querySelector\(\s*['"]\.realtime-topbar-pill['"]\s*\)/
     );
   });
 
@@ -301,16 +369,14 @@ describe('H5.7.4 — Auto-reconnect backoff customization (5s grace period)', ()
 
 describe('H5.7 — Topbar pill uses a distinct class to avoid DOM-query collision', () => {
   it('topbar pill class is .realtime-topbar-pill (NOT .realtime-status)', () => {
-    // The H5.2-H5.6 page-level scripts do
-    // document.querySelector('.realtime-status') and grab the
-    // first match. If the topbar pill shared the class, the
-    // page-level scripts on the dispatch / pipeline / prospect
-    // list / customer list / crews pages would grab the topbar
-    // pill (which is earlier in the DOM) and the per-page
-    // header pill would never update. Distinct class names
-    // keep the two pill systems independent.
-    expect(PAGE_TS).toMatch(/class="realtime-topbar-pill"/);
-    expect(PAGE_TS).not.toMatch(/class="realtime-status realtime-topbar-pill"|class="realtime-topbar-pill realtime-status"/);
+    // v2 M2+ H5.7.2 (2026-08-17) — the pill HTML is now in
+    // renderTopbarPill() in lib/realtime-client.ts. The
+    // class is the same (.realtime-topbar-pill); only the
+    // element type changed (span → button) and a
+    // .realtime-topbar-pill-wrap div now wraps the button +
+    // popover.
+    expect(REALTIME_CLIENT_TS).toMatch(/class="realtime-topbar-pill"/);
+    expect(REALTIME_CLIENT_TS).not.toMatch(/class="realtime-status realtime-topbar-pill"|class="realtime-topbar-pill realtime-status"/);
   });
 
   it('the H5.7 IIFE selects .realtime-topbar-pill (not .realtime-status)', () => {

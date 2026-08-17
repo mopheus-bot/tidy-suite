@@ -38,6 +38,7 @@
  */
 import { Hono } from 'hono';
 import { escape, renderShell } from '../lib/page';
+import { renderTopbarPill } from '../lib/realtime-client';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
@@ -963,8 +964,8 @@ function renderSpJobDetailView(props: {
           <span class="sp-role-pill">${escape(props.sp.role)}</span>
         </div>
         <div class="sp-topbar-right">
-          ${'' /* v2 M2+ H5.7.3 — SP topbar "Live" pill (mirrors the office pill). */}
-          <span class="realtime-topbar-pill" data-state="connecting" aria-live="polite" title="Realtime connection status">○ Connecting…</span>
+          ${'' /* v2 M2+ H5.7.2 — SP topbar "Live" pill (button + popover). The activityHref points to the SP dashboard. */}
+          ${renderTopbarPill({ activityHref: '/app/sp' })}
         </div>
       </header>
       <section class="sp-job-info">
@@ -1180,8 +1181,8 @@ function renderSpDashboardView(props: {
           <span class="sp-role-pill">${escape(props.sp.role)}</span>
         </div>
         <div class="sp-topbar-right">
-          ${'' /* v2 M2+ H5.7.3 — SP dashboard topbar "Live" pill. */}
-          <span class="realtime-topbar-pill" data-state="connecting" aria-live="polite" title="Realtime connection status">○ Connecting…</span>
+          ${'' /* v2 M2+ H5.7.2 — SP dashboard topbar "Live" pill (button + popover). */}
+          ${renderTopbarPill({ activityHref: '/app/sp' })}
           <span class="sp-org-name">${escape(props.orgName)}</span>
           <form method="post" action="/app/sp/logout" style="display:inline;">
             <button class="btn btn-secondary" type="submit" id="sp-sign-out-btn">Sign out</button>
