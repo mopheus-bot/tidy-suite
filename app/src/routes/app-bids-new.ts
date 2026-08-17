@@ -1135,8 +1135,8 @@ appBidsNew.post('/new', async (c) => {
 
   // Resolve the profile.
   const profileRow = profileId
-    ? (await queryByOrg(db, schema.priceProfiles, orgId).where(eq(schema.priceProfiles.id, profileId)).limit(1))[0]
-    : (await queryByOrg(db, schema.priceProfiles, orgId).where(eq(schema.priceProfiles.id, profileId)).limit(1))[0];
+    ? (await queryByOrg(db, schema.priceProfiles, orgId).where(and(eq(schema.priceProfiles.orgId, orgId), eq(schema.priceProfiles.id, profileId))).limit(1))[0]
+    : (await queryByOrg(db, schema.priceProfiles, orgId).where(and(eq(schema.priceProfiles.orgId, orgId), eq(schema.priceProfiles.id, profileId))).limit(1))[0];
   if (!profileRow) return c.text('no profile', 400);
 
   // Run the calculator (inline import to keep this route self-contained).

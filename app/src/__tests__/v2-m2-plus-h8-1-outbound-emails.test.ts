@@ -81,23 +81,21 @@ describe('H8.1 — outbound route file structure (source-read)', () => {
     expect(insertBlock![0]).toMatch(/status:\s*['"]draft['"]/);
   });
 
-  it('every read uses queryByOrg with org.id + explicit and(eq(orgId, eq(id)))', () => {
-    // The 3 read endpoints (GET, send, cancel, save-draft) all
-    // use queryByOrg. None of them uses a raw db.select() with a
-    // manual .where(eq(orgId, ...)) (the canonical pattern, but
-    // we standardize on queryByOrg for reads).
-    //
-    // The and(eq(orgId), eq(id)) is required because Drizzle's
-    // chained .where() silently drops the helper's orgId filter
-    // (Drizzle 0.36.x). The H8.1 live-verify caught this — the
-    // cross-org test returned 200 instead of 404 because the
-    // orgId filter was lost. The fix is to use and() to combine
-    // the orgId + id conditions into a single .where() call.
+  it('every helper call uses explicit and(eq(orgId, eq(id))) — no chained .where()', () => {
+    // The 4 queryByOrg reads + 2 updateByOrg writes (cancel +
+    // save-draft) all use and() to combine the orgId filter
+    // with the id filter. The and() pattern is required because
+    // Drizzle 0.36.x's chained .where() silently drops the
+    // helper's orgId filter. The H8.1 live-verify caught this
+    // (the cross-org test returned 200 instead of 404). The fix
+    // applies to all 6 helper call sites in this file.
     const queryByOrgCount = (src.match(/queryByOrg\(db,\s*schema\.outboundEmails,\s*org\.id\)/g) ?? []).length;
     expect(queryByOrgCount).toBeGreaterThanOrEqual(4);
-    // The 4 queryByOrg calls each have a chained .where(and(eq(orgId), eq(id))).
+    const updateByOrgCount = (src.match(/updateByOrg\(db,\s*schema\.outboundEmails,\s*org\.id\)/g) ?? []).length;
+    // The 4 reads + 2 writes each use .where(and(eq(orgId), eq(id))).
+    // Total expected: 6.
     const andPatternCount = (src.match(/\.where\(and\(eq\(schema\.outboundEmails\.orgId,\s*org\.id\),\s*eq\(schema\.outboundEmails\.id,\s*id\)\)\)/g) ?? []).length;
-    expect(andPatternCount).toBe(4);
+    expect(andPatternCount).toBe(4 + updateByOrgCount);
   });
 
   it('the send endpoint sets status="sent" + resendMessageId + sentAt on success', () => {

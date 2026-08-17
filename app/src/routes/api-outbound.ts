@@ -369,7 +369,7 @@ apiOutbound.post('/:id/send', requireCapability('outbound.send'), async (c) => {
         failureReason: 'trySendEmail returned null (provider error or no API key)',
         updatedAt: now,
       })
-      .where(eq(schema.outboundEmails.id, id));
+      .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)));
     return c.json(
       {
         error: 'send_failed',
@@ -388,7 +388,7 @@ apiOutbound.post('/:id/send', requireCapability('outbound.send'), async (c) => {
       resendMessageId: sendResult.id,
       updatedAt: now,
     })
-    .where(eq(schema.outboundEmails.id, id));
+    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)));
 
   // H8.5 deferred: write a usageEvents row for the activity log.
   // For H8.1 we record it inline so the event exists in the
@@ -460,7 +460,7 @@ apiOutbound.post('/:id/cancel', async (c) => {
   const now = new Date();
   await updateByOrg(db, schema.outboundEmails, org.id)
     .set({ status: 'cancelled', updatedAt: now })
-    .where(eq(schema.outboundEmails.id, id));
+    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)));
 
   return c.json({ id, status: 'cancelled' });
 });
@@ -535,7 +535,7 @@ apiOutbound.post('/:id/save-draft', async (c) => {
 
   await updateByOrg(db, schema.outboundEmails, org.id)
     .set(updates)
-    .where(eq(schema.outboundEmails.id, id));
+    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)));
 
   return c.json({ id, status: 'draft' });
 });
