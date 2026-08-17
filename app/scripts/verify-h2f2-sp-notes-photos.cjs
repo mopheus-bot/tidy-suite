@@ -185,12 +185,19 @@ async function main() {
   // ------------------------------------------------------------------
   console.log('1. Pre-flight setup');
   d1Exec(
-    `UPDATE user SET two_factor_enabled = 0, two_factor_secret = NULL, email_verified = 1 WHERE id = '${TEST_USER_ID}';`
+    `DELETE FROM two_factor WHERE user_id = '${TEST_USER_ID}'; ` +
+    `UPDATE user SET two_factor_enabled = 0, email_verified = 1 WHERE id = '${TEST_USER_ID}';`
   );
-  d1Exec(
-    `UPDATE organizations SET tier = 'solo' WHERE id = (SELECT org_id FROM user WHERE id = '${TEST_USER_ID}');`
+  // The user table doesn't have an org_id column directly;
+  // the join is through the members table. This is the
+  // H2f.1 pattern.
+  const orgRow = d1Exec(
+    `SELECT o.id FROM organizations o INNER JOIN members m ON m.org_id = o.id WHERE m.user_id = '${TEST_USER_ID}' LIMIT 1;`
   );
-  pass('tidy-test-account reset (2FA off, email_verified=1, tier=solo)');
+  const orgId = orgRow[0]?.results?.[0]?.id;
+  if (!orgId) throw new Error('could not find tidy-test-account org id');
+  d1Exec(`UPDATE organizations SET tier = 'solo' WHERE id = '${orgId}';`);
+  pass(`tidy-test-account reset (2FA off, email_verified=1, org ${orgId} tier=solo)`);
 
   // ------------------------------------------------------------------
   // 2. Sign in as tidy-test-account
@@ -228,7 +235,10 @@ async function main() {
   pass(`SP invited: ${TEST_SP_EMAIL} (spId=${spId})`);
 
   // Update the SP id to our deterministic prefix so cleanup is clean.
-  d1Exec(`UPDATE service_providers SET id = '${TEST_SP_ID}' WHERE id = '${spId}';`);
+  // (Skipped: invite + credentials already created FK references to
+  // the old id; the rename trips a FK constraint. We use the
+  // generated id throughout the script — cleanup just deletes by id.)
+  const spIdForScript = spId;
   // The onboard URL is in the invite response or we can
   // re-fetch via the org admin list. The H2c API returns
   // the onboardUrl directly.
@@ -245,8 +255,7 @@ async function main() {
   // ------------------------------------------------------------------
   console.log('');
   console.log('4. Seed test data (customer + building + schedule + assignment)');
-  const orgId = d1Exec(`SELECT org_id FROM service_providers WHERE id = '${TEST_SP_ID}';`)[0]?.results?.[0]?.org_id;
-  if (!orgId) throw new Error('org_id not found');
+  // orgId was resolved in step 1 (from the members join).
 
   d1Exec(
     `INSERT INTO customers (id, org_id, name, contact_name, contact_phone, contact_email, created_at) VALUES ('${TEST_CUSTOMER_ID}', '${orgId}', 'H2f.2 Test Customer', 'Test Contact', '+1-555-0100', 'test@example.com', ${STAMP});`
@@ -255,10 +264,10 @@ async function main() {
     `INSERT INTO buildings (id, org_id, customer_id, name, address, created_at) VALUES ('${TEST_BUILDING_ID}', '${orgId}', '${TEST_CUSTOMER_ID}', 'Test Building', '123 Main St', ${STAMP});`
   );
   d1Exec(
-    `INSERT INTO schedule_entries (id, org_id, building_id, customer_id, start_at, end_at, status, notes, created_at, updated_at) VALUES ('${TEST_SCHED_ID}', '${orgId}', '${TEST_BUILDING_ID}', '${TEST_CUSTOMER_ID}', ${STAMP}, ${STAMP + 3600000}, 'scheduled', '', ${STAMP}, ${STAMP});`
+    `INSERT INTO schedule_entries (id, org_id, building_id, crew_user_id, start_at, end_at, status, notes, created_at, updated_at) VALUES ('${TEST_SCHED_ID}', '${orgId}', '${TEST_BUILDING_ID}', '${TEST_USER_ID}', ${STAMP}, ${STAMP + 3600000}, 'scheduled', '', ${STAMP}, ${STAMP});`
   );
   d1Exec(
-    `INSERT INTO service_provider_assignments (id, service_provider_id, org_id, job_type, job_id, scope, created_at, updated_at) VALUES ('${TEST_ASSIGNMENT_ID}', '${TEST_SP_ID}', '${orgId}', 'cleaning', '${TEST_SCHED_ID}', 'full', ${STAMP}, ${STAMP});`
+    `INSERT INTO service_provider_assignments (id, service_provider_id, job_type, job_id, scope, created_at, updated_at) VALUES ('${TEST_ASSIGNMENT_ID}', '${spIdForScript}', 'cleaning', '${TEST_SCHED_ID}', 'full', ${STAMP}, ${STAMP});`
   );
   pass('seeded customer + building + schedule_entry + assignment');
 
@@ -442,7 +451,22 @@ async function main() {
   const roToken = new URL(roOnboardUrl).searchParams.get('token');
   const roPassword = `TestPass-${STAMP}!`;
   const roSpCookie = await onboardSp(roToken, roPassword);
-  const roNoteResp = await fetch(`${BASE}/api/sp/jobs/${TEST_ASSIGNMENT_ID}/notes`, {
+  // Look up the read_only SP's id.
+  const roSpLookup = d1Exec(`SELECT id FROM service_providers WHERE email = '${TEST_RO_SP_EMAIL}';`);
+  const roSpId = roSpLookup[0]?.results?.[0]?.id || roSpLookup[0]?.id;
+  if (!roSpId) throw new Error('read_only SP id not found in D1');
+  // Create a SEPARATE schedule entry + assignment for the read_only
+  // SP (so the cross-SP isolation check passes — the assignment
+  // IS the read_only SP's; only the scope check fires).
+  const roSchedId = `h2f2_ro_sched_${STAMP}`;
+  const roAssignmentId = `h2f2_ro_asgn_${STAMP}`;
+  d1Exec(
+    `INSERT INTO schedule_entries (id, org_id, building_id, crew_user_id, start_at, end_at, status, notes, created_at, updated_at) VALUES ('${roSchedId}', '${orgId}', '${TEST_BUILDING_ID}', '${TEST_USER_ID}', ${STAMP + 7200000}, ${STAMP + 10800000}, 'scheduled', '', ${STAMP}, ${STAMP});`
+  );
+  d1Exec(
+    `INSERT INTO service_provider_assignments (id, service_provider_id, job_type, job_id, scope, created_at, updated_at) VALUES ('${roAssignmentId}', '${roSpId}', 'cleaning', '${roSchedId}', 'read_only', ${STAMP}, ${STAMP});`
+  );
+  const roNoteResp = await fetch(`${BASE}/api/sp/jobs/${roAssignmentId}/notes`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie: roSpCookie, origin: BASE },
     body: JSON.stringify({ body: 'I should be blocked.' }),
@@ -451,11 +475,28 @@ async function main() {
   const roNoteJson = await roNoteResp.json().catch(() => ({}));
   expect('read_only error code is scope_insufficient', roNoteJson.error === 'scope_insufficient', JSON.stringify(roNoteJson));
 
+  // Also verify the full-scope SP cannot act on the ro
+  // assignment (cross-SP isolation). The full-scope SP
+  // only sees their own assignments.
+  const crossSpResp = await fetch(`${BASE}/api/sp/jobs/${roAssignmentId}/notes`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: spCookie, origin: BASE },
+    body: JSON.stringify({ body: 'I should also be blocked.' }),
+  });
+  expect('full-scope SP gets 404 on ro assignment (cross-SP isolation)', crossSpResp.status === 404, `status=${crossSpResp.status}`);
+
   // ------------------------------------------------------------------
   // 12. Cleanup
   // ------------------------------------------------------------------
   console.log('');
   console.log('12. Cleanup (delete test data + restore tier)');
+  // Delete the read_only test data first (separate ids).
+  d1Exec(`DELETE FROM service_provider_audit_log WHERE target_id = '${roAssignmentId}';`);
+  d1Exec(`DELETE FROM service_provider_assignments WHERE id = '${roAssignmentId}';`);
+  d1Exec(`DELETE FROM schedule_entries WHERE id = '${roSchedId}';`);
+  d1Exec(`DELETE FROM service_provider_credentials WHERE service_provider_id = '${roSpId}';`);
+  d1Exec(`DELETE FROM service_providers WHERE id = '${roSpId}';`);
+
   d1Exec(`DELETE FROM service_provider_audit_log WHERE target_id = '${TEST_ASSIGNMENT_ID}';`);
   d1Exec(`DELETE FROM service_provider_photos WHERE service_provider_assignment_id = '${TEST_ASSIGNMENT_ID}';`);
   d1Exec(`DELETE FROM service_provider_notes WHERE service_provider_assignment_id = '${TEST_ASSIGNMENT_ID}';`);
@@ -463,10 +504,8 @@ async function main() {
   d1Exec(`DELETE FROM schedule_entries WHERE id = '${TEST_SCHED_ID}';`);
   d1Exec(`DELETE FROM buildings WHERE id = '${TEST_BUILDING_ID}';`);
   d1Exec(`DELETE FROM customers WHERE id = '${TEST_CUSTOMER_ID}';`);
-  d1Exec(`DELETE FROM service_provider_credentials WHERE service_provider_id IN ('${TEST_SP_ID}', (SELECT id FROM service_providers WHERE email = '${TEST_RO_SP_EMAIL}'));`);
-  d1Exec(`DELETE FROM service_provider_invites WHERE email IN ('${TEST_SP_EMAIL}', '${TEST_RO_SP_EMAIL}');`);
-  d1Exec(`DELETE FROM service_providers WHERE id = '${TEST_SP_ID}';`);
-  d1Exec(`DELETE FROM service_providers WHERE email = '${TEST_RO_SP_EMAIL}';`);
+  d1Exec(`DELETE FROM service_provider_credentials WHERE service_provider_id = '${spIdForScript}';`);
+  d1Exec(`DELETE FROM service_providers WHERE id = '${spIdForScript}';`);
   d1Exec(`UPDATE organizations SET tier = 'corporate' WHERE id = '${orgId}';`);
   // Note: R2 objects are not auto-cleaned by the D1 deletes.
   // The next live-verify will create new objects (the keys
