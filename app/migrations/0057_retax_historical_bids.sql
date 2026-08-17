@@ -20,35 +20,62 @@
 -- this after setting a new per-org default to re-tax the
 -- historical bids with the new rate.
 --
--- Why we DON'T filter on updatedAt: a bid that's been re-issued
--- by the operator since the H7d.10 ship might have a non-zero
--- tax already (the H7d.10 ship set subtotal_cents=total_cents,
--- tax_cents=0, tax_rate_bps=0 only for bids that were never
--- touched after H7d.10). The current filter (tax_cents=0,
--- tax_rate_bps=0) correctly identifies "never-touched"
--- historical bids.
+-- Why this is a 2-step UPDATE with correlated subqueries
+-- (not one big UPDATE...FROM...JOIN):
+--   D1's SQLite dialect raised "no such column: bids.customer_id"
+--   on the initial combined statement. The error is misleading
+--   (the column exists); D1's parser doesn't handle the
+--   UPDATE...FROM...LEFT JOIN pattern with table-qualified SET
+--   targets. Splitting into 2 statements (UPDATE-with-WHERE-EXISTS
+--   + UPDATE-with-WHERE-NOT-EXISTS) sidesteps the issue and
+--   avoids the D1 "not authorized" error on CREATE TEMP TABLE
+--   in a migration context.
 --
--- Scope: this affects EVERY org's historical bids at the time
--- of deploy. Operators can manually re-issue if they don't
--- want this. The migration is run in the deploy sequence for
--- H7d.10 polish.
-
+-- Step 1: re-tax bids for tax-EXEMPT customers. Set tax=0
+-- explicitly (the org default doesn't apply). The WHERE
+-- EXISTS subquery filters to bids with a customer whose
+-- tax_exempt=1.
 UPDATE bids
-SET
-  subtotal_cents = total_cents,
-  tax_cents = CASE
-    WHEN COALESCE(customers.tax_exempt, 0) = 1 THEN 0
-    ELSE round(total_cents * organizations.default_tax_rate_bps / 10000)
-  END,
-  tax_rate_bps = CASE
-    WHEN COALESCE(customers.tax_exempt, 0) = 1 THEN 0
-    WHEN round(total_cents * organizations.default_tax_rate_bps / 10000) > 0
-      THEN organizations.default_tax_rate_bps
-    ELSE 0
-  END
-FROM organizations
-LEFT JOIN customers ON bids.customer_id = customers.id
-WHERE bids.org_id = organizations.id
-  AND bids.tax_cents = 0
+SET subtotal_cents = total_cents,
+    tax_cents = 0,
+    tax_rate_bps = 0
+WHERE bids.tax_cents = 0
   AND bids.tax_rate_bps = 0
-  AND bids.subtotal_cents = bids.total_cents;
+  AND bids.subtotal_cents = bids.total_cents
+  AND EXISTS (
+    SELECT 1 FROM customers
+    WHERE customers.id = bids.customer_id
+      AND customers.tax_exempt = 1
+  );
+
+-- Step 2: re-tax the remaining bids (no customer, OR customer
+-- without tax_exempt=1) using the org's default tax rate.
+-- The subquery reads the org's default + returns 0 if NULL.
+-- We only update rows where the computed tax is > 0
+-- (avoids spurious 0% rows when the org's default is 0).
+UPDATE bids
+SET subtotal_cents = total_cents,
+    tax_cents = round(
+      bids.total_cents
+      * COALESCE(
+          (SELECT default_tax_rate_bps FROM organizations WHERE organizations.id = bids.org_id),
+          0
+        )
+      / 10000
+    ),
+    tax_rate_bps = COALESCE(
+      (SELECT default_tax_rate_bps FROM organizations WHERE organizations.id = bids.org_id),
+      0
+    )
+WHERE bids.tax_cents = 0
+  AND bids.tax_rate_bps = 0
+  AND bids.subtotal_cents = bids.total_cents
+  AND NOT EXISTS (
+    SELECT 1 FROM customers
+    WHERE customers.id = bids.customer_id
+      AND customers.tax_exempt = 1
+  )
+  AND COALESCE(
+    (SELECT default_tax_rate_bps FROM organizations WHERE organizations.id = bids.org_id),
+    0
+  ) > 0;
