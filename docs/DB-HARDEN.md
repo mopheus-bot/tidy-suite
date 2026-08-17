@@ -4558,3 +4558,52 @@ H5.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The Core realtime infr
 - For the Worker redeploy, use `pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app` from `app/`. The wrangler multi-domain caveat is in `app/AGENTS.md` (don't use `pnpm deploy` — it loses the `www.` binding).
 
 **The full session is wrapped up. Sleep well.**
+
+### Session closeout 2026-08-17 04:25 EDT (H1c.hotfix2 — sign-in form handles twoFactorRedirect)
+
+A latent bug in the H1c sign-in form surfaced in production at 03:43 EDT 2026-08-17. The user reported: "i set up my Corporate tier Authentication, now I try to log in and it just kind of reloads the page and doesn't log me in at all."
+
+**The bug.** When a user with 2FA enabled submits email + password on `/app/sign-in`, better-auth's `twoFactor` plugin returns `200` with the body `{ twoFactorRedirect: true, twoFactorMethods: ["totp"] }` — NO session cookie, NO token. The user has to verify a TOTP code at `/app/2fa-challenge` before the session is created.
+
+The sign-in form's JS just polled `/api/auth/get-session` for 2s. No session ever appeared (gated behind TOTP). The polling timed out, navigated to `/app`, `/app` saw no session, 302'd to `/app/sign-in`. The user was back on the sign-in form with no error message — exactly the "page just reloaded" symptom.
+
+**The fix** (commit `e26453f`, deployed as Worker `294d5a7b-…`):
+
+Read the response body after the sign-in POST. If the body has `twoFactorRedirect: true`, navigate to `/app/2fa-challenge` immediately (with a bfcache-bust `?b=<ts>`). Only fall through to the existing `waitForSessionThenNavigate` helper when the response is a normal sign-in success. ~10 lines of JS in the sign-in form's submit handler.
+
+**The new flow (after the fix):**
+1. User submits email + password
+2. The JS sees `twoFactorRedirect: true` → navigates to `/app/2fa-challenge`
+3. The challenge page renders the 6-digit code input
+4. User enters the TOTP code from their authenticator app
+5. The challenge page POSTs to `/api/auth/two-factor/verify-totp`
+6. Better-auth creates the full session
+7. User is redirected to `/app` and signed in
+
+**Why the existing verify script didn't catch this:** `scripts/verify-h1c-mfa-totp.cjs` tests the enrollment flow (no 2FA → enable 2FA → verify TOTP) but NOT the "sign back in with 2FA enabled" round-trip. That's the gap that any future 2FA-enabled user would hit immediately. A new source-read test file `v2-m2-plus-h1c-2fa-signin-redirect.test.ts` (8 assertions) catches regressions in the sign-in form's `twoFactorRedirect` handling.
+
+**Final state (2026-08-17 04:25 EDT):**
+- **Tests:** 1854/1854 pass (was 1846, +8 from the new sign-in-redirect source-read tests).
+- **Typecheck:** clean.
+- **Lint:** 0 errors. 0 new warnings.
+- **CI guard:** 0 offenders.
+- **App on prod:** Worker `294d5a7b-…` on `tidyhq.app` + `www.tidyhq.app`. The H1c bugfix is live.
+- **DB on prod:** unchanged.
+- **Live-verify:** the user can sign in (manual verification by the user — they were the one who hit the bug + confirmed the fix).
+
+**Cross-project lessons (saved to agent memory during this session):**
+- "The sign-in form must check for `twoFactorRedirect: true` when the user has 2FA enabled" (the bug is silent — no error message, no toast, no console log; the user just sees the page reload).
+- "The H1c verify script needs a 'sign back in with 2FA' step added" (deferred to a follow-up; for now, the source-read test catches the regression).
+
+**H1c.hotfix2 commits:** 1 (the sign-in form fix + 8 source-read tests). Total commits this session: H5.1 (2 commits) + H1c.hotfix2 (1 commit) + doc closeouts (3 commits) = 6 commits.
+
+**What's still pending (the next session picks up here):**
+- H5.2 (dispatch board realtime) — the natural next slice
+- H1.1 v2 first real SAML enable (requires real IdP + "SEND THE EMAIL" approval)
+- Apple Sign-In (requires $99/yr dev account)
+- H5.3-N (bid pipeline, prospect list, customer detail, crews)
+- H6 (RLS recheck)
+- H8 (email preview), H9 (notifications), H10 (onboarding)
+- The H1c verify script needs a "sign back in with 2FA" step added (preventive)
+
+**The full session is wrapped up. Sleep well.**
