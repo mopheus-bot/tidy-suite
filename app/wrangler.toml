@@ -22,6 +22,17 @@ compatibility_flags = ["nodejs_compat"]
 BETTER_AUTH_URL = "https://tidyhq.app"
 HUBSPOT_PORTAL_ID = "000000000"
 RESEND_FROM = "Tidy <hello@tidyhq.app>"
+# v2 M2+ H1.1 (2026-08-17) — Cloudflare Access (SAML SSO SP proxy).
+# CF_ACCOUNT_ID is the account that owns the CF Access apps. Public
+# (account IDs are not sensitive — they're already in the deploy
+# commands and the API URLs).
+# CF_ACCESS_DOMAIN is the Tidy domain that CF Access should protect;
+# defaults to BETTER_AUTH_URL's hostname ("tidyhq.app") when unset.
+# The CF_API_TOKEN is a secret — set via `wrangler secret put CF_API_TOKEN`
+# using the cfut_* token in /Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md
+# (the same token used for zone-level ops; it has Access:Edit scope).
+CF_ACCOUNT_ID = "8c995c329fee2ee6ab33d9d3d6a30e55"
+CF_ACCESS_DOMAIN = "tidyhq.app"
 
 # PR C (§16.3) — Stripe price IDs for the paid tiers.
 # Set these via `wrangler secret put` for prod and via .dev.vars for

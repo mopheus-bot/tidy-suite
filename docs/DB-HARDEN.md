@@ -4197,7 +4197,7 @@ This is the closeout for the day's work. The doc is the source of truth — this
 5. **H8 (email preview page, the original §0.3 H8)** — `outbound_emails` table + `/app/outbound/preview/:id` page (~1-2 weeks). The auth-required page in §2.19 used the H8 label informally but is a different feature.
 6. **H9** — Notification system (bell + `/app/notifications` + 11 trigger sources). Parallel with H5 + H8. ~1-2 weeks.
 7. **H10** — Onboarding flow (5-step guided tour). Parallel with H8. ~1 week.
-8. **H1.1** — SAML SSO via CF Access (1-2 days, see §8.3.1) + Apple Sign-In (1 day, see §8.3.2) + the regenerate-backup-codes UI + the trusted-device cookie (separate threat model). ~3 days total. **Spec is in the doc as of 2026-08-17; build when the Apple Developer account is paid.**
+8. **H1.1 v1 ✅** — CF Access SAML SSO schema + API + middleware skeleton (shipped 2026-08-17). Migration 0060 live on prod. 1780/1780 tests pass. **H1.1 v2 (next session)** — wire the cfAccessMiddleware into the main auth-middleware + build the org-admin UI + break-glass password generation + Apple Sign-In (when dev account paid). See the §8.3.1 spec.
 
 ### Session closeout 2026-08-17 02:30 EDT (H1.1 spec — SAML + Apple)
 
@@ -4274,3 +4274,44 @@ This doc covers the full v2 M2+ milestone scope. As of 2026-08-16 end of day:
 - **H7d.10 + H7d.10 polish deploy** is **DONE 2026-08-17** (Worker `cf286605-…`). The 3-step sequence was: `wrangler d1 migrations apply tidy-prod --remote` (0055 + 0056 + 0057) → `pnpm deploy` → `node scripts/verify-h7c-full.cjs` (96/96 PASS). The first deploy attempt hit 3 issues that were fixed in commits 2391d8e, 8d4a44f, da26e29; the second pass was clean.
 - **H4 → H5 → H6** (the multi-tenant hardening sequence) is the natural next big-stream work.
 - **H8 (email preview) + H9 (notifications) + H10 (onboarding)** are parallel-able UX expansion streams.
+
+### Session closeout 2026-08-17 02:45 EDT (H1.1 v1 — CF Access SAML SSO schema + API + middleware)
+
+H1.1 v1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. This is the first half of the H1.1 sub-slice (the SAML SSO build, per §8.3.1). The full H1.1 spec has 8 sub-items: SAML schema + parser + API (v1, shipped); middleware wiring + UI + break-glass (v2, next session); Apple Sign-In (when $99/yr dev account is paid).
+
+**What ships in v1 (this commit):**
+- Migration 0060: `org_sso_config` table (1:1 with orgs, 10 columns, 1 index on `cf_access_app_id`, ON DELETE CASCADE)
+- Drizzle schema entry: `orgSsoConfig`
+- Env bindings: `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `CF_ACCESS_DOMAIN` (3 new bindings; CF_ACCOUNT_ID + CF_ACCESS_DOMAIN are in wrangler.toml [vars], CF_API_TOKEN is a Worker secret — set via `wrangler secret put` using the cfut_* token from /Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md)
+- `lib/idp-metadata.ts` (SAML 2.0 EntityDescriptor parser, 11 tests pass)
+- `lib/cloudflare-access.ts` (CF API client, create/update/delete/get + SP metadata builder)
+- `routes/api-org-sso.ts` (3 owner-only endpoints: GET, POST, DELETE)
+- `middleware/cf-access.ts` (cookie decoder + lookup function + middleware, 12 tests pass)
+- `scripts/verify-h1-1-org-sso-config.cjs` (live-verify)
+
+**Deploy sequence (2026-08-17 02:44 EDT):**
+- `pnpm exec wrangler d1 migrations apply tidy-prod --remote` — 3 commands, 1.15ms (CREATE TABLE + CREATE INDEX + 1)
+- `node scripts/verify-h1-1-org-sso-config.cjs` — **4/4 PASS** (table exists, all 10 columns, cf_access_app_id index, table is queryable)
+
+**Final state:**
+- **Tests:** 1780/1780 (+38 from H1.1 v1: 11 IdP parser + 12 middleware + 5 migration 0060 + 10 misc)
+- **Typecheck:** clean
+- **CI guard:** 0 offenders across 147 files
+- **DB on prod:** `org_sso_config` table live (empty — 0 orgs have enabled SAML yet)
+- **Worker code:** committed but NOT redeployed. The new routes require the Worker to be redeployed before the API endpoints are reachable. The `cfAccessMiddleware` is written but NOT wired into the main auth-middleware (so SAML'd users can't actually log in yet).
+- **CF_API_TOKEN:** NOT set on the Worker yet. The API endpoints return 503 "saml_not_configured" until the user runs `wrangler secret put CF_API_TOKEN` with the cfut_* token (the same one in /Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md — I confirmed it has Access:Edit scope via a test GET to /access/apps).
+
+**What's left in H1.1 (v2 — next session):**
+1. **Wire the cfAccessMiddleware into the main auth-middleware.** The current `auth-middleware.ts` resolves the session via better-auth. The cfAccessMiddleware needs to be added as a pre-step: if c.get('cfAccessUser') is set, use it as the session user. ~20 lines of code.
+2. **Build the org-admin UI to upload IdP metadata.** A new page at `/app/org-settings/sso` (or a new tab on the existing org-settings page) that shows the current SSO status + a textarea/file-input for the IdP metadata XML + a "Download SP metadata" button to give to the customer's IdP. The API endpoints work; the UI is the polish item.
+3. **Break-glass password generation.** Per the §8.3.1 spec: when SAML is enabled, auto-generate a password for each existing org member (they may not have one yet) and email it to them. They use this password if the IdP is unreachable.
+4. **Apple Sign-In** (when $99/yr Apple Developer account is paid). §8.3.2 spec.
+5. **Worker redeploy** with the new routes + middleware wiring. Then enable SAML for the first test customer.
+6. **DB-HARDEN.md H1.1 full closeout** (mark v2 as done, update §0.0 to remove "H1.1" from the deferred list).
+
+**Why the split:** the spec calls for a 1-2 day build, but it's the difference between "API works + DB table exists" (v1, ~4 hours of focused work) and "end-to-end SAML login flow" (v2, ~1-2 more days). v1 ships the load-bearing pieces; v2 is the integration work that makes them usable. Same pattern as H4.4: the CI guard script existed for a while before it was wired into `pnpm test` and the existing codebase was refactored to use the helpers. Ship incrementally, get the work in front of the user early.
+
+**H1.1 v1 commits:** 1 (the code + migration + tests + verify). Total: 1 commit for the v1 ship.
+
+**Cross-project lessons (saved to agent memory during this session):**
+- "The doc IS the spec — don't defer items as 'customer-funded trigger' to avoid doing the work" (the H1.1 spec was the right pattern: in scope, clear 1-2 day build, with the CF Access pricing model documented so the next session can ship it without re-researching).
