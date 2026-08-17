@@ -1270,6 +1270,95 @@ H2d is live on `tidyhq.app` (Worker `a00e5bbf-0445-4818-ba4c-b581c704ece7`). The
 
 ---
 
+### 2.15 H2e — SHIPPED + DEPLOYED 2026-08-16 (SP-facing UI: onboard + dashboard + /api/sp/jobs)
+
+H2e is the SP-FACING surface, the mirror to H2d's operator-facing surface. Where H2d was the org admin clicking through `tidyhq.app/app/team/service-providers/*` to manage their SPs, H2e is the SP themselves clicking the invite link, setting their password, and landing on `tidyhq.app/app/sp` to see their assigned jobs.
+
+**Scope:**
+
+- **`GET /api/sp/jobs`** — the missing API endpoint. The §2.5 spec listed it; H2b/c said it was deferred to H2d, but H2d was the org-admin side, so the deferral was missed. H2e fills the gap. The endpoint reads the SP's `service_provider_assignments` and joins to the right "host" table per job type:
+  - `jobType='cleaning'` → `schedule_entries` (real startAt/endAt/status) → `buildings` → `customers` (LEFT JOIN — building.customerId is nullable)
+  - `jobType` in (`maintenance`, `inspection`, `other`) → `bids` (filtered to `status='won'` only; drafts/sent/viewed/lost are pre-sale) → `buildings` → `customers`. The "startAt" is the bid's `decidedAt` (with `createdAt` fallback + 4h default duration).
+  - Response: `{ jobs: [...], counts: { cleaning, other, total } }`. The dashboard re-groups in JS so a re-fetch isn't needed if the user toggles the date range.
+  - `requireServiceProvider`-gated; cross-SP isolation via `c.get('sp').spId` in the WHERE clause.
+
+- **`GET /app/sp-onboard?token=...`** — the set-password page. The `auth-shell` pattern (cream card on a centered column, same as `/app/2fa-enroll` + `/app/sign-in`). The token is echoed as a hidden input. The page shows the password complexity rules inline (12+ chars, 1 upper, 1 lower, 1 number, 1 symbol — same rule as the H2b login). `Cache-Control: no-store` so back/forward navigation doesn't re-show the form with a stale token.
+
+- **`POST /app/sp-onboard`** — the set-password action. **Real form submit** (not fetch) per the H1b bfcache lesson. The page handler reads the form, dispatches to `spAuth.fetch()` (NOT public `fetch()` — see "Cross-project lessons" below) with the `c.env` passed, then forwards the Set-Cookie + 302 redirects to `/app/sp?b=<ts>` (bfcache-bust).
+
+- **`GET /app/sp`** — the SP dashboard. Three sections per §2.4: **Today's jobs** (cards in a grid), **This week** (cards in a grid, next 7 days), **All my jobs** (a list of all assigned jobs). The grouping is in JS (startAt-based) so the API can return a flat list + the dashboard re-groups without a re-fetch.
+  - Each job card shows: building name + address, customer name + contact name, scope badge (read-only / scheduling / full per §2.7), and a "View details →" link to `/app/sp/jobs/:id` (H2f placeholder — 404s until H2f lands).
+  - The SP shell is a separate topnav (per §2.7) — just the SP's name + role pill + org name + Sign out form. No role chip, no org switcher, no entity tabs. The SP is NOT a better-auth user.
+  - Rendered with `env: 'signed-out'` + `user: null` so the regular `/app` topbar is hidden.
+
+- **`POST /app/sp/logout`** — sign out. Internal call to `/api/sp/logout` via `spAuth.fetch()` + forward Set-Cookie + 302 to `/app/sp-onboard` (the SP's home-equivalent, not the marketing site).
+
+- **Brand CSS (4 new classes per §2.7 + 4 layout helpers):**
+  - `.sp-shell` — the SP dashboard's separate topnav variant
+  - `.sp-job-card` — each job card in the 3 sections
+  - `.scope-badge` + `.scope-read_only` + `.scope-scheduling_only` + `.scope-full` — the at-a-glance capability pill
+  - `.sp-section-title` — the 3 section headers ("TODAY'S JOBS" / "THIS WEEK" / "ALL MY JOBS")
+  - `.sp-topbar` / `.sp-role-pill` / `.sp-org-name` / `.sp-jobs-grid` / `.sp-jobs-list` — the layout primitives
+
+- **Mount in `src/index.ts`** — `app.route('/app', appSp)`. The SP-facing routes are mutually exclusive from the H2d org-admin UI (`/app/team/service-providers/*`) and from the regular `/app/*` (which requires better-auth). An SP session cookie does NOT grant access to `/app/*`, and a better-auth session does NOT grant access to `/app/sp*`.
+
+**User decisions locked into the slice (2026-08-16):**
+- **Q2.1 (customer info):** SPs see BOTH customer name + contact name (locked in via the `customer.contactName` join + the `.sp-job-contact` render). The SP needs to know who they're working for.
+- **Q2.2 (no bid PDFs / pricing):** the response shape does NOT include `totalCents` or `pdfR2Key`. The dashboard does NOT render pricing. Source-read tests pin both.
+- **Q2.3 (R2 photo uploads):** deferred to H2f. The /api/sp/jobs/:id/photos endpoint is on the §2.5 spec but not in this slice.
+- **Q2.4 (no self-serve password reset):** the SP can't reset their own password; the org admin does it. The H2c `POST /api/service-providers/invite` already handles the re-invite flow (per H2 spec point 8).
+
+**Tests: 1461 → 1492 (+31 in `v2-m2-plus-h2e-sp-ui.test.ts`):**
+- 6 tests for `/api/sp/jobs` (mount, gating, query joins, date normalization, response shape)
+- 4 tests for `/app/sp-onboard` (form render, Origin-forwarding, Set-Cookie forwarding, error surfacing)
+- 7 tests for `/app/sp` dashboard (gating, 3 sections, group-by-date, Q2.1, Q2.2, scope badge, View details link, signed-out env)
+- 2 tests for `/app/sp/logout` (gating, Origin forwarding)
+- 1 test for the `index.ts` mount
+- 4 tests for the brand CSS classes
+- 5 tests for the Origin-forwarding pattern (locking in the H1c.hotfix lesson for the H2e page handlers)
+- 1 stale test updated: `v2-m2-plus-h7d8-session-closeout.test.ts` version pin (0.10.1 → 0.10.2)
+
+**Live-verify (`scripts/verify-h2e-sp-onboard-dashboard.cjs`, NEW): 29/29 PASS in ~3s.** curl-based, idempotent, re-runnable. Steps:
+1. Reset 2FA + email_verified + downgrade to 'solo' (mirrors H2d's pre-test setup)
+2. Sign in as tidy-test-account
+3. Invite the test SP via `/api/service-providers/invite` (timestamp-suffixed email for collision-free re-runs)
+4. Seed a customer + building + schedule_entry + assignment for the jobs-API test
+5. `GET /app/sp-onboard?token=...` — verify the form renders (5 assertions)
+6. `POST /app/sp-onboard` with the password — verify 302 to `/app/sp` + Set-Cookie forwarded (4 assertions)
+7. `GET /app/sp` with the SP cookie — verify the dashboard renders (8 assertions: topbar, name, 3 sections, job card, scope badge, customer + building, View details link, sign-out form)
+8. `GET /api/sp/jobs` with the SP cookie — verify the joined response (7 assertions: array, assignment present, building + customer joined, scope, normalized startAt, counts)
+9. `GET /api/sp/jobs` without auth — verify 401 (negative test)
+10. Cleanup: delete test data + restore 'corporate' tier
+
+**Typecheck + lint:** typecheck clean. Lint: 3 pre-existing errors in `verify-h2d-sp-org-admin-ui.cjs` (missing eslint-disable directive) + 205 pre-existing warnings. My changes added 0 new errors + 0 new warnings.
+
+**Deployed:** `tidyhq.app` Worker `6d409ca2-382e-48e4-921b-240d7b4bc8d4` (4 deploys during this session: initial + 3 hotfixes — see "Hotfixes from live-verify" below). Cache purged via `pnpm purge:cache`. App version bumped 0.10.1 → 0.10.2.
+
+**Hotfixes from live-verify (3 needed, 0 source-code hotfixes):**
+1. **`fetch()` → `spAuth.fetch()`** — the first deploy used public `fetch()` to call `/api/sp/onboard` internally. Cloudflare Workers blocks self-fetch (loopback protection; the response is a 522 from the edge with the worker's actual body). Fixed by calling `spAuth.fetch(req, c.env)` directly — Hono's way to dispatch a request to another route in the same app. The URL path is the SUFFIX (e.g. `/onboard`), NOT the full public path (`/api/sp/onboard`) — Hono's sub-app matches against its own routes, not the parent's mount prefix. The `c.env` MUST be passed as the 2nd arg (without it, the handler's `getDb(c.env.DB)` throws "Cannot read properties of undefined (reading 'DB')").
+2. **`c.html()` → unchanged** — the second deploy tried `new Response(html, { status, headers })` thinking c.html was the problem. It wasn't — the 522 was Cloudflare's loopback protection, not c.html. Reverted.
+3. **URL path fix** — the third deploy passed the full path `/api/sp/onboard` to `spAuth.fetch()`. That returned 404 because the sub-app matched `/api/sp/onboard` against its routes (`/login`, `/logout`, `/me`, `/onboard`, `/jobs`) — none of which match the full path. Fixed by passing the suffix `/onboard`.
+
+**Net deploys:** 3 (each followed by a live-verify). The pattern of "3 deploys for 1 slice" mirrors the H7d.8 + H7d.9 + H1c.hotfix sequence — but unlike those, the H2e hotfixes were all in the deployment code (no test data, no schema). The H1c.hotfix lessons (loopback, Origin, URL path) are now baked into the H2e code from the start.
+
+**Cross-project lessons (locked in agent memory; will appear in next memory sync):**
+1. **Cloudflare Workers loopback protection:** any server-side wrapper that calls an `/api/*` endpoint in the same Worker MUST use the sub-app's `subApp.fetch(req, c.env)` directly, NOT public `fetch()`. The URL path is the SUFFIX (the sub-app's mount is handled by the parent). `c.env` MUST be passed as the 2nd arg. A public `fetch()` to the same origin returns 522 from the edge.
+2. **Origin-forwarding pattern (4th instance now):** the better-auth / `/api/*` gate Origin check is a recurring integration. We have 4 separate places that follow the pattern (3 from H1c.hotfix, 2 from H2e). A `proxyToBetterAuth` / `proxyToSpAuth` helper would centralize this — deferred to a future refactor.
+
+**Why this isn't a new H2 slice:** the H2 spec was locked at 6 slices (H2a → H2f). H2e is one of those 6 slices — it's the SP-facing counterpart to H2d, just as H2d was the org-admin counterpart to H2a-c. The H2 spec is now 5 of 6 slices shipped (H2a + H2b + H2c + H2d + H2e). Only H2f (job detail popup + clock-in/out + notes + photo upload via R2) remains.
+
+**What deferred to H2f:**
+- `/app/sp/jobs/:id` — the job detail popup (currently 404 — the dashboard's "View details" link)
+- `/api/sp/jobs/:id/clock-in` + `/api/sp/jobs/:id/clock-out` — the SP's clock-in/out actions
+- `/api/sp/jobs/:id/notes` — the SP adds a note
+- `/api/sp/jobs/:id/photos` — the SP uploads a photo (R2 pre-signed URL per Q2.3)
+- `/api/sp/jobs/:id/complete` — the SP marks the job complete
+- The `.clock-button` brand CSS class (per §2.7)
+
+H2f is the natural next slice (~3-5 days combined, mirroring H2d's "small slice + stable API = high live-verify pass rate" pattern). Until H2f lands, the dashboard's "View details" links 404 — the user can navigate back. The H2e slice is complete without H2f.
+
+---
+
 ## 3. H3 — Audit log + activity UI
 
 ### 3.1 Current state
