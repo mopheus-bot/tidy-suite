@@ -32,7 +32,8 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { and, eq } from 'drizzle-orm';
 import { getCookie } from 'hono/cookie';
-import { requireAuth, type AppContext } from '../lib/auth-middleware';
+import { createAuth } from '../lib/auth';
+import type { AppContext } from '../lib/auth-middleware';
 import {
   SP_SESSION_COOKIE,
   lookupSpSession,
@@ -71,16 +72,57 @@ type ResolvedSession = {
 async function resolveSession(c: any): Promise<ResolvedSession | null> {
   const db = getDb(c.env.DB);
 
-  // 1. Office session (better-auth + CF Access). The
-  //    requireAuth middleware resolves the user + org
-  //    from the better-auth session cookie OR the CF
-  //    Access session cookie. The active-org selection
-  //    is also handled by requireAuth (the
-  //    resolveActiveOrg step).
-  const user = c.get('user');
-  const org = c.get('org');
-  if (user && org) {
-    return { userType: 'office', userId: user.id, orgId: org.id };
+  // 1. Office session (better-auth). We do the lookup
+  //    inline here (rather than running the requireAuth
+  //    middleware) because the full middleware returns
+  //    401 on no session — we want a graceful fallback
+  //    to SP/customer auth.
+  try {
+    const ba = createAuth(c.env);
+    const session = await ba.api.getSession({ headers: c.req.raw.headers });
+    if (session?.user) {
+      // The user is authed via better-auth. The userId
+      // is the better-auth user.id. The orgId is the
+      // active org — the `tidy_active_org` cookie (if
+      // set + the user is a member of that org) or the
+      // first org the user is a member of. This matches
+      // the requireAuth middleware's `resolveActiveOrg`
+      // behavior (the same org the user's /app topbar
+      // shows). Without this, the SSE would stream
+      // events for a different org than the one the
+      // user is viewing.
+      const userId = (session.user as { id: string }).id;
+      const activeOrgId = getCookie(c, 'tidy_active_org');
+      if (activeOrgId) {
+        const activeMember = await db
+          .select({ orgId: schema.members.orgId })
+          .from(schema.members)
+          .where(
+            and(
+              eq(schema.members.userId, userId),
+              eq(schema.members.orgId, activeOrgId)
+            )
+          )
+          .limit(1);
+        if (activeMember.length > 0) {
+          return { userType: 'office', userId, orgId: activeMember[0]!.orgId };
+        }
+      }
+      // No active org cookie (or the user is no longer
+      // a member of the active org) — fall through to
+      // the first org the user is a member of.
+      const memberRows = await db
+        .select({ orgId: schema.members.orgId })
+        .from(schema.members)
+        .where(eq(schema.members.userId, userId))
+        .limit(1);
+      if (memberRows.length > 0) {
+        return { userType: 'office', userId, orgId: memberRows[0]!.orgId };
+      }
+    }
+  } catch {
+    // better-auth lookup failed (corrupt cookie, DB
+    // error, etc.) — fall through to SP/customer auth.
   }
 
   // 2. SP session (tidy_sp_session). The SP middleware

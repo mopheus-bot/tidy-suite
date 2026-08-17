@@ -240,22 +240,26 @@ describe('H5.7.3 — SSE endpoint accepts customer session cookies', () => {
 // ============================================================================
 
 describe('H5.7.3 — resolveSession tries each session type in order', () => {
-  it('tries office auth first (c.get("user") + c.get("org"))', () => {
-    // The function reads c.get('user') + c.get('org') first
-    // (populated by the requireAuth middleware that runs
-    // when an office session is present). If both are set,
-    // returns the office session without checking the
-    // SP/customer cookies.
+  it('tries office auth first via createAuth + ba.api.getSession (inline better-auth lookup)', () => {
+    // v2 M2+ H5.7.3 (2026-08-17) — the requireAuth middleware
+    // is no longer applied globally. The resolveSession
+    // function does the office auth INLINE via createAuth
+    // + ba.api.getSession (rather than relying on the
+    // requireAuth middleware to populate c.get('user') +
+    // c.get('org')). The inline approach lets the function
+    // fall through to SP/customer auth if office auth fails
+    // (which a global requireAuth middleware can't do
+    // because it returns 401 on no session).
     const fnIdx = API_REALTIME_TS.indexOf('async function resolveSession');
     expect(fnIdx).toBeGreaterThan(0);
-    const slice = API_REALTIME_TS.substring(fnIdx, fnIdx + 800);
-    expect(slice).toMatch(/c\.get\(['"]user['"]\)/);
-    expect(slice).toMatch(/c\.get\(['"]org['"]\)/);
+    const slice = API_REALTIME_TS.substring(fnIdx, fnIdx + 1500);
+    expect(slice).toMatch(/createAuth\(\s*c\.env\s*\)/);
+    expect(slice).toMatch(/ba\.api\.getSession/);
   });
 
   it('falls through to SP auth if office auth fails', () => {
     const fnIdx = API_REALTIME_TS.indexOf('async function resolveSession');
-    const slice = API_REALTIME_TS.substring(fnIdx, fnIdx + 2000);
+    const slice = API_REALTIME_TS.substring(fnIdx, fnIdx + 4000);
     const officeIdx = slice.indexOf("userType: 'office'");
     const spIdx = slice.indexOf("userType: 'sp'");
     expect(officeIdx).toBeGreaterThan(0);
@@ -265,7 +269,7 @@ describe('H5.7.3 — resolveSession tries each session type in order', () => {
 
   it('falls through to customer auth if both office + SP fail', () => {
     const fnIdx = API_REALTIME_TS.indexOf('async function resolveSession');
-    const slice = API_REALTIME_TS.substring(fnIdx, fnIdx + 3000);
+    const slice = API_REALTIME_TS.substring(fnIdx, fnIdx + 5000);
     const spIdx = slice.indexOf("userType: 'sp'");
     const customerIdx = slice.indexOf("userType: 'customer'");
     expect(spIdx).toBeGreaterThan(0);
