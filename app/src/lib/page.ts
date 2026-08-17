@@ -23,7 +23,7 @@ import { renderAppFooter, appFooterCss } from './app-footer';
 // extracted to lib/realtime-client.ts: `topbarPillScript()`.
 // Shared by renderShell (office) + the customer portal +
 // the SP portal (which also goes through renderShell).
-import { topbarPillScript } from './realtime-client';
+import { topbarPillScript, renderTopbarPill } from './realtime-client';
 // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip + capability
 // matrix modal need the CAPABILITY_MATRIX as a static lookup. The
 // matrix is the build-time source of truth (no DB calls, no runtime
@@ -1273,6 +1273,113 @@ input[type="date"].form-search,
   background: rgba(0, 0, 0, 0.08);
   color: rgba(36, 21, 56, 0.55);
   border-color: rgba(0, 0, 0, 0.10);
+}
+
+/* v2 M2+ H5.7.2 (2026-08-17) — topbar pill is now a button
+   that toggles an events popover on click. The count badge
+   shows the number of events in the last hour (a small
+   red bubble next to the "Live" label). The popover is
+   anchored below the pill, with a small arrow + the
+   count + the most recent event + a "View all activity"
+   link. The H5.7.2 IIFE in topbarPillScript() wires up
+   the click handler + the event tracking. Per DB-HARDEN.md
+   §5.26. */
+.realtime-topbar-pill-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.realtime-topbar-pill {
+  /* H5.7.2 — the pill is now a button (was a span). The
+     base styles above are unchanged; the button-specific
+     resets are added here. */
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+.realtime-topbar-pill-label { display: inline-block; }
+.realtime-topbar-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  background: #663399;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 999px;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1;
+}
+.realtime-topbar-pill[hidden],
+.realtime-topbar-pill-count[hidden] { display: none !important; }
+.realtime-topbar-pill-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 250;
+  width: 280px;
+  background: var(--paper, #F5EFE6);
+  color: var(--ink, #241538);
+  border: 1px solid rgba(36, 21, 56, 0.14);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(15, 8, 28, 0.22), 0 2px 6px rgba(15, 8, 28, 0.10);
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  line-height: 1.4;
+  overflow: hidden;
+}
+.realtime-topbar-pill-popover[hidden] { display: none !important; }
+.realtime-topbar-pill-popover-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(36, 21, 56, 0.7);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.realtime-topbar-pill-popover-body {
+  padding: 10px 14px;
+  min-height: 48px;
+}
+.realtime-topbar-pill-popover-empty {
+  color: rgba(36, 21, 56, 0.55);
+  font-style: italic;
+}
+.realtime-topbar-pill-popover-last {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.realtime-topbar-pill-popover-last[data-kind="success"] .realtime-topbar-pill-popover-last-label {
+  color: #1f6f4a;
+  font-weight: 500;
+}
+.realtime-topbar-pill-popover-last-time {
+  font-size: 11px;
+  color: rgba(36, 21, 56, 0.55);
+}
+.realtime-topbar-pill-popover-foot {
+  display: block;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary, #663399);
+  text-decoration: none;
+  background: rgba(102, 51, 153, 0.04);
+}
+.realtime-topbar-pill-popover-foot:hover {
+  background: rgba(102, 51, 153, 0.10);
 }
 
 /* v2 M2+ H5.3 (2026-08-17) — .live-pulse animation for bid cards
@@ -9217,7 +9324,13 @@ export function renderTopbarV3(opts: {
         would grab the topbar pill (which is earlier in the DOM)
         if they shared the class. Distinct class names keep the
         two pill systems independent. Per DB-HARDEN.md §5.16. */}
-      <span class="realtime-topbar-pill" data-state="connecting" aria-live="polite" title="Realtime connection status">○ Connecting…</span>
+      ${'' /* v2 M2+ H5.7.2 (2026-08-17) — the pill is now a
+         button that toggles an events popover. The HTML
+         (button + popover + count badge) is rendered by
+         renderTopbarPill() in lib/realtime-client.ts. The
+         activityHref links to /app/team/activity (the H3
+         page) for office users. */}
+      ${renderTopbarPill({ activityHref: '/app/team/activity' })}
       ${activeOrgRole ? `<button class="role-chip role-chip-${escape(activeOrgRole)}" type="button" data-role-chip data-role="${escape(activeOrgRole)}" ${activeOrgId ? `data-org-id="${escape(activeOrgId)}"` : ''} ${userId ? `data-user-id="${escape(userId)}"` : ''} aria-label="Your role: ${escape(activeOrgRole)}. Click to view permissions.">${escape(activeOrgRole)}</button>` : ''}
       <div class="avatar-wrap" data-avatar-wrap>
         <button class="avatar-btn" type="button" aria-label="Account menu" aria-expanded="false" aria-controls="avatarDropdown" data-avatar-btn>

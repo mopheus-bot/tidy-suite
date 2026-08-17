@@ -173,9 +173,54 @@ export function connectRealtimeStream(
 // IIFE inlined explicitly.
 
 /**
+ * Render the "Live" pill + the events popover HTML. Used by:
+ *   - `renderTopbarV3` (page.ts) — office topbar on every signed-in /app/* page
+ *   - `app-sp.ts` — SP portal topbar
+ *   - `renderPortalShell` (portal-render.ts) — customer portal topbar
+ *
+ * The pill is a `<button>` that toggles a small popover
+ * (anchored below the pill) when clicked. The popover shows
+ * the count of events in the last hour + the most recent
+ * event (type + actor + relative time) + a "View all
+ * activity →" link. The IIFE in `topbarPillScript()` wires up
+ * the click handler + the event tracking + the click-outside
+ * close.
+ *
+ * v2 M2+ H5.7.2 (2026-08-17) — extends the H5.7 passive
+ * connection-state indicator with a click handler that shows
+ * recent activity. Per DB-HARDEN.md §5.26.
+ *
+ * The activityHref option lets each render site link to the
+ * appropriate activity page for its audience:
+ *   - office → /app/team/activity (the H3 activity page)
+ *   - SP → /app/sp (the SP dashboard)
+ *   - customer → /portal/dashboard (the customer dashboard)
+ */
+export function renderTopbarPill(opts?: { activityHref?: string }): string {
+  const activityHref = opts?.activityHref ?? '/app/team/activity';
+  return `
+    <div class="realtime-topbar-pill-wrap" data-events-wrap>
+      <button type="button" class="realtime-topbar-pill" data-state="connecting" data-events-toggle aria-live="polite" aria-haspopup="true" aria-expanded="false" title="Realtime events">
+        <span class="realtime-topbar-pill-label" data-events-label>\\u25CB Connecting\\u2026</span>
+        <span class="realtime-topbar-pill-count" data-events-count hidden>0</span>
+      </button>
+      <div class="realtime-topbar-pill-popover" data-events-popover role="dialog" aria-label="Realtime events" hidden>
+        <div class="realtime-topbar-pill-popover-head">
+          <span data-events-count-label>0 events in the last hour</span>
+        </div>
+        <div class="realtime-topbar-pill-popover-body" data-events-last>
+          <div class="realtime-topbar-pill-popover-empty">No events yet</div>
+        </div>
+        <a class="realtime-topbar-pill-popover-foot" href="${activityHref}" data-events-view-all>View all activity \\u2192</a>
+      </div>
+    </div>
+  `.trim();
+}
+
+/**
  * Render the inline `<script>` for the topbar "Live" pill.
  * The script is a self-contained IIFE that:
- *   1. Queries `.realtime-topbar-pill` (the topbar pill).
+ *   1. Queries `.realtime-topbar-pill` (the topbar pill button).
  *   2. If the pill is not on the page, the IIFE is a no-op
  *      (early return — the H5.7 spec).
  *   3. Connects to `/api/realtime/stream` via EventSource.
@@ -187,7 +232,11 @@ export function connectRealtimeStream(
  *      event type, unless the current page sets
  *      `window.__realtimePageHandled = true` (the H5.2-H5.6
  *      pages do this to avoid duplicate toasts).
- *   7. Closes the EventSource on `pagehide` (bfcache safety
+ *   7. H5.7.2 — tracks a rolling 1h window of events in memory,
+ *      updates a count badge on the pill, and shows a popover
+ *      with the most recent event on click. Click-outside
+ *      + Escape close the popover.
+ *   8. Closes the EventSource on `pagehide` (bfcache safety
  *      per the H1c bfcache lesson).
  *
  * Used by:
@@ -203,16 +252,23 @@ export function topbarPillScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.7 (2026-08-17) — Topbar "Live" pill wiring.
+  // v2 M2+ H5.7.1 (2026-08-17) — topbar toast fan-out.
+  // v2 M2+ H5.7.2 (2026-08-17) — click handler + events
+  //   popover. The popover shows the count of events in the
+  //   last hour + the most recent event. The H5.7 IIFE was
+  //   extracted to topbarPillScript() in H5.7.3 (single
+  //   source of truth for office + SP + customer portal).
   //
   // Per DB-HARDEN.md §5.16: the topbar pill is a passive
   // system-health indicator that shows the SSE connection state
   // on every signed-in /app/* page + the SP portal + the
   // customer portal (H5.7.3). The pill is rendered as
-  // <span class="realtime-topbar-pill"> in the topbar. This
+  // <button class="realtime-topbar-pill"> in the topbar. This
   // IIFE subscribes to the same SSE stream that the H5.2-H5.6
   // page-level subscriptions use, but it does NOT filter by
   // event type — it tracks the EventSource connection state
-  // (connecting / open / closed) + fans out toasts (H5.7.1).
+  // (connecting / open / closed), fans out toasts (H5.7.1), and
+  // shows recent activity on click (H5.7.2).
   //
   // The class is .realtime-topbar-pill (NOT .realtime-status)
   // so the page-level scripts (which do
@@ -225,17 +281,26 @@ export function topbarPillScript(): string {
   // When the page is restored from bfcache, the 'pageshow'
   // handler forces a reload, which re-runs this IIFE and
   // opens a fresh EventSource.
+  var wrap = document.querySelector('[data-events-wrap]');
   var pill = document.querySelector('.realtime-topbar-pill');
-  if (!pill) {
+  if (!wrap || !pill) {
     return;
   }
+  var label = document.querySelector('[data-events-label]');
+  var countBadge = document.querySelector('[data-events-count]');
+  var popover = document.querySelector('[data-events-popover]');
+  var countLabel = document.querySelector('[data-events-count-label]');
+  var lastEl = document.querySelector('[data-events-last]');
   var RECONNECT_GRACE_MS = 5000;
+  var EVENT_WINDOW_MS = 60 * 60 * 1000;  // 1 hour rolling window
   var reconnectTimer = null;
   function setState(s) {
     pill.setAttribute('data-state', s);
-    if (s === 'open') pill.textContent = '\\u25CF Live';
-    else if (s === 'connecting') pill.textContent = '\\u25CB Reconnecting\\u2026';
-    else pill.textContent = '\\u25CB Offline';
+    if (label) {
+      if (s === 'open') label.textContent = '\\u25CF Live';
+      else if (s === 'connecting') label.textContent = '\\u25CB Reconnecting\\u2026';
+      else label.textContent = '\\u25CB Offline';
+    }
   }
   setState('connecting');
   function fanoutToast(ev) {
@@ -262,6 +327,134 @@ export function topbarPillScript(): string {
       if (msg) window.tidyToast(msg, kind);
     } catch (_) { /* noop */ }
   }
+  // v2 M2+ H5.7.2 (2026-08-17) — event tracking for the
+  // popover. Track a rolling 1h window of events in memory
+  // + the most recent event. Prune entries older than 1h
+  // on every new event + every minute via setInterval.
+  // The events are summarized for the popover: each entry
+  // is { ts, type, label, kind } where label is a short
+  // human-readable string + kind is the toast kind
+  // (success / info).
+  function summarizeEvent(ev) {
+    var p = (ev && ev.payload) || {};
+    switch (ev.type) {
+      case 'crew_clock_in': return { label: (p.userName || 'Someone') + ' clocked in', kind: 'success' };
+      case 'crew_clock_out': return { label: (p.userName || 'Someone') + ' clocked out', kind: 'info' };
+      case 'bid_created': return { label: 'New bid: ' + (p.bidName || 'untitled'), kind: 'success' };
+      case 'bid_status_changed': return { label: (p.bidName || 'bid') + ': ' + (p.oldStatus || '?') + ' \\u2192 ' + (p.newStatus || '?'), kind: 'info' };
+      case 'prospect_created': return { label: 'New prospect: ' + (p.prospectName || 'untitled'), kind: 'success' };
+      case 'prospect_updated': return { label: 'Prospect updated: ' + (p.prospectName || 'untitled'), kind: 'info' };
+      case 'contract_created': return { label: 'New contract: ' + (p.contractName || 'untitled'), kind: 'success' };
+      case 'contract_renewed': return { label: 'Contract renewed: ' + (p.contractName || 'untitled'), kind: 'success' };
+      case 'crew_member_added': return { label: (p.userName || 'Someone') + ' added to ' + (p.crewName || 'a crew'), kind: 'info' };
+      case 'crew_member_removed': return { label: (p.userName || 'Someone') + ' removed from ' + (p.crewName || 'a crew'), kind: 'info' };
+      default: return null;
+    }
+  }
+  function relativeTime(ms) {
+    var diff = Date.now() - ms;
+    if (diff < 60 * 1000) return 'just now';
+    if (diff < 60 * 60 * 1000) {
+      var mins = Math.floor(diff / (60 * 1000));
+      return mins + 'm ago';
+    }
+    var hours = Math.floor(diff / (60 * 60 * 1000));
+    return hours + 'h ago';
+  }
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  var events = [];
+  function pruneEvents() {
+    var cutoff = Date.now() - EVENT_WINDOW_MS;
+    while (events.length > 0 && events[0].ts < cutoff) {
+      events.shift();
+    }
+  }
+  function trackEvent(ev) {
+    var summary = summarizeEvent(ev);
+    if (!summary) return;
+    events.push({ ts: Date.now(), type: ev.type, label: summary.label, kind: summary.kind });
+    pruneEvents();
+    renderCount();
+    renderLast();
+  }
+  function renderCount() {
+    var n = events.length;
+    if (countLabel) {
+      countLabel.textContent = n + ' event' + (n === 1 ? '' : 's') + ' in the last hour';
+    }
+    if (countBadge) {
+      if (n > 0) {
+        countBadge.textContent = n > 99 ? '99+' : String(n);
+        countBadge.hidden = false;
+      } else {
+        countBadge.hidden = true;
+      }
+    }
+  }
+  function renderLast() {
+    if (!lastEl) return;
+    if (events.length === 0) {
+      lastEl.innerHTML = '<div class="realtime-topbar-pill-popover-empty">No events yet</div>';
+      return;
+    }
+    var e = events[events.length - 1];
+    lastEl.innerHTML = '<div class="realtime-topbar-pill-popover-last" data-kind="' + escHtml(e.kind) + '">'
+      + '<div class="realtime-topbar-pill-popover-last-label">' + escHtml(e.label) + '</div>'
+      + '<div class="realtime-topbar-pill-popover-last-time">' + escHtml(relativeTime(e.ts)) + '</div>'
+      + '</div>';
+  }
+  // v2 M2+ H5.7.2 — click handler. Toggles the popover.
+  // Click-outside + Escape close the popover.
+  function openPopover() {
+    if (!popover) return;
+    popover.hidden = false;
+    pill.setAttribute('aria-expanded', 'true');
+    renderCount();
+    renderLast();
+  }
+  function closePopover() {
+    if (!popover) return;
+    popover.hidden = true;
+    pill.setAttribute('aria-expanded', 'false');
+  }
+  function togglePopover() {
+    if (!popover) return;
+    if (popover.hidden) openPopover();
+    else closePopover();
+  }
+  pill.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    togglePopover();
+  });
+  // Click-outside: any click on document that isn't inside
+  // the wrap closes the popover. Use mousedown so the
+  // close happens before any other handler.
+  document.addEventListener('mousedown', function (ev) {
+    if (!popover || popover.hidden) return;
+    if (wrap && !wrap.contains(ev.target)) closePopover();
+  });
+  // Escape closes the popover.
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && popover && !popover.hidden) {
+      closePopover();
+      ev.stopPropagation();
+    }
+  });
+  // Prune the events window every minute (defensive — the
+  // on-event prune handles the hot path; the interval
+  // covers the "no events arrive for a while" case).
+  var pruneInterval = setInterval(function () {
+    var before = events.length;
+    pruneEvents();
+    if (events.length !== before) {
+      renderCount();
+      renderLast();
+    }
+  }, 60 * 1000);
   var es = new EventSource('/api/realtime/stream');
   es.addEventListener('open', function () {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -281,9 +474,11 @@ export function topbarPillScript(): string {
     var ev;
     try { ev = JSON.parse(data); } catch (_) { return; }
     fanoutToast(ev);
+    trackEvent(ev);
   });
   window.addEventListener('pagehide', function () {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if (pruneInterval) { clearInterval(pruneInterval); pruneInterval = null; }
     try { es.close(); } catch (_) { /* noop */ }
   });
 })();

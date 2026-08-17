@@ -47,7 +47,7 @@
 // `topbarPillScript()` from lib/realtime-client.ts that the
 // office topbar uses; the SSE endpoint accepts the customer
 // session cookie as an auth source.
-import { topbarPillScript } from './realtime-client';
+import { topbarPillScript, renderTopbarPill } from './realtime-client';
 
 /** HTML-escape a string for safe interpolation. Mirrors the
  *  helper in share-customer.ts and page.ts. */
@@ -1098,6 +1098,108 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
   color: rgba(36, 21, 56, 0.55);
   border-color: rgba(0, 0, 0, 0.10);
 }
+
+/* v2 M2+ H5.7.2 (2026-08-17) — topbar pill is now a button
+   that toggles an events popover. Mirrors the PAGE_CSS
+   rules but uses the portal's lighter palette. The HTML
+   is the same (rendered by renderTopbarPill() in
+   lib/realtime-client.ts). Per DB-HARDEN.md §5.26. */
+.realtime-topbar-pill-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+}
+.realtime-topbar-pill {
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+  border: 1px solid rgba(36, 21, 56, 0.10);
+  margin-left: 0;
+}
+.realtime-topbar-pill-label { display: inline-block; }
+.realtime-topbar-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  background: var(--primary, #663399);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 999px;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1;
+}
+.realtime-topbar-pill[hidden],
+.realtime-topbar-pill-count[hidden] { display: none !important; }
+.realtime-topbar-pill-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 250;
+  width: 280px;
+  background: #fff;
+  color: var(--ink, #241538);
+  border: 1px solid rgba(36, 21, 56, 0.14);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(15, 8, 28, 0.22), 0 2px 6px rgba(15, 8, 28, 0.10);
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  line-height: 1.4;
+  overflow: hidden;
+}
+.realtime-topbar-pill-popover[hidden] { display: none !important; }
+.realtime-topbar-pill-popover-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(36, 21, 56, 0.7);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.realtime-topbar-pill-popover-body {
+  padding: 10px 14px;
+  min-height: 48px;
+}
+.realtime-topbar-pill-popover-empty {
+  color: rgba(36, 21, 56, 0.55);
+  font-style: italic;
+}
+.realtime-topbar-pill-popover-last {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.realtime-topbar-pill-popover-last[data-kind="success"] .realtime-topbar-pill-popover-last-label {
+  color: #1f6f4a;
+  font-weight: 500;
+}
+.realtime-topbar-pill-popover-last-time {
+  font-size: 11px;
+  color: rgba(36, 21, 56, 0.55);
+}
+.realtime-topbar-pill-popover-foot {
+  display: block;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary, #663399);
+  text-decoration: none;
+  background: rgba(102, 51, 153, 0.04);
+}
+.realtime-topbar-pill-popover-foot:hover {
+  background: rgba(102, 51, 153, 0.10);
+}
 .picker button:hover { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-glow); }
 .picker button strong { display: block; font-weight: 600; }
 .picker button span { display: block; font-size: 12px; color: rgba(36, 21, 56, 0.6); margin-top: 2px; }
@@ -1154,12 +1256,13 @@ export function renderPortalShell(args: PortalShellArgs): string {
   <div class="topbar">
     <a class="topbar-mark" href="/portal"${nonceAttr}>Tidy<span>portal</span></a>
     ${orgHtml}
-    ${'' /* v2 M2+ H5.7.3 (2026-08-17) — customer portal topbar
-       "Live" pill. Same .realtime-topbar-pill class as the office
-       topbar; the topbarPillScript() IIFE below connects to
-       /api/realtime/stream (which accepts the customer session
-       cookie via the H5.7.3 SSE endpoint update). */}
-    <span class="realtime-topbar-pill" data-state="connecting" aria-live="polite" title="Realtime connection status">○ Connecting…</span>
+    ${'' /* v2 M2+ H5.7.2 (2026-08-17) — customer portal topbar
+       "Live" pill (button + popover). The activityHref points
+       to the customer dashboard. The topbarPillScript() IIFE
+       below connects to /api/realtime/stream (which accepts
+       the customer session cookie via the H5.7.3 SSE endpoint
+       update). */}
+    ${renderTopbarPill({ activityHref: '/portal/dashboard' })}
   </div>
   <div class="page">
     ${content}

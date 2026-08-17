@@ -64,29 +64,32 @@ const API_REALTIME_TS = readFileSync(
 
 describe('H5.7.3 — SP topbar renders the "Live" pill', () => {
   it('the SP job detail page renders a .realtime-topbar-pill inside .sp-topbar-right', () => {
-    // The H5.7.3 spec: the SP topbar pill is rendered in
-    // .sp-topbar-right (the right side of the .sp-topbar),
-    // next to the role pill.
+    // v2 M2+ H5.7.2 (2026-08-17) — the pill is now
+    // rendered by renderTopbarPill() in lib/realtime-client.ts.
+    // The function call is between .sp-topbar-right and the
+    // sign-out form. The function generates the pill +
+    // popover HTML (a button + the popover div).
     expect(APP_SP_TS).toMatch(
-      /class="sp-topbar-right"[\s\S]{0,200}?class="realtime-topbar-pill"/
+      /class="sp-topbar-right"[\s\S]{0,300}?renderTopbarPill\s*\(/
     );
   });
 
   it('the SP dashboard page also renders the pill (same pattern as the job detail page)', () => {
-    // The dashboard is the second .sp-shell in app-sp.ts
-    // (line ~1182). It also has a .sp-topbar with
-    // .sp-topbar-left + .sp-topbar-right. The H5.7.3 work
-    // added the pill to both pages.
-    // Count the .realtime-topbar-pill occurrences — there
-    // should be at least 2 (one per page).
-    const matches = APP_SP_TS.match(/class="realtime-topbar-pill"/g);
+    // The H5.7.3 work added the pill to both pages. The
+    // H5.7.2 update changed the inline <span> to a
+    // renderTopbarPill() function call. Both SP pages call
+    // renderTopbarPill() (the count test).
+    const matches = APP_SP_TS.match(/renderTopbarPill\s*\(/g);
     expect(matches).not.toBeNull();
     expect(matches!.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('the SP topbar pill has data-state="connecting" initially + aria-live="polite"', () => {
-    expect(APP_SP_TS).toMatch(
-      /class="realtime-topbar-pill"\s+data-state="connecting"[\s\S]{0,80}?aria-live="polite"/
+  it('renderTopbarPill() (called from app-sp.ts) inlines the pill with data-state="connecting" + aria-haspopup', () => {
+    // v2 M2+ H5.7.2 — the pill is now a <button> with
+    // aria-haspopup="true" (was a <span> with aria-live).
+    // The data-state is still "connecting" initially.
+    expect(REALTIME_CLIENT_TS).toMatch(
+      /<button[^>]*class="realtime-topbar-pill"[\s\S]{0,300}?data-state="connecting"[\s\S]{0,200}?aria-haspopup="true"/
     );
   });
 });
@@ -119,19 +122,22 @@ describe('H5.7.3 — SP topbar inherits the topbarPillScript() IIFE from renderS
 // ============================================================================
 
 describe('H5.7.3 — Customer portal topbar renders the "Live" pill', () => {
-  it('renderPortalShell renders a .realtime-topbar-pill inside .topbar', () => {
-    // The customer portal uses .topbar (NOT .sp-topbar).
-    // The pill sits in the same .topbar element, right of
-    // the org name (or at the end of the row if no org
-    // name).
+  it('renderPortalShell calls renderTopbarPill() inside .topbar', () => {
+    // v2 M2+ H5.7.2 (2026-08-17) — the pill is now
+    // rendered by renderTopbarPill() in lib/realtime-client.ts.
+    // The function call is between the org name + the
+    // closing </div> of .topbar.
     expect(PORTAL_RENDER_TS).toMatch(
-      /<div class="topbar">[\s\S]{0,500}?class="realtime-topbar-pill"/
+      /<div class="topbar">[\s\S]{0,500}?renderTopbarPill\s*\(/
     );
   });
 
-  it('the customer portal pill has data-state="connecting" initially + aria-live="polite"', () => {
-    expect(PORTAL_RENDER_TS).toMatch(
-      /class="realtime-topbar-pill"\s+data-state="connecting"[\s\S]{0,80}?aria-live="polite"/
+  it('renderTopbarPill() (called from renderPortalShell) inlines the pill with aria-haspopup', () => {
+    // v2 M2+ H5.7.2 — the pill is a <button> with
+    // aria-haspopup="true" (the popover semantics). The
+    // data-state is still "connecting" initially.
+    expect(REALTIME_CLIENT_TS).toMatch(
+      /<button[^>]*class="realtime-topbar-pill"[\s\S]{0,300}?data-state="connecting"[\s\S]{0,200}?aria-haspopup="true"/
     );
   });
 });
