@@ -1006,6 +1006,15 @@ app.route('/invite', inviteAccept);
 // See routes/eligibility.ts for the full state machine.
 app.route('/api/eligibility', eligibility);
 
+// v2 M2+ H6.1 (2026-08-17) — Internal HTTP endpoint to trigger the
+// audit log anomaly detector on demand. Authed via a static
+// ANOMALY_DETECTOR_TOKEN env var (X-Anomaly-Detector-Token header).
+// The live-verify (scripts/verify-h6-1-anomaly-detector.cjs) +
+// ad-hoc ops requests use this. The nightly cron (src/cron.ts) does
+// NOT use this — it calls runAnomalyDetector directly.
+import apiCronAnomalyDetector from './routes/api-cron-anomaly-detector';
+app.route('/api/_internal/anomaly-detector', apiCronAnomalyDetector);
+
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).
 

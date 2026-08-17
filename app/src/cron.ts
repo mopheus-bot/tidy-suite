@@ -43,11 +43,22 @@ import {
   trialRecap,
   whiteGloveCheckin,
   bidFollowup,
+  auditLogAnomaly,
 } from './lib/email-templates';
+import { runAnomalyDetector, persistDetectorRun } from './lib/anomaly-detector';
 import { syncTrialStage } from './lib/hubspot';
 import { daysPastDue, nextReminderBucket } from './lib/late-invoices';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * v2 M2+ H6.1 (2026-08-17) — recipient for the anomaly detector's
+ * security email. The tidy-test-account@proton.me inbox is the dedicated
+ * security address per the the authoring agent brand spec (user memory +
+ * DB-HARDEN §0 + DESIGN.md). All automated security alerts route here.
+ * A real operator (Mo) reads this inbox and triages.
+ */
+const ANOMALY_EMAIL_RECIPIENT = 'tidy-test-account@proton.me';
 
 export async function handleScheduled(
   event: ScheduledEvent,
@@ -153,6 +164,47 @@ export async function handleScheduled(
     await processStaleBids(todayUtcMidnight, env, db);
   } catch (err) {
     console.error('[cron] error processing stale bids:', err);
+  }
+
+  // v2 M2+ H6.1 (2026-08-17) — audit log anomaly detector. Scans the
+  // last 24h of audit_log + usage_events + SP/customer audit logs for
+  // 3 patterns (same-actor-many-orgs, same-IP-many-orgs, failed
+  // cross-org access). Persists the run to `anomaly_detector_runs`.
+  // On findings, fires the auditLogAnomaly email to the security
+  // inbox. Per Q6.2 (locked 2026-08-17): email on a hit. The detector
+  // is read-only on the source tables; the only write is to its own
+  // runs table. See app/src/lib/anomaly-detector.ts for the patterns.
+  try {
+    const result = await runAnomalyDetector(env.DB, { windowHours: 24 });
+    if (result.findings.length > 0 && !result.error) {
+      const { subject, html, text } = auditLogAnomaly({
+        runId: result.runId,
+        windowHours: result.windowHours,
+        findings: result.findings,
+        startedAt: result.startedAt,
+        finishedAt: result.finishedAt,
+      });
+      const emailResult = await trySendEmail(env, {
+        to: ANOMALY_EMAIL_RECIPIENT,
+        subject,
+        html,
+        text,
+        from: 'security@tidyhq.app',
+      });
+      result.emailSent = emailResult !== null;
+    }
+    await persistDetectorRun(
+      env.DB,
+      result,
+      result.emailSent ? ANOMALY_EMAIL_RECIPIENT : null,
+    );
+    console.log(
+      `[cron] anomaly detector: ${result.findings.length} finding(s), ` +
+      `email=${result.emailSent ? 'sent' : 'skipped'}, ` +
+      `error=${result.error ?? 'none'}`,
+    );
+  } catch (err) {
+    console.error('[cron] error running anomaly detector:', err);
   }
 
   console.log(`[cron] done at ${new Date().toISOString()}`);
