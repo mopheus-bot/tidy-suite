@@ -42,8 +42,7 @@ const EMAIL_RECIPIENT = 'tidy-test-account@proton.me';
 // POST /api/_internal/anomaly-detector/run
 apiCronAnomalyDetector.post('/run', async (c) => {
   // Auth: static token check
-  const expectedToken = (c.env as { ANOMALY_DETECTOR_TOKEN?: string })
-    .ANOMALY_DETECTOR_TOKEN;
+  const expectedToken = c.env.ANOMALY_DETECTOR_TOKEN;
   if (!expectedToken) {
     return c.json(
       { error: 'ANOMALY_DETECTOR_TOKEN is not set on this environment' },

@@ -299,15 +299,22 @@ async function runPattern2ServiceProvider(
   d1: D1Database,
   windowHours: number,
 ): Promise<AnomalyFinding[]> {
-  // Pattern 2 on service_provider_audit_log.ip
+  // Pattern 2 on service_provider_audit_log.ip — extracted from the
+  // metadata JSON (the table has no dedicated `ip` column; the IP
+  // lives in the `metadata` JSON blob per the H2c design). SQLite's
+  // `json_extract` pulls the field. Rows without an IP are filtered
+  // out. Performance note: this can't use an index on the IP field
+  // (it's inside a JSON blob); the daily detector is the only
+  // consumer + the window is small (24h), so the scan is fine.
   const result = await d1
     .prepare(
-      `SELECT ip AS key, COUNT(DISTINCT org_id) AS org_count,
+      `SELECT json_extract(metadata, '$.ip') AS key,
+              COUNT(DISTINCT org_id) AS org_count,
               GROUP_CONCAT(DISTINCT org_id) AS sample_org_ids
        FROM service_provider_audit_log
        WHERE created_at >= ?1
-         AND ip IS NOT NULL
-       GROUP BY ip
+         AND json_extract(metadata, '$.ip') IS NOT NULL
+       GROUP BY json_extract(metadata, '$.ip')
        HAVING org_count >= ?2
        LIMIT 100`,
     )
@@ -328,15 +335,18 @@ async function runPattern2Customer(
   d1: D1Database,
   windowHours: number,
 ): Promise<AnomalyFinding[]> {
-  // Pattern 2 on customer_portal_audit_log.ip
+  // Pattern 2 on customer_portal_audit_log.ip — same JSON-extract
+  // pattern as the service_provider query. See the runPattern2ServiceProvider
+  // comment for the design rationale.
   const result = await d1
     .prepare(
-      `SELECT ip AS key, COUNT(DISTINCT org_id) AS org_count,
+      `SELECT json_extract(metadata, '$.ip') AS key,
+              COUNT(DISTINCT org_id) AS org_count,
               GROUP_CONCAT(DISTINCT org_id) AS sample_org_ids
        FROM customer_portal_audit_log
        WHERE created_at >= ?1
-         AND ip IS NOT NULL
-       GROUP BY ip
+         AND json_extract(metadata, '$.ip') IS NOT NULL
+       GROUP BY json_extract(metadata, '$.ip')
        HAVING org_count >= ?2
        LIMIT 100`,
     )
