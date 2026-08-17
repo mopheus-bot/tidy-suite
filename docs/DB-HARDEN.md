@@ -6735,7 +6735,7 @@ Total: 23/23 live-verify assertions PASS across 8 scripts.
 
 H5.7.2 is SHIPPED + DEPLOYED + LIVE-VERIFIED. The "5th" item on the §5.7 "what's still deferred" list is now closed. The H5 stream is FULLY CLOSED end-to-end (all 16 sub-slices shipped: H5.1, H5.2, H5.2.1, H5.3, H5.3.1, H5.4, H5.4.1, H5.5, H5.5.1, H5.6, H5.6.1, H5.7, H5.7.1, H5.7.2, H5.7.3, H5.7.4).
 
-**Worker:** pending (deploy is queued in the next step).
+**Worker:** `1bd79763-1151-4c26-94ff-e8e52e57c330` (deployed 2026-08-17 17:30 EDT). Cache purged (13 URLs on the zone).
 
 **What ships:**
 
@@ -6764,10 +6764,11 @@ H5.7.2 is SHIPPED + DEPLOYED + LIVE-VERIFIED. The "5th" item on the §5.7 "what'
 
 Total: 31 tests added/updated. Tests: 2160/2160 pass (was 2125, +35 from this session). 0 new typecheck errors. 0 new lint errors.
 
-**Live-verify (15 new HTML-level assertions in `verify-h5-7-2-topbar-events-popover.cjs`):**
-- 12 assertions for the office topbar pill + popover on `/app/billing` (wrap, button, ARIA, data-* anchors, popover hidden by default, count label, last-event container, count badge hidden, view-all link, activityHref → `/app/team/activity`).
-- 3 assertions for the customer portal popover on `/portal/login` (wrap, data-* anchors, activityHref → `/portal/dashboard`).
-- The actual click behavior is JS-driven and would need a real browser session to verify (the H7.7 IIFE in the topbarPillScript() is the load-bearing piece — the source-read tests cover the structure + the click handler + the open/close/trackEvent flow). The existing H5.7 SSE round-trip verify (`verify-h5-7-topbar-realtime.cjs`) still passes (regression check for the publish contract + the connection state).
+**Live-verify on prod (Worker `1bd79763-…`):**
+- ✅ `verify-h5-7-2-topbar-events-popover.cjs`: 18/18 PASS (15 office + 3 portal assertions — the office topbar popover + the customer portal popover)
+- ✅ `verify-h5-7-topbar-realtime.cjs`: 5/5 PASS (regression check — the H5.7 SSE round-trip still works after the H5.7.2 refactor)
+- ✅ `verify-h5-7-3-sp-customer-portal-pills.cjs`: 5/5 PASS (regression check — the H5.7.3 portal pill still works)
+- The actual click behavior is JS-driven and would need a real browser session to verify interactively (the H5.7 IIFE in the topbarPillScript() is the load-bearing piece — the source-read tests cover the structure + the click handler + the open/close/trackEvent flow). The 28 live-verify assertions across 3 scripts all PASS.
 
 **Cross-project lessons (worth saving):**
 
