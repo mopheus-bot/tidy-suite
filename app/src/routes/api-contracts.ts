@@ -28,6 +28,7 @@ import * as schema from '../db/schema';
 import { requireAuth, requireTier, type AppContext, generateId } from '../lib/auth-middleware';
 import { createRenewalBid } from '../lib/contract-renewal';
 import { updateByOrg } from '../lib/db-safety';
+import { publishRealtimeEvent } from '../lib/realtime';
 
 const contractsApi = new Hono<AppContext>();
 
@@ -172,11 +173,12 @@ contractsApi.post('/', async (c) => {
 
   // Validate the customer is in this org
   const cust = await db
-    .select({ id: schema.customers.id })
+    .select({ id: schema.customers.id, name: schema.customers.name })
     .from(schema.customers)
     .where(and(eq(schema.customers.id, customerId), eq(schema.customers.orgId, org.id)))
     .limit(1);
   if (cust.length === 0) return c.json({ error: 'invalid_customer' }, 400);
+  const customerName = cust[0]!.name;
 
   // Optional start/end dates (epoch ms). The Q5.1 default is
   // now() if startDate is omitted; the Q5.2 default is NULL
@@ -203,6 +205,21 @@ contractsApi.post('/', async (c) => {
     createdAt: now,
     updatedAt: now,
   });
+
+  // v2 M2+ H5.5 (2026-08-17) — broadcast a `contract_created`
+  // realtime event to the org's DO so the customer list
+  // (and any other subscribed view) updates within 2s.
+  // Per DB-HARDEN.md §5.14 (H5.5 spec): the publish is
+  // best-effort + waitUntil'd (H5.1 §5.10 contract).
+  publishRealtimeEvent(
+    c.env,
+    org.id,
+    {
+      type: 'contract_created',
+      payload: { contractId: id, customerId, customerName },
+    },
+    c
+  );
 
   return c.json({ contract: { id, name, customerId, startDate, endDate, renewalFlag, status: 'active' } });
 });
@@ -304,6 +321,7 @@ contractsApi.delete('/:id', async (c) => {
 // created in status='draft' with bids.source_contract_id set.
 
 contractsApi.post('/:id/renewal-proposal', async (c) => {
+  const db = getDb(c.env.DB);
   const org = c.get('org');
   const user = c.get('user');
   if (!user) return c.json({ error: 'unauthorized' }, 401);
@@ -313,6 +331,39 @@ contractsApi.post('/:id/renewal-proposal', async (c) => {
   const title = typeof body.title === 'string' ? body.title.trim() : undefined;
   try {
     const result = await createRenewalBid(c.env, org.id, user.id, id, { title });
+
+    // v2 M2+ H5.5 (2026-08-17) — broadcast a `contract_renewed`
+    // realtime event. The customer list toast says
+    // "Renewal proposed: {customerName}". The bid was created
+    // in the createRenewalBid helper (inserts a new DRAFT bid
+    // pointing at the contract). Best-effort + waitUntil'd
+    // (H5.1 §5.10 contract). The customerName is loaded from
+    // the customer table (the contract has customerId but not
+    // customerName — a 2nd SELECT is the cleanest lookup).
+    const custRow = await db
+      .select({ name: schema.customers.name })
+      .from(schema.customers)
+      .where(and(
+        eq(schema.customers.id, result.contract.customerId),
+        eq(schema.customers.orgId, org.id)
+      ))
+      .limit(1);
+    const customerName = custRow[0]?.name ?? '(unknown)';
+
+    publishRealtimeEvent(
+      c.env,
+      org.id,
+      {
+        type: 'contract_renewed',
+        payload: {
+          contractId: result.contract.id,
+          customerId: result.contract.customerId,
+          customerName,
+        },
+      },
+      c
+    );
+
     return c.json({ bidId: result.bid.id, contractId: result.contract.id });
   } catch (e: any) {
     if (e?.message === 'contract_not_found') {
