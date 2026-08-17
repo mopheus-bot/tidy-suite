@@ -2448,6 +2448,147 @@ export const serviceProviderClockEvents = sqliteTable(
   })
 );
 
+// ---- §L.6 service_provider_notes — the SP's job notes --------------------
+
+/**
+ * v2 M2+ H2f.2 (2026-08-16) — SP job notes.
+ *
+ * Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+ *   The SP can add a free-form note to a job (e.g. "Front
+ *   door lock was jammed, customer has been notified").
+ *   Notes are append-only (no edit / no delete in v1 — the
+ *   audit log captures who said what when, and editing would
+ *   undermine that). The list is shown newest-first on the
+ *   job detail page.
+ *
+ * Why a separate table (not on schedule_entries.notes):
+ *   - schedule_entries.notes is operator-only (the member
+ *     writes it). service_provider_notes is SP-only. The
+ *     two roles see different notes, and conflating them
+ *     would leak the SP's voice into the operator's
+ *     planning view.
+ *   - Polymorphic: notes live on the assignment (which may
+ *     be cleaning OR another job type), not on the
+ *     schedule_entry directly. Same pattern as
+ *     service_provider_clock_events.
+ *
+ * Why denormalize org_id:
+ *   Same H3 hot-path argument as clock_events. "Show me
+ *   every note this org has" is a single-table scan.
+ *
+ * Migration 0053.
+ */
+export const serviceProviderNotes = sqliteTable(
+  'service_provider_notes',
+  {
+    id: text('id').primaryKey(),
+    serviceProviderId: text('service_provider_id')
+      .notNull()
+      .references(() => serviceProviders.id, { onDelete: 'cascade' }),
+    serviceProviderAssignmentId: text('service_provider_assignment_id')
+      .notNull()
+      .references(() => serviceProviderAssignments.id, { onDelete: 'cascade' }),
+    /** Denormalized for fast org-scoped queries. */
+    orgId: text('org_id').notNull(),
+    /** The note body. 1-2000 chars (enforced at the route layer). */
+    body: text('body').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /** "Show me all notes for this SP" hot path. */
+    spIdx: index('service_provider_notes_sp_id_idx').on(t.serviceProviderId),
+    /** "Latest notes for this assignment" hot path (the GET endpoint). */
+    assignmentIdx: index('service_provider_notes_assignment_id_idx').on(
+      t.serviceProviderAssignmentId
+    ),
+    /** "Per-org per-day notes" H3 hot path. */
+    orgCreatedIdx: index('service_provider_notes_org_created_idx').on(t.orgId, t.createdAt),
+  })
+);
+
+// ---- §L.7 service_provider_photos — the SP's job photos -----------------
+
+/**
+ * v2 M2+ H2f.2 (2026-08-16) — SP job photos.
+ *
+ * Per DB-HARDEN.md §2.16.2 (H2f plan, locked 2026-08-16):
+ *   The SP can upload photos of a job (e.g. before/after
+ *   cleaning shots, the broken faucet, the completed work).
+ *   The photo bytes live in the TIDY_ASSETS R2 bucket; this
+ *   table is the metadata index.
+ *
+ * `status` lifecycle:
+ *   - 'uploaded' (default): the Worker streamed the bytes
+ *     to R2 + wrote the row in one step. The photo is
+ *     immediately viewable.
+ *   - 'pending': reserved for the future pre-signed URL
+ *     flow (AR spatial scanner, post-H2). NOT used in
+ *     v1 — every row is 'uploaded' immediately. The
+ *     column exists so the schema doesn't need a
+ *     migration when AR lands.
+ *
+ * `r2_key` is the canonical R2 path: `sp-photos/{orgId}/{spId}/{photoId}-{filename}`.
+ * The orgId prefix enables per-org lifecycle policies
+ * (delete all photos when an org is deleted).
+ *
+ * Why denormalize org_id:
+ *   Same H3 hot-path argument as notes + clock events.
+ *
+ * Migration 0053.
+ */
+export const serviceProviderPhotos = sqliteTable(
+  'service_provider_photos',
+  {
+    id: text('id').primaryKey(),
+    serviceProviderId: text('service_provider_id')
+      .notNull()
+      .references(() => serviceProviders.id, { onDelete: 'cascade' }),
+    serviceProviderAssignmentId: text('service_provider_assignment_id')
+      .notNull()
+      .references(() => serviceProviderAssignments.id, { onDelete: 'cascade' }),
+    /** Denormalized for fast org-scoped queries. */
+    orgId: text('org_id').notNull(),
+    /** Canonical R2 path. The public URL is built from this via lib/r2.ts. */
+    r2Key: text('r2_key').notNull(),
+    /** Original filename from the upload (for display). */
+    filename: text('filename'),
+    /** Content-Type the SP uploaded (e.g. "image/jpeg"). */
+    contentType: text('content_type'),
+    /** File size in bytes (for the UI's "1.2 MB" display). */
+    sizeBytes: integer('size_bytes'),
+    /**
+     * Upload lifecycle. 'pending' is reserved for the
+     * future pre-signed AR flow; v1 is always 'uploaded'.
+     */
+    status: text('status', { enum: ['pending', 'uploaded'] })
+      .notNull()
+      .default('uploaded'),
+    /**
+     * When the bytes hit R2. Same as createdAt in v1
+     * (because the streaming flow uploads + writes in
+     * one step). Kept separate so the future pre-signed
+     * flow can record "presigned at" vs "actually
+     * uploaded at" distinctly.
+     */
+    uploadedAt: integer('uploaded_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /** "Show me all photos for this SP" hot path. */
+    spIdx: index('service_provider_photos_sp_id_idx').on(t.serviceProviderId),
+    /** "Latest photos for this assignment" hot path (the GET endpoint). */
+    assignmentIdx: index('service_provider_photos_assignment_id_idx').on(
+      t.serviceProviderAssignmentId
+    ),
+    /** "Per-org per-day photos" H3 hot path. */
+    orgCreatedIdx: index('service_provider_photos_org_created_idx').on(t.orgId, t.createdAt),
+  })
+);
+
 // ============================================================================
 // §M. Customer portal (H7 in DB-HARDEN)
 // ============================================================================

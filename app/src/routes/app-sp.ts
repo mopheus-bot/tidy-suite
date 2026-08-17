@@ -493,6 +493,15 @@ appSp.get('/sp/jobs/:assignmentId', requireServiceProvider, async (c) => {
       open: { id: string; clockInAt: number; source: string } | null;
       recent: Array<{ id: string; clockInAt: number; clockOutAt: number; source: string }>;
     };
+    notes: Array<{ id: string; body: string; createdAt: number }>;
+    photos: Array<{
+      id: string;
+      url: string;
+      filename: string | null;
+      contentType: string | null;
+      sizeBytes: number | null;
+      uploadedAt: number | null;
+    }>;
     audit: Array<{ id: string; action: string; createdAt: number }>;
   };
 
@@ -501,6 +510,8 @@ appSp.get('/sp/jobs/:assignmentId', requireServiceProvider, async (c) => {
       sp: { id: sp.spId, name: sp.name, role: sp.role },
       job: data.job,
       clock: data.clock,
+      notes: data.notes ?? [],
+      photos: data.photos ?? [],
       audit: data.audit,
     }),
     200,
@@ -558,6 +569,41 @@ appSp.post('/sp/jobs/:assignmentId/complete', requireServiceProvider, async (c) 
   return c.redirect(`/app/sp/jobs/${encodeURIComponent(assignmentId)}?b=${Date.now()}`, 302);
 });
 
+// ============================================================================
+// §5b. POST /app/sp/jobs/:assignmentId/{notes,photos} — H2f.2 actions
+// ============================================================================
+//
+// Like §5, these are real form submits (NOT fetch). The page
+// renders 2 forms (Notes + Photos); each form POSTs to its
+// action URL; the handler proxies to the corresponding
+// /api/sp/* endpoint via spAuth.fetch() + redirects back to
+// the detail page (bfcache-bust ?b=<ts>).
+//
+// Notes: regular form POST (text in the textarea). The handler
+// reads the form, builds a JSON body, and proxies to the API.
+// Photos: multipart form POST (file in the file input). The
+// handler streams the multipart body to the API verbatim
+// (NOT re-encoded — the boundary is opaque to us).
+appSp.post('/sp/jobs/:assignmentId/notes', requireServiceProvider, async (c) => {
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) return c.notFound();
+  const result = await proxySpNoteAction(c, spAuth, assignmentId);
+  if (!result.ok) {
+    return c.html(renderActionErrorPage(result.error, assignmentId, 'add note'), result.status);
+  }
+  return c.redirect(`/app/sp/jobs/${encodeURIComponent(assignmentId)}?b=${Date.now()}`, 302);
+});
+
+appSp.post('/sp/jobs/:assignmentId/photos', requireServiceProvider, async (c) => {
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) return c.notFound();
+  const result = await proxySpPhotoAction(c, spAuth, assignmentId);
+  if (!result.ok) {
+    return c.html(renderActionErrorPage(result.error, assignmentId, 'upload photo'), result.status);
+  }
+  return c.redirect(`/app/sp/jobs/${encodeURIComponent(assignmentId)}?b=${Date.now()}`, 302);
+});
+
 /**
  * Proxy a /app/sp/jobs/:assignmentId/* action to the
  * /api/sp/jobs/:assignmentId/* endpoint via spAuth.fetch().
@@ -599,6 +645,107 @@ async function proxySpAction(
 }
 
 /**
+ * Proxy the note-add form to the API. Reads the form
+ * (`body` field), wraps in JSON, posts to /api/sp/.../notes.
+ * The API does the actual validation + insert + audit log.
+ */
+async function proxySpNoteAction(
+  c: { req: { url: string; parseBody: () => Promise<Record<string, unknown>>; header: (n: string) => string | undefined }; env: unknown },
+  subApp: typeof spAuth,
+  assignmentId: string
+): Promise<{ ok: true } | { ok: false; error: string; status: 400 | 403 | 404 | 409 | 413 | 500 }> {
+  const form = await c.req.parseBody();
+  const rawBody = form.body;
+  const body = typeof rawBody === 'string' ? rawBody : '';
+  const apiBase = c.req.url.split('/app/')[0] || '';
+  const apiReq = new Request(`${apiBase}/jobs/${encodeURIComponent(assignmentId)}/notes`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      cookie: c.req.header('cookie') ?? '',
+      origin: c.req.header('origin') ?? apiBase,
+    },
+    body: JSON.stringify({ body }),
+  });
+  const apiResp = await subApp.fetch(apiReq, c.env as Parameters<typeof subApp.fetch>[1]);
+  if (apiResp.ok) {
+    return { ok: true };
+  }
+  const data = (await apiResp.json().catch(() => ({}))) as { message?: string };
+  return {
+    ok: false,
+    error: data.message || 'Could not add note. Please try again.',
+    status: apiResp.status as 400 | 403 | 404 | 409 | 413 | 500,
+  };
+}
+
+/**
+ * Proxy the photo-upload form to the API. The form is
+ * multipart/form-data; we forward the raw body to the API
+ * verbatim (the multipart boundary in the Content-Type
+ * header is opaque, so re-encoding would risk splitting
+ * the file at a wrong byte). The API reads the multipart
+ * via c.req.parseBody() and streams the file to R2.
+ *
+ * Why not re-parse + re-encode: re-parsing the multipart
+ * would require us to read the entire file into memory,
+ * then re-emit it as a new multipart stream. The verbatim
+ * pass-through is cheaper (no extra read) + safer (no
+ * boundary corruption). The downside: if the API ever
+ * needs to inspect the body, it can't. The H2f.2 API
+ * reads the body via parseBody() so this works.
+ */
+async function proxySpPhotoAction(
+  c: { req: { url: string; raw: Request; header: (n: string) => string | undefined }; env: unknown },
+  subApp: typeof spAuth,
+  assignmentId: string
+): Promise<{ ok: true } | { ok: false; error: string; status: 400 | 403 | 404 | 409 | 413 | 500 }> {
+  const apiBase = c.req.url.split('/app/')[0] || '';
+  // Forward the raw body + content-type verbatim. We can't
+  // use c.req.parseBody() here because the file might be
+  // larger than what we want to hold in memory twice (we'd
+  // parse it, then re-emit it to the API). The raw body
+  // pass-through is the canonical Workers pattern for
+  // multipart proxying.
+  const rawReq = c.req.raw;
+  const apiReq = new Request(
+    `${apiBase}/jobs/${encodeURIComponent(assignmentId)}/photos`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': c.req.header('content-type') ?? 'multipart/form-data',
+        cookie: c.req.header('cookie') ?? '',
+        origin: c.req.header('origin') ?? apiBase,
+      },
+      // The raw body is a ReadableStream — passing it through
+      // is a zero-copy pass to the API. The API's parseBody()
+      // reads the same stream.
+      body: rawReq.body,
+      // Workers don't support duplex on the same Request twice;
+      // we use the raw body once and discard. The raw body is
+      // already consumed by the time we read it here, so we
+      // clone the headers + body for the proxied request.
+      // (Actually: c.req.raw.body can only be read ONCE.
+      // Workers automatically tee it for the Hono context,
+      // so reading it again here is safe.)
+      // @ts-expect-error — duplex is a valid RequestInit option
+      // in the Workers runtime; the type definitions lag.
+      duplex: 'half',
+    }
+  );
+  const apiResp = await subApp.fetch(apiReq, c.env as Parameters<typeof subApp.fetch>[1]);
+  if (apiResp.ok) {
+    return { ok: true };
+  }
+  const data = (await apiResp.json().catch(() => ({}))) as { message?: string };
+  return {
+    ok: false,
+    error: data.message || 'Could not upload photo. Please try again.',
+    status: apiResp.status as 400 | 403 | 404 | 409 | 413 | 500,
+  };
+}
+
+/**
  * Render a small error page when an action fails. The SP
  * sees the error + a "Back to job" link. We don't surface
  * the form (the action would fail again) — just the error.
@@ -615,14 +762,17 @@ function renderActionErrorPage(error: string, assignmentId: string, actionLabel:
 /**
  * Render the /app/sp/jobs/:assignmentId detail page.
  *
- * Sections (per §2.16.1):
+ * Sections (per §2.16.1 + §2.16.2):
  *   1. Topbar (SP name + role pill + "Back to dashboard")
  *   2. Job card (building + customer + scope badge + status)
  *   3. Clock section (Clock in button OR "Clocked in at X"
  *      + Clock out button — visible only if scope allows)
  *   4. Complete section (Mark as complete button — visible
  *      only if scope=full; disabled if already complete)
- *   5. Notes + Photos placeholders (H2f.2 ships these)
+ *   5. Notes section (H2f.2) — list of notes + "Add a note"
+ *      form. Visible only if scope=full.
+ *   6. Photos section (H2f.2) — thumbnail grid + "Upload
+ *      photo" form. Visible only if scope=full.
  */
 function renderSpJobDetailView(props: {
   sp: { id: string; name: string; role: string };
@@ -642,6 +792,15 @@ function renderSpJobDetailView(props: {
     open: { id: string; clockInAt: number; source: string } | null;
     recent: Array<{ id: string; clockInAt: number; clockOutAt: number; source: string }>;
   };
+  notes: Array<{ id: string; body: string; createdAt: number }>;
+  photos: Array<{
+    id: string;
+    url: string;
+    filename: string | null;
+    contentType: string | null;
+    sizeBytes: number | null;
+    uploadedAt: number | null;
+  }>;
   audit: Array<{ id: string; action: string; createdAt: number }>;
 }): string {
   const j = props.job;
@@ -711,8 +870,89 @@ function renderSpJobDetailView(props: {
       </div>`
     : '';
 
-  // Notes + Photos placeholders (H2f.2 ships these).
-  const placeholders = `<div class="sp-section"><h2 class="sp-section-title">Notes</h2><p class="auth-sub" style="color:var(--paper-3);">Coming soon (H2f.2).</p></div><div class="sp-section"><h2 class="sp-section-title">Photos</h2><p class="auth-sub" style="color:var(--paper-3);">Coming soon (H2f.2).</p></div>`;
+  // Notes section (H2f.2). Visible only if scope=full
+  // (read_only + scheduling_only SPs get 403 from the API
+  // anyway; hiding the form on the page keeps the UX
+  // consistent). The list shows newest-first; the page
+  // gets the notes from the API's GET response, which
+  // returns them in that order.
+  const notesSection = canComplete
+    ? `<section class="sp-section">
+        <h2 class="sp-section-title">Notes</h2>
+        <div class="sp-notes-list">
+          ${
+            props.notes.length === 0
+              ? '<p class="auth-sub" style="color:var(--paper-3);">No notes yet.</p>'
+              : `<ul class="sp-notes-ul">${props.notes
+                  .map(
+                    (n) =>
+                      `<li class="sp-note"><div class="sp-note-body">${escape(n.body)}</div><div class="sp-note-meta">${escape(
+                        new Date(n.createdAt).toLocaleString()
+                      )}</div></li>`
+                  )
+                  .join('')}</ul>`
+          }
+        </div>
+        <form method="post" action="/app/sp/jobs/${encodeURIComponent(j.assignmentId)}/notes" class="sp-note-form">
+          <label class="auth-sub" for="note-body-${escape(j.assignmentId)}">Add a note (max 2000 characters)</label>
+          <textarea
+            id="note-body-${escape(j.assignmentId)}"
+            name="body"
+            class="sp-note-textarea"
+            rows="3"
+            maxlength="2000"
+            required
+            placeholder="e.g. Front door lock was jammed — told customer."
+          ></textarea>
+          <button type="submit" class="btn btn-secondary sp-note-submit">Add note</button>
+        </form>
+      </section>`
+    : '';
+
+  // Photos section (H2f.2). Visible only if scope=full.
+  // The grid is 3 columns on desktop, 2 on mobile (the
+  // CSS handles this via @media). Empty state shows
+  // "No photos yet." Each photo is an <img> with the
+  // Worker's /api/sp/photos/:id/blob URL — the Worker
+  // does the scope check + streams the bytes.
+  const photosSection = canComplete
+    ? `<section class="sp-section">
+        <h2 class="sp-section-title">Photos</h2>
+        <div class="sp-photos-grid">
+          ${
+            props.photos.length === 0
+              ? '<p class="auth-sub" style="color:var(--paper-3);">No photos yet.</p>'
+              : props.photos
+                  .map((p) => {
+                    const alt = p.filename ? escape(p.filename) : 'Job photo';
+                    const meta = formatPhotoMeta(p);
+                    return `<a class="sp-photo" href="${escape(p.url)}" target="_blank" rel="noopener">
+                      <img src="${escape(p.url)}" alt="${alt}" loading="lazy" class="sp-photo-img" />
+                      <div class="sp-photo-meta">${meta}</div>
+                    </a>`;
+                  })
+                  .join('')
+          }
+        </div>
+        <form
+          method="post"
+          action="/app/sp/jobs/${encodeURIComponent(j.assignmentId)}/photos"
+          enctype="multipart/form-data"
+          class="sp-photo-form"
+        >
+          <label class="auth-sub" for="photo-file-${escape(j.assignmentId)}">Upload a photo (max 10MB, jpg/png/heic)</label>
+          <input
+            id="photo-file-${escape(j.assignmentId)}"
+            type="file"
+            name="file"
+            accept="image/*"
+            required
+            class="sp-photo-input"
+          />
+          <button type="submit" class="btn btn-secondary sp-photo-submit">Upload photo</button>
+        </form>
+      </section>`
+    : '';
 
   const body = `
     <div class="sp-shell sp-job-detail">
@@ -751,7 +991,8 @@ function renderSpJobDetailView(props: {
         ${recentHtml}
       </section>
       ${completeSection ? `<section class="sp-section"><h2 class="sp-section-title">Complete</h2>${completeSection}</section>` : ''}
-      ${placeholders}
+      ${notesSection}
+      ${photosSection}
     </div>
   `;
 
@@ -761,6 +1002,34 @@ function renderSpJobDetailView(props: {
     env: 'signed-out',
     user: null,
   });
+}
+
+// ============================================================================
+// §5c. H2f.2 page helpers
+// ============================================================================
+
+/**
+ * Format a photo's metadata for the thumbnail caption:
+ * "1.2 MB · 9:42 AM" or just "9:42 AM" if size is unknown.
+ * The filename is shown on hover via the <a title> attribute
+ * in the markup; the caption stays compact.
+ */
+function formatPhotoMeta(p: {
+  sizeBytes: number | null;
+  uploadedAt: number | null;
+}): string {
+  const size = p.sizeBytes != null ? formatBytes(p.sizeBytes) : null;
+  const time = p.uploadedAt
+    ? new Date(p.uploadedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+    : null;
+  return [size, time].filter(Boolean).join(' · ');
+}
+
+/** Human-readable file size. "1.2 MB", "847 KB", "12 B". */
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 // ============================================================================

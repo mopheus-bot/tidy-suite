@@ -386,10 +386,19 @@ describe('v2 M2+ H2f.1 — /app/sp/jobs/:assignmentId page (source-read)', () =>
     expect(APP_SP_TS).toMatch(/scope-badge scope-/);
   });
 
-  it('shows the empty-state placeholders for Notes + Photos (H2f.2 ships these)', () => {
-    // Per §2.16.1: H2f.1 ships empty-state placeholders
-    // for the Notes + Photos sections. H2f.2 fills them in.
-    expect(APP_SP_TS).toMatch(/Coming soon \(H2f\.2\)/);
+  it('renders the Notes + Photos sections (shipped in H2f.2; H2f.1 had placeholders)', () => {
+    // Per §2.16.1: H2f.1 shipped empty-state placeholders
+    // for Notes + Photos. H2f.2 (2026-08-16) replaced those
+    // placeholders with the real sections + forms. This test
+    // asserts the placeholders are GONE (the page now has
+    // the real sections) and the form actions are wired.
+    // Detailed Notes/Photos source-read tests live in the
+    // H2f.2 test file (v2-m2-plus-h2f2-sp-notes-photos.test.ts).
+    expect(APP_SP_TS).not.toMatch(/Coming soon \(H2f\.2\)/);
+    // The form actions are wired to the new page endpoints
+    // (the H2f.2 form-action handlers in app-sp.ts).
+    expect(APP_SP_TS).toMatch(/\/app\/sp\/jobs\/\$\{encodeURIComponent\(j\.assignmentId\)\}\/notes/);
+    expect(APP_SP_TS).toMatch(/\/app\/sp\/jobs\/\$\{encodeURIComponent\(j\.assignmentId\)\}\/photos/);
   });
 
   it('passes env: "signed-out" to renderShell (hides the regular /app topbar)', () => {
