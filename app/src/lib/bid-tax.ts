@@ -68,3 +68,88 @@ export function formatTaxRateBps(bps: number): string {
   const fixed = pct.toFixed(2);
   return `${fixed.replace(/\.?0+$/, '')}%`;
 }
+
+/**
+ * Resolve the initial tax rate (bps) to stamp onto a new bid.
+ *
+ * Order of resolution (highest precedence first):
+ *   1. `overrideTaxRateBps` — if the caller passed an explicit
+ *      per-bid rate (e.g. bid-from-where-the-Quick-Edit-already-
+ *      set-it). Not currently used by any of the 7 insert sites;
+ *      reserved for future flows (clone-with-overrides, etc.).
+ *   2. `customer.taxExempt = true` — the bid is for a tax-exempt
+ *      customer; return 0. Stamped at create time so the bid is
+ *      self-contained.
+ *   3. `organizations.defaultTaxRateBps` — the org-wide default.
+ *   4. 0 — no org default set; bid carries no tax until the
+ *      operator sets one via Quick Edit.
+ *
+ * Returns the rate to stamp onto the bid + the source label
+ * for the audit log / debugging. The label is "override" |
+ * "exempt" | "org_default" | "none" — useful when an operator
+ * asks "why doesn't this bid have tax on it?" and you can
+ * look at the bid row + the customer row + the org row to
+ * reconstruct the decision.
+ */
+export function resolveInitialTaxRateBps(input: {
+  overrideTaxRateBps?: number;
+  customerTaxExempt?: boolean;
+  orgDefaultTaxRateBps?: number;
+}): { taxRateBps: number; source: 'override' | 'exempt' | 'org_default' | 'none' } {
+  if (typeof input.overrideTaxRateBps === 'number' && input.overrideTaxRateBps >= 0) {
+    return { taxRateBps: Math.trunc(input.overrideTaxRateBps), source: 'override' };
+  }
+  if (input.customerTaxExempt === true) {
+    return { taxRateBps: 0, source: 'exempt' };
+  }
+  if (typeof input.orgDefaultTaxRateBps === 'number' && input.orgDefaultTaxRateBps > 0) {
+    return { taxRateBps: Math.trunc(input.orgDefaultTaxRateBps), source: 'org_default' };
+  }
+  return { taxRateBps: 0, source: 'none' };
+}
+
+/**
+ * Database lookup: resolve the initial tax rate (bps) to stamp
+ * onto a new bid. Reads the org's default + the customer's
+ * taxExempt (if customerId is set) and calls resolveInitialTaxRateBps.
+ *
+ * Used by all 7 bid create sites. One DB read for the org, one
+ * DB read for the customer (if customerId is provided). Each
+ * read is by primary key, so they're O(1) + cached.
+ *
+ * `customerId` is optional — when it's null/undefined (a
+ * prospect-only bid, e.g. the bid-chat or import flow), the
+ * org's default is used directly.
+ */
+export async function lookupInitialTaxRateBps(
+  db: any,
+  orgId: string,
+  customerId: string | null | undefined,
+): Promise<number> {
+  const { eq, and } = await import('drizzle-orm');
+  const schema = await import('../db/schema');
+  // Org default.
+  const orgRows = await db
+    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, orgId))
+    .limit(1);
+  const orgDefaultTaxRateBps = orgRows[0]?.defaultTaxRateBps ?? 0;
+  // Customer exemption (if applicable).
+  let customerTaxExempt: boolean | undefined = undefined;
+  if (customerId) {
+    const custRows = await db
+      .select({ taxExempt: schema.customers.taxExempt })
+      .from(schema.customers)
+      .where(and(
+        eq(schema.customers.id, customerId),
+        eq(schema.customers.orgId, orgId),
+      ))
+      .limit(1);
+    customerTaxExempt = custRows[0]?.taxExempt ?? false;
+  }
+  return resolveInitialTaxRateBps({
+    customerTaxExempt,
+    orgDefaultTaxRateBps,
+  }).taxRateBps;
+}

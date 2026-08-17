@@ -609,6 +609,17 @@ export const customers = sqliteTable(
     // coupling in the middleware). See DB-HARDEN.md §7 + RBAC.md
     // §6 + TIER-AUDIT.md §1.5 + migration 0049.
     portalAccessEnabled: integer('portal_access_enabled', { mode: 'boolean' }).notNull().default(false),
+    // v2 M2+ H7d.10 polish (2026-08-17) — per-customer tax
+    // exemption. true = bid create flow stamps tax_rate_bps=0
+    // on the bid (regardless of the org's default tax rate).
+    // The bid is the source of truth from then on; flipping
+    // this flag after a bid is created has no effect on the
+    // bid. Operator can still override per-bid via Quick Edit.
+    // The natural use case: a nonprofit customer who is
+    // tax-exempt; an operator with a mix of taxable + exempt
+    // customers sets the org's default to the tax rate, then
+    // marks each exempt customer here. Migration 0056.
+    taxExempt: integer('tax_exempt', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   },
@@ -1428,6 +1439,15 @@ export const usageEvents = sqliteTable(
         // is dropped in favor of native e-sign only — see
         // docs/PRICING-DECISION-LOG.md §3.2.
         'bid_sent',
+        // v2 M2+ H1.1 polish (2026-08-17) — the H1d/H1e/H1c
+        // slice closeouts deferred writing the audit log for
+        // these actions because the enum didn't have the
+        // variants. The polish pass added the variants + the
+        // write paths.
+        'oauth_account_unlinked', // H1d (H7d.10 polish) — unlink social account
+        'session_revoked',         // H1e (H7d.10 polish) — revoke an active session
+        'two_factor_disabled',     // H1.1 (H7d.10 polish) — disable 2FA
+        'backup_codes_regenerated', // H1.1 (H7d.10 polish) — regenerate backup codes
       ],
     }).notNull(),
     // Free-form metadata. e.g. for `bid_status_changed`: { from: 'sent', to: 'won' }.

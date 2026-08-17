@@ -31,7 +31,7 @@ import { calculateBid, type CalculationResult, type AreaInput, type PriceProfile
 import { convertProspectToCustomer } from '../lib/prospect-conversion';
 import { trySendEmail } from '../lib/email';
 import { bidSent } from '../lib/email-templates';
-import { computeBidTotals } from '../lib/bid-tax';
+import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
 
 const bids = new Hono<AppContext>();
 
@@ -662,12 +662,11 @@ bids.post('/', async (c) => {
   // at create time. The bid is the source of truth from here on; changing
   // the org's default later doesn't rewrite history. Operator can still
   // override per-bid via PATCH /api/bids/:id (Quick Edit panel).
-  const orgTaxRows = await db
-    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, org.id))
-    .limit(1);
-  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  // H7d.10 polish (2026-08-17) — also check the customer's taxExempt
+  // flag. A tax-exempt customer forces taxRateBps=0 regardless of
+  // the org's default. Resolved via the lookupInitialTaxRateBps
+  // helper (the 7 bid create sites share this resolution logic).
+  const initialTaxRateBps = await lookupInitialTaxRateBps(db, org.id, body.customerId);
   const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);
 
   // Insert the bid row. totalCents is the per-visit total in v1 — v2 stores

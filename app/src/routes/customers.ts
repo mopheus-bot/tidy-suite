@@ -33,6 +33,13 @@ type CreateBody = {
   contactEmail?: string;
   contactPhone?: string;
   notes?: string;
+  /**
+   * v2 M2+ H7d.10 polish (2026-08-17) — per-customer tax
+   * exemption. Optional on create; defaults to false. The
+   * bid create flow checks it and forces taxRateBps=0
+   * when true (regardless of the org's default tax rate).
+   */
+  taxExempt?: boolean;
 };
 
 function validateCreateBody(raw: unknown): CreateBody | { error: string } {
@@ -45,6 +52,9 @@ function validateCreateBody(raw: unknown): CreateBody | { error: string } {
       return { error: `${k} must be a string` };
     }
   }
+  if (r.taxExempt !== undefined && r.taxExempt !== null && typeof r.taxExempt !== 'boolean') {
+    return { error: 'taxExempt must be a boolean' };
+  }
   if (typeof r.contactEmail === 'string' && r.contactEmail.length > 0 && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.contactEmail)) {
     return { error: 'contactEmail is not a valid email' };
   }
@@ -54,6 +64,7 @@ function validateCreateBody(raw: unknown): CreateBody | { error: string } {
   if (typeof r.contactEmail === 'string' && r.contactEmail.length > 0) out.contactEmail = r.contactEmail;
   if (typeof r.contactPhone === 'string') out.contactPhone = r.contactPhone;
   if (typeof r.notes === 'string') out.notes = r.notes;
+  if (typeof r.taxExempt === 'boolean') out.taxExempt = r.taxExempt;
   return out;
 }
 
@@ -99,6 +110,15 @@ function serializeCustomer(c: typeof schema.customers.$inferSelect) {
     // the org-admin UI shows the current state + the
     // toggle + the "Send sign-in link" action.
     portalAccessEnabled: Boolean(c.portalAccessEnabled),
+    // v2 M2+ H7d.10 polish (2026-08-17) — per-customer tax
+    // exemption. The customer detail page surfaces this as a
+    // toggle. The bid create flow checks it: taxExempt=true
+    // forces taxRateBps=0 on the bid regardless of the org's
+    // default tax rate. The bid is the source of truth from
+    // then on; flipping this flag after a bid is created has
+    // no effect on existing bids (the operator can still
+    // override per-bid via Quick Edit).
+    taxExempt: Boolean(c.taxExempt),
     createdAt: c.createdAt instanceof Date ? c.createdAt.toISOString() : c.createdAt,
     updatedAt: c.updatedAt instanceof Date ? c.updatedAt.toISOString() : c.updatedAt,
   };
@@ -152,6 +172,7 @@ customers.post('/', async (c) => {
     contactEmail: body.contactEmail ?? null,
     contactPhone: body.contactPhone ?? null,
     notes: body.notes ?? null,
+    taxExempt: body.taxExempt ?? false,
     createdAt: now,
     updatedAt: now,
   });
@@ -201,6 +222,12 @@ customers.patch('/:id', async (c) => {
   if (body.contactEmail !== undefined) updates.contactEmail = body.contactEmail;
   if (body.contactPhone !== undefined) updates.contactPhone = body.contactPhone;
   if (body.notes !== undefined) updates.notes = body.notes;
+  // v2 M2+ H7d.10 polish (2026-08-17) — per-customer tax
+  // exemption toggle. Flipping this flag does NOT rewrite
+  // history: existing bids carry their own taxRateBps (the
+  // bid is the source of truth). Operator can re-issue a bid
+  // or override per-bid via Quick Edit.
+  if (body.taxExempt !== undefined) updates.taxExempt = body.taxExempt;
 
   await db
     .update(schema.customers)

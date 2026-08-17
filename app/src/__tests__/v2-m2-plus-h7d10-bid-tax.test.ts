@@ -20,7 +20,12 @@
  *   H3b pattern (helper unit tests vs. surface source reads).
  */
 import { describe, it, expect } from 'vitest';
-import { computeBidTotals, formatTaxRateBps, MAX_TAX_RATE_BPS } from '../lib/bid-tax';
+import {
+  computeBidTotals,
+  formatTaxRateBps,
+  MAX_TAX_RATE_BPS,
+  resolveInitialTaxRateBps,
+} from '../lib/bid-tax';
 
 describe('v2 M2+ H7d.10 — computeBidTotals (pure math)', () => {
   it('returns subtotal + 0 tax + total = subtotal when rate is 0', () => {
@@ -116,5 +121,90 @@ describe('v2 M2+ H7d.10 — formatTaxRateBps (display formatter)', () => {
   it('handles fractional cents (e.g. 12.345%)', () => {
     expect(formatTaxRateBps(1234)).toBe('12.34%');
     expect(formatTaxRateBps(1235)).toBe('12.35%');
+  });
+});
+
+describe('v2 M2+ H7d.10 polish — resolveInitialTaxRateBps (per-bid tax stamping)', () => {
+  it('precedence: override > exempt > org_default > none', () => {
+    // Override wins over everything.
+    expect(
+      resolveInitialTaxRateBps({
+        overrideTaxRateBps: 100,
+        customerTaxExempt: true,
+        orgDefaultTaxRateBps: 825,
+      })
+    ).toEqual({ taxRateBps: 100, source: 'override' });
+    // Exempt wins over org default.
+    expect(
+      resolveInitialTaxRateBps({
+        customerTaxExempt: true,
+        orgDefaultTaxRateBps: 825,
+      })
+    ).toEqual({ taxRateBps: 0, source: 'exempt' });
+    // Org default applies when no override + no exempt.
+    expect(
+      resolveInitialTaxRateBps({ orgDefaultTaxRateBps: 825 })
+    ).toEqual({ taxRateBps: 825, source: 'org_default' });
+    // Nothing set → 0% tax.
+    expect(resolveInitialTaxRateBps({})).toEqual({
+      taxRateBps: 0,
+      source: 'none',
+    });
+  });
+
+  it('a tax-exempt customer with a non-zero org default → 0% tax', () => {
+    // The bid create flow has a "tax-exempt" customer + an org
+    // that charges 8.25% by default. The bid is stamped with
+    // 0% (NOT the org default). The exempt flag is the gate.
+    const result = resolveInitialTaxRateBps({
+      customerTaxExempt: true,
+      orgDefaultTaxRateBps: 825,
+    });
+    expect(result.taxRateBps).toBe(0);
+    expect(result.source).toBe('exempt');
+  });
+
+  it('a non-exempt customer + org default → uses the org default', () => {
+    const result = resolveInitialTaxRateBps({
+      customerTaxExempt: false,
+      orgDefaultTaxRateBps: 825,
+    });
+    expect(result.taxRateBps).toBe(825);
+    expect(result.source).toBe('org_default');
+  });
+
+  it('no customerId (prospect-only bid) + org default → uses the org default', () => {
+    // The bid-chat + import flows create prospect-only bids
+    // (no customer). The exempt check is skipped (no customer
+    // to be exempt from). The org default applies.
+    const result = resolveInitialTaxRateBps({
+      customerTaxExempt: undefined,
+      orgDefaultTaxRateBps: 825,
+    });
+    expect(result.taxRateBps).toBe(825);
+    expect(result.source).toBe('org_default');
+  });
+
+  it('rejects a negative override (falls through to the next source)', () => {
+    // Negative rates are not valid; the helper treats them
+    // as "no override" + falls through to exempt / org_default.
+    // The DB-side PATCH /api/bids/:id validator (rejects
+    // out-of-range values) is the gate for this — the helper
+    // trusts the caller, the API validates. Per the
+    // separation-of-concerns pattern across the codebase.
+    const result = resolveInitialTaxRateBps({
+      overrideTaxRateBps: -100,
+      orgDefaultTaxRateBps: 825,
+    });
+    expect(result.taxRateBps).toBe(825);
+    expect(result.source).toBe('org_default');
+  });
+
+  it('truncates fractional override values to integers', () => {
+    // 825.7 → 825 (basis points are integers). The Drizzle
+    // column is INTEGER; a fractional value would round-trip
+    // weirdly.
+    const result = resolveInitialTaxRateBps({ overrideTaxRateBps: 825.7 });
+    expect(result.taxRateBps).toBe(825);
   });
 });

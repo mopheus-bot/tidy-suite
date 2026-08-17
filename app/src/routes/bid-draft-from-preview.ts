@@ -58,7 +58,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { calculateBid, type AreaInput } from '../lib/bidding/calculator';
-import { computeBidTotals } from '../lib/bid-tax';
+import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
 
 const bidDraftFromPreview = new Hono<AppContext>();
 
@@ -160,12 +160,9 @@ bidDraftFromPreview.post('/', async (c) => {
   const bidId = generateId();
   const now = new Date();
   // H7d.10 (2026-08-16) — stamp the org's default tax rate at create.
-  const orgTaxRows = await db
-    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, org.id))
-    .limit(1);
-  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+  // (tax-exempt customer forces taxRateBps=0).
+  const initialTaxRateBps = await lookupInitialTaxRateBps(db, org.id, customerId);
   const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);
   await db.insert(schema.bids).values({
     id: bidId,

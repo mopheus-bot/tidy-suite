@@ -3226,7 +3226,57 @@ pnpm deploy
 node scripts/verify-h7c-full.cjs  # the 2 new assertions
 ```
 
-**Cross-agent note:** this work was deferred from H7d.9 because the user explicitly said "ship H7d.9 now, tax as H7d.10" on 2026-08-16 (the polish pass is approved at v0.9.9 + ready to ship; the bid tax is the next H7 slice).
+**H7d.10 polish (2026-08-17, same session):** four small items + one acceptable typecheck fix, shipped in a follow-up commit. The user pushed back on the "deferred to a follow-up pass" framing and asked for the polish now.
+
+1. **Per-customer tax exemption** — migration 0056 adds `tax_exempt INTEGER NOT NULL DEFAULT 0` to `customers`. New helper `lookupInitialTaxRateBps(db, orgId, customerId)` + `resolveInitialTaxRateBps(...)` (the priority chain: override > exempt > org_default > none). All 7 bid create sites (`bids.ts`, `app-bids-new.ts`, `lost-bids-api.ts`, `bid-draft-from-preview.ts`, `api-bid-chat.ts`, `import.ts`, plus the bid-pdf-preview flow) now use the helper. A tax-exempt customer stamps `tax_rate_bps=0` on the bid regardless of the org's default. The `customers` PATCH endpoint accepts + validates `taxExempt`; the serializer returns it. 6 new unit tests for the helper. +2 live-verify assertions: the tax-exempt customer's bid does NOT show the Subtotal/Tax rows + grand total is subtotal only.
+2. **Retroactive re-taxing of historical bids** — migration 0057. A one-time `UPDATE bids SET ... FROM organizations LEFT JOIN customers` that stamps the org's current default tax rate on every bid where `subtotal_cents=total_cents AND tax_cents=0 AND tax_rate_bps=0` (the H7d.10 default for historical rows). Honors `customer.tax_exempt` (exempt customers stay at 0%). Idempotent: the WHERE clause filters on the H7d.10 default state, so re-running after setting a new per-org default will pick up the new rate for any un-touched historical bids.
+3. **H1c.hotfix 404 dead links** — `/app/settings/security/disable` + `/app/settings/security/regenerate-backup-codes` were H1c-shipped-but-404 dead links from the security settings page. The polish pass added the 2 GET handlers (confirmation pages), 2 POST handlers (the actual disable + regenerate), the Origin-forwarding wrappers (same pattern as the 2fa-enable + unlink routes), and the audit-log writes (which H1c deferred because the enum was missing the variants).
+4. **usageEvents.type enum variants + audit log writes** — added `oauth_account_unlinked`, `session_revoked`, `two_factor_disabled`, `backup_codes_regenerated` to the enum (in both the Drizzle schema + the `UsageEventType` TS type + the POINTS table). The H1d unlink-account + the H7d.10-polish disable + regenerate routes now write the audit log that the original slices silently skipped.
+5. **Drizzle inference bug, properly diagnosed** — the earlier commit `fe6ddbf` "fixed" the missing `defaultTaxRateBps` on the org type with an `as any` workaround. The polish pass dug in: Drizzle's inference was correct all along; the bug was a stale parameter type on `renderOrgSettingsBody(org: ...)` that was missing the new field. Updated the parameter type to include `defaultTaxRateBps: number`; the `as any` workaround is gone. Saved to agent memory as a cross-project Drizzle+TS lesson.
+
+**Out of scope (still deferred — the user explicitly said "we'll do the polish pass AFTER this pass" and these need their own slices):**
+- Per-line taxability (some items taxable, some not) — new schema on `bid_line_items`
+- Multi-rate (state + county) — tax model rework
+- Streaming server export of the activity CSV — H3 follow-up, separate stream
+- Apple OAuth ($99/yr Apple Developer) — H1.1
+- SAML SSO — H1.1 (customer-funded trigger)
+- Trusted device cookie — H1.1 (separate threat-model review)
+- H4 (queryByOrg + CI guard, 2-3 days)
+- H5 (Realtime SSE, 1-2 weeks)
+- H6 (RLS recheck, 1-2 days)
+- H8 (email preview, 1-2 weeks)
+- H9 (notifications, 1-2 weeks)
+- H10 (onboarding, 1 week)
+
+**Files touched (polish pass):**
+- `app/migrations/0056_customer_tax_exempt.sql` (new)
+- `app/migrations/0057_retax_historical_bids.sql` (new)
+- `app/src/db/schema.ts` (added `customers.taxExempt` + 4 `usageEvents.type` enum variants)
+- `app/src/lib/bid-tax.ts` (added `resolveInitialTaxRateBps` + `lookupInitialTaxRateBps`)
+- `app/src/lib/usage-events.ts` (4 new `UsageEventType` variants + 0-weight POINTS entries)
+- `app/src/routes/customers.ts` (taxExempt in serialize + validate + create + update)
+- `app/src/routes/bids.ts` (use `lookupInitialTaxRateBps`)
+- `app/src/routes/app-bids-new.ts` (same)
+- `app/src/routes/lost-bids-api.ts` (same)
+- `app/src/routes/bid-draft-from-preview.ts` (same)
+- `app/src/routes/api-bid-chat.ts` (same)
+- `app/src/routes/import.ts` (same)
+- `app/src/routes/app.ts` (4 new routes for the 2 dead links + 2 audit-log writes; `recordEvent` import; `getFirstOrgIdForUser` helper)
+- `app/src/__tests__/v2-m2-plus-h7d10-bid-tax.test.ts` (+6 unit tests for the new helpers)
+- `app/scripts/verify-h7c-full.cjs` (+2 live-verify assertions for the tax-exempt flow)
+
+**Typecheck + lint (polish pass):** typecheck clean. Lint: 0 errors, 222 warnings (unchanged). Vitest: 1715/1715 pass (94 test files, +6 from the polish pass; +0 new live-verify errors, just adds assertions).
+
+**Deployed (polish pass):** SHIPPED 2026-08-17. **NOT YET DEPLOYED** to tidyhq.app — waiting for the explicit "go" from the user. The deploy sequence is the same as the base H7d.10 (single deploy, both batches):
+```
+pnpm exec wrangler d1 execute tidy-prod --remote --file=migrations/0055_bid_tax.sql
+pnpm exec wrangler d1 execute tidy-prod --remote --file=migrations/0056_customer_tax_exempt.sql
+pnpm exec wrangler d1 execute tidy-prod --remote --file=migrations/0057_retax_historical_bids.sql
+pnpm deploy
+node scripts/verify-h7c-full.cjs  # the 4 new assertions (2 base + 2 polish)
+```
+
+**Cross-agent note:** this work was deferred from H7d.9 because the user explicitly said "ship H7d.9 now, tax as H7d.10" on 2026-08-16. The polish pass (per-customer exemption, retroactive re-taxing, the H1c 404 dead links, the usageEvents enum variants) shipped the same day (2026-08-17) in a follow-up after the user pushed back on the "deferred to a follow-up pass" framing.
 
 ---
 
@@ -3783,9 +3833,9 @@ This is the closeout for the day's work. The doc is the source of truth — this
 9. **Self-contained branded error pages beat 302 redirects for unauthenticated access.** The 302 dance is standard, but a page that says "you were trying to view X, please sign in" is more direct. The SP case is asymmetric (no public sign-in page) — one helper for all 3 user types keeps the UX consistent. (H8 design choice.)
 10. **When the user says "go", deploy + live-verify is the action.** Per the project memory: don't ask for confirmation on the deploy — the "go" IS the confirmation. The deploy + live-verify sequence is the canonical closeout for every slice.
 
-### What's next (per the §0.3 PR table, refreshed 2026-08-16 end of day + H3 deploy + H7d.10 ship)
+### What's next (per the §0.3 PR table, refreshed 2026-08-16 end of day + H3 deploy + H7d.10 ship + H7d.10 polish ship)
 
-1. **H7d.10 deploy** — bid tax model is SHIPPED (commit pending). When the user says go, the deploy sequence is the migration + wrangler deploy + live-verify (see §7.15).
+1. **H7d.10 + H7d.10 polish deploy** — bid tax model + the 4 polish items are SHIPPED (commits pending). When the user says go, the deploy sequence is migrations 0055 + 0056 + 0057 → `pnpm deploy` → `verify-h7c-full.cjs`.
 2. **H4** — `queryByOrg` helper + CI guard (~2-3 days).
 3. **H5** — Realtime via SSE (~1-2 weeks).
 4. **H6** — RLS recheck (~1-2 days).

@@ -44,7 +44,7 @@ import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { sendEmail } from '../lib/email';
 import { generateId } from '../lib/auth-middleware';
 import type { Env } from '../lib/env';
-import { computeBidTotals } from '../lib/bid-tax';
+import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
 
 const lostBidsApi = new Hono<AppContext>();
 
@@ -284,12 +284,13 @@ lostBidsApi.post('/', async (c) => {
   // H7d.10 (2026-08-16) — the entered totalCents is the subtotal
   // (no line items on a lost-bid-from-reengagement entry). Apply
   // the org's default tax rate to get the final total.
-  const orgTaxRows = await db
-    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, orgId))
-    .limit(1);
-  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  // H7d.10 polish (2026-08-17) — also check customer.taxExempt
+  // (tax-exempt customer forces taxRateBps=0).
+  const initialTaxRateBps = await lookupInitialTaxRateBps(
+    db,
+    orgId,
+    customerId
+  );
   const totals = computeBidTotals(totalCents, initialTaxRateBps);
   await db.insert(schema.bids).values({
     id,
