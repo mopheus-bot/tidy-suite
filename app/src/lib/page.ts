@@ -1223,6 +1223,30 @@ input[type="date"].form-search,
   50% { opacity: 0.5; }
 }
 
+/* v2 M2+ H5.3 (2026-08-17) — .live-pulse animation for bid cards
+   (and any other entity card) that receive a realtime update.
+   The class is added by the page-side useRealtime handler on
+   the matching [data-entity-card] element. The animation
+   is a 1.6s scale + glow that fades out. Reusable for H5.4-N
+   (prospect list, customer detail, crews page). */
+.live-pulse {
+  animation: live-pulse-anim 1.6s ease-out;
+}
+@keyframes live-pulse-anim {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(102, 51, 153, 0.45);
+  }
+  20% {
+    transform: scale(1.03);
+    box-shadow: 0 0 0 8px rgba(102, 51, 153, 0.18);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(102, 51, 153, 0);
+  }
+}
+
 /* v2 M2+ H1.1 v2 (2026-08-17) — The org-settings subnav
    (General + SSO). Mirrors the .team-subnav visual style
    (cream pill row, hover tint, active state) but uses a
