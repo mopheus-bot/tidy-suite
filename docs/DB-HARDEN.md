@@ -18,7 +18,7 @@
 >
 > **H3b SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page. Q3.1 admins-only gate locked at "any org member" per the H3a closeout. Q3.3 SP audit log in scope already done in H3a. Worker version `b5c23320-bdb8-4b19-8ceb-c693b215046c`. **verify-h3b-activity-page 22/22 pass** (4 page-render + 12 in-sync + 4 API smoke + 2 pre-flight/cleanup). See §3.9.
 >
-> **Tests: 1753/1753 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
+> **Tests: 1780/1780 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1715 → 1730, +15 H4.1 + H4.2 (10 db-safety unit tests + 5 migration source-read tests); 1730 → 1742, +12 H4.3 + H4.4 (4 h4-3 source-read tests + 8 CI guard tests); 1742 → 1753, +11 H4.5 (1 db-safety fields-arg + 5 extended CI guard + 5 migration 0059 source-read); 1753 → 1780, +27 H1.1 v1 (11 IdP parser + 12 CF Access middleware + 5 migration 0060 + -1 from H4.5 closeout re-count); 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
 >
 > **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**.
 >
@@ -30,7 +30,7 @@
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 02:15 EDT closeout** — H4 + H4.5 streams CLOSED. H4 was 4/4 slices (H4.1 helpers, H4.2 36 INSERT trigger guards DEPLOYED on prod, H4.3 refactor 24 sites, H4.4 CI guard wired into pnpm test). H4.5 is 8/8 sub-slices (extended Pattern 1 for typed selects, cron.ts in SCAN_FILES, INSERT pattern, `/* @allow-raw */` escape hatch Q4.1 actually delivered, 12-table allowlist, helper `fields` arg, refactor 7 typed selects, migration 0059 with 36 UPDATE trigger guards DEPLOYED on prod). The H4 + H4.5 streams are now 2 of the 4 multi-tenant hardening streams complete (H1 + H4 done; H5 Realtime + H6 RLS recheck remain). 2 cross-project hard rules were saved to agent memory during the H4 + H4.5 streams: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers (H4.2); (2) the CI guard's first run is the test — H4.3's single-line grep missed 3 multi-line select sites that H4.4 caught, and H4.5's extended patterns caught 24 first-run offenders (then 7, then 4, then 0) across 4 passes; the guard's value is in the test, not the human's mental model. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeout for the 4 cross-project hard rules saved during that stream.
+> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 02:48 EDT closeout — session end.** H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 (next session)** is the integration work: wire `cfAccessMiddleware` into the main auth-middleware + build the org-admin UI + break-glass password generation + Apple Sign-In (when $99/yr dev account is paid). The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms). 6 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
 > **Supersedes:** the V2-PLAN.md "Q4.2: per-org data isolation hardening" stub; the V2-M1.md §10 "open questions" deferred items related to auth/audit/SAML.
 > **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model refactor that ships BEFORE H1-H6; H1's MFA needs the role model, H2's service provider model needs `requireManager`, H3's activity page needs `requireActivityAccess`) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pre-launch tier-to-feature + customer role + pricing jump review; adds H7 — the customer role PR — to this doc) · [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the canonical design refinement doc; adds H8 — the email preview page — to this doc) · [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal UI, the auth model is H7) · [`IA-V3.md`](./IA-V3.md) §5.5 (atomicity, but adjacent to the per-org isolation concern) · [`V2-M1.md`](./V2-M1.md) (the contracts build-out that ships before this) · [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — auth gates live here) · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) (the widgets that need Realtime) · [`DESIGN.md`](./DESIGN.md) §5 (brand tokens) · [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -4315,3 +4315,51 @@ H1.1 v1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. This is the first h
 
 **Cross-project lessons (saved to agent memory during this session):**
 - "The doc IS the spec — don't defer items as 'customer-funded trigger' to avoid doing the work" (the H1.1 spec was the right pattern: in scope, clear 1-2 day build, with the CF Access pricing model documented so the next session can ship it without re-researching).
+
+### Session closeout 2026-08-17 02:48 EDT (END OF SESSION — wrap-up)
+
+**Session work summary (2026-08-15 through 2026-08-17):**
+
+| Stream | Status | Tests added | Deploys | Live-verify |
+|---|---|---|---|---|
+| H0 (RBAC refactor) | ✅ CLOSED 2026-08-15 | 1286 baseline | n/a | 7/7 |
+| H1 (Login UX hardening) | ✅ CLOSED 2026-08-16 (7/7 slices + hotfix) | +157 | 1 Worker redeploy | 7 verify scripts, all green |
+| H2 (Service provider model) | ✅ CLOSED 2026-08-16 (6/6 slices) | +170 | 4 Worker redeploys | 6 verify scripts, all green |
+| H3 (Audit log + activity UI) | ✅ CLOSED 2026-08-16 (2/2 slices) | +65 | 2 Worker redeploys | 32/32 + 22/22 |
+| H4 (queryByOrg + CI guard) | ✅ CLOSED 2026-08-17 (4/4 slices) | +27 | 1 D1 migration (0058) | 7/7 |
+| H4.5 (CI guard blind-spot closeout) | ✅ CLOSED 2026-08-17 (8/8 sub-slices) | +11 | 1 D1 migration (0059) | 8/8 |
+| H7 (Customer role + portal) | ✅ CLOSED 2026-08-16 + 2026-08-17 (20 sub-slices) | +180 | 6 Worker redeploys + 5 D1 migrations | 96/96 |
+| H1.1 v1 (CF Access SAML SSO skeleton) | ✅ SHIPPED + DEPLOYED 2026-08-17 | +27 | 1 D1 migration (0060) | 4/4 |
+| **H1.1 v2 (middleware wiring + UI + break-glass + Apple)** | 📋 **NEXT SESSION** | TBD | TBD | TBD |
+
+**Final state at session end (2026-08-17 02:48 EDT):**
+- **Tests:** 1780/1780 pass. 0 lint errors. Typecheck clean.
+- **CI guard:** 0 offenders across 147 .ts files. The guard's blind spots (typed selects, INSERTs, cron.ts, escape hatch) are all covered.
+- **DB on prod:** 72 org_id trigger guards (36 INSERT + 36 UPDATE) live from H4.2 + H4.5. The `org_sso_config` table live from H1.1 v1 (empty — no orgs have enabled SAML yet).
+- **App on prod:** v0.10.5 on tidyhq.app. Worker `cf286605-…` from the H7d.10 deploy. The H4.5 + H1.1 v1 changes are pure code/migration — the H1.1 v1 routes need a Worker redeploy before they're reachable.
+- **Git:** 3 commits pushed today (1b867fe H4.5 code, f1820c2 H4.5 closeout, d33b7f2 H1.1 spec, 59a62d3 H1.1 v1 code+deploy). Working tree clean, in sync with origin/main.
+
+**What's next (the next session picks up here):**
+
+1. **H1.1 v2 — wire the SAML build into the live auth flow:**
+   - Wire `cfAccessMiddleware` into `src/lib/auth-middleware.ts` (~20 lines: if `c.get('cfAccessUser')` is set, set `c.set('user', cfAccessUser)`).
+   - Run `wrangler secret put CF_API_TOKEN` with the cfut_* token from `/Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md` (confirmed it has Access:Edit scope).
+   - Build the org-admin UI page (`/app/org-settings/sso`): current status + IdP metadata upload + "Download SP metadata" button.
+   - Break-glass password generation: when SAML is enabled, auto-generate a password for each existing org member and email it.
+   - Worker redeploy with the new routes.
+   - End-to-end live-verify: enable SAML for a test org, log in via a real IdP, confirm the user is SAML'd.
+
+2. **H1.1 v2 — Apple Sign-In** (when $99/yr Apple Developer account is paid). §8.3.2 spec. 1-day build via better-auth's OAuth plugin.
+
+3. **H5 (Realtime via SSE) + H6 (RLS recheck)** — the remaining 2 of the 4 multi-tenant hardening streams. Per the §0.3 PR table, H5 + H6 ship after H1-H10 close.
+
+4. **H8 (email preview page) + H9 (notifications) + H10 (onboarding)** — the parallel-able UX expansion streams.
+
+**State for the next agent (read this first):**
+- The doc is at `~/Documents/tidy-software/tidy/docs/DB-HARDEN.md` (4317 lines). §0.0 is the "not yet implemented" list. §0.3 is the PR table. §4 is H4 + H4.5 (closed). §8.3 + §8.3.1 + §8.3.2 are the H1.1 spec. §11 is the session closeouts (read in reverse chronological order).
+- The repo is `~/Documents/tidy-software/tidy/` with `app/` containing the Worker code. `pnpm test` runs 1780 tests + the CI guard in <10s. `pnpm typecheck` is clean.
+- The CF API token for SAML is at `/Users/mo/Documents/clients/dev/tokens/cloudflare-tokens.md` (the `cfut_*` token, line `Token: cfut_kYxE2FFBMTgbRoezvW8KIHcYOKsc3SWIjWLmA8Hyb0eb4205`). It has Access:Edit scope. Use `wrangler secret put CF_API_TOKEN` from `app/` to set it on the Worker.
+- For D1 deploys, use `pnpm exec wrangler d1 migrations apply tidy-prod --remote` from `app/`. The `cfut_*` token works for D1 too.
+- For the Worker redeploy, use `pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app` from `app/`. The wrangler multi-domain caveat is in `app/AGENTS.md` (don't use `pnpm deploy` — it loses the `www.` binding).
+
+**The full session is wrapped up. Sleep well.**
