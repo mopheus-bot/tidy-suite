@@ -612,7 +612,12 @@ function renderCrewCards(crews: CrewCard[]): string {
       <div class="crew-card-stats">
         <div>
           <div class="crew-card-stat-label">Members</div>
-          <div class="crew-card-stat-value">${c.memberCount}</div>
+          ${'' /* v2 M2+ H5.6.1 (2026-08-17) — data-crew-stat="members"
+            attribute lets the H5.6.1 updateMemberCount helper
+            find the "Members" stat-value specifically (not
+            the "Jobs / wk" or "Hours / wk" stat-values).
+            Per DB-HARDEN.md §5.21. */}
+          <div class="crew-card-stat-value" data-crew-stat="members">${c.memberCount}</div>
         </div>
         <div>
           <div class="crew-card-stat-label">Jobs / wk</div>
@@ -760,7 +765,13 @@ function renderCrewDetailPopup(): string {
         </div>
         <div class="form-section">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-            <span class="form-label" style="margin:0;">Members</span>
+            ${'' /* v2 M2+ H5.6.1 (2026-08-17) — members count
+              span. The H5.6.1 updateMemberCount helper
+              increments this on crew_member_added +
+              decrements on crew_member_removed. The
+              loadDetail() function updates this when
+              the popup opens. Per DB-HARDEN.md §5.21. */}
+            <span class="form-label" style="margin:0;">Members <span class="muted" data-detail="members-count">(0)</span></span>
             <button type="button" class="btn btn-sm" data-detail="add-member">+ Add member</button>
           </div>
           <div data-detail="members-list">
@@ -811,6 +822,12 @@ function renderCrewDetailPopup(): string {
                   }).join('');
                 }
               }
+              // v2 M2+ H5.6.1 (2026-08-17) — update the count span
+              // when the popup opens. The helper
+              // window.__crewPopup.updateMemberCount also
+              // updates this on live events.
+              var count = popup.querySelector('[data-detail="members-count"]');
+              if (count) count.textContent = '(' + ((data.crew.members || []).length) + ')';
             });
         }
         // Reload detail when the popup transitions hidden=false
@@ -854,6 +871,166 @@ function renderCrewDetailPopup(): string {
             return;
           }
         });
+
+        // v2 M2+ H5.6.1 (2026-08-17) — 3 from-scratch helpers
+        // exposed as window.__crewPopup so the
+        // crewsRealtimeScript IIFE in lib/realtime-client.ts
+        // can call them on crew_member_added + crew_member_removed
+        // events. Per DB-HARDEN.md §5.21.
+        //
+        // The 3 helpers:
+        //   appendMemberRow(member) — build a <div
+        //     class="crew-member-row"> + insert at the top of
+        //     the [data-detail="members-list"] element + hide
+        //     the empty state + add .live-pulse.
+        //   removeMemberRow(crewId, userId) — find the matching
+        //     row + remove it. If the list is now empty, show
+        //     the empty state.
+        //   updateMemberCount(crewId, delta) — update the
+        //     count in 3 places: popup's [data-detail="members-count"]
+        //     + main page's [data-crew-card][data-crew-id="<crewId>"]
+        //     data-crew-members attribute + the main page's
+        //     [data-crew-stat="members"] stat-value.
+        //
+        // All 3 helpers are wrapped in try/catch (the H5.2.1 +
+        // H5.4.1 + H5.5.1 pattern) so a buggy helper doesn't
+        // break the SSE wire.
+
+        function buildMemberRowHtml(member) {
+          if (!member) return '';
+          var name = member.name || 'Unknown';
+          var initial = (name || '?').trim().charAt(0).toUpperCase();
+          // Escape for innerHTML safety.
+          function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+          return '<div class="crew-member-row" data-user-id="' + esc(member.id) + '">' +
+            '<div class="crew-member-avatar">' + esc(initial) + '</div>' +
+            '<div class="crew-member-name">' + esc(name) + '</div>' +
+            (member.role === 'lead' ? '<span class="crew-member-role-chip is-lead">Lead</span>' : '') +
+            '<button type="button" class="crew-member-remove" data-action="remove-member" data-user-id="' + esc(member.id) + '" aria-label="Remove from crew">×</button>' +
+          '</div>';
+        }
+
+        function appendMemberRow(member) {
+          try {
+            if (!member) return;
+            // Gate: the crew detail popup must be open + match
+            // the member's crewId.
+            if (popup.hidden) return;
+            var popupCrewId = popup.getAttribute('data-crew-id');
+            if (!popupCrewId || popupCrewId !== member.crewId) return;
+            // De-dupe check: if a row with the same userId is
+            // already in the DOM, skip the insert.
+            if (popup.querySelector(
+              '[data-detail="members-list"] .crew-member-row[data-user-id="' + member.id + '"]'
+            )) return;
+            var list = popup.querySelector('[data-detail="members-list"]');
+            if (!list) return;
+            // If the list is currently showing the empty state,
+            // remove it (the new member means the list is no
+            // longer empty).
+            var emptyState = list.querySelector('.muted');
+            if (emptyState && emptyState.textContent && emptyState.textContent.indexOf('No members yet') !== -1) {
+              list.innerHTML = '';
+            }
+            var html = buildMemberRowHtml(member);
+            if (!html) return;
+            // Use DOMParser to parse the HTML (the H5.4.1
+            // pattern).
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            var newRow = doc.body.firstChild;
+            if (!newRow) return;
+            list.insertBefore(newRow, list.firstChild);
+            // Pulse the new row (reflow trick).
+            newRow.classList.remove('live-pulse');
+            void newRow.offsetWidth;
+            newRow.classList.add('live-pulse');
+            // Increment the count.
+            updateMemberCount(popupCrewId, 1);
+          } catch (_) { /* noop */ }
+        }
+
+        function removeMemberRow(crewId, userId) {
+          try {
+            if (!userId) return;
+            // Gate: the crew detail popup must be open + match
+            // the crewId.
+            if (popup.hidden) return;
+            var popupCrewId = popup.getAttribute('data-crew-id');
+            if (!popupCrewId || popupCrewId !== crewId) return;
+            var list = popup.querySelector('[data-detail="members-list"]');
+            if (!list) return;
+            var row = list.querySelector('.crew-member-row[data-user-id="' + userId + '"]');
+            if (!row) return;
+            // Pulse then remove.
+            row.classList.remove('live-pulse');
+            void row.offsetWidth;
+            row.classList.add('live-pulse');
+            // Use setTimeout to let the pulse animation play
+            // briefly before the row is removed (the visual
+            // affordance). 200ms is enough for the pulse keyframe.
+            setTimeout(function () {
+              try {
+                if (row.parentNode) row.parentNode.removeChild(row);
+                // If the list is now empty, show the empty state.
+                if (list.querySelectorAll('.crew-member-row').length === 0) {
+                  list.innerHTML = '<div class="muted" style="text-align:center;padding:16px;">No members yet. Add one to dispatch jobs to this crew.</div>';
+                }
+              } catch (_) { /* noop */ }
+            }, 200);
+            // Decrement the count.
+            updateMemberCount(crewId, -1);
+          } catch (_) { /* noop */ }
+        }
+
+        function updateMemberCount(crewId, delta) {
+          try {
+            if (!crewId) return;
+            // Update the popup's count span (if the popup is open
+            // for the matching crew).
+            if (!popup.hidden) {
+              var popupCrewId = popup.getAttribute('data-crew-id');
+              if (popupCrewId === crewId) {
+                var popupCount = popup.querySelector('[data-detail="members-count"]');
+                if (popupCount) {
+                  var currentPopup = parseInt(popupCount.textContent.replace(/[^\d-]/g, '') || '0', 10) || 0;
+                  popupCount.textContent = '(' + Math.max(0, currentPopup + delta) + ')';
+                }
+              }
+            }
+            // Update the main page's crew card (always — even if
+            // the popup is closed).
+            var card = document.querySelector('[data-crew-card][data-crew-id="' + crewId + '"]');
+            if (card) {
+              var currentAttr = parseInt(card.getAttribute('data-crew-members') || '0', 10) || 0;
+              card.setAttribute('data-crew-members', String(Math.max(0, currentAttr + delta)));
+              // Update the visible "Members" stat-value.
+              var statValue = card.querySelector('[data-crew-stat="members"]');
+              if (statValue) {
+                statValue.textContent = String(Math.max(0, currentAttr + delta));
+              }
+            }
+          } catch (_) { /* noop */ }
+        }
+
+        // Expose the 3 helpers as window.__crewPopup so the
+        // crewsRealtimeScript IIFE in lib/realtime-client.ts
+        // can call them on crew_member_added + crew_member_removed
+        // events. The H5.3.1 + H5.5.1 expose-and-wire pattern:
+        // placeholders at the top + real functions wired at the
+        // end of the IIFE.
+        window.__crewPopup = window.__crewPopup || {};
+        if (!window.__crewPopup.appendMemberRow) {
+          window.__crewPopup.appendMemberRow = function () { /* placeholder */ };
+        }
+        if (!window.__crewPopup.removeMemberRow) {
+          window.__crewPopup.removeMemberRow = function () { /* placeholder */ };
+        }
+        if (!window.__crewPopup.updateMemberCount) {
+          window.__crewPopup.updateMemberCount = function () { /* placeholder */ };
+        }
+        window.__crewPopup.appendMemberRow = appendMemberRow;
+        window.__crewPopup.removeMemberRow = removeMemberRow;
+        window.__crewPopup.updateMemberCount = updateMemberCount;
       })();
     </script>
   </div>`;
