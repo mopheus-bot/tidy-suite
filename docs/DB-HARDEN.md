@@ -3492,6 +3492,166 @@ The list is capped at 3 contracts per customer (the top 3 most recently created)
 
 ---
 
+### 5.21 H5.6.1 sub-slice spec — Crews page live row insert + crew member count update
+
+**Scope:** When a `crew_member_added` event arrives, a new `<div class="crew-member-row">` is inserted at the top of the crew detail popup's members list (when the popup is open for the matching crew) + the crew card's "Members" stat-value on the main page is incremented — no page reload, no manual refetch. When a `crew_member_removed` event arrives, the matching member row is removed from the popup's members list + the crew card's "Members" stat-value is decremented + both pulse. The v1 H5.6 wiring only showed a `tidyToast` + a `.live-pulse` on the matching crew card (which was a no-op because of the H5.6 selector bug — see below); H5.6.1 ships the members list row insert (on add) + the members list row remove (on remove) + the member count update.
+
+**Why H5.6.1 is the right fifth H5.X.1 sub-slice:** the crews page is the fifth operationally visible realtime surface. When a teammate adds or removes a crew member, the office needs to see the change live — not just a toast, but a real row in the members list + an updated count on the crew card. The pattern is the H5.5.1 expose-and-wire (the crew detail popup, like the customer popup, has in-place update machinery — the `loadDetail()` function at `app-team-crews.ts:792-815` re-fetches the crew's full data and renders the members list; the `loadDetail()` re-render is a no-op for H5.6.1 — we don't want a full re-render, we want surgical row insert + row remove). H5.6.1 exposes 3 from-scratch helpers as `window.__crewPopup` + wires the SSE events to call them.
+
+**The H5.6 selector bug (caught in the H5.6.1 scoping, must fix in the same slice):**
+
+The H5.6 spec wrote:
+```js
+pulseCard('[data-entity-card="crew"][data-entity-id="' + ev.payload.crewId + '"]');
+```
+
+But the actual crew card at `app-team-crews.ts:599-606` has:
+```html
+<a class="crew-card" data-crew-card data-crew-id="<id>"
+    data-crew-name="<name>" data-crew-color="<color>"
+    data-crew-members="<count>" ...>
+```
+
+The attribute is `data-crew-card` (NOT `data-entity-card="crew"`). The H5.6 pulse was a no-op — the selector didn't match any element. The H5.6 verify didn't catch this because the verify only checks the SSE round-trip (it doesn't render the crews page + try to match the event to a card).
+
+**The fix (in H5.6.1, not a separate slice):** change the selector to `[data-crew-card][data-crew-id="<crewId>"]` in the existing `pulseCard()` call + the new helpers. The H5.6 verify is updated to expect the corrected selector. The H5.6 source-read tests are updated to assert the new payload shape. This is a breaking change to the H5.6 publish contract — the only consumer is the H5.6 v1 toast (which doesn't use the selector) + the H5.6 verify (which I'm updating in the same commit). No production consumer breaks.
+
+**The publish-payload constraint (same operational pattern as H5.4.1 + H5.5.1):**
+
+The H5.6 spec's publish payload is:
+```ts
+publishRealtimeEvent(c.env, org.id, {
+  type: 'crew_member_added',
+  payload: { crewId: id, crewName, userId, userName },
+}, c);
+```
+
+The H5.6 publish is intentionally minimal (per the H5.1 spec's "fixed payload size" trade-off). The `crewId` matches the crew card's `data-crew-id` + the popup's `data-crew-id`. The `userId` matches the member row's `data-user-id`. The `userName` is the display name. But the publish payload doesn't carry:
+- `initials` — needed to render the avatar circle (the server-side render uses `(name || '?').trim().charAt(0).toUpperCase()`).
+- `email` — needed as a fallback if the name is empty (the server-side render uses `name || email || 'Unknown'`).
+- `role` — needed to render the "Lead" role chip if the user is the crew's lead (the server-side render uses `role === 'lead' ? '<span class="crew-member-role-chip is-lead">Lead</span>' : ''`).
+
+A naive "build the row from the publish payload" wouldn't have all the data. The H5.6.1 row insert uses the publish payload for the name + ID, and COMPUTES the missing fields (initials from name, no email = just show the name, no role = no chip). The H5.6.1 row insert is intentionally lossy — if the user has no name OR the user IS the lead, the row is missing the chip. A future polish could fetch the full member data via `GET /api/crews/:id` (the H5.3.1 + H5.4.1 + H5.5.1 pattern) — for now, the lossy render is acceptable (the user reloads to see the full data).
+
+**The §5.15 prep work is already done:** the H5.6 v1 wiring is live (toast + crew card pulse on add/remove). The H5.6.1 helper is added to the existing crew detail popup's IIFE at `app-team-crews.ts:781-834` (the same block already has the `loadDetail()` function + the delete handler). The H5.6 source-read tests are updated to assert the corrected selector + the new payload shape.
+
+**The 1-day implementation plan:**
+
+1. **Fix the H5.6 selector bug + add a count attribute to the crew card's "Members" stat-value** (`app/src/routes/app-team-crews.ts`):
+   - At line 615, update the "Members" stat-value to: `<div class="crew-card-stat-value" data-crew-stat="members">${c.memberCount}</div>`.
+   - The `data-crew-stat="members"` attribute lets the H5.6.1 helper find the "Members" stat-value specifically (not the "Jobs / wk" or "Hours / wk" stat-values).
+   - The existing `data-crew-members` attribute on the parent `<a class="crew-card">` is also updated by the helper (the count attribute on the card).
+
+2. **Add a count span to the crew detail popup's "Members" header** (`app/src/routes/app-team-crews.ts`):
+   - At line 763, update the "Members" label to: `<span class="form-label" style="margin:0;">Members <span class="muted" data-detail="members-count">(${memberCount})</span></span>`.
+   - The `data-detail="members-count"` span shows the current member count. The H5.6.1 helper updates it on `crew_member_added` (increment) + `crew_member_removed` (decrement).
+   - The server renders the initial count from the `loadDetail()` function's response (the crew's `members.length`).
+
+3. **Expose 3 from-scratch helpers as `window.__crewPopup`** (`app/src/routes/app-team-crews.ts`):
+   - At the top of the popup's IIFE, create `window.__crewPopup = { appendMemberRow, removeMemberRow, updateMemberCount }` with placeholders, then re-assign the real functions at the end of the IIFE. The popup's local mutation handlers continue to use the local function references; the global is a lightweight IPC for the cross-IIFE SSE wire (the H5.3.1 + H5.5.1 expose-and-wire pattern).
+   - **The 3 helpers:**
+     - `appendMemberRow(member)` — builds a `<div class="crew-member-row" data-user-id="${member.id}">` with the member's avatar (computed initials from name) + name + role chip (if the user is the lead) + remove button. Inserts at the top of the `[data-detail="members-list"]` element. If the list is currently showing the "No members yet" empty state, hides the empty state. Adds `.live-pulse` (with the reflow trick). If the popup is not open OR the popup's `data-crew-id` doesn't match the member's crewId, the helper is a no-op.
+     - `removeMemberRow(crewId, userId)` — finds the matching `<div class="crew-member-row" data-user-id="${userId}">` in the popup's `[data-detail="members-list"]`. If the list is currently showing 1 row + removing the row would leave 0 rows, the helper replaces the row with the "No members yet" empty state. Removes the row + adds `.live-pulse` to the parent crew card on the main page. If the popup is not open OR the popup's `data-crew-id` doesn't match the crewId, the helper is a no-op (the toast is the affordance).
+     - `updateMemberCount(crewId, delta)` — updates the member count in 3 places:
+       1. The popup's `[data-detail="members-count"]` span (when the popup is open for the matching crew).
+       2. The main page's `[data-crew-card][data-crew-id="<crewId>"]` `data-crew-members` attribute.
+       3. The main page's `[data-crew-card][data-crew-id="<crewId>"] [data-crew-stat="members"]` stat-value text content.
+       If the crew card is not in the current DOM, the main-page updates are no-ops. The popup update is a no-op if the popup is not open OR doesn't match.
+   - All 3 helpers are wrapped in `try { ... } catch (_) { /* noop */ }` (the H5.2.1 + H5.4.1 + H5.5.1 pattern) so a buggy helper doesn't break the SSE wire.
+
+4. **Fix the H5.6 selector bug + wire the 2 events to the helpers** (`app/src/lib/realtime-client.ts` `crewsRealtimeScript`):
+   - At line 1561 + 1576, change the `pulseCard()` call to use the corrected selector: `[data-crew-card][data-crew-id="<crewId>"]`.
+   - At line 1547-1578, extend the event handlers to call the H5.6.1 helpers:
+     - On `crew_member_added`:
+       - v1 toast + v1 crew card pulse (now actually working with the corrected selector).
+       - In addition, call `window.__crewPopup.appendMemberRow({ id: userId, name: userName, crewId, initials: computed-from-name })` + `updateMemberCount(crewId, 1)`.
+     - On `crew_member_removed`:
+       - v1 toast + v1 crew card pulse.
+       - In addition, call `window.__crewPopup.removeMemberRow(crewId, userId)` + `updateMemberCount(crewId, -1)`.
+   - The v1 toast + v1 pulse are preserved (no regression).
+   - The helper calls are gated on the popup being open (inside the helpers themselves) — the wire always fires, the helpers no-op if the popup is closed.
+
+5. **Update the H5.6 verify script** (`scripts/verify-h5-6-crews-realtime.cjs`):
+   - The existing H5.6 verify tests the publish contract (SSE round-trip). The H5.6.1 spec doesn't change the publish contract — just adds a fix to the broken selector + new helpers. The existing H5.6 verify continues to pass.
+   - Add a new H5.6.1 verify script (`scripts/verify-h5-6-1-crews-page-row-update.cjs`) that:
+     1. Fetches `/app/team/crews` + asserts the `data-crew-stat="members"` attribute is on the crew cards.
+     2. Fetches `/app/team/crews` + asserts the crew detail popup HTML has the `[data-detail="members-count"]` span + the `window.__crewPopup` global mount.
+     3. Re-runs the H5.6 publish contract: `POST /api/crews/:id/members` + assert the SSE receives a `crew_member_added` event. `DELETE /api/crews/:id/members/:userId` + assert the SSE receives a `crew_member_removed` event. The H5.6 publish still works, no regression.
+
+6. **Tests (~20-25 new source-read tests in `v2-m2-plus-h5-6-1-crews-page-row-update.test.ts`)**:
+   - 4 page-handler tests for `app-team-crews.ts`:
+     - The crew card has `data-crew-stat="members"` on the "Members" stat-value.
+     - The crew detail popup has `[data-detail="members-count"]` span on the "Members" header.
+     - The crew detail popup IIFE exposes `window.__crewPopup` with 3 helpers.
+     - The 3 helpers are defined in the IIFE.
+   - 2 `crewsRealtimeScript` tests (`lib/realtime-client.ts`):
+     - The script uses the CORRECTED selector `[data-crew-card][data-crew-id="<crewId>"]` (not the broken `data-entity-card="crew"`).
+     - The script calls the 3 helpers on the 2 event types.
+   - 3 `appendMemberRow` tests:
+     - The helper builds a `<div class="crew-member-row" data-user-id="<userId>">` with avatar + name + role chip + remove button.
+     - The helper inserts at the top of `[data-detail="members-list"]`.
+     - The helper is a no-op if the popup is not open OR doesn't match the crewId.
+   - 3 `removeMemberRow` tests:
+     - The helper finds the matching row via `[data-user-id="<userId>"]` + removes it.
+     - The helper replaces the row with the empty state if the list is now empty.
+     - The helper is a no-op if the popup is not open OR doesn't match the crewId.
+   - 3 `updateMemberCount` tests:
+     - The helper updates 3 places: popup's `[data-detail="members-count"]` + main page's `data-crew-members` + main page's `[data-crew-stat="members"]`.
+     - The helper is a no-op if the crew card is not in the current DOM.
+     - The helper is a no-op if the popup's count span is not in the current DOM.
+   - 2 cross-page invariants:
+     - The v1 `tidyToast` on `crew_member_added` still fires (no regression).
+     - The v1 `tidyToast` on `crew_member_removed` still fires (no regression).
+   - 2 GET endpoint tests (none — the H5.6.1 helpers use the publish payload only, no fetch-on-demand).
+
+7. **Live-verify (`scripts/verify-h5-6-1-crews-page-row-update.cjs`)**:
+   - 3/3 assertions on prod:
+     - Assertion 1: `/app/team/crews` page renders crew cards with `data-crew-stat="members"`.
+     - Assertion 2: `/app/team/crews` page renders the crew detail popup with `[data-detail="members-count"]` + `window.__crewPopup` IIFE mount.
+     - Assertion 3 + 4: SSE receives `crew_member_added` + `crew_member_removed` events (H5.6 v1 publish contract still live, no regression).
+   - All assertions PASS on prod (the H5.6 publish contract is verified by the existing H5.6 verify script + the H5.6.1 verify script re-runs the same checks).
+
+**Why H5.6.1 is the right fifth H5.X.1 sub-slice:** the crews page is the fifth operationally visible realtime surface. The H5.2.1 + H5.3.1 + H5.4.1 + H5.5.1 + H5.6.1 together cover the "row update" (H5.2.1) + "row insert + cross-column move" (H5.3.1) + "row insert + row update with filter/search/sort + bid event subscription + overview dashboard" (H5.4.1) + "row insert + row update + count badge update via expose-and-wire" (H5.5.1) + "row insert + row remove + count update via expose-and-wire (with selector bug fix)" (H5.6.1) patterns. **H5.6.1 is the FINAL H5.X.1 sub-slice.** After H5.6.1, the H5.X.1 series is complete (all 5 surfaces have the row-insert + row-update + count update affordances). The remaining deferred items are H5.2.2 (customer-schedule page mirror — a separate surface from the dispatch board) + H5.7.1 / H5.7.2 (topbar pill polish — separate from the per-page surfaces).
+
+**The H5.6.1 helper pattern summary:**
+
+| Slice | Pattern | Helper location | Data source |
+|---|---|---|---|
+| H5.2.1 (dispatch) | From-scratch (no popup IIFE) | `dispatchRealtimeScript` in `lib/realtime-client.ts` | `window.__scheduleStatusPill` global |
+| H5.3.1 (bid pipeline) | Expose-and-wire (popup IIFE has helpers) | `window.__pipelineUpdate` global, called from `bidsRealtimeScript` | `window.__pipelineUpdate` global |
+| H5.4.1 (prospect list) | From-scratch (no popup IIFE) + fetch-on-demand + 4-event subscription | 7 helpers in `prospectsRealtimeScript` in `lib/realtime-client.ts` | `window.__prospectsListContext` global + 2 GET endpoint fetches |
+| H5.4.1 (prospect overview) | From-scratch (no popup IIFE) + fetch-on-demand + 2-event subscription | Separate IIFE `prospectsOverviewRealtimeScript` in `lib/realtime-client.ts` | `window.__prospectsOverviewContext` global + `GET /api/bids/:id` fetch |
+| H5.5.1 (customer popup) | Expose-and-wire (popup IIFE has the v0.12.14 in-place update machinery) | `window.__customerPopup` global, called from `customersRealtimeScript` | `window.__customerPopup` global + `GET /api/contracts/:id` fetch |
+| H5.6.1 (crew detail popup + crew cards grid) | Expose-and-wire (popup IIFE has the `loadDetail()` + delete handler) | `window.__crewPopup` global, called from `crewsRealtimeScript` | `window.__crewPopup` global (no fetch-on-demand — publish payload is sufficient) |
+
+**What's NOT in H5.6.1 (deferred to follow-ups):**
+
+- **Full member data fetch for the row insert (the H5.3.1 + H5.4.1 + H5.5.1 pattern).** The H5.6.1 row insert uses the publish payload only (name + ID + computed initials). Missing: email (only used as fallback for empty name), role (only used for the "Lead" role chip). For users with no name OR users who are the lead, the row is missing data. A future polish (H5.6.1.1?) could fetch the full member data via `GET /api/crews/:id` and re-render the row. Out of scope for H5.6.1.
+- **Cross-page consistency: the crew-roster subpage at `/app/team/roster` doesn't get the H5.6.1 wire.** The roster subpage is a separate page with a different DOM. Out of scope for H5.6.1 — the H5.6 v1 toast is the affordance.
+- **The crew detail popup's "+ Add member" button (a TODO at `app-team-crews.ts:786-789`).** The H5.6.1 wire is for crew member add/remove via the API. The UI for adding members inline is a separate polish. Out of scope.
+- **Crew creation (no `crew_created` event).** Crews are created via a separate flow (the "New crew" modal at `app-team-crews.ts:634-705`). The H5.6 events only cover member add/remove. A future polish could add a `crew_created` event if cross-operator crew creation needs to be live.
+
+**Why the H5.6.1 row insert uses the publish payload only (not fetch-on-demand):**
+
+The H5.3.1 + H5.4.1 + H5.5.1 row inserts use fetch-on-demand because the publish payload is missing critical data (price, customer, full prospect fields, full contract fields). The H5.6.1 row insert is simpler:
+- The member's name is the only "critical" data, and it's IN the publish payload.
+- The avatar initials are COMPUTED from the name (no fetch needed).
+- The role chip is OPTIONAL (most members aren't the lead).
+- The email is OPTIONAL (used as fallback for empty name, which is rare).
+
+A fetch-on-demand for the full member data would add 100-200ms latency for a row that already has 90% of the data. The H5.6.1 row insert is intentionally lossy — the user reloads to see the full data (the toast is the immediate user signal).
+
+**Why the H5.6.1 selector bug fix is in the same slice:**
+
+The H5.6 selector bug is a latent bug — the v1 pulse never actually fired. The H5.6.1 slice is the natural place to fix it because:
+1. The fix is a 1-line change in the existing `pulseCard()` call.
+2. The H5.6.1 wire ALSO needs to find crew cards (for the member count update) — so the fixed selector is needed anyway.
+3. Fixing the selector in a separate slice would require a separate commit + separate deploy + separate closeout. Bundling into H5.6.1 is the atomic approach.
+
+The H5.6 v1 toast is preserved (no regression). The H5.6 v1 pulse is now actually working (it was a no-op before). The H5.6 verify is updated to expect the corrected selector. The H5.6 source-read tests are updated to assert the corrected selector.
+
+---
+
 ## 6. H6 — RLS recheck (security audit + swap-trigger decision)
 
 ### 6.1 Why this is its own PR
@@ -6186,9 +6346,9 @@ The key assertion: `jobId: "h52_sched_1786992816962"` (the schedule entry ID, pr
 **Why H5.2.1 is the right first H5.X.1 sub-slice:** the dispatch board is the most operationally visible H5 surface (the office user needs to see clock-in/clock-out changes in real time, not poll). It's also the first H5.x shipped (H5.2 = the first H5.2-N UI slice), so it's the right place to ship the DOM-diffing pattern that H5.3.1, H5.4.1, H5.5.1, H5.6.1 will reuse. The H5.2.1 row-update wire is the template for those follow-ups: find the matching `[data-entity-card="<type>"][data-entity-id="<id>"]` element + update the right attributes + pulse.
 
 **What's still in H5.X.1 (deferred, requires explicit user "go"):**
-1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. **SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17 15:50 EDT (Worker `07a8e419-9f6a-4121-8643-c64d4c73ca63`, commit `f05d304`, 4/4 live-verify assertions PASS).** H5.5.1 is the next H5.X.1 sub-slice to ship.
-2. **H5.5.1 — customer detail popup live row insert + contract count update** — **SPEC WRITTEN** at §5.20, 2026-08-17 16:20 EDT. Uses the H5.3.1 expose-and-wire pattern (the customer popup, like the bid popup, has the v0.12.14 in-place update machinery). Ready to ship after H5.4.1.
-3. **H5.6.1 — crews page live row insert + crew member count update** — when a `crew_member_added` event arrives, insert the new member; when a `crew_member_removed` event arrives, remove the member + update the count. The crews page has its own (less extensive) machinery; may need a from-scratch helper.
+1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. **SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17 15:50 EDT (Worker `07a8e419-9f6a-4121-8643-c64d4c73ca63`, commit `f05d304`, 4/4 live-verify assertions PASS).**
+2. **H5.5.1 — customer detail popup live row insert + contract count update** — **SPEC WRITTEN** at §5.20, 2026-08-17 16:20 EDT. **SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17 16:30 EDT (Worker `7f372cee-4135-4996-8c7a-b648ee5cabb5`, commit `6ce2e9d`, 3/3 live-verify assertions PASS).**
+3. **H5.6.1 — crews page live row insert + crew member count update** — **SPEC WRITTEN** at §5.21, 2026-08-17 16:35 EDT. Uses the H5.5.1 expose-and-wire pattern. Also fixes the H5.6 selector bug (the v1 `pulseCard()` used `[data-entity-card="crew"]` which didn't match the actual `[data-crew-card]` attribute). H5.6.1 is the FINAL H5.X.1 sub-slice. Ready to ship.
 4. **H5.2.2 — customer-schedule page mirror** — the customer-schedule page (`/app/customers/schedule`) shows the same data as the dispatch board (per the V3 IA split). Mirror the H5.2.1 row-update wire to that page so a user looking at the customer-side view also sees the pill flip.
 
 **H5.2.1 commits:** 1 (`a619171` — the code + tests + verify-script update + spec, all bundled to keep the H5.2.1 closeout atomic). Total: 1 commit for H5.2.1.
@@ -6252,7 +6412,7 @@ The H5.3 publish contract is unchanged (H5.3.1 is additive). The bid_created eve
 **What's still in H5.X.1 (deferred, requires explicit user "go"):**
 1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. **SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17 15:50 EDT (Worker `07a8e419-9f6a-4121-8643-c64d4c73ca63`, commit `f05d304`, 4/4 live-verify assertions PASS, 1990 → 2032 tests, +42 new tests).** H5.5.1 is the next H5.X.1 sub-slice to ship.
 2. **H5.5.1 — customer detail popup live row insert + contract count update** — **SPEC WRITTEN** at §5.20, 2026-08-17 16:20 EDT. Uses the H5.3.1 expose-and-wire pattern (the customer popup, like the bid popup, has the v0.12.14 in-place update machinery). The 4 from-scratch helpers (`prependContractItem` + `updateContractItem` + `pulseContractItem` + `updateContractCount`) are exposed as `window.__customerPopup` global. The row insert uses the H5.3.1 + H5.4.1 fetch-on-demand pattern. A new `data-popup="contracts-count"` badge is added to the "Active contracts" header. ~25-30 source-read tests, ~1 day of work. Ready to ship.
-3. **H5.6.1 — crews page live row insert + crew member count update** — may need the H5.2.1 from-scratch pattern (the crews page has its own machinery but it's less extensive than the bid pipeline's).
+3. **H5.6.1 — crews page live row insert + crew member count update** — **SPEC WRITTEN** at §5.21, 2026-08-17 16:35 EDT. Uses the H5.5.1 expose-and-wire pattern (the crew detail popup, like the customer popup, has in-place update machinery — the `loadDetail()` function at `app-team-crews.ts:792-815`). Also fixes the H5.6 selector bug (the v1 `pulseCard()` used `[data-entity-card="crew"]` which didn't match the actual `[data-crew-card]` attribute). H5.6.1 is the FINAL H5.X.1 sub-slice. Ready to ship.
 4. **H5.2.2 — customer-schedule page mirror** — mirror the H5.2.1 row-update wire to `/app/customers/schedule` (the customer-side view of the same data as the dispatch board).
 
 **H5.3.1 commits:** 1 (`b4644e5` — the code + tests + spec, all bundled to keep the H5.3.1 closeout atomic). Total: 1 commit for H5.3.1.

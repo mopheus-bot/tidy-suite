@@ -166,9 +166,13 @@ describe('H5.6 — crewsRealtimeScript emits the right inline JS', () => {
     );
   });
 
-  it('pulses the matching [data-entity-card="crew"] element on add/remove', () => {
+  it('pulses the matching [data-crew-card][data-crew-id] element on add/remove (corrected selector per H5.6.1)', () => {
+    // H5.6 v1 used [data-entity-card="crew"] which didn't
+    // match the actual [data-crew-card] attribute — the
+    // pulse was a no-op. H5.6.1 fixes the selector to
+    // [data-crew-card][data-crew-id="<crewId>"].
     expect(REALTIME_CLIENT_TS).toMatch(
-      /crewsRealtimeScript[\s\S]*?data-entity-card="crew"[\s\S]*?data-entity-id/
+      /crewsRealtimeScript[\s\S]*?data-crew-card[\s\S]*?data-crew-id/
     );
     expect(REALTIME_CLIENT_TS).toMatch(
       /crewsRealtimeScript[\s\S]*?classList\.add\(['"]live-pulse['"]\)/

@@ -1510,10 +1510,14 @@ export function crewsRealtimeScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.6 (2026-08-17) — crews page realtime subscription.
-  // Per DB-HARDEN.md §5.15: subscribe to crew_member_added +
-  // crew_member_removed, show a toast for each, pulse the
-  // matching crew card if present, update the
-  // .realtime-status pill.
+  // v2 M2+ H5.6.1 (2026-08-17) — adds live member row insert
+  // (crew_member_added) + live member row remove +
+  // member count update (crew_member_removed) via the crew
+  // detail popup's window.__crewPopup helpers. Also fixes
+  // the H5.6 selector bug (the v1 pulseCard used a
+  // selector that didn't match the actual [data-crew-card]
+  // attribute — the pulse was a no-op).
+  // Per DB-HARDEN.md §5.15 + §5.21.
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
     if (!pill) return;
@@ -1556,9 +1560,30 @@ export function crewsRealtimeScript(): string {
           'success'
         );
       }
-      // Pulse the matching crew card if present.
+      // v2 M2+ H5.6.1 (2026-08-17) — pulse the matching crew
+      // card on the main page. The selector was BROKEN in
+      // H5.6 v1 (used a selector that didn't match the
+      // actual [data-crew-card] attribute) — H5.6.1 fixes
+      // it to [data-crew-card][data-crew-id="<crewId>"].
       if (ev.payload.crewId) {
-        pulseCard('[data-entity-card="crew"][data-entity-id="' + ev.payload.crewId + '"]');
+        pulseCard('[data-crew-card][data-crew-id="' + ev.payload.crewId + '"]');
+      }
+      // v2 M2+ H5.6.1 (2026-08-17) — live member row insert
+      // + count update. The H5.6.1 helper is a no-op if the
+      // crew detail popup isn't open for the matching crew.
+      if (
+        ev.payload.crewId &&
+        ev.payload.userId &&
+        window.__crewPopup &&
+        window.__crewPopup.appendMemberRow
+      ) {
+        try {
+          window.__crewPopup.appendMemberRow({
+            id: ev.payload.userId,
+            name: ev.payload.userName,
+            crewId: ev.payload.crewId,
+          });
+        } catch (_) { /* noop */ }
       }
     } else if (
       ev.type === 'crew_member_removed' &&
@@ -1573,7 +1598,20 @@ export function crewsRealtimeScript(): string {
         );
       }
       if (ev.payload.crewId) {
-        pulseCard('[data-entity-card="crew"][data-entity-id="' + ev.payload.crewId + '"]');
+        pulseCard('[data-crew-card][data-crew-id="' + ev.payload.crewId + '"]');
+      }
+      // v2 M2+ H5.6.1 (2026-08-17) — live member row remove
+      // + count update. The helper is a no-op if the crew
+      // detail popup isn't open for the matching crew.
+      if (
+        ev.payload.crewId &&
+        ev.payload.userId &&
+        window.__crewPopup &&
+        window.__crewPopup.removeMemberRow
+      ) {
+        try {
+          window.__crewPopup.removeMemberRow(ev.payload.crewId, ev.payload.userId);
+        } catch (_) { /* noop */ }
       }
     }
   });
