@@ -27,6 +27,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
+import { prospectsOverviewRealtimeScript } from '../lib/realtime-client';
 
 // IA-V3 PR-B (2026-08-14): Variables.user is nullable
 // (SessionUser | null) to match `loadUserOrgs`'s expected Context
@@ -164,6 +165,12 @@ appProspectsOverview.get('/', async (c) => {
         <p class="page-sub">The section home for winning new work. ${escape(String(funnelTotal))} bid${funnelTotal === 1 ? '' : 's'} total.</p>
       </div>
       <div class="action-bar">
+        ${'' /* v2 M2+ H5.4.1 (2026-08-17) — prospects overview
+          realtime status pill. Updated by the inline
+          prospectsOverviewRealtimeScript() below as the
+          EventSource state changes (connecting / open /
+          closed). Per DB-HARDEN.md §5.19 (H5.4.1 spec). */}
+        <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
         <a class="dash-empty-cta" href="/app/prospects/bids/generator">+ New bid</a>
         <a class="dash-btn-ghost" href="/app/prospects/bids">View all bids</a>
       </div>
@@ -216,7 +223,20 @@ appProspectsOverview.get('/', async (c) => {
         </section>
       </div>
     </div>
-  </div>`;
+  </div>
+
+  ${'' /* v2 M2+ H5.4.1 (2026-08-17) — inline the prospects
+    overview context (initial funnel counts + active/recent
+    bid IDs) so the prospectsOverviewRealtimeScript IIFE
+    can read it + update the funnel + lists on bid events.
+    Per DB-HARDEN.md §5.19 (H5.4.1 spec). */}
+  <script>window.__prospectsOverviewContext = ${JSON.stringify({
+    funnelCounts: { draft: funnelCounts.draft, sent: funnelCounts.sent, viewed: funnelCounts.viewed, won: funnelCounts.won, lost: funnelCounts.lost },
+    activeBidIds: activeBids.map((b) => b.id),
+    recentBidIds: recentBids.map((b) => b.id),
+  })};</script>
+
+  ${prospectsOverviewRealtimeScript()}`;
 
   return c.html(renderShell({
     title: 'Prospects — Tidy',

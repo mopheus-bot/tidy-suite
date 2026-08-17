@@ -762,6 +762,14 @@ appProspects.get('/', async (c) => {
     </script>
     ${entityPopupScript({ entityName: 'prospect', queryParam: 'prospect', apiPrefix: '/api/prospects', supportsCreate: true, renderBody: () => '', renderActions: () => '' } satisfies EntityPopupConfig)}
 
+    ${'' /* v2 M2+ H5.4.1 (2026-08-17) — inline the prospects list
+      context (filter / search / sort state) so the
+      prospectsRealtimeScript IIFE can read it + decide
+      whether to insert a new row (the H5.4.1 binary-search
+      insert) + where to insert (top vs sorted position).
+      Per DB-HARDEN.md §5.19 (H5.4.1 spec). */}
+    <script>window.__prospectsListContext = ${JSON.stringify({ hasStatusFilter: validStatus !== null, hasSearch: q !== null && q.length > 0, sort: `${sort}-${dir}` })};</script>
+
     ${prospectsRealtimeScript()}
   `;
 

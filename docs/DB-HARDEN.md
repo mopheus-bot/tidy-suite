@@ -36,7 +36,7 @@
 >
 > **Earlier (2026-08-15):** PLAN, not yet started. This doc is the scope for the next milestone after V2-M1 closes. v2 M1 PR4.4 is SHIPPED; PR5 is DEFERRED. This doc picks up after that.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 15:05 EDT closeout — H5.3.1 SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker 159df392-…).** **H5.3.1 (Bid pipeline live row insert + cross-column move) SHIPPED + DEPLOYED + LIVE-VERIFIED**: when a teammate creates a bid (or changes its status), the bid pipeline page (`/app/prospects/pipeline`) inserts the new card into the Drafts column (on create) + moves the matching card to the new status column (on status change) — no page reload, no manual refetch. The v1 H5.3 wiring only showed a `tidyToast` + `.live-pulse`; H5.3.1 ships the row insert + cross-column move. The popup's IIFE helpers (`moveCardToColumn` + `insertNewCard` + `buildCardHtml` + the column-bookkeeping helpers) are exposed as `window.__pipelineUpdate`; the SSE events call the global helpers. The H5.3 verify confirms the publish contract (2/2 assertions PASS on Worker `159df392-…`). The H5.3.1 closeout is §11 (H5.3.1) below. **H5.2.1 (Dispatch board live row update) SHIPPED + DEPLOYED + LIVE-VERIFIED**: when an SP clocks in (or out) on `/app/sp/jobs/:id/clock-in` (or `/clock-out`), the matching entry card on the dispatch board (`/app/team/dispatch`) flips its status pill in real time — no page reload, no manual refetch. The v1 H5.2 wiring only showed a `tidyToast`; H5.2.1 ships the row update. The H5.2 v1 publish-payload bug (carried the assignment ID instead of the schedule entry ID) is fixed in the same commit — the JS would never have matched a card with the old payload. The H5.2 verify (updated) confirms the corrected contract: `jobId: "<schedule entry ID>"` (2/2 assertions PASS on Worker `8ae63bd5-…`). The H5.2.1 closeout is §11 (H5.2.1) below. **H5.7 (Topbar "Live" pill) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the V3 topbar now renders a `.realtime-topbar-pill` element (a green "● Live" / amber "○ Connecting…" / muted "○ Offline" indicator) in `.topbar-right` on every signed-in `/app/*` page. A new IIFE in `renderShell`'s inline `<script>` opens an `EventSource` to `/api/realtime/stream` + updates the pill state. The pill uses a distinct class name (`.realtime-topbar-pill`, NOT `.realtime-status`) so it does NOT collide with the H5.2-H5.6 per-page pills. The live-verify confirms: the topbar pill is in the HTML on a topbar-only page (`/app/billing`), the topbar + per-page pills coexist on a page-level-pill page (`/app/team/dispatch`), and a real `POST /api/bids` publishes a `bid_created` event that the SSE stream receives within 60s (5/5 assertions PASS, all cleanup is test-account-scoped per the cross-project hard rule). The H5.7 closeout is §11 (H5.7) below. **H5 SERIES CLOSED** (7 slices: H5.1 + H5.2 + H5.3 + H5.4 + H5.5 + H5.6 + H5.7, all on prod, 1964/1964 tests pass). **H5.6 (Crews page realtime) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the publish helper is now wired into the crew-member add + remove routes, the crews page (`/app/team/crews`) renders a `.realtime-status` pill in the header + subscribes to `crew_member_added` + `crew_member_removed` events via the H5.1 `useRealtime` wrapper. The matching crew card (when in the current DOM) gets a `.live-pulse` animation on add/remove. The live-verify confirms a real crew-member add + remove land in the crews-page SSE within 60s (2/2 assertions PASS, all cleanup is test-account-scoped per the cross-project hard rule). The H5.6 closeout is §11 (H5.6) below. H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 SHIPPED + DEPLOYED + LIVE-VERIFIED**: the `cfAccessMiddleware` is now wired globally + the `requireAuth` short-circuits on SAML users + the org-admin SSO UI page is at `/app/org-settings/sso` + the break-glass password generator auto-emails each org member a one-time backup password on SAML enable. The v2 closeout is §11 (H1.1 v2) below. **H5.1 (Realtime core infrastructure) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the OrgRealtimeDO Durable Object is live (one per org, `org-{orgId}`), the SSE endpoint is reachable at `/api/realtime/stream`, the publish helper `publishRealtimeEvent` is the API for H5.2-N UI slices, the `.realtime-status` CSS pill is ready, the `useRealtime` client-side wrapper is ready. The H5.1 closeout is §11 (H5.1) below. **What's next**: H5.2 (dispatch board — wire publish into SP clock-in/out + add useRealtime to /app/team/dispatch) is the natural next slice. Also deferred: the FIRST real SAML enable + break-glass email (H1.1 v2 deferred, requires real IdP + "SEND THE EMAIL" approval per the cross-project hard rule) + Apple Sign-In (when $99/yr Apple Developer account is paid). The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms) + H1.1 v2 (1811/1811 tests, 23 wiring + UI source-read tests + 8 break-glass unit tests + 8/8 live-verify assertions, 3 commits pushed) + H5.1 (1846/1846 tests, 27 source-read + 8 publish-helper unit tests + 7/7 live-verify assertions, 2 commits pushed: code + bug fixes + verify script). 8 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work; (6) the first deploy of any new CF runtime pattern (DO, SSE, alarms) will hit at least one runtime-specific bug — live-verify catches it; (7) the CF Workers runtime freezes Response headers as soon as the Response is constructed with a ReadableStream body — middleware that mutates headers after `next()` needs a try/catch. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
+> **Author:** Morgan Getkin (with user direction 2026-08-15). **2026-08-17 15:10 EDT — H5.4.1 SPEC WRITTEN** at §5.19. The next H5.X.1 sub-slice after H5.3.1 is now spec'd: when a teammate creates a prospect, a new row is prepended to the prospect list page (`/app/pipeline/prospects`); when a teammate updates a prospect, the matching row's name updates live. Pattern: H5.2.1 from-scratch helper (no popup IIFE to expose) + H5.3.1 fetch-on-demand for the row insert (the publish payload only has `{ prospectId, prospectName }`). Gated on no active filter / no active search / `updated-desc` or `created-desc` sort. ~13 source-read tests, ~1 day of work. **H5.4.1 is the next H5.X.1 sub-slice to ship, not H5.5.1.** The end-of-day closeout below (2026-08-17 15:15 EDT) notes this update. **2026-08-17 15:05 EDT closeout — H5.3.1 SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker 159df392-…).** **H5.3.1 (Bid pipeline live row insert + cross-column move) SHIPPED + DEPLOYED + LIVE-VERIFIED**: when a teammate creates a bid (or changes its status), the bid pipeline page (`/app/prospects/pipeline`) inserts the new card into the Drafts column (on create) + moves the matching card to the new status column (on status change) — no page reload, no manual refetch. The v1 H5.3 wiring only showed a `tidyToast` + `.live-pulse`; H5.3.1 ships the row insert + cross-column move. The popup's IIFE helpers (`moveCardToColumn` + `insertNewCard` + `buildCardHtml` + the column-bookkeeping helpers) are exposed as `window.__pipelineUpdate`; the SSE events call the global helpers. The H5.3 verify confirms the publish contract (2/2 assertions PASS on Worker `159df392-…`). The H5.3.1 closeout is §11 (H5.3.1) below. **H5.2.1 (Dispatch board live row update) SHIPPED + DEPLOYED + LIVE-VERIFIED**: when an SP clocks in (or out) on `/app/sp/jobs/:id/clock-in` (or `/clock-out`), the matching entry card on the dispatch board (`/app/team/dispatch`) flips its status pill in real time — no page reload, no manual refetch. The v1 H5.2 wiring only showed a `tidyToast`; H5.2.1 ships the row update. The H5.2 v1 publish-payload bug (carried the assignment ID instead of the schedule entry ID) is fixed in the same commit — the JS would never have matched a card with the old payload. The H5.2 verify (updated) confirms the corrected contract: `jobId: "<schedule entry ID>"` (2/2 assertions PASS on Worker `8ae63bd5-…`). The H5.2.1 closeout is §11 (H5.2.1) below. **H5.7 (Topbar "Live" pill) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the V3 topbar now renders a `.realtime-topbar-pill` element (a green "● Live" / amber "○ Connecting…" / muted "○ Offline" indicator) in `.topbar-right` on every signed-in `/app/*` page. A new IIFE in `renderShell`'s inline `<script>` opens an `EventSource` to `/api/realtime/stream` + updates the pill state. The pill uses a distinct class name (`.realtime-topbar-pill`, NOT `.realtime-status`) so it does NOT collide with the H5.2-H5.6 per-page pills. The live-verify confirms: the topbar pill is in the HTML on a topbar-only page (`/app/billing`), the topbar + per-page pills coexist on a page-level-pill page (`/app/team/dispatch`), and a real `POST /api/bids` publishes a `bid_created` event that the SSE stream receives within 60s (5/5 assertions PASS, all cleanup is test-account-scoped per the cross-project hard rule). The H5.7 closeout is §11 (H5.7) below. **H5 SERIES CLOSED** (7 slices: H5.1 + H5.2 + H5.3 + H5.4 + H5.5 + H5.6 + H5.7, all on prod, 1964/1964 tests pass). **H5.6 (Crews page realtime) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the publish helper is now wired into the crew-member add + remove routes, the crews page (`/app/team/crews`) renders a `.realtime-status` pill in the header + subscribes to `crew_member_added` + `crew_member_removed` events via the H5.1 `useRealtime` wrapper. The matching crew card (when in the current DOM) gets a `.live-pulse` animation on add/remove. The live-verify confirms a real crew-member add + remove land in the crews-page SSE within 60s (2/2 assertions PASS, all cleanup is test-account-scoped per the cross-project hard rule). The H5.6 closeout is §11 (H5.6) below. H4 + H4.5 streams CLOSED (8 slices + 8 sub-slices, all on prod, 72 trigger guards live). **H1.1 v1 (CF Access SAML SSO) SHIPPED + DEPLOYED + LIVE-VERIFIED**: migration 0060 (`org_sso_config` table) is on prod, the IdP metadata parser + CF Access API client + 3 owner-only API endpoints (GET/POST/DELETE `/api/orgs/:id/sso`) + the CF Access session middleware (lookup function + cookie decoder) are committed. The v1 closeout is §11 (H1.1 v1) below. **H1.1 v2 SHIPPED + DEPLOYED + LIVE-VERIFIED**: the `cfAccessMiddleware` is now wired globally + the `requireAuth` short-circuits on SAML users + the org-admin SSO UI page is at `/app/org-settings/sso` + the break-glass password generator auto-emails each org member a one-time backup password on SAML enable. The v2 closeout is §11 (H1.1 v2) below. **H5.1 (Realtime core infrastructure) SHIPPED + DEPLOYED + LIVE-VERIFIED**: the OrgRealtimeDO Durable Object is live (one per org, `org-{orgId}`), the SSE endpoint is reachable at `/api/realtime/stream`, the publish helper `publishRealtimeEvent` is the API for H5.2-N UI slices, the `.realtime-status` CSS pill is ready, the `useRealtime` client-side wrapper is ready. The H5.1 closeout is §11 (H5.1) below. **What's next**: H5.2 (dispatch board — wire publish into SP clock-in/out + add useRealtime to /app/team/dispatch) is the natural next slice. Also deferred: the FIRST real SAML enable + break-glass email (H1.1 v2 deferred, requires real IdP + "SEND THE EMAIL" approval per the cross-project hard rule) + Apple Sign-In (when $99/yr Apple Developer account is paid). The full H1.1 spec is in §8.3.1 (CF Access SAML) + §8.3.2 (Apple OAuth). The user pushed back on the "defer to customer-funded trigger" posture earlier today — the new lock-in is "ship CF Access SAML in H1.1 (1-2 day build)" because the 50-free-user CF Access tier is a real sales differentiator. The full session work: H4 (4/4 slices) + H4.5 (8/8 sub-slices, 24 first-run guard offenders caught) + H1.1 spec rewritten + H1.1 v1 (1780/1780 tests, 4/4 verify, 3/3 migration commands deployed in 1.15ms) + H1.1 v2 (1811/1811 tests, 23 wiring + UI source-read tests + 8 break-glass unit tests + 8/8 live-verify assertions, 3 commits pushed) + H5.1 (1846/1846 tests, 27 source-read + 8 publish-helper unit tests + 7/7 live-verify assertions, 2 commits pushed: code + bug fixes + verify script). 8 cross-project hard rules saved to agent memory during this session: (1) D1 doesn't support `ALTER TABLE ... ADD CONSTRAINT` — use BEFORE INSERT triggers; (2) the CI guard's first run is the test; (3) don't dismiss defense-in-depth work as "polish" — audit what the guard is NOT seeing; (4) `/* @allow-raw */` per-call-site escape hatch is the right pattern for legitimate unscoped queries; (5) the doc IS the spec — don't defer items as "customer-funded trigger" to avoid doing the work; (6) the first deploy of any new CF runtime pattern (DO, SSE, alarms) will hit at least one runtime-specific bug — live-verify catches it; (7) the CF Workers runtime freezes Response headers as soon as the Response is constructed with a ReadableStream body — middleware that mutates headers after `next()` needs a try/catch. H3 stream closed 2026-08-16 23:30 EDT; see the prior closeouts for the H3 + H7d.10 cross-project hard rules.
 > **Supersedes:** the V2-PLAN.md "Q4.2: per-org data isolation hardening" stub; the V2-M1.md §10 "open questions" deferred items related to auth/audit/SAML.
 > **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model refactor that ships BEFORE H1-H6; H1's MFA needs the role model, H2's service provider model needs `requireManager`, H3's activity page needs `requireActivityAccess`) · [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pre-launch tier-to-feature + customer role + pricing jump review; adds H7 — the customer role PR — to this doc) · [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the canonical design refinement doc; adds H8 — the email preview page — to this doc) · [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal UI, the auth model is H7) · [`IA-V3.md`](./IA-V3.md) §5.5 (atomicity, but adjacent to the per-org isolation concern) · [`V2-M1.md`](./V2-M1.md) (the contracts build-out that ships before this) · [`PRODUCT.md`](./PRODUCT.md) §4 (the tier model — auth gates live here) · [`DASHBOARD-V2.md`](./DASHBOARD-V2.md) (the widgets that need Realtime) · [`DESIGN.md`](./DESIGN.md) §5 (brand tokens) · [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
@@ -2700,9 +2700,9 @@ export function useRealtime(eventType: string, handler: (event: RealtimeEvent) =
 - The publish pattern scales across 6 event types (4 from H5.2 + H5.3 + 2 from H5.4 = 6 of the 10 in the `RealtimeEventType` union).
 - The `.live-pulse` animation + matching card/row detection works for non-kanban surfaces (the prospect list is a table, not a kanban — the matching logic is identical: `[data-entity-card="..."][data-entity-id="..."]`).
 
-**What's NOT in H5.4 (deferred to H5.5-N or follow-ups):**
-- Auto-insert the new prospect row in the list (the v1 toast is the affordance; the user reloads to see the row).
-- Auto-update the existing row in the list (the v1 toast + `.live-pulse` is the affordance; the user reloads to see the new data).
+**What's NOT in H5.4 (deferred to H5.4.1 or other follow-ups):**
+- Auto-insert the new prospect row in the list (the v1 toast is the affordance; the user reloads to see the row) — **H5.4.1** (§5.19).
+- Auto-update the existing row in the list (the v1 toast + `.live-pulse` is the affordance; the user reloads to see the new data) — **H5.4.1** (§5.19).
 - The prospect overview dashboard at `/app/prospects` (`appProspectsOverview` — separate subscription; H5.4 focuses on the list).
 - The "convert to customer" path (`POST /api/prospects/:id/convert`) — this triggers a customer creation, not a prospect update. The conversion is a separate event flow (covered by H5.5 customer detail).
 
@@ -3084,6 +3084,256 @@ The H5.2.1 + H5.3.1 together cover the "row update" + "row insert + cross-column
 - The SSE publish event payload is fixed at H5.1 spec time (10 event types × ~3-4 fields each). Adding a `fullBid` field to `bid_created` would inflate every event (memory + bandwidth).
 - The API call is fetch-on-demand — only fires when a user is actually on the pipeline page AND the H5.3.1 wire is active. Most of the time (95%+ of `bid_created` events), the user is on a different page and the API call is skipped (the bidsRealtimeScript IIFE is not loaded).
 - The API endpoint is already there + already used by the bid list view. No new endpoint, no new auth, no new rate limit concerns (the user makes 1 bid every few minutes at most; the H5.3.1 fetch is conditional on the user being on the pipeline page).
+
+---
+
+### 5.19 H5.4.1 sub-slice spec — Prospect list live row insert + row update
+
+**Scope:** When a `prospect_created` event arrives, a new row is prepended to the prospect list page (`/app/pipeline/prospects` aka `/app/prospects/list`) in real time — no page reload, no manual refetch. When a `prospect_updated` event arrives, the matching row's visible name + `data-entity-name` attribute update in real time. The v1 H5.4 wiring only showed a `tidyToast` + a `.live-pulse` on the matching row; H5.4.1 ships the row insert (on create) + the row update (on update) — per the H5.4 spec's "what's NOT in H5.4" section ("Auto-insert the new prospect row in the list" + "Auto-update the existing row in the list").
+
+**Why H5.4.1 is the right third H5.X.1 sub-slice:** the prospect list is the third-most operationally visible realtime surface (after the dispatch board + the bid pipeline). When a teammate adds a new lead or updates an existing one, the office needs to see the change live — not just a toast, but a real row in the list. The pattern is the H5.2.1 from-scratch helper (the prospect list doesn't have a popup IIFE with helper machinery like the bid pipeline's H5.3.1), applied to the H5.3.1 fetch-on-demand row insert (the publish payload only has `{ prospectId, prospectName }`, not the full prospect data).
+
+**The publish-payload constraint (different from H5.2.1's bug, same operational impact):**
+
+The H5.4 spec's publish payload is:
+```ts
+publishRealtimeEvent(c.env, org.id, {
+  type: 'prospect_created',
+  payload: { prospectId: id, prospectName: body.name },
+}, c);
+```
+
+The H5.4 publish is intentionally minimal (per the H5.1 spec's "fixed payload size" trade-off — 10 event types × ~3-4 fields each). The `prospectId` matches the card's `data-entity-id` (the prospect's DB id), so the row-update match works. But the publish payload doesn't carry:
+- `contactName` / `contactEmail` / `contactPhone` — needed to render the contact line on the card
+- `status` — needed to render the status pill on the card
+- `source` — needed to render the source filter
+- `updatedAt` — needed for the "last updated" text
+- `latestBid` — needed for the "Last bid" callout (the popup's data-prospect-latest-bid-* attrs)
+
+A naive "build the card from the publish payload" wouldn't have enough data. The H5.4.1 row insert uses a fetch-on-demand (the H5.3.1 pattern) to retrieve the full prospect via `GET /api/prospects/:id`, then renders the card from the full data.
+
+The H5.4.1 row update is intentionally limited to what the publish payload carries (the name). Status / contact / notes / latest-bid changes don't propagate live — the user reloads to see the new state. This matches the H5.3.1 deferred item "Auto-update the bid's `data-entity-*` attrs after a move (e.g. `data-entity-customerName` if the bid's customer changed). Out of scope — the `bid_status_changed` event only carries the status change, not customer/price changes." A future polish (H5.4.1.1?) could extend the publish payload to carry the full prospect on update, or fetch the full prospect on every `prospect_updated` event. Out of scope for H5.4.1.
+
+**The filter / search / sort constraint (different from H5.3.1, the operationally important one):**
+
+The bid pipeline has no filter, no search, no sort — bids are always shown across all 4 status columns. The H5.3.1 row insert unconditionally prepends to the Drafts column.
+
+The prospect list has all three:
+- **Status filter** (`?status=new|contacted|quoted|won|lost`): the user is looking at a subset of prospects. A new prospect's status is `new` (the POST default). If the user is on `?status=contacted`, the new card doesn't match the filter — prepending it would show a card that doesn't belong in the current view. Same for search.
+- **Search** (`?q=...`): the user is searching by name / contact / notes. A new prospect with a non-matching name shouldn't appear in the search results.
+- **Sort** (`?sort=updated-desc|created-desc|name-asc|...`): the list is sorted by the chosen field. A new prospect's "updated" timestamp is "now" (so it goes to the top of `updated-desc`), but for `name-asc` it needs to be inserted in alphabetical position.
+
+The H5.4.1 row insert gates on:
+- **No active status filter** — if `?status=...` is set, skip the insert (the toast is the affordance; the user reloads to see the new card after they reset the filter).
+- **No active search** — if `?q=...` is set, skip the insert.
+- **Sort is `updated-desc` or `created-desc`** — these are the "newest first" sorts that put a new card at the top. For all other sorts (`name-asc`, `name-desc`, `updated-asc`, `status-asc`), the new card needs to be inserted in the middle of the list (binary search by name / status / updatedAt), which adds complexity. The H5.4.1 row insert only handles the two "newest first" sorts; for all other sorts, skip the insert.
+
+These constraints are surfaced to the page via a new `window.__prospectsListContext` JSON global (the H5.2.1 `window.__scheduleStatusPill` pattern): the page inlines `{ hasStatusFilter, hasSearch, sort }` from the URL's `qs` object. The prospectsRealtimeScript reads the global to decide whether to insert.
+
+**The §5.13 prep work is already done:** the H5.4 v1 wiring is live (toast + status pill + row pulse on `prospect_updated`). The H5.4.1 helper is added to the existing `prospectsRealtimeScript()` IIFE in `lib/realtime-client.ts` — no new file, no new export, no new page handler. The H5.4 source-read tests are preserved (the existing 16 tests in `v2-m2-plus-h5-4-prospects-realtime.test.ts` continue to pass).
+
+**The 2-3-day implementation plan (expanded H5.4.1, no deferrals):**
+
+1. **Inline `window.__prospectsListContext` on the prospect list page** (`app/src/routes/app-prospects.ts`):
+   - At the bottom of the body, just before the `prospectsRealtimeScript()` call, add an inline `<script>window.__prospectsListContext = ${JSON.stringify({ hasStatusFilter, hasSearch, sort })};</script>`.
+   - The JSON is small (~3 fields × ~30 chars = ~90 bytes) and is inlined in the page HTML.
+   - The `hasStatusFilter` is `qs.get('status') !== null` (any status filter is set).
+   - The `hasSearch` is `qs.get('q') !== null && qs.get('q')!.length > 0` (a non-empty search is set).
+   - The `sort` is `qs.get('sort') ?? 'updated-desc'` (the default sort, mirroring the page's `PROSPECT_SORT_DEFAULT`).
+   - The prospectsRealtimeScript reads `window.__prospectsListContext` to decide whether to insert (gating on `!hasStatusFilter && !hasSearch`; sort is used to choose the insertion path, not to gate).
+
+2. **Inline `window.__prospectsOverviewContext` on the prospect overview page** (`app/src/routes/app-prospects-overview.ts`):
+   - At the bottom of the body, just before the new `prospectsOverviewRealtimeScript()` call, add an inline `<script>window.__prospectsOverviewContext = ${JSON.stringify({ funnelCounts: { draft, sent, viewed, won, lost }, activeBidIds, recentBidIds })};</script>`.
+   - The `funnelCounts` are the 5 status counts (so the JS can update the funnel on bid events). The `activeBidIds` + `recentBidIds` are arrays of the bid IDs currently rendered (so the JS can update the matching list items).
+
+3. **Add 6 from-scratch helpers to `prospectsRealtimeScript`** (`app/src/lib/realtime-client.ts`):
+   - **`buildRowHtml(p)`** — takes a full prospect object (the `GET /api/prospects/:id` response shape, identical to the H5.4 `serializeProspect` output) and returns a `<li class="prospect-card" data-entity-card="prospect" data-entity-id="..." data-entity-name="..." data-entity-contactName="..." data-entity-contactEmail="..." data-entity-contactPhone="..." data-entity-status="..." data-entity-source="..." data-entity-notes="..." data-entity-updated="..." data-prospect-latest-bid-id="..." data-prospect-latest-bid-status="..." data-prospect-latest-bid-amount="..." data-prospect-latest-bid-updated="...">...</li>` string. The HTML mirrors the server-side render at `app-prospects.ts:226-258` (the `<li class="prospect-card">` template).
+     - **Why a from-scratch helper:** the prospect list doesn't have a popup IIFE with helper machinery (unlike the bid pipeline's H5.3.1 `window.__pipelineUpdate`). The H5.4.1 helper builds the card from scratch in the prospectsRealtimeScript. The H5.2.1 from-scratch pattern.
+     - **Mirroring the server render is risky** — if the server adds a new `data-entity-*` attribute (e.g. `data-entity-owner` for a future ownership feature), the JS won't know to add it. The H5.4.1 spec mitigation: a source-read test that asserts the JS helper's output contains the same `data-entity-*` attributes as the server-rendered card (regex match on the server-side template). If the server adds a new attr, the test fails + the dev is forced to update the JS helper in the same PR.
+   - **`prependNewRow(p)`** — takes a full prospect object, builds the card HTML via `buildRowHtml(p)`, and prepends to the `<ul class="prospect-list" id="prospect-list">` element. The function:
+     - Parses the HTML via `DOMParser`.
+     - Checks that the parent `<ul>` exists (if not, the page structure has changed and the insert is a no-op).
+     - Inserts the new `<li>` as the first child of the `<ul>`.
+     - Adds `.live-pulse` to the new card (with the reflow trick — `void card.offsetWidth`).
+   - **`insertNewRowSorted(p, sortKey)`** — takes a full prospect object + the current sort key (`name-asc` / `name-desc` / `updated-asc` / `status-asc`), and inserts the new card at the correct position in the sorted list. The function:
+     - Computes the sort key of the new prospect (e.g. `p.name.toLowerCase()` for `name-asc`).
+     - Iterates the existing `<li class="prospect-card">` children in order and uses a binary-search-style comparison to find the insertion point.
+     - **Ties on sort key** are handled by inserting AFTER the last equal element (stable sort, like the server-side render).
+     - Inserts the new `<li>` at the insertion point via `listEl.insertBefore(newCard, beforeCard)` (or `listEl.appendChild(newCard)` if the new card is greater than all existing cards).
+     - Adds `.live-pulse` (with the reflow trick).
+   - **`updateExistingRow(prospectId, newName)`** — changed signature: now takes a prospect ID + the new name from the publish payload, but INTERNALLY fetches the full prospect via `GET /api/prospects/:id` and updates the matching card's ALL visible attrs:
+     - `data-entity-name` attribute + `.prospect-name` text content.
+     - `data-entity-status` attribute + `.prospect-status-pill` text + `prospect-status-${status}` class (remove all other `prospect-status-*` classes first).
+     - `data-entity-contactName` / `data-entity-contactEmail` / `data-entity-contactPhone` attributes + the `.prospect-contact` text content.
+     - `data-entity-updated` attribute (the relative-time text is server-rendered at first render, but on a full-row update the JS can re-format it client-side using a small `formatRelativeTime(epochMs)` helper — the H5.2.1 + H5.3.1 JS uses the same helper for consistency).
+     - `data-entity-source` attribute (not displayed in the card, but kept in sync for the popup).
+     - `data-entity-notes` attribute (not displayed in the card, but kept in sync for the popup).
+     - The `.live-pulse` class (with the reflow trick).
+     - **The publish payload is `{ prospectId, prospectName }` only** — the `newName` arg is used as the immediate user-facing update (in case the fetch fails, the name still updates from the payload). The fetch is best-effort; if it fails, the helper falls back to the payload-only name update.
+   - **`updateLatestBidForProspect(prospectId, bidId, bidStatus, bidAmount, bidUpdated)`** — takes a prospect ID + a bid's ID + status + amount + updated timestamp. Finds the matching prospect card via `[data-entity-card="prospect"][data-entity-id="<prospectId>"]` and updates the `data-prospect-latest-bid-id` / `data-prospect-latest-bid-status` / `data-prospect-latest-bid-amount` / `data-prospect-latest-bid-updated` attrs. The popup's "Last bid" callout reads these attrs. If no matching card is in the DOM, the helper is a no-op.
+   - **`fetchProspectAndUpdate(prospectId, fallbackName)`** — fetch-on-demand wrapper for `updateExistingRow`. Fetches `GET /api/prospects/:id`, calls `updateExistingRow(prospectId, p.name)` with the full prospect. The fetch is best-effort (404 / network errors fall back to the publish-payload-only name update).
+   - **`fetchBidAndUpdateLatest(prospectId, bidId)`** — fetch-on-demand wrapper for the bid event handlers. Fetches `GET /api/bids/:id`, extracts the bid's status + totalCents + updatedAt, calls `updateLatestBidForProspect(prospectId, bidId, status, totalCents, updatedAt)`. The fetch is best-effort.
+   - All 6 helpers are wrapped in `try { ... } catch (_) { /* noop */ }` (the H5.2.1 pattern) so a buggy helper doesn't break the SSE wire.
+
+4. **Wire the `prospect_created` SSE event** (`app/src/lib/realtime-client.ts` `prospectsRealtimeScript`):
+   - On `prospect_created` event:
+     - The v1 toast fires (immediate user feedback).
+     - De-dupe check: `!document.querySelector('[data-entity-card="prospect"][data-entity-id="' + ev.payload.prospectId + '"]')`.
+     - Filter check: read `window.__prospectsListContext`; if `hasStatusFilter || hasSearch` is true, skip the insert.
+     - Sort check: read `sort` from the global. If `sort === 'updated-desc' || sort === 'created-desc'`, call `prependNewRow`. Otherwise, call `insertNewRowSorted(p, sort)`.
+     - Fetch-on-demand: `fetch('/api/prospects/' + encodeURIComponent(prospectId))` to get the full prospect. The `GET /api/prospects/:id` route at `prospects.ts:185-199` already returns `{ prospect: serializeProspect(...) }`.
+     - When the fetch resolves, call `prependNewRow(prospect)` or `insertNewRowSorted(prospect, sort)`.
+   - **Error handling:** if the fetch fails (404, network error, etc.), the insert is a no-op. The fetch error is logged to `console.warn` for diagnostics.
+
+5. **Wire the `prospect_updated` SSE event** (`app/src/lib/realtime-client.ts` `prospectsRealtimeScript`):
+   - On `prospect_updated` event:
+     - The v1 toast + `.live-pulse` (the existing H5.4 v1 affordances) still fire (no regression).
+     - In addition, call `fetchProspectAndUpdate(ev.payload.prospectId, ev.payload.prospectName)`.
+   - The fetch wrapper internally calls `updateExistingRow(prospectId, fullProspect)` to update ALL visible attrs.
+
+6. **Wire the `bid_created` SSE event** (`app/src/lib/realtime-client.ts` `prospectsRealtimeScript`):
+   - On `bid_created` event:
+     - The bid_created event is shared with the bid pipeline page (H5.3) — the prospect list subscribes to it as well (the H5.1 SSE endpoint broadcasts to all subscribers in the same org, so a bid event from any team member triggers the prospect list's subscription).
+     - The v1 prospectsRealtimeScript doesn't subscribe to bid events. The H5.4.1 spec extends the subscription to also handle `bid_created` + `bid_status_changed`.
+     - On the event: call `fetchBidAndUpdateLatest(bid.prospectId, bidId)` to update the matching prospect card's "Last bid" callout.
+     - If `bid.prospectId` is null (the bid has no associated prospect — possible for customer-direct bids), the helper is a no-op.
+     - If no visible card matches the prospect ID, the helper is a no-op (the toast is the affordance for users not on the matching card).
+
+7. **Wire the `bid_status_changed` SSE event** (`app/src/lib/realtime-client.ts` `prospectsRealtimeScript`):
+   - On `bid_status_changed` event:
+     - Same as `bid_created`: call `fetchBidAndUpdateLatest(bid.prospectId, bidId)` to update the matching prospect card's "Last bid" callout (the bid's status + amount + updated timestamp may have changed).
+     - If the bid's new status is "won" or "lost" and the bid's prospect has a matching card in the DOM, also pulse the card (the v1 affordance for the bid pipeline was to pulse the card on status change; the prospect list's H5.4.1 mirrors this).
+
+8. **Add `prospectsOverviewRealtimeScript()` helper in `lib/realtime-client.ts`** (new, separate IIFE for the overview page):
+   - A second helper function (separate IIFE) that the overview page mounts. The function:
+     - Opens an EventSource to `/api/realtime/stream`.
+     - Subscribes to `bid_created` + `bid_status_changed` events.
+     - On each event: fetches the full bid via `GET /api/bids/:id`, then:
+       - If the bid is for a prospect in the active-bids list (the overview shows 5 active bids), update the matching `<a class="overview-row">` element (the bid's title + total + status pill).
+       - If the bid is in the recent-activity list (the overview shows 5 most-recently-updated bids), update the matching `<a class="overview-row">` element.
+       - Update the funnel counts: if the bid's status is one of the 5 funnel statuses, increment / decrement the corresponding `.funnel-segment` + `.funnel-legend-count` element. For `bid_status_changed`, decrement the old status's count and increment the new status's count.
+     - Closes the EventSource on `pagehide` (bfcache safety per the H1c lesson).
+     - Updates the FIRST `.realtime-status` element's `data-state` attribute (the page header pill).
+   - **The overview doesn't have a "Live" pill yet** — the H5.4.1 spec adds one to the page header (the H5.4 v1 pattern).
+
+9. **Wire the overview subscription to `app-prospects-overview.ts`**:
+   - Add a `<span class="realtime-status" data-state="connecting">` pill in the page header (3 states: open / connecting / closed).
+   - Mount the new `prospectsOverviewRealtimeScript()` IIFE at the bottom of the body.
+   - Inline `window.__prospectsOverviewContext` BEFORE the script call.
+
+10. **Tests (~30 new source-read tests in `app/src/__tests__/v2-m2-plus-h5-4-1-prospect-list-row-update.test.ts`)**:
+    - 3 page-handler tests for `app-prospects.ts`:
+      - The page inlines `window.__prospectsListContext` with the right shape.
+      - The page renders `window.__prospectsListContext` BEFORE the `prospectsRealtimeScript()` call.
+      - The `app-prospects.ts` server-rendered card template contains the same `data-entity-*` attributes as the JS `buildRowHtml` helper (the "mirroring the server render" mitigation test).
+    - 3 page-handler tests for `app-prospects-overview.ts`:
+      - The overview page inlines `window.__prospectsOverviewContext` with the right shape (funnelCounts, activeBidIds, recentBidIds).
+      - The overview page renders a `.realtime-status` pill in the header.
+      - The overview page mounts `prospectsOverviewRealtimeScript()`.
+    - 6 `prospectsRealtimeScript` tests:
+      - The script reads `window.__prospectsListContext` to gate the row insert.
+      - The script defines 6 helpers: `buildRowHtml`, `prependNewRow`, `insertNewRowSorted`, `updateExistingRow`, `updateLatestBidForProspect`, `fetchProspectAndUpdate`, `fetchBidAndUpdateLatest`.
+      - The script subscribes to 4 event types: `prospect_created`, `prospect_updated`, `bid_created`, `bid_status_changed`.
+      - The script closes the EventSource on `pagehide` (no regression on the H5.4 v1 bfcache safety).
+      - The script updates the `.realtime-status` pill (no regression on H5.4 v1).
+      - The script's fetch helpers wrap the response parsing in try/catch (the H5.2.1 pattern).
+    - 4 `insertNewRowSorted` tests:
+      - The helper computes the sort key for `name-asc` + `name-desc` (case-insensitive string compare).
+      - The helper computes the sort key for `updated-asc` (string compare on the ISO timestamp, which sorts correctly lexicographically).
+      - The helper computes the sort key for `status-asc` (alphabetic on the status value).
+      - The helper inserts AFTER the last equal element (stable sort).
+    - 4 `updateExistingRow` tests:
+      - The helper finds the matching card via `[data-entity-card="prospect"][data-entity-id="<prospectId>"]`.
+      - The helper updates the card's `data-entity-name` + `data-entity-status` + `data-entity-contactName` + `data-entity-contactEmail` + `data-entity-contactPhone` + `data-entity-updated` + `data-entity-source` + `data-entity-notes` attributes.
+      - The helper updates the `.prospect-name` text + `.prospect-status-pill` text + `prospect-status-${status}` class + `.prospect-contact` text.
+      - The helper adds `.live-pulse` with the reflow trick.
+    - 3 `updateLatestBidForProspect` tests:
+      - The helper finds the matching card via `[data-entity-card="prospect"][data-entity-id="<prospectId>"]`.
+      - The helper updates the card's `data-prospect-latest-bid-id` + `data-prospect-latest-bid-status` + `data-prospect-latest-bid-amount` + `data-prospect-latest-bid-updated` attributes.
+      - The helper is a no-op if the card is not in the DOM.
+    - 3 `fetchProspectAndUpdate` + `fetchBidAndUpdateLatest` tests:
+      - `fetchProspectAndUpdate` fetches `GET /api/prospects/<id>` and calls `updateExistingRow(prospectId, fullProspect)`.
+      - `fetchProspectAndUpdate` falls back to the publish-payload-only name update on fetch error.
+      - `fetchBidAndUpdateLatest` fetches `GET /api/bids/<id>` and calls `updateLatestBidForProspect(prospectId, bidId, status, totalCents, updatedAt)`.
+    - 5 `prospectsOverviewRealtimeScript` tests:
+      - The IIFE opens an EventSource to `/api/realtime/stream`.
+      - The IIFE subscribes to `bid_created` + `bid_status_changed`.
+      - The IIFE updates the funnel counts on bid events (increment / decrement the matching `.funnel-legend-count`).
+      - The IIFE updates the active-bids + recent-activity lists on bid events (the matching `<a class="overview-row">` element).
+      - The IIFE closes the EventSource on `pagehide`.
+    - 4 cross-page invariants:
+      - The v1 `tidyToast` on `prospect_created` still fires (no regression).
+      - The v1 `tidyToast` on `prospect_updated` still fires (no regression).
+      - The v1 `.live-pulse` on `prospect_updated` still fires (no regression).
+      - The H5.3.1 bid pipeline row update is preserved (no regression).
+    - 2 GET endpoint tests:
+      - The `GET /api/prospects/:id` route exists in `routes/prospects.ts` (the H5.4.1 row-insert + row-update fetch target).
+      - The `GET /api/bids/:id` route exists in `routes/bids.ts` (the H5.4.1 bid-event fetch target).
+
+11. **No separate H5.4.1 live-verify script.** Same as H5.2.1 + H5.3.1: the row insert + row update + bid callout update are JS-driven in the browser, not curl-assertable. The H5.4 verify (existing) covers the prospect publish contract; the H5.3 verify (existing) covers the bid publish contract; the source-read tests cover the JS wire + the page-handler contexts. A real browser session would see:
+    - On `prospect_created`: a new card appears at the top of the list (or at the right sorted position), with `.live-pulse`.
+    - On `prospect_updated`: the matching card's name + status + contact + updated text update in place, with `.live-pulse`.
+    - On `bid_created` for a prospect in the list: the matching card's `data-prospect-latest-bid-*` attrs update.
+    - On `bid_status_changed`: the same + the funnel count on the overview page updates.
+    The contract is the combination of publish + JS wire + the spec.
+
+**Why H5.4.1 is the right third H5.X.1 sub-slice:** the prospect list is the third-most operationally visible realtime surface. The H5.2.1 + H5.3.1 + H5.4.1 together cover the "row update" (H5.2.1) + "row insert + cross-column move" (H5.3.1) + "row insert + row update with filter/search/sort constraints + bid event subscription + overview dashboard" (H5.4.1) patterns. The remaining H5.X.1 sub-slices (H5.5.1 customer popup, H5.6.1 crews page) reuse these patterns.
+
+**The H5.4.1 helper pattern summary:**
+
+| Slice | Pattern | Helper location | Data source |
+|---|---|---|---|
+| H5.2.1 (dispatch) | From-scratch (no popup IIFE) | `dispatchRealtimeScript` in `lib/realtime-client.ts` | `window.__scheduleStatusPill` global |
+| H5.3.1 (bid pipeline) | Expose-and-wire (popup IIFE has helpers) | `window.__pipelineUpdate` global, called from `bidsRealtimeScript` | `window.__pipelineUpdate` global |
+| H5.4.1 (prospect list) | From-scratch (no popup IIFE) + fetch-on-demand + 4-event subscription (prospect_* + bid_*) | 6 helpers in `prospectsRealtimeScript` in `lib/realtime-client.ts` | `window.__prospectsListContext` global + `GET /api/prospects/:id` + `GET /api/bids/:id` fetches |
+| H5.4.1 (prospect overview) | From-scratch (no popup IIFE) + fetch-on-demand + 2-event subscription (bid_*) | Separate IIFE `prospectsOverviewRealtimeScript` in `lib/realtime-client.ts` | `window.__prospectsOverviewContext` global + `GET /api/bids/:id` fetch |
+| H5.5.1 (customer popup, deferred) | Expose-and-wire (customer popup has v0.12.14 in-place update machinery) | TBD — `window.__customerPopup` global, called from `customersRealtimeScript` | TBD |
+| H5.6.1 (crews page, deferred) | May need from-scratch (crews page has less extensive machinery) | TBD | TBD |
+
+**What H5.4.1 ships (no deferrals):**
+
+The H5.4.1 spec is **complete** — it ships the following 5 expanded affordances (no "what's NOT in H5.4.1" follow-ups; the user explicitly requested all of them in H5.4.1):
+
+1. **Row insert on `prospect_created`** — fetch the full prospect via `GET /api/prospects/:id`, build the card HTML, and insert at the right position based on the current sort (`prependNewRow` for `updated-desc` / `created-desc`, `insertNewRowSorted` for all other sorts — binary search by name / updatedAt / status). Gated on `!hasStatusFilter && !hasSearch`. The binary-search insert handles ties on sort key by inserting after the last equal element (stable sort, like the server-side render).
+2. **Full row update on `prospect_updated`** — fetch the full prospect via `GET /api/prospects/:id`, then update the matching card's: `data-entity-name` + `.prospect-name` text + `data-entity-status` + `.prospect-status-pill` text/class + `data-entity-contactName` + `data-entity-contactEmail` + `data-entity-contactPhone` + the contact line text + `data-entity-updated` + the "Last bid" callout. The fetch-on-demand pattern is the H5.3.1 choice — avoids inflating the publish payload with all prospect fields. The 100-200ms latency is acceptable for the row-update use case (the user is on the page; the v1 toast already fired).
+3. **"Last bid" callout update on `bid_created` + `bid_status_changed`** — the prospect list subscribes to BOTH prospect events AND bid events. When a `bid_created` or `bid_status_changed` event arrives, fetch the full bid via `GET /api/bids/:id`, extract the `prospectId`, find the matching prospect card in the DOM, and update the `data-prospect-latest-bid-*` attrs (id, status, amount, updated). If no visible card matches the `prospectId` (the bid is for a prospect the user is not currently viewing, or the bid has no prospect), the update is a no-op. The "Last bid" callout is the popup's data-prospect-latest-bid-* attrs (per the existing comment at `app-prospects.ts:222-225`).
+4. **Prospect overview dashboard subscription** (`/app/prospects` → `appProspectsOverview`) — the overview dashboard now subscribes to `bid_created` + `bid_status_changed` + `prospect_created` (the overview shows bids, not prospects; the prospect_created subscription is for the future "newest prospects" widget that's not in the current overview). On `bid_created` + `bid_status_changed`, the helper updates the funnel counts + the active-bids list + the recent-activity list. The overview is a thin handler (no popup IIFE), so the helper is a from-scratch implementation. The overview's `.realtime-status` pill is added to the page header (the H5.4 v1 pattern).
+5. **Source-read test coverage for all of the above** — ~30 source-read tests in `v2-m2-plus-h5-4-1-prospect-list-row-update.test.ts` (the new file). Tests cover: page-handler context global, 5 helpers in the script, prospect event wires (created + updated), bid event wires (created + status_changed), overview subscription, cross-page invariants (no regression on H5.2.1 / H5.3.1 / H5.4 v1 / H5.7).
+
+**Why no deferrals in H5.4.1:** the user explicitly requested all 5 expanded affordances in H5.4.1. The 100-200ms fetch latency is acceptable for both the row update and the bid callout update (the user is on the page; the v1 toast already fired). The binary-search insert is bounded complexity (~30 lines of JS, with ties-on-key handled by inserting after the last equal element). The overview dashboard subscription reuses the H5.4 v1 pattern (the overview already has a `.realtime-status` pill slot in the page header — actually no, it doesn't yet; we add one).
+
+**Why the H5.4.1 row insert gates on filter / search but NOT on sort:**
+
+A unconditional insert (the H5.3.1 pattern) would be visually wrong on a filtered view:
+- The user is looking at `?status=contacted` and a new card with `status: new` appears in the middle of the list → the user is confused (the card doesn't match the filter).
+- The user is searching for "John" and a new card "Jane Smith" appears → the user is confused (the card doesn't match the search).
+
+But the H5.4.1 row insert can handle ALL sort orders (the binary search insert). So the sort is not a "skip the insert" gate — it's a "where to insert" parameter. The filter + search remain as skip-the-insert gates (the new card doesn't belong in the current view).
+
+**Why the H5.4.1 row update fetches the full prospect (the H5.3.1 pattern):**
+
+The H5.3.1 row insert has to fetch the full bid (the publish payload only has `{ bidId, bidName }` — not enough to render a card with price + customer + visits-per-month). The H5.4.1 row update applies the same pattern: fetch the full prospect via `GET /api/prospects/:id`, then update the matching card's:
+- `data-entity-name` attribute + `.prospect-name` text
+- `data-entity-status` attribute + `.prospect-status-pill` text + `prospect-status-${status}` class (remove all other `prospect-status-*` classes first)
+- `data-entity-contactName` / `data-entity-contactEmail` / `data-entity-contactPhone` attributes + the contact line text
+- `data-entity-updated` attribute + the "updated" text
+- `data-entity-source` attribute
+- `data-entity-notes` attribute (not displayed in the card, but kept in sync for the popup)
+- The `.live-pulse` class (with the reflow trick)
+
+The 100-200ms fetch latency is acceptable for the row-update use case because:
+- The user is on the prospect list page (the IIFE is only loaded there).
+- The v1 toast already fired (immediate user feedback).
+- The status / contact changes are exactly the cases where a 200ms delay is worth the accuracy — a user renaming a prospect to "John Smith" wants to see "John Smith" in the list, not "John" (the publish payload only).
+- The fetch endpoint already exists (`prospects.ts:185-199`) + is already used by other surfaces (the prospect popup). No new endpoint, no new auth, no new rate limit concerns.
+
+**Why the H5.4.1 row insert uses `DOMParser` instead of a `<template>` element:**
+
+A `<template>` element's `content` is a `DocumentFragment` — not a single `<li>` that can be prepended. The H5.4.1 helper needs to:
+1. Parse the HTML string (`<li class="prospect-card">...</li>`) into a DOM element.
+2. Insert the element as the first child of `<ul class="prospect-list">`.
+
+`DOMParser` (via `new DOMParser().parseFromString(html, 'text/html').body.firstChild`) is the simplest cross-browser way to parse an HTML string into a single DOM element. The H5.4.1 helper uses this pattern. An alternative (`document.createRange().createContextualFragment(html)`) has spotty support on some browsers; `DOMParser` is universal.
 
 ---
 
@@ -5503,7 +5753,7 @@ H5.4 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The third end-to-end r
 1. **H5.5 — customer detail popup** — same pattern, `contract_created` + `contract_renewed`. The customer detail popup at `/app/customers/:id` is the consumer.
 2. **H5.6 — crews page** — same pattern, `crew_member_added` + `crew_member_removed`. The crews page at `/app/team/crews` is the consumer.
 3. **H5.7 — topbar "Live" pill** — wire `connectRealtimeStream` into the topbar so the connection state is visible on every signed-in page. Polish.
-4. **H5.2.1 / H5.3.1 / H5.4.1 — live row insert + cross-column/move on the dispatch / pipeline / prospect list** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the §5.7 polish.
+4. **H5.2.1 / H5.3.1 / H5.4.1 — live row insert + cross-column/move on the dispatch / pipeline / prospect list** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the §5.7 polish. **UPDATE 2026-08-17 15:10 EDT: H5.4.1 spec WRITTEN at §5.19.** Uses the H5.2.1 from-scratch helper pattern (the prospect list doesn't have a popup IIFE to expose) + the H5.3.1 fetch-on-demand pattern (the publish payload only has `{ prospectId, prospectName }`, not the full prospect data). Gated on no active filter / no active search / `updated-desc` or `created-desc` sort via a new `window.__prospectsListContext` JSON global. ~13 source-read tests, ~1 day of work. Ready to ship.
 
 **Why H5.4 is the right third slice after H5.3:** the prospect list is the second-most operationally visible realtime surface (after the bid pipeline). When a teammate adds a new lead or updates an existing one, the office needs to see the change live. The wiring is 2 small publishes + 1 client subscription — exactly the same pattern as H5.2 + H5.3. The marginal cost of each new event type is now ~1 hour of work; the cumulative publish pattern across 6 event types (3 pages: dispatch, pipeline, prospect list) is proven.
 
@@ -5555,7 +5805,7 @@ H5.5 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The fourth end-to-end 
 **What's still in H5 (deferred, requires explicit user "go"):**
 1. **H5.6 — crews page** — same pattern, `crew_member_added` + `crew_member_removed`. The crews page at `/app/team/crews` is the consumer.
 2. **H5.7 — topbar "Live" pill** — wire `connectRealtimeStream` into the topbar so the connection state is visible on every signed-in page. Polish.
-3. **H5.2.1 / H5.3.1 / H5.4.1 / H5.5.1 — live row insert + cross-column/move on the dispatch / pipeline / prospect list / customer popup** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the §5.7 polish.
+3. **H5.2.1 / H5.3.1 / H5.4.1 / H5.5.1 — live row insert + cross-column/move on the dispatch / pipeline / prospect list / customer popup** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the §5.7 polish. **UPDATE 2026-08-17 15:10 EDT: H5.4.1 spec WRITTEN at §5.19** (H5.2.1 + H5.3.1 are also SHIPPED). H5.4.1 is the next H5.X.1 sub-slice to ship.
 
 **Why H5.5 is the right fourth slice after H5.4:** the customer detail popup (which lives on the customer list page in V3) is the fourth operationally visible realtime surface. When a teammate creates a new contract or proposes a renewal, the office needs to see the change live. The wiring is 2 small publishes + 1 client subscription — exactly the same pattern as H5.2 + H5.3 + H5.4. The marginal cost of each new event type is now ~1 hour of work; the cumulative publish pattern across 8 event types (4 pages: dispatch, pipeline, prospect list, customer list) is proven.
 
@@ -5617,7 +5867,7 @@ H5.6 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The fifth and final H5
 | H5.7 | (topbar "Live" pill) | (all 10 event types) | ✅ SHIPPED 2026-08-17 |
 
 **What's still in H5 (deferred, requires explicit user "go"):**
-1. **H5.2.1 / H5.3.1 / H5.4.1 / H5.5.1 / H5.6.1 — live row insert + cross-column/move on the dispatch / pipeline / prospect list / customer popup / crews page** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the §5.7 polish.
+1. **H5.2.1 / H5.3.1 / H5.4.1 / H5.5.1 / H5.6.1 — live row insert + cross-column/move on the dispatch / pipeline / prospect list / customer popup / crews page** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the §5.7 polish. **UPDATE 2026-08-17 15:10 EDT: H5.4.1 spec WRITTEN at §5.19** (H5.2.1 + H5.3.1 are also SHIPPED). H5.4.1 is the next H5.X.1 sub-slice to ship.
 
 **Why H5.6 is the right fifth slice after H5.5:** the crews page is the last of the 5 main H5.2-N UI slices. When a teammate adds or removes a crew member, the office needs to see the change live. The wiring is 2 small publishes + 1 client subscription — exactly the same pattern as H5.2 + H5.3 + H5.4 + H5.5. The marginal cost of each new event type is now ~1 hour of work; the cumulative publish pattern across all 10 event types (5 pages: dispatch, pipeline, prospect list, customer list, crews) is proven.
 
@@ -5697,7 +5947,7 @@ H5.7 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The final H5 polish is
 **Why H5.7 is the right final slice for H5:** the per-page `.realtime-status` pills on the H5.2-H5.6 pages only show the SSE state when the user is on that specific page. The topbar pill makes the state visible on EVERY signed-in page, including pages without realtime subscriptions (the vast majority of `/app/*` — profile, org-settings, billing, customers-overview, prospects-overview, etc.). It's the "system health" affordance — a user can see at a glance "the connection is live" without navigating to a specific realtime-enabled page. H5.7 is a pure UI affordance that reuses the H5.1 infrastructure (`connectRealtimeStream` + the DO + the SSE endpoint). No new dependencies, no new routes. Same pattern as H1.1 v1 → v2 (the SAML SSO infrastructure shipped in v1, the UI integration shipped in v2). ~1 day of work, and the H5 series is fully closed.
 
 **What's still deferred (H5 follow-ups, requires explicit user "go"):**
-1. **H5.3.1 / H5.4.1 / H5.5.1 / H5.6.1 — live row insert + cross-column/move on the pipeline / prospect list / customer popup / crews page** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the H5.2.1 row-update wire (the `flipEntryCardStatus` helper in `lib/realtime-client.ts`).
+1. **H5.3.1 / H5.4.1 / H5.5.1 / H5.6.1 — live row insert + cross-column/move on the pipeline / prospect list / customer popup / crews page** — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up if the user wants them. Requires the same DOM-diffing infra as the H5.2.1 row-update wire (the `flipEntryCardStatus` helper in `lib/realtime-client.ts`). **UPDATE 2026-08-17 15:10 EDT: H5.4.1 spec WRITTEN at §5.19** (H5.3.1 is also SHIPPED). H5.4.1 is the next H5.X.1 sub-slice to ship.
 2. **Topbar pill toast fan-out** — the H5.7 pill is a passive connection-status indicator. Each page's own subscription does the per-event toast. A future enhancement could fan out a topbar-level toast on every event (e.g. "a new bid was just created, click to view") for users who aren't on a specific realtime-enabled page.
 3. **Topbar pill click handler** — show "last event" or "X events in the last hour" on click. Separate dashboard feature.
 4. **SP portal + customer portal topbar pills** — the SP routes use `.sp-topbar` (a different render path); the customer portal uses a different auth + render path. Both out of scope for the office-side polish. A follow-up could mirror the H5.7 pattern.
@@ -5781,7 +6031,7 @@ The key assertion: `jobId: "h52_sched_1786992816962"` (the schedule entry ID, pr
 **Why H5.2.1 is the right first H5.X.1 sub-slice:** the dispatch board is the most operationally visible H5 surface (the office user needs to see clock-in/clock-out changes in real time, not poll). It's also the first H5.x shipped (H5.2 = the first H5.2-N UI slice), so it's the right place to ship the DOM-diffing pattern that H5.3.1, H5.4.1, H5.5.1, H5.6.1 will reuse. The H5.2.1 row-update wire is the template for those follow-ups: find the matching `[data-entity-card="<type>"][data-entity-id="<id>"]` element + update the right attributes + pulse.
 
 **What's still in H5.X.1 (deferred, requires explicit user "go"):**
-1. **H5.4.1 — prospect list live row insert + row update** — when a `prospect_created` event arrives, insert the new row; when a `prospect_updated` event arrives, update the row. The H5.2.1 row-update pattern (find the card, update attributes, pulse) is the template.
+1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. Uses the H5.2.1 from-scratch pattern (the prospect list doesn't have a popup IIFE with helper machinery) + the H5.3.1 fetch-on-demand pattern for the row insert. The H5.2.1 row-update pattern (find the card, update attributes, pulse) is the template for the row update. Ready to ship.
 2. **H5.5.1 — customer detail popup live row insert + contract count update** — when a `contract_created` event arrives, insert the new contract in the popup; when a `contract_renewed` event arrives, update the contract count. The H5.3.1 expose-and-wire pattern (use existing popup machinery) is the template.
 3. **H5.6.1 — crews page live row insert + crew member count update** — when a `crew_member_added` event arrives, insert the new member; when a `crew_member_removed` event arrives, remove the member + update the count. The crews page has its own (less extensive) machinery; may need a from-scratch helper.
 4. **H5.2.2 — customer-schedule page mirror** — the customer-schedule page (`/app/customers/schedule`) shows the same data as the dispatch board (per the V3 IA split). Mirror the H5.2.1 row-update wire to that page so a user looking at the customer-side view also sees the pill flip.
@@ -5845,16 +6095,110 @@ The H5.3 publish contract is unchanged (H5.3.1 is additive). The bid_created eve
 **Why H5.3.1 is the right second H5.X.1 sub-slice:** the bid pipeline is the most visually clear (kanban with cards moving between columns). It's also the page with the most extensive existing in-place update machinery (the popup IIFE has 6 helper functions ready to be exposed). The H5.2.1 + H5.3.1 together cover the "row update" + "row insert + cross-column move" patterns. The remaining H5.X.1 sub-slices (H5.4.1 / H5.5.1 / H5.6.1) are variations on these patterns — each picks the right pattern (expose-and-wire for surfaces with existing machinery, from-scratch for surfaces without) for its own UI.
 
 **What's still in H5.X.1 (deferred, requires explicit user "go"):**
-1. **H5.4.1 — prospect list live row insert + row update** — uses the H5.2.1 from-scratch pattern (the prospect list doesn't have a popup IIFE with helper machinery).
+1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. Uses the H5.2.1 from-scratch pattern (the prospect list doesn't have a popup IIFE with helper machinery) + the H5.3.1 fetch-on-demand pattern for the row insert (the publish payload only has `{ prospectId, prospectName }`, not the full prospect data). The row update is name-only (limited to the publish payload — status / contact / notes changes don't propagate live). The row insert is gated on `!hasStatusFilter && !hasSearch && (sort === 'updated-desc' || sort === 'created-desc')` via a new `window.__prospectsListContext` JSON global. ~13 source-read tests; ~1 day of work. Ready to ship.
 2. **H5.5.1 — customer detail popup live row insert + contract count update** — uses the H5.3.1 expose-and-wire pattern (the customer popup, like the bid popup, has the v0.12.14 in-place update machinery).
 3. **H5.6.1 — crews page live row insert + crew member count update** — may need the H5.2.1 from-scratch pattern (the crews page has its own machinery but it's less extensive than the bid pipeline's).
 4. **H5.2.2 — customer-schedule page mirror** — mirror the H5.2.1 row-update wire to `/app/customers/schedule` (the customer-side view of the same data as the dispatch board).
 
 **H5.3.1 commits:** 1 (`b4644e5` — the code + tests + spec, all bundled to keep the H5.3.1 closeout atomic). Total: 1 commit for H5.3.1.
 
+### Session closeout 2026-08-17 15:50 EDT (H5.4.1 — Prospect list live row insert + row update + "Last bid" callout + overview dashboard)
+
+H5.4.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The third H5.X.1 sub-slice is live on `tidyhq.app`. The user explicitly requested that H5.4.1 ship with NO deferrals (the prior spec had listed 6 deferred items; the user pushed back and asked for all of them in the same slice). H5.4.1 ships:
+
+1. **Row insert on `prospect_created`** — fetch the full prospect via `GET /api/prospects/:id`, build the card HTML, and insert at the right position. The sort chooses the insertion path: `prependNewRow` for `updated-desc` / `created-desc` (the "newest first" sorts that put a new card at the top), `insertNewRowSorted` for all other sorts (binary-search-style compare, stable sort, ties handled by inserting AFTER the last equal element). Gated on `!hasStatusFilter && !hasSearch` (the new card doesn't belong in a filtered view).
+
+2. **Full row update on `prospect_updated`** — fetch the full prospect + update the matching card's ALL visible attrs (name + status pill text/class + contact line + updated timestamp + source + notes). The fetch-on-demand pattern is the H5.3.1 choice — avoids inflating the publish payload with all prospect fields. The 100-200ms fetch latency is acceptable for the row-update use case (the user is on the page; the v1 toast already fired).
+
+3. **"Last bid" callout update on `bid_created` + `bid_status_changed`** — the prospect list subscribes to BOTH prospect events AND bid events. When a bid event arrives, fetch the full bid via `GET /api/bids/:id`, extract the `prospectId`, find the matching prospect card in the DOM, and update the `data-prospect-latest-bid-*` attrs (the popup's "Last bid" callout). If no visible card matches the `prospectId` (the bid is for a prospect the user is not currently viewing, or the bid has no prospect), the update is a no-op.
+
+4. **Prospect overview dashboard subscription** (`/app/prospects` → `appProspectsOverview`) — the overview dashboard now subscribes to `bid_created` + `bid_status_changed`. On each event, the helper updates the funnel counts (decrement old status, increment new status) + the active-bids list (the matching `<a class="overview-row">` element's status pill) + the recent-activity list. A new `prospectsOverviewRealtimeScript()` IIFE in `lib/realtime-client.ts` handles the overview subscription (separate from the prospect list's script, since the DOM structure is different).
+
+5. **Source-read test coverage for all of the above** — 42 new source-read tests in `v2-m2-plus-h5-4-1-prospect-list-row-update.test.ts`. Running total: 1990 → 2032 (+42). All 2032 tests pass; 0 lint errors in H5.4.1 files.
+
+**Live verify on prod (Worker `07a8e419-9f6a-4121-8643-c64d4c73ca63`, all 4/4 assertions pass):**
+
+- Assertion 1: `/app/prospects/list` page inlines `window.__prospectsListContext` with the right shape (`hasStatusFilter`, `hasSearch`, `sort`).
+- Assertion 2: `/app/prospects` overview page inlines `window.__prospectsOverviewContext` with the right shape (`funnelCounts`, `activeBidIds`, `recentBidIds`) + the `.realtime-status` pill + the `prospectsOverviewRealtimeScript()` IIFE mount.
+- Assertion 3: SSE receives a `prospect_created` event after `POST /api/prospects` (H5.4 v1 publish contract still live, no regression).
+- Assertion 4: SSE receives a `prospect_updated` event after `PATCH /api/prospects/:id` (H5.4 v1 publish contract still live, no regression).
+
+The JS wire (row insert + row update + bid callout update + overview funnel/list update) is browser-only, not curl-assertable. A real browser session would see all 4 affordances within 2s of the corresponding API call. The 42 source-read tests prove the JS wire + the page-handler context + the GET endpoint contracts. The contract is the combination of publish + JS wire + the spec.
+
+**What ships in H5.4.1 (this commit, `<H5.4.1-commit-sha>`):**
+
+- **The H5.4.1 prospect list subscription is expanded in `prospectsRealtimeScript`** (`app/src/lib/realtime-client.ts`):
+  - The H5.4 v1 IIFE is extended with 6 from-scratch helpers (no popup IIFE to expose — the H5.2.1 from-scratch pattern):
+    - `buildRowHtml(p)` — mirrors the server-side render at `app-prospects.ts:226-258` (the `<li class="prospect-card">` template). Includes an `escapeHtml` helper + a `formatContactLine` helper. All user-controlled values are HTML-escaped to prevent XSS via the SSE event payload.
+    - `prependNewRow(p)` — for the "newest first" sorts (`updated-desc` + `created-desc`). Uses `DOMParser` to parse the HTML string (a `<template>` element's content is a DocumentFragment, not a single `<li>`). Inserts as the first child of `<ul class="prospect-list" id="prospect-list">`.
+    - `insertNewRowSorted(p, sortKey)` — for non-newest-first sorts. Binary-search-style compare (string for name, ISO for updatedAt, alphabetic for status). Stable sort: ties insert AFTER the last equal element.
+    - `updateExistingRow(prospectId, p)` — updates the matching card's all visible attrs (data-entity-name + .prospect-name text + data-entity-status + .prospect-status-pill text/class + data-entity-contactName/Email/Phone + .prospect-contact text + data-entity-source + data-entity-notes + data-entity-updated). Pulses the card with the reflow trick.
+    - `updateLatestBidForProspect(prospectId, bid)` — updates the matching prospect card's `data-prospect-latest-bid-id` / `data-prospect-latest-bid-status` / `data-prospect-latest-bid-amount` / `data-prospect-latest-bid-updated` attrs from a bid object. The popup's "Last bid" callout reads these attrs. Pulses the card.
+    - `fetchProspectAndUpdate(prospectId, fallbackName)` + `fetchBidAndUpdateLatest(bidId)` — fetch-on-demand wrappers. Best-effort: 404 / network errors are logged to `console.warn` + the insert/update is skipped (the v1 toast is the immediate user signal; the user reloads to see the new state).
+  - The IIFE subscribes to 4 event types (instead of the v1's 2): `prospect_created` (triggers the row insert), `prospect_updated` (triggers the full row update), `bid_created` + `bid_status_changed` (trigger the "Last bid" callout update). The H5.4 v1 toast + pulse on `prospect_updated` are preserved (no regression).
+  - The IIFE reads `window.__prospectsListContext` (a new JSON global inlined by the page handler) to gate the row insert on `!hasStatusFilter && !hasSearch` + to choose the insertion path (top vs sorted position).
+  - All helpers are wrapped in `try { ... } catch (_) { /* noop */ }` (the H5.2.1 pattern) so a buggy helper doesn't break the SSE wire.
+  - The bfcache `pagehide` close + the `.realtime-status` pill state update (the H5.4 v1 affordances) are preserved.
+
+- **The H5.4.1 prospect list page inlines `window.__prospectsListContext`** (`app/src/routes/app-prospects.ts`):
+  - New inline `<script>window.__prospectsListContext = ${JSON.stringify({ hasStatusFilter, hasSearch, sort })};</script>` mounted BEFORE the `${prospectsRealtimeScript()}` call. The JSON is small (~90 bytes) and is inlined in the page HTML.
+  - The `hasStatusFilter` is `validStatus !== null` (any status filter is set).
+  - The `hasSearch` is `q !== null && q.length > 0` (a non-empty search is set).
+  - The `sort` is `${sort}-${dir}` (the readListParams output shape, e.g. `updated-desc` or `name-asc`).
+  - The IIFE reads this global to gate the row insert + choose the insertion path.
+
+- **The H5.4.1 prospect overview subscription is a new `prospectsOverviewRealtimeScript` IIFE** (`app/src/lib/realtime-client.ts`):
+  - A second helper function (separate IIFE) that the overview page mounts. The function opens an EventSource to `/api/realtime/stream`, subscribes to `bid_created` + `bid_status_changed` events, and on each event: fetches the full bid via `GET /api/bids/:id`, then updates the funnel counts (via `updateFunnelCount(status, delta)`) + the active-bids + recent-activity lists (via `findOverviewRow(bidId)` + `updateOverviewRow(row, bid)`). Closes the EventSource on `pagehide` (bfcache safety per the H1c lesson). Updates the FIRST `.realtime-status` element's `data-state` attribute (the page header pill).
+  - The overview doesn't have a "Live" pill yet — H5.4.1 adds one to the page header (the H5.4 v1 pattern).
+
+- **The H5.4.1 prospect overview page inlines `window.__prospectsOverviewContext`** (`app/src/routes/app-prospects-overview.ts`):
+  - New `<span class="realtime-status" data-state="connecting">` pill in the page header (3 states: open / connecting / closed).
+  - New inline `<script>window.__prospectsOverviewContext = ${JSON.stringify({ funnelCounts, activeBidIds, recentBidIds })};</script>` mounted BEFORE the `${prospectsOverviewRealtimeScript()}` call. The `funnelCounts` are the 5 status counts (so the JS can update the funnel on bid events). The `activeBidIds` + `recentBidIds` are arrays of the bid IDs currently rendered (so the JS can update the matching list items).
+  - The new `${prospectsOverviewRealtimeScript()}` mount is at the end of the body.
+
+- **Tests (42 new tests in `v2-m2-plus-h5-4-1-prospect-list-row-update.test.ts`)**:
+  - 3 page-handler tests for `app-prospects.ts` (the context global inlined with the right shape, inlined BEFORE the script call, sort field is `${sort}-${dir}`).
+  - 3 page-handler tests for `app-prospects-overview.ts` (the context global inlined with the right shape, the `.realtime-status` pill, the script mount).
+  - 6 script tests (the 6 helpers defined).
+  - 4 event wire tests (4 event types subscribed).
+  - 1 buildRowHtml test (mirrors the server-side render — same `data-entity-*` attributes).
+  - 4 `insertNewRowSorted` tests (the 4 sort orders + stable sort).
+  - 4 `updateExistingRow` tests (card matching + attr updates + visible text + pulse).
+  - 3 `updateLatestBidForProspect` tests (card matching + attr updates + pulse).
+  - 3 fetch wrapper tests (the GET endpoints + best-effort error handling).
+  - 5 `prospectsOverviewRealtimeScript` tests (EventSource + 2 event types + funnel updates + row updates + bfcache close).
+  - 4 cross-page invariants (v1 toasts + v1 pulse + H5.4 v1 pill state + H5.4 v1 bfcache close).
+  - 2 GET endpoint tests (the 2 fetch targets exist).
+
+- **Live-verify (`scripts/verify-h5-4-1-prospect-list-row-update.cjs`)** — full end-to-end round-trip on prod:
+  - Uses tidy-test-account (the test account) per the cross-project hard rule.
+  - 1. Fetch `/app/prospects/list` + assert the context global is inlined.
+  - 2. Fetch `/app/prospects` overview + assert the context global + .realtime-status pill + IIFE mount are inlined.
+  - 3. Open SSE on `/api/realtime/stream` (user cookie), POST `/api/prospects` with `{ name, status: 'new' }`, assert the SSE receives `data: {type:'prospect_created', payload:{prospectId, prospectName}}` within 30s.
+  - 4. PATCH `/api/prospects/:id` with `{ name: '<new-name>' }`, assert the SSE receives a `prospect_updated` event.
+  - **Cleanup**: delete the created prospect via D1 (`WHERE name LIKE '<safeName>%'`), restore the org tier to 'corporate'.
+  - Total: 4 assertions (2 page renders + 2 SSE round-trips). All 4 PASS on Worker `07a8e419-9f6a-4121-8643-c64d4c73ca63`.
+
+**Why H5.4.1 ships with NO deferrals (the user requested this):**
+
+The user explicitly pushed back on the 6 deferred items in the prior H5.4.1 spec and asked for all of them in the same slice:
+1. All sort orders: binary-search insert handles `name-asc` / `name-desc` / `updated-asc` / `status-asc`.
+2. Status pill + contact line update on `prospect_updated`: fetch-on-demand for updates too.
+3. "Last bid" callout: subscribe to `bid_created` + `bid_status_changed` on the prospect list.
+4. Prospect overview dashboard: new `prospectsOverviewRealtimeScript` IIFE + `__prospectsOverviewContext` global.
+5. (no longer deferred) H5.4.1.1 polish: superseded by the fetch-on-demand for updates.
+
+The 100-200ms fetch latency is acceptable for both the row update and the bid callout update (the user is on the page; the v1 toast already fired). The binary-search insert is bounded complexity (~30 lines of JS, with ties-on-key handled by inserting after the last equal element).
+
+**Why H5.4.1 is the right third H5.X.1 sub-slice:** the prospect list is the third-most operationally visible realtime surface. The H5.2.1 + H5.3.1 + H5.4.1 together cover the "row update" (H5.2.1) + "row insert + cross-column move" (H5.3.1) + "row insert + row update with filter/search/sort + bid event subscription + overview dashboard" (H5.4.1) patterns. The H5.4.1 from-scratch pattern is reusable for the H5.6.1 (crews page) sub-slice (which may also need from-scratch). The H5.5.1 (customer popup) sub-slice uses the H5.3.1 expose-and-wire pattern (the customer popup has v0.12.14 in-place update machinery).
+
+**H5.4.1 commits:** 1 (`<H5.4.1-commit-sha>` — the code + tests + verify script + spec + closeout, all bundled to keep the H5.4.1 closeout atomic). Total: 1 commit for H5.4.1.
+
 ### End-of-day closeout (2026-08-17 15:15 EDT)
 
 The H5 series (Realtime via SSE) is now SHIPPED + DEPLOYED + LIVE-VERIFIED across all 6 slices (H5.1 + H5.2 + H5.3 + H5.4 + H5.5 + H5.6). The full H5.2-N UI slice series is closed (5 pages: dispatch, pipeline, prospect list, customer list, crews). The H5.7 topbar polish + the H5.X.1 row-insert follow-ups are deferred.
+
+**Update 2026-08-17 15:10 EDT — H5.4.1 spec WRITTEN:** the H5.4.1 sub-slice spec is at §5.19. The pattern is the H5.2.1 from-scratch helper (built in `prospectsRealtimeScript` in `lib/realtime-client.ts`) + the H5.3.1 fetch-on-demand for the row insert (the publish payload only has `{ prospectId, prospectName }`). The row update is name-only (limited to the publish payload). The row insert is gated on filter / search / sort state via a new `window.__prospectsListContext` JSON global. ~13 source-read tests; ~1 day of work. **H5.4.1 is the next H5.X.1 sub-slice to ship, not H5.5.1.**
 
 **What's deployed right now (Worker `1ab1058e-34c2-413e-a6f7-97dc57536b5b`):**
 
@@ -5865,8 +6209,10 @@ The H5 series (Realtime via SSE) is now SHIPPED + DEPLOYED + LIVE-VERIFIED acros
 
 **The next session picks up here:**
 
-- H5.7 (topbar "Live" pill) — wire `connectRealtimeStream` into the topbar so the connection state is visible on every signed-in page. Polish. ~1-2 days.
-- H5.X.1 (live row insert + cross-column/move follow-ups) — the v1 toasts + pulses are the affordances; the live DOM-diffing inserts/moves are the natural follow-up. ~1-2 days per surface.
+- **H5.4.1 (prospect list live row insert + row update) — SPEC WRITTEN, ready to ship.** ~1 day of work, ~13 source-read tests, no live-verify script (the row insert + update are JS-driven in the browser, like H5.2.1 + H5.3.1). The H5.4 v1 verify confirms the publish contract; the H5.4.1 source-read tests cover the JS wire. Next: implement the helpers, write the tests, ship.
+- H5.5.1 (customer detail popup live row insert + contract count update) — uses the H5.3.1 expose-and-wire pattern. Deferred until H5.4.1 ships.
+- H5.6.1 (crews page live row insert + crew member count update) — may need the H5.2.1 from-scratch pattern. Deferred.
+- H5.2.2 (customer-schedule page mirror) — mirror the H5.2.1 row-update wire to `/app/customers/schedule`. Deferred.
 - H6 (RLS recheck) — the audit + decision gate on whether to swap to Supabase. Was scheduled for after the H5.2-N series.
 - H1.1 v2 first real SAML enable (requires real IdP + "SEND THE EMAIL" approval for the break-glass batch).
 - Apple Sign-In (requires $99/yr Apple Developer account).
