@@ -34,7 +34,19 @@ export type UsageEventType =
   | 'oauth_account_unlinked'
   | 'session_revoked'
   | 'two_factor_disabled'
-  | 'backup_codes_regenerated';
+  | 'backup_codes_regenerated'
+  // v2 M2+ H8.1 (2026-08-17) — H8 email preview page events.
+  // The H8 spec §4.9 calls out 4 events: composed, sent, cancelled,
+  // drafted. We add all 4 now so H8.5 doesn't need a schema change
+  // to backfill. `email_composed` = a new draft was created
+  // (the compose endpoint). `email_sent` = the email was sent
+  // (the send endpoint). `email_cancelled` = the draft was
+  // discarded (the cancel endpoint). `email_drafted` = an existing
+  // draft was updated (the save-draft endpoint).
+  | 'email_composed'
+  | 'email_sent'
+  | 'email_cancelled'
+  | 'email_drafted';
 
 /** Points awarded per event type. Tuned so a meaningful journey scores 50+. */
 const POINTS: Record<UsageEventType, number> = {
@@ -65,6 +77,14 @@ const POINTS: Record<UsageEventType, number> = {
   session_revoked: 0,
   two_factor_disabled: 0,
   backup_codes_regenerated: 0,
+  // H8.1 — email events. `email_sent` is the value signal (the
+  // operator actually sent an email — worth the same as a bid_sent).
+  // The other 3 are draft-state events (lower value, but still
+  // tracked for the activity log).
+  email_composed: 0,
+  email_sent: 5,
+  email_cancelled: 0,
+  email_drafted: 0,
 };
 
 export type TrialHealth = {

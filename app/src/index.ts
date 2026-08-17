@@ -1015,6 +1015,13 @@ app.route('/api/eligibility', eligibility);
 import apiCronAnomalyDetector from './routes/api-cron-anomaly-detector';
 app.route('/api/_internal/anomaly-detector', apiCronAnomalyDetector);
 
+// v2 M2+ H8.1 (2026-08-17) — /api/outbound — the H8 email preview
+// page's core API. Per DB-HARDEN.md §7.3 (H8.1 sub-slice spec):
+// 5 endpoints (compose + GET + send + cancel + save-draft). The
+// preview page UI is H8.2. The call site refactor is H8.3.
+import apiOutbound from './routes/api-outbound';
+app.route('/api/outbound', apiOutbound);
+
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).
 

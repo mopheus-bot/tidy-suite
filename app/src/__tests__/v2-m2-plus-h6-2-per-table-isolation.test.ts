@@ -41,15 +41,16 @@ const ROUTES_DIR = resolve(__dirname, '../routes');
 const LIB_DIR = resolve(__dirname, '..');
 const CRON_PATH = resolve(__dirname, '../cron.ts');
 
-// The 39 org-scoped tables (per the H6 spec §0.0 inventory).
+// The 40 org-scoped tables (per the H6 spec §0.0 inventory + H8.1
+// added outboundEmails).
 const ORG_SCOPED_TABLES = [
   'auditLog', 'bidShareTokens', 'bidTemplates', 'bids', 'bidsFollowups',
   'buildingTemplates', 'buildings', 'chatSessions', 'conciergeTickets',
   'contracts', 'crewMembers', 'crewMembershipHistory', 'crews',
   'customerInvites', 'customerMessages', 'customerPortalAuditLog',
   'customers', 'dashboardLayouts', 'emailLog', 'invoiceReminders',
-  'invoices', 'members', 'orgInvites', 'orgSsoConfig', 'permissionGrants',
-  'priceProfiles', 'prospects', 'scheduleEntries',
+  'invoices', 'members', 'orgInvites', 'orgSsoConfig', 'outboundEmails',
+  'permissionGrants', 'priceProfiles', 'prospects', 'scheduleEntries',
   'serviceProviderAuditLog', 'serviceProviderClockEvents',
   'serviceProviderInvites', 'serviceProviderNotes', 'serviceProviderPhotos',
   'serviceProviders', 'stripeEvents', 'timeEntries', 'trialEvents',

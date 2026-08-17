@@ -94,6 +94,9 @@ export type Capability =
   | 'bids.update'
   | 'bids.delete'
   | 'bids.send'
+  // ----- Outbound emails (H8) -----
+  | 'outbound.compose'
+  | 'outbound.send'
   // ----- Contracts -----
   | 'contracts.read'
   | 'contracts.create'
@@ -177,6 +180,13 @@ export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
   'bids.update':       ['owner', 'admin', 'manager', 'member'],
   'bids.delete':       ['owner', 'admin', 'manager'],
   'bids.send':         ['owner', 'admin', 'manager', 'member'],
+  // ----- Outbound emails (H8) -----
+  // Same role set as bids.send — the operator who clicks "Send bid"
+  // (or any email-send button) has this capability. Accountant
+  // + viewer don't compose outbound emails (accountant is for billing,
+  // viewer is read-only).
+  'outbound.compose':  ['owner', 'admin', 'manager', 'member'],
+  'outbound.send':     ['owner', 'admin', 'manager', 'member'],
 
   // ----- Contracts -----
   'contracts.read':    ['owner', 'admin', 'manager', 'accountant', 'member', 'viewer'],
