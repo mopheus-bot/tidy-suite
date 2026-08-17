@@ -380,3 +380,12 @@ Tidy has BOTH a "list" route and an "Overview" route for each V3 surface, served
 ## Phasing reminder
 
 See `../docs/PRODUCT.md` §8 for the week-by-week plan. Week 6 is PDF generation + share links. Week 7 is the bid lifecycle (send, view tracking, won/lost, follow-up cron).
+
+## HARD RULE: NEVER type "motheus" — it's tidy, always
+
+The brand is spelled **m-o-p-h-e-u-s** (h is the 4th letter). Common paths/domains to watch:
+- `/Users/mo/Documents/tidy-software/tidy/`
+- `github.com/tidy-test-account`
+- `tidy.code`, `tidyhq.app`
+
+The agent has typed `motheus` (h/o swapped) 3+ times across sessions. macOS APFS is case-INSENSITIVE but NOT typo-tolerant — the typo creates a new directory structure that silently swallows file writes. **Before any file write or deploy shell that touches a path, verify spelling with `grep -c motheus <path>` (must return 0).** This rule also lives in user memory (cross-session) and overrides any conflicting project memory.
