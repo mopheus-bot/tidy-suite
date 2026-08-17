@@ -370,12 +370,15 @@ export function dispatchRealtimeScript(): string {
  * Render the inline `<script>` for the bid pipeline's realtime
  * subscription. The script:
  *   1. Connects to `/api/realtime/stream` via EventSource.
- *   2. On `bid_created` event, shows a toast "New bid: {bidName}".
+ *   2. On `bid_created` event, shows a toast "New bid: {bidName}"
+ *      + fetches the full bid via `GET /api/bids/:id` + inserts
+ *      a new card into the Drafts column via the page's
+ *      `window.__pipelineUpdate.insertNewCard` (H5.3.1).
  *   3. On `bid_status_changed` event, shows a toast
- *      "{bidName}: {oldStatus} → {newStatus}". If a card with
- *      the same `data-entity-id` is in the current DOM, it gets
- *      a brief `.live-pulse` animation (the toast is the primary
- *      signal; the animation is the bonus).
+ *      "{bidName}: {oldStatus} → {newStatus}" + moves the
+ *      matching card to the new status column via
+ *      `window.__pipelineUpdate.moveCardToColumn` (H5.3.1) +
+ *      pulses the card.
  *   4. Updates the FIRST `.realtime-status` element's `data-state`
  *      attribute as the EventSource state changes.
  *   5. Closes the EventSource on `pagehide` (bfcache safety).
@@ -385,7 +388,10 @@ export function bidsRealtimeScript(): string {
 <script>
 (function () {
   // v2 M2+ H5.3 (2026-08-17) — bid pipeline realtime subscription.
-  // Per DB-HARDEN.md §5.12: subscribe to bid_created +
+  // v2 M2+ H5.3.1 (2026-08-17) — adds live row insert
+  // (bid_created) + cross-column move (bid_status_changed) via
+  // the page's window.__pipelineUpdate helpers.
+  // Per DB-HARDEN.md §5.12 + §5.18: subscribe to bid_created +
   // bid_status_changed, show a toast for each, pulse the
   // matching card if present, update the .realtime-status pill.
   var pill = document.querySelector('.realtime-status');
@@ -421,6 +427,24 @@ export function bidsRealtimeScript(): string {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('New bid: ' + ev.payload.bidName, 'success');
       }
+      // v2 M2+ H5.3.1 (2026-08-17) — live row insert. The
+      // SSE event payload only has { bidId, bidName }, not
+      // the full bid data. The JS fetches the full bid via
+      // GET /api/bids/:id, then calls the page's
+      // window.__pipelineUpdate.insertNewCard(bid) to render
+      // + insert into the Drafts column. The fetch is
+      // conditional on the user being on the pipeline page
+      // (this IIFE only loads there). Per DB-HARDEN.md §5.18.
+      //
+      // De-dupe check: if a card with the same
+      // data-entity-id is already in the DOM (e.g. the user
+      // just refreshed, or the SSE delivered a stale
+      // event), skip the insert to prevent duplicates.
+      if (ev.payload.bidId && !document.querySelector(
+        '[data-entity-card="bid"][data-entity-id="' + ev.payload.bidId + '"]'
+      )) {
+        fetchBidAndInsert(ev.payload.bidId);
+      }
     } else if (
       ev.type === 'bid_status_changed' &&
       ev.payload &&
@@ -439,6 +463,17 @@ export function bidsRealtimeScript(): string {
       // data-entity-id matches the bidId. The pulse is a
       // 1.6s scale+opacity animation (the same .live-pulse
       // class as the §5.7 polish items).
+      //
+      // v2 M2+ H5.3.1 (2026-08-17) — cross-column move.
+      // After the pulse, call the page's
+      // window.__pipelineUpdate.moveCardToColumn(card, newStatus)
+      // to physically move the card from its current column
+      // to the new status column. The function handles the
+      // bar-color update, the column dots + empty-state
+      // bookkeeping, and the "lost" special case (fade
+      // out + detach). If the card isn't in the DOM, the
+      // move is a no-op; the toast is the affordance. Per
+      // DB-HARDEN.md §5.18.
       if (ev.payload.bidId) {
         var card = document.querySelector(
           '[data-entity-card="bid"][data-entity-id="' + ev.payload.bidId + '"]'
@@ -450,9 +485,51 @@ export function bidsRealtimeScript(): string {
           void card.offsetWidth;
           card.classList.add('live-pulse');
         }
+        if (card && window.__pipelineUpdate && window.__pipelineUpdate.moveCardToColumn) {
+          try { window.__pipelineUpdate.moveCardToColumn(card, ev.payload.newStatus); } catch (_) { /* noop */ }
+        }
       }
     }
   });
+
+  // v2 M2+ H5.3.1 (2026-08-17) — fetchBidAndInsert helper.
+  // Called on bid_created events. Fetches the full bid
+  // via GET /api/bids/:id + calls the page's
+  // window.__pipelineUpdate.insertNewCard(bid) to render +
+  // insert into the Drafts column.
+  //
+  // The fetch is best-effort: 404 / network errors are
+  // logged to console.warn + the insert is skipped. The
+  // v1 toast (fired by the caller) is the immediate user
+  // signal; the user reloads to see the new card.
+  //
+  // The insert is a no-op if window.__pipelineUpdate is
+  // not present (e.g. the user is on a different page that
+  // doesn't load the popup IIFE — shouldn't happen since
+  // this IIFE is only loaded on the pipeline page, but
+  // the guard is cheap).
+  function fetchBidAndInsert(bidId) {
+    if (!bidId) return;
+    if (!window.__pipelineUpdate || !window.__pipelineUpdate.insertNewCard) return;
+    fetch('/api/bids/' + encodeURIComponent(bidId), {
+      headers: { 'accept': 'application/json' },
+      credentials: 'include',
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          console.warn('[H5.3.1] GET /api/bids/' + bidId + ' returned ' + res.status);
+          return null;
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.bid) return;
+        try { window.__pipelineUpdate.insertNewCard(data.bid); } catch (_) { /* noop */ }
+      })
+      .catch(function (err) {
+        console.warn('[H5.3.1] fetch bid ' + bidId + ' failed:', err && err.message);
+      });
+  }
 
   // bfcache safety — the H1c bfcache lesson. Close the
   // EventSource on pagehide so the runtime can GC the connection.
