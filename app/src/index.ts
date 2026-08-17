@@ -45,6 +45,7 @@ import { crew } from './routes/crew';
 // /api/auth/* routes — a browser has either `tidy_session`
 // (better-auth) OR `tidy_sp_session` (SP), never both.
 import spAuth from './routes/sp';
+import appSp from './routes/app-sp';
 // v2 M2+ H2c (2026-08-16) — Service Provider org admin API.
 // 9 routes under /api/service-providers/*: invite, list,
 // get, patch, delete (deactivate), assignments CRUD, audit log.
@@ -278,6 +279,21 @@ app.route('/api/crew', crew);
 //   GET  /api/sp/me       — requireServiceProvider
 //   POST /api/sp/onboard  — public (invite token + password → cookie; H2c)
 app.route('/api/sp', spAuth);
+// v2 M2+ H2e (2026-08-16) — Service Provider UI surface.
+// 3 routes under /app/sp*:
+//   GET  /app/sp-onboard       — set-password page (public; token in query)
+//   POST /app/sp-onboard       — set-password action (proxies to /api/sp/onboard)
+//   GET  /app/sp               — SP dashboard (Today's / This week / All my jobs)
+//   POST /app/sp/logout        — sign out (proxies to /api/sp/logout)
+//
+// The SP-facing routes are mutually exclusive from the
+// org-admin SP UI (H2d's /app/team/service-providers/*)
+// AND from the regular /app/* (which requires better-auth).
+// An SP session cookie does NOT grant access to /app/*,
+// and a better-auth session does NOT grant access to
+// /app/sp*. The two surfaces share the same H2 spec but
+// use different cookies + middleware.
+app.route('/app', appSp);
 // v2 M2+ H2c (2026-08-16) — Service Provider org admin API.
 // 9 routes under /api/service-providers/*:
 //   POST   /invite              — create SP + invite token + send email
