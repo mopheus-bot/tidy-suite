@@ -199,14 +199,14 @@ describe('H6.1 — audit log anomaly detector', () => {
   });
 
   it('Pattern 2: service_provider_audit_log — an IP hitting 25+ orgs produces 1 finding', async () => {
-    // Pattern 2 queries the same table as Pattern 1 but with a
-    // different SELECT (groups by ip, not service_provider_id). We
-    // mock BOTH queries — the Pattern 1 result is empty (so we only
-    // see the Pattern 2 finding) and the Pattern 2 result has the IP.
+    // Pattern 2 queries the same table as Pattern 1 but extracts the
+    // IP from the metadata JSON (the table has no dedicated `ip` column).
+    // The MockD1 matches by SQL substring; we use a unique substring of
+    // the Pattern 2 SQL signature.
     const d1 = new MockD1(
       new Map([
         [
-          'SELECT ip AS key',  // Pattern 2 signature
+          "json_extract(metadata, '$.ip')",
           {
             results: [
               {
@@ -233,14 +233,14 @@ describe('H6.1 — audit log anomaly detector', () => {
   });
 
   it('Pattern 2: customer_portal_audit_log — an IP hitting 25+ orgs produces 1 finding', async () => {
-    // Same SQL signature (`SELECT ip AS key`) applies to BOTH Pattern 2
-    // queries. The mock returns the same result for both; we expect
-    // 2 findings (one per table). Verify at least the customer table
-    // finding is present.
+    // Same SQL signature (`json_extract(metadata, '$.ip')`) applies to
+    // BOTH Pattern 2 queries. The mock returns the same result for
+    // both; we expect 2 findings (one per table). Verify at least the
+    // customer table finding is present.
     const d1 = new MockD1(
       new Map([
         [
-          'SELECT ip AS key',
+          "json_extract(metadata, '$.ip')",
           {
             results: [
               {

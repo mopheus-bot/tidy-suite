@@ -66,11 +66,13 @@ function d1Exec(command) {
     // wrangler --json output has a header + the JSON array.
     // Find the start of the JSON array.
     const idx = output.indexOf('[');
-    if (idx === -1) throw new Error('No JSON array in wrangler output');
+    if (idx === -1) throw new Error('No JSON array in wrangler output: ' + output.slice(0, 300));
     const json = JSON.parse(output.slice(idx));
     return json[0]?.results ?? [];
   } catch (e) {
-    throw new Error(`wrangler d1 execute failed: ${e.message}`);
+    const stderr = e.stderr ? e.stderr.toString() : '';
+    const stdout = e.stdout ? e.stdout.toString() : '';
+    throw new Error(`wrangler d1 execute failed: ${e.message}\nSTDOUT: ${stdout.slice(0, 500)}\nSTDERR: ${stderr.slice(0, 500)}`);
   }
 }
 
@@ -134,17 +136,32 @@ async function main() {
   }
 
   // Assertion 4: detector finds a seeded cross_org_denied row
-  const testOrgId = `org_h61_${Date.now()}`;
-  const testActorId = `actor_h61_${Date.now()}`;
   const now = Date.now();
+  const testOrgId = `org_h61_${now}`;
+  // The actor_id FK references user.id. We use the same test user
+  // for both so the FK is satisfied with a single INSERT. The actor_id
+  // and user_id are the same value (the test user IS the actor).
+  const testUserId = `user_h61_${now}`;
+  const testAuditId = `h61_test_${now}`;
   try {
     // Seed: 1 row in audit_log with action='cross_org_denied' from the
-    // last 1h (the windowHours: 1 we use for the run).
+    // last 1h (the windowHours: 1 we use for the run). The FK to
+    // organizations.id requires a real org, so we create a temp test
+    // org first. The temp org is owned by a fake user (no real user
+    // is touched). The temp user is also the actor (single FK).
+    d1Exec(
+      `INSERT INTO user (id, email, name, email_verified, created_at, updated_at) ` +
+      `VALUES ('${testUserId}', 'h61_${now}@verify.tidy', 'Verify H6.1', 1, ${now}, ${now})`,
+    );
+    d1Exec(
+      `INSERT INTO organizations (id, name, tier, created_by, default_tax_rate_bps, created_at, updated_at) ` +
+      `VALUES ('${testOrgId}', 'H6.1 Verify Org', 'corporate', '${testUserId}', 0, ${now}, ${now})`,
+    );
     d1Exec(
       `INSERT INTO audit_log (id, org_id, actor_id, action, target_type, target_id, metadata, created_at) ` +
-      `VALUES ('h61_test_${now}', '${testOrgId}', '${testActorId}', 'cross_org_denied', 'customer', 'cust_x', '{}', ${now})`,
+      `VALUES ('${testAuditId}', '${testOrgId}', '${testUserId}', 'cross_org_denied', 'customer', 'cust_x', '{}', ${now})`,
     );
-    ok('seeded 1 cross_org_denied row in audit_log');
+    ok('seeded 1 cross_org_denied row in audit_log (+ temp org + temp user)');
 
     // Run the detector with windowHours: 1 (the seeded row is from now).
     const runRes = await hitEndpoint('/api/_internal/anomaly-detector/run', {
@@ -187,12 +204,14 @@ async function main() {
     }
   } finally {
     // Cleanup
-    d1Exec(`DELETE FROM audit_log WHERE id = 'h61_test_${now}'`);
+    d1Exec(`DELETE FROM audit_log WHERE id = '${testAuditId}'`);
+    d1Exec(`DELETE FROM organizations WHERE id = '${testOrgId}'`);
+    d1Exec(`DELETE FROM user WHERE id = '${testUserId}'`);
     d1Exec(
       `DELETE FROM anomaly_detector_runs WHERE id IN ` +
-      `(SELECT id FROM anomaly_detector_runs WHERE started_at > ${now - 60000} AND findings_json LIKE '%h61_test%')`,
+      `(SELECT id FROM anomaly_detector_runs WHERE started_at > ${now - 60000} AND findings_json LIKE '%${testAuditId}%')`,
     );
-    ok('cleaned up the seeded row + the run row');
+    ok('cleaned up the seeded row + the temp org + the run row');
   }
 
   // ---- Summary ---------------------------------------------------------
