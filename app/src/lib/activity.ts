@@ -205,17 +205,26 @@ function cursorPredicate(
   tsCol: typeof schema.usageEvents.createdAt | typeof schema.auditLog.createdAt | typeof schema.serviceProviderAuditLog.createdAt,
   idCol: typeof schema.usageEvents.id | typeof schema.auditLog.id | typeof schema.serviceProviderAuditLog.id
 ) {
-  const cursorTs = new Date(decoded.timestamp);
+  // Pass the timestamp as a raw number (ms since epoch),
+  // not a Date object. D1's SQL binding rejects Date
+  // objects with `D1_TYPE_ERROR: Type 'object' not
+  // supported`. The column is `timestamp_ms`, so an
+  // integer literal is the right shape. Pre-fix the
+  // original code passed `new Date(...)` and the cursor
+  // was never exercised against prod (H3a initial
+  // closeout had no real cursor test) so the bug was
+  // latent.
+  const cursorMs = decoded.timestamp;
   if (decoded.source === forSource) {
     return or(
-      sql`${tsCol} < ${cursorTs}`,
-      and(sql`${tsCol} = ${cursorTs}`, sql`${idCol} > ${decoded.id}`)
+      sql`${tsCol} < ${cursorMs}`,
+      and(sql`${tsCol} = ${cursorMs}`, sql`${idCol} > ${decoded.id}`)
     )!;
   }
   if (forSource > decoded.source) {
-    return sql`${tsCol} <= ${cursorTs}`;
+    return sql`${tsCol} <= ${cursorMs}`;
   }
-  return sql`${tsCol} < ${cursorTs}`;
+  return sql`${tsCol} < ${cursorMs}`;
 }
 
 /**
