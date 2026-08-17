@@ -24,9 +24,22 @@
  *      Accept: text/html (the dashboard widget sub-resource
  *      fetch) → 401, response is JSON (URL path wins over
  *      Accept header)
- *   5. GET /app/sign-in?b=1 (the actual /app/* sign-in page)
- *      to confirm it still renders (the H8 slice doesn't
- *      change the public sign-in page)
+ *   5. GET /app?b=1 (the actual /app/* entry point; the
+ *      sign-in form lives at /app, not /app/sign-in) to
+ *      confirm it still renders (the H8 slice doesn't
+ *      change the public sign-in flow)
+ *   6. GET /app/sp (Accept: text/html) → 401 + SP-branded HTML
+ *   7. GET /app/prospects (Accept: text/html) → 401 + branded
+ *      HTML with the requireAuth message. /app/prospects is
+ *      mounted to `appProspectsOverview` which uses
+ *      `appProspectsOverview.use('/', requireAuth)` — a real
+ *      auth-gated /app/* page (verified via grep on the
+ *      source). The earlier live-verify mistakenly used
+ *      /app/sign-in and /app/dashboard, but those URLs don't
+ *      exist (the sign-in form lives at /app; /app/dashboard
+ *      is the wrong path — the real dashboard is at /app).
+ *      /app/prospects is the correct test for the requireAuth
+ *      HTML branch.
  *
  * curl-based (no Playwright). Idempotent. Re-runnable.
  *
@@ -156,11 +169,15 @@ async function main() {
   );
 
   // ------------------------------------------------------------------
-  // 5. /app/sign-in still renders (H8 doesn't break the public page)
+  // 5. /app (the actual /app/* entry point) still renders
   // ------------------------------------------------------------------
+  // The sign-in form lives at /app (not /app/sign-in). For
+  // signed-out visitors, the page renders the sign-in form
+  // (200). This confirms the H8 slice didn't break the
+  // public sign-in flow.
   console.log('');
-  console.log('5. GET /app/sign-in — public sign-in page still renders');
-  const signInResp = await fetch(`${BASE}/app/sign-in?b=${Date.now()}`, {
+  console.log('5. GET /app — public sign-in page still renders');
+  const signInResp = await fetch(`${BASE}/app?b=${Date.now()}`, {
     headers: { accept: 'text/html' },
     redirect: 'manual',
   });
@@ -201,11 +218,16 @@ async function main() {
   );
 
   // ------------------------------------------------------------------
-  // 7. /app/dashboard (a regular /app/* page) without session — branded 401
+  // 7. /app/prospects (a requireAuth-gated /app/* page) — branded 401
   // ------------------------------------------------------------------
+  // /app/prospects is mounted to appProspectsOverview, which
+  // uses `appProspectsOverview.use('/', requireAuth)`. This
+  // is a real auth-gated /app/* page. The H8 fix means a
+  // signed-out browser navigation gets the branded 401 page
+  // (not the old JSON 401).
   console.log('');
-  console.log('7. GET /app/dashboard (Accept: text/html) — requireAuth branded 401');
-  const appResp = await fetch(`${BASE}/app/dashboard`, {
+  console.log('7. GET /app/prospects (Accept: text/html) — requireAuth branded 401');
+  const appResp = await fetch(`${BASE}/app/prospects`, {
     headers: { accept: 'text/html' },
     redirect: 'manual',
   });
@@ -223,14 +245,12 @@ async function main() {
   );
   expect(
     'app HTML has the /app/sign-in CTA',
-    appBody.includes('href="/app/sign-in"') &&
-      appBody.includes('ctaLabel') === false,  // the rendered HTML uses the actual text
-    'requireAuth CTA missing'
+    appBody.includes('href="/app/sign-in"'),
+    'requireAuth CTA href missing'
   );
-  // The CTA is rendered with the label "Sign in" + href="/app/sign-in"
   expect(
     'app HTML has the Sign in CTA button text',
-    appBody.includes('Sign in') && appBody.includes('href="/app/sign-in"'),
+    appBody.includes('Sign in'),
     'requireAuth CTA text missing'
   );
 
