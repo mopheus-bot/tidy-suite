@@ -1,11 +1,19 @@
 /**
  * v2 M2+ H4.2 (2026-08-17) — source-read tests for the org_id NOT NULL
- * CHECK constraint migration (app/migrations/0058_org_id_not_null_check.sql).
+ * trigger guard migration (app/migrations/0058_org_id_not_null_check.sql).
  *
  * Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard, RLS-lite at the app
- * layer). The migration is the DB-level defense-in-depth: even if a
- * route handler drops the orgId filter, the CHECK constraint rejects
- * the row insert.
+ * layer). The trigger guard is the DB-level defense-in-depth: even if
+ * a route handler drops the orgId filter (or a buggy migration does
+ * an INSERT without org_id), the trigger raises SQLITE_CONSTRAINT
+ * and the row insert is rejected.
+ *
+-- Why triggers and not CHECK constraints:
+--   D1's SQLite dialect does NOT support `ALTER TABLE ... ADD CONSTRAINT`.
+--   The trigger form is the SQLite-standard workaround for adding
+--   a CHECK-style constraint to an existing table without recreating
+--   the table. See the migration file's long comment for the full
+--   discussion.
  *
  * These tests are source-read (the file contents) rather than
  * integration tests because:
@@ -13,11 +21,11 @@
  *      test in isolation.
  *   2. The live-verify (`scripts/verify-h4-2-*.cjs`, ships in H4.2)
  *      exercises the migration against prod D1.
- *   3. The schema introspection (does the constraint exist on prod?)
+ *   3. The schema introspection (does the trigger exist on prod?)
  *      is a live-verify concern, not a unit-test concern.
  *
  * The 4 tests:
- *   1. All 36 org-scoped tables have a CHECK constraint in the migration.
+ *   1. All 36 org-scoped tables have a trigger guard in the migration.
  *   2. The query_guard_audit table + its 2 indexes are in the migration.
  *   3. The 2 intentionally-skipped tables (building_templates,
  *      stripe_events) are documented in the migration's comment.
@@ -35,9 +43,9 @@ const MIGRATION_PATH = resolve(
   '../../../migrations/0058_org_id_not_null_check.sql'
 );
 
-// The 36 org-scoped tables that get the CHECK constraint, in the order
+// The 36 org-scoped tables that get the trigger guard, in the order
 // they appear in the migration. Used by the regression-guard test #4.
-const EXPECTED_CONSTRAINED_TABLES = [
+const EXPECTED_GUARDED_TABLES = [
   'members',
   'permission_grants',
   'org_invites',
@@ -76,17 +84,21 @@ const EXPECTED_CONSTRAINED_TABLES = [
   'customer_messages',
 ];
 
-describe('migration 0058 — org_id NOT NULL CHECK constraints', () => {
+describe('migration 0058 — org_id NOT NULL trigger guards', () => {
   const src = readFileSync(MIGRATION_PATH, 'utf8');
 
-  it('adds a CHECK constraint to all 36 org-scoped tables', () => {
-    // Each ALTER TABLE statement must contain "ADD CONSTRAINT" +
-    // "CHECK (org_id IS NOT NULL)".
-    const alterStatements = src.match(/^ALTER TABLE \w+[\s\S]*?;/gm) || [];
-    expect(alterStatements.length).toBe(36);
-    for (const stmt of alterStatements) {
-      expect(stmt).toMatch(/ADD CONSTRAINT \w+_org_id_required/);
-      expect(stmt).toMatch(/CHECK \(org_id IS NOT NULL\)/);
+  it('adds a trigger guard to all 36 org-scoped tables', () => {
+    // Each trigger must be BEFORE INSERT + WHEN NEW.org_id IS NULL
+    // + RAISE(ABORT, 'org_id is required for <table>').
+    const triggers = src.match(
+      /^CREATE TRIGGER \w+_org_id_required_insert\nBEFORE INSERT ON \w+[\s\S]*?END;/gm
+    ) || [];
+    expect(triggers.length).toBe(36);
+    for (const t of triggers) {
+      expect(t).toMatch(/^CREATE TRIGGER \w+_org_id_required_insert/);
+      expect(t).toMatch(/BEFORE INSERT ON \w+/);
+      expect(t).toMatch(/WHEN NEW\.org_id IS NULL/);
+      expect(t).toMatch(/SELECT RAISE\(ABORT, 'org_id is required for \w+'\)/);
     }
   });
 
@@ -117,15 +129,23 @@ describe('migration 0058 — org_id NOT NULL CHECK constraints', () => {
     expect(src).toMatch(/Stripe webhook/i);
   });
 
-  it('the constrained-tables list matches the expected set (regression guard)', () => {
-    // Extract every table name from the ALTER TABLE statements.
+  it('the guarded-tables list matches the expected set (regression guard)', () => {
+    // Extract every table name from the trigger definitions.
     const actualTables =
-      src.match(/^ALTER TABLE (\w+)$/gm)?.map((line) =>
-        line.replace('ALTER TABLE ', '').trim()
+      src.match(/^BEFORE INSERT ON (\w+)$/gm)?.map((line) =>
+        line.replace('BEFORE INSERT ON ', '').trim()
       ) || [];
     // Order doesn't matter for correctness, but the SET must match.
     expect([...actualTables].sort()).toEqual(
-      [...EXPECTED_CONSTRAINED_TABLES].sort()
+      [...EXPECTED_GUARDED_TABLES].sort()
     );
+  });
+
+  it('documents the trigger-vs-CHECK-constraint tradeoff in the migration comment', () => {
+    // The H4 spec said "CHECK constraint" but D1 doesn't support
+    // ADD CONSTRAINT. The migration must document this so a future
+    // reader doesn't try to "fix" it by switching back to CHECK.
+    expect(src).toMatch(/D1.*SQLite.*does NOT support.*ADD CONSTRAINT/i);
+    expect(src).toMatch(/TRIGGERS, not CHECK CONSTRAINTS/i);
   });
 });
