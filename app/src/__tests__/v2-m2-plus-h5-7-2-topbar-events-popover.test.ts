@@ -213,8 +213,45 @@ describe('H5.7.2 — IIFE click handler + popover open/close', () => {
   });
 
   it('closePopover sets popover.hidden = true + aria-expanded = "false"', () => {
+    // The H5.7.2 polish added focus management (return
+    // focus to the pill on close). The popover.hidden +
+    // aria-expanded are still set in closePopover — just
+    // not necessarily adjacent. The H5.7.2 polish's
+    // focus-management logic adds ~200 chars between the
+    // function signature and the aria-expanded line, so
+    // we use an 800-char window to accommodate.
     expect(scriptBody).toMatch(
-      /closePopover[\s\S]{0,200}?popover\.hidden\s*=\s*true/
+      /closePopover[\s\S]{0,800}?popover\.hidden\s*=\s*true/
+    );
+    expect(scriptBody).toMatch(
+      /closePopover[\s\S]{0,800}?aria-expanded['"][^,]*,\s*['"]false['"]/
+    );
+  });
+
+  it('openPopover moves focus to the first focusable element (H5.7.2 polish — a11y)', () => {
+    // v2 M2+ H5.7.2 polish (2026-08-17) — when the
+    // popover opens, focus moves to the first focusable
+    // element inside (a link, button, or input). The
+    // helper getPopoverFocusable finds it + openPopover
+    // calls .focus() on it.
+    expect(scriptBody).toMatch(
+      /function\s+getPopoverFocusable\s*\(/
+    );
+    expect(scriptBody).toMatch(
+      /openPopover[\s\S]{0,800}?getPopoverFocusable/
+    );
+    expect(scriptBody).toMatch(
+      /getPopoverFocusable[\s\S]{0,300}?querySelector\(\s*['"]a,\s*button,\s*input/
+    );
+  });
+
+  it('closePopover returns focus to the pill (H5.7.2 polish — a11y)', () => {
+    // v2 M2+ H5.7.2 polish — when the popover closes AND
+    // focus is inside the popover, focus returns to the
+    // pill (the trigger). The pill.focus() call is in the
+    // closePopover helper.
+    expect(scriptBody).toMatch(
+      /closePopover[\s\S]{0,800}?pill\.focus/
     );
   });
 
