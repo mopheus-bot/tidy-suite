@@ -29,6 +29,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from './env';
 import { isMfaRequiredForOrg, enrollmentStatus, type EnrollmentStatus } from './auth-mfa';
+import { renderAuthRequiredPage, wantsHtml } from './auth-required-page';
 
 export type SessionUser = {
   id: string;
@@ -231,6 +232,24 @@ export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
   const ba = createAuth(c.env);
   const session = await ba.api.getSession({ headers: c.req.raw.headers });
   if (!session) {
+    // v2 M2+ H8 (2026-08-16) — Tidy-branded 401 page for browser
+    // navigations. API callers (fetch, curl, server-to-server)
+    // still get JSON. The wantsHtml() helper does Accept-header
+    // sniffing + a GET-fallback (a browser GET with no Accept
+    // header still gets the branded page; see auth-required-page.ts
+    // for the full rationale).
+    if (wantsHtml(c)) {
+      return c.html(
+        renderAuthRequiredPage({
+          title: 'Sign in to continue',
+          lede: 'This page is only available to signed-in users. Sign in to your Tidy account to continue.',
+          ctaLabel: 'Sign in',
+          ctaHref: '/app/sign-in',
+        }),
+        401,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
     return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
   }
   // better-auth's session.user doesn't include our `forwardingEmail`
