@@ -16,11 +16,11 @@
 >
 > **H3a SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity feed + page (per `/app/team/activity` per §3.5). 1 new migration (0054), the `lib/activity.ts` helper (merged feed from 3 source tables, source-aware cursor, shared `parseActivityParams`, `EVENT_PILL_CLASS` + `EVENT_LABEL` maps), the `/app/api/team/activity` + `/top-users` API, the page (now wrapped in `renderShell` + V3 topnav + multi-select filter UI + "Showing 1-Y of Z" range), the team sub-nav. The H3a polish pass (commit `177572a`) folded in: the page-shell gap fix, the filter UI upgrade, the cross-table cursor fix, the "Showing X-Y of Z" range, the shared parser, the moved event-pill maps. The H3a live-verify hotfix (commit `fd90d96`) caught 2 latent bugs: a D1 Date-binding shape in the cursor predicate (was passing `new Date(...)` to a Drizzle sql template, which D1 rejects with `D1_TYPE_ERROR` — the bug was latent in the H3a initial code because the initial closeout never exercised the cursor against prod), and TypeScript syntax (`as {...}` casts, `!` non-null assertions) in a .cjs file that doesn't get transpiled. Worker version `24c20636-165d-4bfb-b3b8-25de46f1d200`. **verify-h3a-activity-page 32/32 pass** (11 original + 4 cross-table cursor + 2 V3 shell + 15 the rest). See §3.1.
 >
-> **H3b PLANNED** — CSV export + the 3 Q-locks (admins-only gate, 24-month retention cron, SP audit log in scope — already done in H3a).
+> **H3b SHIPPED 2026-08-16 (NOT YET DEPLOYED)** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page; 1 new live-verify (`verify-h3b-activity-page.cjs`, 10 steps). Q3.1 admins-only gate locked at "any org member" per the H3a closeout (1-line change if the user requests it in the H3b closeout). Q3.3 SP audit log in scope already done in H3a. Deploy + live-verify sequence when the user says go: `pnpm deploy && node app/scripts/verify-h3b-activity-page.cjs` (no new migration). See §3.9.
 >
-> **Tests: 1648/1648 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
+> **Tests: 1679/1679 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
 >
-> **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**.
+> **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, verify-h3b-activity-page (NEW, deploy-gated).
 >
 > **What's next:** H3b (CSV export + Q-locks applied) or H7d.10 (bid tax model, competitive parity with BidGuru/ZenMaid). The remaining big-stream work per §0.3: H4 (queryByOrg + CI guard), H5 (Realtime), H6 (RLS recheck), H8 (Email preview page — the original §0.3 H8, not the auth-required page), H9 (notifications), H10 (onboarding).
 >
@@ -63,7 +63,7 @@ This milestone ships those.
 | 0 | **RBAC refactor** (7-role model + capability matrix, replaces 18 inline role gates) — see [`RBAC.md`](./RBAC.md) | H0 | Medium (~1 week) | ✅ H0 (SHIPPED 2026-08-15) |
 | 1 | **Login UX hardening** (MFA, captcha, complexity, providers, sessions, rate limit) | H1 | Medium (~1-2 weeks) | ✅ H1 (7 of 7 slices SHIPPED 2026-08-16, app v0.9.0) + H1c.hotfix (SHIPPED + DEPLOYED 2026-08-16, app v0.10.1) |
 | 2 | **Service provider model** (4 new tables, invite/onboard, scoped dashboard, notes, photos) | H2 | Large (~1-1.5 weeks) | ✅ H2 (6 of 6 slices SHIPPED + DEPLOYED 2026-08-16, app v0.10.4; H2 stream CLOSED) |
-| 3 | **Audit log + activity UI** (`/app/team/activity`, per-user breakdowns, CSV export) | H3 | Medium (~3-5 days) | ⚠️ H3 (1 of 2 slices SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16: H3a feed + page; H3b CSV export + Q-locks PLANNED) |
+| 3 | **Audit log + activity UI** (`/app/team/activity`, per-user breakdowns, CSV export) | H3 | Medium (~3-5 days) | ✅ H3 (2 of 2 slices SHIPPED 2026-08-16: H3a feed + page DEPLOYED + LIVE-VERIFIED, H3b CSV export + 24-month retention NOT YET DEPLOYED) |
 | 4 | **`queryByOrg` helper + CI guard** (RLS-lite at the app layer) | H4 | Small (~2-3 days) | H4 (PLANNED) |
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | H5.1 + H5.2 (PLANNED) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | H6 (PLANNED) |
@@ -1946,6 +1946,59 @@ The target denormalization is a per-request JOIN (the route handler does 1-3 sma
 - **Q3.1** — Should the activity page be visible to all org members, or only to admins? Recommended: **admins only** (the per-user breakdown is sensitive). Confirm.
 - **Q3.2** — Retention on `usageEvents` — currently 13 months (per the cron's `cleanupOldUsageEvents` job). Is that the right retention for the new activity page? Recommended: **extend to 24 months** for the activity page (operators want to look back 2 years for compliance reasons), keep the health-score rollup at 30 days. Two retentions, two cleanup jobs. Confirm.
 - **Q3.3** — Should the CSV export include the SP audit log (H2's data)? Recommended: **YES, single export button covers all event sources** (the filter's "scope" field controls what's included). Confirm.
+
+---
+
+### 3.9 H3b — SHIPPED 2026-08-16 (CSV export + 24-month retention; NOT YET DEPLOYED)
+
+H3b is the second of 2 H3 slices. It ships the CSV export (the page's "Export to CSV" button) + the Q3.2 24-month retention cron. Q3.1 stays at "any org member" per the H3a closeout; Q3.3 was already done in H3a.
+
+**Q-locks (locked 2026-08-16 with the recommended defaults):**
+- **Q3.1 — page is open to any org member** (unchanged from H3a — the recommended "admins only" remains overruled; `requireRole('owner' | 'admin')` is a 1-line change if the user requests it in the H3b closeout)
+- **Q3.2 — usage_events retention extended to 24 months** (was unbounded; the H3b work adds the `cleanupOldUsageEvents` cron job; the audit_log + service_provider_audit_log sources are compliance logs with no current retention — they grow slowly enough to not need cleanup)
+- **Q3.3 — yes**, the CSV export includes all 3 sources via the `scope` filter (no H3b work needed)
+
+**Scope:**
+
+- **Lib (`src/lib/csv.ts`, NEW, ~105 lines):**
+  - `csvEscape(value)` — RFC 4180 escape (wrap in `"..."` if value contains `,` `"` or newline; double any embedded `"`).
+  - `ACTIVITY_CSV_COLUMNS` — the 6 column headers (Timestamp UTC, User, Source, Event, Target, Metadata).
+  - `activityRowToCsvCells(row)` — maps one `ActivityRow` to a 6-cell array.
+  - `buildCsv(header, rowCells)` — joins with commas + CRLF line endings (Excel-friendly).
+  - `buildExportFilename(orgName, from, to)` — produces `tidy-activity-{orgName}-{from}_to_{to}.csv` with org-name escaping (macOS / Windows-safe).
+
+- **Page (`src/routes/app-team-activity.ts`, updated):**
+  - New "Export to CSV" button in the filter bar (with `data-org-name` + `data-from` + `data-to` for the filename builder).
+  - New inline `<script>` block (per the topbar-JS-trap rule: server-rendered inline scripts can't import modules, so the CSV builder + the cursor-paginating fetcher + the triggerDownload helper are embedded as plain JS, mirroring `src/lib/csv.ts`). The H3b test asserts both copies are in sync.
+  - The orgName is now passed to `renderActivityPage` (was missing — a follow-up to the H3a polish).
+
+- **Cron (`src/cron.ts`, updated):**
+  - New `cleanupOldUsageEvents(todayUtcMidnight, env, db)` function — 1 DELETE on `usage_events` with `createdAt < cutoff` (cutoff = now − 24 months). Uses a Drizzle `lt()` predicate (the column-side binding accepts Date objects; the H3a hotfix lesson about Date-on-bind doesn't apply here).
+  - Wired into `handleScheduled` AFTER `processUsageRollups` so the rollup rebuild uses the un-pruned data (the rollup reads the past 7 days, which the retention never touches).
+  - Logs the cutoff + the deleted-row count for observability (`wrangler tail` can see the line).
+
+- **Tests: 1648 → 1679 (+31):**
+  - 21 tests in `v2-m2-plus-h3b-csv-export.test.ts` (RFC 4180 escape + activityRowToCsvCells + buildCsv + buildExportFilename — pure-JS unit tests, no D1 mock).
+  - 10 tests in `v2-m2-plus-h3b-activity-page.test.ts` (5 page source-read + 5 cron source-read).
+  - The H3a page test (v2-m2-plus-h3a-activity-page.test.ts) is unchanged.
+
+- **Live-verify (`scripts/verify-h3b-activity-page.cjs`, NEW):** ~10 steps. Pre-flight + sign in + 2 page-render checks (export button + data attributes) + 8 in-sync assertions on the inline script (csvEscape / buildExportFilename / fetchAllEvents / buildCsv / fetch URL / limit=200 / cursor loop / filename prefix / column header / tidyToast) + 1 API smoke test (the export endpoint returns 200 + the right shape) + cleanup. The retention cron is covered by the vitest source-read (the live-verify doesn't trigger the full cron — too heavy with the other passes as side effects).
+
+**Typecheck + lint:** typecheck clean. Lint: 0 errors (the H3b + H3b verify-script files are clean; the pre-existing 0 lint errors in the codebase is unchanged).
+
+**Deployed:** NOT YET (the deploy is the user's call per the project memory — pending explicit "go" for `pnpm deploy` + the live-verify execution against `tidyhq.app`). No new migration (the H3a migration 0054 is still in effect).
+
+**Cross-project lessons (for next memory sync):**
+- **"Client-side CSV builder, no server round-trip" is ambiguous — it means the CSV string is built in the browser, NOT that the data fetch is.** The page iterates the existing JSON endpoint via cursor. A future polish could add a streaming server endpoint for very large exports (24-month × busy org could be 10K-100K events). For v1 the limit=200 + 500-iteration cap is enough.
+- **Testable helper + embedded copy in the inline script is the established pattern for client-side features on a server-rendered page.** The source-read test asserts both copies are in sync by checking the same constants appear in both files. Same pattern as the H3a renderShell + the H2 stream's entity-popup.
+- **D1 accepts Date objects on the column side of a Drizzle query** (e.g., `lt(schema.usageEvents.createdAt, cutoff)` where `cutoff` is a Date) but rejects them on the bind side of a raw `sql\`\${col} < \${date}\`` template (the H3a hotfix lesson). The two code paths use different binding layers. Forward: prefer the column-side Drizzle predicates over raw sql templates for new code; the Date-vs-integer trap is in the raw template path.
+
+**Files touched:** `src/lib/csv.ts` (new, 105 lines), `src/cron.ts` (+59 lines, the retention function + the call site), `src/routes/app-team-activity.ts` (+130 lines for the export button + the inline script), `src/__tests__/v2-m2-plus-h3b-csv-export.test.ts` (new, 205 lines, 21 tests), `src/__tests__/v2-m2-plus-h3b-activity-page.test.ts` (new, 167 lines, 10 tests), `scripts/verify-h3b-activity-page.cjs` (new, 229 lines, 10 steps).
+
+**What deferred to a future stream (out of H3b scope):**
+- **CSV export for very large windows** — the 500-iteration cap is the safety belt. If a customer complains about a 24-month × busy-org export timing out, add a streaming server endpoint that yields CSV chunks.
+- **Retention for `audit_log` + `service_provider_audit_log`** — same pattern as the H3b usage_events retention; deferred until a customer asks.
+- **Bulk actions on the activity table** (e.g., "archive these N events") — the spec mentioned this; deferred to a v3 surface.
 
 ---
 
