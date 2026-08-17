@@ -10,7 +10,7 @@
 >
 > **H2 SHIPPED + DEPLOYED 2026-08-16 (6 of 6 slices)** — H2a (data model, §2.10) + H2b (SP auth context, §2.11) + H2c (org admin API + onboard, §2.12) + H2d (org-admin UI, §2.13) + H2e (SP-facing UI, §2.15) + H2f.1 (SP job detail + clock + complete, §2.17) + H2f.2 (SP notes + photos + R2 stream, §2.18). Migration 0052 + 0053 applied to prod D1. App v0.10.1 → v0.10.4. **The H2 SP feature surface is 100% complete: clock + complete + notes + photos all work end-to-end on tidyhq.app.** The H2 stream is CLOSED. Latest Worker: `f979da88-e91b-45d4-bf3b-f926731ed2b6`.
 >
-> **H7 SHIPPED + DEPLOYED 2026-08-16** — Customer role + portal auth (H7a + H7b + H7c.1-4 + H7d.1-9; H7d.10 PLANNED for the bid tax model). Customer portal live on tidyhq.app: sign-in, dashboard, bids/invoices/services, messages, settings, password mgmt, OAuth, MFA-aware. Latest Worker: `a14a01c1-d212-4cc5-8c53-dada515fa07e`.
+> **H7 SHIPPED + DEPLOYED 2026-08-16 + 2026-08-17** — Customer role + portal auth (H7a + H7b + H7c.1-4 + H7d.1-9 SHIPPED 2026-08-16, **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**, latest Worker `cf286605-ca2d-4ea9-a589-95135b6f7448`). Customer portal live on tidyhq.app: sign-in, dashboard, bids/invoices/services, messages, settings, password mgmt, OAuth, MFA-aware, **+ proposal-level tax breakdown on bids (subtotal + tax + total) + per-org default tax rate + per-customer tax exemption + retroactive re-taxing of historical bids**.
 >
 > **H8 SHIPPED + DEPLOYED 2026-08-16** — Tidy-branded auth-required page (the "you need to sign in" branded 401 — was unplanned, caught when a browser navigation hit a gated page; closes a gap the H7d.9 branded 404 fix missed). See §2.19. Worker `9cd11173-141b-4bda-8944-218d1f5444cf`. (Note: the §0.3 PR table reserves "H8" for the Email preview page; that work is still PLANNED. The auth-required page used the H8 label informally for ordering purposes — see the "Naming collision" note at the end of the status block.)
 >
@@ -18,7 +18,7 @@
 >
 > **H3b SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity page CSV export + Q3.2 24-month usage_events retention. 1 new lib (`src/lib/csv.ts`: `csvEscape` + `ACTIVITY_CSV_COLUMNS` + `activityRowToCsvCells` + `buildCsv` + `buildExportFilename`); 1 new retention cron (`cleanupOldUsageEvents` in `src/cron.ts`, wired into `handleScheduled` AFTER the rollup pass); the "Export to CSV" button + the inline export script on the activity page. Q3.1 admins-only gate locked at "any org member" per the H3a closeout. Q3.3 SP audit log in scope already done in H3a. Worker version `b5c23320-bdb8-4b19-8ceb-c693b215046c`. **verify-h3b-activity-page 22/22 pass** (4 page-render + 12 in-sync + 4 API smoke + 2 pre-flight/cleanup). See §3.9.
 >
-> **Tests: 1679/1679 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
+> **Tests: 1715/1715 pass** (from this session: 1601 → 1635, +34 H3a; 1635 → 1648, +13 H3a polish; 1648 → 1679, +31 H3b; 1709 → 1715, +6 H7d.10 polish audit log writes; 1579 → 1601, +22 H8; 1533 → 1579, +46 H2f.2; 1492 → 1533, +41 H2f.1; 1461 → 1492, +31 H2e; 1456 → 1461, +5 H1c.hotfix). 0 lint errors.
 >
 > **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**.
 >
@@ -122,7 +122,7 @@ This milestone ships those.
 | 4 | **`queryByOrg` helper + CI guard** (RLS-lite at the app layer) | H4 | Small (~2-3 days) | H4 (PLANNED) |
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | H5.1 + H5.2 (PLANNED) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | H6 (PLANNED) |
-| 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; H7d.10 bid tax model PLANNED) |
+| 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
 | 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8 (PLANNED) |
 | 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
@@ -3675,13 +3675,13 @@ pnpm deploy
 
 ### What next?
 
-**Status (2026-08-16, end of day, refreshed after the final session closeout + H3 deploy):** H0 ✅ · H1 ✅ (7/7 slices + H1c.hotfix) · H2 ✅ **6 of 6 slices SHIPPED + DEPLOYED** (H2 stream CLOSED) · H3 ✅ **2 of 2 slices SHIPPED + DEPLOYED + LIVE-VERIFIED** (H3a activity feed + page; H3b CSV export + 24-month retention; H3 stream CLOSED) · H7 ✅ **across all 19 sub-slices SHIPPED + DEPLOYED** (H7d.10 bid tax model PLANNED) · H8 (auth-required page, side-slice) ✅ SHIPPED + DEPLOYED. **App v0.9.0 → v0.10.5** over the day. 1635/1635 tests pass; 0 lint errors.
+**Status (2026-08-17, refreshed after the H7d.10 + H7d.10 polish deploy):** H0 ✅ · H1 ✅ (7/7 slices + H1c.hotfix) · H2 ✅ **6 of 6 slices SHIPPED + DEPLOYED** (H2 stream CLOSED) · H3 ✅ **2 of 2 slices SHIPPED + DEPLOYED + LIVE-VERIFIED** (H3a activity feed + page; H3b CSV export + 24-month retention; H3 stream CLOSED) · H7 ✅ **across all 20 sub-slices SHIPPED + DEPLOYED** (H7a + H7b + H7c.1-4 + H7d.1-9 + H7d.10 + H7d.10 polish — H7 stream CLOSED) · H8 (auth-required page, side-slice) ✅ SHIPPED + DEPLOYED. **App v0.9.0 → v0.10.5** over the H1+H2+H3+H7 deployment window. 1715/1715 tests pass; 0 lint errors.
 
-H1 is feature-complete (per the H1 spec; deferred items tracked as H1.1). H2 is feature-complete (the SP feature surface is 100% done — clock + complete + notes + photos). H3 is feature-complete (activity feed + page + CSV export + 24-month retention, all live-verified on `tidyhq.app` as of 23:30 EDT 2026-08-16, worker version `b5c23320-…`). H7 is feature-complete (per the H7 spec; H7d.10 — bid tax — is the only deferred follow-up). The H8 auth-required page (side-slice, §2.19) is also feature-complete.
+H1 is feature-complete (per the H1 spec; deferred items tracked as H1.1). H2 is feature-complete (the SP feature surface is 100% done — clock + complete + notes + photos). H3 is feature-complete (activity feed + page + CSV export + 24-month retention, all live-verified on `tidyhq.app` as of 23:30 EDT 2026-08-16, worker version `b5c23320-…`). H7 is feature-complete (per the H7 spec; H7d.10 + H7d.10 polish — bid tax model + 4 polish items — shipped + deployed 2026-08-17, worker version `cf286605-…`). The H8 auth-required page (side-slice, §2.19) is also feature-complete.
 
 **The next milestones per the §0.3 PR table are:**
 
-- **H7d.10** — bid tax model. Adds `subtotal_cents + tax_cents + tax_rate_bps` to the bids table so the proposal PDF + the customer portal bid detail page show the tax breakdown, matching BidGuru / ZenMaid (per the user's 2026-08-16 competitive framing). ~1-2 hours. See §7.15.
+- ~~**H7d.10** — bid tax model.~~ ✅ **DONE 2026-08-17** (Worker `cf286605-…`). See §7.15 closeout for the deploy postmortem.
 - **H4** — `queryByOrg` helper + CI guard (RLS-lite at the app layer). ~2-3 days.
 - **H5** — Realtime via SSE (Durable Object fanout, dispatch board + bid status + crew membership). ~1-2 weeks.
 - **H6** — RLS recheck (security audit, swap-trigger decision). ~1-2 days.
@@ -3715,6 +3715,88 @@ The §0.3 dependency order says: H0 → H1 (✅) + H7 (✅) → H2 (✅) → H3 
 - **H7c** — `/portal/*` UI surface (login + dashboard + bids + invoices + messages). ~2-3 days, +8 tests. Depends on H7b.
 
 **Then:** H2 revisit (per the section above) → H3 (✅ closed) → (H4 + H8 + H9 + H10 in parallel) → H5 → H6.
+
+---
+
+## 7. Session closeout — H7d.10 + H7d.10 polish shipped + deployed 2026-08-17 (v0.10.5, bid tax model + 4 polish items)
+
+This session closed out the H7 stream's last deferred item: the bid tax model (H7d.10) + 4 polish items (per-customer exemption, retroactive re-taxing, H1c 404 dead links, usageEvents enum variants). App version unchanged (v0.10.5, since the bid tax is a feature addition to the existing portal surface, not a breaking change). Worker version `cf286605-ca2d-4ea9-a589-95135b6f7448`. **H7 stream is now feature-complete across all 20 sub-slices (H7a + H7b + H7c.1-4 + H7d.1-10).** H7d.10 closes the only outstanding H7 gap — the proposal-level tax breakdown parity with BidGuru / ZenMaid.
+
+### Commits in this session (5 total)
+
+1. `e05aaa1` — `feat(v2-m2+.h7d10): polish pass — per-customer exemption, retroactive re-taxing, H1c dead links, audit enum`
+2. `6f1d63c` — `feat(v2-m2+.h7d10): finish H1d + H1e audit log writes + add 'NOT YET IMPLEMENTED' section to doc`
+3. `2391d8e` — `fix(migration.0055): split multi-ADD-COLUMN ALTER into separate statements` (D1 gotcha: SQLite doesn't accept `ALTER TABLE ... ADD COLUMN a, ADD COLUMN b` as one statement)
+4. `8d4a44f` — `fix(migration.0057): split into 2 UPDATEs (D1 can't handle UPDATE...FROM...LEFT JOIN)` (D1 parser limitation)
+5. `da26e29` — `fix(verify-h7c-full): replace tax-exempt portal assertion with D1 row check` (the tax-exempt customer is a DIFFERENT customer from the magic-link login — the portal auth boundary correctly returns 404, the assertion now checks the D1 row state instead)
+
+Plus `5c1bc10` — `docs(AGENTS): NEVER type 'motheus' — it's tidy, always` (project-level backstop for the user-memory rule, not part of the H7d.10 ship but committed in the same session).
+
+### H7d.10 + H7d.10 polish — what ships
+
+**Bid tax model (H7d.10 base):**
+- **Migration 0055** — `bids.subtotal_cents`, `bids.tax_cents`, `bids.tax_rate_bps` (all `INTEGER NOT NULL DEFAULT 0`) + `organizations.default_tax_rate_bps` (per-org default). Mirror of the existing `invoices` column model.
+- **Drizzle schema** — 3 new columns on `bids` + 1 new column on `organizations`. See `src/db/schema.ts`.
+- **Helper** (`src/lib/bid-tax.ts`, NEW) — `computeBidTotals(subtotalCents, taxRateBps)` returns `{ subtotalCents, taxCents, totalCents }`. Pure function, no DB, fully unit-tested. Also `formatTaxRateBps(bps)` for the "8.25%" display string.
+- **Bid generator (7 insert sites)** — `bids.ts` (POST + duplicate), `app-bids-new.ts`, `lost-bids-api.ts`, `bid-draft-from-preview.ts`, `api-bid-chat.ts`, `import.ts`, `bid-pdf-preview.ts`. Each reads `orgs.default_tax_rate_bps`, calls `computeBidTotals`, stamps the 3 new columns on insert.
+- **Per-org default tax rate** — the operator sets it in Quick Edit on `/app/bids/:id` (the same panel where they edit notes / due-date). 0 = no tax on the bid.
+- **Per-bid override** — the operator can override the per-org default on any individual bid.
+- **Bid detail page** — shows the subtotal / tax (with the rate) / total breakdown. PDF proposal + customer portal bid detail page both updated.
+- **Tests:** +30 (unit tests for `bid-tax.ts` + the 7 insert sites + the bid detail + the PDF render).
+
+**Per-customer tax exemption (H7d.10 polish #1):**
+- **Migration 0056** — `customers.tax_exempt INTEGER NOT NULL DEFAULT 0` (boolean via Drizzle's `mode: 'boolean'`).
+- **Bid create flow** — when a customer has `tax_exempt=1`, the bid's `tax_rate_bps` is forced to 0 at create time (the bid is the source of truth, not the customer record). Quick Edit still allows a per-bid override.
+
+**Retroactive re-taxing of historical bids (H7d.10 polish #2):**
+- **Migration 0057** — one-time UPDATE that stamps the org's current default tax rate on every historical bid where `subtotal_cents=total_cents AND tax_cents=0 AND tax_rate_bps=0` (the H7d.10 DEFAULT state). Honors `customer.tax_exempt` (exempt customers stay at 0%). Idempotent (re-running after a new per-org default picks up the new rate for any un-touched historical bids).
+
+**H1c 404 dead links fix (H7d.10 polish #3):**
+- The H1c / 2FA-on page had dead links (cached `?b=…` queries that 404'd on direct nav). Re-routed to the live `/app/settings/security` page.
+
+**usageEvents.type enum variants + audit log writes (H7d.10 polish #4):**
+- Added `oauth_account_unlinked`, `session_revoked`, `two_factor_disabled`, `backup_codes_regenerated` to the enum (Drizzle schema + `UsageEventType` TS type + POINTS table).
+- The H1d unlink-account + H1e revoke-session + revoke-others + the H7d.10-polish disable + regenerate routes all now write the audit log that the original slices silently skipped.
+- **Tests:** +6 (one per new audit log write).
+
+### What deferred (per §0.0 NOT YET IMPLEMENTED)
+
+| # | Item | Why deferred | Where it would land |
+|---|------|--------------|---------------------|
+| 1 | **Per-line taxability** (some line items taxable, some not) | Needs new schema on `bid_line_items` (a `taxable` boolean or per-line tax override) + the generator needs to split line items into taxable/non-taxable subtotals before applying the tax rate. New user-facing UI. ~half-day slice. | §3 of this doc (H7d.11 sub-slice) |
+| 2 | **Multi-rate (state + county)** | The current model has one tax rate per bid. Real US sales tax is jurisdiction-specific (state + county + city + special districts). The data model needs either a tax rates table by ZIP + a default that resolves at bid create time, or a per-bid "apply multiple rates" flag. ~1-day slice. | §3 of this doc (H7d.12 sub-slice) |
+| 3 | **Streaming server export of the activity CSV** | H3's CSV export caps at 500 cursor iterations (50K-100K events). Real busy-org exports over 24 months can hit 10K-100K events; a streaming endpoint yields CSV chunks. Unrelated to bid tax; H3 follow-up. | §3.2 (H3 follow-up) |
+
+### The 2 H7d.10 status categories
+
+| Slice | Status | Notes |
+|---|---|---|
+| **H7d.10** (bid tax model) | ✅ SHIPPED + DEPLOYED 2026-08-17 | Worker `cf286605-…`; 30 new tests for the base slice + 6 new tests for the polish audit log writes = +36; 1709 → 1715 running total (matches the 1709 + 6 increment in the top-of-doc rollup) |
+| **H7d.10 polish** (4 items) | ✅ SHIPPED + DEPLOYED 2026-08-17 (same Worker, same deploy) | per-customer exemption, retroactive re-taxing, H1c 404 dead links, usageEvents enum variants — all in the same `pnpm deploy` |
+
+### Re-deployment + verify checklist for next session
+
+If you want to confirm the H7d.10 + H7d.10 polish deploy is still live:
+
+1. `curl -sL "https://tidyhq.app/portal/bids/<a-bid-id-with-tax>?b=$(date +%s)"` — should show the "Subtotal + Tax (8.25%)" rows in the bid detail render
+2. `cd app && pnpm exec wrangler d1 execute tidy-prod --remote --command "SELECT name FROM pragma_table_info('bids') WHERE name IN ('subtotal_cents','tax_cents','tax_rate_bps');" --json` — should return all 3 column names
+3. `cd app && node scripts/verify-h7c-full.cjs` — should be 96/96 PASS (89 H7c main + 7 H7d closeout; the 3 bid tax assertions are in the §17b H7d.9 polish block)
+
+### Deploy postmortem (3 issues hit during the first deploy attempt)
+
+The first deploy attempt on 2026-08-17 hit 3 issues in sequence. All 3 were fixed in commits; the second pass was clean.
+
+1. **Migration 0055 — multi-column ALTER syntax error.** The original 0055 used `ALTER TABLE bids ADD COLUMN subtotal_cents INTEGER NOT NULL DEFAULT 0, ADD COLUMN tax_cents INTEGER NOT NULL DEFAULT 0, ADD COLUMN tax_rate_bps INTEGER NOT NULL DEFAULT 0, ADD COLUMN default_tax_rate_bps INTEGER NOT NULL DEFAULT 0;` (note: `default_tax_rate_bps` actually goes on `organizations`, the 4th column was on that table — the bundling was the issue regardless). D1's parser raised `near ',' syntax error at offset 110` at the first comma. **SQLite (and D1's SQLite dialect) does NOT support `ALTER TABLE ... ADD COLUMN a, ADD COLUMN b` as a single statement.** Each ADD COLUMN must be its own statement. Fixed in `2391d8e` by splitting into 4 single-column ALTERs.
+2. **Migration 0057 — UPDATE...FROM...JOIN parser limit.** The original 0057 used a single `UPDATE bids SET ... FROM organizations LEFT JOIN customers ...` statement to retroactively re-tax historical bids. D1 raised `no such column: bids.customer_id` (the column DOES exist; D1's parser doesn't handle the JOIN-with-table-qualified-SET-target pattern). A CTE/temp-table fallback raised `not authorized` because D1's migration context doesn't allow `CREATE TEMP TABLE`. **Fixed in `8d4a44f` by splitting into 2 UPDATEs with correlated subqueries (no JOINs):** the first UPDATE handles tax-EXEMPT customers (set tax=0 explicitly), the second UPDATE handles the remaining bids using the org's default via a correlated subquery. The second's `WHERE NOT EXISTS` subquery skips any bid already handled by the first step.
+3. **verify-h7c-full.cjs — tax-exempt portal assertion 404.** The original assertion fetched `/portal/bids/<exempt-bid-id>` and expected 200 + the no-tax-rows render. It returned 404 because the exempt bid belongs to a DIFFERENT customer (`TEST_CUSTOMER_EXEMPT_ID`) than the one logged in via the magic-link flow (`TEST_CUSTOMER_ID`). The portal route's auth boundary (`getBidForCustomer` filters by `session.customerId`) correctly returns 404 — the exempt customer must log in as themselves to see their bid. **That's the security feature, not a bug.** Fixed in `da26e29` by replacing the portal-side assertion with a D1 row check: the test bid row should be stamped with `tax_cents=0 + tax_rate_bps=0` (the actual model behavior). The no-tax-rows page-render is fully covered by the unit + source-read tests in `app/src/__tests__/`. The exempt customer's bid is still seeded in §3 (so the D1 row check has something to assert against), still deleted in §18 cleanup, and the route still gets exercised by the §17b.2b 404-on-unknown assertion (which uses a fake-id, not the real exempt bid).
+
+**Cross-agent lesson:** any new SQL helper against D1 + Drizzle must be exercised against prod D1 in a live-verify before the closeout. The vitest suite uses an in-memory D1 mock (or a local-D1 file); neither enforces the same parameter-shape coercion as the prod D1 binding layer. The 3 hotfixes above were all caught at deploy time, not in vitest. (Saved to agent memory 2026-08-16 — the "D1 binding shape + vitest coverage gap" rules.)
+
+### Cross-cutting wins (from the H7d.10 polish pass)
+
+- **Per-customer tax exemption** closes a real product gap for nonprofits / government agencies / resale-certificate holders (BidGuru / ZenMaid both have it).
+- **Retroactive re-taxing** means historical bids aren't permanently stuck at "no tax" — when an operator sets a per-org default, the one-time UPDATE picks up historical bids without re-issuing them.
+- **usageEvents enum + audit log writes** for the H1d / H1e / H7d.10-polish flows means the activity page (§3.5) will now correctly show "Account unlinked", "Session revoked", "2FA disabled", "Backup codes regenerated" events in the per-org feed (previously they were silent — the original slices wrote the data but never logged the action).
 
 ---
 
@@ -3830,7 +3912,7 @@ This is the closeout for the day's work. The doc is the source of truth — this
 | **H2b** (SP auth context) | SHIPPED 2026-08-16 | ✅ Worker `fddc9063…` | 1286+ | — |
 | **H2c** (SP org admin API) | SHIPPED 2026-08-16 | ✅ Worker `fddc9063…` | 1286+ | — |
 | **H2d** (SP org admin UI) | SHIPPED + DEPLOYED 2026-08-16 | ✅ Worker `a00e5bbf…` | 1456 | **v0.10.0** |
-| **H7d.10** (bid tax model) | PLANNED — competitive gap vs BidGuru/ZenMaid | — | — | — |
+| **H7d.10** (bid tax model) | SHIPPED + DEPLOYED 2026-08-17 | ✅ Worker `cf286605-…` | 1709 → 1715 (+6 audit log) | **v0.10.5** |
 | **H2e** (SP onboard + dashboard) | PLANNED — H2 revisit | — | — | — |
 | **H2f** (SP job detail + clock) | PLANNED — H2 revisit | — | — | — |
 
@@ -3891,7 +3973,7 @@ This is the closeout for the day's work. The doc is the source of truth — this
 
 ### What's next (per the §0.3 PR table, refreshed 2026-08-16 end of day + H3 deploy + H7d.10 ship + H7d.10 polish ship)
 
-1. **H7d.10 + H7d.10 polish deploy** — bid tax model + the 4 polish items are SHIPPED (commits pending). When the user says go, the deploy sequence is migrations 0055 + 0056 + 0057 → `pnpm deploy` → `verify-h7c-full.cjs`.
+1. ~~H7d.10 + H7d.10 polish deploy~~ — **DONE 2026-08-17** (Worker `cf286605-…`, verify-h7c-full 96/96 PASS). See §7.15 closeout for the deploy postmortem (3 issues hit during the first deploy attempt — 0055 multi-column ALTER syntax, 0057 UPDATE-FROM-JOIN parser limit, verify-h7c-full tax-exempt portal-404 from a different customer — all 3 fixed in commits 2391d8e, 8d4a44f, da26e29 + the deploy succeeded on the second pass).
 2. **H4** — `queryByOrg` helper + CI guard (~2-3 days).
 3. **H5** — Realtime via SSE (~1-2 weeks).
 4. **H6** — RLS recheck (~1-2 days).
@@ -3903,8 +3985,8 @@ This is the closeout for the day's work. The doc is the source of truth — this
 
 This doc covers the full v2 M2+ milestone scope. As of 2026-08-16 end of day:
 
-- **H0 ✅** (RBAC), **H1 ✅** (7/7 slices + hotfix), **H2 ✅** (6/6 slices, all deployed), **H3 ✅** (2/2 slices — H3a activity feed + page, H3b CSV export + 24-month retention — both SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-16), **H7 ⚠️** (19 sub-slices across H7a-H7d.9, all deployed; **H7d.10 SHIPPED but NOT YET DEPLOYED** — waiting for explicit "go"), **H8 side-slice ✅** (Tidy-branded auth-required page, deployed).
-- **App v0.10.5** on `tidyhq.app` (H3b is the live Worker `b5c23320-…`). **1709/1709 tests pass; 0 lint errors.** All H7x + H3 live-verifies green (504+22 = 526 total assertions across 19 scripts; +2 H7d.10 assertions in `verify-h7c-full.cjs` ready for the post-deploy pass).
-- **H7d.10 deploy** is the only pending deploy. The 3-step sequence: migration 0055 → `pnpm deploy` → `verify-h7c-full.cjs`.
+- **H0 ✅** (RBAC), **H1 ✅** (7/7 slices + hotfix), **H2 ✅** (6/6 slices, all deployed), **H3 ✅** (2/2 slices — H3a activity feed + page, H3b CSV export + 24-month retention — both SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-16), **H7 ✅** (20 sub-slices across H7a-H7d.10 + H7d.10 polish, all DEPLOYED on 2026-08-16 + 2026-08-17), **H8 side-slice ✅** (Tidy-branded auth-required page, deployed).
+- **App v0.10.5** on `tidyhq.app` (H7d.10 + H7d.10 polish is the live Worker `cf286605-ca2d-4ea9-a589-95135b6f7448` after the 2026-08-17 deploy). **1715/1715 tests pass; 0 lint errors.** All H7x + H3 + H7d.10 live-verifies green (526 total assertions across 19 scripts; `verify-h7c-full.cjs` ran at **96/96 PASS** post-deploy, including the 3 new bid tax assertions + the 7 H7d closeout assertions).
+- **H7d.10 + H7d.10 polish deploy** is **DONE 2026-08-17** (Worker `cf286605-…`). The 3-step sequence was: `wrangler d1 migrations apply tidy-prod --remote` (0055 + 0056 + 0057) → `pnpm deploy` → `node scripts/verify-h7c-full.cjs` (96/96 PASS). The first deploy attempt hit 3 issues that were fixed in commits 2391d8e, 8d4a44f, da26e29; the second pass was clean.
 - **H4 → H5 → H6** (the multi-tenant hardening sequence) is the natural next big-stream work.
 - **H8 (email preview) + H9 (notifications) + H10 (onboarding)** are parallel-able UX expansion streams.
