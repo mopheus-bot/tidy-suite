@@ -38,6 +38,61 @@
 
 ## 0. Context (read first)
 
+### 0.0 NOT YET IMPLEMENTED — the work that HAS NOT shipped
+
+**This list is the single source of truth for "what was deferred and must not be forgotten." It lives at the top of the doc so it doesn't get buried under the closeout sections. Every item is an explicit non-ship. The reasons for deferral are real (cost, scope, external dependencies) but the items are NOT done.**
+
+Updated 2026-08-17 (after the H7d.10 + H7d.10-polish ship):
+
+**From the H7d.10 bid tax model (explicit non-ships in §7.15):**
+
+| # | Item | Why deferred | Where it would land |
+|---|------|--------------|---------------------|
+| 1 | **Per-line taxability** (some line items taxable, some not) | Needs new schema on `bid_line_items` (a `taxable` boolean or a per-line tax override) + the generator needs to split line items into taxable / non-taxable subtotals before applying the tax rate. New user-facing UI. ~half-day slice. | §3 of this doc (a new H7d.11 sub-slice) |
+| 2 | **Multi-rate (state + county)** | The current model has one tax rate per bid. Real US sales tax is jurisdiction-specific (state + county + city + special districts). The data model needs either (a) a tax rates table by ZIP + a default that resolves at bid create time, or (b) a per-bid "apply multiple rates" flag. ~1-day slice. | §3 of this doc (a new H7d.12 sub-slice) |
+| 3 | **Streaming server export of the activity CSV** | H3's CSV export caps at 500 cursor iterations (50K-100K events). Real busy-org exports over 24 months can hit 10K-100K events; a streaming endpoint yields CSV chunks. Unrelated to bid tax; it's an H3 follow-up. | §3.2 (H3 follow-up) — the spec deferred the streaming endpoint to "future polish" |
+
+**From H1 (Login UX hardening) — items still in H1.1 (future small follow-up slice):**
+
+| # | Item | Why deferred | Where it would land |
+|---|------|--------------|---------------------|
+| 4 | **Apple OAuth** | Needs the $99/yr Apple Developer account + the Sign in with Apple flow. Not relevant for B2B SaaS today (Apple's consumer-market focus). | §1.2.5 (Apple provider) + §1.4.9 (Apple callback) — Q1.3, locked |
+| 5 | **SAML SSO** | Enterprise-only feature. The 80/20 OIDC path covers Google + GitHub + Microsoft for Solo/Pro; SAML only matters for Corporate-tier customers. Per the §8.3 SAML appendix, SAML is a customer-funded trigger (no current customer has asked). ~2-3 weeks of work. | §8.3 (SAML appendix) + the trigger condition in §0.4 |
+| 6 | **Trusted device cookie** (`trustDeviceMaxAge: 2592000` = 30 days) | Every trusted device is a 2FA bypass; the threat model needs a separate review (device fingerprinting vs. cookie-only; rotation; per-org vs. per-user). Locked per Q1.6. | §1.5.8 (MFA card — add the "Trust this device for 30 days" checkbox) |
+| 7 | **`lib/auth-proxy-helper.ts`** (centralize Origin forwarding) | The Origin-forwarding pattern is repeated in 3+ places (H1f revoke-session, H1f revoke-others, H1c.hotfix enable, plus the new H7d.10 disable + regenerate). A helper would centralize this. The H2e work was more important; deferred to a future cleanup pass. | `app/src/lib/auth-proxy-helper.ts` (new file) |
+
+**Big-stream work from §0.3 PR table — NOT started, NOT in the H7d.10 polish scope:**
+
+| # | Item | Effort | Where it lives |
+|---|------|--------|----------------|
+| 8 | **H4 — `queryByOrg` helper + CI guard** (RLS-lite at the app layer) | 2-3 days | §4 of this doc |
+| 9 | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | 1-2 weeks | §5 of this doc |
+| 10 | **H6 — RLS recheck** (security audit + swap-trigger decision) | 1-2 days (includes manual review) | §6 of this doc |
+| 11 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §0.3 row 8; the auth-required side-slice (§2.19) used the H8 label informally but is a different feature |
+| 12 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
+| 13 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
+
+**What this list does NOT include:**
+- **Work that's actively in flight** (none at the moment — the H7d.10 + H7d.10-polish slice is the last shipped work, no PRs open)
+- **Work that's complete** (H0 / H1 / H2 / H3 / H7 streams all closed; the H8 auth-required side-slice is closed; see §11 end-of-day for the current state)
+- **Future features that don't have a spec yet** (the H7d.10 closeout notes "future polish" items that ARE on the list above; anything not on the list is unscheduled)
+
+**What "not implemented" means here:**
+- No migration exists
+- No Drizzle column exists
+- No API endpoint exists
+- No UI surface exists
+- No tests exist
+- No doc closeout exists (these deferred items are documented as "deferred," not as "shipped but broken")
+
+A future agent picking up any item on this list should:
+1. Read the table cell to understand the scope + the link
+2. Update the doc to move the item from "NOT YET IMPLEMENTED" to "SHIPPED" once the slice lands
+3. Add tests + a live-verify assertion when the slice ships
+4. Remove the item from this list
+
+---
+
 ### 0.1 Why this milestone exists
 
 Tidy's v2 M1 (overview polish + re-engagement + crews + contracts) is shipped. The next phase is **defense-in-depth + product surface expansion** in three areas where the current stack has real gaps:
@@ -3231,16 +3286,17 @@ node scripts/verify-h7c-full.cjs  # the 2 new assertions
 1. **Per-customer tax exemption** — migration 0056 adds `tax_exempt INTEGER NOT NULL DEFAULT 0` to `customers`. New helper `lookupInitialTaxRateBps(db, orgId, customerId)` + `resolveInitialTaxRateBps(...)` (the priority chain: override > exempt > org_default > none). All 7 bid create sites (`bids.ts`, `app-bids-new.ts`, `lost-bids-api.ts`, `bid-draft-from-preview.ts`, `api-bid-chat.ts`, `import.ts`, plus the bid-pdf-preview flow) now use the helper. A tax-exempt customer stamps `tax_rate_bps=0` on the bid regardless of the org's default. The `customers` PATCH endpoint accepts + validates `taxExempt`; the serializer returns it. 6 new unit tests for the helper. +2 live-verify assertions: the tax-exempt customer's bid does NOT show the Subtotal/Tax rows + grand total is subtotal only.
 2. **Retroactive re-taxing of historical bids** — migration 0057. A one-time `UPDATE bids SET ... FROM organizations LEFT JOIN customers` that stamps the org's current default tax rate on every bid where `subtotal_cents=total_cents AND tax_cents=0 AND tax_rate_bps=0` (the H7d.10 default for historical rows). Honors `customer.tax_exempt` (exempt customers stay at 0%). Idempotent: the WHERE clause filters on the H7d.10 default state, so re-running after setting a new per-org default will pick up the new rate for any un-touched historical bids.
 3. **H1c.hotfix 404 dead links** — `/app/settings/security/disable` + `/app/settings/security/regenerate-backup-codes` were H1c-shipped-but-404 dead links from the security settings page. The polish pass added the 2 GET handlers (confirmation pages), 2 POST handlers (the actual disable + regenerate), the Origin-forwarding wrappers (same pattern as the 2fa-enable + unlink routes), and the audit-log writes (which H1c deferred because the enum was missing the variants).
-4. **usageEvents.type enum variants + audit log writes** — added `oauth_account_unlinked`, `session_revoked`, `two_factor_disabled`, `backup_codes_regenerated` to the enum (in both the Drizzle schema + the `UsageEventType` TS type + the POINTS table). The H1d unlink-account + the H7d.10-polish disable + regenerate routes now write the audit log that the original slices silently skipped.
+4. **usageEvents.type enum variants + audit log writes** — added `oauth_account_unlinked`, `session_revoked`, `two_factor_disabled`, `backup_codes_regenerated` to the enum (in both the Drizzle schema + the `UsageEventType` TS type + the POINTS table). The H1d unlink-account + the H1e revoke-session + revoke-others + the H7d.10-polish disable + regenerate routes all now write the audit log that the original slices silently skipped.
 5. **Drizzle inference bug, properly diagnosed** — the earlier commit `fe6ddbf` "fixed" the missing `defaultTaxRateBps` on the org type with an `as any` workaround. The polish pass dug in: Drizzle's inference was correct all along; the bug was a stale parameter type on `renderOrgSettingsBody(org: ...)` that was missing the new field. Updated the parameter type to include `defaultTaxRateBps: number`; the `as any` workaround is gone. Saved to agent memory as a cross-project Drizzle+TS lesson.
 
-**Out of scope (still deferred — the user explicitly said "we'll do the polish pass AFTER this pass" and these need their own slices):**
+**NOT IMPLEMENTED (the single source of truth is §0.0 at the top of this doc — these are duplicated here for cross-reference, but the top-of-doc list is the one to update when an item ships):**
 - Per-line taxability (some items taxable, some not) — new schema on `bid_line_items`
 - Multi-rate (state + county) — tax model rework
 - Streaming server export of the activity CSV — H3 follow-up, separate stream
 - Apple OAuth ($99/yr Apple Developer) — H1.1
 - SAML SSO — H1.1 (customer-funded trigger)
 - Trusted device cookie — H1.1 (separate threat-model review)
+- `lib/auth-proxy-helper.ts` (centralize the Origin-forwarding pattern — currently repeated in 3+ places)
 - H4 (queryByOrg + CI guard, 2-3 days)
 - H5 (Realtime SSE, 1-2 weeks)
 - H6 (RLS recheck, 1-2 days)
