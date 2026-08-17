@@ -247,8 +247,12 @@ try {
     `INSERT INTO buildings (id, org_id, customer_id, name, created_at, updated_at) VALUES ('${TEST_BUILDING_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'H7c Full Test Building', ${now}, ${now});`
   );
   // bid
+  // v2 M2+ H7d.10 (2026-08-16) — stamp the bid with the
+  // proposal-level tax breakdown so the portal + PDF surfaces
+  // can be asserted below. Subtotal 12500 + 8.25% tax = 12500
+  // + 1031 = 13531 cents total.
   d1Exec(
-    `INSERT INTO bids (id, org_id, customer_id, title, status, total_cents, created_at, updated_at) VALUES ('${TEST_BID_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'H7c Full Test Bid', 'sent', 12500, ${now}, ${now});`
+    `INSERT INTO bids (id, org_id, customer_id, title, status, total_cents, subtotal_cents, tax_cents, tax_rate_bps, created_at, updated_at) VALUES ('${TEST_BID_ID}', '${testOrgId}', '${TEST_CUSTOMER_ID}', 'H7c Full Test Bid', 'sent', 13531, 12500, 1031, 825, ${now}, ${now});`
   );
   // invoice
   // v2 M2+ H7d.8 hotfix (2026-08-16) — invoices.subtotal_cents
@@ -809,6 +813,27 @@ try {
       ok('/portal/bids/:id renders the empty-state for bids with no line items');
     } else {
       bad('/portal/bids/:id is missing the empty-state for bids with no line items');
+    }
+    // v2 M2+ H7d.10 (2026-08-16) — proposal-level tax breakdown
+    // (BidGuru/ZenMaid parity). The test bid is seeded with
+    // subtotal=12500, tax_rate_bps=825, tax_cents=1031, total=13531.
+    // The portal page should render "Subtotal $125.00" +
+    // "Tax (8.25%) $10.31" rows above the existing "Total" row.
+    if (res.text.includes('Subtotal</span>') && res.text.includes('Tax (8.25%)</span>')) {
+      ok('/portal/bids/:id shows the Subtotal + Tax (8.25%) rows for bids with tax');
+    } else {
+      bad('/portal/bids/:id is missing the H7d.10 Subtotal + Tax rows');
+    }
+    // v2 M2+ H7d.10 (2026-08-16) — the grand-total row is the
+    // SUM of subtotal + tax (12500 + 1031 = 13531 cents =
+    // $135.31). The test bid is seeded with these exact values,
+    // so the portal must reflect them — a regression in the tax
+    // math (e.g. accidentally displaying only the subtotal) would
+    // catch here.
+    if (res.text.includes('$135.31')) {
+      ok('/portal/bids/:id grand total is subtotal + tax ($135.31)');
+    } else {
+      bad('/portal/bids/:id grand total is wrong (expected $135.31)');
     }
   } else {
     bad(`GET /portal/bids/${TEST_BID_ID} returned ${res.status}`);

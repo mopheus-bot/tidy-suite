@@ -115,6 +115,9 @@ function renderColumn(
             data-entity-profileName="${escape(profileNameById[b.priceProfileId ?? ''] ?? '')}"
             data-entity-status="${escape(b.status)}"
             data-entity-totalCents="${b.totalCents}"
+            data-entity-subtotalCents="${b.subtotalCents}"
+            data-entity-taxCents="${b.taxCents}"
+            data-entity-taxRateBps="${b.taxRateBps}"
             data-entity-visitsPerMonth="${b.visitsPerMonth}"
             data-entity-lineItemCount="${lineItemCount}"
             data-entity-hasPdf="${hasPdf}"
@@ -438,6 +441,9 @@ appBidsPipeline.get('/', async (c) => {
             ' data-entity-profileName="' + escapeHtml(b.profileName || '') + '"' +
             ' data-entity-status="' + escapeHtml(b.status || 'draft') + '"' +
             ' data-entity-totalCents="' + (b.totalCents || 0) + '"' +
+            ' data-entity-subtotalCents="' + (b.subtotalCents || 0) + '"' +
+            ' data-entity-taxCents="' + (b.taxCents || 0) + '"' +
+            ' data-entity-taxRateBps="' + (b.taxRateBps || 0) + '"' +
             ' data-entity-visitsPerMonth="' + (b.visitsPerMonth || 1) + '"' +
             ' data-entity-lineItemCount="' + lineItemCount + '"' +
             ' data-entity-hasPdf="' + hasPdf + '"' +
@@ -497,6 +503,12 @@ appBidsPipeline.get('/', async (c) => {
           var buildingName = card.getAttribute('data-entity-buildingName') || '';
           var status = card.getAttribute('data-entity-status') || 'draft';
           var totalCents = parseInt(card.getAttribute('data-entity-totalCents') || '0', 10) || 0;
+          // H7d.10 (2026-08-16) — proposal-level tax breakdown. Read
+          // subtotal + tax + rate from the card; render in the popup
+          // when tax > 0. Historical bids (tax=0) hide the rows.
+          var subtotalCents = parseInt(card.getAttribute('data-entity-subtotalCents') || '0', 10) || 0;
+          var taxCents = parseInt(card.getAttribute('data-entity-taxCents') || '0', 10) || 0;
+          var taxRateBps = parseInt(card.getAttribute('data-entity-taxRateBps') || '0', 10) || 0;
           var visitsPerMonth = parseInt(card.getAttribute('data-entity-visitsPerMonth') || '1', 10) || 1;
           var lineItemCount = parseInt(card.getAttribute('data-entity-lineItemCount') || '0', 10) || 0;
           var hasPdf = card.getAttribute('data-entity-hasPdf') === '1';
@@ -590,6 +602,23 @@ appBidsPipeline.get('/', async (c) => {
             lineEl.textContent = lineItemCount === 0
               ? '0 — generate PDF is disabled'
               : lineItemCount + (lineItemCount === 1 ? ' line item' : ' line items');
+          }
+          // H7d.10 (2026-08-16) — proposal-level tax breakdown in the
+          // pricing sub-section. Hide both rows when the bid carries
+          // no tax (historical bids + tax-exempt customers). Format
+          // the tax rate the same way the PDF + portal do.
+          var subEl = bidPopup.querySelector('[data-popup="subtotalCents"]');
+          var taxEl = bidPopup.querySelector('[data-popup="taxCents"]');
+          var subRow = subEl ? subEl.closest('[data-form-field]') : null;
+          var taxRow = taxEl ? taxEl.closest('[data-form-field]') : null;
+          if (subRow) subRow.style.display = taxCents > 0 ? '' : 'none';
+          if (taxRow) taxRow.style.display = taxCents > 0 ? '' : 'none';
+          if (subEl && taxCents > 0) subEl.textContent = fmtCents(subtotalCents);
+          if (taxEl && taxCents > 0) {
+            var pct = (taxRateBps / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
+            var taxLabelEl = taxRow ? taxRow.querySelector('.form-label') : null;
+            if (taxLabelEl) taxLabelEl.textContent = 'Tax (' + pct + ')';
+            taxEl.textContent = fmtCents(taxCents);
           }
           // Updated — form-footer-left text. Same as the
           // customer popup's "Customer since <month>" pattern.

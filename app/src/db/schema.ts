@@ -341,6 +341,14 @@ export const organizations = sqliteTable('organizations', {
   // Path 3 connects (GET /zones?name=X). Cached so we don't re-look-up
   // on every poll. See migration 0017.
   cfZoneId: text('cf_zone_id'),
+  /**
+   * v2 M2+ H7d.10 (2026-08-16) — per-org default tax rate in
+   * basis points (e.g. 825 = 8.25%). Copied onto each new bid's
+   * `tax_rate_bps` at create time. The bid is the source of truth
+   * from then on; this column is just the default. Set via
+   * `/app/org-settings` (owner-only). Migration 0055.
+   */
+  defaultTaxRateBps: integer('default_tax_rate_bps').notNull().default(0),
   // ──── v0.8 growth infra (week 7) ────
   // Tier the org is on. v0.9.1 (§6) adds 'solo' and 'pro' between
   // 'free' and 'business' for the new pricing model. The DB enum
@@ -829,6 +837,29 @@ export const bids = sqliteTable(
       .notNull()
       .default('draft'),
     totalCents: integer('total_cents').notNull().default(0),
+    /**
+     * v2 M2+ H7d.10 (2026-08-16) — proposal-level tax breakdown
+     * for BidGuru/ZenMaid parity. Sum of line-item totals, before
+     * tax. Stamped at create time from line items; recomputed on
+     * line-item edit. Mirror of `invoices.subtotal_cents`.
+     * Migration 0055.
+     */
+    subtotalCents: integer('subtotal_cents').notNull().default(0),
+    /**
+     * v2 M2+ H7d.10 (2026-08-16) — tax amount in cents. Computed
+     * as `round(subtotal_cents * tax_rate_bps / 10000)`. Stored on
+     * the bid so the proposal PDF + customer portal bid detail
+     * page can show the breakdown without re-deriving. Migration 0055.
+     */
+    taxCents: integer('tax_cents').notNull().default(0),
+    /**
+     * v2 M2+ H7d.10 (2026-08-16) — tax rate in basis points
+     * (e.g. 825 = 8.25%). Copied from `organizations.default_tax_rate_bps`
+     * at create time. The bid is self-contained from then on; the
+     * per-bid override lets the operator charge different rates
+     * (e.g. 0% for tax-exempt customers). Migration 0055.
+     */
+    taxRateBps: integer('tax_rate_bps').notNull().default(0),
     /**
      * Visits per month (1 = one-time, 22 = nightly M–F, etc.).
      * Stored on the bid so the PDF's "monthly total" matches what the operator

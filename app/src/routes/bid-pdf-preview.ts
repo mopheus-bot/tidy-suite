@@ -50,6 +50,7 @@ import * as schema from '../db/schema';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { calculateBid, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
 import { renderBidProposal, type BidProposalInput } from '../lib/pdf';
+import { computeBidTotals } from '../lib/bid-tax';
 
 const bidPdfPreview = new Hono<AppContext>();
 
@@ -164,6 +165,18 @@ bidPdfPreview.post('/', async (c) => {
   });
 
   // ----- 5. Build the renderer input -----
+  // H7d.10 (2026-08-16) — preview the org's default tax rate on the
+  // rendered proposal. The preview is "what the bid would look like
+  // if I saved it now", so apply the same tax math the create flow
+  // will. Operators see the tax breakdown in the live preview, not
+  // just on the saved PDF.
+  const previewTaxRows = await db
+    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const previewTaxRateBps = previewTaxRows[0]?.defaultTaxRateBps ?? 0;
+  const previewTotals = computeBidTotals(calc.subtotals.perVisitCents, previewTaxRateBps);
   const renderInput: BidProposalInput = {
     title: title || 'Cleaning Proposal',
     coverSubtitle,
@@ -190,6 +203,8 @@ bidPdfPreview.post('/', async (c) => {
       freq: visitsPerMonth > 1 ? 'monthly' : 'per visit',
     })),
     subtotals: calc.subtotals,
+    taxCents: previewTotals.taxCents,
+    taxRateBps: previewTotals.taxCents > 0 ? previewTaxRateBps : 0,
   };
 
   // ----- 6. Build the canonical JSON for cache keying -----

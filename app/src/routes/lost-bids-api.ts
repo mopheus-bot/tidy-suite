@@ -44,6 +44,7 @@ import { requireAuth, type AppContext } from '../lib/auth-middleware';
 import { sendEmail } from '../lib/email';
 import { generateId } from '../lib/auth-middleware';
 import type { Env } from '../lib/env';
+import { computeBidTotals } from '../lib/bid-tax';
 
 const lostBidsApi = new Hono<AppContext>();
 
@@ -280,18 +281,31 @@ lostBidsApi.post('/', async (c) => {
   if (!custRow[0]) return c.json({ error: 'customer_not_found', message: 'Customer not found in this org.' }, 404);
 
   const id = generateId();
+  // H7d.10 (2026-08-16) — the entered totalCents is the subtotal
+  // (no line items on a lost-bid-from-reengagement entry). Apply
+  // the org's default tax rate to get the final total.
+  const orgTaxRows = await db
+    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, orgId))
+    .limit(1);
+  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  const totals = computeBidTotals(totalCents, initialTaxRateBps);
   await db.insert(schema.bids).values({
     id,
     orgId,
     customerId,
     title: title.slice(0, 200),
     status: 'lost' as const,
-    totalCents,
+    totalCents: totals.totalCents,
+    subtotalCents: totals.subtotalCents,
+    taxCents: totals.taxCents,
+    taxRateBps: totals.taxCents > 0 ? initialTaxRateBps : 0,
     visitsPerMonth: 1,
     coverSubtitle: notes || null,
     decidedAt: new Date(decidedAt),
   });
-  return c.json({ ok: true, bid: { id, title, customerId, totalCents, decidedAt, status: 'lost' } });
+  return c.json({ ok: true, bid: { id, title, customerId, totalCents: totals.totalCents, decidedAt, status: 'lost' } });
 });
 
 function escapeHtml(s: string): string {

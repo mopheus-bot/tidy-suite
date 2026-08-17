@@ -312,6 +312,16 @@ orgs.patch('/:id', async (c) => {
       updates.emailFrom = trimmed;
     }
   }
+  // H7d.10 (2026-08-16) — per-org default tax rate. Integer in
+  // [0, 10000] basis points (0%–100%). 0 = no default tax (the
+  // bid-create flow treats this as "no tax on new bids"; operator
+  // can still set the rate per-bid via Quick Edit).
+  if (body.defaultTaxRateBps !== undefined) {
+    if (typeof body.defaultTaxRateBps !== 'number' || !Number.isInteger(body.defaultTaxRateBps) || body.defaultTaxRateBps < 0 || body.defaultTaxRateBps > 10_000) {
+      return c.json({ error: 'defaultTaxRateBps must be an integer in [0, 10000]' }, 400);
+    }
+    updates.defaultTaxRateBps = body.defaultTaxRateBps;
+  }
   if (Object.keys(updates).length === 1 /* updatedAt only */) {
     return c.json({ error: 'no_fields_to_update' }, 400);
   }

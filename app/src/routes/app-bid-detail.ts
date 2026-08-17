@@ -222,6 +222,11 @@ appBidDetail.get('/:id', async (c) => {
                     </div>
                     <span class="field-hint">Hide the rate for flat-fee quotes, hide count if each line is one-of-a-kind.</span>
                   </div>
+                  <div class="field">
+                    <label for="qe-tax-rate">Tax rate <span style="color:var(--paper-3);text-transform:none;letter-spacing:0;font-size:11px;">(H7d.10 — proposal-level tax, BidGuru/ZenMaid parity)</span></label>
+                    <input id="qe-tax-rate" name="taxRate" type="number" min="0" max="100" step="0.01" value="${(bid.taxRateBps / 100).toFixed(2)}" />
+                    <span class="field-hint">Applied to the subtotal. 0% for tax-exempt customers. Max 100%.</span>
+                  </div>
                 </div>
               </div>
               <div class="inline-edit-actions">
@@ -311,6 +316,18 @@ appBidDetail.get('/:id', async (c) => {
             <div class="card-label">Per visit</div>
             <div class="card-value mono">${formatCentsServer(bid.totalCents)}</div>
             <div class="card-sub">${bid.visitsPerMonth > 1 ? `${formatCentsServer(bid.totalCents * bid.visitsPerMonth)} / month (${bid.visitsPerMonth} visits)` : 'one-time engagement'}</div>
+            ${
+              // H7d.10 (2026-08-16) — show the subtotal + tax + total
+              // breakdown in the per-visit card so the operator can
+              // see at a glance what they're proposing. Hidden for
+              // historical bids (taxCents=0).
+              bid.taxCents > 0
+                ? `<div style="margin-top:10px;font-size:12px;color:var(--paper-3);line-height:1.5;">
+                     <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span class="mono">${formatCentsServer(bid.subtotalCents)}</span></div>
+                     <div style="display:flex;justify-content:space-between;"><span>Tax (${(bid.taxRateBps / 100).toFixed(2).replace(/\.?0+$/, '')}%)</span><span class="mono">${formatCentsServer(bid.taxCents)}</span></div>
+                   </div>`
+                : ''
+            }
           </div>
 
           <div class="cream-card-sm">
@@ -353,6 +370,10 @@ appBidDetail.get('/:id', async (c) => {
             title: qeForm.querySelector('#qe-title').value,
             coverSubtitle: qeForm.querySelector('#qe-subtitle').value,
             visitsPerMonth: qeForm.querySelector('#qe-visits').value,
+            // H7d.10 (2026-08-16) — per-bid tax rate override. The
+            // Quick Edit input is a percentage (0-100, 2-decimal);
+            // the API stores basis points (0-10000).
+            taxRateBps: String(Math.round(parseFloat(qeForm.querySelector('#qe-tax-rate').value || '0') * 100)),
             showSubCategories: Array.from(
               qeForm.querySelectorAll('input[name^="sub_"]:checked')
             ).map(function (el) { return el.value; }),
@@ -372,6 +393,7 @@ appBidDetail.get('/:id', async (c) => {
             qeForm.querySelector('#qe-title').value = qeSnapshot.title;
             qeForm.querySelector('#qe-subtitle').value = qeSnapshot.coverSubtitle;
             qeForm.querySelector('#qe-visits').value = qeSnapshot.visitsPerMonth;
+            qeForm.querySelector('#qe-tax-rate').value = (parseInt(qeSnapshot.taxRateBps, 10) / 100).toFixed(2);
             // Reset checkboxes to the snapshot.
             var checkedSet = new Set(qeSnapshot.showSubCategories);
             qeForm.querySelectorAll('input[name^="sub_"]').forEach(function (el) {
@@ -383,6 +405,16 @@ appBidDetail.get('/:id', async (c) => {
             var title = qeForm.querySelector('#qe-title').value.trim();
             var coverSubtitle = qeForm.querySelector('#qe-subtitle').value.trim();
             var visitsPerMonth = parseInt(qeForm.querySelector('#qe-visits').value, 10);
+            // H7d.10 (2026-08-16) — per-bid tax rate override. The
+            // input is a percentage (0-100); convert to basis points
+            // (0-10000, integer) for the API. Validate up-front so
+            // we don't fire a request that the server will reject.
+            var taxRatePct = parseFloat(qeForm.querySelector('#qe-tax-rate').value);
+            if (!isFinite(taxRatePct) || taxRatePct < 0 || taxRatePct > 100) {
+              tidyToast('Tax rate must be between 0 and 100', 'error');
+              return;
+            }
+            var taxRateBps = Math.round(taxRatePct * 100);
             // v3 (2026-08-11): collect sub-category checkboxes. NULL
             // if all four are unchecked (= "use the v3 default = all
             // on" — the renderer handles the fallback). Otherwise
@@ -414,6 +446,7 @@ appBidDetail.get('/:id', async (c) => {
                   coverSubtitle: coverSubtitle || null,
                   visitsPerMonth: visitsPerMonth,
                   showSubCategories: showSubCategories,
+                  taxRateBps: taxRateBps,
                 }),
               });
               var data = await res.json().catch(function () { return {}; });

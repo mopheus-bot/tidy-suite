@@ -34,6 +34,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { calculateBid, type AreaInput } from '../lib/bidding/calculator';
+import { computeBidTotals } from '../lib/bid-tax';
 import {
   generateId,
   parseJson,
@@ -372,6 +373,15 @@ async function commitChatToBid(
     if (labels.length > 0) coverSubtitle = `Add-ons: ${labels.join(', ')}.`;
   }
 
+  // H7d.10 (2026-08-16) — stamp the org's default tax rate at create.
+  const orgTaxRows = await db
+    .select({ defaultTaxRateBps: schema.organizations.defaultTaxRateBps })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, orgId))
+    .limit(1);
+  const initialTaxRateBps = orgTaxRows[0]?.defaultTaxRateBps ?? 0;
+  const totals = computeBidTotals(calc.subtotals.perVisitCents, initialTaxRateBps);
+
   // Chat-captured numRooms + segment. The workspace pre-fills
   // these from the bid row (migration 0032, 2026-08-13).
   // Validate segment against the enum at the application
@@ -411,7 +421,10 @@ async function commitChatToBid(
     segment,
     visitsPerMonth,
     status: 'draft',
-    totalCents: calc.subtotals.perVisitCents,
+    totalCents: totals.totalCents,
+    subtotalCents: totals.subtotalCents,
+    taxCents: totals.taxCents,
+    taxRateBps: totals.taxCents > 0 ? initialTaxRateBps : 0,
     followUpCount: 0,
     createdAt: now,
     updatedAt: now,

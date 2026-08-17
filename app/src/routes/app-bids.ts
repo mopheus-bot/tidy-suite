@@ -235,6 +235,9 @@ function renderBidsList(
               data-entity-buildingName="${escape(buildingNameById[b.buildingId ?? ''] ?? '')}"
               data-entity-status="${escape(bidStatus)}"
               data-entity-totalCents="${b.totalCents}"
+              data-entity-subtotalCents="${b.subtotalCents}"
+              data-entity-taxCents="${b.taxCents}"
+              data-entity-taxRateBps="${b.taxRateBps}"
               data-entity-visitsPerMonth="${b.visitsPerMonth}"
               data-entity-lineItemCount="${lineItemCountById[b.id] ?? 0}"
               data-entity-hasPdf="${b.pdfR2Key ? '1' : '0'}"
@@ -359,6 +362,10 @@ function renderBidsList(
           if (!card) return;
           var status = card.getAttribute('data-entity-status') || 'draft';
           var totalCents = card.getAttribute('data-entity-totalCents') || '0';
+          // H7d.10 (2026-08-16) — proposal-level tax breakdown.
+          var subtotalCents = parseInt(card.getAttribute('data-entity-subtotalCents') || '0', 10) || 0;
+          var taxCents = parseInt(card.getAttribute('data-entity-taxCents') || '0', 10) || 0;
+          var taxRateBps = parseInt(card.getAttribute('data-entity-taxRateBps') || '0', 10) || 0;
           var visits = parseInt(card.getAttribute('data-entity-visitsPerMonth') || '1', 10) || 1;
           var hasPdf = card.getAttribute('data-entity-hasPdf') === '1';
           var updatedAt = card.getAttribute('data-entity-updatedAt') || '';
@@ -409,6 +416,24 @@ function renderBidsList(
 
           // Line item count (pretty: "3 line items" / "1 line item" / "0 line items")
           var lineCount = parseInt(card.getAttribute('data-entity-lineItemCount') || '0', 10) || 0;
+
+          // H7d.10 (2026-08-16) — Subtotal + Tax rows in the pricing
+          // sub-section. Hide both rows when the bid carries no tax
+          // (historical bids + tax-exempt customers). Format the tax
+          // rate the same way the PDF + portal do.
+          var subEl = popup.querySelector('[data-popup="subtotalCents"]');
+          var taxEl = popup.querySelector('[data-popup="taxCents"]');
+          var subRow = subEl ? subEl.closest('[data-form-field]') : null;
+          var taxRow = taxEl ? taxEl.closest('[data-form-field]') : null;
+          if (subRow) subRow.style.display = taxCents > 0 ? '' : 'none';
+          if (taxRow) taxRow.style.display = taxCents > 0 ? '' : 'none';
+          if (subEl && taxCents > 0) subEl.textContent = formatMoney(subtotalCents);
+          if (taxEl && taxCents > 0) {
+            var pct = (taxRateBps / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
+            var taxLabelEl = taxRow ? taxRow.querySelector('.form-label') : null;
+            if (taxLabelEl) taxLabelEl.textContent = 'Tax (' + pct + ')';
+            taxEl.textContent = formatMoney(taxCents);
+          }
           var lineEl = popup.querySelector('[data-popup="lineItemCount"]');
           if (lineEl) {
             lineEl.textContent = lineCount + (lineCount === 1 ? ' line item' : ' line items');
