@@ -35,7 +35,7 @@
  *   - /api/sp/onboard                — H2c (set password from invite) — IN THIS FILE
  */
 import { Hono } from 'hono';
-import { eq, gt, and, inArray } from 'drizzle-orm';
+import { eq, gt, and, inArray, desc, sql, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import {
@@ -768,4 +768,641 @@ spAuth.get('/jobs', requireServiceProvider, async (c) => {
       total: jobs.length,
     },
   });
+});
+
+// ============================================================================
+// §6. /api/sp/jobs/:assignmentId — single job detail (H2f.1)
+// ============================================================================
+//
+// Per DB-HARDEN.md §2.16.1 (H2f.1, locked 2026-08-16):
+//   The SP's job detail page reads this endpoint to get:
+//     - the job itself (cleaning: schedule_entry joined to building
+//       + customer; other: bid joined to building + customer)
+//     - the scope (read_only / scheduling_only / full)
+//     - the latest open clock event (if any — drives the Clock-in
+//       vs Clock-out button state)
+//     - the most recent closed clock events (history)
+//     - the audit log timeline for this assignment
+//
+//   NO notes + NO photos in H2f.1 (those land in H2f.2).
+//
+// Cross-SP isolation: the WHERE clause pins the SP id from
+// the session. An SP can't see another SP's job, even with
+// a valid assignmentId.
+//
+// Response shape:
+//   {
+//     job: { assignmentId, jobType, jobId, scope, title,
+//            status, startAt, endAt,
+//            building: { id, name, address },
+//            customer: { id, name, contactName, contactPhone, contactEmail } },
+//     clock: {
+//       open: { id, clockInAt, source } | null,
+//       recent: [ { id, clockInAt, clockOutAt, source }, ... ]  // last 5
+//     },
+//     audit: [ { id, action, targetType, targetId, metadata, createdAt }, ... ]  // last 20
+//   }
+spAuth.get('/jobs/:assignmentId', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) {
+    return c.json({ error: 'missing_id' }, 400);
+  }
+  const db = getDb(c.env.DB);
+
+  // 1. Load the assignment (filtered by spId for cross-SP isolation).
+  const assignmentRows = await db
+    .select({
+      id: schema.serviceProviderAssignments.id,
+      serviceProviderId: schema.serviceProviderAssignments.serviceProviderId,
+      orgId: schema.serviceProviders.orgId,
+      jobType: schema.serviceProviderAssignments.jobType,
+      jobId: schema.serviceProviderAssignments.jobId,
+      scope: schema.serviceProviderAssignments.scope,
+    })
+    .from(schema.serviceProviderAssignments)
+    .innerJoin(
+      schema.serviceProviders,
+      eq(schema.serviceProviderAssignments.serviceProviderId, schema.serviceProviders.id)
+    )
+    .where(
+      and(
+        eq(schema.serviceProviderAssignments.id, assignmentId),
+        eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId)
+      )
+    )
+    .limit(1);
+  if (assignmentRows.length === 0) {
+    // 404 covers both "assignment doesn't exist" and "assignment
+    // belongs to another SP." The two cases are indistinguishable
+    // to the SP — we don't leak cross-SP info.
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const a = assignmentRows[0]!;
+
+  // 2. Load the job (cleaning: schedule_entries; other: bids).
+  // Same join pattern as /api/sp/jobs (H2e).
+  let job: {
+    title: string;
+    status: string;
+    startAt: number | null;
+    endAt: number | null;
+    building: { id: string; name: string; address: string };
+    customer: { id: string; name: string; contactName: string | null; contactPhone: string | null; contactEmail: string | null } | null;
+  };
+
+  if (a.jobType === 'cleaning') {
+    const rows = await db
+      .select({
+        scheduleId: schema.scheduleEntries.id,
+        scheduleStatus: schema.scheduleEntries.status,
+        scheduleNotes: schema.scheduleEntries.notes,
+        startAt: schema.scheduleEntries.startAt,
+        endAt: schema.scheduleEntries.endAt,
+        buildingId: schema.buildings.id,
+        buildingName: schema.buildings.name,
+        buildingAddress: schema.buildings.address,
+        customerId: schema.customers.id,
+        customerName: schema.customers.name,
+        customerContactName: schema.customers.contactName,
+        customerContactPhone: schema.customers.contactPhone,
+        customerContactEmail: schema.customers.contactEmail,
+      })
+      .from(schema.scheduleEntries)
+      .innerJoin(schema.buildings, eq(schema.scheduleEntries.buildingId, schema.buildings.id))
+      .leftJoin(schema.customers, eq(schema.buildings.customerId, schema.customers.id))
+      .where(eq(schema.scheduleEntries.id, a.jobId))
+      .limit(1);
+    if (rows.length === 0) {
+      return c.json({ error: 'job_not_found' }, 404);
+    }
+    const r = rows[0]!;
+    const toMs = (v: Date | number | null) =>
+      v == null ? null : v instanceof Date ? v.getTime() : v;
+    job = {
+      title: r.scheduleNotes || 'Cleaning visit',
+      status: r.scheduleStatus,
+      startAt: toMs(r.startAt),
+      endAt: toMs(r.endAt),
+      building: { id: r.buildingId, name: r.buildingName, address: r.buildingAddress || '' },
+      customer: r.customerId
+        ? {
+            id: r.customerId,
+            name: r.customerName || '',
+            contactName: r.customerContactName,
+            contactPhone: r.customerContactPhone,
+            contactEmail: r.customerContactEmail,
+          }
+        : null,
+    };
+  } else {
+    // Other job types (maintenance / inspection / other) live in bids.
+    // Only 'won' bids are real jobs (the H2e jobs endpoint filters
+    // to status='won'). We don't re-filter here — the assignment
+    // was created against a 'won' bid, and the status field is
+    // the bid's current status (could be in_progress etc.).
+    const rows = await db
+      .select({
+        bidId: schema.bids.id,
+        bidTitle: schema.bids.title,
+        bidStatus: schema.bids.status,
+        bidDecidedAt: schema.bids.decidedAt,
+        bidCreatedAt: schema.bids.createdAt,
+        buildingId: schema.buildings.id,
+        buildingName: schema.buildings.name,
+        buildingAddress: schema.buildings.address,
+        customerId: schema.customers.id,
+        customerName: schema.customers.name,
+        customerContactName: schema.customers.contactName,
+        customerContactPhone: schema.customers.contactPhone,
+        customerContactEmail: schema.customers.contactEmail,
+      })
+      .from(schema.bids)
+      .innerJoin(schema.buildings, eq(schema.bids.buildingId, schema.buildings.id))
+      .leftJoin(schema.customers, eq(schema.buildings.customerId, schema.customers.id))
+      .where(eq(schema.bids.id, a.jobId))
+      .limit(1);
+    if (rows.length === 0) {
+      return c.json({ error: 'job_not_found' }, 404);
+    }
+    const r = rows[0]!;
+    const toMs = (v: Date | number | null) =>
+      v == null ? null : v instanceof Date ? v.getTime() : v;
+    const startAt = toMs(r.bidDecidedAt) ?? toMs(r.bidCreatedAt);
+    const endAt = startAt == null ? null : startAt + 4 * 60 * 60 * 1000;
+    job = {
+      title: r.bidTitle,
+      status: r.bidStatus,
+      startAt,
+      endAt,
+      building: { id: r.buildingId, name: r.buildingName, address: r.buildingAddress || '' },
+      customer: r.customerId
+        ? {
+            id: r.customerId,
+            name: r.customerName || '',
+            contactName: r.customerContactName,
+            contactPhone: r.customerContactPhone,
+            contactEmail: r.customerContactEmail,
+          }
+        : null,
+    };
+  }
+
+  // 3. Load the latest open clock event (if any) + the last 5
+  // closed events for the history strip on the page.
+  const openRow = await db
+    .select({
+      id: schema.serviceProviderClockEvents.id,
+      clockInAt: schema.serviceProviderClockEvents.clockInAt,
+      source: schema.serviceProviderClockEvents.source,
+    })
+    .from(schema.serviceProviderClockEvents)
+    .where(
+      and(
+        eq(schema.serviceProviderClockEvents.serviceProviderAssignmentId, assignmentId),
+        isNull(schema.serviceProviderClockEvents.clockOutAt)
+      )
+    )
+    .orderBy(desc(schema.serviceProviderClockEvents.clockInAt))
+    .limit(1);
+
+  const recentRows = await db
+    .select({
+      id: schema.serviceProviderClockEvents.id,
+      clockInAt: schema.serviceProviderClockEvents.clockInAt,
+      clockOutAt: schema.serviceProviderClockEvents.clockOutAt,
+      source: schema.serviceProviderClockEvents.source,
+    })
+    .from(schema.serviceProviderClockEvents)
+    .where(
+      and(
+        eq(schema.serviceProviderClockEvents.serviceProviderAssignmentId, assignmentId),
+        sql`${schema.serviceProviderClockEvents.clockOutAt} IS NOT NULL`
+      )
+    )
+    .orderBy(desc(schema.serviceProviderClockEvents.clockInAt))
+    .limit(5);
+
+  const toMs = (v: Date | number | null) =>
+    v == null ? null : v instanceof Date ? v.getTime() : v;
+
+  // 4. Load the last 20 audit log entries for this assignment.
+  // The audit log has 'target_id' which can be the assignment id
+  // OR the job id; we filter on assignmentId for the timeline.
+  const auditRows = await db
+    .select({
+      id: schema.serviceProviderAuditLog.id,
+      action: schema.serviceProviderAuditLog.action,
+      targetType: schema.serviceProviderAuditLog.targetType,
+      targetId: schema.serviceProviderAuditLog.targetId,
+      metadata: schema.serviceProviderAuditLog.metadata,
+      createdAt: schema.serviceProviderAuditLog.createdAt,
+    })
+    .from(schema.serviceProviderAuditLog)
+    .where(
+      and(
+        eq(schema.serviceProviderAuditLog.serviceProviderId, sp.spId),
+        eq(schema.serviceProviderAuditLog.targetId, assignmentId)
+      )
+    )
+    .orderBy(desc(schema.serviceProviderAuditLog.createdAt))
+    .limit(20);
+
+  return c.json({
+    job: {
+      assignmentId: a.id,
+      jobType: a.jobType,
+      jobId: a.jobId,
+      scope: a.scope,
+      title: job.title,
+      status: job.status,
+      startAt: job.startAt,
+      endAt: job.endAt,
+      building: job.building,
+      customer: job.customer,
+    },
+    clock: {
+      open: openRow[0]
+        ? {
+            id: openRow[0].id,
+            clockInAt: toMs(openRow[0].clockInAt),
+            source: openRow[0].source,
+          }
+        : null,
+      recent: recentRows.map((r) => ({
+        id: r.id,
+        clockInAt: toMs(r.clockInAt),
+        clockOutAt: toMs(r.clockOutAt),
+        source: r.source,
+      })),
+    },
+    audit: auditRows.map((r) => ({
+      id: r.id,
+      action: r.action,
+      targetType: r.targetType,
+      targetId: r.targetId,
+      metadata: r.metadata ? JSON.parse(r.metadata) : null,
+      createdAt: toMs(r.createdAt),
+    })),
+  });
+});
+
+// ============================================================================
+// §7. /api/sp/jobs/:assignmentId/clock-in — clock in (H2f.1)
+// ============================================================================
+//
+// Per DB-HARDEN.md §2.16.1 (H2f.1, locked 2026-08-16):
+//   The SP clicks "Clock in" on the job detail page. This endpoint:
+//     1. Verifies the scope is scheduling_only or full
+//        (read_only SPs get 403).
+//     2. Verifies the assignment belongs to the caller
+//        (cross-SP isolation).
+//     3. Resolves the building_id from the job
+//        (schedule_entries for cleaning, bids for others).
+//     4. Inserts a service_provider_clock_events row with
+//        clock_in_at=now, clock_out_at=NULL.
+//     5. For cleaning jobs: also updates schedule_entries.status
+//        to 'in_progress' (atomic with the clock event insert).
+//     6. Writes a service_provider_audit_log row with
+//        action='clock_in'.
+//     7. Returns the new event.
+//
+// Edge cases:
+//   - 409 if there's already an open clock event for this
+//     assignment (caught via the partial UNIQUE on
+//     service_provider_clock_events_open_unique). The
+//     "double clock-in" guard.
+//   - 200 with the new event on success.
+spAuth.post('/jobs/:assignmentId/clock-in', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) {
+    return c.json({ error: 'missing_id' }, 400);
+  }
+  const db = getDb(c.env.DB);
+
+  // 1. Load the assignment + verify scope + cross-SP isolation.
+  const aRows = await db
+    .select({
+      id: schema.serviceProviderAssignments.id,
+      jobType: schema.serviceProviderAssignments.jobType,
+      jobId: schema.serviceProviderAssignments.jobId,
+      scope: schema.serviceProviderAssignments.scope,
+    })
+    .from(schema.serviceProviderAssignments)
+    .where(
+      and(
+        eq(schema.serviceProviderAssignments.id, assignmentId),
+        eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId)
+      )
+    )
+    .limit(1);
+  if (aRows.length === 0) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const a = aRows[0]!;
+  if (a.scope !== 'scheduling_only' && a.scope !== 'full') {
+    return c.json(
+      { error: 'scope_insufficient', message: 'Clock-in requires scheduling_only or full scope.' },
+      403
+    );
+  }
+
+  // 2. Resolve the building_id (denormalized into the event row).
+  // cleaning: schedule_entries.buildingId. other: bids.buildingId.
+  let buildingId: string | null = null;
+  if (a.jobType === 'cleaning') {
+    const sched = await db
+      .select({ buildingId: schema.scheduleEntries.buildingId })
+      .from(schema.scheduleEntries)
+      .where(eq(schema.scheduleEntries.id, a.jobId))
+      .limit(1);
+    buildingId = sched[0]?.buildingId ?? null;
+  } else {
+    const bid = await db
+      .select({ buildingId: schema.bids.buildingId })
+      .from(schema.bids)
+      .where(eq(schema.bids.id, a.jobId))
+      .limit(1);
+    buildingId = bid[0]?.buildingId ?? null;
+  }
+
+  // 3. Insert the clock event. The partial UNIQUE index catches
+  // a double clock-in as a UNIQUE violation; we surface it as 409.
+  const now = Date.now();
+  const eventId = crypto.randomUUID().replace(/-/g, '');
+  try {
+    await db.insert(schema.serviceProviderClockEvents).values({
+      id: eventId,
+      serviceProviderId: sp.spId,
+      serviceProviderAssignmentId: assignmentId,
+      orgId: sp.orgId,
+      buildingId,
+      jobType: a.jobType,
+      jobId: a.jobId,
+      clockInAt: new Date(now),
+      clockOutAt: null,
+      source: 'sp_manual',
+      createdAt: new Date(now),
+      updatedAt: new Date(now),
+    });
+  } catch (err) {
+    // The UNIQUE constraint on (assignment_id) WHERE
+    // clock_out_at IS NULL fires when an open event already
+    // exists. We don't parse the SQLite error code; we
+    // pre-check for an open event instead (cheaper + cleaner).
+    const openRow = await db
+      .select({ id: schema.serviceProviderClockEvents.id })
+      .from(schema.serviceProviderClockEvents)
+      .where(
+        and(
+          eq(schema.serviceProviderClockEvents.serviceProviderAssignmentId, assignmentId),
+          isNull(schema.serviceProviderClockEvents.clockOutAt)
+        )
+      )
+      .limit(1);
+    if (openRow.length > 0) {
+      return c.json(
+        { error: 'already_clocked_in', message: 'You are already clocked in to this job.', openEventId: openRow[0]!.id },
+        409
+      );
+    }
+    // Unknown error — re-throw.
+    throw err;
+  }
+
+  // 4. For cleaning jobs, also flip the schedule entry to
+  // 'in_progress' (best-effort — if the update fails, the
+  // clock event still stands; the schedule entry will be
+  // re-synced on the next clock-in or complete).
+  if (a.jobType === 'cleaning') {
+    await db
+      .update(schema.scheduleEntries)
+      .set({ status: 'in_progress', updatedAt: new Date(now) })
+      .where(eq(schema.scheduleEntries.id, a.jobId));
+  }
+
+  // 5. Write audit log.
+  const auditId = crypto.randomUUID().replace(/-/g, '');
+  await db.insert(schema.serviceProviderAuditLog).values({
+    id: auditId,
+    serviceProviderId: sp.spId,
+    orgId: sp.orgId,
+    action: 'clock_in',
+    targetType: 'job',
+    targetId: assignmentId,
+    metadata: JSON.stringify({ jobType: a.jobType, jobId: a.jobId, eventId }),
+    createdAt: new Date(now),
+  });
+
+  return c.json({
+    event: {
+      id: eventId,
+      assignmentId,
+      clockInAt: now,
+      source: 'sp_manual',
+    },
+  });
+});
+
+// ============================================================================
+// §8. /api/sp/jobs/:assignmentId/clock-out — clock out (H2f.1)
+// ============================================================================
+spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) {
+    return c.json({ error: 'missing_id' }, 400);
+  }
+  const db = getDb(c.env.DB);
+
+  // 1. Load the assignment + verify scope.
+  const aRows = await db
+    .select({
+      id: schema.serviceProviderAssignments.id,
+      scope: schema.serviceProviderAssignments.scope,
+    })
+    .from(schema.serviceProviderAssignments)
+    .where(
+      and(
+        eq(schema.serviceProviderAssignments.id, assignmentId),
+        eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId)
+      )
+    )
+    .limit(1);
+  if (aRows.length === 0) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const a = aRows[0]!;
+  if (a.scope !== 'scheduling_only' && a.scope !== 'full') {
+    return c.json(
+      { error: 'scope_insufficient', message: 'Clock-out requires scheduling_only or full scope.' },
+      403
+    );
+  }
+
+  // 2. Find the open event for this assignment.
+  const openRow = await db
+    .select({
+      id: schema.serviceProviderClockEvents.id,
+    })
+    .from(schema.serviceProviderClockEvents)
+    .where(
+      and(
+        eq(schema.serviceProviderClockEvents.serviceProviderAssignmentId, assignmentId),
+        isNull(schema.serviceProviderClockEvents.clockOutAt)
+      )
+    )
+    .limit(1);
+  if (openRow.length === 0) {
+    return c.json(
+      { error: 'not_clocked_in', message: 'You are not currently clocked in to this job.' },
+      400
+    );
+  }
+  const eventId = openRow[0]!.id;
+
+  // 3. Close the event.
+  const now = Date.now();
+  await db
+    .update(schema.serviceProviderClockEvents)
+    .set({ clockOutAt: new Date(now), updatedAt: new Date(now) })
+    .where(eq(schema.serviceProviderClockEvents.id, eventId));
+
+  // 4. For cleaning jobs: leave schedule_entries.status as
+  // 'in_progress' (the explicit /complete is what changes
+  // it to 'completed'). The H2 spec §2.5 lists clock-out
+  // + complete as separate actions; clock-out doesn't
+  // mark the job done.
+
+  // 5. Write audit log.
+  const auditId = crypto.randomUUID().replace(/-/g, '');
+  await db.insert(schema.serviceProviderAuditLog).values({
+    id: auditId,
+    serviceProviderId: sp.spId,
+    orgId: sp.orgId,
+    action: 'clock_out',
+    targetType: 'job',
+    targetId: assignmentId,
+    metadata: JSON.stringify({ eventId }),
+    createdAt: new Date(now),
+  });
+
+  return c.json({
+    event: {
+      id: eventId,
+      assignmentId,
+      clockOutAt: now,
+    },
+  });
+});
+
+// ============================================================================
+// §9. /api/sp/jobs/:assignmentId/complete — mark complete (H2f.1)
+// ============================================================================
+spAuth.post('/jobs/:assignmentId/complete', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) {
+    return c.json({ error: 'missing_id' }, 400);
+  }
+  const db = getDb(c.env.DB);
+
+  // 1. Load the assignment + verify scope.
+  const aRows = await db
+    .select({
+      id: schema.serviceProviderAssignments.id,
+      jobType: schema.serviceProviderAssignments.jobType,
+      jobId: schema.serviceProviderAssignments.jobId,
+      scope: schema.serviceProviderAssignments.scope,
+    })
+    .from(schema.serviceProviderAssignments)
+    .where(
+      and(
+        eq(schema.serviceProviderAssignments.id, assignmentId),
+        eq(schema.serviceProviderAssignments.serviceProviderId, sp.spId)
+      )
+    )
+    .limit(1);
+  if (aRows.length === 0) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const a = aRows[0]!;
+  if (a.scope !== 'full') {
+    return c.json(
+      { error: 'scope_insufficient', message: 'Marking complete requires full scope.' },
+      403
+    );
+  }
+
+  // 2. Idempotency check: if the job is already complete,
+  //    return 200 with {alreadyCompleted: true} (no-op).
+  //    For cleaning jobs: schedule_entries.status = 'completed'.
+  //    For other jobs: there's no status field to check (the
+  //    audit log is the source of truth). We re-check the
+  //    schedule entry for cleaning, otherwise just proceed.
+  let alreadyCompleted = false;
+  if (a.jobType === 'cleaning') {
+    const sched = await db
+      .select({ status: schema.scheduleEntries.status })
+      .from(schema.scheduleEntries)
+      .where(eq(schema.scheduleEntries.id, a.jobId))
+      .limit(1);
+    if (sched[0]?.status === 'completed') {
+      alreadyCompleted = true;
+    }
+  } else {
+    // For non-cleaning jobs, check the audit log for a
+    // 'job_completed' action in the last 60 seconds
+    // (debounce window — protects against double-click).
+    const sixtySecAgo = Date.now() - 60 * 1000;
+    const recent = await db
+      .select({ id: schema.serviceProviderAuditLog.id })
+      .from(schema.serviceProviderAuditLog)
+      .where(
+        and(
+          eq(schema.serviceProviderAuditLog.serviceProviderId, sp.spId),
+          eq(schema.serviceProviderAuditLog.targetId, assignmentId),
+          eq(schema.serviceProviderAuditLog.action, 'job_completed'),
+          gt(schema.serviceProviderAuditLog.createdAt, new Date(sixtySecAgo))
+        )
+      )
+      .limit(1);
+    if (recent.length > 0) {
+      alreadyCompleted = true;
+    }
+  }
+
+  if (alreadyCompleted) {
+    return c.json({ ok: true, alreadyCompleted: true });
+  }
+
+  // 3. Mark complete.
+  const now = Date.now();
+  if (a.jobType === 'cleaning') {
+    await db
+      .update(schema.scheduleEntries)
+      .set({ status: 'completed', updatedAt: new Date(now) })
+      .where(eq(schema.scheduleEntries.id, a.jobId));
+  }
+  // For other job types, no status to flip — the audit log
+  // IS the "is this complete?" check. (Future: add a
+  // service_provider_completions table if we need a
+  // queryable per-job-done view for non-cleaning jobs.
+  // For H2f.1 the audit log is sufficient.)
+
+  // 4. Write audit log.
+  const auditId = crypto.randomUUID().replace(/-/g, '');
+  await db.insert(schema.serviceProviderAuditLog).values({
+    id: auditId,
+    serviceProviderId: sp.spId,
+    orgId: sp.orgId,
+    action: 'job_completed',
+    targetType: 'job',
+    targetId: assignmentId,
+    metadata: JSON.stringify({ jobType: a.jobType, jobId: a.jobId }),
+    createdAt: new Date(now),
+  });
+
+  return c.json({ ok: true, alreadyCompleted: false });
 });

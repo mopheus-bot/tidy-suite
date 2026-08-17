@@ -1667,6 +1667,157 @@ input[type="date"].form-search,
   background: rgba(45, 90, 48, 0.18);
   color: var(--success);
 }
+
+/* v2 M2+ H2f.1 (2026-08-16) — SP job detail page.
+ *
+ * Per DB-HARDEN.md section 2.7 (H2 spec, locked 2026-08-15):
+ *   The SP job detail page has a separate layout from the
+ *   dashboard (which uses .sp-shell). The .sp-job-detail
+ *   class reuses the .sp-shell topbar but adds a section
+ *   per logical group: job info, clock, complete, notes
+ *   (H2f.2), photos (H2f.2).
+ *
+ *   The .clock-button is the large primary button per
+ *   section 2.7 ("large green button, 'Clocked in at
+ *   9:42 AM' state when active"). The active state
+ *   shows the clock-in time + a secondary Clock-out
+ *   button.
+ */
+.sp-job-detail {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+.sp-back-link {
+  display: inline-block;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.6);
+  text-decoration: none;
+  margin-bottom: 8px;
+}
+.sp-back-link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.sp-job-info {
+  background: var(--paper);
+  border: 1px solid rgba(36, 21, 56, 0.08);
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sp-job-title {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  font-family: 'Fraunces', Georgia, serif;
+  margin: 0;
+}
+.sp-job-info-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sp-job-date {
+  font-size: 14px;
+  color: rgba(36, 21, 56, 0.7);
+  font-weight: 500;
+}
+.sp-job-status {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.5);
+  text-transform: capitalize;
+}
+.sp-job-building {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.sp-job-address {
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.6);
+}
+.sp-job-customer-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(36, 21, 56, 0.08);
+}
+.sp-job-customer strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.sp-job-contact {
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.7);
+}
+
+/* v2 M2+ H2f.1 (2026-08-16) — .clock-button (the last H2 section 2.7 class).
+ *
+ * Per section 2.7: "large green button, 'Clocked in at 9:42
+ * AM' state when active." The button itself is a standard
+ * .btn-primary (or .btn-secondary for the Clock-out active
+ * state). The .clocked-in status line above the button
+ * tells the SP when they clocked in.
+ */
+.clock-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.clock-button {
+  min-width: 200px;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 12px 24px;
+}
+.clock-status {
+  font-size: 14px;
+  font-weight: 500;
+  padding: 8px 12px;
+  border-radius: 6px;
+  display: inline-block;
+}
+.clock-status.clocked-in {
+  color: #2d5a30;
+  background: rgba(45, 90, 48, 0.12);
+}
+.clock-recent {
+  margin-top: 8px;
+}
+.clock-recent h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(36, 21, 56, 0.6);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 8px;
+}
+.clock-recent ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.clock-recent li {
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.7);
+  padding: 4px 0;
+}
+.complete-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 /* The hidden HTML attribute should always win over the author
    stylesheet display values (form-section, form-row, etc. all
    set display: block by default, which would override the hidden

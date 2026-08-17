@@ -425,7 +425,346 @@ appSp.get('/sp', requireServiceProvider, async (c) => {
 });
 
 // ============================================================================
-// §4. POST /app/sp/logout — sign out (requireServiceProvider)
+// §4. GET /app/sp/jobs/:assignmentId — the job detail page (H2f.1)
+// ============================================================================
+//
+// Per DB-HARDEN.md §2.16.1 (H2f.1, locked 2026-08-16):
+//   The job detail page shows:
+//     - Header: SP name + role pill + "Back to dashboard" link
+//     - Job card: building + customer + scope badge + status
+//     - Clock section: "Clock in" button OR "Clocked in at X" +
+//       "Clock out" button — only if scope allows
+//     - Complete section: "Mark as complete" button — only if
+//       scope=full (disabled if already complete)
+//     - Empty-state placeholders for Notes + Photos (H2f.2)
+//
+// The page calls /api/sp/jobs/:assignmentId via spAuth.fetch()
+// (NOT public fetch — loopback protection, per the H2e hotfix
+// lesson). The API does the data loading + cross-SP isolation;
+// the page does the rendering.
+appSp.get('/sp/jobs/:assignmentId', requireServiceProvider, async (c) => {
+  const sp = c.get('sp');
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) {
+    return c.notFound();
+  }
+
+  // Internal call to /api/sp/jobs/:assignmentId via spAuth.fetch()
+  // with the SUFFIX path (H2e hotfix lesson — the sub-app
+  // matches against its own routes, not the parent's mount
+  // prefix). c.env is the 2nd arg (without it, getDb(c.env.DB)
+  // throws).
+  const apiBase = c.req.url.split('/app/')[0] || '';
+  const apiReq = new Request(`${apiBase}/jobs/${encodeURIComponent(assignmentId)}`, {
+    method: 'GET',
+    headers: {
+      cookie: c.req.header('cookie') ?? '',
+      origin: c.req.header('origin') ?? apiBase,
+    },
+  });
+  const apiResp = await spAuth.fetch(apiReq, c.env);
+  if (apiResp.status === 404) {
+    return c.notFound();
+  }
+  if (!apiResp.ok) {
+    return c.html(
+      `<div class="auth-shell"><div class="auth-card"><h1>Could not load job</h1><p class="auth-sub">${
+        apiResp.status === 401
+          ? 'Your session has expired. Please <a href="/app/sp-onboard?b=1">sign in again</a>.'
+          : `Error ${apiResp.status}. Please try again.`
+      }</p></div></div>`,
+      apiResp.status as 400 | 500 | 503
+    );
+  }
+  const data = (await apiResp.json()) as {
+    job: {
+      assignmentId: string;
+      jobType: string;
+      jobId: string;
+      scope: string;
+      title: string;
+      status: string;
+      startAt: number | null;
+      endAt: number | null;
+      building: { id: string; name: string; address: string };
+      customer: { id: string; name: string; contactName: string | null; contactPhone: string | null; contactEmail: string | null } | null;
+    };
+    clock: {
+      open: { id: string; clockInAt: number; source: string } | null;
+      recent: Array<{ id: string; clockInAt: number; clockOutAt: number; source: string }>;
+    };
+    audit: Array<{ id: string; action: string; createdAt: number }>;
+  };
+
+  return c.html(
+    renderSpJobDetailView({
+      sp: { id: sp.spId, name: sp.name, role: sp.role },
+      job: data.job,
+      clock: data.clock,
+      audit: data.audit,
+    }),
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+});
+
+// ============================================================================
+// §5. POST /app/sp/jobs/:assignmentId/{clock-in,clock-out,complete} — actions
+// ============================================================================
+//
+// Each of these is a real form submit (NOT a fetch) per the
+// H1b bfcache lesson. The page renders 3 forms, one per
+// action. Submitting a form POSTs to the action URL; the
+// handler proxies to the corresponding /api/sp/* endpoint
+// via spAuth.fetch() (NOT public fetch — loopback protection),
+// then redirects back to the detail page (bfcache-bust
+// ?b=<ts>). The action's response (e.g. 409 already_clocked_in)
+// is surfaced via the form's hidden input + the page's
+// error handling.
+//
+// We DON'T proxy to the /api/sp/* endpoints from these page
+// handlers — instead, the page's forms POST to the /api/sp/*
+// URLs directly. This avoids the 302 + form-submit dance.
+// The /api/sp/* endpoints return JSON; the browser would
+// show the JSON instead of the page. So we DO need the
+// page wrapper — but the wrapper is a thin redirect.
+appSp.post('/sp/jobs/:assignmentId/clock-in', requireServiceProvider, async (c) => {
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) return c.notFound();
+  const result = await proxySpAction(c, spAuth, 'clock-in', assignmentId);
+  if (!result.ok) {
+    return c.html(renderActionErrorPage(result.error, assignmentId, 'clock in'), result.status);
+  }
+  return c.redirect(`/app/sp/jobs/${encodeURIComponent(assignmentId)}?b=${Date.now()}`, 302);
+});
+
+appSp.post('/sp/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) => {
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) return c.notFound();
+  const result = await proxySpAction(c, spAuth, 'clock-out', assignmentId);
+  if (!result.ok) {
+    return c.html(renderActionErrorPage(result.error, assignmentId, 'clock out'), result.status);
+  }
+  return c.redirect(`/app/sp/jobs/${encodeURIComponent(assignmentId)}?b=${Date.now()}`, 302);
+});
+
+appSp.post('/sp/jobs/:assignmentId/complete', requireServiceProvider, async (c) => {
+  const assignmentId = c.req.param('assignmentId');
+  if (!assignmentId) return c.notFound();
+  const result = await proxySpAction(c, spAuth, 'complete', assignmentId);
+  if (!result.ok) {
+    return c.html(renderActionErrorPage(result.error, assignmentId, 'complete'), result.status);
+  }
+  return c.redirect(`/app/sp/jobs/${encodeURIComponent(assignmentId)}?b=${Date.now()}`, 302);
+});
+
+/**
+ * Proxy a /app/sp/jobs/:assignmentId/* action to the
+ * /api/sp/jobs/:assignmentId/* endpoint via spAuth.fetch().
+ * Returns { ok: true } on success, { error, status } on
+ * failure. The action's error message comes from the API
+ * (e.g. 409 "already_clocked_in", 403 "scope_insufficient").
+ */
+async function proxySpAction(
+  c: { req: { url: string; header: (n: string) => string | undefined }; env: unknown },
+  subApp: typeof spAuth,
+  action: 'clock-in' | 'clock-out' | 'complete',
+  assignmentId: string
+): Promise<{ ok: true } | { ok: false; error: string; status: 400 | 403 | 404 | 409 | 500 }> {
+  const apiBase = c.req.url.split('/app/')[0] || '';
+  const apiReq = new Request(`${apiBase}/jobs/${encodeURIComponent(assignmentId)}/${action}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      cookie: c.req.header('cookie') ?? '',
+      origin: c.req.header('origin') ?? apiBase,
+    },
+    body: '{}',
+  });
+  // spAuth.fetch needs the 2nd arg (env) per the H2e hotfix.
+  // We cast to the sub-app's expected env type — the sub-app's
+  // routes use the same Env type as the parent.
+  const apiResp = await subApp.fetch(apiReq, c.env as Parameters<typeof subApp.fetch>[1]);
+  if (apiResp.ok) {
+    return { ok: true };
+  }
+  // Surface the API's error message. The shape is
+  // { error, message? }. Fall back to a generic message.
+  const data = (await apiResp.json().catch(() => ({}))) as { message?: string };
+  return {
+    ok: false,
+    error: data.message || `Could not ${action.replace('-', ' ')}. Please try again.`,
+    status: apiResp.status as 400 | 403 | 404 | 409 | 500,
+  };
+}
+
+/**
+ * Render a small error page when an action fails. The SP
+ * sees the error + a "Back to job" link. We don't surface
+ * the form (the action would fail again) — just the error.
+ */
+function renderActionErrorPage(error: string, assignmentId: string, actionLabel: string): string {
+  return renderShell({
+    title: 'Action failed — Tidy',
+    env: 'signed-out',
+    user: null,
+    body: `<div class="sp-shell"><h1>Could not ${escape(actionLabel)}</h1><p class="auth-sub" style="color:var(--danger);">${escape(error)}</p><p style="margin-top:16px;"><a class="btn btn-primary" href="/app/sp/jobs/${encodeURIComponent(assignmentId)}?b=${Date.now()}">Back to job</a></p></div>`,
+  });
+}
+
+/**
+ * Render the /app/sp/jobs/:assignmentId detail page.
+ *
+ * Sections (per §2.16.1):
+ *   1. Topbar (SP name + role pill + "Back to dashboard")
+ *   2. Job card (building + customer + scope badge + status)
+ *   3. Clock section (Clock in button OR "Clocked in at X"
+ *      + Clock out button — visible only if scope allows)
+ *   4. Complete section (Mark as complete button — visible
+ *      only if scope=full; disabled if already complete)
+ *   5. Notes + Photos placeholders (H2f.2 ships these)
+ */
+function renderSpJobDetailView(props: {
+  sp: { id: string; name: string; role: string };
+  job: {
+    assignmentId: string;
+    jobType: string;
+    jobId: string;
+    scope: string;
+    title: string;
+    status: string;
+    startAt: number | null;
+    endAt: number | null;
+    building: { id: string; name: string; address: string };
+    customer: { id: string; name: string; contactName: string | null; contactPhone: string | null; contactEmail: string | null } | null;
+  };
+  clock: {
+    open: { id: string; clockInAt: number; source: string } | null;
+    recent: Array<{ id: string; clockInAt: number; clockOutAt: number; source: string }>;
+  };
+  audit: Array<{ id: string; action: string; createdAt: number }>;
+}): string {
+  const j = props.job;
+  const c = props.clock;
+  const start = j.startAt ? new Date(j.startAt) : null;
+  const end = j.endAt ? new Date(j.endAt) : null;
+  const dateStr = start
+    ? start.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+    : 'TBD';
+  const timeStr = start
+    ? `${start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}${
+        end ? ' – ' + end.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''
+      }`
+    : '';
+  const scopeLabel =
+    j.scope === 'read_only'
+      ? 'Read-only'
+      : j.scope === 'scheduling_only'
+        ? 'Scheduling'
+        : 'Full';
+  const canClock = j.scope === 'scheduling_only' || j.scope === 'full';
+  const canComplete = j.scope === 'full';
+  const isComplete = j.status === 'completed';
+  const clockedInAt = c.open ? new Date(c.open.clockInAt).toLocaleTimeString() : null;
+  const recentHtml = c.recent.length
+    ? `<div class="clock-recent"><h3>Recent visits</h3><ul>${
+        c.recent
+          .map(
+            (r) =>
+              `<li>${escape(new Date(r.clockInAt).toLocaleString())} – ${escape(
+                new Date(r.clockOutAt!).toLocaleString()
+              )}</li>`
+          )
+          .join('')
+      }</ul></div>`
+    : '';
+
+  // Clock section: either a Clock-in button OR a "Clocked in at X" + Clock-out button.
+  // For COMPLETED jobs: no clock button (the job is done;
+  // the SP shouldn't be able to clock in again). For
+  // read_only SPs: no clock button (scope-insufficient).
+  const clockSection = isComplete
+    ? `<div class="clock-section"><p class="clock-status clock-status-complete">This job is complete — no further clock events.</p></div>`
+    : !canClock
+      ? `<div class="clock-section"><p class="auth-sub" style="color:var(--paper-3);">You have read-only access to this job — clock-in is not available.</p></div>`
+      : c.open
+        ? `<div class="clock-section">
+            <p class="clock-status clocked-in">Clocked in at ${escape(clockedInAt ?? '')}</p>
+            <form method="post" action="/app/sp/jobs/${encodeURIComponent(j.assignmentId)}/clock-out" style="display:inline;">
+              <button class="btn btn-secondary clock-button" type="submit" id="clock-out-btn">Clock out</button>
+            </form>
+          </div>`
+        : `<div class="clock-section">
+            <form method="post" action="/app/sp/jobs/${encodeURIComponent(j.assignmentId)}/clock-in" style="display:inline;">
+              <button class="btn btn-primary clock-button" type="submit" id="clock-in-btn">Clock in</button>
+            </form>
+          </div>`;
+
+  // Complete section: visible only if scope=full. Disabled if already complete.
+  const completeSection = canComplete
+    ? `<div class="complete-section">
+        <form method="post" action="/app/sp/jobs/${encodeURIComponent(j.assignmentId)}/complete" style="display:inline;">
+          <button class="btn btn-primary" type="submit" id="complete-btn" ${isComplete ? 'disabled' : ''}>
+            ${isComplete ? 'Already completed' : 'Mark as complete'}
+          </button>
+        </form>
+      </div>`
+    : '';
+
+  // Notes + Photos placeholders (H2f.2 ships these).
+  const placeholders = `<div class="sp-section"><h2 class="sp-section-title">Notes</h2><p class="auth-sub" style="color:var(--paper-3);">Coming soon (H2f.2).</p></div><div class="sp-section"><h2 class="sp-section-title">Photos</h2><p class="auth-sub" style="color:var(--paper-3);">Coming soon (H2f.2).</p></div>`;
+
+  const body = `
+    <div class="sp-shell sp-job-detail">
+      <header class="sp-topbar">
+        <div class="sp-topbar-left">
+          <a class="sp-back-link" href="/app/sp?b=${Date.now()}">← Back to dashboard</a>
+          <h1>${escape(props.sp.name)}</h1>
+          <span class="sp-role-pill">${escape(props.sp.role)}</span>
+        </div>
+      </header>
+      <section class="sp-job-info">
+        <h2 class="sp-job-title">${escape(j.title)}</h2>
+        <div class="sp-job-info-row">
+          <span class="sp-job-date">${escape(dateStr)} ${timeStr ? '· ' + escape(timeStr) : ''}</span>
+          <span class="scope-badge scope-${escape(j.scope)}">${escape(scopeLabel)}</span>
+          <span class="sp-job-status">Status: ${escape(j.status)}</span>
+        </div>
+        <div class="sp-job-building">
+          <strong>${escape(j.building.name)}</strong>
+          <span class="sp-job-address">${escape(j.building.address)}</span>
+        </div>
+        ${j.customer ? `
+          <div class="sp-job-customer-block">
+            <div class="sp-job-customer">
+              <strong>${escape(j.customer.name)}</strong>
+            </div>
+            ${j.customer.contactName ? `<div class="sp-job-contact">Contact: ${escape(j.customer.contactName)}</div>` : ''}
+            ${j.customer.contactPhone ? `<div class="sp-job-contact">Phone: ${escape(j.customer.contactPhone)}</div>` : ''}
+            ${j.customer.contactEmail ? `<div class="sp-job-contact">Email: ${escape(j.customer.contactEmail)}</div>` : ''}
+          </div>
+        ` : ''}
+      </section>
+      <section class="sp-section">
+        <h2 class="sp-section-title">Clock</h2>
+        ${clockSection}
+        ${recentHtml}
+      </section>
+      ${completeSection ? `<section class="sp-section"><h2 class="sp-section-title">Complete</h2>${completeSection}</section>` : ''}
+      ${placeholders}
+    </div>
+  `;
+
+  return renderShell({
+    title: `${escape(j.title)} — Tidy`,
+    body,
+    env: 'signed-out',
+    user: null,
+  });
+}
+
+// ============================================================================
+// §6. POST /app/sp/logout — sign out (requireServiceProvider)
 // ============================================================================
 //
 // Real form submit pattern per H1b. The org admin's
