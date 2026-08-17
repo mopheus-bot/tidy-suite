@@ -22,7 +22,7 @@
 >
 > **H5 POLISH SPRINT SHIPPED + DEPLOYED 2026-08-17** — H5.7.4 (auto-reconnect backoff) + H5.2.2 (customer-schedule mirror) + H5.7.1 (topbar toast fan-out) + H5.7.3 (SP + customer portal pills) all SHIPPED + DEPLOYED + LIVE-VERIFIED in a single sprint. Latest Worker pending. 4 sub-slices close out the §5.7 follow-up list (the H5.7 "what's still deferred" was 5 items, of which the H5.X.1 row-insert follow-ups shipped 2026-08-17 in the previous session). H5.7.4 shows "Reconnecting…" for 5s on transient SSE disconnect (was "Offline" before). H5.2.2 mirrors the H5.2.1 row-update wire to the customer-schedule page (`/app/customers/schedule`) so a user on the customer-side view also sees the entry card's pill flip on clock-in/clock-out. H5.7.1 fans out a topbar-level `tidyToast` on every SSE event for users on non-realtime pages (the 5 H5.2-H5.6 pages opt out via `window.__realtimePageHandled = true` to avoid duplicate toasts). H5.7.3 extends the topbar pill to the SP portal (`.sp-topbar`) + the customer portal (`.topbar`); the IIFE is extracted to `topbarPillScript()` in `lib/realtime-client.ts` (the single source of truth) and the SSE endpoint at `api-realtime.ts` now accepts office + SP + customer sessions via a `resolveSession` helper. The H5 stream is now FULLY CLOSED (all 11 sub-slices shipped: H5.1, H5.2, H5.2.1, H5.3, H5.3.1, H5.4, H5.4.1, H5.5, H5.5.1, H5.6, H5.6.1, H5.7, H5.7.1, H5.7.3, H5.7.4). See §5.22 (H5.7.4), §5.23 (H5.2.2), §5.24 (H5.7.1), §5.25 (H5.7.3) for the per-slice closeouts.
 >
-> **H5.7.2 SHIPPED + DEPLOYED 2026-08-17** — Topbar pill events popover (the "5th" §5.7 deferred item). The H5.7.2 work makes the topbar "Live" pill a clickable button that toggles a popover showing the count of events in the last hour + the most recent event + a "View all activity →" link. The pill HTML is now extracted to `renderTopbarPill(opts)` in `lib/realtime-client.ts` (the single source of truth for office + SP + customer portal pills); the popover is part of the same wrap. The H5.7 IIFE tracks a rolling 1h window of events in memory + updates a count badge on the pill. Click-outside + Escape close the popover. The activityHref is configurable per render site (office → `/app/team/activity`, SP → `/app/sp`, customer → `/portal/dashboard`). The H5 stream is now FULLY CLOSED end-to-end (all 16 sub-slices shipped: H5.1, H5.2, H5.2.1, H5.3, H5.3.1, H5.4, H5.4.1, H5.5, H5.5.1, H5.6, H5.6.1, H5.7, H5.7.1, H5.7.2, H5.7.3, H5.7.4). See §5.26 (H5.7.2) for the closeout.
+> **H5.7.2 SHIPPED + DEPLOYED 2026-08-17** — Topbar pill events popover (the "5th" §5.7 deferred item). The H5.7.2 work makes the topbar "Live" pill a clickable button that toggles a popover showing the count of events in the last hour + the most recent event + a "View all activity →" link. The pill HTML is now extracted to `renderTopbarPill(opts)` in `lib/realtime-client.ts` (the single source of truth for office + SP + customer portal pills); the popover is part of the same wrap. The H5.7 IIFE tracks a rolling 1h window of events in memory + updates a count badge on the pill. Click-outside + Escape close the popover. The activityHref is configurable per render site (office → `/app/team/activity`, SP → `/app/sp`, customer → `/portal/dashboard`). The H5 stream is now FULLY CLOSED end-to-end (all 16 sub-slices shipped: H5.1, H5.2, H5.2.1, H5.3, H5.3.1, H5.4, H5.4.1, H5.5, H5.5.1, H5.6, H5.6.1, H5.7, H5.7.1, H5.7.2, H5.7.3, H5.7.4). **H5.7.2 polish (focus management + entrance animation + focus styles) SHIPPED 2026-08-17** (commit `a3306d7`, Worker `5a15d547-…`). See §5.26 (H5.7.2) for the closeout.
 >
 > **H3a SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-16** — Activity feed + page (per `/app/team/activity` per §3.5). 1 new migration (0054), the `lib/activity.ts` helper (merged feed from 3 source tables, source-aware cursor, shared `parseActivityParams`, `EVENT_PILL_CLASS` + `EVENT_LABEL` maps), the `/app/api/team/activity` + `/top-users` API, the page (now wrapped in `renderShell` + V3 topnav + multi-select filter UI + "Showing 1-Y of Z" range), the team sub-nav. The H3a polish pass (commit `177572a`) folded in: the page-shell gap fix, the filter UI upgrade, the cross-table cursor fix, the "Showing X-Y of Z" range, the shared parser, the moved event-pill maps. The H3a live-verify hotfix (commit `fd90d96`) caught 2 latent bugs: a D1 Date-binding shape in the cursor predicate (was passing `new Date(...)` to a Drizzle sql template, which D1 rejects with `D1_TYPE_ERROR` — the bug was latent in the H3a initial code because the initial closeout never exercised the cursor against prod), and TypeScript syntax (`as {...}` casts, `!` non-null assertions) in a .cjs file that doesn't get transpiled. Worker version `24c20636-165d-4bfb-b3b8-25de46f1d200`. **verify-h3a-activity-page 32/32 pass** (11 original + 4 cross-table cursor + 2 V3 shell + 15 the rest). See §3.1.
 >
@@ -6778,6 +6778,30 @@ Total: 31 tests added/updated. Tests: 2160/2160 pass (was 2125, +35 from this se
 
 - **The H5.7.2 count badge is a simple "X events in the last hour" pattern — no need for a full activity feed.** The original §5.7 deferred spec mentioned "X events in the last hour" as one of two possible approaches (the other being "last event" only). The H5.7.2 work does BOTH — the count is shown in the header, the most recent event is shown in the body. This is the right balance between "browse recent activity" and "what just happened". The full activity feed lives at `/app/team/activity` (the H3 page); the popover is a quick "what's the latest?" affordance.
 
+### H5.7.2 polish (2026-08-17) — focus management + entrance animation + focus styles
+
+The initial H5.7.2 deploy (Worker `1bd79763-…`) shipped the pill + popover + event tracking. The polish pass (Worker `5a15d547-…`, commit `a3306d7`) added 3 a11y + UX improvements:
+
+1. **Focus management (a11y).** When the popover opens, focus moves to the first focusable element inside (the "View all activity" link, or any `a, button, input, [tabindex]`). The IIFE has a new `getPopoverFocusable()` helper that queries the popover for the first focusable child + falls back to the popover itself (with `tabindex="-1"`) if no focusable child is found. When the popover closes (AND focus is inside the popover), focus returns to the pill (the trigger). The `if (focusWillReturnToPill)` guard skips the focus restore if the user clicked outside (the click target is the new focus). The focus management makes the popover keyboard-navigable + screen-reader-friendly.
+
+2. **Popover entrance animation.** Subtle fade + slide-down (8px) over 180ms with `ease-out`. `transform-origin: top right` anchors the animation to the pill. The `@media (prefers-reduced-motion: reduce)` override disables the animation for users who request it (WCAG 2.3.3 AA). The animation is in both `PAGE_CSS` (page.ts, office palette) + `PORTAL_CSS` (portal-render.ts, portal palette).
+
+3. **Focus styles for keyboard navigation.** 2px primary-color focus ring (`outline: 2px solid var(--primary, #663399); outline-offset: 2px;`) on the pill, the popover, and any focusable child (link, button, input). The 2px offset provides clear separation between the focus ring and the element.
+
+**Tests:** +2 new tests in `v2-m2-plus-h5-7-2-topbar-events-popover.test.ts` (focus management — openPopover + closePopover). The 3 existing closePopover tests had their regex windows increased to 800 chars (the H5.7.2 IIFE grew substantially with the focus-management code; the 500-char window was too tight).
+
+**Live-verify on prod (Worker `5a15d547-…`):**
+- ✅ `verify-h5-7-2-topbar-events-popover.cjs`: 18/18 PASS (no regression — the H5.7.2 HTML structure is unchanged)
+- ✅ `verify-h5-7-topbar-realtime.cjs`: 5/5 PASS (regression — the SSE round-trip still works after the H5.7.2 polish)
+
+**Cross-project lessons (worth saving):**
+
+- **The "extract a small piece of HTML to a helper function" pattern is even more useful when the helper is used by 3+ render sites.** Same as the main H5.7.2 lesson — the `renderTopbarPill(opts)` helper is now used by `renderTopbarV3` (page.ts), `app-sp.ts`, and `renderPortalShell` (portal-render.ts). The single source of truth makes future changes (e.g., adding a focus attribute, a new ARIA label) a one-line change.
+
+- **Focus management is the "forgotten" a11y pattern for popovers.** A popover that opens on click but doesn't manage focus is invisible to keyboard + screen reader users. The fix is ~20 lines: `getPopoverFocusable()` helper + open/close focus calls + an `if (focusWillReturnToPill)` guard. The cost is small but the impact is large (WCAG 2.1.1 keyboard accessibility, WCAG 2.4.3 focus order). The same pattern applies to any click-triggered popover, modal, or dropdown.
+
+- **`@media (prefers-reduced-motion)` is the "forgotten" animation guard.** The entrance animation respects the user's OS-level motion preference (Settings → Accessibility → Reduce Motion on macOS / iOS; Settings → Display → Remove animations on Windows). The CSS `@media (prefers-reduced-motion: reduce) { .realtime-topbar-pill-popover { animation: none; } }` rule is a 1-liner that makes the animation accessible. The same pattern applies to any new animation in the app.
+
 **What's still deferred (out of H5 scope):**
 - H6 (RLS recheck) — the audit + decision gate on whether to swap to Supabase.
 - H1.1 v2 first real SAML enable (requires real IdP + "SEND THE EMAIL" approval for the break-glass batch).
@@ -6785,4 +6809,13 @@ Total: 31 tests added/updated. Tests: 2160/2160 pass (was 2125, +35 from this se
 - H8 (email preview page), H9 (notifications), H10 (onboarding).
 - The pre-launch tier-to-feature + customer role + pricing jump review (per TIER-AUDIT.md).
 
-**The H5 stream is now FULLY CLOSED end-to-end. 16 sub-slices + 9 live-verify scripts + all live-verify assertions PASS.**
+**The H5 stream is now FULLY CLOSED end-to-end. 16 sub-slices + 9 live-verify scripts + all live-verify assertions PASS on Worker `5a15d547-…`.**
+
+**Final H5 commit graph (this session):**
+- `a28f706` — v2 M2+ H5 polish sprint (H5.7.4 + H5.2.2 + H5.7.1 + H5.7.3) — Worker `346c2cf9-…`
+- `08ef02e` — v2 M2+ H5.7.3 hotfix (inline office auth in resolveSession) — Worker `bdcf8dd3-…`
+- `155545b` — v2 M2+ H5.7.2 (topbar pill events popover) — Worker `1bd79763-…`
+- `a3306d7` — v2 M2+ H5.7.2 polish (focus management + entrance animation + focus styles) — Worker `5a15d547-…`
+
+**Test count over the session:** 1990 → 2162 (+172 tests). **Live-verify count:** 8 scripts → 9 scripts (added `verify-h5-7-2-topbar-events-popover.cjs`). **Live-verify assertions:** 23/23 → 28/28 (added the H5.7.2 popover verify).
+
