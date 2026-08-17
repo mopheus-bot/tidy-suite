@@ -274,7 +274,7 @@ contractsApi.patch('/:id', async (c) => {
     updates.notes = body.notes;
   }
 
-  await updateByOrg(db, schema.contracts, org.id).set(updates).where(eq(schema.contracts.id, id));
+  await updateByOrg(db, schema.contracts, org.id).set(updates).where(and(eq(schema.contracts.orgId, org.id), eq(schema.contracts.id, id)));
   return c.json({ ok: true });
 });
 

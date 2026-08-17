@@ -160,7 +160,7 @@ bidTemplates.post('/', async (c) => {
     createdAt: now,
     updatedAt: now,
   });
-  const rows = await queryByOrg(db, schema.bidTemplates, org.id).where(eq(schema.bidTemplates.id, id)).limit(1);
+  const rows = await queryByOrg(db, schema.bidTemplates, org.id).where(and(eq(schema.bidTemplates.orgId, org.id), eq(schema.bidTemplates.id, id))).limit(1);
   return c.json({ template: serializeTemplate(rows[0]!) }, 201);
 });
 
@@ -191,7 +191,7 @@ bidTemplates.patch('/:id', async (c) => {
     .set(updates)
     .where(and(eq(schema.bidTemplates.id, id), eq(schema.bidTemplates.orgId, org.id)));
 
-  const updated = await queryByOrg(db, schema.bidTemplates, org.id).where(eq(schema.bidTemplates.id, id)).limit(1);
+  const updated = await queryByOrg(db, schema.bidTemplates, org.id).where(and(eq(schema.bidTemplates.orgId, org.id), eq(schema.bidTemplates.id, id))).limit(1);
   return c.json({ template: serializeTemplate(updated[0]!) });
 });
 

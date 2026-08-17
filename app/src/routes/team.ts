@@ -306,7 +306,7 @@ invites.delete('/:inviteId', requireCapability('members.invite'), async (c) => {
   if (invite.acceptedAt) {
     return c.json({ error: 'already_accepted', message: 'This invite has already been used.' }, 409);
   }
-  await deleteByOrg(db, schema.orgInvites, orgId).where(eq(schema.orgInvites.id, inviteId));
+  await deleteByOrg(db, schema.orgInvites, orgId).where(and(eq(schema.orgInvites.orgId, orgId), eq(schema.orgInvites.id, inviteId)));
   return c.json({ ok: true }, 200);
 });
 
@@ -445,7 +445,7 @@ members.delete('/:userId', requireCapability('members.remove'), async (c) => {
     }
   }
 
-  await deleteByOrg(db, schema.members, orgId).where(eq(schema.members.id, targetRow.id));
+  await deleteByOrg(db, schema.members, orgId).where(and(eq(schema.members.orgId, orgId), eq(schema.members.id, targetRow.id)));
 
   // If the operator removed themselves, switch to another org they belong
   // to. (Don't bother if the request was via API; the page reloads and

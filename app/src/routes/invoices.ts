@@ -491,7 +491,7 @@ invoices.post('/', async (c) => {
     lineItemValues.map((li) => ({ ...li, invoiceId: id }))
   );
 
-  const inv = await queryByOrg(db, schema.invoices, org.id).where(eq(schema.invoices.id, id)).limit(1);
+  const inv = await queryByOrg(db, schema.invoices, org.id).where(and(eq(schema.invoices.orgId, org.id), eq(schema.invoices.id, id))).limit(1);
   const items = await db.select().from(schema.invoiceLineItems).where(eq(schema.invoiceLineItems.invoiceId, id));
   items.sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -629,9 +629,9 @@ invoices.patch('/:id', async (c) => {
     if (body.status !== 'paid') updates.paidAt = null;
   }
 
-  await updateByOrg(db, schema.invoices, org.id).set(updates).where(eq(schema.invoices.id, id));
+  await updateByOrg(db, schema.invoices, org.id).set(updates).where(and(eq(schema.invoices.orgId, org.id), eq(schema.invoices.id, id)));
 
-  const updated = await queryByOrg(db, schema.invoices, org.id).where(eq(schema.invoices.id, id)).limit(1);
+  const updated = await queryByOrg(db, schema.invoices, org.id).where(and(eq(schema.invoices.orgId, org.id), eq(schema.invoices.id, id))).limit(1);
   return c.json({ invoice: serializeInvoice(updated[0]!) });
 });
 
@@ -655,7 +655,7 @@ invoices.delete('/:id', async (c) => {
     );
   }
   // FK cascade will remove the line items.
-  await deleteByOrg(db, schema.invoices, org.id).where(eq(schema.invoices.id, id));
+  await deleteByOrg(db, schema.invoices, org.id).where(and(eq(schema.invoices.orgId, org.id), eq(schema.invoices.id, id)));
   return c.json({ ok: true });
 });
 
@@ -687,7 +687,7 @@ invoices.post('/:id/send', async (c) => {
     .set({ status: 'sent', updatedAt: now })
     .where(eq(schema.invoices.id, id));
 
-  const updated = await queryByOrg(db, schema.invoices, org.id).where(eq(schema.invoices.id, id)).limit(1);
+  const updated = await queryByOrg(db, schema.invoices, org.id).where(and(eq(schema.invoices.orgId, org.id), eq(schema.invoices.id, id))).limit(1);
   return c.json({ invoice: serializeInvoice(updated[0]!) });
 });
 
@@ -748,7 +748,7 @@ invoices.post('/:id/payment', async (c) => {
   }
 
   const paymentRow = await db.select().from(schema.payments).where(eq(schema.payments.id, paymentId)).limit(1);
-  const updatedInv = await queryByOrg(db, schema.invoices, org.id).where(eq(schema.invoices.id, id)).limit(1);
+  const updatedInv = await queryByOrg(db, schema.invoices, org.id).where(and(eq(schema.invoices.orgId, org.id), eq(schema.invoices.id, id))).limit(1);
 
   return c.json(
     {

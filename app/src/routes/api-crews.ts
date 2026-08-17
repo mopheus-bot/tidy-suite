@@ -62,7 +62,7 @@ crewsApi.post('/', async (c) => {
       org.id,
       { id: schema.members.userId },
     )
-      .where(eq(schema.members.userId, defaultLeadUserId))
+      .where(and(eq(schema.members.orgId, org.id), eq(schema.members.userId, defaultLeadUserId)))
       .limit(1);
     if (m.length === 0) return c.json({ error: 'invalid_lead', message: 'Lead is not a member of this org' }, 400);
   }
@@ -86,7 +86,7 @@ crewsApi.get('/:id', async (c) => {
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
   const crewRows = await queryByOrg(db, schema.crews, org.id)
-    .where(eq(schema.crews.id, id))
+    .where(and(eq(schema.crews.orgId, org.id), eq(schema.crews.id, id)))
     .limit(1);
   if (crewRows.length === 0) return c.json({ error: 'not_found' }, 404);
   const crew = crewRows[0]!;
@@ -135,7 +135,7 @@ crewsApi.delete('/:id', async (c) => {
   // The crew_membership_history rows are SET NULL on crew_id
   // (preserved across crew deletion).
   const result = await deleteByOrg(db, schema.crews, org.id)
-    .where(eq(schema.crews.id, id));
+    .where(and(eq(schema.crews.orgId, org.id), eq(schema.crews.id, id)));
   // D1 doesn't return rowsAffected reliably; just return success.
   return c.json({ ok: true });
 });
@@ -162,7 +162,7 @@ crewsApi.post('/:id/members', async (c) => {
     org.id,
     { id: schema.crews.id, name: schema.crews.name },
   )
-    .where(eq(schema.crews.id, id))
+    .where(and(eq(schema.crews.orgId, org.id), eq(schema.crews.id, id)))
     .limit(1);
   if (crewRows.length === 0) return c.json({ error: 'crew_not_found' }, 404);
   const crewName = crewRows[0]!.name;
@@ -222,7 +222,7 @@ crewsApi.post('/:id/members', async (c) => {
           org.id,
           { crewId: schema.crewMembers.crewId },
         )
-          .where(eq(schema.crewMembers.userId, userId))
+          .where(and(eq(schema.crewMembers.orgId, org.id), eq(schema.crewMembers.userId, userId)))
           .limit(1);
         conflicts.push({ userId, currentCrewId: existing[0]?.crewId ?? null });
       } else {
@@ -297,7 +297,7 @@ crewsApi.delete('/:id/members/:userId', async (c) => {
   });
   // Delete the current membership row
   await deleteByOrg(db, schema.crewMembers, org.id)
-    .where(eq(schema.crewMembers.id, cm.id));
+    .where(and(eq(schema.crewMembers.orgId, org.id), eq(schema.crewMembers.id, cm.id)));
 
   // v2 M2+ H5.6 (2026-08-17) — broadcast a `crew_member_removed`
   // realtime event to the org's DO so the crews page
@@ -312,7 +312,7 @@ crewsApi.delete('/:id/members/:userId', async (c) => {
     schema.crews,
     org.id,
     { name: schema.crews.name },
-  ).where(eq(schema.crews.id, id)).limit(1);
+  ).where(and(eq(schema.crews.orgId, org.id), eq(schema.crews.id, id))).limit(1);
   const crewName = crewNameRows[0]?.name ?? '(unknown)';
   const userNameRows = await db
     .select({ name: schema.user.name })
@@ -374,7 +374,7 @@ crewsApi.post('/:id/members/swap', async (c) => {
       orgId: org.id, crewId: fromCrewId, userId,
       role: cm.role, joinedAt: cm.joinedAt, leftAt: now,
     });
-    await deleteByOrg(db, schema.crewMembers, org.id).where(eq(schema.crewMembers.id, cm.id));
+    await deleteByOrg(db, schema.crewMembers, org.id).where(and(eq(schema.crewMembers.orgId, org.id), eq(schema.crewMembers.id, cm.id)));
   }
   // Step 2: insert the new membership + history row
   try {

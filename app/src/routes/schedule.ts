@@ -337,7 +337,7 @@ schedule.patch('/entries/:id', async (c) => {
   if (body.notes !== undefined) set.notes = body.notes;
   if (body.status !== undefined) set.status = body.status;
 
-  await updateByOrg(db, schema.scheduleEntries, org.id).set(set).where(eq(schema.scheduleEntries.id, id));
+  await updateByOrg(db, schema.scheduleEntries, org.id).set(set).where(and(eq(schema.scheduleEntries.orgId, org.id), eq(schema.scheduleEntries.id, id)));
   return c.json({ ok: true }, 200);
 });
 

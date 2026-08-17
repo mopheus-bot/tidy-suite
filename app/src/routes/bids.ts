@@ -1146,11 +1146,11 @@ bids.patch('/:id', async (c) => {
     updates.totalCents = finalTotals.totalCents;
   }
   if (Object.keys(updates).length > 1) {
-    await updateByOrg(db, schema.bids, org.id).set(updates).where(eq(schema.bids.id, id));
+    await updateByOrg(db, schema.bids, org.id).set(updates).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id)));
   }
 
   // Read back.
-  const updated = await queryByOrg(db, schema.bids, org.id).where(eq(schema.bids.id, id)).limit(1);
+  const updated = await queryByOrg(db, schema.bids, org.id).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id))).limit(1);
   const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
   lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -1419,7 +1419,7 @@ bids.patch('/:id/status', async (c) => {
     // bid won. The mismatch is rare and the operator can reconcile.
   }
 
-  await updateByOrg(db, schema.bids, org.id).set(updates).where(eq(schema.bids.id, id));
+  await updateByOrg(db, schema.bids, org.id).set(updates).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id)));
 
   // Instrument: bid_status_changed (week 7). The health score adds 15
   // points per transition (and 0 for same-status no-op, which we
@@ -1437,7 +1437,7 @@ bids.patch('/:id/status', async (c) => {
   });
 
   // Read back.
-  const updated = await queryByOrg(db, schema.bids, org.id).where(eq(schema.bids.id, id)).limit(1);
+  const updated = await queryByOrg(db, schema.bids, org.id).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id))).limit(1);
   const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
   lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -1616,7 +1616,7 @@ bids.post('/:id/send', async (c) => {
     updatedAt: new Date(now),
   };
   if (!bid.sentAt) updates.sentAt = new Date(now);
-  await updateByOrg(db, schema.bids, org.id).set(updates).where(eq(schema.bids.id, id));
+  await updateByOrg(db, schema.bids, org.id).set(updates).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id)));
 
   // 11. Record the usage event. Same shape as other status changes so
   //     the trial health score can pick it up.
@@ -1633,7 +1633,7 @@ bids.post('/:id/send', async (c) => {
   });
 
   // 12. Read back the bid.
-  const updated = await queryByOrg(db, schema.bids, org.id).where(eq(schema.bids.id, id)).limit(1);
+  const updated = await queryByOrg(db, schema.bids, org.id).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id))).limit(1);
   const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
   lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -1709,7 +1709,7 @@ bids.post('/:id/duplicate', async (c) => {
     );
   }
 
-  const newBid = await queryByOrg(db, schema.bids, org.id).where(eq(schema.bids.id, newId)).limit(1);
+  const newBid = await queryByOrg(db, schema.bids, org.id).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, newId))).limit(1);
   const newLines = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, newId));
   newLines.sort((a, b) => a.sortOrder - b.sortOrder);
 
