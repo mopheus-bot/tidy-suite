@@ -28,6 +28,7 @@ import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { readListParams, searchForm, buildHref, sortDropdown as sharedSortDropdown } from '../lib/list';
 import { renderEntityPopup, entityPopupScript, renderEntityFieldRow, renderEntityNameField, renderEntityFormSection, type EntityPopupConfig } from '../lib/entity-popup';
+import { customersRealtimeScript } from '../lib/realtime-client';
 import { renderContractPopup, installContractPopupRenderer } from '../lib/contract-popup';
 
 const appCustomers = new Hono<{
@@ -646,7 +647,15 @@ appCustomers.get('/', async (c) => {
           <h1>Customers</h1>
           <p class="page-sub">Won bids become customers. Track contacts, notes, buildings.</p>
         </div>
-        <a class="btn btn-primary" href="#" data-entity-new="customer">+ New customer</a>
+        <div class="action-bar">
+          ${'' /* v2 M2+ H5.5 (2026-08-17) — customer list realtime
+            status pill. Updated by the inline
+            `customersRealtimeScript()` below as the EventSource
+            state changes (connecting / open / closed). Per
+            DB-HARDEN.md §5.14. */}
+          <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
+          <a class="btn btn-primary" href="#" data-entity-new="customer">+ New customer</a>
+        </div>
       </div>
       ${buildingRedirectBanner}
       ${tableBody}
@@ -905,6 +914,7 @@ appCustomers.get('/', async (c) => {
     ${entityPopupScript(customerPopupConfig)}
     ${installContractPopupRenderer()}
     ${renderContractPopup()}
+    ${customersRealtimeScript()}
   `;
 
   const { orgs } = await loadUserOrgs(c, user);
