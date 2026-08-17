@@ -30,6 +30,7 @@ import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup, entityPopupCss, entityPopupScript } from '../lib/entity-popup';
 import { bidPopupConfig } from '../lib/bid-popup';
+import { bidsRealtimeScript } from '../lib/realtime-client';
 
 const appBidsPipeline = new Hono<{
   Bindings: Env;
@@ -242,6 +243,12 @@ appBidsPipeline.get('/', async (c) => {
           <p class="page-sub">Click a card to open the bid. Status transitions live on the detail page.</p>
         </div>
         <div class="action-bar">
+          ${'' /* v2 M2+ H5.3 (2026-08-17) — bid pipeline realtime
+            status pill. Updated by the inline
+            `bidsRealtimeScript()` below as the EventSource
+            state changes (connecting / open / closed). Per
+            DB-HARDEN.md §5.12. */}
+          <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
           <a class="btn" href="/app/pipeline/bids">All Bids</a>
           <a class="btn" href="/app/import">Import CSV</a>
           <a class="btn btn-primary" href="/app/pipeline/bids/generator">+ New bid</a>
@@ -282,6 +289,8 @@ appBidsPipeline.get('/', async (c) => {
     ${renderEntityPopup(bidPopupConfig())}
 
     ${entityPopupScript(bidPopupConfig())}
+
+    ${bidsRealtimeScript()}
 
     <script>
       (function () {

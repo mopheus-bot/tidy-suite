@@ -33,6 +33,7 @@ import { trySendEmail } from '../lib/email';
 import { bidSent } from '../lib/email-templates';
 import { queryByOrg, updateByOrg } from '../lib/db-safety';
 import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
+import { publishRealtimeEvent } from '../lib/realtime';
 
 const bids = new Hono<AppContext>();
 
@@ -730,6 +731,21 @@ bids.post('/', async (c) => {
     .from(schema.bidLineItems)
     .where(eq(schema.bidLineItems.bidId, bidId));
 
+  // v2 M2+ H5.3 (2026-08-17) — broadcast a `bid_created`
+  // realtime event to the org's DO so the bid pipeline
+  // (and any other subscribed view) updates within 2s.
+  // Per DB-HARDEN.md §5.12 (H5.3 spec): the publish is
+  // best-effort + waitUntil'd (H5.1 §5.10 contract).
+  publishRealtimeEvent(
+    c.env,
+    org.id,
+    {
+      type: 'bid_created',
+      payload: { bidId, bidName: body.title },
+    },
+    c
+  );
+
   return c.json(
     {
       bid: serializeBid(bidRows[0]!, lineRows),
@@ -1424,6 +1440,25 @@ bids.patch('/:id/status', async (c) => {
   const updated = await queryByOrg(db, schema.bids, org.id).where(eq(schema.bids.id, id)).limit(1);
   const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
   lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  // v2 M2+ H5.3 (2026-08-17) — broadcast a `bid_status_changed`
+  // realtime event. Mirrors the bid_created publish above. The
+  // bid pipeline toast says "{bidName}: {oldStatus} → {newStatus}".
+  // Best-effort + waitUntil'd (H5.1 §5.10 contract).
+  publishRealtimeEvent(
+    c.env,
+    org.id,
+    {
+      type: 'bid_status_changed',
+      payload: {
+        bidId: id,
+        bidName: prev.title,
+        oldStatus: prevStatus,
+        newStatus: nextStatus,
+      },
+    },
+    c
+  );
 
   return c.json({
     bid: serializeBid(updated[0]!, lineRows),

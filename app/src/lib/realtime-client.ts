@@ -264,6 +264,132 @@ export function dispatchRealtimeScript(): string {
 `.trim();
 }
 
+// -----------------------------------------------------------------------------
+// v2 M2+ H5.3 (2026-08-17) — Bid pipeline realtime script
+// -----------------------------------------------------------------------------
+//
+// Per DB-HARDEN.md §5.12 (H5.3 spec): the bid pipeline page
+// (`/app/prospects/pipeline`) subscribes to `bid_created` +
+// `bid_status_changed` events. On each event, a `tidyToast`
+// announces the change; if the bid card is currently in the
+// DOM (same `data-entity-id`), a brief `.live-pulse`
+// animation highlights the card.
+//
+// The v1 scope is: toast + status pill. Cross-operator live
+// row insertion (adding a new card to the "drafts" column on
+// `bid_created`) + cross-column card moves (on
+// `bid_status_changed`) are deferred to H5.3.1 — they require
+// the same DOM-diffing infra as the dispatch board's row
+// updates (the §5.10 §5.7 polish pattern). The toast + pulse
+// covers the operational use case (an operator in another tab
+// sees the change happened, can refresh to see the latest).
+//
+// Usage:
+//   const body = `
+//     ...
+//     <span class="realtime-status" data-state="connecting">○ Connecting…</span>
+//     ...
+//     ${bidsRealtimeScript()}
+//   `;
+
+/**
+ * Render the inline `<script>` for the bid pipeline's realtime
+ * subscription. The script:
+ *   1. Connects to `/api/realtime/stream` via EventSource.
+ *   2. On `bid_created` event, shows a toast "New bid: {bidName}".
+ *   3. On `bid_status_changed` event, shows a toast
+ *      "{bidName}: {oldStatus} → {newStatus}". If a card with
+ *      the same `data-entity-id` is in the current DOM, it gets
+ *      a brief `.live-pulse` animation (the toast is the primary
+ *      signal; the animation is the bonus).
+ *   4. Updates the FIRST `.realtime-status` element's `data-state`
+ *      attribute as the EventSource state changes.
+ *   5. Closes the EventSource on `pagehide` (bfcache safety).
+ */
+export function bidsRealtimeScript(): string {
+  return `
+<script>
+(function () {
+  // v2 M2+ H5.3 (2026-08-17) — bid pipeline realtime subscription.
+  // Per DB-HARDEN.md §5.12: subscribe to bid_created +
+  // bid_status_changed, show a toast for each, pulse the
+  // matching card if present, update the .realtime-status pill.
+  var pill = document.querySelector('.realtime-status');
+  function setState(s) {
+    if (!pill) return;
+    pill.setAttribute('data-state', s);
+    if (s === 'open') pill.textContent = '\\u25CF Live';
+    else if (s === 'connecting') pill.textContent = '\\u25CB Connecting…';
+    else pill.textContent = '\\u25CB Reconnecting…';
+  }
+  setState('connecting');
+
+  // The EventSource auto-reconnects on transient disconnect.
+  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // events — a page reload shows the current state via the
+  // regular REST endpoints.
+  var es = new EventSource('/api/realtime/stream');
+
+  es.addEventListener('open', function () { setState('open'); });
+  es.addEventListener('error', function () { setState('closed'); });
+
+  es.addEventListener('message', function (e) {
+    var data = e.data;
+    if (typeof data !== 'string') return;
+    var ev;
+    try { ev = JSON.parse(data); } catch (_) { return; }
+    if (!ev || typeof ev !== 'object') return;
+
+    // Only handle the H5.3 events (bid create + status change).
+    // Other event types (crew_*, prospect_*, contract_*) are for
+    // H5.2 / H5.4-N pages; the bid pipeline ignores them.
+    if (ev.type === 'bid_created' && ev.payload && ev.payload.bidName) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast('New bid: ' + ev.payload.bidName, 'success');
+      }
+    } else if (
+      ev.type === 'bid_status_changed' &&
+      ev.payload &&
+      ev.payload.bidName &&
+      ev.payload.oldStatus &&
+      ev.payload.newStatus
+    ) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast(
+          ev.payload.bidName + ': ' + ev.payload.oldStatus + ' \\u2192 ' + ev.payload.newStatus,
+          'info'
+        );
+      }
+      // If the matching card is in the DOM, pulse it briefly.
+      // The pipeline renders one card per visible bid; the
+      // data-entity-id matches the bidId. The pulse is a
+      // 1.6s scale+opacity animation (the same .live-pulse
+      // class as the §5.7 polish items).
+      if (ev.payload.bidId) {
+        var card = document.querySelector(
+          '[data-entity-card="bid"][data-entity-id="' + ev.payload.bidId + '"]'
+        );
+        if (card && card.classList) {
+          card.classList.remove('live-pulse');
+          // Force a reflow so the animation restarts even if
+          // the class was already on the card.
+          void card.offsetWidth;
+          card.classList.add('live-pulse');
+        }
+      }
+    }
+  });
+
+  // bfcache safety — the H1c bfcache lesson. Close the
+  // EventSource on pagehide so the runtime can GC the connection.
+  window.addEventListener('pagehide', function () {
+    try { es.close(); } catch (_) { /* noop */ }
+  });
+})();
+</script>
+`.trim();
+}
+
 // Re-export the event types so the page-side scripts
 // don't have to import from `lib/realtime` separately.
 // (This keeps the import surface for page-side code to
