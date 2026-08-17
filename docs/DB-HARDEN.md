@@ -1481,6 +1481,74 @@ H2f is the last of the 6 H2 slices. It closes the SP experience: the dashboard's
 
 ---
 
+### 2.17 H2f.1 — SHIPPED + DEPLOYED 2026-08-16 (SP job detail + clock + complete)
+
+H2f.1 is the first of 2 H2f slices. It ships the SP's job detail page + the clock-in / clock-out / complete actions, closing the H2e dashboard's "View details →" 404. The plan was locked in §2.16; the slice shipped per the plan with 2 small hotfixes from the live-verify.
+
+**Scope:**
+
+- **Schema (1 new table, 1 new migration — 0052):** `service_provider_clock_events` (id, service_provider_id, service_provider_assignment_id, org_id, building_id, job_type, job_id, clock_in_at, clock_out_at, source enum, created_at, updated_at). **org_id + building_id are DENORMALIZED** for fast org/building queries (the H3 hot path + the future per-building per-day report). **Partial UNIQUE on (assignment_id) WHERE clock_out_at IS NULL** — the "double clock-in" guard; the second clock-in attempt fails with a UNIQUE violation, caught as 409. The schema is the source of truth for owner queries (per the user's 2026-08-16 ask: "owners can verify per-job or per-worker or per-day what was done and where and when") — a queryable table, not audit-log-derived.
+- **API (4 new endpoints under `/api/sp/jobs/:id/*`, all `requireServiceProvider`-gated):**
+  - `GET /jobs/:id` — scope-checked. Returns the job + building + customer + the latest open clock event (drives Clock-in vs Clock-out button state) + the last 5 closed events (history strip) + the last 20 audit log entries. **No notes + no photos in H2f.1** (H2f.2).
+  - `POST /jobs/:id/clock-in` — scope: `scheduling_only` OR `full`. Inserts the row + flips `schedule_entries.status='in_progress'` for cleaning jobs (best-effort). Returns 409 on double clock-in.
+  - `POST /jobs/:id/clock-out` — scope: `scheduling_only` OR `full`. Closes the open event. **Does NOT** flip `schedule_entries.status` — the explicit `/complete` is what changes it. Returns 400 on "not currently clocked in."
+  - `POST /jobs/:id/complete` — scope: `full` only. Flips `schedule_entries.status='completed'` for cleaning. **Idempotent** — returns 200 + `{alreadyCompleted: true}` on repeat (no error). For non-cleaning jobs, the audit log IS the "is this complete?" check.
+- **Page (1 new route):** `GET /app/sp/jobs/:assignmentId` — the detail surface. Renders via the existing `.sp-shell` (from H2e) with 4 sections: job info (building + customer + scope + status), Clock (Clock-in button OR "Clocked in at X" + Clock-out button), Complete (Mark as complete button — disabled if already complete), Notes/Photos placeholders (H2f.2). The page proxies to the API via `spAuth.fetch()` (H2e hotfix pattern).
+- **3 form-action endpoints (the page wrapper):** `POST /app/sp/jobs/:assignmentId/{clock-in,clock-out,complete}` — real form submits (H1b bfcache lesson), proxy to the API via `spAuth.fetch()` with the SUFFIX path + `c.env` (H2e hotfix). Errors surface as a small error page with a "Back to job" link.
+- **Brand CSS (3 new §2.7 classes + 6 layout helpers):** `.sp-job-detail` (page wrapper) + `.clock-button` (the LAST §2.7 class on the list — large green button per spec, "Clocked in at 9:42 AM" active state) + `.clock-section` + `.sp-job-info` / `.sp-job-info-row` / `.sp-job-title` / `.sp-job-building` / `.sp-job-customer-block` / `.sp-job-contact` + `.sp-back-link` + `.sp-job-status` + `.clock-status.clocked-in` (the active state) + `.clock-recent` + `.complete-section`.
+
+**Tests: 1492 → 1533 (+41 in `v2-m2-plus-h2f1-sp-clock-detail.test.ts`):**
+- 6 schema-read tests (table declaration, NOT NULL clock_in_at, denormalized fields, partial UNIQUE, 3 hot-path indexes, source enum)
+- 1 migration-read test (0052 declares the table + 4 indexes + 1 partial UNIQUE)
+- 5 GET endpoint tests (mount, gating, cross-SP isolation, polymorphic join, response shape)
+- 9 POST endpoint tests (3 per endpoint: clock-in gating/409/audit, clock-out gating/400/no-status-flip, complete gating/idempotent/audit)
+- 7 page tests (gating, spAuth.fetch pattern, 404 passthrough, 3 form actions, bfcache-bust redirect, Q2.1 customer+contact, scope badge, H2f.2 placeholders, signed-out env)
+- 4 brand CSS tests (`.sp-job-detail`, `.clock-button`, `.clock-section`, `.clock-status.clocked-in`, 4 layout helpers)
+- 2 Origin-forwarding tests (H1c.hotfix + H2e hotfix lessons locked in)
+- 1 stale test updated: `v2-m2-plus-h7d8-session-closeout.test.ts` version pin (0.10.2 → 0.10.3)
+
+**Live-verify (`scripts/verify-h2f1-sp-clock-detail.cjs`, NEW): 34/34 PASS in ~10s.** curl-based, idempotent, re-runnable. Steps:
+1. Reset 2FA + email_verified + downgrade to 'solo' (standard pre-test setup)
+2. Sign in as tidy-test-account
+3. Invite an SP via `/api/service-providers/invite` (full scope) + onboard
+4. Seed a customer + building + schedule_entry + assignment (the test data)
+5. `GET /api/sp/jobs/:assignmentId` — verify response shape (job + building + customer + clock.open=null + recent=[] + audit=[])
+6. `POST /api/sp/jobs/:assignmentId/clock-in` (first) — verify 200 + clock_events row + `schedule_entries.status='in_progress'` + audit log
+7. `POST /api/sp/jobs/:assignmentId/clock-in` (second) — verify 409 + `error: 'already_clocked_in'` (the partial UNIQUE guard)
+8. `GET /api/sp/jobs/:assignmentId` — verify `clock.open` is the event from step 6
+9. `POST /api/sp/jobs/:assignmentId/clock-out` — verify 200 + `clock_out_at` set
+10. `POST /api/sp/jobs/:assignmentId/clock-out` (second) — verify 400 + `error: 'not_clocked_in'`
+11. (optional) clock-in + clock-out again to re-cycle the state
+12. `POST /api/sp/jobs/:assignmentId/complete` (first) — verify 200 + `alreadyCompleted: false` + `schedule_entries.status='completed'` + audit log
+13. `POST /api/sp/jobs/:assignmentId/complete` (second) — verify 200 + `alreadyCompleted: true` (idempotency)
+14. `GET /app/sp/jobs/:assignmentId` — verify the page renders (13 page assertions: sp-job-detail, job title, building, customer, contact name/phone/email, scope badge, status=completed, H2f.2 placeholders, Complete section, NO clock-in button since the job is complete)
+15. Negative: invite a `read_only` SP + onboard + verify 403 on clock-in
+16. Cleanup: delete test data + restore 'corporate' tier
+
+**Hotfixes from live-verify (2 needed, both deploy-only):**
+1. **Hono `c.executionCtx` getter THROWS, not returns undefined** (the cross-project hard rule that's now in agent memory). The H2b `auth-sp-middleware.ts:144` had `c.executionCtx?.waitUntil(...)` — the `?.` doesn't help when the getter throws. The H2e page handlers didn't hit this because the API endpoints they proxied to didn't call `waitUntil`. The H2f.1 page handler's `spAuth.fetch()` call did. Fixed with try/catch (the touch is best-effort; the session still works if it fails).
+2. **Completed jobs shouldn't show the Clock button** (UX, not a bug — but the test caught it). The page was showing the Clock in button regardless of completion. The fix: in `renderSpJobDetailView`, the clock section shows "This job is complete" instead of the buttons when `isComplete` is true. Re-deployed + live-verify passed.
+
+**Typecheck + lint:** typecheck clean. Lint: 3 pre-existing errors in `verify-h2d-sp-org-admin-ui.cjs` + 205 pre-existing warnings. My changes added 0 new errors.
+
+**Deployed:** `tidyhq.app` Worker `f366e722-0148-48d8-a942-3fbc4f0c3463` (3 deploys during this session: initial + 2 hotfixes). Cache purged. **Migration 0052 applied to prod D1.** App version bumped 0.10.2 → 0.10.3.
+
+**H2 status:** **6 of 6 slices planned, 5 shipped.** Only **H2f.2** remains (notes + photos + R2 stream). App v0.10.3 is the H2f.1 milestone — the H2 SP feature surface is now ~80% complete (clock + complete work; notes + photos still in H2f.2).
+
+**Cross-project lessons (locked in agent memory; will appear in next memory sync):**
+- **Hono `c.executionCtx` is a getter that THROWS, not a property.** `c.executionCtx?.X` does NOT catch the throw (the `?.` operator only handles null/undefined). The fix is try/catch. The H2b middleware was vulnerable; the H2f.1 page handler triggered it. Future Hono code touching `c.executionCtx` MUST wrap in try/catch (or use the admin.ts pattern at routes/admin.ts:90-103).
+
+**What deferred to H2f.2:**
+- `/api/sp/jobs/:id/notes` + the Notes section on the page
+- `/api/sp/jobs/:id/photos` + the Photos section on the page (Worker-streamed to R2, per the locked Q2.3)
+- `service_provider_notes` + `service_provider_photos` tables (the 2 remaining new tables)
+- `lib/r2.ts` helper (~60 lines, no new deps)
+- 4 more layout helpers for the Notes + Photos sections
+
+H2f.2 is the natural next slice (~1.5-2K lines, 1 deploy, app v0.10.3 → v0.10.4). The H2 SP feature surface ships fully when H2f.2 lands.
+
+---
+
 ## 3. H3 — Audit log + activity UI
 
 ### 3.1 Current state
