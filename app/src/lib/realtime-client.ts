@@ -1281,24 +1281,38 @@ export function prospectsOverviewRealtimeScript(): string {
  * subscription. The script:
  *   1. Connects to `/api/realtime/stream` via EventSource.
  *   2. On `contract_created` event, shows a toast
- *      "New contract for {customerName}".
+ *      "New contract for {customerName}" + fetches the full
+ *      contract via `GET /api/contracts/:id` + calls the
+ *      customer popup's `window.__customerPopup.prependContractItem(contract)`
+ *      (gated on the matching customer popup being open +
+ *      the matching contract not already in the DOM).
  *   3. On `contract_renewed` event, shows a toast
- *      "Renewal proposed: {customerName}". If a customer row
- *      with the same `data-entity-id` is in the current DOM, it
- *      gets a brief `.live-pulse` animation.
+ *      "Renewal proposed: {customerName}" + fetches the full
+ *      contract + calls the customer popup's
+ *      `window.__customerPopup.updateContractItem(contractId, contract)`
+ *      (gated on the matching contract row being in the DOM).
  *   4. Updates the FIRST `.realtime-status` element's `data-state`
  *      attribute as the EventSource state changes.
  *   5. Closes the EventSource on `pagehide` (bfcache safety).
+ *
+ * v2 M2+ H5.5.1 (2026-08-17) — expanded from the v1 H5.5
+ * scope (toast + customer row pulse) to: live contract row
+ * insert (gated on customer popup being open for the
+ * matching customer) + live contract row update (gated on the
+ * matching contract being in the current "Active contracts"
+ * list) + contract count badge update. Per DB-HARDEN.md
+ * §5.14 + §5.20.
  */
 export function customersRealtimeScript(): string {
   return `
 <script>
 (function () {
   // v2 M2+ H5.5 (2026-08-17) — customer list realtime subscription.
-  // Per DB-HARDEN.md §5.14: subscribe to contract_created +
-  // contract_renewed, show a toast for each, pulse the
-  // matching customer row if present, update the
-  // .realtime-status pill.
+  // v2 M2+ H5.5.1 (2026-08-17) — adds live contract row insert
+  // (contract_created) + live contract row update + count badge
+  // update (contract_renewed) via the customer popup's
+  // window.__customerPopup helpers.
+  // Per DB-HARDEN.md §5.14 + §5.20.
   var pill = document.querySelector('.realtime-status');
   function setState(s) {
     if (!pill) return;
@@ -1308,6 +1322,79 @@ export function customersRealtimeScript(): string {
     else pill.textContent = '\\u25CB Reconnecting…';
   }
   setState('connecting');
+
+  // v2 M2+ H5.5.1 (2026-08-17) — fetch wrapper for
+  // contract_created. Fetches GET /api/contracts/<id> + calls
+  // the customer popup's window.__customerPopup.prependContractItem.
+  // Best-effort: 404 / network errors are logged + the
+  // insert is skipped. The v1 toast (fired by the caller) is
+  // the immediate user signal.
+  function fetchContractAndPrepend(contractId, customerId) {
+    if (!contractId) return;
+    if (!customerId) return;
+    // Gate: the customer popup must be open + match the
+    // customerId. The popup is open when the
+    // [data-entity-popup="customer"] element exists with
+    // aria-hidden="false".
+    var popup = document.querySelector('[data-entity-popup="customer"][aria-hidden="false"]');
+    if (!popup) return;
+    if (popup.getAttribute('data-entity-id') !== customerId) return;
+    // De-dupe check: if a contract with the same ID is
+    // already in the DOM, skip the insert.
+    if (document.querySelector(
+      '[data-action="open-customer-contract"][data-contract-id="' + contractId + '"]'
+    )) return;
+    // The customer popup helpers must be exposed.
+    if (!window.__customerPopup || !window.__customerPopup.prependContractItem) return;
+    fetch('/api/contracts/' + encodeURIComponent(contractId), {
+      headers: { 'accept': 'application/json' },
+      credentials: 'include',
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          console.warn('[H5.5.1] GET /api/contracts/' + contractId + ' returned ' + res.status);
+          return null;
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.contract) return;
+        try { window.__customerPopup.prependContractItem(data.contract); } catch (_) { /* noop */ }
+      })
+      .catch(function (err) {
+        console.warn('[H5.5.1] fetch contract ' + contractId + ' failed:', err && err.message);
+      });
+  }
+
+  // v2 M2+ H5.5.1 (2026-08-17) — fetch wrapper for
+  // contract_renewed. Fetches GET /api/contracts/<id> + calls
+  // the customer popup's window.__customerPopup.updateContractItem.
+  // Best-effort.
+  function fetchContractAndUpdate(contractId, customerId) {
+    if (!contractId) return;
+    var popup = document.querySelector('[data-entity-popup="customer"][aria-hidden="false"]');
+    if (!popup) return;
+    if (customerId && popup.getAttribute('data-entity-id') !== customerId) return;
+    if (!window.__customerPopup || !window.__customerPopup.updateContractItem) return;
+    fetch('/api/contracts/' + encodeURIComponent(contractId), {
+      headers: { 'accept': 'application/json' },
+      credentials: 'include',
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          console.warn('[H5.5.1] GET /api/contracts/' + contractId + ' returned ' + res.status);
+          return null;
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.contract) return;
+        try { window.__customerPopup.updateContractItem(contractId, data.contract); } catch (_) { /* noop */ }
+      })
+      .catch(function (err) {
+        console.warn('[H5.5.1] fetch contract ' + contractId + ' failed:', err && err.message);
+      });
+  }
 
   // The EventSource auto-reconnects on transient disconnect.
   // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
@@ -1332,6 +1419,11 @@ export function customersRealtimeScript(): string {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('New contract for ' + ev.payload.customerName, 'success');
       }
+      // v2 M2+ H5.5.1 (2026-08-17) — live contract row insert.
+      // Gated on the matching customer popup being open.
+      if (ev.payload.contractId && ev.payload.customerId) {
+        fetchContractAndPrepend(ev.payload.contractId, ev.payload.customerId);
+      }
     } else if (ev.type === 'contract_renewed' && ev.payload && ev.payload.customerName) {
       if (typeof window.tidyToast === 'function') {
         window.tidyToast('Renewal proposed: ' + ev.payload.customerName, 'info');
@@ -1352,6 +1444,14 @@ export function customersRealtimeScript(): string {
           void row.offsetWidth;
           row.classList.add('live-pulse');
         }
+      }
+      // v2 M2+ H5.5.1 (2026-08-17) — live contract row update.
+      // Gated on the matching contract row being in the
+      // current "Active contracts" list (the list is capped
+      // at 3, so renewals for contracts beyond the top 3 are
+      // no-ops — the toast is the affordance).
+      if (ev.payload.contractId) {
+        fetchContractAndUpdate(ev.payload.contractId, ev.payload.customerId);
       }
     }
   });

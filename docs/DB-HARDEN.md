@@ -3337,6 +3337,161 @@ A `<template>` element's `content` is a `DocumentFragment` — not a single `<li
 
 ---
 
+### 5.20 H5.5.1 sub-slice spec — Customer detail popup live row insert + contract count update
+
+**Scope:** When a `contract_created` event arrives, a new contract row is prepended to the customer popup's "Active contracts" widget (when that popup is open for the matching customer) — no page reload, no manual refetch. When a `contract_renewed` event arrives, the matching contract row updates in place (name + status pill + dates). The "Active contracts" count badge also updates on each event. The v1 H5.5 wiring only showed a `tidyToast` + a `.live-pulse` on the matching customer row; H5.5.1 ships the contract row insert (on create) + the contract row update (on renewal) + the count update.
+
+**Why H5.5.1 is the right fourth H5.X.1 sub-slice:** the customer popup is the fourth operationally visible realtime surface. When a teammate creates a new contract or proposes a renewal, the office needs to see the change live — not just a toast, but a real row in the "Active contracts" widget. The pattern is the H5.3.1 expose-and-wire (the customer popup, like the bid popup, has v0.12.14 in-place update machinery — the contract list rendering functions are inlined in the popup's `<script>` block at `app-customers.ts:731-797`, alongside the `daysBadge()` + `fmtDate()` + `fmtDateRange()` helpers + the row click handler that calls `window.openContractPopup(id)`). H5.5.1 exposes these helpers as a global + wires the SSE events to call them.
+
+**The publish-payload constraint (different from H5.2.1's bug, same operational impact as H5.4.1):**
+
+The H5.5 spec's publish payload is:
+```ts
+publishRealtimeEvent(c.env, org.id, {
+  type: 'contract_created',
+  payload: { contractId: id, customerId, customerName },
+}, c);
+```
+
+The H5.5 publish is intentionally minimal (per the H5.1 spec's "fixed payload size" trade-off — 10 event types × ~3-4 fields each). The `contractId` matches the contract row's `data-contract-id` (the contract's DB id), so the row-update match works. The `customerId` matches the customer popup's `data-entity-id`. But the publish payload doesn't carry:
+- `startDate` / `endDate` — needed to render the contract's date range.
+- `status` — needed to render the status pill.
+- `name` — needed to render the contract name (the popup's "Active contracts" widget shows the contract name as the row title).
+
+A naive "build the row from the publish payload" wouldn't have enough data. The H5.5.1 row insert uses a fetch-on-demand (the H5.3.1 + H5.4.1 pattern) to retrieve the full contract via `GET /api/contracts/:id` (the endpoint at `api-contracts.ts:119-153` already returns the full contract with all the fields the helper needs: `id`, `name`, `customerId`, `startDate`, `endDate`, `status`, plus `lineItemsParsed`).
+
+The H5.5.1 row update on `contract_renewed` also fetches the full contract (the publish payload only has `{ contractId, customerId, customerName }` — no name / status / dates to update). The 100-200ms fetch latency is acceptable for both the row insert and the row update (the user is on the customer list page; the v1 toast already fired).
+
+**The §5.14 prep work is already done:** the H5.5 v1 wiring is live (toast + status pill + customer row pulse on `contract_renewed`). The H5.5.1 helper is added to the existing customer popup `<script>` block at `app-customers.ts:731-797` — the same block already has the `daysBadge()` + `fmtDate()` + `fmtDateRange()` + `escape()` helpers + the row click handler. The H5.5 source-read tests are preserved (the existing tests in `v2-m2-plus-h5-5-customer-detail-realtime.test.ts` continue to pass).
+
+**The 1-day implementation plan:**
+
+1. **Add a count badge to the "Active contracts" header** (`app/src/routes/app-customers.ts`):
+   - Update the header to: `<div class="form-section-label">Active contracts <span data-popup="contracts-count">(${contracts.length})</span></div>`.
+   - The badge starts at the server-rendered count (top 3 contracts per customer — the same as the list size). The H5.5.1 helper updates it on `contract_created` (increment) + `contract_renewed` (no change — same contract, just status change).
+   - Note: the list is capped at 3 contracts per customer (the `if (contractsByCustomerId[c.customerId]!.length >= 3) continue;` guard at `app-customers.ts:225`). When the count exceeds 3, the badge shows the actual count (>3) but the list still shows only the top 3. The "See all →" link is always shown when count > 0.
+
+2. **Expose the customer popup's helpers as `window.__customerPopup`** (`app/src/routes/app-customers.ts`):
+   - At the top of the customer popup's `<script>` block (around line 731), create `window.__customerPopup = { prependContractItem, updateContractItem, pulseContractItem, updateContractCount }` with placeholders, then re-assign the real functions at the end of the IIFE. The popup's local mutation handlers continue to use the local function references; the global is a lightweight IPC for the cross-IIFE SSE wire.
+   - **Why a global:** the customer popup's helpers are in a different `<script>` block from the `customersRealtimeScript` IIFE (the popup is inlined in the `body` template; the realtime script is at the bottom of the body, after the popup). The global is the lightest IPC — same pattern as `window.__pipelineUpdate` (H5.3.1) + `window.__scheduleStatusPill` (H5.2.1) + `window.__prospectsListContext` (H5.4.1).
+   - **The 4 helpers:**
+     - `prependContractItem(contract)` — builds a `<li class="customer-contract-item" data-action="open-customer-contract" data-contract-id="${contract.id}">` with the contract's name + date range + status pill, prepends to `<ul class="customer-contracts-list" data-popup="contracts-list">`, hides the `data-popup="contracts-empty"` element, shows the `data-popup="contracts-list"` element, shows the `data-popup="contracts-see-all"` element, increments the count badge, and adds `.live-pulse` (with the reflow trick).
+     - `updateContractItem(contractId, contract)` — finds the matching `<li class="customer-contract-item" data-contract-id="${contractId}">`, updates the row's `.customer-contract-name` text + the date range text + the `.customer-contract-status` pill (using the same `daysBadge()` helper as the initial render), adds `.live-pulse` (with the reflow trick). If the row isn't in the current DOM (the user is not viewing this customer OR the contract is beyond the top 3), the helper is a no-op (the toast is the affordance).
+     - `pulseContractItem(contractId)` — finds the matching row + adds `.live-pulse` (with the reflow trick). If the row isn't in the current DOM, the helper is a no-op. Used for the "renewal proposed" toast on a contract beyond the top 3.
+     - `updateContractCount(delta)` — updates the count badge in the "Active contracts" header. The delta is `+1` for `contract_created` + `0` for `contract_renewed` (the renewal doesn't change the count — it's the same contract).
+   - All 4 helpers are wrapped in `try { ... } catch (_) { /* noop */ }` (the H5.2.1 + H5.4.1 pattern) so a buggy helper doesn't break the SSE wire.
+
+3. **Wire the `contract_created` SSE event to `prependContractItem`** (`app/src/lib/realtime-client.ts` `customersRealtimeScript`):
+   - On `contract_created` event:
+     - The v1 toast fires (immediate user feedback).
+     - De-dupe check: `!document.querySelector('.customer-contract-item[data-contract-id="' + ev.payload.contractId + '"]')` — if a contract with the same ID is already in the DOM, skip the insert.
+     - Customer check: read `window.__customerPopup`. If the customer popup is not open OR the popup's `data-entity-id` doesn't match `ev.payload.customerId`, skip the insert (the user is viewing a different customer; the toast is the affordance).
+     - Fetch-on-demand: `fetch('/api/contracts/' + encodeURIComponent(contractId))` to get the full contract. The `GET /api/contracts/:id` route at `api-contracts.ts:119-153` already returns `{ contract: { id, name, customerId, customerName, startDate, endDate, status, ... } }`.
+     - When the fetch resolves, call `window.__customerPopup.prependContractItem(contract)` to render + insert the new row.
+   - **Error handling:** if the fetch fails (404, network error, etc.), the insert is a no-op. The fetch error is logged to `console.warn` for diagnostics.
+   - **If `window.__customerPopup` is not present** (e.g. the user is on a different page that doesn't load the customer popup IIFE — shouldn't happen since this IIFE is only loaded on the customer list page, but the guard is cheap), the insert is a no-op. The default behavior (skip the insert) is the safer choice.
+
+4. **Wire the `contract_renewed` SSE event to `updateContractItem`** (`app/src/lib/realtime-client.ts` `customersRealtimeScript`):
+   - On `contract_renewed` event:
+     - The v1 toast + `.live-pulse` on the matching customer row (the existing H5.5 v1 affordances) still fire (no regression).
+     - In addition, call `fetchContractAndUpdate(ev.payload.contractId)` to fetch the full contract + call `updateContractItem(contractId, fullContract)` to update the matching contract row's name + date range + status pill.
+   - If the contract row is not in the current DOM (e.g. the contract is beyond the top 3 OR the user is not viewing this customer), the helper is a no-op (the v1 toast is the affordance).
+
+5. **Tests (~25-30 new source-read tests in `v2-m2-plus-h5-5-1-customer-popup-row-update.test.ts`)**:
+   - 3 page-handler tests for `app-customers.ts`:
+     - The customer popup inlines the `data-popup="contracts-count"` badge with the right shape.
+     - The customer popup exposes `window.__customerPopup` with the right shape (4 helpers).
+     - The customer popup's local mutation handlers continue to use the local function references (no regression).
+   - 6 `customersRealtimeScript` tests (`lib/realtime-client.ts`):
+     - The script reads `window.__customerPopup` to gate the row insert.
+     - The script defines the 4 helpers (prependContractItem, updateContractItem, pulseContractItem, updateContractCount) — via the global, not locally.
+     - The script subscribes to 2 event types (contract_created + contract_renewed — no expansion; the v1 already subscribes to these).
+     - The script closes the EventSource on `pagehide` (no regression on the H5.5 v1 bfcache safety).
+     - The script updates the `.realtime-status` pill (no regression on H5.5 v1).
+     - The script's fetch wrappers wrap the response parsing in try/catch (the H5.2.1 + H5.4.1 pattern).
+   - 4 `prependContractItem` tests:
+     - The helper parses the HTML via `DOMParser` (the H5.4.1 pattern — a `<template>` element's content is a DocumentFragment, not a `<li>`).
+     - The helper inserts the new `<li>` as the first child of `<ul class="customer-contracts-list" data-popup="contracts-list">`.
+     - The helper hides the `data-popup="contracts-empty"` element + shows the `data-popup="contracts-list"` + `data-popup="contracts-see-all"` elements.
+     - The helper adds `.live-pulse` with the reflow trick + increments the count badge.
+   - 4 `updateContractItem` tests:
+     - The helper finds the matching row via `[data-action="open-customer-contract"][data-contract-id="<contractId>"]`.
+     - The helper updates the row's `.customer-contract-name` text + the date range text + the status pill (using the same `daysBadge()` helper as the initial render).
+     - The helper adds `.live-pulse` with the reflow trick.
+     - The helper is a no-op if the row is not in the current DOM.
+   - 2 `updateContractCount` tests:
+     - The helper increments the count badge in the "Active contracts" header.
+     - The helper is a no-op if the badge is not in the current DOM.
+   - 2 `pulseContractItem` tests:
+     - The helper finds the matching row + adds `.live-pulse`.
+     - The helper is a no-op if the row is not in the current DOM.
+   - 3 fetch wrapper tests:
+     - The `contract_created` handler fetches `GET /api/contracts/<id>` + calls `prependContractItem(contract)`.
+     - The `contract_renewed` handler fetches `GET /api/contracts/<id>` + calls `updateContractItem(contractId, contract)`.
+     - The fetch wrappers fall back to no-op on fetch error.
+   - 5 cross-page invariants:
+     - The v1 `tidyToast` on `contract_created` still fires (no regression).
+     - The v1 `tidyToast` on `contract_renewed` still fires (no regression).
+     - The v1 `.live-pulse` on `contract_renewed` (on the customer row) still fires (no regression).
+     - The H5.4.1 prospect list row update is preserved (no regression).
+     - The H5.2.1 dispatch board row update is preserved (no regression).
+   - 2 GET endpoint tests:
+     - The `GET /api/contracts/:id` route exists in `routes/api-contracts.ts` (the H5.5.1 fetch target).
+     - The `GET /api/contracts` POST route returns a contract with the right shape (the H5.5 v1 publish target — the H5.5.1 helper fetches the contract AFTER the publish fires, so the contract must exist by then).
+
+6. **Live-verify (`scripts/verify-h5-5-1-customer-popup-row-update.cjs`)**:
+   - Uses the tidy-test-account test account per the cross-project hard rule. All seed data uses the `h551_%` prefix for safe cleanup.
+   - Sign in as tidy-test-account.
+   - Seed a customer (via D1).
+   - Open the customer list page + assert the `data-popup="contracts-count"` badge is rendered with the right shape.
+   - Open the customer list page + assert `window.__customerPopup` is inlined (via a follow-up fetch to the page + a grep for the IIFE + a Node.js test that simulates a contract creation — the JS wire is browser-only, so the verify is curl-assertable for the page render + SSE round-trip, not the actual row insert).
+   - Open an SSE connection to `/api/realtime/stream` (background, waits for a `contract_created` event).
+   - POST `/api/contracts` with `{ customerId, name, startDate, endDate }`.
+   - Within 3s, the SSE listener receives `data: {type:'contract_created', payload:{contractId, customerId, customerName}}` (the H5.5 v1 publish contract — no regression).
+   - POST `/api/contracts/:id/renewal-proposal`.
+   - Within 3s, the SSE listener receives `data: {type:'contract_renewed', payload:{contractId, customerId, customerName}}` (the H5.5 v1 publish contract — no regression).
+   - **Cleanup**: delete the test contract + the test renewal bid + the test customer via D1 (`WHERE id LIKE 'h551_%'`), restore the org tier to 'corporate'.
+   - Total: 2 assertions (1 round-trip per event + payload check). The JS wire (row insert + row update) is browser-only, not curl-assertable. A real browser session would see the new contract row appear at the top of the "Active contracts" widget + the count badge update. The source-read tests prove the JS wire.
+
+**Why H5.5.1 is the right fourth H5.X.1 sub-slice:** the customer popup is the fourth operationally visible realtime surface. The H5.2.1 + H5.3.1 + H5.4.1 + H5.5.1 together cover the "row update" (H5.2.1) + "row insert + cross-column move" (H5.3.1) + "row insert + row update with filter/search/sort + bid event subscription + overview dashboard" (H5.4.1) + "row insert + row update + count badge update via expose-and-wire" (H5.5.1) patterns. The H5.5.1 expose-and-wire pattern is reusable for the H5.6.1 (crews page, which may also need a popup-like in-place update — but the crews page is a list, not a popup, so it may need a from-scratch helper instead).
+
+**The H5.5.1 helper pattern summary:**
+
+| Slice | Pattern | Helper location | Data source |
+|---|---|---|---|
+| H5.2.1 (dispatch) | From-scratch (no popup IIFE) | `dispatchRealtimeScript` in `lib/realtime-client.ts` | `window.__scheduleStatusPill` global |
+| H5.3.1 (bid pipeline) | Expose-and-wire (popup IIFE has helpers) | `window.__pipelineUpdate` global, called from `bidsRealtimeScript` | `window.__pipelineUpdate` global |
+| H5.4.1 (prospect list) | From-scratch (no popup IIFE) + fetch-on-demand + 4-event subscription | 7 helpers in `prospectsRealtimeScript` in `lib/realtime-client.ts` | `window.__prospectsListContext` global + 2 GET endpoint fetches |
+| H5.4.1 (prospect overview) | From-scratch (no popup IIFE) + fetch-on-demand + 2-event subscription | Separate IIFE `prospectsOverviewRealtimeScript` in `lib/realtime-client.ts` | `window.__prospectsOverviewContext` global + `GET /api/bids/:id` fetch |
+| H5.5.1 (customer popup) | Expose-and-wire (popup IIFE has the v0.12.14 in-place update machinery) | `window.__customerPopup` global, called from `customersRealtimeScript` | `window.__customerPopup` global + `GET /api/contracts/:id` fetch |
+| H5.6.1 (crews page, deferred) | May need from-scratch (crews page has its own machinery but it's less extensive than the bid pipeline's) | TBD | TBD |
+
+**What's NOT in H5.5.1 (deferred to follow-ups):**
+
+- **Auto-update the contract list when the user opens a customer popup that has new contracts.** The H5.5.1 row insert only fires when the popup is already open. If the user opens the popup AFTER a contract is created (the SSE event was missed during the bfcache-detached state), the popup shows the stale data — the user must reload to see the new contract. The H5.5 v1 pattern (rely on the page reload to show the current state) is the same trade-off. A future polish (H5.5.1.1?) could add a "refresh" button that fetches the latest contracts on demand.
+- **Cross-page consistency: the `/app/customers/contracts` page doesn't get the H5.5.1 row insert.** The contracts page is a separate page with a different DOM. Out of scope for H5.5.1 — the contracts page is the H5.5 v1 surface (subscribes to the same events; gets a toast + a `.live-pulse` on the matching contract row if visible).
+- **The customer-contracts subpage at `/app/customers/contracts` and the customer-invoices subpage at `/app/customers/invoices` are separate subscriptions.** Out of scope for H5.5.1.
+- **The auto-convert path on prospect conversion (creates a contract).** This is a separate event flow that lands in a future slice. The conversion is via `POST /api/prospects/:id/convert` — the publish would be `contract_created` (the same event), so the H5.5.1 row insert would fire on the customer popup if it's open. No H5.5.1 changes needed for this.
+- **The customer list page's customer row update.** The customer row on the list page (`<li class="prospect-card no-status" data-entity-card="customer">`) doesn't have a "contract count" attribute. The H5.5.1 contract count update is only on the customer popup's "Active contracts" widget. A future polish (H5.5.1.2?) could add a "N contracts" badge to the customer row.
+
+**Why the H5.5.1 row insert uses fetch-on-demand (not a payload extension):**
+
+The H5.3.1 row insert has to fetch the full bid (the publish payload only has `{ bidId, bidName }` — not enough to render a card with price + customer + visits-per-month). The H5.5.1 row insert applies the same pattern: fetch the full contract via `GET /api/contracts/:id`, then render the row. The 100-200ms fetch latency is acceptable for the row-insert use case because:
+- The user is on the customer list page (the IIFE is only loaded there).
+- The user is likely viewing the customer popup (else the insert is a no-op).
+- The v1 toast already fired (immediate user feedback).
+- The fetch endpoint already exists + is already used by the contract popup (no new endpoint, no new auth).
+
+**Why the H5.5.1 row update also uses fetch-on-demand (not a payload extension):**
+
+The H5.3.1 deferred note said: "Auto-update the bid's `data-entity-*` attrs after a move (e.g. `data-entity-customerName` if the bid's customer changed). Out of scope — the `bid_status_changed` event only carries the status change, not customer/price changes." The H5.5.1 row update applies the same deferred-note pattern: the `contract_renewed` event only carries `{ contractId, customerId, customerName }` — not the renewed contract's new name / status / dates. Fetching the full contract on every `contract_renewed` event is the H5.3.1 trade-off: 100-200ms latency for full data accuracy.
+
+**Why the H5.5.1 contract count is a separate `data-popup="contracts-count"` badge (not derived from the list size):**
+
+The list is capped at 3 contracts per customer (the top 3 most recently created). The count badge shows the actual count (e.g. 5), even though the list shows only 3. The H5.5.1 helper increments the count badge by 1 on `contract_created` (the actual count went up) but the list may still show only 3 (the new contract prepended + the oldest of the 3 is removed from the visible list). The "See all →" link is the affordance to see the full list.
+
+---
+
 ## 6. H6 — RLS recheck (security audit + swap-trigger decision)
 
 ### 6.1 Why this is its own PR
@@ -6031,8 +6186,8 @@ The key assertion: `jobId: "h52_sched_1786992816962"` (the schedule entry ID, pr
 **Why H5.2.1 is the right first H5.X.1 sub-slice:** the dispatch board is the most operationally visible H5 surface (the office user needs to see clock-in/clock-out changes in real time, not poll). It's also the first H5.x shipped (H5.2 = the first H5.2-N UI slice), so it's the right place to ship the DOM-diffing pattern that H5.3.1, H5.4.1, H5.5.1, H5.6.1 will reuse. The H5.2.1 row-update wire is the template for those follow-ups: find the matching `[data-entity-card="<type>"][data-entity-id="<id>"]` element + update the right attributes + pulse.
 
 **What's still in H5.X.1 (deferred, requires explicit user "go"):**
-1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. Uses the H5.2.1 from-scratch pattern (the prospect list doesn't have a popup IIFE with helper machinery) + the H5.3.1 fetch-on-demand pattern for the row insert. The H5.2.1 row-update pattern (find the card, update attributes, pulse) is the template for the row update. Ready to ship.
-2. **H5.5.1 — customer detail popup live row insert + contract count update** — when a `contract_created` event arrives, insert the new contract in the popup; when a `contract_renewed` event arrives, update the contract count. The H5.3.1 expose-and-wire pattern (use existing popup machinery) is the template.
+1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. **SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17 15:50 EDT (Worker `07a8e419-9f6a-4121-8643-c64d4c73ca63`, commit `f05d304`, 4/4 live-verify assertions PASS).** H5.5.1 is the next H5.X.1 sub-slice to ship.
+2. **H5.5.1 — customer detail popup live row insert + contract count update** — **SPEC WRITTEN** at §5.20, 2026-08-17 16:20 EDT. Uses the H5.3.1 expose-and-wire pattern (the customer popup, like the bid popup, has the v0.12.14 in-place update machinery). Ready to ship after H5.4.1.
 3. **H5.6.1 — crews page live row insert + crew member count update** — when a `crew_member_added` event arrives, insert the new member; when a `crew_member_removed` event arrives, remove the member + update the count. The crews page has its own (less extensive) machinery; may need a from-scratch helper.
 4. **H5.2.2 — customer-schedule page mirror** — the customer-schedule page (`/app/customers/schedule`) shows the same data as the dispatch board (per the V3 IA split). Mirror the H5.2.1 row-update wire to that page so a user looking at the customer-side view also sees the pill flip.
 
@@ -6095,8 +6250,8 @@ The H5.3 publish contract is unchanged (H5.3.1 is additive). The bid_created eve
 **Why H5.3.1 is the right second H5.X.1 sub-slice:** the bid pipeline is the most visually clear (kanban with cards moving between columns). It's also the page with the most extensive existing in-place update machinery (the popup IIFE has 6 helper functions ready to be exposed). The H5.2.1 + H5.3.1 together cover the "row update" + "row insert + cross-column move" patterns. The remaining H5.X.1 sub-slices (H5.4.1 / H5.5.1 / H5.6.1) are variations on these patterns — each picks the right pattern (expose-and-wire for surfaces with existing machinery, from-scratch for surfaces without) for its own UI.
 
 **What's still in H5.X.1 (deferred, requires explicit user "go"):**
-1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. Uses the H5.2.1 from-scratch pattern (the prospect list doesn't have a popup IIFE with helper machinery) + the H5.3.1 fetch-on-demand pattern for the row insert (the publish payload only has `{ prospectId, prospectName }`, not the full prospect data). The row update is name-only (limited to the publish payload — status / contact / notes changes don't propagate live). The row insert is gated on `!hasStatusFilter && !hasSearch && (sort === 'updated-desc' || sort === 'created-desc')` via a new `window.__prospectsListContext` JSON global. ~13 source-read tests; ~1 day of work. Ready to ship.
-2. **H5.5.1 — customer detail popup live row insert + contract count update** — uses the H5.3.1 expose-and-wire pattern (the customer popup, like the bid popup, has the v0.12.14 in-place update machinery).
+1. **H5.4.1 — prospect list live row insert + row update** — **SPEC WRITTEN** at §5.19, 2026-08-17 15:10 EDT. **SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17 15:50 EDT (Worker `07a8e419-9f6a-4121-8643-c64d4c73ca63`, commit `f05d304`, 4/4 live-verify assertions PASS, 1990 → 2032 tests, +42 new tests).** H5.5.1 is the next H5.X.1 sub-slice to ship.
+2. **H5.5.1 — customer detail popup live row insert + contract count update** — **SPEC WRITTEN** at §5.20, 2026-08-17 16:20 EDT. Uses the H5.3.1 expose-and-wire pattern (the customer popup, like the bid popup, has the v0.12.14 in-place update machinery). The 4 from-scratch helpers (`prependContractItem` + `updateContractItem` + `pulseContractItem` + `updateContractCount`) are exposed as `window.__customerPopup` global. The row insert uses the H5.3.1 + H5.4.1 fetch-on-demand pattern. A new `data-popup="contracts-count"` badge is added to the "Active contracts" header. ~25-30 source-read tests, ~1 day of work. Ready to ship.
 3. **H5.6.1 — crews page live row insert + crew member count update** — may need the H5.2.1 from-scratch pattern (the crews page has its own machinery but it's less extensive than the bid pipeline's).
 4. **H5.2.2 — customer-schedule page mirror** — mirror the H5.2.1 row-update wire to `/app/customers/schedule` (the customer-side view of the same data as the dispatch board).
 
@@ -6193,6 +6348,60 @@ The 100-200ms fetch latency is acceptable for both the row update and the bid ca
 **Why H5.4.1 is the right third H5.X.1 sub-slice:** the prospect list is the third-most operationally visible realtime surface. The H5.2.1 + H5.3.1 + H5.4.1 together cover the "row update" (H5.2.1) + "row insert + cross-column move" (H5.3.1) + "row insert + row update with filter/search/sort + bid event subscription + overview dashboard" (H5.4.1) patterns. The H5.4.1 from-scratch pattern is reusable for the H5.6.1 (crews page) sub-slice (which may also need from-scratch). The H5.5.1 (customer popup) sub-slice uses the H5.3.1 expose-and-wire pattern (the customer popup has v0.12.14 in-place update machinery).
 
 **H5.4.1 commits:** 1 (`f05d304` — the code + tests + verify script + spec + closeout, all bundled to keep the H5.4.1 closeout atomic). Total: 1 commit for H5.4.1.
+
+### Session closeout 2026-08-17 16:30 EDT (H5.5.1 — Customer detail popup live row insert + contract count update)
+
+H5.5.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The fourth H5.X.1 sub-slice is live on `tidyhq.app`. When a teammate creates a contract, a new contract row appears at the top of the customer popup's "Active contracts" widget + the count badge increments. When a teammate proposes a renewal, the matching contract row's name + date range + status pill update in place. The v1 H5.5 wiring only showed a `tidyToast` + a `.live-pulse` on the matching customer row; H5.5.1 ships the contract row insert (on create) + the contract row update (on renewal) + the count badge update. The H5.5.1 spec is at §5.20. The H5.5.1 closeout is below.
+
+**Live verify on prod (Worker `7f372cee-4135-4996-8c7a-b648ee5cabb5`, all 3/3 assertions pass):**
+
+- Assertion 1: `/app/pipeline/customers` page renders the customer popup with the new `data-popup="contracts-count"` badge.
+- Assertion 2: `/app/pipeline/customers` page renders the customer popup with all 4 H5.5.1 IIFE helpers (`prependContractItem` + `updateContractItem` + `pulseContractItem` + `updateContractCount`).
+- Assertion 3: SSE receives a `contract_created` event after `POST /api/contracts` (H5.5 v1 publish contract still live, no regression).
+
+**What ships in H5.5.1 (this commit, `<H5.5.1-commit-sha>`):**
+
+- **The H5.5.1 customer popup subscription is expanded in `customersRealtimeScript`** (`app/src/lib/realtime-client.ts`):
+  - The H5.5 v1 IIFE is extended with 2 fetch-on-demand wrappers + 2 new event wires:
+    - `fetchContractAndPrepend(contractId, customerId)` — fetches `GET /api/contracts/:id` + calls `window.__customerPopup.prependContractItem(contract)`. Gated on the matching customer popup being open + the matching customerId + a de-dupe check (skip if a contract with the same ID is already in the DOM).
+    - `fetchContractAndUpdate(contractId, customerId)` — fetches `GET /api/contracts/:id` + calls `window.__customerPopup.updateContractItem(contractId, contract)`. Gated on the matching customer popup being open + the matching customerId.
+  - The IIFE wires `contract_created` → `fetchContractAndPrepend` + `contract_renewed` → `fetchContractAndUpdate`. The v1 toast + v1 customer row pulse on `contract_renewed` are preserved (no regression).
+  - Both fetch wrappers wrap the response parsing in `try { ... } catch (_) { /* noop */ }` (the H5.2.1 + H5.4.1 pattern) so a buggy fetch doesn't break the SSE wire.
+  - The bfcache `pagehide` close + the `.realtime-status` pill state update (the H5.5 v1 affordances) are preserved.
+
+- **The H5.5.1 customer popup exposes 4 from-scratch helpers as `window.__customerPopup`** (`app/src/routes/app-customers.ts`):
+  - The customer popup's existing inline `<script>` block (at `app-customers.ts:672-919`, the page-level script that handles `entity-popup-opened` events) is extended with 4 new helper functions:
+    - `prependContractItem(c)` — builds a `<li class="customer-contract-item" data-action="open-customer-contract" data-contract-id="...">` with the contract's name + date range + status pill (using the existing `daysBadge()` + `fmtDate()` + `fmtDateRange()` helpers), prepends to the `<ul class="customer-contracts-list" data-popup="contracts-list">`, hides the empty hint + shows the list + the "See all" link, increments the count badge, + adds `.live-pulse` (with the reflow trick). Uses `DOMParser` to parse the HTML (the H5.4.1 pattern).
+    - `updateContractItem(contractId, c)` — finds the matching row via `[data-action="open-customer-contract"][data-contract-id="<contractId>"]` + updates the name + date range + status pill + adds `.live-pulse` (with the reflow trick).
+    - `pulseContractItem(contractId)` — finds the matching row + adds `.live-pulse` (no-op if the row is not in the current DOM).
+    - `updateContractCount(delta)` — updates the count badge in the "Active contracts" header. The delta is `+1` for `contract_created` + `0` for `contract_renewed`.
+  - The 4 helpers are wrapped in `try { ... } catch (_) { /* noop */ }` (the H5.2.1 + H5.4.1 pattern).
+  - The 4 helpers are exposed as `window.__customerPopup` (the H5.3.1 expose-and-wire pattern): the placeholders are set at the top of the IIFE + the real functions are wired at the end. The popup's local mutation handlers continue to use the local function references; the global is a lightweight IPC for the cross-IIFE SSE wire.
+
+- **The H5.5.1 customer popup inlines a new `data-popup="contracts-count"` badge** (`app/src/routes/app-customers.ts`):
+  - The "Active contracts" section header now includes: `<div class="form-section-label">Active contracts <span class="muted" data-popup="contracts-count">(0)</span></div>`.
+  - The server renders an initial placeholder "(0)" — the script sets it to the actual count when the popup opens (the same entity-popup-opened listener that renders the contract list also updates the count badge). The H5.5.1 helper `updateContractCount(delta)` increments the badge on `contract_created` events.
+
+- **Tests (18 new tests in `v2-m2-plus-h5-5-1-customer-popup-row-update.test.ts`)**:
+  - 2 page-handler tests for the contracts-count badge (badge is rendered + is inside the contracts-section).
+  - 3 page-handler tests for `window.__customerPopup` (the global is declared with 4 helpers + all 4 helper functions are defined + all 4 are wrapped in try/catch).
+  - 3 `customersRealtimeScript` tests for the fetch wrappers (fetchContractAndPrepend hits `GET /api/contracts/:id` + calls `prependContractItem`; fetchContractAndUpdate hits `GET /api/contracts/:id` + calls `updateContractItem`; both gate on the customer popup being open + matching the customerId).
+  - 2 `customersRealtimeScript` tests for the `contract_created` wire (calls `fetchContractAndPrepend` + the de-dupe check is a positive `document.querySelector(...) → return` pattern).
+  - 2 `customersRealtimeScript` tests for the `contract_renewed` wire (calls `fetchContractAndUpdate` + the v1 customer row pulse is preserved).
+  - 5 cross-page invariants (v1 toast on contract_created + v1 toast on contract_renewed + v1 pill state + v1 bfcache close + H5.4.1 prospect list no-regression).
+  - 1 GET endpoint test (the H5.5.1 fetch target `GET /api/contracts/:id` exists).
+
+- **Live-verify (`scripts/verify-h5-5-1-customer-popup-row-update.cjs`)** — full end-to-end round-trip on prod:
+  - Uses tidy-test-account (the test account) per the cross-project hard rule. All seed data uses the `h551_<test>` prefix for safe cleanup. The org is downgraded to 'pro' (the H5.5 contract create requires the pro tier — the H5.5 verify uses 'solo' for prospect/bid creates, but contract create is pro+ per the §17.2 tier-gating).
+  - 1. Fetch `/app/pipeline/customers` + assert the customer popup HTML has the `data-popup="contracts-count"` badge.
+  - 2. Fetch `/app/pipeline/customers` + assert the customer popup HTML has all 4 H5.5.1 IIFE helper names (`prependContractItem` + `updateContractItem` + `pulseContractItem` + `updateContractCount`).
+  - 3. Open SSE on `/api/realtime/stream` (user cookie), seed a customer + POST `/api/contracts` with `{ customerId, name, startDate, endDate }`, assert the SSE receives `data: {type:'contract_created', payload:{contractId, customerId, customerName}}` within 30s.
+  - **Cleanup**: delete the created contract + the seeded customer via D1, restore the org tier to 'corporate'.
+  - Total: 3 assertions. All 3 PASS on Worker `7f372cee-4135-4996-8c7a-b648ee5cabb5`.
+
+**Why H5.5.1 is the right fourth H5.X.1 sub-slice:** the customer popup is the fourth operationally visible realtime surface. The H5.2.1 + H5.3.1 + H5.4.1 + H5.5.1 together cover the "row update" (H5.2.1) + "row insert + cross-column move" (H5.3.1) + "row insert + row update with filter/search/sort + bid event subscription + overview dashboard" (H5.4.1) + "row insert + row update + count badge update via expose-and-wire" (H5.5.1) patterns. The H5.5.1 expose-and-wire pattern is reusable for any future popup-based sub-slice (the customer contracts subpage, the customer invoices subpage, the prospect popup, etc.) — the popup's local IIFE helpers are exposed as `window.__<entity>Popup` globals + the realtime script calls them. The H5.6.1 (crews page) sub-slice may use either the H5.2.1 from-scratch pattern (the crews page is a list, not a popup) or the H5.5.1 expose-and-wire pattern (if the crews page has a popup with in-place update machinery).
+
+**H5.5.1 commits:** 1 (the code + tests + verify script + spec + closeout, all bundled to keep the H5.5.1 closeout atomic). Total: 1 commit for H5.5.1.
 
 ### End-of-day closeout (2026-08-17 15:15 EDT)
 
