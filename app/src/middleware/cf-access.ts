@@ -46,6 +46,13 @@
  *
  *   If the user is in 0 orgs with SSO + the cookie says they're
  *   SAML'd from an unknown IdP, the middleware returns 403.
+ *
+ * v2 M2+ H1.1 v2 (2026-08-17) — Now uses AppContext so the
+ * annotations flow through the typed context, and is wired into
+ * the global app middleware in index.ts. The middleware runs
+ * before `requireAuth` so `requireAuth` can short-circuit on
+ * `c.get('cfAccessUser')` instead of falling through to
+ * better-auth's session lookup.
  */
 
 import type { Context, MiddlewareHandler } from 'hono';
@@ -53,7 +60,7 @@ import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
-import type { SessionUser } from '../lib/auth-middleware';
+import type { AppContext, SessionUser } from '../lib/auth-middleware';
 
 /**
  * The CF_Authorization cookie is a JWT. We only decode the payload
@@ -112,11 +119,12 @@ export function decodeCfAccessCookie(
  * The middleware does NOT block the request — it just annotates
  * the context. The auth-middleware decides what to do with the
  * annotation.
+ *
+ * v2 H1.1 v2 (2026-08-17) — Typed as AppContext so the
+ * `cfAccessUser` / `cfAccessOrgId` annotations flow through to
+ * the rest of the request pipeline.
  */
-export const cfAccessMiddleware: MiddlewareHandler<{
-  Bindings: Env;
-  Variables: { cfAccessUser?: SessionUser; cfAccessOrgId?: string };
-}> = async (c, next) => {
+export const cfAccessMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
   const cookieHeader = c.req.header('cookie') || '';
   const match = cookieHeader.match(/(?:^|;\s*)CF_Authorization=([^;]+)/);
   const cookieValue = match ? decodeURIComponent(match[1]!) : undefined;

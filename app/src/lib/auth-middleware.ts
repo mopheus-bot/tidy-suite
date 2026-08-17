@@ -22,7 +22,7 @@
  *   org data is leaked to users who aren't members.
  */
 import type { Context, MiddlewareHandler } from 'hono';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { getCookie, setCookie } from 'hono/cookie';
 import { createAuth } from './auth';
 import { getDb } from '../db/client';
@@ -151,6 +151,25 @@ export type AppContext = {
     user: SessionUser;
     session: unknown;
     org: ActiveOrg;
+    /**
+     * v2 M2+ H1.1 v2 (2026-08-17) — Cloudflare Access SAML session
+     * annotation. Set by `cfAccessMiddleware` (see
+     * `middleware/cf-access.ts`) when the request has a valid
+     * `CF_Authorization` cookie whose `aud` claim maps to a Tidy
+     * org with SSO enabled AND whose `email` claim is in that
+     * org's member list.
+     *
+     * `requireAuth` checks this FIRST (before better-auth) and
+     * uses the SAML'd user as the request's authenticated user.
+     * Falls through to better-auth if not set.
+     *
+     * The `cfAccessOrgId` is the SAML'd org (the org whose
+     * CF Access app issued the cookie). It overrides the
+     * `tidy_active_org` cookie so SAML'd users land in the
+     * right org on first request.
+     */
+    cfAccessUser?: SessionUser;
+    cfAccessOrgId?: string;
   };
 };
 
@@ -227,8 +246,92 @@ export async function resolveActiveOrg(
 /**
  * Resolves the current session + active org, sets them on context.
  * Returns 401 if no session, 404 if user has no org (shouldn't happen post-signup).
+ *
+ * v2 M2+ H1.1 v2 (2026-08-17) — Cloudflare Access SAML short-circuit.
+ * If `cfAccessMiddleware` (see `middleware/cf-access.ts`) has
+ * already populated `c.get('cfAccessUser')` + `c.get('cfAccessOrgId')`
+ * for this request, we trust that and skip better-auth's session
+ * lookup. The SAML'd user is the request's user; the SAML'd org
+ * is the active org (overrides the `tidy_active_org` cookie for
+ * this request — the next request from the same user will go
+ * through `cfAccessMiddleware` again and reset it).
+ *
+ * The break-glass rule (§8.3.1): if SAML is unavailable, the
+ * user falls back to better-auth email+password. Each org member
+ * gets a break-glass password auto-generated on SAML enable
+ * (see the SAML enable flow in `routes/api-org-sso.ts` +
+ * `lib/sso-break-glass.ts`).
  */
 export const requireAuth: MiddlewareHandler<AppContext> = async (c, next) => {
+  // Cloudflare Access short-circuit (H1.1 v2). When the CF
+  // middleware has resolved a SAML user, we trust it and skip
+  // the better-auth session lookup entirely. This is the
+  // load-bearing piece of the H1.1 v2 integration: the v1
+  // middleware wrote the cookie decoder + lookup function,
+  // but didn't wire it into the request flow.
+  const cfAccessUser = c.get('cfAccessUser');
+  const cfAccessOrgId = c.get('cfAccessOrgId');
+  if (cfAccessUser && cfAccessOrgId) {
+    // SAML'd users always operate in the SAML'd org for the
+    // duration of the request. Pin the `tidy_active_org` cookie
+    // to the SAML'd org so subsequent requests (still SAML'd
+    // via the same CF_Authorization cookie) see the same org
+    // even if the user has memberships in other orgs.
+    setCookie(c, ACTIVE_ORG_COOKIE, cfAccessOrgId, {
+      path: '/',
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: 'Lax',
+      httpOnly: true,
+    });
+    // Load the user's role in the SAML'd org + the org's
+    // display name (so the topbar's org switcher renders
+    // the right org even when the user has multiple).
+    const db = getDb(c.env.DB);
+    const memberRows = await db
+      .select({
+        orgId: schema.members.orgId,
+        role: schema.members.role,
+        orgName: schema.organizations.name,
+      })
+      .from(schema.members)
+      .innerJoin(
+        schema.organizations,
+        eq(schema.organizations.id, schema.members.orgId)
+      )
+      .where(
+        and(
+          eq(schema.members.userId, cfAccessUser.id),
+          eq(schema.members.orgId, cfAccessOrgId)
+        )
+      )
+      .limit(1);
+    if (memberRows.length === 0) {
+      // The CF_Authorization cookie said this user is in the
+      // org, but the DB doesn't agree (e.g. they were removed
+      // from the org after the cookie was issued). Reject —
+      // the user should re-authenticate to refresh.
+      return c.json(
+        {
+          error: 'saml_stale_membership',
+          message:
+            'Your SSO session is for an org you are no longer a member of. Sign in again to refresh.',
+        },
+        403
+      );
+    }
+    const m = memberRows[0]!;
+    const org: ActiveOrg = { id: m.orgId, name: m.orgName, role: m.role as ActiveOrg['role'] };
+    c.set('user', cfAccessUser);
+    // SAML'd users don't have a better-auth session — the cookie
+    // annotation is the session. Stash the CF org id in the
+    // session slot so route handlers that introspect it (none
+    // currently do) get a meaningful value.
+    c.set('session', { source: 'cf-access', orgId: cfAccessOrgId });
+    c.set('org', org);
+    await next();
+    return;
+  }
+
   const ba = createAuth(c.env);
   const session = await ba.api.getSession({ headers: c.req.raw.headers });
   if (!session) {

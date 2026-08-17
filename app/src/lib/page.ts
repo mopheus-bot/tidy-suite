@@ -1178,6 +1178,229 @@ input[type="date"].form-search,
   color: var(--ink);
 }
 
+/* v2 M2+ H1.1 v2 (2026-08-17) — The org-settings subnav
+   (General + SSO). Mirrors the .team-subnav visual style
+   (cream pill row, hover tint, active state) but uses a
+   distinct class name because the IA is different:
+   team-subnav lives on the team page; org-subnav lives
+   on /app/org-settings. The two navs are mutually
+   exclusive — a user is either on the team page (team
+   subnav) or the org settings (org subnav), never both. */
+.org-subnav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 4px;
+  background: rgba(245, 239, 230, 0.6);
+  border-radius: 10px;
+  width: max-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.org-subnav-item {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(36, 21, 56, 0.7);
+  text-decoration: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+.org-subnav-item:hover {
+  background: rgba(102, 51, 153, 0.06);
+  color: var(--primary-deep);
+  text-decoration: none;
+}
+.org-subnav-item.active {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.org-subnav-item.active:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* v2 M2+ H1.1 v2 (2026-08-17) — The SSO page styles.
+   Two main visual blocks:
+   - .sso-card: a cream-card with a status row + form
+     (IdP metadata upload) or "Download SP metadata" button.
+   - .sso-status-pill: a small status badge ("Enabled" /
+     "Not configured" / "Pending"). Same visual language as
+     the .team-role-pill badges on /app/team/roster.
+   - .sso-status-pill.is-on: green (SAML active).
+   - .sso-status-pill.is-off: muted (SAML not configured
+     or disabled). */
+.sso-card {
+  margin-top: 24px;
+  padding: 24px;
+  background: rgba(245, 239, 230, 0.5);
+  border: 1px solid rgba(102, 51, 153, 0.12);
+  border-radius: 14px;
+  max-width: 720px;
+}
+.sso-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sso-card p.sso-lede {
+  margin: 0 0 18px;
+  font-size: 14px;
+  color: rgba(36, 21, 56, 0.72);
+  line-height: 1.55;
+}
+.sso-status-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(102, 51, 153, 0.08);
+  border-radius: 10px;
+}
+.sso-status-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sso-status-pill.is-on {
+  background: rgba(34, 139, 84, 0.12);
+  color: #1f6f4a;
+}
+.sso-status-pill.is-off {
+  background: rgba(102, 51, 153, 0.10);
+  color: #5a2ca0;
+}
+.sso-status-pill.is-pending {
+  background: rgba(232, 184, 71, 0.18);
+  color: #7a5a16;
+}
+.sso-status-meta {
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.72);
+  line-height: 1.4;
+}
+.sso-idp-meta {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  color: rgba(36, 21, 56, 0.78);
+  background: rgba(255, 255, 255, 0.55);
+  padding: 2px 6px;
+  border-radius: 4px;
+  word-break: break-all;
+}
+.sso-form-row {
+  display: block;
+  margin: 0 0 16px;
+}
+.sso-form-row label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.sso-form-row textarea,
+.sso-form-row input[type="file"] {
+  width: 100%;
+  min-height: 180px;
+  padding: 12px 14px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid rgba(102, 51, 153, 0.18);
+  border-radius: 8px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.sso-form-row textarea:focus,
+.sso-form-row input[type="file"]:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.12);
+}
+.sso-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.sso-actions .btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sso-status {
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.72);
+  min-height: 18px;
+}
+.sso-status.is-error {
+  color: #b1315a;
+}
+.sso-status.is-success {
+  color: #1f6f4a;
+}
+.sso-sp-metadata {
+  margin-top: 18px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px dashed rgba(102, 51, 153, 0.22);
+  border-radius: 10px;
+}
+.sso-sp-metadata h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sso-sp-metadata p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: rgba(36, 21, 56, 0.72);
+}
+.sso-sp-metadata pre {
+  margin: 0 0 12px;
+  padding: 12px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid rgba(102, 51, 153, 0.12);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 240px;
+  overflow: auto;
+}
+.sso-break-glass-note {
+  margin-top: 18px;
+  padding: 12px 14px;
+  background: rgba(232, 184, 71, 0.12);
+  border: 1px solid rgba(232, 184, 71, 0.28);
+  border-radius: 10px;
+  font-size: 13px;
+  color: #5a4214;
+  line-height: 1.5;
+}
+.sso-break-glass-note strong {
+  color: #5a4214;
+  font-weight: 600;
+}
+
 /* v2 M2+ H7c.3b (2026-08-16) — The customer portal
    sub-section in the customer popup. Two buttons sit
    side-by-side: the toggle (Enable / Disable) and the
