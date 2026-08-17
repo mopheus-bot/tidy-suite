@@ -2337,6 +2337,117 @@ export const serviceProviderSessions = sqliteTable(
   })
 );
 
+// ---- §L.5 service_provider_clock_events — the SP's clock-in/out state ----
+
+/**
+ * v2 M2+ H2f.1 (2026-08-16) — SP clock events.
+ *
+ * Per DB-HARDEN.md §2.16.1 (H2f plan, locked 2026-08-16):
+ *   The clock-in / clock-out state for an SP's assignment.
+ *   A row is created at clock-in (clock_in_at=now, clock_out_at=NULL)
+ *   and updated at clock-out (clock_out_at=now). The partial UNIQUE
+ *   index on (assignment_id) WHERE clock_out_at IS NULL enforces
+ *   "only one open clock event per assignment" — the second
+ *   clock-in attempt gets a 409.
+ *
+ * Why a new table (not audit-log-derived):
+ *   Owners need to answer "what did Mike do on Tuesday at
+ *   123 Main St?" in one indexed query, not by parsing
+ *   JSON from the audit log. The audit log stays for
+ *   compliance; this table is for product analytics + the
+ *   operator's "verify what was done" view (H3 will use
+ *   it as the primary clock-events source).
+ *
+ * Denormalized fields (org_id, building_id):
+ *   - org_id: per-org + per-day queries (the H3 hot path)
+ *   - building_id: per-building + per-day queries
+ *   Without the denormalization, the query would JOIN
+ *   through service_providers + service_provider_assignments
+ *   + the polymorphic job table (schedule_entries OR bids).
+ *   With it, the query is a single-table scan.
+ *
+ * Migration 0052.
+ */
+export const serviceProviderClockEvents = sqliteTable(
+  'service_provider_clock_events',
+  {
+    id: text('id').primaryKey(),
+    serviceProviderId: text('service_provider_id')
+      .notNull()
+      .references(() => serviceProviders.id, { onDelete: 'cascade' }),
+    serviceProviderAssignmentId: text('service_provider_assignment_id')
+      .notNull()
+      .references(() => serviceProviderAssignments.id, { onDelete: 'cascade' }),
+    /** Denormalized for fast org-scoped queries. */
+    orgId: text('org_id').notNull(),
+    /**
+     * Denormalized building_id. Nullable because the
+     * clock event is created from the assignment; the
+     * route handler resolves the building at insert time.
+     * For jobs without a building (rare — the UI enforces
+     * buildingId on bid/creation), the value is null.
+     */
+    buildingId: text('building_id'),
+    /** Polymorphic job reference. Mirrors service_provider_assignments. */
+    jobType: text('job_type', {
+      enum: ['cleaning', 'maintenance', 'inspection', 'other'],
+    }).notNull(),
+    jobId: text('job_id').notNull(),
+    /** Set at insert (clock-in time). Always non-null. */
+    clockInAt: integer('clock_in_at', { mode: 'timestamp_ms' }).notNull(),
+    /** NULL while the event is open. Set on clock-out. */
+    clockOutAt: integer('clock_out_at', { mode: 'timestamp_ms' }),
+    /**
+     * Source of the event. v1 only has 'sp_manual' (the
+     * SP clicked the button). Future 'system' (auto-clock
+     * on geofence enter) or 'admin' (org admin adjusted)
+     * are possible.
+     */
+    source: text('source', {
+      enum: ['sp_manual', 'system', 'admin'],
+    })
+      .notNull()
+      .default('sp_manual'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    /**
+     * Partial UNIQUE on (assignment_id) WHERE clock_out_at IS NULL.
+     * Enforces "only one open clock event per assignment."
+     * The second clock-in attempt fails with a UNIQUE
+     * violation; the route handler catches it and
+     * surfaces a 409. Mirrors the H2c UNIQUE pattern
+     * on service_provider_assignments.
+     *
+     * Drizzle's uniqueIndex doesn't support partial indexes
+     * directly; we use `sql` for the WHERE clause.
+     */
+    openUnique: uniqueIndex('service_provider_clock_events_open_unique')
+      .on(t.serviceProviderAssignmentId)
+      .where(sql`clock_out_at IS NULL`),
+    /** "Show me all clock events for this SP" hot path. */
+    spIdx: index('service_provider_clock_events_sp_id_idx').on(t.serviceProviderId),
+    /** "Latest event for this assignment" hot path (the GET endpoint). */
+    assignmentIdx: index('service_provider_clock_events_assignment_id_idx').on(
+      t.serviceProviderAssignmentId
+    ),
+    /** "Per-org per-day" H3 hot path. */
+    orgClockInIdx: index('service_provider_clock_events_org_clock_in_idx').on(
+      t.orgId,
+      t.clockInAt
+    ),
+    /** "Per-building per-day" report hot path. */
+    buildingClockInIdx: index(
+      'service_provider_clock_events_building_clock_in_idx'
+    ).on(t.buildingId, t.clockInAt),
+  })
+);
+
 // ============================================================================
 // §M. Customer portal (H7 in DB-HARDEN)
 // ============================================================================

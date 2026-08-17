@@ -141,7 +141,25 @@ export const requireServiceProvider: MiddlewareHandler<SpAuthContext> = async (
   // touch happens in the background. If it fails, the
   // session is still valid (we just don't update the
   // last_active_at until the next request).
-  c.executionCtx?.waitUntil(touchSpSession(db, cookieValue));
+  //
+  // v2 M2+ H2f.1 hotfix (2026-08-16) — c.executionCtx is
+  // a Hono GETTER that THROWS "This context has no
+  // ExecutionContext" when the context doesn't have one
+  // (e.g. when called via spAuth.fetch() in the H2f.1 page
+  // wrapper). The `?.` operator doesn't help because the
+  // getter throws instead of returning undefined. The
+  // fix: try/catch and fall back to a no-op stub. The
+  // touch is best-effort anyway (the session is still
+  // valid if it fails) — losing the touch update for
+  // spAuth.fetch() calls is acceptable.
+  try {
+    c.executionCtx.waitUntil(touchSpSession(db, cookieValue));
+  } catch {
+    // No ExecutionContext (called via spAuth.fetch from
+    // a page handler). The touch update is skipped; the
+    // session still works, the last_active_at just
+    // doesn't get refreshed for this request.
+  }
 
   await next();
   return;
