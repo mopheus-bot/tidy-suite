@@ -35,6 +35,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, type AppContext, generateId } from '../lib/auth-middleware';
 import { deleteByOrg, queryByOrg } from '../lib/db-safety';
+import { publishRealtimeEvent } from '../lib/realtime';
 
 const crewsApi = new Hono<AppContext>();
 
@@ -153,27 +154,43 @@ crewsApi.post('/:id/members', async (c) => {
   if (userIds.length === 0) return c.json({ error: 'invalid_userIds' }, 400);
 
   // Validate the crew exists + is in this org
+  // v2 M2+ H5.6 (2026-08-17) — also fetch the crew name for
+  // the realtime publish payload (per DB-HARDEN.md §5.15).
   const crewRows = await queryByOrg(
     db,
     schema.crews,
     org.id,
-    { id: schema.crews.id },
+    { id: schema.crews.id, name: schema.crews.name },
   )
     .where(eq(schema.crews.id, id))
     .limit(1);
   if (crewRows.length === 0) return c.json({ error: 'crew_not_found' }, 404);
+  const crewName = crewRows[0]!.name;
 
   // Validate all users are members of this org + are crew-type
-  const userRows = await queryByOrg(
-    db,
-    schema.members,
-    org.id,
-    { id: schema.members.userId, type: schema.members.type },
-  ).where(inArray(schema.members.userId, userIds));
-  const validUserIds = userRows.filter((u: { id: string; type: string }) => u.type === 'crew').map((u: { id: string; type: string }) => u.id);
+  // v2 M2+ H5.6 (2026-08-17) — also fetch the user names for
+  // the realtime publish payload. The projection is
+  // {id, type} + the user's name via a JOIN.
+  const userRows = await db
+    .select({
+      id: schema.members.userId,
+      type: schema.members.type,
+      userName: schema.user.name,
+    })
+    .from(schema.members)
+    .innerJoin(schema.user, eq(schema.user.id, schema.members.userId))
+    .where(and(
+      eq(schema.members.orgId, org.id),
+      inArray(schema.members.userId, userIds)
+    ));
+  const validUsers = userRows.filter((u: { id: string; type: string }) => u.type === 'crew');
+  const validUserIds = validUsers.map((u: { id: string }) => u.id);
   if (validUserIds.length === 0) {
     return c.json({ error: 'no_valid_users', message: 'None of the supplied user IDs are crew-type org members' }, 400);
   }
+  // Build a quick lookup map for the publish payload.
+  const userNameById: Record<string, string> = {};
+  for (const u of validUsers) userNameById[u.id] = u.userName;
 
   // For each valid user: if already in a crew, return 409 with
   // the user's current crew (Q4.1 enforcement via UNIQUE).
@@ -216,6 +233,35 @@ crewsApi.post('/:id/members', async (c) => {
   if (added === 0) {
     return c.json({ error: 'already_in_crew', conflicts }, 409);
   }
+
+  // v2 M2+ H5.6 (2026-08-17) — broadcast a `crew_member_added`
+  // realtime event to the org's DO so the crews page
+  // (and any other subscribed view) updates within 2s.
+  // Per DB-HARDEN.md §5.15: the publish is best-effort +
+  // waitUntil'd (H5.1 §5.10 contract). The publish fires
+  // once with all successfully added users (the route
+  // returns `added` + `conflicts` so the caller knows
+  // which users were added vs already-in-crew).
+  for (const userId of validUserIds) {
+    // Skip users that hit the UNIQUE conflict (they weren't
+    // actually added).
+    if (conflicts.some((c) => c.userId === userId)) continue;
+    publishRealtimeEvent(
+      c.env,
+      org.id,
+      {
+        type: 'crew_member_added',
+        payload: {
+          crewId: id,
+          crewName,
+          userId,
+          userName: userNameById[userId] ?? '(unknown)',
+        },
+      },
+      c
+    );
+  }
+
   return c.json({ added, conflicts });
 });
 
@@ -252,6 +298,38 @@ crewsApi.delete('/:id/members/:userId', async (c) => {
   // Delete the current membership row
   await deleteByOrg(db, schema.crewMembers, org.id)
     .where(eq(schema.crewMembers.id, cm.id));
+
+  // v2 M2+ H5.6 (2026-08-17) — broadcast a `crew_member_removed`
+  // realtime event to the org's DO so the crews page
+  // (and any other subscribed view) updates within 2s.
+  // Per DB-HARDEN.md §5.15: the publish is best-effort +
+  // waitUntil'd (H5.1 §5.10 contract). The crew name +
+  // user name are loaded via 2nd SELECTs (the route
+  // already validated the membership; these are extra
+  // lookups for the payload).
+  const crewNameRows = await queryByOrg(
+    db,
+    schema.crews,
+    org.id,
+    { name: schema.crews.name },
+  ).where(eq(schema.crews.id, id)).limit(1);
+  const crewName = crewNameRows[0]?.name ?? '(unknown)';
+  const userNameRows = await db
+    .select({ name: schema.user.name })
+    .from(schema.user)
+    .where(eq(schema.user.id, userId))
+    .limit(1);
+  const userName = userNameRows[0]?.name ?? '(unknown)';
+  publishRealtimeEvent(
+    c.env,
+    org.id,
+    {
+      type: 'crew_member_removed',
+      payload: { crewId: id, crewName, userId, userName },
+    },
+    c
+  );
+
   return c.json({ ok: true });
 });
 

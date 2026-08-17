@@ -52,6 +52,7 @@ import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderUpgradeStub } from '../lib/upgrade-stub';
+import { crewsRealtimeScript } from '../lib/realtime-client';
 import {
   renderEntityPopup,
   renderEntityNameField,
@@ -309,6 +310,12 @@ function renderCrewsPage(opts: RenderOpts): string {
         <p class="page-sub">Who's on which crew this week. Week of ${escape(weekStartLabel)}.</p>
       </div>
       <div class="action-bar">
+        ${'' /* v2 M2+ H5.6 (2026-08-17) — crews page realtime
+          status pill. Updated by the inline
+          `crewsRealtimeScript()` below as the EventSource
+          state changes (connecting / open / closed). Per
+          DB-HARDEN.md §5.15. */}
+        <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
         <a class="btn btn-primary" href="#" data-action="new-crew">+ New crew</a>
         <a class="btn" href="/app/team/dispatch">Open dispatch</a>
       </div>
@@ -549,6 +556,8 @@ function renderCrewsPage(opts: RenderOpts): string {
       });
     })();
   </script>
+
+    ${crewsRealtimeScript()}
   `;
 
   return body;
