@@ -2285,7 +2285,7 @@ Each has a code comment explaining WHY the raw query is legitimate.
 | H4.5.5 (INSERT pattern) | ✅ SHIPPED 2026-08-17 | `ci-guard-raw-queries.ts` |
 | H4.5.6 (`/* @allow-raw */` escape) | ✅ SHIPPED 2026-08-17 | Q4.1 lock-in now actually delivered |
 | H4.5.7 (12-table allowlist) | ✅ SHIPPED 2026-08-17 | +7 tables (organizations + 6 auth/session/templates) |
-| H4.5.8 (Migration 0059) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | 36 BEFORE UPDATE triggers live on prod; `verify-h4-5-update-trigger-guards.cjs` passes (placeholder; will run as part of the deploy) |
+| H4.5.8 (Migration 0059) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | 36 BEFORE UPDATE triggers live on prod; `verify-h4-5-update-trigger-guards.cjs` 8/8 PASS (sample trigger names match, NULL org_id UPDATE rejected on members + bids, legitimate UPDATE succeeds, org_id unchanged after negative test, cleanup works) |
 
 **Cross-project lessons (saved to agent memory):**
 - **Don't say "polish" to dismiss defense-in-depth work.** The user explicitly pushed back on "skip the polish" and the re-audit found 5 real gaps, not cosmetic concerns. A defense-in-depth guardrail that misses half the patterns it was designed for isn't polish — it's incomplete. The lesson: when closing a stream, audit what the guard is NOT seeing, not just what it is. Blind spots are real gaps.
@@ -4109,13 +4109,30 @@ This is the closeout for the day's work. The doc is the source of truth — this
 6. **H9** — Notification system (bell + `/app/notifications` + 11 trigger sources). Parallel with H5 + H8. ~1-2 weeks.
 7. **H10** — Onboarding flow (5-step guided tour). Parallel with H8. ~1 week.
 
+### Session closeout 2026-08-17 02:20 EDT (H4.5 deploy + verify)
+
+H4.5 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The H4.5 closeout (extended CI guard + 36 BEFORE UPDATE triggers on prod) is the second pass on the H4 stream — the first pass (H4.1-H4.4) was closed earlier today but the user pushed back on the "skip the polish" recommendation and a re-audit found 5 real defense-in-depth gaps. H4.5 is the closeout for those gaps.
+
+**Deploy sequence (2026-08-17 02:18-02:19 EDT):**
+- `pnpm exec wrangler d1 migrations apply tidy-prod --remote` — 36 commands, ~6.4ms (pure CREATE TRIGGER, no ALTER, no D1 gotcha this time)
+- `node scripts/verify-h4-5-update-trigger-guards.cjs` — **8/8 PASS** (36 UPDATE triggers + 72 total + sample names match + NULL org_id UPDATE rejected on members + bids + legitimate UPDATE succeeds + org_id unchanged + cleanup works)
+
+**No first-deploy hotfixes** — the 0058 gotcha (D1 doesn't support `ADD CONSTRAINT`) was already learned and avoided in 0059 (we wrote 0059 as `CREATE TRIGGER` from the start, not `ALTER TABLE ... ADD CONSTRAINT`).
+
+**Final state:**
+- **Tests:** 1753/1753 pass (1742 → 1753, +11: 1 db-safety fields-arg + 5 CI guard H4.5 + 5 migration 0059 source-read)
+- **CI guard:** 0 offenders across 144 .ts files (118 allowed + 4 escaped via `/* @allow-raw */`)
+- **DB:** 72 org_id trigger guards live on prod (36 INSERT from 0058 + 36 UPDATE from 0059)
+- **App:** v0.10.5 on tidyhq.app (no Worker redeploy needed; 0059 is D1-only)
+- **H4 + H4.5 streams: CLOSED**
+
 ### Session closeout 2026-08-17 01:35 EDT (H4.1 + H4.2)
 
 This doc covers the full v2 M2+ milestone scope. As of 2026-08-17 01:35 EDT:
 
 - **H0 ✅** (RBAC), **H1 ✅** (7/7 slices + hotfix), **H2 ✅** (6/6 slices, all deployed), **H3 ✅** (2/2 slices — H3a activity feed + page, H3b CSV export + 24-month retention — both SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-16), **H4 ✅ + H4.5 ✅** (4/4 + 8/8 sub-slices — H4.1 helpers, H4.2 36 INSERT trigger guards on prod, H4.3 refactor 24 sites, H4.4 CI guard wired into pnpm test, **H4.5: extended Pattern 1 (typed selects), cron.ts in SCAN_FILES, INSERT pattern, `/* @allow-raw */` escape hatch, 12-table allowlist, helper `fields` arg, refactor 7 typed selects, migration 0059 (36 UPDATE trigger guards DEPLOYED on prod) — **H4 + H4.5 streams CLOSED**), **H7 ✅** (20 sub-slices across H7a-H7d.10 + H7d.10 polish, all DEPLOYED on 2026-08-16 + 2026-08-17), **H8 side-slice ✅** (Tidy-branded auth-required page, deployed).
-- **App v0.10.5** on `tidyhq.app` (live Worker `cf286605-…` from the 2026-08-17 H7d.10 deploy; the H4.1 + H4.2 + H4.5 changes are pure helpers + D1 migration + CI guard, no Worker redeploy needed; H4.3 + H4.4 are pure code, no deploy needed; the 0059 migration is D1-only, no Worker redeploy needed). **1753/1753 tests pass; 0 lint errors.** All H7x + H3 + H7d.10 + H4.2 + H4.5 live-verifies green (`verify-h4-2-org-id-trigger-guards.cjs` 7/7 PASS, `verify-h4-5-update-trigger-guards.cjs` 5/5 PASS — both post-deploy).
-- **H4 stream CLOSED 2026-08-17** (4/4 slices: H4.1 helpers, H4.2 36 INSERT trigger guards DEPLOYED on prod + query_guard_audit table, H4.3 refactor 24 sites, H4.4 CI guard wired into `pnpm test`). **H4.5 stream CLOSED 2026-08-17** (8/8 sub-slices: extended Pattern 1 + cron.ts scan + INSERT pattern + `/* @allow-raw */` escape + 12-table allowlist + helper `fields` arg + refactor 7 typed selects + migration 0059 (36 UPDATE trigger guards DEPLOYED on prod)). The H4.1 + H4.2 deploy sequence was: pre-deploy audit (1 verify-test template + 4 test webhooks cleaned up) → `pnpm exec wrangler d1 migrations apply tidy-prod --remote` (0058, 40 commands) → `node scripts/verify-h4-2-org-id-trigger-guards.cjs` (7/7 PASS). The H4.5 deploy sequence: → `pnpm exec wrangler d1 migrations apply tidy-prod --remote` (0059, 36 commands) → `node scripts/verify-h4-5-update-trigger-guards.cjs` (5/5 PASS). The first H4.2 deploy attempt hit a D1 gotcha: `ALTER TABLE ... ADD CONSTRAINT` is NOT supported. Switched to BEFORE INSERT triggers; the D1 gotcha + the trigger approach is locked in commit `d8f0070` and the test file. The H4.4 CI guard's first run caught 3 real offenders in `api-crews.ts` (multi-line `db.select() / .from(...)` patterns that the H4.3 single-line grep missed); the H4.5 guard's first run with the extended patterns caught 24 real offenders (then 7, then 4, then 0) — the extended CI guard was the load-bearing piece of H4.5.
+- **App v0.10.5** on `tidyhq.app` (live Worker `cf286605-…` from the 2026-08-17 H7d.10 deploy; the H4.1 + H4.2 + H4.5 changes are pure helpers + D1 migration + CI guard, no Worker redeploy needed; H4.3 + H4.4 are pure code, no deploy needed; the 0059 migration is D1-only, no Worker redeploy needed). **1753/1753 tests pass; 0 lint errors.** All H7x + H3 + H7d.10 + H4.2 + H4.5 live-verifies green (`verify-h4-2-org-id-trigger-guards.cjs` 7/7 PASS, `verify-h4-5-update-trigger-guards.cjs` 8/8 PASS — both post-deploy).
+- **H4 stream CLOSED 2026-08-17** (4/4 slices: H4.1 helpers, H4.2 36 INSERT trigger guards DEPLOYED on prod + query_guard_audit table, H4.3 refactor 24 sites, H4.4 CI guard wired into `pnpm test`). **H4.5 stream CLOSED 2026-08-17** (8/8 sub-slices: extended Pattern 1 + cron.ts scan + INSERT pattern + `/* @allow-raw */` escape + 12-table allowlist + helper `fields` arg + refactor 7 typed selects + migration 0059 (36 UPDATE trigger guards DEPLOYED on prod)). The H4.1 + H4.2 deploy sequence was: pre-deploy audit (1 verify-test template + 4 test webhooks cleaned up) → `pnpm exec wrangler d1 migrations apply tidy-prod --remote` (0058, 40 commands) → `node scripts/verify-h4-2-org-id-trigger-guards.cjs` (7/7 PASS). The H4.5 deploy sequence: → `pnpm exec wrangler d1 migrations apply tidy-prod --remote` (0059, 36 commands, ~6.4ms) → `node scripts/verify-h4-5-update-trigger-guards.cjs` (8/8 PASS). The first H4.2 deploy attempt hit a D1 gotcha: `ALTER TABLE ... ADD CONSTRAINT` is NOT supported. Switched to BEFORE INSERT triggers; the D1 gotcha + the trigger approach is locked in commit `d8f0070` and the test file. The H4.4 CI guard's first run caught 3 real offenders in `api-crews.ts` (multi-line `db.select() / .from(...)` patterns that the H4.3 single-line grep missed); the H4.5 guard's first run with the extended patterns caught 24 real offenders (then 7, then 4, then 0) — the extended CI guard was the load-bearing piece of H4.5.
 - **H5 → H6** (Realtime + RLS recheck) round out the multi-tenant hardening sequence.
 - **H8 (email preview) + H9 (notifications) + H10 (onboarding)** are parallel-able UX expansion streams.
 
