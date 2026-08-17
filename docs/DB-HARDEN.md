@@ -6125,7 +6125,7 @@ H5.4.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The third H5.X.1 sub
 
 The JS wire (row insert + row update + bid callout update + overview funnel/list update) is browser-only, not curl-assertable. A real browser session would see all 4 affordances within 2s of the corresponding API call. The 42 source-read tests prove the JS wire + the page-handler context + the GET endpoint contracts. The contract is the combination of publish + JS wire + the spec.
 
-**What ships in H5.4.1 (this commit, `<H5.4.1-commit-sha>`):**
+**What ships in H5.4.1 (this commit, `f05d304`):**
 
 - **The H5.4.1 prospect list subscription is expanded in `prospectsRealtimeScript`** (`app/src/lib/realtime-client.ts`):
   - The H5.4 v1 IIFE is extended with 6 from-scratch helpers (no popup IIFE to expose — the H5.2.1 from-scratch pattern):
@@ -6192,7 +6192,7 @@ The 100-200ms fetch latency is acceptable for both the row update and the bid ca
 
 **Why H5.4.1 is the right third H5.X.1 sub-slice:** the prospect list is the third-most operationally visible realtime surface. The H5.2.1 + H5.3.1 + H5.4.1 together cover the "row update" (H5.2.1) + "row insert + cross-column move" (H5.3.1) + "row insert + row update with filter/search/sort + bid event subscription + overview dashboard" (H5.4.1) patterns. The H5.4.1 from-scratch pattern is reusable for the H5.6.1 (crews page) sub-slice (which may also need from-scratch). The H5.5.1 (customer popup) sub-slice uses the H5.3.1 expose-and-wire pattern (the customer popup has v0.12.14 in-place update machinery).
 
-**H5.4.1 commits:** 1 (`<H5.4.1-commit-sha>` — the code + tests + verify script + spec + closeout, all bundled to keep the H5.4.1 closeout atomic). Total: 1 commit for H5.4.1.
+**H5.4.1 commits:** 1 (`f05d304` — the code + tests + verify script + spec + closeout, all bundled to keep the H5.4.1 closeout atomic). Total: 1 commit for H5.4.1.
 
 ### End-of-day closeout (2026-08-17 15:15 EDT)
 
