@@ -33,6 +33,7 @@ import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier, type Role } fro
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup } from '../lib/entity-popup';
 import { renderUpgradeStub } from '../lib/upgrade-stub';
+import { dispatchRealtimeScript } from '../lib/realtime-client';
 import {
   buildScheduleEntryPopupConfig,
   schedulePopupScript,
@@ -236,6 +237,13 @@ function renderTeamDispatchPage(opts: {
           <p class="page-sub">${entries.length === 0 ? 'See who&rsquo;s working where.' : `${entries.length} ${entries.length === 1 ? 'job' : 'jobs'} this week across ${crewMembers.length} ${crewMembers.length === 1 ? 'crew member' : 'crew members'}.`}</p>
         </div>
         <div class="action-bar">
+          ${'' /* v2 M2+ H5.2 (2026-08-17) — dispatch board realtime status
+            pill. The pill is updated by the inline
+            `dispatchRealtimeScript()` below as the EventSource
+            state changes (connecting / open / closed). Per
+            DB-HARDEN.md §5.11. The topbar-wide "Live" pill is
+            H5.7 polish. */}
+          <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
           <a class="btn btn-primary" href="${basePath}?new=1" data-entity-new="scheduleEntry">+ New entry</a>
         </div>
       </div>
@@ -469,6 +477,7 @@ function renderTeamDispatchPage(opts: {
 
     ${schedulePopupScript()}
     ${schedulePopupPageScript({ targetPath: basePath })}
+    ${dispatchRealtimeScript()}
   `;
 
   return renderShell({

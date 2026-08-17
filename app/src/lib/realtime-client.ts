@@ -154,6 +154,116 @@ export function connectRealtimeStream(
   };
 }
 
+// -----------------------------------------------------------------------------
+// v2 M2+ H5.2 (2026-08-17) — Dispatch board realtime script
+// -----------------------------------------------------------------------------
+//
+// Per DB-HARDEN.md §5.11 (H5.2 spec): the dispatch board page
+// (`/app/team/dispatch`) subscribes to `crew_clock_in` +
+// `crew_clock_out` events and shows a toast for each. The
+// page also renders a `.realtime-status` pill in the header
+// (3 states: open / connecting / closed).
+//
+// The pattern: a string of inline JS that the page handler
+// inlines into the rendered HTML. Same approach as
+// `entityPopupScript` in `lib/entity-popup.ts` — a small
+// IIFE that wires the EventSource + the handlers, then
+// returns a cleanup hook for `pagehide` (bfcache safety per
+// the H1c bfcache lesson).
+//
+// Why a STRING, not a separate .js file:
+//   - The page is server-rendered HTML (no React/JSX). The
+//     existing popup pattern uses inline `<script>` blocks
+//     (e.g. `schedulePopupScript()` in the dispatch page).
+//     Adding a separate static asset requires wrangler
+//     asset config + a cache-bust strategy. The inline
+//     string keeps the page self-contained.
+//   - The script is tiny (~50 lines). The maintenance cost
+//     of inlining is low.
+//
+// Usage in a page handler:
+//   const body = `
+//     ...
+//     <span class="realtime-status" data-state="connecting">○ Reconnecting…</span>
+//     ...
+//     ${dispatchRealtimeScript()}
+//   `;
+
+/**
+ * Render the inline `<script>` for the dispatch board's
+ * realtime subscription. The script:
+ *   1. Connects to `/api/realtime/stream` via EventSource.
+ *   2. On `crew_clock_in` event, shows a toast "{userName} clocked in to a job".
+ *   3. On `crew_clock_out` event, shows a toast "{userName} clocked out".
+ *   4. Updates the FIRST `.realtime-status` element's `data-state`
+ *      attribute as the EventSource state changes.
+ *   5. Closes the EventSource on `pagehide` (bfcache safety — the
+ *      H1c bfcache lesson).
+ *
+ * The script is a single IIFE — no globals leak into the
+ * page's other scripts.
+ */
+export function dispatchRealtimeScript(): string {
+  return `
+<script>
+(function () {
+  // v2 M2+ H5.2 (2026-08-17) — dispatch board realtime subscription.
+  // Per DB-HARDEN.md §5.11: subscribe to crew_clock_in +
+  // crew_clock_out, show a toast for each, update the
+  // .realtime-status pill state.
+  var pill = document.querySelector('.realtime-status');
+  function setState(s) {
+    if (!pill) return;
+    pill.setAttribute('data-state', s);
+    if (s === 'open') pill.textContent = '\\u25CF Live';
+    else if (s === 'connecting') pill.textContent = '\\u25CB Connecting…';
+    else pill.textContent = '\\u25CB Reconnecting…';
+  }
+  setState('connecting');
+
+  // The EventSource auto-reconnects on transient disconnect.
+  // Per §5.5 + the §5 Q5.3 trade-off, we don't persist missed
+  // events — a page reload shows the current state via the
+  // regular REST endpoints.
+  var es = new EventSource('/api/realtime/stream');
+
+  es.addEventListener('open', function () { setState('open'); });
+  es.addEventListener('error', function () { setState('closed'); });
+
+  es.addEventListener('message', function (e) {
+    var data = e.data;
+    if (typeof data !== 'string') return;
+    var ev;
+    try { ev = JSON.parse(data); } catch (_) { return; }
+    if (!ev || typeof ev !== 'object') return;
+
+    // Only handle the H5.2 events (clock in/out). Other event
+    // types (bid_*, prospect_*, contract_*, crew_member_*) are
+    // for H5.3-N pages; the dispatch page ignores them.
+    if (ev.type === 'crew_clock_in' && ev.payload && ev.payload.userName) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast(ev.payload.userName + ' clocked in to a job', 'success');
+      }
+    } else if (ev.type === 'crew_clock_out' && ev.payload && ev.payload.userName) {
+      if (typeof window.tidyToast === 'function') {
+        window.tidyToast(ev.payload.userName + ' clocked out', 'info');
+      }
+    }
+  });
+
+  // bfcache safety — the H1c bfcache lesson. When the page is
+  // hidden (pagehide fires on bfcache store, tab close, nav
+  // away), close the EventSource so the runtime can GC the
+  // connection. EventSource auto-reconnects on show, but the
+  // explicit close is cleaner + reduces D1/DO churn.
+  window.addEventListener('pagehide', function () {
+    try { es.close(); } catch (_) { /* noop */ }
+  });
+})();
+</script>
+`.trim();
+}
+
 // Re-export the event types so the page-side scripts
 // don't have to import from `lib/realtime` separately.
 // (This keeps the import surface for page-side code to
