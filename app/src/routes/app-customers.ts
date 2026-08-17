@@ -454,7 +454,15 @@ appCustomers.get('/', async (c) => {
             <button type="button" class="profile-form-add" data-popup="buildings-add">+ Add building</button>
           </div>
           <div class="form-section" data-popup="contracts-section" hidden>
-            <div class="form-section-label">Active contracts</div>
+            ${'' /* v2 M2+ H5.5.1 (2026-08-17) — contract count
+              badge. The server renders an initial placeholder
+              "(0)" — the script updates it to the actual
+              count from data-customer-contracts when the
+              popup opens (the script also uses this badge
+              element as the target for live updates on
+              contract_created events). Per DB-HARDEN.md
+              §5.20. */}
+            <div class="form-section-label">Active contracts <span class="muted" data-popup="contracts-count">(0)</span></div>
             <div class="form-section-hint" data-popup="contracts-empty">No contracts yet for this customer.</div>
             <ul class="customer-contracts-list" data-popup="contracts-list" hidden></ul>
             <a class="profile-form-add" data-popup="contracts-see-all" href="#" hidden>See all contracts →</a>
@@ -782,6 +790,15 @@ appCustomers.get('/', async (c) => {
                 cSeeAll.setAttribute('href', '/app/customers/contracts?customer=' + encodeURIComponent(card.getAttribute('data-entity-id') || ''));
               }
             }
+            // v2 M2+ H5.5.1 (2026-08-17) — update the count
+            // badge in the "Active contracts" header. The
+            // server renders "(0)" as the initial value; the
+            // script sets it to the actual count when the
+            // popup opens. The H5.5.1 helper
+            // (window.__customerPopup.updateContractCount)
+            // increments it on contract_created events.
+            var cCount = document.querySelector('.entity-popup-card [data-popup="contracts-count"]');
+            if (cCount) cCount.textContent = '(' + contracts.length + ')';
           }
           // v2 M1 PR4.3 — listen for contract-popup events so the
           // customer popup can refresh in place after a contract is
@@ -810,6 +827,190 @@ appCustomers.get('/', async (c) => {
             window.openContractPopup(id);
           }
         });
+
+        // v2 M2+ H5.5.1 (2026-08-17) — customer popup helpers exposed
+        // as window.__customerPopup so the customersRealtimeScript
+        // IIFE in lib/realtime-client.ts can call them on
+        // contract_created + contract_renewed events. Per
+        // DB-HARDEN.md §5.20 (H5.5.1 spec).
+        //
+        // The 4 helpers:
+        //   prependContractItem(contract) — build a <li
+        //     class="customer-contract-item"> + prepend to the
+        //     "Active contracts" list + hide the empty hint +
+        //     show the list + show the "See all" link +
+        //     increment the count badge + pulse.
+        //   updateContractItem(contractId, contract) — find the
+        //     matching row + update the name + date range +
+        //     status pill + pulse.
+        //   pulseContractItem(contractId) — find the matching
+        //     row + pulse (used when the renewal is for a
+        //     contract beyond the top 3 — the row isn't in the
+        //     list, so no update, just a no-op).
+        //   updateContractCount(delta) — update the count badge
+        //     in the "Active contracts" header.
+        //
+        // All 4 helpers are wrapped in try/catch (the H5.2.1 +
+        // H5.4.1 pattern) so a buggy helper doesn't break the
+        // SSE wire.
+
+        // Helper: build the contract item HTML. Mirrors the
+        // server-side render in this same IIFE (line 770-778).
+        // Includes the daysBadge() helper (defined above) +
+        // fmtDate() + fmtDateRange() helpers.
+        function buildContractItemHtml(c) {
+          if (!c) return '';
+          var name = c.name || 'Untitled contract';
+          var status = c.status || 'active';
+          var daysToExpiry = (typeof c.daysToExpiry === 'number') ? c.daysToExpiry : null;
+          var startMs = c.startDate ? (typeof c.startDate === 'number' ? c.startDate : new Date(c.startDate).getTime()) : null;
+          var endMs = c.endDate ? (typeof c.endDate === 'number' ? c.endDate : new Date(c.endDate).getTime()) : null;
+          var dateRange = '';
+          if (startMs && endMs) {
+            dateRange = fmtDate(startMs) + ' — ' + fmtDate(endMs);
+          } else if (startMs && !endMs) {
+            dateRange = fmtDate(startMs) + ' — open-ended';
+          } else if (!startMs && endMs) {
+            dateRange = '— — ' + fmtDate(endMs);
+          } else {
+            dateRange = 'no dates set';
+          }
+          return '<li class="customer-contract-item" data-action="open-customer-contract" data-contract-id="' + escape(c.id) + '">' +
+            '<div class="customer-contract-main">' +
+              '<div class="customer-contract-name">' + escape(name) + '</div>' +
+              '<div class="customer-contract-meta">' + escape(dateRange) + '</div>' +
+            '</div>' +
+            '<div class="customer-contract-status">' + daysBadge(daysToExpiry, status) + '</div>' +
+          '</li>';
+        }
+
+        function prependContractItem(c) {
+          try {
+            var cList = document.querySelector('.entity-popup-card [data-popup="contracts-list"]');
+            var cEmpty = document.querySelector('.entity-popup-card [data-popup="contracts-empty"]');
+            var cSeeAll = document.querySelector('.entity-popup-card [data-popup="contracts-see-all"]');
+            var html = buildContractItemHtml(c);
+            if (!html) return;
+            // Use DOMParser (the H5.4.1 pattern) to parse the HTML
+            // string. A <template> element's content is a
+            // DocumentFragment, not a single <li>.
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            var newRow = doc.body.firstChild;
+            if (!newRow) return;
+            if (cList) {
+              // If the list has >3 rows, the list is capped at 3
+              // (the top 3 by createdAt). The new contract is
+              // prepended + the oldest is removed (the page
+              // renders only the top 3 by createdAt desc).
+              cList.insertBefore(newRow, cList.firstChild);
+              while (cList.children.length > 3) {
+                cList.removeChild(cList.lastChild);
+              }
+              cList.hidden = false;
+            }
+            if (cEmpty) cEmpty.hidden = true;
+            if (cSeeAll) cSeeAll.hidden = false;
+            // Increment the count badge.
+            updateContractCount(1);
+            // Pulse the new row (reflow trick).
+            newRow.classList.remove('live-pulse');
+            void newRow.offsetWidth;
+            newRow.classList.add('live-pulse');
+          } catch (_) { /* noop */ }
+        }
+
+        function updateContractItem(contractId, c) {
+          try {
+            if (!c) return;
+            var row = document.querySelector(
+              '[data-action="open-customer-contract"][data-contract-id="' + contractId + '"]'
+            );
+            if (!row) return;
+            // Update the name + date range + status pill.
+            var nameEl = row.querySelector('.customer-contract-name');
+            if (nameEl) nameEl.textContent = c.name || 'Untitled contract';
+            var metaEl = row.querySelector('.customer-contract-meta');
+            if (metaEl) {
+              var status = c.status || 'active';
+              var daysToExpiry = (typeof c.daysToExpiry === 'number') ? c.daysToExpiry : null;
+              var startMs = c.startDate ? (typeof c.startDate === 'number' ? c.startDate : new Date(c.startDate).getTime()) : null;
+              var endMs = c.endDate ? (typeof c.endDate === 'number' ? c.endDate : new Date(c.endDate).getTime()) : null;
+              var dateRange = '';
+              if (startMs && endMs) {
+                dateRange = fmtDate(startMs) + ' — ' + fmtDate(endMs);
+              } else if (startMs && !endMs) {
+                dateRange = fmtDate(startMs) + ' — open-ended';
+              } else if (!startMs && endMs) {
+                dateRange = '— — ' + fmtDate(endMs);
+              } else {
+                dateRange = 'no dates set';
+              }
+              metaEl.textContent = dateRange;
+            }
+            var statusEl = row.querySelector('.customer-contract-status');
+            if (statusEl) {
+              statusEl.innerHTML = daysBadge(
+                (typeof c.daysToExpiry === 'number') ? c.daysToExpiry : null,
+                c.status || 'active'
+              );
+            }
+            // Pulse (reflow trick).
+            row.classList.remove('live-pulse');
+            void row.offsetWidth;
+            row.classList.add('live-pulse');
+          } catch (_) { /* noop */ }
+        }
+
+        function pulseContractItem(contractId) {
+          try {
+            var row = document.querySelector(
+              '[data-action="open-customer-contract"][data-contract-id="' + contractId + '"]'
+            );
+            if (!row) return;
+            row.classList.remove('live-pulse');
+            void row.offsetWidth;
+            row.classList.add('live-pulse');
+          } catch (_) { /* noop */ }
+        }
+
+        function updateContractCount(delta) {
+          try {
+            var badge = document.querySelector('.entity-popup-card [data-popup="contracts-count"]');
+            if (!badge) return;
+            var current = parseInt(badge.textContent || '0', 10) || 0;
+            badge.textContent = String(Math.max(0, current + delta));
+          } catch (_) { /* noop */ }
+        }
+
+        // Expose the 4 helpers as window.__customerPopup so the
+        // customersRealtimeScript IIFE in lib/realtime-client.ts
+        // can call them on contract_created + contract_renewed
+        // events. The placeholder block has all 4 functions (so
+        // the SSE script can call them even if it runs before
+        // this IIFE finishes — unlikely, but the guard is
+        // cheap); the real functions are wired at the end of
+        // the IIFE.
+        window.__customerPopup = window.__customerPopup || {};
+        if (!window.__customerPopup.prependContractItem) {
+          window.__customerPopup.prependContractItem = function () { /* placeholder */ };
+        }
+        if (!window.__customerPopup.updateContractItem) {
+          window.__customerPopup.updateContractItem = function () { /* placeholder */ };
+        }
+        if (!window.__customerPopup.pulseContractItem) {
+          window.__customerPopup.pulseContractItem = function () { /* placeholder */ };
+        }
+        if (!window.__customerPopup.updateContractCount) {
+          window.__customerPopup.updateContractCount = function () { /* placeholder */ };
+        }
+        // Wire the real functions (the H5.3.1 expose-and-wire
+        // pattern). The real functions reference the local
+        // functions defined above; the global is a lightweight
+        // IPC for the cross-IIFE SSE wire.
+        window.__customerPopup.prependContractItem = prependContractItem;
+        window.__customerPopup.updateContractItem = updateContractItem;
+        window.__customerPopup.pulseContractItem = pulseContractItem;
+        window.__customerPopup.updateContractCount = updateContractCount;
 
         // Helper: escape for innerHTML safety
         function escape(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
