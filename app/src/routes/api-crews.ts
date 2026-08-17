@@ -34,7 +34,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, type AppContext, generateId } from '../lib/auth-middleware';
-import { deleteByOrg } from '../lib/db-safety';
+import { deleteByOrg, queryByOrg } from '../lib/db-safety';
 
 const crewsApi = new Hono<AppContext>();
 
@@ -80,9 +80,8 @@ crewsApi.get('/:id', async (c) => {
   const org = c.get('org');
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
-  const crewRows = await db.select()
-    .from(schema.crews)
-    .where(and(eq(schema.crews.id, id), eq(schema.crews.orgId, org.id)))
+  const crewRows = await queryByOrg(db, schema.crews, org.id)
+    .where(eq(schema.crews.id, id))
     .limit(1);
   if (crewRows.length === 0) return c.json({ error: 'not_found' }, 404);
   const crew = crewRows[0]!;
@@ -214,10 +213,8 @@ crewsApi.delete('/:id/members/:userId', async (c) => {
   const userId = c.req.param('userId');
   if (!id || !userId) return c.json({ error: 'missing_params' }, 400);
   // Find the membership row to get joined_at
-  const cmRows = await db.select()
-    .from(schema.crewMembers)
+  const cmRows = await queryByOrg(db, schema.crewMembers, org.id)
     .where(and(
-      eq(schema.crewMembers.orgId, org.id),
       eq(schema.crewMembers.crewId, id),
       eq(schema.crewMembers.userId, userId),
     ))
@@ -266,10 +263,8 @@ crewsApi.post('/:id/members/swap', async (c) => {
   if (toCrewId !== id) return c.json({ error: 'id_mismatch' }, 400);
 
   // Look up the current membership (in fromCrewId, if any)
-  const fromCm = fromCrewId ? await db.select()
-    .from(schema.crewMembers)
+  const fromCm = fromCrewId ? await queryByOrg(db, schema.crewMembers, org.id)
     .where(and(
-      eq(schema.crewMembers.orgId, org.id),
       eq(schema.crewMembers.crewId, fromCrewId),
       eq(schema.crewMembers.userId, userId),
     ))
