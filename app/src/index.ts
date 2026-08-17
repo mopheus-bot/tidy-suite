@@ -152,6 +152,15 @@ const app = new Hono<AppContext>();
 // available to per-route files (e.g. routes/app.ts uses
 // `enrollmentStatus` for the page-level gate).
 import { requireMfaComplete } from './lib/auth-middleware';
+// v2 M2+ H1.1 v2 (2026-08-17) — Cloudflare Access SAML middleware.
+// Reads the `CF_Authorization` cookie, decodes the JWT payload,
+// and looks up the SAML'd user by `aud` (CF Access app) +
+// `email` (IdP). If found, sets `c.get('cfAccessUser')` +
+// `c.get('cfAccessOrgId')` so `requireAuth` can short-circuit
+// before falling through to better-auth. Wired globally below
+// (before any /app/* or /api/* auth gate). The middleware
+// does NOT block requests — it just annotates the context.
+import { cfAccessMiddleware } from './middleware/cf-access';
 
 // Hostname canonicalization: redirect www.tidyhq.app → tidyhq.app.
 // The custom domain in wrangler.toml only covers the apex; this catches
@@ -173,6 +182,16 @@ app.use('*', async (c, next) => {
   c.res.headers.set('X-Response-Time', `${ms}ms`);
   c.res.headers.set('X-Service', 'tidy');
 });
+
+// v2 M2+ H1.1 v2 (2026-08-17) — Cloudflare Access session annotation.
+// Runs on EVERY request, public or private. The middleware is
+// cheap (cookie read + JWT decode + 3 indexed PK lookups on a
+// hot path that doesn't usually have a CF_Authorization cookie).
+// It only does the DB lookups when (a) the cookie is present,
+// (b) the cookie decodes cleanly, and (c) the aud + email
+// claims are set. Public routes ignore the annotation; private
+// routes (`requireAuth`) honor it and skip better-auth.
+app.use('*', cfAccessMiddleware);
 
 // Cache-Control: no-store for every /app/* response.
 //

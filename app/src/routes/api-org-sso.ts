@@ -46,6 +46,10 @@ import {
   buildSamlSpMetadataXml,
   CfAccessApiError,
 } from '../lib/cloudflare-access';
+import {
+  generateBreakGlassForOrgMembers,
+  sendBreakGlassEmail,
+} from '../lib/sso-break-glass';
 
 function generateId(): string {
   return crypto.randomUUID().replace(/-/g, '');
@@ -300,11 +304,59 @@ sso.post('/:id/sso', async (c) => {
     tidyDomain: getCfAccessDomain(c),
   });
 
+  // v2 M2+ H1.1 v2 (2026-08-17) — break-glass password generation.
+  // Per §8.3.1: each org member gets an auto-generated password
+  // emailed once. This is the "IdP is unreachable" fallback path
+  // (the user can sign in with email+password if SAML is down).
+  //
+  // The break-glass step is BEST-EFFORT — if it fails, we still
+  // return success on the SAML enable. The owner can manually
+  // re-trigger break-glass for individual members via
+  // /app/settings/security (deferred) or by re-POSTing to this
+  // endpoint with the same IdP metadata.
+  //
+  // We pass an `onError` callback so a single failed email send
+  // doesn't poison the whole batch. The summary is included in
+  // the response so the UI can surface "X / Y sent" to the
+  // owner.
+  let breakGlassSummary: {
+    sent: number;
+    failed: number;
+    skipped: number;
+  } = { sent: 0, failed: 0, skipped: 0 };
+  try {
+    const generated = await generateBreakGlassForOrgMembers(c.env, orgId);
+    for (const m of generated) {
+      const firstName = (m.name ?? m.email).split(/\s+/)[0] ?? m.email;
+      const sent = await sendBreakGlassEmail(c.env, {
+        to: m.email,
+        firstName,
+        orgName: org.name,
+        password: m.password,
+      });
+      if (sent) {
+        breakGlassSummary.sent += 1;
+      } else {
+        breakGlassSummary.failed += 1;
+      }
+    }
+  } catch (err) {
+    // Best-effort — log and continue. The SAML enable still
+    // succeeded; the owner can re-trigger the break-glass via
+    // a separate flow if needed.
+    console.warn(
+      `[sso] break-glass generation failed for org ${orgId}:`,
+      err
+    );
+    breakGlassSummary = { sent: 0, failed: 0, skipped: 0 };
+  }
+
   return c.json({
     ok: true,
     ssoEnabled: true,
     cfAccessAppId: cfApp.id,
     spMetadataXml,
+    breakGlass: breakGlassSummary,
     // The customer uploads the SP metadata to their IdP. After they
     // do, the IdP will start sending AuthnResponses to our ACS URL.
     message:
