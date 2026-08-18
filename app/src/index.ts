@@ -1048,6 +1048,15 @@ import apiNotifications from './routes/api-notifications';
 app.route('/app/notifications', appNotifications);
 app.route('/api/notifications', apiNotifications);
 
+// v2 M2+ H9.4 (2026-08-18) — notification settings +
+// preferences. The page is the per-user per-type opt-in
+// toggles; the API is the data layer. The H9.6 email
+// fan-out is a future polish.
+import appSettingsNotifications from './routes/app-settings-notifications';
+import apiNotificationPreferences from './routes/api-notification-preferences';
+app.route('/app/settings/notifications', appSettingsNotifications);
+app.route('/api/notification-preferences', apiNotificationPreferences);
+
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).
 
