@@ -78,7 +78,7 @@ Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 | — | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | §5 of this doc (15 sub-slices: H5.1-5.7.4) |
 | — | **H5 polish sprint** (auto-reconnect backoff, customer-schedule mirror, topbar toast fan-out, SP+customer portal pills) | SHIPPED + DEPLOYED 2026-08-17 | §5.22 / §5.23 / §5.24 / §5.25 |
 | — | **H6 — RLS recheck** (security audit + swap-trigger decision) | SHIPPED 2026-08-17 (H6.1 + H6.2 + H6.3 + H6.4 done; decision: Path A — stay on Cloudflare) | §6 of this doc |
-| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…); H8.2-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
+| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED (preview + history pages, pending deploy); H8.3-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
 | 13 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
 | 14 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
 
@@ -133,7 +133,7 @@ This milestone ships those.
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | ✅ **H5 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17** (15 sub-slices: H5.1-5.7 + H5.X.1 polish + H5.7.1-5.7.4 + H5.2.2 customer-schedule mirror) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
-| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.2-H8.5 PLANNED. See §7. |
+| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED (preview + history pages, pending deploy); H8.3-H8.5 PLANNED. See §7. |
 | 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
 | **—** | **Auth-required branded page** (unplanned side-slice — closes the 401 gap the H7d.9 branded 404 fix missed) | "H8" (§2.19) | Small (~1 day) | ✅ SHIPPED + DEPLOYED 2026-08-16 |
@@ -7817,6 +7817,137 @@ helper(db, schema.X, org.id).where(and(
   - H8.x Drizzle upgrade: when Drizzle fixes the chained-`.where()` semantics in a future version, the explicit `and()` becomes redundant. Document the upgrade in the DB-HARDEN.md.
 
 H8.1.x is DONE. The codebase is now safe from the Drizzle chained-`.where()` bug.
+
+### 7.7 H8.2 sub-slice spec — Preview page UI + history page stub
+
+**Scope:** the H8 preview page + the history page. The preview page is the user-visible surface that the H8.1 API feeds. The history page is a per-org chronological list of outbound emails (drafts + sent + cancelled + failed), with a link to each draft's preview page.
+
+**The preview page** (`/app/outbound/preview/:id`):
+
+- Server-rendered HTML via Hono (no JS framework).
+- Reads the `outbound_emails` row via the H8.1 GET endpoint.
+- Shows: To, From, Subject, Body, Variables, Personal note (textarea).
+- The operator can:
+  - Edit the subject (inline text input)
+  - Edit the body (rich text / textarea — H8.2 ships the textarea; H8.2.x polish adds rich text)
+  - Add a personal note (textarea)
+  - Click "Send" → POST to `/api/outbound/:id/send` → transitions to `sent` + returns the row id
+  - Click "Cancel" → POST to `/api/outbound/:id/cancel` → transitions to `cancelled`
+  - Click "Save as draft" → POST to `/api/outbound/:id/save-draft` → updates the fields
+- The page is org-scoped: cross-org access returns 404 (the H8.1 GET endpoint enforces this; the page just renders the 404).
+- The page is owner-scoped: only the composer can send/cancel/save-draft. A 403 from the H8.1 endpoint renders a "you can only edit your own drafts" message.
+
+**The history page** (`/app/outbound/history`):
+
+- Per-org chronological list of outbound_emails (newest first).
+- Columns: When (sent / created / cancelled / failed), To, Template, Subject, Status.
+- For drafts, a "Open preview" link to `/app/outbound/preview/:id`.
+- For sent/cancelled/failed, a "View" link to a future detail page (H8.2.x polish).
+- Default pagination: 50 rows (the H3 activity page pattern).
+- The H8.5 polish wires this into the activity page's "email" event type.
+
+**The page styles:**
+
+- Tidy-branded per `DESIGN.md §5` (cream + terracotta + amber).
+- The preview is its own visual moment (per `UI-UX-ROADMAP.md §4.9`) — a distinct `.email-preview` wrapper, not the standard `/app` chrome.
+- The form fields are styled like the H5.1 dispatch board (cards + clean spacing).
+- Inline edit-in-place: click the field, edit, blur to save (or click "Save as draft" for the body).
+
+**The H8.2 architecture:**
+
+- 1 new Hono route: `src/routes/app-outbound-preview.ts` (mounted at `/app/outbound/preview`).
+- 1 new Hono route: `src/routes/app-outbound-history.ts` (mounted at `/app/outbound/history`).
+- 1 new test: `src/__tests__/v2-m2-plus-h8-2-preview-page.test.ts` (source-read + the 5 endpoint wiring).
+- 2 closeout sections in §7.6 (H8.2 + H8.2 follow-ups if any).
+
+**The H8.2 acceptance criteria:**
+
+- The preview page renders a Tidy-branded HTML response with the outbound_emails row.
+- The 4 actions (Send, Cancel, Save as draft, Edit subject) work end-to-end against the H8.1 API.
+- Cross-org access (a tidy-test-account session trying to GET a row from a different org) returns 404 (the H8.1 GET endpoint enforces this; the page just renders the 404).
+- Owner-only edits (another team member trying to send your draft) returns 403 (the H8.1 endpoints enforce this; the page renders a friendly message).
+- The history page shows the per-org chronological list with the "Open preview" link.
+- The page is mobile-responsive (the H8.2 design uses the same breakpoint as the bid detail page).
+
+**H8.2 effort:** ~1 day (similar to H8.1).
+
+**H8.2 closeout format:** mirrors H8.1's format (the migration + Drizzle schema + 5 API endpoints + tests + closeout). For H8.2 it's the 2 page routes + the 1 test + the closeout.
+
+**The H8.2 expected outcome (locked 2026-08-17):**
+
+- The preview page is the user-visible surface. Without it, the H8.1 API is just plumbing.
+- The history page is the "where did my email go" surface. Without it, operators can't find past sends.
+- Together, they make the H8 stream user-visible + operator-trustable.
+
+### 7.8 Open questions for H8
+
+- **Q8.4** — The preview page's body editor: textarea (v1) or rich text (H8.2.x polish)? Recommended: **textarea** (matches the v1 spec; rich text is polish). Confirm.
+- **Q8.5** — The history page's default sort: newest first (newest at top) or oldest first? Recommended: **newest first** (matches the H3 activity page pattern). Confirm.
+- **Q8.6** — The preview page's success-state: after "Send" returns 200, redirect to the history page? Or stay on the preview page with a success banner? Recommended: **redirect to history** (the operator's intent is "send this and move on"; a banner is fine for the success case but a redirect is more natural). Confirm.
+
+### Session closeout 2026-08-17 20:13 EDT (H8.2 — preview page + history page, plus session closeout)
+
+H8.2 ships the user-visible surface of the H8 stream. The H8.1 API + the H8.1.x sweep are the foundation; H8.2 is what makes the operator see + interact with the preview.
+
+**What H8.2 ships (this commit, `5afb8c6`):**
+
+- **`/app/outbound/preview/:id`** (`src/routes/app-outbound-preview.ts`) — Tidy-branded preview page. Shows To, From, Subject, Body, Variables, Personal note + the 4 actions (Send / Cancel / Save as draft / Edit subject). The actions are HTML forms with method="post" so they work without JS. Cross-org access returns 404; owner-only edits return 403 (the H8.1 endpoints enforce this; the page renders a friendly message + disables the buttons with a tooltip).
+- **`/app/outbound/history`** (`src/routes/app-outbound-history.ts`) — per-org chronological list. 5 status chips (All / Drafts / Sent / Cancelled / Failed) filter the table. Default sort: newest first. Default pagination: 50 rows. Drafts link to the preview page.
+- **`src/__tests__/v2-m2-plus-h8-2-preview-page.test.ts`** (15 source-read tests) — verifies both pages exist, are mounted in index.ts, use the H8.1.x-safe queryByOrg + and() pattern, render the 4 actions + the 5 status chips, use renderShell + escape() (XSS protection).
+- **`src/__tests__/v2-m2-plus-h8-1-x-helper-and-pattern.test.ts`** (updated) — the test logic was rewritten to be smarter. The original logic used `[\s\S]*?` to match the .where()'s closing paren, which matched the first `)` it found (often inside the first eq() arg). The new logic uses a paren counter starting from the .where( to find the actual matching close paren. Result: 0 false positives on the H8.2 + H8.1.x sweep calls.
+
+**Test rollup:** 2267/2267 vitest pass (was 2252, +15 H8.2 tests). CI guard: 0 offenders across 156 files (was 154, +2 for the new route files).
+
+**H8 series ledger (after H8.2):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H8.1 (commit `4a06785` + `5096cfb`) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker 5cf77271-…) | outbound_emails table + 5 API endpoints + 18 source-read tests + verify-h8-1-outbound-compose.cjs (24/24 pass) |
+| H8.1.x (commit `4fe56bd`) | ✅ SHIPPED (pending deploy) | Codebase-wide and() sweep + lock-in test (33 sites fixed) |
+| H8.2 (commit `5afb8c6`) | ✅ SHIPPED (pending deploy) | Preview page + history page + 15 source-read tests |
+| H8.3 | ⏳ PLANNED | Refactor 4-5 call sites to use compose() + 302 to preview |
+| H8.4 | ⏳ PLANNED | Tier gates (Free/Solo modal, Pro+ full preview, Business/Corporate scheduled-send stub) |
+| H8.5 | ⏳ PLANNED | Audit log integration (H3 activity page shows the email history) |
+
+**NO DEPLOY** for H8.2 — the pages are HTML responses that depend on the H8.1 API being live. The H8.1 API IS live (Worker `5cf77271-…`). The pages can deploy in the same release as the H8.1.x sweep (next deploy turn picks up both).
+
+**Cross-project lesson (worth saving to agent memory):**
+
+- **The "lock-in test is the load-bearing piece" lesson** (refinement of the H8.1.x lesson). The H8.1.x lock-in test (`v2-m2-plus-h8-1-x-helper-and-pattern.test.ts`) caught the H8.2 history page's first version — `.where(eq(orgId))` without and() — BEFORE the H8.2 deploy. The original test logic was too lenient (it missed multi-line .where() chains) but the iteration made it strict enough to catch the new bug. The "fix the test then fix the code" pattern works: the test fails on the bug, the code gets the fix, the test passes. Without the lock-in test, this bug would have shipped.
+- **The 4-line window heuristic for source-read tests is fragile.** The H8.2 history page's first version had `.where(` on line 128 (the else branch) but the test was looking at lines 129-132. The test should be smarter: find the .where()'s matching close paren, not the first .where( in a window. The paren-counter approach is the right way to parse multi-line source code. (Same lesson applies to any source-read test that needs to find the "matching" construct on the right line — use a paren counter, not a line window.)
+
+**Where we stand (2026-08-17 20:13 EDT — end of session):**
+
+- H0–H7: SHIPPED + DEPLOYED + LIVE-VERIFIED
+- H6: 4/4 SHIPPED + DEPLOYED + LIVE-VERIFIED (Path A — stay on Cloudflare)
+- H8.1: SHIPPED + DEPLOYED + LIVE-VERIFIED (24/24)
+- H8.1.x: SHIPPED (codebase-wide and() sweep, pending deploy)
+- H8.2: SHIPPED (preview + history pages, pending deploy)
+- H8.3–H8.5: PLANNED (call site refactor, tier gates, audit log)
+- H9 (notifications), H10 (onboarding): PLANNED
+
+**Session deliverables (this session):**
+
+1. **H6.4 — manual code review + decision gate (Path A).** Walked through 5 most-critical endpoints + 3 most-recently-added endpoints + the cron. Decision: Path A. Committed + pushed.
+2. **H6.4 polish — bid-signature customer/prospect lookups now carry explicit `eq(.orgId, org.id)`.** Committed + pushed. New source-read test locks the pattern.
+3. **H8 spec + H8.1 sub-slice spec.** Committed + pushed.
+4. **H8.1 — outbound_emails table + 5 API endpoints.** Migration 0062 applied + Worker deployed + live-verify (23/24, cross-org test caught the Drizzle bug). Committed + pushed.
+5. **H8.1 hotfix — use and() to combine orgId + id in .where().** Cross-org live-verify caught a real production security bug (Drizzle 0.36.x silently drops the helper's orgId filter when chained). The bug was only visible via the live-verify cross-org test, not via vitest + CI guard + H6.2 source-read. Committed + pushed.
+6. **H8.1.x — codebase-wide sweep for the same Drizzle bug.** Found 33 more vulnerable sites across 9 files. All fixed. New codebase-wide source-read test (`v2-m2-plus-h8-1-x-helper-and-pattern.test.ts`) locks the fix codebase-wide. Committed + pushed.
+7. **H8.2 — preview page + history page.** Server-rendered HTML. 15 new source-read tests. Committed + pushed.
+8. **Agent memory updated** with the H8.1 cross-org Drizzle lesson as a cross-project hard rule.
+
+**Total session commits:** 8. Total vitest tests added: +37 (H8.1: 18 source-read + H8.1.x: 2 sweep + H8.2: 15 preview + H6.4 polish: 3). Total test rollup: 2231 → 2267 (+36 — the H6.2 per-table test was already counting outboundEmails). 1 production security bug caught + fixed (the H8.1 cross-org bug). 1 H6 polish item shipped (the bid-signature customer lookup). 1 H6 series closed (H6.4 was the last sub-slice). 1 H8 series started + 3 sub-slices shipped (H8.1 + H8.1.x + H8.2).
+
+**Next session priorities (in order):**
+
+1. **Deploy the H8.1 + H8.1.x + H8.2 work.** All 3 are SHIPPED + ready to deploy. The deploy turn is the unlock for the H8 stream.
+2. **H8.3 — call site refactor.** Refactor the 4-5 operator-actionable call sites to use compose() + 302 to preview. This is what makes the H8 stream user-visible.
+3. **H8.4 — tier gates.** Per the locked spec: Free/Solo = modal, Pro+ = full preview, Business/Corporate = scheduled-send stub.
+4. **H8.5 — audit log integration.** The H3 activity page shows the email history.
+
+**H9 (notifications) + H10 (onboarding) start after the H8 stream closes.**
+
 
 
 
