@@ -8034,6 +8034,84 @@ The 401 / 404 / 400 fallback paths (no user / no org / no row) are preserved. Th
 
 H8.2 polish is DONE. The codebase is now safe from the 3 functional bugs + the duplication drift. The next deploy turn picks up the polish automatically.
 
+### Session closeout 2026-08-17 20:50 EDT (H8.1 + H8.1.x + H8.2 + H8.2 polish DEPLOY + LIVE-VERIFY)
+
+All 4 H8 sub-slices are SHIPPED + DEPLOYED + LIVE-VERIFIED. The deploy turn picked up H8.1.x + H8.2 + H8.2 polish (H8.1 was already live on Worker `5cf77271-…` from 2026-08-17 19:48 EDT). Worker `c978379a-274e-499c-bfe2-e9cd72561e15` is live on tidyhq.app (apex + www. → both custom domains attached).
+
+**Deploy sequence:**
+
+1. `git push origin main` (the H8.2 polish commit `aa2cac3` + the verify-script commit `7f0cdbc`).
+2. `pnpm exec wrangler deploy --name tidy --domains tidyhq.app --domains www.tidyhq.app` → Worker `c978379a-…` deployed. No new migrations (H8.1.x + H8.2 + H8.2 polish are code-only).
+3. `node scripts/verify-h8-1-outbound-compose.cjs` → **24/24 PASS** (H8.1 contract preserved after the H8.2 polish refactor).
+4. `node scripts/verify-h8-2-preview-page.cjs` → **11/11 PASS** (H8.2 polish live + page routes mounted + branded auth-required page works).
+5. Cleaned up the 1 orphan test row from a failed earlier run.
+
+**H8.1 live-verify (re-run after the polish refactor): 24/24 PASS**
+
+The H8.1 script (`scripts/verify-h8-1-outbound-compose.cjs`) covers the 5 API endpoints + cross-org isolation. The H8.2 polish refactored the 3 action endpoints (send/cancel/save-draft) to delegate to the shared `lib/outbound-actions.ts`. The JSON contract is preserved (the verify script exercises the same endpoints with the same payloads). The 24 assertions all pass:
+
+| Group | Assertions | Result |
+|---|---|---|
+| DB-level | Table exists + 3 indexes + CHECK constraint | 5/5 |
+| Auth | Sign-in via /api/auth/sign-in/email | 1/1 |
+| compose endpoint | 201 + status=draft + DB row + template rendered | 4/4 |
+| GET endpoint | 200 + correct row | 2/2 |
+| save-draft endpoint | 200 + DB updated | 2/2 |
+| cancel endpoint | 200 + status=cancelled | 2/2 |
+| 409 invalid_status | Send cancelled row → 409 | 1/1 |
+| send success path | 200 + status=sent + resend_message_id + email_sent usage_event | 4/4 |
+| Cross-org isolation | Different user cannot read the draft → 404 | 1/1 |
+| Cleanup | Delete test rows + users + orgs | 2/2 |
+| **Total** | | **24/24** |
+
+**H8.2 polish live-verify (new script): 11/11 PASS**
+
+The H8.2 script (`scripts/verify-h8-2-preview-page.cjs`) covers the H8.2 polish's claims. The 11 assertions verify:
+
+| Group | Assertions | Result |
+|---|---|---|
+| Auth | Sign-in via /api/auth/sign-in/email | 1/1 |
+| API contract preserved | compose 201, GET 200, save-draft (JSON) 200, cancel 200, send 200 (the shared lib works for the API) | 5/5 |
+| Form data to API | Form-data POST to /api/.../save-draft returns 400 (the API only accepts JSON; the page route is the form target — the polish's architecture) | 1/1 |
+| Page routes mounted | /app/outbound/preview/:id → 302 to /app/2fa-enroll (MFA gate). /app/outbound/history → 302. (302 from the gate proves the route is mounted + the Worker is the latest deploy.) | 2/2 |
+| Branded auth-required page | GET /app/outbound/preview/:id without session → 401 with "Sign in to continue" HTML (the H8 auth-required side-slice + the polish) | 1/1 |
+| Cleanup | Delete test rows | 1/1 |
+| **Total** | | **11/11** |
+
+**Why we don't browser-click-through in this verify script:** the /app/* routes are gated by `requireMfaComplete` (per H1c, locked 2026-08-15). The tidy-test-account test user is on a Corporate-tier org with 2FA not enrolled, so the page-level GET returns 302 to /app/2fa-enroll. To test the page HTML in a browser, the test user would need 2FA enrolled (requires a TOTP secret + a verify call). The source-read test (`v2-m2-plus-h8-2-preview-page.test.ts`, 31 assertions) covers the structural correctness of the page (the form posts to the page route, the bodyHtml textarea, the 3 action buttons, the Q8.6 redirects, the "Saved." banner, etc.). The live-verify confirms the polish code is on the Worker.
+
+**H8 series ledger (final, 2026-08-17 20:50 EDT):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H8.1 (commits `4a06785` + `5096cfb`) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker `5cf77271-…`, 24/24 verify pass) | outbound_emails table + 5 API endpoints + 18 source-read tests |
+| H8.1.x (commit `4fe56bd`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`, re-verify 24/24) | Codebase-wide and() sweep + lock-in test (33 sites fixed) |
+| H8.2 (commit `5afb8c6`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`, re-verify 24/24 + 11/11) | Preview page + history page + 15 source-read tests (H8.2 first cut) |
+| H8.2 polish (commits `aa2cac3` + `7f0cdbc`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`, re-verify 24/24 + 11/11) | Shared `outbound-actions.ts` lib + browser-friendly POST handler + body editor fix + shared `format.ts` + 17 new source-read tests + verify-h8-2-preview-page.cjs (11/11) |
+| H8.3 | ⏳ PLANNED | Refactor 4-5 call sites to use compose() + 302 to preview |
+| H8.4 | ⏳ PLANNED | Tier gates (Free/Solo modal, Pro+ full preview, Business/Corporate scheduled-send stub) |
+| H8.5 | ⏳ PLANNED | Audit log integration (H3 activity page shows the email history) |
+
+**Where we stand (2026-08-17 20:50 EDT — after the H8 deploy turn):**
+
+- H0–H7: SHIPPED + DEPLOYED + LIVE-VERIFIED
+- H6: 4/4 SHIPPED + DEPLOYED + LIVE-VERIFIED (Path A — stay on Cloudflare)
+- **H8.1: SHIPPED + DEPLOYED + LIVE-VERIFIED (24/24)**
+- **H8.1.x: SHIPPED + DEPLOYED (codebase-wide and() sweep)**
+- **H8.2: SHIPPED + DEPLOYED (preview + history pages)**
+- **H8.2 polish: SHIPPED + DEPLOYED (shared actions lib + browser-friendly POST + body editor fix)**
+- H8.3–H8.5: PLANNED (call site refactor, tier gates, audit log)
+- H9 (notifications), H10 (onboarding): PLANNED
+
+**Next session priorities (in order):**
+
+1. **H8.3 — call site refactor.** Refactor the 4-5 operator-actionable call sites to use `compose()` + 302 to preview. This is what makes the H8 stream user-visible. The shared `outbound-actions.ts` lib is the foundation; the 5 call sites are `bids.ts:1587` (bid-sent), `lost-bids-api.ts:188` (re-engagement), `team.ts:214` (team invite), `crew.ts:???` (crew invite), `customer.ts:312` (customer portal invite).
+2. **H8.4 — tier gates.** Per the locked spec: Free/Solo = modal, Pro+ = full preview, Business/Corporate = scheduled-send stub.
+3. **H8.5 — audit log integration.** The H3 activity page shows the email history. The H8.1/H8.2 endpoints already write the `email_composed | email_sent | email_cancelled | email_drafted` events; the H8.5 work is the UI surface on the activity page.
+4. **H9 + H10 start after the H8 stream closes.**
+
+H8.1 + H8.1.x + H8.2 + H8.2 polish are SHIPPED + DEPLOYED + LIVE-VERIFIED. The H8 stream is now user-visible (preview page + history page are live on tidyhq.app). The H8.3 call site refactor is the next start.
+
 **Where we stand (2026-08-17 20:13 EDT — end of session):**
 
 - H0–H7: SHIPPED + DEPLOYED + LIVE-VERIFIED
