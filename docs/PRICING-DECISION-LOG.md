@@ -138,7 +138,7 @@ When the user says "go" on the v3 propagation, the work is:
 ### Design docs
 
 - `docs/DESIGN.md` §6 (v3, this commit) ✅ DONE
-- `docs/MARKETING-REFRESH.md` §2.3 + §6.1 + §6.3 (v3, this commit) ⛔ STALE 2026-08-18 — work shipped live but the user called the free-tier expansion + landing-page refresh incomplete; treating the live work as a draft, future work should start over from MARKETING-REFRESH.md §2.
+- `docs/MARKETING-REFRESH.md` §2.3 + §6.1 + §6.3 (v3, this commit) 🟡 PARTIAL 2026-08-18 15:38 EDT — v3 copy + free-tier section + Why Tidy table + trust signals shipped in `app/public/index.html`; the 3 image_synthesize overview images replaced with real 2K captures (commits `4b87dfb` + `41de132`); the v3 `free_tier_override` mechanism (Prav lifetime business, Morgan lifetime corporate) shipped in `4b87dfb`. Open polish (next session if user wants): light-mode captures (current all dark), close-the-topnav-popup re-capture, specific copy edits. See `docs/MARKETING-REFRESH-REDO-2026-08-18.md` for the full plan.
 - `docs/PRICING-DECISION-LOG.md` (v3 entry, this commit) ✅ DONE
 - `docs/AEO-SEO-STRATEGY.md` — the schema.org product snippets (next)
 - `docs/TIER-AUDIT.md` — the feature/tier matrix refresh (next)
