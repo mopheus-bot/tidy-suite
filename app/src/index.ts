@@ -1022,6 +1022,16 @@ app.route('/api/_internal/anomaly-detector', apiCronAnomalyDetector);
 import apiOutbound from './routes/api-outbound';
 app.route('/api/outbound', apiOutbound);
 
+// v2 M2+ H8.2 (2026-08-17) — /app/outbound/* — the H8 preview
+// + history pages. Per DB-HARDEN.md §7.7 (H8.2 sub-slice spec):
+// 2 routes (preview + history). The preview page is the
+// user-visible surface that the H8.1 API feeds; the history
+// page is the per-org chronological list of outbound_emails.
+import appOutboundPreview from './routes/app-outbound-preview';
+import appOutboundHistory from './routes/app-outbound-history';
+app.route('/app/outbound/preview', appOutboundPreview);
+app.route('/app/outbound/history', appOutboundHistory);
+
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).
 

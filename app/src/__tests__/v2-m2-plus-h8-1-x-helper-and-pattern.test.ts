@@ -67,7 +67,10 @@ function findVulnerableHelperChains(file: string): Violation[] {
     if (trimmed.startsWith('*') || trimmed.startsWith('//')) continue;
     if (!/\b(queryByOrg|updateByOrg|deleteByOrg)\(/.test(line)) continue;
 
-    // Find the closing paren of the helper() call (multi-line aware)
+    // Find the closing paren of the helper() call. Track paren
+    // depth across multi-line calls. The closing paren is the
+    // first `)` that brings depth back to 0 AFTER the helper's
+    // opening `(`.
     let depth = 0;
     let foundOpen = false;
     let j = i;
@@ -75,32 +78,62 @@ function findVulnerableHelperChains(file: string): Violation[] {
       const curLine = lines[j]!;
       for (const ch of curLine) {
         if (ch === '(') { depth++; foundOpen = true; }
-        else if (ch === ')') depth--;
+        else if (ch === ')') {
+          depth--;
+          if (foundOpen && depth === 0) break;
+        }
       }
       if (foundOpen && depth === 0) break;
       j++;
     }
     if (j >= lines.length) continue;
+    // j is the line of the helper's closing paren.
 
-    // Look at the next 4 lines for `.where(`
-    const next = lines.slice(j, j + 4).join(' ');
-    if (!/\.where\(/.test(next)) continue;
+    // The .where() that's attached to this helper call is on
+    // the helper's own line (for single-line cases) or on the
+    // immediately following line(s) (for multi-line cases).
+    // The first `.where(` after the helper's closing paren
+    // (excluding the helper's own line, since that's the closing
+    // paren line, not a separate statement) is the candidate.
+    // We look at the helper's own line + the next 4 lines.
+    const searchText = lines.slice(j, j + 5).join('\n');
+    // The .where( that belongs to THIS helper is the FIRST
+    // .where( in the search text. (A different .where( in a
+    // later line that's a separate query is not a violation
+    // of THIS helper call.)
+    const firstWhereIdx = searchText.indexOf('.where(');
+    if (firstWhereIdx < 0) continue; // no .where( chain
 
-    // Extract the where() arguments (greedy until the matching close paren
-    // — but a simple regex on the joined text is enough for the chain check)
-    const whereArgsMatch = next.match(/\.where\(\s*([\s\S]*?)\s*\)/);
-    if (!whereArgsMatch) continue;
-    const inner = whereArgsMatch[1]!;
+    // Walk forward from firstWhereIdx, counting parens, to
+    // find the matching close paren. The inner is everything
+    // between .where( and its matching ).
+    let wDepth = 0;
+    let wStart = -1;
+    let wEnd = -1;
+    for (let k = firstWhereIdx; k < searchText.length; k++) {
+      const ch = searchText[k];
+      if (ch === '(') {
+        wDepth++;
+        if (wDepth === 1) wStart = k + 1; // start AFTER the (
+      } else if (ch === ')') {
+        wDepth--;
+        if (wDepth === 0) {
+          wEnd = k;
+          break;
+        }
+      }
+    }
+    if (wStart < 0 || wEnd < 0 || wEnd <= wStart) continue;
+    const inner = searchText.slice(wStart, wEnd);
     if (/\band\(/.test(inner)) continue; // already using and()
 
-    const lineText = lines[i] ?? '';
-    const helperMatch = lineText.match(/\b(queryByOrg|updateByOrg|deleteByOrg)\b/);
+    const helperMatch = line.match(/\b(queryByOrg|updateByOrg|deleteByOrg)\b/);
     if (!helperMatch) continue;
     violations.push({
       file,
       line: i + 1,
       helper: helperMatch[1]!,
-      snippet: lineText.trim().slice(0, 100),
+      snippet: line.trim().slice(0, 100),
     });
   }
   return violations;
