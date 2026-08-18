@@ -98,6 +98,12 @@ const ALLOWED_RAW_TABLES: ReadonlySet<string> = new Set([
   'schema.serviceProviderSessions',     // 1:1 with service_providers
   'schema.customerPortalSessions',      // customerId → customers.orgId
   'schema.customerCredentials',         // 1:1 with customers
+  // v2 M2+ H9.1 (2026-08-18) — notification preferences are
+  // user-scoped (keyed by user_id), not org-scoped. The
+  // notification itself is org-scoped (and is filtered via
+  // orgId: in the .values() literal) but the preferences
+  // table has no orgId column — the user_id is the only FK.
+  'schema.notificationPreferences',     // userId → user (per-user, no org)
   // System-level (no org association)
   'schema.user',                        // better-auth's global user table
   'schema.organizations',               // it IS the org (not org-scoped)

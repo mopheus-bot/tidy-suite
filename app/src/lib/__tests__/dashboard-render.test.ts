@@ -1048,8 +1048,15 @@ describe('getGlobalSearchResults — V3 hrefs (PR-G, 2026-08-14)', () => {
 // ---------------------------------------------------------------------------
 
 describe('notifications aggregator (PR-G, 2026-08-14)', () => {
+  // v2 M2+ H9.1 (2026-08-18) — the IA-V3 PR-G derived events
+  // system moved to `lib/notifications-inbox.ts` to make room
+  // for the H9.1 stored notifications inbox
+  // (`lib/notifications.ts`). The H9.3 bell icon (a future
+  // slice) will replace this PR-G surface with the new
+  // H9.1 stored notifications. Until then, the existing
+  // PR-G bell drawer keeps reading from the derived events.
   const libSource = readFileSync(
-    join(__dirname, '..', 'notifications.ts'),
+    join(__dirname, '..', 'notifications-inbox.ts'),
     'utf-8',
   );
   const apiSource = readFileSync(
@@ -1066,6 +1073,14 @@ describe('notifications aggregator (PR-G, 2026-08-14)', () => {
     for (const k of ['bid_signed', 'invoice_paid', 'customer_converted', 'team_invite_accepted']) {
       expect(libSource).toContain(`'${k}'`);
     }
+  });
+
+  it('the dashboard API imports from the renamed PR-G file', () => {
+    // The dashboard API still calls the PR-G derived events
+    // (the existing bell drawer). It imports from the
+    // renamed `lib/notifications-inbox.ts`, not the new
+    // `lib/notifications.ts` (which is the H9.1 inbox).
+    expect(apiSource).toMatch(/import\(['"]\.\.\/lib\/notifications-inbox['"]\)/);
   });
 
   it('the API route exposes GET /app/api/dashboard/notifications', () => {

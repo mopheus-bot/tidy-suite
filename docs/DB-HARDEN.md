@@ -8891,3 +8891,93 @@ H8.4 + H8.5 are DEPLOYED + LIVE-VERIFIED. The H8 stream is now fully closed (9 s
 
 **End of session.**
 
+---
+
+## 12. H9 — Notification system (the bell + the inbox)
+
+**Started 2026-08-18.** Per UI-UX-ROADMAP.md §9 + the §0.3 PR table. The H9 stream ships the notification center + the bell icon + the 11 trigger sources. The dependency on H3 (audit log) + H5 (Realtime) is unblocked — both are SHIPPED + DEPLOYED + LIVE-VERIFIED.
+
+### 12.1 The gap (per UI-UX-ROADMAP §9.1)
+
+- H3 activity log is admin-facing; members don't see role changes unless they check the log.
+- H5 Realtime is "live" but operators need persistent alerts when they're not on the page.
+- H7 customer portal needs "your invoice is due" / "your bid got signed" reminders.
+- The cron-sent `bidsFollowups` are email-only (no in-app inbox).
+- Trial recap emails exist but the in-app notification center doesn't.
+
+### 12.2 The target state (per UI-UX-ROADMAP §9.2 + §9.3)
+
+**2 new tables:**
+- `notifications` — per-user notification row (id, org_id, user_id, type, title, body, icon, action_url, related_entity_type, related_entity_id, read_at, dismissed_at, created_at) + 2 indexes (user_unread_idx + org_created_idx)
+- `notification_preferences` — per-user per-type opt-in (id, user_id, type, email_enabled, in_app_enabled, created_at, updated_at) + UNIQUE(user_id, type)
+
+**2 new pages:**
+- `/app/notifications` — the notification center. List of all notifications (filterable: unread / all / by type). Click → marks as read + navigates to the action_url. "Mark all as read" button. "Notification settings" link to `/app/settings/notifications`.
+- `/app/settings/notifications` — per-type preferences. Each notification type has an email + in-app toggle.
+
+**4 new API endpoints:**
+- `GET /api/notifications` — list with filters (`?unread=1`, `?type=bid_signed`, `?limit=50`, `?cursor=...`)
+- `PATCH /api/notifications/:id/read` — mark one as read
+- `PATCH /api/notifications/read-all` — mark all as read for the current user
+- `GET /api/notification-preferences` — list the current user's preferences
+- (plus a PATCH for preferences — making it 5 endpoints total)
+
+**1 new topbar component:** the bell icon + dropdown (sits next to the H5.7 Realtime pill). Unread count badge. Dropdown shows 5 most recent unread + "See all" link. Real-time updates via H5's `OrgRealtimeDO` (new event type `notification_created`).
+
+**11 trigger sources** (per UI-UX-ROADMAP §9.4):
+1. `role_changed` — when a user's org role changes (recipients: the affected user)
+2. `crew_clocked_in` — H2 SP clock-in (recipients: admin+ in the org)
+3. `crew_clocked_out` — H2 SP clock-out (recipients: admin+ in the org)
+4. `job_assigned` — H2 SP assigned a job (recipients: the SP)
+5. `bid_signed` — H7 customer signs a bid (recipients: the bid owner operator)
+6. `invoice_paid` — H7 customer pays an invoice (recipients: the invoice owner)
+7. `customer_message` — H7 customer sends a message (recipients: the bid owner)
+8. `subscription_past_due` — Stripe webhook (recipients: the owner)
+9. `subscription_canceled` — Stripe webhook (recipients: the owner)
+10. `email_sent` — H8 email send success (recipients: the sender)
+11. `email_failed` — H8 email send failure (recipients: the sender)
+12. `system` — generic system notifications (cron, batch jobs)
+
+**Tier gates** (per UI-UX-ROADMAP §9.5):
+- All tiers get the notification center + the bell icon (in-app).
+- Free + Solo: in-app only (no email fan-out) — keeps email cost down.
+- Pro+: in-app + email (per-type opt-in via `/app/settings/notifications`).
+- Business + Corporate: in-app + email + SMS (future, when SMS is added).
+
+The v1 (H9.1–H9.5) ships in-app only. The email fan-out for Pro+ is H9.6 (a future polish).
+
+### 12.3 The H9 sub-slice breakdown (6 sub-slices, 1-2 weeks)
+
+| # | Sub-slice | Scope | Effort | Status |
+|---|---|---|---|---|
+| H9.1 | **Data model + `recordNotification()` helper + 1 trigger source** | `notifications` table (migration 0067) + `notification_preferences` table (migration 0068) + Drizzle schema entries + `lib/notifications.ts` with `recordNotification()` + 1 trigger source (H8 `email_sent` — wired into the H8.3.x polish's `sendOutbound()` post-send hook) + `notification_created` event type added to the H5 Realtime publish helper + 5+ source-read + 5+ unit tests | ~1-1.5 days | 🟡 IN PROGRESS (this commit) |
+| H9.2 | **Notification center page** | `GET /api/notifications` (list with filters) + `PATCH /api/notifications/:id/read` + `PATCH /api/notifications/read-all` + `/app/notifications` page (Tidy-branded, paginated, filterable) + 10+ source-read + unit tests | ~1-2 days | ⏳ PLANNED |
+| H9.3 | **Topbar bell icon + dropdown** | `lib/notifications-client.ts` with `renderNotificationBell()` + bell icon component in `renderTopbarV3` (next to the H5.7 Realtime pill) + unread count badge (live-updated via the `notification_created` event) + dropdown with 5 most recent unread + "See all" link + 5+ source-read tests | ~1 day | ⏳ PLANNED |
+| H9.4 | **Notification settings + preferences** | `GET /api/notification-preferences` + `PATCH /api/notification-preferences/:type` + `/app/settings/notifications` page (per-type opt-in matrix) + 5+ source-read tests | ~1 day | ⏳ PLANNED |
+| H9.5 | **Remaining 10 trigger sources** | Wire up `role_changed`, `crew_clocked_in`, `crew_clocked_out`, `job_assigned`, `bid_signed`, `invoice_paid`, `customer_message`, `subscription_past_due`, `subscription_canceled`, `email_failed`, `system` — each calls `recordNotification()` from the relevant event + 15+ source-read + unit tests | ~2-3 days | ⏳ PLANNED |
+| H9.6 | **Email fan-out for Pro+** (deferred) | The `recordNotification()` helper checks the user's `notification_preferences` + the org tier. If email is enabled + Pro+ tier + the type is enabled, also send an email via `trySendEmail`. Tier gate at the helper level (single source of truth). | ~1 day | ⏳ PLANNED (future polish) |
+
+**Total estimated effort:** 6-9 days (matches the §0.3 PR table's "1-2 weeks" estimate). The H9.1 foundation unblocks H9.2-H9.6 (the data model + the helper are the single source of truth for the whole stream).
+
+### 12.4 Why H9.1 is the right first sub-slice
+
+The notification center (H9.2) needs the `notifications` table to query. The bell icon (H9.3) needs `recordNotification()` to wire up the live update. The settings page (H9.4) needs the `notification_preferences` table to read. The trigger sources (H9.5) need `recordNotification()` to call. The email fan-out (H9.6) needs both tables + the helper. H9.1 is the foundation — the other 5 sub-slices depend on it.
+
+The choice of `email_sent` as the first trigger source is intentional: the H8 stream already has the post-send hook infrastructure (the H8.3.x polish's `sendOutbound()` helper fires `flipBidStatus` + `lostBidReengage` hooks). The H9.1 work wires `recordNotification()` into the existing hook registry + the H5 Realtime publish helper. This is the smallest end-to-end slice (data model + helper + 1 trigger source + live update) that exercises the full H9 architecture.
+
+### 12.5 Cross-project lessons worth saving (carried from H8)
+
+- **The "shared helper + registry" pattern is the right shape for any "X happens, do Y" feature.** The H8.3.x `post-send hook registry` (the `registerPostSendHook()` + `firePostSendHook()` pattern) is the template for H9. The H9.1 `recordNotification()` helper is the single source of truth for "create a notification row + publish the live update." The 11 trigger sources just call the helper. The data model + the helper + the live update are all in one place.
+- **The "tier-aware feature" pattern (the H8.4 `outboundNextPage()`) carries to H9.** The H9.5 trigger sources + the H9.6 email fan-out will need tier gates (Free + Solo = in-app only; Pro+ = in-app + email). The H9.6 helper will check the user's `notification_preferences` + the org tier in one place. The trigger sources don't need to think about tiers — they just call `recordNotification()` + the helper handles the routing.
+- **The "no hardcoded URL in any source" pattern (the H8.4 lock-in) carries to H9.** The H9.1 `recordNotification()` helper will compute the `action_url` from the `related_entity_type` + `related_entity_id` (a `bid_signed` notification links to `/app/bids/:id`; a `crew_clocked_in` notification links to `/app/team/dispatch`). The trigger sources don't need to know the URLs.
+
+### 12.6 Open questions for H9 (to be locked before H9.1 ships)
+
+- **Q9.1** — Notification retention: how long do unread + dismissed notifications stay in the DB? Recommended: **unread forever, dismissed for 90 days** (then a cron cleanup job — `cleanupOldNotifications()` in `cron.ts`, similar to `cleanupOldUsageEvents` from H3b Q3.2). Confirm.
+- **Q9.2** — Default `notification_preferences` rows: should we write them at user creation, or lazily on first access? Recommended: **lazily on first access** (the GET `/api/notification-preferences` endpoint creates the row if missing, with `in_app_enabled=1` + `email_enabled=1` defaults). The default differs by tier: Free + Solo get `email_enabled=0`; Pro+ get `email_enabled=1`. Confirm.
+- **Q9.3** — The bell icon on every page or only `/app`? Recommended: **every page that calls `renderShell({ env: 'signed-in', ... })`** — same scope as the H5.7 Realtime pill. The bell icon is per-org (the count is for the active org, not cross-org). Confirm.
+- **Q9.4** — Mark-as-read is automatic on click, or requires a separate action? Recommended: **automatic on click** (the `action_url` is followed, the API call to mark-as-read happens in parallel via `navigator.sendBeacon()` so the click navigation isn't blocked). The user can also click the bell icon to expand the dropdown without marking anything read. Confirm.
+- **Q9.5** — `notification_preferences` is per-type or per-(type × channel)? Recommended: **per-type** (a single row per (user, type) with `in_app_enabled` + `email_enabled` booleans). The per-channel split is a future polish if we add SMS. Confirm.
+
+**Locked:** none yet (the H9.1 spec is being written — the questions will be locked when H9.1 ships).
+

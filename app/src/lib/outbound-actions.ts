@@ -41,8 +41,13 @@ import * as schema from '../db/schema';
 import { queryByOrg, updateByOrg } from './db-safety';
 import { trySendEmail } from './email';
 import { recordEvent } from './usage-events';
+// v2 M2+ H9.1 (2026-08-18) — the email_sent / email_failed
+// notifications are wired here. The H9.1 recordNotification()
+// helper handles the INSERT + the H5 Realtime publish.
+// Future trigger sources (H9.5) will use the same helper.
+import { recordNotification } from './notifications';
 import type { Env } from './env';
-import { generateId, hasTierAtLeast, type Tier } from './auth-middleware';
+import { generateId, hasTierAtLeast } from './auth-middleware';
 import * as emailTemplates from './email-templates';
 
 // ============================================================================
@@ -321,6 +326,30 @@ export async function sendOutbound(
       toAddress: row.toAddress,
       provider: sendResult.provider,
     },
+  });
+
+  // v2 M2+ H9.1 (2026-08-18) — the email_sent notification.
+  // The H9.1 recordNotification() helper creates a row in
+  // the `notifications` table + publishes the H5 Realtime
+  // `notification_created` event (the bell icon's live
+  // update). The H9.1 helper is the single source of truth
+  // for the action_url dispatch + the icon selection.
+  // The notification is for the sender (the operator who
+  // composed the draft + clicked send). The action_url
+  // points to the outbound preview page (so the operator
+  // can re-review the sent email). The "related entity" is
+  // the outbound row itself (the notifications table has
+  // no "outbound" entity type in the URL dispatch — the
+  // notification is info-only, no click target). The H9.2
+  // notification center can link to the outbound history
+  // page via a future polish.
+  await recordNotification({
+    userId: ctx.userId,
+    orgId: ctx.orgId,
+    type: 'email_sent',
+    title: `Email sent: ${row.subject.slice(0, 60)}`,
+    body: `To ${row.toAddress} · template ${row.template}`,
+    env: ctx.env as unknown as Env,
   });
 
   return {

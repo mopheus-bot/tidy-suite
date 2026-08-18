@@ -1497,6 +1497,141 @@ export const usageEvents = sqliteTable(
 );
 
 /**
+ * v2 M2+ H9.1 (2026-08-18) — notifications table.
+ *
+ * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.2:
+ *   The notification center is the user's per-row inbox. Each
+ *   trigger source (per §9.4 — 11 types) creates 1 row per
+ *   recipient. The bell icon's unread count + the notification
+ *   center's list both read from this table.
+ *
+ * Why a separate table (not usageEvents):
+ *   - usageEvents is org-scoped + admin-facing (the H3a activity
+ *     log). notifications are user-scoped + user-facing (the
+ *     notification center + the bell icon).
+ *   - The notification has read_at + dismissed_at per user.
+ *     usageEvents is append-only (no read state).
+ *   - The notification has action_url + icon for the in-app
+ *     inbox. usageEvents has no UI affordance.
+ *
+ * The Drizzle schema mirrors the SQL in
+ * `migrations/0067_notifications.sql`. See that file for the
+ * full column rationale.
+ */
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    // The notification type. The 12 types from §9.4
+    // (role_changed, crew_clocked_in, crew_clocked_out,
+    // job_assigned, bid_signed, invoice_paid, customer_message,
+    // subscription_past_due, subscription_canceled, email_sent,
+    // email_failed, system) + the H9.x polish types
+    // (added in future H9 sub-slices).
+    type: text('type', {
+      enum: [
+        'role_changed',
+        'crew_clocked_in',
+        'crew_clocked_out',
+        'job_assigned',
+        'bid_signed',
+        'invoice_paid',
+        'customer_message',
+        'subscription_past_due',
+        'subscription_canceled',
+        'email_sent',
+        'email_failed',
+        'system',
+      ],
+    }).notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    // The heroicon name. A small fixed enum in
+    // `lib/notifications.ts:NOTIFICATION_ICONS`. The H9.2
+    // notification center renders the icon next to the title.
+    icon: text('icon'),
+    // The URL the operator navigates to when they click the
+    // notification. The H9.1 recordNotification() helper
+    // computes the URL from (type, related_entity_type,
+    // related_entity_id). NULL = no click target (e.g. a
+    // pure info notification).
+    actionUrl: text('action_url'),
+    // The related entity (the bid / customer / crew / invoice
+    // that the notification is about). TEXT (not FK) so the
+    // notification can outlive the related entity.
+    relatedEntityType: text('related_entity_type'),
+    relatedEntityId: text('related_entity_id'),
+    // NULL = unread / not dismissed. The notification center's
+    // "unread only" filter is `read_at IS NULL`. The "dismissed"
+    // UI affordance is a future H9.x polish (Q9.4).
+    readAt: integer('read_at', { mode: 'timestamp_ms' }),
+    dismissedAt: integer('dismissed_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    // Per-user unread hot path (the bell icon's count + the
+    // notification center's "unread only" filter).
+    userUnreadIdx: index('notifications_user_unread_idx').on(t.userId, t.readAt),
+    // Per-org chronological hot path (the activity feed
+    // cross-reference + the "all notifications" filter).
+    orgCreatedIdx: index('notifications_org_created_idx').on(t.orgId, t.createdAt),
+  })
+);
+
+/**
+ * v2 M2+ H9.1 (2026-08-18) — notification_preferences table.
+ *
+ * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.2:
+ *   Per-user per-type opt-in toggles. The H9.4 settings page
+ *   renders the toggle matrix (11 types × 2 channels: in-app
+ *   + email). The H9.6 email fan-out helper (a future polish)
+ *   reads the `email_enabled` flag + checks the org tier.
+ *
+ * The Drizzle schema mirrors the SQL in
+ * `migrations/0068_notification_preferences.sql`. See that
+ * file for the full column rationale.
+ */
+export const notificationPreferences = sqliteTable(
+  'notification_preferences',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(), // 1 of the 12 types from the `notifications.type` enum
+    // 0 or 1 (SQLite has no boolean). The default is 1 (enabled).
+    // The H9.4 GET endpoint lazily creates the row with a
+    // tier-aware default — Free + Solo get `email_enabled=0`;
+    // Pro+ get `email_enabled=1`. See `getOrCreatePreferences()`
+    // in `lib/notifications.ts`.
+    emailEnabled: integer('email_enabled', { mode: 'boolean' }).notNull().default(true),
+    inAppEnabled: integer('in_app_enabled', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    // Per-user lookup hot path (the H9.4 settings page reads
+    // all of the user's preferences in 1 query).
+    userIdx: index('notification_preferences_user_idx').on(t.userId),
+    // The UNIQUE(user_id, type) constraint is in the SQL
+    // migration; Drizzle doesn't need a separate Drizzle-level
+    // unique index for the SQL constraint to take effect.
+  })
+);
+
+/**
  * Daily rollup of usage events per org. Populated by the daily cron
  * from `usageEvents` so the trial-health page can read aggregates
  * without scanning the raw events table.

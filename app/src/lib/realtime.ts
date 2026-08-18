@@ -65,7 +65,14 @@ export type RealtimeEventType =
   | 'contract_renewed'
   // H5.6 — crews page
   | 'crew_member_added'
-  | 'crew_member_removed';
+  | 'crew_member_removed'
+  // v2 M2+ H9.1 (2026-08-18) — notification center + bell icon.
+  // The H9.1 recordNotification() helper publishes this event
+  // after the notifications table INSERT. The H9.3 bell icon
+  // subscribes to it + updates the unread count live.
+  // The payload is the minimum the bell icon needs to update
+  // the count + prepend the new notification to the dropdown.
+  | 'notification_created';
 
 /**
  * The payload shape per event type. Adding a new event
@@ -84,6 +91,15 @@ export interface EventPayloadMap {
   contract_renewed: { contractId: string; customerId: string; customerName: string };
   crew_member_added: { crewId: string; crewName: string; userId: string; userName: string };
   crew_member_removed: { crewId: string; crewName: string; userId: string; userName: string };
+  // v2 M2+ H9.1 (2026-08-18) — notification bell icon live update.
+  // The payload is the minimum the H9.3 bell icon needs:
+  //   - notificationId: to fetch the full row (via GET /api/notifications/:id)
+  //   - userId: to filter the event to the recipient only (the DO
+  //     broadcasts to all org members; the client filters by userId)
+  //   - notificationType: to render the right icon (the H9.1
+  //     NOTIFICATION_ICONS map is the source of truth — the client
+  //     uses the same map to render the icon)
+  notification_created: { notificationId: string; userId: string; notificationType: string };
 }
 
 /**
