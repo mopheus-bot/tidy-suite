@@ -5937,7 +5937,7 @@ H1.1 v2 is DEPLOYED + LIVE-VERIFIED on 2026-08-17. The wiring + UI + break-glass
 
 ### Session closeout 2026-08-17 21:55 EDT (H1.1 v3 — multi-IdP + SAML login audit log)
 
-H1.1 v3 is SHIPPED on 2026-08-17. This is the third half of the H1.1 sub-slice. v1 (schema + parser + API + middleware skeleton) and v2 (wiring + UI + break-glass) shipped earlier in the day; v3 adds multi-IdP support (Q1.1.c) + the SAML login audit log (Q1.1.d) + locks Q1.1.a-d in the spec + §9.
+H1.1 v3 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17 22:25 EDT. This is the third half of the H1.1 sub-slice. v1 (schema + parser + API + middleware skeleton) and v2 (wiring + UI + break-glass) shipped earlier in the day; v3 adds multi-IdP support (Q1.1.c) + the SAML login audit log (Q1.1.d) + locks Q1.1.a-d in the spec + §9.
 
 The v3 work was driven by the §8.3 QA on 2026-08-17 ~21:40 EDT. The QA found 3 real gaps + 2 spec/cleanup items; the user said "Gap 2: A, Gap 3: Yes, fix. Yes do all of that please, all the gap fixes, including optional." This closeout is the v3 work.
 
@@ -5977,16 +5977,27 @@ The v3 work was driven by the §8.3 QA on 2026-08-17 ~21:40 EDT. The QA found 3 
   - `src/__tests__/v2-m2-plus-h1-1-v2-sso-wiring.test.ts` — updated to assert the new `orgSsoIdp` schema import + the new `renderSsoBody(orgId, orgName, ssoEnabled, idps)` signature.
   - `scripts/verify-h1-1-v3-multi-idp.cjs` (NEW, 5 assertions) — live-verify for the v3 deploy: `org_sso_idp` table exists, `org_sso_config` is the minimal 1:1 (4 columns), the unique `(org_id, idp_priority)` index is live, the GET returns the new `{ssoEnabled, configured, idps: []}` shape, POST without auth returns 401.
 
-**Final state at session end (2026-08-17 21:55 EDT):**
+**Final state at session end (2026-08-17 22:25 EDT):**
 - **Tests:** 2334/2334 pass (was 2327, +7 from migration 0065 source-read tests). 0 lint errors (3 pre-existing `require()` warnings in `.cjs` files — same pattern as `verify-h1-1-v2-org-sso-ui.cjs` + `verify-h5-1-realtime-infrastructure.cjs`). Typecheck clean.
 - **CI guard:** 0 offenders (the v3 INSERT in `api-org-sso.ts` is exempted via `/* @allow-raw */` with a code comment for the 1:1→1:N flag-row upsert).
-- **App on prod:** Worker `e5de8101-58f4-4100-9b23-7d9097e07521` (the H1.1 v1+v2 deploy) — needs to be redeployed with the v3 code before the multi-IdP API + UI are reachable.
-- **DB on prod:** `org_sso_config` table (4 columns, the new minimal 1:1) + `org_sso_idp` table (10 columns + 3 indexes) — needs to be applied via `pnpm exec wrangler d1 migrations apply tidy-prod --remote` before the v3 API works.
+- **App on prod:** Worker `4d82d75d-ad55-4c06-801b-57ba5555aacb` (the H1.1 v3 deploy, 2026-08-17 22:21 EDT). Both `tidyhq.app` + `www.tidyhq.app` custom domains bound. Replaces the v1+v2 Worker `e5de8101-…`.
+- **DB on prod:** `org_sso_config` (4 columns, the new minimal 1:1) + `org_sso_idp` (10 columns + 3 indexes: `org_sso_idp_org_priority_idx` unique, `org_sso_idp_aud_idx`, `org_sso_idp_org_id_idx`) live. Applied via `pnpm exec wrangler d1 migrations apply tidy-prod --remote` (had to manually insert d1_migrations rows 63-66 for 0061-0064 first — those tables were created manually outside of wrangler).
 - **CF_API_TOKEN:** already set on the Worker (from the H1.1 v2 deploy).
-- **Git:** not yet committed. The v3 work is in the working tree; commit + push + deploy + live-verify is the next step.
+- **Live-verify:** 5/5 v3 assertions PASS (via `verify-h1-1-v3-multi-idp.cjs`); 8/8 v2 assertions still PASS (regression check via `verify-h1-1-v2-org-sso-ui.cjs`).
+- **Git:** commit `61f92b3` pushed to `origin/main` on 2026-08-17 22:18 EDT.
+
+**Deploy sequence (2026-08-17 22:18-22:21 EDT):**
+1. `pnpm test` — 2334/2334 tests pass.
+2. `git add -A && git commit -m "feat(sso): H1.1 v3 ..."` — commit `61f92b3`.
+3. `git push origin main` — 26a8ed9..61f92b3.
+4. `pnpm exec wrangler d1 execute tidy-prod --remote --command "INSERT INTO d1_migrations (id, name, applied_at) VALUES ..."` — bridged the d1_migrations table (inserted rows 63-66 for 0061-0064; those tables were created manually outside of wrangler).
+5. `pnpm exec wrangler d1 migrations apply tidy-prod --remote` — applied 0065_org_sso_idp.sql (7 commands in 2.72ms).
+6. `pnpm deploy` — Worker `4d82d75d-ad55-4c06-801b-57ba5555aacb` deployed, both custom domains bound, cache purged.
+7. `node scripts/verify-h1-1-v3-multi-idp.cjs` — 5/5 PASS (the table exists, the minimal org_sso_config is live, the unique index is live, the GET returns the new multi-IdP shape, the POST is still auth-gated).
+8. `node scripts/verify-h1-1-v2-org-sso-ui.cjs` — 8/8 PASS (regression check; the v2 paths still work).
 
 **What's still in H1.1 (deferred, requires explicit "SEND THE EMAIL" approval):**
-1. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Morgan's Cleaning Co.` (a19bb74cb4da430296f38eda6f53c0ef, owner = tidy-test-account@proton.me, 1 member). When the operator enables SAML, the break-glass email fires to every org member. Per the cross-project hard rule, the operator must say "SEND THE EMAIL" before the POST is fired. The v3 verify script deliberately skips the real enable; it only tests the schema + API surface.
+1. **First real SAML enable + break-glass email** — needs a real IdP metadata XML (from Okta, Azure AD, Google Workspace, OneLogin, etc.). The test org is `Morgan's Cleaning Co.` (a19bb74cb4da430296f38eda6f53c0ef, owner = tidy-test-account@proton.me, 1 member). The user has indicated they'll test with their own account (`morgan@tidyhq.app`) — when the operator enables SAML, the break-glass email fires to every org member. Per the cross-project hard rule, the operator must say "SEND THE EMAIL" before the POST is fired. The v3 verify script deliberately skips the real enable; it only tests the schema + API surface.
 2. **Apple Sign-In** (separate sub-slice) — when the $99/yr Apple Developer account is paid. §8.3.2 spec.
 
 **Why the v3 spec is the right multi-IdP model (Q1.1.c) and not "defer to customer-funded trigger":**
@@ -6073,7 +6084,7 @@ H5.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The Core realtime infr
 | H7 (Customer role + portal) | ✅ CLOSED 2026-08-16 + 2026-08-17 (20 sub-slices) | +180 | 6 Worker redeploys + 5 D1 migrations | 96/96 |
 | H1.1 v1 (CF Access SAML SSO skeleton) | ✅ SHIPPED + DEPLOYED 2026-08-17 | +27 | 1 D1 migration (0060) | 4/4 |
 | H1.1 v2 (middleware wiring + UI + break-glass) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | +31 | 1 Worker redeploy + 1 secret | 8/8 live-verify |
-| H1.1 v3 (multi-IdP + SAML login audit log) | ✅ SHIPPED 2026-08-17 (deploy pending user "go") | +7 | 1 D1 migration (0065) + 1 Worker redeploy | 5/5 live-verify (script ready) |
+| H1.1 v3 (multi-IdP + SAML login audit log) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | +7 | 1 D1 migration (0065) + 1 Worker redeploy | 5/5 live-verify |
 | H5.1 (Realtime core infrastructure: DO + SSE + publish) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | +35 | 3 Worker redeploys (bug fixes) | 7/7 live-verify |
 
 **Final state at session end (2026-08-17 02:48 EDT):**
