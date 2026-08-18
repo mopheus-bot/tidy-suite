@@ -262,7 +262,11 @@ describe('H8.3.x polish — lost-bids call site uses compose() with metadata.bcc
   const src = readFileSync(LOST_BIDS_PATH, 'utf-8');
 
   it('imports the lost-bids hook module + the compose() helper', () => {
-    expect(src).toMatch(/import \{ compose \} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    // v2 M2+ H8.4 (2026-08-18) — the call site now also imports
+    // `outboundNextPage` (the tier-aware 302 helper). The compose
+    // import is unchanged.
+    expect(src).toMatch(/import \{[\s\S]*?compose[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    expect(src).toMatch(/import \{[\s\S]*?outboundNextPage[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
     expect(src).toMatch(/import ['"]\.\/..\/lib\/outbound-hooks-lost-bids['"]/);
   });
 

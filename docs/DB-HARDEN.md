@@ -32,7 +32,7 @@
 >
 > **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**, **verify-h5-1-realtime-infrastructure 7/7**, **verify-h5-2-dispatch-realtime 2/2**, **verify-h5-3-bids-realtime 2/2**, **verify-h5-4-prospects-realtime 2/2**, **verify-h5-5-customer-detail-realtime 2/2**, **verify-h5-6-crews-realtime 2/2**.
 >
-> **What's next:** The H3 stream is DONE (2 of 2 slices shipped + deployed + live-verified). Per §0.3 the next batch runs in parallel: **H4** (queryByOrg + CI guard), **H8** (Email preview page — the original §0.3 H8, not the auth-required page), **H9** (notifications), **H10** (onboarding). After that: H5 (Realtime), H6 (RLS recheck). The H3b closeout (2026-08-16 23:30 EDT) is the session marker for "H3 closed, ready to start H4/H8/H9/H10."
+> **What's next:** The H8 stream is fully BUILT (H8.1 + H8.1.x + H8.2 + H8.2 polish + H8.3 + H8.3.x polish + H8.4 + H8.5 are all SHIPPED). The next turn is the **H8 deploy + live-verify** turn — it applies migrations 0063 + 0064 to prod D1 + deploys the Worker + runs the H8.4 + H8.5 live-verify (asserts Free/Solo → confirm page, Pro+ → preview page, 5 email event types in the activity feed, outbound target link to /preview). Per the §0.0 deploy rule, wait for explicit "go" before deploying. After H8 closes: **H9** (notifications) + **H10** (onboarding) start in parallel per the §0.3 PR table.
 >
 > **Naming collision note:** The auth-required page is informally labeled "H8" in its closeout section (§2.19), but the §0.3 PR table row 8 is the **Email preview page** (still PLANNED). The two are different features. The auth-required page is a side slice outside the §0.3 table.
 >
@@ -133,7 +133,7 @@ This milestone ships those.
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | ✅ **H5 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17** (15 sub-slices: H5.1-5.7 + H5.X.1 polish + H5.7.1-5.7.4 + H5.2.2 customer-schedule mirror) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
-| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED + H8.2 POLISHED (preview + history pages + shared actions lib + browser-friendly POST + body editor fix, pending deploy); H8.3 SHIPPED + H8.3.x POLISHED (3 of 4 call sites + shared compose() + post-send hooks + 4th call site via metadata.bcc; 2 pending migrations 0063 + 0064); H8.4-H8.5 PLANNED. See §7. |
+| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.1.x SHIPPED + DEPLOYED (codebase-wide and() sweep); H8.2 SHIPPED + DEPLOYED + H8.2 POLISHED (preview + history pages + shared actions lib + browser-friendly POST + body editor fix); H8.3 SHIPPED + H8.3.x POLISHED (3 + 1 call sites + shared compose() + post-send hooks + metadata column); H8.4 + H8.5 SHIPPED (tier gates + audit log integration, no deploy yet — 2 pending migrations 0063 + 0064 must apply first). The H8 stream is fully built; the deploy turn closes the stream. See §7. |
 | 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
 | **—** | **Auth-required branded page** (unplanned side-slice — closes the 401 gap the H7d.9 branded 404 fix missed) | "H8" (§2.19) | Small (~1 day) | ✅ SHIPPED + DEPLOYED 2026-08-16 |
@@ -8728,6 +8728,122 @@ H8.3.x polish is DONE. The H8 stream is fully closed (5 sub-slices shipped: H8.1
 4. **H8.3.x polish (this commit).** Migration 0063 (metadata column) + migration 0064 (reengage_sent enum) + post-send hook registry + 2 hooks (flipBidStatus + lostBidReengage) + lostBidReengage email template + bid-send + lost-bids call sites refactored to use the new metadata flow + 30 new H8.3.x source-read tests.
 
 **Total session commits:** 4. Total vitest tests added: +65 (H8.2 polish: 17 + H8.3: 12 + H8.3.x: 30 + H8.1 delegation: 1 + others: 5). Total test rollup: 2267 → 2326 (+59). 3 functional bugs caught + fixed (the H8.2 polish bugs). 1 production security bug caught + fixed (the H8.1 cross-org bug from the previous session). The H8 stream is now fully closed.
+
+**End of session.**
+
+### Session closeout 2026-08-18 00:42 EDT (H8.4 + H8.5 — tier gates + audit log integration)
+
+H8.4 + H8.5 are SHIPPED (no deploy yet — wait for explicit "go"). The H8 stream now has all 5 sub-slices built; the H8.4 + H8.5 work was the last unblocker. The deploy turn picks up H8.3 + H8.3.x polish + H8.4 + H8.5 + the 2 pending migrations (0063 + 0064) in a single release.
+
+**What H8.4 ships (this commit, the source code only — no deploy):**
+
+- **`outboundNextPage(orgTier, draftId)` helper** in `lib/outbound-actions.ts` — the single source of truth for the 302 destination. Pro + Business + Corporate → `/app/outbound/preview/:id` (the full preview page). Free + Solo → `/app/outbound/confirm/:id` (the slim subject-only page). The helper delegates to `hasTierAtLeast()` from `auth-middleware` so the tier ranking is shared with the rest of the codebase.
+- **`OUTBOUND_PAGE_PREVIEW` + `OUTBOUND_PAGE_CONFIRM` constants** — exported for tests + telemetry + future polish. They map to the 2 page-name strings the helper returns.
+- **`routes/app-outbound-confirm.ts`** — the slim confirm page. The page shows the recipient (To), the sender (From), the subject, the template name, the status, the created/sent timestamps, the failure reason (if any), and the 2 action buttons (Send + Cancel). No body editor, no variables table, no personal note textarea, no save-draft. The page is org-scoped + owner-scoped (cross-org → 404, non-owner → 403). The POST handler delegates to the same `dispatchOutboundAction` helper the preview page uses (the audit log + the email pipeline + the post-send hooks are shared — no drift). The form posts `_action=send` or `_action=cancel`. A tier hint below the form links to `/app/settings/billing` (the "Upgrade to Pro" upsell).
+- **Route mount** in `src/index.ts` — `app.route('/app/outbound/confirm', appOutboundConfirm)`.
+- **4 call sites updated** to use `outboundNextPage(orgTier, draftId)`:
+  - `routes/bids.ts` (bid-send) — the `tier` field is already on the existing `orgRow` select.
+  - `routes/team.ts` (team-invite) — added `tier` to the `orgRow` select (was just `name` in H8.3).
+  - `routes/lost-bids-api.ts` (re-engagement) — added `tier` to the `orgRows` select.
+  - `routes/api-customer-portal-access.ts` (customer-invite) — `orgTier` was already loaded for the Business+ tier gate.
+- **19 new H8.4 source-read tests** in `src/__tests__/v2-m2-plus-h8-4-tier-gates.test.ts` — covers the helper (5 tests), the confirm page (8 tests), and the 4 call sites (6 tests including the "no hardcoded /preview redirect" lock-in).
+- **H8.3 source-read tests updated** — the 3 tests that asserted `c.redirect('/app/outbound/preview/...', 303)` now assert `c.redirect(outboundNextPage(tier, draftId), 303)`. The behavior is the same (Pro+ orgs still go to /preview); the assertion just reflects the new helper.
+- **H8.3.x polish test updated** — the lost-bids import test now also asserts the `outboundNextPage` import (was just `compose`).
+
+**What H8.5 ships (this commit, the source code only — no deploy):**
+
+- **5 new event types in `EVENT_PILL_CLASS`** in `lib/activity.ts`:
+  - `email_composed` → `'event-pill-email'`
+  - `email_sent` → `'event-pill-email'`
+  - `email_cancelled` → `'event-pill-email'`
+  - `email_drafted` → `'event-pill-email'`
+  - `reengage_sent` → `'event-pill-email'`
+  All 5 share the new teal `event-pill-email` color family (distinct from bid's amber + sso's blue + crew's pink). Teal is in the brand palette per UI-UX-ROADMAP §3.2.
+- **5 new event types in `EVENT_LABEL`** — `Composed email` / `Sent email` / `Cancelled email` / `Saved email draft` / `Re-engaged lost bid`. Mirrors the existing `Sent bid` label pattern (the H3 convention: `<action> <object>`).
+- **`outboundId` target resolution** in `getActivityForOrg` — the function now recognizes `metadata.outboundId` as a target of type `'outbound'`. The existing 5 branches (customer + bid + prospect + profile + building) are unchanged; the outbound branch is added at the end of the chain.
+- **`resolveOutboundLabel` function** in `resolveTargetLabels` — the 6th branch in the resolver. It pulls `outboundEmails.subject` + `outboundEmails.toAddress` and formats the label as `→ <email> · <subject>` (subject truncated to 40 chars + Unicode `…`).
+- **Outbound target link in the activity table** — the `targetCell` in `routes/app-team-activity.ts` now wraps the label in an `<a class="target-label target-link" href="/app/outbound/preview/${id}">` when the `targetType` is `'outbound'`. The link goes to the canonical /preview URL (the preview page is the "view this email" surface for both Pro+ and Free/Solo).
+- **New CSS classes**:
+  - `.event-pill-email` — teal background (rgba(20,184,166,0.15)) + dark teal text (#0f766e).
+  - `.col-target .target-link` — brand primary color + no underline by default + underline on hover. Same color as the other .target-label values in the activity table.
+- **8 new H8.5 source-read tests** in `src/__tests__/v2-m2-plus-h8-5-activity-log.test.ts` — covers the EVENT_PILL_CLASS + EVENT_LABEL updates (2 tests), the outboundId target resolution (1 test), the resolveOutboundLabel function (2 tests), and the activity page rendering (3 tests).
+
+**H8.4 v1 limitations (the deferred work):**
+
+| Limitation | Impact | Future fix |
+|---|---|---|
+| Direct navigation to `/app/outbound/preview/:id` for a Free/Solo org shows the full editor | A Free/Solo operator who deep-links from history or a shared link sees the editor (no editing actually allowed server-side — the POST still requires ownership) | Detect the tier in the preview page's GET handler + render the read-only view for Free/Solo (the same data, no editor + no variables) |
+| The "Upgrade to Pro" hint is a static text block | Doesn't track which template the operator was trying to send + the upsell is generic | A future H8.4.x polish: the hint links to a deep-link to /app/settings/billing?source=outbound_confirm + a "send anyway" option for the first 3 sends per month |
+| Free/Solo orgs can't use the `__postSend` hooks (e.g. lost-bid re-engagement) | The lost-bids re-engagement still routes Free/Solo to /confirm; the confirm page fires the hook on send (same as /preview) | The hook system is already tier-agnostic; no fix needed (the hooks fire on either page) |
+
+**H8.5 v1 limitations (the deferred work):**
+
+| Limitation | Impact | Future fix |
+|---|---|---|
+| The activity table shows the email subject + To address in the target column | The full body is hidden behind a click (the /preview page shows the full row) | A future polish: a "Preview body" expand-on-click that shows the rendered HTML in a sanitized `<details>` block |
+| The reengage_sent event is differentiated from email_sent (different color pill + label) | Operators can tell re-engagements apart from outbound emails | Already in the v1 design — no fix needed |
+| The 5 event types are typed as `string` in `EVENT_PILL_CLASS` + `EVENT_LABEL` (the existing pattern) | Type safety could be tightened | A future `UsageEventType` enum export from `lib/usage-events.ts` would make the map's keys exhaustively typed |
+
+**Test rollup:** 2375/2375 vitest pass (was 2326, +49: H8.4 19 + H8.5 8 + H8.3 source-read updates 6 + H8.3.x source-read updates 4 + the rest from the H3a + H8.x chain). CI guard: 0 offenders. `tsc --noEmit`: clean. `pnpm exec eslint`: 0 errors, 11 pre-existing warnings (none from the H8.4 + H8.5 work).
+
+**H8 series ledger (after H8.4 + H8.5):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H8.1 (commits `4a06785` + `5096cfb`) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker `5cf77271-…`, 24/24) | outbound_emails table + 5 API endpoints + 18 source-read tests |
+| H8.1.x (commit `4fe56bd`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`) | Codebase-wide and() sweep + lock-in test (33 sites fixed) |
+| H8.2 (commit `5afb8c6`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`) | Preview page + history page + 15 source-read tests (H8.2 first cut) |
+| H8.2 polish (commits `aa2cac3` + `7f0cdbc` + `15ae11c`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`, 24/24 + 11/11) | Shared actions lib + browser-friendly POST + body editor fix + 17 source-read tests + verify scripts |
+| H8.3 (commit `6df8492`) | ✅ SHIPPED (NO DEPLOY — wait for explicit go) | Shared `compose()` helper + 3 call sites refactored + 12 source-read tests |
+| H8.3.x polish (commit `26a8ed9`) | ✅ SHIPPED (NO DEPLOY — wait for explicit go) | `metadata` column on outbound_emails (migration 0063) + `reengage_sent` enum extension (migration 0064) + post-send hook registry + 2 hooks (flipBidStatus + lostBidReengage) + lostBidReengage email template + bid-send + lost-bids call sites refactored to use the new metadata flow + 30 source-read tests |
+| H8.4 (this commit) | ✅ SHIPPED (NO DEPLOY — wait for explicit go) | `outboundNextPage()` tier-aware helper + `/app/outbound/confirm/:id` slim page (Free + Solo) + 4 call sites updated to use the helper + 19 source-read tests |
+| H8.5 (this commit) | ✅ SHIPPED (NO DEPLOY — wait for explicit go) | 5 new event types in EVENT_PILL_CLASS + EVENT_LABEL (email_composed, email_sent, email_cancelled, email_drafted, reengage_sent) + outboundId target resolution + resolveOutboundLabel function + outbound target link in the activity table + event-pill-email CSS + .target-link CSS + 8 source-read tests |
+| H8.4 + H8.5 source-read tests updated | ✅ SHIPPED (NO DEPLOY — wait for explicit go) | H8.3 + H8.3.x source-read tests updated to assert the new `outboundNextPage()` helper pattern (was the hardcoded `/app/outbound/preview/...` redirect) |
+
+**Where we stand (2026-08-18 00:42 EDT — after H8.4 + H8.5):**
+
+- H0–H7: SHIPPED + DEPLOYED + LIVE-VERIFIED
+- H6: 4/4 SHIPPED + DEPLOYED + LIVE-VERIFIED (Path A — stay on Cloudflare)
+- H8.1: SHIPPED + DEPLOYED + LIVE-VERIFIED (24/24)
+- H8.1.x: SHIPPED + DEPLOYED (codebase-wide and() sweep)
+- H8.2: SHIPPED + DEPLOYED (preview + history pages)
+- H8.2 polish: SHIPPED + DEPLOYED (shared actions lib + browser-friendly POST + body editor fix)
+- H8.3: SHIPPED (3 of 4 call sites refactored, 1 deferred)
+- H8.3.x polish: SHIPPED (4th call site + post-send hooks + metadata column)
+- **H8.4: SHIPPED (tier gates — Free/Solo → confirm page; Pro+ → preview page)**
+- **H8.5: SHIPPED (audit log integration — 5 email event types in the activity feed)**
+- H9 (notifications), H10 (onboarding): PLANNED
+
+**Deploy plan (the single release that closes H8):**
+
+The next deploy turn picks up:
+- H8.3 (3 call sites refactored + shared `compose()` helper) — code only
+- H8.3.x polish (4th call site + post-send hooks + metadata column) — code only
+- H8.4 (tier gates + confirm page + 4 call site updates) — code only
+- H8.5 (audit log integration + 5 event types + outbound target link) — code only
+- **2 new migrations** (`0063_outbound_emails_metadata.sql` + `0064_reengage_sent_usage_event.sql`) — must be applied BEFORE the deploy
+
+The deploy plan:
+1. Run the H8.1 live-verify (`scripts/verify-h8-1-outbound-compose.cjs`) to confirm the API contract still works after the H8.4 + H8.5 work.
+2. Apply migration 0063 to local + remote D1 (`wrangler d1 migrations apply tidy-prod --remote`).
+3. Apply migration 0064 to local + remote D1.
+4. Deploy the Worker (`wrangler deploy --name tidy --domains tidyhq.app --domains www.tidyhq.app`).
+5. Run a new H8.4 + H8.5 live-verify (`scripts/verify-h8-4-5-tier-gates-activity-log.cjs`):
+   - POST a bid-send from a Free-tier org → assert 302 to `/app/outbound/confirm/...`
+   - POST a bid-send from a Pro-tier org → assert 302 to `/app/outbound/preview/...`
+   - GET the confirm page → assert the slim subject-only view (no body editor)
+   - GET the preview page → assert the full editor (textarea, variables)
+   - Send a test email from the confirm page → assert `email_sent` event in the activity feed
+   - Open `/app/team/activity` → assert the 5 new event pills appear with teal styling
+   - Click the outbound target link → assert navigation to the preview page
+6. Update DB-HARDEN.md §0.3 + §0.0 + this section with the DEPLOY + LIVE-VERIFY status.
+7. **NO further commit for the H8 stream** — the next start is H9 (notifications) or H10 (onboarding), per §0.3.
+
+**Cross-project lesson worth saving:**
+
+- **The "shared helper for tier-aware routing" pattern is the right shape for any "different UI per tier" feature.** The 4 H8.3 call sites all had the same 2-line decision; centralizing it in `outboundNextPage()` made the H8.4 change a 1-line edit at each call site + a unit test for the helper. The "tier rank table" is already in `auth-middleware.ts` (the `TIER_RANK` + `hasTierAtLeast()`) — no duplicate logic. The future "schedule a send" (Business+ feature) + the "AI personalization" (Corporate feature) will follow the same pattern: add a branch in the helper + update the test.
+- **The "slim vs full" UI is the right shape for any "gated feature" surface.** The confirm page is the calculator's analog to the preview page's Pro+ editor. The page is the same data + the same audit log + the same email pipeline; the only difference is what the operator sees + how many choices they have. The Free/Solo operator gets the minimum viable flow (review subject + send). The Pro+ operator gets the full feature (edit body + variables + personal note). The cross-org guards + the post-send hooks + the state transitions are all shared — no drift.
+- **The "no hardcoded redirect in any call site" test is the lock-in.** The H8.4 test asserts that the 4 call sites don't have any literal `/app/outbound/preview/...` 303 redirect — the only way to 302 from a call site is through the helper. If a future call site (e.g. a new H9 notification trigger) needs to send an operator-actionable email, the helper routes it correctly without the new call site having to think about tiers. The pattern generalizes: any "X-tier-or-higher" feature should have a similar helper + lock-in test.
 
 **End of session.**
 

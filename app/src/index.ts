@@ -1029,8 +1029,14 @@ app.route('/api/outbound', apiOutbound);
 // page is the per-org chronological list of outbound_emails.
 import appOutboundPreview from './routes/app-outbound-preview';
 import appOutboundHistory from './routes/app-outbound-history';
+// v2 M2+ H8.4 (2026-08-18) — the slim confirmation page for
+// Free + Solo orgs. Same `outbound_emails` table, same shared
+// dispatch helpers, different UI surface. The call sites 302
+// Free/Solo orgs here (vs. Pro+ orgs to /preview).
+import appOutboundConfirm from './routes/app-outbound-confirm';
 app.route('/app/outbound/preview', appOutboundPreview);
 app.route('/app/outbound/history', appOutboundHistory);
+app.route('/app/outbound/confirm', appOutboundConfirm);
 
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).
