@@ -567,6 +567,28 @@ crew.post('/clock-out', async (c) => {
     .set(updateSet)
     .where(eq(schema.timeEntries.id, open.id));
 
+  // v2 M2+ H9.5 follow-up (2026-08-18) — the crew_clocked_out
+  // notification. Mirror of the crew_clocked_in trigger at
+  // /clock-in: the H9.1 recordNotification() helper creates
+  // a row in the `notifications` table + publishes the H5
+  // Realtime `notification_created` event. The recipient is
+  // the SP who clocked out (confirms the clock-out worked);
+  // a future polish can expand to all admin+ users in the
+  // org. See DB-HARDEN.md §12 (H9 follow-up closeout).
+  const { recordNotification } = await import('../lib/notifications');
+  // deno-lint-ignore no-explicit-any
+  await recordNotification({
+    userId: me.id,
+    orgId: org.id,
+    type: 'crew_clocked_out',
+    title: `Clocked out`,
+    body: `Time entry ${open.id.slice(0, 8)} · clocked out at ${now.toISOString().slice(11, 16)} UTC`,
+    relatedEntityType: 'crew',
+    relatedEntityId: me.id,
+    // deno-lint-ignore no-explicit-any
+    env: c.env as any,
+  });
+
   return c.json(
     {
       ok: true,

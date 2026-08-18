@@ -558,6 +558,8 @@ apiServiceProviders.get('/:id/assignments', requireCapability('service_providers
 apiServiceProviders.post('/:id/assignments', requireCapability('service_providers.manage'), async (c) => {
   const org = c.get('org');
   if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
   const spId = c.req.param('id');
   if (!spId) return c.json({ error: 'missing_id' }, 400);
 
@@ -652,6 +654,32 @@ apiServiceProviders.post('/:id/assignments', requireCapability('service_provider
     }
     throw e;
   }
+
+  // v2 M2+ H9.5 follow-up (2026-08-18) — the job_assigned
+  // notification. The H9.1 recordNotification() helper creates
+  // a row in the `notifications` table + publishes the H5
+  // Realtime `notification_created` event. The recipient is
+  // the operator who assigned the job (`me.id`) — confirms
+  // the assignment worked and gives them a click target to
+  // view the SP's roster. The SP-side notification (the SP
+  // themselves being told "you got assigned a new job") is
+  // a future polish; the v1 SP-onboarded flow is email-only
+  // via the sp_invite template, so the operator-side is
+  // the higher-value surface for v1. See DB-HARDEN.md §12
+  // (H9 follow-up closeout).
+  const { recordNotification } = await import('../lib/notifications');
+  // deno-lint-ignore no-explicit-any
+  await recordNotification({
+    userId: me.id,
+    orgId: org.id,
+    type: 'job_assigned',
+    title: `Job assigned (${jobType})`,
+    body: `SP ${spId.slice(0, 8)} · scope ${scope} · job ${jobId.slice(0, 8)}`,
+    relatedEntityType: 'crew',
+    relatedEntityId: spId,
+    // deno-lint-ignore no-explicit-any
+    env: c.env as any,
+  });
   // Re-fetch the row so the response has the canonical
   // shape (Drizzle's insert doesn't return the row by
   // default; we use a SELECT for the same shape the

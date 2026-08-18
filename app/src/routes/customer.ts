@@ -760,6 +760,41 @@ customer.post('/messages', requireCustomer, async (c) => {
     metadata: { ip, userAgent, messageId: result.id, sentAt: result.sentAt, bodyLength: messageBody.length },
   });
 
+  // v2 M2+ H9.5 follow-up (2026-08-18) — the customer_message
+  // notification. The H9.1 recordNotification() helper creates
+  // a row in the `notifications` table + publishes the H5
+  // Realtime `notification_created` event. The recipient is
+  // the org's first owner (the user who created the org, per
+  // `organizations.createdBy`) — customers don't have a direct
+  // userId field, so the org owner is the v1 recipient. A
+  // future polish can resolve the bid owner (the user who
+  // created the most recent bid for this customer) or
+  // expand to all admin+ users in the org. The body is
+  // truncated to 100 chars so the dropdown doesn't blow up
+  // on long customer messages. See DB-HARDEN.md §12 (H9
+  // follow-up closeout).
+  const ownerRows = await db
+    .select({ id: schema.organizations.createdBy })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, customer.orgId))
+    .limit(1);
+  const ownerId = ownerRows[0]?.id;
+  if (ownerId) {
+    const { recordNotification } = await import('../lib/notifications');
+    // deno-lint-ignore no-explicit-any
+    await recordNotification({
+      userId: ownerId,
+      orgId: customer.orgId,
+      type: 'customer_message',
+      title: `New message from customer ${customer.customerId.slice(0, 8)}`,
+      body: messageBody.length > 100 ? messageBody.slice(0, 100) + '…' : messageBody,
+      relatedEntityType: 'customer',
+      relatedEntityId: customer.customerId,
+      // deno-lint-ignore no-explicit-any
+      env: c.env as any,
+    });
+  }
+
   return c.json({
     ok: true,
     message: { id: result.id, sentAt: result.sentAt },

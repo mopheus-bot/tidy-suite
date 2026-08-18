@@ -94,6 +94,42 @@ webhook.post('/', async (c) => {
     sentAt: new Date(),
   });
 
+  // v2 M2+ H9.5 follow-up (2026-08-18) — the bid_signed
+  // notification. The H9.1 recordNotification() helper creates
+  // a row in the `notifications` table + publishes the H5
+  // Realtime `notification_created` event. The recipient is
+  // the org's first owner (the user who created the org, per
+  // `organizations.createdBy`) — bids don't have a direct
+  // userId field, so the org owner is the v1 recipient. A
+  // future polish can resolve the bid creator from the audit
+  // log (the H3 `recordEvent` pattern). Fires ONLY on the
+  // completed event (the operator doesn't want a notification
+  // for "signature request sent" — the customer hasn't
+  // signed yet). See DB-HARDEN.md §12 (H9 follow-up closeout).
+  if (logType === 'signature_completed') {
+    const ownerRows = await db
+      .select({ id: schema.organizations.createdBy, name: schema.organizations.name })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, bid.orgId))
+      .limit(1);
+    const ownerId = ownerRows[0]?.id;
+    if (ownerId) {
+      const { recordNotification } = await import('../lib/notifications');
+      // deno-lint-ignore no-explicit-any
+      await recordNotification({
+        userId: ownerId,
+        orgId: bid.orgId,
+        type: 'bid_signed',
+        title: `Bid signed: ${bid.title.slice(0, 60)}`,
+        body: `${recipientEmail || 'Customer'} signed your proposal.`,
+        relatedEntityType: 'bid',
+        relatedEntityId: bid.id,
+        // deno-lint-ignore no-explicit-any
+        env: c.env as any,
+      });
+    }
+  }
+
   return c.json({ ok: true, logged: logType });
 });
 

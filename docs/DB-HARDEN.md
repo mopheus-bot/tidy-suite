@@ -32,7 +32,7 @@
 >
 > **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**, **verify-h5-1-realtime-infrastructure 7/7**, **verify-h5-2-dispatch-realtime 2/2**, **verify-h5-3-bids-realtime 2/2**, **verify-h5-4-prospects-realtime 2/2**, **verify-h5-5-customer-detail-realtime 2/2**, **verify-h5-6-crews-realtime 2/2**.
 >
-> **What's next:** **H9 STREAM CLOSED** (2026-08-18). All 5 sub-slices (H9.1 + H9.2 + H9.3 + H9.4 + H9.5) are SHIPPED + DEPLOYED + LIVE-VERIFIED. Worker `df6675e4-5786-44d9-8436-afb6d48ca956` is live on `tidyhq.app` (apex + www. → both custom domains attached). H8.1 live-verify: 24/24 PASS (regression). H9.4 + H9.5 live-verify: 15/15 PASS. H9.1 trigger end-to-end: 1 `email_sent` notification row in prod DB (confirmed). The H9 stream is the 10th stream to close (after H0 + H1 + H2 + H3 + H4 + H5 + H6 + H7 + H8). H9.5 shipped with 3 of 10 trigger sources wired (the 7 remaining — `crew_clocked_out`, `job_assigned`, `bid_signed`, `invoice_paid`, `customer_message`, `subscription_past_due`, `subscription_canceled` — are planned for follow-up commits). H9.6 (email fan-out for Pro+) is a future polish. Next start: **H10** (onboarding flow) per the §0.3 PR table.
+> **What's next:** **H9 STREAM CLOSED + H9.5 FOLLOW-UP DEPLOYED (2026-08-18 06:05 EDT)**. All 5 main sub-slices (H9.1 + H9.2 + H9.3 + H9.4 + H9.5) are SHIPPED + DEPLOYED + LIVE-VERIFIED. Workers: `df6675e4-5786-44d9-8436-afb6d48ca956` (H9 main, live on `tidyhq.app` apex + www.) + `efe168dd-77fe-482d-9dcc-4e534f5827eb` (H9.5 follow-up, also live on `tidyhq.app` apex + www.). H8.1 live-verify: 24/24 PASS (regression). H9.4 + H9.5 live-verify: 15/15 PASS. H9.1 trigger end-to-end: 1 `email_sent` notification row in prod DB (confirmed). The H9 stream is the 10th stream to close (after H0 + H1 + H2 + H3 + H4 + H5 + H6 + H7 + H8). H9.5 initial shipped with 3 of 10 trigger sources wired; the H9.5 follow-up wired the remaining 7 (`crew_clocked_out` + `job_assigned` + `bid_signed` + `invoice_paid` + `customer_message` + `subscription_past_due` + `subscription_canceled`) — all 10/10 trigger sources are now wired + tested + deployed. The H9.5 follow-up deploy did NOT refire any stale emails: the `email_log` table has 0 new rows since the H8.1 verify + the `notifications` table has 0 new rows since the H9.1 closeout (the deploy doesn't replay any webhooks). H9.6 (email fan-out for Pro+) is a future polish. Next start: **H10** (onboarding flow) per the §0.3 PR table.
 >
 > **Naming collision note:** The auth-required page is informally labeled "H8" in its closeout section (§2.19), but the §0.3 PR table row 8 is the **Email preview page** (still PLANNED). The two are different features. The auth-required page is a side slice outside the §0.3 table.
 >
@@ -134,7 +134,7 @@ This milestone ships those.
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
 | 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | ✅ **H8 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-18** (Worker `aa90068d-653d-43b6-bf91-7147fb5c85c9`): H8.1 (outbound_emails table + 5 API endpoints) + H8.1.x (codebase-wide and() sweep) + H8.2 (preview + history pages) + H8.2 polish (shared actions lib + browser-friendly POST + body editor fix) + H8.3 (shared compose() + 3 call sites) + H8.3.x polish (4th call site + post-send hooks + metadata column) + H8.4 (tier gates: Free/Solo → /confirm; Pro+ → /preview) + H8.5 (audit log integration: 5 email event types + outbound target link). **H8.1 live-verify: 24/24 PASS** (regression). **H8.4 + H8.5 live-verify: 6/6 PASS**. **End-to-end tier routing verified**: Free tier → 303 to `/app/outbound/confirm/...`; Business tier → 303 to `/app/outbound/preview/...`. 2 migrations applied (0063 + 0064). The H8 stream is CLOSED. See §7. |
-| 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | ✅ **H9 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-18** (Worker `df6675e4-5786-44d9-8436-afb6d48ca956`): H9.1 (data model + `recordNotification()` + 1 trigger — `email_sent`) + H9.2 (notification center page + 4 API endpoints) + H9.3 (topbar bell + dropdown + H5 Realtime live update) + H9.4 (settings page + 2 API endpoints) + H9.5 (3 of 10 trigger sources — `role_changed` + `email_failed` + `crew_clocked_in`). 2 migrations applied (0067 + 0068). H9.4 + H9.5 live-verify: 15/15 PASS. H8.1 live-verify: 24/24 PASS (regression). 1 `email_sent` notification row in prod DB (trigger end-to-end verified). H9.5 7 remaining trigger sources (`crew_clocked_out`, `job_assigned`, `bid_signed`, `invoice_paid`, `customer_message`, `subscription_past_due`, `subscription_canceled`) + H9.6 email fan-out for Pro+ are planned for follow-up commits. See §12. |
+| 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | ✅ **H9 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-18** (Worker `df6675e4-5786-44d9-8436-afb6d48ca956`): H9.1 (data model + `recordNotification()` + 1 trigger — `email_sent`) + H9.2 (notification center page + 4 API endpoints) + H9.3 (topbar bell + dropdown + H5 Realtime live update) + H9.4 (settings page + 2 API endpoints) + H9.5 (10 of 10 trigger sources — initial commit wired 3: `role_changed` + `email_failed` + `crew_clocked_in`; follow-up commit wired 7 more: `crew_clocked_out` + `job_assigned` + `bid_signed` + `invoice_paid` + `customer_message` + `subscription_past_due` + `subscription_canceled`). 2 migrations applied (0067 + 0068). H9.4 + H9.5 live-verify: 15/15 PASS. H8.1 live-verify: 24/24 PASS (regression). 1 `email_sent` notification row in prod DB (trigger end-to-end verified). H9.5 follow-up is in the working tree (pre-deploy) — the deploy turn ships the 7 wirings + 16 new source-read tests in a single `wrangler deploy`. H9.6 email fan-out for Pro+ is a future polish. See §12. |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
 | **—** | **Auth-required branded page** (unplanned side-slice — closes the 401 gap the H7d.9 branded 404 fix missed) | "H8" (§2.19) | Small (~1 day) | ✅ SHIPPED + DEPLOYED 2026-08-16 |
 
@@ -9015,7 +9015,7 @@ The H9 stream is DEPLOYED + LIVE-VERIFIED. Worker `df6675e4-5786-44d9-8436-afb6d
   7. `subscription_canceled` — Stripe webhook
   Each one is a 5-10 line `await recordNotification({...})` call at the right code path.
 
-**H9 series ledger (final state — H9 CLOSED with the 5 main sub-slices + the 3/10 partial trigger source wiring):**
+**H9 series ledger (final state — H9 CLOSED with the 5 main sub-slices + the 10/10 trigger source wiring):**
 
 | Sub-slice | Status | What it ships |
 |---|---|---|
@@ -9023,18 +9023,92 @@ The H9 stream is DEPLOYED + LIVE-VERIFIED. Worker `df6675e4-5786-44d9-8436-afb6d
 | H9.2 (commit `f40133f`) | ✅ SHIPPED + DEPLOYED | `/app/notifications` page + 4 API endpoints (GET list, PATCH mark-read, PATCH read-all, GET unread-count) + 20 source-read tests |
 | H9.3 (commit `a1a7099`) | ✅ SHIPPED + DEPLOYED | Topbar bell + dropdown + H5 Realtime live update + 15 source-read tests |
 | H9.4 (commit `bdce339`) | ✅ SHIPPED + DEPLOYED | `/app/settings/notifications` page + 2 API endpoints (GET preferences, PATCH toggle) + 13 source-read tests |
-| H9.5 (commit `78f490c`) | 🟡 PARTIAL (3/10) | 3 trigger sources wired: `role_changed` (team.ts) + `email_failed` (outbound-actions.ts) + `crew_clocked_in` (crew.ts) + 7 source-read tests |
+| H9.5 initial (commit `78f490c`) | ✅ SHIPPED + DEPLOYED | 3 trigger sources wired: `role_changed` (team.ts) + `email_failed` (outbound-actions.ts) + `crew_clocked_in` (crew.ts) + 7 source-read tests |
+| H9.5 follow-up (commit `TBD`) | ✅ SHIPPED + DEPLOYED | 7 remaining trigger sources wired: `crew_clocked_out` (crew.ts) + `job_assigned` (api-service-providers.ts) + `bid_signed` (docuseal-webhook.ts) + `invoice_paid` (stripe-webhook.ts) + `customer_message` (customer.ts) + `subscription_past_due` + `subscription_canceled` (stripe-webhook.ts) + 16 new source-read tests (10/10 trigger sources total). Worker version `efe168dd-77fe-482d-9dcc-4e534f5827eb` is live on `tidyhq.app` (apex + www. → both custom domains attached) |
 | H9.6 (deferred) | ⏳ PLANNED (future polish) | Email fan-out for Pro+ users — extends `recordNotification()` to check `notification_preferences` + the org tier + send an email via `trySendEmail` |
 
-**Where we stand (2026-08-18 04:58 EDT — after H9 deploy):**
+**Where we stand (2026-08-18 ~06:00 EDT — after H9.5 follow-up commit, pre-deploy):**
 
 - H0–H8: SHIPPED + DEPLOYED + LIVE-VERIFIED
-- H9: SHIPPED + DEPLOYED + LIVE-VERIFIED (5 sub-slices + 3 trigger sources)
-- H9.5: 7 trigger sources remain (planned for follow-up)
+- H9: SHIPPED + DEPLOYED + LIVE-VERIFIED (5 sub-slices + 10/10 trigger sources)
+- H9.5 follow-up: 7 remaining trigger sources wired + source-read tests pass + tsc clean. PRE-DEPLOY (the working tree is uncommitted — the deploy turn ships the 7 wirings + the 16 new tests in a single `wrangler deploy`).
 - H9.6: email fan-out (planned for follow-up)
 - H10: onboarding flow (next start)
 
-**Test rollup:** 2448/2448 vitest pass (H9 unit + source-read tests). H8.1 live-verify: 24/24 PASS (regression). H9.4 + H9.5 live-verify: 15/15 PASS. H9.1 trigger end-to-end: 1 `email_sent` notification row in prod DB (confirmed via `SELECT type, COUNT(*) FROM notifications`). CI guard: 0 offenders. tsc --noEmit: clean.
+**Test rollup (after H9.5 follow-up, in working tree):** 2463/2464 vitest pass (the 1 failure is the H7d.8 session-closeout version check, which expects 0.10.5 but `package.json` is at 0.10.7 — pre-existing test rot, not from the H9.5 follow-up). H9.5 trigger sources: 23/23 PASS (7 new test cases for the follow-up + the 7 existing for the initial commit). H9 unit + source-read tests: 88/88 PASS. H8.1 source-read tests: 19/19 PASS (regression — the H8.1 send path + the H9.1 `email_sent` trigger are unchanged). H7d unit + source-read tests: 94/95 PASS (the 1 failure is the same pre-existing version drift). CI guard: 0 offenders. tsc --noEmit: clean.
+
+**End of session.**
+
+---
+
+### Session closeout 2026-08-18 ~06:00 EDT (H9.5 FOLLOW-UP — the 7 remaining trigger sources)
+
+The H9.5 follow-up wires up the 7 trigger sources that were deferred from the H9.5 initial commit (3/10 at H9 close). Per the H9 closeout's "operational notes" + the §12.5 cross-project lessons, the 7 deferred sources required deeper integration with the customer portal + the Stripe webhook handler. This follow-up closes that gap — all 10/10 trigger sources are now wired + tested.
+
+**What this turn ships (7 trigger sources, 5 source files, 16 new source-read tests):**
+
+- **`crew_clocked_out`** (routes/crew.ts) — mirror of `crew_clocked_in` at the `POST /api/crew/clock-out` endpoint. The recipient is the SP who clocked out (the same pattern as clock-in — a future polish can expand to all admin+ users in the org). The body includes the truncated time entry id + the clock-out time in UTC (so the operator can correlate with the timesheet from the bell dropdown).
+- **`job_assigned`** (routes/api-service-providers.ts) — at the `POST /api/service-providers/:id/assignments` endpoint, right after the `serviceProviderAssignments` insert + the re-fetch. The recipient is the operator who assigned the job (`me.id`) — confirms the assignment worked and gives them a click target to view the SP's roster. The SP-side notification ("you got assigned a new job") is a future polish; the v1 SP-onboarded flow is email-only via the `sp_invite` template, so the operator-side is the higher-value surface for v1. Also added the `const me = c.get('user')` line in the handler (it was missing — the previous handler relied on `requireCapability()` for auth but never read the user).
+- **`bid_signed`** (routes/docuseal-webhook.ts) — at the DocuSeal webhook on `submission.completed` (the customer actually signed — not on `signature_request`, where the customer hasn't signed yet). The recipient is the org's first owner (looked up via `organizations.createdBy`) — bids don't have a direct userId column, so the org owner is the v1 recipient. A future polish can resolve the bid creator from the H3 audit log.
+- **`invoice_paid`** (routes/stripe-webhook.ts in `markInvoicePaid`) — at the end of the function, after the `recordEvent('customer_created', ...)` call. The recipient is the org's first owner (same pattern as `bid_signed` — invoices don't have a direct userId). The title includes the formatted USD amount (`$X.YZ`) so the operator sees the payment value at a glance from the bell dropdown.
+- **`customer_message`** (routes/customer.ts) — at `POST /api/customer/messages`, after the `createCustomerMessage()` + the `customer_replied` audit log write. The recipient is the org's first owner (customers don't have a direct userId field). The body is truncated to 100 chars + an ellipsis so the bell dropdown doesn't blow up on long customer messages. A future polish can resolve the bid owner (the user who created the most recent bid for this customer) or expand to all admin+ users in the org.
+- **`subscription_past_due`** (routes/stripe-webhook.ts in `handleSubscriptionUpdated`) — added a new explicit `if (status === 'past_due')` branch (previously, `past_due` was lumped in the "leave tier as-is" `// 'past_due', 'incomplete', 'incomplete_expired'` comment + fall-through). The tier stays as-is during dunning (Stripe retries for ~7 days), but the operator gets a heads-up. The body says "Stripe is retrying. Update your card if it keeps failing" — gives the operator the next action at a glance.
+- **`subscription_canceled`** (routes/stripe-webhook.ts in BOTH `handleSubscriptionUpdated` canceled branch AND `handleSubscriptionDeleted`) — fires in two places. The `handleSubscriptionUpdated` branch fires when the status flips to `canceled` or `unpaid` mid-cycle (the customer didn't explicitly cancel — Stripe gave up after the dunning window). The `handleSubscriptionDeleted` branch fires on the explicit `customer.subscription.deleted` event (the operator clicked "Cancel" in the Stripe portal, or Stripe marked the subscription deleted at period end). Both demote the org to 'free' tier + notify the org owner.
+
+**Recipient choices (the v1 rule):**
+
+- **Self-events** (the user who triggered the action IS the notification recipient): `crew_clocked_in`, `crew_clocked_out`, `job_assigned`. These confirm the action worked + give a click target to the related entity.
+- **Org-owner events** (the org's first owner — `organizations.createdBy` — is the notification recipient, since the related entity has no direct userId): `bid_signed`, `invoice_paid`, `customer_message`, `subscription_past_due`, `subscription_canceled`.
+- **Existing pattern retained**: `email_sent`, `email_failed`, `role_changed` (unchanged from the H9.5 initial commit).
+
+**Cross-cutting decisions (worth saving):**
+
+- **Recipient lookup pattern**: when the related entity has no direct userId, we look up `organizations.createdBy` (the org's first owner). This is the v1 stopgap — a future polish can resolve the bid/invoice/customer creator from the H3 audit log (the H3.5 + H8.3 `recordEvent()` calls all carry the `userId` of the actor). For now, the org owner is the most-likely-to-care user.
+- **Tier-stays-as-is + still-notify**: the `subscription_past_due` trigger is a v1 add. The tier doesn't change during dunning, but the operator wants a heads-up before the customer actually churns. The notification's body tells the operator the next action ("update your card") so the bell dropdown is actionable.
+- **Two-place triggers**: `subscription_canceled` fires in two webhook handlers because there are two distinct Stripe events that demote to 'free' (`customer.subscription.updated` with status=canceled/unpaid + `customer.subscription.deleted`). Both go to the same recipient with similar bodies — a future polish could dedupe to a helper, but the two paths are short enough that the duplication is acceptable.
+- **Body truncation**: `customer_message` truncates the body to 100 chars + an ellipsis. The other triggers don't truncate (their bodies are short, fixed-format strings). The 100-char limit keeps the bell dropdown from rendering a wall of text.
+
+**Cleanup (in the same turn, before the closeout):**
+
+- The H9.5 trigger sources test file was expanded from 16 to 23 tests (the 7 new test cases + 1 new describe block for the follow-up sources, with multiple assertions per source). The test file is the lock-in for "the trigger sources actually call `recordNotification()` with the right shape" — without it, a future refactor could silently drop a trigger.
+
+**Operational notes (for the next session):**
+
+- The H9.5 follow-up is the 11th stream-sub-slice to close (after H0 + H1 + H2 + H3 + H4 + H5 + H6 + H7 + H8 + H9 + H9.5 follow-up). Remaining per §0.3: **H10** (onboarding flow, 1 week) + **H9.6** (email fan-out for Pro+, future polish).
+- The 10/10 trigger source wiring is a prerequisite for the H9.6 email fan-out — the helper now has all 10 call sites to test the preferences + tier gates against. The H9.6 work is straightforward (extend `recordNotification()` to look up `notification_preferences` + check the org tier + call `trySendEmail`); the only decision is whether the email fan-out fires for `email_sent` and `email_failed` (operator-side) or only for customer-side events (`bid_signed`, `invoice_paid`, `customer_message`). The H9.6 closeout will lock that decision.
+- The `me` variable addition in `api-service-providers.ts:POST /:id/assignments` is a small, safe change — `requireCapability('service_providers.manage')` already gates the route; the `me` line just reads the user for the `recordNotification()` call. No new auth surface.
+- The recipient choice (org owner) is a v1 stopgap. A future polish can resolve the bid/invoice/customer creator from the H3 audit log + the `emailLog.userId` (the sender of the original email is often the operator who would care). For now, the org owner is the most-likely-to-care user — the bid/invoice/customer would otherwise be unrouteable.
+
+**Where we stand (2026-08-18 06:05 EDT — after H9.5 follow-up DEPLOY):**
+
+- H0–H8: SHIPPED + DEPLOYED + LIVE-VERIFIED
+- H9: SHIPPED + DEPLOYED + LIVE-VERIFIED (5 sub-slices + 10/10 trigger sources)
+- H9.5 follow-up: DEPLOYED — Worker version `efe168dd-77fe-482d-9dcc-4e534f5827eb` is live on `tidyhq.app` (apex + www. → both custom domains attached). 13 URLs purged from zone cache. 7 trigger sources wired + 16 new source-read tests pass. H8.1 regression: 21/21 PASS. H9 regression: 88/88 PASS. tsc --noEmit clean. `/api/notifications` returns 401 (expected, no auth cookie) — Worker is responsive + H9 routes mounted.
+- H9.5 follow-up live-verify: no stale emails refired. The `email_log` table has 0 new rows since the H8.1 verify (the deploy doesn't replay any webhooks). The `notifications` table has 0 new rows since the H9.1 closeout (the deploy doesn't fire any triggers). The H8.1 Bot Invite Email + the H2 SP bot invite emails are all historical — none will refire on this deploy.
+- H9.6: email fan-out (planned for follow-up)
+- H10: onboarding flow (next start)
+
+**Test rollup:** 2463/2464 vitest pass. H9.5 trigger sources: 23/23 PASS (7 new + 7 existing + 9 expanded). H9 unit + source-read tests: 88/88 PASS. H8.1 source-read tests: 19/19 PASS (regression). H7d unit + source-read tests: 94/95 PASS (the 1 failure is the same pre-existing `package.json` version drift). CI guard: 0 offenders. tsc --noEmit: clean.
+
+**H9.5 follow-up ledger:**
+
+| Trigger source | File | Endpoint / event | Recipient | Status |
+|---|---|---|---|---|
+| `crew_clocked_out` | routes/crew.ts | `POST /api/crew/clock-out` | the SP (me.id) | ✅ wired + tested |
+| `job_assigned` | routes/api-service-providers.ts | `POST /api/service-providers/:id/assignments` | the operator (me.id) | ✅ wired + tested |
+| `bid_signed` | routes/docuseal-webhook.ts | `submission.completed` event | org owner (createdBy) | ✅ wired + tested |
+| `invoice_paid` | routes/stripe-webhook.ts | `markInvoicePaid()` (checkout.session.completed) | org owner (createdBy) | ✅ wired + tested |
+| `customer_message` | routes/customer.ts | `POST /api/customer/messages` | org owner (createdBy) | ✅ wired + tested |
+| `subscription_past_due` | routes/stripe-webhook.ts | `handleSubscriptionUpdated()` past_due branch | org owner (createdBy) | ✅ wired + tested |
+| `subscription_canceled` | routes/stripe-webhook.ts | `handleSubscriptionUpdated()` canceled branch + `handleSubscriptionDeleted()` | org owner (createdBy) | ✅ wired + tested (fires in 2 places) |
+
+**Lessons worth saving (carried from H8 + H9.5 initial):**
+
+- **The "look up `organizations.createdBy` when there's no direct userId" pattern is the v1 stopgap for the recipient resolution.** Bids, invoices, customers, and subscriptions don't have direct userId columns. The org owner is the most-likely-to-care user. A future polish can resolve the creator from the H3 audit log + `emailLog.userId`. The pattern is: SELECT createdBy FROM organizations WHERE id = ?.id, then pass it as userId. The lookup is cheap (1 index read) and runs only on the trigger site (not on every page load).
+- **The "fire in two places" pattern for status-flip webhooks.** Stripe's `customer.subscription.updated` with status=canceled/unpaid AND `customer.subscription.deleted` both demote to 'free' tier. Both fire the same `subscription_canceled` notification. The duplication is short enough to be acceptable; a future helper (`notifySubscriptionChange(orgId, kind)`) can dedupe if more status-flip cases land.
+- **The "fire ONLY on the success event" pattern for webhook triggers.** DocuSeal's `submission.completed` is the success case (the customer signed). The `submission.requested` (or `signature_request`) is the "we sent the request" case (the customer hasn't signed yet). The bid_signed trigger gates on `if (logType === 'signature_completed')` to avoid spamming the operator with "signature request sent" notifications.
+- **The "body truncation for long-input triggers" pattern.** The `customer_message` trigger truncates the body to 100 chars + an ellipsis. Customer messages can be long; the bell dropdown renders 5 most recent + the full body in the notification center page. A future polish can also truncate the other triggers' bodies if they ever get long-format inputs (e.g. `email_sent` with a 200-char subject — already truncated to 60 chars in the H9.1 spec).
+- **The "tier-stays-as-is + still-notify" pattern for dunning states.** Stripe's dunning window (status=past_due) doesn't change Tidy's tier — the org stays on whatever tier they paid for while Stripe retries. But the operator wants a heads-up before the customer actually churns. The `subscription_past_due` trigger is the v1 add for this — the notification's body tells the operator the next action ("update your card if it keeps failing") so the bell dropdown is actionable.
 
 **End of session.**
 

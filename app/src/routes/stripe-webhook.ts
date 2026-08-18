@@ -250,6 +250,40 @@ async function markInvoicePaid(
     metadata: { source: 'stripe_checkout', invoiceId: invoice.id, paymentId },
   });
 
+  // v2 M2+ H9.5 follow-up (2026-08-18) — the invoice_paid
+  // notification. The H9.1 recordNotification() helper creates
+  // a row in the `notifications` table + publishes the H5
+  // Realtime `notification_created` event. The recipient is
+  // the org's first owner (the user who created the org, per
+  // `organizations.createdBy`) — invoices don't have a direct
+  // userId field, so the org owner is the v1 recipient. A
+  // future polish can resolve the invoice creator from the
+  // audit log. The amount is included in the body so the
+  // operator sees the payment value at a glance from the bell
+  // dropdown. See DB-HARDEN.md §12 (H9 follow-up closeout).
+  const ownerRows = await db
+    .select({ id: schema.organizations.createdBy })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, invoice.orgId))
+    .limit(1);
+  const ownerId = ownerRows[0]?.id;
+  if (ownerId) {
+    const amountUsd = (invoice.totalCents / 100).toFixed(2);
+    const { recordNotification } = await import('../lib/notifications');
+    // deno-lint-ignore no-explicit-any
+    await recordNotification({
+      userId: ownerId,
+      orgId: invoice.orgId,
+      type: 'invoice_paid',
+      title: `Invoice paid: $${amountUsd}`,
+      body: `Invoice ${invoice.id.slice(0, 8)} marked paid via Stripe.`,
+      relatedEntityType: 'invoice',
+      relatedEntityId: invoice.id,
+      // deno-lint-ignore no-explicit-any
+      env: c.env as any,
+    });
+  }
+
   return c.json({ ok: true, invoiceId: invoice.id, markedPaid: true, eventId });
 }
 
@@ -328,6 +362,36 @@ async function handleSubscriptionUpdated(
       .update(schema.organizations)
       .set({ tier: 'free', trialConvertedAt: null, updatedAt: new Date() })
       .where(eq(schema.organizations.id, meta.orgId));
+    // v2 M2+ H9.5 follow-up (2026-08-18) — the
+    // subscription_canceled notification. The H9.1
+    // recordNotification() helper creates a row in the
+    // `notifications` table + publishes the H5 Realtime
+    // `notification_created` event. The recipient is the
+    // org's first owner (the user who created the org, per
+    // `organizations.createdBy`) — subscriptions don't have
+    // a direct userId, so the org owner is the v1 recipient.
+    // The body mentions the new tier ('free') so the
+    // operator knows what changed at a glance. See
+    // DB-HARDEN.md §12 (H9 follow-up closeout).
+    const ownerRows = await db
+      .select({ id: schema.organizations.createdBy })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, meta.orgId))
+      .limit(1);
+    const ownerId = ownerRows[0]?.id;
+    if (ownerId) {
+      const { recordNotification } = await import('../lib/notifications');
+      // deno-lint-ignore no-explicit-any
+      await recordNotification({
+        userId: ownerId,
+        orgId: meta.orgId,
+        type: 'subscription_canceled',
+        title: `Subscription canceled`,
+        body: `Status: ${status}. Tier demoted to free.`,
+        // deno-lint-ignore no-explicit-any
+        env: c.env as any,
+      });
+    }
     return c.json({ ok: true, demoted: true, status, orgId: meta.orgId, eventId });
   }
   if (status === 'active' || status === 'trialing') {
@@ -344,7 +408,41 @@ async function handleSubscriptionUpdated(
       .where(eq(schema.organizations.id, meta.orgId));
     return c.json({ ok: true, reasserted: true, status, orgId: meta.orgId, eventId });
   }
-  // 'past_due', 'incomplete', 'incomplete_expired' — leave tier as-is.
+  if (status === 'past_due') {
+    // v2 M2+ H9.5 follow-up (2026-08-18) — the
+    // subscription_past_due notification. Tier stays as-is
+    // (dunning window — Stripe retries the payment for ~7
+    // days), but the operator wants a heads-up. The H9.1
+    // recordNotification() helper creates a row in the
+    // `notifications` table + publishes the H5 Realtime
+    // `notification_created` event. The recipient is the
+    // org's first owner (the user who created the org, per
+    // `organizations.createdBy`). The body tells the
+    // operator "we'll retry — update your card if it keeps
+    // failing" so the bell dropdown gives them the next
+    // action. See DB-HARDEN.md §12 (H9 follow-up closeout).
+    const ownerRows = await db
+      .select({ id: schema.organizations.createdBy })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, meta.orgId))
+      .limit(1);
+    const ownerId = ownerRows[0]?.id;
+    if (ownerId) {
+      const { recordNotification } = await import('../lib/notifications');
+      // deno-lint-ignore no-explicit-any
+      await recordNotification({
+        userId: ownerId,
+        orgId: meta.orgId,
+        type: 'subscription_past_due',
+        title: `Payment past due`,
+        body: `Stripe is retrying. Update your card if it keeps failing.`,
+        // deno-lint-ignore no-explicit-any
+        env: c.env as any,
+      });
+    }
+    return c.json({ ok: true, pastDue: true, status, orgId: meta.orgId, eventId });
+  }
+  // 'incomplete', 'incomplete_expired' — leave tier as-is.
   return c.json({ ok: true, ignored: true, reason: 'status_no_change', status, eventId });
 }
 
@@ -366,6 +464,38 @@ async function handleSubscriptionDeleted(
     .update(schema.stripeEvents)
     .set({ orgId: meta.orgId })
     .where(eq(schema.stripeEvents.id, eventId));
+  // v2 M2+ H9.5 follow-up (2026-08-18) — the
+  // subscription_canceled notification. Mirror of the
+  // same trigger in handleSubscriptionUpdated's canceled
+  // branch — this fires on the explicit
+  // customer.subscription.deleted event (the operator
+  // clicked "Cancel" in the Stripe portal, or Stripe
+  // marked the subscription deleted at period end). The
+  // H9.1 recordNotification() helper creates a row in the
+  // `notifications` table + publishes the H5 Realtime
+  // `notification_created` event. The recipient is the
+  // org's first owner (the user who created the org, per
+  // `organizations.createdBy`). See DB-HARDEN.md §12 (H9
+  // follow-up closeout).
+  const ownerRows = await db
+    .select({ id: schema.organizations.createdBy })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, meta.orgId))
+    .limit(1);
+  const ownerId = ownerRows[0]?.id;
+  if (ownerId) {
+    const { recordNotification } = await import('../lib/notifications');
+    // deno-lint-ignore no-explicit-any
+    await recordNotification({
+      userId: ownerId,
+      orgId: meta.orgId,
+      type: 'subscription_canceled',
+      title: `Subscription canceled`,
+      body: `Tier demoted to free. Resubscribe anytime from /app/billing.`,
+      // deno-lint-ignore no-explicit-any
+      env: c.env as any,
+    });
+  }
   return c.json({ ok: true, demoted: true, reason: 'subscription_deleted', orgId: meta.orgId, eventId });
 }
 
