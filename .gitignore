@@ -87,3 +87,7 @@ competitor-screengrabs/
 
 # Stripe test tokens (in docs/tokens.txt) — never commit
 docs/tokens.txt
+
+# Visual QA output (transient; the script in app/marketing-audit/ is committed)
+app/public/_qa/
+app/marketing-audit/_qa/
