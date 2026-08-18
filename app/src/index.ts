@@ -1038,6 +1038,16 @@ app.route('/app/outbound/preview', appOutboundPreview);
 app.route('/app/outbound/history', appOutboundHistory);
 app.route('/app/outbound/confirm', appOutboundConfirm);
 
+// v2 M2+ H9.2 (2026-08-18) — notification center. The page
+// is the user's per-row inbox + the API is the data layer.
+// The H9.3 bell icon (a future sub-slice) uses the
+// /api/notifications/unread-count endpoint + the H5 Realtime
+// `notification_created` event for the live update.
+import appNotifications from './routes/app-notifications';
+import apiNotifications from './routes/api-notifications';
+app.route('/app/notifications', appNotifications);
+app.route('/api/notifications', apiNotifications);
+
 // Note: GET / is NOT routed here — it's served by the Cloudflare Workers
 // Assets feature (public/index.html = the marketing site).
 
