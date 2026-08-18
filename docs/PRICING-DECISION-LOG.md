@@ -138,7 +138,7 @@ When the user says "go" on the v3 propagation, the work is:
 ### Design docs
 
 - `docs/DESIGN.md` §6 (v3, this commit) ✅ DONE
-- `docs/MARKETING-REFRESH.md` §2.3 + §6.1 + §6.3 (v3, this commit) ✅ DONE
+- `docs/MARKETING-REFRESH.md` §2.3 + §6.1 + §6.3 (v3, this commit) ⛔ STALE 2026-08-18 — work shipped live but the user called the free-tier expansion + landing-page refresh incomplete; treating the live work as a draft, future work should start over from MARKETING-REFRESH.md §2.
 - `docs/PRICING-DECISION-LOG.md` (v3 entry, this commit) ✅ DONE
 - `docs/AEO-SEO-STRATEGY.md` — the schema.org product snippets (next)
 - `docs/TIER-AUDIT.md` — the feature/tier matrix refresh (next)
