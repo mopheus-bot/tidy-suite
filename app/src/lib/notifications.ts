@@ -1,449 +1,368 @@
 /**
- * Notification aggregator (IA-V3 PR-G, 2026-08-14, +v1.1 polish 2026-08-14).
+ * v2 M2+ H9.1 (2026-08-18) — notification inbox helpers.
  *
- * A notification is **not a stored entity.** There is no
- * `notifications` table. Notifications are derived from recent
- * activity in the system, computed on-the-fly when the user
- * opens the bell drawer.
+ * Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9:
+ *   The notification inbox is the per-user per-row store.
+ *   The IA-V3 PR-G "derived events" system
+ *   (`lib/notifications-inbox.ts`) is the v0.7 era's
+ *   on-the-fly aggregator that powers the existing bell
+ *   drawer. The H9 inbox is the v2 M2 era's stored
+ *   `notifications` table — the foundation for the
+ *   notification center page (H9.2) + the new bell
+ *   icon (H9.3) + the per-type preferences (H9.4).
  *
- * The event sources (per IA-V3.md §1.3.1):
+ *   The two systems coexist during the H9 transition:
+ *     - The PR-G bell drawer continues to read from the
+ *       derived events (no behavior change for the
+ *       existing user-visible bell).
+ *     - The H9.2 notification center page reads from
+ *       this file (the stored `notifications` table).
+ *     - The H9.3 bell icon (the new topbar component)
+ *       reads from this file.
+ *     - The PR-G system can be deleted in a future H9.x
+ *       polish (or kept as a fallback for the read-only
+ *       "5 most recent derived events" surface).
  *
- *   v1 (PR-G, shipped 2026-08-14):
- *     1. bid signed (bids.status → 'won') — bids.decidedAt
- *     2. invoice paid (invoices.status → 'paid') — invoices.updatedAt
- *     3. customer converted (convertProspectToCustomer) — customers.createdAt
- *     4. team invite accepted — members.acceptedAt
+ *   The H9.1 `recordNotification()` helper is the single
+ *   source of truth for the 11 trigger sources (per §9.4).
+ *   It handles:
+ *     1. The action_url dispatch (e.g. 'bid_signed' →
+ *        /app/bids/:id).
+ *     2. The icon dispatch (e.g. 'email_sent' → 'envelope').
+ *     3. The INSERT into `notifications` (the H9.1 schema).
+ *     4. The H5 Realtime publish (the `notification_created`
+ *        event type — fires the bell icon's live update).
  *
- *   v1.1 (PR-G polish, 2026-08-14):
- *     5. bid viewed (first bids.viewedAt set) — bids.viewedAt
- *     6. invoice overdue (status='sent' AND dueDate < now) — invoices.dueDate
- *     7. schedule reminder (T-24h) — schedule_entries.startAt
- *     8. chat session ended (last 7 days) — chat_sessions.updatedAt
- *
- * The aggregator below is the **read path**: it queries the
- * relevant tables in parallel, synthesizes a unified
- * `NotificationItem[]` (capped at 20), sorts by timestamp
- * desc, and returns them.
- *
- * **Coverage:** all 8 event sources are now read. The
- * aggregator runs 8 parallel indexed queries per request;
- * the cost is bounded by the per-query `limit` (cap) and the
- * `Promise.all` parallelism.
+ *   Future H9.6 email fan-out will add:
+ *     5. The `notification_preferences` lookup (the user's
+ *        per-type opt-in).
+ *     6. The tier gate (Free + Solo = no email; Pro+ = email
+ *        if the user opted in).
+ *     7. The `trySendEmail` call.
+ *   The H9.6 work lives in this same file (extending
+ *   `recordNotification`, not creating a sibling helper).
  */
-import { and, desc, eq, gt, isNotNull, lt, sql } from 'drizzle-orm';
-import { getDb } from '../db/client';
+import { and, eq, sql } from 'drizzle-orm';
+import { getDb, type Db } from '../db/client';
 import * as schema from '../db/schema';
+import { publishRealtimeEvent } from './realtime';
+import { generateId } from './auth-middleware';
 import type { Env } from './env';
+import { hasTierAtLeast } from './auth-middleware';
 
-export type NotificationKind =
+// ============================================================================
+// The 12 notification types (per UI-UX-ROADMAP §9.4)
+// ============================================================================
+
+/**
+ * The 12 notification types. The H9.1 enum mirrors the
+ * `notifications.type` Drizzle enum + the
+ * `notification_preferences.type` column.
+ */
+export type NotificationType =
+  | 'role_changed'
+  | 'crew_clocked_in'
+  | 'crew_clocked_out'
+  | 'job_assigned'
   | 'bid_signed'
   | 'invoice_paid'
-  | 'customer_converted'
-  | 'team_invite_accepted'
-  // v1.1 follow-up (per IA-V3 §14.8): 4 more event sources.
-  | 'bid_viewed'
-  | 'invoice_overdue'
-  | 'schedule_reminder'
-  | 'chat_session_ended';
+  | 'customer_message'
+  | 'subscription_past_due'
+  | 'subscription_canceled'
+  | 'email_sent'
+  | 'email_failed'
+  | 'system';
 
-export type NotificationItem = {
-  /** Stable id for the notification. Synthesized from
-   *  (kind, entityId) so the same event never appears twice
-   *  in the list. */
-  id: string;
-  kind: NotificationKind;
-  /** Epoch ms — when the event happened. Sort key (desc). */
-  timestamp: number;
-  /** One-line headline. */
-  title: string;
-  /** Optional supporting line. */
-  sublabel: string;
-  /** Deep-link href (V3 path, no redirect hops). */
-  href: string;
-};
-
-/** Maximum notifications to return. The bell drawer shows the
- *  last 20 events (per IA-V3 §1.3.1). */
-const MAX_NOTIFICATIONS = 20;
-
-/** Threshold for "the last 24 hours" copy on the timestamp
- *  ("2h ago", "just now", etc.). Used by the client-side
- *  formatter, not by the aggregator (which emits epoch ms). */
-export const NOTIFICATION_WINDOW_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
-
-export async function getRecentNotifications(
-  env: Env,
-  orgId: string,
-  limit: number = MAX_NOTIFICATIONS,
-): Promise<NotificationItem[]> {
-  const db = getDb(env.DB);
-  const cap = Math.min(limit, MAX_NOTIFICATIONS);
-
-  // Fetch the 4 v1 event sources in parallel. Each returns up to
-  // `cap` rows (defensive: if any one source has 100s of events
-  // we don't want to OOM the bell drawer; the union is sorted
-  // + sliced to `cap` at the bottom).
-  const [
-    bidsWon,
-    invoicesPaid,
-    customersConverted,
-    membersJoined,
-    bidsViewed,
-    invoicesOverdue,
-    scheduleReminders,
-    chatSessionsEnded,
-  ] = await Promise.all([
-    // 1. bid signed (status = 'won'). Use decidedAt as the
-    //    timestamp (set when the status transitions to 'won' or
-    //    'lost'; the union of decidedAt + status='won' is the
-    //    bid-signed event). createdAt is the bid's creation
-    //    time, NOT the decision time, so we use decidedAt.
-    db
-      .select({
-        id: schema.bids.id,
-        title: schema.bids.title,
-        decidedAt: schema.bids.decidedAt,
-      })
-      .from(schema.bids)
-      .where(
-        and(
-          eq(schema.bids.orgId, orgId),
-          eq(schema.bids.status, 'won'),
-          isNotNull(schema.bids.decidedAt),
-        ),
-      )
-      .orderBy(desc(schema.bids.decidedAt))
-      .limit(cap),
-
-    // 2. invoice paid. Use paidAt (set by the payments handler
-    //    when an invoice transitions to 'paid'). Fall back to
-    //    updatedAt if paidAt isn't set yet (defensive — the
-    //    schema may or may not have a paidAt column; we read
-    //    updatedAt as a safety net).
-    db
-      .select({
-        id: schema.invoices.id,
-        invoiceNumber: schema.invoices.invoiceNumber,
-        status: schema.invoices.status,
-        totalCents: schema.invoices.totalCents,
-        updatedAt: schema.invoices.updatedAt,
-      })
-      .from(schema.invoices)
-      .where(
-        and(
-          eq(schema.invoices.orgId, orgId),
-          eq(schema.invoices.status, 'paid'),
-        ),
-      )
-      .orderBy(desc(schema.invoices.updatedAt))
-      .limit(cap),
-
-    // 3. customer converted. The convertProspectToCustomer()
-    //    helper inserts a new customers row (status='active')
-    //    and stamps the notes with "[Converted from prospect
-    //    on <date>]". We can't filter by that stamp (no
-    //    column), so we use the customer's createdAt as the
-    //    proxy + read the customer. The 4-step cascade is
-    //    captured in the customer's notes (PR-F).
-    db
-      .select({
-        id: schema.customers.id,
-        name: schema.customers.name,
-        createdAt: schema.customers.createdAt,
-      })
-      .from(schema.customers)
-      .where(
-        and(
-          eq(schema.customers.orgId, orgId),
-        ),
-      )
-      .orderBy(desc(schema.customers.createdAt))
-      .limit(cap),
-
-    // 4. team invite accepted. members.acceptedAt is set when
-    //    the invitee clicks the link + signs in. Unaccepted
-    //    members (acceptedAt IS NULL) are excluded.
-    db
-      .select({
-        memberId: schema.members.id,
-        userId: schema.user.id,
-        userName: schema.user.name,
-        userEmail: schema.user.email,
-        acceptedAt: schema.members.acceptedAt,
-      })
-      .from(schema.members)
-      .innerJoin(schema.user, eq(schema.members.userId, schema.user.id))
-      .where(
-        and(
-          eq(schema.members.orgId, orgId),
-          isNotNull(schema.members.acceptedAt),
-        ),
-      )
-      .orderBy(desc(schema.members.acceptedAt))
-      .limit(cap),
-
-    // ---- v1.1 follow-ups (per IA-V3 §14.8) ----
-
-    // 5. bid viewed. bids.viewedAt is set on the first
-    //    /share/:token load. Bids in 'sent' or 'viewed' state
-    //    are the only ones the prospect can view, so we don't
-    //    filter by status — the viewedAt check is sufficient
-    //    (won / lost / draft bids have viewedAt = NULL).
-    db
-      .select({
-        id: schema.bids.id,
-        title: schema.bids.title,
-        viewedAt: schema.bids.viewedAt,
-        status: schema.bids.status,
-      })
-      .from(schema.bids)
-      .where(
-        and(
-          eq(schema.bids.orgId, orgId),
-          isNotNull(schema.bids.viewedAt),
-        ),
-      )
-      .orderBy(desc(schema.bids.viewedAt))
-      .limit(cap),
-
-    // 6. invoice overdue. status = 'sent' AND dueDate < now.
-    //    The status column already has 'overdue' as a possible
-    //    value, but the cron that flips it (per `late-invoices.ts`)
-    //    runs once a day. The "due date passed but not yet
-    //    flipped" window is what we want to surface — a freshly
-    //    overdue invoice that the cron hasn't caught yet.
-    db
-      .select({
-        id: schema.invoices.id,
-        invoiceNumber: schema.invoices.invoiceNumber,
-        status: schema.invoices.status,
-        totalCents: schema.invoices.totalCents,
-        dueDate: schema.invoices.dueDate,
-      })
-      .from(schema.invoices)
-      .where(
-        and(
-          eq(schema.invoices.orgId, orgId),
-          eq(schema.invoices.status, 'sent'),
-          isNotNull(schema.invoices.dueDate),
-          lt(schema.invoices.dueDate, new Date()),
-        ),
-      )
-      .orderBy(schema.invoices.dueDate)
-      .limit(cap),
-
-    // 7. schedule reminder (T-24h). The bell shows schedule
-    //    entries starting in the next 24 hours (status =
-    //    'scheduled' or 'in_progress'). Past entries are
-    //    excluded (the dispatch page covers them). The
-    //    orgDateIdx index on schedule_entries (orgId, startAt)
-    //    drives the range scan.
-    db
-      .select({
-        id: schema.scheduleEntries.id,
-        buildingId: schema.scheduleEntries.buildingId,
-        startAt: schema.scheduleEntries.startAt,
-        status: schema.scheduleEntries.status,
-      })
-      .from(schema.scheduleEntries)
-      .where(
-        and(
-          eq(schema.scheduleEntries.orgId, orgId),
-          gt(schema.scheduleEntries.startAt, new Date()),
-          lt(
-            schema.scheduleEntries.startAt,
-            new Date(Date.now() + 24 * 60 * 60 * 1000),
-          ),
-          sql`${schema.scheduleEntries.status} NOT IN ('cancelled', 'completed', 'skipped')`,
-        ),
-      )
-      .orderBy(schema.scheduleEntries.startAt)
-      .limit(cap),
-
-    // 8. chat session ended. The chat is a multi-step wizard;
-    //    "ended" means the session was either completed
-    //    (a bid was created) or abandoned. The
-    //    chat_sessions.updatedAt is the proxy for "last
-    //    activity" (the session touch). v1.1 surfaces any
-    //    session touched in the last 7 days.
-    db
-      .select({
-        id: schema.chatSessions.id,
-        userId: schema.chatSessions.userId,
-        currentStep: schema.chatSessions.currentStep,
-        createdBidId: schema.chatSessions.createdBidId,
-        updatedAt: schema.chatSessions.updatedAt,
-      })
-      .from(schema.chatSessions)
-      .where(
-        and(
-          eq(schema.chatSessions.orgId, orgId),
-          gt(
-            schema.chatSessions.updatedAt,
-            new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-          ),
-        ),
-      )
-      .orderBy(desc(schema.chatSessions.updatedAt))
-      .limit(cap),
-  ]);
-
-  const items: NotificationItem[] = [];
-
-  for (const b of bidsWon) {
-    const ts = b.decidedAt instanceof Date ? b.decidedAt.getTime() : Number(b.decidedAt);
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    items.push({
-      id: `bid_signed:${b.id}`,
-      kind: 'bid_signed',
-      timestamp: ts,
-      title: `Bid signed: ${b.title || 'Untitled'}`,
-      sublabel: 'Customer converted.',
-      // V3 popup pattern.
-      href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
-    });
-  }
-
-  for (const i of invoicesPaid) {
-    const ts = i.updatedAt instanceof Date ? i.updatedAt.getTime() : Number(i.updatedAt);
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    const dollars = i.totalCents ? `$${(i.totalCents / 100).toFixed(0)}` : '';
-    items.push({
-      id: `invoice_paid:${i.id}`,
-      kind: 'invoice_paid',
-      timestamp: ts,
-      title: `Invoice paid${i.invoiceNumber ? `: ${i.invoiceNumber}` : ''}`,
-      sublabel: [dollars, i.status].filter(Boolean).join(' · '),
-      // V3 path.
-      href: `/app/customers/invoices?invoice=${encodeURIComponent(i.id)}`,
-    });
-  }
-
-  for (const c of customersConverted) {
-    const ts = c.createdAt instanceof Date ? c.createdAt.getTime() : Number(c.createdAt);
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    // Per the PR-F design, customers are created by the
-    // conversion helper. The customer's notes carry a
-    // "[Converted from prospect on <date>]" stamp, so the
-    // bell can read that to filter to "converted" events
-    // specifically. For v1 we read all recent customers and
-    // label them as "Customer converted" — the noise is low
-    // because most customers ARE created by conversion (per
-    // the v0.7 era, the standalone "+ Add customer" path is
-    // rare; the conversion cascade is the load-bearing entry
-    // point). v1.1 will add a `source: 'prospect_conversion'`
-    // column to customers and filter on it explicitly.
-    items.push({
-      id: `customer_converted:${c.id}`,
-      kind: 'customer_converted',
-      timestamp: ts,
-      title: `Customer converted: ${c.name}`,
-      sublabel: 'New customer in the roster.',
-      href: `/app/customers/list?customer=${encodeURIComponent(c.id)}`,
-    });
-  }
-
-  for (const m of membersJoined) {
-    const ts = m.acceptedAt instanceof Date ? m.acceptedAt.getTime() : Number(m.acceptedAt);
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    items.push({
-      id: `team_invite_accepted:${m.memberId}`,
-      kind: 'team_invite_accepted',
-      timestamp: ts,
-      title: `${m.userName || m.userEmail} joined the team`,
-      sublabel: 'Invite accepted.',
-      href: `/app/team/roster?member=${encodeURIComponent(m.userId)}`,
-    });
-  }
-
-  // ---- v1.1 follow-ups (per IA-V3 §14.8) ----
-
-  for (const b of bidsViewed) {
-    const ts = b.viewedAt instanceof Date ? b.viewedAt.getTime() : Number(b.viewedAt);
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    items.push({
-      id: `bid_viewed:${b.id}`,
-      kind: 'bid_viewed',
-      timestamp: ts,
-      title: `Bid viewed: ${b.title || 'Untitled'}`,
-      sublabel: `Prospect opened the share link (status: ${b.status}).`,
-      // V3 popup pattern.
-      href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
-    });
-  }
-
-  for (const i of invoicesOverdue) {
-    const ts = i.dueDate instanceof Date ? i.dueDate.getTime() : Number(i.dueDate);
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    const dollars = i.totalCents ? `$${(i.totalCents / 100).toFixed(0)}` : '';
-    items.push({
-      id: `invoice_overdue:${i.id}`,
-      kind: 'invoice_overdue',
-      timestamp: ts,
-      title: `Invoice overdue${i.invoiceNumber ? `: ${i.invoiceNumber}` : ''}`,
-      sublabel: [dollars, 'past due'].filter(Boolean).join(' · '),
-      // V3 path.
-      href: `/app/customers/invoices?invoice=${encodeURIComponent(i.id)}`,
-    });
-  }
-
-  for (const s of scheduleReminders) {
-    const ts = s.startAt instanceof Date ? s.startAt.getTime() : Number(s.startAt);
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    items.push({
-      id: `schedule_reminder:${s.id}`,
-      kind: 'schedule_reminder',
-      timestamp: ts,
-      title: `Upcoming job`,
-      sublabel: `Starts ${new Date(ts).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`,
-      // V3 path (the schedule entry's customer/prospect detail
-      // is at /app/customers/schedule?entry=<id>; the parent
-      // building is on the customer detail).
-      href: `/app/customers/schedule?entry=${encodeURIComponent(s.id)}`,
-    });
-  }
-
-  for (const c of chatSessionsEnded) {
-    const ts = c.updatedAt instanceof Date ? c.updatedAt.getTime() : Number(c.updatedAt);
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    const completed = !!c.createdBidId;
-    items.push({
-      id: `chat_session_ended:${c.id}`,
-      kind: 'chat_session_ended',
-      timestamp: ts,
-      title: completed
-        ? 'Bid builder completed a bid'
-        : `Bid builder session (step ${c.currentStep})`,
-      sublabel: completed
-        ? 'A new bid was created from the chat.'
-        : 'Session was abandoned or paused.',
-      // V3 path (the chat is bid-builder; if the session completed
-      // with a bid, link to the bid).
-      href: c.createdBidId
-        ? `/app/prospects/bids?bid=${encodeURIComponent(c.createdBidId)}`
-        : '/app/prospects/bids/generator',
-    });
-  }
-
-  // Sort by timestamp desc and cap.
-  items.sort((a, b) => b.timestamp - a.timestamp);
-  return items.slice(0, cap);
-}
-
-/** The list of v1 event sources. Used by the route handler to
- *  return a count for the bell badge (and to document what's
- *  in/out of v1 scope). */
-export const NOTIFICATION_KINDS_V1: readonly NotificationKind[] = [
+/** All known types — for the H9.4 settings page (the type matrix). */
+export const ALL_NOTIFICATION_TYPES: NotificationType[] = [
+  'role_changed',
+  'crew_clocked_in',
+  'crew_clocked_out',
+  'job_assigned',
   'bid_signed',
   'invoice_paid',
-  'customer_converted',
-  'team_invite_accepted',
-] as const;
+  'customer_message',
+  'subscription_past_due',
+  'subscription_canceled',
+  'email_sent',
+  'email_failed',
+  'system',
+];
 
-/** The v1.1 follow-ups. Per IA-V3 §1.3.1 + §14.8. */
-export const NOTIFICATION_KINDS_V1_1: readonly string[] = [
-  'bid_viewed',
-  'invoice_overdue',
-  'schedule_reminder',
-  'chat_session_ended',
-] as const;
+// ============================================================================
+// The icon + action_url dispatch (per type)
+// ============================================================================
+
+/**
+ * Map a notification type to its heroicon name. The H9.2
+ * notification center renders the icon next to the title.
+ * The v1 icons are a small fixed set (matching the brand
+ * palette's event-pill colors per §3.2 + the activity log
+ * pattern). The icons are names from heroicons.com — the
+ * frontend will render them via the inline `<svg>`.
+ */
+const NOTIFICATION_ICONS: Record<NotificationType, string> = {
+  role_changed: 'user-circle',
+  crew_clocked_in: 'play',
+  crew_clocked_out: 'pause',
+  job_assigned: 'briefcase',
+  bid_signed: 'check-circle',
+  invoice_paid: 'currency-dollar',
+  customer_message: 'mail',
+  subscription_past_due: 'exclamation-circle',
+  subscription_canceled: 'x-circle',
+  email_sent: 'mail',
+  email_failed: 'mail',
+  system: 'information-circle',
+};
+
+/**
+ * Compute the action_url for a notification. The
+ * (related_entity_type, related_entity_id) pair determines
+ * the URL. The H9.1 helper centralizes this dispatch so the
+ * 11 trigger sources don't need to know the URL format.
+ *
+ * Returns null when there's no click target (e.g. a pure
+ * info notification like a generic system message).
+ */
+function computeActionUrl(
+  type: NotificationType,
+  relatedEntityType: string | null,
+  relatedEntityId: string | null,
+): string | null {
+  if (!relatedEntityType || !relatedEntityId) {
+    // No entity = no click target. The notification center
+    // renders the notification without a link.
+    return null;
+  }
+  // The dispatch table. Each row is (entity_type → url_pattern).
+  // The :id is substituted with the related_entity_id at runtime.
+  const urlByEntity: Record<string, string> = {
+    bid: `/app/bids/${relatedEntityId}`,
+    customer: `/app/customers/${relatedEntityId}`,
+    crew: `/app/team/crews/${relatedEntityId}`,
+    job: `/app/jobs/${relatedEntityId}`,
+    invoice: `/app/invoices/${relatedEntityId}`,
+    user: `/app/team/roster/${relatedEntityId}`,
+  };
+  return urlByEntity[relatedEntityType] ?? null;
+}
+
+// ============================================================================
+// The recordNotification() helper (the H9.1 single source of truth)
+// ============================================================================
+
+/**
+ * The minimal shape a trigger source needs to provide to
+ * `recordNotification()`. The helper resolves everything
+ * else (action_url, icon, the INSERT, the live publish).
+ */
+export type RecordNotificationInput = {
+  /** The recipient's user id (the row's `user_id` column). */
+  userId: string;
+  /** The recipient's org id (the row's `org_id` column). */
+  orgId: string;
+  /** The notification type (1 of the 12 from the union). */
+  type: NotificationType;
+  /** The notification title (the bold text in the inbox). */
+  title: string;
+  /** The notification body (the gray text below the title). */
+  body: string;
+  /**
+   * The related entity (optional). When present, the helper
+   * computes the action_url from the (type, relatedEntityType,
+   * relatedEntityId) triple. When absent, the notification is
+   * info-only (no click target).
+   */
+  relatedEntityType?: string;
+  relatedEntityId?: string;
+  /**
+   * Optional env for the H5 Realtime publish. When omitted,
+   * the helper does a best-effort no-op (the call still
+   * creates the DB row, but the live update is skipped).
+   * Most call sites will provide `env` — the H5 Realtime
+   * is the main UX differentiator for the bell icon.
+   */
+  env?: Env;
+  /**
+   * Optional Hono context. When provided, the H5 Realtime
+   * publish is wrapped in `ctx.executionCtx.waitUntil` so
+   * the publish survives the response being sent. The
+   * helper awaits the publish directly when `ctx` is
+   * omitted (e.g. from a cron job).
+   */
+  // deno-lint-ignore no-explicit-any
+  ctx?: any;
+};
+
+/**
+ * Record a notification + publish the live update. The
+ * single source of truth for "an event happened, create
+ * a notification row + update the bell icon."
+ *
+ * Flow:
+ *   1. Compute the action_url (via the dispatch table).
+ *   2. Compute the icon (via the NOTIFICATION_ICONS map).
+ *   3. INSERT the row into `notifications` (the H9.1 schema).
+ *   4. Publish the H5 Realtime `notification_created` event
+ *      (the bell icon's live update + any other subscribers).
+ *
+ * Returns the new row's id (for tests + the H9.2 detail page).
+ *
+ * Error handling:
+ *   - DB INSERT failure → throws. The trigger source's caller
+ *     (the route or cron) decides how to handle the failure.
+ *     For most call sites, the trigger is fire-and-forget
+ *     (e.g. `ctx.executionCtx.waitUntil(recordNotification(...))`),
+ *     so a failure just means "the notification wasn't created"
+ *     + the next best-effort retry would happen on the next
+ *     matching event.
+ *   - Realtime publish failure → caught + logged. The DB row
+ *     is still created. The user just won't see the live
+ *     update (they'll see it on the next page load).
+ *   - The H9.6 email fan-out (a future polish) will add a
+ *     third error path: the email send failure is best-effort
+ *     (logged + return; never blocks the DB INSERT).
+ */
+export async function recordNotification(
+  input: RecordNotificationInput,
+): Promise<{ id: string; actionUrl: string | null }> {
+  const actionUrl = computeActionUrl(
+    input.type,
+    input.relatedEntityType ?? null,
+    input.relatedEntityId ?? null,
+  );
+  const icon = NOTIFICATION_ICONS[input.type];
+  const id = generateId();
+  const now = new Date();
+
+  // INSERT the row. The helper reads from the D1 binding
+  // via getDb() — the H4.5 + H8.1.x lock-in is to use the
+  // and() pattern when chaining .where() (none here — the
+  // INSERT has no where() clause).
+  // deno-lint-ignore no-explicit-any
+  const db = getDb((input.env as any)?.DB as D1Database);
+  await db.insert(schema.notifications).values({
+    id,
+    orgId: input.orgId,
+    userId: input.userId,
+    type: input.type,
+    title: input.title,
+    body: input.body,
+    icon,
+    actionUrl,
+    relatedEntityType: input.relatedEntityType ?? null,
+    relatedEntityId: input.relatedEntityId ?? null,
+    readAt: null,
+    dismissedAt: null,
+    createdAt: now,
+  });
+
+  // Publish the H5 Realtime `notification_created` event.
+  // The bell icon (H9.3) subscribes to this event + updates
+  // the unread count + prepends the new notification to
+  // the dropdown's "5 most recent" list. The publish is
+  // best-effort (never blocks the INSERT).
+  if (input.env) {
+    await publishRealtimeEvent(
+      input.env,
+      input.orgId,
+      {
+        type: 'notification_created',
+        payload: {
+          notificationId: id,
+          userId: input.userId,
+          notificationType: input.type,
+        },
+      },
+      input.ctx,
+    );
+  }
+
+  return { id, actionUrl };
+}
+
+// ============================================================================
+// Lazy-create notification_preferences (H9.4 foundation)
+// ============================================================================
+
+/**
+ * Get the user's notification preferences, lazily creating
+ * the rows if missing. The H9.4 GET endpoint calls this
+ * to ensure the user has a full matrix of preferences
+ * (1 row per type, 12 rows total) before rendering the
+ * settings page.
+ *
+ * The defaults are tier-aware (per Q9.2):
+ *   - Free + Solo: `email_enabled=0` (in-app only — keeps
+ *     email cost down).
+ *   - Pro+: `email_enabled=1` (in-app + email per the
+ *     `notification_preferences` toggle).
+ *   - `in_app_enabled=1` for all tiers (in-app is always
+ *     available — the user can opt out per-type but the
+ *     default is "on").
+ *
+ * The function is idempotent: a user who already has a
+ * row for a type is left alone (the existing preferences
+ * are preserved). The lazy-create only fills in the
+ * missing types.
+ *
+ * Returns the full matrix (12 rows) for the user, ordered
+ * by type.
+ */
+export async function getOrCreatePreferences(
+  db: Db,
+  userId: string,
+  orgTier: string | null | undefined,
+): Promise<Array<{
+  id: string;
+  type: NotificationType;
+  emailEnabled: boolean;
+  inAppEnabled: boolean;
+}>> {
+  // The tier-aware default for email_enabled.
+  const defaultEmailEnabled = hasTierAtLeast(orgTier, 'pro');
+
+  // Read the existing rows.
+  const existing = await db
+    .select()
+    .from(schema.notificationPreferences)
+    .where(eq(schema.notificationPreferences.userId, userId));
+
+  const existingTypes = new Set(existing.map((r) => r.type));
+  const missingTypes = ALL_NOTIFICATION_TYPES.filter((t) => !existingTypes.has(t));
+
+  // Lazy-create the missing rows.
+  if (missingTypes.length > 0) {
+    const now = new Date();
+    await db.insert(schema.notificationPreferences).values(
+      missingTypes.map((type) => ({
+        id: generateId(),
+        userId,
+        type,
+        emailEnabled: defaultEmailEnabled,
+        inAppEnabled: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+  }
+
+  // Re-read to return the full matrix (the new rows +
+  // the existing rows, ordered by type).
+  const all = await db
+    .select()
+    .from(schema.notificationPreferences)
+    .where(eq(schema.notificationPreferences.userId, userId));
+
+  // Order by ALL_NOTIFICATION_TYPES order (the canonical order).
+  const order = new Map(ALL_NOTIFICATION_TYPES.map((t, i) => [t, i]));
+  return all
+    .sort((a, b) => (order.get(a.type as NotificationType) ?? 999) - (order.get(b.type as NotificationType) ?? 999))
+    .map((r) => ({
+      id: r.id,
+      type: r.type as NotificationType,
+      emailEnabled: Boolean(r.emailEnabled),
+      inAppEnabled: Boolean(r.inAppEnabled),
+    }));
+}

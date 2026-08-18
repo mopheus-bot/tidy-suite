@@ -375,7 +375,15 @@ dashboardApi.get('/notifications', async (c) => {
   if (!org) return c.json({ error: 'no_active_org' }, 404);
   const limit = Math.min(parseInt(c.req.query('limit') || '20', 10) || 20, 20);
   try {
-    const { getRecentNotifications } = await import('../lib/notifications');
+    // v2 M2+ H9.1 (2026-08-18) — the IA-V3 PR-G derived events
+    // system moved to `lib/notifications-inbox.ts` to make
+    // room for the H9.1 stored notifications inbox
+    // (`lib/notifications.ts`). The H9.3 bell icon (a future
+    // slice) will replace this PR-G surface with the new
+    // H9.1 stored notifications. Until then, the existing
+    // PR-G bell drawer keeps reading from the derived
+    // events.
+    const { getRecentNotifications } = await import('../lib/notifications-inbox');
     const items = await getRecentNotifications(c.env, org.id, limit);
     return c.json({ items }, 200, { 'Cache-Control': 'no-store' });
   } catch (err) {
