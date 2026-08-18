@@ -24,6 +24,12 @@ import { renderAppFooter, appFooterCss } from './app-footer';
 // Shared by renderShell (office) + the customer portal +
 // the SP portal (which also goes through renderShell).
 import { topbarPillScript, renderTopbarPill } from './realtime-client';
+// v2 M2+ H9.3 (2026-08-18) — the notification bell. The
+// HTML is rendered by renderNotificationBell() (called
+// inline in renderTopbarV3). The IIFE is in
+// notificationBellScript() (rendered at the bottom of
+// the body, same as topbarPillScript()).
+import { renderNotificationBell, notificationBellScript } from './notifications-client';
 // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip + capability
 // matrix modal need the CAPABILITY_MATRIX as a static lookup. The
 // matrix is the build-time source of truth (no DB calls, no runtime
@@ -9357,7 +9363,19 @@ export function renderTopbarV3(opts: {
          renderTopbarPill() in lib/realtime-client.ts. The
          activityHref links to /app/team/activity (the H3
          page) for office users. */}
-      ${renderTopbarPill({ activityHref: '/app/team/activity' })}
+      ${signedIn ? renderTopbarPill({ activityHref: '/app/team/activity' }) : ''}
+      ${/* v2 M2+ H9.3 (2026-08-18) — the notification bell.
+         Renders next to the H5.7 realtime pill. The HTML
+         (button + dropdown + count badge) is rendered by
+         renderNotificationBell() in lib/notifications-client.ts.
+         The dropdown shows the 5 most recent unread + a
+         "View all" link to /app/notifications (the H9.2
+         page). The live count update is via the H5 Realtime
+         `notification_created` event (H9.1 + H9.3). The IIFE
+         is in notificationBellScript() (rendered separately
+         at the bottom of the body). */
+        signedIn ? renderNotificationBell() : ''
+      }
       ${activeOrgRole ? `<button class="role-chip role-chip-${escape(activeOrgRole)}" type="button" data-role-chip data-role="${escape(activeOrgRole)}" ${activeOrgId ? `data-org-id="${escape(activeOrgId)}"` : ''} ${userId ? `data-user-id="${escape(userId)}"` : ''} aria-label="Your role: ${escape(activeOrgRole)}. Click to view permissions.">${escape(activeOrgRole)}</button>` : ''}
       <div class="avatar-wrap" data-avatar-wrap>
         <button class="avatar-btn" type="button" aria-label="Account menu" aria-expanded="false" aria-controls="avatarDropdown" data-avatar-btn>
@@ -10822,6 +10840,7 @@ export function renderShell(opts: {
     //   Per DB-HARDEN.md §5.16 + §5.25.
   </script>
   ${topbarPillScript()}
+  ${notificationBellScript()}
   ${env === 'signed-in' && orgs && orgs.length > 0 ? renderOrgPickerDialog({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
   ${env === 'signed-in' && orgs && orgs.length > 0 ? orgPickerScript({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
   ${env === 'signed-in' ? renderTopbarModals() : ''}
