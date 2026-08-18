@@ -6212,6 +6212,54 @@ H5.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The Core realtime infr
 
 **H1.1 v2 final state at session end (2026-08-17 03:08 EDT):**
 
+### Session closeout 2026-08-18 00:20 EDT (END OF SESSION — wrap-up)
+
+This session picked up from the H1.1 v3 closeout (2026-08-17 22:25 EDT) and covered the H1.1 v4 + v4.1 work + the post-deploy security incident + tear-down. The session is wrapping up; H1.1 v4 + v4.1 is shipped + deployed + then torn down; H1.1 v5 (the deferred test environment) is deferred at the user's call. Next session picks up at H5.2 or whichever slice the user picks.
+
+**Session work summary (2026-08-17 22:25 → 2026-08-18 00:20 EDT):**
+
+| Stream | Status | Tests | Deploys | Notes |
+|---|---|---|---|---|
+| H1.1 v4 (CF Access API refactor — separate IdP + App + Policy resources) | ✅ SHIPPED + DEPLOYED 2026-08-17 | +14 | 1 D1 migration (0066) + 1 Worker redeploy | 14/14 source-read + 7/7 migration 0066 |
+| H1.1 v4.1 (correct CF Access IdP field names: sso_target_url, issuer_url, idp_public_certs[]) | ✅ SHIPPED + DEPLOYED 2026-08-17 | 0 (config change only) | 1 Worker redeploy | Replaced v4 IdP/App/aud; new Worker `b0370039-…` |
+| H1.1 v4 SECURITY INCIDENT (stubidp.sustainsys.com public test IdP on tidyhq.app) | ⚠️ DETECTED + TORN DOWN 2026-08-17 23:11 EDT | 0 | 0 | CF Access app + IdP + DB row + sso_enabled all reverted; tidyhq.app back to direct access (HTTP 200) |
+| H1.1 v5 (tidy-saml-test.dev.tidyhq.app + cloudflared + wrangler dev test environment) | ⏸ DEFERRED 2026-08-18 00:18 EDT | n/a | n/a | User opted to defer. Real-browser round-trip test pending. |
+
+**Final state (2026-08-18 00:20 EDT):**
+- **Tests:** 2348/2348 pass. 0 lint errors. Typecheck clean.
+- **CI guard:** 0 offenders.
+- **App on prod:** Worker `b0370039-8a0d-43f8-a50e-e386096a93e2` (v4.1 deploy, still live but no longer the SAML-protected entry; the v4.1 code is the canonical SAML implementation, just not active until a real IdP is wired). tidyhq.app returns HTTP 200 (direct, no CF Access redirect).
+- **DB on prod:** migration 0066 applied (`cf_access_idp_id` column added). `org_sso_idp` is empty (0 rows). `org_sso_config.sso_enabled = 0` for the test org.
+- **CF Access state:** 0 Tidy apps remaining, 0 non-builtin IdPs. The v4.1 IdP `9b0d4fb0-…` + App `be018f62-…` were DELETED in the tear-down.
+- **Memory:** cross-project hard rule saved to user + agent memory — NEVER deploy CF Access with a public test IdP on a customer-facing domain. The test setup must be on a non-production domain. The `cfat_*` token's Access scopes are saved as a workflow note.
+- **Git:** 5 commits this session, all pushed to origin/main: `61f92b3` (v3) · `12a4e3c` (v3 doc) · `128d5f2` (v4) · `8242f47` (v4.1) · `f428f00` (v4+v4.1 closeout) · `4871e8f` (v4 incident closeout). Working tree clean.
+
+**State for the next agent (read this first):**
+- The doc is at `~/Documents/tidy-software/tidy/docs/DB-HARDEN.md` (~4400 lines now). §0.0 is the "not yet implemented" list. §0.3 is the PR table. §4 is H4 + H4.5 (closed). §8.3 + §8.3.1 + §8.3.2 are the H1.1 spec. §11 is the session closeouts (read in reverse chronological order — start at the top).
+- The repo is `~/Documents/tidy-software/tidy/` with `app/` containing the Worker code. `pnpm test` (run from `app/`) runs 2348 tests + the CI guard in <7s. `pnpm typecheck` is clean.
+- For D1 deploys, use `pnpm exec wrangler d1 migrations apply tidy-prod --remote` from `app/`. The wrangler OAuth token at `~/.wrangler/config/default.toml` works for D1.
+- For the Worker redeploy, use `pnpm exec wrangler deploy --domains tidyhq.app --domains www.tidyhq.app` from `app/`. The wrangler multi-domain caveat is in `app/AGENTS.md` (don't use `pnpm deploy` — it loses the `www.` binding).
+- **Before any future SAML test:** the test environment must be on a non-customer-facing domain (e.g. `tidy-saml-test.dev.tidyhq.app` via cloudflared tunnel to `wrangler dev`). NEVER on tidyhq.app. The hard rule is in user + agent memory.
+- **The break-glass password in `_audit_sweep_2026-08-11/.env` is STALE** (rotated by the 22:39:59 EDT real-enable probe). New password is in the `tidy-test-account@proton.me` ProtonMail inbox under "Your Tidy sign-in password". Re-enabling SSO fires a new break-glass email. The SAML flow itself is the long-term path for the test user.
+
+**What's next (the next session picks up here):**
+
+1. **H5.2 (dispatch board realtime)** — the natural next slice. H5.1 (DO + SSE + publish) shipped + live-verified earlier. H5.2 is the first UI surface that exercises it: wire `publishRealtimeEvent` into the SP clock-in/clock-out routes + add the `useRealtime` subscription to the dispatch board. ~1-2 days, pure UI wiring, low risk.
+
+2. **Apple Sign-In** (H1.1 v3 sub-slice) — when the $99/yr Apple Developer account is paid. §8.3.2 spec. 1-day build via better-auth's OAuth plugin.
+
+3. **H6 (RLS recheck)** — security audit, could be timely given the SAML scare. Mostly review work, no deploys needed.
+
+4. **H5.3-N** (bid pipeline / prospect list / customer detail popup / crews page) — same UI wiring pattern as H5.2, different events + different pages.
+
+5. **H8 (email preview page) + H9 (notifications) + H10 (onboarding)** — the parallel UX expansion streams.
+
+6. **H1.1 v5 (deferred this session)** — set up `tidy-saml-test.dev.tidyhq.app` + cloudflared tunnel + `wrangler dev` + a CF Access app on the dev domain with the stubidp IdP. This is the safe place to run the real-browser round-trip test. Picker when ready: (a) Playwright + the dev environment, or (b) a different SAML test IdP without the 80-char RelayState limit (samltest.id, local SimpleSAMLphp).
+
+7. **First real SAML enable** (H1.1 v2 deferred item) — gated by the hard rule checklist: real customer IdP metadata XML + verified cert + "SEND THE EMAIL" break-glass + real-browser test. The test org (`Morgan's Cleaning Co.`) will be the first to test this with a real IdP — but only after v5 sets up the dev environment.
+
+**The full session is wrapped up. Sleep well.**
+
 ### Session closeout 2026-08-17 02:48 EDT (END OF SESSION — wrap-up)
 
 **Session work summary (2026-08-15 through 2026-08-17):**
@@ -6228,7 +6276,7 @@ H5.1 is SHIPPED + DEPLOYED + LIVE-VERIFIED on 2026-08-17. The Core realtime infr
 | H1.1 v1 (CF Access SAML SSO skeleton) | ✅ SHIPPED + DEPLOYED 2026-08-17 | +27 | 1 D1 migration (0060) | 4/4 |
 | H1.1 v2 (middleware wiring + UI + break-glass) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | +31 | 1 Worker redeploy + 1 secret | 8/8 live-verify |
 | H1.1 v3 (multi-IdP + SAML login audit log) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | +7 | 1 D1 migration (0065) + 1 Worker redeploy | 5/5 live-verify |
-| H1.1 v4 + v4.1 (CF Access API refactor + IdP/App field-name fixes + domain protection) | ✅ SHIPPED + DEPLOYED + DOMAIN-PROTECTED 2026-08-17 | +14 | 1 D1 migration (0066) + 1 Worker redeploy | 14/14 source-read + 7/7 migration 0066 + tidyhq.app 302-to-CF-Access verified; end-to-end browser SAML test blocked by stubidp 80-char RelayState limit |
+| H1.1 v4 + v4.1 (CF Access API refactor + IdP/App field-name fixes; CF Access app + IdP torn down 2026-08-17 23:11 EDT — public test IdP on prod domain was a security hole) | ✅ CODE SHIPPED + DEPLOYED + LATER TORN DOWN 2026-08-17 | +14 | 1 D1 migration (0066) + 1 Worker redeploy (now idle; the v4.1 code is the canonical SAML implementation, just not active until a real IdP is wired) | 14/14 source-read + 7/7 migration 0066; tidyhq.app back to direct access (HTTP 200); H1.1 v5 (dev test environment) deferred |
 | H5.1 (Realtime core infrastructure: DO + SSE + publish) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | +35 | 3 Worker redeploys (bug fixes) | 7/7 live-verify |
 
 **Final state at session end (2026-08-17 02:48 EDT):**
