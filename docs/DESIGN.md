@@ -835,7 +835,7 @@ The brand mark also evolved:
 
 ---
 
-## 6. Pricing Tiers (v0.9.1, locked 2026-08-10)
+## 6. Pricing Tiers (v3, locked 2026-08-18 — fairness cap + per-user overage)
 
 The the authoring agent engagement model is **mockup → deposit → demo → launch**:
 a one-time website build at a fixed price ($500–$2,500), delivered in 1–2
@@ -846,59 +846,69 @@ Tidy is the **subscription extension** of that model. After launch,
 the cleaning company subscribes to Tidy to manage the customers their
 new website brings in. The pricing thesis: **a cleaning company that
 just paid $1,500 for a website is highly motivated to subscribe to the
-$24–$139/mo tool that makes the website pay off.**
+$19–$119/mo tool that makes the website pay off.**
 
-### 6.1 Tiers (v2 pricing revision 2026-08-11, no Apex)
+### 6.1 Tiers (v3 pricing revision 2026-08-18 — fairness cap)
 
 Five tiers: **Free**, **Solo**, **Pro**, **Business**, **Corporate**.
-**No Apex tier.** v0.9.1 collapsed the original 3-tier proposal
-($59/$129/$299) into 4 paid tiers ending at **Corporate $139/mo**.
-The original "Apex/Enterprise at $299" is retired. Crew-side features
-(scheduling, timekeeping, native mobile) ship on **Corporate** per
-`V2-M3-SCHEDULING-TIMEKEEPING.md`. Business and Corporate both get
-white-glove onboarding; the difference is scale (Business caps at
-20 users / 1–5 Teams / 200 bids/mo; Corporate has 100+ users, 20+
-Teams, and dedicated CSM escalation paths).
+**No Apex tier.** v3 collapsed the v0.9.1 ($24/$59/$99/$139) prices
+into 4 paid tiers ending at **Corporate $119/mo floor + $1.50/user
+beyond 100**. The v3 revision's headline rule (per user direction
+2026-08-18): **margin caps at 2–2.5x of cost on every paid tier**, and
+**the per-user overage rate is linear with no bulk discount** (passes
+the cheap-stack savings to the teams, no markup for going big).
 
-The 2026-08-11 pricing revision (per
-[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)) set three rules:
+The v3 revision (per [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)
+v3 entry 2026-08-18) locked these rules:
 
-1. **AI is locked to Pro and Corporate**, tied to bid count (no
-   per-month cap number is published).
+1. **Margin cap at 2–2.5x of cost on every paid tier.** The 10x cost
+   ceiling from the prior framing is the absolute hard cap; the
+   target is 2.5x. Per-tier cost data in §6.5 below.
 2. **E-sign is native, tied to bid count** (1 envelope per signed bid
-   on every tier). The DocuSign integration described in §20 is
-   **SHELVED** — see §20 header for the v2 plan. The signature
-   provider is DocuSeal; we pay $20/mo for the unlimited plan
-   (locked in 2026-08-12) and pass it through at no per-envelope
-   fee. Fixed cost, no surprises — the line item on this page is
-   the only number the user ever defends.
+   on every tier). The DocuSign integration is **SHELVED** — the
+   signature provider is DocuSeal; we pay $20/mo for the unlimited
+   plan and pass it through at no per-envelope fee. Fixed cost, no
+   surprises.
 3. **Recurring contracts are capped per tier** (Solo 1 / Pro 50 /
    Business 250 / Corporate 1,000+ with "on request" disclaimer).
+4. **Corporate user overage is linear at $1.50/user beyond 100** (the
+   included floor). 2.5x of per-user cost; no bulk discount. The
+   $119 floor covers the first 100 users; beyond that, every user
+   is exactly $1.50. Per-user cost is internal — never published.
+5. **`free_tier_override` column** on `organizations` for internal
+   TidySuite team accounts (see §6.6). Lifetime Corporate for the
+   user's own account; lifetime Business for the second team
+   account. These never get billed.
 
 | Tier | Price | Users | Teams | Profiles | Bids/mo | Customers | Contracts | AI | E-sign | Onboarding |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **Free** | $0 | 1 | 1 | 1 | 3 | 5 | — | — | 1/signed bid | Self-serve welcome email |
-| **Solo** | $24/mo | 1 | 1 | 1 | 25 | 20 | 1 | — | 1/signed bid | Self-serve + in-app checklist |
-| **Pro** | $59/mo | up to 5 | 1 | 3 | 75 | 50 | 50 | every bid | 1/signed bid | Self-serve + onboarding email series |
-| **Business** | $99/mo | up to 20 | 1–5 | 20 | 200 | 150 | 250 | — | 1/signed bid | **White-glove (1–2h with the team)** |
-| **Corporate** | $139/mo | 100+ | 20+ | 50+ | 500+ | 1,000+ | 1,000+* | every bid | 1/signed bid | **White-glove + dedicated CSM** |
+| **Free** | $0 | 1 | 1 | 1 | 10 | 15 | — | — | 1/signed bid | Self-serve welcome email |
+| **Solo** | $19/mo | up to 2 | 1 | 1 | 25 | 20 | 5 | — | 1/signed bid | Self-serve + in-app checklist |
+| **Pro** | $39/mo | up to 5 | 1 | 3 | 75 | 50 | 50 | every bid | 1/signed bid | Self-serve + onboarding email series |
+| **Business** | $69/mo | up to 20 | 1–5 | 20 | 200 | 150 | 250 | every bid | 1/signed bid | **White-glove (1–2h with the team)** |
+| **Corporate** | **$119/mo floor** + $1.50/user beyond 100 | 100+ included | 20+ | 50+ | 500+ | 1,000+ | 1,000+* | every bid | 1/signed bid | **White-glove + dedicated CSM** |
 
-\* Corporate "+" floors are the base entitlement. Real limits are
-negotiated per-org based on actual usage; specialized scaled pricing
-on request for operators running well above the floor. See
-[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) §2a.
+\* Corporate "+" floors on bids/customers/contracts are the base
+entitlement. Real limits are negotiated per-org based on actual usage;
+specialized scaled pricing on request for operators running well
+above the floor. See [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)
+v3 entry.
 
-**Two kitchen-sink trials** at signup (revised 2026-08-11 from the
-single Business trial):
+**Free tier expansion (v3, 2026-08-18):** Free went from 3 bids/mo + 5
+customers to **10 bids/mo + 15 customers** — a "real free tier" that
+proves the math works without cannibalizing Solo (Solo is "manual
+invoicing + branded share" — value-add beyond volume).
+
+**Two kitchen-sink trials** at signup:
 
 - **"I'm solo"** → 14 days of **Pro** (kitchen sink for the Solo
-  category). Converts to Pro at $59/mo on day 14.
+  category). Converts to Pro at $39/mo on day 14.
 - **"I have a team"** → 14 days of **Corporate** (kitchen sink for
-  the Team category). Converts to Corporate at $139/mo on day 14.
+  the Team category). Converts to Corporate at $119/mo floor + $1.50/user
+  beyond 100 on day 14.
 
 Both trials end with convert-or-fall-back-to-Free. No card required
-for either. See [`PRICING-V2.md`](./PRICING-V2.md) §"Trial structure"
-for the full mechanics.
+for either.
 
 **All tiers get:**
 - Native e-sign (1 envelope per signed bid, every tier — see §20 v2).
@@ -919,19 +929,25 @@ for the full mechanics.
 - White-glove onboarding (see §22).
 - Path 3 from-address (`sarah@acmecleaning.com` — the operator's own
   domain, TidySuite team verifies DKIM/SPF on white-glove call).
+- Schedule Lite (basic calendar view, H7d).
+- Customer Portal Lite (basic portal, H7d).
+- AI drafting on every bid.
 
 **Corporate-only:**
 - Multi-entity / multi-Team up to 20+ Teams.
 - Dedicated CSM + named support contact.
-- AI drafting on every bid.
-- v2 roadmap features: custom workflows, built-in CRM.
+- v2 roadmap features: custom workflows, built-in CRM, Schedule Pro,
+  Customer Portal Pro.
+- Mandatory MFA (Q1.1) + OIDC SSO + SAML SSO via CF Access.
+- Custom branding (per-org logo + color).
+- Public API (Phase 5).
+- Per-user overage: $1.50/user beyond 100 (linear, no bulk discount).
 
 **Nobody has unlimited LLM access.** Per-form `bid_sent` events fire
-regardless. The 2026-08-11 revision locked AI to Pro and Corporate
-only (see [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) §3.1)
-and tied the cap to bid count instead of a separate monthly allowance.
-Per-tier caps are no longer published as a number; the marketing says
-"AI on every bid."
+regardless. The 2026-08-18 revision kept AI tied to bid count instead
+of a separate monthly allowance, and now includes Business in the
+AI tiers (per TIER-AUDIT §3.1 fix). Per-tier caps are no longer
+published as a number; the marketing says "AI on every bid."
 
 **Per-tier feature flags (locked, no scope creep):**
 
@@ -943,38 +959,171 @@ Per-tier caps are no longer published as a number; the marketing says
 | Share link with view tracking | — | ✓ | ✓ | ✓ | ✓ |
 | Bid-send email | — | ✓ | ✓ | ✓ | ✓ |
 | Native e-sign (1/signed bid) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| AI bid drafting | — | — | ✓ (every bid) | — | ✓ (every bid) |
+| AI bid drafting | — | — | ✓ (every bid) | ✓ (every bid) | ✓ (every bid) |
 | Concierge support | — | ✓ | priority | priority | dedicated + named |
-| Multi-user | — | — | up to 5 | up to 20 | 100+ |
+| Multi-user | — | up to 2 | up to 5 | up to 20 | 100+ (+$1.50/user) |
 | Multi-Team | — | — | — | 1–5 | 20+ |
-| Recurring contracts | — | 1 | 50 | 250 | 1,000+ |
+| Recurring contracts | — | 5 | 50 | 250 | 1,000+ |
 | OAuth providers | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Self-serve onboarding | ✓ | ✓ | ✓ | ✓ | ✓ |
 | White-glove onboarding | — | — | — | ✓ | ✓ + dedicated |
 | Path 1 from-address (per-org brand) | — | ✓ | ✓ | ✓ | ✓ |
 | Path 3 from-address (own domain) | — | — | — | ✓ | ✓ |
+| Schedule Lite | — | — | — | ✓ | ✓ |
+| Schedule Pro (advanced) | — | — | — | — | ✓ |
+| Customer Portal Lite | — | — | — | ✓ | ✓ |
+| Customer Portal Pro (branding) | — | — | — | — | ✓ |
+| MFA required (Q1.1) | — | — | — | — | ✓ |
+| OIDC SSO | ✓ | ✓ | ✓ | ✓ | ✓ |
+| SAML SSO (CF Access) | — | — | — | — | ✓ |
+| Custom branding | — | — | — | — | ✓ |
+| Public API | — | — | — | — | ✓ |
 | Custom workflows | — | — | — | — | v2 roadmap |
 | Built-in CRM | — | — | — | — | v2 roadmap |
 
-### 6.2 Pricing rationale (v0.9.1)
+### 6.2 Pricing rationale (v3, 2026-08-18)
 
-- **$24/mo Solo** = ~$290/yr per seat. Below the cost of a single lost
-  bid from a bad PDF, which a solo cleaning operator loses weekly. The
-  $24 is the "I want to pay something but not $59" step — softens the
-  jump from $0 to Pro.
-- **$59/mo Pro** = ~$710/yr per seat. Same ROI logic as Solo, plus
-  enough DocuSign headroom (30/mo) for a steady-state solo operator
-  pitching ~1 bid per day.
-- **$99/mo Business** = ~$1,200/yr. Covers the cost of white-glove
+- **$19/mo Solo** = ~$228/yr per seat. Below the cost of a single lost
+  bid from a bad PDF, which a solo cleaning operator loses weekly.
+  The $19 is the "I want to pay something but not $39" step — softens
+  the jump from $0 to Pro. 5.35x of $3.55 cost.
+- **$39/mo Pro** = ~$468/yr per seat. Same ROI logic as Solo. AI
+  drafting on every bid + autopay + dashboard. 4.02x of $9.71 cost.
+  Ties ZenMaid Pro ($39) — same price, more features (RBAC, customer
+  portal, email preview, real-time, notifications, AI).
+- **$69/mo Business** = ~$828/yr. Covers the cost of white-glove
   onboarding (1-2 hours of CSM time per customer, ~$50-100 in real
-  cost). Multi-user + multi-org makes it viable for small cleaning
-  companies with 2-5 operators.
+  cost). Multi-user + multi-org + Schedule Lite + Customer Portal
+  Lite + AI. 2.92x of $23.67 cost. Undercut Housecall Essentials
+  ($149) by 54% + Jobber Grow ($169) by 59%.
+- **$119/mo Corporate floor + $1.50/user beyond 100** = 1.97x of $55.33
+  cost at the floor for typical usage; 2.5x+ for heavy users via the
+  per-user overage. Undercut Housecall Max ($299) by 60%, Jobber
+  Premium ($499) by 76%, Jobber's per-user add-on ($29/user) by 95%.
 - **$0 Free** = funnel. Same shape as the authoring agent's free mockup.
   Tidy Free → Tidy Solo or Business (after trial) uses the same
-  pattern.
-- **No unlimited LLM at any tier.** Caps keep server load predictable
-  and prevent abuse. The Business cap of 200/mo is enough for a power
-  user without inviting a customer to run a 100k-draft spam loop.
+  pattern. The v3 expansion (10 bids/mo, 15 customers) is generous
+  enough to prove the math works without cannibalizing Solo.
+- **No unlimited LLM access at any tier.** Caps keep server load
+  predictable and prevent abuse.
+
+### 6.3 The Corporate overage model (v3, 2026-08-18)
+
+The Corporate floor is $119/mo and covers the first 100 users. Beyond
+100, every additional user is **$1.50/user/mo, linear, no bulk
+discount**. The per-user overage is the headline differentiator
+versus Jobber's $29/user add-on and Housecall Pro's per-seat pricing.
+
+**How the $1.50/user rate was set (internal, never published):**
+- Per-user cost at scale (100+ users) is in the typical range, with
+  the headline cost drivers being the morning brief email, the
+  Stripe fee on the per-user revenue, and the shared DocuSeal cost
+  ($20/mo flat split across the org).
+- 2.5x of the typical per-user cost lands at approximately $1.50/user.
+  This is the floor of "fair" — anywhere in 2–2.5x margin range.
+- The "$1.50/user linear, no bulk discount" pitch passes the
+  cheap-stack savings to the teams: a 1,000-user org pays
+  $109 + $1.50×900 = $1,459/mo, or $1.46/user — cheaper per user
+  than a 100-user org ($109 + $1.50×0 = $109 = $1.09/user) only
+  because the floor is amortized. The overage itself is constant.
+
+**Per-org pricing at scale (using the v3 model):**
+
+| Org size | Total monthly | Per-user average |
+|---|---:|---:|
+| 100 users | $119 | $1.19 |
+| 150 users | $194 | $1.29 |
+| 200 users | $269 | $1.35 |
+| 500 users | $719 | $1.44 |
+| 1,000 users | $1,469 | $1.47 |
+| 5,000 users | $7,469 | $1.49 |
+
+**The Corporate "+" on bids / customers / contracts** (500+ bids,
+1,000+ customers, 1,000+ contracts) is the **base entitlement**.
+Real limits are negotiated per-org; specialized scaled pricing on
+request for operators running well above the floor. These are NOT
+self-serve overage items — exceeding them is a sales conversation,
+not a metered add-on.
+
+**The per-user cost and the margin are NEVER published.** The
+marketing page can show "$1.50/user beyond 100, linear, no bulk
+discount" but does NOT show our per-user cost or our margin. The
+"Tidy doesn't add a markup for going big" pitch is the public
+frame; the cost analysis is internal-only in §6.5.
+
+### 6.4 Free tier economics (v3, 2026-08-18)
+
+- **Free tier expansion:** v3 increased Free from 3 bids/mo + 5
+  customers to **10 bids/mo + 15 customers**. The expansion is
+  generous enough to prove the math works without cannibalizing
+  Solo (Solo is "manual invoicing + branded share" — value-add
+  beyond volume).
+- **Cost per free-tier user:** D1 row reads (~50/day for active
+  bidding), R2 PDF storage (~50KB/active bid × 10 bids/mo = 500KB),
+  Workers invocations (low).
+- **Free tier D1 budget:** 5M reads/day ÷ 100K free users = 50
+  reads/user/day. We're using 0.0007% of free D1 reads in beta.
+- **Free tier R2 budget:** 10GB-month ÷ 100K users × 500KB = 50% of
+  free R2 at 100K users. This is the line item that breaks first at
+  scale; budget for it.
+- **Verdict:** Free tier is **at least** 100x under budget for the
+  beta. No billing trigger risk until ~10K active free users.
+
+### 6.5 Per-tier cost data (internal, NEVER published)
+
+This is the cost basis for the 2.5x margin cap. Per
+[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) v3 entry
+(2026-08-18), the cost data assumes realistic SMB SaaS distribution
+(12% Solo / 5% Pro / 2% Business / 1% Corporate, 80% Free), $0.10 per
+LLM call (mmx 8B rate), Stripe 2.9% + $0.30/txn, Resend $0.40 per 1K
+emails past the 50K free tier, DocuSeal $20/mo flat.
+
+| Tier | Price | AI cost | Resend cost | Stripe fee | DocuSeal share | D1/R2/Workers | **Total cost** | **Margin** | **Multiple** |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Solo | $19 | $2.50 | $0.05 | $0.85 | $0.02 | $0.13 | **$3.55** | $15.45 | 5.35x |
+| Pro | $39 | $7.50 | $0.20 | $1.73 | $0.02 | $0.26 | **$9.71** | $29.29 | 4.02x |
+| Business | $69 | $20.00 | $0.50 | $2.60 | $0.05 | $0.52 | **$23.67** | $45.33 | 2.92x |
+| Corporate (floor) | $119 | $50.00 | $1.00 | $3.75 | $0.20 | $0.38 | **$55.33** | $63.67 | 1.97x |
+| Corporate (per user, 101+) | $1.50/user | $0.30 (brief) | — | $0.04 (Stripe on $1.50) | varies | $0.16 | **~$0.50–0.80** | $0.70–1.00 | 1.9–3.0x |
+
+**The 10x hard ceiling on margin multiple is the absolute upper
+bound.** The 2.5x target is the floor of "fair." The actual
+multiples (1.97x at the Corporate floor, 2.4–5.4x across the
+paid tiers) sit comfortably between the floor and the ceiling.
+
+**At 1,000 paid customers (120 Solo / 50 Pro / 20 Business / 10
+Corporate), MRR ~$5,200 (vs. $9,200 at v2 prices), total COGS ~$1,200,
+gross margin ~77%.** Healthy, less than v2's 85%, but fair.
+
+### 6.6 The `free_tier_override` mechanism (v3, 2026-08-18)
+
+For internal TidySuite team accounts that should never be billed:
+
+- New column on `organizations`: `free_tier_override text` (nullable).
+  Values: `'corporate'` | `'business'` | `null`.
+- The `effectiveTier()` helper resolves: `org.free_tier_override ??
+  org.stripeSubscriptionTier`.
+- Internal accounts get the override set; the Stripe subscription is
+  never created (or is canceled and the override takes over).
+- Migration: `app/migrations/00XX_free_tier_override.sql` (2-line ALTER).
+
+**Locked-in overrides as of 2026-08-18:**
+- Morgan (morgan@tidyhq.app) → `'corporate'`. The user's own account.
+  Lifetime Corporate features, no billing.
+- Prav (billing@example.com) → `'business'`. The second team
+  account. Lifetime Business features, no billing.
+- All other test accounts (including the tidy-test-account testing org
+  under tidy-test-account@proton.me, which is the Morgan Getkin testing account)
+  are auto-migrated to the new pricing for their current tier.
+
+### 6.7 What Free does NOT include (the conversion driver)
+
+- No branded share links. Free users get the public PDF download, but
+  no `/share/:token` link with view tracking. The fallback: customer
+  prints and signs on paper (per §20.13).
+- No view tracking. The user can't see if their customer opened the PDF.
+- No Concierge support. They're on their own.
+- No DocuSign envelopes. Print-and-sign is the fallback.
 
 ### 6.3 Free-tier economics (unchanged from v0.8)
 

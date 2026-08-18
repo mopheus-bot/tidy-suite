@@ -1,10 +1,10 @@
 # MARKETING-REFRESH.md — Marketing-side refresh: story + landing page + positioning
 
-> **Status (2026-08-15):** PLAN. The marketing-side refresh is a cross-cutting workstream that runs in parallel with the H0-H10 engineering work. It captures the new story (for the premium product), the new landing page (matching the H0-H10 features), the trust signals (SOC 2, GDPR, encryption, etc.), and the competitive positioning (vs. Jobber, Housecall Pro, etc.). Ships when H0-H10 ship.
+> **Status (2026-08-18):** PLAN. The marketing-side refresh is a cross-cutting workstream that runs in parallel with the H0-H10 engineering work. It captures the new story (for the premium product), the new landing page (matching the H0-H10 features), the trust signals (SOC 2, GDPR, encryption, etc.), and the competitive positioning (vs. Jobber, Housecall Pro, etc.). Ships when H0-H10 ship. **v3 pricing revision 2026-08-18** (per user direction): the pricing page now reflects the fairness-cap model (Free / $19 / $39 / $69 / $119+ with $1.50/user beyond 100).
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15).
+> **Author:** Morgan Getkin (with user direction 2026-08-15, v3 pricing 2026-08-18).
 > **Supersedes:** the current `app/public/index.html`, `app/public/pricing.html`, `app/public/trial.html` — the marketing site copy that says "v1 launches, sign up, get started." That copy is now outdated. The new copy is captured here.
-> **Pairs with:** [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the search strategy that drives traffic to the new landing page); [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the features the marketing claims reference); [`RBAC.md`](./RBAC.md) (the 7-role model that's a major marketing claim); [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the 9 design enhancements that show in the marketing screenshots); [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pricing structure the marketing reflects); [`FUTURE-WORK.md`](./FUTURE-WORK.md) (the M0-M5 features the marketing teases); [`PRODUCT.md`](./PRODUCT.md) (the product spec — the source of truth for the marketing claims); [`DESIGN.md`](./DESIGN.md) (the brand tokens — the marketing site uses them); [`BRAND-VOICE.md`](./BRAND-VOICE.md) (the voice + tone guide — the marketing copy follows it).
+> **Pairs with:** [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the search strategy that drives traffic to the new landing page); [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the features the marketing claims reference); [`RBAC.md`](./RBAC.md) (the 7-role model that's a major marketing claim); [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the 9 design enhancements that show in the marketing screenshots); [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pricing structure the marketing reflects); [`FUTURE-WORK.md`](./FUTURE-WORK.md) (the M0-M5 features the marketing teases); [`PRODUCT.md`](./PRODUCT.md) (the product spec — the source of truth for the marketing claims); [`DESIGN.md`](./DESIGN.md) (the brand tokens + the canonical pricing model); [`BRAND-VOICE.md`](./BRAND-VOICE.md) (the voice + tone guide — the marketing copy follows it).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** INTERNAL — not for client distribution.
 
@@ -157,19 +157,28 @@ The v1 customer was the **solo operator**. The v2 customer is the **team operato
 - **Concrete numbers.** "75 AI drafts/mo on Pro" not "Generous AI allowance."
 - **No superlatives without evidence.** "Built for teams" (if the team-size data backs it) not "Built for everyone."
 
-### 2.3 The pricing page (per the 12 TIER-AUDIT fixes)
+### 2.3 The pricing page (per the v3 pricing revision 2026-08-18)
 
-The pricing page is the most important page on the marketing site. It's the conversion point. The new structure:
+The pricing page is the most important page on the marketing site. It's the conversion point. The new structure (v3, 2026-08-18):
 
 | Tier | Price | What you get | The hook |
 |---|---|---|---|
-| **Free** | $0 | 1 user, 3 bids/mo, 5 customers, 0 contracts | "Try it free, forever" |
-| **Solo** | $24/mo | 2 users, 25 bids/mo, 20 customers, 5 contracts, manual invoicing, branded share | "For the solo operator with a few steady clients" |
-| **Pro** | $59/mo | 5 users, 75 bids/mo, 50 customers, 50 contracts, AI drafting (75/mo), autopay, dashboard, Owner's Dashboard in-app | "Most popular. For the solo operator with ambition." |
-| **Business** | $99/mo | 20 users, 200 bids/mo, 150 customers, 250 contracts, crews + dispatch, Schedule Lite, Customer Portal Lite, own email domain, white-glove onboarding | "For the team operator with multiple locations" |
-| **Corporate** | $139/mo+ | 100+ users, 500+ bids/mo, 1,000+ customers, 1,000+ contracts, MFA, OIDC SSO, SAML via CF Access, customer portal pro, custom branding, public API, dedicated CSM | "For the multi-location franchise. Specialized scaled pricing on request." |
+| **Free** | $0 | 1 user, 10 bids/mo, 15 customers, 0 contracts | "Try it free. 10 bids, 15 customers, forever." |
+| **Solo** | $19/mo | up to 2 users, 25 bids/mo, 20 customers, 5 contracts, manual invoicing, branded share | "For the solo operator with a few steady clients" |
+| **Pro** | $39/mo | up to 5 users, 75 bids/mo, 50 customers, 50 contracts, AI drafting on every bid, autopay, dashboard, Owner's Dashboard in-app | "Most popular. For the solo operator with ambition." |
+| **Business** | $69/mo | up to 20 users, 200 bids/mo, 150 customers, 250 contracts, crews + dispatch, Schedule Lite, Customer Portal Lite, AI on every bid, own email domain, white-glove onboarding | "For the team operator with multiple locations" |
+| **Corporate** | **$119/mo floor** + $1.50/user beyond 100 | 100+ users included, 500+ bids/mo, 1,000+ customers, 1,000+ contracts, AI on every bid, MFA, OIDC SSO, SAML via CF Access, customer portal pro, custom branding, public API, dedicated CSM | "For the multi-location franchise. Specialized scaled pricing on request." |
 
-The "Most popular" badge goes on Pro (the typical solo+ambition conversion). The "+" floor language is on Corporate.
+The "Most popular" badge goes on Pro at $39 (the typical solo+ambition
+conversion). The "$1.50/user beyond 100, linear, no bulk discount"
+pitch is the headline differentiator for Corporate — versus Jobber's
+$29/user add-on and Housecall Pro's per-seat pricing.
+
+**Tidy is the most aggressive fair pricing in janitorial SaaS:**
+- $19 / $39 / $69 / $119+ undercuts Housecall Pro ($59 / $149 / $299) by 30-60%
+- $19 / $39 / $69 / $119+ undercuts Jobber ($29 / $80 / $169 / $199 / $349 / $499) by 30-80%
+- $19 / $39 ties ZenMaid ($19 / $39) at the entry + Pro, with significantly more features (RBAC, customer portal, email preview, real-time, notifications, AI)
+- The 2-2.5x margin cap on every tier is internal — never published. The public pitch is "Tidy doesn't add a markup for going big."
 
 ---
 
@@ -225,28 +234,28 @@ The RBAC refactor (H0) defines 7 org roles. The marketing site should target 4 o
 - **Role:** owner (Solo tier)
 - **Pain:** "I do everything. The bid, the schedule, the invoicing, the customer follow-up. I'm the business."
 - **Hook:** "Stop running your cleaning business from your inbox. Tidy is the calculator + bid + invoice + customer tracking in one app."
-- **Tier:** Solo ($24/mo) or Pro ($59/mo) if they have a partner
+- **Tier:** Solo ($19/mo) or Pro ($39/mo) if they have a partner
 
 ### Persona 2: The Growing Team ("I have a small team")
 
 - **Role:** owner + admin + member (Pro tier)
 - **Pain:** "We've outgrown the calculator. We have 3-5 people, 50+ customers, and we're losing track of who's doing what. We need a real tool."
 - **Hook:** "The janitorial business OS for the team operator. AI drafting, autopay, Owner's Dashboard, white-glove onboarding."
-- **Tier:** Pro ($59/mo) or Business ($99/mo) if they have multiple locations
+- **Tier:** Pro ($39/mo) or Business ($69/mo) if they have multiple locations
 
 ### Persona 3: The Multi-Location Operator ("I have multiple locations")
 
 - **Role:** owner + admin + manager + member + crew (Business tier)
 - **Pain:** "We have 5 locations, 20+ people, 150+ customers. We need crews, dispatch, scheduling, and a customer portal. We can't run this on a spreadsheet."
 - **Hook:** "The janitorial business OS for the multi-location operator. Crews, dispatch, Schedule Lite, Customer Portal Lite, your own email domain. Built for the modern franchise."
-- **Tier:** Business ($99/mo) or Corporate ($139+/mo) if they need SSO, custom branding, public API
+- **Tier:** Business ($69/mo) or Corporate ($119+/mo) if they need SSO, custom branding, public API
 
 ### Persona 4: The Enterprise Buyer ("I have compliance requirements")
 
 - **Role:** owner + admin + manager + accountant + member + crew + viewer (Corporate tier)
 - **Pain:** "We're a 500-person cleaning company. We need SOC 2, MFA, SSO, custom branding, audit logs, a dedicated CSM. We can't buy from a SaaS that doesn't have these."
 - **Hook:** "The janitorial business OS for the enterprise. Mandatory MFA, OIDC + SAML SSO, immutable audit log, custom branding, public API, dedicated CSM. SOC 2 ready. Specialized scaled pricing."
-- **Tier:** Corporate ($139+/mo) — specialized pricing on request
+- **Tier:** Corporate ($119+/mo) — specialized pricing on request
 
 ### Persona 5 (out of scope for v2 marketing): The Service Provider
 
@@ -304,12 +313,12 @@ The marketing site has a "Why Tidy" section with a comparison table:
 | Bid generation | ✓ (with AI) | ✓ | ✓ |
 | Branded share link + view tracking | ✓ (all paid tiers) | ✓ (limited) | ✓ (limited) |
 | E-sign | ✓ (native, all tiers) | ✓ (per envelope) | ✓ (per envelope) |
-| Customer portal | ✓ (Corporate) | ✗ | ✗ |
+| Customer portal | ✓ (Business Lite / Corporate Pro) | ✗ | ✗ |
 | Service provider app | ✓ (H2) | ✓ (limited) | ✓ (limited) |
 | Crew management | ✓ (Business+) | ✓ | ✓ |
 | Dispatch | ✓ (Business+) | ✓ | ✓ |
-| Scheduling | ✓ (Business+) | ✓ | ✓ |
-| AI drafting | ✓ (Pro+Business+Corporate) | ✗ | ✗ |
+| Scheduling | ✓ Lite (Business+) / Pro (Corporate) | ✓ | ✓ |
+| AI drafting | ✓ (Pro + Business + Corporate) | ✗ | ✗ |
 | RBAC (7 roles) | ✓ (H0) | Limited | Limited |
 | MFA + SSO | ✓ (Corporate) | Limited | Limited |
 | Audit log | ✓ (H3) | Limited | Limited |
@@ -318,7 +327,8 @@ The marketing site has a "Why Tidy" section with a comparison table:
 | Email preview before send | ✓ (H8) | ✗ | ✗ |
 | Open API | ✓ (Corporate, Phase 5) | Limited | Limited |
 | Custom branding | ✓ (Corporate) | Limited | Limited |
-| Price | $0 → $139+/mo | $49 → $249+/mo | $65 → $300+/mo |
+| Per-user overage | $1.50/user linear, no bulk discount | $29/user add-on | Per-seat pricing |
+| Price | $0 → $119+/mo ($1.50/user beyond 100) | $29 → $499+/mo + $29/user | $59 → $299+/mo |
 
 ### 6.2 The key differentiators (the "Why Tidy" headline)
 
@@ -333,7 +343,7 @@ Plus the 2 things that are rare even in the B2B SaaS world:
 
 ### 6.3 The marketing line
 
-> "Tidy is the janitorial business OS for the modern operator. The only platform with email preview, a branded customer portal, realtime updates, and 7-role RBAC. From solo to multi-location. From $24/mo to $139+/mo."
+> "Tidy is the janitorial business OS for the modern operator. The only platform with email preview, a branded customer portal, realtime updates, and 7-role RBAC. From solo to multi-location. From $19/mo to $119+/mo, $1.50/user beyond 100 — linear, no bulk discount, no markup for going big."
 
 ---
 
@@ -349,6 +359,19 @@ Plus the 2 things that are rare even in the B2B SaaS world:
 | M6 | §5 — Launch sequence: ship landing page when H0-H10 ship, or earlier? | **LOCKED 2026-08-15: Ship when H0-H10 ship.** Marketing claims match product on day 1. | User |
 
 **Status: ALL 6 LOCKED 2026-08-15.** This doc is the marketing-side refresh for the v2 premium product launch. The new story + landing page + trust signals + competitive positioning + 4 buyer personas are all locked.
+
+**v3 pricing revision (2026-08-18, per user direction):** the pricing
+page (§2.3) + the "Why Tidy" comparison table (§6.1) + the marketing
+line (§6.3) all updated to reflect the v3 fairness-cap model: Free /
+$19 / $39 / $69 / $119+ with $1.50/user beyond 100. The internal
+pricing model is in [`DESIGN.md`](./DESIGN.md) §6 (v3, locked
+2026-08-18). The pricing structure is now the most aggressive fair
+pricing in janitorial SaaS — undercuts Housecall Pro + Jobber by
+30-80%, ties ZenMaid at the entry + Pro, and the per-user overage
+($1.50/user linear, no bulk discount) is the headline differentiator
+versus Jobber's $29/user add-on. The 2-2.5x margin cap and the
+per-user cost analysis are internal-only (DESIGN.md §6.5); the public
+marketing only shows the per-user price, not the cost or margin.
 
 ---
 

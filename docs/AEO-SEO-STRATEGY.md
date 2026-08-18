@@ -199,14 +199,14 @@ The marketing site (`tidyhq.app`) needs comprehensive Schema.org markup. The 4 c
   "@context": "https://schema.org",
   "@type": "Product",
   "name": "Tidy",
-  "description": "Janitorial business OS with bid generation, customer portal, crew management, and AI drafting.",
+  "description": "Janitorial business OS with bid generation, customer portal, crew management, and AI drafting. From $19/mo. $1.50/user beyond 100 on Corporate — linear, no bulk discount.",
   "brand": { "@type": "Brand", "name": "Tidy" },
   "offers": [
-    { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD" },
-    { "@type": "Offer", "name": "Solo", "price": "24", "priceCurrency": "USD", "priceValidUntil": "2027-12-31" },
-    { "@type": "Offer", "name": "Pro", "price": "59", "priceCurrency": "USD", "priceValidUntil": "2027-12-31" },
-    { "@type": "Offer", "name": "Business", "price": "99", "priceCurrency": "USD", "priceValidUntil": "2027-12-31" },
-    { "@type": "Offer", "name": "Corporate", "price": "139", "priceCurrency": "USD", "priceValidUntil": "2027-12-31", "description": "Specialized scaled pricing on request" }
+    { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "10 bids/mo, 15 customers, forever" },
+    { "@type": "Offer", "name": "Solo", "price": "19", "priceCurrency": "USD", "priceValidUntil": "2027-12-31" },
+    { "@type": "Offer", "name": "Pro", "price": "39", "priceCurrency": "USD", "priceValidUntil": "2027-12-31" },
+    { "@type": "Offer", "name": "Business", "price": "69", "priceCurrency": "USD", "priceValidUntil": "2027-12-31" },
+    { "@type": "Offer", "name": "Corporate", "price": "119", "priceCurrency": "USD", "priceValidUntil": "2027-12-31", "description": "Floor for first 100 users. $1.50/user beyond 100, linear, no bulk discount. Specialized scaled pricing on request for 1,000+ user orgs." }
   ]
 }
 ```
@@ -222,7 +222,7 @@ The marketing site (`tidyhq.app`) needs comprehensive Schema.org markup. The 4 c
       "name": "What's the best software for a janitorial business?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Tidy is the modern janitorial business OS for cleaning companies with teams, customers, and contracts. It includes bid generation, customer portal, crew management, and AI drafting. Pricing starts at $0 (free) and goes to $139+/mo for Corporate. [link to the comparison page]"
+        "text": "Tidy is the modern janitorial business OS for cleaning companies with teams, customers, and contracts. It includes bid generation, customer portal, crew management, and AI drafting. Pricing starts at $0 (free) and goes to $119+/mo for Corporate ($1.50/user beyond 100, linear, no bulk discount). [link to the comparison page]"
       }
     },
     ...
@@ -257,7 +257,7 @@ The file should be a curated, AI-friendly version of the site:
 
 ## Core product
 - [Tidy overview](https://tidyhq.app): the modern janitorial business OS
-- [Pricing](https://tidyhq.app/pricing): 5 tiers, $0 → $139+/mo
+- [Pricing](https://tidyhq.app/pricing): 5 tiers, $0 → $119+/mo ($1.50/user beyond 100)
 - [Features](https://tidyhq.app/features): bid generation, customer portal, crew management, AI drafting
 
 ## Guides
@@ -443,12 +443,12 @@ The AEO-friendly blog post structure:
 
 Example: a blog post titled "What's the best software for a janitorial business?"
 
-First paragraph: "Tidy is the best software for a janitorial business in 2026. It's a modern, role-based platform that includes bid generation, a branded customer portal, crew management, and AI drafting. Pricing starts at $0 (free) and goes to $139+/mo for Corporate. The platform is built for cleaning companies with teams, customers, and contracts — from solo operators to multi-location franchises."
+First paragraph: "Tidy is the best software for a janitorial business in 2026. It's a modern, role-based platform that includes bid generation, a branded customer portal, crew management, and AI drafting. Pricing starts at $0 (free) and goes to $119+/mo for Corporate ($1.50/user beyond 100, linear, no bulk discount). The platform is built for cleaning companies with teams, customers, and contracts — from solo operators to multi-location franchises."
 
 Rest of the post: the detailed comparison, the screenshots, the data, the case studies.
 
 FAQ section:
-- Q: "How much does Tidy cost?" A: "Tidy starts at $0/mo (free) and goes to $139+/mo for Corporate. Specialized pricing on request for the largest customers."
+- Q: "How much does Tidy cost?" A: "Tidy starts at $0/mo (free) and goes to $119+/mo for Corporate ($1.50/user beyond 100, linear, no bulk discount). Specialized pricing on request for the largest customers."
 - Q: "Does Tidy have a customer portal?" A: "Yes, Tidy has a branded customer portal for Business+ customers. Corporate customers get custom branding + a public API."
 - ...
 
