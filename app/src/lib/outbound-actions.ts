@@ -203,6 +203,22 @@ export async function sendOutbound(
     ? `${personalNote}\n\n---\n\n${row.bodyText}`
     : row.bodyText;
 
+  // v2 M2+ H8.3.x polish (2026-08-17) — read the per-call-site
+  // metadata. The lost-bids re-engagement call site uses
+  // `metadata.bcc` for the per-operator forwarding email.
+  // The bid-send call site uses `metadata.__postSend` for
+  // the post-send hook (flipping the bid status to 'sent'
+  // AFTER the email is sent — not before, the H8.3 v1
+  // limitation). The preview page's send handler reads
+  // `metadata.__postSend` after this function returns; the
+  // BCC is read here + included in the trySendEmail call.
+  const metadata = row.metadata
+    ? (JSON.parse(row.metadata) as Record<string, unknown>)
+    : {};
+  const bcc = Array.isArray(metadata.bcc)
+    ? (metadata.bcc as string[]).filter((e) => typeof e === 'string' && e.length > 0)
+    : undefined;
+
   // Send via the existing email pipeline.
   const sendResult = await trySendEmail(ctx.env, {
     to: row.toAddress,
@@ -210,6 +226,7 @@ export async function sendOutbound(
     subject: row.subject,
     html: finalHtml,
     text: finalText,
+    bcc: bcc && bcc.length > 0 ? bcc : undefined,
     tags: [
       { name: 'type', value: 'outbound_preview' },
       { name: 'org', value: ctx.orgId },
@@ -580,6 +597,16 @@ const TEMPLATE_REGISTRY: Record<string, TemplateEntry> = {
       emailTemplates.customerMagicLink(v as Parameters<typeof emailTemplates.customerMagicLink>[0]),
     requiredVars: ['customerName', 'orgName', 'magicLinkUrl', 'expiresInMinutes'],
   },
+  // ----- Lost-bid re-engagement (H8.3.x polish — 2026-08-17) -----
+  //   The 4th H8.3 call site. The call site composes a draft
+  //   with `metadata.bcc` (per-operator forwarding email) +
+  //   `metadata.__postSend` (the post-send hook that writes the
+  //   email_log row). See `routes/lost-bids-api.ts:188`.
+  lostBidReengage: {
+    renderer: (v) =>
+      emailTemplates.lostBidReengage(v as unknown as emailTemplates.LostBidReengageInput),
+    requiredVars: ['bidTitle', 'daysWaiting'],
+  },
 };
 
 /**
@@ -631,13 +658,28 @@ export type ComposeInput = {
   toAddress: string;
   fromAddress: string;
   variables: Record<string, unknown>;
+  /**
+   * v2 M2+ H8.3.x polish (2026-08-17) — free-form per-call-site
+   * metadata. The shape is documented in DB-HARDEN.md §7.10. The
+   * two use cases are:
+   *   - `metadata.__postSend`: the post-send hook spec (e.g.,
+   *     `{ type: 'flipBidStatus', bidId }`). The preview
+   *     page's send handler reads this AFTER `sendOutbound()`
+   *     succeeds + fires the hook.
+   *   - `metadata.bcc`: the BCC recipients (per-operator
+   *     forwarding email). The `sendOutbound()` helper reads
+   *     this + includes it in the trySendEmail call.
+   * Undefined = no metadata column write (the migration
+   * allows NULL).
+   */
+  metadata?: Record<string, unknown>;
 };
 
 export async function compose(
   ctx: ActionContext,
   input: ComposeInput,
 ): Promise<ComposeResult> {
-  const { template, toAddress, fromAddress, variables } = input;
+  const { template, toAddress, fromAddress, variables, metadata } = input;
 
   if (!template || !toAddress || !fromAddress || !variables) {
     return {
@@ -700,6 +742,11 @@ export async function compose(
     sentAt: null,
     failureReason: null,
     resendMessageId: null,
+    // v2 M2+ H8.3.x polish — store the metadata as JSON. NULL
+    // if no metadata was provided. The `sendOutbound()` helper
+    // reads `metadata.bcc` (if present) + the preview page's
+    // send handler reads `metadata.__postSend` (if present).
+    metadata: metadata ? JSON.stringify(metadata) : null,
     createdAt: now,
     updatedAt: now,
   });

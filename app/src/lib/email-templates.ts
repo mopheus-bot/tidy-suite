@@ -1812,3 +1812,80 @@ Sent by the Tidy anomaly detector (cron, daily at 14:00 UTC).`;
 
   return { subject, html, text };
 }
+
+// =============================================================================
+// lostBidReengage (H8.3.x polish — 2026-08-17)
+// =============================================================================
+//
+// v2 M2+ H8.3.x polish — the lost-bid re-engagement email template.
+// Moved here from `routes/lost-bids-api.ts` (was a local reEngageSubject +
+// reEngageBody + escapeHtml triplet) so it can be registered in the
+// shared TEMPLATE_REGISTRY (`lib/outbound-actions.ts`) and composed
+// via the H8 preview flow.
+//
+// Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send
+// hooks):
+//   The lost-bid re-engagement is the 4th H8.3 call site. The
+//   call site composes a draft with `metadata.bcc` (the
+//   per-operator forwarding email) + `metadata.__postSend`
+//   (the post-send hook that writes the email_log row). The
+//   H8 preview page's send handler reads both fields + fires
+//   the hook after the email is sent.
+//
+//   The template itself is identical to the v1 inline builder
+//   (same subject + same body). The only changes are:
+//     - Lives in email-templates.ts (the canonical location).
+//     - Returns `{ subject, html, text }` (the standard shape).
+//     - The HTML is derived from the text via a simple
+//       paragraph split (same as the v1 inline builder).
+//
+// Why a function (not a constant):
+//   The body depends on `bidTitle` + `daysWaiting`. A function
+//   is the right shape; the registry wraps it.
+
+export interface LostBidReengageInput {
+  bidTitle: string;
+  daysWaiting: number | null;
+  /** Optional operator name for the sign-off. */
+  operatorName?: string;
+}
+
+export function lostBidReengage(input: LostBidReengageInput): { subject: string; html: string; text: string } {
+  const { bidTitle, daysWaiting, operatorName } = input;
+
+  // Subject — kept identical to the v1 inline builder so the
+  // existing bid-detail + mailto-link previews (which expect
+  // "Following up — {title}") keep working unchanged.
+  const subject = `Following up — ${bidTitle}`;
+
+  // Text body — same copy as the v1 inline builder. The
+  // sign-off defaults to "—" (no name) if the operator
+  // didn't pass one.
+  const intro =
+    daysWaiting !== null && daysWaiting > 0
+      ? `It's been about ${daysWaiting} days since we sent over the proposal for ${bidTitle}.`
+      : `I wanted to follow up on the proposal for ${bidTitle}.`;
+  const signoff = operatorName ? operatorName : '—';
+  const text = `${intro}
+
+No pressure — I know timing isn't always right. If anything on the scope or pricing stood out as a blocker, I'd love a quick call to see if there's a way I can make it work.
+
+If now's just not the time, that's a fair answer too. Either way, I'd rather hear back than have this sit in your inbox.
+
+When's a good time to talk this week?
+
+— ${signoff}`;
+
+  // HTML — simple paragraph wrap. Same as the v1 inline
+  // builder (max-width: 560px, 14px font, Apple system stack).
+  // The minimal escape is enough — the text is built from
+  // template strings, not user input.
+  const escapeHtml = (s: string): string =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html =
+    '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.55;color:#222;max-width:560px;">' +
+    text.split('\n\n').map((p) => '<p style="margin:0 0 14px;">' + escapeHtml(p) + '</p>').join('') +
+    '</div>';
+
+  return { subject, html, text };
+}

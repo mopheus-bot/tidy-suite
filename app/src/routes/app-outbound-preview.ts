@@ -73,6 +73,7 @@ import {
   dispatchOutboundAction,
   type ActionError,
 } from '../lib/outbound-actions';
+import { firePostSendHook } from '../lib/outbound-post-send';
 import {
   escape,
   renderShell,
@@ -543,6 +544,36 @@ appOutboundPreview.post('/:id', async (c) => {
 
   if (!result.ok) {
     return renderActionError(c.req.path, user, orgs as OrgSummary[], trial, id, result);
+  }
+
+  // v2 M2+ H8.3.x polish (2026-08-17) — fire the post-send hook
+  // (if any) AFTER the email is sent. The H8.3 v1 limitation
+  // was that the call site's downstream effects (bid status
+  // flip, audit log) fired BEFORE the 302 — if the operator
+  // cancelled on the preview, the effects already fired. The
+  // polish moves the effects to a post-send hook that fires
+  // ONLY when the email is actually sent. The hook is specified
+  // via `metadata.__postSend` on the compose() call.
+  if (result.ok && result.status === 'sent') {
+    // Re-load the row to get the metadata (the dispatch helper
+    // returns the action result, not the row).
+    const db = getDb(c.env.DB);
+    const rows = await queryByOrg(db, schema.outboundEmails, org.id)
+      .where(
+        and(
+          eq(schema.outboundEmails.orgId, org.id),
+          eq(schema.outboundEmails.id, id),
+        ),
+      )
+      .limit(1);
+    const row = rows[0];
+    if (row?.metadata) {
+      const metadata = JSON.parse(row.metadata) as Record<string, unknown>;
+      await firePostSendHook(
+        { db, env: c.env, orgId: org.id, userId: user.id },
+        metadata,
+      );
+    }
   }
 
   // Success: redirect per Q8.6 (locked 2026-08-17).

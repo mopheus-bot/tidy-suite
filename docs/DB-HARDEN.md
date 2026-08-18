@@ -78,7 +78,7 @@ Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 | — | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | §5 of this doc (15 sub-slices: H5.1-5.7.4) |
 | — | **H5 polish sprint** (auto-reconnect backoff, customer-schedule mirror, topbar toast fan-out, SP+customer portal pills) | SHIPPED + DEPLOYED 2026-08-17 | §5.22 / §5.23 / §5.24 / §5.25 |
 | — | **H6 — RLS recheck** (security audit + swap-trigger decision) | SHIPPED 2026-08-17 (H6.1 + H6.2 + H6.3 + H6.4 done; decision: Path A — stay on Cloudflare) | §6 of this doc |
-| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED + H8.2 POLISHED (preview + history pages + shared actions lib + browser-friendly POST + body editor fix, pending deploy); H8.3-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
+| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED + H8.2 POLISHED (preview + history pages + shared actions lib + browser-friendly POST + body editor fix, pending deploy); H8.3 SHIPPED + H8.3.x POLISHED (3 of 4 call sites + shared compose() + post-send hooks + 4th call site via metadata.bcc; 2 pending migrations 0063 + 0064); H8.4-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
 | 13 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
 | 14 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
 
@@ -133,7 +133,7 @@ This milestone ships those.
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | ✅ **H5 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17** (15 sub-slices: H5.1-5.7 + H5.X.1 polish + H5.7.1-5.7.4 + H5.2.2 customer-schedule mirror) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
-| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED + H8.2 POLISHED (preview + history pages + shared actions lib + browser-friendly POST + body editor fix, pending deploy); H8.3-H8.5 PLANNED. See §7. |
+| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED + H8.2 POLISHED (preview + history pages + shared actions lib + browser-friendly POST + body editor fix, pending deploy); H8.3 SHIPPED + H8.3.x POLISHED (3 of 4 call sites + shared compose() + post-send hooks + 4th call site via metadata.bcc; 2 pending migrations 0063 + 0064); H8.4-H8.5 PLANNED. See §7. |
 | 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
 | **—** | **Auth-required branded page** (unplanned side-slice — closes the 401 gap the H7d.9 branded 404 fix missed) | "H8" (§2.19) | Small (~1 day) | ✅ SHIPPED + DEPLOYED 2026-08-16 |
@@ -8302,4 +8302,136 @@ H8.1 + H8.1.x + H8.2 + H8.2 polish are SHIPPED + DEPLOYED + LIVE-VERIFIED. The H
 
 
 
+
+
+### 7.10 H8.3.x polish sub-slice spec — metadata column + post-send hooks
+
+**The H8.3 v1 had 2 known limitations:**
+
+1. **The 4th H8.3 call site (lost-bid re-engagement) was deferred** because it needs BCC + email_log support that requires a `metadata` column on outbound_emails. The variables JSON field isn't enough for the BCC.
+2. **The downstream effects (bid status flip, audit log, usage event) fire BEFORE the 302.** If the operator cancels on the preview, the bid is marked 'sent' but no email went out.
+
+**The H8.3.x polish scope (this commit):**
+
+- Add a `metadata TEXT` column on outbound_emails (migration 0063)
+- Update the `compose()` helper to accept an optional `metadata` arg + store as JSON
+- Update `sendOutbound()` to read `metadata.bcc` (BCC support) + fire post-send hook from `metadata.__postSend`
+- Add a post-send hook registry (`lib/outbound-post-send.ts`)
+- Add the `flipBidStatus` hook for the bid-send call site (the bid status flip is now deferred to AFTER the email is sent)
+- Add the `lostBidReengage` hook for the lost-bids re-engagement (the email_log write is now deferred to AFTER the email is sent)
+- Add the `lostBidReengage` email template (registered in the shared `TEMPLATE_REGISTRY`)
+- Refactor the bid-send call site to use `compose()` with `metadata.__postSend`
+- Refactor the lost-bids re-engagement call site to use `compose()` with `metadata.bcc` + `metadata.__postSend`
+- Add migration 0064 to extend the `usageEvents.type` enum with `reengage_sent`
+- Wire `firePostSendHook` into the preview page's POST handler (after `sendOutbound()`)
+
+**The metadata column shape:**
+
+```ts
+type OutboundEmailMetadata = {
+  /** Per-operator BCC recipients. Read by sendOutbound() + passed to trySendEmail. */
+  bcc?: string[];
+  /** Post-send hook spec. Read by the preview page's send handler + dispatched to the registered hook. */
+  __postSend?: {
+    type: 'flipBidStatus' | 'lostBidReengage' | (string);
+    // ... type-specific fields
+  };
+};
+```
+
+**The post-send hook registry:**
+
+```ts
+// lib/outbound-post-send.ts
+export function registerPostSendHook(type: string, fn: PostSendHookFn): void;
+export async function firePostSendHook(ctx: ActionContext, metadata: Record<string, unknown> | null | undefined): Promise<void>;
+```
+
+Hooks are registered at module load time (the call site imports the hook module for its registration side effect). The preview page's POST handler calls `firePostSendHook()` after `sendOutbound()` succeeds.
+
+**The 2 hooks registered in H8.3.x:**
+
+1. `flipBidStatus` — flips the bid status to 'sent' + writes the `bid_sent` usage event. Used by the bid-send call site.
+2. `lostBidReengage` — writes the `email_log` row + the `reengage_sent` usage event. Used by the lost-bid re-engagement call site.
+
+### Session closeout 2026-08-17 21:25 EDT (H8.3.x polish — metadata column + post-send hooks + 4th call site)
+
+The H8.3.x polish fixes both H8.3 v1 limitations: the 4th call site (lost-bid re-engagement) is now refactored, and the downstream effects (bid status flip, audit log, usage event) are correctly deferred to AFTER the email is sent.
+
+**What H8.3.x ships (this commit):**
+
+- **Migration 0063** — `ALTER TABLE outbound_emails ADD COLUMN metadata TEXT` (nullable, JSON). The metadata column is the per-call-site state (hidden from the UI) — separate from the `variables` column (the template inputs, shown in the preview page's "Variables" block).
+- **Migration 0064** — extends the `usageEvents.type` CHECK constraint with `reengage_sent`. The new event type is fired by the `lostBidReengage` post-send hook (differentiates "operator re-engaged" from "operator sent a bid").
+- **The shared `compose()` helper** in `lib/outbound-actions.ts` now accepts an optional `metadata` arg. The metadata is stored as JSON in the new column. The API + the call sites consume the same helper.
+- **The shared `sendOutbound()` helper** reads `metadata.bcc` from the row + includes it in the `trySendEmail` call. The BCC is preserved from compose-time (the preview page is generic, doesn't know about the BCC).
+- **The post-send hook registry** (`lib/outbound-post-send.ts`) — `registerPostSendHook(type, fn)` + `firePostSendHook(ctx, metadata)`. Hooks are registered at module load time. The preview page's POST handler fires the hook AFTER `sendOutbound()` succeeds.
+- **The `flipBidStatus` hook** (`lib/outbound-hooks-bid-send.ts`) — flips the bid status to 'sent' + writes the `bid_sent` usage event. The bid-send call site imports this module for its registration side effect.
+- **The `lostBidReengage` hook** (`lib/outbound-hooks-lost-bids.ts`) — writes the `email_log` row + the `reengage_sent` usage event. The lost-bids re-engagement call site imports this module for its registration side effect.
+- **The `lostBidReengage` email template** (`lib/email-templates.ts`) — the function that renders the re-engagement email. Registered in the shared `TEMPLATE_REGISTRY`.
+- **The bid-send call site refactored** to use `compose()` with `metadata.__postSend = { type: 'flipBidStatus', bidId, shareTokenId }`. The v1 inline status flip is REMOVED — the hook handles it.
+- **The lost-bid re-engagement call site refactored** (the 4th H8.3 call site) to use `compose()` with `metadata.bcc = [forwardingEmail]` + `metadata.__postSend = { type: 'lostBidReengage', ... }`. The v1 inline Resend send + email_log write are REMOVED — the hook handles the email_log + the BCC is preserved from compose-time.
+- **The preview page's POST handler** wires `firePostSendHook()` AFTER `sendOutbound()` succeeds. On cancel, the hook never fires.
+- **The `UsageEventType` union + the `usageEvents.type` Drizzle enum** include `reengage_sent`. The `POINTS` record has a 20-point entry for it.
+- **30 new H8.3.x source-read tests** (`v2-m2-plus-h8-3-x-polish.test.ts`) — 11 test groups covering the migrations, the schema, the `compose()` + `sendOutbound()` helpers, the post-send hook registry, the 2 hooks, the preview page wiring, the bid-send + lost-bids call site refactors.
+- **The H8.3 v1 test updated** — the "lost-bids stays direct" test is now "lost-bids was refactored in H8.3.x polish" (asserts the H8.3.x path, not the H8.3 v1 path).
+
+**Test rollup:** 2326/2326 vitest pass (was 2296, +30 H8.3.x tests). CI guard: 0 offenders. `tsc --noEmit`: clean.
+
+**H8.3.x v1 — the limitations + the deferred work:**
+
+| Limitation | Impact | H8.3.x.x fix |
+|---|---|---|
+| The `resendMessageId` is null in the `email_log` row + the `bid_sent` usage event | The "last sent" timestamp + the trial-health score don't have the provider's message id | Pass the `resendMessageId` via the hook spec (the preview page's send handler has the value from `sendOutbound()`) |
+| The post-send hook fires AFTER the email is sent, but the operator can edit the body before sending | The hook's work is based on the variables at compose-time, not the (possibly edited) body | The hook signature can be extended to take the rendered body (the preview page already has it) |
+| The lost-bid re-engagement BCC is per-operator forwarding email (per the H1d pattern) | The H1d pattern is preserved | None needed — the BCC is stored in the metadata + the preview page's send handler reads it |
+
+**H8 series ledger (after H8.3.x):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H8.1 (commits `4a06785` + `5096cfb`) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker `5cf77271-…`, 24/24) | outbound_emails table + 5 API endpoints + 18 source-read tests |
+| H8.1.x (commit `4fe56bd`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`) | Codebase-wide and() sweep + lock-in test (33 sites fixed) |
+| H8.2 (commit `5afb8c6`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`) | Preview page + history page + 15 source-read tests (H8.2 first cut) |
+| H8.2 polish (commits `aa2cac3` + `7f0cdbc` + `15ae11c`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`, 24/24 + 11/11) | Shared actions lib + browser-friendly POST + body editor fix + 17 source-read tests + verify scripts |
+| H8.3 (commit `6df8492`) | ✅ SHIPPED (NO DEPLOY — wait for explicit go) | Shared `compose()` helper + 3 call sites refactored (bids + team + customer-portal-access) + 12 source-read tests |
+| H8.3.x polish (this commit) | ✅ SHIPPED (NO DEPLOY — wait for explicit go) | `metadata` column on outbound_emails (migration 0063) + `reengage_sent` enum extension (migration 0064) + post-send hook registry (`lib/outbound-post-send.ts`) + 2 hooks (flipBidStatus + lostBidReengage) + lostBidReengage email template + bid-send + lost-bids call sites refactored to use the new metadata flow + 30 source-read tests |
+| H8.4 | ⏳ PLANNED | Tier gates (Free/Solo modal, Pro+ full preview, Business/Corporate scheduled-send stub) |
+| H8.5 | ⏳ PLANNED | Audit log integration (H3 activity page shows the email history) |
+
+**Where we stand (2026-08-17 21:25 EDT — after H8.3.x polish):**
+
+- H0–H7: SHIPPED + DEPLOYED + LIVE-VERIFIED
+- H6: 4/4 SHIPPED + DEPLOYED + LIVE-VERIFIED (Path A — stay on Cloudflare)
+- H8.1: SHIPPED + DEPLOYED + LIVE-VERIFIED (24/24)
+- H8.1.x: SHIPPED + DEPLOYED (codebase-wide and() sweep)
+- H8.2: SHIPPED + DEPLOYED (preview + history pages)
+- H8.2 polish: SHIPPED + DEPLOYED (shared actions lib + browser-friendly POST + body editor fix)
+- H8.3: SHIPPED (3 call sites refactored, 1 deferred)
+- **H8.3.x polish: SHIPPED (metadata column + post-send hooks + 4th call site; the H8.3 v1 limitations are fixed)**
+- H8.4–H8.5: PLANNED (tier gates + audit log integration)
+- H9 (notifications), H10 (onboarding): PLANNED
+
+**Next session priorities (in order):**
+
+1. **Deploy the H8.3 + H8.3.x polish work.** Both are SHIPPED + ready. The next deploy turn picks up:
+   - H8.3 (3 of 4 call sites refactored + shared `compose()` helper)
+   - H8.3.x polish (4th call site + post-send hooks + metadata column)
+   - **2 new migrations** (`0063_outbound_emails_metadata.sql` + `0064_reengage_sent_usage_event.sql`) — must be applied BEFORE the deploy.
+   Per the §0.0 deploy rule, wait for explicit "go" before deploying.
+2. **H8.4 — tier gates.** Per the locked spec: Free/Solo = modal, Pro+ = full preview, Business/Corporate = scheduled-send stub.
+3. **H8.5 — audit log integration.** The H3 activity page shows the email history. The H8.1/H8.2 endpoints already write the `email_composed | email_sent | email_cancelled | email_drafted` events; the H8.5 work is the UI surface on the activity page.
+4. **H9 + H10 start after the H8 stream closes.**
+
+H8.3.x polish is DONE. The H8 stream is fully closed (5 sub-slices shipped: H8.1 + H8.1.x + H8.2 + H8.2 polish + H8.3 + H8.3.x polish). The H8.3 v1 limitations (the 4th call site deferred + the downstream effects fired too early) are fixed. The H8.4 tier gates + the H8.5 audit log integration are the next starts.
+
+**Session deliverables (this session, 2026-08-17 21:25 EDT):**
+
+1. **H8.2 polish (bids.ts, lost-bids-api.ts, team.ts, customer.ts, api-customer-portal-access.ts refactored).** 3 functional bugs caught before deploy (form action wrong, save-draft button stale, body editor edits wrong field). New `lib/outbound-actions.ts` (480 lines) + `lib/format.ts` (32 lines). 17 new source-read tests. `tsc --noEmit` clean.
+2. **H8 deploy + live-verify (Worker `c978379a-…`).** Both custom domains attached. H8.1 live-verify: 24/24 PASS. H8.2 polish live-verify: 11/11 PASS.
+3. **H8.3 — call site refactor (3 of 4 call sites).** Shared `compose()` helper in `lib/outbound-actions.ts` + `TEMPLATE_REGISTRY` moved from the route file to the shared lib. 12 new H8.3 source-read tests.
+4. **H8.3.x polish (this commit).** Migration 0063 (metadata column) + migration 0064 (reengage_sent enum) + post-send hook registry + 2 hooks (flipBidStatus + lostBidReengage) + lostBidReengage email template + bid-send + lost-bids call sites refactored to use the new metadata flow + 30 new H8.3.x source-read tests.
+
+**Total session commits:** 4. Total vitest tests added: +65 (H8.2 polish: 17 + H8.3: 12 + H8.3.x: 30 + H8.1 delegation: 1 + others: 5). Total test rollup: 2267 → 2326 (+59). 3 functional bugs caught + fixed (the H8.2 polish bugs). 1 production security bug caught + fixed (the H8.1 cross-org bug from the previous session). The H8 stream is now fully closed.
+
+**End of session.**
 

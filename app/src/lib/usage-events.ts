@@ -46,7 +46,14 @@ export type UsageEventType =
   | 'email_composed'
   | 'email_sent'
   | 'email_cancelled'
-  | 'email_drafted';
+  | 'email_drafted'
+  // v2 M2+ H8.3.x polish (2026-08-17) — `reengage_sent` is fired
+  // by the `lostBidReengage` post-send hook after the lost-bid
+  // re-engagement email is sent. The hook writes the email_log
+  // row + this event. The event lets the trial-health score
+  // differentiate "operator re-engaged" from "operator sent a
+  // bid" (the existing `bid_sent` event).
+  | 'reengage_sent';
 
 /** Points awarded per event type. Tuned so a meaningful journey scores 50+. */
 const POINTS: Record<UsageEventType, number> = {
@@ -85,6 +92,7 @@ const POINTS: Record<UsageEventType, number> = {
   email_sent: 5,
   email_cancelled: 0,
   email_drafted: 0,
+  reengage_sent: 20, // v2 M2+ H8.3.x polish (2026-08-17) — high-intent action
 };
 
 export type TrialHealth = {

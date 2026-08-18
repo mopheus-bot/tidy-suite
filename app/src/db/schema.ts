@@ -1457,6 +1457,12 @@ export const usageEvents = sqliteTable(
         'email_sent',
         'email_cancelled',
         'email_drafted',
+        // v2 M2+ H8.3.x polish (2026-08-17) — `reengage_sent` is
+        // fired by the `lostBidReengage` post-send hook after
+        // the lost-bid re-engagement email is sent. The event
+        // lets the trial-health score differentiate "operator
+        // re-engaged" from "operator sent a bid".
+        'reengage_sent',
       ],
     }).notNull(),
     // Free-form metadata. e.g. for `bid_status_changed`: { from: 'sent', to: 'won' }.
@@ -3197,6 +3203,23 @@ export const outboundEmails = sqliteTable(
      * send. NULL until then. Used for delivery status webhooks.
      */
     resendMessageId: text('resend_message_id'),
+    /**
+     * v2 M2+ H8.3.x polish (2026-08-17) — free-form JSON
+     * metadata set at compose-time + read at send-time. The
+     * shape is documented in DB-HARDEN.md §7.10. The two
+     * use cases are:
+     *   - `metadata.__postSend`: the post-send hook spec
+     *     (e.g., `{ type: 'flipBidStatus', bidId }`). The
+     *     preview page's send handler reads this AFTER
+     *     `sendOutbound()` succeeds + fires the hook.
+     *   - `metadata.bcc`: the BCC recipients (per-operator
+     *     forwarding email). The `sendOutbound()` helper
+     *     reads this + includes it in the trySendEmail call.
+     * NULL = no metadata. The H8.3 v1 call sites don't set
+     * this; the H8.3.x polish (lost-bids + bid-send
+     * post-send) does.
+     */
+    metadata: text('metadata'),
     /** Standard audit timestamps. */
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
