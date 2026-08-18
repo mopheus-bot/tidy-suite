@@ -3068,35 +3068,15 @@ export const customerMessages = sqliteTable(
 );
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H1.1 v3 (2026-08-17) — multi-IdP support for CF Access SAML SSO.
+// v2 M2+ H1.1 v4 (2026-08-17) — SAML Identity Provider handle on
+// org_sso_idp. The H1.1 v1 code created a CF Access SAML app
+// with the IdP config inline; the 2026 CF API silently dropped
+// that shape. v4 splits the IdP into a separate resource
+// (`/access/identity_providers`) and stores the IdP handle here
+// for cleanup + update.
 //
-// Per DB-HARDEN.md §8.3.1 (Q1.1.c — locked 2026-08-17): support
-// multiple IdPs per org with a priority ordering. Some customers
-// have Okta for engineering + Azure AD for field crews, with the
-// same email existing in both IdPs (typically the admin/owner).
-//
-// Schema (1:1 + 1:N split):
-//   - `org_sso_config` (1:1 with org) — just the "is SSO enabled"
-//     flag + audit timestamps. Most orgs won't have this row.
-//   - `org_sso_idp` (1:N with org) — the per-IdP config (entity
-//     ID, SSO URL, cert, CF Access app ID + aud, idp_priority).
-//   - `cf_access_aud` is the unique disambiguator for the lookup
-//     query in `cf-access.ts` (each CF Access app = 1 IdP).
-//   - `idp_priority` is an INTEGER (lower = higher priority; 0
-//     is the default for the first IdP). The unique index on
-//     (org_id, idp_priority) prevents duplicates.
-//
-// H1.1 v1 (shipped 2026-08-17) used a single 1:1 `org_sso_config`
-// table with the IdP fields inline. v3 split it: the old table is
-// now the "is SSO enabled" flag, the new `org_sso_idp` table holds
-// the per-IdP config. Migration 0065 does the table rebuild. The
-// table is empty on prod (0 orgs have enabled SAML yet), so the
-// DROP is safe.
-//
-// Role coverage rule (locked per §8.3.1): SAML is for org members
-// only. Service providers are SAML'd if their org has SSO enabled
-// and the IdP supports their email. Customers are NEVER SAML'd
-// (they use the H7 portal's better-auth magic link / password).
+// Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org
+// members) + the v1 code review (2026-08-17 22:45 EDT).
 // -----------------------------------------------------------------------------
 export const orgSsoConfig = sqliteTable(
   'org_sso_config',
@@ -3118,6 +3098,12 @@ export const orgSsoIdp = sqliteTable(
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
     idpPriority: integer('idp_priority').notNull().default(0),
+    // H1.1 v4: the CF Access Identity Provider handle. Nullable
+    // because v1 / v2 / v3 rows were created without it (the
+    // inline `saml_config` was silently dropped by the 2026 CF
+    // API). v4 code creates the IdP as a separate resource and
+    // stores the handle here for cleanup + update.
+    cfAccessIdpId: text('cf_access_idp_id'),
     cfAccessAppId: text('cf_access_app_id'),
     cfAccessAud: text('cf_access_aud').notNull(),
     idpEntityId: text('idp_entity_id'),

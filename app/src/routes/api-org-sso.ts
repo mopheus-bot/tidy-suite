@@ -160,6 +160,12 @@ sso.get('/:id/sso', async (c) => {
     .select({
       id: schema.orgSsoIdp.id,
       idpPriority: schema.orgSsoIdp.idpPriority,
+      // v4: include the IdP handle so the UI can detect a
+      // "SAML config was silently dropped" row (cfAccessIdpId
+      // is null on v1/v2/v3 rows that were created without an
+      // IdP — the operator must add the IdP + policy in the
+      // CF dashboard for SAML to work end-to-end).
+      cfAccessIdpId: schema.orgSsoIdp.cfAccessIdpId,
       cfAccessAppId: schema.orgSsoIdp.cfAccessAppId,
       cfAccessAud: schema.orgSsoIdp.cfAccessAud,
       idpEntityId: schema.orgSsoIdp.idpEntityId,
@@ -177,6 +183,11 @@ sso.get('/:id/sso', async (c) => {
     idps: idpRows.map((r) => ({
       id: r.id,
       idpPriority: r.idpPriority,
+      // v4: include the IdP handle. Null = the SAML config
+      // was silently dropped (v1/v2/v3 row, or the CF token
+      // didn't have the right scope). The UI can show a
+      // "needs dashboard config" warning in that case.
+      cfAccessIdpId: r.cfAccessIdpId,
       // The aud is the JWT claim tag — useful for debugging CF
       // Access session validation issues.
       cfAccessAppId: r.cfAccessAppId,
@@ -318,11 +329,17 @@ sso.post('/:id/sso', async (c) => {
     idpPriority = maxPriority + 1;
   }
 
-  // Create the CF Access SAML app. The aud is auto-assigned by
-  // Cloudflare; we store it for the lookup hot path.
-  let cfApp;
+  // Create the CF Access SAML app + IdP. v4 splits the v1
+  // inline `saml_config` into separate IdP + app resources
+  // (the 2026 CF API silently dropped the v1 inline shape).
+  // The new flow returns `{ app, idpId, warnings }` — the
+  // warnings array surfaces any scope-blocker (e.g. the
+  // token doesn't have "Access: Identity Providers Write").
+  // The app is still created; the operator can fix the SAML
+  // config in the CF dashboard after.
+  let cfResult: Awaited<ReturnType<typeof createCfAccessSamlApp>>;
   try {
-    cfApp = await createCfAccessSamlApp(c.env, {
+    cfResult = await createCfAccessSamlApp(c.env, {
       orgId,
       orgName: org.name,
       tidyDomain: getCfAccessDomain(c),
@@ -353,8 +370,12 @@ sso.post('/:id/sso', async (c) => {
       id: newIdpId,
       orgId,
       idpPriority,
-      cfAccessAppId: cfApp.id,
-      cfAccessAud: cfApp.aud,
+      // v4: store the IdP handle alongside the app handle
+      // (nullable for backwards compat with v1 / v2 / v3 rows
+      // that were created without an IdP).
+      cfAccessIdpId: cfResult.idpId,
+      cfAccessAppId: cfResult.app.id,
+      cfAccessAud: cfResult.app.aud,
       idpEntityId: idp.entityId,
       idpSsoUrl: idp.ssoUrl,
       idpCertificate: idp.certificate,
@@ -365,13 +386,13 @@ sso.post('/:id/sso', async (c) => {
   } catch (e) {
     // The unique index on (org_id, idp_priority) would throw
     // here if there's a race (a concurrent POST with the same
-    // priority). Clean up the CF app we just created so we
-    // don't leak handles, then return 409.
+    // priority). Clean up the CF app + IdP we just created so
+    // we don't leak handles, then return 409.
     try {
-      await deleteCfAccessSamlApp(c.env, cfApp.id);
+      await deleteCfAccessSamlApp(c.env, cfResult.app.id, cfResult.idpId);
     } catch (cleanupErr) {
       console.warn(
-        `[sso] could not clean up CF Access app ${cfApp.id} after unique-index collision:`,
+        `[sso] could not clean up CF Access app ${cfResult.app.id} after unique-index collision:`,
         cleanupErr
       );
     }
@@ -418,8 +439,8 @@ sso.post('/:id/sso', async (c) => {
   // Build the SAML SP metadata XML for the customer's IdP to consume.
   const spMetadataXml = buildSamlSpMetadataXml({
     appName: `Tidy: ${org.name}`,
-    appId: cfApp.id,
-    aud: cfApp.aud,
+    appId: cfResult.app.id,
+    aud: cfResult.app.aud,
     tidyDomain: getCfAccessDomain(c),
   });
 
@@ -473,8 +494,9 @@ sso.post('/:id/sso', async (c) => {
     idp: {
       id: newIdpId,
       idpPriority,
-      cfAccessAppId: cfApp.id,
-      cfAccessAud: cfApp.aud,
+      cfAccessIdpId: cfResult.idpId,
+      cfAccessAppId: cfResult.app.id,
+      cfAccessAud: cfResult.app.aud,
       idpEntityId: idp.entityId,
       idpSsoUrl: idp.ssoUrl,
       createdAt: now.getTime(),
@@ -482,6 +504,11 @@ sso.post('/:id/sso', async (c) => {
     },
     spMetadataXml,
     breakGlass: breakGlassSummary,
+    // v4: surface any non-fatal CF API warnings (e.g. the
+    // token doesn't have "Access: Identity Providers Write"
+    // scope, so the IdP + policy weren't created). The UI
+    // can show these as a yellow warning banner.
+    warnings: cfResult.warnings,
     message: isFirstIdp
       ? 'SAML SSO enabled. Upload the spMetadataXml to your IdP, then test the login flow.'
       : `IdP #${idpPriority} added. Upload the spMetadataXml to your IdP, then test the login flow.`,
@@ -547,13 +574,20 @@ sso.delete('/:id/sso', async (c) => {
     );
   }
 
-  // Delete the CF Access apps (best-effort; if one fails, log
-  // and continue — we still want to remove the local rows so
-  // the UI reflects the actual state).
+  // Delete the CF Access IdP + app (best-effort; if one fails,
+  // log and continue — we still want to remove the local rows
+  // so the UI reflects the actual state). v4 passes the IdP
+  // handle so the IdP is also deleted (no orphan IdPs).
+  const warnings: string[] = [];
   for (const idp of toDelete) {
     if (idp.cfAccessAppId) {
       try {
-        await deleteCfAccessSamlApp(c.env, idp.cfAccessAppId);
+        const result = await deleteCfAccessSamlApp(
+          c.env,
+          idp.cfAccessAppId,
+          idp.cfAccessIdpId ?? null
+        );
+        warnings.push(...result.warnings);
       } catch (e) {
         console.warn(
           `[sso] could not delete CF Access app ${idp.cfAccessAppId}:`,
@@ -588,6 +622,10 @@ sso.delete('/:id/sso', async (c) => {
     ok: true,
     ssoEnabled: remainingIdps.length > 0,
     deletedIdps: toDelete.length,
+    // v4: surface any non-fatal CF API warnings (e.g. the
+    // IdP delete was scope-blocked, leaving an orphan IdP
+    // in CF that the operator must clean up manually).
+    warnings,
   });
 });
 
