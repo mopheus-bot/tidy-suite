@@ -32,6 +32,13 @@ import { convertProspectToCustomer } from '../lib/prospect-conversion';
 import { trySendEmail } from '../lib/email';
 import { bidSent } from '../lib/email-templates';
 import { compose } from '../lib/outbound-actions';
+// v2 M2+ H8.3.x polish (2026-08-17) — import the post-send
+// hook module for its registration side effect. The hook
+// fires when the operator clicks "Send" on the preview page.
+// It flips the bid status to 'sent' + writes the bid_sent
+// usage event AFTER the email is sent (replacing the H8.3
+// v1 inline status flip that fired before the 302).
+import './../lib/outbound-hooks-bid-send';
 import { resolveOrgFrom } from '../lib/mail-slug';
 import { queryByOrg, updateByOrg } from '../lib/db-safety';
 import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
@@ -1639,6 +1646,20 @@ bids.post('/:id/send', async (c) => {
         fromOperatorName: user.name,
         fromOrgName: orgName,
       },
+      // v2 M2+ H8.3.x polish (2026-08-17) — the post-send hook
+      // spec. The preview page's send handler reads this AFTER
+      // `sendOutbound()` succeeds + fires the `flipBidStatus`
+      // hook (registered in `lib/outbound-hooks-bid-send.ts`).
+      // The hook flips the bid status to 'sent' + writes the
+      // `bid_sent` usage event. This replaces the H8.3 v1
+      // inline status flip (which fired before the 302).
+      metadata: {
+        __postSend: {
+          type: 'flipBidStatus',
+          bidId: id,
+          shareTokenId: tokenRowId,
+        },
+      },
     },
   );
   if (!composeResult.ok) {
@@ -1650,38 +1671,17 @@ bids.post('/:id/send', async (c) => {
   // `composeResult.id` is the new draft id. The 302 takes the
   // operator to the preview page.
   const draftId = composeResult.id;
-  // Keep the `sendResult` for downstream effects (the email hasn't
-  // been sent yet — that happens on the preview page). The bid
-  // status flip + usage event still fire before the 302 (H8.3 v1
-  // limitation — see §7.9 of DB-HARDEN.md).
-  const sendResult: { id: string | null; provider: string | null } = { id: null, provider: null };
 
-  // 10. Flip status to 'sent' (idempotent on retry — sentAt only set
-  //     on the first send). Idempotency note: this isn't strictly
-  //     enforced for the share-token (we create a new one each time),
-  //     but the bid status flip is a no-op on the second call.
-  const updates: Partial<typeof schema.bids.$inferInsert> = {
-    status: 'sent',
-    updatedAt: new Date(now),
-  };
-  if (!bid.sentAt) updates.sentAt = new Date(now);
-  await updateByOrg(db, schema.bids, org.id).set(updates).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id)));
+  // 10. v2 M2+ H8.3.x polish — the bid status flip + the
+  //     `bid_sent` usage event are no longer inline. They're
+  //     fired by the `flipBidStatus` post-send hook from the
+  //     preview page's send handler (AFTER the email is
+  //     sent, not before). If the operator cancels on the
+  //     preview, the hook never fires — the bid stays in
+  //     its current state (the v1 limitation is fixed).
+  //     See §7.10 of DB-HARDEN.md.
 
-  // 11. Record the usage event. Same shape as other status changes so
-  //     the trial health score can pick it up.
-  await recordEvent(c.env.DB, {
-    orgId: org.id,
-    userId: user.id,
-    type: 'bid_sent',
-    metadata: {
-      bidId: id,
-      mode: 'share_link',
-      resendMessageId: sendResult?.id ?? null,
-      shareTokenId: tokenRowId,
-    },
-  });
-
-  // 12. Read back the bid (for the response payload, if any).
+  // 11. Read back the bid (for the response payload, if any).
   //     v2 M2+ H8.3 (2026-08-17) — we no longer return the bid in
   //     the response. The call site now 302s to the H8.2 polish's
   //     preview page, which renders the draft + handles the
@@ -1691,7 +1691,7 @@ bids.post('/:id/send', async (c) => {
   const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
   lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
 
-  // 13. Redirect to the H8.2 polish's preview page. The operator
+  // 12. Redirect to the H8.2 polish's preview page. The operator
   //     reviews + edits + sends via the preview page. 303 is the
   //     standard for POST-redirect-GET (prevents form resubmission
   //     on browser back).

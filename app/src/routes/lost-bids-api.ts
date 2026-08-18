@@ -41,10 +41,15 @@ import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { requireAuth, type AppContext } from '../lib/auth-middleware';
-import { sendEmail } from '../lib/email';
 import { generateId } from '../lib/auth-middleware';
 import type { Env } from '../lib/env';
 import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
+// v2 M2+ H8.3.x polish (2026-08-17) — use the shared
+// compose() helper for the lost-bid re-engagement. Also
+// import the lost-bid hook module for its registration
+// side effect (the hook fires AFTER the email is sent).
+import { compose } from '../lib/outbound-actions';
+import './../lib/outbound-hooks-lost-bids';
 
 const lostBidsApi = new Hono<AppContext>();
 
@@ -159,84 +164,69 @@ lostBidsApi.post('/:id/reengage', async (c) => {
     }, 422);
   }
 
-  // 3. Build the message. We render plain text + minimal HTML so
-  // it works in clients that prefer one or the other.
-  const subject = reEngageSubject(bid.title);
-  const text = reEngageBody(bid.title, daysSince(bid.decidedAt ?? bid.updatedAt));
-  const html =
-    '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.55;color:#222;max-width:560px;">' +
-    text.split('\n\n').map((p) => '<p style="margin:0 0 14px;">' + escapeHtml(p) + '</p>').join('') +
-    '</div>';
-
-  // 4. Resolve the operator's forwarding email (for the BCC).
-  // Loaded here rather than from c.get('user') because the requireAuth
-  // middleware already populated forwardingEmail on the session — but
-  // we want to be explicit about the BCC behavior in the response.
+  // 3. v2 M2+ H8.3.x polish (2026-08-17) — the H8.3.x polish
+  //    converts the lost-bids re-engagement to the H8 preview
+  //    flow. The compose() call uses:
+  //
+  //    - `metadata.bcc`: the per-operator forwarding email.
+  //      The `sendOutbound()` helper reads this + includes it
+  //      in the trySendEmail call.
+  //
+  //    - `metadata.__postSend`: the post-send hook that
+  //      writes the email_log row + the usage event. The
+  //      preview page's send handler reads this AFTER
+  //      `sendOutbound()` succeeds + fires the
+  //      `lostBidReengage` hook (registered in
+  //      `lib/outbound-hooks-lost-bids.ts`).
+  //
+  //    The H8.3 v1 inline email_log write + the Resend send
+  //    are removed. The H8.3 v1 limitation (the email_log
+  //    row was written BEFORE the 302, polluting the
+  //    lastContactByBid field on cancel) is fixed.
   const forwardingEmail = user.forwardingEmail ?? null;
-
-  // 5. Check Resend config. We surface a clear 500 (not 502) because
-  // the operator can't fix this — it's an env-level config issue.
-  if (!env.RESEND_API_KEY) {
-    return c.json({
-      error: 'resend_not_configured',
-      message: 'Email is not configured on this environment. Set RESEND_API_KEY to enable re-engage.',
-    }, 500);
+  const daysWaiting = daysSince(bid.decidedAt ?? bid.updatedAt);
+  const fromAddress = orgEmailFrom ?? env.RESEND_FROM ?? 'Tidy <hello@tidyhq.app>';
+  const composeResult = await compose(
+    { db, env, orgId: org.id, userId: user.id },
+    {
+      template: 'lostBidReengage',
+      toAddress: partyEmail,
+      fromAddress,
+      variables: {
+        bidTitle: bid.title,
+        daysWaiting,
+        operatorName: user.name,
+      },
+      metadata: {
+        // The BCC — read by sendOutbound() + passed to trySendEmail.
+        bcc: forwardingEmail ? [forwardingEmail] : undefined,
+        // The post-send hook — fired by the preview page's send
+        // handler AFTER the email is sent. The hook writes the
+        // email_log row (the H8.3 v1 inline write is removed).
+        __postSend: {
+          type: 'lostBidReengage',
+          bidId: bid.id,
+          customerId: bid.customerId ?? null,
+          prospectId: bid.prospectId ?? null,
+          operatorName: user.name,
+        },
+      },
+    },
+  );
+  if (!composeResult.ok) {
+    return c.json(
+      { error: composeResult.error, message: composeResult.message },
+      composeResult.error === 'unknown_template' ? 400 : 500,
+    );
   }
-
-  // 6. Send via Resend. We build the `to` field manually so we can
-  // append the BCC. Resend accepts a `bcc` array alongside `to`.
-  try {
-    const result = await sendEmail(env, {
-      to: partyEmail,
-      subject,
-      html,
-      text,
-      // Per-org FROM (v2 of the email architecture). When the org
-      // has set their own emailFrom, the email is sent as them —
-      // not as the dev's Resend account. Falls back to env.RESEND_FROM
-      // when null.
-      from: orgEmailFrom,
-      // Per-operator BCC. forwardingEmail is null when the operator
-      // hasn't set one — Resend's API ignores an empty `bcc` array
-      // (we only include the field when there's a value).
-      bcc: forwardingEmail ? [forwardingEmail] : undefined,
-      tags: [{ name: 'type', value: 'reengage' }, { name: 'org', value: org.id }],
-    });
-
-    // 7. Write to email_log so the "last contact" timestamp updates.
-    //    The lost-bids page reads lastContactByBid from this table.
-    await db.insert(schema.emailLog).values({
-      id: generateId(),
-      orgId: org.id,
-      customerId: bid.customerId ?? null,
-      prospectId: bid.prospectId ?? null,
-      bidId: bid.id,
-      type: 'reengage',
-      subject,
-      resendMessageId: result.id,
-      sentAt: new Date(),
-    });
-
-    return c.json({
-      ok: true,
-      messageId: result.id,
-      sentTo: partyEmail,
-      // Surface the actual FROM used so the UI can confirm "sent
-      // as X" rather than leaving the operator guessing. Computed
-      // locally so we don't have to reach into Resend's response.
-      sentFrom: orgEmailFrom ?? (env as { RESEND_FROM?: string }).RESEND_FROM ?? null,
-      bcc: forwardingEmail,
-      subject,
-      body: text,
-    });
-  } catch (err) {
-    console.error('reengage: resend failed', { bidId: id, err });
-    const detail = err instanceof Error ? err.message : String(err);
-    return c.json({
-      error: 'resend_failed',
-      message: 'Resend rejected the send. ' + detail.slice(0, 300),
-    }, 502);
-  }
+  // 4. v2 M2+ H8.3.x polish — the email_log write + the
+  //    Resend send are no longer inline. The `__postSend`
+  //    hook fires them AFTER the operator clicks "Send" on
+  //    the preview page. If the operator cancels, the hook
+  //    never fires — the email_log stays untouched (the
+  //    H8.3 v1 limitation is fixed).
+  // 5. The 302 takes the operator to the preview page.
+  return c.redirect(`/app/outbound/preview/${composeResult.id}`, 303);
 });
 
 // POST /api/lost-bids — create a minimal lost bid entry from the

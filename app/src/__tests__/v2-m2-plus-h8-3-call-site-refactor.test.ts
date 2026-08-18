@@ -194,15 +194,30 @@ describe('H8.3 — customer-portal-access call site (api-customer-portal-access.
 });
 
 describe('H8.3 — call sites that stay direct (documented exclusions)', () => {
-  it('the lost-bids re-engagement call site stays direct (deferred to H8.3.x)', () => {
-    // The lost-bids re-engagement has BCC + email_log write
-    // requirements that need a `metadata` column on
-    // outbound_emails (the variables field isn't enough for the
-    // BCC). The migration is H8.3.x polish.
-    const src = readFileSync(LOST_BIDS_PATH, 'utf-8');
-    expect(src).toMatch(/await sendEmail\(env, \{/);
-    expect(src).toMatch(/bcc: forwardingEmail \? \[forwardingEmail\] : undefined/);
-    expect(src).toMatch(/await db\.insert\(schema\.emailLog\)\.values\(\{/);
+  it('the lost-bids re-engagement call site was refactored in H8.3.x polish', () => {
+    // v2 M2+ H8.3.x polish (2026-08-17) — the lost-bids
+    // re-engagement was the 4th H8.3 call site (deferred from
+    // H8.3 v1). The polish adds:
+    //   1. A new `lostBidReengage` template in email-templates.ts
+    //      (registered in the shared TEMPLATE_REGISTRY).
+    //   2. The call site uses `compose()` with `metadata.bcc`
+    //      (per-operator forwarding email) + `metadata.__postSend`
+    //      (the lostBidReengage hook that writes the email_log
+    //      row AFTER the email is sent).
+    //   3. The H8.3.x polish removes the v1 inline Resend send +
+    //      email_log write.
+    const lostBidsSrc = readFileSync(LOST_BIDS_PATH, 'utf-8');
+    // The call site uses compose() with the lostBidReengage template.
+    expect(lostBidsSrc).toMatch(/template: 'lostBidReengage'/);
+    // The BCC is now in the compose metadata (not in a direct
+    // sendEmail call).
+    expect(lostBidsSrc).toMatch(/bcc: forwardingEmail \? \[forwardingEmail\] : undefined/);
+    // The post-send hook spec is in the metadata.
+    expect(lostBidsSrc).toMatch(/__postSend: \{[\s\S]*?type: 'lostBidReengage'/);
+    // The 302 redirects to the preview page.
+    expect(lostBidsSrc).toMatch(/c\.redirect\(`\/app\/outbound\/preview\/\$\{composeResult\.id\}`, 303\)/);
+    // The v1 inline email_log write is removed.
+    expect(lostBidsSrc).not.toMatch(/await db\.insert\(schema\.emailLog\)\.values\(\{/);
   });
 
   it('the customer magic link (customer.ts:312) stays direct (customer-initiated)', () => {
