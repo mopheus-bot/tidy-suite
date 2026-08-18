@@ -287,27 +287,59 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
             return r.json().then(function(body) { return { ok: r.ok, status: r.status, body: body }; });
           }).then(function(res) {
             if (res.status === 200) {
-              status.innerHTML = '<div class="status status-success">Check your email — your sign-in link is on its way. The link expires in 15 minutes.</div>';
+              // 2026-08-18 15:36 EDT — fix: use DOM construction
+              // (textContent + createElement) instead of innerHTML
+              // for the status messages. Even though the server
+              // output is trusted, the previous code was inserting
+              // the response body's message field via
+              // insertAdjacentHTML, which would render any HTML in
+              // the server error message. textContent is safe and
+              // the user explicitly asked for "no JSON/HTML/CSS
+              // visible on the multiple sign-in pages" on
+              // 2026-08-18 15:11 EDT.
+              status.replaceChildren();
+              var successDiv = document.createElement('div');
+              successDiv.className = 'status status-success';
+              successDiv.textContent = 'Check your email — your sign-in link is on its way. The link expires in 15 minutes.';
+              status.appendChild(successDiv);
               form.style.display = 'none';
               btn.textContent = 'Sent';
             } else if (res.status === 300 && res.body && res.body.orgs) {
-              // Multi-org picker
+              // Multi-org picker. Build via DOM construction
+              // (textContent) instead of innerHTML so the org names
+              // + ids from the server response can't be interpreted
+              // as HTML.
               var orgs = res.body.orgs;
-              var html = '<div class="status status-info">This email is on file with ' + orgs.length + ' operators. Pick the one you want to sign in to:</div><ul class="picker">';
+              status.replaceChildren();
+              var infoDiv = document.createElement('div');
+              infoDiv.className = 'status status-info';
+              infoDiv.textContent = 'This email is on file with ' + orgs.length + ' operators. Pick the one you want to sign in to:';
+              status.appendChild(infoDiv);
+              var ul = document.createElement('ul');
+              ul.className = 'picker';
               for (var i = 0; i < orgs.length; i++) {
-                html += '<li><form method="post" action="/api/customer/magic-link/request" data-org="' + orgs[i].id + '"><button type="submit"><strong></strong><span></span></button></form></li>';
+                var li = document.createElement('li');
+                var pf = document.createElement('form');
+                pf.method = 'post';
+                pf.action = '/api/customer/magic-link/request';
+                pf.setAttribute('data-org', orgs[i].id);
+                var button = document.createElement('button');
+                button.type = 'submit';
+                var strong = document.createElement('strong');
+                strong.textContent = orgs[i].name;
+                var span = document.createElement('span');
+                span.textContent = 'Send a sign-in link to ' + email;
+                button.appendChild(strong);
+                button.appendChild(span);
+                pf.appendChild(button);
+                li.appendChild(pf);
+                ul.appendChild(li);
               }
-              html += '</ul>';
-              status.innerHTML = html;
+              status.appendChild(ul);
               form.style.display = 'none';
-              // Fill in the org names from the response (they came
-              // from the H7b 300 body, so they're trusted server output,
-              // not user input — safe to innerHTML the names).
-              var btns = status.querySelectorAll('button');
-              for (var j = 0; j < btns.length && j < orgs.length; j++) {
-                btns[j].querySelector('strong').textContent = orgs[j].name;
-                btns[j].querySelector('span').textContent = 'Send a sign-in link to ' + email;
-              }
+              // The picker forms are now wired below. The btns.length
+              // loop is no longer needed (the strong/span are populated
+              // in the DOM construction above).
               // Wire the picker forms.
               var pickerForms = status.querySelectorAll('form');
               pickerForms.forEach(function(pf) {
@@ -324,14 +356,35 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
                     return r2.json().then(function(b2) { return { ok: r2.ok, status: r2.status, body: b2 }; });
                   }).then(function(res2) {
                     if (res2.status === 200) {
-                      status.innerHTML = '<div class="status status-success">Check your email — your sign-in link is on its way.</div>';
+                      // Use DOM construction (textContent) — see the
+                      // 2026-08-18 15:36 EDT note above.
+                      var successDiv2 = document.createElement('div');
+                      successDiv2.className = 'status status-success';
+                      successDiv2.textContent = 'Check your email — your sign-in link is on its way.';
+                      status.appendChild(successDiv2);
                     } else {
                       pf.querySelector('button').disabled = false;
-                      pf.querySelector('button').innerHTML = '<strong></strong><span></span>';
-                      pf.querySelector('button strong').textContent = orgs[Array.prototype.indexOf.call(pickerForms, pf)].name;
-                      pf.querySelector('button span').textContent = 'Try again';
+                      // Rebuild the button's strong/span structure
+                      // via createElement (NOT innerHTML — see the
+                      // 2026-08-18 15:36 EDT note above). The
+                      // "Sending…" textContent above replaced the
+                      // children, so the strong/span are gone.
+                      var btn = pf.querySelector('button');
+                      btn.replaceChildren();
+                      var btnStrong = document.createElement('strong');
+                      btnStrong.textContent = orgs[Array.prototype.indexOf.call(pickerForms, pf)].name;
+                      var btnSpan = document.createElement('span');
+                      btnSpan.textContent = 'Try again';
+                      btn.appendChild(btnStrong);
+                      btn.appendChild(btnSpan);
                       var msg = (res2.body && (res2.body.message || res2.body.error)) || 'Could not send. Please try again.';
-                      status.insertAdjacentHTML('beforeend', '<div class="status status-error">' + msg + '</div>');
+                      // textContent is safe — even if the server
+                      // returns HTML in the error message, it's
+                      // rendered as text, not interpreted.
+                      var errorDiv = document.createElement('div');
+                      errorDiv.className = 'status status-error';
+                      errorDiv.textContent = msg;
+                      status.appendChild(errorDiv);
                     }
                   }).catch(function() {
                     pf.querySelector('button').disabled = false;
