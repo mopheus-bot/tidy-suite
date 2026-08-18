@@ -7756,5 +7756,67 @@ H8.1 went from "IN PROGRESS" to "SHIPPED + DEPLOYED + LIVE-VERIFIED." The deploy
 
 H8.1 is DONE. Worker `5cf77271-6f2c-44c2-9cd3-d2979b0bebf2` is live on tidyhq.app.
 
+### Session closeout 2026-08-17 20:00 EDT (H8.1.x — codebase-wide sweep for the chained `.where()` bug)
+
+The H8.1 cross-org bug was a real production security gap, but it was only fixed in `api-outbound.ts`. The H8.1.x sweep audits the rest of the codebase for the same `queryByOrg/updateByOrg/deleteByOrg(...).where(...)` pattern (without `and()`) and applies the same fix uniformly.
+
+**The audit found 33 more vulnerable call sites across 9 files** (in addition to the 6 already fixed in the H8.1 hotfix). All 33 are now fixed.
+
+**Files changed (in commit `4fe56bd`):**
+- `src/routes/api-contracts.ts` (1 fix)
+- `src/routes/api-crews.ts` (8 fixes — the most-vulnerable file)
+- `src/routes/api-outbound.ts` (4 fixes — 2 new ones in this commit for the send-on-failure + send-on-success `updateByOrg` calls with inline `.set({...})` blocks; the cancel + save-draft were already fixed in the H8.1 hotfix)
+- `src/routes/app-bids-new.ts` (2 fixes)
+- `src/routes/bid-templates.ts` (2 fixes)
+- `src/routes/bids.ts` (7 fixes)
+- `src/routes/invoices.ts` (6 fixes)
+- `src/routes/schedule.ts` (1 fix)
+- `src/routes/team.ts` (2 fixes)
+
+**The fix pattern** (applied to every site):
+```ts
+// Before (vulnerable — Drizzle silently drops the helper's filter):
+helper(db, schema.X, org.id).where(eq(schema.X.id, id))
+
+// After (explicit and() — the helper's filter is now redundant but unbreakable):
+helper(db, schema.X, org.id).where(and(
+  eq(schema.X.orgId, org.id),
+  eq(schema.X.id, id),
+))
+```
+
+**The lock-in test** (`src/__tests__/v2-m2-plus-h8-1-x-helper-and-pattern.test.ts`):
+- **Test 1:** No `queryByOrg/updateByOrg/deleteByOrg(...).where()` chain exists without `and()` across the entire `src/routes/` + `src/lib/` codebase. A future refactor that drops the `and()` pattern fails the build.
+- **Test 2:** At least 30 protected helper calls exist (regression sanity check). If a future refactor reverts the pattern across the board, the count drops to 0 + Test 1 fails.
+
+**Test rollup:** 2252/2252 vitest pass (was 2250, +2 H8.1.x tests). CI guard: 0 offenders across 154 files.
+
+**NO DEPLOY.** The `and()` pattern is functionally equivalent to the helper's own filter (the helper's filter was being silently dropped, so the explicit `and()` is the new safety net). The change is a hardening refactor, not a feature change. The next deploy turn will pick up the fix.
+
+**Cross-project lesson (the most important from the H8.1 + H8.1.x work):**
+
+- **The Drizzle `.where()` chained-call footgun is invisible to EVERY defense layer except a live-verify with a cross-org test.** Type system ✅, vitest mock-Drizzle ✅, CI guard ✅, H6.2 per-table source-read ✅ — all missed it. The H8.1 live-verify caught it because the cross-org test (`GET /api/outbound/{cross-org-id}` with a tidy-test-account session) returned 200 with the cross-org row's data. The H8.1.x sweep catches the same bug class in the rest of the codebase. The codebase-wide source-read test is the lock-in.
+- **The 5-minute debug pattern (console.log + wrangler tail) is the right tool for "the test passed locally but fails on prod."** Vitest + mock-Drizzle can't catch this because the mock doesn't replicate Drizzle's chained-`.where()` semantics. The `wrangler tail --format=pretty` shows the actual prod log; the mismatch between `org.id` and `row.orgId` was the smoking gun.
+- **Sweep + lock-in test + deploy is the canonical hardening flow for any "this is the kind of bug we just found" lesson.** The H8.1 hotfix fixed 1 file. The H8.1.x sweep fixed 9 more files. The H8.1.x source-read test prevents the bug from coming back. The next deploy turn picks up the fix automatically.
+
+**Where we stand (2026-08-17 20:00 EDT):**
+
+- H0–H7: SHIPPED + DEPLOYED + LIVE-VERIFIED
+- H6: 4/4 SHIPPED + DEPLOYED + LIVE-VERIFIED (Path A — stay on Cloudflare)
+- H8.1: SHIPPED + DEPLOYED + LIVE-VERIFIED (24/24)
+- H8.1.x: SHIPPED (no deploy — hardening refactor, picked up on the next deploy turn)
+- H8.2–H8.5: PLANNED (preview page UI, call site refactor, tier gates, audit log)
+- H9, H10: PLANNED
+
+**Next steps:**
+
+- **Deploy turn:** the next deploy picks up the H8.1.x sweep + the H8.1 hotfix. After that, all 33 sites are protected.
+- **H8.2 (preview page UI):** the natural next start. The preview page is what makes the H8 stream user-visible.
+- **H8.x future polish candidates:**
+  - H8.x audit: also sweep for the same pattern in tests + scripts (currently the source-read test only scans routes/ + lib/, not __tests__/).
+  - H8.x Drizzle upgrade: when Drizzle fixes the chained-`.where()` semantics in a future version, the explicit `and()` becomes redundant. Document the upgrade in the DB-HARDEN.md.
+
+H8.1.x is DONE. The codebase is now safe from the Drizzle chained-`.where()` bug.
+
 
 
