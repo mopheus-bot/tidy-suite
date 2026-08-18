@@ -417,6 +417,31 @@ members.patch('/:userId/role', requireCapability('members.update_role'), async (
     .set({ role: newRole, updatedAt: new Date() })
     .where(eq(schema.members.id, targetRow.id));
 
+  // v2 M2+ H9.5 (2026-08-18) — the role_changed notification.
+  // The H9.1 recordNotification() helper creates a row in
+  // the `notifications` table + publishes the H5 Realtime
+  // `notification_created` event (the bell icon's live
+  // update). The recipient is the affected user (not the
+  // operator who triggered the change — the operator
+  // already sees the audit log + the change they made).
+  // Skip the notification if the user is changing their
+  // own role (the v1 doesn't fire self-notifications).
+  if (targetUserId !== me.id) {
+    const { recordNotification } = await import('../lib/notifications');
+    // deno-lint-ignore no-explicit-any
+    await recordNotification({
+      userId: targetUserId,
+      orgId,
+      type: 'role_changed',
+      title: `Your role changed to ${newRole}`,
+      body: `An owner or admin updated your org role.`,
+      relatedEntityType: 'user',
+      relatedEntityId: targetUserId,
+      // deno-lint-ignore no-explicit-any
+      env: c.env as any,
+    });
+  }
+
   return c.json({ ok: true, memberId: targetRow.id, role: newRole }, 200);
 });
 
