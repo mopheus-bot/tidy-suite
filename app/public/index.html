@@ -78,7 +78,7 @@
       --ink-3: #38234f;
       --paper: #F5EFE6;
       --paper-2: #D4CABA;
-      --paper-3: #9A8E80;
+      --paper-3: #B5AB99;
       /* Primary: RebeccaPurple (#663399). The brand accent for buttons,
          links, focus, active states, badges, and the brand mark. */
       --primary: #663399;
@@ -194,7 +194,7 @@
       top: -100px;
       left: 16px;
       background: var(--terra);
-      color: var(--ink);
+      color: var(--on-primary);
       padding: 12px 16px;
       border-radius: 4px;
       font-weight: 600;
@@ -1253,7 +1253,7 @@
       font-size: 11px;
       letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: var(--amber);
+      color: var(--ink-3);
       display: block;
       margin-bottom: 10px;
     }
@@ -1271,7 +1271,7 @@
       font-size: 10px;
       letter-spacing: 0.16em;
       text-transform: uppercase;
-      color: rgba(36, 21, 56, 0.55);
+      color: rgba(36, 21, 56, 0.7);
       display: block;
       margin-top: 16px;
     }
@@ -1673,112 +1673,54 @@
       </div>
     </div>
 
-    <!-- ============ PROBLEM ============ -->
-    <section id="problem">
+    <!-- ============ FOUR PILLARS ============ -->
+    <section id="pillars">
       <div class="wrap">
         <div class="section-head reveal">
-          <span class="eyebrow">The problem</span>
-          <h2 style="margin-top: 24px;">You're losing bids to companies with bigger teams.</h2>
-          <p class="lede" style="margin-top: 20px;">Not because they clean better — because they bid faster and look more expensive.</p>
+          <span class="eyebrow">What's in v2</span>
+          <h2 style="margin-top: 24px;">The four things that make TidySuite the modern one.</h2>
+          <p class="lede" style="margin-top: 20px;">The legacy tools were built for paper. TidySuite was built for the operator's phone, the customer's phone, and the security team. The four pillars are why.</p>
         </div>
-        <div class="problem-grid">
-          <div class="problem-card reveal">
-            <div class="problem-num">01</div>
-            <h3>The math is fuzzy.</h3>
-            <p>You spend 4 hours per bid, guessing at hours, padding the price, hoping it sticks. Every bid feels like a coin flip.</p>
+        <div class="pillar-grid">
+          <div class="pillar-card reveal">
+            <span class="pillar-num">01</span>
+            <h3>Modern UX</h3>
+            <p>Mobile-first, real-time, role-aware. Your team works from their phones, not a desk. The first janitorial SaaS that doesn't feel like 2010.</p>
+            <ul class="pillar-list">
+              <li>Real-time updates (no refresh)</li>
+              <li>Notification center</li>
+              <li>Mobile-first PWA, install to homescreen</li>
+            </ul>
           </div>
-          <div class="problem-card reveal">
-            <div class="problem-num">02</div>
-            <h3>The proposal looks cheap.</h3>
-            <p>It's a Google Doc with your logo on top. The building manager's already moved on to the next email before they finish reading it.</p>
+          <div class="pillar-card reveal">
+            <span class="pillar-num">02</span>
+            <h3>Premium security</h3>
+            <p>RBAC with 7 roles. Mandatory MFA on Corporate. OIDC SSO with Google, Okta, Azure. SAML SSO via Cloudflare Access. Immutable audit log for every action.</p>
+            <ul class="pillar-list">
+              <li>7-role RBAC (Owner / Admin / Manager / Accountant / Member / Crew / Viewer)</li>
+              <li>MFA + OIDC SSO on every tier; SAML on Corporate</li>
+              <li>Immutable audit log, per-request</li>
+            </ul>
           </div>
-          <div class="problem-card reveal">
-            <div class="problem-num">03</div>
-            <h3>You forget to follow up.</h3>
-            <p>The bid goes cold. Three weeks pass. You meant to send a "just checking in" — you never did. The work goes to whoever did.</p>
+          <div class="pillar-card reveal">
+            <span class="pillar-num">03</span>
+            <h3>Customer-facing</h3>
+            <p>Your customers sign from their phone, on a branded portal with your logo. Your crew clocks in from theirs. The portal is real — not a "view your invoice" link that 404s.</p>
+            <ul class="pillar-list">
+              <li>Customer Portal Lite (Business+) — bid + invoice + schedule</li>
+              <li>Customer Portal Pro (Corporate) — your branding, your domain</li>
+              <li>Service provider app (crew clock-in from phone)</li>
+            </ul>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ WEDGE ============ -->
-    <section id="wedge">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow">The wedge</span>
-          <h2 style="margin-top: 24px;">Two things that must be amazing.<br>They are.</h2>
-        </div>
-        <div class="wedge-grid">
-          <div class="wedge-card reveal">
-            <span class="eyebrow">01 · The calculator</span>
-            <h3 style="margin-top: 16px;">Your numbers, your calculator.</h3>
-            <p>Wage, overhead, profit, productivity by task, consumables per square foot, region. Save five profiles. Switch mid-bid. Compare what-ifs. The math stops being a guess.</p>
-            <div class="calc" role="figure" aria-label="Example price profile calculation">
-              <div class="calc-title">Acme Janitorial · Default profile</div>
-              <div class="calc-row"><span>Wage</span><strong>$18.50/hr</strong></div>
-              <div class="calc-row"><span>Overhead</span><strong>22%</strong></div>
-              <div class="calc-row"><span>Profit</span><strong>18%</strong></div>
-              <div class="calc-row"><span>Productivity</span><strong>2,500 sqft/hr</strong></div>
-              <div class="calc-divider"></div>
-              <div class="calc-row"><span>5,800 sqft · nightly</span><strong>2.4 hrs</strong></div>
-              <div class="calc-total">
-                <span class="calc-total-label">Per visit</span>
-                <span class="calc-total-val" data-count="$129.60">$129.60</span>
-              </div>
-              <span class="calc-cta-pill">↑ save 3 hrs per bid</span>
-            </div>
-          </div>
-          <div class="wedge-card reveal">
-            <span class="eyebrow">02 · The PDF</span>
-            <h3 style="margin-top: 16px;">A proposal that closes.</h3>
-            <p>Branded cover page. Your logo. Their building. Every line item, the workloading math, terms, signature line. Looks like it came from a $10K/year agency.</p>
-            <div class="pdf" role="figure" aria-label="Example branded proposal">
-              <div class="pdf-logo">A</div>
-              <div class="pdf-h1">Cleaning Proposal</div>
-              <div class="pdf-sub">PREPARED FOR · Bayside Tower</div>
-              <div class="pdf-divider"></div>
-              <div class="pdf-table">
-                <div class="pdf-table-row head"><span>Area</span><strong>Freq</strong><strong>Total</strong></div>
-                <div class="pdf-row-divider"></div>
-                <div class="pdf-table-row"><span>Lobby · 1,200 sqft</span><span>5x/wk</span><span>$420</span></div>
-                <div class="pdf-table-row"><span>Offices · 3,200 sqft</span><span>5x/wk</span><span>$680</span></div>
-                <div class="pdf-table-row"><span>Restrooms · 1,400 sqft</span><span>5x/wk</span><span>$310</span></div>
-                <div class="pdf-table-row"><span>Day porter</span><span>8 hrs</span><span>$148</span></div>
-              </div>
-              <div class="pdf-total"><span>Monthly</span><span>$6,672.00</span></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ HOW IT WORKS ============ -->
-    <section id="how">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow">How it works</span>
-          <h2 style="margin-top: 24px;">Four steps.<br>From walk-through to signed proposal.</h2>
-        </div>
-        <div class="steps">
-          <div class="step reveal">
-            <span class="step-num">STEP 01</span>
-            <h3>Add the customer.</h3>
-            <p>Address, square footage, rooms, surfaces, frequency. TidySuite stores it. You'll never type it twice.</p>
-          </div>
-          <div class="step reveal">
-            <span class="step-num">STEP 02</span>
-            <h3>Generate the bid.</h3>
-            <p>Pick a price profile. AI drafts the bid. You tweak the line items. The math stops being a guess — and the PDF is ready in seconds.</p>
-          </div>
-          <div class="step reveal">
-            <span class="step-num">STEP 03</span>
-            <h3>Preview the email. Send.</h3>
-            <p>Every email renders in a preview pane before it leaves. You see exactly what your customer sees. Branded, tracked, day 3 / 7 / 14 follow-up auto-fires.</p>
-          </div>
-          <div class="step reveal">
-            <span class="step-num">STEP 04</span>
-            <h3>They sign from theirs.</h3>
-            <p>The customer opens the bid on their phone. Signs in two taps. The contract is created. The visit hits the schedule. You didn't move.</p>
+          <div class="pillar-card reveal">
+            <span class="pillar-num">04</span>
+            <h3>AI for operators</h3>
+            <p>TidySuite drafts the bid so you don't have to. Smart re-engagement for lost bids. AI is on Pro, Business, and Corporate — not gated to the top tier.</p>
+            <ul class="pillar-list">
+              <li>AI drafting on every bid (Pro+Business+Corporate)</li>
+              <li>Smart re-engagement for lost bids</li>
+              <li>Email preview before every send</li>
+            </ul>
           </div>
         </div>
       </div>
@@ -1836,6 +1778,40 @@
         </div>
       </div>
     </section>
+
+    <!-- ============ HOW IT WORKS ============ -->
+    <section id="how">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">How it works</span>
+          <h2 style="margin-top: 24px;">Four steps.<br>From walk-through to signed proposal.</h2>
+        </div>
+        <div class="steps">
+          <div class="step reveal">
+            <span class="step-num">STEP 01</span>
+            <h3>Add the customer.</h3>
+            <p>Address, square footage, rooms, surfaces, frequency. TidySuite stores it. You'll never type it twice.</p>
+          </div>
+          <div class="step reveal">
+            <span class="step-num">STEP 02</span>
+            <h3>Generate the bid.</h3>
+            <p>Pick a price profile. AI drafts the bid. You tweak the line items. The math stops being a guess — and the PDF is ready in seconds.</p>
+          </div>
+          <div class="step reveal">
+            <span class="step-num">STEP 03</span>
+            <h3>Preview the email. Send.</h3>
+            <p>Every email renders in a preview pane before it leaves. You see exactly what your customer sees. Branded, tracked, day 3 / 7 / 14 follow-up auto-fires.</p>
+          </div>
+          <div class="step reveal">
+            <span class="step-num">STEP 04</span>
+            <h3>They sign from theirs.</h3>
+            <p>The customer opens the bid on their phone. Signs in two taps. The contract is created. The visit hits the schedule. You didn't move.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    
 
     <!-- ============ LOST RE-ENGAGEMENT (the differentiator) ============ -->
     <section id="reengage">
@@ -1898,58 +1874,7 @@
       </div>
     </section>
 
-    <!-- ============ FOUR PILLARS ============ -->
-    <section id="pillars">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <span class="eyebrow">What's in v2</span>
-          <h2 style="margin-top: 24px;">The four things that make TidySuite the modern one.</h2>
-          <p class="lede" style="margin-top: 20px;">The legacy tools were built for paper. TidySuite was built for the operator's phone, the customer's phone, and the security team. The four pillars are why.</p>
-        </div>
-        <div class="pillar-grid">
-          <div class="pillar-card reveal">
-            <span class="pillar-num">01</span>
-            <h3>Modern UX</h3>
-            <p>Mobile-first, real-time, role-aware. Your team works from their phones, not a desk. The first janitorial SaaS that doesn't feel like 2010.</p>
-            <ul class="pillar-list">
-              <li>Real-time updates (no refresh)</li>
-              <li>Notification center</li>
-              <li>Mobile-first PWA, install to homescreen</li>
-            </ul>
-          </div>
-          <div class="pillar-card reveal">
-            <span class="pillar-num">02</span>
-            <h3>Premium security</h3>
-            <p>RBAC with 7 roles. Mandatory MFA on Corporate. OIDC SSO with Google, Okta, Azure. SAML SSO via Cloudflare Access. Immutable audit log for every action.</p>
-            <ul class="pillar-list">
-              <li>7-role RBAC (Owner / Admin / Manager / Accountant / Member / Crew / Viewer)</li>
-              <li>MFA + OIDC SSO on every tier; SAML on Corporate</li>
-              <li>Immutable audit log, per-request</li>
-            </ul>
-          </div>
-          <div class="pillar-card reveal">
-            <span class="pillar-num">03</span>
-            <h3>Customer-facing</h3>
-            <p>Your customers sign from their phone, on a branded portal with your logo. Your crew clocks in from theirs. The portal is real — not a "view your invoice" link that 404s.</p>
-            <ul class="pillar-list">
-              <li>Customer Portal Lite (Business+) — bid + invoice + schedule</li>
-              <li>Customer Portal Pro (Corporate) — your branding, your domain</li>
-              <li>Service provider app (crew clock-in from phone)</li>
-            </ul>
-          </div>
-          <div class="pillar-card reveal">
-            <span class="pillar-num">04</span>
-            <h3>AI for operators</h3>
-            <p>TidySuite drafts the bid so you don't have to. Smart re-engagement for lost bids. AI is on Pro, Business, and Corporate — not gated to the top tier.</p>
-            <ul class="pillar-list">
-              <li>AI drafting on every bid (Pro+Business+Corporate)</li>
-              <li>Smart re-engagement for lost bids</li>
-              <li>Email preview before every send</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </section>
+    
 
     <!-- ============ FEATURES BENTO ============ -->
     <section id="features">
