@@ -80,6 +80,13 @@ export type CfAccessApp = {
  * case is handled by the caller (createCfAccessSamlApp) — the
  * v4 flow continues without an IdP if the token doesn't have
  * the right scope.
+ *
+ * v4.1 (2026-08-17) — corrected the CF API field names. The v4
+ * code used the v1 camelCase names (`sso_url`, `idp_entity_id`,
+ * `idp_certificate`); the 2026 CF API expects snake_case names
+ * (`sso_target_url`, `issuer_url`, `idp_public_certs` as an
+ * array). Confirmed by manual API probe — 12130 error before
+ * the field-name fix, 200 + IdP created after.
  */
 export async function createSamlIdentityProvider(
   env: Env,
@@ -87,6 +94,7 @@ export async function createSamlIdentityProvider(
     orgName: string;
     ssoUrl: string;
     idpEntityId: string;
+    idpCertificate: string;
   }
 ): Promise<CfAccessIdp> {
   const url = `${CF_API_BASE}/accounts/${env.CF_ACCOUNT_ID}/access/identity_providers`;
@@ -94,9 +102,13 @@ export async function createSamlIdentityProvider(
     name: `Tidy IdP: ${params.orgName}`,
     type: 'saml',
     config: {
-      sso_url: params.ssoUrl,
-      idp_entity_id: params.idpEntityId,
+      // The 2026 CF API field names (snake_case, plural certs).
+      sso_target_url: params.ssoUrl,
+      issuer_url: params.idpEntityId,
       sign_request: false,
+      // The IdP cert must be an array (the API expects one or
+      // more certs — the Tidy flow only has one per IdP).
+      idp_public_certs: [params.idpCertificate],
     },
   };
   const res = await cfFetch(env, url, { method: 'POST', body: JSON.stringify(body) });
@@ -170,6 +182,7 @@ export async function createCfAccessSamlApp(
       orgName: params.orgName,
       ssoUrl: params.idpSsoUrl,
       idpEntityId: params.idpEntityId,
+      idpCertificate: params.idpCert,
     });
     idpId = idp.id;
   } catch (e) {
@@ -295,15 +308,17 @@ export async function updateCfAccessSamlApp(
   const warnings: string[] = [];
 
   if (cfAccessIdpId) {
-    // Update the IdP's SAML config.
+    // Update the IdP's SAML config. v4.1 — the 2026 CF API
+    // field names are snake_case (sso_target_url, issuer_url),
+    // not the v1 camelCase (sso_url, idp_entity_id).
     const idpUrl = `${CF_API_BASE}/accounts/${env.CF_ACCOUNT_ID}/access/identity_providers/${cfAccessIdpId}`;
     try {
       await cfFetch(env, idpUrl, {
         method: 'PATCH',
         body: JSON.stringify({
           config: {
-            sso_url: params.idpSsoUrl,
-            idp_entity_id: params.idpEntityId,
+            sso_target_url: params.idpSsoUrl,
+            issuer_url: params.idpEntityId,
             sign_request: false,
           },
         }),
