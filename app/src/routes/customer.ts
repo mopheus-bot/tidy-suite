@@ -301,8 +301,17 @@ customer.post('/magic-link/request', async (c) => {
     .limit(1);
   const orgName = orgRows[0]?.name ?? 'your operator';
 
-  // 8. Fire the email (fire-and-forget; the response
-  //    doesn't wait for it).
+  // 8. Fire the email. v2 M2+ H8.3 (2026-08-17) — the
+  //    customer-magic-link endpoint STAYS DIRECT (not routed
+  //    through the H8 preview). The endpoint is customer-
+  //    initiated (not operator-initiated) — the customer
+  //    requests a sign-in link from the public portal page.
+  //    The H8 preview is for operator review-before-send; it
+  //    doesn't apply to customer-initiated flows. The H8
+  //    call site refactor (H8.3) covers 3 operator-initiated
+  //    flows (bid-send, team-invite, lost-bid re-engage).
+  //    The customer magic link is documented in the H8.3
+  //    closeout as "stays direct (customer-initiated)."
   const tpl = customerMagicLink({
     customerName: target.contactName ?? target.name,
     orgName,

@@ -86,10 +86,15 @@ describe('H8.1 — outbound route file structure (source-read)', () => {
   it('the compose INSERT includes orgId: org.id (the CI guard pattern)', () => {
     // Per the H4.4 CI guard Pattern 4: every INSERT into an
     // org-scoped table must include `orgId: org.id` in the values.
-    const insertBlock = src.match(/db\.insert\(schema\.outboundEmails\)[\s\S]*?\}\)/);
-    expect(insertBlock, 'compose INSERT not found').not.toBeNull();
-    expect(insertBlock![0]).toMatch(/orgId:\s*org\.id/);
-    expect(insertBlock![0]).toMatch(/userId:\s*user\.id/);
+    // H8.3 polish: the compose INSERT moved to the shared
+    // `lib/outbound-actions.ts` lib. The H8.1 endpoint delegates
+    // to the shared `compose()` helper. Both the API + the
+    // H8.3 call sites consume the same helper, so the pattern
+    // check is on the lib (the single source of truth).
+    const insertBlock = actions.match(/ctx\.db\.insert\(schema\.outboundEmails\)[\s\S]*?\}\)/);
+    expect(insertBlock, 'compose INSERT not found in shared lib').not.toBeNull();
+    expect(insertBlock![0]).toMatch(/orgId:\s*ctx\.orgId/);
+    expect(insertBlock![0]).toMatch(/userId:\s*ctx\.userId/);
     expect(insertBlock![0]).toMatch(/status:\s*['"]draft['"]/);
   });
 

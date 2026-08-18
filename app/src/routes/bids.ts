@@ -31,6 +31,8 @@ import { calculateBid, type CalculationResult, type AreaInput, type PriceProfile
 import { convertProspectToCustomer } from '../lib/prospect-conversion';
 import { trySendEmail } from '../lib/email';
 import { bidSent } from '../lib/email-templates';
+import { compose } from '../lib/outbound-actions';
+import { resolveOrgFrom } from '../lib/mail-slug';
 import { queryByOrg, updateByOrg } from '../lib/db-safety';
 import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
 import { publishRealtimeEvent } from '../lib/realtime';
@@ -1538,14 +1540,29 @@ bids.post('/:id/send', async (c) => {
   }
   const customer = customerRows[0]!;
 
-  // 4. Load the org (for tier + name).
+  // 4. Load the org (for tier + name + emailFrom).
   const orgRow = await db
-    .select({ tier: schema.organizations.tier, name: schema.organizations.name })
+    .select({
+      tier: schema.organizations.tier,
+      name: schema.organizations.name,
+      emailFrom: schema.organizations.emailFrom,
+      mailSlug: schema.organizations.mailSlug,
+    })
     .from(schema.organizations)
     .where(eq(schema.organizations.id, org.id))
     .limit(1);
   const tier = (orgRow[0]?.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate';
   const orgName = orgRow[0]?.name ?? 'Tidy';
+  // v2 M2+ H8.3 (2026-08-17) — the per-org emailFrom resolution
+  // (Path 1 of the multi-tenant email architecture, DESIGN.md
+  // §10a). The same resolver is used in lost-bids-api.ts. The
+  // shared `compose()` helper accepts the resolved fromAddress
+  // as a string; the call site does the resolution.
+  const orgResolved = resolveOrgFrom(
+    { emailFrom: orgRow[0]?.emailFrom, mailSlug: orgRow[0]?.mailSlug, name: orgRow[0]?.name },
+    c.env,
+  );
+  const orgEmailFrom = orgResolved?.from ?? null;
 
   // 5. All tiers: share-link + native e-sign path.
   //    As of 2026-08-11 the DocuSign placeholder is dropped — every
@@ -1584,28 +1601,60 @@ bids.post('/:id/send', async (c) => {
   const host = c.req.header('host') ?? 'tidyhq.app';
   const shareUrl = `${proto}://${host}/share/${token}`;
 
-  // 9. Send the email (best-effort — trySendEmail returns null if
-  //    RESEND_API_KEY is unset, no-op on error).
-  const message = bidSent({
-    customerName: customer.contactName ?? customer.name,
-    bidTitle: bid.title,
-    totalCents: bid.totalCents,
-    visitsPerMonth: bid.visitsPerMonth,
-    shareUrl,
-    fromOperatorName: user.name,
-    fromOrgName: orgName,
-  });
-  const sendResult = await trySendEmail(c.env, {
-    to: customer.contactEmail!,
-    subject: message.subject,
-    html: message.html,
-    text: message.text,
-    tags: [
-      { name: 'type', value: 'bid_sent' },
-      { name: 'org', value: org.id },
-      { name: 'bid', value: id },
-    ],
-  });
+  // 9. Compose a draft `outbound_emails` row for the H8 preview
+  //    page. v2 M2+ H8.3 (2026-08-17) — the bid-send call site
+  //    composes a draft + 302s the operator to the preview page.
+  //    The operator reviews + edits + sends via the H8.2 polish's
+  //    preview page (which delegates to the shared sendOutbound()
+  //    helper).
+  //
+  //    The fromAddress is the per-org emailFrom (or env.RESEND_FROM
+  //    as fallback). The call site resolves it inline (per
+  //    DESIGN.md §10a) — the shared `compose()` helper just
+  //    accepts a string.
+  //
+  //    H8.3 v1 limitation (per DB-HARDEN.md §7.9): the bid status
+  //    flip + the bid_sent usage event are deferred to the
+  //    preview page's send handler in a future H8.3.x polish. For
+  //    H8.3 v1, the downstream effects fire before the 302 — if
+  //    the operator cancels on the preview, the bid is marked
+  //    'sent' but no email went out. The operator can re-trigger
+  //    the send (which composes a new draft + re-flips the
+  //    status, idempotent on the bid side). H8.3.x fix:
+  //    add a `__meta.bidId` field to the compose() helper +
+  //    fire the post-send hook in the shared sendOutbound().
+  const fromAddress = orgEmailFrom ?? c.env.RESEND_FROM ?? 'Tidy <hello@tidyhq.app>';
+  const composeResult = await compose(
+    { db, env: c.env, orgId: org.id, userId: user.id },
+    {
+      template: 'bidSent',
+      toAddress: customer.contactEmail!,
+      fromAddress,
+      variables: {
+        customerName: customer.contactName ?? customer.name,
+        bidTitle: bid.title,
+        totalCents: bid.totalCents,
+        visitsPerMonth: bid.visitsPerMonth,
+        shareUrl,
+        fromOperatorName: user.name,
+        fromOrgName: orgName,
+      },
+    },
+  );
+  if (!composeResult.ok) {
+    return c.json(
+      { error: composeResult.error, message: composeResult.message },
+      composeResult.error === 'unknown_template' ? 400 : 500,
+    );
+  }
+  // `composeResult.id` is the new draft id. The 302 takes the
+  // operator to the preview page.
+  const draftId = composeResult.id;
+  // Keep the `sendResult` for downstream effects (the email hasn't
+  // been sent yet — that happens on the preview page). The bid
+  // status flip + usage event still fire before the 302 (H8.3 v1
+  // limitation — see §7.9 of DB-HARDEN.md).
+  const sendResult: { id: string | null; provider: string | null } = { id: null, provider: null };
 
   // 10. Flip status to 'sent' (idempotent on retry — sentAt only set
   //     on the first send). Idempotency note: this isn't strictly
@@ -1632,19 +1681,21 @@ bids.post('/:id/send', async (c) => {
     },
   });
 
-  // 12. Read back the bid.
+  // 12. Read back the bid (for the response payload, if any).
+  //     v2 M2+ H8.3 (2026-08-17) — we no longer return the bid in
+  //     the response. The call site now 302s to the H8.2 polish's
+  //     preview page, which renders the draft + handles the
+  //     send/cancel/save-draft actions. The UI that called this
+  //     endpoint follows the 302 to the preview page.
   const updated = await queryByOrg(db, schema.bids, org.id).where(and(eq(schema.bids.orgId, org.id), eq(schema.bids.id, id))).limit(1);
   const lineRows = await db.select().from(schema.bidLineItems).where(eq(schema.bidLineItems.bidId, id));
   lineRows.sort((a, b) => a.sortOrder - b.sortOrder);
 
-  return c.json({
-    ok: true,
-    mode: 'share_link' as const,
-    shareUrl,
-    shareTokenId: tokenRowId,
-    resendMessageId: sendResult?.id ?? null,
-    bid: serializeBid(updated[0]!, lineRows),
-  }, 201);
+  // 13. Redirect to the H8.2 polish's preview page. The operator
+  //     reviews + edits + sends via the preview page. 303 is the
+  //     standard for POST-redirect-GET (prevents form resubmission
+  //     on browser back).
+  return c.redirect(`/app/outbound/preview/${draftId}`, 303);
 });
 
 // =============================================================================

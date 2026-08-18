@@ -46,8 +46,7 @@ import {
 // are owner-only. See CAPABILITY_MATRIX in app/src/lib/permissions.ts.
 import { requireCapability } from '../lib/permissions';
 import { recordEvent } from '../lib/usage-events';
-import { trySendEmail } from '../lib/email';
-import { teamInvite } from '../lib/email-templates';
+import { compose } from '../lib/outbound-actions';
 
 // =============================================================================
 // Helpers
@@ -213,50 +212,54 @@ invites.post('/', requireCapability('members.invite'), async (c) => {
     .limit(1);
   const orgName = orgRow[0]?.name ?? 'your org';
 
-  // Fire-and-forget email. We don't fail the invite if Resend is down.
-  // The operator can copy the acceptUrl from the API response and send
-  // it manually if needed.
-  const tpl = teamInvite({
-    inviterName: me.name,
-    orgName,
-    role,
-    acceptUrl,
-    expiresInDays: INVITE_TTL_DAYS,
-  });
-  void trySendEmail(c.env, {
-    to: body.email,
-    subject: tpl.subject,
-    html: tpl.html,
-    text: tpl.text,
-    tags: [{ name: 'type', value: 'team_invite' }],
-  });
+  // v2 M2+ H8.3 (2026-08-17) — compose a draft `outbound_emails`
+  // row for the H8 preview page. The team-invite call site no
+  // longer sends the email directly; it composes a draft + 302s
+  // the operator to the preview page. The operator reviews +
+  // edits + sends via the H8.2 polish's preview page.
+  //
+  // H8.3 v1 limitation: the `customer_created` usage event fires
+  // here (BEFORE the 302). If the operator cancels on the
+  // preview, the event still fires (the invite was created).
+  // H8.3.x polish: defer the event to the preview page's send
+  // handler.
+  const fromAddress = c.env.RESEND_FROM ?? 'Tidy <hello@tidyhq.app>';
+  const composeResult = await compose(
+    { db, env: c.env, orgId, userId: me.id },
+    {
+      template: 'teamInvite',
+      toAddress: body.email,
+      fromAddress,
+      variables: {
+        inviterName: me.name,
+        orgName,
+        role,
+        acceptUrl,
+        expiresInDays: INVITE_TTL_DAYS,
+      },
+    },
+  );
+  if (!composeResult.ok) {
+    return c.json(
+      { error: composeResult.error, message: composeResult.message },
+      composeResult.error === 'unknown_template' ? 400 : 500,
+    );
+  }
+  const draftId = composeResult.id;
 
   // Instrumentation.
   await recordEvent(c.env.DB, {
     orgId,
     userId: me.id,
     type: 'customer_created', // (no "invite_sent" event type yet; closest signal)
-    metadata: { source: 'team_invite', inviteId: id, role, email: body.email },
+    metadata: { source: 'team_invite', inviteId: id, role, email: body.email, draftId },
   });
 
-  return c.json(
-    {
-      invite: serializeInvite({
-        id,
-        orgId,
-        email: body.email,
-        role,
-        token,
-        invitedBy: me.id,
-        expiresAt,
-        acceptedAt: null,
-        acceptedBy: null,
-        createdAt: now,
-      }),
-      acceptUrl, // Returned so the operator can copy it if email fails.
-    },
-    201
-  );
+  // 302 to the H8.2 polish's preview page. The operator reviews
+  // the invite + adds a personal note + sends. The acceptUrl is
+  // also embedded in the draft's variables — the preview page
+  // can show it for reference.
+  return c.redirect(`/app/outbound/preview/${draftId}`, 303);
 });
 
 // GET /api/orgs/:id/invites — list pending invites

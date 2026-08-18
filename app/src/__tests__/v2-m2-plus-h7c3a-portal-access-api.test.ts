@@ -146,8 +146,13 @@ describe('v2 M2+ H7c.3a — portal-access API + customerInvite email (2026-08-16
       expect(API_ROUTE_TS).toMatch(/c\.json\([\s\S]{0,500}?,\s*402\s*\)/);
       // The enable/disable logic.
       expect(API_ROUTE_TS).toMatch(/setCustomerPortalAccess\(/);
-      // The customerInvite email (not customerMagicLink).
-      expect(API_ROUTE_TS).toMatch(/customerInvite\(/);
+      // v2 M2+ H8.3 (2026-08-17) — the customerInvite email is
+      // now composed via the shared `compose()` helper (the
+      // local customerInvite() call + the trySendEmail() call
+      // are gone). The compose() helper looks up the template
+      // by name via the registry; the file passes
+      // `template: 'customerInvite'`.
+      expect(API_ROUTE_TS).toMatch(/template: 'customerInvite'/);
       // The audit log actions.
       expect(API_ROUTE_TS).toMatch(
         /action: body\.enabled \? 'portal_access_enabled' : 'portal_access_disabled'/
