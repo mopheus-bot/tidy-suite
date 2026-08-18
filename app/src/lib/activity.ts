@@ -849,6 +849,13 @@ export const EVENT_PILL_CLASS: Record<string, string> = {
   job_completed: 'event-pill-job',
   note_added: 'event-pill-note',
   photo_uploaded: 'event-pill-photo',
+  // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log events
+  // (per §8.3.1 Q1.1.d — locked 2026-08-17). Both share the
+  // `event-pill-clock` color family because they're
+  // security/access events (same family as `clock_in` /
+  // `clock_out` which are also access events).
+  sso_login: 'event-pill-clock',
+  sso_login_failed: 'event-pill-clock',
 };
 
 /** Map an event type to a human-readable label. */
@@ -871,6 +878,9 @@ export const EVENT_LABEL: Record<string, string> = {
   job_completed: 'Completed job',
   note_added: 'Added note',
   photo_uploaded: 'Uploaded photo',
+  // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log labels.
+  sso_login: 'SSO sign-in',
+  sso_login_failed: 'SSO sign-in failed',
 };
 
 /** All event types known to the activity feed. Used to
