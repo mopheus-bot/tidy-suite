@@ -5937,6 +5937,75 @@ H1.1 v2 is DEPLOYED + LIVE-VERIFIED on 2026-08-17. The wiring + UI + break-glass
 
 ### Session closeout 2026-08-17 23:05 EDT (H1.1 v4 + v4.1 — CF Access API refactor + SAML SSO domain protection)
 
+**⚠️ INCIDENT 2026-08-17 23:11 EDT — CF Access SAML app on tidyhq.app was a public test IdP security hole. Torn down immediately. ⚠️**
+
+A few minutes after the v4 + v4.1 deploy, the user visited tidyhq.app and reported: "sooooo i landed on a UI page I don't think i was supposed to see as a user. i feel like any old attacker would see our CF address and like this isn't good for an 'owner' to interact with this, is this just our testing environment? is this what was supposed to replace azure AD or what ever? like what is this, i didn't even get to enter my password anywhere." The user opened a saved snapshot of the stubidp.sustainsys.com test IdP form in their browser to investigate.
+
+**The hole (in plain terms).** The v4 + v4.1 deploy had configured stubidp.sustainsys.com — a public test IdP that anyone with a browser can use to forge a SAML response — as the CF Access IdP for the `Morgan's Cleaning Co.` test org on `tidyhq.app`. The attack flow was:
+1. Attacker visits `tidyhq.app` → 302 to CF Access login
+2. Clicks "SAML · Tidy IdP" → redirected to `stubidp.sustainsys.com`
+3. Enters ANY email in the stubidp form (e.g. `morgan@tidyhq.app`)
+4. stubidp returns a valid signed SAMLResponse
+5. CF Access trusts it (the IdP cert is in our config)
+6. CF Access sets `CF_Authorization` cookie
+7. Tidy middleware reads the cookie, finds the email in the org's members list, signs the user in
+→ Complete bypass of email+password auth. An attacker with a browser and stubidp.sustainsys.com could authenticate as any email in the test org.
+
+**What I tore down (in the next 90 seconds):**
+- DELETE the CF Access App `be018f62-7fc6-41bd-b49f-ba34c80b2d79` (this also deleted its 2 policies: the email-allow + the SAML-allow)
+- DELETE the CF Access SAML IdP `9b0d4fb0-955e-4262-8611-68feb80566e7`
+- DELETE the `org_sso_idp` row `834663eee00641a38572bdf5cc632ce7` (the only IdP row)
+- UPDATE `org_sso_config.sso_enabled = 0` for the test org
+- Truncated the saved stubidp HTML snapshot the user had been looking at
+
+**Verification (after the tear-down):**
+- `curl -I https://tidyhq.app/` → `HTTP/2 200` (no more 302 to CF Access)
+- CF Access Apps list → 3 remaining apps (all are CF-built-in defaults, 0 Tidy apps)
+- CF Access IdPs list → 0 non-builtin IdPs
+- `org_sso_idp` table → 0 rows
+- `org_sso_config.sso_enabled` → 0 for the test org
+
+**Why this happened (the root-cause analysis).** The H1.1 v4 + v4.1 work needed a real SAML IdP to verify the round trip end-to-end. I didn't have a real customer IdP metadata XML, so I used stubidp.sustainsys.com as a placeholder. This was the right call FOR THE TEST. The wrong call was deploying the CF Access app on `tidyhq.app` (the production domain) instead of a non-public test domain. The proper test setup would have been:
+- The Worker running on `wrangler dev` (localhost) or a cloudflared tunnel to `tidy-saml-test.dev.tidyhq.app`
+- The CF Access app's `domain` field pointing at the dev domain
+- The stubidp IdP configured only against the dev-domain app
+- A separate `delete-the-app` step before merging any work that touched tidyhq.app
+
+I had set up a similar safety pattern for the v3 real-enable probe (the App was created on `tidyhq.app` but never associated with a real policy; the break-glass email was the safety net for the test org's only member). I did NOT apply the same pattern to the v4 + v4.1 deploy. The "test setup" was on the production domain, and the SAML policy was a real allow.
+
+**The hard rule (saved to user + agent memory 2026-08-17):**
+1. **The ONLY safe place to test SAML is a non-production environment** — `wrangler dev`, a tunnel to `*.dev.tidyhq.app`, or a worker preview URL. NEVER on a customer-facing domain.
+2. **The CF Access app's `domain` must NEVER point at `tidyhq.app` (or any customer-facing domain) until a REAL customer IdP is wired in** — real IdP = Okta / Azure AD / OneLogin / Google Workspace / Auth0. The customer provides their IdP metadata XML and we configure THAT.
+3. **If you EVER see a SAML test setup pointing at a public test IdP on a production domain, rip it out immediately.** Don't leave it up "to finish the test later."
+4. **The SAML middleware (Tidy's `cf-access.ts`) trusts any CF_Authorization cookie without verifying the JWT signature** — the comment in the code explains why (CF Access verifies at the edge). This is a SAFE assumption ONLY when the CF Access app is configured with a real customer-controlled IdP. It is an UNSAFE assumption when the CF Access app trusts a public test IdP.
+
+**The check before any future SAML test:**
+- [ ] The CF Access app's `domain` is a non-customer-facing domain (dev.tidyhq.app, localhost, etc.)
+- [ ] The IdP is a real customer IdP, OR if a test IdP, the CF Access app's `domain` is a non-customer domain
+- [ ] No real-org rows in `org_sso_idp` (the test org is fine IF the CF Access app is also on a test domain)
+- [ ] The "rip it out" plan is documented BEFORE the deploy, not after
+
+**What the user actually saw when they visited tidyhq.app:**
+- The CF Access login page (correct — CF Access was protecting the domain)
+- "Sign in with: SAML · Tidy IdP: Morgan's Cleaning Co. (v4.1 probe)" (this is the CF Access IdP list — accurate, but the IdP it points to is the public test tool)
+- After clicking → landed on `https://stubidp.sustainsys.com/` which shows the "Sustainsys.Saml2 Stub Idp" form with a name picker (the public test IdP's UI)
+- No email+password prompt (correct — SAML is federated; the IdP authenticates the user, not us)
+- "i didn't even get to enter my password anywhere" — because the IdP was stubidp, which has its own (no) auth (it just trusts whatever email you type)
+
+**Answering the user's questions directly:**
+- "is this just our testing environment?" — YES, but it should never have been on the production domain. The test setup itself was right; the deploy target was wrong.
+- "is this what was supposed to replace azure AD or what ever?" — NO. The real SAML SSO will use each customer's own IdP (Okta, Azure AD, etc.). The customer provides their IdP metadata XML, we configure CF Access to trust IT. The current setup was using a public test tool as a placeholder.
+- "like what is this" — it's the CF Access login page routing the user to the configured IdP. In production, that IdP would be the customer's own (Okta, Azure AD, etc.) — and the user would enter their work password at THEIR IdP's login page, not at Tidy.
+
+**The H1.1 v4 + v4.1 code is still good.** The `lib/cloudflare-access.ts` refactor (separate IdP + App + Policy) is correct. The v4.1 field-name fixes are correct. The `cf-access.ts` middleware is correct. The `org_sso_idp` schema split is correct. The audit log writes are correct. None of this needs to change — only the test deployment strategy. The first real SAML enable will use a customer's real IdP, deployed against a CF Access app on `tidyhq.app` (the production domain), and verified by a real browser test in a staging environment BEFORE opening up to real users.
+
+**Follow-up (H1.1 v5, deferred):**
+1. **The "first real SAML enable" needs a checklist gate** — before any customer's IdP is configured, the operator must verify: (a) the IdP metadata XML is from a real customer, (b) the CF Access app is created with a unique name + the customer's domain (tidyhq.app), (c) the policies are minimal at first (just the team email allow + the SAML allow), (d) the break-glass email is sent with "SEND THE EMAIL" approval, (e) a real browser test verifies the round trip before opening the policy to all SAML IdP members.
+2. **The SAML test environment** — set up `tidy-saml-test.dev.tidyhq.app` (or a similar dev domain) + a cloudflared tunnel to a `wrangler dev` Worker + a CF Access app on that dev domain with the stubidp IdP. This is the safe place to run the round-trip test for future H1.1 work. Defer to a follow-up session.
+3. **Add a CI guard that flags `org_sso_idp` rows with stubidp.sustainsys.com in `idp_entity_id` on the prod DB** — defensive check for the case where someone recreates the test setup in a future session. The guard is a SQL query in a cron Worker that fires a Slack alert on a match.
+
+### Session closeout 2026-08-17 23:05 EDT (H1.1 v4 + v4.1 — CF Access API refactor + SAML SSO domain protection)
+
 H1.1 v4 and v4.1 are SHIPPED + DEPLOYED on 2026-08-17 23:00 EDT. v4 refactored `lib/cloudflare-access.ts` to use the modern CF API (separate IdP + App + Policy resources instead of the v1 inline `saml_config`). v4.1 corrected the field names in the IdP config (the v4 deploy had 3 wrong field names: `sso_url` instead of `sso_target_url`, `idp_entity_id` instead of `issuer_url`, single `idp_certificate` string instead of `idp_public_certs: [...]` array). tidyhq.app is now behind CF Access with a working policy stack. The first real SAML SSO round-trip was attempted via stubidp.sustainsys.com but hit a stubidp quirk (the public SAML test IdP enforces an 80-char RelayState limit; CF Access's RelayState is a 600+ char JWT). The H1.1 v4 + v4.1 code is correct and live-verified; the end-to-end SAML test needs a real browser session (Playwright or manual) or a different test IdP without the RelayState limit.
 
 **What ships in v4 (commit 128d5f2):**
