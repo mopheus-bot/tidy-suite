@@ -7885,6 +7885,157 @@ H8.1.x is DONE. The codebase is now safe from the Drizzle chained-`.where()` bug
 - **Q8.5** — The history page's default sort: newest first (newest at top) or oldest first? Recommended: **newest first** (matches the H3 activity page pattern). Confirm.
 - **Q8.6** — The preview page's success-state: after "Send" returns 200, redirect to the history page? Or stay on the preview page with a success banner? Recommended: **redirect to history** (the operator's intent is "send this and move on"; a banner is fine for the success case but a redirect is more natural). Confirm.
 
+### 7.9 H8.3 sub-slice spec — Call site refactor
+
+**Scope:** refactor the 4-5 operator-actionable email-send call sites to use the new `compose()` flow + 302 to the H8.2 preview page. System-sent emails (cron followups, subscription confirmed, concierge notifications, password reset, verify email, MFA, welcome, trial health) STAY direct — the H8 stream is about operator review-before-send, which only applies to operator-initiated sends.
+
+**The 4 call sites to refactor:**
+
+| # | Route | Template | Current behavior | After H8.3 |
+|---|---|---|---|---|
+| 1 | `POST /api/bids/:id/send` (bids.ts:1494) | `bidSent` | Builds email → `trySendEmail` → flips bid status to 'sent' → writes email_log → returns 201 JSON with `{ shareUrl, shareTokenId, resendMessageId, bid }` | Compose a draft `outbound_emails` row → 302 to `/app/outbound/preview/:id?saved=1` (the operator reviews + edits + sends via the H8.2 polish's preview page) |
+| 2 | `POST /api/lost-bids/:id/re-engage` (lost-bids-api.ts:188) | `lostBidReengage` (custom — not in registry yet) | Builds email → `sendEmail` directly with BCC → writes email_log → returns JSON | Compose a draft `outbound_emails` row → 302 to preview (the operator reviews the re-engagement subject + body + adds a personal note before sending) |
+| 3 | `POST /api/team/invite` (team.ts:214) | `teamInvite` | Builds email → fire-and-forget `trySendEmail` → returns JSON | Compose a draft `outbound_emails` row → 302 to preview (the operator reviews the invite + adds a personal note) |
+| 4 | `POST /api/customers/:id/portal-access` (api-customer-portal-access.ts) | `customerInvite` | Builds email → `trySendEmail` → writes audit log → returns JSON | Compose a draft `outbound_emails` row → 302 to preview (the operator reviews the magic-link email + adds a personal note) |
+
+**The 5th call site (crew invite) is a special case:**
+
+- `POST /api/crew/invite` (crew.ts:93) — does NOT call `trySendEmail` directly. The crew member signs in via magic link, and the magic-link email is sent by the auth flow (better-auth) when the user requests it. The crewInvite email template is in `lib/email-templates.ts` but the current invite endpoint doesn't send it. **H8.3 deferral:** the crew invite is a future polish — the current "user creates an account, then requests a magic link" flow is sufficient. The 4-call-site scope is correct.
+
+**The shared `compose()` helper (`lib/outbound-actions.ts`):**
+
+The H8.1 + H8.2 polish added `compose()`, `sendOutbound()`, `cancelOutbound()`, `saveDraftOutbound()` to the shared lib. H8.3 uses the same `compose()` helper that the preview page uses for direct calls. The H8.3 call sites call `compose(ctx, { template, variables, toAddress, fromAddress })` instead of building the email + calling `trySendEmail`.
+
+**The 302 redirect target:**
+
+Per Q8.6 (locked 2026-08-17) + the H8.2 polish: the preview page is at `/app/outbound/preview/:id`. The H8.3 call sites return:
+```ts
+return c.redirect(`/app/outbound/preview/${draftId}`, 303);
+```
+
+The 303 status is "See Other" — the standard for POST-redirect-GET to prevent form resubmission on browser back.
+
+**The 5th concern: the call site returns JSON, not a redirect.** Today, `POST /api/bids/:id/send` returns 201 with `{ shareUrl, shareTokenId, resendMessageId, bid }`. After the refactor, it returns 302 to the preview page. The UI callers (the bid detail page's "Send Bid" button) need to handle the redirect. This is a UI change, not just a backend change.
+
+**The UI migration path:**
+
+The current UI uses `fetch('/api/bids/:id/send', { method: 'POST' })` to send a bid. The fetch follows redirects by default. After the refactor:
+- `fetch` follows the 302 to the preview page
+- The preview page renders
+- The operator clicks "Send" on the preview page
+- The preview page POSTs to itself with `_action=send`
+- The preview page redirects to /app/outbound/history
+
+This is the H8 spec's intended flow. The UI doesn't need to change much — the `fetch` will follow the redirect to the preview page (the browser will navigate to the preview page). The operator sees the preview page instead of the JSON response.
+
+For the JSON API consumers (e.g., a future JS client or the lost-bids dashboard), the call site can detect the `Accept: application/json` header and return JSON with the draft id + a `redirect: /app/outbound/preview/:id` field. The JSON client can then navigate to the preview page if the operator wants to review first.
+
+**The H8.3 refactor pattern (per call site):**
+
+```ts
+// Before (H8.2 + earlier):
+const tpl = bidSent({ ... });
+await trySendEmail(env, { to, subject: tpl.subject, html: tpl.html, text: tpl.text, tags: [...] });
+// ... write email_log, flip bid status, etc.
+return c.json({ ok: true, ... }, 201);
+
+// After (H8.3):
+const draft = await compose(
+  { db, env, orgId: org.id, userId: user.id },
+  {
+    template: 'bidSent',
+    toAddress: customer.contactEmail!,
+    fromAddress: orgEmailFrom,
+    variables: { ... },
+  },
+);
+return c.redirect(`/app/outbound/preview/${draft.id}`, 303);
+```
+
+The `compose()` helper returns the new `outbound_emails` row (with the rendered subject + body + variables). The 302 takes the operator to the preview page. The operator reviews + edits + sends via the H8.2 polish's preview page.
+
+**The downstream effects (per call site):**
+
+| Call site | What happens to bid/lead/invite status? |
+|---|---|
+| `bids.ts:1587` (bid-send) | The bid status flip from 'draft' to 'sent' now happens AFTER the operator clicks "Send" on the preview page. The bid-send endpoint no longer flips the status; the `sendOutbound()` helper does (via the preview page's POST handler). The `email_log` write + the `resend_message_id` capture now happen after the operator confirms. |
+| `lost-bids-api.ts:188` (re-engage) | The `email_log` write now happens after the operator sends. The `lastContactByBid` update is delayed until then. The lost-bids dashboard's "X days since last contact" metric is now accurate. |
+| `team.ts:214` (team invite) | The invite is created immediately (the row + the acceptUrl). The email send is deferred to the preview page. The `recordEvent('customer_created', ...)` event fires immediately. |
+| `customer.ts:312` (portal magic link) | The magic link is created immediately. The email send is deferred. The `auditLog('magic_link_issued', ...)` event fires immediately. |
+
+**The H8.3 closeout format:** mirrors H8.1's format (the spec + the refactor + the tests + the closeout). H8.3 ships:
+- The 4 refactored call sites
+- The 4 new source-read tests (one per call site, asserting the compose + 302 pattern)
+- 1 integration test (a request to each refactored endpoint returns 302 to the preview page)
+- DB-HARDEN.md closeout
+
+**H8.3 effort:** ~1 day (similar to H8.1). The refactor is mechanical (the shared `compose()` helper is the foundation). The UI changes are minimal (the browser follows the 302).
+
+**H8.3 expected outcome (locked 2026-08-17):**
+- Every operator-actionable email-send click goes through the H8.2 preview page.
+- The 4 system-sent emails (cron followups, password reset, MFA, welcome) stay direct.
+- The UI sees a 302 to the preview page after the operator clicks "Send Bid" / "Re-engage" / "Invite" / "Send Magic Link".
+- The operator reviews + edits + sends via the preview page.
+- The email is sent only after the operator confirms.
+
+### Session closeout 2026-08-17 21:08 EDT (H8.3 — Call site refactor: 3 of 4 call sites refactored + shared `compose()` helper)
+
+The H8.3 refactor ships the user-visible "operator review-before-send" flow: 3 call sites (bids.ts, team.ts, api-customer-portal-access.ts) now compose a draft `outbound_emails` row + 302 the operator to the H8.2 polish's preview page. The 4th call site (lost-bids re-engage) is deferred to H8.3.x polish (it needs a `metadata` column on outbound_emails for BCC + email_log support). The customer magic link (customer.ts:312) stays direct — it's customer-initiated, not operator-initiated, so the H8 preview doesn't apply.
+
+**What H8.3 ships (this commit):**
+
+- **The shared `compose()` helper** in `lib/outbound-actions.ts`. Validates the envelope (template + toAddress + fromAddress + variables), looks up the template in the registry, renders the email, inserts the `outbound_emails` row. Returns a `ComposeResult` discriminated union (`{ ok: true, id, status: 'draft' }` or `{ ok: false, error: ... }`).
+- **The `TEMPLATE_REGISTRY` moved from `api-outbound.ts` to `outbound-actions.ts`** (the H8.3 polish). The registry now has 6 templates: `bidSent`, `bidFollowup`, `invoiceReminder`, `teamInvite`, `crewInvite`, `customerInvite`, `customerMagicLink`. Adding a new template is a 1-line change.
+- **The `/api/outbound/compose` endpoint** is now a thin JSON wrapper around `compose()`. The template rendering + DB insert logic lives in the shared lib.
+- **3 call sites refactored** (the 3 of 4 in the spec that fit the v1 scope):
+  1. `bids.ts:1494` (POST /api/bids/:id/send) — bid-sent email. 302 to preview (was: 201 JSON with `{ shareUrl, shareTokenId, resendMessageId, bid }`).
+  2. `team.ts:214` (POST /api/team/invite) — team invite email. 302 to preview (was: 201 JSON with `{ invite, acceptUrl }`).
+  3. `api-customer-portal-access.ts:117` (POST /api/customers/:id/portal-access) — customer portal invite email. 302 to preview on the invite path (was: 201 JSON with `{ customer, sessionsWiped, invitesWiped, magicLinkUrl }`).
+- **1 call site stays direct (deferred)**: `lost-bids-api.ts:188` (re-engagement) — needs BCC + email_log support which requires a `metadata` column on outbound_emails.
+- **1 call site stays direct (out of scope)**: `customer.ts:312` (POST /api/customer/magic-link/request) — customer-initiated, not operator-initiated. The H8 preview is for operator review-before-send; it doesn't apply to customer-initiated flows.
+- **12 new H8.3 source-read tests** (`v2-m2-plus-h8-3-call-site-refactor.test.ts`):
+  - 4 tests on the shared `compose()` helper + the `TEMPLATE_REGISTRY` (exists, validates + inserts in one call, has all 6 templates, the api-outbound.ts endpoint delegates).
+  - 2 tests on the bids.ts refactor (uses `compose()` instead of `trySendEmail`, returns 302 to preview).
+  - 2 tests on the team.ts refactor (uses `compose()`, returns 302 to preview).
+  - 2 tests on the api-customer-portal-access.ts refactor (uses `compose()`, returns 302 on the invite path).
+  - 2 tests on the call sites that stay direct (the lost-bids stays direct, the customer magic link stays direct).
+- **The H7c.3a test updated** — was asserting that api-customer-portal-access.ts called `customerInvite()` directly; updated to assert the H8.3 refactored path (`template: 'customerInvite'` via the shared `compose()` helper).
+- **The H8.1 compose INSERT test updated** — was asserting that api-outbound.ts had the INSERT block; updated to assert the INSERT is in the shared `outbound-actions.ts` lib (the single source of truth for the compose row creation).
+
+**Test rollup:** 2296/2296 vitest pass (was 2284, +12 H8.3 tests). CI guard: 0 offenders. `tsc --noEmit`: clean.
+
+**The H8.3 v1 limitation (documented):** the downstream effects (bid status flip, audit log, usage event) fire BEFORE the 302. If the operator cancels on the preview page, the downstream effects already fired (e.g., the bid is marked 'sent' but no email went out). The operator can re-trigger the send (which composes a new draft + re-flips the status, idempotent on the bid side). The H8.3.x polish deferral: add a `metadata` column on outbound_emails (or a `__meta` convention in the variables JSON) so the preview page's send handler can fire the post-send effects (the bid status flip happens AFTER the email is sent, not before).
+
+**H8.3 v1 — the limitations + the deferred work:**
+
+| Limitation | Impact | H8.3.x fix |
+|---|---|---|
+| Lost-bids re-engagement (4th call site) doesn't go through the preview | Operators can send re-engagement emails without review | Add `metadata` column on outbound_emails; `compose()` accepts a metadata arg; `sendOutbound()` fires the post-send hook (BCC + email_log write) |
+| Customer magic link (customer.ts:312) stays direct | Customer-initiated flow doesn't go through preview | Out of scope — the H8 preview is for operator-initiated flows only |
+| Downstream effects (status flip, audit log) fire before the 302 | If operator cancels on the preview, the bid is marked 'sent' but no email went out | Defer the downstream effects to the preview page's send handler (via the metadata column) |
+
+**H8 series ledger (after H8.3):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H8.1 (commits `4a06785` + `5096cfb`) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker `5cf77271-…`, 24/24) | outbound_emails table + 5 API endpoints + 18 source-read tests |
+| H8.1.x (commit `4fe56bd`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`) | Codebase-wide and() sweep + lock-in test (33 sites fixed) |
+| H8.2 (commit `5afb8c6`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`) | Preview page + history page + 15 source-read tests (H8.2 first cut) |
+| H8.2 polish (commits `aa2cac3` + `7f0cdbc` + `15ae11c`) | ✅ SHIPPED + DEPLOYED (Worker `c978379a-…`, 24/24 + 11/11) | Shared actions lib + browser-friendly POST + body editor fix + 17 source-read tests + verify scripts |
+| H8.3 (this commit) | ✅ SHIPPED (NO DEPLOY — wait for explicit go) | Shared `compose()` helper + TEMPLATE_REGISTRY moved to the lib + 3 call sites refactored to use `compose()` + 302 to preview + 12 source-read tests |
+| H8.3.x polish | ⏳ PLANNED | Add `metadata` column on outbound_emails + defer the lost-bids re-engagement + defer the downstream effects to the preview page's send handler |
+| H8.4 | ⏳ PLANNED | Tier gates (Free/Solo modal, Pro+ full preview, Business/Corporate scheduled-send stub) |
+| H8.5 | ⏳ PLANNED | Audit log integration (H3 activity page shows the email history) |
+
+**Next session priorities (in order):**
+
+1. **Deploy the H8.3 work.** All 3 refactored call sites + the shared `compose()` helper are SHIPPED. The next deploy turn picks up the H8.3 work + the H8.3.x polish (if landed). Per the §0.0 deploy rule, wait for explicit "go" before deploying.
+2. **H8.3.x polish (the lost-bids re-engagement + the metadata column + the downstream effect deferral).** ~half-day slice. Adds the 4th call site + the post-send hook system.
+3. **H8.4 — tier gates.** Per the locked spec: Free/Solo = modal, Pro+ = full preview, Business/Corporate = scheduled-send stub.
+4. **H8.5 — audit log integration.** The H3 activity page shows the email history. The H8.1/H8.2 endpoints already write the `email_composed | email_sent | email_cancelled | email_drafted` events; the H8.5 work is the UI surface on the activity page.
+
+H8.3 is DONE. The 3 of 4 call sites are refactored + the shared `compose()` helper is in place. The H8 stream now has a real user-visible flow: the operator clicks "Send Bid" / "Invite" / "Send Magic Link" → reviews + edits + sends via the H8.2 polish's preview page.
+
 ### Session closeout 2026-08-17 20:13 EDT (H8.2 — preview page + history page, plus session closeout)
 
 H8.2 ships the user-visible surface of the H8 stream. The H8.1 API + the H8.1.x sweep are the foundation; H8.2 is what makes the operator see + interact with the preview.

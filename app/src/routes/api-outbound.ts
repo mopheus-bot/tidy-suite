@@ -36,126 +36,26 @@ import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import {
-  generateId,
   requireAuth,
   type AppContext,
 } from '../lib/auth-middleware';
 import { requireCapability } from '../lib/permissions';
 import { queryByOrg } from '../lib/db-safety';
 import {
+  compose,
   sendOutbound,
   cancelOutbound,
   saveDraftOutbound,
   type ActionError,
 } from '../lib/outbound-actions';
-import * as emailTemplates from '../lib/email-templates';
 
 const apiOutbound = new Hono<AppContext>();
 
 apiOutbound.use('*', requireAuth);
 
 // -----------------------------------------------------------------------------
-// 1. The template registry
-// -----------------------------------------------------------------------------
-//
-// Per DB-HARDEN.md §7.3 + UI-UX-ROADMAP.md §4.9: the compose endpoint
-// takes a template name + variables and renders the email. The
-// registry maps the template string to the email-templates.ts
-// function. The registry is open to extension — H8.3 will add more
-// entries as it refactors more call sites (lost-bids re-engagement,
-// etc).
-//
-// The variables are a JSON object. The shape matches the Input type
-// of the template function. The render function is called with the
-// variables spread as the input. The return value is the rendered
-// { subject, html, text } object.
-//
-// Why a registry (not direct import):
-//   - The template name is a string (stored in the DB, sent over
-//     the API). The registry maps the string to the function.
-//   - Adding a new template to the registry is a 1-line change.
-//   - The registry is the single source of truth for "which
-//     templates can be composed via the H8 preview."
-//
-// Why a per-template variable validator:
-//   - The variables shape differs per template (bidSent has bidTitle
-//     + shareUrl + totalCents, bidFollowup has bidTitle + dayBucket,
-//     etc.). A per-template validator catches the mismatch at
-//     compose-time, not at preview-time.
-//   - The validators are lightweight (just check the required
-//     fields are present). They don't validate the values
-//     themselves (the template function does that).
-type TemplateRenderer = (variables: Record<string, unknown>) => {
-  subject: string;
-  html: string;
-  text: string;
-};
-
-type TemplateEntry = {
-  renderer: TemplateRenderer;
-  requiredVars: ReadonlyArray<string>;
-};
-
-const TEMPLATE_REGISTRY: Record<string, TemplateEntry> = {
-  // ----- Bid flow -----
-  bidSent: {
-    renderer: (v) => emailTemplates.bidSent(v as emailTemplates.BidSentInput),
-    requiredVars: [
-      'customerName',
-      'bidTitle',
-      'totalCents',
-      'visitsPerMonth',
-      'shareUrl',
-      'fromOperatorName',
-      'fromOrgName',
-    ],
-  },
-  bidFollowup: {
-    renderer: (v) =>
-      emailTemplates.bidFollowup(v as emailTemplates.BidFollowupInput),
-    requiredVars: ['customerName', 'bidTitle', 'shareUrl', 'dayBucket'],
-  },
-  // ----- Invoices -----
-  invoiceReminder: {
-    renderer: (v) =>
-      emailTemplates.invoiceReminder(v as emailTemplates.InvoiceReminderInput),
-    requiredVars: [
-      'customerName',
-      'invoiceNumber',
-      'totalCents',
-      'dueDate',
-      'viewUrl',
-    ],
-  },
-  // ----- Team / crew invites -----
-  teamInvite: {
-    renderer: (v) =>
-      emailTemplates.teamInvite(v as Parameters<typeof emailTemplates.teamInvite>[0]),
-    requiredVars: ['orgName', 'inviterName', 'role', 'acceptUrl'],
-  },
-  crewInvite: {
-    renderer: (v) =>
-      emailTemplates.crewInvite(v as Parameters<typeof emailTemplates.crewInvite>[0]),
-    requiredVars: ['orgName', 'crewName', 'inviterName', 'acceptUrl'],
-  },
-  // ----- Customer portal -----
-  customerInvite: {
-    renderer: (v) =>
-      emailTemplates.customerInvite(v as Parameters<typeof emailTemplates.customerInvite>[0]),
-    requiredVars: ['orgName', 'customerName', 'acceptUrl'],
-  },
-};
-
-// -----------------------------------------------------------------------------
 // 2. POST /api/outbound/compose — create a draft from template + variables
 // -----------------------------------------------------------------------------
-
-const composeBodySchema = {
-  template: 'string',
-  toAddress: 'string',
-  fromAddress: 'string',
-  variables: 'object',
-} as const;
 
 apiOutbound.post('/compose', requireCapability('outbound.compose'), async (c) => {
   const db = getDb(c.env.DB);
@@ -163,95 +63,46 @@ apiOutbound.post('/compose', requireCapability('outbound.compose'), async (c) =>
   const user = c.get('user');
   const body = await c.req.json().catch(() => ({}));
 
-  const template = typeof body.template === 'string' ? body.template : '';
-  const toAddress = typeof body.toAddress === 'string' ? body.toAddress : '';
-  const fromAddress = typeof body.fromAddress === 'string' ? body.fromAddress : '';
-  const variables =
-    body.variables && typeof body.variables === 'object'
-      ? (body.variables as Record<string, unknown>)
-      : null;
-
-  // Validate the envelope
-  if (!template || !toAddress || !fromAddress || !variables) {
-    return c.json(
-      {
-        error: 'invalid_request',
-        message: `Required fields: ${Object.keys(composeBodySchema).join(', ')}`,
-      },
-      400,
-    );
-  }
-
-  // Look up the template
-  const entry = TEMPLATE_REGISTRY[template];
-  if (!entry) {
-    return c.json(
-      {
-        error: 'unknown_template',
-        message: `Template "${template}" is not in the H8 compose registry. System-sent templates cannot be composed via the preview.`,
-      },
-      400,
-    );
-  }
-
-  // Validate the required variables
-  const missing = entry.requiredVars.filter(
-    (v) => !(v in variables) || variables[v] === null || variables[v] === undefined,
+  // v2 M2+ H8.3 (2026-08-17) — the compose endpoint delegates to
+  // the shared `compose()` helper in `lib/outbound-actions.ts`.
+  // The helper is the single source of truth for "which templates
+  // can be composed + what variables they need + how the row is
+  // inserted." The H8.3 call site refactor (bids.ts, team.ts,
+  // customer.ts) consumes the same helper + 302s to the preview
+  // page instead of returning JSON.
+  const result = await compose(
+    { db, env: c.env, orgId: org.id, userId: user.id },
+    {
+      template: typeof body.template === 'string' ? body.template : '',
+      toAddress: typeof body.toAddress === 'string' ? body.toAddress : '',
+      fromAddress: typeof body.fromAddress === 'string' ? body.fromAddress : '',
+      variables:
+        body.variables && typeof body.variables === 'object'
+          ? (body.variables as Record<string, unknown>)
+          : {},
+    },
   );
-  if (missing.length > 0) {
+
+  if (!result.ok) {
+    // Map the error code to the appropriate HTTP status.
+    const status =
+      result.error === 'invalid_request' ? 400
+        : result.error === 'unknown_template' ? 400
+          : result.error === 'missing_variables' ? 400
+            : 500; // render_failed
     return c.json(
       {
-        error: 'missing_variables',
-        message: `Missing required variables: ${missing.join(', ')}`,
-        missing,
+        error: result.error,
+        message: result.message,
+        ...(result.missing ? { missing: result.missing } : {}),
       },
-      400,
+      status as 400 | 500,
     );
   }
 
-  // Render
-  let rendered: { subject: string; html: string; text: string };
-  try {
-    rendered = entry.renderer(variables);
-  } catch (err) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    return c.json(
-      {
-        error: 'render_failed',
-        message: `Template renderer threw: ${errMsg}`,
-      },
-      500,
-    );
-  }
-
-  // Insert
-  const id = generateId();
-  const now = new Date();
-  await db.insert(schema.outboundEmails).values({
-    id,
-    orgId: org.id,
-    userId: user.id,
-    template,
-    variables: JSON.stringify(variables),
-    toAddress,
-    fromAddress,
-    subject: rendered.subject,
-    bodyHtml: rendered.html,
-    bodyText: rendered.text,
-    personalNote: null,
-    status: 'draft',
-    sentAt: null,
-    failureReason: null,
-    resendMessageId: null,
-    createdAt: now,
-    updatedAt: now,
-  });
-
-  // H8.5 deferred: write a usageEvents row (the H8.1 spec defers
-  // the full audit log to H8.5). For H8.1 we just return the row
-  // id; H8.2 wires the preview page + H8.5 adds the activity log
-  // event.
-  return c.json({ id, status: 'draft' }, 201);
+  // H8.5 deferred: write a usageEvents row. For H8.1 we just return
+  // the row id; H8.5 adds the activity log event.
+  return c.json({ id: result.id, status: result.status }, 201);
 });
 
 // -----------------------------------------------------------------------------

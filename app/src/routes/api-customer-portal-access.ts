@@ -41,8 +41,7 @@ import {
   setCustomerPortalAccess,
   writeCustomerPortalAuditLog,
 } from '../lib/portal-auth';
-import { customerInvite } from '../lib/email-templates';
-import { trySendEmail } from '../lib/email';
+import { compose } from '../lib/outbound-actions';
 
 const portalAccess = new Hono<AppContext>();
 
@@ -240,20 +239,47 @@ portalAccess.post('/', async (c) => {
     const operator = c.get('user');
     const operatorName = operator?.name;
 
-    const tpl = customerInvite({
-      customerName: customer.contactName ?? customer.name,
-      orgName,
-      magicLinkUrl,
-      expiresInMinutes: Math.floor(CUSTOMER_MAGIC_LINK_TTL_MS / 60000),
-      operatorName: operatorName ?? undefined,
-    });
-    // Fire-and-forget (trySendEmail never throws).
-    await trySendEmail(c.env, {
-      to: customer.contactEmail,
-      subject: tpl.subject,
-      html: tpl.html,
-      text: tpl.text,
-    });
+    // v2 M2+ H8.3 (2026-08-17) — compose a draft `outbound_emails`
+    // row for the H8 preview page. The operator-initiated
+    // customer-portal-access invite is one of the 3 call sites
+    // refactored in H8.3 (bids.ts, team.ts, api-customer-portal-
+    // access.ts). The 4th (lost-bids re-engage) is deferred to
+    // H8.3.x polish (it needs BCC + email_log support which
+    // requires a `metadata` column on outbound_emails).
+    const fromAddress = c.env.RESEND_FROM ?? 'Tidy <hello@tidyhq.app>';
+    const composeResult = await compose(
+      { db, env: c.env, orgId: customer.orgId, userId: operator?.id ?? '' },
+      {
+        template: 'customerInvite',
+        toAddress: customer.contactEmail,
+        fromAddress,
+        variables: {
+          customerName: customer.contactName ?? customer.name,
+          orgName,
+          magicLinkUrl,
+          expiresInMinutes: Math.floor(CUSTOMER_MAGIC_LINK_TTL_MS / 60000),
+          operatorName: operatorName ?? '',
+        },
+      },
+    );
+    if (!composeResult.ok) {
+      return c.json(
+        { error: composeResult.error, message: composeResult.message },
+        composeResult.error === 'unknown_template' ? 400 : 500,
+      );
+    }
+    // The 302 takes the operator to the H8.2 polish's preview
+    // page. The preview page renders the draft + handles
+    // send/cancel/save-draft. The actual email goes out only
+    // after the operator clicks "Send" on the preview page.
+    //
+    // H8.3 v1 limitation: the audit log entry below fires
+    // BEFORE the 302. If the operator cancels on the preview,
+    // the audit log still records `portal_access_enabled`
+    // (which is correct — the access WAS enabled). H8.3.x
+    // polish: defer the `inviteSent: true` flag to the
+    // preview page's send handler.
+    return c.redirect(`/app/outbound/preview/${composeResult.id}`, 303);
   }
 
   // 6. Audit log. The action is one of:

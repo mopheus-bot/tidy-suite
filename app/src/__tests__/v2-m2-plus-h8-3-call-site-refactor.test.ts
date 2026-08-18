@@ -1,0 +1,218 @@
+/**
+ * v2 M2+ H8.3 (2026-08-17) — source-read test for the H8.3
+ * call site refactor.
+ *
+ * Per DB-HARDEN.md §7.9 (H8.3 sub-slice spec — Call site refactor):
+ *   The H8.3 refactor replaces 3 operator-actionable
+ *   `trySendEmail` (or `sendEmail`) calls with `compose()` calls
+ *   that create a draft `outbound_emails` row + return a 302
+ *   redirect to the H8 preview page. The 3 call sites are:
+ *
+ *   1. bids.ts (POST /api/bids/:id/send) — bid-sent email
+ *   2. team.ts (POST /api/team/invite) — team invite email
+ *   3. api-customer-portal-access.ts (POST /api/customer/:id/portal-access)
+ *      — customer portal invite email
+ *
+ *   The 4th call site (lost-bids re-engagement) is deferred
+ *   to H8.3.x polish (it needs BCC + email_log support).
+ *
+ *   The customer magic link (customer.ts:312) is customer-
+ *   initiated (not operator-initiated) and stays direct.
+ *
+ * This test verifies the structure:
+ *   1. The 3 call sites use the shared `compose()` helper.
+ *   2. The 3 call sites return 302 to /app/outbound/preview/:id.
+ *   3. The 3 call sites no longer call `trySendEmail` (the H8
+ *      refactored path).
+ *   4. The shared `compose()` helper + the `TEMPLATE_REGISTRY`
+ *      live in `lib/outbound-actions.ts` (moved from the
+ *      route file in the H8.3 refactor).
+ *   5. The H8.3 v1 limitation is documented: the downstream
+ *      effects (status flip, audit log) fire BEFORE the 302.
+ *
+ * The test is source-read (not a vitest mock-Drizzle test)
+ * because the refactor is a code-routing change. The runtime
+ * behavior is exercised by the H8.1 + H8.2 live-verify scripts
+ * (24/24 + 11/11 PASS on prod). A new H8.3 live-verify (the
+ * deploy turn) covers the 3 refactored call sites.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const BIDS_PATH = resolve(__dirname, '../routes/bids.ts');
+const TEAM_PATH = resolve(__dirname, '../routes/team.ts');
+const PORTAL_PATH = resolve(__dirname, '../routes/api-customer-portal-access.ts');
+const LOST_BIDS_PATH = resolve(__dirname, '../routes/lost-bids-api.ts');
+const CUSTOMER_PATH = resolve(__dirname, '../routes/customer.ts');
+const ACTIONS_PATH = resolve(__dirname, '../lib/outbound-actions.ts');
+const API_OUTBOUND_PATH = resolve(__dirname, '../routes/api-outbound.ts');
+
+describe('H8.3 — shared compose() helper + registry in lib/outbound-actions.ts (source-read)', () => {
+  const actions = readFileSync(ACTIONS_PATH, 'utf-8');
+  const apiOutbound = readFileSync(API_OUTBOUND_PATH, 'utf-8');
+
+  it('the shared compose() helper exists + returns a discriminated union', () => {
+    // The H8.3 call sites + the /api/outbound/compose endpoint
+    // both consume the shared `compose()` helper. The shape is
+    // `{ ok: true, id, status: 'draft' } | { ok: false, error: ... }`.
+    expect(actions).toMatch(/export type ComposeResult = ComposeOk \| ComposeError/);
+    expect(actions).toMatch(/export type ComposeOk = \{[\s\S]*?id: string;[\s\S]*?status: 'draft'[\s\S]*?\}/);
+    expect(actions).toMatch(/export type ComposeError/);
+  });
+
+  it('the shared compose() helper validates + inserts in one call', () => {
+    // The H8.3 call sites call `compose(ctx, input)` and get back
+    // a `ComposeResult`. The helper does the template registry
+    // lookup + the variable validation + the render + the DB
+    // insert in one function call.
+    expect(actions).toMatch(/export async function compose\([\s\S]*?ComposeResult/);
+    // The helper inserts with `orgId: ctx.orgId` + `userId: ctx.userId`
+    // + `status: 'draft'` (the CI guard Pattern 4 invariants).
+    const insertBlock = actions.match(/ctx\.db\.insert\(schema\.outboundEmails\)[\s\S]*?\}\)/);
+    expect(insertBlock, 'compose INSERT not found in shared lib').not.toBeNull();
+    expect(insertBlock![0]).toMatch(/orgId:\s*ctx\.orgId/);
+    expect(insertBlock![0]).toMatch(/userId:\s*ctx\.userId/);
+    expect(insertBlock![0]).toMatch(/status:\s*['"]draft['"]/);
+  });
+
+  it('the shared TEMPLATE_REGISTRY has all 6 templates (H8.3 + H8.1)', () => {
+    // The H8.3 polish moved the registry from api-outbound.ts
+    // to the shared lib. The registry has 6 entries:
+    //   - bidSent, bidFollowup (H8.1)
+    //   - invoiceReminder (H8.1)
+    //   - teamInvite, crewInvite (H8.1)
+    //   - customerInvite, customerMagicLink (H8.3 — new in this sub-slice)
+    expect(actions).toMatch(/const TEMPLATE_REGISTRY: Record<string, TemplateEntry> = \{/);
+    expect(actions).toMatch(/bidSent:\s*\{/);
+    expect(actions).toMatch(/bidFollowup:\s*\{/);
+    expect(actions).toMatch(/invoiceReminder:\s*\{/);
+    expect(actions).toMatch(/teamInvite:\s*\{/);
+    expect(actions).toMatch(/crewInvite:\s*\{/);
+    expect(actions).toMatch(/customerInvite:\s*\{/);
+    expect(actions).toMatch(/customerMagicLink:\s*\{/);
+  });
+
+  it('the api-outbound.ts compose endpoint delegates to the shared compose() helper', () => {
+    // The H8.3 polish refactored the API compose endpoint to
+    // delegate to the shared helper. The route file is now a
+    // thin JSON wrapper — no more inline template rendering
+    // or DB insert.
+    expect(apiOutbound).toMatch(/import \{[\s\S]*?compose,?[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    expect(apiOutbound).toMatch(/await compose\([\s\S]*?result\.ok/);
+    // The local TEMPLATE_REGISTRY is gone from the route file.
+    expect(apiOutbound).not.toMatch(/^const TEMPLATE_REGISTRY: Record<string, TemplateEntry>/m);
+    // The route file no longer imports the email-templates module directly.
+    expect(apiOutbound).not.toMatch(/import \* as emailTemplates from ['"]\.\.\/lib\/email-templates['"]/);
+  });
+});
+
+describe('H8.3 — bid-send call site (bids.ts) refactor (source-read)', () => {
+  const src = readFileSync(BIDS_PATH, 'utf-8');
+
+  it('uses the shared compose() helper (replaces trySendEmail)', () => {
+    // The H8.3 polish: the bid-send call site calls
+    // `compose(ctx, { template: "bidSent", ... })` instead of
+    // building the email + calling `trySendEmail`. The shared
+    // helper is the single source of truth for "create a draft
+    // outbound_emails row from a template + variables."
+    expect(src).toMatch(/import \{[\s\S]*?compose[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    expect(src).toMatch(/await compose\([\s\S]*?template: 'bidSent'[\s\S]*?customerName:[\s\S]*?shareUrl/);
+    // The H8.3 refactored path no longer calls trySendEmail.
+    // (The import might still exist for other code paths in
+    // the file — we just check that the bid-send flow doesn't
+    // use it.)
+    const bidSendBlock = src.match(/bids\.post\(['"]\/:id\/send['"][\s\S]*?bids\.post\(['"]\/:id\/duplicate['"]/);
+    expect(bidSendBlock, 'bid-send handler not found').not.toBeNull();
+    expect(bidSendBlock![0]).not.toMatch(/trySendEmail/);
+  });
+
+  it('returns 302 to /app/outbound/preview/:id (replaces 201 JSON)', () => {
+    // H8.3: the bid-send call site no longer returns
+    // `{ shareUrl, shareTokenId, resendMessageId, bid }`. It
+    // 302s to the H8 preview page where the operator reviews
+    // + edits + sends.
+    const bidSendBlock = src.match(/bids\.post\(['"]\/:id\/send['"][\s\S]*?bids\.post\(['"]\/:id\/duplicate['"]/);
+    expect(bidSendBlock).not.toBeNull();
+    expect(bidSendBlock![0]).toMatch(/c\.redirect\(`\/app\/outbound\/preview\/\$\{draftId\}`, 303\)/);
+    // The H8.3 refactored path no longer returns c.json with
+    // the share-link shape.
+    expect(bidSendBlock![0]).not.toMatch(/c\.json\(\{[\s\S]*?shareUrl,?[\s\S]*?shareTokenId,?[\s\S]*?resendMessageId,?[\s\S]*?bid:[\s\S]*?\}, 201\)/);
+  });
+});
+
+describe('H8.3 — team-invite call site (team.ts) refactor (source-read)', () => {
+  const src = readFileSync(TEAM_PATH, 'utf-8');
+
+  it('uses the shared compose() helper (replaces trySendEmail + teamInvite)', () => {
+    // H8.3: the team-invite call site composes a draft + 302s
+    // to the preview page. The local teamInvite template
+    // function + the trySendEmail call are gone (moved to the
+    // shared compose() helper which calls the template function
+    // via the registry).
+    expect(src).toMatch(/import \{[\s\S]*?compose[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    expect(src).toMatch(/await compose\([\s\S]*?template: 'teamInvite'[\s\S]*?inviterName[\s\S]*?orgName,?[\s\S]*?role,?[\s\S]*?acceptUrl/);
+    // The H8.3 refactored path no longer calls trySendEmail or
+    // teamInvite directly.
+    expect(src).not.toMatch(/^import \{ trySendEmail \} from ['"]\.\.\/lib\/email['"]/m);
+    expect(src).not.toMatch(/^import \{ teamInvite \} from ['"]\.\.\/lib\/email-templates['"]/m);
+  });
+
+  it('returns 302 to /app/outbound/preview/:id (replaces 201 JSON)', () => {
+    // H8.3: the team-invite call site no longer returns
+    // `{ invite, acceptUrl }`. It 302s to the preview page.
+    const teamInviteBlock = src.match(/invites\.post\(['"]\/['"][\s\S]*?invites\.get\(['"]\/['"]/);
+    expect(teamInviteBlock).not.toBeNull();
+    expect(teamInviteBlock![0]).toMatch(/c\.redirect\(`\/app\/outbound\/preview\/\$\{draftId\}`, 303\)/);
+  });
+});
+
+describe('H8.3 — customer-portal-access call site (api-customer-portal-access.ts) refactor (source-read)', () => {
+  const src = readFileSync(PORTAL_PATH, 'utf-8');
+
+  it('uses the shared compose() helper (replaces trySendEmail + customerInvite)', () => {
+    // H8.3: the operator-initiated customer-portal-access
+    // endpoint composes a customerInvite draft + 302s to the
+    // preview page. The local customerInvite template
+    // function + the trySendEmail call are gone.
+    expect(src).toMatch(/import \{[\s\S]*?compose[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    expect(src).toMatch(/await compose\([\s\S]*?template: 'customerInvite'[\s\S]*?magicLinkUrl/);
+    // The H8.3 refactored path no longer calls trySendEmail or
+    // customerInvite directly.
+    expect(src).not.toMatch(/^import \{ trySendEmail \} from ['"]\.\.\/lib\/email['"]/m);
+    expect(src).not.toMatch(/^import \{ customerInvite \} from ['"]\.\.\/lib\/email-templates['"]/m);
+  });
+
+  it('returns 302 to /app/outbound/preview/:id on the invite path (replaces 201 JSON)', () => {
+    // H8.3: the endpoint 302s to the preview page (only on the
+    // invite path — the disable path still returns JSON).
+    // We look for the compose call + the 302 in the file (the
+    // exact line anchors are brittle, so we just check that both
+    // patterns exist + the compose happens in the right block).
+    expect(src).toMatch(/await compose\([\s\S]*?return c\.redirect\(`\/app\/outbound\/preview\/\$\{composeResult\.id\}`, 303\)/);
+  });
+});
+
+describe('H8.3 — call sites that stay direct (documented exclusions)', () => {
+  it('the lost-bids re-engagement call site stays direct (deferred to H8.3.x)', () => {
+    // The lost-bids re-engagement has BCC + email_log write
+    // requirements that need a `metadata` column on
+    // outbound_emails (the variables field isn't enough for the
+    // BCC). The migration is H8.3.x polish.
+    const src = readFileSync(LOST_BIDS_PATH, 'utf-8');
+    expect(src).toMatch(/await sendEmail\(env, \{/);
+    expect(src).toMatch(/bcc: forwardingEmail \? \[forwardingEmail\] : undefined/);
+    expect(src).toMatch(/await db\.insert\(schema\.emailLog\)\.values\(\{/);
+  });
+
+  it('the customer magic link (customer.ts:312) stays direct (customer-initiated)', () => {
+    // The /api/customer/magic-link/request endpoint is
+    // customer-initiated (the customer requests a sign-in
+    // link from the public portal page). The H8 preview is for
+    // operator review-before-send; it doesn't apply to
+    // customer-initiated flows. The endpoint stays direct.
+    const src = readFileSync(CUSTOMER_PATH, 'utf-8');
+    expect(src).toMatch(/^import \{ trySendEmail \} from ['"]\.\.\/lib\/email['"]/m);
+    expect(src).toMatch(/^import \{ customerMagicLink \} from ['"]\.\.\/lib\/email-templates['"]/m);
+  });
+});

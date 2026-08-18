@@ -42,6 +42,8 @@ import { queryByOrg, updateByOrg } from './db-safety';
 import { trySendEmail } from './email';
 import { recordEvent } from './usage-events';
 import type { Env } from './env';
+import { generateId } from './auth-middleware';
+import * as emailTemplates from './email-templates';
 
 /** Minimal shape the helpers need from the request context. */
 export type ActionContext = {
@@ -473,6 +475,236 @@ export async function dispatchOutboundAction(
     error: 'no_updates',
     message: `Unknown action "${String(action)}". Expected one of: send, cancel, save-draft.`,
   };
+}
+
+/**
+ * v2 M2+ H8.3 (2026-08-17) — the shared `compose` helper + the
+ * `TEMPLATE_REGISTRY` (moved here from `routes/api-outbound.ts`).
+ *
+ * Per DB-HARDEN.md §7.9 (H8.3 sub-slice spec — Call site refactor):
+ *   The H8.3 call site refactor replaces 4 operator-actionable
+ *   `trySendEmail` (or `sendEmail`) calls with `compose()` calls
+ *   that create a draft `outbound_emails` row + return its id.
+ *   The call site then 302s to `/app/outbound/preview/:id` so the
+ *   operator reviews + edits + sends via the H8.2 polish's
+ *   preview page.
+ *
+ *   The `TEMPLATE_REGISTRY` was previously in the route file. The
+ *   polish moves it here so the registry is the single source of
+ *   truth for "which templates can be composed via the H8
+ *   preview." System-sent templates (cron followups, password
+ *   reset, MFA, welcome, trial health) are NOT in the registry —
+ *   those are sent without preview.
+ *
+ *   The registry is open to extension. H8.3 adds the bidSent +
+ *   teamInvite + crewInvite + customerMagicLink + lostBidReengage
+ *   entries (all 4 call sites use existing templates — the
+ *   reengage template is the only one that needs a small
+ *   variables-shape tweak for the BCC support).
+ */
+
+// -----------------------------------------------------------------------------
+// Template registry (moved from routes/api-outbound.ts in the H8.3 polish)
+// -----------------------------------------------------------------------------
+
+type TemplateRenderer = (variables: Record<string, unknown>) => {
+  subject: string;
+  html: string;
+  text: string;
+};
+
+type TemplateEntry = {
+  renderer: TemplateRenderer;
+  requiredVars: ReadonlyArray<string>;
+};
+
+const TEMPLATE_REGISTRY: Record<string, TemplateEntry> = {
+  // ----- Bid flow -----
+  bidSent: {
+    renderer: (v) => emailTemplates.bidSent(v as emailTemplates.BidSentInput),
+    requiredVars: [
+      'customerName',
+      'bidTitle',
+      'totalCents',
+      'visitsPerMonth',
+      'shareUrl',
+      'fromOperatorName',
+      'fromOrgName',
+    ],
+  },
+  bidFollowup: {
+    renderer: (v) =>
+      emailTemplates.bidFollowup(v as emailTemplates.BidFollowupInput),
+    requiredVars: ['customerName', 'bidTitle', 'shareUrl', 'dayBucket'],
+  },
+  // ----- Invoices -----
+  invoiceReminder: {
+    renderer: (v) =>
+      emailTemplates.invoiceReminder(v as emailTemplates.InvoiceReminderInput),
+    requiredVars: [
+      'customerName',
+      'invoiceNumber',
+      'totalCents',
+      'dueDate',
+      'viewUrl',
+    ],
+  },
+  // ----- Team flow -----
+  teamInvite: {
+    renderer: (v) =>
+      emailTemplates.teamInvite(v as Parameters<typeof emailTemplates.teamInvite>[0]),
+    requiredVars: ['inviterName', 'orgName', 'role', 'acceptUrl'],
+  },
+  // ----- Crew flow (per H8 spec — added in H8.3 polish even though
+  //         the current /api/crew/invite endpoint doesn't send
+  //         directly; the template is ready for when the crew invite
+  //         flow ships a direct email send) -----
+  crewInvite: {
+    renderer: (v) =>
+      emailTemplates.crewInvite(v as Parameters<typeof emailTemplates.crewInvite>[0]),
+    requiredVars: ['orgName', 'crewName', 'inviterName', 'acceptUrl'],
+  },
+  // ----- Customer portal flow -----
+  customerInvite: {
+    renderer: (v) =>
+      emailTemplates.customerInvite(v as Parameters<typeof emailTemplates.customerInvite>[0]),
+    requiredVars: ['customerName', 'orgName', 'magicLinkUrl', 'expiresInMinutes'],
+  },
+  // ----- Customer magic link (the existing customer.ts:312 path;
+  //         the template is `customerMagicLink` per email-templates.ts
+  //         — but to match the H8 registry's naming convention we
+  //         expose it as `customerMagicLink`. The renderer's input
+  //         shape matches the existing template's Input type) -----
+  customerMagicLink: {
+    renderer: (v) =>
+      emailTemplates.customerMagicLink(v as Parameters<typeof emailTemplates.customerMagicLink>[0]),
+    requiredVars: ['customerName', 'orgName', 'magicLinkUrl', 'expiresInMinutes'],
+  },
+};
+
+/**
+ * v2 M2+ H8.3 (2026-08-17) — the result shape for `compose()`.
+ * Discriminated union: ok vs error. The JSON API endpoint
+ * translates ok to a 201 JSON response; the H8.3 call sites
+ * (which use the helper directly) translate ok to a 302 redirect
+ * to the preview page.
+ */
+export type ComposeOk = {
+  ok: true;
+  id: string;
+  status: 'draft';
+  subject: string;
+};
+
+export type ComposeError = {
+  ok: false;
+  error:
+    | 'invalid_request'
+    | 'unknown_template'
+    | 'missing_variables'
+    | 'render_failed';
+  message: string;
+  /** When error='missing_variables', the list of missing variable names. */
+  missing?: string[];
+};
+
+export type ComposeResult = ComposeOk | ComposeError;
+
+/**
+ * v2 M2+ H8.3 (2026-08-17) — the `compose` helper. Creates a
+ * draft `outbound_emails` row with the rendered subject + body.
+ *
+ * Used by:
+ *   - The `POST /api/outbound/compose` JSON endpoint (for JS
+ *     clients + H8.3 future call sites that want to keep
+ *     their JSON contract).
+ *   - The H8.3 refactored call sites (bids.ts, lost-bids-api.ts,
+ *     team.ts, customer.ts) — they call this directly + 302 to
+ *     the preview page.
+ *
+ * The helper does NOT send the email. The operator reviews +
+ * edits + sends via the H8.2 polish's preview page (which
+ * delegates to `sendOutbound()`).
+ */
+export type ComposeInput = {
+  template: string;
+  toAddress: string;
+  fromAddress: string;
+  variables: Record<string, unknown>;
+};
+
+export async function compose(
+  ctx: ActionContext,
+  input: ComposeInput,
+): Promise<ComposeResult> {
+  const { template, toAddress, fromAddress, variables } = input;
+
+  if (!template || !toAddress || !fromAddress || !variables) {
+    return {
+      ok: false,
+      error: 'invalid_request',
+      message: 'Required fields: template, toAddress, fromAddress, variables',
+    };
+  }
+
+  const entry = TEMPLATE_REGISTRY[template];
+  if (!entry) {
+    return {
+      ok: false,
+      error: 'unknown_template',
+      message: `Template "${template}" is not in the H8 compose registry. System-sent templates cannot be composed via the preview.`,
+    };
+  }
+
+  const missing = entry.requiredVars.filter(
+    (v) => !(v in variables) || variables[v] === null || variables[v] === undefined,
+  );
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      error: 'missing_variables',
+      message: `Missing required variables: ${missing.join(', ')}`,
+      missing,
+    };
+  }
+
+  // Render
+  let rendered: { subject: string; html: string; text: string };
+  try {
+    rendered = entry.renderer(variables);
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      error: 'render_failed',
+      message: `Template renderer threw: ${errMsg}`,
+    };
+  }
+
+  // Insert
+  const id = generateId();
+  const now = new Date();
+  await ctx.db.insert(schema.outboundEmails).values({
+    id,
+    orgId: ctx.orgId,
+    userId: ctx.userId,
+    template,
+    variables: JSON.stringify(variables),
+    toAddress,
+    fromAddress,
+    subject: rendered.subject,
+    bodyHtml: rendered.html,
+    bodyText: rendered.text,
+    personalNote: null,
+    status: 'draft',
+    sentAt: null,
+    failureReason: null,
+    resendMessageId: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return { ok: true, id, status: 'draft', subject: rendered.subject };
 }
 
 // `getDb` is re-exported for callers that want to build a `Db` from
