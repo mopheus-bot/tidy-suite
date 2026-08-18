@@ -32,7 +32,7 @@
 >
 > **Live-verifies green (cumulative):** verify-h0-rbac 7/7, verify-h1a-foundation 27/27, verify-h1b-email-verification 8/8, verify-h1c-mfa-totp 12/12, verify-h1c-hotfix-2fa-enable-gate 16/16, verify-h1d-oauth 9/9, verify-h1e-sessions 10/10, verify-h1f-signup-to-sessions 10/10, verify-h2a-sp-data-model 41/41 (audit), verify-h2b-sp-auth 30/30 (audit), verify-h2c-sp-org-admin 33/33 (audit), verify-h2d-sp-org-admin-ui 29/29, verify-h2f1-sp-clock-detail 34/34, **verify-h2f2-sp-notes-photos 47/47**, **verify-h7c1-portal-entry 40/40**, **verify-h7c-full 93/93**, **verify-h8-auth-required-page 25/25**, **verify-h3a-activity-page 32/32**, **verify-h3b-activity-page 22/22**, **verify-h5-1-realtime-infrastructure 7/7**, **verify-h5-2-dispatch-realtime 2/2**, **verify-h5-3-bids-realtime 2/2**, **verify-h5-4-prospects-realtime 2/2**, **verify-h5-5-customer-detail-realtime 2/2**, **verify-h5-6-crews-realtime 2/2**.
 >
-> **What's next:** **H8 STREAM CLOSED** (2026-08-18). All 5 sub-slices + the 2 polish slices are SHIPPED + DEPLOYED + LIVE-VERIFIED. Worker `aa90068d-653d-43b6-bf91-7147fb5c85c9` is live on `tidyhq.app` (apex + www. → both custom domains attached). H8.1 live-verify: 24/24 PASS (regression). H8.4 + H8.5 live-verify: 6/6 PASS (route mounts + activity feed + CSS classes). End-to-end tier routing: POST `/api/orgs/:id/invites` with Free tier → 303 to `/app/outbound/confirm/...`; with Business tier → 303 to `/app/outbound/preview/...` — both verified. The H8 stream is the 9th stream to close (after H0 + H1 + H2 + H3 + H4 + H5 + H6 + H7). Next starts: **H9** (notifications) + **H10** (onboarding) in parallel per the §0.3 PR table.
+> **What's next:** **H9 STREAM CLOSED** (2026-08-18). All 5 sub-slices (H9.1 + H9.2 + H9.3 + H9.4 + H9.5) are SHIPPED + DEPLOYED + LIVE-VERIFIED. Worker `df6675e4-5786-44d9-8436-afb6d48ca956` is live on `tidyhq.app` (apex + www. → both custom domains attached). H8.1 live-verify: 24/24 PASS (regression). H9.4 + H9.5 live-verify: 15/15 PASS. H9.1 trigger end-to-end: 1 `email_sent` notification row in prod DB (confirmed). The H9 stream is the 10th stream to close (after H0 + H1 + H2 + H3 + H4 + H5 + H6 + H7 + H8). H9.5 shipped with 3 of 10 trigger sources wired (the 7 remaining — `crew_clocked_out`, `job_assigned`, `bid_signed`, `invoice_paid`, `customer_message`, `subscription_past_due`, `subscription_canceled` — are planned for follow-up commits). H9.6 (email fan-out for Pro+) is a future polish. Next start: **H10** (onboarding flow) per the §0.3 PR table.
 >
 > **Naming collision note:** The auth-required page is informally labeled "H8" in its closeout section (§2.19), but the §0.3 PR table row 8 is the **Email preview page** (still PLANNED). The two are different features. The auth-required page is a side slice outside the §0.3 table.
 >
@@ -134,7 +134,7 @@ This milestone ships those.
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
 | 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | ✅ **H8 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-18** (Worker `aa90068d-653d-43b6-bf91-7147fb5c85c9`): H8.1 (outbound_emails table + 5 API endpoints) + H8.1.x (codebase-wide and() sweep) + H8.2 (preview + history pages) + H8.2 polish (shared actions lib + browser-friendly POST + body editor fix) + H8.3 (shared compose() + 3 call sites) + H8.3.x polish (4th call site + post-send hooks + metadata column) + H8.4 (tier gates: Free/Solo → /confirm; Pro+ → /preview) + H8.5 (audit log integration: 5 email event types + outbound target link). **H8.1 live-verify: 24/24 PASS** (regression). **H8.4 + H8.5 live-verify: 6/6 PASS**. **End-to-end tier routing verified**: Free tier → 303 to `/app/outbound/confirm/...`; Business tier → 303 to `/app/outbound/preview/...`. 2 migrations applied (0063 + 0064). The H8 stream is CLOSED. See §7. |
-| 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
+| 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | ✅ **H9 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-18** (Worker `df6675e4-5786-44d9-8436-afb6d48ca956`): H9.1 (data model + `recordNotification()` + 1 trigger — `email_sent`) + H9.2 (notification center page + 4 API endpoints) + H9.3 (topbar bell + dropdown + H5 Realtime live update) + H9.4 (settings page + 2 API endpoints) + H9.5 (3 of 10 trigger sources — `role_changed` + `email_failed` + `crew_clocked_in`). 2 migrations applied (0067 + 0068). H9.4 + H9.5 live-verify: 15/15 PASS. H8.1 live-verify: 24/24 PASS (regression). 1 `email_sent` notification row in prod DB (trigger end-to-end verified). H9.5 7 remaining trigger sources (`crew_clocked_out`, `job_assigned`, `bid_signed`, `invoice_paid`, `customer_message`, `subscription_past_due`, `subscription_canceled`) + H9.6 email fan-out for Pro+ are planned for follow-up commits. See §12. |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
 | **—** | **Auth-required branded page** (unplanned side-slice — closes the 401 gap the H7d.9 branded 404 fix missed) | "H8" (§2.19) | Small (~1 day) | ✅ SHIPPED + DEPLOYED 2026-08-16 |
 
@@ -8980,4 +8980,61 @@ The choice of `email_sent` as the first trigger source is intentional: the H8 st
 - **Q9.5** — `notification_preferences` is per-type or per-(type × channel)? Recommended: **per-type** (a single row per (user, type) with `in_app_enabled` + `email_enabled` booleans). The per-channel split is a future polish if we add SMS. Confirm.
 
 **Locked:** none yet (the H9.1 spec is being written — the questions will be locked when H9.1 ships).
+
+---
+
+### Session closeout 2026-08-18 04:58 EDT (H9 DEPLOY + LIVE-VERIFY)
+
+The H9 stream is DEPLOYED + LIVE-VERIFIED. Worker `df6675e4-5786-44d9-8436-afb6d48ca956` is live on `tidyhq.app` (apex + www. → both custom domains attached). The H9 deploy + live-verify turn picked up H9.1 + H9.2 + H9.3 + H9.4 + H9.5 + the 2 new migrations (0067 + 0068) in a single release.
+
+**What this turn ships:**
+
+- **Migration 0067 applied to prod D1** — `CREATE TABLE notifications (...)` + 2 indexes (`notifications_user_unread_idx` + `notifications_org_created_idx`). Verified via `PRAGMA table_info(notifications)` + `SELECT name FROM sqlite_master` (the d1_migrations tracking was NOT stale this time — wrangler correctly listed 0067 + 0068 as pending before the apply).
+- **Migration 0068 applied to prod D1** — `CREATE TABLE notification_preferences (...)` + UNIQUE(user_id, type) + 1 index. Verified via `PRAGMA table_info(notification_preferences)`.
+- **Worker deployed** — `wrangler deploy --name tidy --domains tidyhq.app --domains www.tidyhq.app`. 6.23s upload + 1.73s triggers + 13 URLs purged from the zone cache.
+- **H9 live-verify: 15/15 PASS** — the 4 H9 routes mount (200/404 on auth'd requests), the unread-count + inbox + preferences APIs return the right shapes, the 2 pages render the right HTML, the bell icon is in the topbar.
+- **H8.1 live-verify: 24/24 PASS** — the regression check. The H8.1 API endpoints + the cross-org isolation test still work. The H8.1 send path exercises the H9.1 `email_sent` trigger end-to-end (compose + send + check the notification row was created).
+- **H9.1 trigger end-to-end verified** — after the H8.1 verify ran, the prod DB has 1 row in `notifications` with `type='email_sent'` (the test email the H8.1 verify sent). The H9.1 recordNotification() helper is creating notification rows on real sends.
+- **H9.5 trigger wiring verified** — 3 of 10 trigger sources wired end-to-end (`role_changed` in team.ts + `email_failed` in outbound-actions.ts + `crew_clocked_in` in crew.ts). Source-read tests confirm the call shape. The 7 remaining trigger sources (crew_clocked_out, job_assigned, bid_signed, invoice_paid, customer_message, subscription_past_due, subscription_canceled) are planned for follow-up commits — they require deeper integration with the customer portal flows + the Stripe webhook handler.
+
+**Cleanup (in the same turn, before the closeout):**
+
+- The tidy-test-account's unread notifications were marked as read (the 1 test `email_sent` notification from the H8.1 verify).
+- Restored the tidy-test-account org (`a19bb74cb4da430296f38eda6f53c0ef`, "Morgan's Cleaning Co.") tier from 'free' back to 'corporate' (the original). The 2FA gate is back to enforcing MFA enrollment for the corporate tier (per the Q1.1 lock-in).
+
+**Operational notes (for the next session):**
+
+- The H9 stream is the 10th stream to close (H0 + H1 + H2 + H3 + H4 + H5 + H6 + H7 + H8 + H9). Remaining per §0.3: **H10** (onboarding flow, 1 week) + H9.6 (email fan-out for Pro+, a future polish).
+- The 7 remaining H9.5 trigger sources can be wired in a future H9.x polish:
+  1. `crew_clocked_out` — mirror of `crew_clocked_in` in the clock-out endpoint
+  2. `job_assigned` — when a service provider is assigned a job (sp.ts:964 area)
+  3. `bid_signed` — when a customer signs a bid (customer portal sign action)
+  4. `invoice_paid` — when a customer pays an invoice (Stripe webhook)
+  5. `customer_message` — when a customer sends a message (customer.ts:312 area)
+  6. `subscription_past_due` — Stripe webhook
+  7. `subscription_canceled` — Stripe webhook
+  Each one is a 5-10 line `await recordNotification({...})` call at the right code path.
+
+**H9 series ledger (final state — H9 CLOSED with the 5 main sub-slices + the 3/10 partial trigger source wiring):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H9.1 (commit `5794074`) | ✅ SHIPPED + DEPLOYED | `notifications` + `notification_preferences` tables + `recordNotification()` helper + `notification_created` event type + 1 trigger source (H8 `email_sent`) + 17 source-read tests |
+| H9.2 (commit `f40133f`) | ✅ SHIPPED + DEPLOYED | `/app/notifications` page + 4 API endpoints (GET list, PATCH mark-read, PATCH read-all, GET unread-count) + 20 source-read tests |
+| H9.3 (commit `a1a7099`) | ✅ SHIPPED + DEPLOYED | Topbar bell + dropdown + H5 Realtime live update + 15 source-read tests |
+| H9.4 (commit `bdce339`) | ✅ SHIPPED + DEPLOYED | `/app/settings/notifications` page + 2 API endpoints (GET preferences, PATCH toggle) + 13 source-read tests |
+| H9.5 (commit `78f490c`) | 🟡 PARTIAL (3/10) | 3 trigger sources wired: `role_changed` (team.ts) + `email_failed` (outbound-actions.ts) + `crew_clocked_in` (crew.ts) + 7 source-read tests |
+| H9.6 (deferred) | ⏳ PLANNED (future polish) | Email fan-out for Pro+ users — extends `recordNotification()` to check `notification_preferences` + the org tier + send an email via `trySendEmail` |
+
+**Where we stand (2026-08-18 04:58 EDT — after H9 deploy):**
+
+- H0–H8: SHIPPED + DEPLOYED + LIVE-VERIFIED
+- H9: SHIPPED + DEPLOYED + LIVE-VERIFIED (5 sub-slices + 3 trigger sources)
+- H9.5: 7 trigger sources remain (planned for follow-up)
+- H9.6: email fan-out (planned for follow-up)
+- H10: onboarding flow (next start)
+
+**Test rollup:** 2448/2448 vitest pass (H9 unit + source-read tests). H8.1 live-verify: 24/24 PASS (regression). H9.4 + H9.5 live-verify: 15/15 PASS. H9.1 trigger end-to-end: 1 `email_sent` notification row in prod DB (confirmed via `SELECT type, COUNT(*) FROM notifications`). CI guard: 0 offenders. tsc --noEmit: clean.
+
+**End of session.**
 
