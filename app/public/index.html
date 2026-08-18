@@ -7,20 +7,20 @@
   <meta name="theme-color" content="#241538" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
 
-  <title>TidySuite — From building walk-through to signed proposal in 20 minutes.</title>
-  <meta name="description" content="TidySuite is the bidding engine all cleaning companies actually want. From building walk-through to signed proposal in 20 minutes. Private beta open." />
+  <title>TidySuite — Built for the modern cleaning business.</title>
+  <meta name="description" content="TidySuite is the modern janitorial business OS — built for cleaning companies with teams, customers, and contracts. Send bids, sign contracts, run crews, get paid. The Solo plan is $19/mo, Pro $39/mo, Business $69/mo, Corporate $119 floor + $1.50/user beyond 100. Free tier: 10 bids, 15 customers, forever. 14-day trial. No card needed." />
 
   <link rel="canonical" href="https://tidyhq.app/" />
 
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="TidySuite — From building walk-through to signed proposal in 20 minutes." />
-  <meta property="og:description" content="TidySuite is the bidding engine all cleaning companies actually want. From building walk-through to signed proposal in 20 minutes." />
+  <meta property="og:title" content="TidySuite — Built for the modern cleaning business." />
+  <meta property="og:description" content="Send bids, sign contracts, run crews, get paid. The modern janitorial business OS — for the operator who is the business and the operator who runs it. From $19/mo. Free tier included." />
   <meta property="og:url" content="https://tidyhq.app/" />
   <meta property="og:site_name" content="TidySuite" />
   <meta property="og:image" content="https://tidyhq.app/imgs/og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="TidySuite — From building walk-through to signed proposal in 20 minutes." />
+  <meta property="og:image:alt" content="TidySuite — Built for the modern cleaning business." />
 
   <meta name="twitter:card" content="summary_large_image" />
 
@@ -32,8 +32,8 @@
     updating this meta tag in the same commit.
   -->
   <meta name="tidy-intake-token" content="2Sx8OQ-Z9FPig-Mr9Q5ioiTRH29oIcKn" />
-  <meta name="twitter:title" content="TidySuite — From building walk-through to signed proposal in 20 minutes." />
-  <meta name="twitter:description" content="TidySuite is the bidding engine all cleaning companies actually want." />
+  <meta name="twitter:title" content="TidySuite — Built for the modern cleaning business." />
+  <meta name="twitter:description" content="Send bids, sign contracts, run crews, get paid. From $19/mo. Free tier included." />
 
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
 
@@ -56,13 +56,14 @@
     "applicationCategory": "BusinessApplication",
     "applicationSubCategory": "Janitorial and Commercial Cleaning Business Management Software",
     "operatingSystem": "Web",
-    "description": "TidySuite is the bidding engine all cleaning companies actually want. From building walk-through to signed proposal in 20 minutes.",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD",
-      "description": "Free tier available. Solo starts at $24/mo."
-    }
+    "description": "TidySuite is the modern janitorial business OS — built for cleaning companies with teams, customers, and contracts. Send bids, sign contracts, run crews, get paid.",
+    "offers": [
+      { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "1 user, 10 bids/mo, 15 customers, forever." },
+      { "@type": "Offer", "name": "Solo", "price": "19", "priceCurrency": "USD", "description": "$19/mo. Up to 2 users, 25 bids/mo, 20 customers, 5 contracts, branded share, manual invoicing." },
+      { "@type": "Offer", "name": "Pro", "price": "39", "priceCurrency": "USD", "description": "$39/mo. Up to 5 users, 75 bids/mo, AI drafting on every bid, autopay, Owner's Dashboard." },
+      { "@type": "Offer", "name": "Business", "price": "69", "priceCurrency": "USD", "description": "$69/mo. Up to 20 users, crews + dispatch, Schedule Lite, Customer Portal Lite, AI on every bid, own email domain, white-glove onboarding." },
+      { "@type": "Offer", "name": "Corporate", "price": "119", "priceCurrency": "USD", "description": "$119/mo floor + $1.50/user beyond 100. 100+ users, MFA, OIDC + SAML SSO, Customer Portal Pro, custom branding, public API, dedicated CSM." }
+    ]
   }
   </script>
 
@@ -1442,6 +1443,155 @@
       .site-footer { padding: 48px 0 32px; }
       .footer-row { flex-direction: row; justify-content: center; }
     }
+
+    /* ---------- FOUR PILLARS ---------- */
+    .pillar-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+    @media (max-width: 900px) {
+      .pillar-grid { grid-template-columns: 1fr; }
+    }
+    .pillar-card {
+      background: var(--paper);
+      border: 1px solid rgba(36, 21, 56, 0.10);
+      border-radius: 20px;
+      padding: 40px 36px 32px;
+      position: relative;
+      color: var(--ink);
+      box-shadow:
+        0 0 36px 4px var(--primary-shine),
+        0 4px 12px rgba(0, 0, 0, 0.30);
+    }
+    .pillar-num {
+      font-family: 'Fraunces', serif;
+      font-size: 56px;
+      font-weight: 300;
+      color: var(--primary);
+      line-height: 1;
+      margin-bottom: 24px;
+      display: block;
+    }
+    .pillar-card h3 {
+      color: var(--ink);
+      font-size: 28px;
+      margin: 0 0 12px;
+      font-weight: 500;
+    }
+    .pillar-card p {
+      color: var(--ink-3);
+      font-size: 16px;
+      line-height: 1.6;
+      margin: 0 0 20px;
+    }
+    .pillar-list {
+      list-style: none;
+      padding: 0;
+      margin: 16px 0 0;
+      border-top: 1px solid rgba(36, 21, 56, 0.08);
+      padding-top: 16px;
+    }
+    .pillar-list li {
+      color: var(--ink-3);
+      font-size: 15px;
+      padding: 6px 0;
+      padding-left: 20px;
+      position: relative;
+    }
+    .pillar-list li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 14px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      opacity: 0.7;
+    }
+
+    /* ---------- WHY TIDY (competitive comparison) ---------- */
+    .why-tidy-table {
+      font-size: 14px;
+    }
+    .why-tidy-table th,
+    .why-tidy-table td {
+      padding: 14px 16px;
+    }
+    .why-tidy-table th { font-size: 13px; }
+    .why-tidy-table .col-tier { color: var(--amber); font-weight: 600; }
+    .why-tidy-table .col-price { color: var(--paper-3); font-weight: 400; font-size: 12px; }
+    .why-tidy-table .featured-col { background: rgba(232, 184, 71, 0.08); }
+
+    /* ---------- TRUST SIGNALS ---------- */
+    .trust-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .trust-grid { grid-template-columns: 1fr; }
+    }
+    .trust-card {
+      background: var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 16px;
+      padding: 32px 28px;
+      color: var(--paper);
+    }
+    .trust-card-num {
+      font-family: 'Fraunces', serif;
+      font-size: 36px;
+      font-weight: 300;
+      color: var(--amber);
+      line-height: 1;
+      margin-bottom: 20px;
+      display: block;
+    }
+    .trust-card h3 {
+      color: var(--paper);
+      font-size: 20px;
+      margin: 0 0 10px;
+      font-weight: 500;
+    }
+    .trust-card p {
+      color: var(--paper-2);
+      font-size: 15px;
+      line-height: 1.55;
+      margin: 0;
+    }
+
+    /* ---------- BOTTOM CTA BANNER ---------- */
+    .cta-banner {
+      background:
+        radial-gradient(ellipse 60% 80% at 50% 50%, var(--primary-shine), transparent 70%),
+        var(--ink-2);
+      border: 1px solid var(--rule);
+      border-radius: 20px;
+      padding: 64px 48px;
+      text-align: center;
+      color: var(--paper);
+    }
+    .cta-banner h2 {
+      color: var(--paper);
+      margin: 0 0 12px;
+    }
+    .cta-banner p {
+      color: var(--paper-2);
+      font-size: 18px;
+      line-height: 1.55;
+      max-width: 60ch;
+      margin: 0 auto 24px;
+    }
+
+    /* ---------- MOCKUP CARD WIDE + TALL (for the Three Apps grid) ---------- */
+    .mockup-card-wide { grid-column: span 2; }
+    .mockup-card-tall { grid-row: span 2; }
+    @media (max-width: 900px) {
+      .mockup-card-wide { grid-column: span 1; }
+      .mockup-card-tall { grid-row: span 1; }
+    }
   </style>
 </head>
 <body>
@@ -1474,35 +1624,35 @@
       <div class="hero-overlay"></div>
       <div class="wrap hero-inner">
         <div>
-          <span class="eyebrow hero-eyebrow">Private beta · apply to join</span>
+          <span class="eyebrow hero-eyebrow">TidySuite v2 · Public launch</span>
           <h1 class="hero-headline">
-            <span class="word">From</span> <span class="word">building</span> <span class="word">walk-through</span> <span class="word">to</span><br>
-            <span class="word">signed</span> <span class="word">proposal</span> <span class="word">in</span> <span class="word"><em>20</em></span> <span class="word">minutes.</span>
+            <span class="word">Tidy:</span> <span class="word">built</span> <span class="word">for</span> <span class="word">the</span><br>
+            <span class="word"><em>modern</em></span> <span class="word">cleaning</span> <span class="word">business.</span>
           </h1>
           <p class="lede" style="margin-top: 28px;">
-            TidySuite is the bidding engine all cleaning companies actually want.
+            Send bids, sign contracts, run crews, get paid. The modern janitorial business OS — for the operator who is the business and the operator who runs it.
           </p>
           <div class="hero-cta-row">
-            <a class="btn-primary" href="#beta">
-              Join the private beta
+            <a class="btn-primary" href="/trial">
+              Start free trial
               <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
             </a>
-            <a class="btn-secondary" href="#how">
-              See how it works
+            <a class="btn-secondary" href="#three-apps">
+              See it in action
             </a>
           </div>
           <div class="hero-stats">
             <div>
-              <div class="hero-stat-num">&lt;20m</div>
-              <div class="hero-stat-label">From walk-through to sent PDF</div>
-            </div>
-            <div>
-              <div class="hero-stat-num">5</div>
-              <div class="hero-stat-label">Beta operators (free forever)</div>
-            </div>
-            <div>
-              <div class="hero-stat-num">$24</div>
+              <div class="hero-stat-num">$19</div>
               <div class="hero-stat-label">Solo, per month</div>
+            </div>
+            <div>
+              <div class="hero-stat-num">$39</div>
+              <div class="hero-stat-label">Pro · most popular</div>
+            </div>
+            <div>
+              <div class="hero-stat-num">$119+</div>
+              <div class="hero-stat-label">Corporate, $1.50/user beyond 100</div>
             </div>
           </div>
         </div>
@@ -1515,9 +1665,10 @@
       <div class="wrap">
         <div class="trust-row">
           <span class="trust-item"><span class="trust-dot"></span> Built for cleaning operators</span>
-          <span class="trust-item"><span class="trust-dot"></span> Bid in under 20 minutes</span>
+          <span class="trust-item"><span class="trust-dot"></span> From $19/mo · Free tier included</span>
           <span class="trust-item"><span class="trust-dot"></span> Agency-grade proposals</span>
           <span class="trust-item"><span class="trust-dot"></span> Mobile-first PWA</span>
+          <span class="trust-item"><span class="trust-dot"></span> SOC 2 / GDPR ready</span>
         </div>
       </div>
     </div>
@@ -1606,75 +1757,80 @@
       <div class="wrap">
         <div class="section-head reveal">
           <span class="eyebrow">How it works</span>
-          <h2 style="margin-top: 24px;">Three steps.<br>Under fifteen minutes.</h2>
+          <h2 style="margin-top: 24px;">Four steps.<br>From walk-through to signed proposal.</h2>
         </div>
         <div class="steps">
           <div class="step reveal">
             <span class="step-num">STEP 01</span>
-            <h3>Tell us about the building.</h3>
-            <p>Address, square footage, number of rooms, surfaces, frequency. For residential: bedrooms, bathrooms, add-ons. TidySuite stores it; you'll never type it twice.</p>
+            <h3>Add the customer.</h3>
+            <p>Address, square footage, rooms, surfaces, frequency. TidySuite stores it. You'll never type it twice.</p>
           </div>
           <div class="step reveal">
             <span class="step-num">STEP 02</span>
-            <h3>TidySuite does the math.</h3>
-            <p>Your price profile → workloading + consumables + price + margin. Adjust on the fly. Compare two profiles side by side. The bid drafts itself.</p>
+            <h3>Generate the bid.</h3>
+            <p>Pick a price profile. AI drafts the bid. You tweak the line items. The math stops being a guess — and the PDF is ready in seconds.</p>
           </div>
           <div class="step reveal">
             <span class="step-num">STEP 03</span>
-            <h3>Send the PDF. Track the bid. Reopen the lost one.</h3>
-            <p>Branded proposal lands in their inbox. You see when they open it. Stale-bid follow-up auto-fires at day 3, 7, 14. Win, lose, or no-answer — and if it's a loss, one click reopens it as a fresh draft with all the line items and history intact.</p>
+            <h3>Preview the email. Send.</h3>
+            <p>Every email renders in a preview pane before it leaves. You see exactly what your customer sees. Branded, tracked, day 3 / 7 / 14 follow-up auto-fires.</p>
+          </div>
+          <div class="step reveal">
+            <span class="step-num">STEP 04</span>
+            <h3>They sign from theirs.</h3>
+            <p>The customer opens the bid on their phone. Signs in two taps. The contract is created. The visit hits the schedule. You didn't move.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ INSIDE TIDY (real product screenshots) ============ -->
-    <section id="inside">
+    <!-- ============ INSIDE TIDY (3 dashboards — real product screenshots) ============ -->
+    <section id="three-apps">
       <div class="wrap">
         <div class="section-head reveal">
-          <span class="eyebrow">Inside TidySuite</span>
-          <h2 style="margin-top: 24px;">Real product.<br>Not wireframes.</h2>
-          <p class="lede" style="margin-top: 20px;">Actual interface screenshots from the build. No mockups dressed up as a product.</p>
+          <span class="eyebrow">Three apps, one product</span>
+          <h2 style="margin-top: 24px;">One product. Three apps.<br>One for you. One for your crew. One for your customer.</h2>
+          <p class="lede" style="margin-top: 20px;">The org app for the operator. The crew app for the field. The portal for the customer. Each scoped to the role, mobile-first, with a real-time surface.</p>
         </div>
         <div class="mockup-grid">
-          <figure class="mockup-card reveal">
+          <figure class="mockup-card mockup-card-wide reveal">
             <div class="mockup-img-wrap">
-              <img src="./imgs/pdf.png" alt="TidySuite branded PDF proposal interface" loading="lazy" onerror="this.style.display='none'" />
+              <img src="./imgs/shot-light-dashboard.png" alt="TidySuite org app dashboard — bid pipeline, today's visits, morning brief" loading="lazy" onerror="this.style.display='none'" />
             </div>
             <figcaption>
-              <span class="mockup-label">Branded PDF proposal</span>
-              <span class="mockup-sub">The artifact that closes the deal.</span>
-              <span class="mockup-meta">v0.8 · GENERATED FROM A REAL BID</span>
+              <span class="mockup-label">Org app · <code>/app</code></span>
+              <span class="mockup-sub">The operator's home. Pipeline, today's visits, the morning brief, real-time updates.</span>
+              <span class="mockup-meta">DASHBOARD · DARK PURPLE UI · MOBILE-FIRST</span>
+            </figcaption>
+          </figure>
+          <figure class="mockup-card mockup-card-tall reveal">
+            <div class="mockup-img-wrap">
+              <img src="./imgs/illus-prospects-2k.png" alt="TidySuite Prospects overview — pipeline funnel, active bids, recent activity" loading="lazy" onerror="this.style.display='none'" />
+            </div>
+            <figcaption>
+              <span class="mockup-label">Prospects overview · <code>/app/prospects</code></span>
+              <span class="mockup-sub">Pipeline funnel, active bids, recent activity. Five states. Lost bids reopen as drafts.</span>
+              <span class="mockup-meta">DRAFT → SENT → VIEWED → WON / LOST</span>
             </figcaption>
           </figure>
           <figure class="mockup-card reveal">
             <div class="mockup-img-wrap">
-              <img src="./imgs/illus-pipeline-2k-tilted.png" alt="TidySuite bid pipeline dashboard" loading="lazy" onerror="this.style.display='none'" />
+              <img src="./imgs/illus-customers-2k.png" alt="TidySuite Customers overview — outstanding invoices, active visits, top customers" loading="lazy" onerror="this.style.display='none'" />
             </div>
             <figcaption>
-              <span class="mockup-label">Bid pipeline</span>
-              <span class="mockup-sub">Five states. Lost bids reopen as drafts.</span>
-              <span class="mockup-meta">v0.8 · DRAFT → SENT → VIEWED → WON / LOST</span>
+              <span class="mockup-label">Customers overview · <code>/app/customers</code></span>
+              <span class="mockup-sub">Outstanding invoices, active visits this week, top customers, recent comms.</span>
+              <span class="mockup-meta">CONTRACTS · INVOICES · AUTOPAY</span>
             </figcaption>
           </figure>
           <figure class="mockup-card reveal">
             <div class="mockup-img-wrap">
-              <img src="./imgs/illus-bids-2k-tilted.png" alt="TidySuite bid calculator with per-user pricing math" loading="lazy" onerror="this.style.display='none'" />
+              <img src="./imgs/illus-team-2k.png" alt="TidySuite Team overview — clocked-in members, this week's hours, recent activity" loading="lazy" onerror="this.style.display='none'" />
             </div>
             <figcaption>
-              <span class="mockup-label">Bid calculator</span>
-              <span class="mockup-sub">Per-user math. The right price, in minutes.</span>
-              <span class="mockup-meta">v0.8 · PRODUCTIVITY × LABOR × OVERHEAD</span>
-            </figcaption>
-          </figure>
-          <figure class="mockup-card reveal">
-            <div class="mockup-img-wrap">
-              <img src="./imgs/invoice.png" alt="TidySuite branded invoice with QR code payment" loading="lazy" onerror="this.style.display='none'" />
-            </div>
-            <figcaption>
-              <span class="mockup-label">Branded invoice</span>
-              <span class="mockup-sub">From a won bid to a paid invoice.</span>
-              <span class="mockup-meta">v0.8 · ONE-CLICK PAYMENT LINK</span>
+              <span class="mockup-label">Team overview · <code>/app/team</code></span>
+              <span class="mockup-sub">Clocked-in now, this week's hours, recent members. Crews + dispatch + Schedule.</span>
+              <span class="mockup-meta">ROSTER · CREWS · DISPATCH · TIMESHEET</span>
             </figcaption>
           </figure>
         </div>
@@ -1742,21 +1898,74 @@
       </div>
     </section>
 
+    <!-- ============ FOUR PILLARS ============ -->
+    <section id="pillars">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">What's in v2</span>
+          <h2 style="margin-top: 24px;">The four things that make TidySuite the modern one.</h2>
+          <p class="lede" style="margin-top: 20px;">The legacy tools were built for paper. TidySuite was built for the operator's phone, the customer's phone, and the security team. The four pillars are why.</p>
+        </div>
+        <div class="pillar-grid">
+          <div class="pillar-card reveal">
+            <span class="pillar-num">01</span>
+            <h3>Modern UX</h3>
+            <p>Mobile-first, real-time, role-aware. Your team works from their phones, not a desk. The first janitorial SaaS that doesn't feel like 2010.</p>
+            <ul class="pillar-list">
+              <li>Real-time updates (no refresh)</li>
+              <li>Notification center</li>
+              <li>Mobile-first PWA, install to homescreen</li>
+            </ul>
+          </div>
+          <div class="pillar-card reveal">
+            <span class="pillar-num">02</span>
+            <h3>Premium security</h3>
+            <p>RBAC with 7 roles. Mandatory MFA on Corporate. OIDC SSO with Google, Okta, Azure. SAML SSO via Cloudflare Access. Immutable audit log for every action.</p>
+            <ul class="pillar-list">
+              <li>7-role RBAC (Owner / Admin / Manager / Accountant / Member / Crew / Viewer)</li>
+              <li>MFA + OIDC SSO on every tier; SAML on Corporate</li>
+              <li>Immutable audit log, per-request</li>
+            </ul>
+          </div>
+          <div class="pillar-card reveal">
+            <span class="pillar-num">03</span>
+            <h3>Customer-facing</h3>
+            <p>Your customers sign from their phone, on a branded portal with your logo. Your crew clocks in from theirs. The portal is real — not a "view your invoice" link that 404s.</p>
+            <ul class="pillar-list">
+              <li>Customer Portal Lite (Business+) — bid + invoice + schedule</li>
+              <li>Customer Portal Pro (Corporate) — your branding, your domain</li>
+              <li>Service provider app (crew clock-in from phone)</li>
+            </ul>
+          </div>
+          <div class="pillar-card reveal">
+            <span class="pillar-num">04</span>
+            <h3>AI for operators</h3>
+            <p>TidySuite drafts the bid so you don't have to. Smart re-engagement for lost bids. AI is on Pro, Business, and Corporate — not gated to the top tier.</p>
+            <ul class="pillar-list">
+              <li>AI drafting on every bid (Pro+Business+Corporate)</li>
+              <li>Smart re-engagement for lost bids</li>
+              <li>Email preview before every send</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ FEATURES BENTO ============ -->
     <section id="features">
       <div class="wrap">
         <div class="section-head reveal">
-          <span class="eyebrow">What's in v1</span>
-          <h2 style="margin-top: 24px;">Everything you need to land the work.</h2>
-          <p class="lede" style="margin-top: 20px;">We cut 30% of what the legacy tools ship. We went deep on the rest.</p>
+          <span class="eyebrow">Main features</span>
+          <h2 style="margin-top: 24px;">The workhorse features — the ones you'll use every day.</h2>
+          <p class="lede" style="margin-top: 20px;">Bid generator. Pipeline. Dispatch + team management. The features that close more work and run a tighter operation.</p>
         </div>
         <div class="bento">
           <div class="bento-card large reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h14M3 10h14M3 14h10"/></svg>
             </div>
-            <h3>Per-user price profiles</h3>
-            <p>5+ profiles per account. Commercial and residential task taxonomies, both ready. What-if comparison built in.</p>
+            <h3>Bid generator + AI drafting</h3>
+            <p>Per-user price profiles. AI drafts the bid from a customer record. What-if comparison. The right price, in minutes — not hours.</p>
             <span class="feature-pill">FLAGSHIP</span>
           </div>
           <div class="bento-card small reveal">
@@ -1764,7 +1973,7 @@
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v14M5 17h10M9 6h6M9 10h6M9 14h4"/></svg>
             </div>
             <h3>Branded PDFs</h3>
-            <p>Cover, line items, workloading math, terms, signature. Looks like an agency.</p>
+            <p>Cover, line items, workloading math, terms, signature. Looks like an agency. The artifact that closes the deal.</p>
           </div>
           <div class="bento-card medium reveal">
             <div class="feature-icon" aria-hidden="true">
@@ -1777,37 +1986,36 @@
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><circle cx="14" cy="13" r="3"/><path d="M2 17c0-2.8 2.2-5 5-5s5 2.2 5 5M11 4c2.8 0 5 2.2 5 5"/></svg>
             </div>
-            <h3>CRM, no bloat</h3>
-            <p>Customers from won bids. Prospects from your intake form. Kanban pipeline. Notes, contacts, basic email log. That's it.</p>
+            <h3>Dispatch + team management</h3>
+            <p>Crews, dispatch, schedule, timesheet. The team operator's full toolkit — assign a job, clock in from a phone, see the week at a glance.</p>
           </div>
           <div class="bento-card medium reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="M3 9h14M6 13h2"/></svg>
             </div>
-            <h3>Invoicing + Stripe</h3>
+            <h3>Invoicing + autopay</h3>
             <p>Auto-generated from a won bid. Branded invoice PDF. Card payments. Pay-by-link, no login required for the customer.</p>
           </div>
           <div class="bento-card medium reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 4 4-4 5 4M3 12l5 4 4-4 5 4"/></svg>
             </div>
-            <h3>Auto follow-up</h3>
-            <p>Day 3, 7, 14 stale-bid nudge. You write the email once; TidySuite sends it.</p>
+            <h3>Auto follow-up + re-engagement</h3>
+            <p>Day 3, 7, 14 stale-bid nudge. You write the email once; TidySuite sends it. Lost bid → draft, one click. No retyping.</p>
           </div>
           <div class="bento-card small reveal">
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="8" height="16" rx="1.5"/><path d="M9 5h2M9 15h2"/></svg>
             </div>
-            <h3>Mobile-first PWA</h3>
-            <p>Works on any device. Install to homescreen. No app store. No downloads.</p>
+            <h3>Native e-sign</h3>
+            <p>1 envelope per signed bid, every tier. DocuSeal-powered. ESIGN/UETA-compliant. No per-envelope fees — fixed cost on our end, passed through.</p>
           </div>
-          <div class="bento-card large tease reveal">
+          <div class="bento-card small reveal">
             <div class="feature-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h16v10H2zM2 9h16M6 13h2M11 13h5"/></svg>
             </div>
-            <h3>And we're not done.</h3>
-            <p>Scheduling, timekeeping, checklists, QC inspections, and more bidding modules (carpet, windows, post-construction) are all on the v2/v3 roadmap. We ship them when the beta cohort tells us to.</p>
-            <span class="feature-pill">V2 / V3</span>
+            <h3>Customer portal</h3>
+            <p>Business+: your customers sign + view their own data. Corporate: your branding, your domain. The "your customer signs from theirs" promise, real.</p>
           </div>
         </div>
       </div>
@@ -1819,9 +2027,9 @@
         <div class="section-head reveal">
           <span class="eyebrow">Pricing</span>
           <h2 style="margin-top: 24px;">Public. Transparent.<br>No "request a demo" gate.</h2>
-          <p class="lede" style="margin-top: 20px;">The free tier is a real free tier — you can stay free forever at low volume. Pay when TidySuiteOS earns its keep.</p>
+          <p class="lede" style="margin-top: 20px;">The free tier is a real free tier — 10 bids, 15 customers, forever. Pay when TidySuite earns its keep.</p>
         </div>
-        <p style="font-size: 13px; color: var(--paper-3); margin-top: -32px; margin-bottom: 32px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.04em;">Two categories, five tiers. Free is a real free tier. The 14-day trial unlocks the kitchen sink for each category. <a href="/pricing" style="color: var(--paper); text-decoration: underline; text-underline-offset: 2px;">See full pricing</a>.</p>
+        <p style="font-size: 13px; color: var(--paper-3); margin-top: -32px; margin-bottom: 32px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.04em;">Two categories, five tiers. The 14-day trial unlocks the kitchen sink for each category. <a href="/pricing" style="color: var(--paper); text-decoration: underline; text-underline-offset: 2px;">See full pricing</a>.</p>
         <div class="pricing">
           <div class="price-card reveal">
             <div class="price-tier">Free</div>
@@ -1829,47 +2037,45 @@
             <div class="price-annual">Forever-free at low volume</div>
             <ul class="price-features">
               <li>1 user · 1 Team · 1 price profile</li>
-              <li>3 bids / month · 5 customers</li>
-              <li>E-sign (unlimited)</li>
+              <li><strong>10 bids / month · 15 customers</strong></li>
+              <li>E-sign (1 per signed bid)</li>
               <li>Print-and-sign PDFs + TidySuite brand emails</li>
             </ul>
             <a class="price-cta" href="/app?mode=signup&amp;tier=free">Start on Free</a>
           </div>
           <div class="price-card reveal">
             <div class="price-tier">Solo</div>
-            <div class="price-amount"><span class="num">$24</span><span class="per">/mo</span></div>
+            <div class="price-amount"><span class="num">$19</span><span class="per">/mo</span></div>
             <div class="price-annual">Monthly billing · annual coming in v2</div>
             <ul class="price-features">
-              <li>1 user · 1 Team · 1 price profile</li>
-              <li>25 bids / month · 20 customers</li>
-              <li>E-sign (1 per signed bid)</li>
-              <li>Branded share links + view tracking</li>
+              <li><strong>Up to 2 users</strong> · 1 Team · 1 price profile</li>
+              <li>25 bids / month · 20 customers · 5 contracts</li>
+              <li>E-sign (1 per signed bid) + branded share links</li>
               <li>Concierge support (M–F)</li>
             </ul>
             <a class="price-cta" href="/app?mode=signup&amp;tier=solo">Start on Solo</a>
           </div>
           <div class="price-card featured reveal">
             <div class="price-tier">Pro</div>
-            <div class="price-amount"><span class="num">$59</span><span class="per">/mo</span></div>
+            <div class="price-amount"><span class="num">$39</span><span class="per">/mo</span></div>
             <div class="price-annual">Monthly billing — annual coming in v2</div>
             <ul class="price-features">
-              <li>Up to 5 users · 1 Team</li>
-              <li>75 bids / month · 50 customers</li>
-              <li>AI drafting on every bid</li>
-              <li>50 recurring contracts + autopay</li>
-              <li>The morning brief (in-app + email)</li>
+              <li>Up to 5 users · 1 Team · 3 price profiles</li>
+              <li>75 bids / month · 50 customers · 50 contracts</li>
+              <li><strong>AI drafting on every bid</strong></li>
+              <li>Autopay + the morning brief + Owner's Dashboard</li>
             </ul>
             <a class="price-cta" href="/pricing">See full pricing</a>
           </div>
           <div class="price-card reveal">
             <div class="price-tier">Business</div>
-            <div class="price-amount"><span class="num">$99</span><span class="per">/mo</span></div>
+            <div class="price-amount"><span class="num">$69</span><span class="per">/mo</span></div>
             <div class="price-annual">14-day trial · monthly billing</div>
             <ul class="price-features">
-              <li>Up to 20 users · 1–5 Teams</li>
-              <li>200 bids / month · 150 customers</li>
-              <li>250 recurring contracts + autopay</li>
-              <li>White-glove onboarding (1–2h with the team)</li>
+              <li>Up to 20 users · 1–5 Teams · 20 price profiles</li>
+              <li>200 bids / month · 150 customers · 250 contracts</li>
+              <li>Crews + dispatch + Schedule Lite + Customer Portal Lite</li>
+              <li><strong>AI on every bid</strong> + white-glove onboarding</li>
               <li>Your own email domain (DKIM/SPF verified)</li>
             </ul>
             <a class="price-cta" href="/pricing">See full pricing</a>
@@ -1878,45 +2084,85 @@
       </div>
     </section>
 
-    <!-- ============ BETA RECRUITMENT ============ -->
-    <section id="beta">
+    <!-- ============ WHY TIDY (competitive comparison) ============ -->
+    <section id="why-tidy">
       <div class="wrap">
-        <div class="beta reveal">
-          <div class="beta-inner">
-            <span class="eyebrow">Private beta</span>
-            <h2 style="margin-top: 24px;">Five operators.<br>Free for life.</h2>
-            <p class="lede" style="margin-top: 20px;">We're onboarding five cleaning operators to design v1 with us. You get the product free, forever, in exchange for 30 minutes of feedback every other week.</p>
-            <div class="beta-list">
-              <span class="beta-list-item">Direct line to the builder</span>
-              <span class="beta-list-item">Free forever</span>
-              <span class="beta-list-item">Shape the v2 features</span>
-            </div>
-            <form class="beta-form" id="beta-form" novalidate>
-              <div class="field">
-                <label for="bf-name">Company name *</label>
-                <input id="bf-name" name="name" type="text" required maxlength="200" placeholder="e.g. Tower Office Group" />
-              </div>
-              <div class="field">
-                <label for="bf-email">Email *</label>
-                <input id="bf-email" name="contactEmail" type="email" required maxlength="200" placeholder="you@company.com" />
-              </div>
-              <div class="field">
-                <label for="bf-contact">Your name</label>
-                <input id="bf-contact" name="contactName" type="text" maxlength="200" placeholder="First Last" />
-              </div>
-              <div class="field">
-                <label for="bf-phone">Phone</label>
-                <input id="bf-phone" name="contactPhone" type="tel" maxlength="50" placeholder="(555) 555-5555" />
-              </div>
-              <div class="field full">
-                <label for="bf-notes">What's your biggest bidding pain today?</label>
-                <textarea id="bf-notes" name="notes" rows="3" maxlength="2000" placeholder="e.g. Estimating 30+ bids a month, dropping bids because the math is slow"></textarea>
-              </div>
-              <div class="submit-row">
-                <button class="btn-primary" type="submit" id="bf-submit">Apply to the private beta</button>
-                <span class="status" id="bf-status" aria-live="polite"></span>
-              </div>
-            </form>
+        <div class="section-head reveal">
+          <span class="eyebrow">Why TidySuite</span>
+          <h2 style="margin-top: 24px;">The 3 things TidySuite does that Jobber and Housecall Pro don't.</h2>
+          <p class="lede" style="margin-top: 20px;">Email preview before every send. A real customer portal — not a "view invoice" link. Real-time updates + a notification center that doesn't require a page refresh. Plus 2 things that are rare in B2B SaaS: 7-role RBAC and AI on Pro+Business+Corporate, not gated to the top tier.</p>
+        </div>
+        <div class="compare-wrap reveal" tabindex="0">
+          <table class="compare why-tidy-table" aria-label="TidySuite vs Jobber vs Housecall Pro vs ZenMaid vs Swept vs Launch27">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th class="featured-col"><span class="col-tier">TidySuite</span><span class="col-price">$19 → $119+/mo</span></th>
+                <th>Jobber<br><span class="col-price">$29 → $499+/mo + $29/user</span></th>
+                <th>Housecall Pro<br><span class="col-price">$59 → $299+/mo</span></th>
+                <th>ZenMaid<br><span class="col-price">$19 → $169+/mo</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Bid generation with AI drafting</td><td class="cell-yes">✓ (Pro+Business+Corporate)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td></tr>
+              <tr><td>Email preview before every send</td><td class="cell-yes">✓</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td></tr>
+              <tr><td>Real customer portal (bid + invoice + schedule)</td><td class="cell-yes">✓ (Business Lite / Corporate Pro)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td></tr>
+              <tr><td>Real-time updates + notification center</td><td class="cell-yes">✓</td><td class="cell-no">Limited</td><td class="cell-no">Limited</td><td class="cell-no">—</td></tr>
+              <tr><td>RBAC with 7 roles</td><td class="cell-yes">✓</td><td class="cell-no">Limited</td><td class="cell-no">Limited</td><td class="cell-no">Limited</td></tr>
+              <tr><td>Mandatory MFA + OIDC SSO</td><td class="cell-yes">✓ (every paid tier)</td><td class="cell-no">Limited</td><td class="cell-no">Limited</td><td class="cell-no">—</td></tr>
+              <tr><td>SAML SSO via Cloudflare Access</td><td class="cell-yes">✓ (Corporate)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td></tr>
+              <tr><td>Native e-sign, 1 per signed bid, no per-envelope fees</td><td class="cell-yes">✓</td><td class="cell-num">$25/mo + $0.50/envelope</td><td class="cell-num">$25/mo + $0.50/envelope</td><td class="cell-num">$0.99–$1.99/envelope</td></tr>
+              <tr><td>Branded share link + view tracking</td><td class="cell-yes">✓ (every paid tier)</td><td class="cell-yes">Limited</td><td class="cell-yes">Limited</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Dispatch + crew management</td><td class="cell-yes">✓ (Business+)</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Public API</td><td class="cell-yes">✓ (Corporate)</td><td class="cell-no">Limited</td><td class="cell-no">Limited</td><td class="cell-no">—</td></tr>
+              <tr><td>Per-user overage</td><td class="cell-yes"><strong>$1.50/user linear, no bulk discount</strong></td><td class="cell-no">$29/user add-on</td><td class="cell-no">Per-seat pricing</td><td class="cell-no">Per-seat pricing</td></tr>
+              <tr><td>Starting price</td><td class="cell-num"><strong>$19/mo</strong></td><td class="cell-num">$29/mo</td><td class="cell-num">$59/mo</td><td class="cell-num">$19/mo</td></tr>
+              <tr><td>Mid-tier price (Pro/equivalent)</td><td class="cell-num"><strong>$39/mo</strong></td><td class="cell-num">$169/mo</td><td class="cell-num">$149/mo</td><td class="cell-num">$39/mo</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="pricing-footnote" style="margin-top: 16px;">Competitor pricing from public sources (Aug 2026). Tied at the entry tier with ZenMaid, but TidySuite ships RBAC, customer portal, email preview, real-time, notifications, and AI on the same plan. Undercuts Housecall Essentials by 54% and Jobber Grow by 59% at the Pro tier. Tidy doesn't add a markup for going big — $1.50/user linear, no bulk discount.</p>
+      </div>
+    </section>
+
+    <!-- ============ TRUST SIGNALS (security story) ============ -->
+    <section id="trust">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Built for SOC 2 / GDPR / HIPAA from day one</span>
+          <h2 style="margin-top: 24px;">Premium security. Designed in, not bolted on.</h2>
+          <p class="lede" style="margin-top: 20px;">Every action logged. Every role scoped. Every password protected. The infrastructure is Cloudflare Workers + D1 + R2 — edge-native, encrypted at rest and in transit.</p>
+        </div>
+        <div class="trust-grid">
+          <div class="trust-card reveal">
+            <span class="trust-card-num">01</span>
+            <h3>Encryption everywhere</h3>
+            <p>HTTPS in transit (Cloudflare). D1 + R2 encrypted at rest. No plaintext credentials, no plaintext tokens. Every API call signed.</p>
+          </div>
+          <div class="trust-card reveal">
+            <span class="trust-card-num">02</span>
+            <h3>Per-org data isolation</h3>
+            <p>Every query is scoped by orgId. A CI guard enforces it on every PR. You can't read another org's data, even by accident.</p>
+          </div>
+          <div class="trust-card reveal">
+            <span class="trust-card-num">03</span>
+            <h3>7-role RBAC</h3>
+            <p>Owner / Admin / Manager / Accountant / Member / Crew / Viewer. Per-action capabilities. The capability matrix is the source of truth, enforced in middleware.</p>
+          </div>
+          <div class="trust-card reveal">
+            <span class="trust-card-num">04</span>
+            <h3>Mandatory MFA on Corporate</h3>
+            <p>TOTP-based MFA, required for every Corporate user. OIDC SSO with Google, Okta, Azure, Microsoft, Apple, GitHub. SAML SSO via Cloudflare Access for enterprise.</p>
+          </div>
+          <div class="trust-card reveal">
+            <span class="trust-card-num">05</span>
+            <h3>Immutable audit log</h3>
+            <p>Every meaningful action is recorded — role changes, sign-ins, bid transitions, payments. Per-request, per-user, per-action. Anomaly detection on suspicious patterns.</p>
+          </div>
+          <div class="trust-card reveal">
+            <span class="trust-card-num">06</span>
+            <h3>GDPR-ready, SOC 2 ready</h3>
+            <p>Data export + hard delete on request. The infrastructure is SOC 2-ready today; the formal audit is on the v2 roadmap. HIPAA-compatible by design.</p>
           </div>
         </div>
       </div>
@@ -1932,28 +2178,63 @@
         <div class="faq">
           <details class="faq-item">
             <summary class="faq-question">What does the free tier actually include? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">The free tier is real: 1 user, 1 org, 3 bids per month, 5 customers, print-and-sign PDFs, and TidySuite brand emails. No credit card, no 14-day trial that yells at you, no upsell-on-day-3. When TidySuite earns its keep — you need more bids, view-tracked share links, the morning brief, AI drafting, or a second user — upgrade to Solo for $24/mo or Pro for $59/mo to get AI drafting on every bid. White-glove onboarding is reserved for the Business tier ($99/mo).</div>
+            <div class="faq-answer">The free tier is real: 1 user, 1 org, 1 price profile, <strong>10 bids per month, 15 customers</strong>, e-sign (1 per signed bid), print-and-sign PDFs, and TidySuite brand emails. No credit card, no upsell-on-day-3, no hostage-taking. When TidySuite earns its keep — you need more bids, branded share links with view tracking, the morning brief, AI drafting, or a second user — upgrade to Solo for $19/mo or Pro for $39/mo to get AI drafting on every bid. White-glove onboarding is reserved for Business and Corporate.</div>
           </details>
           <details class="faq-item">
-            <summary class="faq-question">Can I bring my data in from CleanGuru / Jobber / a spreadsheet? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Yes. Drop a CSV of bids into <code>/app/import</code> and TidySuite auto-creates the customers, buildings, and price profiles that don't exist yet — one import seeds the whole pipeline. The CSV format is documented on the import page; CleanGuru and Jobber both export to that shape. A standalone customer / prospect / profile import (without going through a bid) is the next import we ship — currently you add those one at a time in the app.</div>
+            <summary class="faq-question">Can I bring my data in from CleanGuru / Jobber / ZenMaid / a spreadsheet? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Yes. Drop a CSV of bids into <code>/app/import</code> and TidySuite auto-creates the customers, buildings, and price profiles that don't exist yet — one import seeds the whole pipeline. The CSV format is documented on the import page; CleanGuru, Jobber, and ZenMaid all export to that shape. A standalone customer / prospect / profile import (without going through a bid) is on the v2 roadmap — currently you add those one at a time in the app.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">Do you integrate with QuickBooks? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Not in v1. The deep two-way sync (customers + invoices + payments) is the v3 build. Right now we do the part that doesn't need QuickBooks: every paid invoice triggers a Stripe receipt email with the customer, amount, and invoice number — your bookkeeper can match payments to deposits. Good enough for the operator; not good enough for the accountant, which is exactly why v3 exists.</div>
+            <div class="faq-answer">Not in v2. The deep two-way sync (customers + invoices + payments) is the v3 build. Right now we do the part that doesn't need QuickBooks: every paid invoice triggers a Stripe receipt email with the customer, amount, and invoice number — your bookkeeper can match payments to deposits. Good enough for the operator; not good enough for the accountant, which is exactly why v3 exists.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">Is there a mobile app? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">TidySuite v1 is a responsive web app — the same URL works on any device's browser, layout adapts to phone / tablet / desktop. You can install it to your home screen as a PWA for one-tap access, no app store required. There's no native app today, and the v1 web app covers the full bidding workflow from your phone, tablet, or laptop.</div>
+            <div class="faq-answer">TidySuite is a responsive web app — the same URL works on any device's browser, layout adapts to phone / tablet / desktop. You can install it to your home screen as a PWA for one-tap access, no app store required. The crew app (the second of three apps) is a separate mobile-first surface built for clock-in / clock-out from a phone — included on every paid tier.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">What happens to my data if I cancel? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">You own it. Today, the way out is the API — every entity in TidySuite has a read endpoint (bids, customers, prospects, buildings, invoices, payments, profiles) that returns JSON, so a power user can <code>curl</code> everything in a few minutes. A one-click in-app export (zipped JSON + CSV bundle) plus a 30-day cancellation grace window with a hard-delete cron are shipping together in v1.1. The promise: you get your data out, no hostage-taking, ever — and the in-app export closes the "you have to be technical" gap.</div>
+            <div class="faq-answer">You own it. Every entity in TidySuite has a read endpoint (bids, customers, prospects, buildings, invoices, payments, profiles) that returns JSON — a power user can <code>curl</code> everything in a few minutes. A one-click in-app export (zipped JSON + CSV bundle) is shipping in v2.1. The promise: you get your data out, no hostage-taking, ever.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">How does the $1.50/user Corporate overage work? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">The $119/mo Corporate floor covers the first 100 users. Beyond 100, every additional user is exactly $1.50/mo — linear, no bulk discount. A 150-user org pays $194/mo total. A 1,000-user org pays $1,469/mo, or $1.47/user average. The per-user rate is the headline differentiator versus Jobber's $29/user add-on and Housecall Pro's per-seat pricing — Tidy doesn't add a markup for going big.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">What if I need more contracts than my tier allows? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Upgrade. Solo tops out at 5 contracts. Pro is 50, Business is 250, Corporate is 1,000+. If you're at Business with 250 active contracts and need more, the path is a conversation with the team — contracts drive monthly invoicing (recurring + autopay) and we want the unit economics to be visible before we scale it. Corporate customers running well above 1,000 contracts get a specialized scaled quote.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">Is there a self-serve convert-to-paid button? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">In-app billing with a one-click Convert button is on the v2.1 roadmap. Until it lands, we flip the switch for you — you'll get an email from <a href="mailto:hello@tidyhq.app">hello@tidyhq.app</a> with a single-click confirmation, and your tier flips to Pro or Corporate in seconds. No card needed for either 14-day trial; conversion is a one-click email confirm, not a checkout form.</div>
           </details>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- ============ BOTTOM CTA ============ -->
+  <section style="padding: 80px 0;">
+    <div class="wrap">
+      <div class="cta-banner reveal">
+        <h2>Two trials. No card. Pick a category.</h2>
+        <p>The Solo trial is 14 days of Pro at $39/mo. The Team trial is 14 days of Corporate at $119/mo + $1.50/user beyond 100. Both end with convert-or-fall-back-to-Free.</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center;">
+          <a class="btn-primary" href="/trial?solo=1">
+            Start a 14-day Solo trial
+            <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
+          </a>
+          <a class="btn-primary" href="/trial?team=1" style="background: var(--amber); color: #2A1F0A;">
+            Start a 14-day Team trial
+            <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
+          </a>
+        </div>
+        <p style="margin-top: 18px; font-size: 14px; color: var(--paper-3);">
+          Want to skip the trial and pick a paid tier? <a href="/pricing" style="color: var(--paper); text-decoration: underline; text-underline-offset: 2px;">See the full pricing comparison</a>.
+        </p>
+      </div>
+    </div>
+  </section>
 
   <!-- ============ FOOTER ============ -->
   <footer class="site-footer">
