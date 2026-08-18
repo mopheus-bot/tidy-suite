@@ -357,6 +357,24 @@ export const organizations = sqliteTable('organizations', {
   // new orgs start in 14-day `business` trial; on expiry, they
   // auto-fall-back to `free` unless converted.
   tier: text('tier', { enum: ['free', 'solo', 'pro', 'business', 'corporate'] }).notNull().default('free'),
+  // v3 propagation (2026-08-18, per PRICING-DECISION-LOG.md): the
+  // "lifetime tier" for internal TidySuite team accounts. When set, the
+  // effective tier is the override (no billing, no tier-change logic
+  // applies). Null = no override, use the natural `tier`. Per the
+  // v3 plan, Morgan's org is lifetime Corporate + Prav's org is
+  // lifetime Business — both via this column. The `effectiveTier()`
+  // helper in `app/src/lib/auth-middleware.ts` reads this column.
+  //
+  // SECURITY NOTE: the 2FA gate (`requireMfaComplete`) checks the
+  // NATURAL `tier` (not the effective tier). So setting an override
+  // to 'corporate' does NOT force MFA — only setting the natural
+  // `tier` to 'corporate' triggers the MFA requirement. Prav's org
+  // is `tier='business'` (no MFA required) + `free_tier_override='business'`
+  // (billing bypass). Morgan's org is `tier='corporate'` (MFA
+  // required) + `free_tier_override='corporate'` (billing bypass).
+  freeTierOverride: text('free_tier_override', {
+    enum: ['free', 'solo', 'pro', 'business', 'corporate']
+  }),
   // ISO epoch ms. Set on org creation to (now + 14 days). The cron job
   // expires the trial at this time, falling the org back to `free`.
   trialEndsAt: integer('trial_ends_at', { mode: 'timestamp_ms' }),

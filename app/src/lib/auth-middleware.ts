@@ -512,6 +512,70 @@ export function hasTierAtLeast(actual: string | null | undefined, min: Tier): bo
   return r >= TIER_RANK[min];
 }
 
+/**
+ * v3 propagation (2026-08-18, per PRICING-DECISION-LOG.md) —
+ * `effectiveTier()` + `getOrgEffectiveTier()`.
+ *
+ * The v3 pricing revision adds a `free_tier_override` column on
+ * `organizations` for internal TidySuite team accounts (Morgan's
+ * `morgan@tidyhq.app` org → lifetime Corporate, Prav's
+ * `billing@example.com` org → lifetime Business). The
+ * override is the "lifetime tier" — when set, the effective tier
+ * is the override; the natural `tier` is unchanged.
+ *
+ * Use `effectiveTier(naturalTier, freeTierOverride)` for pure
+ * computation (no DB) or `getOrgEffectiveTier(db, orgId)` for a
+ * one-shot DB read.
+ *
+ * **SECURITY NOTE:** the 2FA gate (`requireMfaComplete`) checks
+ * the NATURAL `tier` via `isMfaRequiredForOrg(orgTier)`, NOT the
+ * effective tier. This is intentional — the override is for
+ * feature access (what the user can do), not for security policy
+ * application (whether MFA is enforced). So an org with
+ * `tier='business'` + `free_tier_override='corporate'` would have
+ * effective tier Corporate (gets Corporate features) but the 2FA
+ * gate would still see `business` (no MFA required). Don't change
+ * this without coordinating with the H1c + SECURITY-POSTURE.md
+ * policy. Prav's org is set up correctly: `tier='business'` (no
+ * MFA) + `free_tier_override='business'` (billing bypass).
+ *
+ * For Morgan: `tier='corporate'` (MFA required) +
+ * `free_tier_override='corporate'` (billing bypass).
+ */
+export function effectiveTier(
+  naturalTier: string | null | undefined,
+  freeTierOverride: string | null | undefined
+): Tier {
+  if (freeTierOverride && freeTierOverride in TIER_RANK) {
+    return freeTierOverride as Tier;
+  }
+  if (naturalTier && naturalTier in TIER_RANK) {
+    return naturalTier as Tier;
+  }
+  return 'free';
+}
+
+/**
+ * v3 propagation — DB read for the effective tier. Returns
+ * `'free'` if the org doesn't exist (defensive — same default
+ * as `hasTierAtLeast`).
+ */
+export async function getOrgEffectiveTier(
+  db: ReturnType<typeof getDb>,
+  orgId: string
+): Promise<Tier> {
+  const rows = await db
+    .select({
+      tier: schema.organizations.tier,
+      freeTierOverride: schema.organizations.freeTierOverride,
+    })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, orgId))
+    .limit(1);
+  if (rows.length === 0) return 'free';
+  return effectiveTier(rows[0]!.tier, rows[0]!.freeTierOverride);
+}
+
 export function requireTier(min: Tier): MiddlewareHandler<AppContext> {
   return async (c, next) => {
     const org = c.get('org');
