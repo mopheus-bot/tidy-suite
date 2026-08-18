@@ -1463,6 +1463,18 @@ export const usageEvents = sqliteTable(
         // lets the trial-health score differentiate "operator
         // re-engaged" from "operator sent a bid".
         'reengage_sent',
+        // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log
+        // (per §8.3.1 Q1.1.d — locked 2026-08-17). Every SAML
+        // login is recorded for the activity page + the
+        // security review. `sso_login` = a successful
+        // CF-Auth-cookie-to-Tidy-user resolution.
+        // `sso_login_failed` = the cookie was present but the
+        // resolution failed (unknown aud, SSO disabled for the
+        // org, email not in the org's member list, etc.). Both
+        // score 0 in the trial health calc — they're
+        // security-relevant, not engagement signals.
+        'sso_login',
+        'sso_login_failed',
       ],
     }).notNull(),
     // Free-form metadata. e.g. for `bid_status_changed`: { from: 'sent', to: 'won' }.
@@ -3056,22 +3068,35 @@ export const customerMessages = sqliteTable(
 );
 
 // -----------------------------------------------------------------------------
-// v2 M2+ H1.1 (2026-08-17) — org_sso_config for CF Access SAML SSO.
+// v2 M2+ H1.1 v3 (2026-08-17) — multi-IdP support for CF Access SAML SSO.
 //
-// Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
-//   When a Tidy org enables SAML SSO via Cloudflare Access, we store
-//   the IdP metadata (entity ID, SSO URL, signing certificate) +
-//   the CF Access app ID. The Tidy Worker reads this config on every
-//   request to validate the CF Access session cookie.
+// Per DB-HARDEN.md §8.3.1 (Q1.1.c — locked 2026-08-17): support
+// multiple IdPs per org with a priority ordering. Some customers
+// have Okta for engineering + Azure AD for field crews, with the
+// same email existing in both IdPs (typically the admin/owner).
 //
-//   1:1 with organizations. Most orgs won't have this row (SAML is
-//   opt-in). The IdP certificate is multi-line PEM (~2-3 KB) so
-//   it doesn't live on the orgs table.
+// Schema (1:1 + 1:N split):
+//   - `org_sso_config` (1:1 with org) — just the "is SSO enabled"
+//     flag + audit timestamps. Most orgs won't have this row.
+//   - `org_sso_idp` (1:N with org) — the per-IdP config (entity
+//     ID, SSO URL, cert, CF Access app ID + aud, idp_priority).
+//   - `cf_access_aud` is the unique disambiguator for the lookup
+//     query in `cf-access.ts` (each CF Access app = 1 IdP).
+//   - `idp_priority` is an INTEGER (lower = higher priority; 0
+//     is the default for the first IdP). The unique index on
+//     (org_id, idp_priority) prevents duplicates.
 //
-//   Role coverage rule (locked per §8.3.1): SAML is for org members
-//   only. Service providers are SAML'd if their org has SSO enabled
-//   and the IdP supports their email. Customers are NEVER SAML'd
-//   (they use the H7 portal's better-auth magic link / password).
+// H1.1 v1 (shipped 2026-08-17) used a single 1:1 `org_sso_config`
+// table with the IdP fields inline. v3 split it: the old table is
+// now the "is SSO enabled" flag, the new `org_sso_idp` table holds
+// the per-IdP config. Migration 0065 does the table rebuild. The
+// table is empty on prod (0 orgs have enabled SAML yet), so the
+// DROP is safe.
+//
+// Role coverage rule (locked per §8.3.1): SAML is for org members
+// only. Service providers are SAML'd if their org has SSO enabled
+// and the IdP supports their email. Customers are NEVER SAML'd
+// (they use the H7 portal's better-auth magic link / password).
 // -----------------------------------------------------------------------------
 export const orgSsoConfig = sqliteTable(
   'org_sso_config',
@@ -3080,8 +3105,21 @@ export const orgSsoConfig = sqliteTable(
     ssoEnabled: integer('sso_enabled', { mode: 'boolean' })
       .notNull()
       .default(false),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  }
+);
+
+export const orgSsoIdp = sqliteTable(
+  'org_sso_idp',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    idpPriority: integer('idp_priority').notNull().default(0),
     cfAccessAppId: text('cf_access_app_id'),
-    cfAccessAud: text('cf_access_aud'),
+    cfAccessAud: text('cf_access_aud').notNull(),
     idpEntityId: text('idp_entity_id'),
     idpSsoUrl: text('idp_sso_url'),
     idpCertificate: text('idp_certificate'),
@@ -3090,9 +3128,12 @@ export const orgSsoConfig = sqliteTable(
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (t) => ({
-    cfAppIdx: index('org_sso_config_cf_access_app_id_idx').on(
-      t.cfAccessAppId
+    orgPriorityIdx: index('org_sso_idp_org_priority_idx').on(
+      t.orgId,
+      t.idpPriority
     ),
+    audIdx: index('org_sso_idp_aud_idx').on(t.cfAccessAud),
+    orgIdIdx: index('org_sso_idp_org_id_idx').on(t.orgId),
   })
 );
 

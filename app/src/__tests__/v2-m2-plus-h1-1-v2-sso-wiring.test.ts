@@ -238,26 +238,29 @@ describe('H1.1 v2 — SSO UI page at /app/org-settings/sso', () => {
   });
 
   it('loads the org_sso_config row + delegates rendering to renderSsoBody', () => {
-    // The handler reads the SSO config from the DB and
-    // delegates the HTML rendering to renderSsoBody(). The
-    // ssoEnabled check lives in renderSsoBody, not the
-    // handler — so we assert both pieces separately.
+    // v3 (multi-IdP): the handler reads BOTH org_sso_config
+    // (the sso_enabled flag) AND org_sso_idp (the IdP list).
+    // renderSsoBody now takes (orgId, orgName, ssoEnabled,
+    // idps) instead of (orgId, orgName, sso).
     const ssoBlock = extractFunction(
       APP_ORG_SETTINGS_TS,
       "appOrgSettings.get('/sso'",
       /^\}\);/m
     );
     expect(ssoBlock).toMatch(/schema\.orgSsoConfig/);
+    expect(ssoBlock).toMatch(/schema\.orgSsoIdp/);
     expect(ssoBlock).toMatch(/renderSsoBody\(/);
 
-    // The renderSsoBody function uses sso.ssoEnabled to
-    // pick the status pill class.
+    // The renderSsoBody function uses the ssoEnabled arg +
+    // the idps list to render the status pill + IdP cards.
     const renderBlock = extractFunction(
       APP_ORG_SETTINGS_TS,
       'function renderSsoBody(',
       /^}\s*$/m
     );
-    expect(renderBlock).toMatch(/sso\.ssoEnabled/);
+    expect(renderBlock).toMatch(/ssoEnabled/);
+    expect(renderBlock).toMatch(/idps\.length/);
+    expect(renderBlock).toMatch(/idpPriority/);
   });
 
   it('the form posts to /api/orgs/:id/sso and handles the response', () => {

@@ -53,7 +53,14 @@ export type UsageEventType =
   // row + this event. The event lets the trial-health score
   // differentiate "operator re-engaged" from "operator sent a
   // bid" (the existing `bid_sent` event).
-  | 'reengage_sent';
+  | 'reengage_sent'
+  // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log (per
+  // §8.3.1 Q1.1.d — locked 2026-08-17). Every SAML login is
+  // recorded in the `usage_events` table for the activity
+  // page + security review. Both score 0 in the trial health
+  // calc — they're security-relevant, not engagement signals.
+  | 'sso_login'
+  | 'sso_login_failed';
 
 /** Points awarded per event type. Tuned so a meaningful journey scores 50+. */
 const POINTS: Record<UsageEventType, number> = {
@@ -93,6 +100,10 @@ const POINTS: Record<UsageEventType, number> = {
   email_cancelled: 0,
   email_drafted: 0,
   reengage_sent: 20, // v2 M2+ H8.3.x polish (2026-08-17) — high-intent action
+  // v2 M2+ H1.1 v3 (2026-08-17) — SAML audit log events (Q1.1.d).
+  // Score 0 — these are security-relevant, not engagement signals.
+  sso_login: 0,
+  sso_login_failed: 0,
 };
 
 export type TrialHealth = {

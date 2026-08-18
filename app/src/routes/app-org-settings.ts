@@ -182,42 +182,38 @@ appOrgSettings.get('/', async (c) => {
 });
 
 // ============================================================================
-// /app/org-settings/sso — owner-only SSO configuration page (H1.1 v2)
+// /app/org-settings/sso — owner-only SSO configuration page (H1.1 v3)
 //
 // Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org
-// members): the org admin uploads their IdP's SAML 2.0 metadata
-// XML, the page POSTs to /api/orgs/:id/sso (which creates the CF
-// Access app + stores the config), and the response includes
-// the SAML SP metadata XML for the admin to upload to their IdP.
+// members). The v3 release adds multi-IdP support (Q1.1.c —
+// locked 2026-08-17): the org can have N IdPs (e.g. Okta for
+// engineering + Azure AD for field crews) with each IdP getting
+// its own `idp_priority` row.
 //
 // The page is owner-only (matches the API's role guard). Non-owners
 // get a 302 to /app (mirroring the General tab's behavior).
 //
-// What the page shows:
-//   1. A status pill: "Enabled" (green) / "Not configured" (muted) /
-//      "Pending" (yellow, when the IdP hasn't sent their first
-//      AuthnResponse yet — the "pending" state is a UI hint; the
-//      authoritative state is ssoEnabled in the DB).
-//   2. The IdP entity ID + SSO URL (read-only, for the operator's
-//      reference).
-//   3. A textarea for the IdP metadata XML (or a file picker for
-//      .xml files). The submit button POSTs to the API.
-//   4. A "Download SP metadata" block with a copy-to-clipboard
-//      button — the operator uploads this to their IdP.
-//   5. A "Disable" button when SSO is enabled (calls DELETE on
-//      the API; the API also cleans up the CF Access app).
-//   6. A "break-glass" note explaining that each member gets a
-//      one-time email with their backup password on enable.
+// What the page shows (v3):
+//   1. A status pill: "Enabled" (green) / "Not configured" (muted).
+//   2. A list of configured IdPs (1+), each as a card with:
+//      - The IdP priority (0 = highest)
+//      - The IdP entity ID + SSO URL + CF Access app ID
+//      - A "Download SP metadata" button
+//      - A "Remove this IdP" button (calls DELETE with idpPriority)
+//   3. An "Add another IdP" form (textarea + file picker +
+//      optional idpPriority input).
+//   4. A "Disable all SSO" master button (deletes every IdP).
+//   5. A break-glass note about backup passwords (shown when
+//      SSO is enabled — the operator may also reset their
+//      password via /app/settings/security, which rotates
+//      the break-glass credential per the v3 update).
 //
 // The JavaScript below handles:
-//   - File-picker-to-textarea conversion (so the operator can
-//     either paste XML or pick a file).
-//   - Form submit → POST /api/orgs/:id/sso with the XML in the body.
-//   - Success → reload the page so the status pill flips to "Enabled"
-//     and the SP metadata block appears.
-//   - Failure → surface the API error message in the .sso-status row.
-//   - Disable button → DELETE /api/orgs/:id/sso, then reload.
-//   - Copy-to-clipboard for the SP metadata.
+//   - File-picker-to-textarea conversion
+//   - Add-IdP form submit (POST /api/orgs/:id/sso)
+//   - Remove-IdP buttons (DELETE /api/orgs/:id/sso?idpPriority=N)
+//   - Disable-all-SSO button (DELETE /api/orgs/:id/sso)
+//   - Copy-to-clipboard + download for SP metadata
 // ============================================================================
 
 appOrgSettings.get('/sso', async (c) => {
@@ -246,14 +242,30 @@ appOrgSettings.get('/sso', async (c) => {
   }
 
   const db = getDb(c.env.DB);
-  const ssoRows = await db
+  // v3: read the sso_enabled flag + the IdP list separately.
+  const ssoConfigRows = await db
     .select()
     .from(schema.orgSsoConfig)
     .where(eq(schema.orgSsoConfig.orgId, activeOrg.id))
     .limit(1);
-  const sso = ssoRows[0] ?? null;
+  const ssoConfig = ssoConfigRows[0] ?? null;
+  const ssoEnabled = ssoConfig?.ssoEnabled ?? false;
+  const idpRows = await db
+    .select({
+      id: schema.orgSsoIdp.id,
+      idpPriority: schema.orgSsoIdp.idpPriority,
+      cfAccessAppId: schema.orgSsoIdp.cfAccessAppId,
+      cfAccessAud: schema.orgSsoIdp.cfAccessAud,
+      idpEntityId: schema.orgSsoIdp.idpEntityId,
+      idpSsoUrl: schema.orgSsoIdp.idpSsoUrl,
+      createdAt: schema.orgSsoIdp.createdAt,
+      updatedAt: schema.orgSsoIdp.updatedAt,
+    })
+    .from(schema.orgSsoIdp)
+    .where(eq(schema.orgSsoIdp.orgId, activeOrg.id))
+    .orderBy(schema.orgSsoIdp.idpPriority);
 
-  const body = renderSsoBody(activeOrg.id, activeOrg.name, sso);
+  const body = renderSsoBody(activeOrg.id, activeOrg.name, ssoEnabled, idpRows);
   return c.html(
     renderShell({
       title: 'Single sign-on · Org settings · Tidy',
@@ -270,116 +282,120 @@ appOrgSettings.get('/sso', async (c) => {
 });
 
 /**
- * Render the SSO page body. The DB row is passed in so the
+ * Render the SSO page body. The DB rows are passed in so the
  * page can render the current state without re-querying. The
  * function is pure (no DB access) so it's easy to test.
+ *
+ * v3 (multi-IdP): takes the ssoEnabled flag + a list of IdP
+ * rows (already ordered by idpPriority ASC). Renders one card
+ * per IdP, plus an "Add another IdP" form.
  */
 function renderSsoBody(
   orgId: string,
   orgName: string,
-  sso:
-    | {
-        ssoEnabled: boolean;
-        cfAccessAppId: string | null;
-        cfAccessAud: string | null;
-        idpEntityId: string | null;
-        idpSsoUrl: string | null;
-        createdAt: Date;
-        updatedAt: Date;
-      }
-    | null
+  ssoEnabled: boolean,
+  idps: Array<{
+    id: string;
+    idpPriority: number;
+    cfAccessAppId: string | null;
+    cfAccessAud: string | null;
+    idpEntityId: string | null;
+    idpSsoUrl: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }>
 ): string {
-  // The status pill text + class. Three states: enabled,
-  // not-configured, configured-but-disabled (e.g. the admin
-  // disabled SAML but kept the row for audit history).
-  let pillText: string;
-  let pillClass: string;
-  if (sso && sso.ssoEnabled) {
-    pillText = 'Enabled';
-    pillClass = 'sso-status-pill is-on';
-  } else if (sso) {
-    pillText = 'Disabled';
-    pillClass = 'sso-status-pill is-off';
-  } else {
-    pillText = 'Not configured';
-    pillClass = 'sso-status-pill is-off';
-  }
+  // The status pill text + class. Two states: enabled (when at
+  // least one IdP exists + ssoEnabled is true), not-configured
+  // (no IdPs). The "configured-but-disabled" state from v1 is
+  // folded into "not-configured" in v3 (deleting the last IdP
+  // also flips ssoEnabled to false).
+  const hasIdps = idps.length > 0;
+  const pillText = ssoEnabled && hasIdps ? 'Enabled' : 'Not configured';
+  const pillClass =
+    ssoEnabled && hasIdps ? 'sso-status-pill is-on' : 'sso-status-pill is-off';
 
-  // The IdP details block — only shown when an IdP is
-  // configured (regardless of enabled state).
-  const idpBlock =
-    sso && (sso.idpEntityId || sso.idpSsoUrl)
-      ? `
-      <div class="sso-card" style="margin-top:16px;">
-        <h2>Identity provider</h2>
-        <p class="sso-lede">SAML 2.0 metadata from your IdP. The cert is stored but never shown in the UI — re-upload if you need to rotate.</p>
+  // The IdP cards — one per configured IdP. Each shows the
+  // priority, entity ID, SSO URL, CF Access app ID, an
+  // "SP metadata" link, and a "Remove" button.
+  const idpCards = idps
+    .map((idp) => {
+      const priorityLabel = idp.idpPriority === 0 ? 'Highest' : `#${idp.idpPriority}`;
+      return `
+      <div class="sso-card" style="margin-top:16px;" data-idp-id="${escape(idp.id)}" data-idp-priority="${idp.idpPriority}">
+        <div class="sso-idp-header">
+          <h2 style="margin:0;">Identity provider ${escape(priorityLabel)}</h2>
+          <button type="button" class="btn sso-remove-idp-btn" data-idp-priority="${idp.idpPriority}" style="background:#b1315a;color:#fff;">Remove this IdP</button>
+        </div>
         <div class="sso-status-row">
           <div>
             <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:rgba(36,21,56,0.55);font-weight:600;margin-bottom:4px;">Entity ID</div>
-            <div class="sso-idp-meta">${escape(sso.idpEntityId ?? '—')}</div>
+            <div class="sso-idp-meta">${escape(idp.idpEntityId ?? '—')}</div>
           </div>
         </div>
         <div class="sso-status-row">
           <div>
             <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:rgba(36,21,56,0.55);font-weight:600;margin-bottom:4px;">SSO URL</div>
-            <div class="sso-idp-meta">${escape(sso.idpSsoUrl ?? '—')}</div>
+            <div class="sso-idp-meta">${escape(idp.idpSsoUrl ?? '—')}</div>
           </div>
         </div>
         <div class="sso-status-row">
           <div>
             <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:rgba(36,21,56,0.55);font-weight:600;margin-bottom:4px;">CF Access app</div>
-            <div class="sso-idp-meta">${escape(sso.cfAccessAppId ?? '—')}</div>
+            <div class="sso-idp-meta">${escape(idp.cfAccessAppId ?? '—')}</div>
             ${
-              sso.cfAccessAud
-                ? `<div style="font-size:12px;color:rgba(36,21,56,0.55);margin-top:4px;">aud: <code>${escape(sso.cfAccessAud)}</code></div>`
+              idp.cfAccessAud
+                ? `<div style="font-size:12px;color:rgba(36,21,56,0.55);margin-top:4px;">aud: <code>${escape(idp.cfAccessAud)}</code></div>`
                 : ''
             }
           </div>
         </div>
-      </div>
-    `
-      : '';
-
-  // The form block — only shown when SAML is NOT enabled.
-  // When SAML is enabled, the form is hidden (the operator
-  // should disable first if they want to change IdP).
-  const formBlock =
-    sso && sso.ssoEnabled
-      ? ''
-      : `
-      <div class="sso-card">
-        <h2>${sso ? 'Re-upload IdP metadata' : 'Set up single sign-on'}</h2>
-        <p class="sso-lede">Paste the SAML 2.0 EntityDescriptor XML from your IdP (Okta, Azure AD, Google Workspace, OneLogin, etc.). We'll create a Cloudflare Access application for ${escape(orgName)} and email a one-time backup password to every team member.</p>
-        <form id="sso-enable-form" data-org-id="${escape(orgId)}">
-          <div class="sso-form-row">
-            <label for="sso-idp-metadata">IdP metadata XML</label>
-            <textarea
-              id="sso-idp-metadata"
-              name="idpMetadataXml"
-              placeholder='&lt;?xml version="1.0"?&gt;&#10;&lt;EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://..."&gt;&#10;  &lt;IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"&gt;&#10;    ...&#10;  &lt;/IDPSSODescriptor&gt;&#10;&lt;/EntityDescriptor&gt;'
-              required
-            ></textarea>
-          </div>
-          <div class="sso-form-row" style="margin-top:-8px;">
-            <label for="sso-idp-metadata-file" style="font-weight:500;color:rgba(36,21,56,0.72);">…or pick an <code>.xml</code> file</label>
-            <input type="file" id="sso-idp-metadata-file" accept=".xml,text/xml,application/xml" />
-          </div>
-          <div class="sso-actions">
-            <button type="submit" class="btn btn-primary" id="sso-enable-btn">${sso ? 'Replace IdP' : 'Enable single sign-on'}</button>
-            <span class="sso-status" id="sso-enable-status" data-status></span>
-          </div>
-        </form>
+        <div class="sso-actions" style="margin-top:12px;">
+          <button type="button" class="btn sso-sp-metadata-btn" data-idp-id="${escape(idp.id)}">View SP metadata</button>
+          <span class="sso-status" id="sso-sp-metadata-status-${escape(idp.id)}"></span>
+        </div>
       </div>
     `;
+    })
+    .join('');
 
-  // The SP metadata block — only shown after a successful enable
-  // (the API returns the SP metadata in the POST response; the
-  // page stores it in localStorage on enable success so it
-  // survives the reload). The first time the operator lands on
-  // the page after enable, localStorage has the SP metadata
-  // (rendered by the script below). For the initial render
-  // (server-side), we don't have it — so the block is empty
-  // and the script populates it from localStorage on load.
+  // The "Add another IdP" form — always shown. v3 supports
+  // multiple IdPs; the operator can add as many as they want
+  // (with unique idp_priority values).
+  const formBlock = `
+    <div class="sso-card" style="margin-top:16px;">
+      <h2>${hasIdps ? 'Add another identity provider' : 'Set up single sign-on'}</h2>
+      <p class="sso-lede">Paste the SAML 2.0 EntityDescriptor XML from your IdP (Okta, Azure AD, Google Workspace, OneLogin, etc.). We'll create a Cloudflare Access application for this IdP${hasIdps ? ' (in addition to your existing ones)' : ` and email a one-time backup password to every team member`}.</p>
+      <form id="sso-enable-form" data-org-id="${escape(orgId)}">
+        <div class="sso-form-row">
+          <label for="sso-idp-metadata">IdP metadata XML</label>
+          <textarea
+            id="sso-idp-metadata"
+            name="idpMetadataXml"
+            placeholder='&lt;?xml version="1.0"?&gt;&#10;&lt;EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://..."&gt;&#10;  &lt;IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"&gt;&#10;    ...&#10;  &lt;/IDPSSODescriptor&gt;&#10;&lt;/EntityDescriptor&gt;'
+            required
+          ></textarea>
+        </div>
+        <div class="sso-form-row" style="margin-top:-8px;">
+          <label for="sso-idp-metadata-file" style="font-weight:500;color:rgba(36,21,56,0.72);">…or pick an <code>.xml</code> file</label>
+          <input type="file" id="sso-idp-metadata-file" accept=".xml,text/xml,application/xml" />
+        </div>
+        <div class="sso-form-row">
+          <label for="sso-idp-priority">Priority (optional)</label>
+          <input type="number" id="sso-idp-priority" name="idpPriority" min="0" step="1" placeholder="auto" style="max-width:120px;" />
+          <span class="sso-form-hint">Lower = higher priority. Leave blank to auto-assign (next available).</span>
+        </div>
+        <div class="sso-actions">
+          <button type="submit" class="btn btn-primary" id="sso-enable-btn">${hasIdps ? 'Add IdP' : 'Enable single sign-on'}</button>
+          <span class="sso-status" id="sso-enable-status" data-status></span>
+        </div>
+      </form>
+    </div>
+  `;
+
+  // The SP metadata placeholder — populated on demand by the
+  // "View SP metadata" button. (Each IdP has its own SP
+  // metadata; v3 stores them in localStorage by IdP ID.)
   const spMetadataPlaceholder = `
     <div class="sso-sp-metadata" id="sso-sp-metadata-block" hidden>
       <h3>SP metadata — upload this to your IdP</h3>
@@ -393,29 +409,36 @@ function renderSsoBody(
     </div>
   `;
 
-  // The disable button — only shown when SAML is enabled.
-  const disableBlock =
-    sso && sso.ssoEnabled
-      ? `
+  // The "Disable all SSO" master button — only shown when at
+  // least one IdP is configured.
+  const disableBlock = hasIdps
+    ? `
       <div class="sso-card" style="margin-top:16px;">
-        <h2>Disable single sign-on</h2>
-        <p class="sso-lede">Disabling removes the Cloudflare Access app and returns the org to email + password sign-in. Team members keep their break-glass passwords — they can sign in with them at <a href="/app">/app</a> if SSO is down.</p>
+        <h2>Disable all single sign-on</h2>
+        <p class="sso-lede">Disabling removes every Cloudflare Access app and returns the org to email + password sign-in. Team members keep their break-glass passwords — they can sign in with them at <a href="/app">/app</a> if SSO is down.</p>
         <div class="sso-actions">
-          <button type="button" class="btn" id="sso-disable-btn" style="background:#b1315a;color:#fff;">Disable single sign-on</button>
+          <button type="button" class="btn" id="sso-disable-btn" style="background:#b1315a;color:#fff;">Disable all single sign-on</button>
           <span class="sso-status" id="sso-disable-status" data-status></span>
         </div>
       </div>
     `
-      : '';
+    : '';
 
-  // The break-glass note — always shown when SAML is enabled
-  // (so the operator knows the backup-password flow fired on
-  // enable) or as a tip on the setup page (so the operator
-  // knows it WILL fire on enable).
-  const breakGlassNote =
-    sso && sso.ssoEnabled
-      ? `<div class="sso-break-glass-note"><strong>Backup passwords:</strong> every team member received a one-time email with a password to use if your IdP is unreachable. The password is in their inbox — they can sign in at <a href="/app">/app</a> with email + password.</div>`
-      : `<div class="sso-break-glass-note"><strong>Heads up:</strong> when you enable SSO, every existing team member gets a one-time email with a backup password. Use it to sign in if your IdP is unreachable.</div>`;
+  // The break-glass note — shown when SSO is enabled (so the
+  // operator knows the backup-password flow fired on the first
+  // IdP enable). The note now also mentions the password-
+  // rotation path via /app/settings/security (per the v3
+  // update — the operator's own password change rotates the
+  // break-glass credential).
+  const breakGlassNote = hasIdps
+    ? `<div class="sso-break-glass-note"><strong>Backup passwords:</strong> every team member received a one-time email with a password to use if your IdP is unreachable. If a member changes their own password at <a href="/app/settings/security">/app/settings/security</a>, that new password also serves as the break-glass credential (it's stored in the same <code>account.password</code> column).</div>`
+    : `<div class="sso-break-glass-note"><strong>Heads up:</strong> when you enable SSO, every existing team member gets a one-time email with a backup password. Use it to sign in if your IdP is unreachable.</div>`;
+
+  // The next-priority hint for the form. We tell the operator
+  // what the auto-assigned priority will be so they can pick
+  // their own.
+  const maxPriority = idps.reduce((m, r) => Math.max(m, r.idpPriority), -1);
+  const nextPriorityHint = maxPriority < 0 ? 0 : maxPriority + 1;
 
   return `
     <div class="shell">
@@ -438,10 +461,8 @@ function renderSsoBody(
           <span class="${pillClass}">${escape(pillText)}</span>
           <span class="sso-status-meta">
             ${
-              sso && sso.ssoEnabled
-                ? `Single sign-on is active for <strong>${escape(orgName)}</strong>.`
-                : sso
-                ? `Single sign-on was previously configured and is currently disabled. Re-upload your IdP metadata to re-enable.`
+              ssoEnabled && hasIdps
+                ? `Single sign-on is active for <strong>${escape(orgName)}</strong> with ${idps.length} IdP${idps.length === 1 ? '' : 's'}.`
                 : `Single sign-on is not configured for <strong>${escape(orgName)}</strong>. Paste your IdP metadata below to enable.`
             }
           </span>
@@ -449,7 +470,7 @@ function renderSsoBody(
         ${breakGlassNote}
       </div>
 
-      ${idpBlock}
+      ${idpCards}
       ${formBlock}
       ${spMetadataPlaceholder}
       ${disableBlock}
@@ -458,22 +479,39 @@ function renderSsoBody(
     <script>
       (function () {
         var orgId = ${JSON.stringify(orgId)};
-        var wasEnabled = ${sso && sso.ssoEnabled ? 'true' : 'false'};
+        var hasIdps = ${idps.length > 0 ? 'true' : 'false'};
+        var nextPriority = ${nextPriorityHint};
         var storageKey = 'tidy.sso.spMetadata.' + orgId;
-
-        // Hydrate the SP metadata block from localStorage (set
-        // by the enable handler on POST success).
+        // Per-IdP storage keys (v3: store SP metadata per IdP so
+        // the operator can re-download it later).
+        var idpSpMetadata = {
+          ${idps.map((idp) => `${JSON.stringify(idp.id)}: null`).join(',\n          ')}
+        };
+        // Pre-populate from localStorage if available.
         try {
-          var saved = localStorage.getItem(storageKey);
-          if (saved) {
-            var block = document.getElementById('sso-sp-metadata-block');
-            var pre = document.getElementById('sso-sp-metadata-pre');
-            if (block && pre) {
-              pre.textContent = saved;
-              block.hidden = false;
+          for (var key in idpSpMetadata) {
+            if (Object.prototype.hasOwnProperty.call(idpSpMetadata, key)) {
+              var stored = localStorage.getItem(storageKey + '.' + key);
+              if (stored) idpSpMetadata[key] = stored;
             }
           }
         } catch (_) { /* localStorage may be unavailable in private mode */ }
+
+        // Hydrate the SP metadata block from localStorage (set
+        // by the add handler on POST success).
+        function showSpMetadata(idpId) {
+          var xml = idpSpMetadata[idpId];
+          if (!xml) return false;
+          var block = document.getElementById('sso-sp-metadata-block');
+          var pre = document.getElementById('sso-sp-metadata-pre');
+          if (block && pre) {
+            pre.textContent = xml;
+            pre.setAttribute('data-current-idp-id', idpId);
+            block.hidden = false;
+            block.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          return !!xml;
+        }
 
         // File-picker → textarea handoff.
         var fileInput = document.getElementById('sso-idp-metadata-file');
@@ -490,7 +528,7 @@ function renderSsoBody(
           });
         }
 
-        // Enable / replace form submit.
+        // Add-IdP form submit.
         var form = document.getElementById('sso-enable-form');
         if (form) {
           var enableBtn = document.getElementById('sso-enable-btn');
@@ -505,9 +543,23 @@ function renderSsoBody(
               }
               return;
             }
+            // Resolve the priority (auto if blank).
+            var priorityInput = document.getElementById('sso-idp-priority');
+            var body = { idpMetadataXml: textArea.value };
+            if (priorityInput && priorityInput.value.trim() !== '') {
+              var p = parseInt(priorityInput.value, 10);
+              if (isNaN(p) || p < 0) {
+                if (enableStatus) {
+                  enableStatus.textContent = 'Priority must be a non-negative integer.';
+                  enableStatus.className = 'sso-status is-error';
+                }
+                return;
+              }
+              body.idpPriority = p;
+            }
             if (enableBtn) {
               enableBtn.disabled = true;
-              enableBtn.textContent = wasEnabled ? 'Replacing…' : 'Enabling…';
+              enableBtn.textContent = hasIdps ? 'Adding…' : 'Enabling…';
             }
             if (enableStatus) {
               enableStatus.textContent = '';
@@ -518,15 +570,22 @@ function renderSsoBody(
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ idpMetadataXml: textArea.value }),
+                body: JSON.stringify(body),
               });
               var data = await res.json().catch(function () { return {}; });
-              if (res.ok && data.spMetadataXml) {
-                try { localStorage.setItem(storageKey, data.spMetadataXml); } catch (_) {}
+              if (res.ok && data.spMetadataXml && data.idp) {
+                try {
+                  localStorage.setItem(storageKey + '.' + data.idp.id, data.spMetadataXml);
+                  idpSpMetadata[data.idp.id] = data.spMetadataXml;
+                } catch (_) {}
                 if (enableStatus) {
                   var sent = (data.breakGlass && data.breakGlass.sent) || 0;
                   var failed = (data.breakGlass && data.breakGlass.failed) || 0;
-                  enableStatus.textContent = 'Single sign-on enabled. Backup passwords emailed to ' + sent + ' member' + (sent === 1 ? '' : 's') + (failed > 0 ? ' (' + failed + ' failed)' : '') + '.';
+                  if (hasIdps) {
+                    enableStatus.textContent = 'IdP #' + (data.idp.idpPriority) + ' added. SP metadata saved to your browser.';
+                  } else {
+                    enableStatus.textContent = 'Single sign-on enabled. Backup passwords emailed to ' + sent + ' member' + (sent === 1 ? '' : 's') + (failed > 0 ? ' (' + failed + ' failed)' : '') + '.';
+                  }
                   enableStatus.className = 'sso-status is-success';
                 }
                 // Reload after a short delay so the operator sees
@@ -538,7 +597,7 @@ function renderSsoBody(
                   enableBtn.textContent = oldText;
                 }
                 if (enableStatus) {
-                  enableStatus.textContent = data.message || data.error || 'Failed to enable single sign-on.';
+                  enableStatus.textContent = data.message || data.error || 'Failed to add IdP.';
                   enableStatus.className = 'sso-status is-error';
                 }
               }
@@ -551,6 +610,23 @@ function renderSsoBody(
                 enableStatus.textContent = 'Network error. Check your connection and try again.';
                 enableStatus.className = 'sso-status is-error';
               }
+            }
+          });
+        }
+
+        // "View SP metadata" button per IdP card.
+        var spBtns = document.querySelectorAll('.sso-sp-metadata-btn');
+        for (var i = 0; i < spBtns.length; i++) {
+          spBtns[i].addEventListener('click', function () {
+            var idpId = this.getAttribute('data-idp-id');
+            if (!showSpMetadata(idpId)) {
+              // The SP metadata isn't cached locally. The operator
+              // needs to re-add the IdP to get a fresh one (the
+              // SP metadata XML is generated on POST, not stored
+              // server-side). This is a rare case — usually the
+              // operator added the IdP in the last 1400ms and
+              // localStorage has the value.
+              alert('SP metadata for this IdP is not in this browser. If you need it, remove the IdP and add it again — the new POST response will include the SP metadata XML.');
             }
           });
         }
@@ -594,13 +670,45 @@ function renderSsoBody(
           });
         }
 
-        // Disable button.
+        // Per-IdP "Remove" buttons.
+        var removeBtns = document.querySelectorAll('.sso-remove-idp-btn');
+        for (var r = 0; r < removeBtns.length; r++) {
+          (function (btn) {
+            btn.addEventListener('click', async function () {
+              var priority = btn.getAttribute('data-idp-priority');
+              if (!confirm('Remove this IdP? Team members who only exist in this IdP will fall back to email + password sign-in (their break-glass password still works).')) return;
+              btn.disabled = true;
+              btn.textContent = 'Removing…';
+              try {
+                var res = await fetch('/api/orgs/' + encodeURIComponent(orgId) + '/sso?idpPriority=' + encodeURIComponent(priority), {
+                  method: 'DELETE',
+                  credentials: 'include',
+                });
+                if (res.ok) {
+                  btn.textContent = 'Removed ✓';
+                  setTimeout(function () { window.location.reload(); }, 800);
+                } else {
+                  var data = await res.json().catch(function () { return {}; });
+                  btn.disabled = false;
+                  btn.textContent = 'Remove this IdP';
+                  alert(data.message || data.error || 'Failed to remove IdP.');
+                }
+              } catch (err) {
+                btn.disabled = false;
+                btn.textContent = 'Remove this IdP';
+                alert('Network error. Check your connection and try again.');
+              }
+            });
+          })(removeBtns[r]);
+        }
+
+        // Disable-all-SSO button.
         var disableBtn = document.getElementById('sso-disable-btn');
         if (disableBtn) {
           var disableStatus = document.getElementById('sso-disable-status');
           var oldDisableText = disableBtn.textContent;
           disableBtn.addEventListener('click', async function () {
-            if (!confirm('Disable single sign-on? Team members will return to email + password sign-in.')) return;
+            if (!confirm('Disable all single sign-on? Every IdP will be removed and the org will return to email + password sign-in.')) return;
             disableBtn.disabled = true;
             disableBtn.textContent = 'Disabling…';
             if (disableStatus) {

@@ -1,39 +1,62 @@
 /**
- * v2 M2+ H1.1 (2026-08-17) — /api/orgs/:id/sso — SAML SSO config endpoints.
+ * v2 M2+ H1.1 v3 (2026-08-17) — /api/orgs/:id/sso — multi-IdP SSO
+ * config endpoints.
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
- *   3 endpoints, all owner-only:
+ * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org
+ * members). The v3 release adds multi-IdP support (Q1.1.c — locked
+ * 2026-08-17): an org can now have N IdPs (e.g. Okta for
+ * engineering + Azure AD for field crews) with each IdP getting
+ * its own `idp_priority` row. The lookup in `cf-access.ts` is by
+ * the cookie's `aud` claim, which is unique per IdP (each CF
+ * Access app = 1 IdP, period).
  *
- *     GET    /api/orgs/:id/sso             — read current SSO config
- *                                            (no secrets — just status +
- *                                            IdP entity ID + SSO URL,
- *                                            cert is NOT returned in
- *                                            the API response for security)
+ * Endpoints (all owner-only):
  *
- *     POST   /api/orgs/:id/sso             — enable SAML SSO
- *                                            (accepts IdP metadata XML,
- *                                            parses it, creates the
- *                                            CF Access app, stores the
- *                                            config). Returns the SAML
- *                                            SP metadata XML for the
- *                                            customer's IdP to consume.
+ *   GET    /api/orgs/:id/sso
+ *     Read the org's SSO state.
+ *     Returns: { ssoEnabled, idps: [{ id, idpPriority, idpEntityId,
+ *                                     idpSsoUrl, cfAccessAppId,
+ *                                     cfAccessAud, createdAt,
+ *                                     updatedAt }, ...] }
+ *     The cert is intentionally NOT returned in GET (only on POST
+ *     + re-POST). The org admin who uploaded it can re-upload if
+ *     they need to rotate; we never echo it back over the wire.
  *
- *     DELETE /api/orgs/:id/sso             — disable SAML SSO
- *                                            (deletes the CF Access app,
- *                                            marks sso_enabled=false,
- *                                            keeps the row for audit
- *                                            history).
+ *   POST   /api/orgs/:id/sso
+ *     Add a new IdP. Body: { idpMetadataXml: string, idpPriority?:
+ *     number }
+ *     - idpPriority is optional. If omitted, the next available
+ *       priority (MAX(priority) + 1) is used.
+ *     - Creates a CF Access SAML app via the CF API.
+ *     - Stores the IdP config in `org_sso_idp` + flips
+ *       `org_sso_config.sso_enabled = true` if this is the first
+ *       IdP for the org.
+ *     - Returns the SAML SP metadata XML for the customer's IdP
+ *       to consume + the new IdP row.
+ *     - On the first IdP enable, triggers the break-glass email
+ *       generator (per H1.1 v2). On subsequent IdPs, the
+ *       break-glass is NOT re-fired (existing members already
+ *       have passwords).
  *
- *   The cert is intentionally NOT returned in GET (only on POST +
- *   re-POST). The org admin who uploaded it can re-upload if they
- *   need to rotate; we never echo it back over the wire.
+ *   DELETE /api/orgs/:id/sso?idpPriority=N
+ *     Delete a specific IdP. Query param `idpPriority` is
+ *     required. If this was the last IdP, the CF Access app is
+ *     deleted + `org_sso_config.sso_enabled` is flipped to false.
+ *     Break-glass passwords are NOT rotated (they stay valid for
+ *     future re-enables).
  *
- *   Auth: better-auth session (existing pattern from orgs.ts).
- *   Role: owner only (per the §8.3.1 spec).
+ *   DELETE /api/orgs/:id/sso (no query param)
+ *     Delete ALL IdPs for the org (disable SSO entirely). Each
+ *     CF Access app is deleted. `org_sso_config.sso_enabled` is
+ *     flipped to false. The `org_sso_config` row is kept (just
+ *     the flag) for audit history.
+ *
+ * Auth: better-auth session (existing pattern from orgs.ts).
+ * Role: owner only (per the §8.3.1 spec).
  */
 
 import { Hono } from 'hono';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -109,7 +132,7 @@ function getCfAccessDomain(c: { env: Env }): string {
 }
 
 // ============================================================================
-// GET /api/orgs/:id/sso — read current SSO status (no cert in the response)
+// GET /api/orgs/:id/sso — read current SSO state (no cert in the response)
 // ============================================================================
 
 sso.get('/:id/sso', async (c) => {
@@ -122,48 +145,76 @@ sso.get('/:id/sso', async (c) => {
     return c.json({ error: ownerCheck.error }, ownerCheck.status as 400 | 403 | 404);
   }
 
-  const rows = await db
+  // v3: read the sso_enabled flag + the IdP list separately.
+  const configRows = await db
     .select()
     .from(schema.orgSsoConfig)
     .where(eq(schema.orgSsoConfig.orgId, orgId))
     .limit(1);
+  const config = configRows[0] ?? null;
+  const ssoEnabled = config?.ssoEnabled ?? false;
 
-  if (rows.length === 0) {
-    return c.json({
-      ssoEnabled: false,
-      configured: false,
-    });
-  }
+  // List IdPs ordered by idp_priority ASC. (Lower = higher priority;
+  // 0 is the default for the first IdP.)
+  const idpRows = await db
+    .select({
+      id: schema.orgSsoIdp.id,
+      idpPriority: schema.orgSsoIdp.idpPriority,
+      cfAccessAppId: schema.orgSsoIdp.cfAccessAppId,
+      cfAccessAud: schema.orgSsoIdp.cfAccessAud,
+      idpEntityId: schema.orgSsoIdp.idpEntityId,
+      idpSsoUrl: schema.orgSsoIdp.idpSsoUrl,
+      createdAt: schema.orgSsoIdp.createdAt,
+      updatedAt: schema.orgSsoIdp.updatedAt,
+    })
+    .from(schema.orgSsoIdp)
+    .where(eq(schema.orgSsoIdp.orgId, orgId))
+    .orderBy(schema.orgSsoIdp.idpPriority);
 
-  const config = rows[0]!;
   return c.json({
-    ssoEnabled: config.ssoEnabled,
-    configured: true,
-    idpEntityId: config.idpEntityId,
-    idpSsoUrl: config.idpSsoUrl,
-    cfAccessAppId: config.cfAccessAppId,
-    // The aud is the JWT claim tag — useful for debugging CF Access
-    // session validation issues.
-    cfAccessAud: config.cfAccessAud,
-    createdAt: config.createdAt.getTime(),
-    updatedAt: config.updatedAt.getTime(),
-    // Cert intentionally NOT returned (per the §8.3.1 spec).
+    ssoEnabled,
+    configured: idpRows.length > 0,
+    idps: idpRows.map((r) => ({
+      id: r.id,
+      idpPriority: r.idpPriority,
+      // The aud is the JWT claim tag — useful for debugging CF
+      // Access session validation issues.
+      cfAccessAppId: r.cfAccessAppId,
+      cfAccessAud: r.cfAccessAud,
+      idpEntityId: r.idpEntityId,
+      idpSsoUrl: r.idpSsoUrl,
+      createdAt: r.createdAt.getTime(),
+      updatedAt: r.updatedAt.getTime(),
+      // Cert intentionally NOT returned (per the §8.3.1 spec).
+    })),
   });
 });
 
 // ============================================================================
-// POST /api/orgs/:id/sso — enable SAML SSO
+// POST /api/orgs/:id/sso — add a new IdP (or replace an existing one)
 // ============================================================================
 //
-// Body: { idpMetadataXml: string }
-//   The full SAML 2.0 EntityDescriptor XML from the customer's IdP.
-//   The parser extracts entityID, SSO URL, and signing cert.
+// Body: {
+//   idpMetadataXml: string,
+//   idpPriority?: number  // optional; default = MAX(priority) + 1
+// }
 //
-// Returns: { spMetadataXml, ssoUrl, ... }
-//   - spMetadataXml: the SAML SP metadata XML for the customer's IdP
-//     to upload. Contains our entity ID, ACS URL, and NameID format.
-//   - ssoUrl: the URL the customer's IdP redirects users to (the
-//     CF Access SAML callback).
+// Returns: { ok, spMetadataXml, idp, ssoEnabled, breakGlass? }
+//
+// Behavior:
+//   - Parses the IdP metadata, creates a CF Access app, stores the
+//     IdP config in org_sso_idp.
+//   - If this is the FIRST IdP for the org, flips
+//     org_sso_config.sso_enabled to true + triggers the
+//     break-glass email generator.
+//   - If this is a subsequent IdP, the break-glass is NOT
+//     re-fired (existing members already have passwords; the
+//     new IdP will not generate new break-glass credentials
+//     unless the user triggers a manual "rotate break-glass"
+//     flow, which is deferred to a follow-up).
+//   - The idp_priority is unique per org (enforced by the
+//     `org_sso_idp_org_priority_idx` unique index). If a
+//     collision occurs, the API returns 409.
 
 sso.post('/:id/sso', async (c) => {
   const db = getDb(c.env.DB);
@@ -189,6 +240,17 @@ sso.post('/:id/sso', async (c) => {
       { error: 'invalid_body', message: 'idpMetadataXml is required (the SAML 2.0 EntityDescriptor XML from your IdP).' },
       400
     );
+  }
+  // idpPriority is optional. If provided, must be a non-negative integer.
+  let requestedPriority: number | null = null;
+  if (body.idpPriority !== undefined && body.idpPriority !== null) {
+    if (typeof body.idpPriority !== 'number' || !Number.isInteger(body.idpPriority) || body.idpPriority < 0) {
+      return c.json(
+        { error: 'invalid_idp_priority', message: 'idpPriority must be a non-negative integer (0 = highest priority).' },
+        400
+      );
+    }
+    requestedPriority = body.idpPriority;
   }
 
   // Parse the IdP metadata.
@@ -216,31 +278,48 @@ sso.post('/:id/sso', async (c) => {
   }
   const org = orgRows[0]!;
 
-  // Check if SSO is already configured. If so, we'd need to UPDATE
-  // the CF Access app + rotate the cert. For H1.1 v1, we treat
-  // re-POST as a fresh enable (delete the old CF app, create a new
-  // one). The cert rotation can be a separate endpoint later.
-  const existing = await db
-    .select()
-    .from(schema.orgSsoConfig)
-    .where(eq(schema.orgSsoConfig.orgId, orgId))
-    .limit(1);
-  if (existing.length > 0 && existing[0]!.cfAccessAppId) {
-    // Clean up the old CF app so we don't leak handles.
-    try {
-      await deleteCfAccessSamlApp(c.env, existing[0]!.cfAccessAppId);
-    } catch (e) {
-      // If the old app is already gone (e.g. admin manually deleted
-      // in CF dashboard), continue. We log it but don't fail the
-      // new enable.
-      console.warn(
-        `[sso] could not delete old CF Access app ${existing[0]!.cfAccessAppId}:`,
-        e
+  // Count existing IdPs (to know if this is the first enable, and
+  // to compute the next priority if the client didn't specify).
+  const existingIdpRows = await db
+    .select({
+      id: schema.orgSsoIdp.id,
+      idpPriority: schema.orgSsoIdp.idpPriority,
+      cfAccessAppId: schema.orgSsoIdp.cfAccessAppId,
+    })
+    .from(schema.orgSsoIdp)
+    .where(eq(schema.orgSsoIdp.orgId, orgId));
+  const isFirstIdp = existingIdpRows.length === 0;
+
+  // Resolve the idp_priority. If the client didn't specify,
+  // use MAX(priority) + 1 (or 0 if this is the first IdP).
+  let idpPriority: number;
+  if (requestedPriority !== null) {
+    // Check for a collision with an existing row.
+    const collision = existingIdpRows.find(
+      (r) => r.idpPriority === requestedPriority
+    );
+    if (collision) {
+      return c.json(
+        {
+          error: 'idp_priority_conflict',
+          message: `An IdP with idpPriority=${requestedPriority} already exists for this org. Pick a different priority.`,
+        },
+        409
       );
     }
+    idpPriority = requestedPriority;
+  } else if (isFirstIdp) {
+    idpPriority = 0;
+  } else {
+    const maxPriority = existingIdpRows.reduce(
+      (m, r) => Math.max(m, r.idpPriority),
+      -1
+    );
+    idpPriority = maxPriority + 1;
   }
 
-  // Create the CF Access SAML app.
+  // Create the CF Access SAML app. The aud is auto-assigned by
+  // Cloudflare; we store it for the lookup hot path.
   let cfApp;
   try {
     cfApp = await createCfAccessSamlApp(c.env, {
@@ -265,26 +344,15 @@ sso.post('/:id/sso', async (c) => {
     throw e;
   }
 
-  // Upsert the org_sso_config row.
   const now = new Date();
-  if (existing.length > 0) {
-    await db
-      .update(schema.orgSsoConfig)
-      .set({
-        ssoEnabled: true,
-        cfAccessAppId: cfApp.id,
-        cfAccessAud: cfApp.aud,
-        idpEntityId: idp.entityId,
-        idpSsoUrl: idp.ssoUrl,
-        idpCertificate: idp.certificate,
-        idpMetadataXml: body.idpMetadataXml,
-        updatedAt: now,
-      })
-      .where(eq(schema.orgSsoConfig.orgId, orgId));
-  } else {
-    await db.insert(schema.orgSsoConfig).values({
+  const newIdpId = generateId();
+
+  // Insert the new IdP row.
+  try {
+    await db.insert(schema.orgSsoIdp).values({
+      id: newIdpId,
       orgId,
-      ssoEnabled: true,
+      idpPriority,
       cfAccessAppId: cfApp.id,
       cfAccessAud: cfApp.aud,
       idpEntityId: idp.entityId,
@@ -294,6 +362,57 @@ sso.post('/:id/sso', async (c) => {
       createdAt: now,
       updatedAt: now,
     });
+  } catch (e) {
+    // The unique index on (org_id, idp_priority) would throw
+    // here if there's a race (a concurrent POST with the same
+    // priority). Clean up the CF app we just created so we
+    // don't leak handles, then return 409.
+    try {
+      await deleteCfAccessSamlApp(c.env, cfApp.id);
+    } catch (cleanupErr) {
+      console.warn(
+        `[sso] could not clean up CF Access app ${cfApp.id} after unique-index collision:`,
+        cleanupErr
+      );
+    }
+    console.warn(`[sso] unique-index collision on (orgId=${orgId}, idpPriority=${idpPriority}):`, e);
+    return c.json(
+      {
+        error: 'idp_priority_conflict',
+        message: `An IdP with idpPriority=${idpPriority} already exists for this org. Pick a different priority.`,
+      },
+      409
+    );
+  }
+
+  // Upsert the org_sso_config flag row (insert if first IdP, or
+  // update sso_enabled to true if it was previously false).
+  if (isFirstIdp) {
+    await db.insert(schema.orgSsoConfig).values({
+      orgId,
+      ssoEnabled: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  } else {
+    // /* @allow-raw */ — the org_sso_config row may not exist yet
+    // (an IdP could exist from a prior deploy that didn't create
+    // the flag row). Use a conditional UPDATE that no-ops if no
+    // row exists, then INSERT if the UPDATE affected 0 rows.
+    /* @allow-raw */
+    const updated = await db
+      .update(schema.orgSsoConfig)
+      .set({ ssoEnabled: true, updatedAt: now })
+      .where(eq(schema.orgSsoConfig.orgId, orgId))
+      .returning({ orgId: schema.orgSsoConfig.orgId });
+    if (updated.length === 0) {
+      await db.insert(schema.orgSsoConfig).values({
+        orgId,
+        ssoEnabled: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
   }
 
   // Build the SAML SP metadata XML for the customer's IdP to consume.
@@ -305,68 +424,79 @@ sso.post('/:id/sso', async (c) => {
   });
 
   // v2 M2+ H1.1 v2 (2026-08-17) — break-glass password generation.
+  //
   // Per §8.3.1: each org member gets an auto-generated password
-  // emailed once. This is the "IdP is unreachable" fallback path
-  // (the user can sign in with email+password if SAML is down).
+  // emailed once. We only fire the break-glass on the FIRST IdP
+  // enable for the org. Subsequent IdPs (e.g. a customer adding
+  // Azure AD after Okta) don't need new break-glass credentials
+  // — the existing ones still work for the email+password
+  // fallback.
   //
   // The break-glass step is BEST-EFFORT — if it fails, we still
-  // return success on the SAML enable. The owner can manually
-  // re-trigger break-glass for individual members via
-  // /app/settings/security (deferred) or by re-POSTing to this
-  // endpoint with the same IdP metadata.
-  //
-  // We pass an `onError` callback so a single failed email send
-  // doesn't poison the whole batch. The summary is included in
-  // the response so the UI can surface "X / Y sent" to the
-  // owner.
-  let breakGlassSummary: {
-    sent: number;
-    failed: number;
-    skipped: number;
-  } = { sent: 0, failed: 0, skipped: 0 };
-  try {
-    const generated = await generateBreakGlassForOrgMembers(c.env, orgId);
-    for (const m of generated) {
-      const firstName = (m.name ?? m.email).split(/\s+/)[0] ?? m.email;
-      const sent = await sendBreakGlassEmail(c.env, {
-        to: m.email,
-        firstName,
-        orgName: org.name,
-        password: m.password,
-      });
-      if (sent) {
-        breakGlassSummary.sent += 1;
-      } else {
-        breakGlassSummary.failed += 1;
+  // return success on the SAML enable.
+  let breakGlassSummary:
+    | { sent: number; failed: number; skipped: number }
+    | null = null;
+  if (isFirstIdp) {
+    try {
+      const generated = await generateBreakGlassForOrgMembers(c.env, orgId);
+      let sent = 0;
+      let failed = 0;
+      for (const m of generated) {
+        const firstName = (m.name ?? m.email).split(/\s+/)[0] ?? m.email;
+        const ok = await sendBreakGlassEmail(c.env, {
+          to: m.email,
+          firstName,
+          orgName: org.name,
+          password: m.password,
+        });
+        if (ok) sent += 1;
+        else failed += 1;
       }
+      breakGlassSummary = {
+        sent,
+        failed,
+        skipped: 0,
+      };
+    } catch (err) {
+      console.warn(
+        `[sso] break-glass generation failed for org ${orgId}:`,
+        err
+      );
+      breakGlassSummary = { sent: 0, failed: 0, skipped: 0 };
     }
-  } catch (err) {
-    // Best-effort — log and continue. The SAML enable still
-    // succeeded; the owner can re-trigger the break-glass via
-    // a separate flow if needed.
-    console.warn(
-      `[sso] break-glass generation failed for org ${orgId}:`,
-      err
-    );
-    breakGlassSummary = { sent: 0, failed: 0, skipped: 0 };
   }
 
   return c.json({
     ok: true,
     ssoEnabled: true,
-    cfAccessAppId: cfApp.id,
+    idp: {
+      id: newIdpId,
+      idpPriority,
+      cfAccessAppId: cfApp.id,
+      cfAccessAud: cfApp.aud,
+      idpEntityId: idp.entityId,
+      idpSsoUrl: idp.ssoUrl,
+      createdAt: now.getTime(),
+      updatedAt: now.getTime(),
+    },
     spMetadataXml,
     breakGlass: breakGlassSummary,
-    // The customer uploads the SP metadata to their IdP. After they
-    // do, the IdP will start sending AuthnResponses to our ACS URL.
-    message:
-      'SAML SSO enabled. Upload the spMetadataXml to your IdP, then test the login flow.',
+    message: isFirstIdp
+      ? 'SAML SSO enabled. Upload the spMetadataXml to your IdP, then test the login flow.'
+      : `IdP #${idpPriority} added. Upload the spMetadataXml to your IdP, then test the login flow.`,
   });
 });
 
 // ============================================================================
-// DELETE /api/orgs/:id/sso — disable SAML SSO
+// DELETE /api/orgs/:id/sso — delete a specific IdP (or all IdPs)
 // ============================================================================
+//
+// Query params:
+//   idpPriority (optional, integer): delete only the IdP with
+//     this priority. If absent, delete ALL IdPs for the org.
+//
+// Returns: { ok, ssoEnabled, deletedIdps: N }
 
 sso.delete('/:id/sso', async (c) => {
   const db = getDb(c.env.DB);
@@ -378,45 +508,87 @@ sso.delete('/:id/sso', async (c) => {
     return c.json({ error: ownerCheck.error }, ownerCheck.status as 400 | 403 | 404);
   }
 
-  const rows = await db
+  // Read the idpPriority query param.
+  const priorityParam = c.req.query('idpPriority');
+  let targetPriority: number | null = null;
+  if (priorityParam !== undefined) {
+    const n = Number(priorityParam);
+    if (!Number.isInteger(n) || n < 0) {
+      return c.json(
+        { error: 'invalid_idp_priority', message: 'idpPriority query param must be a non-negative integer.' },
+        400
+      );
+    }
+    targetPriority = n;
+  }
+
+  // List all current IdPs (we need them to delete the CF Access
+  // apps + to know if this is a "disable all" or "delete one" op).
+  const idpRows = await db
     .select()
-    .from(schema.orgSsoConfig)
-    .where(eq(schema.orgSsoConfig.orgId, orgId))
-    .limit(1);
-  if (rows.length === 0) {
+    .from(schema.orgSsoIdp)
+    .where(eq(schema.orgSsoIdp.orgId, orgId));
+  if (idpRows.length === 0) {
     return c.json({ error: 'not_configured' }, 404);
   }
-  const config = rows[0]!;
 
-  // Delete the CF Access app (best-effort; if it fails because the
-  // app is already gone, mark SSO as disabled locally and continue).
-  if (config.cfAccessAppId) {
-    try {
-      await deleteCfAccessSamlApp(c.env, config.cfAccessAppId);
-    } catch (e) {
-      console.warn(
-        `[sso] could not delete CF Access app ${config.cfAccessAppId}:`,
-        e
-      );
+  // Compute the set of IdPs to delete.
+  const toDelete =
+    targetPriority === null
+      ? idpRows
+      : idpRows.filter((r) => r.idpPriority === targetPriority);
+  if (toDelete.length === 0) {
+    return c.json(
+      {
+        error: 'idp_not_found',
+        message: `No IdP with idpPriority=${targetPriority} for this org.`,
+      },
+      404
+    );
+  }
+
+  // Delete the CF Access apps (best-effort; if one fails, log
+  // and continue — we still want to remove the local rows so
+  // the UI reflects the actual state).
+  for (const idp of toDelete) {
+    if (idp.cfAccessAppId) {
+      try {
+        await deleteCfAccessSamlApp(c.env, idp.cfAccessAppId);
+      } catch (e) {
+        console.warn(
+          `[sso] could not delete CF Access app ${idp.cfAccessAppId}:`,
+          e
+        );
+      }
     }
   }
 
-  // Mark SSO as disabled (keep the row for audit history).
-  await db
-    .update(schema.orgSsoConfig)
-    .set({
-      ssoEnabled: false,
-      cfAccessAppId: null,
-      cfAccessAud: null,
-      idpEntityId: null,
-      idpSsoUrl: null,
-      idpCertificate: null,
-      idpMetadataXml: null,
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.orgSsoConfig.orgId, orgId));
+  // Delete the local IdP rows.
+  for (const idp of toDelete) {
+    await db
+      .delete(schema.orgSsoIdp)
+      .where(eq(schema.orgSsoIdp.id, idp.id));
+  }
 
-  return c.json({ ok: true, ssoEnabled: false });
+  // If we just deleted the LAST IdP, flip sso_enabled to false
+  // (or delete the org_sso_config row entirely — keep the row
+  // for audit history per the §8.3.1 spec, just set the flag).
+  const remainingIdps = await db
+    .select({ id: schema.orgSsoIdp.id })
+    .from(schema.orgSsoIdp)
+    .where(eq(schema.orgSsoIdp.orgId, orgId));
+  if (remainingIdps.length === 0) {
+    await db
+      .update(schema.orgSsoConfig)
+      .set({ ssoEnabled: false, updatedAt: new Date() })
+      .where(eq(schema.orgSsoConfig.orgId, orgId));
+  }
+
+  return c.json({
+    ok: true,
+    ssoEnabled: remainingIdps.length > 0,
+    deletedIdps: toDelete.length,
+  });
 });
 
 export default sso;

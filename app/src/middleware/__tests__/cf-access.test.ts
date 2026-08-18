@@ -146,9 +146,15 @@ describe('decodeCfAccessCookie', () => {
 });
 
 describe('lookupCfAccessUser', () => {
-  const ssoConfig = {
+  // v3: the lookup now reads from `org_sso_idp` (not
+  // `org_sso_config`). The first query is the IdP by aud. The
+  // second query (NEW in v3) is the sso_enabled flag from
+  // `org_sso_config`. The third + fourth queries are the
+  // member + user (unchanged from v1).
+  const idpRow = {
+    id: 'idp-row-1',
     orgId: 'org-123',
-    ssoEnabled: true,
+    idpPriority: 0,
     cfAccessAppId: 'app-abc',
     cfAccessAud: 'app-aud-123',
     idpEntityId: 'https://idp.example.com',
@@ -158,7 +164,12 @@ describe('lookupCfAccessUser', () => {
     createdAt: new Date(),
     updatedAt: new Date(),
   };
-
+  const ssoConfig = {
+    orgId: 'org-123',
+    ssoEnabled: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
   const member = { userId: 'user-456', orgId: 'org-123', role: 'admin' };
   const user = {
     id: 'user-456',
@@ -167,42 +178,64 @@ describe('lookupCfAccessUser', () => {
     image: null,
   };
 
+  // v3: the lookup now takes env (for the audit log write). We
+  // use a minimal env object — recordEvent's mock-DB error path
+  // is best-effort and silently swallows the error, so the
+  // lookup continues normally.
+  const testEnv = { DB: {} as any } as any;
+
   it('returns the user + org when aud matches and email is in the member list', async () => {
-    const db = buildMockDb([[ssoConfig], [member], [user]]);
-    const result = await lookupCfAccessUser(db, 'app-aud-123', '[email protected]');
+    // v3: 4 queries (idp by aud, sso_config by orgId, member by
+    // email, user by id) + the audit log write (best-effort).
+    const db = buildMockDb([[idpRow], [ssoConfig], [member], [user]]);
+    const result = await lookupCfAccessUser(db, testEnv, 'app-aud-123', '[email protected]');
     expect(result).not.toBeNull();
     expect(result!.user.email).toBe('[email protected]');
     expect(result!.user.id).toBe('user-456');
     expect(result!.orgId).toBe('org-123');
+    expect(result!.idp.idpPriority).toBe(0);
   });
 
   it('returns null when the email is not in the org member list', async () => {
-    const db = buildMockDb([[ssoConfig], [], []]);
-    const result = await lookupCfAccessUser(db, 'app-aud-123', '[email protected]');
+    const db = buildMockDb([[idpRow], [ssoConfig], [], []]);
+    const result = await lookupCfAccessUser(db, testEnv, 'app-aud-123', '[email protected]');
     expect(result).toBeNull();
   });
 
   it('returns null when the aud does not match a configured CF Access app', async () => {
-    const db = buildMockDb([[], [], []]);
-    const result = await lookupCfAccessUser(db, 'unknown-aud', '[email protected]');
+    const db = buildMockDb([[], [], [], []]);
+    const result = await lookupCfAccessUser(db, testEnv, 'unknown-aud', '[email protected]');
     expect(result).toBeNull();
   });
 
   it('lowercases the email before matching (case-insensitive)', async () => {
     // The IdP might send [email protected]; the DB has the lowercase.
     // The lookup function should match.
-    const db = buildMockDb([[ssoConfig], [member], [user]]);
-    const result = await lookupCfAccessUser(db, 'app-aud-123', '[email protected]');
+    const db = buildMockDb([[idpRow], [ssoConfig], [member], [user]]);
+    const result = await lookupCfAccessUser(db, testEnv, 'app-aud-123', '[email protected]');
     expect(result).not.toBeNull();
     expect(result!.user.id).toBe('user-456');
   });
 
   it('returns null when the SSO config exists but ssoEnabled is false', async () => {
-    // (Handled by the WHERE clause: ssoEnabled = true. The mock
-    // returns [] for ssoConfig because the where clause doesn't
-    // match — the lookup function returns null.)
-    const db = buildMockDb([[], [], []]);
-    const result = await lookupCfAccessUser(db, 'app-aud-123', '[email protected]');
+    // v3: 4 queries. The mock returns the IdP row + a sso_config
+    // row with ssoEnabled=false. The lookup returns null.
+    const db = buildMockDb([
+      [idpRow],
+      [{ ...ssoConfig, ssoEnabled: false }],
+      [],
+      [],
+    ]);
+    const result = await lookupCfAccessUser(db, testEnv, 'app-aud-123', '[email protected]');
+    expect(result).toBeNull();
+  });
+
+  it('returns null when the sso_config row does not exist (idp exists but flag is missing)', async () => {
+    // v3: the sso_config row could be missing if the IdP was
+    // added but the flag was never set. Defensive: the lookup
+    // returns null + audits the failure.
+    const db = buildMockDb([[idpRow], [], [], []]);
+    const result = await lookupCfAccessUser(db, testEnv, 'app-aud-123', '[email protected]');
     expect(result).toBeNull();
   });
 });
