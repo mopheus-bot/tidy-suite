@@ -63,16 +63,20 @@ const MIGRATION_0066 = readFileSync(
 
 describe('H1.1 v4 — CF Access library refactor (lib/cloudflare-access.ts)', () => {
   it('createCfAccessSamlApp creates the IdP as a separate resource (modern API flow)', () => {
-    // v4: the function calls createSamlIdentityProvider first
-    // (before the app), per the 2026 CF API flow.
+    // v4.1: the function calls createSamlIdentityProvider first
+    // (before the app), per the 2026 CF API flow. v4.1 fixed
+    // the field names (sso_target_url, issuer_url, idp_public_certs
+    // — the 2026 API expects snake_case + an array of certs,
+    // not the v1 camelCase + single cert).
     expect(CLOUD_FLARE_ACCESS_TS).toMatch(
       /export async function createSamlIdentityProvider[\s\S]{0,15000}await createSamlIdentityProvider/
     );
-    // The IdP is created with `type: 'saml'` and the SAML config
-    // (sso_url + idp_entity_id + sign_request: false).
+    // The IdP is created with `type: 'saml'` and the modern
+    // SAML config field names.
     expect(CLOUD_FLARE_ACCESS_TS).toMatch(/type:\s*'saml'/);
-    expect(CLOUD_FLARE_ACCESS_TS).toMatch(/sso_url:\s*params\.ssoUrl/);
-    expect(CLOUD_FLARE_ACCESS_TS).toMatch(/idp_entity_id:\s*params\.idpEntityId/);
+    expect(CLOUD_FLARE_ACCESS_TS).toMatch(/sso_target_url:\s*params\.ssoUrl/);
+    expect(CLOUD_FLARE_ACCESS_TS).toMatch(/issuer_url:\s*params\.idpEntityId/);
+    expect(CLOUD_FLARE_ACCESS_TS).toMatch(/idp_public_certs:\s*\[params\.idpCertificate\]/);
     expect(CLOUD_FLARE_ACCESS_TS).toMatch(/sign_request:\s*false/);
   });
 
@@ -137,12 +141,15 @@ describe('H1.1 v4 — CF Access library refactor (lib/cloudflare-access.ts)', ()
   });
 
   it('updateCfAccessSamlApp accepts the IdP handle + updates the IdP config', () => {
-    // v4: the function signature is (env, appId, cfAccessIdpId, params).
+    // v4.1: the function signature is (env, appId, cfAccessIdpId, params).
     expect(CLOUD_FLARE_ACCESS_TS).toMatch(
       /export async function updateCfAccessSamlApp\([\s\S]{0,500}cfAccessIdpId/
     );
     // The IdP update uses PATCH on /access/identity_providers/{id}.
     expect(CLOUD_FLARE_ACCESS_TS).toMatch(/\/access\/identity_providers\/\$\{cfAccessIdpId\}[\s\S]{0,1000}method:\s*'PATCH'/);
+    // v4.1: the PATCH body uses the modern snake_case field names.
+    expect(CLOUD_FLARE_ACCESS_TS).toMatch(/sso_target_url:\s*params\.idpSsoUrl/);
+    expect(CLOUD_FLARE_ACCESS_TS).toMatch(/issuer_url:\s*params\.idpEntityId/);
   });
 
   it('the v4 spec documentation is in the file header', () => {
