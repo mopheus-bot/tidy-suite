@@ -40,19 +40,24 @@ CF_ACCESS_DOMAIN = "tidyhq.app"
 # leaving them blank in the committed config is the convention so
 # the repo doesn't drift from the live Stripe dashboard.
 #
-# Wired 2026-08-10 against the TidySuite sandbox account (test mode).
+# Wired against the TidySuite sandbox account (test mode).
+# v3 pricing revision (2026-08-18) — fairness cap + per-user overage.
 # Each price is a recurring monthly subscription in USD:
-#   - Solo:      $24/mo
-#   - Pro:       $59/mo
-#   - Business:  $99/mo
-#   - Corporate: $139/mo  (created 2026-08-12, prod_V3e3J7xoYdfXXq)
-# The route layer returns 503 if STRIPE_PRICE_* is unset, so the
-# page renders a "Stripe not configured" notice instead of an
-# openable Checkout link.
-STRIPE_PRICE_SOLO = "price_1U33CF7Kh4w7v1mjvs78ippe"
-STRIPE_PRICE_PRO = "price_1U33CF7Kh4w7v1mjGuFgBRjC"
-STRIPE_PRICE_BUSINESS = "price_1U33CG7Kh4w7v1mjOyTQQDpL"
-STRIPE_PRICE_CORPORATE = "price_1U3WlE7Kh4w7v1mj2A4fpHAI"
+#   - Solo:      $19/mo  (v3 — was $24)
+#   - Pro:       $39/mo  (v3 — was $59)
+#   - Business:  $69/mo  (v3 — was $99)
+#   - Corporate: $119/mo floor  (v3 — was $139/mo)
+# The Corporate per-user overage at $1.50/user beyond 100 is metered
+# but the code that reports usage to Stripe is not yet built (TIER-AUDIT
+# Row 37, ~1 day of work). For now Corporate customers at the high end
+# are negotiated per-org. The marketing page reflects the v3 numbers;
+# the route layer returns 503 if STRIPE_PRICE_* is unset.
+# The v2 price IDs (price_1U33CF... / price_1U3WlE...) are archived
+# in Stripe (active=false) — DO NOT use.
+STRIPE_PRICE_SOLO = "price_1U5rSq7Kh4w7v1mjYY913wo1"
+STRIPE_PRICE_PRO = "price_1U5rSq7Kh4w7v1mjLANAeDN8"
+STRIPE_PRICE_BUSINESS = "price_1U5rSr7Kh4w7v1mjAYdXPvQI"
+STRIPE_PRICE_CORPORATE = "price_1U5rSr7Kh4w7v1mjidxVfymj"
 
 # Cloudflare account (TidySuite / tidy-test-account@proton.me).
 # Used for `wrangler deploy`, `wrangler d1 create`, etc.
