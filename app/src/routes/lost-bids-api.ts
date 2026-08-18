@@ -48,7 +48,7 @@ import { computeBidTotals, lookupInitialTaxRateBps } from '../lib/bid-tax';
 // compose() helper for the lost-bid re-engagement. Also
 // import the lost-bid hook module for its registration
 // side effect (the hook fires AFTER the email is sent).
-import { compose } from '../lib/outbound-actions';
+import { compose, outboundNextPage } from '../lib/outbound-actions';
 import './../lib/outbound-hooks-lost-bids';
 
 const lostBidsApi = new Hono<AppContext>();
@@ -123,8 +123,10 @@ lostBidsApi.post('/:id/reengage', async (c) => {
   //   2. Path 1 (org.emailFrom) — operator's manual setting
   //   3. env.RESEND_FROM — shared Resend free-tier sender
   // The resolver lives in lib/mail-slug.ts; the route just calls it.
+  // v2 M2+ H8.4 (2026-08-18) — the `tier` field is added for the
+  // tier-aware 302 destination (Free/Solo → confirm; Pro+ → preview).
   const orgRows = await db
-    .select({ emailFrom: schema.organizations.emailFrom, mailSlug: schema.organizations.mailSlug, name: schema.organizations.name })
+    .select({ emailFrom: schema.organizations.emailFrom, mailSlug: schema.organizations.mailSlug, name: schema.organizations.name, tier: schema.organizations.tier })
     .from(schema.organizations)
     .where(eq(schema.organizations.id, org.id))
     .limit(1);
@@ -135,6 +137,7 @@ lostBidsApi.post('/:id/reengage', async (c) => {
     env,
   );
   const orgEmailFrom = resolved?.from;
+  const orgTier = (orgRow?.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate';
 
   // 2. Resolve the lead's contact email (customer or prospect).
   let partyEmail: string | null = null;
@@ -225,8 +228,10 @@ lostBidsApi.post('/:id/reengage', async (c) => {
   //    the preview page. If the operator cancels, the hook
   //    never fires — the email_log stays untouched (the
   //    H8.3 v1 limitation is fixed).
-  // 5. The 302 takes the operator to the preview page.
-  return c.redirect(`/app/outbound/preview/${composeResult.id}`, 303);
+  // 5. The 302 takes the operator to the preview page (Pro+) or
+  //    the slim confirm page (Free + Solo). The destination is
+  //    tier-aware — H8.4.
+  return c.redirect(outboundNextPage(orgTier, composeResult.id), 303);
 });
 
 // POST /api/lost-bids — create a minimal lost bid entry from the

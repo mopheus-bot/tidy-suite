@@ -41,7 +41,7 @@ import {
   setCustomerPortalAccess,
   writeCustomerPortalAuditLog,
 } from '../lib/portal-auth';
-import { compose } from '../lib/outbound-actions';
+import { compose, outboundNextPage } from '../lib/outbound-actions';
 
 const portalAccess = new Hono<AppContext>();
 
@@ -279,7 +279,7 @@ portalAccess.post('/', async (c) => {
     // (which is correct — the access WAS enabled). H8.3.x
     // polish: defer the `inviteSent: true` flag to the
     // preview page's send handler.
-    return c.redirect(`/app/outbound/preview/${composeResult.id}`, 303);
+    return c.redirect(outboundNextPage(orgTier, composeResult.id), 303);
   }
 
   // 6. Audit log. The action is one of:

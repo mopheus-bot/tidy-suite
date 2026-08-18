@@ -127,14 +127,20 @@ describe('H8.3 — bid-send call site (bids.ts) refactor (source-read)', () => {
     expect(bidSendBlock![0]).not.toMatch(/trySendEmail/);
   });
 
-  it('returns 302 to /app/outbound/preview/:id (replaces 201 JSON)', () => {
+  it('returns 302 to outboundNextPage(tier, draftId) (replaces 201 JSON)', () => {
     // H8.3: the bid-send call site no longer returns
     // `{ shareUrl, shareTokenId, resendMessageId, bid }`. It
-    // 302s to the H8 preview page where the operator reviews
+    // 302s via the tier-aware helper where the operator reviews
     // + edits + sends.
+    //
+    // H8.4 (2026-08-18) — the redirect target is the
+    // `outboundNextPage(orgTier, draftId)` helper, not a
+    // hardcoded `/app/outbound/preview/...` path. The helper
+    // routes Pro+ to /preview and Free + Solo to /confirm
+    // (the slim subject-only page).
     const bidSendBlock = src.match(/bids\.post\(['"]\/:id\/send['"][\s\S]*?bids\.post\(['"]\/:id\/duplicate['"]/);
     expect(bidSendBlock).not.toBeNull();
-    expect(bidSendBlock![0]).toMatch(/c\.redirect\(`\/app\/outbound\/preview\/\$\{draftId\}`, 303\)/);
+    expect(bidSendBlock![0]).toMatch(/c\.redirect\(outboundNextPage\(tier, draftId\), 303\)/);
     // The H8.3 refactored path no longer returns c.json with
     // the share-link shape.
     expect(bidSendBlock![0]).not.toMatch(/c\.json\(\{[\s\S]*?shareUrl,?[\s\S]*?shareTokenId,?[\s\S]*?resendMessageId,?[\s\S]*?bid:[\s\S]*?\}, 201\)/);
@@ -158,12 +164,17 @@ describe('H8.3 — team-invite call site (team.ts) refactor (source-read)', () =
     expect(src).not.toMatch(/^import \{ teamInvite \} from ['"]\.\.\/lib\/email-templates['"]/m);
   });
 
-  it('returns 302 to /app/outbound/preview/:id (replaces 201 JSON)', () => {
+  it('returns 302 to outboundNextPage(tier, draftId) (replaces 201 JSON)', () => {
     // H8.3: the team-invite call site no longer returns
-    // `{ invite, acceptUrl }`. It 302s to the preview page.
+    // `{ invite, acceptUrl }`. It 302s via the tier-aware helper.
+    //
+    // H8.4 (2026-08-18) — the redirect target is the
+    // `outboundNextPage(orgTier, draftId)` helper, not a
+    // hardcoded `/app/outbound/preview/...` path. The helper
+    // routes Pro+ to /preview and Free + Solo to /confirm.
     const teamInviteBlock = src.match(/invites\.post\(['"]\/['"][\s\S]*?invites\.get\(['"]\/['"]/);
     expect(teamInviteBlock).not.toBeNull();
-    expect(teamInviteBlock![0]).toMatch(/c\.redirect\(`\/app\/outbound\/preview\/\$\{draftId\}`, 303\)/);
+    expect(teamInviteBlock![0]).toMatch(/c\.redirect\(outboundNextPage\(orgTier, draftId\), 303\)/);
   });
 });
 
@@ -183,13 +194,18 @@ describe('H8.3 — customer-portal-access call site (api-customer-portal-access.
     expect(src).not.toMatch(/^import \{ customerInvite \} from ['"]\.\.\/lib\/email-templates['"]/m);
   });
 
-  it('returns 302 to /app/outbound/preview/:id on the invite path (replaces 201 JSON)', () => {
-    // H8.3: the endpoint 302s to the preview page (only on the
-    // invite path — the disable path still returns JSON).
+  it('returns 302 to outboundNextPage(tier, composeResult.id) on the invite path (replaces 201 JSON)', () => {
+    // H8.3: the endpoint 302s via the tier-aware helper (only on
+    // the invite path — the disable path still returns JSON).
     // We look for the compose call + the 302 in the file (the
     // exact line anchors are brittle, so we just check that both
     // patterns exist + the compose happens in the right block).
-    expect(src).toMatch(/await compose\([\s\S]*?return c\.redirect\(`\/app\/outbound\/preview\/\$\{composeResult\.id\}`, 303\)/);
+    //
+    // H8.4 (2026-08-18) — the redirect target is the
+    // `outboundNextPage(orgTier, composeResult.id)` helper, not
+    // a hardcoded `/app/outbound/preview/...` path. The helper
+    // routes Pro+ to /preview and Free + Solo to /confirm.
+    expect(src).toMatch(/await compose\([\s\S]*?return c\.redirect\(outboundNextPage\(orgTier, composeResult\.id\), 303\)/);
   });
 });
 
@@ -214,8 +230,9 @@ describe('H8.3 — call sites that stay direct (documented exclusions)', () => {
     expect(lostBidsSrc).toMatch(/bcc: forwardingEmail \? \[forwardingEmail\] : undefined/);
     // The post-send hook spec is in the metadata.
     expect(lostBidsSrc).toMatch(/__postSend: \{[\s\S]*?type: 'lostBidReengage'/);
-    // The 302 redirects to the preview page.
-    expect(lostBidsSrc).toMatch(/c\.redirect\(`\/app\/outbound\/preview\/\$\{composeResult\.id\}`, 303\)/);
+    // The 302 redirects via the tier-aware helper (H8.4). Pro+
+    // orgs go to /preview; Free + Solo orgs go to /confirm.
+    expect(lostBidsSrc).toMatch(/c\.redirect\(outboundNextPage\(orgTier, composeResult\.id\), 303\)/);
     // The v1 inline email_log write is removed.
     expect(lostBidsSrc).not.toMatch(/await db\.insert\(schema\.emailLog\)\.values\(\{/);
   });

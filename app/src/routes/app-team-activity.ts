@@ -230,7 +230,16 @@ function renderActivityPage(props: {
         ? `<span class="user-name">${escape(r.userName ?? r.userId)}</span><span class="user-source user-source-${r.source}">${r.source === 'sp' ? 'SP' : r.source === 'system' ? 'System' : 'Member'}</span>`
         : `<span class="user-name user-name-system">System</span>`;
       const targetCell = r.targetLabel
-        ? `<span class="target-label">${escape(r.targetLabel)}</span><span class="target-type">${escape(r.targetType ?? '')}</span>`
+        ? r.targetType === 'outbound' && r.targetId
+          // v2 M2+ H8.5 (2026-08-18) — outbound target links
+          // directly to the preview page. Same data as the
+          // operator saw at send time. The link uses the
+          // /preview URL because the preview page is the
+          // canonical "view this email" surface; Free/Solo
+          // orgs can deep-link to it (the read-only view
+          // shows status + To + From + Subject).
+          ? `<a class="target-label target-link" href="/app/outbound/preview/${escape(r.targetId)}">${escape(r.targetLabel)}</a><span class="target-type">${escape(r.targetType ?? '')}</span>`
+          : `<span class="target-label">${escape(r.targetLabel)}</span><span class="target-type">${escape(r.targetType ?? '')}</span>`
         : r.metadata
           ? `<span class="target-meta">${escape(JSON.stringify(r.metadata))}</span>`
           : '—';
@@ -427,12 +436,15 @@ function renderActivityPage(props: {
       .event-pill-job { background: rgba(76,175,80,0.15); color: #1a7c34; }
       .event-pill-note { background: rgba(255,193,7,0.18); color: #a06a00; }
       .event-pill-photo { background: rgba(156,39,176,0.12); color: #7b1fa2; }
+      .event-pill-email { background: rgba(20,184,166,0.15); color: #0f766e; }
       .event-pill-default { background: rgba(108,117,125,0.12); color: #6c757d; }
       .col-target .target-label { font-weight: 500; }
       .col-target .target-type { display: block; font-size: 11px; color: rgba(36,21,56,0.5);
         text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
       .col-target .target-meta { font-family: var(--font-mono, monospace); font-size: 12px;
         color: rgba(36,21,56,0.6); }
+      .col-target .target-link { color: var(--primary, #663399); text-decoration: none; }
+      .col-target .target-link:hover { text-decoration: underline; }
       .col-meta details summary { cursor: pointer; font-size: 12px; color: var(--primary, #663399); }
       .col-meta pre { font-family: var(--font-mono, monospace); font-size: 11px;
         background: rgba(36,21,56,0.04); padding: 8px; border-radius: 4px;

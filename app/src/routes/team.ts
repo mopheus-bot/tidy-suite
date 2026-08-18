@@ -46,7 +46,7 @@ import {
 // are owner-only. See CAPABILITY_MATRIX in app/src/lib/permissions.ts.
 import { requireCapability } from '../lib/permissions';
 import { recordEvent } from '../lib/usage-events';
-import { compose } from '../lib/outbound-actions';
+import { compose, outboundNextPage } from '../lib/outbound-actions';
 
 // =============================================================================
 // Helpers
@@ -204,13 +204,16 @@ invites.post('/', requireCapability('members.invite'), async (c) => {
   const base = c.env.BETTER_AUTH_URL || 'https://tidyhq.app';
   const acceptUrl = `${base}/invite/${token}`;
 
-  // Look up the org name for the email body.
+  // Look up the org name + tier for the email body + the H8.4
+  // tier-aware redirect destination. The tier field is added by
+  // the H8.4 work (was just `name` in H8.3).
   const orgRow = await db
-    .select({ name: schema.organizations.name })
+    .select({ name: schema.organizations.name, tier: schema.organizations.tier })
     .from(schema.organizations)
     .where(eq(schema.organizations.id, orgId))
     .limit(1);
   const orgName = orgRow[0]?.name ?? 'your org';
+  const orgTier = (orgRow[0]?.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate';
 
   // v2 M2+ H8.3 (2026-08-17) — compose a draft `outbound_emails`
   // row for the H8 preview page. The team-invite call site no
@@ -255,11 +258,13 @@ invites.post('/', requireCapability('members.invite'), async (c) => {
     metadata: { source: 'team_invite', inviteId: id, role, email: body.email, draftId },
   });
 
-  // 302 to the H8.2 polish's preview page. The operator reviews
-  // the invite + adds a personal note + sends. The acceptUrl is
-  // also embedded in the draft's variables — the preview page
-  // can show it for reference.
-  return c.redirect(`/app/outbound/preview/${draftId}`, 303);
+  // 302 to the H8 preview page. The destination is tier-aware
+  // (H8.4 — outboundNextPage()): Pro+ orgs get the full preview;
+  // Free + Solo orgs get the slim confirm page. The operator
+  // reviews the invite + sends. The acceptUrl is also embedded
+  // in the draft's variables — the preview page can show it for
+  // reference.
+  return c.redirect(outboundNextPage(orgTier, draftId), 303);
 });
 
 // GET /api/orgs/:id/invites — list pending invites

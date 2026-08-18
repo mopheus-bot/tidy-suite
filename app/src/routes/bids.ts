@@ -31,7 +31,7 @@ import { calculateBid, type CalculationResult, type AreaInput, type PriceProfile
 import { convertProspectToCustomer } from '../lib/prospect-conversion';
 import { trySendEmail } from '../lib/email';
 import { bidSent } from '../lib/email-templates';
-import { compose } from '../lib/outbound-actions';
+import { compose, outboundNextPage } from '../lib/outbound-actions';
 // v2 M2+ H8.3.x polish (2026-08-17) — import the post-send
 // hook module for its registration side effect. The hook
 // fires when the operator clicks "Send" on the preview page.
@@ -1615,21 +1615,15 @@ bids.post('/:id/send', async (c) => {
   //    preview page (which delegates to the shared sendOutbound()
   //    helper).
   //
+  //    v2 M2+ H8.4 (2026-08-18) — the 302 destination is
+  //    tier-aware. Pro+ orgs get the full preview page; Free + Solo
+  //    orgs get the slim confirm page. The helper lives in
+  //    `lib/outbound-actions.ts` (single source of truth).
+  //
   //    The fromAddress is the per-org emailFrom (or env.RESEND_FROM
   //    as fallback). The call site resolves it inline (per
   //    DESIGN.md §10a) — the shared `compose()` helper just
   //    accepts a string.
-  //
-  //    H8.3 v1 limitation (per DB-HARDEN.md §7.9): the bid status
-  //    flip + the bid_sent usage event are deferred to the
-  //    preview page's send handler in a future H8.3.x polish. For
-  //    H8.3 v1, the downstream effects fire before the 302 — if
-  //    the operator cancels on the preview, the bid is marked
-  //    'sent' but no email went out. The operator can re-trigger
-  //    the send (which composes a new draft + re-flips the
-  //    status, idempotent on the bid side). H8.3.x fix:
-  //    add a `__meta.bidId` field to the compose() helper +
-  //    fire the post-send hook in the shared sendOutbound().
   const fromAddress = orgEmailFrom ?? c.env.RESEND_FROM ?? 'Tidy <hello@tidyhq.app>';
   const composeResult = await compose(
     { db, env: c.env, orgId: org.id, userId: user.id },
@@ -1695,7 +1689,7 @@ bids.post('/:id/send', async (c) => {
   //     reviews + edits + sends via the preview page. 303 is the
   //     standard for POST-redirect-GET (prevents form resubmission
   //     on browser back).
-  return c.redirect(`/app/outbound/preview/${draftId}`, 303);
+  return c.redirect(outboundNextPage(tier, draftId), 303);
 });
 
 // =============================================================================

@@ -42,8 +42,46 @@ import { queryByOrg, updateByOrg } from './db-safety';
 import { trySendEmail } from './email';
 import { recordEvent } from './usage-events';
 import type { Env } from './env';
-import { generateId } from './auth-middleware';
+import { generateId, hasTierAtLeast, type Tier } from './auth-middleware';
 import * as emailTemplates from './email-templates';
+
+// ============================================================================
+// v2 M2+ H8.4 (2026-08-18) — tier-aware outbound next-page helper.
+// Per DB-HARDEN.md §7.2 + §7.5 (H8.4 sub-slice spec — Tier gates):
+//   The 4 H8.3 call sites compose a draft + 302 the operator to the
+//   next page. The next page is tier-aware:
+//     - Free + Solo: slim confirmation page (`/app/outbound/confirm/:id`)
+//       that shows the subject + To + From + Send/Cancel buttons. No body
+//       preview, no variables table, no edit-in-place. The operator's
+//       only choice is "send this" or "go back."
+//     - Pro + Business + Corporate: full preview page
+//       (`/app/outbound/preview/:id`) with body editor + variables table
+//       + personal note + send/cancel/save-draft actions. (Business +
+//       Corporate also get a scheduled-send stub — future polish, same
+//       URL for v1.)
+//   The tier check is at compose-time (the call site already has the
+//   org row loaded for the emailFrom resolution; the tier field is on
+//   the same row). The 302 destination is the helper's return value.
+//
+// Why a helper (not a switch in each call site):
+//   - The 4 call sites all have the same 2-line decision. DRY.
+//   - The "next page" might be a query param or a tier badge in a future
+//     H8.4.x polish (e.g. "This org is on Solo — upgrade to see the
+//     preview"). Centralizing the decision in one helper makes the
+//     change a 1-line edit.
+//   - The unit test (`outboundNextPage('free', id) === confirm` ...)
+//     is much cleaner than grepping each call site for a regex.
+// ============================================================================
+export function outboundNextPage(orgTier: string | null | undefined, draftId: string): string {
+  if (hasTierAtLeast(orgTier, 'pro')) {
+    return `/app/outbound/preview/${draftId}`;
+  }
+  return `/app/outbound/confirm/${draftId}`;
+}
+
+/** The 2 outbound page paths the helper returns (for tests + telemetry). */
+export const OUTBOUND_PAGE_PREVIEW = 'preview';
+export const OUTBOUND_PAGE_CONFIRM = 'confirm';
 
 /** Minimal shape the helpers need from the request context. */
 export type ActionContext = {

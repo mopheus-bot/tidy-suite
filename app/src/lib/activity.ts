@@ -300,7 +300,9 @@ export async function getActivityForOrg(
                 ? 'profile'
                 : typeof md.buildingId === 'string'
                   ? 'building'
-                  : null;
+                  : typeof md.outboundId === 'string'
+                    ? 'outbound'
+                    : null;
       const targetId =
         (targetType === 'customer' && typeof md.customerId === 'string'
           ? md.customerId
@@ -312,7 +314,9 @@ export async function getActivityForOrg(
                 ? md.profileId
                 : targetType === 'building' && typeof md.buildingId === 'string'
                   ? md.buildingId
-                  : null);
+                  : targetType === 'outbound' && typeof md.outboundId === 'string'
+                    ? md.outboundId
+                    : null);
       allRows.push({
         id: r.id,
         timestamp: r.timestamp instanceof Date ? r.timestamp.getTime() : Number(r.timestamp),
@@ -619,6 +623,41 @@ async function resolveTargetLabels(
       }
     }
   }
+  // 6. v2 M2+ H8.5 (2026-08-18) — outbound → outboundEmails.subject
+  //    (truncated to 60 chars in the table UI). The activity
+  //    page's "Target" column links to the outbound preview
+  //    page (the same page the operator saw at send time).
+  //    The page URL is `/app/outbound/preview/:id` (or
+  //    `/app/outbound/confirm/:id` for Free/Solo orgs — the
+  //    page is the same data, the difference is the editor).
+  //    We link to /preview because the preview page is the
+  //    canonical "view this email" surface; Free/Solo orgs
+  //    see a read-only view of the row's metadata + status
+  //    (no body editor) which is fine for an audit log entry.
+  if (byType.has('outbound')) {
+    const ids = Array.from(byType.get('outbound')!);
+    const rows2 = await db
+      .select({ id: schema.outboundEmails.id, subject: schema.outboundEmails.subject, toAddress: schema.outboundEmails.toAddress })
+      .from(schema.outboundEmails)
+      .where(inArray(schema.outboundEmails.id, ids));
+    const m = new Map(rows2.map((r) => [r.id, r]));
+    for (const r of rows) {
+      if (r.targetType === 'outbound' && r.targetId) {
+        const found = m.get(r.targetId);
+        // Show "To: <email> — <subject>" so the operator can
+        // quickly identify which email the event refers to.
+        // Truncated to 60 chars total to keep the table compact.
+        if (found) {
+          const shortSubject = found.subject.length > 40
+            ? found.subject.slice(0, 40) + '…'
+            : found.subject;
+          r.targetLabel = `→ ${found.toAddress} · ${shortSubject}`;
+        } else {
+          r.targetLabel = '(deleted email)';
+        }
+      }
+    }
+  }
 }
 
 /**
@@ -856,6 +895,22 @@ export const EVENT_PILL_CLASS: Record<string, string> = {
   // `clock_out` which are also access events).
   sso_login: 'event-pill-clock',
   sso_login_failed: 'event-pill-clock',
+  // v2 M2+ H8.5 (2026-08-18) — H8 email preview event types.
+  // The H8.1 / H8.2 / H8.3.x polish endpoints already write
+  // these events inline (per the H8.1 closeout §7.9 — "H8.5
+  // deferred: the activity log UI. For H8.1/H8.2 the event is
+  // written inline so the data exists; H8.5 just renders it").
+  // The 5 types share the `event-pill-email` color family — a
+  // new color in the brand palette (teal — distinct from
+  // bid/bid_sent which is amber + sso_login which is blue).
+  // The activity feed renders the recipient's email + the
+  // subject for these events; the link goes to the outbound
+  // preview page (the same page the operator saw at send time).
+  email_composed: 'event-pill-email',
+  email_sent: 'event-pill-email',
+  email_cancelled: 'event-pill-email',
+  email_drafted: 'event-pill-email',
+  reengage_sent: 'event-pill-email',
 };
 
 /** Map an event type to a human-readable label. */
@@ -881,6 +936,17 @@ export const EVENT_LABEL: Record<string, string> = {
   // v2 M2+ H1.1 v3 (2026-08-17) — SAML SSO audit log labels.
   sso_login: 'SSO sign-in',
   sso_login_failed: 'SSO sign-in failed',
+  // v2 M2+ H8.5 (2026-08-18) — H8 email preview event labels.
+  // "Composed email" (the draft was created — usually a
+  // short-lived state) is rare in the feed because the
+  // H8.2 polish's send/cancel happens within seconds of
+  // compose. "Sent email" is the main event; the label
+  // mirrors "Sent bid" (the bid_sent event) for consistency.
+  email_composed: 'Composed email',
+  email_sent: 'Sent email',
+  email_cancelled: 'Cancelled email',
+  email_drafted: 'Saved email draft',
+  reengage_sent: 'Re-engaged lost bid',
 };
 
 /** All event types known to the activity feed. Used to
