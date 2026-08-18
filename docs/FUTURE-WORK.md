@@ -121,7 +121,7 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 3. **The "even spread" target** (75-90% margin across paid tiers)
 4. **The overage model** (usage-based add-ons for heavy users; e.g. heavy LLM users on Corporate who exceed the 500+ AI drafts/mo cap)
 5. **The annual pricing** (10-20% discount for annual, locks in revenue, reduces churn)
-6. **The "+" floor pricing for Corporate** (the customers using 1000+ bids/mo should pay more than $139 — the floor should be $299 or higher for the largest customers)
+6. **The "+" floor pricing for Corporate** — **DONE in v3 (2026-08-18)**: the per-user overage is now $1.50/user beyond 100, linear, no bulk discount. Heavy users (1,000+ bids/mo) trigger the per-user overage; the floor is $119/mo for the first 100 users. See [`DESIGN.md`](./DESIGN.md) §6.3 + [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) v3 entry.
 7. **The cost trends** (LLM costs are dropping, but the new features add cost — the Realtime DOs, the email preview table, the customer portal storage, the notifications table)
 
 **The timing:**

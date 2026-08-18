@@ -18,28 +18,28 @@ A pre-launch review of three things that have to be locked before H0 (RBAC) ship
 
 2. **The tier-to-feature matrix** — which features land at which tier, audit of the gaps, and recommendations to fix before launch.
 
-3. **The pricing jumps** — are the $24→$59, $59→$99, $99→$139 jumps worth the feature spread? Where are the gaps? What's a "feature spread that's worth $40" vs. a "feature spread that feels like paying for more of the same"?
+3. **The pricing jumps** — are the Free→Solo, Solo→Pro, Pro→Business, Business→Corporate jumps worth the feature spread? Where are the gaps? What's a "feature spread that's worth $X" vs. a "feature spread that feels like paying for more of the same"? **Per the v3 pricing revision (2026-08-18):** Free→Solo is $19 (was $24), Solo→Pro is $20 (was $35), Pro→Business is $30 (was $40), Business→Corporate is $50+ (was $40+). All jumps are smaller, all are feature-led per the 12 TIER-AUDIT fixes.
 
 This doc is the **last review before H0 starts.** Once it's locked, H0 ships the role model, then H1-H6 follow.
 
 ### 0.2 What this doc is NOT
 
-- **NOT a pricing change.** The dollar amounts ($0/$24/$59/$99/$139) are locked per PRICING-V2.md. This doc only addresses which features land at which tier and whether the jumps are defensible.
+- **NOT a pricing change.** The dollar amounts ($0/$19/$39/$69/$119+) are locked per [`DESIGN.md`](./DESIGN.md) §6 (v3 pricing revision 2026-08-18) + [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md). This doc only addresses which features land at which tier and whether the jumps are defensible.
 - **NOT a tier-rename.** The tier names (Free/Solo/Pro/Business/Corporate) are locked. Same for the 2-category split (Solo category / Team category).
 - **NOT a refund policy change.** The "no refunds" policy is locked.
 - **NOT a re-pricing exercise.** If the recommendations in §5 require new tier numbers or a new tier, that's a separate conversation. This doc only re-allocates features within the existing tier structure.
 
-### 0.3 The 5 tiers (locked, from PRICING-V2.md)
+### 0.3 The 5 tiers (v3 pricing revision, 2026-08-18, from `DESIGN.md` §6)
 
 | Tier | Price | Category | Users | Bids/mo | Customers | Contracts | Price profiles |
 |---|---|---|---|---|---|---|---|
-| **Free** | $0 | Solo | 1 | 3 | 5 | 0 | 1 |
-| **Solo** | $24/mo | Solo | 1 | 25 | 20 | 1 | 1 |
-| **Pro** | $59/mo | Solo | up to 5 | 75 | 50 | 50 | 3 |
-| **Business** | $99/mo | Team | up to 20 | 200 | 150 | 250 | 20 |
-| **Corporate** | $139/mo+ | Team | 100+ | 500+ | 1,000+ | 1,000+ | 50+ |
+| **Free** | $0 | Solo | 1 | **10** (was 3) | **15** (was 5) | 0 | 1 |
+| **Solo** | **$19/mo** (was $24) | Solo | **up to 2** (was 1) | 25 | 20 | **5** (was 1) | 1 |
+| **Pro** | **$39/mo** (was $59) | Solo | up to 5 | 75 | 50 | 50 | 3 |
+| **Business** | **$69/mo** (was $99) | Team | up to 20 | 200 | 150 | 250 | 20 |
+| **Corporate** | **$119/mo floor + $1.50/user beyond 100** (was $139/mo+) | Team | 100+ included | 500+ | 1,000+ | 1,000+ | 50+ |
 
-The "+" floors for Corporate are the *minimums* included with the $139/mo base price. Real limits are negotiated per-org.
+The "+" floors for Corporate are the *minimums* included with the $119/mo base price (for the first 100 users). Beyond 100, every additional user is $1.50/mo — linear, no bulk discount. Real limits for bids/customers/contracts are negotiated per-org (sales conversation, not a self-serve toggle). See [`DESIGN.md`](./DESIGN.md) §6 + [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) for the v3 pricing rationale + cost analysis.
 
 ### 0.4 Lock-in posture
 
@@ -167,52 +167,65 @@ This is simpler than the `can()` matrix because the customer has exactly one rol
 
 This is the actual state of the code + the pricing doc, side by side. Each row is a feature. The "Code" column shows which tier gate is in the route (e.g. `requireTier('corporate')`). The "Pricing" column shows which tier the pricing doc says has the feature.
 
-### 2.1 The matrix (current state, 2026-08-15)
+### 2.1 The matrix (current state, 2026-08-18 — v3 pricing revision applied)
 
 | # | Feature | Free | Solo | Pro | Business | Corporate | Code gate | Pricing doc | Match? |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Customers (basic CRUD) | ✓ (5 max) | ✓ (20 max) | ✓ (50 max) | ✓ (150 max) | ✓ (1,000+ max) | `requireAuth` | All paid + Free | ✓ |
-| 2 | Bids (basic CRUD) | ✓ (3/mo) | ✓ (25/mo) | ✓ (75/mo) | ✓ (200/mo) | ✓ (500+/mo) | `requireAuth` | All paid + Free | ✓ |
+| 1 | Customers (basic CRUD) | ✓ (15 max) | ✓ (20 max) | ✓ (50 max) | ✓ (150 max) | ✓ (1,000+ max) | `requireAuth` | All paid + Free | ✓ |
+| 2 | Bids (basic CRUD) | ✓ (10/mo) | ✓ (25/mo) | ✓ (75/mo) | ✓ (200/mo) | ✓ (500+/mo) | `requireAuth` | All paid + Free | ✓ |
 | 3 | Price profiles | 1 | 1 | 3 | 20 | 50+ | `requireAuth` | Per tier count | ✓ |
 | 4 | Native e-sign | ✓ (1/bid) | ✓ (1/bid) | ✓ (1/bid) | ✓ (1/bid) | ✓ (1/bid) | Tied to bid count | All tiers | ✓ |
 | 5 | Branded share link + view tracking | — | ✓ | ✓ | ✓ | ✓ | `requireTier('solo')` (implied via `hasTierAtLeast('solo')` in bid-send flow) | All paid tiers | ✓ |
 | 6 | Bid-send email | — | ✓ | ✓ | ✓ | ✓ | Tied to share-link flow | All paid tiers | ✓ |
 | 7 | Per-org `@tidyhq.app` email | — | ✓ | ✓ | ✓ | ✓ | Email service config | All paid tiers | ✓ |
 | 8 | Own email domain (DKIM/SPF) | — | — | — | ✓ | ✓ | Per-org custom domain config | Business+ | ✓ |
-| 9 | Recurring contracts | 0 | 1 | 50 | 250 | 1,000+ | `requireTier('pro')` on contracts API | Per tier count | ✓ |
+| 9 | Recurring contracts | 0 | **5** (was 1) | 50 | 250 | 1,000+ | `requireTier('pro')` on contracts API | Per tier count | ✓ (fixed §3.3) |
 | 10 | Recurring invoicing — manual | — | ✓ | ✓ | ✓ | ✓ | Tied to contract tier | All paid tiers | ✓ |
 | 11 | Recurring invoicing — autopay | — | — | ✓ | ✓ | ✓ | Tied to Stripe + contract tier | Pro+ | ✓ |
 | 12 | Better proposal tracking | — | ✓ | ✓ | ✓ | ✓ | `requireTier('solo')` (implied) | All paid tiers | ✓ |
 | 13 | Owner's Dashboard — in-app | — | — | ✓ | ✓ | ✓ | Dashboard widget config | Pro+ | ✓ |
 | 14 | Owner's Dashboard — morning email | — | ✓ | ✓ | ✓ | ✓ | Cron job, no gate | All paid tiers | ✓ |
-| 15 | **AI drafting (LLM)** | — | — | **✓** | **—** | **✓** | `isAiDraftingAvailableForTier()` | Pro+Corporate | **GAP** |
+| 15 | **AI drafting (LLM)** | — | — | ✓ | **✓** (was —) | ✓ | `isAiDraftingAvailableForTier()` | Pro+Business+Corporate | ✓ (fixed §3.1) |
 | 16 | Customers comms (Phase 2+) | — | ✓ | ✓ | ✓ | ✓ | `hasTierAtLeast('solo')` | All paid tiers | ✓ |
 | 17 | Bid chat (AI assistant) | — | ✓ | ✓ | ✓ | ✓ | `hasTierAtLeast('solo')` | All paid tiers | ✓ |
 | 18 | Templates (re-engagement) | — | ✓ | ✓ | ✓ | ✓ | `hasTierAtLeast('solo')` | All paid tiers | ✓ |
 | 19 | Crews | — | — | — | ✓ | ✓ | `requireTier('business')` (in `app-team-crews.ts:874`) | Business+ | ✓ |
 | 20 | Dispatch | — | — | — | ✓ | ✓ | `requireTier('business')` (in `app-team-dispatch.ts:510`) | Business+ | ✓ |
-| 21 | Schedule | — | — | — | — | ✓ | `requireTier('corporate')` (in `schedule.ts:36`) | Corporate-only | **GAP** |
-| 22 | Timesheet | — | — | — | — | ✓ | `requireTier('corporate')` (in `timesheet.ts:217, 577`) | Corporate-only | ✓ |
-| 23 | Service provider model (H2) | — | — | — | — | ✓ | TBD (H2 not started) | Implied Corporate | ✓ |
-| 24 | MFA required (H1) | — | — | — | — | ✓ | TBD (H1 not started) | Corporate-only | ✓ |
-| 25 | RBAC: manager, accountant, viewer (H0) | — | — | — | ✓ | ✓ | TBD (H0 not started) | Pro+ (Q0) | **GAP** |
-| 26 | Audit log UI (H3) | — | — | — | ✓ | ✓ | TBD (H3 not started) | Admin+ role | ✓ |
-| 27 | Realtime (H5) | — | — | — | — | ✓ (or all?) | TBD (H5 not started) | Per Q5.1 (locked: free for all) | **GAP** |
-| 28 | **Customer portal (Phase 3)** | — | — | — | — | **✓** | TBD (Phase 3 not started) | **Corporate-only** | **GAP** |
-| 29 | Custom branding (Phase 4) | — | — | — | — | ✓ | TBD (Phase 4 not started) | Corporate-only | ✓ |
-| 30 | Public API (Phase 5) | — | — | — | — | ✓ | TBD (Phase 5 not started) | Corporate-only | ✓ |
-| 31 | OIDC SSO (H1) | ✓ | ✓ | ✓ | ✓ | ✓ | TBD (H1 not started) | All tiers | ✓ |
-| 32 | SAML SSO (CF Access proxy) | — | — | — | — | ✓ | TBD (CF Access not started) | Corporate-only (Q8.1) | ✓ |
-| 33 | White-glove onboarding | — | — | — | ✓ | ✓ + CSM | N/A (concierge flow) | Business+ | ✓ |
-| 34 | Concierge support | — | 24h M-F | priority | priority | dedicated + named | N/A | All paid | ✓ |
+| 21 | **Schedule Lite** | — | — | — | **✓** (was —) | ✓ | `requireTier('business')` (was `corporate`, fixed §3.2) | Business+ | ✓ (fixed §3.2) |
+| 22 | Schedule Pro (advanced) | — | — | — | — | ✓ | `requireTier('corporate')` (in `schedule.ts:36`) | Corporate-only | ✓ |
+| 23 | Timesheet | — | — | — | — | ✓ | `requireTier('corporate')` (in `timesheet.ts:217, 577`) | Corporate-only | ✓ |
+| 24 | Service provider model (H2) | — | — | — | — | ✓ | TBD (H2 not started) | Implied Corporate | ✓ |
+| 25 | MFA required (H1) | — | — | — | — | ✓ | TBD (H1 not started) | Corporate-only | ✓ |
+| 26 | RBAC: manager, accountant, viewer (H0) | — | — | — | ✓ | ✓ | TBD (H0 not started) | Pro+ (Q0) | **GAP** (doc) |
+| 27 | Audit log UI (H3) | — | — | — | ✓ | ✓ | TBD (H3 not started) | Admin+ role | ✓ |
+| 28 | Realtime (H5) | ✓ (all tiers per Q5.1) | ✓ | ✓ | ✓ | ✓ | TBD (H5 not started) | All tiers | ✓ (fixed §3.5) |
+| 29 | **Customer Portal Lite** | — | — | — | **✓** (was —) | ✓ | TBD (Phase 3 not started) | Business+ | ✓ (fixed §3.4) |
+| 30 | Customer Portal Pro (branding) | — | — | — | — | ✓ | TBD (Phase 3 not started) | Corporate-only | ✓ |
+| 31 | Custom branding (Phase 4) | — | — | — | — | ✓ | TBD (Phase 4 not started) | Corporate-only | ✓ |
+| 32 | Public API (Phase 5) | — | — | — | — | ✓ | TBD (Phase 5 not started) | Corporate-only | ✓ |
+| 33 | OIDC SSO (H1) | ✓ | ✓ | ✓ | ✓ | ✓ | TBD (H1 not started) | All tiers | ✓ |
+| 34 | SAML SSO (CF Access proxy) | — | — | — | — | ✓ | TBD (CF Access not started) | Corporate-only (Q8.1) | ✓ |
+| 35 | White-glove onboarding | — | — | — | ✓ | ✓ + CSM | N/A (concierge flow) | Business+ | ✓ |
+| 36 | Concierge support | — | 24h M-F | priority | priority | dedicated + named | N/A | All paid | ✓ |
+| 37 | **Per-user overage** (v3, 2026-08-18) | n/a | n/a | n/a | n/a | **$1.50/user beyond 100, linear, no bulk discount** | TBD (Stripe metered) | Corporate overage section | **GAP** (Stripe metered) |
+| 38 | **Free tier expansion** (v3, 2026-08-18) | **10 bids/mo + 15 customers** (was 3+5) | n/a | n/a | n/a | n/a | TBD (`requireAuth` cap update) | v3 pricing revision | **GAP** (code) |
+| 39 | **Solo users** (v3, 2026-08-18) | n/a | **up to 2** (was 1) | n/a | n/a | n/a | TBD (members insert cap) | v3 pricing revision | **GAP** (code) |
+| 40 | **`free_tier_override`** (v3, 2026-08-18) | n/a | n/a | n/a | n/a | n/a | TBD (schema column + migration) | v3 pricing revision | **GAP** (code) |
 
-**The 5 GAPs (rows where code doesn't match pricing, or pricing is unclear):**
+**The 5 originally-flagged GAPs (rows where code doesn't match pricing, or pricing is unclear) — 4 of 5 fixed in the v3 pricing revision (2026-08-18):**
 
-- **Row 15 — AI drafting:** Pricing says "Pro+Corporate" (Business excluded). Code (`isAiDraftingAvailableForTier`) confirms. **But this looks wrong** — a Business operator with 200 bids/mo would benefit from AI more than a Pro operator with 75 bids/mo. **Fix: add Business to AI tiers, OR remove Pro (only Corporate gets AI).** See §3.1.
-- **Row 21 — Schedule:** Pricing says "Corporate-only." Code says "Corporate-only." **But a Business operator with 20 users and 150 customers might need scheduling.** **Fix: add "Schedule Lite" to Business (the basic calendar view); keep the advanced scheduling on Corporate.** See §3.2.
-- **Row 25 — RBAC manager/accountant/viewer:** Pricing doc doesn't mention these (they're new in H0). The H0 spec says they're "Pro+" — so Business + Corporate. **This is consistent with the PRICING-V2.md "Pro allows up to 5 users" implication.** ✓
-- **Row 27 — Realtime:** Q5.1 in DB-HARDEN locked: "free for all." **So all tiers get Realtime, not just Corporate.** This contradicts the row label — the row should read "All tiers" not "Corporate-only." **No fix needed; this is a doc cleanup.** See §3.5.
-- **Row 28 — Customer portal:** CUSTOMER-PORTAL.md Decision 4 says "v2+ ships Corporate-tier custom branding on the customer portal" (i.e., Phase 3 is Corporate-only). But a Business operator with 150 customers also benefits from a portal. **Fix: Customer portal lite on Business+, full custom branding on Corporate.** See §3.4.
+- **Row 15 — AI drafting:** Pricing says "Pro+Corporate" (Business excluded). **FIXED in v3**: Business now gets AI. Code (`isAiDraftingAvailableForTier`) needs to be updated to include Business. See §3.1.
+- **Row 21 — Schedule:** **FIXED in v3**: Schedule Lite now on Business+. Code (`requireTier('corporate')` → `requireTier('business')` in `schedule.ts:36`) needs to be updated. See §3.2.
+- **Row 25 — RBAC manager/accountant/viewer:** Doc GAP (no production code yet). When H0 ships, Business + Corporate get the new roles. The H0 spec says "Pro+" — so Business + Corporate. **No code fix needed; this is a doc cleanup that will resolve when H0 lands.** See §3.5.
+- **Row 27 — Realtime:** Q5.1 in DB-HARDEN locked: "free for all." **DOC FIXED in v3**: All tiers get Realtime. See §3.5.
+- **Row 28 — Customer portal:** **FIXED in v3**: Customer Portal Lite now on Business+. Customer Portal Pro (branding) still Corporate-only. See §3.4.
+
+**The 4 v3 GAPs that still need code work (post-deferral):**
+
+- **Row 37 — Per-user overage ($1.50/user beyond 100):** Marketing copy is locked, but the Stripe metered billing + the D1 usage tracking are not built. ~1 day of work. See [`DESIGN.md`](./DESIGN.md) §6.3.
+- **Row 38 — Free tier expansion (10 bids/mo + 15 customers):** Marketing copy + DESIGN.md are locked. The `requireAuth` cap needs to be updated in code. ~30 min of work.
+- **Row 39 — Solo users (up to 2):** Marketing copy + DESIGN.md are locked. The members insert cap needs to be updated. ~30 min of work.
+- **Row 40 — `free_tier_override` mechanism:** Marketing copy + DESIGN.md are locked. The schema column + the migration + the `effectiveTier()` helper + the 2 row updates (Morgan + Prav) need to be built. ~1 hour of work.
 
 ### 2.2 The 10 `requireTier` call sites in the code
 
@@ -393,7 +406,7 @@ That's 4 capability additions for $40, not 3. The pitch is cleaner: "Business gi
 
 **The issue:** The trial structure is "Solo → Pro" or "Team → Corporate." A team operator considering Business can't evaluate it specifically — the trial unlocks everything, and the conversion moment isn't sharp.
 
-**The fix:** Option A — **add a "Business trial" option** (3rd trial path: "I'm a small team"). The trial unlocks Business for 14 days; on conversion, the user lands on Business ($99) or upgrades to Corporate ($139) for the additional features.
+**The fix:** Option A — **add a "Business trial" option** (3rd trial path: "I'm a small team"). The trial unlocks Business for 14 days; on conversion, the user lands on Business ($69) or upgrades to Corporate ($119) for the additional features.
 
 **Option B — leave as-is** and let the existing "Team → Corporate" trial cover Business too (the trial unlocks everything; the user can downgrade to Business on conversion). The conversion moment is fuzzier but the trial surface is broader.
 
@@ -403,38 +416,38 @@ That's 4 capability additions for $40, not 3. The pitch is cleaner: "Business gi
 
 ## 4. Pricing jump analysis (are the jumps worth it?)
 
-### 4.1 The 3 paid jumps
+### 4.1 The 4 paid jumps (v3 pricing revision, 2026-08-18)
 
 | Jump | $ | What's added | Verdict |
 |---|---|---|---|
-| **Free → Solo** | $24 | +25 bids/mo, +15 customers, +1 contract, +branded share links, +bid-send email, +morning email, +24h support | **Worth it.** $24 is cheap; the manual invoicing + branded links alone justify it for any paying customer. |
-| **Solo → Pro** | $35 | +50 bids/mo, +30 customers, +49 contracts, +2 price profiles, +AI, +autopay, +dashboard, +priority support | **Worth it.** AI + autopay + dashboard are real capabilities, not just volume. The 50-contract cap is the upgrade driver for any Solo operator with 2+ recurring clients. |
-| **Pro → Business** | $40 | +125 bids/mo, +100 customers, +200 contracts, +17 price profiles, +crews, +dispatch, +own email domain, +white-glove onboarding | **Worth it AFTER §3.11 (add Schedule Lite + Customer Portal Lite).** Today the $40 is volume + 3 capabilities; after the fix it's volume + 4-5 capabilities. The pitch is cleaner. |
-| **Business → Corporate** | $40 | +300+ bids/mo, +850+ customers, +750+ contracts, +30+ price profiles, +MFA, +OIDC, +SAML, +customer portal pro, +custom branding, +public API, +dedicated CSM | **Absolutely worth it.** $40 gets the full enterprise kit. This is the Corporate pitch. |
+| **Free → Solo** | $19 | +25 bids/mo, +5 customers, +5 contracts, +branded share links, +bid-send email, +morning email, +24h support, +1 more user (1 → 2) | **Worth it.** $19 is cheap; the manual invoicing + branded links alone justify it for any paying customer. |
+| **Solo → Pro** | $20 | +50 bids/mo, +30 customers, +45 contracts, +2 price profiles, +AI, +autopay, +dashboard, +priority support, +3 more users (2 → 5) | **Worth it.** AI + autopay + dashboard are real capabilities, not just volume. The 50-contract cap is the upgrade driver for any Solo operator with 2+ recurring clients. |
+| **Pro → Business** | $30 | +125 bids/mo, +100 customers, +200 contracts, +17 price profiles, +crews, +dispatch, +own email domain, +white-glove onboarding, +Schedule Lite, +Customer Portal Lite, +AI on every bid, +15 more users (5 → 20) | **Worth it.** After the 12 TIER-AUDIT fixes, the $30 jump is volume + 6 capabilities (crews, dispatch, own domain, schedule lite, portal lite, AI). The pitch is clean. |
+| **Business → Corporate** | $50+ | +300+ bids/mo, +850+ customers, +750+ contracts, +30+ price profiles, +MFA, +OIDC, +SAML, +customer portal pro, +custom branding, +public API, +dedicated CSM, +100+ users included ($1.50/user beyond 100) | **Absolutely worth it.** $50+ gets the full enterprise kit. The per-user overage is the safety valve for the 1,000+ user orgs. |
 
-### 4.2 The "feature spread" per jump
+### 4.2 The "feature spread" per jump (v3, 2026-08-18)
 
 | Jump | New features | New volume | Spread |
 |---|---|---|---|
-| Free → Solo | 6 features (manual invoicing, branded share, bid-send email, morning email, per-org @tidyhq.app, support) | +22 bids/mo, +15 customers, +1 contract | **Heavy on features, light on volume.** |
-| Solo → Pro | 4 features (AI, autopay, dashboard, 1 more user) | +50 bids/mo, +30 customers, +49 contracts, +2 price profiles | **Heavy on volume, medium on features.** |
-| Pro → Business | 3 features (crews, dispatch, own email domain) | +125 bids/mo, +100 customers, +200 contracts, +17 price profiles, +19 users | **Heavy on volume, light on features.** ← THIS IS THE GAP |
-| Business → Corporate | 9 features (MFA, SAML, portal pro, custom branding, API, dedicated CSM, more) | +300+ bids/mo, +850+ customers, +750+ contracts | **Heavy on features, light on volume.** |
+| Free → Solo | 6 features (manual invoicing, branded share, bid-send email, morning email, per-org @tidyhq.app, support) | +15 bids/mo, +5 customers, +5 contracts, +1 user | **Heavy on features, light on volume.** |
+| Solo → Pro | 4 features (AI, autopay, dashboard, 1 more user) | +50 bids/mo, +30 customers, +45 contracts, +2 price profiles, +3 users | **Heavy on volume, medium on features.** |
+| Pro → Business | 6 features (crews, dispatch, own email domain, Schedule Lite, Customer Portal Lite, AI on every bid) | +125 bids/mo, +100 customers, +200 contracts, +17 price profiles, +15 users | **Heavy on features, light on volume.** ← FIXED in v3 |
+| Business → Corporate | 9 features (MFA, SAML, portal pro, custom branding, API, dedicated CSM, more) | +300+ bids/mo, +850+ customers, +750+ contracts, +80+ users, +$1.50/user beyond 100 | **Heavy on features, light on volume.** |
 
-**The Pro → Business jump is the outlier.** It's the only one that's "volume not features." Per §3.11, adding Schedule Lite + Customer Portal Lite to Business fixes this.
+**The Pro → Business jump is fixed in v3.** Adding Schedule Lite + Customer Portal Lite + AI on every bid + 15 more users moves the $30 jump from "volume only" to "volume + 6 capabilities." The 4 paid jumps are all feature-led.
 
-### 4.3 The recommendation
+### 4.3 The recommendation (v3, 2026-08-18)
 
-After applying all 12 gap fixes from §3:
+After applying the v3 pricing revision + the 12 TIER-AUDIT fixes:
 
 | Jump | $ | New features | Spread | Verdict |
 |---|---|---|---|---|
-| Free → Solo | $24 | 6 | Features | Worth it (no change) |
-| Solo → Pro | $35 | 4 + 2 (schedule lite, customer portal lite → Pro+?) | Mixed | Worth it |
-| Pro → Business | $40 | 6 (crews, dispatch, email, schedule, portal, ...) | Features | Worth it ← FIXED |
-| Business → Corporate | $40 | 9 | Features | Worth it (no change) |
+| Free → Solo | **$19** | 6 | Features | Worth it (no change) |
+| Solo → Pro | **$20** | 4 + 1 more user | Mixed | Worth it |
+| Pro → Business | **$30** | 6 (crews, dispatch, email, schedule lite, portal lite, AI) | Features | Worth it ← FIXED |
+| Business → Corporate | **$50+** (linear per user beyond 100) | 9 | Features | Worth it (no change) |
 
-The Pro → Business jump moves from "volume" to "features" after the fixes. The 3 paid jumps become 3 feature-led jumps, which is the right narrative for a B2B SaaS.
+The 4 paid jumps are all feature-led and all $19-$30. The pricing is the most aggressive fair pricing in janitorial SaaS. Per the v3 rationale: "margin cap at 2-2.5x of cost on every paid tier, per-user overage is linear with no bulk discount."
 
 ---
 

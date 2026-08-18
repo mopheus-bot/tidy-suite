@@ -289,7 +289,7 @@ See §1.3 above. Branded welcome, animated logo reveal, 3-step tooltip tour.
 
 **Today:** empty states are generic ("No bids yet. Click here to create one.").
 
-**After:** empty states are tier-aware. A Free user with 0 customers sees "You're on the Free plan — 5 customers max. [Upgrade to Solo for 20 customers →]". A Business user with 0 contracts sees "Business includes contracts + scheduling. [Create your first contract →]". Each CTA goes to `/app/settings/billing` with the relevant upgrade path pre-filled.
+**After:** empty states are tier-aware. A Free user with 0 customers sees "You're on the Free plan — 15 customers max. [Upgrade to Solo for 20 customers →]". A Business user with 0 contracts sees "Business includes contracts + scheduling. [Create your first contract →]". Each CTA goes to `/app/settings/billing` with the relevant upgrade path pre-filled. (Per v3 pricing revision 2026-08-18: Free expanded to 15 customers.)
 
 **The 5 most common empty states to start with:**
 1. `/app/prospects` — no prospects → "Add your first prospect"
