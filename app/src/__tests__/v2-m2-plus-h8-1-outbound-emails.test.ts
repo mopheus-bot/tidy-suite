@@ -20,6 +20,16 @@
  *      'cancelled', the save-draft endpoint updates the fields, the
  *      cross-org access case returns 404.
  *
+ * v2 M2+ H8.2 polish (2026-08-17) — the H8.1 send/cancel/save-draft
+ * endpoints delegated their logic to the shared `outbound-actions.ts`
+ * lib (the H8.2 preview page POST consumes the same lib so the
+ * security checks + state transitions + audit log writes can't
+ * drift). The H8.1 test now reads BOTH the route file + the shared
+ * lib. The route file has the JSON wrappers (the requireCapability
+ * gates, the compose INSERT, the API-style JSON responses); the
+ * shared lib has the action logic (the and() pattern, the ownership
+ * checks, the state transitions).
+ *
  * The unit tests use a mock Drizzle (mirroring the H6.2 mock
  * integration test pattern) so we don't need a live D1.
  */
@@ -28,6 +38,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const ROUTE_PATH = resolve(__dirname, '../routes/api-outbound.ts');
+const ACTIONS_PATH = resolve(__dirname, '../lib/outbound-actions.ts');
 const MIGRATION_PATH = resolve(
   __dirname,
   '../../migrations/0062_outbound_emails.sql',
@@ -39,6 +50,7 @@ const MIGRATION_PATH = resolve(
 
 describe('H8.1 — outbound route file structure (source-read)', () => {
   const src = readFileSync(ROUTE_PATH, 'utf-8');
+  const actions = readFileSync(ACTIONS_PATH, 'utf-8');
 
   it('mounts at /api/outbound (the H8 spec §4.9 path)', () => {
     // The index.ts mounts the route at /api/outbound. We assert
@@ -81,63 +93,74 @@ describe('H8.1 — outbound route file structure (source-read)', () => {
     expect(insertBlock![0]).toMatch(/status:\s*['"]draft['"]/);
   });
 
-  it('every helper call uses explicit and(eq(orgId, eq(id))) — no chained .where()', () => {
-    // The 4 queryByOrg reads + 2 updateByOrg writes (cancel +
-    // save-draft) all use and() to combine the orgId filter
-    // with the id filter. The and() pattern is required because
-    // Drizzle 0.36.x's chained .where() silently drops the
-    // helper's orgId filter. The H8.1 live-verify caught this
-    // (the cross-org test returned 200 instead of 404). The fix
-    // applies to all 6 helper call sites in this file.
-    const queryByOrgCount = (src.match(/queryByOrg\(db,\s*schema\.outboundEmails,\s*org\.id\)/g) ?? []).length;
-    expect(queryByOrgCount).toBeGreaterThanOrEqual(4);
-    const updateByOrgCount = (src.match(/updateByOrg\(db,\s*schema\.outboundEmails,\s*org\.id\)/g) ?? []).length;
-    // The 4 reads + 2 writes each use .where(and(eq(orgId), eq(id))).
-    // Total expected: 6.
-    const andPatternCount = (src.match(/\.where\(and\(eq\(schema\.outboundEmails\.orgId,\s*org\.id\),\s*eq\(schema\.outboundEmails\.id,\s*id\)\)\)/g) ?? []).length;
-    expect(andPatternCount).toBe(4 + updateByOrgCount);
+  it('the route file delegates send/cancel/save-draft to the shared actions lib (H8.2 polish)', () => {
+    // H8.2 polish: the 3 action endpoints became thin JSON
+    // wrappers around the shared lib. The lib has the security
+    // checks + state transitions + audit log writes. The
+    // wrappers just build the ActionContext + translate the
+    // discriminated union result to a JSON response.
+    expect(src).toMatch(/from ['"]\.\.\/lib\/outbound-actions['"]/);
+    expect(src).toMatch(/await sendOutbound\(/);
+    expect(src).toMatch(/await cancelOutbound\(/);
+    expect(src).toMatch(/await saveDraftOutbound\(/);
   });
 
-  it('the send endpoint sets status="sent" + resendMessageId + sentAt on success', () => {
-    const sendBlock = src.match(/set\(\{[\s\S]*?\}\)\s*\.where\(eq\(schema\.outboundEmails\.id,\s*id\)\);[\s\S]*?\/\/ Mark the row as sent/);
-    // The actual updateByOrg .set({...}) block. Look for the
-    // 3 fields.
-    expect(src).toMatch(/status:\s*['"]sent['"]/);
-    expect(src).toMatch(/sentAt:\s*now/);
-    expect(src).toMatch(/resendMessageId:\s*sendResult\.id/);
+  it('every helper call in the shared lib uses explicit and(eq(orgId, eq(id))) — no chained .where()', () => {
+    // H8.2 polish: the action logic moved to the shared lib. The
+    // and() pattern (the H8.1.x sweep fix) lives there. The
+    // helpers each use it on the load + the write side.
+    //
+    // Expected: at least 1 read (loadRow) + at least 1 write
+    // (the 3 updateByOrg calls in sendOutbound on failure +
+    // success, plus 1 in cancelOutbound, plus 1 in
+    // saveDraftOutbound). All use the and() pattern.
+    //
+    // The pattern is multi-line (.where(\n  and(\n    eq(orgId),\n    eq(id),\n  )\n)),
+    // so the regex uses [\s\S] to span newlines.
+    const andPatternCount = (actions.match(/\.where\([\s\S]*?and\([\s\S]*?eq\(schema\.outboundEmails\.orgId,\s*ctx\.orgId\)[\s\S]*?eq\(schema\.outboundEmails\.id,\s*id\)[\s\S]*?\)/g) ?? []).length;
+    expect(andPatternCount).toBeGreaterThanOrEqual(4);
   });
 
-  it('the send endpoint sets status="failed" + failureReason on error', () => {
-    expect(src).toMatch(/status:\s*['"]failed['"]/);
-    expect(src).toMatch(/failureReason:\s*['"]trySendEmail returned null/);
+  it('the send helper sets status="sent" + resendMessageId + sentAt on success', () => {
+    // H8.2 polish: the send logic moved to the shared lib.
+    expect(actions).toMatch(/status:\s*['"]sent['"]/);
+    expect(actions).toMatch(/sentAt:\s*now/);
+    expect(actions).toMatch(/resendMessageId:\s*sendResult\.id/);
   });
 
-  it('the cancel endpoint sets status="cancelled"', () => {
-    expect(src).toMatch(/status:\s*['"]cancelled['"]/);
+  it('the send helper sets status="failed" + failureReason on error', () => {
+    expect(actions).toMatch(/status:\s*['"]failed['"]/);
+    expect(actions).toMatch(/failureReason:\s*['"]trySendEmail returned null/);
   });
 
-  it('the send/cancel/save-draft endpoints check user.id ownership (not_owner 403)', () => {
+  it('the cancel helper sets status="cancelled"', () => {
+    expect(actions).toMatch(/status:\s*['"]cancelled['"]/);
+  });
+
+  it('the send/cancel/save-draft helpers check user.id ownership (not_owner 403)', () => {
     // Per the H8.1 spec: "you can only send/cancel/save-draft YOUR
     // OWN compositions." The orgId filter alone isn't enough
     // because another team member in the same org could try to
-    // send your draft.
-    const ownershipChecks = (src.match(/row\.userId !== user\.id/g) ?? []).length;
+    // send your draft. H8.2 polish: the checks moved to the
+    // shared lib.
+    const ownershipChecks = (actions.match(/row\.userId !== ctx\.userId/g) ?? []).length;
     // 3 ownership checks: send + cancel + save-draft
     expect(ownershipChecks).toBe(3);
   });
 
-  it('the send/cancel/save-draft endpoints reject non-draft status with 409', () => {
+  it('the send/cancel/save-draft helpers reject non-draft status with 409', () => {
     // Only drafts can be sent/cancelled/saved. Sent/cancelled/
     // failed are terminal. 3 invalid_status checks.
-    const invalidStatusChecks = (src.match(/row\.status !== ['"]draft['"]/g) ?? []).length;
+    const invalidStatusChecks = (actions.match(/row\.status !== ['"]draft['"]/g) ?? []).length;
     expect(invalidStatusChecks).toBe(3);
   });
 
   it('uses the personalNote field (H8.1 ships it; H8.2 wires the UI)', () => {
-    // The send endpoint prepends the personal note to the body.
-    expect(src).toMatch(/personalNote\?\.trim\(\)/);
-    // The save-draft endpoint accepts a personalNote update.
-    expect(src).toMatch(/body\.personalNote === null/);
+    // H8.2 polish: the personalNote logic moved to the shared
+    // lib. The send helper prepends it; the saveDraftOutbound
+    // helper accepts a personalNote update.
+    expect(actions).toMatch(/row\.personalNote\?\.trim\(\)/);
+    expect(actions).toMatch(/input\.personalNote === null/);
   });
 });
 

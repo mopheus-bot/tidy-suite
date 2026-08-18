@@ -41,9 +41,13 @@ import {
   type AppContext,
 } from '../lib/auth-middleware';
 import { requireCapability } from '../lib/permissions';
-import { trySendEmail } from '../lib/email';
-import { queryByOrg, updateByOrg } from '../lib/db-safety';
-import { recordEvent } from '../lib/usage-events';
+import { queryByOrg } from '../lib/db-safety';
+import {
+  sendOutbound,
+  cancelOutbound,
+  saveDraftOutbound,
+  type ActionError,
+} from '../lib/outbound-actions';
 import * as emailTemplates from '../lib/email-templates';
 
 const apiOutbound = new Hono<AppContext>();
@@ -288,275 +292,127 @@ apiOutbound.get('/:id', async (c) => {
 // -----------------------------------------------------------------------------
 // 4. POST /api/outbound/:id/send — send the email
 // -----------------------------------------------------------------------------
+//
+// v2 M2+ H8.2 polish (2026-08-17) — the H8.1 send endpoint's logic
+// is now in `lib/outbound-actions.ts:sendOutbound`. The endpoint is
+// a thin wrapper that builds the `ActionContext` + translates the
+// discriminated union result to a JSON response. The H8.2 preview
+// page's POST handler uses the same helper, so the security checks
+// + the state transitions + the audit log writes can't drift.
+
+/**
+ * v2 M2+ H8.2 polish (2026-08-17) — translate an `ActionError` to
+ * the appropriate HTTP status + JSON shape. Used by all 3 endpoints.
+ */
+function actionErrorToStatus(err: ActionError): { status: number; body: Record<string, unknown> } {
+  switch (err.error) {
+    case 'not_found':
+      return { status: 404, body: { error: err.error, message: err.message } };
+    case 'not_owner':
+      return { status: 403, body: { error: err.error, message: err.message } };
+    case 'invalid_status':
+      return { status: 409, body: { error: err.error, message: err.message, status: err.currentStatus } };
+    case 'send_failed':
+      return { status: 502, body: { error: err.error, message: err.message } };
+    case 'no_updates':
+      return { status: 400, body: { error: err.error, message: err.message } };
+  }
+}
 
 apiOutbound.post('/:id/send', requireCapability('outbound.send'), async (c) => {
-  const db = getDb(c.env.DB);
   const org = c.get('org');
   const user = c.get('user');
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
 
-  // Load the row (org-scoped). The and() is explicit because
-  // Drizzle's `.where()` second call can replace the first
-  // depending on the version — see the H8.1 closeout for the
-  // bug this caught (the v0.36.x Drizzle silently dropped the
-  // orgId filter when chained).
-  const rows = await queryByOrg(db, schema.outboundEmails, org.id)
-    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)))
-    .limit(1);
-  if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
-  const row = rows[0]!;
-
-  // Only drafts can be sent. Sent/cancelled/failed are terminal.
-  if (row.status !== 'draft') {
-    return c.json(
-      {
-        error: 'invalid_status',
-        message: `Cannot send a "${row.status}" email. Only drafts can be sent.`,
-        status: row.status,
-      },
-      409,
-    );
+  const result = await sendOutbound(
+    { db: getDb(c.env.DB), env: c.env, orgId: org.id, userId: user.id },
+    id,
+  );
+  if (!result.ok) {
+    const { status, body } = actionErrorToStatus(result);
+    return c.json(body, status as 400 | 403 | 404 | 409 | 502);
   }
-
-  // Ownership check: you can only send YOUR OWN compositions. The
-  // row is org-scoped (the queryByOrg above), but the operator who
-  // composed the draft owns it. (The 4 other endpoints use the same
-  // pattern — see comments on each.)
-  if (row.userId !== user.id) {
-    return c.json(
-      {
-        error: 'not_owner',
-        message: 'You can only send emails you composed. Another team member composed this draft.',
-      },
-      403,
-    );
+  // Narrow the union: sendOutbound returns `SendOk` on success.
+  if (result.status !== 'sent') {
+    // Defensive: should never happen (sendOutbound only returns SendOk).
+    return c.json({ error: 'unexpected', message: 'Send returned a non-sent result.' }, 500);
   }
-
-  // Compose the final body (prepend the personal note if present)
-  const personalNote = row.personalNote?.trim() ?? '';
-  const finalHtml = personalNote
-    ? `<p style="white-space:pre-wrap;margin:0 0 16px 0;padding:12px;background:#f6f8fa;border-left:3px solid #0969da;border-radius:4px;font-style:italic;">${escapeHtml(personalNote)}</p>\n${row.bodyHtml}`
-    : row.bodyHtml;
-  const finalText = personalNote
-    ? `${personalNote}\n\n---\n\n${row.bodyText}`
-    : row.bodyText;
-
-  // Send via the existing email pipeline (tries Cloudflare first
-  // for onboarded domains, falls back to Resend). The pipeline
-  // is best-effort: it catches errors and returns null on
-  // failure. We translate that to status='failed' + the error
-  // message.
-  const sendResult = await trySendEmail(c.env, {
-    to: row.toAddress,
-    from: row.fromAddress,
-    subject: row.subject,
-    html: finalHtml,
-    text: finalText,
-    tags: [
-      { name: 'type', value: 'outbound_preview' },
-      { name: 'org', value: org.id },
-      { name: 'template', value: row.template },
-    ],
-  });
-
-  if (!sendResult) {
-    // Mark the row as failed + store the reason
-    const now = new Date();
-    await updateByOrg(db, schema.outboundEmails, org.id)
-      .set({
-        status: 'failed',
-        failureReason: 'trySendEmail returned null (provider error or no API key)',
-        updatedAt: now,
-      })
-      .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)));
-    return c.json(
-      {
-        error: 'send_failed',
-        message: 'Email provider returned an error. The draft is marked as failed.',
-      },
-      502,
-    );
-  }
-
-  // Mark the row as sent + store the provider's message id
-  const now = new Date();
-  await updateByOrg(db, schema.outboundEmails, org.id)
-    .set({
-      status: 'sent',
-      sentAt: now,
-      resendMessageId: sendResult.id,
-      updatedAt: now,
-    })
-    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)));
-
-  // H8.5 deferred: write a usageEvents row for the activity log.
-  // For H8.1 we record it inline so the event exists in the
-  // database (the activity page UI is the H8.5 polish).
-  await recordEvent(c.env.DB, {
-    orgId: org.id,
-    userId: user.id,
-    type: 'email_sent',
-    metadata: {
-      outboundId: id,
-      template: row.template,
-      toAddress: row.toAddress,
-      provider: sendResult.provider,
-    },
-  });
-
   return c.json({
     id,
-    status: 'sent',
-    sentAt: now.toISOString(),
-    resendMessageId: sendResult.id,
-    provider: sendResult.provider,
+    status: result.status,
+    sentAt: result.sentAt.toISOString(),
+    resendMessageId: result.resendMessageId,
+    provider: result.provider,
   });
 });
 
 // -----------------------------------------------------------------------------
 // 5. POST /api/outbound/:id/cancel — discard the draft
 // -----------------------------------------------------------------------------
+//
+// v2 M2+ H8.2 polish (2026-08-17) — delegates to
+// `lib/outbound-actions.ts:cancelOutbound`. The H8 spec §4.9 says
+// no audit log entry for cancel (the operator's intent is "I
+// don't want this in my sent history" — respecting that means
+// not writing to the activity log either). The helper preserves
+// that behavior.
 
 apiOutbound.post('/:id/cancel', async (c) => {
-  const db = getDb(c.env.DB);
   const org = c.get('org');
   const user = c.get('user');
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
 
-  // Load the row (org-scoped). See GET /:id for the and() rationale
-  // (Drizzle's chained .where() drops the helper's orgId filter).
-  const rows = await queryByOrg(db, schema.outboundEmails, org.id)
-    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)))
-    .limit(1);
-  if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
-  const row = rows[0]!;
-
-  // Ownership check (same as send)
-  if (row.userId !== user.id) {
-    return c.json(
-      { error: 'not_owner', message: 'You can only cancel your own drafts.' },
-      403,
-    );
+  const result = await cancelOutbound(
+    { db: getDb(c.env.DB), env: c.env, orgId: org.id, userId: user.id },
+    id,
+  );
+  if (!result.ok) {
+    const { status, body } = actionErrorToStatus(result);
+    return c.json(body, status as 400 | 403 | 404 | 409 | 502);
   }
-
-  // Only drafts can be cancelled. Sent/cancelled/failed are terminal.
-  if (row.status !== 'draft') {
-    return c.json(
-      {
-        error: 'invalid_status',
-        message: `Cannot cancel a "${row.status}" email. Only drafts can be cancelled.`,
-        status: row.status,
-      },
-      409,
-    );
-  }
-
-  // Mark as cancelled. The H8 spec §4.9 says no audit log entry for
-  // cancel — the operator's intent is "I don't want this in my
-  // sent history" and respecting that means not writing to the
-  // activity log either.
-  const now = new Date();
-  await updateByOrg(db, schema.outboundEmails, org.id)
-    .set({ status: 'cancelled', updatedAt: now })
-    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)));
-
-  return c.json({ id, status: 'cancelled' });
+  return c.json({ id, status: result.status });
 });
 
 // -----------------------------------------------------------------------------
 // 6. POST /api/outbound/:id/save-draft — update the draft fields
 // -----------------------------------------------------------------------------
+//
+// v2 M2+ H8.2 polish (2026-08-17) — delegates to
+// `lib/outbound-actions.ts:saveDraftOutbound`. The H8.1 endpoint
+// accepted JSON; the H8.2 polish keeps the JSON contract
+// unchanged (H8.3 call sites + future JS clients use JSON). The
+// helper additionally re-derives `bodyText` from `bodyHtml` so
+// the operator doesn't have to edit both fields.
 
 apiOutbound.post('/:id/save-draft', async (c) => {
-  const db = getDb(c.env.DB);
   const org = c.get('org');
   const user = c.get('user');
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
 
   const body = await c.req.json().catch(() => ({}));
-  const subject = typeof body.subject === 'string' ? body.subject : undefined;
-  const bodyHtml = typeof body.bodyHtml === 'string' ? body.bodyHtml : undefined;
-  const bodyText = typeof body.bodyText === 'string' ? body.bodyText : undefined;
-  const personalNote =
-    body.personalNote === null
-      ? null
-      : typeof body.personalNote === 'string'
-        ? body.personalNote
-        : undefined;
-
-  if (subject === undefined && bodyHtml === undefined && bodyText === undefined && personalNote === undefined) {
-    return c.json(
-      {
-        error: 'no_updates',
-        message: 'At least one of subject, bodyHtml, bodyText, or personalNote must be provided.',
-      },
-      400,
-    );
+  const result = await saveDraftOutbound(
+    { db: getDb(c.env.DB), env: c.env, orgId: org.id, userId: user.id },
+    id,
+    {
+      subject: typeof body.subject === 'string' ? body.subject : undefined,
+      bodyHtml: typeof body.bodyHtml === 'string' ? body.bodyHtml : undefined,
+      bodyText: typeof body.bodyText === 'string' ? body.bodyText : undefined,
+      personalNote:
+        body.personalNote === null
+          ? null
+          : typeof body.personalNote === 'string'
+            ? body.personalNote
+            : undefined,
+    },
+  );
+  if (!result.ok) {
+    const { status, body: errBody } = actionErrorToStatus(result);
+    return c.json(errBody, status as 400 | 403 | 404 | 409 | 502);
   }
-
-  // Load the row (org-scoped). See GET /:id for the and() rationale.
-  const rows = await queryByOrg(db, schema.outboundEmails, org.id)
-    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)))
-    .limit(1);
-  if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
-  const row = rows[0]!;
-
-  // Ownership check
-  if (row.userId !== user.id) {
-    return c.json(
-      { error: 'not_owner', message: 'You can only edit your own drafts.' },
-      403,
-    );
-  }
-
-  // Only drafts can be edited. Sent/cancelled/failed are terminal.
-  if (row.status !== 'draft') {
-    return c.json(
-      {
-        error: 'invalid_status',
-        message: `Cannot edit a "${row.status}" email. Only drafts can be saved.`,
-        status: row.status,
-      },
-      409,
-    );
-  }
-
-  // Build the update
-  const updates: Partial<typeof schema.outboundEmails.$inferInsert> = {
-    updatedAt: new Date(),
-  };
-  if (subject !== undefined) updates.subject = subject;
-  if (bodyHtml !== undefined) updates.bodyHtml = bodyHtml;
-  if (bodyText !== undefined) updates.bodyText = bodyText;
-  if (personalNote !== undefined) updates.personalNote = personalNote;
-
-  await updateByOrg(db, schema.outboundEmails, org.id)
-    .set(updates)
-    .where(and(eq(schema.outboundEmails.orgId, org.id), eq(schema.outboundEmails.id, id)));
-
-  return c.json({ id, status: 'draft' });
+  return c.json({ id, status: result.status });
 });
-
-// -----------------------------------------------------------------------------
-// Helpers
-// -----------------------------------------------------------------------------
-
-/**
- * Minimal HTML escape for the personal note. The note is rendered
- * inside the email body, so we escape the 5 HTML special chars to
- * prevent XSS in the recipient's mail client (mail clients vary in
- * their HTML parsing — best to be safe).
- */
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export default apiOutbound;

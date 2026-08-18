@@ -10,6 +10,16 @@
  *   draft's preview page. The page is server-rendered HTML
  *   (no JS framework).
  *
+ * v2 M2+ H8.2 polish (2026-08-17) — the H8.2 first cut made
+ * sent/cancelled/failed rows show the subject as plain text
+ * (the spec said "H8.2.x polish adds a 'view' link to a future
+ * detail page"). The polish makes the subject a link to the
+ * preview page for ALL statuses — the preview page already
+ * renders sent/cancelled/failed correctly with the actions
+ * disabled, so the same page works for both editing drafts +
+ * viewing past sends. This is a 1-line polish that ships now;
+ * the dedicated "view" detail page is still H8.2.x-future.
+ *
  * Default pagination: 50 rows (the H3 activity page pattern).
  * Default sort: newest first (Q8.5 — locked 2026-08-17).
  *
@@ -27,13 +37,14 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import { queryByOrg } from '../lib/db-safety';
 import type { Env } from '../lib/env';
-import { loadUserOrgs, getTrialState } from '../lib/auth-middleware';
+import { loadUserOrgs, getTrialState, type TrialState } from '../lib/auth-middleware';
 import {
   escape,
   renderShell,
   type SessionUser,
   type OrgSummary,
 } from '../lib/page';
+import { formatDateTime } from '../lib/format';
 
 const appOutboundHistory = new Hono<{
   Bindings: Env;
@@ -52,20 +63,10 @@ appOutboundHistory.use('*', async (c, next) => {
 });
 
 /**
- * Format the epoch ms to a human-readable string. Same format
- * the preview page uses (YYYY-MM-DD HH:MM UTC).
+ * v2 M2+ H8.2 polish (2026-08-17) — the formatter is now in
+ * `lib/format.ts` (shared with the preview page). Removed the
+ * local copy to avoid the drift risk.
  */
-function formatDateTime(ms: number | null | undefined): string {
-  if (!ms) return '—';
-  const d = new Date(ms);
-  if (Number.isNaN(d.getTime())) return '—';
-  const yyyy = d.getUTCFullYear();
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const min = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`;
-}
 
 appOutboundHistory.get('/', async (c) => {
   const user = c.get('user');
@@ -155,21 +156,23 @@ appOutboundHistory.get('/', async (c) => {
     })
     .join(' ');
 
-  // The table. For drafts, a link to the preview page. For
-  // sent/cancelled/failed, just the subject (the H8.2 follow-up
-  // adds a "view" link to a future detail page).
+  // The table. v2 M2+ H8.2 polish (2026-08-17) — the H8.2 first
+  // cut made sent/cancelled/failed rows show the subject as
+  // plain text. The polish makes the subject a link to the
+  // preview page for ALL statuses — the preview page already
+  // renders sent/cancelled/failed correctly with the actions
+  // disabled (so the operator can still see the recipient +
+  // body + metadata, just can't re-send). The dedicated
+  // "view" detail page is H8.2.x-future.
   const tableBody = rows.length === 0
-    ? '<tr><td colspan="5" class="muted">No emails yet. Send one from a bid, customer, or invoice page.</td></tr>'
+    ? '<tr><td colspan="5" class="muted">No emails yet. Drafts you compose from bid, customer, and invoice pages will appear here.</td></tr>'
     : rows
         .map((r: typeof schema.outboundEmails.$inferSelect) => {
-          const subjectLink =
-            r.status === 'draft'
-              ? `<a href="/app/outbound/preview/${escape(r.id)}">${escape(r.subject)}</a>`
-              : escape(r.subject);
+          const subjectLink = `<a href="/app/outbound/preview/${escape(r.id)}">${escape(r.subject)}</a>`;
           const statusBadge = `<span class="email-status email-status-${escape(r.status)}">${escape(r.status)}</span>`;
           return `
             <tr>
-              <td>${escape(formatDateTime(r.createdAt instanceof Date ? r.createdAt.getTime() : null))}</td>
+              <td>${escape(formatDateTime(r.createdAt))}</td>
               <td>${escape(r.toAddress)}</td>
               <td>${escape(r.template)}</td>
               <td>${subjectLink}</td>
