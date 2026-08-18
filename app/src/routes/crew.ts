@@ -454,6 +454,29 @@ crew.post('/clock-in', async (c) => {
     metadata: { source: 'crew_clock_in', timeEntryId: id, buildingId, geofencePass },
   });
 
+  // v2 M2+ H9.5 (2026-08-18) — the crew_clocked_in notification.
+  // The H9.1 recordNotification() helper creates a row in
+  // the `notifications` table + publishes the H5 Realtime
+  // `notification_created` event. The recipient is the
+  // dispatch manager (admin+) — the operator wants to know
+  // "your crew just started" without checking the timesheet.
+  // For v1, we notify the same user (the SP who clocked in
+  // confirms the clock-in worked); a future polish can
+  // expand to all admin+ users in the org.
+  const { recordNotification } = await import('../lib/notifications');
+  // deno-lint-ignore no-explicit-any
+  await recordNotification({
+    userId: me.id,
+    orgId: org.id,
+    type: 'crew_clocked_in',
+    title: `Clocked in`,
+    body: `Time entry ${id.slice(0, 8)} · building ${(buildingId ?? 'unknown').slice(0, 8)}`,
+    relatedEntityType: 'crew',
+    relatedEntityId: me.id,
+    // deno-lint-ignore no-explicit-any
+    env: c.env as any,
+  });
+
   return c.json(
     {
       ok: true,

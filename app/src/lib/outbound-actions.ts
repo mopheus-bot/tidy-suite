@@ -291,6 +291,20 @@ export async function sendOutbound(
           eq(schema.outboundEmails.id, id),
         ),
       );
+    // v2 M2+ H9.5 (2026-08-18) — the email_failed notification.
+    // The H9.1 recordNotification() helper creates a row +
+    // publishes the H5 Realtime `notification_created` event.
+    // The recipient is the operator who tried to send (so
+    // they know the email didn't go out + can retry).
+    // The env comes from ctx.env (the Worker's Env type).
+    await recordNotification({
+      userId: ctx.userId,
+      orgId: ctx.orgId,
+      type: 'email_failed',
+      title: `Email failed: ${row.subject.slice(0, 60)}`,
+      body: `To ${row.toAddress} · template ${row.template} · provider error`,
+      env: ctx.env as unknown as Env,
+    });
     return {
       ok: false,
       error: 'send_failed',
