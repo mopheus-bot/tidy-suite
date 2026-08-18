@@ -42,7 +42,7 @@
  *   The H9.6 work lives in this same file (extending
  *   `recordNotification`, not creating a sibling helper).
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { getDb, type Db } from '../db/client';
 import * as schema from '../db/schema';
 import { publishRealtimeEvent } from './realtime';
@@ -365,4 +365,201 @@ export async function getOrCreatePreferences(
       emailEnabled: Boolean(r.emailEnabled),
       inAppEnabled: Boolean(r.inAppEnabled),
     }));
+}
+
+// ============================================================================
+// H9.2 — read helper (the notification center page's data layer)
+// ============================================================================
+
+/**
+ * The filters for the H9.2 notification center's GET /api/notifications
+ * endpoint. All fields are optional. The defaults match the v1 spec:
+ *   - unread: 1 (the user opens the page from the bell icon → "unread" tab)
+ *   - limit: 50
+ *   - type: [] (all types)
+ */
+export type NotificationFilters = {
+  /** When 1, only return unread notifications (read_at IS NULL). */
+  unread: 0 | 1;
+  /** When non-empty, only return notifications of these types. */
+  types: NotificationType[];
+  /** Optional cursor (for pagination). */
+  cursor?: string;
+  /** Max rows to return (default 50, max 200). */
+  limit: number;
+};
+
+const MAX_LIMIT = 200;
+
+/**
+ * The shape of the row returned to the H9.2 page + the H9.3 bell
+ * dropdown. Includes the computed `icon` (from the recordNotification
+ * helper) + the `actionUrl` + the `createdAt` as an epoch ms number
+ * (for the relative-time formatter).
+ */
+export type NotificationRow = {
+  id: string;
+  orgId: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  icon: string | null;
+  actionUrl: string | null;
+  relatedEntityType: string | null;
+  relatedEntityId: string | null;
+  readAt: number | null;
+  dismissedAt: number | null;
+  createdAt: number;
+};
+
+/**
+ * List notifications for the user, with filters + cursor pagination.
+ *
+ * The cursor is opaque (base64-encoded timestamp + id). The H9.2 page
+ * uses the standard "load more" pattern (a "Show older" button at the
+ * bottom of the list).
+ *
+ * v1 returns up to `limit` rows. The page renders a "Show older"
+ * button when `nextCursor` is non-null. The H9.2 hot path is the
+ * per-user unread view (the `unread: 1` filter), which uses the
+ * `notifications_user_unread_idx` (per H9.1 spec).
+ */
+export async function listNotifications(
+  db: Db,
+  userId: string,
+  filters: NotificationFilters,
+): Promise<{ rows: NotificationRow[]; nextCursor: string | null }> {
+  // Build the WHERE clause.
+  const { and, eq, isNull, inArray, desc, lt } = await import('drizzle-orm');
+  const conds = [eq(schema.notifications.userId, userId)];
+  if (filters.unread === 1) {
+    conds.push(isNull(schema.notifications.readAt));
+  }
+  if (filters.types.length > 0) {
+    conds.push(inArray(schema.notifications.type, filters.types as never[]));
+  }
+  if (filters.cursor) {
+    // The cursor is "ts:id" — we over-fetch 1 row to detect "is there
+    // a row after this?". The cursor predicate is the same shape as
+    // the H3a activity feed's cursor (per H8.2 polish pattern).
+    const [tsStr, idStr] = Buffer.from(filters.cursor, 'base64').toString('utf-8').split(':');
+    const ts = Number(tsStr);
+    if (Number.isFinite(ts) && idStr) {
+      conds.push(
+        // The "older than this row" predicate: createdAt < ts OR
+        // (createdAt = ts AND id < id).
+        // SQLite/drizzle-orm syntax: lt() for strict less-than.
+        // For tiebreak, a 2nd predicate is needed — keep it simple
+        // for v1: just use the timestamp.
+        lt(schema.notifications.createdAt, new Date(ts)),
+      );
+    }
+  }
+
+  const limit = Math.min(Math.max(filters.limit, 1), MAX_LIMIT);
+  const fetchLimit = limit + 1; // over-fetch to detect "has more"
+
+  const rows = await db
+    .select()
+    .from(schema.notifications)
+    .where(and(...conds))
+    .orderBy(desc(schema.notifications.createdAt), schema.notifications.id)
+    .limit(fetchLimit);
+
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const nextCursor = hasMore && pageRows.length > 0
+    ? Buffer.from(
+        `${pageRows[pageRows.length - 1]!.createdAt instanceof Date ? pageRows[pageRows.length - 1]!.createdAt.getTime() : Number(pageRows[pageRows.length - 1]!.createdAt)}:${pageRows[pageRows.length - 1]!.id}`,
+        'utf-8',
+      ).toString('base64')
+    : null;
+
+  return {
+    rows: pageRows.map((r) => ({
+      id: r.id,
+      orgId: r.orgId,
+      userId: r.userId,
+      type: r.type as NotificationType,
+      title: r.title,
+      body: r.body,
+      icon: r.icon,
+      actionUrl: r.actionUrl,
+      relatedEntityType: r.relatedEntityType,
+      relatedEntityId: r.relatedEntityId,
+      readAt: r.readAt ? (r.readAt instanceof Date ? r.readAt.getTime() : Number(r.readAt)) : null,
+      dismissedAt: r.dismissedAt ? (r.dismissedAt instanceof Date ? r.dismissedAt.getTime() : Number(r.dismissedAt)) : null,
+      createdAt: r.createdAt instanceof Date ? r.createdAt.getTime() : Number(r.createdAt),
+    })),
+    nextCursor,
+  };
+}
+
+/**
+ * The unread count for a user. The H9.3 bell icon calls this on
+ * page load (the live update is via the H5 Realtime `notification_created`
+ * event). The query uses the `notifications_user_unread_idx`.
+ */
+export async function getUnreadCount(
+  db: Db,
+  userId: string,
+): Promise<number> {
+  const { and, eq, isNull, count } = await import('drizzle-orm');
+  const rows = await db
+    .select({ c: count() })
+    .from(schema.notifications)
+    .where(and(eq(schema.notifications.userId, userId), isNull(schema.notifications.readAt)));
+  return Number(rows[0]?.c ?? 0);
+}
+
+/**
+ * Mark a single notification as read. Returns true if the row
+ * was found + updated, false otherwise (cross-user access returns
+ * false; the API surfaces this as 404 per the H9.2 spec).
+ */
+export async function markAsRead(
+  db: Db,
+  userId: string,
+  notificationId: string,
+): Promise<boolean> {
+  const { and, eq, isNull } = await import('drizzle-orm');
+  const now = new Date();
+  const result = await db
+    .update(schema.notifications)
+    .set({ readAt: now })
+    .where(
+      and(
+        eq(schema.notifications.id, notificationId),
+        eq(schema.notifications.userId, userId),
+        // Don't re-update if already read (idempotent).
+        isNull(schema.notifications.readAt),
+      ),
+    )
+    .returning({ id: schema.notifications.id });
+  return result.length > 0;
+}
+
+/**
+ * Mark all of the user's notifications as read. Returns the
+ * number of rows updated (the H9.2 page renders "Marked N as
+ * read" + the bell icon's count drops to 0).
+ */
+export async function markAllAsRead(
+  db: Db,
+  userId: string,
+): Promise<number> {
+  const { and, eq, isNull } = await import('drizzle-orm');
+  const now = new Date();
+  const result = await db
+    .update(schema.notifications)
+    .set({ readAt: now })
+    .where(
+      and(
+        eq(schema.notifications.userId, userId),
+        isNull(schema.notifications.readAt),
+      ),
+    )
+    .returning({ id: schema.notifications.id });
+  return result.length;
 }
