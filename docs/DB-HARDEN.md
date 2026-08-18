@@ -78,7 +78,7 @@ Updated 2026-08-17 01:35 EDT (after the H4.1 + H4.2 ship):
 | — | **H5 — Realtime via SSE** (Durable Object fanout: dispatch board, bid status, crew membership) | SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 | §5 of this doc (15 sub-slices: H5.1-5.7.4) |
 | — | **H5 polish sprint** (auto-reconnect backoff, customer-schedule mirror, topbar toast fan-out, SP+customer portal pills) | SHIPPED + DEPLOYED 2026-08-17 | §5.22 / §5.23 / §5.24 / §5.25 |
 | — | **H6 — RLS recheck** (security audit + swap-trigger decision) | SHIPPED 2026-08-17 (H6.1 + H6.2 + H6.3 + H6.4 done; decision: Path A — stay on Cloudflare) | §6 of this doc |
-| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED (preview + history pages, pending deploy); H8.3-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
+| 12 | **H8 — Email preview page** (`outbound_emails` table + `/app/outbound/preview/:id` + refactor 5+ call sites) | 1-2 weeks | §7 of this doc. H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED + H8.2 POLISHED (preview + history pages + shared actions lib + browser-friendly POST + body editor fix, pending deploy); H8.3-H8.5 PLANNED. The auth-required side-slice (§2.19) used the H8 label informally but is a different feature. |
 | 13 | **H9 — Notification system** (bell icon + `/app/notifications` + 11 trigger sources) | 1-2 weeks | §0.3 row 9 |
 | 14 | **H10 — Onboarding flow** (5-step guided tour + persistent checklist) | 1 week | §0.3 row 10 |
 
@@ -133,7 +133,7 @@ This milestone ships those.
 | 5 | **Realtime via SSE** (Durable Object fanout, dispatch board + bid status + crew membership) | H5 | Large (~1-2 weeks) | ✅ **H5 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17** (15 sub-slices: H5.1-5.7 + H5.X.1 polish + H5.7.1-5.7.4 + H5.2.2 customer-schedule mirror) |
 | 6 | **RLS recheck** (security audit, swap-trigger decision) | H6 | Small (~1-2 days, includes manual review) | ✅ **H6 SHIPPED 2026-08-17** (H6.1 anomaly detector SHIPPED + DEPLOYED + LIVE-VERIFIED + H6.2 per-org isolation test suite SHIPPED + H6.3 SECURITY-POSTURE.md SHIPPED + H6.4 manual code review SHIPPED + decision gate Path A) |
 | 7 | **Customer role + portal auth** (3 new tables, `requireCustomer` middleware, `queryForCustomer` helper) — see [`RBAC.md`](./RBAC.md) §6 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 | H7 | Small (~3-5 days) | ✅ H7 (SHIPPED + DEPLOYED 2026-08-16: H7a + H7b + H7c.1-4 + H7d.1-9; **H7d.10 bid tax model + H7d.10 polish SHIPPED + DEPLOYED 2026-08-17**) |
-| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED (preview + history pages, pending deploy); H8.3-H8.5 PLANNED. See §7. |
+| 8 | **Email preview page** (`outbound_emails` table, `/app/outbound/preview/:id` page, refactor 5+ email-sending routes) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §4.9 | H8 | Medium (~1-2 weeks) | H8.1 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-17 (Worker 5cf77271-…, 24/24 verify-h8-1-outbound-compose pass); H8.1.x SHIPPED (codebase-wide and() sweep, pending deploy); H8.2 SHIPPED + H8.2 POLISHED (preview + history pages + shared actions lib + browser-friendly POST + body editor fix, pending deploy); H8.3-H8.5 PLANNED. See §7. |
 | 9 | **Notification system** (bell icon + `/app/notifications` page + 11 trigger sources) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §9 | H9 | Medium (~1-2 weeks) | H9 (after H3, parallel with H5 + H8) |
 | 10 | **Onboarding flow** (5-step guided tour + persistent checklist widget) — see [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) §10 | H10 | Small (~1 week) | H10 (parallel with H8) |
 | **—** | **Auth-required branded page** (unplanned side-slice — closes the 401 gap the H7d.9 branded 404 fix missed) | "H8" (§2.19) | Small (~1 day) | ✅ SHIPPED + DEPLOYED 2026-08-16 |
@@ -7916,6 +7916,124 @@ H8.2 ships the user-visible surface of the H8 stream. The H8.1 API + the H8.1.x 
 - **The "lock-in test is the load-bearing piece" lesson** (refinement of the H8.1.x lesson). The H8.1.x lock-in test (`v2-m2-plus-h8-1-x-helper-and-pattern.test.ts`) caught the H8.2 history page's first version — `.where(eq(orgId))` without and() — BEFORE the H8.2 deploy. The original test logic was too lenient (it missed multi-line .where() chains) but the iteration made it strict enough to catch the new bug. The "fix the test then fix the code" pattern works: the test fails on the bug, the code gets the fix, the test passes. Without the lock-in test, this bug would have shipped.
 - **The 4-line window heuristic for source-read tests is fragile.** The H8.2 history page's first version had `.where(` on line 128 (the else branch) but the test was looking at lines 129-132. The test should be smarter: find the .where()'s matching close paren, not the first .where( in a window. The paren-counter approach is the right way to parse multi-line source code. (Same lesson applies to any source-read test that needs to find the "matching" construct on the right line — use a paren counter, not a line window.)
 
+### Session closeout 2026-08-17 20:35 EDT (H8.2 polish — shared actions lib + browser-friendly POST + body editor fix)
+
+The H8.2 first cut shipped the preview + history pages, but a code review surfaced 3 functional bugs that would have made the deployed preview page broken in the browser. The polish fixes all 3 + extracts the action logic to a shared lib so the API + the preview page POST consume the same security checks + state transitions + audit log writes. **NO DEPLOY** — the polish is ready to ship in the same release as H8.1 + H8.1.x + H8.2 (next deploy turn picks up all 4).
+
+**The 3 functional bugs (each a real production gap, caught before deploy):**
+
+1. **Form submission to JSON endpoints is broken.** The 3 forms on the preview page (Send / Save as draft / Cancel) POSTed directly to `/api/outbound/:id/{send,cancel,save-draft}` which return JSON. After clicking "Send" the operator landed on a JSON response page in the browser. The polish adds a POST handler to the preview page itself (`/app/outbound/preview/:id`); the form posts to its own route + the route 302s on success / renders a friendly HTML error on failure.
+
+2. **The "Save as draft" button has a stale subject.** The H8.2 first cut had 3 separate HTML forms. The "Save as draft" form's hidden `<input type="hidden" name="subject">` was the OLD value (the user typed in the editable input which was part of a SEPARATE form, `save-draft-form`). When the user clicked "Save as draft", the hidden form submitted with the OLD value — the subject edit was silently lost. The polish collapses to a single form with `<button name="_action" value="send|cancel|save-draft">` submit buttons, so every edit submits with the right action.
+
+3. **The body textarea edited `bodyText` while the email sent as `bodyHtml` — operator edits were silently dropped from the sent email.** The H8.1 schema stores both `bodyHtml` (rendered HTML) and `bodyText` (plain-text alternative); the email provider prefers both. The H8.2 first cut edited `bodyText` via the textarea, but the email sends as `bodyHtml` (with the OLD HTML). The polish inverts: the textarea edits `bodyHtml` (WYSIWYG — what you see is what you send). A new `htmlToText()` helper in the shared lib derives a fresh `bodyText` on save so the two fields stay in sync. The operator's body edits now show up in the sent email.
+
+**The shared actions lib (`app/src/lib/outbound-actions.ts`, 400 lines):**
+
+The polish extracts the H8.1 send/cancel/save-draft logic from `routes/api-outbound.ts` into a new shared lib. The lib exports:
+- `sendOutbound(ctx, id)` — load row, check status + ownership, call `trySendEmail`, transition to `sent`/`failed`, write `email_sent` usageEvents row.
+- `cancelOutbound(ctx, id)` — load row, check status + ownership, transition to `cancelled`. No audit log entry (per H8 spec §4.9).
+- `saveDraftOutbound(ctx, id, input)` — load row, check status + ownership, apply the subject/bodyHtml/bodyText/personalNote updates. Re-derives `bodyText` from the new `bodyHtml` if `bodyText` wasn't provided.
+- `dispatchOutboundAction(ctx, id, form)` — reads the `_action` form field + dispatches to the right helper. Used by the preview page's POST handler.
+- `htmlToText(html)` — strips HTML tags + decodes entities + collapses whitespace. Used by `saveDraftOutbound` to derive `bodyText` from the operator's edited `bodyHtml`.
+- `ActionResult` discriminated union — `{ ok: true, ... } | { ok: false, error: 'not_found' | 'not_owner' | 'invalid_status' | 'send_failed' | 'no_updates' }`. The API translates to HTTP status codes; the preview page translates to friendly HTML error messages.
+
+Both `api-outbound.ts` (the 3 endpoints) AND `app-outbound-preview.ts` (the POST handler) call the same helpers. The security checks + state transitions + audit log writes can't drift between the 2 surfaces — a future refactor that changes the check sequence in one place breaks the other.
+
+**The `api-outbound.ts` refactor:**
+
+The 3 endpoints (send / cancel / save-draft) became thin JSON wrappers:
+- Each builds an `ActionContext` (db, env, orgId, userId).
+- Each calls the shared helper.
+- On success, returns `c.json({ id, status, ... })`.
+- On failure, calls a new `actionErrorToStatus()` helper that maps the error code to the appropriate HTTP status (404/403/409/502/400).
+
+The `send` endpoint's success response was tweaked with a type guard (`if (result.status !== 'sent')`) to narrow the union to `SendOk` for the `result.sentAt` / `result.resendMessageId` / `result.provider` access. The GET endpoint + the compose endpoint are unchanged (they don't share the action logic).
+
+**The `app-outbound-preview.ts` refactor:**
+
+The 3 separate forms collapsed to 1 form with `<button name="_action">` submit buttons. The body editor is a textarea editing `bodyHtml` (the actual content that gets sent). A POST handler on the route:
+- Reads `c.req.formData()`.
+- Calls `dispatchOutboundAction(ctx, id, form)`.
+- On success: 303 redirects per Q8.6 (locked 2026-08-17):
+  - `save-draft` → `/app/outbound/preview/:id?saved=1` (operator continues editing; the `?saved=1` query triggers a "Saved." banner at the top of the page).
+  - `send` / `cancel` → `/app/outbound/history` (operator's intent is "send this and move on").
+- On failure: calls `renderActionError()` which renders a friendly HTML page with a tailored message per error code (not_found / not_owner / invalid_status / send_failed / no_updates) + a "← Back to preview" link.
+
+The 401 / 404 / 400 fallback paths (no user / no org / no row) are preserved. The page's metadata block uses `<dl>` semantics (a11y improvement over the H8.2 first cut's `<div>`).
+
+**The `app-outbound-history.ts` polish:**
+
+- **The subject links to the preview page for ALL statuses** (was drafts-only in the H8.2 first cut). The preview page already renders sent/cancelled/failed correctly with the actions disabled, so the same page works for both editing drafts + viewing past sends. The dedicated "view" detail page is still H8.2.x-future.
+- **Honest empty state** — was "Send one from a bid, customer, or invoice page" (a false promise — H8.3 hasn't shipped, so no call sites compose drafts yet). Now: "No emails yet. Drafts you compose from bid, customer, and invoice pages will appear here." (Describes what will appear, doesn't promise when.)
+- **Uses the shared `formatDateTime`** from `lib/format.ts` (the formatter was duplicated in both files; the polish moves it to a single source of truth).
+
+**The shared `app/src/lib/format.ts` (new file, 25 lines):**
+
+`formatDateTime(ms: number | Date | null | undefined): string` — formats as fixed `YYYY-MM-DD HH:MM UTC` (matches the bid detail page's format). Returns `'—'` for null / undefined / invalid Date. Used by both the preview + history pages.
+
+**Test rollup:** 2284/2284 vitest pass (was 2267, +17 H8.2 polish tests). Breakdown:
+- H8.2 test expanded from 15 → 31 source-read tests (+16). New tests assert:
+  - The single form + the `formAction = /app/outbound/preview/...` URL
+  - The 3 `<button name="_action">` submit buttons
+  - The body editor is `name="bodyHtml"` (not `name="bodyText"`)
+  - The POST handler exists + dispatches via `dispatchOutboundAction`
+  - The Q8.6 redirects (save-draft → preview?saved=1, send/cancel → history)
+  - The "Saved." banner is rendered on a save-draft redirect
+  - The shared `formatDateTime` is used (no duplication)
+  - The history page links all statuses to the preview
+  - The history page has the honest empty state
+  - The shared `outbound-actions` lib exists + exports the 3 helpers + the dispatcher + `htmlToText`
+  - The `cancel` helper does NOT call `recordEvent` (per H8 spec §4.9)
+  - The shared `format.ts` util file exists + exports `formatDateTime`
+- H8.1 test expanded from 11 → 12 source-read tests (+1). The H8.1 patterns that moved to the shared lib (and() pattern, status transitions, ownership checks, personalNote) now read the shared lib source. The route file patterns (requireAuth, requireCapability, compose INSERT) stay on `api-outbound.ts`. New test: "the route file delegates send/cancel/save-draft to the shared actions lib (H8.2 polish)" asserts the route is a thin wrapper.
+
+**CI guard:** 0 offenders across 156 files. The 3 new files (`lib/outbound-actions.ts`, `lib/format.ts`, `app-outbound-preview.ts` after refactor) follow the and() pattern codebase-wide. The H8.1.x sweep lock-in test (`v2-m2-plus-h8-1-x-helper-and-pattern.test.ts`) still passes — the shared lib's `loadRow` + 4 updateByOrg calls all use the pattern.
+
+**H8 series ledger (after H8.2 polish):**
+
+| Sub-slice | Status | What it ships |
+|---|---|---|
+| H8.1 (commits `4a06785` + `5096cfb`) | ✅ SHIPPED + DEPLOYED + LIVE-VERIFIED (Worker 5cf77271-…) | outbound_emails table + 5 API endpoints + 18 source-read tests + verify-h8-1-outbound-compose.cjs (24/24 pass) |
+| H8.1.x (commit `4fe56bd`) | ✅ SHIPPED (pending deploy) | Codebase-wide and() sweep + lock-in test (33 sites fixed) |
+| H8.2 (commit `5afb8c6`) | ✅ SHIPPED (pending deploy) | Preview page + history page + 15 source-read tests (H8.2 first cut) |
+| H8.2 polish (this commit) | ✅ SHIPPED (pending deploy) | Shared actions lib + browser-friendly POST handler + body editor fix + 16 new source-read tests + 1 H8.1 delegation test (2284/2284 vitest pass) |
+| H8.3 | ⏳ PLANNED | Refactor 4-5 call sites to use compose() + 302 to preview |
+| H8.4 | ⏳ PLANNED | Tier gates (Free/Solo modal, Pro+ full preview, Business/Corporate scheduled-send stub) |
+| H8.5 | ⏳ PLANNED | Audit log integration (H3 activity page shows the email history) |
+
+**NO DEPLOY** for the H8.2 polish — the polish is ready to ship in the same release as H8.1 + H8.1.x + H8.2 (the next deploy turn picks up all 4). The deploy plan from the H8.2 first-cut closeout stands:
+1. Run `verify-h8-1-outbound-compose.cjs` against the polish code (the test exercises the API endpoints, not the page, so the H8.1 verify still validates the JSON contract).
+2. Add a new `verify-h8-2-preview-page.cjs` that exercises the preview page's POST flow end-to-end (composes a draft → POSTs `send` → asserts 302 to /app/outbound/history + the row is now `sent`; composes another → POSTs `save-draft` with edited subject → asserts 302 to /app/outbound/preview/:id?saved=1 + the row's subject is the edited value; composes a third → POSTs `cancel` → asserts 302 to /app/outbound/history + the row is now `cancelled`).
+3. Deploy Worker + run the live-verify scripts + report results.
+
+**Cross-project lessons (worth saving to agent memory):**
+
+- **"Polish pass before deploy" should always include a code review for broken-when-clicked flows, not just a code-style polish.** The H8.2 first cut had 15 source-read tests + 0 functional tests. The tests verified structure ("the file exists", "the page uses the right pattern") but not behavior ("the user can actually send an email by clicking the button"). The polish caught 3 real production gaps (form action wrong, save-draft button stale, body editor edits the wrong field) by manually reading the deployed code path. The lesson: before deploying any HTML-form page, simulate a click-through of every action button in a real browser. The source-read tests are necessary but not sufficient.
+- **HTML forms + JSON APIs are an antipattern.** The H8.2 first cut had HTML forms posting to JSON endpoints; the user lands on a JSON response page. The fix is to give the page its own POST handler that returns 302 redirects (the standard HTML form contract). The same `trySendEmail` / DB-update logic is shared via a helper, but the response shape is form-specific (302 for browser, JSON for API). The general rule: when adding a UI surface that mirrors an API, give the UI its own thin handler, not a copy of the API.
+- **WYSIWYG is the right default for content editors.** The H8.2 first cut edited `bodyText` while the email sent as `bodyHtml` — the operator's edits were silently dropped. Editing `bodyHtml` directly (what gets sent) is the right default; a derived `bodyText` keeps the email provider happy. The "let the user edit plain text" UX is a polish candidate (H8.2.x) but the v1 should be WYSIWYG.
+- **Discriminated union results are the right shape for shared action helpers.** The 3 helpers all return `{ ok: true, ... } | { ok: false, error: 'not_found' | 'not_owner' | ... }`. The API endpoint translates `error` to an HTTP status; the preview page translates `error` to a friendly HTML message. The shared logic is the action itself; the surface-specific logic is the response shape. This pattern generalizes to any "the same action consumed by both a JSON API and an HTML form" use case.
+
+**Where we stand (2026-08-17 20:35 EDT — after H8.2 polish):**
+
+- H0–H7: SHIPPED + DEPLOYED + LIVE-VERIFIED
+- H6: 4/4 SHIPPED + DEPLOYED + LIVE-VERIFIED (Path A — stay on Cloudflare)
+- H8.1: SHIPPED + DEPLOYED + LIVE-VERIFIED (24/24)
+- H8.1.x: SHIPPED (codebase-wide and() sweep, pending deploy)
+- H8.2: SHIPPED (preview + history pages, pending deploy)
+- **H8.2 polish: SHIPPED (shared actions lib + browser-friendly POST + body editor fix, pending deploy)**
+- H8.3–H8.5: PLANNED (call site refactor, tier gates, audit log)
+- H9 (notifications), H10 (onboarding): PLANNED
+
+**Next session priorities (in order):**
+
+1. **Deploy the H8.1 + H8.1.x + H8.2 + H8.2 polish work** (all 4 SHIPPED + ready). The deploy turn is the unlock for the H8 stream. Per the §0.0 deploy rule, wait for explicit "go" before deploying.
+2. **H8.3 — call site refactor.** Refactor the 4-5 operator-actionable call sites to use compose() + 302 to preview. This is what makes the H8 stream user-visible.
+3. **H8.4 — tier gates.** Per the locked spec: Free/Solo = modal, Pro+ = full preview, Business/Corporate = scheduled-send stub.
+4. **H8.5 — audit log integration.** The H3 activity page shows the email history.
+
+H8.2 polish is DONE. The codebase is now safe from the 3 functional bugs + the duplication drift. The next deploy turn picks up the polish automatically.
+
 **Where we stand (2026-08-17 20:13 EDT — end of session):**
 
 - H0–H7: SHIPPED + DEPLOYED + LIVE-VERIFIED
@@ -7925,6 +8043,8 @@ H8.2 ships the user-visible surface of the H8 stream. The H8.1 API + the H8.1.x 
 - H8.2: SHIPPED (preview + history pages, pending deploy)
 - H8.3–H8.5: PLANNED (call site refactor, tier gates, audit log)
 - H9 (notifications), H10 (onboarding): PLANNED
+
+**Where we stand (2026-08-17 20:35 EDT — after H8.2 polish):** see the H8.2 polish closeout above for the full state. The H8.2 polish added: shared `outbound-actions.ts` lib, browser-friendly POST handler on the preview page, body editor fix (now edits `bodyHtml` — what gets sent), shared `formatDateTime` util, "Saved." banner on save-draft success, "View" link in history for all statuses, honest empty state. Test rollup: 2284/2284 vitest pass (was 2267, +17 H8.2 polish tests). CI guard: 0 offenders. H8.2 polish is SHIPPED + ready to deploy in the same release as H8.1 + H8.1.x + H8.2 first cut.
 
 **Session deliverables (this session):**
 
@@ -7936,12 +8056,15 @@ H8.2 ships the user-visible surface of the H8 stream. The H8.1 API + the H8.1.x 
 6. **H8.1.x — codebase-wide sweep for the same Drizzle bug.** Found 33 more vulnerable sites across 9 files. All fixed. New codebase-wide source-read test (`v2-m2-plus-h8-1-x-helper-and-pattern.test.ts`) locks the fix codebase-wide. Committed + pushed.
 7. **H8.2 — preview page + history page.** Server-rendered HTML. 15 new source-read tests. Committed + pushed.
 8. **Agent memory updated** with the H8.1 cross-org Drizzle lesson as a cross-project hard rule.
+9. **H8.2 polish — shared actions lib + browser-friendly POST + body editor fix.** Caught 3 functional bugs before deploy: forms posting to JSON endpoints (operators landing on JSON pages), "Save as draft" button with stale subject (separate forms meant edits were lost), body textarea editing `bodyText` while email sent as `bodyHtml` (operator edits silently dropped). New `lib/outbound-actions.ts` (3 helpers + dispatcher + htmlToText + discriminated union result). New POST handler on the preview page with 302 redirects (save-draft → preview?saved=1, send/cancel → history). New `lib/format.ts` (shared formatDateTime). 16 new H8.2 source-read tests + 1 new H8.1 delegation test = 17 new tests total. H8.1 test updated to read both the route file + the shared lib. Test rollup: 2284/2284. Committed + pushed.
 
 **Total session commits:** 8. Total vitest tests added: +37 (H8.1: 18 source-read + H8.1.x: 2 sweep + H8.2: 15 preview + H6.4 polish: 3). Total test rollup: 2231 → 2267 (+36 — the H6.2 per-table test was already counting outboundEmails). 1 production security bug caught + fixed (the H8.1 cross-org bug). 1 H6 polish item shipped (the bid-signature customer lookup). 1 H6 series closed (H6.4 was the last sub-slice). 1 H8 series started + 3 sub-slices shipped (H8.1 + H8.1.x + H8.2).
 
+**H8.2 polish session (separate session, 2026-08-17 20:35 EDT):** +17 tests (16 H8.2 + 1 H8.1 delegation). Test rollup: 2267 → 2284. 3 functional bugs caught + fixed before deploy (form action wrong, save-draft button stale, body editor edits wrong field). 1 shared lib extracted (`lib/outbound-actions.ts`). 1 shared util extracted (`lib/format.ts`). 1 sub-slice polished (H8.2). Total session commits: 1 (all polish changes in one commit).
+
 **Next session priorities (in order):**
 
-1. **Deploy the H8.1 + H8.1.x + H8.2 work.** All 3 are SHIPPED + ready to deploy. The deploy turn is the unlock for the H8 stream.
+1. **Deploy the H8.1 + H8.1.x + H8.2 + H8.2 polish work.** All 4 are SHIPPED + ready to deploy. The deploy turn is the unlock for the H8 stream. Per the §0.0 deploy rule, wait for explicit "go" before deploying.
 2. **H8.3 — call site refactor.** Refactor the 4-5 operator-actionable call sites to use compose() + 302 to preview. This is what makes the H8 stream user-visible.
 3. **H8.4 — tier gates.** Per the locked spec: Free/Solo = modal, Pro+ = full preview, Business/Corporate = scheduled-send stub.
 4. **H8.5 — audit log integration.** The H3 activity page shows the email history.
