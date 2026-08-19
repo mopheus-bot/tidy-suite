@@ -750,6 +750,12 @@ export const buildings = sqliteTable(
     // (lat ∈ [-90, 90], lng ∈ [-180, 180]). See migration 0024.
     lat: real('lat'),
     lng: real('lng'),
+    // M3.5 (M3.5-FIELD-OPS.md §3.3) — last geocode attempt timestamp
+    // (unix epoch ms). NULL = "never attempted." The geocode backfill
+    // cron (nightly 02:00 UTC) re-tries rows where lat IS NULL OR
+    // geocoded_at < now() - 30 days, rate-limited at 1 req/sec for
+    // Nominatim's free-tier policy. See migration 0071.
+    geocodedAt: integer('geocoded_at'),
     notes: text('notes'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
@@ -759,6 +765,10 @@ export const buildings = sqliteTable(
     customerIdx: index('buildings_customer_idx').on(t.customerId),
     prospectIdx: index('buildings_prospect_idx').on(t.prospectId),
     zipIdx: index('buildings_zip_idx').on(t.orgId, t.zipCode),
+    // M3.5 geocode-backfill cron: scan by org + geocoded_at to
+    // find rows that need retrying (lat NULL OR geocoded_at stale).
+    // See migration 0071.
+    orgGeocodedAtIdx: index('idx_buildings_org_geocoded_at').on(t.orgId, t.geocodedAt),
   })
 );
 
@@ -1922,6 +1932,14 @@ export const crews = sqliteTable(
      * doesn't pick one. NULL is allowed (defaults to --primary).
      */
     color: text('color'),
+    /**
+     * M3.5 (M3.5-FIELD-OPS.md §3.4 + §1.3) — soft override of the
+     * 5-member crew cap. 0 (default) = enforce the cap; 1 = lift
+     * the cap (UI shows a warning, no hard block). Reversible.
+     * Owner/admin-only flip via POST /api/crews/:id/size-override
+     * (audit-logged). See migration 0072.
+     */
+    sizeOverride: integer('size_override').notNull().default(0),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
@@ -3440,5 +3458,122 @@ export const outboundEmails = sqliteTable(
     statusIdx: index('outbound_emails_status_idx').on(t.status),
     /** "Newest first" sort for the outbound history page. */
     createdAtIdx: index('outbound_emails_created_at_idx').on(t.createdAt),
+  })
+);
+
+/**
+ * M3.5 (M3.5-FIELD-OPS.md §3.1) — job_photos table.
+ *
+ * One row per photo captured at a job site. Crew takes the photo
+ * on /app/crew/today (camera on mobile, library picker on desktop),
+ * uploads to R2 (`tidy-job-photos` bucket, lifecycle 7 years), and
+ * the row is attached to the schedule_entries row that the crew
+ * is working on. The dispatch board shows a photo-count badge per
+ * job; the customer portal surfaces the photos on the job detail.
+ *
+ * Field semantics:
+ *   - kind: 'before' | 'after' | 'other'. Per-org toggle
+ *     (org.features.photos_required_kinds) decides which kinds are
+ *     required when org.features.photos_required = true. 'other'
+ *     is for damage documentation, etc.
+ *   - r2_key: under `tidy-job-photos/{orgId}/{entryId}/{photoId}.jpg`.
+ *     The 7-year retention is enforced by an R2 bucket policy + a
+ *     D1 cron that NULLs the r2_key after expiry (keeps the audit
+ *     trail without the binary).
+ *   - lat/lng: captured GPS (nullable; desktop uploads + denied
+ *     permission on mobile don't have GPS).
+ *   - captured_at: when the photo was taken on the device.
+ *   - captured_by_user_id: the crew member who took the photo.
+ *     SET NULL on user delete (don't cascade-delete the photo).
+ *
+ * Indexes:
+ *   - (org_id, schedule_entry_id): the dispatch board's
+ *     "show me all photos for this job" hot path.
+ *   - (org_id, captured_at): the retention cron that expires
+ *     photos older than 7 years.
+ *
+ * See migration 0073.
+ */
+export const jobPhotos = sqliteTable(
+  'job_photos',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull(),
+    scheduleEntryId: text('schedule_entry_id')
+      .notNull()
+      .references(() => scheduleEntries.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['before', 'after', 'other'] }).notNull(),
+    r2Key: text('r2_key').notNull(),
+    lat: real('lat'),
+    lng: real('lng'),
+    capturedAt: integer('captured_at').notNull(),
+    capturedByUserId: text('captured_by_user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    orgEntryIdx: index('idx_job_photos_org_entry').on(t.orgId, t.scheduleEntryId),
+    capturedAtIdx: index('idx_job_photos_captured_at').on(t.orgId, t.capturedAt),
+  })
+);
+
+/**
+ * M3.5 (M3.5-FIELD-OPS.md §3.5) — route_optimizations audit trail.
+ *
+ * Every "Optimize" click on the dispatch board generates a row.
+ * The before/after order arrays + per-leg totals let the office
+ * (and future BI) answer "did the optimization actually save
+ * time?"
+ *
+ * The optimizer (greedy nearest-neighbor + 2-opt local search)
+ * runs in <1ms per crew-day at our scale (≤20 stops/crew/day).
+ * 3 opt modes (per M3.5-FIELD-OPS.md §1.6, locked 2026-08-19):
+ *   - distance: Haversine-only, fastest compute.
+ *   - time:     Haversine + per-leg avg-speed; the default per
+ *               user direction "tightest."
+ *   - duration: factor in job duration to minimize total day.
+ *
+ * Field semantics:
+ *   - for_date: 'YYYY-MM-DD' in the org's timezone.
+ *   - before_order / after_order: JSON arrays of schedule_entry_ids.
+ *   - before_total_seconds / after_total_seconds: the unit
+ *     matches opt_mode (seconds of drive time for 'time'/'duration';
+ *     meters for 'distance' is converted to seconds by the route
+ *     layer so the unit is consistent in the audit trail).
+ *
+ * See migration 0074.
+ */
+export const routeOptimizations = sqliteTable(
+  'route_optimizations',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull(),
+    crewId: text('crew_id')
+      .notNull()
+      .references(() => crews.id, { onDelete: 'cascade' }),
+    forDate: text('for_date').notNull(),
+    optMode: text('opt_mode', {
+      enum: ['distance', 'time', 'duration'],
+    }).notNull(),
+    beforeOrder: text('before_order').notNull(),
+    afterOrder: text('after_order').notNull(),
+    beforeTotalSeconds: integer('before_total_seconds').notNull(),
+    afterTotalSeconds: integer('after_total_seconds').notNull(),
+    appliedAt: integer('applied_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    appliedByUserId: text('applied_by_user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+  },
+  (t) => ({
+    orgCrewDateIdx: index('idx_route_optimizations_org_crew_date').on(
+      t.orgId,
+      t.crewId,
+      t.forDate
+    ),
   })
 );
