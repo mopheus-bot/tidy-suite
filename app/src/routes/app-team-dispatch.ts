@@ -8,20 +8,32 @@
  * `/app/customers/schedule` is "when visits happen" (the same data,
  * day-grouped).
  *
- * Layout: 7 day rows (Mon–Sun) × N crew columns. Each cell renders
- * the entries for that crew-day, sorted by start time. The today
- * row is highlighted. This is the operator's "planning the week"
- * view — who is doing what, where, and when.
+ * v2 M3.5 (2026-08-19) — Day view + drag-and-drop.
  *
- * Popup pattern (per IA-V3.md §3, §7.1):
- *   - `?entry=<id>` opens the entry detail popup (view mode, inline-
- *     editable).
- *   - `?new=1` opens the create popup.
+ * The page now ships in TWO views:
+ *   - Day view (default, 6am-10pm hourly buckets, columns = crew
+ *     members, top swimlane = unassigned jobs). Drag-and-drop
+ *     reassigns + time-shifts jobs. The "Unassigned" swimlane is the
+ *     drag source for assigning a crew to a job.
+ *   - Week view (?view=week). The pre-M3.5 look. Kept for users
+ *     who prefer the at-a-glance 7-day view. No drag-and-drop on
+ *     the week view (the day view is the assignment surface).
  *
- * The popup is shared with `/app/customers/schedule` via
- * `lib/schedule-popup.ts` so the two views stay in lock-step.
+ * Drag-and-drop (M3.5 Task #3):
+ *   - drag source: any entry card OR any unassigned job card
+ *   - drop target: another crew column (reassigns), a different hour
+ *     bucket (time-shifts), or another entry card (assigns the
+ *     source onto the target's slot)
+ *   - vanilla JS, HTML5 native drag + a touch shim for mobile
+ *   - POSTs to PATCH /api/schedule/entries/:id with the new
+ *     crewUserId + startAt/endAt
+ *   - 409 on overlap → toast + revert; 200 → optimistic UI update
+ *     + Realtime broadcast
  *
- * Tier-gated to Corporate per V2-M3 Q1.
+ * The popup (entry detail / create) is shared with
+ * `/app/customers/schedule` via `lib/schedule-popup.ts`.
+ *
+ * Tier-gated to Business+ per M3.5-Q12 (was Corporate-only pre-M3.5).
  */
 import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
@@ -72,6 +84,22 @@ appTeamDispatch.use('/', async (c, next) => {
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
+/** v2 M3.5 — Day view covers 6am–10pm (16 hourly buckets). Crews
+ *  work normal business hours; out-of-window jobs are clipped (the
+ *  card still shows, just sized to the visible window). */
+const DAY_START_HOUR = 6;
+const DAY_END_HOUR = 22;
+const DAY_HOURS = DAY_END_HOUR - DAY_START_HOUR;
+
+/** Start-of-day for the page's anchor date in UTC. */
+function startOfDayUtc(ms: number): Date {
+  const d = new Date(ms);
+  d.setUTCHours(0, 0, 0, 0);
+  return d;
+}
+
+/** The week containing the anchor, Mon 00:00 UTC. Kept for the
+ *  legacy week view (?view=week). */
 function startOfWeekUtc(ms: number): Date {
   const d = new Date(ms);
   d.setUTCHours(0, 0, 0, 0);
@@ -102,6 +130,37 @@ function formatDateTimeLocal(ms: number): string {
   return `${y}-${mo}-${da}T${h}:${mi}`;
 }
 
+/** Pretty date for the day-view header — e.g. "Tue, Aug 19". */
+function formatDayHeader(d: Date): string {
+  return `${DAY_NAMES[d.getUTCDay()]}, ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+/** YYYY-MM-DD in UTC, used for the ?date= query param. */
+function isoDateUtc(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const mo = (d.getUTCMonth() + 1).toString().padStart(2, '0');
+  const da = d.getUTCDate().toString().padStart(2, '0');
+  return `${y}-${mo}-${da}`;
+}
+
+/** Parse the ?date= query param. Accepts:
+ *  - YYYY-MM-DD (preferred)
+ *  - a number (epoch ms, the legacy `from` shape)
+ *  - empty / unparseable → today
+ */
+function parseDateQuery(raw: string | null): number {
+  if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const t = new Date(raw + 'T00:00:00Z').getTime();
+    if (Number.isFinite(t)) return t;
+  }
+  if (raw) {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return n;
+  }
+  return Date.now();
+}
+
 function formatWeekRange(start: Date, end: Date): string {
   const startStr = `${MONTH_NAMES[start.getUTCMonth()]} ${start.getUTCDate()}`;
   const endStr = `${MONTH_NAMES[end.getUTCMonth()]} ${end.getUTCDate()}, ${end.getUTCFullYear()}`;
@@ -116,6 +175,15 @@ type ScheduleEntry = {
   id: string;
   buildingId: string;
   crewUserId: string;
+  /** v2 M3.5 — crewId (nullable) is the new "which crew is assigned"
+   *  field. crewUserId (NOT NULL) is the lead member. The day view
+   *  uses crewUserId for the column. The "Unassigned" swimlane is
+   *  entries where crewId IS NULL. Per the schema comment: a job
+   *  can have crewId set + crewUserId set (named crew + named lead),
+   *  crewId set + crewUserId set (solo job), or crewId null +
+   *  crewUserId set (legacy assignment). The day view shows EVERY
+   *  schedule entry for the day, grouped by crewUserId. */
+  crewId: string | null;
   startAt: number;
   endAt: number;
   status: 'scheduled' | 'in_progress' | 'completed' | 'skipped' | 'cancelled';
@@ -133,6 +201,404 @@ function renderTeamDispatchPage(opts: {
   org: { id: string; name: string; role: Role };
   orgs: OrgSummary[];
   currentPath: string;
+  view: 'day' | 'week';
+  dayMs: number;
+  weekStart: Date;
+  weekEnd: Date;
+  prevWeekStart: number;
+  nextWeekStart: number;
+  prevDayMs: number;
+  nextDayMs: number;
+  todayMs: number;
+  entries: ScheduleEntry[];
+  buildings: Array<{ id: string; name: string }>;
+  crewMembers: Array<{ id: string; name: string }>;
+  crews: Array<{ id: string; name: string; color: string | null }>;
+  crewFilter: string;
+  fromQuery: number | null;
+  trial?: import('../lib/page').TrialState;
+}): string {
+  const {
+    user, org, orgs, currentPath,
+    view, dayMs, weekStart, weekEnd, prevWeekStart, nextWeekStart, prevDayMs, nextDayMs, todayMs,
+    entries, buildings, crewMembers, crews, crewFilter, fromQuery, trial,
+  } = opts;
+
+  const basePath = '/app/team/dispatch';
+
+  // Week view: keep the pre-M3.5 week-grid layout. Day view: each
+  // entry is positioned absolutely within its crew column by start
+  // hour (6am at top, 10pm at bottom).
+  return view === 'day'
+    ? renderDayView({
+        user, org, orgs, currentPath, basePath,
+        dayMs, prevDayMs, nextDayMs, todayMs,
+        entries, buildings, crewMembers, crews, crewFilter, trial,
+      })
+    : renderWeekView({
+        user, org, orgs, currentPath, basePath,
+        weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
+        entries, buildings, crewMembers, crews, crewFilter, fromQuery, trial,
+      });
+}
+
+// -----------------------------------------------------------------------------
+// Day view (M3.5 default)
+// -----------------------------------------------------------------------------
+
+function renderDayView(opts: {
+  user: SessionUser;
+  org: { id: string; name: string; role: Role };
+  orgs: OrgSummary[];
+  currentPath: string;
+  basePath: string;
+  dayMs: number;
+  prevDayMs: number;
+  nextDayMs: number;
+  todayMs: number;
+  entries: ScheduleEntry[];
+  buildings: Array<{ id: string; name: string }>;
+  crewMembers: Array<{ id: string; name: string }>;
+  crews: Array<{ id: string; name: string; color: string | null }>;
+  crewFilter: string;
+  trial?: import('../lib/page').TrialState;
+}): string {
+  const {
+    user, org, orgs, currentPath, basePath,
+    dayMs, prevDayMs, nextDayMs, todayMs,
+    entries, buildings, crewMembers, crews, crewFilter, trial,
+  } = opts;
+
+  const dayStart = startOfDayUtc(dayMs);
+  const dayEnd = dayStart.getTime() + 24 * 60 * 60 * 1000;
+  const dayEntries = entries
+    .filter((e) => e.startAt >= dayStart.getTime() && e.startAt < dayEnd)
+    .sort((a, b) => a.startAt - b.startAt);
+
+  // Entries for the day, grouped by crewUserId. The "Unassigned"
+  // swimlane is entries where crewId IS NULL — they live at the
+  // top of the board regardless of which crew_user_id carried the
+  // job at schedule time. The office drags an unassigned job onto
+  // a crew column to assign them.
+  const isUnassigned = (e: ScheduleEntry): boolean => e.crewId === null;
+  const unassignedEntries = dayEntries.filter(isUnassigned);
+  const assignedEntries = dayEntries.filter((e) => !isUnassigned(e));
+
+  // Group assigned entries by crewUserId. The crewMembers list
+  // provides the column order; empty columns render a "drop here"
+  // hint.
+  const entriesByCrew = new Map<string, ScheduleEntry[]>();
+  for (const m of crewMembers) entriesByCrew.set(m.id, []);
+  for (const e of assignedEntries) {
+    const list = entriesByCrew.get(e.crewUserId) ?? [];
+    list.push(e);
+    entriesByCrew.set(e.crewUserId, list);
+  }
+
+  // Hour-bucket column on the left. Each hour is a 60px-tall cell
+  // (the dispatch board height = 16 hours * 60px = 960px). The
+  // "now" indicator is a thin horizontal line at the current time.
+  const nowMs = Math.max(todayMs, dayStart.getTime());
+  const showNowLine = nowMs >= dayStart.getTime() && nowMs < dayEnd;
+  const nowOffsetPx = showNowLine
+    ? Math.round(((nowMs - dayStart.getTime()) / (60 * 60 * 1000)) * 60) - (DAY_START_HOUR * 60)
+    : -1;
+  const nowVisible = nowOffsetPx >= 0 && nowOffsetPx <= DAY_HOURS * 60;
+
+  const hourLabels = [];
+  for (let h = DAY_START_HOUR; h < DAY_END_HOUR; h++) {
+    const label = `${h.toString().padStart(2, '0')}:00`;
+    hourLabels.push(`<div class="dispatch-hour-label">${label}</div>`);
+  }
+
+  // Render an entry card. The position is computed from the
+  // startAt (clamped to the visible window) and the duration (also
+  // clamped). The card carries data-* attrs the JS reads for drag.
+  const dayStartHour = DAY_START_HOUR * 60 * 60 * 1000;
+  const viewableStart = dayStart.getTime() + dayStartHour;
+  const viewableEnd = dayStart.getTime() + DAY_END_HOUR * 60 * 60 * 1000;
+  const renderEntryCard = (e: ScheduleEntry, opts: { inUnassigned?: boolean } = {}): string => {
+    const pill = SCHEDULE_STATUS_PILL[e.status] ?? SCHEDULE_STATUS_PILL.scheduled!;
+    const displayName = `${e.buildingName} · ${formatTime(e.startAt)}`;
+    const startLocal = formatDateTimeLocal(e.startAt);
+    const endLocal = formatDateTimeLocal(e.endAt);
+    const isVisible = e.endAt > viewableStart && e.startAt < viewableEnd;
+    if (!isVisible) {
+      // Out-of-window jobs render as a small chip at the top/bottom
+      // of the column so the office sees they exist + can drag
+      // them on-screen.
+      const before = e.startAt < viewableStart;
+      return `
+        <div class="entry-card entry-card-clipped status-${e.status} ${opts.inUnassigned ? 'entry-card-unassigned' : ''}"
+             data-entity-card="scheduleEntry" data-entity-id="${escapeAttr(e.id)}"
+             data-entity-name="${escapeAttr(displayName)}"
+             data-entity-buildingId="${escapeAttr(e.buildingId)}"
+             data-entity-buildingName="${escapeAttr(e.buildingName)}"
+             data-entity-crewUserId="${escapeAttr(e.crewUserId)}"
+             data-entity-crewName="${escapeAttr(e.crewName)}"
+             data-entity-crewId="${escapeAttr(e.crewId ?? '')}"
+             data-entity-startAt="${escapeAttr(String(e.startAt))}"
+             data-entity-endAt="${escapeAttr(String(e.endAt))}"
+             data-entity-startAtLocal="${escapeAttr(startLocal)}"
+             data-entity-endAtLocal="${escapeAttr(endLocal)}"
+             data-entity-status="${escapeAttr(e.status)}"
+             data-entity-notes="${escapeAttr(e.notes ?? '')}"
+             data-entity-unassigned="${opts.inUnassigned ? '1' : '0'}"
+             data-drag-source="1"
+             draggable="true">
+          <div class="entry-time">${before ? '← ' : '→ '}${escape(formatTime(e.startAt))}–${escape(formatTime(e.endAt))}</div>
+          <div class="entry-building">${escape(e.buildingName)}</div>
+        </div>`;
+    }
+    const top = Math.max(0, (e.startAt - viewableStart) / (60 * 1000));
+    const bottom = Math.min(DAY_HOURS * 60, (e.endAt - viewableStart) / (60 * 1000));
+    const height = Math.max(28, bottom - top - 2);
+    const topPx = Math.round(top);
+    const heightPx = Math.round(height);
+    return `
+      <div class="entry-card status-${e.status} ${opts.inUnassigned ? 'entry-card-unassigned' : ''}"
+           style="top:${topPx}px;height:${heightPx}px;"
+           data-entity-card="scheduleEntry" data-entity-id="${escapeAttr(e.id)}"
+           data-entity-name="${escapeAttr(displayName)}"
+           data-entity-buildingId="${escapeAttr(e.buildingId)}"
+           data-entity-buildingName="${escapeAttr(e.buildingName)}"
+           data-entity-crewUserId="${escapeAttr(e.crewUserId)}"
+           data-entity-crewName="${escapeAttr(e.crewName)}"
+           data-entity-crewId="${escapeAttr(e.crewId ?? '')}"
+           data-entity-startAt="${escapeAttr(String(e.startAt))}"
+           data-entity-endAt="${escapeAttr(String(e.endAt))}"
+           data-entity-startAtLocal="${escapeAttr(startLocal)}"
+           data-entity-endAtLocal="${escapeAttr(endLocal)}"
+           data-entity-status="${escapeAttr(e.status)}"
+           data-entity-notes="${escapeAttr(e.notes ?? '')}"
+           data-entity-unassigned="${opts.inUnassigned ? '1' : '0'}"
+           data-drag-source="1"
+           draggable="true">
+        <div class="entry-time">${escape(formatTime(e.startAt))}–${escape(formatTime(e.endAt))}</div>
+        <div class="entry-building">${escape(e.buildingName)}</div>
+        <div class="entry-pill" style="background:${pill.bg};color:${pill.fg};">${escape(pill.label)}</div>
+      </div>`;
+  };
+
+  // Render each crew column. The column is a relative-positioned
+  // drop target — the JS reads `data-entity-id` (the crew member's
+  // id) on drop to recompute the schedule entry's crewUserId.
+  const crewColumns = crewMembers.map((m) => {
+    const colEntries = entriesByCrew.get(m.id) ?? [];
+    const cards = colEntries.map((e) => renderEntryCard(e)).join('');
+    return `
+      <div class="dispatch-col" data-entity-crewUserId="${escapeAttr(m.id)}" data-entity-crewName="${escapeAttr(m.name)}" data-drop-target="1">
+        <div class="dispatch-col-header">${escape(m.name)}</div>
+        <div class="dispatch-col-body">
+          ${cards || `<div class="dispatch-col-empty">Drop a job here</div>`}
+        </div>
+      </div>`;
+  }).join('');
+
+  // Unassigned swimlane — a fixed-height row at the top with
+  // horizontal cards. Drop a card ONTO a crew column to assign.
+  const unassignedCards = unassignedEntries.length === 0
+    ? `<div class="dispatch-unassigned-empty">No unassigned jobs for this day.</div>`
+    : unassignedEntries.map((e) => renderEntryCard(e, { inUnassigned: true })).join('');
+
+  // Day header with date + prev/next/today + the week-view toggle.
+  const isToday = dayStart.getTime() === startOfDayUtc(todayMs).getTime();
+  const dayHeader = `
+    <div class="day-nav">
+      <a class="btn btn-ghost btn-icon" href="${basePath}?date=${isoDateUtc(prevDayMs)}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Previous day">‹</a>
+      <div class="day-range">${escape(formatDayHeader(dayStart))}${isToday ? ' · <span class="day-today-inline">Today</span>' : ''}</div>
+      <a class="btn btn-ghost btn-icon" href="${basePath}?date=${isoDateUtc(nextDayMs)}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Next day">›</a>
+      <a class="btn btn-ghost btn-today" href="${basePath}${crewFilter ? `?crew=${escapeAttr(crewFilter)}` : ''}">Today</a>
+      <a class="btn btn-ghost" href="${basePath}?view=week${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}">Week view</a>
+    </div>
+  `;
+
+  const gridTemplateColumns = `64px ${crewMembers.map(() => 'minmax(160px, 1fr)').join(' ')}`;
+
+  const body = `
+    <div class="shell dispatch-shell">
+      <div class="page-head" style="margin-bottom:16px;">
+        <div>
+          <span class="eyebrow">Team</span>
+          <h1 style="margin-top:8px;">Dispatch</h1>
+          <p class="page-sub">${dayEntries.length === 0 ? 'No jobs for this day.' : `${dayEntries.length} ${dayEntries.length === 1 ? 'job' : 'jobs'} ${isToday ? 'today' : 'scheduled'} · ${unassignedEntries.length === 0 ? 'all assigned' : `${unassignedEntries.length} unassigned`}.`}</p>
+        </div>
+        <div class="action-bar">
+          <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
+          <a class="btn btn-primary" href="${basePath}?date=${isoDateUtc(dayMs)}&new=1" data-entity-new="scheduleEntry">+ New entry</a>
+        </div>
+      </div>
+
+      <div class="cream-section" style="margin-top:24px;">
+        <div class="cream-card-sm" style="margin-bottom:16px;">
+          <div class="filter-bar">
+            ${dayHeader}
+            ${crews.length > 0 ? `
+            <form method="get" action="${basePath}" class="dispatch-crew-filter">
+              <input type="hidden" name="date" value="${isoDateUtc(dayMs)}" />
+              <label for="dispatch-crew-select" class="dispatch-crew-filter-label">Filter by crew</label>
+              <select id="dispatch-crew-select" name="crew" class="dispatch-crew-select" onchange="this.form.submit()">
+                <option value="">All crews</option>
+                ${crews.map((c) => `<option value="${escapeAttr(c.id)}"${c.id === crewFilter ? ' selected' : ''}>${escape(c.name)}</option>`).join('')}
+              </select>
+              ${crewFilter ? `<a class="dispatch-crew-clear" href="${basePath}?date=${isoDateUtc(dayMs)}">Clear</a>` : ''}
+            </form>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="cream-card dispatch-day-card">
+          ${crewMembers.length === 0 ? `
+            <div style="padding:32px;text-align:center;color: #4a4458;">
+              No crew members yet. <a href="/app/team/roster?invite=1" style="color:var(--primary);">Invite your first crew member →</a>
+            </div>
+          ` : `
+            <div class="dispatch-unassigned" data-drop-target="1" data-entity-crewUserId="">
+              <div class="dispatch-unassigned-header">Unassigned</div>
+              <div class="dispatch-unassigned-body">${unassignedCards}</div>
+            </div>
+            <div class="dispatch-day-grid" style="grid-template-columns:${escapeAttr(gridTemplateColumns)};">
+              <div class="dispatch-hour-col">
+                <div class="dispatch-hour-col-spacer"></div>
+                ${hourLabels.join('')}
+              </div>
+              ${crewColumns}
+              ${nowVisible ? `<div class="dispatch-now-line" style="top:${nowOffsetPx}px;"><span class="dispatch-now-line-label">Now · ${escape(formatTime(nowMs))}</span></div>` : ''}
+            </div>
+          `}
+        </div>
+
+        ${buildings.length === 0 ? `
+          <div class="cream-card-sm" style="margin-top:16px;text-align:center;">
+            <p class="muted" style="margin:0;">You need at least one building before you can dispatch a job. <a href="/app/customers/list?new=1" style="color:var(--primary);">Add a customer (with a building) →</a></p>
+          </div>
+        ` : ''}
+      </div>
+    </div>
+
+    ${renderEntityPopup(buildScheduleEntryPopupConfig({
+      buildings,
+      crewMembers,
+      defaultStartMs: dayMs,
+    }))}
+
+    <style>
+      .dispatch-shell { max-width: 1600px; margin: 0 auto; }
+      .filter-bar { margin-bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .dispatch-day-card { padding: 0; overflow: hidden; }
+      .day-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .day-range { font-size: 16px; font-weight: 500; min-width: 180px; text-align: center; color: var(--ink); }
+      .day-today-inline { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; background: var(--primary); color: #fff; padding: 3px 10px; border-radius: 999px; vertical-align: middle; margin-left: 6px; }
+      .btn-icon { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; border-radius: 8px; }
+      .btn-today { font-size: 13px; }
+      .dispatch-crew-filter { display: flex; align-items: center; gap: 8px; margin: 0; }
+      .dispatch-crew-filter-label { font-size: 12px; font-weight: 500; color: var(--ink-soft, #5e5469); text-transform: uppercase; letter-spacing: 0.06em; }
+      .dispatch-crew-select { font-family: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(102, 51, 153, 0.30); background: var(--paper, #F5EFE6); color: var(--ink, #241538); cursor: pointer; }
+      .dispatch-crew-select:focus { outline: none; border-color: var(--primary, #663399); box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15); }
+      .dispatch-crew-clear { font-size: 12px; color: var(--ink-soft, #5e5469); text-decoration: underline; }
+
+      /* Unassigned swimlane — fixed-height row above the day grid. */
+      .dispatch-unassigned { display: flex; align-items: stretch; gap: 0; padding: 8px 12px; background: rgba(199, 90, 60, 0.06); border-bottom: 1px solid rgba(0, 0, 0, 0.10); }
+      .dispatch-unassigned-header { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #6b0000; padding: 8px 12px 8px 0; flex: 0 0 auto; align-self: center; }
+      .dispatch-unassigned-body { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 auto; align-items: flex-start; min-height: 56px; }
+      .dispatch-unassigned-empty { color: #4a4458; font-size: 13px; font-style: italic; padding: 12px 0; }
+      .dispatch-unassigned.drag-over { background: rgba(199, 90, 60, 0.14); outline: 2px dashed #c75a3c; outline-offset: -4px; }
+
+      /* Day grid — 1 hour-column + N crew columns. The crew columns
+         are aligned with the hour-column on the hour ticks. */
+      .dispatch-day-grid { display: grid; position: relative; }
+      .dispatch-hour-col { display: flex; flex-direction: column; border-right: 1px solid rgba(0, 0, 0, 0.06); }
+      .dispatch-hour-col-spacer { height: 40px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); }
+      .dispatch-hour-label { height: 60px; padding: 4px 8px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #5a2ca0; border-bottom: 1px solid rgba(0, 0, 0, 0.04); text-align: right; }
+
+      .dispatch-col { display: flex; flex-direction: column; border-right: 1px solid rgba(0, 0, 0, 0.06); min-height: 1000px; }
+      .dispatch-col:last-child { border-right: 0; }
+      .dispatch-col-header { height: 40px; padding: 10px 12px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; text-align: center; }
+      .dispatch-col-body { flex: 1; position: relative; }
+      .dispatch-col-body .entry-card { position: absolute; left: 4px; right: 4px; }
+      .dispatch-col-empty { position: absolute; top: 12px; left: 0; right: 0; text-align: center; color: #b6a8c8; font-size: 12px; font-style: italic; pointer-events: none; }
+      .dispatch-col.drag-over .dispatch-col-body { background: rgba(167, 139, 250, 0.10); }
+      .dispatch-col.drag-over .dispatch-col-empty { color: var(--primary); font-weight: 500; }
+
+      /* "Now" indicator — a thin horizontal line across the day
+         grid at the current time. Shown only when today is the
+         selected day. */
+      .dispatch-now-line { position: absolute; left: 64px; right: 0; height: 0; border-top: 2px solid var(--primary); z-index: 2; pointer-events: none; }
+      .dispatch-now-line-label { position: absolute; right: 8px; top: -10px; background: var(--primary); color: #fff; font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
+
+      /* Entry card — absolutely positioned inside the crew column. */
+      .entry-card {
+        display: block;
+        background: #fff;
+        border: 1px solid rgba(0, 0, 0, 0.10);
+        border-radius: 8px;
+        padding: 6px 8px;
+        text-decoration: none;
+        color: var(--ink);
+        overflow: hidden;
+        cursor: grab;
+        transition: background 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+        z-index: 1;
+      }
+      .entry-card:hover { background: rgba(167, 139, 250, 0.10); border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
+      .entry-card:active { cursor: grabbing; }
+      .entry-card.dragging { opacity: 0.4; }
+      .entry-card.status-cancelled { opacity: 0.5; }
+      .entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
+      .entry-card.entry-card-unassigned { position: relative; left: 0; right: 0; top: 0; height: auto; background: rgba(255, 255, 255, 0.85); border-color: rgba(199, 90, 60, 0.40); border-style: dashed; }
+      .entry-card.entry-card-unassigned:hover { background: #fff; }
+      .entry-card.entry-card-clipped { position: relative; left: 0; right: 0; top: 0; height: auto; background: rgba(0, 0, 0, 0.04); border-style: dashed; font-size: 11px; padding: 4px 6px; }
+      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; color: #4a4458; margin-bottom: 2px; }
+      .entry-building { font-size: 12px; font-weight: 500; margin-bottom: 2px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .entry-pill { display: inline-block; font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 9px; font-weight: 500; letter-spacing: 0.10em; text-transform: uppercase; padding: 1px 6px; border-radius: 999px; }
+
+      /* ---- Schedule entry popup bits (shared) ---- */
+      .schedule-entry-popup-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
+      .schedule-entry-popup-when { font-family: 'Fraunces', Georgia, serif; font-size: 18px; font-weight: 500; color: var(--ink); letter-spacing: -0.01em; }
+      .schedule-entry-popup-status-wrap { display: inline-flex; align-items: center; gap: 6px; }
+      .schedule-entry-popup-status {
+        display: inline-block;
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        font-size: 11px; font-weight: 600;
+        letter-spacing: 0.18em; text-transform: uppercase;
+        padding: 3px 10px; border-radius: 999px;
+      }
+      .schedule-entry-popup-status.scheduled { background: rgba(167, 139, 250, 0.40); color: #3d1a7a; }
+      .schedule-entry-popup-status.in_progress { background: rgba(232, 184, 71, 0.40); color: #7A5C0F; }
+      .schedule-entry-popup-status.completed { background: rgba(111, 191, 115, 0.40); color: #1f5a2a; }
+      .schedule-entry-popup-status.skipped { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.78); }
+      .schedule-entry-popup-status.cancelled { background: rgba(199, 90, 60, 0.28); color: #6b0000; }
+      .schedule-entry-popup-meta { font-size: 12px; color: #4a4458; }
+    </style>
+
+    ${schedulePopupScript()}
+    ${schedulePopupPageScript({ targetPath: basePath })}
+    <script>window.__scheduleStatusPill = ${JSON.stringify(SCHEDULE_STATUS_PILL)};</script>
+    ${dispatchRealtimeScript()}
+    ${dispatchDragDropScript()}
+  `;
+
+  return renderShell({
+    title: `Dispatch · ${org.name}`,
+    body,
+    env: 'signed-in',
+    user,
+    currentPath,
+    orgs,
+    trial,
+  });
+}
+
+// -----------------------------------------------------------------------------
+// Week view (legacy — kept for the users who prefer the at-a-glance 7-day view)
+// -----------------------------------------------------------------------------
+
+function renderWeekView(opts: {
+  user: SessionUser;
+  org: { id: string; name: string; role: Role };
+  orgs: OrgSummary[];
+  currentPath: string;
+  basePath: string;
   weekStart: Date;
   weekEnd: Date;
   prevWeekStart: number;
@@ -147,14 +613,14 @@ function renderTeamDispatchPage(opts: {
   trial?: import('../lib/page').TrialState;
 }): string {
   const {
-    user, org, orgs, currentPath,
+    user, org, orgs, currentPath, basePath,
     weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, fromQuery, trial,
   } = opts;
 
-  // 7 day rows (Mon–Sun) × N crew columns. If a crew has no entries
-  // for the day, the cell shows "—" (no jobs). The crew list is
-  // sorted alphabetically; today's row is highlighted.
+  // 7 day rows (Mon–Sun) × N crew columns. (Kept identical to the
+  // pre-M3.5 week view — no drag-and-drop on the week view, it's
+  // the day view's assignment surface.)
   const days: Array<{ date: Date; entries: ScheduleEntry[] }> = [];
   for (let i = 0; i < 7; i++) {
     const dayDate = new Date(weekStart);
@@ -170,14 +636,10 @@ function renderTeamDispatchPage(opts: {
   const todayStart = new Date(todayMs);
   todayStart.setUTCHours(0, 0, 0, 0);
 
-  // Crew column header. Each column is one crew member. Empty crews
-  // are still listed (so the operator sees "no jobs for this person"
-  // rather than wondering where they went).
   const crewHeaderCells = crewMembers.map(
     (c) => `<div class="crew-col-header">${escape(c.name)}</div>`
   ).join('');
 
-  // Day rows. Each row = 1 day × N crew cells.
   const dayRows = days.map(({ date, entries: dayEntries }) => {
     const isToday = date.getTime() === todayStart.getTime();
     const cells = crewMembers.map((c) => {
@@ -211,21 +673,19 @@ function renderTeamDispatchPage(opts: {
       return `<div class="crew-cell">${cards}</div>`;
     }).join('');
 
+    const dayAnchor = basePath + `?date=${isoDateUtc(date.getTime())}`;
     return `
       <div class="day-row ${isToday ? 'day-row-today' : ''}">
         <div class="day-label">
           <div class="day-name">${escape(DAY_NAMES[date.getUTCDay()]!)}</div>
-          <div class="day-date">${date.getUTCDate()}</div>
+          <div class="day-date"><a href="${dayAnchor}" style="color:inherit;text-decoration:none;">${date.getUTCDate()}</a></div>
           ${isToday ? '<div class="day-today-badge">Today</div>' : ''}
         </div>
         ${cells}
       </div>`;
   }).join('');
 
-  const basePath = '/app/team/dispatch';
   // Grid uses a CSS grid with 1 (day label) + N (crews) columns.
-  // Inline the column count so the grid template matches the
-  // crew-member count.
   const gridTemplateColumns = `120px repeat(${crewMembers.length}, minmax(0, 1fr))`;
 
   const body = `
@@ -234,15 +694,9 @@ function renderTeamDispatchPage(opts: {
         <div>
           <span class="eyebrow">Team</span>
           <h1 style="margin-top:8px;">Dispatch</h1>
-          <p class="page-sub">${entries.length === 0 ? 'See who&rsquo;s working where.' : `${entries.length} ${entries.length === 1 ? 'job' : 'jobs'} this week across ${crewMembers.length} ${crewMembers.length === 1 ? 'crew member' : 'crew members'}.`}</p>
+          <p class="page-sub">${entries.length === 0 ? 'See who is working where.' : entries.length + ' ' + (entries.length === 1 ? 'job' : 'jobs') + ' this week across ' + crewMembers.length + ' ' + (crewMembers.length === 1 ? 'crew member' : 'crew members') + '.'}</p>
         </div>
         <div class="action-bar">
-          ${'' /* v2 M2+ H5.2 (2026-08-17) — dispatch board realtime status
-            pill. The pill is updated by the inline
-            `dispatchRealtimeScript()` below as the EventSource
-            state changes (connecting / open / closed). Per
-            DB-HARDEN.md §5.11. The topbar-wide "Live" pill is
-            H5.7 polish. */}
           <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
           <a class="btn btn-primary" href="${basePath}?new=1" data-entity-new="scheduleEntry">+ New entry</a>
         </div>
@@ -252,19 +706,21 @@ function renderTeamDispatchPage(opts: {
         <div class="cream-card-sm" style="margin-bottom:16px;">
           <div class="filter-bar">
             <div class="week-nav">
-              <a class="btn btn-ghost btn-icon" href="${basePath}?from=${prevWeekStart}" aria-label="Previous week">‹</a>
+              <a class="btn btn-ghost btn-icon" href="${basePath}?view=week&from=${prevWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Previous week">‹</a>
               <div class="week-range">${escape(formatWeekRange(weekStart, weekEnd))}</div>
-              <a class="btn btn-ghost btn-icon" href="${basePath}?from=${nextWeekStart}" aria-label="Next week">›</a>
-              <a class="btn btn-ghost btn-today" href="${basePath}">Today</a>
+              <a class="btn btn-ghost btn-icon" href="${basePath}?view=week&from=${nextWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Next week">›</a>
+              <a class="btn btn-ghost btn-today" href="${basePath}?view=week">This week</a>
+              <a class="btn btn-ghost" href="${basePath}">Day view</a>
             </div>
             ${crews.length > 0 ? `
             <form method="get" action="${basePath}" class="dispatch-crew-filter">
+              <input type="hidden" name="view" value="week" />
               <label for="dispatch-crew-select" class="dispatch-crew-filter-label">Filter by crew</label>
               <select id="dispatch-crew-select" name="crew" class="dispatch-crew-select" onchange="this.form.submit()">
                 <option value="">All crews</option>
                 ${crews.map((c) => `<option value="${escapeAttr(c.id)}"${c.id === crewFilter ? ' selected' : ''}>${escape(c.name)}</option>`).join('')}
               </select>
-              ${crewFilter ? `<a class="dispatch-crew-clear" href="${basePath}">Clear</a>` : ''}
+              ${crewFilter ? `<a class="dispatch-crew-clear" href="${basePath}?view=week">Clear</a>` : ''}
               ${fromQuery !== null ? `<input type="hidden" name="from" value="${fromQuery}" />` : ''}
             </form>
             ` : ''}
@@ -305,184 +761,49 @@ function renderTeamDispatchPage(opts: {
       .week-card { padding: 0; overflow: hidden; }
       .week-nav { display: flex; align-items: center; gap: 8px; }
       .week-range { font-size: 16px; font-weight: 500; min-width: 180px; text-align: center; color: var(--ink); }
-      .btn-icon {
-        width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
-        font-size: 18px; line-height: 1; border-radius: 8px;
-      }
+      .btn-icon { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; border-radius: 8px; }
       .btn-today { font-size: 13px; }
-      /* v2 M1 PR3 (2026-08-14) — "Filter by crew" dropdown.
-       * A small form-group on the right of the filter bar. The
-       * dropdown is a native <select> (so it works without JS);
-       * the "Clear" link appears when a crew is selected. */
-      .dispatch-crew-filter {
-        display: flex; align-items: center; gap: 8px;
-        margin: 0;
-      }
-      .dispatch-crew-filter-label {
-        font-size: 12px; font-weight: 500;
-        color: var(--ink-soft, #5e5469);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-      }
-      .dispatch-crew-select {
-        font-family: inherit;
-        font-size: 13px;
-        padding: 7px 12px;
-        border-radius: 8px;
-        border: 1px solid rgba(102, 51, 153, 0.30);
-        background: var(--paper, #F5EFE6);
-        color: var(--ink, #241538);
-        cursor: pointer;
-      }
-      .dispatch-crew-select:focus {
-        outline: none;
-        border-color: var(--primary, #663399);
-        box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15);
-      }
-      .dispatch-crew-clear {
-        font-size: 12px;
-        color: var(--ink-soft, #5e5469);
-        text-decoration: underline;
-      }
+      .dispatch-crew-filter { display: flex; align-items: center; gap: 8px; margin: 0; }
+      .dispatch-crew-filter-label { font-size: 12px; font-weight: 500; color: var(--ink-soft, #5e5469); text-transform: uppercase; letter-spacing: 0.06em; }
+      .dispatch-crew-select { font-family: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(102, 51, 153, 0.30); background: var(--paper, #F5EFE6); color: var(--ink, #241538); cursor: pointer; }
+      .dispatch-crew-select:focus { outline: none; border-color: var(--primary, #663399); box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15); }
+      .dispatch-crew-clear { font-size: 12px; color: var(--ink-soft, #5e5469); text-decoration: underline; }
 
-      /* Dispatch grid — 1 (day label) + N (crew) columns × 7 day
-         rows. The day label is a sticky left column. Today row
-         gets a primary wash. */
-      .dispatch-grid {
-        display: grid;
-        grid-auto-rows: minmax(120px, auto);
-        gap: 0;
-      }
-      .crew-col-header {
-        padding: 12px 14px 10px;
-        background: rgba(102, 51, 153, 0.05);
-        border-bottom: 1px solid rgba(0, 0, 0, 0.10);
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-        font-size: 11px; font-weight: 600;
-        letter-spacing: 0.18em; text-transform: uppercase;
-        color: #5a2ca0;
-        text-align: center;
-        position: sticky; top: 0; z-index: 1;
-      }
+      .dispatch-grid { display: grid; grid-auto-rows: minmax(120px, auto); gap: 0; }
+      .crew-col-header { padding: 12px 14px 10px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; text-align: center; position: sticky; top: 0; z-index: 1; }
       .crew-col-header-spacer { background: rgba(102, 51, 153, 0.10); }
-      .day-row {
-        display: contents;
-      }
-      .day-row .day-label {
-        padding: 12px 14px 10px;
-        background: var(--paper);
-        border-right: 1px solid rgba(0, 0, 0, 0.06);
-        border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-        display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-        min-height: 120px;
-      }
-      .day-row-today .day-label {
-        background: rgba(167, 139, 250, 0.10);
-        box-shadow: inset 3px 0 0 var(--primary);
-      }
-      .day-row .day-label .day-name {
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-        font-size: 11px; font-weight: 500;
-        letter-spacing: 0.18em; text-transform: uppercase;
-        color: #5a2ca0;
-      }
-      .day-row .day-label .day-date {
-        font-size: 22px; font-weight: 600; color: var(--ink); font-family: 'Fraunces', Georgia, serif; line-height: 1;
-      }
-      .day-row .day-label .day-today-badge {
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-        font-size: 11px; font-weight: 600;
-        letter-spacing: 0.18em; text-transform: uppercase;
-        background: var(--primary); color: #fff;
-        padding: 3px 10px; border-radius: 999px;
-        margin-left: auto;
-      }
-      .crew-cell {
-        padding: 8px;
-        border-right: 1px solid rgba(0, 0, 0, 0.06);
-        border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-        display: flex; flex-direction: column; gap: 6px;
-        background: var(--paper);
-        min-height: 120px;
-      }
-      .day-row-today .crew-cell {
-        background: rgba(167, 139, 250, 0.04);
-      }
-      .crew-cell-empty {
-        color: #4a4458;
-        text-align: center; font-size: 18px;
-        align-items: center; justify-content: center;
-      }
+      .day-row { display: contents; }
+      .day-row .day-label { padding: 12px 14px 10px; background: var(--paper); border-right: 1px solid rgba(0, 0, 0, 0.06); border-bottom: 1px solid rgba(0, 0, 0, 0.06); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 120px; }
+      .day-row-today .day-label { background: rgba(167, 139, 250, 0.10); box-shadow: inset 3px 0 0 var(--primary); }
+      .day-row .day-label .day-name { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; }
+      .day-row .day-label .day-date { font-size: 22px; font-weight: 600; color: var(--ink); font-family: 'Fraunces', Georgia, serif; line-height: 1; }
+      .day-row .day-label .day-today-badge { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; background: var(--primary); color: #fff; padding: 3px 10px; border-radius: 999px; margin-left: auto; }
+      .crew-cell { padding: 8px; border-right: 1px solid rgba(0, 0, 0, 0.06); border-bottom: 1px solid rgba(0, 0, 0, 0.06); display: flex; flex-direction: column; gap: 6px; background: var(--paper); min-height: 120px; }
+      .day-row-today .crew-cell { background: rgba(167, 139, 250, 0.04); }
+      .crew-cell-empty { color: #4a4458; text-align: center; font-size: 18px; align-items: center; justify-content: center; }
 
-      /* Entry card — same shape as Customers > Schedule (the two
-         pages render the same data). Slight tweak: no crew name
-         line (the cell already says which crew it is). */
-      .entry-card {
-        display: block;
-        background: #fff;
-        border: 1px solid rgba(0, 0, 0, 0.10);
-        border-radius: 10px;
-        padding: 8px 10px;
-        text-decoration: none;
-        color: var(--ink);
-        transition: background 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
-      }
-      .entry-card:hover {
-        background: rgba(167, 139, 250, 0.10);
-        border-color: var(--primary);
-        transform: translateY(-1px);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-      }
+      .entry-card { display: block; background: #fff; border: 1px solid rgba(0, 0, 0, 0.10); border-radius: 10px; padding: 8px 10px; text-decoration: none; color: var(--ink); transition: background 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease; }
+      .entry-card:hover { background: rgba(167, 139, 250, 0.10); border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
       .entry-card.status-cancelled { opacity: 0.5; }
       .entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
       .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #4a4458; margin-bottom: 4px; }
       .entry-building { font-size: 14px; font-weight: 500; margin-bottom: 4px; line-height: 1.2; }
-      .entry-pill {
-        display: inline-block;
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-        font-size: 10px; font-weight: 500;
-        letter-spacing: 0.10em; text-transform: uppercase;
-        padding: 2px 8px; border-radius: 999px;
-      }
+      .entry-pill { display: inline-block; font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 10px; font-weight: 500; letter-spacing: 0.10em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
 
-      /* ---- Schedule entry popup bits (shared) ---- */
-      .schedule-entry-popup-header {
-        display: flex; align-items: center; justify-content: space-between;
-        gap: 12px; margin-bottom: 14px; padding-bottom: 14px;
-        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-      }
-      .schedule-entry-popup-when {
-        font-family: 'Fraunces', Georgia, serif;
-        font-size: 18px; font-weight: 500;
-        color: var(--ink);
-        letter-spacing: -0.01em;
-      }
+      .schedule-entry-popup-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
+      .schedule-entry-popup-when { font-family: 'Fraunces', Georgia, serif; font-size: 18px; font-weight: 500; color: var(--ink); letter-spacing: -0.01em; }
       .schedule-entry-popup-status-wrap { display: inline-flex; align-items: center; gap: 6px; }
-      .schedule-entry-popup-status {
-        display: inline-block;
-        font-family: ui-monospace, 'JetBrains Mono', monospace;
-        font-size: 11px; font-weight: 600;
-        letter-spacing: 0.18em; text-transform: uppercase;
-        padding: 3px 10px; border-radius: 999px;
-      }
+      .schedule-entry-popup-status { display: inline-block; font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; }
       .schedule-entry-popup-status.scheduled { background: rgba(167, 139, 250, 0.40); color: #3d1a7a; }
       .schedule-entry-popup-status.in_progress { background: rgba(232, 184, 71, 0.40); color: #7A5C0F; }
       .schedule-entry-popup-status.completed { background: rgba(111, 191, 115, 0.40); color: #1f5a2a; }
       .schedule-entry-popup-status.skipped { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.78); }
       .schedule-entry-popup-status.cancelled { background: rgba(199, 90, 60, 0.28); color: #6b0000; }
-      .schedule-entry-popup-meta {
-        font-size: 12px; color: #4a4458;
-      }
+      .schedule-entry-popup-meta { font-size: 12px; color: #4a4458; }
     </style>
 
     ${schedulePopupScript()}
     ${schedulePopupPageScript({ targetPath: basePath })}
-    ${'' /* v2 M2+ H5.2.1 (2026-08-17) — dispatch row update. The
-      dispatchRealtimeScript needs the status pill palette
-      (label + bg + fg per status) to flip the pill on
-      clock-in/out. Inline the SCHEDULE_STATUS_PILL map as a
-      JSON global on the page so the script can read it. The
-      JSON is small (~250 bytes). Per DB-HARDEN.md §5.17. */}
     <script>window.__scheduleStatusPill = ${JSON.stringify(SCHEDULE_STATUS_PILL)};</script>
     ${dispatchRealtimeScript()}
   `;
@@ -496,6 +817,404 @@ function renderTeamDispatchPage(opts: {
     orgs,
     trial,
   });
+}
+
+// =============================================================================
+// v2 M3.5 — Dispatch drag-and-drop inline script
+// =============================================================================
+//
+// The script wires HTML5 native drag-and-drop on the day view +
+// a touch shim for mobile (HTML5 native DnD doesn't fire on
+// touch). The flow on a successful drop:
+//
+//   1. Resolve the drop target (crew column OR unassigned swimlane
+//      OR entry card) → the new crewUserId + crewId.
+//   2. Resolve the drop position (within a crew column, the drop
+//      Y-coordinate → the new startAt at the snap-to-hour grid).
+//   3. Compute the entry's new startAt/endAt (preserve duration).
+//   4. PATCH /api/schedule/entries/:id with { crewUserId,
+//      startAt, endAt, crewId }.
+//   5. On success: optimistic UI update + visual pulse. The
+//      realtime `schedule_entry_updated` event fires anyway, so
+//      other dispatch viewers see the change too.
+//   6. On 409 (overlap): toast + revert (the card snaps back to
+//      its original column).
+//
+// Drop validation (overlap): the SERVER enforces overlap. The
+// client does a quick overlap check for fast UX feedback (the
+// PATCH 409 is the authoritative answer). Per the M3.5 spec
+// §1.2 + Q8: hard block on overlap, soft warning on travel time.
+// Travel-time validation lives in a follow-up PR (depends on the
+// geocoded `buildings.lat/lng` columns from migration 0072).
+//
+// Library: zero. Vanilla JS. HTML5 native + a touch shim. Matches
+// the existing `app-import.ts` file-dropzone pattern. The script
+// is a self-contained IIFE so it doesn't pollute the global scope.
+
+function dispatchDragDropScript(): string {
+  return `
+<script>
+(function () {
+  // v2 M3.5 (2026-08-19) — Dispatch drag-and-drop.
+  // Vanilla JS + HTML5 native DnD + touch shim. The PATCH
+  // endpoint is /api/schedule/entries/:id. Success → optimistic
+  // UI + visual pulse. 409 (overlap) → toast + revert.
+  if (typeof window === 'undefined') return;
+
+  var HOUR_MS = 60 * 60 * 1000;
+  var DAY_START_HOUR = 6;
+  var DAY_END_HOUR = 22;
+  var VIEW_MS = (DAY_END_HOUR - DAY_START_HOUR) * HOUR_MS;
+  var SNAP_MIN = 15; // snap to 15-minute grid
+  var SNAP_MS = SNAP_MIN * 60 * 1000;
+
+  // Find the day-view grid + the unassigned swimlane. The script
+  // bails out if the day view isn't rendered (e.g. the week view).
+  var dayGrid = document.querySelector('.dispatch-day-grid');
+  var unassigned = document.querySelector('.dispatch-unassigned');
+  if (!dayGrid || !unassigned) return;
+
+  function toast(msg, kind) {
+    if (typeof window.tidyToast === 'function') {
+      window.tidyToast(msg, kind || 'info');
+    }
+  }
+
+  // Resolve the entry card's data-* attrs back into a plain object.
+  function readCard(card) {
+    return {
+      id: card.getAttribute('data-entity-id'),
+      name: card.getAttribute('data-entity-name'),
+      buildingId: card.getAttribute('data-entity-buildingId'),
+      buildingName: card.getAttribute('data-entity-buildingName'),
+      crewUserId: card.getAttribute('data-entity-crewUserId'),
+      crewName: card.getAttribute('data-entity-crewName'),
+      crewId: card.getAttribute('data-entity-crewId') || null,
+      startAt: Number(card.getAttribute('data-entity-startAt')),
+      endAt: Number(card.getAttribute('data-entity-endAt')),
+      status: card.getAttribute('data-entity-status'),
+      notes: card.getAttribute('data-entity-notes') || '',
+      unassigned: card.getAttribute('data-entity-unassigned') === '1',
+    };
+  }
+
+  // Read the day-grid's start time (the viewport's start = the day
+  // anchor at 06:00 UTC). The dayStart is the route's ?date=
+  // anchor at 00:00 UTC; the viewport starts at dayStart + 6h.
+  function getViewportStart() {
+    var firstCol = dayGrid.querySelector('.dispatch-col');
+    if (!firstCol) return Date.now();
+    var firstCard = firstCol.querySelector('.entry-card');
+    if (!firstCard) return Date.now();
+    return Number(firstCard.getAttribute('data-entity-startAt')) - (Number(firstCard.getAttribute('data-entity-startAt')) % HOUR_MS) - (DAY_START_HOUR * HOUR_MS);
+  }
+
+  // Compute the drop target from a (column OR unassigned) + a Y
+  // coordinate. Returns { crewUserId: string, crewId: string | null,
+  // startAt: number }. For the unassigned swimlane, the startAt is
+  // null (the crew's default lead start time is used).
+  function resolveDrop(target, clientY) {
+    var crewUserId = target.getAttribute('data-entity-crewUserId') || '';
+    var crewId = null;
+    // The .dispatch-col elements carry the crewUserId. The
+    // unassigned swimlane carries an empty crewUserId (so the
+    // entry becomes unassigned after the drop).
+    if (target.classList.contains('dispatch-col')) {
+      // Drop ON a crew column → assign this crew to the entry.
+      // The crewId is the column's implied crew (we don't have
+      // it on the DOM; the server keeps the existing crewId if
+      // the new crewUserId already inherited it, else clears it).
+      // Setting crewId to null is the safer default; the office
+      // can set it via the popup if they want crew-level
+      // grouping.
+    } else if (target.classList.contains('dispatch-unassigned')) {
+      crewUserId = ''; // unassign
+    } else if (target.classList.contains('entry-card')) {
+      // Dropped ON a card → that card's crewUserId + that card's
+      // startAt (the office clicks the new slot by clicking the
+      // card already in it).
+      var cardData = readCard(target);
+      crewUserId = cardData.crewUserId;
+      // The drop's startAt comes from the Y coordinate on the
+      // column body, not the card's startAt; fall through to
+      // the resolveFromY path with the card's column.
+      var colBody = target.closest('.dispatch-col-body');
+      if (colBody) {
+        return resolveDrop(colBody, clientY);
+      }
+    }
+    if (!crewUserId && !target.classList.contains('dispatch-unassigned')) {
+      return null;
+    }
+    // Compute the new startAt from the Y coordinate relative to
+    // the column body's top. Snap to the 15-min grid.
+    var body = target.classList.contains('entry-card')
+      ? target.closest('.dispatch-col-body')
+      : (target.classList.contains('dispatch-col') ? target.querySelector('.dispatch-col-body') : target);
+    if (!body) {
+      return { crewUserId: crewUserId, startAt: null, crewId: crewId };
+    }
+    var rect = body.getBoundingClientRect();
+    var offsetY = clientY - rect.top;
+    var minutes = (offsetY / 60) * 60; // 60px = 1 hour
+    var snappedMinutes = Math.round(minutes / SNAP_MIN) * SNAP_MIN;
+    var startAt = getViewportStart() + snappedMinutes * 60 * 1000;
+    return { crewUserId: crewUserId, startAt: startAt, crewId: crewId };
+  }
+
+  // Find the deepest drop target at a point. If the point is on
+  // an entry card, returns the card (the office is dropping the
+  // source onto that card's slot). Else if on a column body /
+  // unassigned, returns the container. Else null.
+  function deepestFromPoint(x, y) {
+    var el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    var card = el.closest('.entry-card');
+    if (card && card.getAttribute('data-drag-source') === '1') {
+      // Don't drop on yourself (the source card).
+      return null;
+    }
+    if (card && card.hasAttribute('data-entity-id')) return card;
+    var col = el.closest('.dispatch-col');
+    if (col) return col;
+    var un = el.closest('.dispatch-unassigned');
+    if (un) return un;
+    return null;
+  }
+
+  // Visual: mark the prospective drop target during drag.
+  function clearOver() {
+    var overs = document.querySelectorAll('.drag-over');
+    for (var i = 0; i < overs.length; i++) overs[i].classList.remove('drag-over');
+  }
+  function markOver(target) {
+    clearOver();
+    if (target.classList.contains('dispatch-col')) target.classList.add('drag-over');
+    else if (target.classList.contains('dispatch-unassigned')) target.classList.add('drag-over');
+  }
+
+  // Persist the drag via PATCH. Returns { ok: true } or
+  // { ok: false, error: string, message: string }.
+  async function persistDrop(entryId, body) {
+    try {
+      var res = await fetch('/api/schedule/entries/' + encodeURIComponent(entryId), {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        return { ok: true };
+      }
+      var err = await res.json().catch(function () { return {}; });
+      return { ok: false, error: err.error || 'unknown', message: err.message || ('HTTP ' + res.status), status: res.status };
+    } catch (e) {
+      return { ok: false, error: 'network', message: (e && e.message) || 'Network error' };
+    }
+  }
+
+  // ========================================================================
+  // HTML5 native DnD (mouse + desktop)
+  // ========================================================================
+
+  var sources = document.querySelectorAll('[data-drag-source="1"]');
+  for (var i = 0; i < sources.length; i++) {
+    sources[i].addEventListener('dragstart', function (ev) {
+      var card = ev.currentTarget;
+      var data = readCard(card);
+      try {
+        ev.dataTransfer.setData('application/x-tidy-entry', JSON.stringify(data));
+        ev.dataTransfer.setData('text/plain', data.id || '');
+        ev.dataTransfer.effectAllowed = 'move';
+      } catch (_) { /* noop */ }
+      card.classList.add('dragging');
+    });
+    sources[i].addEventListener('dragend', function (ev) {
+      ev.currentTarget.classList.remove('dragging');
+      clearOver();
+    });
+  }
+
+  // Drop targets: any .dispatch-col (crew column) or .dispatch-unassigned.
+  var cols = document.querySelectorAll('.dispatch-col, .dispatch-unassigned');
+  for (var j = 0; j < cols.length; j++) {
+    (function (target) {
+      target.addEventListener('dragover', function (ev) {
+        if (!ev.dataTransfer) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = 'move';
+        markOver(target);
+      });
+      target.addEventListener('dragleave', function (ev) {
+        // Only clear when the leave target is the same element (avoid
+        // the dragover of a child clearing the parent).
+        if (ev.target === target) target.classList.remove('drag-over');
+      });
+      target.addEventListener('drop', function (ev) {
+        ev.preventDefault();
+        clearOver();
+        var raw = ev.dataTransfer.getData('application/x-tidy-entry');
+        if (!raw) return;
+        var data;
+        try { data = JSON.parse(raw); } catch (_) { return; }
+        var drop = resolveDrop(target, ev.clientY);
+        if (!drop) return;
+        handleDrop(data, drop, target);
+      });
+    })(cols[j]);
+  }
+
+  // ========================================================================
+  // Touch shim (mobile — HTML5 native DnD doesn't fire on touch)
+  // ========================================================================
+  // The shim captures touchstart / touchmove / touchend, translates
+  // the touch point to a drop target + Y, and calls handleDrop.
+  // We render a small ghost at the touch point so the operator
+  // sees what they're dragging.
+
+  var touchState = null;
+  function onTouchStart(ev) {
+    var card = ev.target.closest && ev.target.closest('.entry-card');
+    if (!card || card.getAttribute('data-drag-source') !== '1') return;
+    var t = ev.touches[0];
+    if (!t) return;
+    var data = readCard(card);
+    touchState = {
+      card: card,
+      data: data,
+      startX: t.clientX,
+      startY: t.clientY,
+      ghost: null,
+    };
+    // Use a long-press to begin dragging (otherwise tapping a card
+    // would always start a drag). ~150ms is enough to feel responsive
+    // without conflicting with quick taps.
+    touchState.longPressTimer = window.setTimeout(function () {
+      if (!touchState) return;
+      touchState.active = true;
+      card.classList.add('dragging');
+      // Create a ghost.
+      var ghost = card.cloneNode(true);
+      ghost.style.position = 'fixed';
+      ghost.style.left = (t.clientX - 30) + 'px';
+      ghost.style.top = (t.clientY - 20) + 'px';
+      ghost.style.width = '180px';
+      ghost.style.pointerEvents = 'none';
+      ghost.style.opacity = '0.85';
+      ghost.style.zIndex = '9999';
+      ghost.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.20)';
+      ghost.classList.add('drag-ghost');
+      document.body.appendChild(ghost);
+      touchState.ghost = ghost;
+      // Prevent the page from scrolling while dragging.
+      try { ev.preventDefault(); } catch (_) { /* noop */ }
+    }, 150);
+    try { ev.preventDefault(); } catch (_) { /* noop */ }
+  }
+  function onTouchMove(ev) {
+    if (!touchState) return;
+    var t = ev.touches[0];
+    if (!t) return;
+    if (!touchState.active) {
+      // If the user moved more than 8px before the long-press fired,
+      // cancel the long-press (they were scrolling, not dragging).
+      var dx = t.clientX - touchState.startX;
+      var dy = t.clientY - touchState.startY;
+      if (dx * dx + dy * dy > 64) {
+        clearTimeout(touchState.longPressTimer);
+        touchState = null;
+      }
+      return;
+    }
+    try { ev.preventDefault(); } catch (_) { /* noop */ }
+    if (touchState.ghost) {
+      touchState.ghost.style.left = (t.clientX - 30) + 'px';
+      touchState.ghost.style.top = (t.clientY - 20) + 'px';
+    }
+    var target = deepestFromPoint(t.clientX, t.clientY);
+    if (target) markOver(target); else clearOver();
+  }
+  function onTouchEnd(ev) {
+    if (!touchState) return;
+    if (touchState.longPressTimer) clearTimeout(touchState.longPressTimer);
+    if (!touchState.active) {
+      // The user tapped, not dragged. Let the tap fire (the card
+      // click → popup opens via the shared popup script).
+      touchState = null;
+      return;
+    }
+    try { ev.preventDefault(); } catch (_) { /* noop */ }
+    var t = (ev.changedTouches && ev.changedTouches[0]) || null;
+    var target = t ? deepestFromPoint(t.clientX, t.clientY) : null;
+    clearOver();
+    if (touchState.ghost) {
+      try { document.body.removeChild(touchState.ghost); } catch (_) { /* noop */ }
+    }
+    touchState.card.classList.remove('dragging');
+    if (target) {
+      var drop = resolveDrop(target, t ? t.clientY : 0);
+      if (drop) handleDrop(touchState.data, drop, target);
+    }
+    touchState = null;
+  }
+
+  document.addEventListener('touchstart', onTouchStart, { passive: false });
+  document.addEventListener('touchmove', onTouchMove, { passive: false });
+  document.addEventListener('touchend', onTouchEnd, { passive: false });
+  document.addEventListener('touchcancel', onTouchEnd, { passive: false });
+
+  // ========================================================================
+  // The drop handler — called by both HTML5 native and touch paths.
+  // ========================================================================
+
+  function handleDrop(sourceData, drop, target) {
+    // Build the PATCH body. Preserve the existing duration. The
+    // server enforces overlap (409) + validates the crewUserId
+    // is a member of the org.
+    var duration = sourceData.endAt - sourceData.startAt;
+    var newStartAt = drop.startAt;
+    var newEndAt = newStartAt + duration;
+    var body = {
+      crewUserId: drop.crewUserId || sourceData.crewUserId, // '' would be invalid; keep the lead
+      startAt: newStartAt,
+      endAt: newEndAt,
+    };
+    // If the drop target is the unassigned swimlane, clear crewId.
+    // The crewUserId stays as the lead (the lead stays responsible
+    // for the job; the crew assignment is what's "unassigned").
+    if (target.classList.contains('dispatch-unassigned')) {
+      body.crewId = null;
+    }
+    // Optimistic: mark the source card as "saving" (subtle opacity).
+    var card = document.querySelector('[data-entity-id="' + sourceData.id + '"]');
+    if (card) card.classList.add('saving');
+    persistDrop(sourceData.id, body).then(function (res) {
+      if (card) card.classList.remove('saving');
+      if (res.ok) {
+        toast('Job updated', 'success');
+        // Refetch the page to recompute the grid (the new column +
+        // the new time). Cheap SSR fetch + replace the dispatch
+        // section. The Realtime event will also fire for other
+        // viewers (this one was the author).
+        // The simplest reliable approach: full-page reload. The
+        // dispatch page is fast to render (single D1 query, no
+        // complex joins). A partial DOM diff is a future polish.
+        setTimeout(function () { window.location.reload(); }, 250);
+        return;
+      }
+      if (res.status === 409 && res.error === 'crew_conflict') {
+        toast('Conflict: ' + (res.message || 'the crew is already assigned at that time.'), 'error');
+      } else if (res.status === 409) {
+        toast(res.message || 'Could not assign this job.', 'error');
+      } else if (res.status === 422) {
+        toast(res.message || 'Invalid drop target.', 'error');
+      } else {
+        toast('Could not update this job. Please try again.', 'error');
+      }
+    });
+  }
+})();
+</script>
+`.trim();
 }
 
 // =============================================================================
@@ -514,9 +1233,9 @@ appTeamDispatch.get('/', async (c) => {
 
   const db = getDb(c.env.DB);
 
-  // v2 M1 PR3 (2026-08-14) — tier gate: Business + Corporate
-  // (per user direction 2026-08-14 23:43 — "Team" features are
-  // Business+). Was Corporate-only pre-PR3.
+  // v2 M3.5 (2026-08-19) — tier gate: Business + Corporate.
+  // Per M3.5-Q12. Was Corporate-only pre-M3.5 (tier gate flipped in
+  // the same PR as the day-view reshape).
   const tierRow = await db
     .select({ tier: schema.organizations.tier })
     .from(schema.organizations)
@@ -553,21 +1272,31 @@ appTeamDispatch.get('/', async (c) => {
     );
   }
 
-  // Week window. `from` is the anchor (any date in the desired week).
-  // Default: today.
+  // v2 M3.5 (2026-08-19) — view toggle. `?view=week` keeps the
+  // pre-M3.5 week grid (no DnD). Default (`?view=day` or no
+  // view param) is the new day view with drag-and-drop.
+  const view: 'day' | 'week' = c.req.query('view') === 'week' ? 'week' : 'day';
+
+  // v2 M1 PR3 — "Filter by crew" query param. When set, only
+  // show that crew's schedule. Empty string = no filter (all
+  // crews). Per V2-M1.md §4.4.
+  const crewFilter = c.req.query('crew') ?? '';
+
+  // Date / week window. The day view uses ?date=YYYY-MM-DD (the
+  // preferred shape). The week view uses ?from=<ms> (the legacy
+  // anchor). Both shapes are accepted on each view (the legacy
+  // shape is preserved for backwards compatibility).
+  const todayMs = Date.now();
+  const dayMs = parseDateQuery(c.req.query('date') ?? null);
+  const dayStart = startOfDayUtc(dayMs);
   const fromQuery = Number(c.req.query('from'));
-  const anchor = Number.isFinite(fromQuery) ? fromQuery : Date.now();
+  const anchor = Number.isFinite(fromQuery) ? fromQuery : dayMs;
   const weekStart = startOfWeekUtc(anchor);
   const weekEnd = new Date(weekStart);
   weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
 
-  // v2 M1 PR3 (2026-08-14) — "Filter by crew" query param. When
-  // set, only show that crew's schedule for the week. Empty
-  // string = no filter (all crews). Per V2-M1.md §4.4: "Dispatch
-  // page — add a 'Filter by crew' dropdown to the existing filter
-  // row. Filtered view shows only that crew's schedule for the day."
-  const crewFilter = c.req.query('crew') ?? '';
-
+  // Entries — the same data for both views; the renderer slices
+  // them by day or by week as appropriate.
   const entryRows = await db
     .select({
       e: schema.scheduleEntries,
@@ -579,13 +1308,13 @@ appTeamDispatch.get('/', async (c) => {
     .innerJoin(schema.user, eq(schema.scheduleEntries.crewUserId, schema.user.id))
     .where(eq(schema.scheduleEntries.orgId, org.id));
 
+  const rangeStart = view === 'day' ? dayStart.getTime() : weekStart.getTime();
+  const rangeEnd = view === 'day' ? dayStart.getTime() + 24 * 60 * 60 * 1000 : weekEnd.getTime();
+
   const entries = entryRows
     .filter((r) => {
       const startMs = r.e.startAt instanceof Date ? r.e.startAt.getTime() : Number(r.e.startAt);
-      if (startMs < weekStart.getTime() || startMs >= weekEnd.getTime()) return false;
-      // v2 M1 PR3 — when crewFilter is set, scope to entries
-      // assigned to that crew (crewId matches). When unset, show
-      // all entries.
+      if (startMs < rangeStart || startMs >= rangeEnd) return false;
       if (crewFilter && r.e.crewId !== crewFilter) return false;
       return true;
     })
@@ -593,6 +1322,7 @@ appTeamDispatch.get('/', async (c) => {
       id: r.e.id,
       buildingId: r.e.buildingId,
       crewUserId: r.e.crewUserId,
+      crewId: r.e.crewId ?? null,
       startAt: r.e.startAt instanceof Date ? r.e.startAt.getTime() : Number(r.e.startAt),
       endAt: r.e.endAt instanceof Date ? r.e.endAt.getTime() : Number(r.e.endAt),
       status: r.e.status,
@@ -615,9 +1345,6 @@ appTeamDispatch.get('/', async (c) => {
     .where(and(eq(schema.members.orgId, org.id), eq(schema.members.type, 'crew')))
     .orderBy(schema.user.name);
 
-  // v2 M1 PR3 — list of all crews (for the "Filter by crew"
-  // dropdown). The dropdown includes an "All crews" option
-  // (empty value) + one option per crew (color dot + name).
   const crewListRows = await db
     .select({
       id: schema.crews.id,
@@ -634,11 +1361,15 @@ appTeamDispatch.get('/', async (c) => {
       org,
       orgs,
       currentPath: c.req.path,
+      view,
+      dayMs,
       weekStart,
       weekEnd,
       prevWeekStart: weekStart.getTime() - 7 * 24 * 60 * 60 * 1000,
       nextWeekStart: weekStart.getTime() + 7 * 24 * 60 * 60 * 1000,
-      todayMs: Date.now(),
+      prevDayMs: dayStart.getTime() - 24 * 60 * 60 * 1000,
+      nextDayMs: dayStart.getTime() + 24 * 60 * 60 * 1000,
+      todayMs,
       entries,
       buildings: buildingRows,
       crewMembers: crewRows,

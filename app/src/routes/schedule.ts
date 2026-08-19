@@ -1,7 +1,8 @@
 /**
  * /api/schedule — M3 office-side schedule CRUD.
  *
- * Routes (all require auth + corporate tier per the M3 spec Q1/Q9):
+ * Routes (all require auth + business tier per TIER-AUDIT.md §3.2 —
+ * Schedule Lite is Business+ as of the v3 pricing revision 2026-08-18):
  *   POST   /api/schedule/entries                — create one-off or recurring
  *   GET    /api/schedule/entries?from=&to=      — list (date range, default this week)
  *   GET    /api/schedule/entries/:id            — entry detail
@@ -11,11 +12,15 @@
  *   PATCH  /api/schedule/series/:ruleId         — update all future entries in a series
  *   DELETE /api/schedule/series/:ruleId         — cancel all future entries in a series
  *
- * Tier gating: corporate only. `requireTier('corporate')` returns
- * 402 with the upsell message for any org below corporate.
+ * v2 M3.5 (2026-08-19) — overlap validation + realtime broadcast on
+ *   PATCH. The M3.5 dispatch drag-and-drop calls PATCH with
+ *   { crewUserId, startAt, endAt, crewId? } to reassign or time-shift
+ *   a job. The server enforces overlap (hard 409) + publishes the
+ *   `schedule_entry_updated` realtime event so other dispatch
+ *   viewers see the change live.
  */
 import { Hono } from 'hono';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lt, lte, ne } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { updateByOrg } from '../lib/db-safety';
@@ -25,6 +30,7 @@ import {
   generateId,
   type AppContext,
 } from '../lib/auth-middleware';
+import { publishRealtimeEvent } from '../lib/realtime';
 import {
   materializeRecurring,
   updateSeries,
@@ -294,10 +300,32 @@ schedule.get('/entries/:id', async (c) => {
 // =============================================================================
 // PATCH /api/schedule/entries/:id — update one entry
 // =============================================================================
+//
+// v2 M3.5 (2026-08-19) — the M3.5 dispatch drag-and-drop calls this
+// handler with { crewUserId, startAt, endAt, crewId? } to reassign
+// or time-shift a job. The server enforces:
+//   1. crewUserId (if changed) is a member of the org (404 otherwise).
+//   2. buildingId (if changed) is in the org (404 otherwise).
+//   3. crewId (if changed) is a crew in the org (404 otherwise) OR
+//      null (unassigned).
+//   4. Overlap check (hard 409 crew_conflict) — if the new
+//      crewUserId owns another schedule_entry that overlaps
+//      [startAt, endAt]. The check excludes cancelled entries
+//      and the entry being patched. The error message includes
+//      the conflicting entry's building + time range so the
+//      office can decide whether to move the OTHER job or
+//      cancel the drop.
+//   5. On success: audit_log row + `schedule_entry_updated` H5
+//      realtime event. The dispatch page subscribes (via the
+//      dispatchRealtimeScript) and updates the card in place.
 
 type PatchEntryBody = {
   buildingId?: string;
   crewUserId?: string;
+  /** v2 M3.5 — crewId is the crew assignment (nullable). Allowing
+   *  null here is what the day-view "unassigned" swimlane drop
+   *  sets (the assignment is cleared, the lead crewUserId stays). */
+  crewId?: string | null;
   startAt?: number;
   endAt?: number;
   notes?: string | null;
@@ -307,6 +335,8 @@ type PatchEntryBody = {
 schedule.patch('/entries/:id', async (c) => {
   const org = c.get('org');
   if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
   const id = c.req.param('id');
   if (!id) return c.json({ error: 'missing_id' }, 400);
 
@@ -322,6 +352,19 @@ schedule.patch('/entries/:id', async (c) => {
   if (existing.length === 0) return c.json({ error: 'not_found' }, 404);
   const entry = existing[0]!;
 
+  // Resolve the EFFECTIVE new crewUserId + startAt + endAt. The
+  // overlap check uses the effective values (the patch's values
+  // falling back to the existing row's values when not provided).
+  const newCrewUserId = body.crewUserId !== undefined ? body.crewUserId : entry.crewUserId;
+  const newStartAt = body.startAt !== undefined ? body.startAt : (entry.startAt instanceof Date ? entry.startAt.getTime() : Number(entry.startAt));
+  const newEndAt = body.endAt !== undefined ? body.endAt : (entry.endAt instanceof Date ? entry.endAt.getTime() : Number(entry.endAt));
+
+  // Inputs that changed (for the audit log + the publish payload).
+  const crewUserIdChanged = body.crewUserId !== undefined && body.crewUserId !== entry.crewUserId;
+  const startAtChanged = body.startAt !== undefined && newStartAt !== (entry.startAt instanceof Date ? entry.startAt.getTime() : Number(entry.startAt));
+  const endAtChanged = body.endAt !== undefined && newEndAt !== (entry.endAt instanceof Date ? entry.endAt.getTime() : Number(entry.endAt));
+  const crewIdChanged = body.crewId !== undefined && (body.crewId ?? null) !== (entry.crewId ?? null);
+
   // If changing the crew, verify the new crew is in this org.
   if (body.crewUserId && body.crewUserId !== entry.crewUserId) {
     const newCrew = await getCrewMember(db, org.id, body.crewUserId);
@@ -332,16 +375,136 @@ schedule.patch('/entries/:id', async (c) => {
     const newBuilding = await getBuilding(db, org.id, body.buildingId);
     if (!newBuilding) return c.json({ error: 'building_not_found' }, 404);
   }
+  // If changing the crew assignment, verify the crew is in this org
+  // (or null = unassigned).
+  if (crewIdChanged) {
+    if (body.crewId !== null && body.crewId !== undefined) {
+      const crewRows = await db
+        .select({ id: schema.crews.id })
+        .from(schema.crews)
+        .where(and(eq(schema.crews.orgId, org.id), eq(schema.crews.id, body.crewId)))
+        .limit(1);
+      if (crewRows.length === 0) {
+        return c.json({ error: 'crew_not_found', message: 'That crew does not belong to this org.' }, 404);
+      }
+    }
+  }
+
+  // If the crew OR the time changes, check for overlap. The check
+  // runs only when the patch could plausibly create a conflict
+  // (crewUserId changed OR startAt changed OR endAt changed) — a
+  // pure notes/status patch skip the check.
+  const timeOrCrewChanged = crewUserIdChanged || startAtChanged || endAtChanged;
+  if (timeOrCrewChanged) {
+    // Two ranges [a0, a1] and [b0, b1] overlap iff a0 < b1 AND b0 < a1.
+    // The SQL: WHERE crew_user_id = ? AND id != ? AND start_at < newEnd?
+    // AND end_at > newStart? AND status != 'cancelled'.
+    const overlapRows = await db
+      .select({
+        id: schema.scheduleEntries.id,
+        buildingId: schema.scheduleEntries.buildingId,
+        startAt: schema.scheduleEntries.startAt,
+        endAt: schema.scheduleEntries.endAt,
+      })
+      .from(schema.scheduleEntries)
+      .where(
+        and(
+          eq(schema.scheduleEntries.orgId, org.id),
+          eq(schema.scheduleEntries.crewUserId, newCrewUserId),
+          ne(schema.scheduleEntries.id, id),
+          lt(schema.scheduleEntries.startAt, new Date(newEndAt)),
+          gt(schema.scheduleEntries.endAt, new Date(newStartAt)),
+          ne(schema.scheduleEntries.status, 'cancelled')
+        )
+      )
+      .limit(1);
+    if (overlapRows.length > 0) {
+      const conflict = overlapRows[0]!;
+      // Look up the building name for the error message.
+      const conflictBuilding = await db
+        .select({ name: schema.buildings.name })
+        .from(schema.buildings)
+        .where(eq(schema.buildings.id, conflict.buildingId))
+        .limit(1);
+      const conflictStartMs = conflict.startAt instanceof Date ? conflict.startAt.getTime() : Number(conflict.startAt);
+      const conflictEndMs = conflict.endAt instanceof Date ? conflict.endAt.getTime() : Number(conflict.endAt);
+      const conflictStart = new Date(conflictStartMs).toISOString();
+      const conflictEnd = new Date(conflictEndMs).toISOString();
+      const buildingName = conflictBuilding[0]?.name ?? 'another building';
+      return c.json(
+        {
+          error: 'crew_conflict',
+          message: `Crew is already scheduled at ${buildingName} from ${conflictStart} to ${conflictEnd}.`,
+          conflictEntryId: conflict.id,
+          conflictBuildingId: conflict.buildingId,
+          conflictStartAt: conflictStartMs,
+          conflictEndAt: conflictEndMs,
+        },
+        409
+      );
+    }
+  }
 
   const set: Partial<typeof schema.scheduleEntries.$inferInsert> = { updatedAt: new Date() };
   if (body.buildingId !== undefined) set.buildingId = body.buildingId;
   if (body.crewUserId !== undefined) set.crewUserId = body.crewUserId;
+  if (body.crewId !== undefined) set.crewId = body.crewId;
   if (body.startAt !== undefined) set.startAt = new Date(body.startAt);
   if (body.endAt !== undefined) set.endAt = new Date(body.endAt);
   if (body.notes !== undefined) set.notes = body.notes;
   if (body.status !== undefined) set.status = body.status;
 
   await updateByOrg(db, schema.scheduleEntries, org.id).set(set).where(and(eq(schema.scheduleEntries.orgId, org.id), eq(schema.scheduleEntries.id, id)));
+
+  // v2 M3.5 — audit log + realtime publish. The audit log records
+  // every dispatch change (drag-drop + popup edit). The realtime
+  // event fires only when the dispatch board needs to know
+  // (crew/start/end/crewId changed). The action type is the
+  // verb the dispatch board uses: 'dispatch_updated'.
+  if (crewUserIdChanged || startAtChanged || endAtChanged || crewIdChanged) {
+    const auditId = generateId();
+    await db.insert(schema.auditLog).values({
+      id: auditId,
+      orgId: org.id,
+      actorId: me.id,
+      action: 'dispatch_updated',
+      targetType: 'schedule_entry',
+      targetId: id,
+      metadata: {
+        crewUserIdChanged,
+        startAtChanged,
+        endAtChanged,
+        crewIdChanged,
+        beforeCrewUserId: entry.crewUserId,
+        afterCrewUserId: newCrewUserId,
+        beforeStartAt: entry.startAt instanceof Date ? entry.startAt.getTime() : Number(entry.startAt),
+        afterStartAt: newStartAt,
+        beforeCrewId: entry.crewId ?? null,
+        afterCrewId: body.crewId !== undefined ? body.crewId : (entry.crewId ?? null),
+      },
+      createdAt: new Date(),
+    });
+
+    // Publish the realtime event. The dispatch page subscribes
+    // via dispatchRealtimeScript — the event includes the
+    // payload needed to update the affected card in place.
+    await publishRealtimeEvent(
+      c.env,
+      org.id,
+      {
+        type: 'schedule_entry_updated',
+        payload: {
+          entryId: id,
+          crewUserId: newCrewUserId,
+          startAt: newStartAt,
+          endAt: newEndAt,
+          crewId: body.crewId !== undefined ? body.crewId : (entry.crewId ?? null),
+        },
+      },
+      c
+    );
+  }
+
   return c.json({ ok: true }, 200);
 });
 

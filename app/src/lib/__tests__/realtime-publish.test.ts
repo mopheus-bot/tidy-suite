@@ -156,6 +156,8 @@ describe('publishRealtimeEvent', () => {
       'crew_member_removed',
       // v2 M2+ H9.1 (2026-08-18) — notification bell icon.
       'notification_created',
+      // v2 M3.5 (2026-08-19) — dispatch board live update.
+      'schedule_entry_updated',
     ];
     for (const type of types) {
       const { env, calls } = makeEnv();
@@ -174,6 +176,7 @@ describe('publishRealtimeEvent', () => {
         crew_member_added: { crewId: 'c', crewName: 'n', userId: 'u', userName: 'n' },
         crew_member_removed: { crewId: 'c', crewName: 'n', userId: 'u', userName: 'n' },
         notification_created: { notificationId: 'n', userId: 'u', notificationType: 'email_sent' },
+        schedule_entry_updated: { entryId: 'e', crewUserId: 'u', startAt: 1, endAt: 2, crewId: null },
       }[type] as never;
       await publishRealtimeEvent(env as never, 'org-1', { type, payload });
       expect(calls).toHaveLength(1);
