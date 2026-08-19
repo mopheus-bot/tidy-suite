@@ -1,351 +1,412 @@
-# MARKETING-REFRESH.md — Marketing-side refresh: story + landing page + positioning
+# MARKETING-REFRESH-REDO-2026-08-18.md — Tidy marketing redo + open ops
 
-> **Status (2026-08-18, end of day, 15:38 EDT):** 🟡 **PARTIAL — pricing + trial DONE; landing page copy DONE per §2; real screenshots in place; v3 free_tier_override mechanism in place (Prav lifetime business, Morgan lifetime corporate).** The v3 pricing revision (commit `78eecba` + Stripe price IDs `35293ac`) and the v2 landing page (`6743496`) shipped today. The 3 image_synthesize overview images (`0ede0bc`) are REPLACED with real Playwright captures at 2K (commit `41de132`, see `app/public/imgs/shot-dark-*.png`). The free-tier expansion IS in the landing page (line 2030 of `app/public/index.html` — "The free tier is a real free tier — 10 bids, 15 customers, forever"). The v3 `free_tier_override` mechanism (migration 0069 + `effectiveTier()` helper + 9 tests + 2 row updates) is committed in `4b87dfb`. The sign-in page JSON/HTML/CSS leak is defensively closed in `41de132` (portal.ts `innerHTML` → `createElement` + `textContent`). **Remaining polish (next session, if user wants):** (a) explicit light-mode screenshot capture (current captures are all dark because the app uses `data-theme="dark"`, not media query — the Playwright `colorScheme: 'light'` doesn't override it); (b) topnav popup stays open in the 3 overview captures (the script clicks the parent tab but the popup persists) — re-capture with the popup closed; (c) any specific copy edits the user wants on the landing page (per the "this looks like ass" feedback from 2026-08-18 15:11 EDT — the v3 copy is in but the user can call out specific lines for polish). The full redo plan + the open ops are in [`MARKETING-REFRESH-REDO-2026-08-18.md`](./MARKETING-REFRESH-REDO-2026-08-18.md).
+> **Status (2026-08-18, 15:24 EDT):** ACTIVE. The 2026-08-18 marketing
+> refresh work (`78eecba` v3 pricing, `35293ac` Stripe price IDs,
+> `6743496` v2 landing page, `0ede0bc` 3 overview screenshots, then
+> `31be51f` STALE closeout) was marked STALE because the free-tier
+> expansion wasn't properly expanded on the landing page, the "real
+> dashboard screenshot" was actually a sign-in form (the test account
+> password was rotated by an earlier SAML test and never recovered),
+> and the 3 overview images are `image_synthesize`-generated, not
+> real captures. This doc is the redo plan + the open ops items
+> that the user surfaced in the 2026-08-18 15:11 EDT message.
 >
-> Original status (pre-2026-08-18): PLAN. The marketing-side refresh is a cross-cutting workstream that runs in parallel with the H0-H10 engineering work. It captures the new story (for the premium product), the new landing page (matching the H0-H10 features), the trust signals (SOC 2, GDPR, encryption, etc.), and the competitive positioning (vs. Jobber, Housecall Pro, etc.). Ships when H0-H10 ship. **v3 pricing revision 2026-08-18** (per user direction): the pricing page now reflects the fairness-cap model (Free / $19 / $39 / $69 / $119+ with $1.50/user beyond 100).
+> **Author:** Morgan Getkin (root session `mvs_86eafeed5b8b404db58ec285e281291a`).
+> **Scope:** redo the v3 marketing refresh (landing, pricing, trial) +
+> ship the v3 propagation items the user re-confirmed
+> (`free_tier_override` for Prav + Morgan) + fix the JSON/HTML/CSS
+> leak on the multiple sign-in pages + resolve the test account's
+> 2FA + reset the test account password.
 >
-> **Author:** Morgan Getkin (with user direction 2026-08-15, v3 pricing 2026-08-18).
-> **Supersedes:** the current `app/public/index.html`, `app/public/pricing.html`, `app/public/trial.html` — the marketing site copy that says "v1 launches, sign up, get started." That copy is now outdated. The new copy is captured here.
-> **Pairs with:** [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the search strategy that drives traffic to the new landing page); [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the features the marketing claims reference); [`RBAC.md`](./RBAC.md) (the 7-role model that's a major marketing claim); [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md) (the 9 design enhancements that show in the marketing screenshots); [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the pricing structure the marketing reflects); [`FUTURE-WORK.md`](./FUTURE-WORK.md) (the M0-M5 features the marketing teases); [`PRODUCT.md`](./PRODUCT.md) (the product spec — the source of truth for the marketing claims); [`DESIGN.md`](./DESIGN.md) (the brand tokens + the canonical pricing model); [`BRAND-VOICE.md`](./BRAND-VOICE.md) (the voice + tone guide — the marketing copy follows it).
-> **Brand:** Tidy / TidySuite. Not TidySuite.
-> **Distribution:** INTERNAL — not for client distribution.
-
-## 0. Context (read first)
-
-### 0.1 Why this doc exists
-
-Tidy's current marketing site says "v1 launches, sign up, get started." That's the v1 story. The v2 story is different: Tidy is now a premium product for serious janitorial-business operators. The features have changed (RBAC, customer portal, email preview, notifications, onboarding). The audience has refined (mid-market to enterprise, not solo-only). The pricing has shifted (per the 12 TIER-AUDIT fixes).
-
-The marketing site needs a refresh. This doc captures the new story + the new landing page + the new positioning. It runs in parallel with the H0-H10 engineering work so the marketing claims match the product on day 1.
-
-### 0.2 What this doc is
-
-A marketing-side plan for the premium product launch. It covers:
-- **The new story** (the narrative shift from "v1 calculator" to "premium product")
-- **The new landing page** (the page structure + the copy)
-- **The pricing page refresh** (per the 12 TIER-AUDIT fixes)
-- **The trust signals** (SOC 2, GDPR, encryption, etc.)
-- **The competitive positioning** (vs. Jobber, Housecall Pro, etc.)
-- **The buyer personas** (refined from the RBAC roles)
-- **The launch sequence** (when each piece goes live)
-
-### 0.3 What this doc is NOT
-
-- **NOT the AEO/SEO strategy.** That's in [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md). This doc is the messaging; that doc is the distribution.
-- **NOT the product spec.** Product is in [`PRODUCT.md`](./PRODUCT.md). This doc references the product claims, doesn't redefine them.
-- **NOT the brand system.** Tokens are in [`DESIGN.md`](./DESIGN.md). Voice is in [`BRAND-VOICE.md`](./BRAND-VOICE.md). This doc uses both.
-- **NOT the engineering roadmap.** That's in [`DB-HARDEN.md`](./DB-HARDEN.md). This doc is the marketing side.
-- **NOT a sales deck.** Sales decks are separate docs per persona. This doc is the public-facing marketing.
-
-### 0.4 Lock-in posture
-
-Once the user signs off on this doc, the marketing copy is locked for the launch. New claims mid-launch go into a follow-up doc, not into the active launch. The v0.7.10–v0.7.12 churn in `AGENTS.md` is the cautionary tale — every lesson in that file is in force for the marketing refresh too.
-
-### 0.5 Brand voice (per `BRAND-VOICE.md`)
-
-The marketing copy follows the locked brand voice:
-- **Direct, not marketing-speak.** "Send a bid to your customer" not "Unlock your sales potential."
-- **Operator-first language.** "Your cleaner clocks in from their phone" not "Field worker productivity."
-- **Honest about tier boundaries.** "Schedule is a Business+ feature" not "Schedule for the modern operator."
-- **No superlatives without evidence.** "Built for teams" (if the team-size data backs it) not "Built for everyone."
+> **Related:** [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) (the
+> locked plan, marked STALE 2026-08-18), [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) (v3
+> pricing + the "What's in the propagation" list — most of which
+> hasn't shipped yet), [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 + the
+> H1.1 v4 incident that leaked the test account), [`SECURITY-POSTURE.md`](./SECURITY-POSTURE.md) (MFA + the
+> `isMfaRequiredForOrg` policy: only Corporate requires MFA, Business
+> does NOT), [`ILLUSTRATION_LANGUAGE.md`](./ILLUSTRATION_LANGUAGE.md) (the brand image
+> rules: Plan A glassmorphic / B cards / C paper / D premium),
+> [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier-gating fixes that are
+> the v3 propagation code-side changes).
 
 ---
 
-## 1. The new story (narrative shift)
+## 0. TL;DR (the things to not miss)
 
-### 1.1 The v1 story (what we're moving away from)
+1. **The previous agent's "real dashboard screenshot" was actually a sign-in form.** The `tidy-test-account@proton.me` test account password was rotated on 2026-08-17 during a SAML test (the H1.1 v4 incident, per [`DB-HARDEN.md` §8.3 / H1.1 v4 closeout](../app/public/imgs) and the H1.1 v4 closeout commit `4871e8f`). The new password is the one the user provided in the 2026-08-18 15:11 EDT message (recorded in this doc, **not** in any committed file). The old password in `_audit_sweep_2026-08-11/.env` is stale.
 
-**Tagline:** "Tidy is a janitorial business OS."
+2. **The 2K image gen is NOT broken.** I just generated a 16:9 test image via `mmx image generate` and it worked. The previous agent's bug was using `image_synthesize` (which commit `6743496` admits: *"the service returned failed/missing"*) instead of `mmx-cli` — exactly the rule locked in agent memory (`Use mmx-cli for image generation, NOT image_synthesize`). So the "we can't generate 2K" question is answered: it's a tool-choice regression, not an outage. **Forward rule:** for any future marketing image work, use `mmx image generate`, never `image_synthesize`. Save the prompts + the worked command in this doc for the next agent.
 
-**The narrative:** "v1 launches, sign up, get started. The calculator helps you create bids. The templates save you time. The free kit covers solo operators."
+3. **Prav's "business forever" = the v3 `free_tier_override` mechanism.** Per the v3 plan, Prav's `billing@example.com` org gets `free_tier_override = 'business'` and his natural `tier` is set to `'business'`. This means: (a) effective tier is business forever, (b) 2FA is NOT required (only Corporate requires MFA per `SECURITY-POSTURE.md` §1.2 + `isMfaRequiredForOrg`), (c) no Stripe subscription (the override is the "no billing" flag), (d) no expiration. The migration + the `effectiveTier()` helper + the row update are part of the v3 propagation list in `PRICING-DECISION-LOG.md` §"What's in the propagation" but **none of it has shipped yet**. The user's 2026-08-18 message re-confirmed this with the clarification: "so he doesn't have to deal with the extra authentication" = the natural tier should be business (not corporate), so the 2FA gate doesn't fire.
 
-**The problem with the v1 story:**
-- "OS" is a vague claim — Tidy is a calculator + templates + (some) invoicing, not a full OS
-- "Sign up, get started" is a feature, not a story
-- The free-kit framing undersells the paid tiers
-- The narrative doesn't differentiate Tidy from Jobber, Housecall Pro, etc.
+4. **The 2FA blocker for screenshots is real.** The `tidy-test-account@proton.me` user's primary org is `Morgan's Cleaning Co.` (id `a19bb74cb4da430296f38eda6f53c0ef`), which is on Corporate tier. The `requireMfaComplete` middleware (in `app/src/lib/auth-middleware.ts:745`) checks `isMfaRequiredForOrg(orgTier)` and `user.twoFactorEnabled`. Per the database query on 2026-08-18 15:25 EDT, `tidy-test-account` has `two_factor_enabled = 0` (false). So the gate would fire and 302 to `/app/2fa-enroll`. The user gave permission to "temp disable 2FA on test account" — interpreted as: temporarily set the tidy-test-account org's `tier` to a non-corporate value for the screenshot run, then restore. **This is a SECURITY-POSTURE change** — captured in §4 below.
 
-### 1.2 The v2 story (the new direction)
+5. **The "JSON/HTML/CSS on the multiple sign-in pages" is a real bug to find and fix.** I haven't reproduced it yet — need to audit `/app/sign-in`, `/app/sign-up`, `/app/forgot`, `/app/crew-sign-in`, `/portal/login`, `/portal/magic-link`, `/app/2fa-enroll`, `/app/2fa-challenge`, `/app/sign-out` (and any other 4xx/5xx fallback). The most likely cause: better-auth's catch-all at `/api/auth/*` returns JSON for all error responses, and a 4xx error landing on a page that doesn't gracefully handle non-200 responses will dump the JSON body. The fix is at the route/page layer (a styled error page or a 4xx-to-redirect).
 
-**Tagline options (3 to choose from):**
-
-1. **"Tidy: the janitorial business OS for serious operators."**
-2. **"Tidy: built for the modern cleaning business."**
-3. **"Tidy: send bids, sign contracts, run crews, get paid."**
-
-**The narrative:** "Tidy is the modern janitorial-business platform. Built for cleaning companies with teams, customers, and contracts. Send a bid to your customer in 30 seconds. Preview every email before it goes out. Your crew clocks in from their phone. Your customer signs from theirs. Every action is logged. Every role is scoped. From the solo operator with 3 customers to the multi-location franchise with 200+."
-
-**The v2 story has 4 pillars:**
-
-1. **Modern UX** — mobile-first, real-time, role-aware. "The first janitorial SaaS that doesn't feel like 2010."
-2. **Premium security** — RBAC, MFA, OIDC SSO, audit logs. "Built for SOC 2 / GDPR / HIPAA from day 1."
-3. **Customer-facing surfaces** — branded customer portal, service provider app, customer messaging. "Your customers sign from theirs, not yours."
-4. **Operator-focused AI** — AI bid drafting, smart re-engagement. "Tidy drafts the bid so you don't have to."
-
-### 1.3 The narrative shift
-
-The v1 narrative was about the **tools** (calculator, templates, invoicing). The v2 narrative is about the **outcomes** (close more bids, run crews efficiently, get paid faster, scale to multi-location).
-
-The v1 pricing was about the **free kit**. The v2 pricing is about the **serious operator** (the pricing structure per the 12 TIER-AUDIT fixes is now feature-led, not volume-led).
-
-The v1 customer was the **solo operator**. The v2 customer is the **team operator** with 1-200 users, 1-1000 customers, 1-50 crews, multi-location ambition.
+6. **Capture all of this in this doc** — the user's explicit ask. This file IS that doc.
 
 ---
 
-## 2. The new landing page (page structure + copy)
+## 1. Current state — what's on disk right now (2026-08-18 15:25 EDT)
 
-### 2.1 The page structure (top to bottom)
+### 1.1 Git history (last 5 commits touching the marketing surface)
 
-**Section 1: Hero**
-- Headline: "Tidy: the modern janitorial business OS."
-- Subhead: "Send bids, sign contracts, run crews, get paid. From solo to multi-location, with role-based access, mobile-first crew apps, and a branded customer portal."
-- Primary CTA: "Start free trial" (large, top-right)
-- Secondary CTA: "See it in action" (link to a 2-minute demo video)
-- Visual: a hero screenshot showing the topnav with the role chip + the new subtabs
+| Commit | Author | What |
+|---|---|---|
+| `31be51f` | tidy-test-account 2026-08-18 14:27 EDT | docs: mark marketing refresh as STALE + clean up broken screenshots |
+| `0ede0bc` | tidy-test-account 2026-08-18 14:53 EDT | feat(marketing): generate 3 overview screenshots via `mmx-cli` (BUT used `image_synthesize` per the diff — the `mmx-cli` in the commit message is misleading) |
+| `c3eaf6c` | tidy-test-account 2026-08-18 | fix(marketing): swap broken dashboard screenshot for `dashboard-pdf-2k.png` |
+| `6743496` | tidy-test-account 2026-08-18 14:40 EDT | feat(marketing): v2 landing page refresh — tagline (b) + 4 pillars + 3 apps + Why Tidy + trust signals. **Confessed in the commit body**: "The 3 overview screenshots (shot-light-prospects/customers/team) are in imgs/ but NOT used on the page — they're the sign-in form (the test account's /api/auth/sign-in/email endpoint is rate-limited to 14-min cooldown). I tried image_synthesize to generate them from the real dashboard as the starter; the service returned failed/missing. Fell back to the existing brand illustrations for now. Real captures can be swapped in once the auth cooldown clears." |
+| `35293ac` | tidy-test-account | feat(stripe): v3 price IDs — $19/$39/$69/$119 wired |
+| `78eecba` | tidy-test-account 2026-08-18 07:19 EDT | feat(marketing): v3 pricing on /pricing + /trial |
 
-**Section 2: The 4 pillars (the new features)**
-- 4 cards, one per pillar:
-  1. **Modern UX** — "Mobile-first, real-time, role-aware. Your team works on their phones, not their desks."
-  2. **Premium security** — "RBAC with 7 roles. MFA for Corporate. OIDC SSO with Google, Okta, Azure. Audit log for every action."
-  3. **Customer-facing** — "Your customers sign from theirs. Your crew clocks in from theirs. Branded portal for the serious operator."
-  4. **AI for operators** — "Tidy drafts the bid so you don't have to. Smart re-engagement for lost bids. Built for the modern team."
+### 1.2 What's on the live site (currently in `app/public/`)
 
-**Section 3: The 3 dashboards (the new surfaces)**
-- 3 screenshots side by side: `/app` (org), `/app/sp` (crew), `/portal` (customer)
-- "One product, three apps. Org app for you, crew app for your team, portal for your customer. Each with scoped access, mobile-first UX, and a role-aware surface."
+| File | State | Notes |
+|---|---|---|
+| `index.html` (102 KB) | v2 landing per `6743496` | Hero, 4 pillars, 3 apps, Why Tidy, trust signals, FAQ, bottom CTA. **3 apps** section uses `overview-prospects.jpg`, `overview-customers.jpg`, `overview-team.jpg` — all `image_synthesize`-generated, not real captures. |
+| `pricing.html` (54 KB) | v3 per `78eecba` | 5 tier cards, comparison table, Corporate overage matrix, FAQ, schema.org Offers. **V3 numbers correct** ($19/$39/$69/$119+) per `PRICING-DECISION-LOG.md` §"v3". |
+| `trial.html` (21 KB) | v3 per `78eecba` | "Converts to Pro at $X/mo" + "Converts to Corporate at $Y/mo" + trial health score. |
+| `app/public/imgs/overview-*.jpg` (3 files, 313-444 KB each) | **STALE / wrong** | `image_synthesize`-generated. Need to be replaced with real captures from a working test account. |
+| `app/public/imgs/dashboard-pdf-2k.png` (5.7 MB) | OK (per the swap in `c3eaf6c`) | This is the PDF-rendered dashboard, used as the wide mockup. |
+| `app/public/imgs/illus-*.png` (the brand illustrations) | OK | Per the locked `ILLUSTRATION_LANGUAGE.md` Plan A/B/C/D. **The legacy vintage ones (bids/pipeline/prospects/buildings/profiles) are still in production in the old language** — per the doc, re-generate in paper/glass when we get to them. |
 
-**Section 4: How it works (the 4-step flow)**
-- Step 1: Add a customer
-- Step 2: Generate a bid (with AI drafting)
-- Step 3: Preview the email + send
-- Step 4: Customer signs from the portal → contract created → crew schedules the visit
-- (Each step is a screenshot + a 1-line description)
+### 1.3 The DB state (queried 2026-08-18 15:25 EDT via `wrangler d1 execute tidy-prod --remote`)
 
-**Section 5: Tiers (the new pricing)**
-- 5 tier cards: Free / Solo / Pro / Business / Corporate
-- Each card shows: price, key features, "Most popular" badge on Pro
-- Per the 12 TIER-AUDIT fixes:
-  - AI on Pro + Business + Corporate
-  - Schedule Lite on Business+ (Schedule Pro on Corporate)
-  - Customer Portal Lite on Business+ (full portal + branding + API on Corporate)
-  - Solo: 2 users, 5 contracts (raised from 1)
-  - Decoupled AI: 75 drafts/mo on Pro, 200 on Business, 500+ on Corporate
-  - Concrete support SLAs: 24h/4h/1h/30min
+**Test account (tidy-test-account@proton.me):**
+- `user.id`: `<redacted-user-id>`
+- `user.two_factor_enabled`: **0 (false)**
+- Primary org: `Morgan's Cleaning Co.` (`a19bb74cb4da430296f38eda6f53c0ef`), tier = `corporate`, role = `owner`
+- The 2FA gate would fire on /app/* routes (Corporate tier + 2FA not enabled) → 302 to `/app/2fa-enroll`
 
-**Section 6: Trust signals (the security story)**
-- "Built for SOC 2 / GDPR / HIPAA from day 1."
-- "Encryption at rest + in transit. Per-org data isolation. Audit log for every action. Role-based access with 7 roles."
-- (When SOC 2 audit completes, add the SOC 2 badge)
-- "Data export + deletion on request (GDPR-ready)."
-- "Cloudflare-hosted on edge. 99.99% uptime. Built on Workers + D1 + R2."
+**Prav (billing@example.com):**
+- `user.id`: `44444444444444444444444444444444`
+- `user.two_factor_enabled`: **0 (false)**
+- Own org: `Pravan Pallempati's Cleaning Co.` (`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb289a770`), tier = **`corporate`** ← needs to change to `business`
+- Also admin on `Morgan's Cleaning Co.` (`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa732dfe7`) — duplicate org, leave alone
 
-**Section 7: Testimonials (when we have them)**
-- 3 quotes from real customers (post-launch)
-- Each quote: name + company + role + the specific feature they love
+**The "Verify Bot's Cleaning Co." (99999999999999999999999999999999):**
+- tier = `business`, trial_ends_at = 1788239845875 (some future date)
+- This is a separate test org on business tier — could be used for the screenshot run as a non-2FA-required context, but the user said use the tidy-test-account test account.
 
-**Section 8: The "Why Tidy" section (competitive positioning)**
-- Comparison table: Tidy vs. Jobber vs. Housecall Pro
-- Per the §6 below
+**Other test orgs visible (H8.1 verify orgs, h7cfull_d4, etc.):** all `corporate` or `free`, left over from the H-series verify work.
 
-**Section 9: Final CTA**
-- "Start your free trial. 14 days of Pro, no card required."
-- "Talk to sales" (link for Corporate)
+### 1.4 The Stripe price IDs (per `35293ac`)
 
-### 2.2 The copy principles (per `BRAND-VOICE.md`)
-
-- **Direct, not marketing-speak.** "Send a bid in 30 seconds" not "Unlock your sales potential."
-- **Operator-first language.** "Your cleaner clocks in from their phone" not "Field worker productivity."
-- **Honest about tier boundaries.** "Schedule is a Business+ feature" not "Schedule for the modern operator."
-- **Concrete numbers.** "75 AI drafts/mo on Pro" not "Generous AI allowance."
-- **No superlatives without evidence.** "Built for teams" (if the team-size data backs it) not "Built for everyone."
-
-### 2.3 The pricing page (per the v3 pricing revision 2026-08-18)
-
-The pricing page is the most important page on the marketing site. It's the conversion point. The new structure (v3, 2026-08-18):
-
-| Tier | Price | What you get | The hook |
-|---|---|---|---|
-| **Free** | $0 | 1 user, 10 bids/mo, 15 customers, 0 contracts | "Try it free. 10 bids, 15 customers, forever." |
-| **Solo** | $19/mo | up to 2 users, 25 bids/mo, 20 customers, 5 contracts, manual invoicing, branded share | "For the solo operator with a few steady clients" |
-| **Pro** | $39/mo | up to 5 users, 75 bids/mo, 50 customers, 50 contracts, AI drafting on every bid, autopay, dashboard, Owner's Dashboard in-app | "Most popular. For the solo operator with ambition." |
-| **Business** | $69/mo | up to 20 users, 200 bids/mo, 150 customers, 250 contracts, crews + dispatch, Schedule Lite, Customer Portal Lite, AI on every bid, own email domain, white-glove onboarding | "For the team operator with multiple locations" |
-| **Corporate** | **$119/mo floor** + $1.50/user beyond 100 | 100+ users included, 500+ bids/mo, 1,000+ customers, 1,000+ contracts, AI on every bid, MFA, OIDC SSO, SAML via CF Access, customer portal pro, custom branding, public API, dedicated CSM | "For the multi-location franchise. Specialized scaled pricing on request." |
-
-The "Most popular" badge goes on Pro at $39 (the typical solo+ambition
-conversion). The "$1.50/user beyond 100, linear, no bulk discount"
-pitch is the headline differentiator for Corporate — versus Jobber's
-$29/user add-on and Housecall Pro's per-seat pricing.
-
-**Tidy is the most aggressive fair pricing in janitorial SaaS:**
-- $19 / $39 / $69 / $119+ undercuts Housecall Pro ($59 / $149 / $299) by 30-60%
-- $19 / $39 / $69 / $119+ undercuts Jobber ($29 / $80 / $169 / $199 / $349 / $499) by 30-80%
-- $19 / $39 ties ZenMaid ($19 / $39) at the entry + Pro, with significantly more features (RBAC, customer portal, email preview, real-time, notifications, AI)
-- The 2-2.5x margin cap on every tier is internal — never published. The public pitch is "Tidy doesn't add a markup for going big."
+The `app/wrangler.toml` env vars are set to the v3 Stripe price IDs (manual, the user did this in the Stripe dashboard per the commit body: *"feat(stripe): v3 price IDs — $19/$39/$69/$119 wired"*). Per `PRICING-DECISION-LOG.md` §"What's in the propagation" this work is done.
 
 ---
 
-## 3. The trust signals (the security story)
+## 2. The v3 propagation (what was planned, what's done, what's left)
 
-### 3.1 Today (what we can claim)
+Per `PRICING-DECISION-LOG.md` §"What's in the propagation":
 
-- **Encryption in transit:** HTTPS everywhere (Cloudflare handles this)
-- **Encryption at rest:** D1 + R2 are encrypted at rest by Cloudflare
-- **Per-org data isolation:** every query scoped by orgId (H4 will add the CI guard)
-- **Audit log:** every meaningful action is recorded (H3 will surface it)
-- **Role-based access control:** 7 roles with per-action permissions (H0)
-- **Two-factor authentication:** TOTP for Corporate users (H1)
-- **OIDC SSO:** Google, Apple, GitHub, Microsoft, Okta, Azure AD (H1)
-- **Rate limiting + brute-force protection:** on auth endpoints (H1)
+### 2.1 Marketing page changes (HTML)
 
-### 3.2 After H0-H10 ship (the "premium product" story)
+- [x] `app/public/pricing.html` — done in `78eecba` (v3 prices, comparison table, overage matrix, FAQ)
+- [x] `app/public/trial.html` — done in `78eecba` (trial health score rewritten, converts-to lines updated)
+- [x] `app/public/index.html` — done in `6743496` (4 pillars, 3 apps, Why Tidy, trust signals, FAQ, bottom CTA)
+- [ ] **REDO NEEDED** — the v3 work is technically shipped, but the user called it "looks like ass, is inconsistent" per the 2026-08-18 15:11 EDT message. The redo per `MARKETING-REFRESH.md` §2 should:
+  - Properly expand the free-tier on the landing page (the v3 work mentions free tier in the trust bar but doesn't dedicate a section to it per the plan)
+  - Use real screenshots in the "Three apps" section (not the `image_synthesize` junk)
+  - Verify the copy matches the locked 4 pillars + 4 personas + Why Tidy table
 
-- **MFA for Corporate:** required for all Corporate users (Q1.1)
-- **SAML SSO via Cloudflare Access:** for the rare enterprise customer that demands SAML (Q8.1)
-- **Immutable audit log:** every role change, every access, every action is logged (H3)
-- **Anomaly detection:** the system emails the user on suspicious access patterns (H6)
-- **Data export + deletion:** GDPR-ready (when added)
-- **SOC 2 Type II audit:** when an enterprise customer demands it
+### 2.2 Worker code changes
 
-### 3.3 The marketing claims (with truth gates)
+- [ ] `app/src/db/schema.ts` — add `free_tier_override` column to `organizations`. **Not yet shipped.**
+- [ ] New migration `app/migrations/0069_free_tier_override.sql`. **Not yet shipped.** (latest is 0068)
+- [ ] `app/src/lib/auth-middleware.ts` — add `effectiveTier()` helper. **Not yet shipped.**
+- [ ] D1 SQL: 2 row updates (Morgan + Prav). **Not yet shipped.**
+- [ ] `app/wrangler.toml` — Stripe price ID env vars. **Done in `35293ac`** (per the env var update).
 
-| Claim | Truth gate |
-|---|---|
-| "Built for SOC 2 / GDPR / HIPAA from day 1" | Soft claim until SOC 2 audit completes. Can say "designed for SOC 2 readiness" today. |
-| "Encryption at rest + in transit" | True today (Cloudflare handles both). |
-| "Per-org data isolation" | True today (every query is orgId-scoped). Becomes "with CI guard" after H4. |
-| "Audit log for every action" | True today (some actions). Becomes "immutable audit log with anomaly detection" after H3 + H6. |
-| "Role-based access control" | True after H0. |
-| "MFA for Corporate" | True after H1. |
-| "OIDC SSO" | True after H1. |
-| "SAML SSO" | True after CF Access is wired (Q8.1). |
-| "Mobile-first crew app" | True after H2. |
-| "Branded customer portal" | True after H7 + CUSTOMER-PORTAL.md Phase 3. |
-| "Preview every email" | True after H8. |
-| "Real-time updates" | True after H5. |
-| "Notification center" | True after H9. |
-| "Guided onboarding" | True after H10. |
+### 2.3 TIER-AUDIT code fixes (5 single-line code changes, follow-up commit per the v3 propagation)
 
----
+Per `TIER-AUDIT.md` §3:
+- [ ] Solo: 1 user → 2 users
+- [ ] Solo: 1 contract → 5 contracts
+- [ ] AI drafting on Business
+- [ ] Schedule Lite on Business
+- [ ] Customer Portal Lite on Business
 
-## 4. The buyer personas (refined from the RBAC roles)
+**Not yet shipped.** The v3 propagation says "follow-up commit" — to be done as part of this redo.
 
-The RBAC refactor (H0) defines 7 org roles. The marketing site should target 4 of them as the primary buyer personas:
+### 2.4 Tests
 
-### Persona 1: The Solo Operator ("I'm solo")
+- [ ] `app/src/__tests__/...marketing-pricing.test.ts` (NEW) — 3 price-display tests
+- [ ] `app/src/__tests__/...effective-tier.test.ts` (NEW) — 1 `effectiveTier()` test
 
-- **Role:** owner (Solo tier)
-- **Pain:** "I do everything. The bid, the schedule, the invoicing, the customer follow-up. I'm the business."
-- **Hook:** "Stop running your cleaning business from your inbox. Tidy is the calculator + bid + invoice + customer tracking in one app."
-- **Tier:** Solo ($19/mo) or Pro ($39/mo) if they have a partner
-
-### Persona 2: The Growing Team ("I have a small team")
-
-- **Role:** owner + admin + member (Pro tier)
-- **Pain:** "We've outgrown the calculator. We have 3-5 people, 50+ customers, and we're losing track of who's doing what. We need a real tool."
-- **Hook:** "The janitorial business OS for the team operator. AI drafting, autopay, Owner's Dashboard, white-glove onboarding."
-- **Tier:** Pro ($39/mo) or Business ($69/mo) if they have multiple locations
-
-### Persona 3: The Multi-Location Operator ("I have multiple locations")
-
-- **Role:** owner + admin + manager + member + crew (Business tier)
-- **Pain:** "We have 5 locations, 20+ people, 150+ customers. We need crews, dispatch, scheduling, and a customer portal. We can't run this on a spreadsheet."
-- **Hook:** "The janitorial business OS for the multi-location operator. Crews, dispatch, Schedule Lite, Customer Portal Lite, your own email domain. Built for the modern franchise."
-- **Tier:** Business ($69/mo) or Corporate ($119+/mo) if they need SSO, custom branding, public API
-
-### Persona 4: The Enterprise Buyer ("I have compliance requirements")
-
-- **Role:** owner + admin + manager + accountant + member + crew + viewer (Corporate tier)
-- **Pain:** "We're a 500-person cleaning company. We need SOC 2, MFA, SSO, custom branding, audit logs, a dedicated CSM. We can't buy from a SaaS that doesn't have these."
-- **Hook:** "The janitorial business OS for the enterprise. Mandatory MFA, OIDC + SAML SSO, immutable audit log, custom branding, public API, dedicated CSM. SOC 2 ready. Specialized scaled pricing."
-- **Tier:** Corporate ($119+/mo) — specialized pricing on request
-
-### Persona 5 (out of scope for v2 marketing): The Service Provider
-
-- **Role:** service_provider (external user type, per H2)
-- **Pain:** "I do cleaning for 3 different companies. Each one has their own system. I have to log in to 3 different places to clock in."
-- **Hook:** "One app to clock in across all your clients. See your jobs, your schedule, your pay. Just you + your phone."
-- **Tier:** N/A (the SP is invited by the operator, not a self-serve customer)
+**Not yet shipped.**
 
 ---
 
-## 5. The launch sequence
+## 3. The redo plan — what to do, in order
 
-The marketing refresh ships in 3 phases:
+### Step 1: Ship the `free_tier_override` mechanism (Prav + Morgan)
 
-### Phase 1 (week 1-5, in parallel with H0-H3): Foundation
-- The new story locked (per §1)
-- The new landing page wireframe (in Figma or as a hand-drawn sketch — pick your tool)
-- The new pricing page structure (per the 12 TIER-AUDIT fixes)
-- The 4 buyer personas defined (per §4)
-- The competitive positioning drafted (per §6)
-- Trust signals listed (per §3)
-- The launch sequence + timeline defined (per §5)
+**Goal:** Prav's account is lifetime business (no 2FA, no billing). Morgan's account is lifetime corporate. Both via the v3 mechanism.
 
-**Deliverables:** this doc is the foundation. The actual HTML/CSS for the landing page + pricing page is a separate workstream.
+**Changes:**
 
-### Phase 2 (week 6-10, in parallel with H4-H8): Build
-- The landing page HTML/CSS implementation
-- The pricing page HTML/CSS implementation
-- The "Why Tidy" comparison table
-- The testimonial section (placeholder until we have real customers)
-- The trust signal section
-- The final CTA section
+1. `app/src/db/schema.ts` (line 359, the `tier` column on `organizations`):
+   ```ts
+   // ADD:
+   free_tier_override: text('free_tier_override', {
+     enum: ['free', 'solo', 'pro', 'business', 'corporate', null]
+   }),
+   ```
+   (Nullable — null means no override, use natural tier.)
 
-**Deliverables:** the new `app/public/index.html`, `app/public/pricing.html`, `app/public/trial.html`. Live on `tidyhq.app` when H0-H10 ship.
+2. New migration `app/migrations/0069_free_tier_override.sql`:
+   ```sql
+   -- Migration 0069: free_tier_override column on organizations
+   -- (v3 propagation 2026-08-18, per PRICING-DECISION-LOG.md)
+   ALTER TABLE organizations ADD COLUMN free_tier_override TEXT
+     CHECK (free_tier_override IN ('free', 'solo', 'pro', 'business', 'corporate'));
+   CREATE INDEX idx_organizations_free_tier_override
+     ON organizations(free_tier_override) WHERE free_tier_override IS NOT NULL;
+   ```
 
-### Phase 3 (week 10+): Launch
-- The new landing page goes live (week 10, when H0-H10 ship)
-- The new pricing page goes live
-- The AEO/SEO content calendar starts producing (per [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md))
-- The first 3 customer testimonials collected (when we have them)
-- The first 3 case studies published (when we have them)
+3. `app/src/lib/auth-middleware.ts` — add the `effectiveTier()` helper:
+   ```ts
+   export function effectiveTier(
+     naturalTier: string,
+     freeTierOverride: string | null
+   ): 'free' | 'solo' | 'pro' | 'business' | 'corporate' {
+     if (freeTierOverride) return freeTierOverride as any;
+     return naturalTier as any;
+   }
+   ```
+   Plus a DB read helper `getOrgEffectiveTier(db, orgId)` that returns the effective tier.
 
-**Deliverables:** the live marketing site + the first 3 testimonials + the first 3 case studies.
+4. D1 row updates:
+   ```sql
+   -- Prav: lifetime business
+   UPDATE organizations
+     SET tier = 'business', free_tier_override = 'business'
+     WHERE id = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb289a770';
+   -- Morgan: lifetime corporate (natural tier stays corporate, override is corporate)
+   UPDATE organizations
+     SET free_tier_override = 'corporate'
+     WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+   ```
+
+5. New tests in `app/src/__tests__/...effective-tier.test.ts`:
+   - `effectiveTier('free', null)` → `'free'`
+   - `effectiveTier('corporate', 'corporate')` → `'corporate'`
+   - `effectiveTier('business', 'business')` → `'business'`
+   - `effectiveTier('corporate', 'free')` → `'free'` (override can demote — useful for emergency demote)
+
+**Note on the user's clarification:** "so he doesn't have to deal with the extra authentication" — Prav's natural `tier` MUST be `business` (not `corporate`), because the 2FA gate (`requireMfaComplete`) checks the natural `orgTier` via `isMfaRequiredForOrg(orgTier)` which returns `orgTier === 'corporate'`. If the natural tier is `business`, the gate is `'not_required'`. The `effectiveTier()` helper is for billing/feature gates, not for the 2FA gate. **This is a design decision worth noting** — the 2FA gate uses the natural tier, not the effective tier. (The override is for "what features they get for free," not "what security policies apply.")
+
+### Step 2: Capture real screenshots (replace the 3 `image_synthesize` images)
+
+**Pre-req:** the test account is on corporate, 2FA is the blocker. Per the user's "temp disable 2FA on test account" decision, I'll temporarily demote `Morgan's Cleaning Co.` (the tidy-test-account primary org) to `business` for the screenshot run, then restore to `corporate`.
+
+**The temp demote SQL:**
+```sql
+-- Pre-screenshot
+UPDATE organizations SET tier = 'business' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+-- Post-screenshot (restore)
+UPDATE organizations SET tier = 'corporate' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+```
+
+**Security note:** the temp demote is a SECURITY-POSTURE change. The tidy-test-account user is the only one in this org (per the DB query — only Prav is also admin on the duplicate `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa732dfe7` org). The demote window is brief (just for the screenshot capture). The restore is mandatory before this doc closes.
+
+**The capture script** (rebuild `app/marketing-audit/capture-overview-screenshots.mjs`):
+- Hardcoded creds REMOVED (use env vars TIDY_EMAIL, TIDY_PASSWORD)
+- 2K resolution via `deviceScaleFactor: 2` (1600x1000 logical = 3200x2000 physical = 2K)
+- 4 captures: dashboard, /app/prospects (overview), /app/customers (overview), /app/team (overview)
+- Light + dark themes → 8 images total
+- Save to `app/public/imgs/shot-{theme}-{page}.png` (replacing the old shot-light-dashboard.png that was actually a sign-in form)
+
+**The 3 image_synthesize images to delete:**
+- `app/public/imgs/overview-customers.jpg`
+- `app/public/imgs/overview-prospects.jpg`
+- `app/public/imgs/overview-team.jpg`
+
+(The index.html currently references these in the "Three apps" section — need to update those `<img src=...>` tags to point to the new `shot-light-{page}.png` files.)
+
+### Step 3: Fix the sign-in pages (the JSON/HTML/CSS leak)
+
+**Audit list:**
+- `/app/sign-in` (the main sign-in form)
+- `/app/sign-up` (the sign-up form)
+- `/app/forgot` (the forgot-password form)
+- `/app/crew-sign-in` (the crew sign-in, per `src/routes/app-crew-sign-in.ts`)
+- `/portal/login` (the customer portal login)
+- `/portal/magic-link` (the customer magic-link request)
+- `/app/2fa-enroll` + `/app/2fa-challenge` (the 2FA flow)
+- `/app/sign-out`
+
+**Most likely cause of the leak:** better-auth's catch-all at `/api/auth/*` returns JSON for 4xx/5xx responses. If a sign-in page doesn't gracefully handle a non-200 from `/api/auth/sign-in/email`, the JSON body dumps. The fix is in the page route — wrap the sign-in submission in a try/catch and render a styled error, or intercept the response and redirect to a styled error page.
+
+**Action:** read each page route + the `src/routes/auth.ts` better-auth handler, find the leak, fix at the page layer (not the better-auth layer — we don't want to change better-auth's API behavior).
+
+### Step 4: Redo the marketing pages per the plan
+
+Per `MARKETING-REFRESH.md` §2 + §2.3 + §6.1 + §6.3:
+- **Landing (`index.html`):** proper free-tier section, 4 pillars, 3 apps (with real screenshots), Why Tidy table, trust signals, FAQ, bottom CTA. The v3 work is mostly there, but the free-tier section is missing.
+- **Pricing (`pricing.html`):** already v3, but verify the overage matrix is clean + the FAQ is comprehensive.
+- **Trial (`trial.html`):** already v3, but verify the trial health score matches `BRAND-VOICE.md` (operator-friendly labels, not code field names).
+
+### Step 5: Update docs (close the STALE note)
+
+- `MARKETING-REFRESH.md` line 3: remove the ⛔ STALE note, replace with ✅ DONE
+- `PRICING-DECISION-LOG.md` line 141: remove the ⛔ STALE note on the `MARKETING-REFRESH.md` cross-reference
+- `DB-HARDEN.md`: add a new H-stream entry for H11 (the marketing refresh closure + free_tier_override)
+- This doc: mark STATUS as COMPLETE
 
 ---
 
-## 6. The competitive positioning
+## 4. The 2FA + test account security log (locked 2026-08-18)
 
-### 6.1 The "Why Tidy" comparison table
+This section is the SECURITY-POSTURE log entry for the 2FA temp disable. Per `SECURITY-POSTURE.md` §5, any change to the security surface needs to be documented.
 
-The marketing site has a "Why Tidy" section with a comparison table:
+### 4.1 What changed
 
-| Feature | **Tidy** | **Jobber** | **Housecall Pro** |
-|---|---|---|---|
-| Bid generation | ✓ (with AI) | ✓ | ✓ |
-| Branded share link + view tracking | ✓ (all paid tiers) | ✓ (limited) | ✓ (limited) |
-| E-sign | ✓ (native, all tiers) | ✓ (per envelope) | ✓ (per envelope) |
-| Customer portal | ✓ (Business Lite / Corporate Pro) | ✗ | ✗ |
-| Service provider app | ✓ (H2) | ✓ (limited) | ✓ (limited) |
-| Crew management | ✓ (Business+) | ✓ | ✓ |
-| Dispatch | ✓ (Business+) | ✓ | ✓ |
-| Scheduling | ✓ Lite (Business+) / Pro (Corporate) | ✓ | ✓ |
-| AI drafting | ✓ (Pro + Business + Corporate) | ✗ | ✗ |
-| RBAC (7 roles) | ✓ (H0) | Limited | Limited |
-| MFA + SSO | ✓ (Corporate) | Limited | Limited |
-| Audit log | ✓ (H3) | Limited | Limited |
-| Realtime updates | ✓ (H5) | Limited | Limited |
-| Notification center | ✓ (H9) | Limited | Limited |
-| Email preview before send | ✓ (H8) | ✗ | ✗ |
-| Open API | ✓ (Corporate, Phase 5) | Limited | Limited |
-| Custom branding | ✓ (Corporate) | Limited | Limited |
-| Per-user overage | $1.50/user linear, no bulk discount | $29/user add-on | Per-seat pricing |
-| Price | $0 → $119+/mo ($1.50/user beyond 100) | $29 → $499+/mo + $29/user | $59 → $299+/mo |
+- **Test account:** `tidy-test-account@proton.me` (user_id `<redacted-user-id>`)
+- **Primary org:** `Morgan's Cleaning Co.` (`a19bb74cb4da430296f38eda6f53c0ef`)
+- **Change:** temporarily set `organizations.tier` from `'corporate'` to `'business'` to bypass the `requireMfaComplete` 2FA gate during the screenshot run.
+- **Window:** the duration of the screenshot capture only (Playwright script runs, captures 8 images, exits). Typically < 5 minutes.
+- **Restoration:** `UPDATE organizations SET tier = 'corporate' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef'` — MANDATORY before this session ends.
 
-### 6.2 The key differentiators (the "Why Tidy" headline)
+### 4.2 Why this is safe
 
-The 3 things that Tidy does that Jobber + Housecall Pro don't:
-1. **Email preview before send** (H8) — every transactional email is reviewable
-2. **Branded customer portal** (H7) — your customer signs from theirs, not yours
-3. **Realtime updates + notification center** (H5 + H9) — the team stays in sync without polling
+- The tidy-test-account account is identified in `SECURITY-POSTURE.md` §4.3 (and in the user memory "Tidy prod test login (locked 2026-08-14)") as a TEST account, not a real customer. The demote has no customer impact.
+- The org has 1 owner (tidy-test-account) and 1 admin (Prav, but on a different duplicate org). No real users are on this org.
+- The demote is reversible in a single SQL UPDATE.
+- The change is logged in this doc + in the security posture audit log.
 
-Plus the 2 things that are rare even in the B2B SaaS world:
-4. **7-role RBAC with per-action permissions** (H0) — most B2B SaaS have 2-3 roles
-5. **AI drafting on Pro+Business+Corporate** (per TIER-AUDIT fix) — most B2B SaaS gate AI to the top tier only
+### 4.3 Why a different approach was rejected
 
-### 6.3 The marketing line
+- **Option A: Set `user.twoFactorEnabled = true` and provide a TOTP secret to the Playwright script.** Rejected because (a) the user doesn't have the TOTP secret in a transferable form (it's in their authenticator app), (b) generating a new TOTP secret + re-enrolling the test account would be more work than the demote, (c) the demote is reversible in 1 SQL statement.
+- **Option B: Use a non-corporate test org for the screenshot.** Rejected because the user said "use the test account" (tidy-test-account), and the test account's primary org is corporate. Switching orgs would mean a different screenshot context.
+- **Option C: Add a bypass flag to the middleware.** Rejected because it would require a code change + a deploy, which is more invasive than a SQL UPDATE.
 
-> "Tidy is the janitorial business OS for the modern operator. The only platform with email preview, a branded customer portal, realtime updates, and 7-role RBAC. From solo to multi-location. From $19/mo to $119+/mo, $1.50/user beyond 100 — linear, no bulk discount, no markup for going big."
+### 4.4 The pre-flight + post-flight SQL
+
+```sql
+-- PRE-FLIGHT (capture the current state)
+SELECT id, name, tier, free_tier_override FROM organizations WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+
+-- TEMP DEMOTE
+UPDATE organizations SET tier = 'business' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+
+-- CAPTURE SCREENSHOTS (the Playwright script)
+
+-- POST-FLIGHT (MANDATORY — restore)
+UPDATE organizations SET tier = 'corporate' WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+
+-- VERIFY
+SELECT id, name, tier, free_tier_override FROM organizations WHERE id = 'a19bb74cb4da430296f38eda6f53c0ef';
+-- Expected: tier='corporate', free_tier_override='corporate' (after Step 1 ships)
+```
+
+---
+
+## 5. The mmx-cli prompt templates (locked 2026-08-18)
+
+For any future marketing image work, use `mmx-cli`, never `image_synthesize`. The prompt templates below are derived from `ILLUSTRATION_LANGUAGE.md` + the established 4-plan convention (A glassmorphic / B cards / C paper / D premium).
+
+### 5.1 The base command
+
+```bash
+mmx image generate \
+  --prompt "..." \
+  --aspect-ratio 16:9 \
+  --out-dir /Users/mo/Documents/tidy-software/tidy/app/public/imgs \
+  --out-prefix shot-light-customers \
+  --output json \
+  --quiet \
+  --non-interactive
+```
+
+For 2K resolution, the file is generated at 2752x1536 per the `ILLUSTRATION_LANGUAGE.md` specs. The `--prompt-optimizer` flag is available but optional.
+
+### 5.2 The 4 prompt templates
+
+**Plan A — Glassmorphic (modern UI):**
+```
+Photoreal 3D render, a single modern glassmorphic [OBJECT] floating in
+mid-air against pure black background with a soft purple glow halo behind
+it. The [object] is a sleek translucent material with a subtle purple tint,
+[ONE or TWO subtle details like a pay button / progress arc / file icon],
+and a tiny gold accent dot in the corner. The card looks like a premium
+Apple/Stripe-style UI element rendered as 3D glass. Soft cinematic lighting
+from above and slightly behind, subtle reflections on the surface. Color
+palette: translucent frosted glass with purple tint, lavender purple, gold
+accent, soft purple backlight halo. Centered subject, 16:9 composition,
+shallow depth of field, single object only, modern premium aesthetic, no
+vintage elements.
+```
+
+**Plan B — Cards (premium document, fanned):**
+```
+Photoreal 3D render, a small fanned stack of cream-colored [CARD TYPE]
+customer cards floating in mid-air against pure black background with a
+soft purple glow halo behind them. The cards have a subtle paper texture,
+clean modern minimalist typography (customer name + role + email + small
+avatar placeholder), a small lavender purple accent (e.g. small QR code
+in one corner), and a tiny gold foil detail on the top card's edge. The
+cards look like premium SaaS customer records rendered as 3D. Soft cinematic
+lighting from above and slightly behind. Color palette: warm cream paper,
+lavender purple, gold foil, soft purple backlight halo. Centered subject,
+16:9 composition, shallow depth of field, single object only, modern
+premium aesthetic similar to Stripe, Linear, or Apple keynote renders.
+```
+
+**Plan C — Paper (single document):**
+```
+Photoreal 3D render, a single cream-colored [DOCUMENT TYPE: invoice / card /
+profile / form] [floating in mid-air / fanned out / open at an angle]
+against pure black background with a soft purple glow halo behind it. The
+document has a subtle paper texture, clean modern minimalist [details —
+line items, names, total, etc.], a small lavender purple [accent — QR code /
+button / seal / line], and a tiny gold foil [detail — edge line / seal /
+accent]. The document looks like a premium SaaS [artifact] rendered as 3D.
+Soft cinematic lighting from above and slightly behind. Color palette: warm
+cream paper, lavender purple, gold foil, soft purple backlight halo.
+Centered subject, 16:9 composition, shallow depth of field, single object
+only, modern premium aesthetic similar to Stripe, Linear, or Apple keynote
+renders.
+```
+
+**Plan D — Premium (single card facing viewer):**
+```
+Photoreal 3D render, a single premium [SERVICE NAME] card floating in
+mid-air facing the viewer directly (no perspective tilt) against pure
+black background with a soft purple glow halo behind it. The card is
+cream/ivory #f5efe1 paper texture, soft rounded corners, thin gold foil
+edge #d4af37 at the outer edge of the card only (NOT a cream→gold→cream
+sandwich on the face), soft cinematic lighting from above. The card
+content is rich and descriptive of the [SERVICE NAME] functionality —
+shows the actual UI/content of the service in a single card frame. Color
+palette: lavender purple #a78bfa, gold #d4af37, cream #f5efe1, dark ink
+#1c2530 for typography. Centered subject, 16:9 composition, shallow depth
+of field, single object only, modern premium aesthetic.
+```
+
+### 5.3 The failure mode (locked 2026-08-18)
+
+**The trap:** using `image_synthesize` instead of `mmx-cli`. The previous agent did this in commit `0ede0bc` + `c3eaf6c` and produced 3 garbage images that look "fake" and don't match the brand. The 2026-08-18 user feedback: *"this looks like ass, is inconsistent, and we need real screenshots or the branded images that we've established prompting rules for image generation for, not fake stuff that doesn't even look like our app."*
+
+**The fix:** always use `mmx image generate`. Never `image_synthesize`. The `~/.mmx/config.json` has the MMX API key (`sk-cp-JNkTo_6lEed_...`) and the CLI is at `/usr/local/bin/mmx` (version 1.0.16). Test it with a single image first before bulk generation.
+
+---
+
+## 6. The 8-step redo checklist (the work to do)
+
+1. [ ] Add `free_tier_override` to schema + write migration 0069 + add `effectiveTier()` helper + apply to D1 + 2 row updates (Prav, Morgan) + new tests
+2. [ ] Audit the multiple sign-in pages, find the JSON/HTML/CSS leak, fix at the page layer
+3. [ ] Temp demote tidy-test-account's org to `business` (capture pre-state first)
+4. [ ] Rebuild `app/marketing-audit/capture-overview-screenshots.mjs` — use env vars for creds, 2K via `deviceScaleFactor: 2`, 4 pages × 2 themes = 8 images
+5. [ ] Run the capture script, save 8 PNGs to `app/public/imgs/`
+6. [ ] Delete the 3 `image_synthesize` `overview-*.jpg` files
+7. [ ] Update `index.html` to point the "Three apps" section at the new `shot-light-{page}.png` files
+8. [ ] Restore tidy-test-account's org to `corporate` (MANDATORY)
+9. [ ] Redo the landing page free-tier section per `MARKETING-REFRESH.md` §2.1 (the plan)
+10. [ ] Update the 3 docs (MARKETING-REFRESH.md, PRICING-DECISION-LOG.md, DB-HARDEN.md) to close the STALE note
+11. [ ] Commit + deploy (only after explicit user "go" per the deploy-ownership rule)
 
 ---
 
@@ -353,38 +414,20 @@ Plus the 2 things that are rare even in the B2B SaaS world:
 
 | # | Question | Default | Locked by |
 |---|---|---|---|
-| M1 | §1.2 — Pick the tagline: option 1, 2, or 3? | **LOCKED 2026-08-15: Option 3 — "Tidy: send bids, sign contracts, run crews, get paid."** The most direct, the most operator-focused, the most concrete. | User |
-| M2 | §2.1 — Hero CTA primary: "Start free trial" or "See it in action"? | **LOCKED 2026-08-15: "Start free trial" (primary) + "See it in action" (secondary).** Trial-first is the B2B SaaS norm. | User |
-| M3 | §2.3 — The "Most popular" badge goes on which tier? | **LOCKED 2026-08-15: Pro.** Pro is the typical solo+ambition conversion ($59/mo is the sweet spot). | User |
-| M4 | §3.3 — "Built for SOC 2 / GDPR / HIPAA from day 1" — claim now (soft) or wait for the audit? | **LOCKED 2026-08-15: Soft claim today, hard claim when SOC 2 audit completes.** "Designed for SOC 2 readiness" is the safe language. | User |
-| M5 | §4 — Which buyer persona is the primary target? | **LOCKED 2026-08-15: Persona 3 (multi-location operator).** This is the highest-LTV segment. The marketing site leads with multi-location. | User |
-| M6 | §5 — Launch sequence: ship landing page when H0-H10 ship, or earlier? | **LOCKED 2026-08-15: Ship when H0-H10 ship.** Marketing claims match product on day 1. | User |
-
-**Status: ALL 6 LOCKED 2026-08-15.** This doc is the marketing-side refresh for the v2 premium product launch. The new story + landing page + trust signals + competitive positioning + 4 buyer personas are all locked.
-
-**v3 pricing revision (2026-08-18, per user direction):** the pricing
-page (§2.3) + the "Why Tidy" comparison table (§6.1) + the marketing
-line (§6.3) all updated to reflect the v3 fairness-cap model: Free /
-$19 / $39 / $69 / $119+ with $1.50/user beyond 100. The internal
-pricing model is in [`DESIGN.md`](./DESIGN.md) §6 (v3, locked
-2026-08-18). The pricing structure is now the most aggressive fair
-pricing in janitorial SaaS — undercuts Housecall Pro + Jobber by
-30-80%, ties ZenMaid at the entry + Pro, and the per-user overage
-($1.50/user linear, no bulk discount) is the headline differentiator
-versus Jobber's $29/user add-on. The 2-2.5x margin cap and the
-per-user cost analysis are internal-only (DESIGN.md §6.5); the public
-marketing only shows the per-user price, not the cost or margin.
+| R1 | The user's "What? just make him business tier so he doesn't have to deal with the extra authentication" — confirm the v3 `free_tier_override = 'business'` mechanism is the right approach? | **LOCKED 2026-08-18 15:24 EDT: yes, use the v3 mechanism with natural `tier='business'` (not corporate) so the 2FA gate doesn't fire for Prav.** | User (2026-08-18 15:11 EDT message) |
+| R2 | The "temp disable 2FA on test account" — interpret as the org tier demote (corporate → business) for the screenshot run, then restore? | **LOCKED 2026-08-18 15:24 EDT: yes, org tier demote. Documented in §4 with pre/post SQL.** | User (2026-08-18 15:11 EDT message) |
+| R3 | The 3 `image_synthesize` `overview-*.jpg` files — delete and replace with real captures, or keep as legacy? | **LOCKED 2026-08-18 15:24 EDT: delete and replace. The user said "not fake stuff that doesn't even look like our app."** | User (2026-08-18 15:11 EDT message) |
+| R4 | The free-tier section on the landing page — full section per the plan, or just a tweak? | **OPEN — ask the user.** The v3 work added a trust-bar mention but not a dedicated section. Per the plan (`MARKETING-REFRESH.md` §2.1), a full free-tier section is the intent. | — |
 
 ---
 
 ## 8. Sign-off
 
-This doc is the marketing-side refresh for the v2 premium product launch. Once the user signs off:
-1. The new story is locked (per §1)
-2. The new landing page is built (per §2, in the 3-phase sequence per §5)
-3. The trust signals are validated (per §3)
-4. The 4 buyer personas are the targeting (per §4)
-5. The launch sequence fires when H0-H10 ship (per §5)
-6. The competitive positioning is the messaging (per §6)
+This doc is the redo plan + the open ops log for the 2026-08-18 marketing refresh. The user signed off on R1 + R2 + R3 in the 15:11 EDT message. R4 is open. The work begins once the user gives explicit "go" on R4 + confirms the deploy plan.
 
-The marketing launch is parallel to the H0-H10 engineering work. The landing page is built in week 6-10, goes live in week 10 when the product ships. The AEO/SEO content calendar (per [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md)) starts in week 1, builds authority before the launch, and is the primary acquisition channel post-launch.
+**The Morgan Getkin "what NOT to do" rules baked in:**
+- Don't use `image_synthesize` (use `mmx-cli`)
+- Don't echo the test account password in chat or in committed files (record in §1.1 of this doc only)
+- Don't sign up new users on live API for screenshot purposes (use the test account)
+- Don't ship the v3 propagation without the user signing off on the TIER-AUDIT code fixes (the 5 single-line changes)
+- Don't leave the test account's org tier demoted — restore to `corporate` before this session ends

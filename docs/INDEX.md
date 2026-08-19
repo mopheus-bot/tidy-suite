@@ -1,0 +1,55 @@
+# docs/ — canonical index
+
+Single source of truth for which doc to open. Every file in this tree is either **canonical** (read this), **archive** (don't read unless looking up history), or **pending** (write it before the milestone starts).
+
+> **Reading order for a new agent/session:** PRODUCT.md → TIER-AUDIT.md → FUTURE-WORK.md → RBAC.md → M3.5-FIELD-OPS.md (the active milestone). Everything else is reference.
+
+## Canonical (read these)
+
+| Doc | Purpose | Status | Size |
+|---|---|---|---|
+| `AEO-SEO-STRATEGY.md` | Acquisition strategy (AEO + SEO content marketing). Runs in parallel with engineering. | PLAN | 28K |
+| `BETA.md` | Beta cohort plan + design-partner outreach. | in flight | 12K |
+| `BID-GENERATOR.md` | Bid Generator workspace/chat/AI spec + shipped PRs. | PR 0 + PR 1 + PR 3 shipped | 48K |
+| `BRAND-VOICE.md` | TidySuite brand voice rules — required for any public-facing copy. | v2 locked 2026-08-10 | 6K |
+| `CUSTOMER-PORTAL.md` | Customer portal Phases 1–5 spec. Phase 1 (DocuSeal wrapper) shipped. | Phase 1 shipped | 32K |
+| `DB-HARDEN.md` | H0–H10 foundation layer spec — RBAC, login, SP, audit, queryByOrg, realtime, RLS, customer role, email preview, notifications, onboarding. | H0–H10 shipped | 1016K |
+| `DESIGN.md` | Canonical design system (brand tokens, components, page structure) + pricing model (v3). | v0.8 | 193K |
+| `DOCUSEAL.md` | DocuSeal e-sign integration spec + native e-sign v2 plan. | shipped 2026-08-12 | 22K |
+| `FUTURE-WORK.md` | Future-milestone umbrella: 6 gaps, M0–M5 status, post-launch revenue review trigger. | PLAN | 17K |
+| `IA-V3.md` | V3 information architecture + topnav + popup pattern (canonical for V3 surfaces). | DRAFT v0.9 | 291K |
+| `ILLUSTRATION_LANGUAGE.md` | Illustration style guide for product mockups. | (no header) | 12K |
+| `INDEX.md` | This file. | (meta) | 3K |
+| `MARKETING-REFRESH.md` | Marketing refresh: story, landing, trust signals, competitive positioning. | (current) | 28K |
+| `M3.5-FIELD-OPS.md` | **Active spec.** Field-ops UX: drag-and-drop dispatch, photos, GPS, route opt, team settings. | Q1–Q14 locked 2026-08-19 | 43K |
+| `PRODUCT.md` | Canonical v1 scope + phasing + open questions + risks. | v1 in build | 23K |
+| `RBAC.md` | Role model (7 roles) + capability matrix (41 caps). H0. | SHIPPED 2026-08-15 | 43K |
+| `SECURITY-POSTURE.md` | Security controls (2FA, rate limits, secrets, audit). | (no header) | 16K |
+| `TIER-AUDIT.md` | Tier-to-feature matrix + pricing jump review + customer role + per-org-required pattern. | PLAN | 42K |
+| `UI-UX-ROADMAP.md` | V2 M2+ design surface (dashboards, role chips, capability matrix, email preview, notifications, onboarding). | PLAN, locked | 40K |
+| `V2-M3-SCHEDULING-TIMEKEEPING.md` | M3 schema spec (schedule_entries, time_entries, crews, geofence). Schema shipped in v2 M1 PR3. | schema shipped; field-ops in M3.5 | 19K |
+
+**Total canonical: 20 docs (~1.85MB).**
+
+## Archived (`archive/2026-08-closed-sessions/`, historical only)
+
+Don't open unless you're looking up historical context. **Total archived: 10 docs (~375KB).**
+
+| Doc | Why archived |
+|---|---|
+| `archive/2026-08-closed-sessions/A11Y-SWEEP.md` | Passes 1–13 shipped; new passes go in IA-V3.md |
+| `archive/2026-08-closed-sessions/BID-GENERATOR-pr1-polish-history.md` | PR 1 polish history (per-commit changelog) |
+| `archive/2026-08-closed-sessions/DASHBOARD-V2.md` | Dashboard refresh shipped 2026-08-12 |
+| `archive/2026-08-closed-sessions/LLM-SHIFT-PLAN.md` | Levels 1+2 shipped; Level 3 lives in BID-GENERATOR.md |
+| `archive/2026-08-closed-sessions/MARKETING-REFRESH.md` | Pre-redo version (root `MARKETING-REFRESH.md` is current) |
+| `archive/2026-08-closed-sessions/NAV-RESTRUCTURE.md` | V2 topnav shipped; superseded by V3 in IA-V3.md |
+| `archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md` | v2→v3 decision audit trail |
+| `archive/2026-08-closed-sessions/PRICING-V2.md` | Pre-v3 pricing baseline; canonical in DESIGN.md §6 |
+| `archive/2026-08-closed-sessions/V2-M1.md` | M1 milestone complete; per-PR changelog kept for history |
+| `archive/2026-08-closed-sessions/V2-PLAN.md` | M0–M5 milestone map superseded by FUTURE-WORK.md |
+
+## Future specs to write (per FUTURE-WORK.md §1.5)
+
+- `M2-MOBILE-BIDDING.md` — mobile-first bidding mode. **Trigger:** H0–H8 ~50% done.
+- `M4-CHECKLISTS-INSPECTIONS.md` — checklists + inspections + native iOS shell. **Trigger:** M2 ~50% done.
+- `M5` — TBD (advanced CRM / automation / AI assistant / multi-org dashboard).
