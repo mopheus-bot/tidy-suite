@@ -191,10 +191,12 @@ export async function computeTrialHealth(
 
 /**
  * Whether the "Draft with AI" button is available on a given tier.
- * Locked 2026-08-11: AI is Pro+ only (Pro and Corporate). Free, Solo,
- * and Business do not have AI drafting. The route layer checks this
+ *
+ * Per the v3 pricing revision (2026-08-18) + TIER-AUDIT.md §3.1:
+ * AI drafting is available on Pro, Business, and Corporate. Free
+ * and Solo do not have AI drafting. The route layer checks this
  * BEFORE the cap check and returns 403 ("AI not available on this
- * tier") for non-Pro/Corporate orgs.
+ * tier") for non-Pro/Business/Corporate orgs.
  *
  * See PRICING-DECISION-LOG.md §3.1 and LLM-SHIFT-PLAN.md
  * "Tier-based metering (v2 — revised 2026-08-11)".
@@ -202,15 +204,19 @@ export async function computeTrialHealth(
 export function isAiDraftingAvailableForTier(
   tier: 'free' | 'solo' | 'pro' | 'business' | 'corporate' | string | null | undefined,
 ): boolean {
-  return tier === 'pro' || tier === 'corporate';
+  return tier === 'pro' || tier === 'business' || tier === 'corporate';
 }
 
 /**
  * Tier-based monthly limit for the "Draft with AI" button.
  * Locked 2026-08-11: the cap is the tier's bid count, not a separate
- * monthly AI allowance. Pro=75 (tied to 75 bids/mo), Corporate=500
- * (tied to 500 bids/mo). Free/Solo/Business return 0 (locked out —
- * see `isAiDraftingAvailableForTier`).
+ * monthly AI allowance. Pro=75 (tied to 75 bids/mo), Business=200
+ * (tied to 200 bids/mo), Corporate=500 (tied to 500 bids/mo).
+ * Free/Solo return 0 (locked out — see `isAiDraftingAvailableForTier`).
+ *
+ * Updated 2026-08-19 (v3 propagation, TIER-AUDIT.md §3.1): Business
+ * now gets AI drafting at its bid cap (was 0). The per-minute burst
+ * limit (5 drafts/min) still applies on top of the monthly cap.
  *
  * The cap is enforced by the /api/bids/draft-with-llm route layer.
  * This function returns the limit for a given tier; the route
@@ -220,9 +226,9 @@ export function llmMonthlyLimitForTier(tier: 'free' | 'solo' | 'pro' | 'business
   switch (tier) {
     case 'free':      return 0;
     case 'solo':      return 0;
-    case 'pro':       return 75;  // tied to Pro's bid count
-    case 'business':  return 0;
-    case 'corporate': return 500; // tied to Corporate's bid count
+    case 'pro':       return 75;   // tied to Pro's bid count
+    case 'business':  return 200;  // tied to Business's bid count (v3)
+    case 'corporate': return 500;  // tied to Corporate's bid count
     default:          return 0;    // unknown tier — treat as locked
   }
 }

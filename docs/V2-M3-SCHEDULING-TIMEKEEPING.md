@@ -1,16 +1,27 @@
 # V2-M3 — Scheduling + Timekeeping (without PWA)
 
-> **Status (2026-08-13):** Spec signed off (user 2026-08-11 — "everything
+> **Status (2026-08-19):** **Partially shipped.** The schema (schedule_entries
+> + crew_id + crew_membership_history + recurring materialization) shipped
+> in v2 M1 PR3 (2026-08-14). The `requireTier('corporate')` gate on
+> `app/src/routes/schedule.ts` was moved to `requireTier('business')` on
+> 2026-08-19 (per TIER-AUDIT §3.2 + the v3 pricing revision 2026-08-18).
+> What is **NOT** shipped: drag-and-drop scheduling UX, daily dispatch
+> route optimization, 5-member crew cap, before/after photos, GPS check-in.
+> Those land in **`M3.5-FIELD-OPS.md`** (spec pending, target build after
+> the 2026-08-19 doc-drift cleanup PR ships).
+>
+> **Status (2026-08-13, prior):** Spec signed off (user 2026-08-11 — "everything
 > else is god, let's get it built"). All 12 open questions answered. Q9
-> tier-gate locked: Corporate only. **Build deferred** — M3 is a ~2.5-week
-> engineering effort, not in current sprint scope. M3 is the first crew-side
-> feature; the trigger to start is "paying users asking for it" per
-> `V2-PLAN.md` §Stage B gate, not a calendar date.
+> tier-gate locked: **Business+** (was Corporate-only; loosened in v3 pricing
+> revision 2026-08-18 per TIER-AUDIT §3.2). Build partially deferred — M3
+> is a ~2.5-week engineering effort, the schema layer shipped in v2 M1 PR3,
+> the field-ops UX layer lands in M3.5.
+>
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `V2-PLAN.md` (M3 in the v2 roadmap) · `PRICING-V2.md`
 > (tier gating — see stub at the same path; canonical in `DESIGN.md` §6.1)
 > · `DESIGN.md` §6.1 (current tier table) · `PRODUCT.md` §4 (feature inventory)
-> · `AGENTS.md` (repo rules)
+> · `AGENTS.md` (repo rules) · `M3.5-FIELD-OPS.md` (pending — the field-ops UX spec)
 > **Scope:** scheduling + timekeeping for crews, mobile-web (no PWA shell,
 > no native iOS). ~2.5 weeks of engineering. The first crew-side feature.
 

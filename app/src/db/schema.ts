@@ -375,6 +375,31 @@ export const organizations = sqliteTable('organizations', {
   freeTierOverride: text('free_tier_override', {
     enum: ['free', 'solo', 'pro', 'business', 'corporate']
   }),
+  // v3 strict-policy toggles (migration 0070, 2026-08-19). The
+  // "per-org-required" pattern: strict-policy features (photos
+  // required, GPS required, MFA exemption, future strict policies)
+  // are AVAILABLE by default and can be REQUIRED per-org via a
+  // toggle here. See `app/src/lib/org-features.ts` for the typed
+  // shape + the validator. JSON column (not separate columns per
+  // flag) for forward-compat: new flags are a config + a code
+  // change, not a schema migration.
+  //
+  // Known keys (locked 2026-08-19):
+  //   - mfa_exempt: true = the org bypasses the 2FA gate even on
+  //     Corporate. Used for the TidySuite test org (Morgan's
+  //     Cleaning Co.) so smoke tests don't need the temp-demote
+  //     dance. Set by the migration's UPDATE.
+  //   - photos_required, photos_required_kinds, gps_required,
+  //     clock_in_lead_only: read by the M3.5 build. Default
+  //     to false everywhere; opt-in per org.
+  //
+  // SECURITY: the 2FA exemption is the only flag that's set
+  // at the migration level. The other flags are read by the
+  // M3.5 build but their values default to false. A future
+  // flag is added by: (a) add to KNOWN_KEYS in
+  // `app/src/lib/org-features.ts`, (b) add the check in the
+  // route layer, (c) add the UI toggle in Org Settings.
+  features: text('features', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
   // ISO epoch ms. Set on org creation to (now + 14 days). The cron job
   // expires the trial at this time, falling the org back to `free`.
   trialEndsAt: integer('trial_ends_at', { mode: 'timestamp_ms' }),

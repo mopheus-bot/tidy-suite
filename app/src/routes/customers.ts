@@ -21,6 +21,7 @@ import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
 import { extractZip } from '../lib/zip';
+import { enforceTierCap, getOrgEffectiveTier } from '../lib/tier-limits';
 
 const customers = new Hono<AppContext>();
 
@@ -161,6 +162,22 @@ customers.post('/', async (c) => {
   const org = c.get('org');
   const now = new Date();
   const id = generateId();
+
+  // v3 propagation (2026-08-19) — enforce the per-tier customer
+  // cap (TIER-AUDIT.md §2.1 row 38 + TIER-LIMITS.md). Free=15,
+  // Solo=20, Pro=50, Business=150, Corporate=unlimited. The cap
+  // is LIFETIME (not per-month) — once an org creates 15 customers
+  // on Free, they're at the cap until they upgrade or delete.
+  // The cap uses the EFFECTIVE tier (natural + free_tier_override)
+  // so internal TidySuite team accounts with an override get the
+  // right limit. Returns 402 with the current/limit so the UI
+  // can surface "You've used X of Y customers on the <tier> tier.
+  // Upgrade to add more."
+  const tier = await getOrgEffectiveTier(db, org.id);
+  const cap = await enforceTierCap(db, org.id, tier, 'customers');
+  if (!cap.allowed) {
+    return c.json(cap.response, 402);
+  }
 
   await db.insert(schema.customers).values({
     id,

@@ -38,6 +38,21 @@ import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
  * Corporate tier, optional for all other tiers. Returns true
  * iff the org tier is 'corporate'.
  *
+ * v3 strict-policy update (2026-08-19): an org can opt out
+ * of the MFA gate via `org.features.mfa_exempt = true` (per
+ * the per-org-required pattern, locked 2026-08-19 per user
+ * direction). The exemption is for INTERNAL TidySuite team
+ * accounts (the test org) — it lets the test account be on
+ * Corporate tier without the 2FA gate firing, so smoke tests
+ * don't need the temp-demote dance described in
+ * `MARKETING-REFRESH-REDO-2026-08-18.md` §4.
+ *
+ * The function signature still takes only the tier (pure).
+ * The caller (the `requireMfaComplete` middleware in
+ * `auth-middleware.ts`) is responsible for reading
+ * `org.features` and short-circuiting on the exemption. This
+ * keeps this module's helpers pure.
+ *
  * Defensive: a null/undefined tier is treated as 'free' (not
  * required). Better-auth doesn't write the org tier, so a
  * corrupt / missing org falls into the "no MFA required"

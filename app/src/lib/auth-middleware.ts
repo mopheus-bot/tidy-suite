@@ -30,6 +30,7 @@ import * as schema from '../db/schema';
 import type { Env } from './env';
 import { isMfaRequiredForOrg, enrollmentStatus, type EnrollmentStatus } from './auth-mfa';
 import { renderAuthRequiredPage, wantsHtml } from './auth-required-page';
+import { isMfaExempt, safeParseOrgFeatures } from './org-features';
 
 export type SessionUser = {
   id: string;
@@ -582,13 +583,14 @@ export function requireTier(min: Tier): MiddlewareHandler<AppContext> {
     if (!org) {
       return c.json({ error: 'unauthorized', message: 'Sign in first.' }, 401);
     }
-    const db = getDb(c.env.DB);
-    const row = await db
-      .select({ tier: schema.organizations.tier })
-      .from(schema.organizations)
-      .where(eq(schema.organizations.id, org.id))
-      .limit(1);
-    const tier = (row[0]?.tier ?? 'free') as Tier;
+    // v3 propagation (2026-08-19) — use the EFFECTIVE tier
+    // (natural tier + free_tier_override) so orgs with an override
+    // (e.g. internal TidySuite team accounts) get the right gate.
+    // Before this fix, the raw natural tier was read and an org
+    // with `tier='free'` + `free_tier_override='corporate'` would
+    // fail any `requireTier('business')` check even though the
+    // override is meant to grant those features.
+    const tier = await getOrgEffectiveTier(getDb(c.env.DB), org.id);
     if (!hasTierAtLeast(tier, min)) {
       return c.json(
         {
@@ -832,6 +834,7 @@ export const requireMfaComplete: MiddlewareHandler<AppContext> = async (c, next)
       .select({
         twoFactorEnabled: schema.user.twoFactorEnabled,
         tier: schema.organizations.tier,
+        features: schema.organizations.features,
       })
       .from(schema.user)
       .innerJoin(schema.members, eq(schema.members.userId, schema.user.id))
@@ -840,16 +843,29 @@ export const requireMfaComplete: MiddlewareHandler<AppContext> = async (c, next)
       .limit(1);
     twoFactorEnabled = rows[0]?.twoFactorEnabled ?? false;
     orgTier = rows[0]?.tier ?? null;
+    // v3 strict-policy (2026-08-19) — check the per-org MFA
+    // exemption. The TidySuite test org (Morgan's Cleaning Co.)
+    // has `features.mfa_exempt = true` so smoke tests don't
+    // need the temp-demote dance. See migration 0070 +
+    // `app/src/lib/org-features.ts`.
+    if (isMfaExempt(safeParseOrgFeatures(rows[0]?.features))) {
+      await next();
+      return;
+    }
   } else {
     // twoFactorEnabled was pre-loaded; we still need the org
     // tier (not on the SessionUser — it's a per-org field).
     const db = getDb(c.env.DB);
     const rows = await db
-      .select({ tier: schema.organizations.tier })
+      .select({ tier: schema.organizations.tier, features: schema.organizations.features })
       .from(schema.organizations)
       .where(eq(schema.organizations.id, org.id))
       .limit(1);
     orgTier = rows[0]?.tier ?? null;
+    if (isMfaExempt(safeParseOrgFeatures(rows[0]?.features))) {
+      await next();
+      return;
+    }
   }
 
   const gate: EnrollmentStatus = enrollmentStatus(orgTier, twoFactorEnabled);
