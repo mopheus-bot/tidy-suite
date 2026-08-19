@@ -649,6 +649,18 @@ export function dispatchRealtimeScript(): string {
       if (ev.payload.jobId) {
         flipEntryCardStatus(ev.payload.jobId, 'completed');
       }
+    } else if (ev.type === 'schedule_entry_updated' && ev.payload && ev.payload.entryId) {
+      // v2 M3.5 (2026-08-19) — dispatch drag-and-drop live update.
+      // Another dispatch viewer just reassigned or time-shifted
+      // a job. The card's position (column + Y) is server-rendered,
+      // so the live update is a quick reload (the D1 query is
+      // cheap). The debounce ensures multiple rapid edits don't
+      // thrash the page — they batch into one reload.
+      // Per DB-HARDEN.md §5.11 + M3.5 §1.1.
+      if (window.__dispatchDebounceTimer) clearTimeout(window.__dispatchDebounceTimer);
+      window.__dispatchDebounceTimer = setTimeout(function () {
+        window.location.reload();
+      }, 400);
     }
   });
 

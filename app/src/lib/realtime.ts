@@ -72,7 +72,14 @@ export type RealtimeEventType =
   // subscribes to it + updates the unread count live.
   // The payload is the minimum the bell icon needs to update
   // the count + prepend the new notification to the dropdown.
-  | 'notification_created';
+  | 'notification_created'
+  // v2 M3.5 (2026-08-19) — dispatch board updates.
+  // The M3.5 dispatch drag-and-drop PATCH publishes this event
+  // when a schedule entry's crew, time, or crewId changes. The
+  // dispatch page subscribes + updates the affected card in
+  // place (the page reload is a fallback; the live update is the
+  // primary path for the OTHER dispatch viewers in the same org).
+  | 'schedule_entry_updated';
 
 /**
  * The payload shape per event type. Adding a new event
@@ -100,6 +107,14 @@ export interface EventPayloadMap {
   //     NOTIFICATION_ICONS map is the source of truth — the client
   //     uses the same map to render the icon)
   notification_created: { notificationId: string; userId: string; notificationType: string };
+  // v2 M3.5 (2026-08-19) — dispatch board live update payload.
+  // The dispatch page subscribes via dispatchRealtimeScript and
+  // uses entryId to find the matching card, then re-PATCHes the
+  // card's data-* attrs (crewUserId, startAt, endAt, crewId) so
+  // the column + the time position reflect the new state on
+  // other viewers' screens. crewId is null for the "Unassigned"
+  // swimlane drop.
+  schedule_entry_updated: { entryId: string; crewUserId: string; startAt: number; endAt: number; crewId: string | null };
 }
 
 /**
