@@ -526,6 +526,13 @@
       "when": 1787159796492,
       "tag": "0074_route_optimizations",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1787177223292,
+      "tag": "0075_email_log_team_types",
+      "breakpoints": true
     }
   ]
 }

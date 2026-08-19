@@ -46,8 +46,9 @@ import {
 // are owner-only. See CAPABILITY_MATRIX in app/src/lib/permissions.ts.
 import { requireCapability } from '../lib/permissions';
 import { recordEvent } from '../lib/usage-events';
+import { trySendEmail } from '../lib/email';
+import { teamInvite } from '../lib/email-templates';
 import { enforceTierCap, getOrgEffectiveTier } from '../lib/tier-limits';
-import { compose, outboundNextPage } from '../lib/outbound-actions';
 
 // =============================================================================
 // Helpers
@@ -205,67 +206,98 @@ invites.post('/', requireCapability('members.invite'), async (c) => {
   const base = c.env.BETTER_AUTH_URL || 'https://tidyhq.app';
   const acceptUrl = `${base}/invite/${token}`;
 
-  // Look up the org name + tier for the email body + the H8.4
-  // tier-aware redirect destination. The tier field is added by
-  // the H8.4 work (was just `name` in H8.3).
+  // Look up the org name for the email body. The team-invite
+  // call site is the deliberate exception to the H8.3
+  // "every outbound goes through compose + preview page"
+  // pattern: the roster's invite popup UI already shows the
+  // email + role + explicit "Send invite" CTA, with no body
+  // to edit, so the preview-and-send step adds no value here.
+  // Sending directly from the popup keeps the JS fetch path
+  // working (fetch can't distinguish a server-303 redirect from
+  // the final 200 — the popup was reporting "Failed" for every
+  // invite because the H8.3 swap returned 303). The other H8.3
+  // call sites (bidSent, invoiceReminder, lostBidReengage, etc.)
+  // keep the compose + preview pattern — only teamInvite
+  // bypasses it.
   const orgRow = await db
-    .select({ name: schema.organizations.name, tier: schema.organizations.tier })
+    .select({ name: schema.organizations.name })
     .from(schema.organizations)
     .where(eq(schema.organizations.id, orgId))
     .limit(1);
   const orgName = orgRow[0]?.name ?? 'your org';
-  const orgTier = (orgRow[0]?.tier ?? 'free') as 'free' | 'solo' | 'pro' | 'business' | 'corporate';
 
-  // v2 M2+ H8.3 (2026-08-17) — compose a draft `outbound_emails`
-  // row for the H8 preview page. The team-invite call site no
-  // longer sends the email directly; it composes a draft + 302s
-  // the operator to the preview page. The operator reviews +
-  // edits + sends via the H8.2 polish's preview page.
-  //
-  // H8.3 v1 limitation: the `customer_created` usage event fires
-  // here (BEFORE the 302). If the operator cancels on the
-  // preview, the event still fires (the invite was created).
-  // H8.3.x polish: defer the event to the preview page's send
-  // handler.
-  const fromAddress = c.env.RESEND_FROM ?? 'Tidy <hello@tidyhq.app>';
-  const composeResult = await compose(
-    { db, env: c.env, orgId, userId: me.id },
-    {
-      template: 'teamInvite',
-      toAddress: body.email,
-      fromAddress,
-      variables: {
-        inviterName: me.name,
-        orgName,
-        role,
-        acceptUrl,
-        expiresInDays: INVITE_TTL_DAYS,
-      },
-    },
-  );
-  if (!composeResult.ok) {
-    return c.json(
-      { error: composeResult.error, message: composeResult.message },
-      composeResult.error === 'unknown_template' ? 400 : 500,
-    );
-  }
-  const draftId = composeResult.id;
-
-  // Instrumentation.
-  await recordEvent(c.env.DB, {
-    orgId,
-    userId: me.id,
-    type: 'customer_created', // (no "invite_sent" event type yet; closest signal)
-    metadata: { source: 'team_invite', inviteId: id, role, email: body.email, draftId },
+  // Render the template + fire-and-forget the email. The
+  // operator gets the acceptUrl back in the response so they
+  // can copy it if the email send fails.
+  const tpl = teamInvite({
+    inviterName: me.name,
+    orgName,
+    role,
+    acceptUrl,
+    expiresInDays: INVITE_TTL_DAYS,
+  });
+  const emailResult = await trySendEmail(c.env, {
+    to: body.email,
+    subject: tpl.subject,
+    html: tpl.html,
+    text: tpl.text,
+    tags: [{ name: 'type', value: 'team_invite' }],
   });
 
-  // 302 to the H8 preview page. The destination is tier-aware
-  // (H8.4 — outboundNextPage()): Pro+ orgs get the full preview;
-  // Free + Solo orgs get the slim confirm page. The operator
-  // reviews the invite + sends. The acceptUrl is also embedded
-  // in the draft's variables — the preview page can show it for
-  // reference.
-  return c.redirect(outboundNextPage(orgTier, draftId), 303);
+  // Write the email_log row + the email_sent usage event so
+  // the audit trail + trial-health score both see the invite
+  // was sent. The H8.3 swap only wrote an outbound_emails draft
+  // row (status='draft') and never fired any send event — the
+  // team-invite path had drifted to the point where a real
+  // sent invite never showed up in Outbound history. This is
+  // the canonical post-send shape: email_log row + email_sent
+  // event, mirroring what the preview page's send handler does
+  // for every other template.
+  if (emailResult) {
+    const nowSent = new Date();
+    await db.insert(schema.emailLog).values({
+      id: generateId(),
+      orgId,
+      customerId: null,
+      prospectId: null,
+      bidId: null,
+      type: 'team_invite',
+      subject: tpl.subject,
+      resendMessageId: emailResult.id,
+      sentAt: nowSent,
+    });
+    await recordEvent(c.env.DB, {
+      orgId,
+      userId: me.id,
+      type: 'email_sent',
+      metadata: {
+        source: 'team_invite',
+        inviteId: id,
+        role,
+        email: body.email,
+        provider: emailResult.provider,
+      },
+    });
+  }
+
+  return c.json(
+    {
+      invite: serializeInvite({
+        id,
+        orgId,
+        email: body.email,
+        role,
+        token,
+        invitedBy: me.id,
+        expiresAt,
+        acceptedAt: null,
+        acceptedBy: null,
+        createdAt: now,
+      }),
+      acceptUrl, // Returned so the operator can copy it if email fails.
+    },
+    201
+  );
 });
 
 // GET /api/orgs/:id/invites — list pending invites
@@ -480,6 +512,32 @@ members.delete('/:userId', requireCapability('members.remove'), async (c) => {
   }
 
   await deleteByOrg(db, schema.members, orgId).where(and(eq(schema.members.orgId, orgId), eq(schema.members.id, targetRow.id)));
+
+  // Audit trail (team-invite carve-out, migration 0075 — 2026-08-19):
+  // write a row to email_log with type='team_remove'. The subject
+  // is the removed member's email + role for the Outbound audit
+  // reader UI. There's no email to send (the user knows they were
+  // removed — no notification fires here), but the audit row
+  // preserves the event for the per-org chronological history the
+  // same way team_invite does for successful invites.
+  const removedMemberUserRow = await db
+    .select({ email: schema.user.email, name: schema.user.name })
+    .from(schema.user)
+    .where(eq(schema.user.id, targetUserId))
+    .limit(1);
+  const removedEmail = removedMemberUserRow[0]?.email ?? targetUserId;
+  const removedName = removedMemberUserRow[0]?.name ?? null;
+  await db.insert(schema.emailLog).values({
+    id: generateId(),
+    orgId,
+    customerId: null,
+    prospectId: null,
+    bidId: null,
+    type: 'team_remove',
+    subject: `Removed ${removedName ? removedName + ' ' : ''}<${removedEmail}> (was ${targetRow.role})`,
+    resendMessageId: null,
+    sentAt: new Date(),
+  });
 
   // If the operator removed themselves, switch to another org they belong
   // to. (Don't bother if the request was via API; the page reloads and
