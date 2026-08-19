@@ -253,6 +253,41 @@
       "when": 1763200002000,
       "tag": "0045_permission_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1787159757719,
+      "tag": "0070_organizations_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1787159793492,
+      "tag": "0071_buildings_geocoded_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1787159794492,
+      "tag": "0072_crews_size_override",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1787159795492,
+      "tag": "0073_job_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1787159796492,
+      "tag": "0074_route_optimizations",
+      "breakpoints": true
     }
   ]
 }
