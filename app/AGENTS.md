@@ -40,8 +40,8 @@ See `../docs/PRODUCT.md` for the canonical v1 scope, phasing, and open questions
 
 The pricing surface lives in two places: the marketing page
 (`app/public/pricing.html`) and the canonical design doc
-(`../docs/PRICING-V2.md`). Tier limits and the metering model are
-captured in **`../docs/PRICING-DECISION-LOG.md`** (created 2026-08-11).
+(`../docs/archive/2026-08-closed-sessions/PRICING-V2.md`). Tier limits and the metering model are
+captured in **`../docs/archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md`** (created 2026-08-11).
 
 **v2 pricing model locked 2026-08-11. Session closed 2026-08-11
 07:30 EDT.** Three open decisions resolved + full propagation shipped:
@@ -55,23 +55,23 @@ captured in **`../docs/PRICING-DECISION-LOG.md`** (created 2026-08-11).
   comparison section on `pricing.html` is still "TidySuite vs
   DocuSign" (fair pricing comparison), but the underlying
   provider is DocuSeal, not DocuSign. Native e-sign remains the
-  v2 plan. See `../docs/PRICING-DECISION-LOG.md` §1a and
+  v2 plan. See `../docs/archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md` §1a and
   `../docs/DOCUSEAL.md`.
 - Recurring contracts: capped per tier (Solo 1 / Pro 50 / Business
   250 / Corporate 1,000+ with "on request" disclaimer).
 
 **Before touching pricing copy, code, or limits:**
 
-1. Read `../docs/PRICING-DECISION-LOG.md` first — the status header
+1. Read `../docs/archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md` first — the status header
    and §1 "Known gaps" tell you what's resolved and what's deferred.
-2. Read `../docs/PRICING-V2.md` for the canonical rationale + tier
+2. Read `../docs/archive/2026-08-closed-sessions/PRICING-V2.md` for the canonical rationale + tier
    tables. The Corporate "+" floor rule is documented in §"Decisions
    locked" and in `PRICING-DECISION-LOG.md` §2a.
 3. Cross-check the marketing page tier cards, the comparison table,
    the "Why these prices" section, the "TidySuite e-sign vs DocuSign"
    section, AND the FAQ — they all need to stay in sync. FAQ drift
    is the most common bug.
-4. Read `../docs/LLM-SHIFT-PLAN.md` §"Tier-based metering (v2 —
+4. Read `../docs/archive/2026-08-closed-sessions/LLM-SHIFT-PLAN.md` §"Tier-based metering (v2 —
    revised 2026-08-11)" for the LLM metering model. The cap is the
    tier's bid count, not a separate monthly allowance.
 5. Read `../docs/DESIGN.md` §6.1 (canonical tier table) and §20

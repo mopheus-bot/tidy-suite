@@ -1419,7 +1419,7 @@ V3 ships a small set of keyboard shortcuts. Power users will learn them; casual 
 
 ## 13. Cross-references
 
-- `NAV-RESTRUCTURE.md` — V2. URL hierarchy, popup pattern, inline edit, form-parity, sub-nav pill bar. **Superseded by V3 for the topnav shape only.** §§2-5, 6a, 3.7 of NAV-RESTRUCTURE.md still apply.
+- `archive/2026-08-closed-sessions/NAV-RESTRUCTURE.md` — V2. URL hierarchy, popup pattern, inline edit, form-parity, sub-nav pill bar. **Superseded by V3 for the topnav shape only.** §§2-5, 6a, 3.7 still apply.
 
 
 ## 14. Implementation status (per-PR changelog)
