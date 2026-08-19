@@ -4815,3 +4815,61 @@ The H9.5 follow-up wires up the 7 trigger sources that were deferred from the H9
 
 ```
 
+
+---
+
+### 12.7 H9.3 IIFE-wrapper fix + H5.7.4 portal pill gate + tier-card "coming in v2" removal — SHIPPED + DEPLOYED 2026-08-19 (commit `a0c4c63`, Worker `dc71a05e-…`)
+
+**Scope (per user direction 2026-08-19 ~17:00 EDT):** three related UI bugs shipped together because they share the same root cause — incomplete polish around the V3 shell pattern.
+
+**Bug 1 — `notificationBellScript()` IIFE leaked as visible text on every `/app/*` page (the big one).**
+
+The H9.3 work (commit `a1a7099`, 2026-08-18) shipped the topbar bell + dropdown + H5 Realtime live update. The `notificationBellScript()` helper returned the IIFE content directly with no `<script>` wrapper — the source-read test at `__tests__/v2-m2-plus-h9-3-notification-bell.test.ts` validated the IIFE body but did NOT validate that the return template was wrapped in `<script>...</script>`.
+
+`page.ts`'s `renderShell` emits the helpers AFTER the main shell script's `</script>` (line 10841 closes the big script; lines 10842-10843 emit `${topbarPillScript()}` + `${notificationBellScript()}` as bare HTML). `topbarPillScript()` returns its own `<script>` wrapper (correct), so its IIFE parses as a script block. `notificationBellScript()` did NOT — so its 120-line IIFE rendered as **visible text in the body** on every signed-in `/app/*` page. The user reported "I see unfinished pages + CSS at the bottom on every page" — the "CSS" was the IIFE text rendered as plain HTML (the `(function() { var wrap = document.querySelector('[data-bell-wrap]'); ...`) appearing in the body).
+
+**Why nothing caught it:** `tsc --noEmit` clean (the template literal is opaque to TS), 2552/2552 tests pass, the deployed Worker compiles, the bell's HTML still renders correctly. Only a visual check (or a body-text sweep) catches the leak.
+
+**Fix:** wrap `notificationBellScript()` return in `<script>...</script>` (mirroring `topbarPillScript()`). Two lines added (`<script>` before the IIFE, `</script>` after). The IIFE runs as expected on every signed-in `/app/*` page.
+
+**Bug 2 — `renderPortalShell` rendered the realtime topbar pill on `/portal/login`.**
+
+`renderPortalShell` in `lib/portal-render.ts` unconditionally rendered the pill + its IIFE. The pill tried to open an SSE connection to `/api/realtime/stream` on the unauthenticated customer login surface — no session cookie, no `/portal` access — and showed "Connecting…" forever. On a customer-facing login page, the visible pill with a "Connecting…" state is wrong UX (the customer isn't logged in; they don't need a live-update indicator).
+
+**Why nothing caught it:** the H5.7.3 work (which extended the pill to the customer portal via `renderPortalShell`) focused on the authenticated case. The H5.7.3 source-read tests check that the pill is rendered inside `.topbar` + that the IIFE is inlined — but they don't check whether the pill renders on unauthenticated surfaces.
+
+**Fix:** gate the pill + the IIFE on `orgName` (a proxy for "customer is signed in"). The login page (`renderLoginPage`) + the customer settings sub-pages pass `orgName: null` per the existing convention; the dashboard / bids / invoices / services / messages surfaces pass `orgName` (a real string). The pill only emits when `orgName` is set. The login page now renders without a topbar pill.
+
+**Bug 3 — "Monthly billing · annual coming in v2" / "— annual coming in v2" on 4 tier cards.**
+
+The marketing site (`app/public/index.html`, `app/public/pricing.html`) shipped "Monthly billing · annual coming in v2" on the Solo card and "Monthly billing — annual coming in v2" on the Pro card (homepage) + "Monthly billing · annual coming in v2" on the Solo and Business cards (pricing page). Per the `app/AGENTS.md` "NO 'coming soon' on public-facing surfaces" rule (locked 2026-08-18 after the multiple sign-in pages incident), this kind of "coming in vX" copy doesn't belong on customer-facing surfaces. The FAQ at `/pricing` correctly says "annual is on the roadmap" (the FAQ is the right place for that; the tier-card sub-label is not).
+
+**Fix:** replace all 4 occurrences with `Monthly billing`. The Free card was already `Forever-free at low volume`; the Pro trial card was already `14-day trial · monthly billing`; only the 4 paid-tier cards were affected.
+
+**Tests added + updated:**
+
+- `app/src/__tests__/v2-m2-plus-h9-3-notification-bell.test.ts` — +3 new tests in a new `H9.3 fix (2026-08-19) — notificationBellScript() must wrap its IIFE in <script>` describe block: the bell template starts with `<script>`, ends with `</script>`, and matches the shape of `topbarPillScript()` (parity assertion).
+- `app/src/__tests__/v2-m2-plus-h5-7-3-sp-customer-portal-pills.test.ts` — +3 new tests in a new `H5.7.4 fix (2026-08-19) — renderPortalShell gates the realtime pill on orgName` describe block: the pill render is wrapped in `orgName ? ... : ''`, the IIFE is gated the same way, and the portal `/login` route passes `orgName: null`. Also updated 2 pre-existing tests in the file to match the new gated pattern.
+
+**Verified:**
+
+- `pnpm exec tsc --noEmit`: clean
+- `pnpm test`: 2590/2590 passing across 151 files (was 2552/2552 before — +38 new tests across the 2 test files: 3 H9.3 fix + 3 H5.7.4 fix + the source-read file growth from the H5.7.3 polish + the 32 H5.7.3 closeout tests)
+- `wrangler deploy --domains tidyhq.app --domains www.tidyhq.app`: deployed Worker `dc71a05e-fc84-4eca-b4f9-9c701f104aa1` (100% traffic on apex + www.)
+- Live sweep of 45 surfaces (`/`, `/pricing`, `/about`, `/contact`, `/trial`, `/sign-in`, `/portal/login`, `/crew/sign-in`, `/app/sign-in`, `/app/2fa-enroll`, `/app/2fa-challenge`, `/app`, `/app/dashboard`, `/app/notifications`, `/app/notifications/settings`, `/app/profile`, `/app/prospects/*`, `/app/bids/*`, `/app/customers/*`, `/app/invoices`, `/app/buildings`, `/app/import`, `/app/outbound/*`, `/app/org-settings`, `/app/team/*`, `/app/profiles`, `/app/bid-generator`, `/app/bid-detail`, `/app/sp`, `/app/sp-onboard`, `/portal/*`, `/404`): no IIFE markers in visible body of any surface; "coming in v2" appears 0 times across `/` + `/pricing`.
+
+**Locked rules + patterns:**
+
+- **`app/AGENTS.md` "IIFE-wrapper trap" (new, locked 2026-08-19):** every `*Script()` helper that emits client-side IIFEs into the HTML body MUST wrap its return in `<script>...</script>`. The `topbarPillScript()` helper is the reference pattern. The 14 existing `*Script()` helpers in `lib/notifications-client.ts`, `lib/org-picker.ts`, `lib/page.ts`, `lib/realtime-client.ts`, and `lib/schedule-popup.ts` all wrap correctly; the regression test at `__tests__/v2-m2-plus-h9-3-notification-bell.test.ts` checks the bell specifically + asserts parity with `topbarPillScript()`. Any new helper should add a similar source-read test.
+- **"Pill on a portal that doesn't have a session is wrong UX"** — the realtime pill is an authenticated-user affordance. Any future shell helper that emits a pill + an IIFE should gate the emit on a "session present" signal. The `orgName` proxy works for the customer portal; the equivalent for the office / SP portals is `env === 'signed-in'` (already in place in `renderShell`).
+
+**Operational notes (for the next session):**
+
+- The bug was latent for ~24 hours (H9.3 shipped 2026-08-18 04:36 EDT; the fix shipped 2026-08-19 ~20:57 EDT). The user spotted it visually — no automated sweep caught it. A future polish could add a vitest that fetches the rendered HTML body (via `app.test.ts`'s request helper) and asserts that `function isOurUser` is NOT in the visible body. The source-read test in the diff is the source-of-truth lock-in.
+- The portal pill gate is a minimal fix. A more thorough approach would be to add an explicit `signedIn: boolean` arg to `renderPortalShell` and gate the pill on it (instead of the `orgName` proxy). The proxy works because the convention is consistent (`orgName: null` = unauthenticated), but a typed `signedIn` flag would make the contract explicit. The proxy is locked for now; revisit when the next portal surface lands.
+- The tier-card "Monthly billing" change is a 1-character-per-card fix. The full "no 'coming in v2' on public-facing surfaces" sweep needs a vitest or live-verify script that greps the marketing HTML for `coming in v` / `coming soon` / `todo` / `placeholder` patterns. A 30-line `verify-marketing-copy.cjs` script is a future polish.
+- The 4 fixes in this commit are cohesive — they share the "polish around the V3 shell" theme + the "user-reported visual issues" trigger. They're 1 PR because they're 1 concept (shell + marketing polish), not 4 unrelated changes. PR size remains small (6 files, +146/-9).
+
+**End of session.**
+
+
