@@ -406,8 +406,10 @@ curl -b cookies.txt http://localhost:8787/api/orgs
 | `pnpm format` | Prettier write |
 | `pnpm test` | Vitest run |
 | `pnpm db:generate` | Drizzle: generate SQL migration from schema |
-| `pnpm db:migrate:local` | Apply migrations to local D1 |
-| `pnpm db:migrate:prod` | Apply migrations to remote D1 |
+| `pnpm db:migrate:local` | Apply migrations to local D1 (via idempotent runner; safe for any schema state) |
+| `pnpm db:migrate:local:wrangler` | Apply migrations to local D1 (raw wrangler; escape hatch only) |
+| `pnpm db:migrate:prod` | Apply migrations to remote D1 (via idempotent runner; safe for any schema state) |
+| `pnpm db:migrate:prod:wrangler` | Apply migrations to remote D1 (raw wrangler; escape hatch only) |
 | `pnpm db:studio` | Open Drizzle Studio (browse the DB) |
 | `pnpm deploy` | `wrangler deploy` to Cloudflare |
 | `pnpm deploy:staging` | Deploy to staging env |

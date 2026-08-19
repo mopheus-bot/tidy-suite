@@ -33,12 +33,13 @@ with different SQL than what's actually in prod, and the next
 (idx 0–75) covering every `.sql` file in this directory. Every
 migration 0046–0075 has an `IF NOT EXISTS` guard on its CREATE
 statements, so re-running `wrangler d1 migrations apply` on an
-already-migrated DB is safe. The 8 ALTER-only migrations (no CREATE
-statements — 0055, 0056, 0057, 0063, 0066, 0069, 0070, 0072) are
-handled by the idempotent runner script (see below). **Migration
-0075 is in a third category — table-recreation** (table-copy +
-DROP + RENAME pattern from migration 0028) to widen the
-`email_log.type` CHECK constraint. See the "CHECK-constraint
+already-migrated DB is safe. The 23 ALTER-only migrations (no
+CREATE statements — see the full list in "The idempotent
+runner script" below) are handled by the idempotent runner
+script, which is now the default `pnpm db:migrate:prod` path.
+**Migration 0075 is in a third category — table-recreation**
+(table-copy + DROP + RENAME pattern from migration 0028) to widen
+the `email_log.type` CHECK constraint. See the "CHECK-constraint
 widening" rule below.
 
 **Rule:** when adding a new migration, do ONE of:
@@ -77,9 +78,11 @@ that doesn't match prod:
 
 ## The idempotent runner script
 
-For the 7 ALTER-only migrations (0055, 0056, 0057, 0063, 0066,
-0069, 0070, 0072) SQLite doesn't support `ALTER TABLE ADD COLUMN
-IF NOT EXISTS`. The runner script handles them:
+For the 23 ALTER-only migrations (0002, 0003, 0005, 0007, 0013,
+0014, 0015, 0016, 0017, 0018, 0021, 0024, 0026, 0031, 0032,
+0034, 0036, 0055, 0056, 0063, 0066, 0070, 0072) SQLite doesn't
+support `ALTER TABLE ADD COLUMN IF NOT EXISTS`. The runner
+script handles them:
 
 ```bash
 pnpm tsx scripts/idempotent-migrate.ts              # local D1
@@ -115,6 +118,92 @@ journal).
 file as one). The 0075 incident (2026-08-19) hit this: the runner
 silently failed on the trigger recreations; `wrangler d1 migrations
 apply --remote` worked.
+
+### d1_migrations tracking (the 2026-08-19 fix)
+
+After every migration successfully applies (no real error), the
+runner also `INSERT OR IGNORE`s an entry into D1's internal
+`d1_migrations` table — the same table `wrangler d1 migrations
+apply` writes to. This keeps wrangler's tracker in sync with
+the runner's view, so the next `pnpm db:migrate:prod` reports
+"No migrations to apply" instead of trying to re-apply every
+migration (which on ALTER-only files = "duplicate column name").
+
+The `name` column is UNIQUE, so the INSERT OR IGNORE makes the
+runner idempotent end-to-end (a second pass is a no-op, not an
+error).
+
+### Skip-if-already-recorded (the second 2026-08-19 fix)
+
+The runner also reads `d1_migrations` at startup and **skips**
+every migration that's already recorded there. This matters for
+two reasons:
+- ALTER-only and BEGIN TRANSACTION migrations (0043, 0058, 0059)
+  can't be re-applied via `wrangler d1 execute --command` —
+  D1 rejects `BEGIN TRANSACTION` from external SQL ("To execute
+  a transaction, please use the state.storage.transaction()
+  APIs"). They're already in d1_migrations on prod, so the
+  runner never tries to re-apply them.
+- For all other migrations, "the schema is there + wrangler
+  considers it applied" is the same condition the original
+  runner was solving for. Skipping them avoids the entire
+  class of "re-apply an already-applied migration and trip a
+  D1 quirk" failure mode.
+
+The runner only applies migrations that are in the journal but
+NOT in `d1_migrations` — i.e. migrations that were applied
+directly via `wrangler d1 execute --file` per the historical
+workflow and never made it into wrangler's tracker. For those,
+the runner applies + records (the `recordMigration` step).
+
+This wiring was added on 2026-08-19 in response to a prod
+incident: `pnpm db:migrate:prod` was running raw `wrangler d1
+migrations apply`, which hit "duplicate column name: size_override"
+on migration 0072 because a prior live-verify had applied the
+column without recording the migration in `d1_migrations`. The
+schema was correct but wrangler's tracker was stale, so every
+subsequent `db:migrate:prod` would fail until the missing rows
+were manually inserted.
+
+### Script wiring (locked 2026-08-19)
+
+The package.json scripts are wired so the **only** default path
+to apply migrations against prod goes through the runner:
+
+- `pnpm db:migrate:prod` → `tsx scripts/idempotent-migrate.ts --remote` (the safe path)
+- `pnpm db:migrate:prod:wrangler` → `wrangler d1 migrations apply tidy-prod --remote` (escape hatch)
+- `pnpm db:migrate:local` → `tsx scripts/idempotent-migrate.ts` (safe)
+- `pnpm db:migrate:local:wrangler` → `wrangler d1 migrations apply tidy-prod --local` (escape hatch)
+
+The `:wrangler` variants are kept as escape hatches for the rare
+case where the runner is broken (script bug, wrangler API
+breakage) and we need to apply directly. They should NOT be the
+default — a test in `migration-idempotency.test.ts` locks this
+in by reading `app/package.json` and asserting `db:migrate:prod`
+invokes the runner.
+
+### Rule for new ALTER-only migrations
+
+If you add a new migration whose only statements are
+`ALTER TABLE ... ADD COLUMN` (no CREATE TABLE/INDEX/TRIGGER/VIEW):
+
+1. **You MUST add the canonical header comment** naming the
+   runner script. The lock-in test in
+   `migration-idempotency.test.ts` ("every ALTER-only migration
+   has the canonical 'runner-script' header") will fail the
+   build if you forget. The canonical wording is:
+   ```sql
+   -- Migration uses ALTER TABLE statements (no CREATE).
+   -- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+   -- handles ALTER idempotency by catching "duplicate column name"
+   -- errors and treating them as success.
+   ```
+2. The migration will be applied automatically via
+   `pnpm db:migrate:prod` (which now goes through the runner).
+   Don't run `pnpm db:migrate:prod:wrangler` for new migrations
+   unless the runner is broken — the manual INSERT into
+   `d1_migrations` you'd have to do otherwise is exactly the bug
+   this whole structure prevents.
 
 ## CHECK-constraint widening (migration 0028 + 0075 recipe)
 
@@ -180,6 +269,18 @@ in-memory SQLite and verifies:
 - Every migration in the journal has a matching `.sql` file.
 - Every hand-written CREATE TABLE / INDEX / TRIGGER has an
   `IF NOT EXISTS` guard (drizzle-generated files skipped).
+- Every ALTER-only migration has the canonical "runner script"
+  header comment (locked 2026-08-19 — prevents new ALTER-only
+  migrations from being written without the header and breaking
+  `pnpm db:migrate:prod`).
+- `pnpm db:migrate:prod` (read from `app/package.json`) invokes
+  the idempotent runner, not raw wrangler (locked 2026-08-19 —
+  prevents a future PR from reverting the wiring that caused
+  the 0072 incident).
+- The runner reads `d1_migrations` at startup and skips migrations
+  that are already recorded there (locked 2026-08-19 — the
+  second half of the same incident; prevents BEGIN TRANSACTION
+  + ALTER-only migrations from being re-applied via `--command`).
 - All 76 migrations apply cleanly against a fresh empty DB.
 - The resulting schema has the expected shape: 50+ tables, 20+
   indexes, 70+ triggers.
