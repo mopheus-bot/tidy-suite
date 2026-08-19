@@ -3,6 +3,18 @@
 Single source of truth for which doc to open. Every file in this tree is either **canonical** (read this), **archive** (don't read unless looking up history), or **pending** (write it before the milestone starts).
 
 > **Reading order for a new agent/session:** PRODUCT.md → TIER-AUDIT.md → FUTURE-WORK.md → RBAC.md → M3.5-FIELD-OPS.md (the active milestone). Everything else is reference.
+> **Reading order for a new dev onboarding (workstation setup):** app/README.md → app/migrations/AGENTS.md (the canonical migration handbook, updated 2026-08-19 with idempotency rules) → `pnpm tsx app/scripts/idempotent-migrate.ts` if you hit "table already exists" on `pnpm db:migrate:local`.
+
+## Recent changes (last 7 days)
+
+| Date | What | Where to read |
+|---|---|---|
+| 2026-08-19 | Migration journal backfilled (idx 0–75 contiguous) + 22 hand-written migrations hardened with IF NOT EXISTS guards + new idempotent runner script + 17-case migration sanity vitest | `app/migrations/AGENTS.md` |
+| 2026-08-19 | M3.5 schema shipped: geocoded_at, size_override, job_photos, route_optimizations (4 migrations + 2 Drizzle tables) | `docs/M3.5-FIELD-OPS.md` §3 + `app/src/__tests__/m3-5-schema.test.ts` |
+| 2026-08-19 | v3 propagation: tier caps enforced on POST /api/bids + /api/customers (Free=10/15, Solo=25/20/2 users, Business=200/150/20); AI drafting now Business+ (was Corporate-only); Schedule gate moved Business+; org features JSON column for MFA exemption | `app/src/lib/tier-limits.ts` + `app/src/lib/org-features.ts` |
+| 2026-08-18 | Marketing refresh ship (real screenshots + XSS hardening + effectiveTier tests) | `docs/MARKETING-REFRESH.md` |
+| 2026-08-17 | H1.1 v4 SAML SSO ship (CF Access API refactor + SAML domain protection) | `app/src/routes/api-org-sso.ts` |
+| 2026-08-17 | H9 Notifications + H10 Onboarding ship | `app/src/routes/api-notifications.ts` |
 
 ## Canonical (read these)
 
