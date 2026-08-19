@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0048: Service Provider (SP) model
 --                  v2 M2+ H2 (Service Provider Model, 2026-08-16)
 --
@@ -106,7 +110,7 @@
 -- user.id, ON DELETE SET NULL because the user might be
 -- removed later (and we still want the SP record to identify
 -- who originally invited them for the audit log).
-CREATE TABLE service_providers (
+CREATE TABLE IF NOT EXISTS service_providers (
   id TEXT PRIMARY KEY,
   -- FK to organizations.id. CASCADE on delete: when the org is
   -- deleted (rare; no soft-delete in v1 per the schema header),
@@ -140,12 +144,12 @@ CREATE TABLE service_providers (
 );
 
 -- The per-org list-page hot path: "show me all my SPs".
-CREATE INDEX service_providers_org_id_idx ON service_providers(org_id);
+CREATE INDEX IF NOT EXISTS service_providers_org_id_idx ON service_providers(org_id);
 
 -- The status filter hot path: "show me all active SPs" / "show
 -- me all invited-but-not-yet-onboarded SPs" (the org admin
 -- reminder view).
-CREATE INDEX service_providers_status_idx ON service_providers(status);
+CREATE INDEX IF NOT EXISTS service_providers_status_idx ON service_providers(status);
 
 -- ----------------------------------------------------------------------------
 -- 2. service_provider_credentials — the password store
@@ -173,7 +177,7 @@ CREATE INDEX service_providers_status_idx ON service_providers(status);
 -- Per the H1a rule (locked 2026-08-15): 5 failed attempts in
 -- 10 min -> 15 min lock. We reuse the same numbers; the
 -- threshold is a constant in H2b's lib/service-provider-auth.ts.
-CREATE TABLE service_provider_credentials (
+CREATE TABLE IF NOT EXISTS service_provider_credentials (
   -- 1:1 with service_providers. PK is the SP id, NOT a
   -- separate synthetic id — a SP has at most one credentials
   -- row, ever.
@@ -219,7 +223,7 @@ CREATE TABLE service_provider_credentials (
 -- either assigned to a job or not; there's no "double-assign"
 -- concept. The route handler catches the UNIQUE violation and
 -- surfaces it as a 409.
-CREATE TABLE service_provider_assignments (
+CREATE TABLE IF NOT EXISTS service_provider_assignments (
   id TEXT PRIMARY KEY,
   -- FK to service_providers.id. CASCADE on delete: when the
   -- SP is hard-deleted (rare; we usually deactivate), the
@@ -252,12 +256,12 @@ CREATE TABLE service_provider_assignments (
 
 -- The "what jobs are assigned to this SP?" hot path on
 -- every /api/sp/jobs call.
-CREATE INDEX service_provider_assignments_sp_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_assignments_sp_id_idx
   ON service_provider_assignments(service_provider_id);
 
 -- The "who's assigned to this job?" reverse lookup (for the
 -- org admin view + the schedule's "Show SP" badge).
-CREATE INDEX service_provider_assignments_job_idx
+CREATE INDEX IF NOT EXISTS service_provider_assignments_job_idx
   ON service_provider_assignments(job_type, job_id);
 
 -- ----------------------------------------------------------------------------
@@ -291,7 +295,7 @@ CREATE INDEX service_provider_assignments_job_idx
 -- loses the index). The denormalized org_id is updated
 -- atomically with the SP's other fields — see the
 -- writeServiceProviderAuditLog helper in H2b.
-CREATE TABLE service_provider_audit_log (
+CREATE TABLE IF NOT EXISTS service_provider_audit_log (
   id TEXT PRIMARY KEY,
   -- FK to service_providers.id. NOT CASCADE — we keep the
   -- audit log even when the SP is hard-deleted (rare; the
@@ -323,18 +327,18 @@ CREATE TABLE service_provider_audit_log (
 
 -- The "show me this SP's activity" hot path on the SP detail
 -- page (org admin view).
-CREATE INDEX service_provider_audit_log_sp_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_audit_log_sp_id_idx
   ON service_provider_audit_log(service_provider_id);
 
 -- The "show me all SP activity for this org" hot path on the
 -- H3 activity page's "Service provider actions" scope filter.
 -- Composite with created_at for the date-range query.
-CREATE INDEX service_provider_audit_log_org_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_audit_log_org_id_idx
   ON service_provider_audit_log(org_id, created_at);
 
 -- The "show me all activity in the last N days" hot path
 -- (for the activity page's default 7d filter).
-CREATE INDEX service_provider_audit_log_created_at_idx
+CREATE INDEX IF NOT EXISTS service_provider_audit_log_created_at_idx
   ON service_provider_audit_log(created_at);
 
 -- ----------------------------------------------------------------------------
@@ -359,7 +363,7 @@ CREATE INDEX service_provider_audit_log_created_at_idx
 -- the old row + INSERT a new one (not UPDATE the token), or
 -- the route will fail with a UNIQUE violation. H2c handles
 -- this.
-CREATE TABLE service_provider_invites (
+CREATE TABLE IF NOT EXISTS service_provider_invites (
   id TEXT PRIMARY KEY,
   -- FK to service_providers.id. The invite row is the
   -- onboarding credential for THIS SP. CASCADE on delete:
@@ -394,12 +398,12 @@ CREATE TABLE service_provider_invites (
 -- The onboard-page hot path: "find the invite by token".
 -- The UNIQUE on token already creates an index; this
 -- declaration makes the intent explicit.
-CREATE INDEX service_provider_invites_token_idx
+CREATE INDEX IF NOT EXISTS service_provider_invites_token_idx
   ON service_provider_invites(token);
 
 -- The "show me all pending invites for this org" hot path
 -- (org admin view).
-CREATE INDEX service_provider_invites_org_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_invites_org_id_idx
   ON service_provider_invites(org_id);
 
 -- ----------------------------------------------------------------------------
@@ -441,7 +445,7 @@ CREATE INDEX service_provider_invites_org_id_idx
 -- (cheap — the middleware does a single UPDATE on every
 -- /api/sp/* call). Used to compute "X minutes ago" on the
 -- session list.
-CREATE TABLE service_provider_sessions (
+CREATE TABLE IF NOT EXISTS service_provider_sessions (
   id TEXT PRIMARY KEY,
   -- FK to service_providers.id. CASCADE on delete: if the
   -- SP is hard-deleted (rare), the session goes too.
@@ -473,11 +477,11 @@ CREATE TABLE service_provider_sessions (
 -- The middleware hot path: "look up the session by token".
 -- The UNIQUE on token already creates an index; this
 -- declaration makes the intent explicit.
-CREATE INDEX service_provider_sessions_token_idx
+CREATE INDEX IF NOT EXISTS service_provider_sessions_token_idx
   ON service_provider_sessions(token);
 
 -- The "show me all sessions for this SP" hot path on the
 -- /app/sp/settings/sessions page + the "revoke all other
 -- sessions" action.
-CREATE INDEX service_provider_sessions_sp_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_sessions_sp_id_idx
   ON service_provider_sessions(service_provider_id);

@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0043: Expand the members.role enum from 3 values to 7
 --                  (v2 M2+ H0 — RBAC refactor, 2026-08-15)
 --
@@ -73,7 +77,7 @@ BEGIN TRANSACTION;
 
 ALTER TABLE members RENAME TO members_old;
 
-CREATE TABLE members (
+CREATE TABLE IF NOT EXISTS members (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
@@ -104,13 +108,13 @@ DROP TABLE members_old;
 -- is dropped; we re-create them on the new table with the same
 -- names so all the existing queries that use these indexes
 -- still work).
-CREATE INDEX members_user_org_idx ON members(user_id, org_id);
-CREATE INDEX members_org_idx ON members(org_id);
-CREATE INDEX idx_members_org_type ON members(org_id, type);
+CREATE INDEX IF NOT EXISTS members_user_org_idx ON members(user_id, org_id);
+CREATE INDEX IF NOT EXISTS members_org_idx ON members(org_id);
+CREATE INDEX IF NOT EXISTS idx_members_org_type ON members(org_id, type);
 
 -- New index for the role filter (used by the capability matrix
 -- in app/src/lib/permissions.ts and the role chip in the topbar).
-CREATE INDEX idx_members_org_role ON members(org_id, role);
+CREATE INDEX IF NOT EXISTS idx_members_org_role ON members(org_id, role);
 
 COMMIT;
 PRAGMA foreign_keys = ON;

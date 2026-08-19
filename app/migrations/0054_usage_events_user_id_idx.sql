@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0054: usage_events user_id index (H3a — activity page)
 --
 -- Per DB-HARDEN.md §3.3 (H3 plan, locked 2026-08-16):
@@ -37,5 +41,5 @@
 -- The index is small (one extra B-tree). For a busy org with
 -- 100K events over 2 years, the index is ~3-5MB.
 
-CREATE INDEX usage_events_user_id_idx
+CREATE INDEX IF NOT EXISTS usage_events_user_id_idx
   ON usage_events (user_id, created_at);

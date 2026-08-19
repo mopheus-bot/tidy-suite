@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Migration 0057: retroactive re-taxing of historical bids (H7d.10 polish, 2026-08-17)
 --
 -- The H7d.10 ship did NOT retroactively re-tax historical bids

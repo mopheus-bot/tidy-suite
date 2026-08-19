@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0067: notifications table (H9.1 — 2026-08-18)
 --
 -- Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.2:
@@ -60,7 +64,7 @@
 -- notification center's "unread only" filter is `read_at IS NULL`.
 -- The "dismissed" UI affordance is a future H9.x polish (Q9.4).
 
-CREATE TABLE notifications (
+CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
@@ -80,8 +84,8 @@ CREATE TABLE notifications (
 
 -- Per-user unread hot path (the bell icon's count + the
 -- notification center's "unread only" filter).
-CREATE INDEX notifications_user_unread_idx ON notifications(user_id, read_at);
+CREATE INDEX IF NOT EXISTS notifications_user_unread_idx ON notifications(user_id, read_at);
 
 -- Per-org chronological hot path (the activity feed
 -- cross-reference + the "all notifications" filter).
-CREATE INDEX notifications_org_created_idx ON notifications(org_id, created_at);
+CREATE INDEX IF NOT EXISTS notifications_org_created_idx ON notifications(org_id, created_at);

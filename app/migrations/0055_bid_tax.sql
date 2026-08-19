@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Migration 0055: bid tax model (H7d.10 — competitive parity with BidGuru/ZenMaid)
 --
 -- Per DB-HARDEN.md §7.15 (H7d.10, locked 2026-08-16):

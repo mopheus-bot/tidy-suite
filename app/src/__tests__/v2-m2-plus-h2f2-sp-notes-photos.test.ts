@@ -131,7 +131,7 @@ describe('v2 M2+ H2f.2 — migration 0053 (source-read)', () => {
     // service_provider_assignments + the denormalized org_id
     // + the H2f.2-specific columns.
     expect(MIGRATION_0053).toMatch(
-      /CREATE TABLE service_provider_notes\s*\([^]*/m
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_notes\s*\([^]*/m
     );
     expect(MIGRATION_0053).toMatch(
       /service_provider_id TEXT NOT NULL REFERENCES service_providers\(id\) ON DELETE CASCADE/
@@ -142,7 +142,7 @@ describe('v2 M2+ H2f.2 — migration 0053 (source-read)', () => {
     expect(MIGRATION_0053).toMatch(/body TEXT NOT NULL/);
 
     expect(MIGRATION_0053).toMatch(
-      /CREATE TABLE service_provider_photos\s*\([^]*/m
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_photos\s*\([^]*/m
     );
     expect(MIGRATION_0053).toMatch(/r2_key TEXT NOT NULL/);
     expect(MIGRATION_0053).toMatch(
@@ -151,12 +151,12 @@ describe('v2 M2+ H2f.2 — migration 0053 (source-read)', () => {
   });
 
   it('declares all 6 indexes (3 per table)', () => {
-    expect(MIGRATION_0053).toMatch(/CREATE INDEX service_provider_notes_sp_id_idx/);
-    expect(MIGRATION_0053).toMatch(/CREATE INDEX service_provider_notes_assignment_id_idx/);
-    expect(MIGRATION_0053).toMatch(/CREATE INDEX service_provider_notes_org_created_idx/);
-    expect(MIGRATION_0053).toMatch(/CREATE INDEX service_provider_photos_sp_id_idx/);
-    expect(MIGRATION_0053).toMatch(/CREATE INDEX service_provider_photos_assignment_id_idx/);
-    expect(MIGRATION_0053).toMatch(/CREATE INDEX service_provider_photos_org_created_idx/);
+    expect(MIGRATION_0053).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_notes_sp_id_idx/);
+    expect(MIGRATION_0053).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_notes_assignment_id_idx/);
+    expect(MIGRATION_0053).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_notes_org_created_idx/);
+    expect(MIGRATION_0053).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_photos_sp_id_idx/);
+    expect(MIGRATION_0053).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_photos_assignment_id_idx/);
+    expect(MIGRATION_0053).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_photos_org_created_idx/);
   });
 });
 

@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0052: Service Provider clock events
 --                  v2 M2+ H2f.1 (SP job detail + clock + complete, 2026-08-16)
 --
@@ -30,7 +34,7 @@
 -- it as 409 (the SP already has an open clock event for
 -- this assignment). This is the "double clock-in" guard.
 
-CREATE TABLE service_provider_clock_events (
+CREATE TABLE IF NOT EXISTS service_provider_clock_events (
   id TEXT PRIMARY KEY,
   service_provider_id TEXT NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
   service_provider_assignment_id TEXT NOT NULL REFERENCES service_provider_assignments(id) ON DELETE CASCADE,
@@ -61,26 +65,26 @@ CREATE TABLE service_provider_clock_events (
 -- Hot path: "what's the open clock event for this assignment?"
 -- The partial UNIQUE enforces "only one open event per assignment"
 -- (the UNIQUE catches the second clock-in attempt as a 409).
-CREATE UNIQUE INDEX service_provider_clock_events_open_unique
+CREATE UNIQUE INDEX IF NOT EXISTS service_provider_clock_events_open_unique
   ON service_provider_clock_events (service_provider_assignment_id)
   WHERE clock_out_at IS NULL;
 
 -- "Show me all clock events for this SP" hot path.
 -- Used by the GET /api/sp/jobs/:id endpoint + future H3 activity views.
-CREATE INDEX service_provider_clock_events_sp_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_clock_events_sp_id_idx
   ON service_provider_clock_events (service_provider_id);
 
 -- "Show me all clock events for this assignment" hot path.
 -- Used by the GET /api/sp/jobs/:id endpoint (latest event).
-CREATE INDEX service_provider_clock_events_assignment_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_clock_events_assignment_id_idx
   ON service_provider_clock_events (service_provider_assignment_id);
 
 -- "Show me what happened at this org on this day" hot path
 -- (the H3 activity page + the future per-org per-day report).
-CREATE INDEX service_provider_clock_events_org_clock_in_idx
+CREATE INDEX IF NOT EXISTS service_provider_clock_events_org_clock_in_idx
   ON service_provider_clock_events (org_id, clock_in_at);
 
 -- "Show me what happened at this building on this day" hot path
 -- (the per-building per-day report).
-CREATE INDEX service_provider_clock_events_building_clock_in_idx
+CREATE INDEX IF NOT EXISTS service_provider_clock_events_building_clock_in_idx
   ON service_provider_clock_events (building_id, clock_in_at);

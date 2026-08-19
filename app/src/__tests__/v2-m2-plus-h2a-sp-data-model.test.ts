@@ -44,7 +44,7 @@
  * fragments so they match both the one-liner AND the
  * multi-liner style. The migration file is also multi-line
  * (the `UNIQUE(...)` constraint sits after the column
- * declarations inside the CREATE TABLE block), so the
+ * declarations inside the CREATE TABLE (IF NOT EXISTS)? block), so the
  * migration regexes use `[\s\S]*?` to span the body.
  *
  * Scope of H2a (the slice, not the full H2 spec):
@@ -335,26 +335,26 @@ describe('v2 M2+ H2a — migration 0048 declares all 6 SP tables', () => {
     //   5. service_provider_invites (refs service_providers,
     //      organizations)
     //   6. service_provider_sessions (refs service_providers)
-    expect(MIGRATION_0048).toMatch(/CREATE TABLE service_providers \(/);
-    expect(MIGRATION_0048).toMatch(/CREATE TABLE service_provider_credentials \(/);
-    expect(MIGRATION_0048).toMatch(/CREATE TABLE service_provider_assignments \(/);
-    expect(MIGRATION_0048).toMatch(/CREATE TABLE service_provider_audit_log \(/);
-    expect(MIGRATION_0048).toMatch(/CREATE TABLE service_provider_invites \(/);
-    expect(MIGRATION_0048).toMatch(/CREATE TABLE service_provider_sessions \(/);
+    expect(MIGRATION_0048).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? service_providers \(/);
+    expect(MIGRATION_0048).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_credentials \(/);
+    expect(MIGRATION_0048).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_assignments \(/);
+    expect(MIGRATION_0048).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_audit_log \(/);
+    expect(MIGRATION_0048).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_invites \(/);
+    expect(MIGRATION_0048).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_sessions \(/);
   });
 
   it('service_providers declares the org_id + email UNIQUE + 2 indexes', () => {
-    // The CREATE TABLE block has the UNIQUE(org_id, email)
+    // The CREATE TABLE (IF NOT EXISTS)? block has the UNIQUE(org_id, email)
     // inline at the bottom. Match the body of the CREATE TABLE
     // block up to the UNIQUE constraint.
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_providers \([\s\S]*?UNIQUE\(org_id, email\)/
+      /CREATE TABLE (IF NOT EXISTS)? service_providers \([\s\S]*?UNIQUE\(org_id, email\)/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_providers_org_id_idx ON service_providers\(org_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_providers_org_id_idx ON service_providers\(org_id\)/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_providers_status_idx ON service_providers\(status\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_providers_status_idx ON service_providers\(status\)/
     );
   });
 
@@ -363,7 +363,7 @@ describe('v2 M2+ H2a — migration 0048 declares all 6 SP tables', () => {
     // FK to service_providers.id with CASCADE (when the SP
     // is hard-deleted, the credentials go with them).
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_credentials \([\s\S]*?service_provider_id TEXT PRIMARY KEY[\s\S]*?REFERENCES service_providers\(id\) ON DELETE CASCADE/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_credentials \([\s\S]*?service_provider_id TEXT PRIMARY KEY[\s\S]*?REFERENCES service_providers\(id\) ON DELETE CASCADE/
     );
   });
 
@@ -371,13 +371,13 @@ describe('v2 M2+ H2a — migration 0048 declares all 6 SP tables', () => {
     // Mirrors the Drizzle schema: UNIQUE(sp, jobType, jobId)
     // plus the 2 indexes.
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_assignments \([\s\S]*?UNIQUE\(service_provider_id, job_type, job_id\)/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_assignments \([\s\S]*?UNIQUE\(service_provider_id, job_type, job_id\)/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_assignments_sp_id_idx\s+ON service_provider_assignments\(service_provider_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_assignments_sp_id_idx\s+ON service_provider_assignments\(service_provider_id\)/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_assignments_job_idx\s+ON service_provider_assignments\(job_type, job_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_assignments_job_idx\s+ON service_provider_assignments\(job_type, job_id\)/
     );
   });
 
@@ -388,19 +388,19 @@ describe('v2 M2+ H2a — migration 0048 declares all 6 SP tables', () => {
     // hard-deleted). FK to organizations with CASCADE (when
     // the org is deleted, the audit log goes with it).
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_audit_log \([\s\S]*?service_provider_id TEXT NOT NULL\s*\n?\s*REFERENCES service_providers\(id\) ON DELETE RESTRICT/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_audit_log \([\s\S]*?service_provider_id TEXT NOT NULL\s*\n?\s*REFERENCES service_providers\(id\) ON DELETE RESTRICT/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_audit_log \([\s\S]*?org_id TEXT NOT NULL\s*\n?\s*REFERENCES organizations\(id\) ON DELETE CASCADE/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_audit_log \([\s\S]*?org_id TEXT NOT NULL\s*\n?\s*REFERENCES organizations\(id\) ON DELETE CASCADE/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_audit_log_sp_id_idx\s+ON service_provider_audit_log\(service_provider_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_audit_log_sp_id_idx\s+ON service_provider_audit_log\(service_provider_id\)/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_audit_log_org_id_idx\s+ON service_provider_audit_log\(org_id, created_at\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_audit_log_org_id_idx\s+ON service_provider_audit_log\(org_id, created_at\)/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_audit_log_created_at_idx\s+ON service_provider_audit_log\(created_at\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_audit_log_created_at_idx\s+ON service_provider_audit_log\(created_at\)/
     );
   });
 
@@ -408,16 +408,16 @@ describe('v2 M2+ H2a — migration 0048 declares all 6 SP tables', () => {
     // UNIQUE on token for the onboard page's lookup-by-token
     // hot path. expiresAt is createdAt + 7 days in ms.
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_invites \([\s\S]*?token TEXT NOT NULL UNIQUE/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_invites \([\s\S]*?token TEXT NOT NULL UNIQUE/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_invites \([\s\S]*?expires_at INTEGER NOT NULL/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_invites \([\s\S]*?expires_at INTEGER NOT NULL/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_invites_token_idx\s+ON service_provider_invites\(token\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_invites_token_idx\s+ON service_provider_invites\(token\)/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_invites_org_id_idx\s+ON service_provider_invites\(org_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_invites_org_id_idx\s+ON service_provider_invites\(org_id\)/
     );
   });
 
@@ -427,16 +427,16 @@ describe('v2 M2+ H2a — migration 0048 declares all 6 SP tables', () => {
     // ip + user_agent for the /app/sp/settings/sessions page
     // (mirrors the H1e surface for better-auth users).
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_sessions \([\s\S]*?token TEXT NOT NULL UNIQUE/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_sessions \([\s\S]*?token TEXT NOT NULL UNIQUE/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_sessions \([\s\S]*?expires_at INTEGER NOT NULL/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_sessions \([\s\S]*?expires_at INTEGER NOT NULL/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_sessions_token_idx\s+ON service_provider_sessions\(token\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_sessions_token_idx\s+ON service_provider_sessions\(token\)/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE INDEX service_provider_sessions_sp_id_idx\s+ON service_provider_sessions\(service_provider_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_sessions_sp_id_idx\s+ON service_provider_sessions\(service_provider_id\)/
     );
   });
 });

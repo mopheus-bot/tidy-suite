@@ -99,7 +99,7 @@ describe('v2 M2+ H3a — schema + migration (source-read)', () => {
   });
 
   it('the migration creates the matching index on prod D1', () => {
-    expect(MIGRATION_0054).toMatch(/CREATE INDEX usage_events_user_id_idx/);
+    expect(MIGRATION_0054).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? usage_events_user_id_idx/);
     expect(MIGRATION_0054).toMatch(/ON usage_events \(user_id, created_at\)/);
   });
 });

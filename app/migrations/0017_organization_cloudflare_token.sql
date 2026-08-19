@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Path 3 of the multi-tenant email architecture (DESIGN.md §10a.5,
 -- shipped 2026-08-10). Per-tenant Cloudflare: the operator grants Tidy
 -- a scoped CF API token, Tidy auto-adds Resend's DNS records to the

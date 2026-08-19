@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0062: outbound_emails table (H8.1 — 2026-08-17)
 --
 -- Per DB-HARDEN.md §7.3 (H8.1 sub-slice spec — Core data model + API):
@@ -46,7 +50,7 @@
 --     operator_user_id behavior, but more strict because the
 --     operator is the canonical composer (not best-effort).
 
-CREATE TABLE outbound_emails (
+CREATE TABLE IF NOT EXISTS outbound_emails (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
@@ -68,6 +72,6 @@ CREATE TABLE outbound_emails (
   FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE RESTRICT
 );
 
-CREATE INDEX outbound_emails_org_user_idx ON outbound_emails(org_id, user_id);
-CREATE INDEX outbound_emails_status_idx ON outbound_emails(status);
-CREATE INDEX outbound_emails_created_at_idx ON outbound_emails(created_at);
+CREATE INDEX IF NOT EXISTS outbound_emails_org_user_idx ON outbound_emails(org_id, user_id);
+CREATE INDEX IF NOT EXISTS outbound_emails_status_idx ON outbound_emails(status);
+CREATE INDEX IF NOT EXISTS outbound_emails_created_at_idx ON outbound_emails(created_at);

@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0068: notification_preferences table (H9.1 — 2026-08-18)
 --
 -- Per DB-HARDEN.md §12 (H9 plan) + UI-UX-ROADMAP.md §9.2:
@@ -43,7 +47,7 @@
 --     The URL is more user-friendly + matches the H8 / H3
 --     pattern of `/:id` URLs.
 
-CREATE TABLE notification_preferences (
+CREATE TABLE IF NOT EXISTS notification_preferences (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   type TEXT NOT NULL,
@@ -57,4 +61,4 @@ CREATE TABLE notification_preferences (
 
 -- Per-user lookup hot path (the H9.4 settings page renders
 -- all of the user's preferences in 1 query).
-CREATE INDEX notification_preferences_user_idx ON notification_preferences(user_id);
+CREATE INDEX IF NOT EXISTS notification_preferences_user_idx ON notification_preferences(user_id);

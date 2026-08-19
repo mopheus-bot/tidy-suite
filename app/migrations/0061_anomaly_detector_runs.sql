@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0061: anomaly_detector_runs table (H6.1 — 2026-08-17)
 --
 -- Per DB-HARDEN.md §6.6 (H6.1 spec — Audit log anomaly detector + nightly cron wire):
@@ -50,7 +54,7 @@
 --                          SQLite supports partial indexes; this is the
 --                          standard "find the interesting runs" pattern.
 
-CREATE TABLE anomaly_detector_runs (
+CREATE TABLE IF NOT EXISTS anomaly_detector_runs (
   id TEXT PRIMARY KEY,
   started_at INTEGER NOT NULL,
   finished_at INTEGER NOT NULL,
@@ -63,6 +67,6 @@ CREATE TABLE anomaly_detector_runs (
   created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
 );
 
-CREATE INDEX anomaly_detector_runs_started_at_idx ON anomaly_detector_runs(started_at);
+CREATE INDEX IF NOT EXISTS anomaly_detector_runs_started_at_idx ON anomaly_detector_runs(started_at);
 
-CREATE INDEX anomaly_detector_runs_findings_count_idx ON anomaly_detector_runs(findings_count) WHERE findings_count > 0;
+CREATE INDEX IF NOT EXISTS anomaly_detector_runs_findings_count_idx ON anomaly_detector_runs(findings_count) WHERE findings_count > 0;

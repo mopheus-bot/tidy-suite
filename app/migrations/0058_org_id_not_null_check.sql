@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0058: org_id NOT NULL trigger guards (H4.2 — 2026-08-17)
 --
 -- Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard, RLS-lite at the app layer):
@@ -72,7 +76,7 @@
 -- `<table>_org_id_required_insert` so a future agent can drop or
 -- inspect it via DROP TRIGGER / sqlite_master.
 
-CREATE TRIGGER members_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS members_org_id_required_insert
 BEFORE INSERT ON members
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -80,7 +84,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for members');
 END;
 
-CREATE TRIGGER permission_grants_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS permission_grants_org_id_required_insert
 BEFORE INSERT ON permission_grants
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -88,7 +92,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for permission_grants');
 END;
 
-CREATE TRIGGER org_invites_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS org_invites_org_id_required_insert
 BEFORE INSERT ON org_invites
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -96,7 +100,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for org_invites');
 END;
 
-CREATE TRIGGER price_profiles_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS price_profiles_org_id_required_insert
 BEFORE INSERT ON price_profiles
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -104,7 +108,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for price_profiles');
 END;
 
-CREATE TRIGGER customers_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS customers_org_id_required_insert
 BEFORE INSERT ON customers
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -112,7 +116,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for customers');
 END;
 
-CREATE TRIGGER prospects_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS prospects_org_id_required_insert
 BEFORE INSERT ON prospects
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -120,7 +124,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for prospects');
 END;
 
-CREATE TRIGGER buildings_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS buildings_org_id_required_insert
 BEFORE INSERT ON buildings
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -128,7 +132,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for buildings');
 END;
 
-CREATE TRIGGER bids_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS bids_org_id_required_insert
 BEFORE INSERT ON bids
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -136,7 +140,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for bids');
 END;
 
-CREATE TRIGGER contracts_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS contracts_org_id_required_insert
 BEFORE INSERT ON contracts
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -144,7 +148,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for contracts');
 END;
 
-CREATE TRIGGER bid_templates_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS bid_templates_org_id_required_insert
 BEFORE INSERT ON bid_templates
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -152,7 +156,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for bid_templates');
 END;
 
-CREATE TRIGGER invoices_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS invoices_org_id_required_insert
 BEFORE INSERT ON invoices
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -160,7 +164,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for invoices');
 END;
 
-CREATE TRIGGER email_log_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS email_log_org_id_required_insert
 BEFORE INSERT ON email_log
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -168,7 +172,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for email_log');
 END;
 
-CREATE TRIGGER invoice_reminders_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS invoice_reminders_org_id_required_insert
 BEFORE INSERT ON invoice_reminders
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -176,7 +180,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for invoice_reminders');
 END;
 
-CREATE TRIGGER bids_followups_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS bids_followups_org_id_required_insert
 BEFORE INSERT ON bids_followups
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -184,7 +188,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for bids_followups');
 END;
 
-CREATE TRIGGER bid_share_tokens_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS bid_share_tokens_org_id_required_insert
 BEFORE INSERT ON bid_share_tokens
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -192,7 +196,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for bid_share_tokens');
 END;
 
-CREATE TRIGGER audit_log_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS audit_log_org_id_required_insert
 BEFORE INSERT ON audit_log
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -200,7 +204,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for audit_log');
 END;
 
-CREATE TRIGGER usage_events_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS usage_events_org_id_required_insert
 BEFORE INSERT ON usage_events
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -208,7 +212,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for usage_events');
 END;
 
-CREATE TRIGGER usage_rollups_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS usage_rollups_org_id_required_insert
 BEFORE INSERT ON usage_rollups
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -216,7 +220,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for usage_rollups');
 END;
 
-CREATE TRIGGER trial_events_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS trial_events_org_id_required_insert
 BEFORE INSERT ON trial_events
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -224,7 +228,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for trial_events');
 END;
 
-CREATE TRIGGER concierge_tickets_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS concierge_tickets_org_id_required_insert
 BEFORE INSERT ON concierge_tickets
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -232,7 +236,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for concierge_tickets');
 END;
 
-CREATE TRIGGER schedule_entries_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS schedule_entries_org_id_required_insert
 BEFORE INSERT ON schedule_entries
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -240,7 +244,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for schedule_entries');
 END;
 
-CREATE TRIGGER crews_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS crews_org_id_required_insert
 BEFORE INSERT ON crews
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -248,7 +252,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for crews');
 END;
 
-CREATE TRIGGER crew_members_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS crew_members_org_id_required_insert
 BEFORE INSERT ON crew_members
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -256,7 +260,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for crew_members');
 END;
 
-CREATE TRIGGER crew_membership_history_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS crew_membership_history_org_id_required_insert
 BEFORE INSERT ON crew_membership_history
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -264,7 +268,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for crew_membership_history');
 END;
 
-CREATE TRIGGER time_entries_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS time_entries_org_id_required_insert
 BEFORE INSERT ON time_entries
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -277,7 +281,7 @@ END;
 -- is technically redundant (PK columns can't be NULL in SQLite) but
 -- we add it anyway for documentation + future-proofing (if the PK
 -- constraint is ever dropped, the trigger still protects us).
-CREATE TRIGGER dashboard_layouts_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS dashboard_layouts_org_id_required_insert
 BEFORE INSERT ON dashboard_layouts
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -285,7 +289,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for dashboard_layouts');
 END;
 
-CREATE TRIGGER chat_sessions_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS chat_sessions_org_id_required_insert
 BEFORE INSERT ON chat_sessions
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -293,7 +297,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for chat_sessions');
 END;
 
-CREATE TRIGGER service_providers_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS service_providers_org_id_required_insert
 BEFORE INSERT ON service_providers
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -301,7 +305,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for service_providers');
 END;
 
-CREATE TRIGGER service_provider_audit_log_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS service_provider_audit_log_org_id_required_insert
 BEFORE INSERT ON service_provider_audit_log
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -309,7 +313,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for service_provider_audit_log');
 END;
 
-CREATE TRIGGER service_provider_invites_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS service_provider_invites_org_id_required_insert
 BEFORE INSERT ON service_provider_invites
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -317,7 +321,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for service_provider_invites');
 END;
 
-CREATE TRIGGER service_provider_clock_events_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS service_provider_clock_events_org_id_required_insert
 BEFORE INSERT ON service_provider_clock_events
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -325,7 +329,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for service_provider_clock_events');
 END;
 
-CREATE TRIGGER service_provider_notes_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS service_provider_notes_org_id_required_insert
 BEFORE INSERT ON service_provider_notes
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -333,7 +337,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for service_provider_notes');
 END;
 
-CREATE TRIGGER service_provider_photos_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS service_provider_photos_org_id_required_insert
 BEFORE INSERT ON service_provider_photos
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -341,7 +345,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for service_provider_photos');
 END;
 
-CREATE TRIGGER customer_portal_audit_log_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS customer_portal_audit_log_org_id_required_insert
 BEFORE INSERT ON customer_portal_audit_log
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -349,7 +353,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for customer_portal_audit_log');
 END;
 
-CREATE TRIGGER customer_invites_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS customer_invites_org_id_required_insert
 BEFORE INSERT ON customer_invites
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -357,7 +361,7 @@ BEGIN
   SELECT RAISE(ABORT, 'org_id is required for customer_invites');
 END;
 
-CREATE TRIGGER customer_messages_org_id_required_insert
+CREATE TRIGGER IF NOT EXISTS customer_messages_org_id_required_insert
 BEFORE INSERT ON customer_messages
 FOR EACH ROW
 WHEN NEW.org_id IS NULL
@@ -384,7 +388,7 @@ END;
 -- org-scoped data table. (Rows are written by the CI guard, not by
 -- a per-org request flow.)
 
-CREATE TABLE query_guard_audit (
+CREATE TABLE IF NOT EXISTS query_guard_audit (
   id TEXT PRIMARY KEY,
   file_path TEXT NOT NULL,             -- e.g. "app/src/routes/bids.ts"
   line_number INTEGER NOT NULL,
@@ -395,8 +399,8 @@ CREATE TABLE query_guard_audit (
   created_at INTEGER NOT NULL
 );
 
-CREATE INDEX query_guard_audit_created_at_idx ON query_guard_audit(created_at);
-CREATE INDEX query_guard_audit_guard_result_idx ON query_guard_audit(guard_result);
+CREATE INDEX IF NOT EXISTS query_guard_audit_created_at_idx ON query_guard_audit(created_at);
+CREATE INDEX IF NOT EXISTS query_guard_audit_guard_result_idx ON query_guard_audit(guard_result);
 
 -- =========================================================================
 -- Section 3: skipped tables (intentionally nullable — for the doc trail)

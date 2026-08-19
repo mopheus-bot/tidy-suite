@@ -84,10 +84,10 @@ describe('migration 0065 — org_sso_idp multi-IdP table (H1.1 v3)', () => {
 
   it('creates the new org_sso_config (1:1) with 4 columns + ON DELETE CASCADE', () => {
     const tableMatch = src.match(
-      /CREATE TABLE org_sso_config \(([\s\S]*?)\)/
+      /CREATE TABLE (IF NOT EXISTS)? org_sso_config \(([\s\S]*?)\)/
     );
     expect(tableMatch).not.toBeNull();
-    const tableBody = tableMatch![1]!;
+    const tableBody = tableMatch![2]!;
     for (const col of ORG_SSO_CONFIG_COLUMNS) {
       expect(tableBody).toContain(col);
     }
@@ -103,9 +103,9 @@ describe('migration 0065 — org_sso_idp multi-IdP table (H1.1 v3)', () => {
   });
 
   it('creates the new org_sso_idp (1:N) with 10 columns + ON DELETE CASCADE', () => {
-    const tableMatch = src.match(/CREATE TABLE org_sso_idp \(([\s\S]*?)\)/);
+    const tableMatch = src.match(/CREATE TABLE (IF NOT EXISTS)? org_sso_idp \(([\s\S]*?)\)/);
     expect(tableMatch).not.toBeNull();
-    const tableBody = tableMatch![1]!;
+    const tableBody = tableMatch![2]!;
     for (const col of ORG_SSO_IDP_COLUMNS) {
       expect(tableBody).toContain(col);
     }
@@ -124,7 +124,7 @@ describe('migration 0065 — org_sso_idp multi-IdP table (H1.1 v3)', () => {
     // The unique index prevents duplicate priorities per org.
     // The POST handler uses MAX(priority)+1 for auto-assign.
     expect(src).toMatch(
-      /CREATE UNIQUE INDEX org_sso_idp_org_priority_idx ON org_sso_idp\(org_id, idp_priority\)/
+      /CREATE UNIQUE INDEX (IF NOT EXISTS)? org_sso_idp_org_priority_idx ON org_sso_idp\(org_id, idp_priority\)/
     );
   });
 
@@ -132,13 +132,13 @@ describe('migration 0065 — org_sso_idp multi-IdP table (H1.1 v3)', () => {
     // The Worker looks up the IdP by cf_access_aud (in the
     // cf-access middleware). The index makes that O(1).
     expect(src).toMatch(
-      /CREATE INDEX org_sso_idp_aud_idx ON org_sso_idp\(cf_access_aud\)/
+      /CREATE INDEX (IF NOT EXISTS)? org_sso_idp_aud_idx ON org_sso_idp\(cf_access_aud\)/
     );
   });
 
   it('has the org_id index for the "list all IdPs for an org" admin UI', () => {
     expect(src).toMatch(
-      /CREATE INDEX org_sso_idp_org_id_idx ON org_sso_idp\(org_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? org_sso_idp_org_id_idx ON org_sso_idp\(org_id\)/
     );
   });
 

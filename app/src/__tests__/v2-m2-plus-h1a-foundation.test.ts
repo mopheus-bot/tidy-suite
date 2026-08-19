@@ -64,7 +64,7 @@ import { bucketKey, RATE_LIMIT_POLICY } from '../lib/auth-rate-limit';
 
 describe('v2 M2+ H1a — auth_rate_limits schema (source-read)', () => {
   it('migration 0046 creates the auth_rate_limits table with the 6 columns', () => {
-    expect(MIGRATION_0046).toContain('CREATE TABLE auth_rate_limits');
+    expect(MIGRATION_0046).toContain('CREATE TABLE IF NOT EXISTS auth_rate_limits');
     // 6 columns: id, key, attempts, locked_until, created_at, updated_at
     expect(MIGRATION_0046).toContain('id TEXT PRIMARY KEY');
     expect(MIGRATION_0046).toContain('key TEXT NOT NULL');
@@ -75,8 +75,8 @@ describe('v2 M2+ H1a — auth_rate_limits schema (source-read)', () => {
   });
 
   it('migration 0046 creates both indexes (key + locked_until)', () => {
-    expect(MIGRATION_0046).toContain('CREATE INDEX auth_rate_limits_key_idx');
-    expect(MIGRATION_0046).toContain('CREATE INDEX auth_rate_limits_locked_until_idx');
+    expect(MIGRATION_0046).toContain('CREATE INDEX IF NOT EXISTS auth_rate_limits_key_idx');
+    expect(MIGRATION_0046).toContain('CREATE INDEX IF NOT EXISTS auth_rate_limits_locked_until_idx');
   });
 
   it('schema.ts declares the authRateLimits drizzle table with the right columns + indexes', () => {

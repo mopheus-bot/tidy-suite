@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0039: schedule_entries.crew_id (v2 M1 PR3, 2026-08-14)
 --
 -- Per V2-M1.md §10.0 Q4.2 (locked 2026-08-14): add a crew_id
@@ -21,7 +25,7 @@
 --     v2 can add the FK once we're sure the migration is correct.
 --   - no default (NULL for the backlog; new jobs can set it)
 --
--- CREATE INDEX idx_schedule_entries_crew
+-- CREATE INDEX IF NOT EXISTS idx_schedule_entries_crew
 --   - replaces the existing idx_schedule_entries_crew (which was
 --     on crew_user_id) with a composite covering both columns
 --   - the dispatch query: WHERE org_id = ? AND crew_id = ?
@@ -43,7 +47,7 @@
 ALTER TABLE schedule_entries ADD COLUMN crew_id TEXT;
 
 DROP INDEX IF EXISTS idx_schedule_entries_crew;
-CREATE INDEX idx_schedule_entries_crew
+CREATE INDEX IF NOT EXISTS idx_schedule_entries_crew
   ON schedule_entries (org_id, crew_id, start_at);
-CREATE INDEX idx_schedule_entries_crew_user
+CREATE INDEX IF NOT EXISTS idx_schedule_entries_crew_user
   ON schedule_entries (org_id, crew_user_id, start_at);

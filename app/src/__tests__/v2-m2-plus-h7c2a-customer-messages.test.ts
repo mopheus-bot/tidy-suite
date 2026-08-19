@@ -97,7 +97,7 @@ describe('v2 M2+ H7c.2a — customer_messages table (2026-08-16)', () => {
   it('migration 0051 creates customer_messages + 3 indexes + the CHECK constraint + the FK CASCADE behaviors', () => {
     // The table.
     expect(MIGRATION_0051).toMatch(
-      /CREATE TABLE customer_messages \(/
+      /CREATE TABLE (IF NOT EXISTS)? customer_messages \(/
     );
     // The FK behaviors (the subtle ones):
     //   - customer_id RESTRICT (the audit-log style — hard-deletes
@@ -119,13 +119,13 @@ describe('v2 M2+ H7c.2a — customer_messages table (2026-08-16)', () => {
     );
     // The 3 indexes (same names as the Drizzle schema).
     expect(MIGRATION_0051).toMatch(
-      /CREATE INDEX customer_messages_customer_id_idx/
+      /CREATE INDEX (IF NOT EXISTS)? customer_messages_customer_id_idx/
     );
     expect(MIGRATION_0051).toMatch(
-      /CREATE INDEX customer_messages_org_id_idx/
+      /CREATE INDEX (IF NOT EXISTS)? customer_messages_org_id_idx/
     );
     expect(MIGRATION_0051).toMatch(
-      /CREATE INDEX customer_messages_thread_id_idx/
+      /CREATE INDEX (IF NOT EXISTS)? customer_messages_thread_id_idx/
     );
   });
 

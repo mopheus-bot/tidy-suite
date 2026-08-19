@@ -89,201 +89,439 @@
     {
       "idx": 12,
       "version": "6",
-      "when": 1786327000000,
-      "tag": "0012_usage_events_llm_draft",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "6",
       "when": 1786330000000,
       "tag": "0013_user_forwarding_email",
       "breakpoints": true
     },
     {
-      "idx": 14,
+      "idx": 13,
       "version": "6",
       "when": 1786333000000,
       "tag": "0014_organization_email_from",
       "breakpoints": true
     },
     {
-      "idx": 15,
+      "idx": 14,
       "version": "6",
       "when": 1786336000000,
       "tag": "0015_organization_resend_domain",
       "breakpoints": true
     },
     {
-      "idx": 16,
+      "idx": 15,
       "version": "6",
       "when": 1786339000000,
       "tag": "0016_organization_mail_slug",
       "breakpoints": true
     },
     {
-      "idx": 17,
+      "idx": 16,
       "version": "6",
       "when": 1786342000000,
       "tag": "0017_organization_cloudflare_token",
       "breakpoints": true
     },
     {
-      "idx": 18,
+      "idx": 17,
       "version": "6",
       "when": 1786400000000,
       "tag": "0018_onboarding_state",
       "breakpoints": true
     },
     {
-      "idx": 19,
+      "idx": 18,
       "version": "6",
       "when": 1786404000000,
       "tag": "0019_stripe_events",
       "breakpoints": true
     },
     {
-      "idx": 20,
+      "idx": 19,
       "version": "6",
       "when": 1786490000000,
       "tag": "0020_members_type",
       "breakpoints": true
     },
     {
-      "idx": 21,
+      "idx": 20,
       "version": "6",
       "when": 1786490100000,
       "tag": "0021_buildings_geofence_radius",
       "breakpoints": true
     },
     {
-      "idx": 22,
+      "idx": 21,
       "version": "6",
       "when": 1786490200000,
       "tag": "0022_schedule_entries",
       "breakpoints": true
     },
     {
-      "idx": 23,
+      "idx": 22,
       "version": "6",
       "when": 1786490300000,
       "tag": "0023_time_entries",
       "breakpoints": true
     },
     {
-      "idx": 24,
+      "idx": 23,
       "version": "6",
       "when": 1786491000000,
       "tag": "0024_buildings_lat_lng",
       "breakpoints": true
     },
     {
-      "idx": 25,
+      "idx": 24,
       "version": "6",
       "when": 1786530000000,
       "tag": "0025_bid_line_items_count_freq",
       "breakpoints": true
     },
     {
-      "idx": 26,
+      "idx": 25,
       "version": "6",
       "when": 1786531000000,
       "tag": "0026_bids_show_sub_categories",
       "breakpoints": true
     },
     {
-      "idx": 27,
+      "idx": 26,
       "version": "6",
       "when": 1786532000000,
       "tag": "0027_dashboard_layouts",
       "breakpoints": true
     },
     {
-      "idx": 28,
+      "idx": 27,
       "version": "6",
       "when": 1786640000000,
       "tag": "0028_email_log_signature_types",
       "breakpoints": true
     },
     {
-      "idx": 29,
+      "idx": 28,
       "version": "6",
       "when": 1786650000000,
       "tag": "0029_bids_followups",
       "breakpoints": true
     },
     {
-      "idx": 30,
+      "idx": 29,
       "version": "6",
       "when": 1786660000000,
       "tag": "0030_chat_sessions",
       "breakpoints": true
     },
     {
+      "idx": 30,
+      "version": "6",
+      "when": 1763182830000,
+      "tag": "0031_bids_notes",
+      "breakpoints": true
+    },
+    {
       "idx": 31,
+      "version": "6",
+      "when": 1763182831000,
+      "tag": "0032_bids_num_rooms_segment",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1763182832000,
+      "tag": "0033_bids_segment_check_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
       "version": "6",
       "when": 1763160000000,
       "tag": "0034_bids_followups_cancelled_at",
       "breakpoints": true
     },
     {
-      "idx": 32,
+      "idx": 34,
       "version": "6",
       "when": 1763163600000,
       "tag": "0035_building_templates_per_org",
       "breakpoints": true
     },
     {
-      "idx": 33,
+      "idx": 35,
+      "version": "6",
+      "when": 1763182835000,
+      "tag": "0036_time_entries_approved_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1763182836000,
+      "tag": "0037_bids_lost_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1763182837000,
+      "tag": "0038_crews_and_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1763182838000,
+      "tag": "0038b_crew_membership_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1763182839000,
+      "tag": "0039_schedule_entries_crew_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1763182840000,
+      "tag": "0040_contracts",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1763182841000,
+      "tag": "0041_schedule_entries_contract_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1763182842000,
+      "tag": "0042_source_contract_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
       "version": "6",
       "when": 1763200000000,
       "tag": "0043_members_role_expansion",
       "breakpoints": true
     },
     {
-      "idx": 34,
+      "idx": 44,
       "version": "6",
       "when": 1763200001000,
       "tag": "0044_crew_role_backfill",
       "breakpoints": true
     },
     {
-      "idx": 35,
+      "idx": 45,
       "version": "6",
       "when": 1763200002000,
       "tag": "0045_permission_grants",
       "breakpoints": true
     },
     {
-      "idx": 36,
+      "idx": 46,
+      "version": "6",
+      "when": 1763182846000,
+      "tag": "0046_auth_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1763182847000,
+      "tag": "0047_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1763182848000,
+      "tag": "0048_service_providers",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1763182849000,
+      "tag": "0049_customer_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1763182850000,
+      "tag": "0050_customer_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1763182851000,
+      "tag": "0051_customer_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1763182852000,
+      "tag": "0052_service_provider_clock_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "6",
+      "when": 1763182853000,
+      "tag": "0053_sp_notes_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1763182854000,
+      "tag": "0054_usage_events_user_id_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1763182855000,
+      "tag": "0055_bid_tax",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1763182856000,
+      "tag": "0056_customer_tax_exempt",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1763182857000,
+      "tag": "0057_retax_historical_bids",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1763182858000,
+      "tag": "0058_org_id_not_null_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1763182859000,
+      "tag": "0059_org_id_not_null_update_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1763182860000,
+      "tag": "0060_org_sso_config",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1763182861000,
+      "tag": "0061_anomaly_detector_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1763182862000,
+      "tag": "0062_outbound_emails",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "6",
+      "when": 1763182863000,
+      "tag": "0063_outbound_emails_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1763182864000,
+      "tag": "0064_reengage_sent_usage_event",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "6",
+      "when": 1763182865000,
+      "tag": "0065_org_sso_idp",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "6",
+      "when": 1763182866000,
+      "tag": "0066_org_sso_idp_cf_access_idp_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1763182867000,
+      "tag": "0067_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1763182868000,
+      "tag": "0068_notification_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1763182869000,
+      "tag": "0069_free_tier_override",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
       "version": "6",
       "when": 1787159757719,
       "tag": "0070_organizations_features",
       "breakpoints": true
     },
     {
-      "idx": 37,
+      "idx": 71,
       "version": "6",
       "when": 1787159793492,
       "tag": "0071_buildings_geocoded_at",
       "breakpoints": true
     },
     {
-      "idx": 38,
+      "idx": 72,
       "version": "6",
       "when": 1787159794492,
       "tag": "0072_crews_size_override",
       "breakpoints": true
     },
     {
-      "idx": 39,
+      "idx": 73,
       "version": "6",
       "when": 1787159795492,
       "tag": "0073_job_photos",
       "breakpoints": true
     },
     {
-      "idx": 40,
+      "idx": 74,
       "version": "6",
       "when": 1787159796492,
       "tag": "0074_route_optimizations",

@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Per-bid toggle for which sub-categories render in the proposal PDF.
 -- v3 redesign (2026-08-11): the line-item sub-line can include
 -- count · sqft · hours · rate. Operators want to hide some for

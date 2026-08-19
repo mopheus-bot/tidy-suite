@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0060: org_sso_config table (H1.1 — 2026-08-17)
 --
 -- Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
@@ -31,7 +35,7 @@
 --   Customers are NEVER SAML'd (they use the H7 portal's better-auth
 --   magic link / password flow, separate auth context).
 
-CREATE TABLE org_sso_config (
+CREATE TABLE IF NOT EXISTS org_sso_config (
   org_id TEXT PRIMARY KEY,
   sso_enabled INTEGER NOT NULL DEFAULT 0,
   cf_access_app_id TEXT,
@@ -45,4 +49,4 @@ CREATE TABLE org_sso_config (
   FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
 );
 
-CREATE INDEX org_sso_config_cf_access_app_id_idx ON org_sso_config(cf_access_app_id);
+CREATE INDEX IF NOT EXISTS org_sso_config_cf_access_app_id_idx ON org_sso_config(cf_access_app_id);

@@ -339,7 +339,7 @@ describe('H1.1 v2 — CSS classes in src/lib/page.ts', () => {
 
 describe('H1.1 v2 — migration 0060 regression check', () => {
   it('migration 0060 still creates the org_sso_config table with the same schema', () => {
-    expect(MIGRATION_0060).toMatch(/CREATE TABLE\s+org_sso_config/);
+    expect(MIGRATION_0060).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? org_sso_config/);
     expect(MIGRATION_0060).toMatch(/org_id\s+TEXT\s+PRIMARY KEY/);
     expect(MIGRATION_0060).toMatch(/sso_enabled\s+INTEGER\s+NOT NULL\s+DEFAULT 0/);
     expect(MIGRATION_0060).toMatch(/cf_access_app_id\s+TEXT/);

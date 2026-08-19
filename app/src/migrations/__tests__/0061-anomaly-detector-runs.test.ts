@@ -44,10 +44,10 @@ describe('H6.1 — anomaly_detector_runs migration', () => {
   it('creates the table with the 10 expected columns', () => {
     const sql = readFileSync(MIGRATION_PATH, 'utf-8');
     const tableMatch = sql.match(
-      /CREATE TABLE anomaly_detector_runs \(([^)]+)\)/s,
+      /CREATE TABLE (IF NOT EXISTS)? anomaly_detector_runs \(([\s\S]*?)\)/s,
     );
     expect(tableMatch).not.toBeNull();
-    const columns = tableMatch![1];
+    const columns = tableMatch![2];
     for (const col of EXPECTED_COLUMNS) {
       // Match the column name as a word boundary at the start of a line.
       const colRegex = new RegExp(`^\\s*${col}\\s+`, 'm');
@@ -58,14 +58,14 @@ describe('H6.1 — anomaly_detector_runs migration', () => {
   it('creates the started_at_idx index for the "recent runs" hot path', () => {
     const sql = readFileSync(MIGRATION_PATH, 'utf-8');
     expect(sql).toMatch(
-      /CREATE INDEX anomaly_detector_runs_started_at_idx ON anomaly_detector_runs\(started_at\)/,
+      /CREATE INDEX (IF NOT EXISTS)? anomaly_detector_runs_started_at_idx ON anomaly_detector_runs\(started_at\)/,
     );
   });
 
   it('creates the findings_count_idx partial index (WHERE findings_count > 0)', () => {
     const sql = readFileSync(MIGRATION_PATH, 'utf-8');
     expect(sql).toMatch(
-      /CREATE INDEX anomaly_detector_runs_findings_count_idx ON anomaly_detector_runs\(findings_count\) WHERE findings_count > 0/,
+      /CREATE INDEX (IF NOT EXISTS)? anomaly_detector_runs_findings_count_idx ON anomaly_detector_runs\(findings_count\) WHERE findings_count > 0/,
     );
   });
 

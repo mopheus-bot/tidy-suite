@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Level 4 / lost-bids re-engage: per-operator "forwarding email" so
 -- every re-engage email the operator sends gets a copy BCC'd to
 -- their own inbox. Stored on the better-auth `user` table.

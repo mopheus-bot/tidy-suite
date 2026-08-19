@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0041: schedule_entries.contract_id FK (v2 M1 PR4, 2026-08-15)
 --
 -- Per V2-M1.md §5.3 (locked 2026-08-14): the existing
@@ -47,4 +51,4 @@ ALTER TABLE schedule_entries RENAME COLUMN contract_id TO contract_id_old;
 ALTER TABLE schedule_entries ADD COLUMN contract_id TEXT REFERENCES contracts(id) ON DELETE SET NULL;
 UPDATE schedule_entries SET contract_id = contract_id_old WHERE contract_id_old IS NOT NULL;
 ALTER TABLE schedule_entries DROP COLUMN contract_id_old;
-CREATE INDEX idx_schedule_entries_contract ON schedule_entries (contract_id);
+CREATE INDEX IF NOT EXISTS idx_schedule_entries_contract ON schedule_entries (contract_id);

@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Add 'signature_request' and 'signature_completed' to the email_log.type
 -- enum so DocuSeal signatures land in the same outbound log as bids /
 -- invoices. The enum check constraint is rewritten with the new values;
@@ -13,7 +17,7 @@
 -- constraint, so we recreate the table with the new constraint. The
 -- row data is preserved via the temp table copy.
 PRAGMA foreign_keys = OFF;
-CREATE TABLE email_log_new (
+CREATE TABLE IF NOT EXISTS email_log_new (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
@@ -42,5 +46,5 @@ INSERT INTO email_log_new
   FROM email_log;
 DROP TABLE email_log;
 ALTER TABLE email_log_new RENAME TO email_log;
-CREATE INDEX email_log_org_sent_idx ON email_log (org_id, sent_at);
+CREATE INDEX IF NOT EXISTS email_log_org_sent_idx ON email_log (org_id, sent_at);
 PRAGMA foreign_keys = ON;

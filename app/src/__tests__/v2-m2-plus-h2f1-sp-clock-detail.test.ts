@@ -124,9 +124,9 @@ describe('v2 M2+ H2f.1 — service_provider_clock_events schema (source-read)', 
     // The migration is the byte-equivalent SQL of the
     // Drizzle schema. If they drift, the next deploy
     // will fail at apply time.
-    expect(MIGRATION_0052).toMatch(/CREATE TABLE service_provider_clock_events \(/);
+    expect(MIGRATION_0052).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? service_provider_clock_events \(/);
     expect(MIGRATION_0052).toMatch(
-      /CREATE UNIQUE INDEX service_provider_clock_events_open_unique/
+      /CREATE (UNIQUE )?INDEX (IF NOT EXISTS)? service_provider_clock_events_open_unique/
     );
     expect(MIGRATION_0052).toMatch(
       /ON service_provider_clock_events \(service_provider_assignment_id\)/
@@ -135,16 +135,16 @@ describe('v2 M2+ H2f.1 — service_provider_clock_events schema (source-read)', 
       /WHERE clock_out_at IS NULL/
     );
     expect(MIGRATION_0052).toMatch(
-      /CREATE INDEX service_provider_clock_events_sp_id_idx/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_clock_events_sp_id_idx/
     );
     expect(MIGRATION_0052).toMatch(
-      /CREATE INDEX service_provider_clock_events_assignment_id_idx/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_clock_events_assignment_id_idx/
     );
     expect(MIGRATION_0052).toMatch(
-      /CREATE INDEX service_provider_clock_events_org_clock_in_idx/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_clock_events_org_clock_in_idx/
     );
     expect(MIGRATION_0052).toMatch(
-      /CREATE INDEX service_provider_clock_events_building_clock_in_idx/
+      /CREATE INDEX (IF NOT EXISTS)? service_provider_clock_events_building_clock_in_idx/
     );
   });
 });

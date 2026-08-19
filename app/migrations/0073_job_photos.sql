@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0073: job_photos table
 --                  (M3.5 field-ops, 2026-08-19)
 --
@@ -49,7 +53,7 @@
 --   forward-compatibly; a re-run of `pnpm db:generate` would
 --   produce a near-identical migration.
 
-CREATE TABLE job_photos (
+CREATE TABLE IF NOT EXISTS job_photos (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
   schedule_entry_id TEXT NOT NULL,
@@ -66,8 +70,8 @@ CREATE TABLE job_photos (
     REFERENCES user (id) ON DELETE SET NULL
 );
 
-CREATE INDEX idx_job_photos_org_entry
+CREATE INDEX IF NOT EXISTS idx_job_photos_org_entry
   ON job_photos (org_id, schedule_entry_id);
 
-CREATE INDEX idx_job_photos_captured_at
+CREATE INDEX IF NOT EXISTS idx_job_photos_captured_at
   ON job_photos (org_id, captured_at);

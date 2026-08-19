@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0065 (H1.1 v3 — 2026-08-17) — multi-IdP support + SAML
 -- login audit log.
 --
@@ -53,7 +57,7 @@
 DROP TABLE IF EXISTS org_sso_config;
 
 -- 2. Recreate org_sso_config (1:1 with org) — minimal.
-CREATE TABLE org_sso_config (
+CREATE TABLE IF NOT EXISTS org_sso_config (
   org_id TEXT PRIMARY KEY,
   sso_enabled INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
@@ -77,7 +81,7 @@ CREATE TABLE org_sso_config (
 --   SAML'd if their org has SSO enabled and the IdP supports
 --   their email. Customers are NEVER SAML'd (they use the H7
 --   portal's better-auth magic link / password).
-CREATE TABLE org_sso_idp (
+CREATE TABLE IF NOT EXISTS org_sso_idp (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
   idp_priority INTEGER NOT NULL DEFAULT 0,
@@ -95,10 +99,10 @@ CREATE TABLE org_sso_idp (
 -- Unique (org_id, idp_priority) — prevents duplicate priorities
 -- per org. The POST handler increments MAX(priority)+1 if the
 -- client doesn't specify a priority.
-CREATE UNIQUE INDEX org_sso_idp_org_priority_idx ON org_sso_idp(org_id, idp_priority);
+CREATE UNIQUE INDEX IF NOT EXISTS org_sso_idp_org_priority_idx ON org_sso_idp(org_id, idp_priority);
 
 -- Lookup by aud (the cf-access middleware hot path).
-CREATE INDEX org_sso_idp_aud_idx ON org_sso_idp(cf_access_aud);
+CREATE INDEX IF NOT EXISTS org_sso_idp_aud_idx ON org_sso_idp(cf_access_aud);
 
 -- Lookup by org_id (the "list all IdPs for this org" admin UI).
-CREATE INDEX org_sso_idp_org_id_idx ON org_sso_idp(org_id);
+CREATE INDEX IF NOT EXISTS org_sso_idp_org_id_idx ON org_sso_idp(org_id);

@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0038b: crew_membership_history (v2 M1 PR3, 2026-08-14)
 --
 -- Per V2-M1.md §10.0 Q4.1a (locked 2026-08-14): OPTION C — full
@@ -16,7 +20,7 @@
 --
 -- === Schema changes ===
 --
--- CREATE TABLE crew_membership_history
+-- CREATE TABLE IF NOT EXISTS crew_membership_history
 --   - id: text PK
 --   - org_id: FK → organizations.id (cascade delete) — denormalized
 --     for query speed (per-org queries filter directly)
@@ -46,7 +50,7 @@
 -- crew adds will create both rows going forward (via a single
 -- transaction in the app layer).
 
-CREATE TABLE crew_membership_history (
+CREATE TABLE IF NOT EXISTS crew_membership_history (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   crew_id TEXT REFERENCES crews(id) ON DELETE SET NULL,
@@ -55,7 +59,7 @@ CREATE TABLE crew_membership_history (
   joined_at INTEGER NOT NULL,
   left_at INTEGER
 );
-CREATE INDEX idx_crew_membership_history_user
+CREATE INDEX IF NOT EXISTS idx_crew_membership_history_user
   ON crew_membership_history (org_id, user_id, left_at);
-CREATE INDEX idx_crew_membership_history_crew
+CREATE INDEX IF NOT EXISTS idx_crew_membership_history_crew
   ON crew_membership_history (org_id, crew_id, joined_at);

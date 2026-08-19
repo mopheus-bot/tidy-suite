@@ -105,7 +105,7 @@ describe('v2 M1 PR4.1 — migration 0041 (schedule_entries.contract_id FK)', () 
   });
 
   it('creates idx_schedule_entries_contract', () => {
-    expect(src).toContain('CREATE INDEX idx_schedule_entries_contract ON schedule_entries (contract_id)');
+    expect(src).toContain('CREATE INDEX IF NOT EXISTS idx_schedule_entries_contract ON schedule_entries (contract_id)');
   });
 });
 
@@ -120,7 +120,7 @@ describe('v2 M1 PR4.1 — migration 0042 (bids.source_contract_id)', () => {
 
   it('creates idx_bids_source_contract', () => {
     // The "renewals of this contract" query index.
-    expect(src).toContain('CREATE INDEX idx_bids_source_contract ON bids (source_contract_id)');
+    expect(src).toContain('CREATE INDEX IF NOT EXISTS idx_bids_source_contract ON bids (source_contract_id)');
   });
 });
 

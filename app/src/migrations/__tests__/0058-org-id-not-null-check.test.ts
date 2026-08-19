@@ -91,11 +91,11 @@ describe('migration 0058 — org_id NOT NULL trigger guards', () => {
     // Each trigger must be BEFORE INSERT + WHEN NEW.org_id IS NULL
     // + RAISE(ABORT, 'org_id is required for <table>').
     const triggers = src.match(
-      /^CREATE TRIGGER \w+_org_id_required_insert\nBEFORE INSERT ON \w+[\s\S]*?END;/gm
+      /^CREATE TRIGGER (IF NOT EXISTS)? \w+_org_id_required_insert\nBEFORE INSERT ON \w+[\s\S]*?END;/gm
     ) || [];
     expect(triggers.length).toBe(36);
     for (const t of triggers) {
-      expect(t).toMatch(/^CREATE TRIGGER \w+_org_id_required_insert/);
+      expect(t).toMatch(/^CREATE TRIGGER (IF NOT EXISTS)? \w+_org_id_required_insert/);
       expect(t).toMatch(/BEFORE INSERT ON \w+/);
       expect(t).toMatch(/WHEN NEW\.org_id IS NULL/);
       expect(t).toMatch(/SELECT RAISE\(ABORT, 'org_id is required for \w+'\)/);
@@ -106,15 +106,15 @@ describe('migration 0058 — org_id NOT NULL trigger guards', () => {
     // The audit table is the future home for the H4.4 guard's
     // observability log (pass/fail per query).
     expect(src).toMatch(
-      /CREATE TABLE query_guard_audit \(\s*id TEXT PRIMARY KEY,[\s\S]*?file_path TEXT NOT NULL,[\s\S]*?line_number INTEGER NOT NULL,[\s\S]*?query_type TEXT NOT NULL,[\s\S]*?table_name TEXT NOT NULL,[\s\S]*?guard_result TEXT NOT NULL,[\s\S]*?reason TEXT,[\s\S]*?created_at INTEGER NOT NULL\s*\)/
+      /CREATE TABLE (IF NOT EXISTS)? query_guard_audit \(\s*id TEXT PRIMARY KEY,[\s\S]*?file_path TEXT NOT NULL,[\s\S]*?line_number INTEGER NOT NULL,[\s\S]*?query_type TEXT NOT NULL,[\s\S]*?table_name TEXT NOT NULL,[\s\S]*?guard_result TEXT NOT NULL,[\s\S]*?reason TEXT,[\s\S]*?created_at INTEGER NOT NULL\s*\)/
     );
     // 2 indexes: by created_at (for time-range queries) + by guard_result
     // (for "show me all the failures" queries).
     expect(src).toMatch(
-      /CREATE INDEX query_guard_audit_created_at_idx ON query_guard_audit\(created_at\)/
+      /CREATE INDEX (IF NOT EXISTS)? query_guard_audit_created_at_idx ON query_guard_audit\(created_at\)/
     );
     expect(src).toMatch(
-      /CREATE INDEX query_guard_audit_guard_result_idx ON query_guard_audit\(guard_result\)/
+      /CREATE INDEX (IF NOT EXISTS)? query_guard_audit_guard_result_idx ON query_guard_audit\(guard_result\)/
     );
   });
 

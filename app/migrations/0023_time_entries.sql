@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — one row per clock-in/out
 -- cycle. Created by the crew via /app/crew, optionally linked to
 -- a schedule_entry (nullable: ad-hoc clock-ins are allowed for
@@ -31,7 +35,7 @@
 --
 -- Hand-written 2026-08-11.
 
-CREATE TABLE time_entries (
+CREATE TABLE IF NOT EXISTS time_entries (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   schedule_entry_id TEXT REFERENCES schedule_entries(id) ON DELETE SET NULL,
@@ -50,8 +54,8 @@ CREATE TABLE time_entries (
   updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
 );
 
-CREATE INDEX idx_time_entries_org_user
+CREATE INDEX IF NOT EXISTS idx_time_entries_org_user
   ON time_entries (org_id, user_id, clock_in_at);
 
-CREATE INDEX idx_time_entries_schedule
+CREATE INDEX IF NOT EXISTS idx_time_entries_schedule
   ON time_entries (schedule_entry_id);

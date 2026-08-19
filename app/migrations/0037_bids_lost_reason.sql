@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0037: bids.lost_reason + idx_email_log_prospect_type
 -- (v2 M1 PR2, 2026-08-14)
 --
@@ -30,7 +34,7 @@
 --   - no default (NULL is the correct "no reason recorded" state)
 --   - no FK (it's a value, not a reference)
 --
--- CREATE INDEX idx_email_log_prospect_type
+-- CREATE INDEX IF NOT EXISTS idx_email_log_prospect_type
 --   - composite (org_id, prospect_id, type)
 --   - hot path: the re-engagement stats banner query
 --     SELECT prospect_id, type, COUNT(*)

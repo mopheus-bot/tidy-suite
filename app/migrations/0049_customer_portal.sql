@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0049: Customer Portal (CP) — sessions + audit log + portalAccessEnabled
 --                  v2 M2+ H7a (Customer Role + Portal Auth, foundation slice, 2026-08-16)
 --
@@ -184,7 +188,7 @@ ALTER TABLE customers ADD COLUMN portal_access_enabled INTEGER NOT NULL DEFAULT 
 -- last_seen_at: updated on every authenticated request
 -- (cheap — the middleware does a single UPDATE on every
 -- /portal/* call). Used for the 30-day idle TTL check.
-CREATE TABLE customer_portal_sessions (
+CREATE TABLE IF NOT EXISTS customer_portal_sessions (
   id TEXT PRIMARY KEY,
   -- FK to customers.id. CASCADE on delete: if the customer
   -- record is hard-deleted (rare; we usually soft-delete
@@ -216,13 +220,13 @@ CREATE TABLE customer_portal_sessions (
 -- The middleware hot path: "look up the session by token".
 -- The UNIQUE on token already creates an index; this
 -- declaration makes the intent explicit.
-CREATE INDEX customer_portal_sessions_token_idx
+CREATE INDEX IF NOT EXISTS customer_portal_sessions_token_idx
   ON customer_portal_sessions(token);
 
 -- The "revoke all sessions for this customer" hot path on
 -- the org-admin "disable portal access" action (H7b) +
 -- the "log out all other sessions" future action.
-CREATE INDEX customer_portal_sessions_customer_id_idx
+CREATE INDEX IF NOT EXISTS customer_portal_sessions_customer_id_idx
   ON customer_portal_sessions(customer_id);
 
 -- ----------------------------------------------------------------------------
@@ -270,7 +274,7 @@ CREATE INDEX customer_portal_sessions_customer_id_idx
 -- log is the compliance record, hard-deletes of the customer
 -- must fail (the app must archive/soft-delete first). This
 -- matches the service_provider_audit_log FK behavior (0048).
-CREATE TABLE customer_portal_audit_log (
+CREATE TABLE IF NOT EXISTS customer_portal_audit_log (
   id TEXT PRIMARY KEY,
   -- FK to customers.id. NOT CASCADE — we keep the audit log
   -- even when the customer is hard-deleted (rare; the audit
@@ -304,16 +308,16 @@ CREATE TABLE customer_portal_audit_log (
 
 -- The "show me this customer's activity" hot path on the
 -- customer detail popup (org admin view, H7c).
-CREATE INDEX customer_portal_audit_log_customer_id_idx
+CREATE INDEX IF NOT EXISTS customer_portal_audit_log_customer_id_idx
   ON customer_portal_audit_log(customer_id);
 
 -- The "show me all customer activity for this org" hot path
 -- on the H3 activity page's "Customer actions" scope filter.
 -- Composite with created_at for the date-range query.
-CREATE INDEX customer_portal_audit_log_org_id_idx
+CREATE INDEX IF NOT EXISTS customer_portal_audit_log_org_id_idx
   ON customer_portal_audit_log(org_id, created_at);
 
 -- The "show me all activity in the last N days" hot path
 -- (for the activity page's default 7d filter).
-CREATE INDEX customer_portal_audit_log_created_at_idx
+CREATE INDEX IF NOT EXISTS customer_portal_audit_log_created_at_idx
   ON customer_portal_audit_log(created_at);

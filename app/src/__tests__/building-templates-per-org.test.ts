@@ -91,7 +91,7 @@ describe('v0.7.7 — per-org building templates', () => {
     it('creates a new table with `id` PK + `org_id` column', () => {
       // The recreate-table pattern (12-step, hand-written). The
       // migration file is the source of truth for the prod schema.
-      expect(migrationSource).toMatch(/CREATE TABLE\s+`building_templates_new`/);
+      expect(migrationSource).toMatch(/CREATE TABLE (IF NOT EXISTS)?`building_templates_new`/);
       expect(migrationSource).toMatch(/`id`\s+text\s+PRIMARY KEY\s+NOT NULL/);
       expect(migrationSource).toMatch(/`org_id`\s+text\s+REFERENCES\s+organizations\(id\)\s+ON DELETE CASCADE/);
     });
@@ -122,19 +122,19 @@ describe('v0.7.7 — per-org building templates', () => {
       // building_templates, so the existing FK from
       // buildings.template_segment is invalid. The migration
       // rebuilds `buildings` without that FK.
-      expect(migrationSource).toMatch(/CREATE TABLE\s+`buildings_new`/);
+      expect(migrationSource).toMatch(/CREATE TABLE (IF NOT EXISTS)?`buildings_new`/);
       expect(migrationSource).toMatch(/ALTER TABLE\s+`buildings_new`\s+RENAME TO\s+`buildings`/);
       // The new buildings table does NOT have a FK on template_segment.
       // Check by looking for the FOREIGN KEY block: it should reference
       // organizations + customers, NOT building_templates.
-      const buildingsNewBlock = migrationSource.match(/CREATE TABLE\s+`buildings_new`[\s\S]*?FOREIGN KEY \(`org_id`\) REFERENCES `organizations`[\s\S]*?FOREIGN KEY \(`customer_id`\) REFERENCES `customers`/);
+      const buildingsNewBlock = migrationSource.match(/CREATE TABLE (IF NOT EXISTS)?`buildings_new`[\s\S]*?FOREIGN KEY \(`org_id`\) REFERENCES `organizations`[\s\S]*?FOREIGN KEY \(`customer_id`\) REFERENCES `customers`/);
       expect(buildingsNewBlock, 'buildings_new should FK organizations + customers only').not.toBeNull();
     });
 
     it('adds the two partial unique indexes + the org_id lookup index', () => {
-      expect(migrationSource).toMatch(/CREATE UNIQUE INDEX\s+`building_templates_global_segment_uq`/);
-      expect(migrationSource).toMatch(/CREATE UNIQUE INDEX\s+`building_templates_org_segment_uq`/);
-      expect(migrationSource).toMatch(/CREATE INDEX\s+`building_templates_org_id_idx`/);
+      expect(migrationSource).toMatch(/CREATE UNIQUE INDEX (IF NOT EXISTS)?\s*`building_templates_global_segment_uq`/);
+      expect(migrationSource).toMatch(/CREATE UNIQUE INDEX (IF NOT EXISTS)?\s*`building_templates_org_segment_uq`/);
+      expect(migrationSource).toMatch(/CREATE INDEX (IF NOT EXISTS)?\s*`building_templates_org_id_idx`/);
     });
 
     it('backfills the 12 global rows with random hex ids + org_id NULL', () => {

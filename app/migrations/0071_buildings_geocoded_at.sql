@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0071: buildings.geocoded_at
 --                  (M3.5 field-ops, 2026-08-19)
 --
@@ -25,7 +29,7 @@ ALTER TABLE buildings ADD COLUMN geocoded_at INTEGER;
 -- geocoded_at is the last geocode attempt timestamp (unix epoch ms).
 -- NULL means "never attempted." The cron re-tries NULL + stale rows.
 
-CREATE INDEX idx_buildings_org_geocoded_at
+CREATE INDEX IF NOT EXISTS idx_buildings_org_geocoded_at
   ON buildings (org_id, geocoded_at);
 -- Partial-scan index for the backfill cron. NOT unique; multiple
 -- NULLs are fine (the cron uses ORDER BY geocoded_at NULLS FIRST

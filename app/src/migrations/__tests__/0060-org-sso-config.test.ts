@@ -56,10 +56,10 @@ describe('migration 0060 — org_sso_config table (H1.1)', () => {
     // The CREATE TABLE statement is a single block. The test
     // confirms the column names appear in the right order.
     const tableMatch = src.match(
-      /CREATE TABLE org_sso_config \(([\s\S]*?)\)/
+      /CREATE TABLE (IF NOT EXISTS)?[ ]+org_sso_config \(([\s\S]*?)\)/
     );
     expect(tableMatch).not.toBeNull();
-    const tableBody = tableMatch![1]!;
+    const tableBody = tableMatch![2]!;
     for (const col of EXPECTED_COLUMNS) {
       expect(tableBody).toContain(col);
     }
@@ -67,9 +67,9 @@ describe('migration 0060 — org_sso_config table (H1.1)', () => {
 
   it('has a PRIMARY KEY on org_id (1:1 with organizations)', () => {
     const tableMatch = src.match(
-      /CREATE TABLE org_sso_config \(([\s\S]*?)\)/
+      /CREATE TABLE (IF NOT EXISTS)?[ ]+org_sso_config \(([\s\S]*?)\)/
     );
-    const tableBody = tableMatch![1]!;
+    const tableBody = tableMatch![2]!;
     // The PK is declared inline on the org_id column.
     expect(tableBody).toMatch(/org_id TEXT PRIMARY KEY/);
   });
@@ -86,7 +86,7 @@ describe('migration 0060 — org_sso_config table (H1.1)', () => {
     // The Worker looks up the SSO config by cf_access_app_id
     // (in the cf-access middleware). The index makes that O(1).
     expect(src).toMatch(
-      /CREATE INDEX org_sso_config_cf_access_app_id_idx ON org_sso_config\(cf_access_app_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? org_sso_config_cf_access_app_id_idx ON org_sso_config\(cf_access_app_id\)/
     );
   });
 

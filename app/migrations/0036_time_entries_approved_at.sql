@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Migration 0036: time_entries.approved_at (v2 M1 PR1c, 2026-08-14)
 --
 -- Per V2-M1.md §10.0 (locked Q1.2) — the Team Overview's
