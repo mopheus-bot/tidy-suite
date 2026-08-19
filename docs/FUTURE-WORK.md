@@ -134,6 +134,30 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 
 **Priority: SCHEDULED.** Trigger is 30 days after H0-H10 ship.
 
+### 1.7 Gap 7: M3.5 field-ops follow-ups (SCHEDULED, ~2-3 weeks)
+
+**The gap:** the M3.5 dispatch drag-and-drop ship (deferred) + the M3.5 crew cap ship (2026-08-19) are the first two pieces. The M3.5 spec ([`M3.5-FIELD-OPS.md`](./M3.5-FIELD-OPS.md)) covers the rest of the field-ops layer. Each follow-up is a separate PR.
+
+**The follow-ups:**
+
+| # | Capability | Blocks | Schema | Spec |
+|---|---|---|---|---|
+| 1 | **Crews sidebar + 5-member cap** (the spec's "crews" entity side bar with the soft-override "Allow more" button) | M3.5 §1.3 (cap), §5.3 (Team Settings) | `crews.size_override` (0072) — **shipped** | **DONE 2026-08-19** — cap check on POST /api/crews/:id/members (422 crew_at_cap) + POST /api/crews/:id/size-override endpoint (owner/admin, audit-logged) + the `/app/team/crews` page shows the "X of 5" badge + "Allow more" / "Re-enforce cap" buttons. GET /api/crews/dispatch/board returns the cap-aware data shape. The "crews as columns" view on the dispatch board is a separate PR (deferred — the dispatch page still uses per-member columns, the data is ready for the swap). |
+| 2 | **Travel-time validation** (Haversine + soft warning on travel-time miss) | M3.5 §1.2 | `buildings.lat/lng/geocoded_at` (0072 — note: migration idx 0072 is the geocode column; the size_override column is migration 0072 — they're different migrations, see `app/migrations/_journal.json`) — pending | Blocked on the geocode backfill cron (M3.5 Task #2: 1 day). |
+| 3 | **Route optimization** (3 modes: distance / time / duration) + "Optimize" button + apply flow | M3.5 §1.6 | `route_optimizations` (0074) — pending | 3 days. Depends on the travel-time check. |
+| 4 | **Before/after photos** (R2 bucket + presigned PUT + `job_photos` table + portal surfacing) | M3.5 §1.4 | `job_photos` (0073) — pending | 3 days. R2 binding needed. |
+| 5 | **GPS check-in** (geofence + Haversine + clock-in flow + force-clock-in) | M3.5 §1.5 | `buildings.geofence_radius_m` (0071) + `organizations.features` (0075) — pending | 2 days. The org-features JSON column lands in the same PR. |
+| 6 | **Crew app** (mobile-web `/app/crew`, magic-link auth, today/history/me pages) | M3.5 §5.2 | none | 3 days. The crew-side surface is the consumer of the photos + GPS check-in. |
+| 7 | **Maps handoff** (Google/Apple deep links + web fallback) | M3.5 §1.7 | none | 0.5 day. |
+| 8 | **Team Settings page** (`/app/team/settings` — the greyed-out toggles visible to every tier) | M3.5 §5.3 | `organizations.features` (0075) — pending | 1 day. The greyed-out pattern is the user-locked UX rule from 2026-08-19. |
+| 9 | **Daily/weekly hot-swap** (Step 1: customer schedule week view; Step 2: team dispatch day view; same data, different zoom, cross-linked) | M3.5 §1.1, §5.2 | none | 1 day. The "Day / Week" toggle on both pages + the cross-link that preserves the date anchor. Deferred per user direction 2026-08-19. |
+
+**The pattern for 4-8:** these are all opt-in per-org (using `org.features.<toggle>`), available on Business+ tier, with the "available by default, required on request" friendly-default posture. The dispatch drag-drop PR (deferred) + the crew cap PR (shipped) already established the schema pattern (the `crew_conflict` 409, the realtime publish, the audit log row).
+
+**Priority: SCHEDULED.** Trigger is "M3.5 crew cap (item #1) ships to prod for a week without regressions." The cap is the foundation; the rest of M3.5 stacks on it.
+
+### 1.8 Gap summary (the 7)
+
 ### 1.7 Gap summary (the 6)
 
 | # | Gap | Priority | Effort | Trigger |

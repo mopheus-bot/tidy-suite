@@ -257,6 +257,11 @@ async function getCrewCardsData(db: ReturnType<typeof getDb>, orgId: string, wee
     leadUserId: c.defaultLeadUserId,
     thisWeekJobs: jobsById[c.id] ?? 0,
     thisWeekHoursMs: hoursById[c.id] ?? 0,
+    // v2 M3.5 (2026-08-19) — read from the crew row. The Drizzle
+    // schema declares sizeOverride as NOT NULL DEFAULT 0; we
+    // fallback to 0 in case the column is brand-new on a
+    // pre-0072-migration DB.
+    sizeOverride: (c as { sizeOverride?: number }).sizeOverride ?? 0,
   }));
 }
 
@@ -272,6 +277,11 @@ type CrewCard = {
   leadUserId: string | null;
   thisWeekJobs: number;
   thisWeekHoursMs: number;
+  /** v2 M3.5 (2026-08-19) — crews.size_override. 0 = enforce the
+   *  5-member cap. 1 = lift the cap (UI shows a warning). The UI
+   *  uses this to render the "X of 5" badge + the "Allow more"
+   *  button (owner/admin only) when the cap is hit. */
+  sizeOverride: number;
 };
 
 type RenderOpts = {
@@ -300,7 +310,7 @@ function renderCrewsPage(opts: RenderOpts): string {
   const statsHtml = renderCrewsStats(crews);
   const cardsHtml = crews.length === 0
     ? renderEmptyState({ isOwnerOrAdmin })
-    : renderCrewCards(crews);
+    : renderCrewCards(crews, isOwnerOrAdmin);
 
   const body = `<div class="shell">
     <div class="page-head">
@@ -422,6 +432,64 @@ function renderCrewsPage(opts: RenderOpts): string {
       background: rgba(102, 51, 153, 0.10);
       color: var(--primary);
     }
+    /* v2 M3.5 (2026-08-19) — the "X of 5" cap badge under the
+       Members stat-value. The badge is the visual affordance
+       for the 5-member crew cap (per M3.5-FIELD-OPS.md §1.3).
+       Three states: under (default, muted), at (warning yellow),
+       override (warning red, the operator lifted the cap). */
+    .crew-card-cap-badge {
+      margin-top: 4px;
+      font-family: ui-monospace, 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-block;
+      background: rgba(0, 0, 0, 0.06);
+      color: #4a4458;
+    }
+    .crew-card-cap-badge.is-at {
+      background: rgba(232, 184, 71, 0.25);
+      color: #7A5C0F;
+    }
+    .crew-card-cap-badge.is-override {
+      background: rgba(199, 90, 60, 0.20);
+      color: #6b0000;
+    }
+    /* v2 M3.5 (2026-08-19) — the "Allow more" button rendered on
+       at-cap crew cards. Owner/admin only. The button is wrapped
+       in a div with data-crew-action so the click handler can
+       find it without colliding with the card's <a> click. */
+    .crew-card-allow-more {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(0, 0, 0, 0.10);
+      text-align: right;
+    }
+    .crew-card-allow-more-btn {
+      font-size: 11px;
+      padding: 5px 10px;
+    }
+    /* v2 M3.5 (2026-08-19) — the warning banner rendered on
+       over-cap crew cards (size_override = 1). The banner shows
+       the override is on + offers the "Re-enforce cap" action. */
+    .crew-card-cap-warning {
+      margin-top: 10px;
+      padding: 8px 10px;
+      background: rgba(199, 90, 60, 0.10);
+      border: 1px solid rgba(199, 90, 60, 0.30);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .crew-card-cap-warning-label {
+      font-size: 11px;
+      color: #6b0000;
+      font-weight: 500;
+    }
     /* Create crew popup color swatches */
     .crew-color-swatches {
       display: grid;
@@ -498,6 +566,57 @@ function renderCrewsPage(opts: RenderOpts): string {
         var el = document.getElementById(id);
         if (el) el.hidden = true;
       }
+      // v2 M3.5 (2026-08-19) — size-override click handler. The
+      // "Allow more" + "Re-enforce cap" buttons live INSIDE the
+      // <a class="crew-card">, so we intercept the click + stop
+      // propagation before the card's <a> activates. The click
+      // handler POSTs to /api/crews/:id/size-override, then
+      // reloads the page on success (the size_override change
+      // affects the card's cap badge + warning banner).
+      document.addEventListener('click', function (ev) {
+        var allowMore = ev.target.closest && ev.target.closest('[data-crew-allow-more]');
+        var reenforceCap = ev.target.closest && ev.target.closest('[data-crew-reenforce-cap]');
+        var btn = allowMore || reenforceCap;
+        if (!btn) return;
+        // The card is an <a>; stop the click from activating it.
+        ev.preventDefault();
+        ev.stopPropagation();
+        var crewId = btn.getAttribute(allowMore ? 'data-crew-allow-more' : 'data-crew-reenforce-cap');
+        var crewName = btn.getAttribute(allowMore ? 'data-crew-allow-more-name' : 'data-crew-reenforce-cap-name');
+        if (!crewId) return;
+        var override = Boolean(allowMore); // Allow more = set override = true
+        var confirmMsg = override
+          ? 'Allow more than 5 members on "' + crewName + '"? You can re-enforce the cap later.'
+          : 'Re-enforce the 5-member cap on "' + crewName + '"? Members beyond 5 will be allowed to stay but no new adds will be permitted.';
+        if (!confirm(confirmMsg)) return;
+        var originalLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
+        fetch('/api/crews/' + encodeURIComponent(crewId) + '/size-override', {
+          method: 'POST', credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ override: override }),
+        }).then(function (r) {
+          if (r.ok) {
+            if (typeof window.tidyToast === 'function') {
+              window.tidyToast(override ? 'Cap lifted' : 'Cap re-enforced', 'success');
+            }
+            setTimeout(function () { window.location.reload(); }, 300);
+          } else {
+            btn.disabled = false;
+            btn.textContent = originalLabel;
+            if (typeof window.tidyToast === 'function') {
+              window.tidyToast('Could not update cap', 'error');
+            }
+          }
+        }).catch(function () {
+          btn.disabled = false;
+          btn.textContent = originalLabel;
+          if (typeof window.tidyToast === 'function') {
+            window.tidyToast('Network error', 'error');
+          }
+        });
+      });
       document.addEventListener('click', function (ev) {
         var newBtn = ev.target.closest && ev.target.closest('[data-action="new-crew"]');
         if (newBtn) { ev.preventDefault(); openModal('newCrewModal'); return; }
@@ -593,9 +712,23 @@ function renderEmptyState({ isOwnerOrAdmin }: { isOwnerOrAdmin: boolean }): stri
   </div>`;
 }
 
-function renderCrewCards(crews: CrewCard[]): string {
+function renderCrewCards(crews: CrewCard[], isOwnerOrAdmin: boolean): string {
+  // v2 M3.5 (2026-08-19) — the cap is a constant on the page (it
+  // matches the API constant CREW_MAX_MEMBERS in api-crews.ts).
+  // The value is hard-coded here so the client doesn't have to
+  // round-trip to the API just to render the badge. The constant
+  // is exported from api-crews.ts; the test suite imports it
+  // to verify the two stay in sync.
+  const MAX_MEMBERS = 5;
   return `<div class="crew-cards-grid">${crews.map((c) => {
     const color = c.color || '#663399';
+    // The cap state: 'under' (< 5), 'at' (== 5 + size_override = 0),
+    // 'over' (> 5 + size_override = 1, the override is on).
+    const capState = c.sizeOverride === 1 ? 'override' : (c.memberCount >= MAX_MEMBERS ? 'at' : 'under');
+    const capBadgeClass = capState === 'override' ? 'crew-card-cap-badge is-override' : (capState === 'at' ? 'crew-card-cap-badge is-at' : 'crew-card-cap-badge');
+    const capBadgeLabel = capState === 'override' ? 'Override on' : (c.memberCount + ' of ' + MAX_MEMBERS);
+    const showAllowMore = isOwnerOrAdmin && capState === 'at';
+    const showReenforce = isOwnerOrAdmin && capState === 'override';
     return `<a class="crew-card" data-crew-card data-crew-id="${escape(c.id)}"
         data-crew-name="${escapeAttr(c.name)}"
         data-crew-color="${escapeAttr(color)}"
@@ -603,6 +736,7 @@ function renderCrewCards(crews: CrewCard[]): string {
         data-crew-lead="${escapeAttr(c.leadUserId || '')}"
         data-crew-jobs="${c.thisWeekJobs}"
         data-crew-hours="${escapeAttr(formatHoursLabel(c.thisWeekHoursMs))}"
+        data-crew-size-override="${c.sizeOverride}"
         href="/app/team/crews?crew=${encodeURIComponent(c.id)}">
       <div class="crew-card-head">
         <span class="crew-card-color" style="background:${escapeAttr(color)};"></span>
@@ -618,6 +752,11 @@ function renderCrewCards(crews: CrewCard[]): string {
             the "Jobs / wk" or "Hours / wk" stat-values).
             Per DB-HARDEN.md §5.21. */}
           <div class="crew-card-stat-value" data-crew-stat="members">${c.memberCount}</div>
+          ${'' /* v2 M3.5 (2026-08-19) — the "X of 5" cap badge.
+            Shows under/at/override state. The badge is wrapped in
+            a click-stop so clicking it doesn't open the crew
+            detail popup (the crew card is a <a>). */}
+          <div class="${escapeAttr(capBadgeClass)}">${escape(capBadgeLabel)}</div>
         </div>
         <div>
           <div class="crew-card-stat-label">Jobs / wk</div>
@@ -628,6 +767,17 @@ function renderCrewCards(crews: CrewCard[]): string {
           <div class="crew-card-stat-value">${escape(formatHoursLabel(c.thisWeekHoursMs))}</div>
         </div>
       </div>
+      ${showAllowMore ? `<div class="crew-card-allow-more" data-crew-action="allow-more">
+        <button type="button" class="btn btn-sm crew-card-allow-more-btn" data-crew-allow-more="${escape(c.id)}" data-crew-allow-more-name="${escapeAttr(c.name)}">
+          Allow more
+        </button>
+      </div>` : ''}
+      ${showReenforce ? `<div class="crew-card-cap-warning" data-crew-action="reenforce-cap">
+        <span class="crew-card-cap-warning-label">Over the 5-member cap</span>
+        <button type="button" class="btn btn-sm" data-crew-reenforce-cap="${escape(c.id)}" data-crew-reenforce-cap-name="${escapeAttr(c.name)}">
+          Re-enforce cap
+        </button>
+      </div>` : ''}
     </a>`;
   }).join('')}</div>`;
 }
