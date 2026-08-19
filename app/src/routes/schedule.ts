@@ -33,8 +33,12 @@ import {
 
 const schedule = new Hono<AppContext>();
 
-// Auth + corporate tier on every /api/schedule/* request.
-schedule.use('*', requireAuth, requireTier('corporate'));
+// Auth + business tier on every /api/schedule/* request.
+// Per TIER-AUDIT.md §3.2 (v3 pricing revision 2026-08-18): Schedule
+// Lite is now Business+ (was Corporate-only). Schedule Pro (advanced
+// recurring + multi-day series) remains Corporate-only via a separate
+// `requireTier('corporate')` on the specific endpoints below.
+schedule.use('*', requireAuth, requireTier('business'));
 
 // =============================================================================
 // Helpers

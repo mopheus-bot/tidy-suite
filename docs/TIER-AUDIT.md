@@ -223,15 +223,139 @@ This is the actual state of the code + the pricing doc, side by side. Each row i
 **The 4 v3 GAPs that still need code work (post-deferral):**
 
 - **Row 37 — Per-user overage ($1.50/user beyond 100):** Marketing copy is locked, but the Stripe metered billing + the D1 usage tracking are not built. ~1 day of work. See [`DESIGN.md`](./DESIGN.md) §6.3.
-- **Row 38 — Free tier expansion (10 bids/mo + 15 customers):** Marketing copy + DESIGN.md are locked. The `requireAuth` cap needs to be updated in code. ~30 min of work.
-- **Row 39 — Solo users (up to 2):** Marketing copy + DESIGN.md are locked. The members insert cap needs to be updated. ~30 min of work.
-- **Row 40 — `free_tier_override` mechanism:** Marketing copy + DESIGN.md are locked. The schema column + the migration + the `effectiveTier()` helper + the 2 row updates (Morgan + Prav) need to be built. ~1 hour of work.
+- **Row 38 — Free tier expansion (10 bids/mo + 15 customers):** ~~Marketing copy + DESIGN.md are locked. The `requireAuth` cap needs to be updated in code.~~ **FIXED 2026-08-19.** `app/src/lib/tier-limits.ts:TIER_CAPS` + `enforceTierCap` wired into `POST /api/bids` + `POST /api/customers` + `POST /api/invites/:token/accept`. 9 pin tests in `tier-limits.test.ts`.
+- **Row 39 — Solo users (up to 2):** ~~Marketing copy + DESIGN.md are locked. The members insert cap needs to be updated.~~ **FIXED 2026-08-19.** `enforceTierCap` wired into `POST /api/invites/:token/accept` (the team.ts accept path). Counts `type='office'` members; crew members (Business+ only) are separately tier-gated.
+- **Row 40 — `free_tier_override` mechanism:** ~~Marketing copy + DESIGN.md are locked.~~ **FIXED 2026-08-18** (migration 0069). `effectiveTier()` + `getOrgEffectiveTier()` in `app/src/lib/auth-middleware.ts`. `requireTier` updated 2026-08-19 to use the effective tier so orgs with an override get the right gate.
+
+---
+
+## 2.3 The "per-org-required" pattern (locked 2026-08-19)
+
+**Per the user direction 2026-08-19:** strict-policy features
+(photos required, GPS required, MFA exemption for test accounts,
+future strict policies) use a **per-org opt-in pattern** rather
+than a tier-gated one. The pattern:
+
+- Each strict-policy feature has a boolean toggle in
+  `organizations.features` (JSON column, migration 0070). Default
+  `false` (feature is AVAILABLE but not REQUIRED).
+- Owner/admin flips the toggle via `/app/team/settings` (the new
+  page in M3.5 §5.3).
+- The route layer reads the toggle + enforces accordingly.
+
+**Why this pattern is the right default:**
+
+1. **The TidySuite test account can test Corporate features without
+   SAML or 2FA.** The `mfa_exempt` flag (set by migration 0070
+   on Morgan's Cleaning Co.) lets the test account be Corporate
+   without the 2FA gate firing. Per the 2026-08-17 SAML/SSO
+   hard-rule in agent memory, this is the right posture — features
+   are available, but no real customer accidentally enables SSO on
+   a production domain.
+
+2. **Real customers opt in when they're ready.** A small operator
+   on Business doesn't want to force photos on their 1-person crew.
+   Once they hire 3+ crews, they flip the toggle. The UX is friendly
+   by default; the strict UX is one click away in Team Settings.
+
+3. **Forward-compat.** New strict-policy features are a config +
+   a route-layer check, not a schema migration + a tier change.
+
+**The pattern does NOT apply to:**
+
+- **The 2FA gate itself** — the `isMfaRequiredForOrg()` check on
+  natural tier is a security control, not a UX one. The
+  `mfa_exempt` flag is the per-org opt-out for special cases
+  (test accounts, enterprise contracts).
+- **Tier-gated features** (the `requireTier()` calls in §2.2) —
+  these are billing decisions (Solo gets bidding, Business gets
+  field-ops). The tier IS the gate; no per-org opt-in.
+- **Resource caps** (`enforceTierCap` on bids/customers/users) —
+  these are billing decisions (count of paid resources). The tier
+  IS the cap; no per-org opt-in.
+
+**Distinction:** the per-org-required pattern is for FEATURES
+(photos, GPS, lead-only) where enforcement is a UX choice. The
+tier-gating pattern is for RESOURCES (customers, bids, users)
+where the cap is a billing decision.
+
+---
+
+## 2.4 The "show-but-greyed-out" UX pattern (locked 2026-08-19)
+
+**Per the user direction 2026-08-19:** every Team Settings toggle
+is **visible to every tier** but rendered as **greyed out / opaque**
+for tiers below Business. The cursor changes to "not-allowed" on
+hover; a click triggers an upgrade modal.
+
+**Why this pattern:**
+
+1. **Solo + Pro users see WHAT they're missing.** The toggle
+   exists; the price to enable it is the upsell. Hiding the toggle
+   entirely (e.g. via a 402 on the page) leaves users wondering
+   "does this product even do that?"
+2. **The visual gate is paired with a route-layer gate.** A
+   Solo/Pro user can't bypass the visual gate by hitting the API
+   directly — the `PATCH /api/team/settings` endpoint requires
+   `requireTier('business')` and returns 402 on hit. The greyed-
+   out UI is the friendly surface; the route gate is the secure
+   surface.
+3. **One UI for all tiers.** The same Team Settings page renders
+   for all tiers; the greyed-out style is the only difference.
+   Lower code, lower maintenance, lower confusion.
+
+**Implementation:**
+
+- The page render checks the org's effective tier. If `business` or
+  `corporate`, render the full UI. If `solo`/`pro`/`free`, render
+  the same UI but with `data-locked="true"` + the greyed-out
+  classes. The toggle is in the DOM but `pointer-events: none`.
+- The upgrade modal fires on click. It links to `/app/billing?from=team-settings`
+  with the deep-link back after upgrade.
+- The route layer (`/api/team/settings` PATCH) checks
+  `requireTier('business')` — the actual security gate. The UI
+  is just the friendly surface.
+
+**The pattern is a Tidy design rule going forward (per user
+direction 2026-08-19):** every feature behind a `requireTier` gate
+gets the "show-but-greyed-out" treatment on the UI side. Solo/Pro
+users see the full product map; they just can't use the parts
+they haven't paid for.
+
+---
+
+## 2.5 The org-features module (canonical reference)
+
+- **Schema:** `organizations.features` (JSON, NOT NULL, default
+  `'{}'`). Migration 0070 (2026-08-19).
+- **Type:** `OrgFeatures` in `app/src/lib/org-features.ts`.
+- **Validator:** `validateOrgFeatures(input)` — strips unknown
+  keys, rejects non-boolean values, throws on invalid kinds.
+- **Parser:** `safeParseOrgFeatures(raw)` — handles both string
+  (unparsed) + object (Drizzle's `mode: 'json'`) shapes.
+- **Reader:** `getOrgFeatures(db, orgId)` — DB read + parse in
+  one helper.
+- **Known keys (locked 2026-08-19):**
+  - `mfa_exempt` — bypass 2FA gate (used for test accounts).
+  - `photos_required` — block clock-out until photos uploaded.
+  - `photos_required_kinds` — sub-toggle: 'before' | 'after' | 'both'.
+  - `gps_required` — block clock-in on GPS failure.
+  - `clock_in_lead_only` — only `role='lead'` crew can clock in.
+- **Forward-compat:** new flags are a config + a code change,
+  not a schema migration. The validator strips unknown keys so
+  an old client sending a new flag is silently dropped (not
+  rejected).
+
+The M3.5 build adds the route-layer enforcement for `photos_required`,
+`gps_required`, and `clock_in_lead_only`. M3.5 §5.3 adds the
+Team Settings UI. The `mfa_exempt` enforcement is already in
+production (this PR, 2026-08-19).
 
 ### 2.2 The 10 `requireTier` call sites in the code
 
 | Route | Gate | Action | Feature |
 |---|---|---|---|
-| `schedule.ts:36` | `requireTier('corporate')` | All schedule routes | Row 21 (GAP) |
+| `schedule.ts:37` | `requireTier('business')` | All schedule routes | Row 21 (FIXED 2026-08-19; was `corporate` per v3 pricing) |
 | `crew.ts:88` | `requireTier('corporate')` | POST /api/crew/invite | Row 23 (H2) |
 | `crew.ts:567` | `requireTier('corporate')` | POST /api/crew/force-clock-in | Row 23 (H2) |
 | `app-team-dispatch.ts:510` | `requireTier('business')` | Dispatch API | Row 20 |

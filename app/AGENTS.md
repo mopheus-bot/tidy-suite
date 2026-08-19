@@ -219,6 +219,43 @@ Every tier-gated page must use the `renderUpgradeStub()` helper from `app/src/li
 
 **Pre-launch audit pattern (locked):** when adding a new tier-gated page, grep the codebase for `if (!hasTierAtLeast(tier, '...'))` and verify the stub uses `renderUpgradeStub()`. The audit covers 5 pages (schedule, dispatch, timesheet, comms × 2, templates, building templates). Add a new page to the audit when you add a new feature.
 
+## Per-org-required pattern for strict-policy features (locked 2026-08-19)
+
+**Per user direction 2026-08-19** ("a lot of things should be like that — available by default, can be required per-org"): strict-policy features use a per-org opt-in pattern, NOT a tier-gated one. The pattern:
+
+- Each strict-policy feature has a boolean toggle in `organizations.features` (JSON column, migration 0070). Default `false` (feature is AVAILABLE but not REQUIRED).
+- Owner/admin flips the toggle via `/app/team/settings` (the Team Settings page, M3.5 §5.3).
+- The route layer reads the toggle + enforces accordingly.
+
+**The pattern applies to:** photos required, GPS required, clock-in lead-only, future strict policies ("require crew lead to approve schedule changes", "require customer signature on completion", "require 2-person team on jobs > 4 hours", etc.).
+
+**The pattern does NOT apply to:**
+- The 2FA gate itself — the `isMfaRequiredForOrg()` check on natural tier is a security control. The `mfa_exempt` flag is the per-org opt-out for special cases (test accounts, enterprise contracts).
+- Tier-gated features (the `requireTier()` calls above) — these are billing decisions. The tier IS the gate; no per-org opt-in.
+- Resource caps (`enforceTierCap` on bids/customers/users) — these are billing decisions. The tier IS the cap; no per-org opt-in.
+
+**Distinction:** the per-org-required pattern is for FEATURES where enforcement is a UX choice. The tier-gating pattern is for RESOURCES where the cap is a billing decision.
+
+**Implementation:** `app/src/lib/org-features.ts` is the canonical module — `OrgFeatures` type, `validateOrgFeatures()` (strips unknown keys, rejects non-boolean), `safeParseOrgFeatures()` (handles both string + Drizzle-mode-json shapes), `getOrgFeatures(db, orgId)` (DB read), `isMfaExempt(features)` (the one exemption helper). Forward-compat: new flags = add to `KNOWN_KEYS` + add the route-layer check + add the toggle to `/app/team/settings`. No schema migration needed.
+
+**The TidySuite test account uses this pattern** — Morgan's Cleaning Co. has `features.mfa_exempt = true` (set by migration 0070) so smoke tests don't need the temp-demote dance from `MARKETING-REFRESH-REDO-2026-08-18.md` §4.
+
+## Show-but-greyed-out UX pattern (locked 2026-08-19)
+
+**Per user direction 2026-08-19** ("they still see the button for it, but it is like greyed out / opaque or what ever and can't be interacted with"): every Team Settings toggle is **visible to every tier** but rendered as **greyed out / opaque** for tiers below Business. The cursor changes to "not-allowed" on hover; a click triggers an upgrade modal.
+
+**Why this pattern (vs. hiding entirely):**
+1. Solo + Pro users see WHAT they're missing. The toggle exists; the price to enable it is the upsell. Hiding entirely leaves users wondering "does this product even do that?"
+2. The visual gate is paired with a route-layer `requireTier()` — the API can't be bypassed by a direct POST. The greyed-out UI is the friendly surface; the route gate is the secure surface.
+3. One UI for all tiers — lower code, lower maintenance, lower confusion.
+
+**Implementation:**
+- The page render checks the org's effective tier. If `business` or `corporate`, render the full UI. If `solo`/`pro`/`free`, render the same UI with `data-locked="true"` + the greyed-out classes. The toggle is in the DOM but `pointer-events: none`.
+- The upgrade modal fires on click. It links to `/app/billing?from=<feature>` with the deep-link back after upgrade.
+- The route layer (`PATCH /api/team/settings` etc.) checks `requireTier('business')` — the actual security gate.
+
+**This is a Tidy design rule going forward:** every feature behind a `requireTier` gate gets the show-but-greyed-out treatment on the UI side. Lower tiers see the full product map; they just can't use the parts they haven't paid for.
+
 ## Common tasks
 
 ### Add a new entity

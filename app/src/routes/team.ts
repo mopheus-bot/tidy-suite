@@ -46,6 +46,7 @@ import {
 // are owner-only. See CAPABILITY_MATRIX in app/src/lib/permissions.ts.
 import { requireCapability } from '../lib/permissions';
 import { recordEvent } from '../lib/usage-events';
+import { enforceTierCap, getOrgEffectiveTier } from '../lib/tier-limits';
 import { compose, outboundNextPage } from '../lib/outbound-actions';
 
 // =============================================================================
@@ -599,6 +600,24 @@ publicInvites.post('/:token/accept', requireAuth, async (c) => {
     .limit(1);
   if (existing.length > 0) {
     return c.json({ error: 'already_member', message: 'You are already a member of this org.' }, 409);
+  }
+
+  // v3 propagation (2026-08-19) — enforce the per-tier user cap
+  // (TIER-AUDIT.md §2.1 row 39 + TIER-LIMITS.md). Free=1, Solo=2,
+  // Pro=5, Business=20, Corporate=unlimited. The cap counts
+  // `type='office'` members only (crew members are tier-gated
+  // separately to Business+). The cap uses the EFFECTIVE tier
+  // so internal TidySuite team accounts get the right limit.
+  // Returns 402 with the current/limit so the UI can surface
+  // "Your org is at the user cap (X/Y). Upgrade to add more."
+  // Note: the cap is checked on ACCEPT, not on invite creation.
+  // The admin can create as many invites as they want; the cap
+  // only fires when a new member actually joins. The cap is a
+  // billing decision (count of paid seats), not a UX gate.
+  const inviteeTier = await getOrgEffectiveTier(db, invite.orgId);
+  const userCap = await enforceTierCap(db, invite.orgId, inviteeTier, 'users');
+  if (!userCap.allowed) {
+    return c.json(userCap.response, 402);
   }
 
   // Create the member row and mark the invite as accepted (one atomic

@@ -27,6 +27,7 @@ import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
+import { enforceTierCap, getOrgEffectiveTier } from '../lib/tier-limits';
 import { calculateBid, type CalculationResult, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
 import { convertProspectToCustomer } from '../lib/prospect-conversion';
 import { trySendEmail } from '../lib/email';
@@ -637,6 +638,21 @@ bids.post('/', async (c) => {
   const db = getDb(c.env.DB);
   const org = c.get('org');
   const now = new Date();
+
+  // v3 propagation (2026-08-19) — enforce the per-tier bid cap
+  // (TIER-AUDIT.md §2.1 row 38 + TIER-LIMITS.md). Free=10/mo,
+  // Solo=25/mo, Pro=75/mo, Business=200/mo, Corporate=unlimited.
+  // The cap is PER CALENDAR MONTH (UTC), counting ALL bids
+  // (drafts + sent + viewed + won + lost + cancelled). The cap
+  // uses the EFFECTIVE tier (natural + free_tier_override) so
+  // internal TidySuite team accounts get the right limit. Returns
+  // 402 with the current/limit so the UI can surface "You've used
+  // X of Y bids this month on the <tier> tier. Upgrade for more."
+  const tier = await getOrgEffectiveTier(db, org.id);
+  const cap = await enforceTierCap(db, org.id, tier, 'bids');
+  if (!cap.allowed) {
+    return c.json(cap.response, 402);
+  }
 
   // Resolve profile + areas (and verify the building/customer/prospect belongs to org if provided).
   const profile = await resolveProfile(c, body.profileId);
