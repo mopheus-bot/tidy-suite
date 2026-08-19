@@ -13,11 +13,11 @@ Single source of truth for which doc to open. Every file in this tree is either 
 | `BID-GENERATOR.md` | Bid Generator workspace/chat/AI spec + shipped PRs. | PR 0 + PR 1 + PR 3 shipped | 48K |
 | `BRAND-VOICE.md` | TidySuite brand voice rules — required for any public-facing copy. | v2 locked 2026-08-10 | 6K |
 | `CUSTOMER-PORTAL.md` | Customer portal Phases 1–5 spec. Phase 1 (DocuSeal wrapper) shipped. | Phase 1 shipped | 32K |
-| `DB-HARDEN.md` | H0–H10 foundation layer spec — RBAC, login, SP, audit, queryByOrg, realtime, RLS, customer role, email preview, notifications, onboarding. | H0–H10 shipped | 1016K |
-| `DESIGN.md` | Canonical design system (brand tokens, components, page structure) + pricing model (v3). | v0.8 | 193K |
+| `DB-HARDEN.md` | H0–H10 foundation layer spec — RBAC, login, SP, audit, queryByOrg, realtime, RLS, customer role, email preview, notifications, onboarding. Per-PR implementation logs in archive. | H0–H10 shipped | 478K |
+| `DESIGN.md` | Canonical design system (brand tokens, components, page structure) + pricing model (v3). | v0.8 | 188K |
 | `DOCUSEAL.md` | DocuSeal e-sign integration spec + native e-sign v2 plan. | shipped 2026-08-12 | 22K |
 | `FUTURE-WORK.md` | Future-milestone umbrella: 6 gaps, M0–M5 status, post-launch revenue review trigger. | PLAN | 17K |
-| `IA-V3.md` | V3 information architecture + topnav + popup pattern (canonical for V3 surfaces). | DRAFT v0.9 | 291K |
+| `IA-V3.md` | V3 information architecture + topnav + popup pattern (canonical for V3 surfaces). Per-PR implementation log in archive. | DRAFT v0.9 | 145K |
 | `ILLUSTRATION_LANGUAGE.md` | Illustration style guide for product mockups. | (no header) | 12K |
 | `INDEX.md` | This file. | (meta) | 3K |
 | `MARKETING-REFRESH.md` | Marketing refresh: story, landing, trust signals, competitive positioning. | (current) | 28K |
@@ -29,16 +29,18 @@ Single source of truth for which doc to open. Every file in this tree is either 
 | `UI-UX-ROADMAP.md` | V2 M2+ design surface (dashboards, role chips, capability matrix, email preview, notifications, onboarding). | PLAN, locked | 40K |
 | `V2-M3-SCHEDULING-TIMEKEEPING.md` | M3 schema spec (schedule_entries, time_entries, crews, geofence). Schema shipped in v2 M1 PR3. | schema shipped; field-ops in M3.5 | 19K |
 
-**Total canonical: 20 docs (~1.85MB).**
+**Total canonical: 20 docs (~1.55MB, was ~1.85MB before PR 3).**
 
 ## Archived (`archive/2026-08-closed-sessions/`, historical only)
 
-Don't open unless you're looking up historical context. **Total archived: 10 docs (~375KB).**
+Don't open unless you're looking up historical context. **Total archived: 12 docs (~880KB).**
 
 | Doc | Why archived |
 |---|---|
 | `archive/2026-08-closed-sessions/A11Y-SWEEP.md` | Passes 1–13 shipped; new passes go in IA-V3.md |
 | `archive/2026-08-closed-sessions/BID-GENERATOR-pr1-polish-history.md` | PR 1 polish history (per-commit changelog) |
+| `archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md` | H0–H10 per-PR implementation logs (commit hashes, deploy Worker IDs, live-verify scripts) |
+| `archive/2026-08-closed-sessions/IA-V3-implementation-log.md` | V3 per-PR implementation logs (PR-0 through PR-G + v0.7.2–v0.7.12 polish deploys) |
 | `archive/2026-08-closed-sessions/DASHBOARD-V2.md` | Dashboard refresh shipped 2026-08-12 |
 | `archive/2026-08-closed-sessions/LLM-SHIFT-PLAN.md` | Levels 1+2 shipped; Level 3 lives in BID-GENERATOR.md |
 | `archive/2026-08-closed-sessions/MARKETING-REFRESH.md` | Pre-redo version (root `MARKETING-REFRESH.md` is current) |

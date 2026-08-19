@@ -24,7 +24,7 @@ This doc is the **last review before H0 starts.** Once it's locked, H0 ships the
 
 ### 0.2 What this doc is NOT
 
-- **NOT a pricing change.** The dollar amounts ($0/$19/$39/$69/$119+) are locked per [`DESIGN.md`](./DESIGN.md) §6 (v3 pricing revision 2026-08-18) + [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md). This doc only addresses which features land at which tier and whether the jumps are defensible.
+- **NOT a pricing change.** The dollar amounts ($0/$19/$39/$69/$119+) are locked per [`DESIGN.md`](./DESIGN.md) §6 (v3 pricing revision 2026-08-18) + [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md). This doc only addresses which features land at which tier and whether the jumps are defensible.
 - **NOT a tier-rename.** The tier names (Free/Solo/Pro/Business/Corporate) are locked. Same for the 2-category split (Solo category / Team category).
 - **NOT a refund policy change.** The "no refunds" policy is locked.
 - **NOT a re-pricing exercise.** If the recommendations in §5 require new tier numbers or a new tier, that's a separate conversation. This doc only re-allocates features within the existing tier structure.
@@ -39,7 +39,7 @@ This doc is the **last review before H0 starts.** Once it's locked, H0 ships the
 | **Business** | **$69/mo** (was $99) | Team | up to 20 | 200 | 150 | 250 | 20 |
 | **Corporate** | **$119/mo floor + $1.50/user beyond 100** (was $139/mo+) | Team | 100+ included | 500+ | 1,000+ | 1,000+ | 50+ |
 
-The "+" floors for Corporate are the *minimums* included with the $119/mo base price (for the first 100 users). Beyond 100, every additional user is $1.50/mo — linear, no bulk discount. Real limits for bids/customers/contracts are negotiated per-org (sales conversation, not a self-serve toggle). See [`DESIGN.md`](./DESIGN.md) §6 + [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) for the v3 pricing rationale + cost analysis.
+The "+" floors for Corporate are the *minimums* included with the $119/mo base price (for the first 100 users). Beyond 100, every additional user is $1.50/mo — linear, no bulk discount. Real limits for bids/customers/contracts are negotiated per-org (sales conversation, not a self-serve toggle). See [`DESIGN.md`](./DESIGN.md) §6 + [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) for the v3 pricing rationale + cost analysis.
 
 ### 0.4 Lock-in posture
 
