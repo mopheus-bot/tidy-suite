@@ -4760,6 +4760,19 @@ Hooks are registered at module load time (the call site imports the hook module 
 
 ### Session closeout 2026-08-18 01:20 EDT (H8.4 + H8.5 DEPLOY + LIVE-VERIFY) — shipped (see archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md)
 
+### Session closeout 2026-08-19 23:35 EDT (H8.3 carve-out — team-invite call site reverted from compose+preview to direct trySendEmail) — shipped
+
+**The bug.** User reported "I invited someone and they didn't get the email." The H8.3 refactor's 4th call site was the team invite (`routes/team.ts` POST `/api/orgs/:id/invites`). It was changed to compose a draft + 303-redirect to the preview page. The roster's "Invite a teammate" popup on `/app/team/roster` submits via JS `fetch()`, which follows 303 redirects transparently — the popup saw the final 200 with no JSON body, toasted "Failed", and bounced to `/app/team` while the `org_invites` row was silently inserted without ever sending the email.
+
+**The fix** is a carve-out from H8.3: the team-invite call site reverts to the pre-H8.3 direct-send path (`trySendEmail` + 201 JSON). The popup UI is the verification surface itself (email + role + explicit "Send invite" CTA, no body to edit), so the preview-and-send step adds no value for this template. The 3 other H8.3 call sites (`bidSent`, `invoiceReminder`, `lostBidReengage`) + the H8.3.x 4th call site (`customerInvite`) keep the compose + preview pattern.
+
+**The four companion fixes:** (1) migration 0075 widens `email_log.type` CHECK constraint to include `'team_invite'` + `'team_remove'` (the table-copy + DROP + RENAME recipe from migration 0028 + the 2 trigger recreations from migrations 0058/0059; applied via `wrangler d1 migrations apply --remote` — NOT the runner, which breaks `BEGIN...END` blocks); (2) DELETE `/api/orgs/:id/members/:userId` writes a `team_remove` audit row to `email_log` for symmetry; (3) `routes/app-team-overview.ts` CTA flipped from `?invite=1` to `?invite=new` (the `?invite=1` deep-link silently did nothing); (4) `app-team-roster.ts` cancel-invite + remove-member handlers use a new `reloadWithoutEntityParams()` helper that strips `?invite` / `?member` from the URL before reload (the plain `window.location.reload()` preserved the query param, the popup infra re-opened the popup for the now-deleted entity, the user landed on an empty form).
+
+**The lock-in tests** (12 new + 3 legacy updated): `v2-m3-5-team-invite-direct-send.test.ts` (12 tests), `v2-m2-plus-h8-3-call-site-refactor.test.ts` (carve-out block), `v2-m2-plus-h8-4-tier-gates.test.ts` (carve-out), `v2-m1-pr1c-polish.test.ts` (`?invite=new`).
+
+**The 0075 no-op incident** (the painful lesson): the first version of migration 0075 was a `SELECT 1` no-op — I assumed the declared schema in `0000_sour_alex_wilder.sql` matched the prod schema (the `type` column was declared as `TEXT NOT NULL` with no CHECK constraint). Prod had drifted: a hand-applied `wrangler d1 execute` at some point added a 9-value CHECK constraint that wasn't captured in any migration. Drizzle's `text('type', { enum: [...] })` is TypeScript-only — it doesn't update the SQLite constraint. The no-op shipped + the user hit a D1 error on the first invite attempt. The proper fix was the table-recreate recipe, applied via `wrangler d1 migrations apply --remote`. **Always query the live prod schema before writing a migration that touches a CHECK constraint.** See `app/migrations/AGENTS.md` for the new "CHECK-constraint widening" recipe section.
+
+**Verification:** `pnpm typecheck` clean; `pnpm test` 2602/2602 passing across 152 files; 2 deploys (Worker `45564a30-…` team-invite fix, Worker `8ab3da89-…` reload fix); D1 end-to-end `INSERT INTO email_log ... type='team_invite' / 'team_remove'` round-trip verified directly against prod D1 (12 rows preserved across the table swap; 70 triggers after the swap, matches pre-swap count).
 
 ## 12. H9 — Notification system (the bell + the inbox)
 
