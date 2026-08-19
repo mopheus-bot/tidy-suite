@@ -858,7 +858,7 @@ beyond 100**. The v3 revision's headline rule (per user direction
 **the per-user overage rate is linear with no bulk discount** (passes
 the cheap-stack savings to the teams, no markup for going big).
 
-The v3 revision (per [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)
+The v3 revision (per [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md)
 v3 entry 2026-08-18) locked these rules:
 
 1. **Margin cap at 2–2.5x of cost on every paid tier.** The 10x cost
@@ -891,7 +891,7 @@ v3 entry 2026-08-18) locked these rules:
 \* Corporate "+" floors on bids/customers/contracts are the base
 entitlement. Real limits are negotiated per-org based on actual usage;
 specialized scaled pricing on request for operators running well
-above the floor. See [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md)
+above the floor. See [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md)
 v3 entry.
 
 **Free tier expansion (v3, 2026-08-18):** Free went from 3 bids/mo + 5
@@ -1072,7 +1072,7 @@ frame; the cost analysis is internal-only in §6.5.
 ### 6.5 Per-tier cost data (internal, NEVER published)
 
 This is the cost basis for the 2.5x margin cap. Per
-[`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) v3 entry
+[`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) v3 entry
 (2026-08-18), the cost data assumes realistic SMB SaaS distribution
 (12% Solo / 5% Pro / 2% Business / 1% Corporate, 80% Free), $0.10 per
 LLM call (mmx 8B rate), Stripe 2.9% + $0.30/txn, Resend $0.40 per 1K
@@ -1124,71 +1124,6 @@ For internal TidySuite team accounts that should never be billed:
 - No view tracking. The user can't see if their customer opened the PDF.
 - No Concierge support. They're on their own.
 - No DocuSign envelopes. Print-and-sign is the fallback.
-
-### 6.3 Free-tier economics (unchanged from v0.8)
-
-- **Cost per free-tier user:** D1 row reads (estimate ~50/day for active
-  bidding), R2 PDF storage (~50KB/active bid × 3 bids/mo = 150KB).
-- **Free tier D1 budget:** 5M reads/day ÷ 100K free users = 50 reads/user/day.
-  We have 7 free users in beta; we're using 0.0007% of free D1 reads.
-- **Free tier R2 budget:** 10GB-month ÷ 100K users × 150KB = 15% of free
-  R2. We have 5 PDFs in storage using 0.0005% of free R2.
-- **Verdict:** Free tier is **at least** 100x under budget for the beta.
-  No billing trigger risk until ~10K active free users.
-
-### 6.4 What Free does NOT include (the conversion driver)
-
-- No branded share links. Free users get the public PDF download, but
-  no `/share/:token` link with view tracking. The fallback: customer
-  prints and signs on paper (per §20.13).
-- No view tracking. The user can't see if their customer opened the PDF.
-- No Concierge support. They're on their own.
-- No DocuSign envelopes. Print-and-sign is the fallback.
-- No per-org `emailFrom` (Path 1). All Tidy emails come from
-  `Tidy <hello@tidyhq.app>`.
-- The 14-day Business trial unlocks all of the above. The "Free"
-  tier is a fully-functional calculator; "Business" is the closed-loop
-  sales workflow.
-
-### 6.5 From-address tiers (2026-08-10, updated 2026-08-11)
-
-Three paths exist for the email `From:` address on every Tidy-sent
-message (the lost-bids re-engage flow today; bid-sent, invoice-sent,
-trial-expiry, etc. in v2). Tier gating determines which paths an org
-can use. The architectural detail is in §10a.6 (Path 1 + Path 2); this
-section is the tier table.
-
-| Path | What it is | Free | Solo | Pro | Business | Corporate |
-|---|---|---|---|---|---|---|
-| **Path 0 — Tidy brand** | `Tidy <hello@tidyhq.app>` (env.RESEND_FROM fallback). Operator never configures anything. | ✓ default | ✓ default | ✓ default | ✓ default | ✓ default |
-| **Path 1 — Personal forwarder at brand domain** | Operator sets `organizations.emailFrom` to any `@tidyhq.app` address (e.g. `Mo <customer@example.com>`). The address is a forwarder to the operator's actual inbox (CF Email Routing catch-all handles this). | — | ✓ | ✓ | ✓ | ✓ |
-| **Path 2 — Tidy subdomain** | Operator picks a slug; `emailFrom` is auto-derived as `{Org} <hello@{slug}.tidy.app>`. Requires Tidy to own a wildcard-DKIM apex (separate domain, e.g. `tidy.app`). | — | — | — | — (defer; requires apex domain) | — (defer) |
-| **Path 3 — Operator's own domain** | Operator's own `sarah@acmecleaning.com`. TidySuite team verifies their domain in Resend + adds DKIM/SPF records to their zone during white-glove onboarding. | — | — | — | ✓ | ✓ |
-
-**Why this shape:**
-
-- **Free = brand only.** Every Tidy email they send (or receive on
-  Tidy's behalf) comes from `Tidy <hello@tidyhq.app>`. Replies still
-  route to the operator's real inbox via the catch-all forwarder
-  (`*@tidyhq.app` → `tidy-test-account@proton.me`). This keeps the brand
-  visible to the operator's customers — they see "Tidy" on every
-  email — and it eliminates the "what address should I use?" config
-  burden.
-- **Solo+ = Path 1 unlocked.** Operators who want a *personal touch*
-  (their own name in the From header, replies to their own brand
-  forwarder) can set `emailFrom` to anything at `@tidyhq.app`. No DNS
-  work required, no Resend verification per operator — the apex is
-  already verified.
-- **Business = Path 1 + Path 3 unlocked.** Path 3 is the operator's
-  own domain (DKIM + SPF added to their zone during white-glove
-  onboarding — see §22). Path 2 (Tidy subdomain via apex) is deferred
-  until the apex domain is acquired.
-
-### 6.6 Annual pricing (deferred to v2)
-
-Monthly only for v1. Annual = 20% off is the standard SaaS pattern,
-but it adds a billing-code path (subscription items, proration, mid-cycle
-upgrades) that isn't load-bearing for v1. v2 conversation.
 
 ### 6.7 What v1 explicitly does NOT ship (deferred)
 
@@ -1831,7 +1766,7 @@ The "Draft with AI" button on the bid builder is metered per-form, not per-LLM-c
   `llm_bid_draft` event per "Draft with AI" click); the cap is now
   the tier's bid count (Pro=75, Corporate=500). Free / Solo /
   Business get 0 (route layer returns 403 `tier_not_eligible`). See
-  [`PRICING-DECISION-LOG.md` §3.1](./PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
+  [`PRICING-DECISION-LOG.md` §3.1](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
 
 **Why per-form:** operators think in bids, not in API round-trips.
 Per-form keeps the budget simple ("you have 3 AI drafts this month
@@ -2755,12 +2690,12 @@ small PR — see §14 open questions.
 > entire e-sign model to native (no DocuSign, on any tier, including
 > a "request only" path for Corporate). The plan and rationale for
 > the v2 native e-sign feature is in
-> [`PRICING-V2.md` §"Native e-sign policy"](./PRICING-V2.md#native-e-sign-policy-docu-sign-removed)
+> [`PRICING-V2.md` §"Native e-sign policy"](./archive/2026-08-closed-sessions/PRICING-V2.md#native-e-sign-policy-docu-sign-removed)
 > and
-> [`PRICING-DECISION-LOG.md` §3.2](./PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
+> [`PRICING-DECISION-LOG.md` §3.2](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md#resolved-decisions-2026-08-11-0656-edt).
 > The actual sign UI on the share page is a v2 follow-up deliverable
 > (deferred per user direction 2026-08-11 07:20 EDT — see
-> [`PRICING-DECISION-LOG.md` §1a](./PRICING-DECISION-LOG.md#1a-native-e-sign-ui-on-the-share-page-deferred-to-v2-follow-up)).
+> [`PRICING-DECISION-LOG.md` §1a](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md#1a-native-e-sign-ui-on-the-share-page-deferred-to-v2-follow-up)).
 >
 > **What's true now (post-2026-08-12):** Two paths exist for sending
 > a bid for signature: (1) the share link — the customer opens the
@@ -2821,7 +2756,7 @@ fallback path, no "request only" tier. Native is the only path.
 - ⏳ Signed-PDF generation with embedded signature + audit trail —
   v2 follow-up (optional).
 
-**See also:** [`PRICING-V2.md` §"Native e-sign (the DocuSign replacement)"](./PRICING-V2.md#5-native-e-sign-the-docusign-replacement)
+**See also:** [`PRICING-V2.md` §"Native e-sign (the DocuSign replacement)"](./archive/2026-08-closed-sessions/PRICING-V2.md#5-native-e-sign-the-docusign-replacement)
 for the broader native e-sign feature spec (5th of the 5 v2
 features, ships after the contracts feature).
 

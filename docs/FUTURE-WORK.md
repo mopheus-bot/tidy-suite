@@ -4,7 +4,7 @@
 >
 > **Author:** Morgan Getkin (with user direction 2026-08-15).
 > **Supersedes:** the v2 M2+ "what's next" notes that were scattered across IA-V3.md, V2-PLAN.md, and the per-H docs. This doc is the umbrella for future scope.
-> **Pairs with:** [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the foundation layer); [`V2-PLAN.md`](./V2-PLAN.md) (M0-M5 — the feature layer); [`RBAC.md`](./RBAC.md), [`TIER-AUDIT.md`](./TIER-AUDIT.md), [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md), [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the canonical specs that all future work builds on); [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the marketing + acquisition strategy that runs in parallel with the engineering work).
+> **Pairs with:** [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the foundation layer); [`V2-PLAN.md`](./archive/2026-08-closed-sessions/V2-PLAN.md) (M0-M5 — the feature layer); [`RBAC.md`](./RBAC.md), [`TIER-AUDIT.md`](./TIER-AUDIT.md), [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md), [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the canonical specs that all future work builds on); [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the marketing + acquisition strategy that runs in parallel with the engineering work).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** INTERNAL — not for client distribution.
 
@@ -22,7 +22,7 @@ This doc is the "everything that comes after H0-H10" reference. It gets updated 
 
 ### 0.2 What this doc is NOT
 
-- **NOT a roadmap.** The roadmap is [`DB-HARDEN.md`](./DB-HARDEN.md) §0.3 (H0-H10) + [`V2-PLAN.md`](./V2-PLAN.md) (M0-M5). This doc is a complement.
+- **NOT a roadmap.** The roadmap is [`DB-HARDEN.md`](./DB-HARDEN.md) §0.3 (H0-H10) + [`V2-PLAN.md`](./archive/2026-08-closed-sessions/V2-PLAN.md) (M0-M5). This doc is a complement.
 - **NOT a sprint plan.** Each item in this doc is a future trigger, not a current commitment.
 - **NOT the marketing plan.** Marketing is in [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md). This doc only cross-references them.
 - **NOT a re-spec of the H0-H10 work.** The H0-H10 specs are locked. This doc is the gap analysis + future work, not a re-spec.
@@ -121,7 +121,7 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 3. **The "even spread" target** (75-90% margin across paid tiers)
 4. **The overage model** (usage-based add-ons for heavy users; e.g. heavy LLM users on Corporate who exceed the 500+ AI drafts/mo cap)
 5. **The annual pricing** (10-20% discount for annual, locks in revenue, reduces churn)
-6. **The "+" floor pricing for Corporate** — **DONE in v3 (2026-08-18)**: the per-user overage is now $1.50/user beyond 100, linear, no bulk discount. Heavy users (1,000+ bids/mo) trigger the per-user overage; the floor is $119/mo for the first 100 users. See [`DESIGN.md`](./DESIGN.md) §6.3 + [`PRICING-DECISION-LOG.md`](./PRICING-DECISION-LOG.md) v3 entry.
+6. **The "+" floor pricing for Corporate** — **DONE in v3 (2026-08-18)**: the per-user overage is now $1.50/user beyond 100, linear, no bulk discount. Heavy users (1,000+ bids/mo) trigger the per-user overage; the floor is $119/mo for the first 100 users. See [`DESIGN.md`](./DESIGN.md) §6.3 + [`PRICING-DECISION-LOG.md`](./archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md) v3 entry.
 7. **The cost trends** (LLM costs are dropping, but the new features add cost — the Realtime DOs, the email preview table, the customer portal storage, the notifications table)
 
 **The timing:**
