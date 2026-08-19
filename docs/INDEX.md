@@ -9,6 +9,7 @@ Single source of truth for which doc to open. Every file in this tree is either 
 
 | Date | What | Where to read |
 |---|---|---|
+| 2026-08-19 | M3.5 crew cap (5-member resource guard) ship: 5-member cap check on POST /api/crews/:id/members (422 crew_at_cap) + POST /api/crews/:id/size-override endpoint (owner/admin, audit-logged) + GET /api/crews/dispatch/board + '/app/team/crews' UI shows 'X of 5' badge + 'Allow more' / 'Re-enforce cap' buttons. 28 new source-read tests. | `app/src/routes/api-crews.ts` + `app/src/routes/app-team-crews.ts` + `app/src/__tests__/v2-m3-5-crew-cap.test.ts` |
 | 2026-08-19 | Migration journal backfilled (idx 0–75 contiguous) + 22 hand-written migrations hardened with IF NOT EXISTS guards + new idempotent runner script + 17-case migration sanity vitest | `app/migrations/AGENTS.md` |
 | 2026-08-19 | M3.5 schema shipped: geocoded_at, size_override, job_photos, route_optimizations (4 migrations + 2 Drizzle tables) | `docs/M3.5-FIELD-OPS.md` §3 + `app/src/__tests__/m3-5-schema.test.ts` |
 | 2026-08-19 | v3 propagation: tier caps enforced on POST /api/bids + /api/customers (Free=10/15, Solo=25/20/2 users, Business=200/150/20); AI drafting now Business+ (was Corporate-only); Schedule gate moved Business+; org features JSON column for MFA exemption | `app/src/lib/tier-limits.ts` + `app/src/lib/org-features.ts` |
