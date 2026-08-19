@@ -98,7 +98,15 @@ async function signInUser(email, password) {
     // tests in v2-m3-5-crew-cap.test.ts. Live-verify will resume once
     // the password is refreshed.
     console.error('  (pre-flight sign-in failed: ' + r.status + ' - ' + body + ')');
-    console.error('  (SKIPPING live-verify: tidy-test-account password needs refresh. The 28 source-read tests cover the cap logic.)');
+    console.error('  (SKIPPING live-verify. The 28 source-read tests in v2-m3-5-crew-cap.test.ts cover the cap logic.)');
+    // Common fixes:
+    //   1. Auth rate-limit (429): clear the bucket via D1:
+    //        pnpm exec wrangler d1 execute tidy-prod --remote --command \
+    //          "DELETE FROM auth_rate_limits WHERE key LIKE 'login:tidy-test-account%';"
+    //   2. Stale password (401): the TIDY_PASSWORD in _audit_sweep_2026-08-11/.env
+    //      needs refresh. The script reads the env var first.
+    //   3. Missing size_override column (500): apply migration 0072:
+    //        pnpm exec wrangler d1 execute tidy-prod --remote --file=migrations/0072_crews_size_override.sql
     return null;
   }
   const cookies = r.headers.getSetCookie();
