@@ -31,11 +31,15 @@ with different SQL than what's actually in prod, and the next
 
 **Current state (as of 2026-08-19):** the journal has 76 entries
 (idx 0–75) covering every `.sql` file in this directory. Every
-migration 0046–0074 has an `IF NOT EXISTS` guard on its CREATE
+migration 0046–0075 has an `IF NOT EXISTS` guard on its CREATE
 statements, so re-running `wrangler d1 migrations apply` on an
-already-migrated DB is safe. The 7 ALTER-only migrations (no CREATE
+already-migrated DB is safe. The 8 ALTER-only migrations (no CREATE
 statements — 0055, 0056, 0057, 0063, 0066, 0069, 0070, 0072) are
-handled by the idempotent runner script (see below).
+handled by the idempotent runner script (see below). **Migration
+0075 is in a third category — table-recreation** (table-copy +
+DROP + RENAME pattern from migration 0028) to widen the
+`email_log.type` CHECK constraint. See the "CHECK-constraint
+widening" rule below.
 
 **Rule:** when adding a new migration, do ONE of:
 
@@ -101,6 +105,71 @@ migration. Use the runner instead of `pnpm db:migrate:local` on
 a dirty local D1 (i.e., one where some migrations were applied
 directly via `wrangler d1 execute --file=...` rather than via the
 journal).
+
+**The runner is only safe for ALTER-only migrations.** Its
+`splitStatements()` naively splits on `;`, which breaks any
+`CREATE TRIGGER ... BEGIN SELECT RAISE(ABORT, '...'); END` block
+(the `;` inside `BEGIN...END` confuses it). Migrations 0058, 0059,
+0075, etc. that have internal `;` in triggers must be applied via
+`wrangler d1 migrations apply --remote` (which sends the whole
+file as one). The 0075 incident (2026-08-19) hit this: the runner
+silently failed on the trigger recreations; `wrangler d1 migrations
+apply --remote` worked.
+
+## CHECK-constraint widening (migration 0028 + 0075 recipe)
+
+SQLite doesn't support `ALTER TABLE ... MODIFY COLUMN` on a CHECK
+constraint — you must drop + recreate the table to widen the
+constraint's allowed values. The canonical recipe (from migrations
+0028 and 0075):
+
+```sql
+PRAGMA foreign_keys = OFF;
+CREATE TABLE IF NOT EXISTS <table>_new (
+  ...same shape as <table>, with the wider CHECK constraint...
+);
+INSERT INTO <table>_new
+  SELECT id, col1, col2, ... FROM <table>;
+DROP TABLE <table>;
+ALTER TABLE <table>_new RENAME TO <table>;
+CREATE INDEX IF NOT EXISTS <table>_<idx> ON <table> (<cols>);
+-- Recreate any triggers that referenced <table> — SQLite drops
+-- triggers when the table is dropped, and the BEFORE INSERT/UPDATE
+-- ON <table> references in the new trigger definitions resolve to
+-- the renamed table. Look at migrations 0058 (insert triggers) +
+-- 0059 (update triggers) for the trigger DDL to copy verbatim.
+CREATE TRIGGER IF NOT EXISTS <table>_org_id_required_insert
+BEFORE INSERT ON <table>
+FOR EACH ROW WHEN NEW.org_id IS NULL
+BEGIN SELECT RAISE(ABORT, 'org_id is required for <table>'); END;
+CREATE TRIGGER IF NOT EXISTS <table>_org_id_required_update
+BEFORE UPDATE ON <table>
+FOR EACH ROW WHEN NEW.org_id IS NULL
+BEGIN SELECT RAISE(ABORT, 'org_id is required for <table>'); END;
+PRAGMA foreign_keys = ON;
+```
+
+The triggers MUST be recreated or the migration-idempotency test's
+`triggerCount > 70` floor fails (the per-table `org_id_required_*`
+triggers are the bulk of the trigger count; dropping one table
+silently drops 2 triggers).
+
+**Verify the recipe worked** before declaring victory:
+
+- `SELECT sql FROM sqlite_master WHERE type='table' AND name='<table>';` — confirm the new CHECK constraint is in place.
+- `SELECT COUNT(*) FROM <table>;` — confirm the row count matches pre-migration.
+- `SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE '<table>%';` — confirm the triggers are back.
+
+The 0075 incident (2026-08-19) shipped a no-op `SELECT 1` migration
+that claimed to widen the enum but didn't — Drizzle's `text('type,
+ { enum: [...] })` is TypeScript-only and didn't update the prod
+SQLite CHECK constraint (which had been added by an unrecorded
+`wrangler d1 execute`). The no-op shipped + the user hit a D1 error
+on the first invite attempt. The proper fix is the table-recreate
+recipe above. **Always query the live prod schema before writing a
+migration that touches a CHECK constraint** — the declared schema
+in `0000_sour_alex_wilder.sql` may not match what's actually
+running in prod.
 
 ## The migration sanity test
 
