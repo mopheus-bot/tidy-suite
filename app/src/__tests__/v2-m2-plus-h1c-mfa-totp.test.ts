@@ -129,14 +129,14 @@ describe('v2 M2+ H1c — migration 0047 (source-read)', () => {
     expect(MIGRATION_0047).toMatch(
       /ALTER TABLE user ADD COLUMN two_factor_enabled INTEGER NOT NULL DEFAULT 0/
     );
-    expect(MIGRATION_0047).toMatch(/CREATE TABLE two_factor \(/);
+    expect(MIGRATION_0047).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? two_factor \(/);
     expect(MIGRATION_0047).toMatch(/user_id TEXT NOT NULL REFERENCES user\(id\) ON DELETE CASCADE/);
     expect(MIGRATION_0047).toMatch(/backup_codes TEXT NOT NULL/);
     expect(MIGRATION_0047).toMatch(/verified INTEGER NOT NULL DEFAULT 1/);
     expect(MIGRATION_0047).toMatch(/failed_verification_count INTEGER NOT NULL DEFAULT 0/);
     expect(MIGRATION_0047).toMatch(/locked_until INTEGER/);
-    expect(MIGRATION_0047).toMatch(/CREATE INDEX two_factor_user_id_idx ON two_factor\(user_id\)/);
-    expect(MIGRATION_0047).toMatch(/CREATE INDEX two_factor_locked_until_idx ON two_factor\(locked_until\)/);
+    expect(MIGRATION_0047).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? two_factor_user_id_idx ON two_factor\(user_id\)/);
+    expect(MIGRATION_0047).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? two_factor_locked_until_idx ON two_factor\(locked_until\)/);
   });
 });
 

@@ -148,23 +148,23 @@ describe('v2 M2+ H7b — migration 0050 declares the right shape', () => {
     // UNIQUE on token for the verify endpoint's lookup-by-
     // token hot path. 15-min TTL (createdAt + 15 min).
     expect(MIGRATION_0050).toMatch(
-      /CREATE TABLE customer_invites \([\s\S]*?token TEXT NOT NULL UNIQUE/
+      /CREATE TABLE (IF NOT EXISTS)? customer_invites \([\s\S]*?token TEXT NOT NULL UNIQUE/
     );
     expect(MIGRATION_0050).toMatch(
-      /CREATE TABLE customer_invites \([\s\S]*?expires_at INTEGER NOT NULL/
+      /CREATE TABLE (IF NOT EXISTS)? customer_invites \([\s\S]*?expires_at INTEGER NOT NULL/
     );
     expect(MIGRATION_0050).toMatch(
-      /CREATE INDEX customer_invites_token_idx\s+ON customer_invites\(token\)/
+      /CREATE INDEX (IF NOT EXISTS)? customer_invites_token_idx\s+ON customer_invites\(token\)/
     );
     expect(MIGRATION_0050).toMatch(
-      /CREATE INDEX customer_invites_customer_id_idx\s+ON customer_invites\(customer_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? customer_invites_customer_id_idx\s+ON customer_invites\(customer_id\)/
     );
   });
 
   it('customer_credentials declares the 1:1 PK + the brute-force lockout fields', () => {
     // PK is the customer_id (1:1 with customers).
     expect(MIGRATION_0050).toMatch(
-      /CREATE TABLE customer_credentials \([\s\S]*?customer_id TEXT PRIMARY KEY\s*\n?\s*REFERENCES customers\(id\) ON DELETE CASCADE/
+      /CREATE TABLE (IF NOT EXISTS)? customer_credentials \([\s\S]*?customer_id TEXT PRIMARY KEY\s*\n?\s*REFERENCES customers\(id\) ON DELETE CASCADE/
     );
     // passwordHash NOT NULL
     expect(MIGRATION_0050).toMatch(
@@ -190,8 +190,8 @@ describe('v2 M2+ H7b — migration 0050 declares the right shape', () => {
   it('migration file has both CREATE TABLE statements (no missing table)', () => {
     // A future "I added the migration but forgot the table"
     // mistake would show up here.
-    expect(MIGRATION_0050).toMatch(/CREATE TABLE customer_invites/);
-    expect(MIGRATION_0050).toMatch(/CREATE TABLE customer_credentials/);
+    expect(MIGRATION_0050).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? customer_invites/);
+    expect(MIGRATION_0050).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? customer_credentials/);
   });
 });
 

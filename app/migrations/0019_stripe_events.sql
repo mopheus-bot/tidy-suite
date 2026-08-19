@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- PR C (§16.5) — Stripe webhook event idempotency log.
 --
 -- Stripe retries webhooks on 5xx. To avoid double-processing, the
@@ -11,7 +15,7 @@
 -- journal protocol — you must also edit meta/_journal.json to
 -- add idx 19.
 
-CREATE TABLE stripe_events (
+CREATE TABLE IF NOT EXISTS stripe_events (
   id TEXT PRIMARY KEY,
   type TEXT NOT NULL,
   org_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
@@ -19,4 +23,4 @@ CREATE TABLE stripe_events (
   processed_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
 );
 
-CREATE INDEX stripe_events_org_idx ON stripe_events (org_id);
+CREATE INDEX IF NOT EXISTS stripe_events_org_idx ON stripe_events (org_id);

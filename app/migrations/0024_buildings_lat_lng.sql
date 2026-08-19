@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — building GPS coordinates.
 --
 -- The geofence check is Haversine distance from the building's

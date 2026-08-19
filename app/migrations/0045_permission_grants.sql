@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0045: Create the permission_grants table
 --                  (v2 M2+ H0 — RBAC refactor, 2026-08-15)
 --
@@ -61,7 +65,7 @@
 --     correctly handles grants (grant allow, grant revoke,
 --     grant expired, no grant = role default)
 
-CREATE TABLE permission_grants (
+CREATE TABLE IF NOT EXISTS permission_grants (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
@@ -94,8 +98,8 @@ CREATE TABLE permission_grants (
 -- "list my grants" query; the (org_id, user_id, capability)
 -- UNIQUE constraint covers the "check this specific grant"
 -- query.
-CREATE INDEX permission_grants_org_user_idx ON permission_grants(org_id, user_id);
+CREATE INDEX IF NOT EXISTS permission_grants_org_user_idx ON permission_grants(org_id, user_id);
 
 -- For the future "show all expiring grants" admin view:
 -- "this grant expires in 7 days, do you want to renew?"
-CREATE INDEX permission_grants_expires_at_idx ON permission_grants(expires_at);
+CREATE INDEX IF NOT EXISTS permission_grants_expires_at_idx ON permission_grants(expires_at);

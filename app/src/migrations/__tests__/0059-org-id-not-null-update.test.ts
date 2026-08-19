@@ -86,11 +86,11 @@ describe('migration 0059 — org_id NOT NULL UPDATE trigger guards', () => {
     // Each trigger must be BEFORE UPDATE + WHEN NEW.org_id IS NULL
     // + RAISE(ABORT, 'org_id is required for <table>').
     const triggers = src.match(
-      /^CREATE TRIGGER \w+_org_id_required_update\nBEFORE UPDATE ON \w+[\s\S]*?END;/gm
+      /^CREATE TRIGGER (IF NOT EXISTS)? \w+_org_id_required_update\nBEFORE UPDATE ON \w+[\s\S]*?END;/gm
     ) || [];
     expect(triggers.length).toBe(36);
     for (const t of triggers) {
-      expect(t).toMatch(/^CREATE TRIGGER \w+_org_id_required_update/);
+      expect(t).toMatch(/^CREATE TRIGGER (IF NOT EXISTS)? \w+_org_id_required_update/);
       expect(t).toMatch(/BEFORE UPDATE ON \w+/);
       expect(t).toMatch(/WHEN NEW\.org_id IS NULL/);
       expect(t).toMatch(/SELECT RAISE\(ABORT, 'org_id is required for \w+'\)/);
@@ -100,7 +100,7 @@ describe('migration 0059 — org_id NOT NULL UPDATE trigger guards', () => {
   it('every trigger follows the BEFORE UPDATE + WHEN NEW.org_id IS NULL pattern', () => {
     // Tighter check: every trigger is BEFORE UPDATE (not AFTER, not INSERT)
     // and the WHEN clause is exactly NEW.org_id IS NULL.
-    expect(src).not.toMatch(/^CREATE TRIGGER \w+_org_id_required_insert/m);
+    expect(src).not.toMatch(/^CREATE TRIGGER (IF NOT EXISTS)? \w+_org_id_required_insert/m);
     expect(src).not.toMatch(/AFTER UPDATE ON/m);
     const updateCount = (src.match(/^BEFORE UPDATE ON /gm) || []).length;
     expect(updateCount).toBe(36);

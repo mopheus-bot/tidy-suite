@@ -43,9 +43,9 @@ describe('H9.1 — 2 new migrations in the migrations/ folder', () => {
     expect(existsSync(MIGRATION_67_PATH), 'migrations/0067_notifications.sql not found').toBe(true);
     const sql = readFileSync(MIGRATION_67_PATH, 'utf-8');
     // The table + the 2 indexes.
-    expect(sql).toMatch(/CREATE TABLE notifications \(/);
-    expect(sql).toMatch(/CREATE INDEX notifications_user_unread_idx/);
-    expect(sql).toMatch(/CREATE INDEX notifications_org_created_idx/);
+    expect(sql).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? notifications \(/);
+    expect(sql).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? notifications_user_unread_idx/);
+    expect(sql).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? notifications_org_created_idx/);
     // The columns.
     expect(sql).toMatch(/id TEXT PRIMARY KEY/);
     expect(sql).toMatch(/org_id TEXT NOT NULL/);
@@ -64,9 +64,9 @@ describe('H9.1 — 2 new migrations in the migrations/ folder', () => {
     expect(existsSync(MIGRATION_68_PATH), 'migrations/0068_notification_preferences.sql not found').toBe(true);
     const sql = readFileSync(MIGRATION_68_PATH, 'utf-8');
     // The table + the UNIQUE constraint + the 1 index.
-    expect(sql).toMatch(/CREATE TABLE notification_preferences \(/);
+    expect(sql).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? notification_preferences \(/);
     expect(sql).toMatch(/UNIQUE\(user_id, type\)/);
-    expect(sql).toMatch(/CREATE INDEX notification_preferences_user_idx/);
+    expect(sql).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? notification_preferences_user_idx/);
     // The columns.
     expect(sql).toMatch(/id TEXT PRIMARY KEY/);
     expect(sql).toMatch(/email_enabled INTEGER NOT NULL DEFAULT 1/);

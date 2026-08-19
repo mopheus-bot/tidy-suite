@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Migration 0063: outbound_emails.metadata column (H8.3.x polish — 2026-08-17)
 --
 -- Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send

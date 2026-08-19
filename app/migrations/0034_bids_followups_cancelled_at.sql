@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Migration 0034: Add `cancelled_at` column to `bids_followups` (PR-F, 2026-08-14)
 --
 -- Per IA-V3.md §5.5 + §14.7 (PR-F — Conversion gap fixes), the prospect

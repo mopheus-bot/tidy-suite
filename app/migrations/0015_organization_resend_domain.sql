@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Multi-tenant email architecture v1, Path 1 (2026-08-10).
 -- Each org can register a Resend domain for their own FROM address
 -- (e.g. "Moes Cleaning Co <hello@moescleaning.com>"). When set, every

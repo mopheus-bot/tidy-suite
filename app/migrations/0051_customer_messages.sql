@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0051: Customer messages — the customer ↔ operator thread
 --                  v2 M2+ H7c.2a (Customer Portal data views, 2026-08-16)
 --
@@ -137,7 +141,7 @@
 -- H7 tables (customer_portal_sessions, customer_invites,
 -- customer_credentials all have a separate created_at) +
 -- for future "edit history" if messages ever become editable.
-CREATE TABLE customer_messages (
+CREATE TABLE IF NOT EXISTS customer_messages (
   id TEXT PRIMARY KEY,
   -- FK to customers.id. RESTRICT on delete: the messages
   -- are a customer record; hard-deletes of the customer
@@ -194,7 +198,7 @@ CREATE TABLE customer_messages (
 -- The "show me this customer's thread" hot path on
 -- /portal/messages. Composite with sent_at for the
 -- "newest first" read on a single thread.
-CREATE INDEX customer_messages_customer_id_idx
+CREATE INDEX IF NOT EXISTS customer_messages_customer_id_idx
   ON customer_messages(customer_id);
 
 -- The "show me all messages for this org" hot path on
@@ -202,12 +206,12 @@ CREATE INDEX customer_messages_customer_id_idx
 -- integration). Composite with sent_at for the
 -- date-range query (the operator filters "messages
 -- this week").
-CREATE INDEX customer_messages_org_id_idx
+CREATE INDEX IF NOT EXISTS customer_messages_org_id_idx
   ON customer_messages(org_id, sent_at);
 
 -- The "show me this thread" hot path on the
 -- /portal/messages page (and the future per-bid /
 -- per-invoice thread views). Composite with sent_at
 -- for the ordered read.
-CREATE INDEX customer_messages_thread_id_idx
+CREATE INDEX IF NOT EXISTS customer_messages_thread_id_idx
   ON customer_messages(thread_id, sent_at);

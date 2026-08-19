@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Per-org dashboard layout persistence (DASHBOARD-V2.md).
 --
 -- One row per org. `layout_json` is a JSON blob holding the v1
@@ -18,7 +22,7 @@
 -- + 0013-0026 are raw SQL without snapshots) so all migrations
 -- since 0013 have been written by hand. See PR 1 commit.
 
-CREATE TABLE dashboard_layouts (
+CREATE TABLE IF NOT EXISTS dashboard_layouts (
   org_id        TEXT PRIMARY KEY,
   layout_json   TEXT NOT NULL,
   updated_by    TEXT,
@@ -28,4 +32,4 @@ CREATE TABLE dashboard_layouts (
   FOREIGN KEY (updated_by) REFERENCES user(id) ON DELETE SET NULL
 );
 
-CREATE INDEX idx_dashboard_layouts_updated_by ON dashboard_layouts(updated_by);
+CREATE INDEX IF NOT EXISTS idx_dashboard_layouts_updated_by ON dashboard_layouts(updated_by);

@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0074: route_optimizations table
 --                  (M3.5 field-ops, 2026-08-19)
 --
@@ -51,7 +55,7 @@
 --   forward-compatibly; a re-run of `pnpm db:generate` would
 --   produce a near-identical migration.
 
-CREATE TABLE route_optimizations (
+CREATE TABLE IF NOT EXISTS route_optimizations (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
   crew_id TEXT NOT NULL,
@@ -69,5 +73,5 @@ CREATE TABLE route_optimizations (
     REFERENCES user (id) ON DELETE SET NULL
 );
 
-CREATE INDEX idx_route_optimizations_org_crew_date
+CREATE INDEX IF NOT EXISTS idx_route_optimizations_org_crew_date
   ON route_optimizations (org_id, crew_id, for_date);

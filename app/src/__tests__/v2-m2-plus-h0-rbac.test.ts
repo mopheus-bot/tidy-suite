@@ -313,7 +313,7 @@ describe('v2 M2+ H0 — schema (source-read)', () => {
     // constraint).
     expect(MIGRATION_0043).toContain('PRAGMA foreign_keys = OFF');
     expect(MIGRATION_0043).toContain('ALTER TABLE members RENAME TO members_old');
-    expect(MIGRATION_0043).toContain('CREATE TABLE members');
+    expect(MIGRATION_0043).toContain('CREATE TABLE IF NOT EXISTS members');
     expect(MIGRATION_0043).toContain('INSERT INTO members');
     expect(MIGRATION_0043).toContain('DROP TABLE members_old');
   });
@@ -324,7 +324,7 @@ describe('v2 M2+ H0 — schema (source-read)', () => {
   });
 
   it('migration 0045 creates permission_grants with the right schema + UNIQUE', () => {
-    expect(MIGRATION_0045).toContain('CREATE TABLE permission_grants');
+    expect(MIGRATION_0045).toContain('CREATE TABLE IF NOT EXISTS permission_grants');
     expect(MIGRATION_0045).toContain('UNIQUE(org_id, user_id, capability)');
     expect(MIGRATION_0045).toContain('granted INTEGER NOT NULL');
     expect(MIGRATION_0045).toContain('expires_at INTEGER');

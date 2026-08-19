@@ -284,10 +284,10 @@ describe('v2 M2+ H2c — migration 0048 declares service_provider_invites (cross
     // pins the FK targets; this test pins the column
     // shapes the H2c lib helpers write to.
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_invites \([\s\S]*?token TEXT NOT NULL UNIQUE/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_invites \([\s\S]*?token TEXT NOT NULL UNIQUE/
     );
     expect(MIGRATION_0048).toMatch(
-      /CREATE TABLE service_provider_invites \([\s\S]*?expires_at INTEGER NOT NULL/
+      /CREATE TABLE (IF NOT EXISTS)? service_provider_invites \([\s\S]*?expires_at INTEGER NOT NULL/
     );
   });
 });

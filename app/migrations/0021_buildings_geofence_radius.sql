@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — per-building geofence radius.
 --
 -- Default 200m covers a typical commercial building footprint.

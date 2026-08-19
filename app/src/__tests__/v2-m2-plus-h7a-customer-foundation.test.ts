@@ -56,7 +56,7 @@
  * fragments so they match both the one-liner AND the
  * multi-liner style. The migration file is also multi-line
  * (the FK declarations + index declarations sit after the
- * column declarations inside the CREATE TABLE block), so
+ * column declarations inside the CREATE TABLE (IF NOT EXISTS)? block), so
  * the migration regexes use `[\s\S]*?` to span the body.
  *
  * Scope of H7a (the slice, not the full H7 spec):
@@ -230,16 +230,16 @@ describe('v2 M2+ H7a — migration 0049 declares the right shape', () => {
     // UNIQUE on token for the middleware's lookup-by-token
     // hot path. Mirrors service_provider_sessions (0048).
     expect(MIGRATION_0049).toMatch(
-      /CREATE TABLE customer_portal_sessions \([\s\S]*?token TEXT NOT NULL UNIQUE/
+      /CREATE TABLE (IF NOT EXISTS)? customer_portal_sessions \([\s\S]*?token TEXT NOT NULL UNIQUE/
     );
     expect(MIGRATION_0049).toMatch(
-      /CREATE TABLE customer_portal_sessions \([\s\S]*?expires_at INTEGER NOT NULL/
+      /CREATE TABLE (IF NOT EXISTS)? customer_portal_sessions \([\s\S]*?expires_at INTEGER NOT NULL/
     );
     expect(MIGRATION_0049).toMatch(
-      /CREATE INDEX customer_portal_sessions_token_idx\s+ON customer_portal_sessions\(token\)/
+      /CREATE INDEX (IF NOT EXISTS)? customer_portal_sessions_token_idx\s+ON customer_portal_sessions\(token\)/
     );
     expect(MIGRATION_0049).toMatch(
-      /CREATE INDEX customer_portal_sessions_customer_id_idx\s+ON customer_portal_sessions\(customer_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? customer_portal_sessions_customer_id_idx\s+ON customer_portal_sessions\(customer_id\)/
     );
   });
 
@@ -248,22 +248,22 @@ describe('v2 M2+ H7a — migration 0049 declares the right shape', () => {
     // is the compliance record, hard-deletes of the customer
     // must fail. Mirrors service_provider_audit_log (0048).
     expect(MIGRATION_0049).toMatch(
-      /CREATE TABLE customer_portal_audit_log \([\s\S]*?customer_id TEXT NOT NULL\s*\n?\s*REFERENCES customers\(id\) ON DELETE RESTRICT/
+      /CREATE TABLE (IF NOT EXISTS)? customer_portal_audit_log \([\s\S]*?customer_id TEXT NOT NULL\s*\n?\s*REFERENCES customers\(id\) ON DELETE RESTRICT/
     );
     // org_id is denormalized for fast org-scoped queries
     // (the H3 activity page's "Customer actions" scope
     // filter).
     expect(MIGRATION_0049).toMatch(
-      /CREATE TABLE customer_portal_audit_log \([\s\S]*?org_id TEXT NOT NULL\s*\n?\s*REFERENCES organizations\(id\) ON DELETE CASCADE/
+      /CREATE TABLE (IF NOT EXISTS)? customer_portal_audit_log \([\s\S]*?org_id TEXT NOT NULL\s*\n?\s*REFERENCES organizations\(id\) ON DELETE CASCADE/
     );
     expect(MIGRATION_0049).toMatch(
-      /CREATE INDEX customer_portal_audit_log_customer_id_idx\s+ON customer_portal_audit_log\(customer_id\)/
+      /CREATE INDEX (IF NOT EXISTS)? customer_portal_audit_log_customer_id_idx\s+ON customer_portal_audit_log\(customer_id\)/
     );
     expect(MIGRATION_0049).toMatch(
-      /CREATE INDEX customer_portal_audit_log_org_id_idx\s+ON customer_portal_audit_log\(org_id, created_at\)/
+      /CREATE INDEX (IF NOT EXISTS)? customer_portal_audit_log_org_id_idx\s+ON customer_portal_audit_log\(org_id, created_at\)/
     );
     expect(MIGRATION_0049).toMatch(
-      /CREATE INDEX customer_portal_audit_log_created_at_idx\s+ON customer_portal_audit_log\(created_at\)/
+      /CREATE INDEX (IF NOT EXISTS)? customer_portal_audit_log_created_at_idx\s+ON customer_portal_audit_log\(created_at\)/
     );
   });
 
@@ -275,8 +275,8 @@ describe('v2 M2+ H7a — migration 0049 declares the right shape', () => {
     // the migration but forgot the table" mistake would
     // show up here.
     expect(MIGRATION_0049).toMatch(/ALTER TABLE customers ADD COLUMN portal_access_enabled/);
-    expect(MIGRATION_0049).toMatch(/CREATE TABLE customer_portal_sessions/);
-    expect(MIGRATION_0049).toMatch(/CREATE TABLE customer_portal_audit_log/);
+    expect(MIGRATION_0049).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? customer_portal_sessions/);
+    expect(MIGRATION_0049).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? customer_portal_audit_log/);
   });
 
   it('migration file has the H7a header + the cross-references to the canonical docs', () => {

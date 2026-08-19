@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0042: bids.source_contract_id + contracts.source_contract_id
 --                  (v2 M1 PR4, 2026-08-15)
 --
@@ -36,7 +40,7 @@
 --   - no default (NULL for the backlog; the renewal flow sets
 --     it explicitly when creating the DRAFT bid)
 --
--- CREATE INDEX idx_bids_source_contract
+-- CREATE INDEX IF NOT EXISTS idx_bids_source_contract
 --   - (source_contract_id) — the "renewals of this contract"
 --     query (read on the contract detail popup)
 --
@@ -53,4 +57,4 @@
 -- DRAFT renewal bid + when the renewal is won.
 
 ALTER TABLE bids ADD COLUMN source_contract_id TEXT REFERENCES contracts(id) ON DELETE SET NULL;
-CREATE INDEX idx_bids_source_contract ON bids (source_contract_id);
+CREATE INDEX IF NOT EXISTS idx_bids_source_contract ON bids (source_contract_id);

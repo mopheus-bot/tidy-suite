@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0064: usage_events.type enum extension (H8.3.x polish — 2026-08-17)
 --
 -- Per DB-HARDEN.md §7.10 (H8.3.x polish — metadata column + post-send
@@ -40,7 +44,7 @@
 
 PRAGMA foreign_keys=OFF;
 
-CREATE TABLE usage_events_new (
+CREATE TABLE IF NOT EXISTS usage_events_new (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   org_id TEXT NOT NULL,
@@ -67,9 +71,9 @@ DROP TABLE usage_events;
 ALTER TABLE usage_events_new RENAME TO usage_events;
 
 -- Recreate the indexes (the table rename doesn't carry them).
-CREATE INDEX usage_events_org_id_idx ON usage_events(org_id);
-CREATE INDEX usage_events_user_id_idx ON usage_events(user_id);
-CREATE INDEX usage_events_type_idx ON usage_events(type);
-CREATE INDEX usage_events_created_at_idx ON usage_events(created_at);
+CREATE INDEX IF NOT EXISTS usage_events_org_id_idx ON usage_events(org_id);
+CREATE INDEX IF NOT EXISTS usage_events_user_id_idx ON usage_events(user_id);
+CREATE INDEX IF NOT EXISTS usage_events_type_idx ON usage_events(type);
+CREATE INDEX IF NOT EXISTS usage_events_created_at_idx ON usage_events(created_at);
 
 PRAGMA foreign_keys=ON;

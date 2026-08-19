@@ -176,7 +176,7 @@ describe('H8.1 — migration file (source-read)', () => {
 
   it('the migration creates the outbound_emails table', () => {
     const sql = readFileSync(MIGRATION_PATH, 'utf-8');
-    expect(sql).toMatch(/CREATE TABLE outbound_emails/);
+    expect(sql).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? outbound_emails/);
   });
 
   it('the migration has the 4 status enum values (CHECK constraint)', () => {
@@ -186,9 +186,9 @@ describe('H8.1 — migration file (source-read)', () => {
 
   it('the migration has the 3 indexes (org_user, status, created_at)', () => {
     const sql = readFileSync(MIGRATION_PATH, 'utf-8');
-    expect(sql).toMatch(/CREATE INDEX outbound_emails_org_user_idx/);
-    expect(sql).toMatch(/CREATE INDEX outbound_emails_status_idx/);
-    expect(sql).toMatch(/CREATE INDEX outbound_emails_created_at_idx/);
+    expect(sql).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? outbound_emails_org_user_idx/);
+    expect(sql).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? outbound_emails_status_idx/);
+    expect(sql).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? outbound_emails_created_at_idx/);
   });
 
   it('the migration has the FK to organizations(id) CASCADE', () => {

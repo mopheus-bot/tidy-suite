@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Migration 0056: per-customer tax exemption (H7d.10 polish, 2026-08-17)
 --
 -- Per DB-HARDEN.md §7.15 H7d.10 polish pass:

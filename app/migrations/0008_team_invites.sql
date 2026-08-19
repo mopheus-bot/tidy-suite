@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0008: Team invite flow (v0.8, week 10+)
 --
 -- The members table already exists with role/invitedBy/acceptedAt columns
@@ -35,7 +39,7 @@ CREATE INDEX IF NOT EXISTS org_invites_token_idx ON org_invites(token);
 -- Add the role enum check via CHECK (SQLite doesn't have native enums on tables).
 -- Mirrors the `members.role` enum from migration 0000.
 -- SQLite ignores CHECK in some legacy configs but D1 honors it.
--- (If this fails on a re-apply, the original CREATE TABLE already covers it.)
+-- (If this fails on a re-apply, the original CREATE TABLE IF NOT EXISTS already covers it.)
 
 -- =============================================================================
 -- Post-deploy backfill (v0.8 week 10+): set members.invited_by = user_id

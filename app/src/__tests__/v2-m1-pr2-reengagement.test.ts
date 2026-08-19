@@ -151,7 +151,7 @@ describe('PR2.1 — migration 0037 + bids.lostReason column', () => {
 
   it('migration creates idx_email_log_prospect_type', () => {
     const m = readSrc(MIGRATION_0037);
-    expect(m).toMatch(/CREATE INDEX IF NOT EXISTS idx_email_log_prospect_type/);
+    expect(m).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? idx_email_log_prospect_type/);
     expect(m).toMatch(/ON email_log \(org_id, prospect_id, type\)/);
   });
 

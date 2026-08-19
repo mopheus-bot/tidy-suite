@@ -64,7 +64,7 @@ describe('PR3.1 — schema + migrations', () => {
 
   it('migration 0038 creates the crews table', () => {
     const m = readSrc(MIGRATION_0038);
-    expect(m).toMatch(/CREATE TABLE crews\s*\(/);
+    expect(m).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? crews\s*\(/);
     expect(m).toMatch(/name TEXT NOT NULL/);
     expect(m).toMatch(/default_lead_user_id TEXT REFERENCES user\(id\) ON DELETE SET NULL/);
     expect(m).toMatch(/color TEXT/);
@@ -72,16 +72,16 @@ describe('PR3.1 — schema + migrations', () => {
 
   it('migration 0038 creates the crew_members table with UNIQUE(user_id)', () => {
     const m = readSrc(MIGRATION_0038);
-    expect(m).toMatch(/CREATE TABLE crew_members\s*\(/);
+    expect(m).toMatch(/CREATE TABLE (IF NOT EXISTS)?(IF NOT EXISTS)? crew_members\s*\(/);
     expect(m).toMatch(/UNIQUE\(user_id\)/);
     expect(m).toMatch(/role TEXT NOT NULL DEFAULT 'member' CHECK \(role IN \('lead', 'member'\)\)/);
   });
 
   it('migration 0038 creates the 3 indexes (org + crew + org of members)', () => {
     const m = readSrc(MIGRATION_0038);
-    expect(m).toMatch(/CREATE INDEX idx_crews_org/);
-    expect(m).toMatch(/CREATE INDEX idx_crew_members_crew/);
-    expect(m).toMatch(/CREATE INDEX idx_crew_members_org/);
+    expect(m).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? idx_crews_org/);
+    expect(m).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? idx_crew_members_crew/);
+    expect(m).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? idx_crew_members_org/);
   });
 
   it('migration 0038 does NOT seed a default crew (Q4.4: empty on launch)', () => {
@@ -102,8 +102,8 @@ describe('PR3.1 — schema + migrations', () => {
 
   it('migration 0038b creates the 2 composite indexes for range-join queries', () => {
     const m = readSrc(MIGRATION_0038B);
-    expect(m).toMatch(/CREATE INDEX idx_crew_membership_history_user\s+ON crew_membership_history \(org_id, user_id, left_at\)/);
-    expect(m).toMatch(/CREATE INDEX idx_crew_membership_history_crew\s+ON crew_membership_history \(org_id, crew_id, joined_at\)/);
+    expect(m).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? idx_crew_membership_history_user\s+ON crew_membership_history \(org_id, user_id, left_at\)/);
+    expect(m).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? idx_crew_membership_history_crew\s+ON crew_membership_history \(org_id, crew_id, joined_at\)/);
   });
 
   it('migration 0038b allows left_at NULL (currently active membership)', () => {
@@ -127,8 +127,8 @@ describe('PR3.1 — schema + migrations', () => {
   it('migration 0039 recreates the crew indexes for both new + legacy columns', () => {
     const m = readSrc(MIGRATION_0039);
     expect(m).toMatch(/DROP INDEX IF EXISTS idx_schedule_entries_crew/);
-    expect(m).toMatch(/CREATE INDEX idx_schedule_entries_crew\s+ON schedule_entries \(org_id, crew_id, start_at\)/);
-    expect(m).toMatch(/CREATE INDEX idx_schedule_entries_crew_user\s+ON schedule_entries \(org_id, crew_user_id, start_at\)/);
+    expect(m).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? idx_schedule_entries_crew\s+ON schedule_entries \(org_id, crew_id, start_at\)/);
+    expect(m).toMatch(/CREATE INDEX (IF NOT EXISTS)?(IF NOT EXISTS)? idx_schedule_entries_crew_user\s+ON schedule_entries \(org_id, crew_user_id, start_at\)/);
   });
 
   it('schema.ts defines the 3 new exports + the schedule_entries.crewId column', () => {

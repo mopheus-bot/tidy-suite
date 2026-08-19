@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0047: Add the two_factor_enabled flag to user +
 --                  Create the two_factor table for TOTP secrets
 --                  (v2 M2+ H1c — MFA / TOTP, 2026-08-15)
@@ -102,7 +106,7 @@ ALTER TABLE user ADD COLUMN two_factor_enabled INTEGER NOT NULL DEFAULT 0;
 --   - two_factor_locked_until_idx covers the (deferred-to-H1.1)
 --     "show all currently locked users" admin view + any future
 --     cron sweep of expired locks.
-CREATE TABLE two_factor (
+CREATE TABLE IF NOT EXISTS two_factor (
   id TEXT PRIMARY KEY,
   -- Base32 TOTP secret. Server-side only — better-auth's plugin
   -- sets `returned: false` so the secret is never serialized in
@@ -146,9 +150,9 @@ CREATE TABLE two_factor (
 
 -- The per-user hot-path read on every verify attempt. Covered by
 -- the WHERE user_id = ? clause.
-CREATE INDEX two_factor_user_id_idx ON two_factor(user_id);
+CREATE INDEX IF NOT EXISTS two_factor_user_id_idx ON two_factor(user_id);
 
 -- The admin-view + cron-sweep read: "find all currently-locked
 -- users" (a future /app/settings/security surface may surface
 -- this for org admins).
-CREATE INDEX two_factor_locked_until_idx ON two_factor(locked_until);
+CREATE INDEX IF NOT EXISTS two_factor_locked_until_idx ON two_factor(locked_until);

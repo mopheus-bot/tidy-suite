@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0053: Service Provider notes + photos
 --                  v2 M2+ H2f.2 (SP notes + photos + R2 stream, 2026-08-16)
 --
@@ -43,7 +47,7 @@
 -- service_provider_notes
 -- ============================================================================
 
-CREATE TABLE service_provider_notes (
+CREATE TABLE IF NOT EXISTS service_provider_notes (
   id TEXT PRIMARY KEY,
   service_provider_id TEXT NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
   service_provider_assignment_id TEXT NOT NULL REFERENCES service_provider_assignments(id) ON DELETE CASCADE,
@@ -59,24 +63,24 @@ CREATE TABLE service_provider_notes (
 
 -- "Show me all notes for this SP" hot path.
 -- Used by the H3 activity views (future).
-CREATE INDEX service_provider_notes_sp_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_notes_sp_id_idx
   ON service_provider_notes (service_provider_id);
 
 -- "Latest notes for this assignment" hot path.
 -- Used by the GET /api/sp/jobs/:id endpoint.
-CREATE INDEX service_provider_notes_assignment_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_notes_assignment_id_idx
   ON service_provider_notes (service_provider_assignment_id);
 
 -- "Per-org per-day notes" H3 hot path.
 -- Used by the H3 activity page (post-H2f.2).
-CREATE INDEX service_provider_notes_org_created_idx
+CREATE INDEX IF NOT EXISTS service_provider_notes_org_created_idx
   ON service_provider_notes (org_id, created_at);
 
 -- ============================================================================
 -- service_provider_photos
 -- ============================================================================
 
-CREATE TABLE service_provider_photos (
+CREATE TABLE IF NOT EXISTS service_provider_photos (
   id TEXT PRIMARY KEY,
   service_provider_id TEXT NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
   service_provider_assignment_id TEXT NOT NULL REFERENCES service_provider_assignments(id) ON DELETE CASCADE,
@@ -110,15 +114,15 @@ CREATE TABLE service_provider_photos (
 
 -- "Show me all photos for this SP" hot path.
 -- Used by the H3 activity views (future).
-CREATE INDEX service_provider_photos_sp_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_photos_sp_id_idx
   ON service_provider_photos (service_provider_id);
 
 -- "Latest photos for this assignment" hot path.
 -- Used by the GET /api/sp/jobs/:id endpoint.
-CREATE INDEX service_provider_photos_assignment_id_idx
+CREATE INDEX IF NOT EXISTS service_provider_photos_assignment_id_idx
   ON service_provider_photos (service_provider_assignment_id);
 
 -- "Per-org per-day photos" H3 hot path.
 -- Used by the H3 activity page (post-H2f.2).
-CREATE INDEX service_provider_photos_org_created_idx
+CREATE INDEX IF NOT EXISTS service_provider_photos_org_created_idx
   ON service_provider_photos (org_id, created_at);

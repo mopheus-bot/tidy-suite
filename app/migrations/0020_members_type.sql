@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — crew member type.
 -- Adds `members.type` so office users and crew users can share the
 -- same member table with a per-membership type discriminator.
@@ -15,4 +19,4 @@
 
 ALTER TABLE members ADD COLUMN type TEXT NOT NULL DEFAULT 'office';
 
-CREATE INDEX idx_members_org_type ON members (org_id, type);
+CREATE INDEX IF NOT EXISTS idx_members_org_type ON members (org_id, type);

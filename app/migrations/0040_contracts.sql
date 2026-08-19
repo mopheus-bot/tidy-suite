@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0040: contracts (v2 M1 PR4, 2026-08-15)
 --
 -- Per V2-M1.md §5.3 (locked 2026-08-14):
@@ -20,7 +24,7 @@
 --
 -- === Schema ===
 --
--- CREATE TABLE contracts
+-- CREATE TABLE IF NOT EXISTS contracts
 --   - id: text PK (generateId())
 --   - org_id: FK → organizations.id (cascade delete)
 --   - customer_id: FK → customers.id (cascade delete) — every
@@ -89,7 +93,7 @@
 -- operator opens a customer's contract widget for the first
 -- time (or via a future "backfill won bids" admin action).
 
-CREATE TABLE contracts (
+CREATE TABLE IF NOT EXISTS contracts (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
@@ -115,7 +119,7 @@ CREATE TABLE contracts (
   created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
   updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
 );
-CREATE INDEX idx_contracts_org_status ON contracts (org_id, status);
-CREATE INDEX idx_contracts_customer ON contracts (customer_id);
-CREATE INDEX idx_contracts_end_date ON contracts (org_id, end_date);
-CREATE INDEX idx_contracts_source_contract ON contracts (source_contract_id);
+CREATE INDEX IF NOT EXISTS idx_contracts_org_status ON contracts (org_id, status);
+CREATE INDEX IF NOT EXISTS idx_contracts_customer ON contracts (customer_id);
+CREATE INDEX IF NOT EXISTS idx_contracts_end_date ON contracts (org_id, end_date);
+CREATE INDEX IF NOT EXISTS idx_contracts_source_contract ON contracts (source_contract_id);

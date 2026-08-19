@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — one row per scheduled
 -- job instance. Recurring contracts materialize the next 30 days
 -- of entries on creation + nightly cron. No full RRULE parser
@@ -24,7 +28,7 @@
 --
 -- Hand-written 2026-08-11.
 
-CREATE TABLE schedule_entries (
+CREATE TABLE IF NOT EXISTS schedule_entries (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   building_id TEXT NOT NULL REFERENCES buildings(id) ON DELETE CASCADE,
@@ -39,11 +43,11 @@ CREATE TABLE schedule_entries (
   updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
 );
 
-CREATE INDEX idx_schedule_entries_org_date
+CREATE INDEX IF NOT EXISTS idx_schedule_entries_org_date
   ON schedule_entries (org_id, start_at);
 
-CREATE INDEX idx_schedule_entries_crew
+CREATE INDEX IF NOT EXISTS idx_schedule_entries_crew
   ON schedule_entries (crew_user_id, start_at);
 
-CREATE INDEX idx_schedule_entries_building
+CREATE INDEX IF NOT EXISTS idx_schedule_entries_building
   ON schedule_entries (building_id, start_at);

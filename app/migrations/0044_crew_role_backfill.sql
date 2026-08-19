@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Migration 0044: Backfill (role='member', type='crew') → role='crew'
 --                  (v2 M2+ H0 — RBAC refactor, 2026-08-15)
 --

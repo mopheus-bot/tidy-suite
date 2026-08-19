@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Migration 0066 (H1.1 v4 — 2026-08-17) — store the CF Access SAML
 -- Identity Provider handle alongside the app handle.
 --

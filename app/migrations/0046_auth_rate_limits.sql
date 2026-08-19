@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0046: Create the auth_rate_limits table
 --                  (v2 M2+ H1a — login UX foundation, 2026-08-15)
 --
@@ -65,7 +69,7 @@
 --     (5 wrong passwords -> 429, 3 signups from same IP -> 429,
 --     3 forget-passwords from same email -> 429)
 
-CREATE TABLE auth_rate_limits (
+CREATE TABLE IF NOT EXISTS auth_rate_limits (
   id TEXT PRIMARY KEY,
   -- The bucket key. Format: '<action>:<scope>' where action is
   -- one of {login, signup, forget, verify, mfa} and scope is an
@@ -94,9 +98,9 @@ CREATE TABLE auth_rate_limits (
 
 -- The hot-path read: "fetch the current bucket for this key" on
 -- every auth attempt. Covered by the WHERE key = ? clause.
-CREATE INDEX auth_rate_limits_key_idx ON auth_rate_limits(key);
+CREATE INDEX IF NOT EXISTS auth_rate_limits_key_idx ON auth_rate_limits(key);
 
 -- The admin-view + cron-sweep read: "find all keys locked
 -- before <X>" (or "find all currently-locked keys for the
 -- future security settings page).
-CREATE INDEX auth_rate_limits_locked_until_idx ON auth_rate_limits(locked_until);
+CREATE INDEX IF NOT EXISTS auth_rate_limits_locked_until_idx ON auth_rate_limits(locked_until);

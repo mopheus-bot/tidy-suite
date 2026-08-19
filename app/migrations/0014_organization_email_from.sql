@@ -1,3 +1,8 @@
+-- Migration uses ALTER TABLE statements (no CREATE).
+-- Idempotent: the runner script (scripts/idempotent-migrate.ts)
+-- handles ALTER idempotency by catching "duplicate column name"
+-- errors and treating them as success.
+
 -- Per-org email FROM address (v2 of the email architecture).
 -- User explicitly called out (2026-08-10): the lost-bids re-engage
 -- flow should NOT route through the dev's Resend account — each

@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Migration 0050: Customer auth — invites + credentials
 --                  v2 M2+ H7b (Customer Auth Flow, 2026-08-16)
 --
@@ -145,7 +149,7 @@
 -- use; the consumed_at column is a placeholder for a
 -- future soft-delete migration if we ever want to
 -- preserve the invite history.
-CREATE TABLE customer_invites (
+CREATE TABLE IF NOT EXISTS customer_invites (
   id TEXT PRIMARY KEY,
   -- FK to customers.id. CASCADE on delete: if the
   -- customer is hard-deleted, the invite goes too.
@@ -183,14 +187,14 @@ CREATE TABLE customer_invites (
 -- The verify-endpoint hot path: "find the invite by
 -- token". The UNIQUE on token already creates an index;
 -- this declaration makes the intent explicit.
-CREATE INDEX customer_invites_token_idx
+CREATE INDEX IF NOT EXISTS customer_invites_token_idx
   ON customer_invites(token);
 
 -- The org-admin "show me all pending invites for this
 -- customer" hot path (H7c). The "revoke all invites for
 -- this customer" hot path on the org-admin "disable
 -- portal access" action (H7c).
-CREATE INDEX customer_invites_customer_id_idx
+CREATE INDEX IF NOT EXISTS customer_invites_customer_id_idx
   ON customer_invites(customer_id);
 
 -- ----------------------------------------------------------------------------
@@ -231,7 +235,7 @@ CREATE INDEX customer_invites_customer_id_idx
 -- bucket (the H1a rate-limit). An attacker brute-forcing
 -- a known email gets locked at the per-email bucket AND
 -- at the per-customer row — defense in depth.
-CREATE TABLE customer_credentials (
+CREATE TABLE IF NOT EXISTS customer_credentials (
   -- 1:1 with customers. PK is the customer id, NOT a
   -- separate synthetic id — a customer has at most one
   -- password row, ever.

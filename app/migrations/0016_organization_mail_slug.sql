@@ -1,3 +1,7 @@
+-- Migration hardened with IF NOT EXISTS guards (2026-08-19).
+-- Idempotent: re-running against a DB with the schema already applied
+-- is a no-op. See scripts/idempotent-migrate.ts for the runner.
+
 -- Path 2 of the multi-tenant email architecture (DESIGN.md §10a.6,
 -- shipped 2026-08-10). Each org can pick a slug; Tidy owns a domain
 -- (e.g. `tidy.app`) with wildcard DKIM, and the email FROM is
@@ -29,4 +33,4 @@ ALTER TABLE organizations ADD COLUMN mail_slug TEXT;
 
 -- Slugs must be unique across orgs. SQLite unique indexes allow
 -- multiple NULLs, so the existing rows (no mail_slug) are unaffected.
-CREATE UNIQUE INDEX organizations_mail_slug_unique_idx ON organizations(mail_slug) WHERE mail_slug IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS organizations_mail_slug_unique_idx ON organizations(mail_slug) WHERE mail_slug IS NOT NULL;
