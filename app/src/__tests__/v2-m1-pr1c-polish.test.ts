@@ -91,8 +91,15 @@ describe('Team Overview page-head uses the dashboard buttons (v2-M1.PR1c)', () =
   const src = readSrc(TEAM_OVERVIEW);
 
   it('+ Invite teammate uses .dash-empty-cta (lavender-pill, NOT .btn-primary)', () => {
-    expect(src).toMatch(/<a class="dash-empty-cta" href="\/app\/team\/roster\?invite=1">\+\s*Invite teammate<\/a>/);
-    expect(src).not.toMatch(/<a class="btn btn-primary" href="\/app\/team\/roster\?invite=1">\+\s*Invite teammate<\/a>/);
+    // v2 M3.5 (2026-08-19) — the deep-link token flipped from
+    // `?invite=1` (which the entity-popup infra silently ignored,
+    // so the popup never opened) to `?invite=new` (the canonical
+    // "open create mode" token the infra recognizes). The CTA
+    // visual stayed .dash-empty-cta (the PR1c lavender-pill swap
+    // is unchanged).
+    expect(src).toMatch(/<a class="dash-empty-cta" href="\/app\/team\/roster\?invite=new">\+\s*Invite teammate<\/a>/);
+    expect(src).not.toMatch(/<a class="dash-empty-cta" href="\/app\/team\/roster\?invite=1">\+\s*Invite teammate<\/a>/);
+    expect(src).not.toMatch(/<a class="btn btn-primary" href="\/app\/team\/roster\?invite=new">\+\s*Invite teammate<\/a>/);
   });
 
   it('View roster uses .dash-btn-ghost (NOT .btn)', () => {

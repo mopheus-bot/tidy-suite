@@ -217,12 +217,30 @@ describe('H8.4 — call sites delegate to outboundNextPage() (4 files)', () => {
     expect(bidSendBlock![0]).toMatch(/c\.redirect\(outboundNextPage\(tier, draftId\), 303\)/);
   });
 
-  it('team.ts uses the helper for the team-invite 302', () => {
+  it('team.ts — deliberate carve-out (the team-invite call site does NOT use the helper)', () => {
+    // v2 M3.5 (2026-08-19) — the team-invite call site was the
+    // H8.3/H8.4 test's 4th site until a popup-fetch bug surfaced:
+    // fetch() follows server 303s transparently, so the popup
+    // submitted against a 302-redirecting endpoint silently
+    // dropped every invite email (the org_invites row was
+    // inserted, no email was sent). The route reverted to direct
+    // trySendEmail + 201 JSON. The other 3 H8.4 sites (bid-sent,
+    // portal-access, lost-bids re-engagement) keep the
+    // outboundNextPage() 302 — only team.ts bypasses it.
     const src = readFileSync(TEAM_PATH, 'utf-8');
-    expect(src).toMatch(/import \{[\s\S]*?outboundNextPage[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    // team.ts no longer imports outboundNextPage (the helper is
+    // H8.4's primitive; this call site is the exception).
+    expect(src).not.toMatch(/import \{[\s\S]*?outboundNextPage[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
     const teamInviteBlock = src.match(/invites\.post\(['"]\/['"][\s\S]*?invites\.get\(['"]\/['"]/);
     expect(teamInviteBlock).not.toBeNull();
-    expect(teamInviteBlock![0]).toMatch(/c\.redirect\(outboundNextPage\(orgTier, draftId\), 303\)/);
+    // The handler returns 201 JSON, not a 302 redirect.
+    // The response is `return c.json({ invite: serializeInvite({...}), acceptUrl, ... }, 201)`.
+    // Anchor on `c.json(` + `invite: serializeInvite(` + `acceptUrl` (the canonical shape).
+    // The closing braces + the `, 201` second arg are not asserted — those are
+    // source-text layout details; the contract is "JSON shape with invite + acceptUrl, not redirect".
+    expect(teamInviteBlock![0]).toMatch(
+      /return c\.json\([\s\S]*?invite: serializeInvite\([\s\S]*?acceptUrl/
+    );
   });
 
   it('lost-bids-api.ts uses the helper for the re-engagement 302', () => {

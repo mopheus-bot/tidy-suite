@@ -3,38 +3,54 @@
  * call site refactor.
  *
  * Per DB-HARDEN.md §7.9 (H8.3 sub-slice spec — Call site refactor):
- *   The H8.3 refactor replaces 3 operator-actionable
+ *   The H8.3 refactor replaces operator-actionable
  *   `trySendEmail` (or `sendEmail`) calls with `compose()` calls
  *   that create a draft `outbound_emails` row + return a 302
- *   redirect to the H8 preview page. The 3 call sites are:
+ *   redirect to the H8 preview page. The refactored call sites
+ *   are:
  *
  *   1. bids.ts (POST /api/bids/:id/send) — bid-sent email
- *   2. team.ts (POST /api/team/invite) — team invite email
- *   3. api-customer-portal-access.ts (POST /api/customer/:id/portal-access)
+ *   2. api-customer-portal-access.ts (POST /api/customer/:id/portal-access)
  *      — customer portal invite email
+ *   3. lost-bids-api.ts (POST /api/lost-bids/:id/reengage) —
+ *      re-engagement email (added in H8.3.x polish)
  *
- *   The 4th call site (lost-bids re-engagement) is deferred
- *   to H8.3.x polish (it needs BCC + email_log support).
+ *   DELIBERATE EXCLUSION (added 2026-08-19, locked in
+ *   migration 0075 + the carve-out block below):
+ *     team.ts (POST /api/orgs/:id/invites) — the team-invite
+ *     popup on /app/team/roster is the verification surface
+ *     itself (email + role + explicit "Send invite" CTA, no
+ *     body to edit). The H8.3 compose+303 swap broke the JS
+ *     fetch() submit path (fetch can't distinguish a server
+ *     303 from the final 200, so every invite reported "Failed"
+ *     while silently inserting the org_invites row without
+ *     sending the email). The route reverted to direct
+ *     trySendEmail + 201 JSON. Do NOT re-apply the H8.3
+ *     pattern to this call site without also fixing the popup
+ *     submit handler (or migrating the popup to a native
+ *     <form method="post"> that handles 303 natively).
  *
  *   The customer magic link (customer.ts:312) is customer-
  *   initiated (not operator-initiated) and stays direct.
  *
  * This test verifies the structure:
- *   1. The 3 call sites use the shared `compose()` helper.
- *   2. The 3 call sites return 302 to /app/outbound/preview/:id.
- *   3. The 3 call sites no longer call `trySendEmail` (the H8
- *      refactored path).
+ *   1. The refactored call sites use the shared `compose()`
+ *      helper.
+ *   2. The refactored call sites return 302 to /app/outbound/preview/:id.
+ *   3. The refactored call sites no longer call `trySendEmail`.
  *   4. The shared `compose()` helper + the `TEMPLATE_REGISTRY`
  *      live in `lib/outbound-actions.ts` (moved from the
  *      route file in the H8.3 refactor).
- *   5. The H8.3 v1 limitation is documented: the downstream
- *      effects (status flip, audit log) fire BEFORE the 302.
+ *   5. The team-invite carve-out asserts the reverted shape
+ *      (direct trySendEmail + 201 JSON + email_log row +
+ *      email_sent event) so future agents don't try to
+ *      "re-apply" H8.3 here.
  *
  * The test is source-read (not a vitest mock-Drizzle test)
  * because the refactor is a code-routing change. The runtime
  * behavior is exercised by the H8.1 + H8.2 live-verify scripts
- * (24/24 + 11/11 PASS on prod). A new H8.3 live-verify (the
- * deploy turn) covers the 3 refactored call sites.
+ * (24/24 + 11/11 PASS on prod) + the new team-invite carve-out
+ * lock-in test (see `src/__tests__/v2-m3-5-team-invite-direct-send.test.ts`).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -147,34 +163,64 @@ describe('H8.3 — bid-send call site (bids.ts) refactor (source-read)', () => {
   });
 });
 
-describe('H8.3 — team-invite call site (team.ts) refactor (source-read)', () => {
+describe('H8.3 — team-invite call site (team.ts) — deliberate carve-out (source-read)', () => {
+  // CARVE-OUT (2026-08-19): the team-invite call site is the ONE
+  // exception to H8.3's "every outbound goes through compose +
+  // preview page" pattern. The roster's "Invite a teammate"
+  // popup at /app/team/roster renders the email + role + an
+  // explicit "Send invite" CTA — there is no body to edit, the
+  // popup itself IS the verification surface, so the preview-
+  // and-send step adds no value.
+  //
+  // The H8.3 swap to compose+303 broke this surface: fetch()
+  // follows 303 redirects transparently and sees the final 200
+  // with no JSON body, so every invite reported "Failed" while
+  // silently inserting the org_invites row without sending the
+  // email. The fix reverts to the pre-H8.3 direct-send path.
+  //
+  // Do NOT "re-apply" the H8.3 pattern to this call site
+  // without also fixing the popup's submit handler (or moving
+  // the popup to a native <form method="post"> that handles
+  // 303 natively). Future agents: read the route-level comment
+  // in team.ts before touching this carve-out.
   const src = readFileSync(TEAM_PATH, 'utf-8');
 
-  it('uses the shared compose() helper (replaces trySendEmail + teamInvite)', () => {
-    // H8.3: the team-invite call site composes a draft + 302s
-    // to the preview page. The local teamInvite template
-    // function + the trySendEmail call are gone (moved to the
-    // shared compose() helper which calls the template function
-    // via the registry).
-    expect(src).toMatch(/import \{[\s\S]*?compose[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
-    expect(src).toMatch(/await compose\([\s\S]*?template: 'teamInvite'[\s\S]*?inviterName[\s\S]*?orgName,?[\s\S]*?role,?[\s\S]*?acceptUrl/);
-    // The H8.3 refactored path no longer calls trySendEmail or
-    // teamInvite directly.
-    expect(src).not.toMatch(/^import \{ trySendEmail \} from ['"]\.\.\/lib\/email['"]/m);
-    expect(src).not.toMatch(/^import \{ teamInvite \} from ['"]\.\.\/lib\/email-templates['"]/m);
+  it('uses the direct trySendEmail path (reverts the H8.3 compose swap)', () => {
+    // The route renders the teamInvite template + fires
+    // trySendEmail directly. No compose(), no draft row.
+    expect(src).toMatch(/^import \{ trySendEmail \} from ['"]\.\.\/lib\/email['"]/m);
+    expect(src).toMatch(/^import \{ teamInvite \} from ['"]\.\.\/lib\/email-templates['"]/m);
+    // No compose() / outboundNextPage import — those are
+    // H8.3's preview-flow primitives; this call site bypasses.
+    expect(src).not.toMatch(/import \{[\s\S]*?compose[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    expect(src).not.toMatch(/import \{[\s\S]*?outboundNextPage[\s\S]*?\} from ['"]\.\.\/lib\/outbound-actions['"]/);
+    // The route fires trySendEmail + writes the email_log row
+    // + fires the email_sent usage event.
+    const teamInviteBlock = src.match(/invites\.post\(['"]\/['"][\s\S]*?invites\.get\(['"]\/['"]/);
+    expect(teamInviteBlock, 'team-invite handler not found').not.toBeNull();
+    expect(teamInviteBlock![0]).toMatch(/trySendEmail\([\s\S]*?to: body\.email[\s\S]*?subject: tpl\.subject/);
+    expect(teamInviteBlock![0]).toMatch(/await db\.insert\(schema\.emailLog\)\.values\(\{[\s\S]*?type: 'team_invite'/);
+    expect(teamInviteBlock![0]).toMatch(/recordEvent\([\s\S]*?type: 'email_sent'[\s\S]*?source: 'team_invite'/);
   });
 
-  it('returns 302 to outboundNextPage(tier, draftId) (replaces 201 JSON)', () => {
-    // H8.3: the team-invite call site no longer returns
-    // `{ invite, acceptUrl }`. It 302s via the tier-aware helper.
-    //
-    // H8.4 (2026-08-18) — the redirect target is the
-    // `outboundNextPage(orgTier, draftId)` helper, not a
-    // hardcoded `/app/outbound/preview/...` path. The helper
-    // routes Pro+ to /preview and Free + Solo to /confirm.
+  it('returns 201 JSON with { invite, acceptUrl } (reverts the H8.3 303 redirect)', () => {
+    // H8.3 carved-out: the team-invite call site returns the
+    // pre-H8.3 201 JSON shape so the popup's JS fetch path
+    // works (fetch can't distinguish server 303 from final 200).
     const teamInviteBlock = src.match(/invites\.post\(['"]\/['"][\s\S]*?invites\.get\(['"]\/['"]/);
     expect(teamInviteBlock).not.toBeNull();
-    expect(teamInviteBlock![0]).toMatch(/c\.redirect\(outboundNextPage\(orgTier, draftId\), 303\)/);
+    // The c.json 201 response shape (not c.redirect 303).
+    // The response is `return c.json({ invite: serializeInvite({...}), acceptUrl, ... }, 201)`.
+    // We anchor on `serializeInvite(` to start + `acceptUrl,` (the canonical shape).
+    // The closing braces + the `, 201` second arg are not asserted here — those
+    // are source-text layout details; the contract we lock in is "the JSON
+    // shape contains both invite + acceptUrl, AND it returns from c.json,
+    // NOT from c.redirect".
+    expect(teamInviteBlock![0]).toMatch(
+      /return c\.json\([\s\S]*?invite: serializeInvite\([\s\S]*?acceptUrl/
+    );
+    // The hard gate: no c.redirect(303) from this handler block.
+    expect(teamInviteBlock![0]).not.toMatch(/c\.redirect\(.*303/);
   });
 });
 

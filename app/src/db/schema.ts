@@ -1267,7 +1267,7 @@ export const emailLog = sqliteTable(
     prospectId: text('prospect_id').references(() => prospects.id, { onDelete: 'set null' }),
     bidId: text('bid_id').references(() => bids.id, { onDelete: 'set null' }),
     type: text('type', {
-      enum: ['bid_sent', 'bid_followup', 'reengage', 'invoice_sent', 'invoice_reminder', 'welcome', 'beta_application', 'signature_request', 'signature_completed'],
+      enum: ['bid_sent', 'bid_followup', 'reengage', 'invoice_sent', 'invoice_reminder', 'welcome', 'beta_application', 'signature_request', 'signature_completed', 'team_invite', 'team_remove'],
     }).notNull(),
     subject: text('subject').notNull(),
     resendMessageId: text('resend_message_id'),

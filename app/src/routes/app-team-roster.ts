@@ -415,6 +415,24 @@ function renderTeamPage(opts: {
           }
         }
 
+        // After a destructive action (cancel invite, remove member)
+        // the URL still has ?invite=<id> or ?member=<id> from the
+        // popup that opened the action. A plain window.location.reload()
+        // preserves the query param and the popup infra re-opens the
+        // popup for the now-deleted entity — the user lands on an
+        // empty form. Strip the entity query params (but preserve
+        // everything else, including the bfcache-bust ?b=<ts>) before
+        // reloading so the reload lands on a clean roster.
+        function reloadWithoutEntityParams() {
+          try {
+            var url = new URL(window.location.href);
+            ['invite', 'member'].forEach(function (k) { url.searchParams.delete(k); });
+            window.location.href = url.toString();
+          } catch (e) {
+            window.location.reload();
+          }
+        }
+
         // ---- Member popup hydration (run on open) ----
         var memberPopup = document.getElementById('entityPopup_member');
         if (memberPopup) {
@@ -496,7 +514,7 @@ function renderTeamPage(opts: {
               var data = await res.json().catch(function () { return {}; });
               if (res.ok) {
                 toast('Member removed', 'success');
-                setTimeout(function () { window.location.reload(); }, 400);
+                setTimeout(reloadWithoutEntityParams, 400);
               } else {
                 toast(data.message || 'Failed', 'error');
                 btn.disabled = false;
@@ -553,7 +571,7 @@ function renderTeamPage(opts: {
               var data = await res.json().catch(function () { return {}; });
               if (res.ok) {
                 toast('Invite cancelled', 'success');
-                setTimeout(function () { window.location.reload(); }, 400);
+                setTimeout(reloadWithoutEntityParams, 400);
               } else {
                 toast(data.message || 'Failed', 'error');
                 btn.disabled = false;
