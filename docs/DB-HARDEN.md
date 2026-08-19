@@ -4820,7 +4820,7 @@ The v1 (H9.1–H9.5) ships in-app only. The email fan-out for Pro+ is H9.6 (a fu
 |---|---|---|---|---|
 | H9.1 | **Data model + `recordNotification()` helper + 1 trigger source** | `notifications` table (migration 0067) + `notification_preferences` table (migration 0068) + Drizzle schema entries + `lib/notifications.ts` with `recordNotification()` + 1 trigger source (H8 `email_sent` — wired into the H8.3.x polish's `sendOutbound()` post-send hook) + `notification_created` event type added to the H5 Realtime publish helper + 5+ source-read + 5+ unit tests | ~1-1.5 days | 🟡 IN PROGRESS (this commit) |
 | H9.2 | **Notification center page** | `GET /api/notifications` (list with filters) + `PATCH /api/notifications/:id/read` + `PATCH /api/notifications/read-all` + `/app/notifications` page (Tidy-branded, paginated, filterable) + 10+ source-read + unit tests | ~1-2 days | ⏳ PLANNED |
-| H9.3 | **Topbar bell icon + dropdown** | `lib/notifications-client.ts` with `renderNotificationBell()` + bell icon component in `renderTopbarV3` (next to the H5.7 Realtime pill) + unread count badge (live-updated via the `notification_created` event) + dropdown with 5 most recent unread + "See all" link + 5+ source-read tests | ~1 day | ⏳ PLANNED |
+| H9.3 | **Topbar bell icon + dropdown** | `lib/notifications-client.ts` with `renderNotificationBell()` + bell icon component in `renderTopbarV3` (next to the H5.7 Realtime pill) + unread count badge (live-updated via the `notification_created` event) + dropdown with 5 most recent unread + "See all" link + 5+ source-read tests | ~1 day | ✅ **H9.3 SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-18** (commit `a1a7099`, see §12.6 / archive `DB-HARDEN-implementation-log.md`). **H9.3 IIFE-wrapper fix (2026-08-19, commit `a0c4c63`):** the `notificationBellScript()` return was wrapped in `<script>...</script>` (was leaking the bare IIFE as visible body text on every signed-in `/app/*` page). See `app/AGENTS.md` "IIFE-wrapper trap" for the locked rule + regression test. |
 | H9.4 | **Notification settings + preferences** | `GET /api/notification-preferences` + `PATCH /api/notification-preferences/:type` + `/app/settings/notifications` page (per-type opt-in matrix) + 5+ source-read tests | ~1 day | ⏳ PLANNED |
 | H9.5 | **Remaining 10 trigger sources** | Wire up `role_changed`, `crew_clocked_in`, `crew_clocked_out`, `job_assigned`, `bid_signed`, `invoice_paid`, `customer_message`, `subscription_past_due`, `subscription_canceled`, `email_failed`, `system` — each calls `recordNotification()` from the relevant event + 15+ source-read + unit tests | ~2-3 days | ⏳ PLANNED |
 | H9.6 | **Email fan-out for Pro+** (deferred) | The `recordNotification()` helper checks the user's `notification_preferences` + the org tier. If email is enabled + Pro+ tier + the type is enabled, also send an email via `trySendEmail`. Tier gate at the helper level (single source of truth). | ~1 day | ⏳ PLANNED (future polish) |
@@ -4855,5 +4855,8 @@ The choice of `email_sent` as the first trigger source is intentional: the H8 st
 
 
 ### Session closeout 2026-08-18 ~06:00 EDT (H9.5 FOLLOW-UP — the 7 remaining trigger sources) — shipped (see archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md)
+
+
+### Session closeout 2026-08-19 ~21:00 EDT (UI sweep — H9.3 IIFE-wrapper fix + H5.7.4 portal pill gate + tier-card "coming in v2" removal) — shipped (see archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md)
 
 
