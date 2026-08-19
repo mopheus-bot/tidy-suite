@@ -1264,6 +1264,16 @@ export function renderPortalShell(args: PortalShellArgs): string {
   const orgHtml = orgName
     ? `<div class="topbar-org">Portal for <strong>${safeOrg}</strong></div>`
     : '';
+  // v2 M2+ H5.7.4 fix (2026-08-19) — only render the realtime pill
+  // when the customer is signed in (i.e. when we know the operator
+  // org). On the unauthenticated /portal/login page the pill was
+  // visible with "Connecting…" forever — the SSE stream requires a
+  // session cookie. /portal/settings etc. also pass orgName=null
+  // (per-page branding choice); the pill isn't needed there either.
+  // The pill is for the customer dashboard / bids / invoices /
+  // services / messages / messages-detail (the surfaces where the
+  // customer actually gets live updates).
+  const pillHtml = orgName ? renderTopbarPill({ activityHref: '/portal/dashboard' }) : '';
   const nonceAttr = nonce ? ` nonce="${escapeHtml(nonce)}"` : '';
   return `<!DOCTYPE html>
 <html lang="en">
@@ -1287,8 +1297,9 @@ export function renderPortalShell(args: PortalShellArgs): string {
        to the customer dashboard. The topbarPillScript() IIFE
        below connects to /api/realtime/stream (which accepts
        the customer session cookie via the H5.7.3 SSE endpoint
-       update). */}
-    ${renderTopbarPill({ activityHref: '/portal/dashboard' })}
+       update). H5.7.4 fix (2026-08-19): gated on orgName — see
+       above. */}
+    ${pillHtml}
   </div>
   <div class="page">
     ${content}
@@ -1296,7 +1307,7 @@ export function renderPortalShell(args: PortalShellArgs): string {
       Powered by <a href="https://tidyhq.app">Tidy</a> · the bidding engine all cleaning companies actually want.
     </div>
   </div>
-  ${topbarPillScript()}
+  ${orgName ? topbarPillScript() : ''}
 </body>
 </html>`;
 }

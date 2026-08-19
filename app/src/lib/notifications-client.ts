@@ -117,6 +117,7 @@ export function renderNotificationBell(): string {
 // deno-lint-ignore no-explicit-any
 export function notificationBellScript(): string {
   return `
+    <script>
     (function() {
       var wrap = document.querySelector('[data-bell-wrap]');
       if (!wrap) return;
@@ -234,5 +235,6 @@ export function notificationBellScript(): string {
       // Expose the IIFE for testability.
       window.__notificationBell = { setCount: setCount, open: open, close: close };
     })();
+    </script>
   `.trim();
 }

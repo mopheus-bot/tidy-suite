@@ -155,3 +155,59 @@ describe('H9.3 — renderTopbarV3() mounts the bell', () => {
     expect(page).toMatch(/\$\{notificationBellScript\(\)\}/);
   });
 });
+
+describe('H9.3 fix (2026-08-19) — notificationBellScript() must wrap its IIFE in <script>', () => {
+  // Regression for the "IIFE visible as text on every page" bug
+  // that shipped with a1a7099. The function returns a template
+  // literal that starts with `<script>` and ends with `</script>`
+  // so it can be emitted BARE into the HTML body (same shape
+  // as the sibling topbarPillScript()). Without the wrapper,
+  // the IIFE source renders as visible text on every signed-in
+  // /app/* page (the page.ts renderShell emits it AFTER the
+  // main shell script's </script>).
+  const bell = readFileSync(BELL_PATH, 'utf-8');
+
+  // Extract the full return template from notificationBellScript().
+  function extractReturn(src: string): string {
+    const sig = 'export function notificationBellScript(): string {';
+    const idx = src.indexOf(sig);
+    if (idx === -1) return '';
+    const afterReturn = src.indexOf('return `', idx);
+    if (afterReturn === -1) return '';
+    // Skip "return `" (the 8 chars including the opening backtick).
+    const start = afterReturn + 8;
+    const end = src.indexOf('`', start);
+    return src.slice(start, end);
+  }
+
+  it('the return template starts with <script>', () => {
+    const t = extractReturn(bell);
+    expect(t).toMatch(/^\s*<script>/);
+  });
+
+  it('the return template ends with </script>', () => {
+    const t = extractReturn(bell);
+    expect(t.trimEnd().endsWith('</script>')).toBe(true);
+  });
+
+  it('matches the shape of topbarPillScript() (both wrap in <script>)', () => {
+    // topbarPillScript lives in realtime-client.ts; it has the
+    // SAME shape (wrapped). This test makes the parity explicit
+    // so the next person who adds a script helper gets the
+    // pattern.
+    const realtime = readFileSync(
+      resolve(__dirname, '../lib/realtime-client.ts'),
+      'utf-8',
+    );
+    const sig = 'export function topbarPillScript(): string {';
+    const idx = realtime.indexOf(sig);
+    const afterReturn = realtime.indexOf('return `', idx);
+    // Skip "return `" (the 8 chars including the opening backtick).
+    const start = afterReturn + 8;
+    const end = realtime.indexOf('`', start);
+    const topbarTemplate = realtime.slice(start, end);
+
+    expect(topbarTemplate).toMatch(/^\s*<script>/);
+    expect(topbarTemplate.trimEnd().endsWith('</script>')).toBe(true);
+  });
+});

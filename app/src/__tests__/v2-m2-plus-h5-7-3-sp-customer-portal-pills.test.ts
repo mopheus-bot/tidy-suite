@@ -127,8 +127,16 @@ describe('H5.7.3 — Customer portal topbar renders the "Live" pill', () => {
     // rendered by renderTopbarPill() in lib/realtime-client.ts.
     // The function call is between the org name + the
     // closing </div> of .topbar.
+    //
+    // H5.7.4 fix (2026-08-19): the pill render is now
+    // gated on `orgName` (only emit the HTML when the
+    // customer is signed in). The function call itself
+    // appears in a const initializer BEFORE the <div
+    // class="topbar">. The emitted `${pillHtml}` lands
+    // inside the topbar.
+    expect(PORTAL_RENDER_TS).toMatch(/renderTopbarPill\(\{ activityHref/);
     expect(PORTAL_RENDER_TS).toMatch(
-      /<div class="topbar">[\s\S]{0,500}?renderTopbarPill\s*\(/
+      /<div class="topbar">[\s\S]{0,500}?\$\{pillHtml\}/
     );
   });
 
@@ -152,7 +160,13 @@ describe('H5.7.3 — Customer portal inlines the topbarPillScript() IIFE', () =>
     // renderShell), so the topbarPillScript() output must
     // be inlined explicitly. The H5.7.3 work added this
     // call after the page content, before </body>.
-    expect(PORTAL_RENDER_TS).toMatch(/\$\{topbarPillScript\(\)\}/);
+    //
+    // H5.7.4 fix (2026-08-19): the call is now gated on
+    // `orgName` (only render when the customer is signed
+    // in). On the unauthenticated /portal/login page the
+    // SSE stream has no session cookie + the pill tries to
+    // connect forever.
+    expect(PORTAL_RENDER_TS).toMatch(/orgName \? topbarPillScript\(\)/);
   });
 
   it('the topbarPillScript call is placed AFTER the page content but BEFORE </body>', () => {
@@ -281,5 +295,59 @@ describe('H5.7.3 — resolveSession tries each session type in order', () => {
     expect(spIdx).toBeGreaterThan(0);
     expect(customerIdx).toBeGreaterThan(0);
     expect(spIdx).toBeLessThan(customerIdx);
+  });
+});
+
+// ============================================================================
+// H5.7.4 fix (2026-08-19) — gate the portal pill on the customer being signed in.
+//
+// Symptom this fixes: /portal/login showed the realtime topbar pill with
+// "Connecting…" forever — the SSE stream requires a session cookie. The
+// pill was visible on every renderPortalShell() call, including the
+// unauthenticated login surface. The fix: only render the pill when
+// `orgName` is set (a proxy for "customer is authenticated"). Authenticated
+// customer pages (dashboard, bids, invoices, services, messages) pass
+// `orgName`. The unauthenticated login page + the customer settings
+// sub-pages pass `orgName: null` (per the existing convention) — none of
+// them need a realtime pill.
+// ============================================================================
+
+describe('H5.7.4 fix (2026-08-19) — renderPortalShell gates the realtime pill on orgName', () => {
+  it('the pill render is wrapped in a ternary on orgName (not unconditional)', () => {
+    // Locate the pill render line in renderPortalShell.
+    const fnIdx = PORTAL_RENDER_TS.indexOf('export function renderPortalShell');
+    // Slice the FULL function — it's ~600 chars after the
+    // function start.
+    const fnEnd = PORTAL_RENDER_TS.indexOf('\n}', fnIdx);
+    const slice = PORTAL_RENDER_TS.substring(fnIdx, fnEnd);
+    // The pill HTML variable is gated — `orgName ? ... : ''`.
+    expect(slice).toMatch(/orgName \? renderTopbarPill/);
+    expect(slice).not.toMatch(/\$\{renderTopbarPill\(\{ activityHref/);
+  });
+
+  it('the topbarPillScript() IIFE is also gated on orgName', () => {
+    const fnIdx = PORTAL_RENDER_TS.indexOf('export function renderPortalShell');
+    const fnEnd = PORTAL_RENDER_TS.indexOf('\n}', fnIdx);
+    const slice = PORTAL_RENDER_TS.substring(fnIdx, fnEnd);
+    // The IIFE is emitted after the body close; it must NOT
+    // run on unauthenticated pages (it would try to open an
+    // SSE connection with no cookie).
+    expect(slice).toMatch(/orgName \? topbarPillScript\(\)/);
+  });
+
+  it('the portal /login route passes orgName: null (so the pill is hidden)', () => {
+    // Verify the route handler convention is consistent — the
+    // login route passes `orgName: null`, which is the trigger
+    // for the pill gate. This is the upstream contract.
+    const portalRoute = readFileSync(
+      join(APP_DIR, 'src/routes/portal.ts'),
+      'utf-8',
+    );
+    // The /login route handler is at the top of the routes.
+    // Look for the login renderLoginPage call.
+    const loginIdx = portalRoute.indexOf("renderPortalShell({ title: 'Sign in'");
+    expect(loginIdx).toBeGreaterThan(0);
+    const slice = portalRoute.substring(loginIdx, loginIdx + 200);
+    expect(slice).toMatch(/orgName: null/);
   });
 });
