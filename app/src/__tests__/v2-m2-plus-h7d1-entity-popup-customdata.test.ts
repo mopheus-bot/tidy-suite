@@ -48,8 +48,16 @@ const APP_CUSTOMERS_TS = readFileSync(
   join(APP_DIR, 'src/routes/app-customers.ts'),
   'utf-8'
 );
+// DB-HARDEN.md canonical + the per-PR implementation log archive.
+// PR 3 (2026-08-19) moved the SHIPPED closeout sections into the
+// archive; tests that pin the closeout content read both files so
+// the canonical-trim doesn't break the source-read assertions.
 const DB_HARDEN_MD = readFileSync(
   join(APP_DIR, '..', 'docs/DB-HARDEN.md'),
+  'utf-8'
+);
+const DB_HARDEN_IMPL_LOG = readFileSync(
+  join(APP_DIR, '..', 'docs/archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md'),
   'utf-8'
 );
 
@@ -192,16 +200,17 @@ describe('v2 M2+ H7d.1 — entity-popup customDataUrl (2026-08-16)', () => {
   // ------------------------------------------------------------------
   describe('DB-HARDEN.md — the §7.13.1 H7d.1 closeout', () => {
     it('has the §7.13.1 H7d.1 closeout + mentions customDataUrl + the H7c.3b double-fetch', () => {
-      // The closeout section header.
-      expect(DB_HARDEN_MD).toMatch(
+      // The closeout section header (now lives in the implementation
+      // log archive after the PR 3 doc trim).
+      expect(DB_HARDEN_IMPL_LOG).toMatch(
         /### 7\.13\.1 H7d\.1[\s\S]*?SHIPPED 2026-08-16/,
       );
       // The closeout mentions the customDataUrl field.
-      expect(DB_HARDEN_MD).toMatch(/customDataUrl/);
+      expect(DB_HARDEN_IMPL_LOG).toMatch(/customDataUrl/);
       // The closeout mentions the H7c.3b double-fetch.
-      expect(DB_HARDEN_MD).toMatch(/double-fetch/);
+      expect(DB_HARDEN_IMPL_LOG).toMatch(/double-fetch/);
       // The closeout mentions the new events.
-      expect(DB_HARDEN_MD).toMatch(/entity-popup-custom-data/);
+      expect(DB_HARDEN_IMPL_LOG).toMatch(/entity-popup-custom-data/);
     });
   });
 });
