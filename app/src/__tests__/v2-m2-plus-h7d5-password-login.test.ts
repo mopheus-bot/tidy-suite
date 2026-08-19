@@ -39,8 +39,16 @@ const PORTAL_RENDER_TS = readFileSync(
   join(APP_DIR, 'src/lib/portal-render.ts'),
   'utf-8'
 );
+// DB-HARDEN.md canonical + the per-PR implementation log archive.
+// PR 3 (2026-08-19) moved the SHIPPED closeout sections into the
+// archive; tests that pin the closeout content read both files so
+// the canonical-trim doesn't break the source-read assertions.
 const DB_HARDEN_MD = readFileSync(
   join(APP_DIR, '..', 'docs/DB-HARDEN.md'),
+  'utf-8'
+);
+const DB_HARDEN_IMPL_LOG = readFileSync(
+  join(APP_DIR, '..', 'docs/archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md'),
   'utf-8'
 );
 
@@ -159,16 +167,17 @@ describe('v2 M2+ H7d.5 — password login form + account locked UX (2026-08-16)'
   // ------------------------------------------------------------------
   describe('DB-HARDEN.md — the §7.13.5 H7d.5 closeout', () => {
     it('has the §7.13.5 H7d.5 closeout + mentions the password form + the account_locked UX', () => {
-      // The closeout section header.
-      expect(DB_HARDEN_MD).toMatch(
+      // The closeout section header (now lives in the implementation
+      // log archive after the PR 3 doc trim).
+      expect(DB_HARDEN_IMPL_LOG).toMatch(
         /### 7\.13\.5 H7d\.5[\s\S]*?SHIPPED 2026-08-16/,
       );
       // The closeout mentions the password form.
-      expect(DB_HARDEN_MD).toMatch(/Sign in with password/);
+      expect(DB_HARDEN_IMPL_LOG).toMatch(/Sign in with password/);
       // The closeout mentions the account_locked UX.
-      expect(DB_HARDEN_MD).toMatch(/account_locked/);
+      expect(DB_HARDEN_IMPL_LOG).toMatch(/account_locked/);
       // The closeout mentions the "or" divider.
-      expect(DB_HARDEN_MD).toMatch(/or.*divider|divider.*or/);
+      expect(DB_HARDEN_IMPL_LOG).toMatch(/or.*divider|divider.*or/);
     });
   });
 });
