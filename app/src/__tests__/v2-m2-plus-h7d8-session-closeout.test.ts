@@ -36,8 +36,8 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is at 0.10.20 (was 0.9.7 after H7c.4)', () => {
-    it('the version field is "0.10.20" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron → 0.10.12 M3.5 schedule/dispatch rebuild → 0.10.13 Optimize button prod bugfix (D1 batch `this`-binding) → 0.10.14 M3.5 §12.4 polish (save-as-draft + Optimize all + multi-day range opt) → 0.10.15 M3.5 Task #6 before/after photos → 0.10.16 M3.5 §1.5 Task #7 GPS check-in + geofence + soft override → 0.10.17 M3.5 §5.3 Task #9.5 Team Settings page → 0.10.18 M3.5 §1.7 Task #7 Maps handoff → 0.10.19 M3.5 §12.3 Task #12 recurring schedule entries → 0.10.20 cancelSeries returns real D1 changes count)', () => {
+  describe('app/package.json — version is at 0.10.21 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.10.21" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron → 0.10.12 M3.5 schedule/dispatch rebuild → 0.10.13 Optimize button prod bugfix (D1 batch `this`-binding) → 0.10.14 M3.5 §12.4 polish (save-as-draft + Optimize all + multi-day range opt) → 0.10.15 M3.5 Task #6 before/after photos → 0.10.16 M3.5 §1.5 Task #7 GPS check-in + geofence + soft override → 0.10.17 M3.5 §5.3 Task #9.5 Team Settings page → 0.10.18 M3.5 §1.7 Task #7 Maps handoff → 0.10.19 M3.5 §12.3 Task #12 recurring schedule entries → 0.10.20 cancelSeries returns real D1 changes count → 0.10.21 M3.5 §5.2 Task #8 crew app)', () => {
       // v2 M2+ version chain (each closeout bumps):
       //   - 0.9.7 after H7c.4
       //   - 0.9.8 after H7d.8
@@ -209,10 +209,35 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       //     tests in v2-m3-5-recurring-schedule.test.ts §10
       //     pin the helper to result.meta.changes. No schema
       //     migration. No new deps. Version: 0.10.19 → 0.10.20.
+      //   - 0.10.21 after M3.5 §5.2 Task #8 crew app ships
+      //     (full scope, per user direction 2026-08-20 "ship the
+      //     full scope"): the existing /app/crew surface (5
+      //     routes, magic-link auth, sticky clock-in/out with GPS
+      //     check + soft override, Start route button, install
+      //     hint, bottom nav, 480px mobile-first column) gets
+      //     the M3.5 §5.2 polish layer. New lib/crew-photos.ts
+      //     helper with 7 exports: renderCrewPhotosSection +
+      //     renderCrewPhotosStyles + buildCrewPhotosHandler +
+      //     renderCrewCardExpanded + renderCrewExpandStyles +
+      //     buildCrewExpandHandler + buildOfflineFetchWrapper.
+      //     The polish layer adds: (1) per-card photos section
+      //     with before/after buttons + thumbnail strip +
+      //     lightbox (reuses the existing
+      //     /api/schedule/entries/:id/photos endpoints), (2)
+      //     tap-to-expand card details (full address + customer
+      //     name + notes + geofence radius), (3) offline-safe
+      //     fetch wrapper that pre-checks navigator.onLine +
+      //     friendly "You're offline" toast on connection drop.
+      //     The page also gains the customer join (LEFT JOIN
+      //     customers on buildings.customerId) so the expanded
+      //     card can show the customer name. 59 source-read
+      //     lock-in tests in v2-m3-5-crew-app.test.ts pin every
+      //     piece. No schema migration. No new dependencies.
+      //     Version: 0.10.20 → 0.10.21.
       //
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.20');
+      expect(packageJson.version).toBe('0.10.21');
     });
   });
 
