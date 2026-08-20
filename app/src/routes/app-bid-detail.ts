@@ -171,7 +171,6 @@ appBidDetail.get('/:id', async (c) => {
         <div class="action-bar">
           <a class="btn" href="/app/pipeline/bids">← All bids</a>
           ${isDraft ? `<a class="btn" href="/app/pipeline/bids/new?from=${encodeURIComponent(bid.id)}">Open in builder</a>` : ''}
-          <button class="btn" data-action="duplicate">Duplicate</button>
           ${bid.status === 'draft' ? `<button class="btn btn-primary" data-action="mark-sent">Mark as sent</button>` : ''}
           ${bid.status === 'sent' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
           ${bid.status === 'viewed' ? `<button class="btn btn-primary" data-action="mark-won">Mark as won</button><button class="btn btn-danger" data-action="mark-lost">Mark as lost</button>` : ''}
@@ -180,7 +179,9 @@ appBidDetail.get('/:id', async (c) => {
           <button class="btn btn-primary" data-action="generate-pdf"${lineRows.length === 0 ? ' disabled title="Add line items first"' : ''}>${bid.pdfR2Key ? 'Regenerate PDF' : 'Generate PDF'}</button>
           ${bid.pdfR2Key ? `<a class="btn" href="/api/bids/${escape(bid.id)}/pdf" target="_blank" rel="noopener">Download PDF</a>` : ''}
           ${bid.pdfR2Key ? `<button class="btn" data-action="create-share">Share with customer</button>` : ''}
-          ${bid.pdfR2Key ? `<button class="btn btn-cta" data-action="send-for-signature"${!docusealConfigured ? ' disabled title="DocuSeal not configured on this server (ask the TidySuite team to set DOCUSEAL_API_KEY + DOCUSEAL_TEMPLATE_ID)"' : ''}>✍️ Send for signature</button>` : ''}
+          <!-- M3.5 PR 1 (2026-08-19): Send for signature removed (bids are bait, signatures belong on contracts/invoices).
+               Future: the "Send to customer" button lands here on drafts (the H8.3 path → 303 to /app/outbound/confirm/:id or /preview/:id);
+               the "Resend" button lands on sent + viewed. PR 2 also adds "Move to schedule" on won bids. -->
           ${isDraft ? `<button class="btn btn-danger" data-action="delete">Delete</button>` : ''}
         </div>
       </div>
@@ -471,28 +472,12 @@ appBidDetail.get('/:id', async (c) => {
         document.querySelectorAll('[data-action]').forEach(function (btn) {
           btn.addEventListener('click', async function () {
             var action = btn.getAttribute('data-action');
-            if (action === 'duplicate') {
-              btn.disabled = true;
-              try {
-                var res = await fetch('/api/bids/' + bidId + '/duplicate', {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: { 'content-type': 'application/json' },
-                  body: JSON.stringify({})
-                });
-                var data = await res.json();
-                if (res.ok && data.bid) {
-                  tidyToast('Duplicated as new draft', 'success');
-                  setTimeout(function () { window.location.href = '/app/pipeline/bids/' + data.bid.id; }, 600);
-                } else {
-                  tidyToast(data.message || 'Duplicate failed', 'error');
-                  btn.disabled = false;
-                }
-              } catch (err) {
-                tidyToast('Network error', 'error');
-                btn.disabled = false;
-              }
-            } else if (action === 'delete') {
+            // M3.5 PR 1 (2026-08-19) — Duplicate handler removed.
+            // Operators use the bid builder's "+ New bid" + copy-from-existing
+            // flow. The /api/bids/:id/duplicate route still exists for any
+            // future programmatic use (e.g. the "renew this bid" follow-up
+            // from the contract page).
+            if (action === 'delete') {
               if (!confirm('Delete this bid? This cannot be undone.')) return;
               btn.disabled = true;
               try {
@@ -665,40 +650,13 @@ appBidDetail.get('/:id', async (c) => {
                 btn.disabled = false;
                 btn.textContent = oldText2;
               }
-            } else if (action === 'send-for-signature') {
-              // DocuSeal signature request (PR DocuSeal, 2026-08-12).
-              // The server creates the DocuSeal submission + emails
-              // the recipient the signing link. We log to Outbound
-              // + open the signing URL in a new tab so the operator
-              // can confirm the request landed.
-              btn.disabled = true;
-              var oldTextSig = btn.textContent;
-              btn.textContent = 'Sending…';
-              try {
-                var resSig = await fetch('/api/bids/' + bidId + '/send-for-signature', {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: { 'content-type': 'application/json' },
-                  body: JSON.stringify({})
-                });
-                var dataSig = await resSig.json().catch(function () { return {}; });
-                if (resSig.ok) {
-                  tidyToast('Signature request sent to ' + (dataSig.recipient?.email || 'recipient'), 'success');
-                  // Open the DocuSeal-hosted signing URL in a new tab
-                  // so the operator can verify the email landed.
-                  // (The recipient will also get their own email.)
-                  if (dataSig.signingUrl) window.open(dataSig.signingUrl, '_blank', 'noopener');
-                  setTimeout(function () { window.location.reload(); }, 800);
-                } else {
-                  tidyToast(dataSig.message || 'Signature request failed', 'error');
-                  btn.disabled = false;
-                  btn.textContent = oldTextSig;
-                }
-              } catch (err) {
-                tidyToast('Network error', 'error');
-                btn.disabled = false;
-                btn.textContent = oldTextSig;
-              }
+            // M3.5 PR 1 (2026-08-19) — send-for-signature handler removed.
+            // Bids are bait; signatures belong on contracts/invoices.
+            // The /api/bids/:id/send-for-signature route is gone.
+            // Future: the detail page's "Send to customer" button (drafts)
+            // + "Resend" button (sent + viewed) will use the H8.3 path
+            // (POST /api/bids/:id/send → 303 to /app/outbound/confirm/:id
+            // or /preview/:id) — to be added in PR 2.
             } else if (action === 'revoke-share') {
               var tokenId = btn.getAttribute('data-token-id');
               if (!tokenId) return;

@@ -23,7 +23,12 @@ import profiles from './routes/profiles';
 import customers from './routes/customers';
 import buildings from './routes/buildings';
 import bids from './routes/bids';
-import bidSignature from './routes/bid-signature';
+// M3.5 PR 1 (2026-08-19) — bid-signature route removed.
+// DocuSeal on bids is wrong: bids are bait, signatures belong on
+// contracts/invoices. The route + the `lib/docuseal.ts` createBidSignatureRequest
+// caller are gone; the webhook handler + the emailLog type
+// enum values stay (they'll be reused for contract signature
+// events in v1.0.x per docs/CUSTOMER-PORTAL.md Phase 1).
 import bidPdfPreview from './routes/bid-pdf-preview';
 import bidDraftFromPreview from './routes/bid-draft-from-preview';
 import docusealWebhook from './routes/docuseal-webhook';
@@ -450,8 +455,7 @@ app.route('/api/bids/draft-from-preview', bidDraftFromPreview);
 // Protected: bids + calculate (week 4).
 app.route('/api/bids', bids);
 // Protected: bid signature requests (PR DocuSeal, 2026-08-12).
-// Mounted at /api/bids so the path is /api/bids/:id/send-for-signature.
-app.route('/api/bids', bidSignature);
+// M3.5 PR 1 (2026-08-19) — bid-signature route registration removed.
 // Protected: bid templates (week 5).
 app.route('/api/bid-templates', bidTemplates);
 // Protected: building-layout templates (Level 2 / LLM-SHIFT-PLAN.md).

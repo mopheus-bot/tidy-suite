@@ -720,19 +720,30 @@ appBidsPipeline.get('/', async (c) => {
               genPdfBtn.title = 'Add line items first';
             }
           }
-          var dupBtn = bidPopup.querySelector('[data-action="popup-duplicate"]');
-          if (dupBtn) dupBtn.hidden = false;
+          // M3.5 PR 1 (2026-08-19) — bid-state-aware popup matrix.
+          // The previous default-visible-Duplicate + hasPdf-gated
+          // Send-for-signature is gone. The new matrix is:
+          //   draft  → Send to customer
+          //   sent   → Resend
+          //   viewed → Resend
+          //   won    → Move to schedule (PR 2 — placeholder for now)
+          //   lost   → no send (reopen as draft first)
           if (status === 'draft') {
+            var sendBtn = bidPopup.querySelector('[data-action="popup-send-to-customer"]');
+            if (sendBtn) sendBtn.hidden = false;
             var msBtn = bidPopup.querySelector('[data-action="popup-mark-sent"]');
             if (msBtn) msBtn.hidden = false;
             var delBtn = bidPopup.querySelector('[data-action="popup-delete"]');
             if (delBtn) delBtn.hidden = false;
           } else if (status === 'sent' || status === 'viewed') {
+            var resendBtn = bidPopup.querySelector('[data-action="popup-resend"]');
+            if (resendBtn) resendBtn.hidden = false;
             var mwBtn = bidPopup.querySelector('[data-action="popup-mark-won"]');
             if (mwBtn) mwBtn.hidden = false;
             var mlBtn = bidPopup.querySelector('[data-action="popup-mark-lost"]');
             if (mlBtn) mlBtn.hidden = false;
           } else if (status === 'won') {
+            // PR 2 will add the Move to schedule button here.
             var ciBtn2 = bidPopup.querySelector('[data-action="popup-create-invoice"]');
             if (ciBtn2) ciBtn2.hidden = false;
           } else if (status === 'lost') {
@@ -742,8 +753,6 @@ appBidsPipeline.get('/', async (c) => {
           if (hasPdf) {
             var shBtn = bidPopup.querySelector('[data-action="popup-create-share"]');
             if (shBtn) shBtn.hidden = false;
-            var sigBtn = bidPopup.querySelector('[data-action="popup-send-for-signature"]');
-            if (sigBtn) sigBtn.hidden = false;
           }
         }
 
@@ -818,39 +827,14 @@ appBidsPipeline.get('/', async (c) => {
           var origButton = btn.tagName === 'BUTTON' ? btn : bidPopup.querySelector('[data-action="popup-create-invoice"]');
 
           try {
-            if (action === 'popup-duplicate') {
-              setBusy('Duplicating…');
-              var r1 = await fetch('/api/bids/' + encodeURIComponent(bidId) + '/duplicate', {
-                method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({})
-              });
-              var d1 = await r1.json();
-              if (r1.ok && d1.bid) {
-                // The server returns the new draft in d1.bid
-                // but the lookup table (customer/building/profile
-                // names + line item count) lives in the page
-                // payload, not in the API response. We carry
-                // over the names from the source card so the
-                // new card displays correctly without a second
-                // round-trip. The user can always click into
-                // the new draft to see the full detail.
-                if (currentCard) {
-                  d1.bid.customerName = currentCard.getAttribute('data-entity-customerName') || '';
-                  d1.bid.buildingName = currentCard.getAttribute('data-entity-buildingName') || '';
-                  d1.bid.profileName = currentCard.getAttribute('data-entity-profileName') || '';
-                  d1.bid.lineItemCount = parseInt(currentCard.getAttribute('data-entity-lineItemCount') || '0', 10) || 0;
-                }
-                var newCard = insertNewCard(d1.bid);
-                tidyToast('Duplicated as new draft', 'success');
-                reset();
-                // Don't change the popup — the original bid is
-                // still the one the user is looking at. The
-                // new card appears at the top of Drafts.
-                // Operators who want to drill into the new
-                // draft can close the popup and click it.
-                void newCard;
-              } else { tidyToast(d1.message || 'Duplicate failed', 'error'); reset(); }
+            // M3.5 PR 1 (2026-08-19) — Duplicate action handler removed.
+            // The Duplicate button was rarely used; the bid
+            // pipeline + bid list both have their own "+ New bid"
+            // affordance. The /api/bids/:id/duplicate route still
+            // exists for any future programmatic use (e.g. the
+            // "renew this bid" follow-up from the contract page).
 
-            } else if (action === 'popup-mark-sent' || action === 'popup-mark-won' || action === 'popup-mark-lost') {
+            if (action === 'popup-mark-sent' || action === 'popup-mark-won' || action === 'popup-mark-lost') {
               var nextStatus = action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost';
               // v2 M1 PR2 (2026-08-14): the "Mark as lost" flow now
               // shows the reason picker dialog (6 reasons + Skip), per
@@ -954,17 +938,45 @@ appBidsPipeline.get('/', async (c) => {
                 // in the kanban.
               } else { tidyToast(d5.message || 'Share link failed', 'error'); reset(); }
 
-            } else if (action === 'popup-send-for-signature') {
+            } else if (action === 'popup-send-to-customer' || action === 'popup-resend') {
+              // M3.5 PR 1 (2026-08-19): wire the H8.3 /api/bids/:id/send
+              // route to the bid popup. The route composes a bidSent
+              // outbound_emails row + 303s to /app/outbound/confirm/:id
+              // (Free/Solo) or /app/outbound/preview/:id (Pro+) based
+              // on tier. The popup follows the 303 transparently
+              // (the JS fetch follows redirects). The send button only
+              // shows on drafts (PR 1 visibility matrix); the resend
+              // button shows on sent + viewed. The route's status
+              // guard accepts draft (flips to sent via the post-send
+              // hook) + sent/viewed (no status flip, just a fresh
+              // bidSent email).
               setBusy('Sending…');
-              var r6 = await fetch('/api/bids/' + encodeURIComponent(bidId) + '/send-for-signature', {
-                method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({})
+              var r6 = await fetch('/api/bids/' + encodeURIComponent(bidId) + '/send', {
+                method: 'POST', credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({}),
+                redirect: 'follow',
               });
-              var d6 = await r6.json().catch(function () { return {}; });
+              if (r6.redirected) {
+                // The route 303'd to the H8.4 confirm/preview page.
+                // The fetch followed the redirect; r6.url is the
+                // confirm/preview URL. The popup closes + the
+                // operator lands on the email-verification surface.
+                window.location.href = r6.url;
+                return;
+              }
               if (r6.ok) {
-                tidyToast('Signature request sent to ' + (d6.recipient && d6.recipient.email || 'recipient'), 'success');
-                if (d6.signingUrl) window.open(d6.signingUrl, '_blank', 'noopener');
+                // 200 — the route returned a redirect hint? Actually
+                // the route always returns 303 with a Location header
+                // (per H8.3). If we got here, the browser followed it
+                // but the response was a 200. Fall back to the toast.
+                tidyToast('Bid sent', 'success');
                 reset();
-              } else { tidyToast(d6.message || 'Signature request failed', 'error'); reset(); }
+              } else {
+                var d6 = await r6.json().catch(function () { return {}; });
+                tidyToast(d6.message || 'Send failed', 'error');
+                reset();
+              }
 
             } else if (action === 'popup-create-invoice') {
               setBusy('Creating…');

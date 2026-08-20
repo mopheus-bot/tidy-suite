@@ -1532,8 +1532,18 @@ bids.post('/:id/send', async (c) => {
   if (bidRows.length === 0) return c.json({ error: 'not_found' }, 404);
   const bid = bidRows[0]!;
 
-  // 2. Validate the bid is in a sendable state.
-  if (bid.status !== 'draft' && bid.status !== 'lost') {
+  // 2. Validate the bid is in a sendable state. M3.5 PR 1 (2026-08-19):
+  //   draft  → send (flips to sent via the post-send hook)
+  //   sent   → resend (no status flip — the bid is already sent;
+  //            this composes a fresh `bidSent` outbound_emails row)
+  //   viewed → resend (same)
+  //   lost   → resend (the existing 'reopen as draft' path is the
+  //            canonical way to re-engage; sending on a lost bid is
+  //            an explicit override)
+  //   won    → 409 (the bid is already accepted; there's no "send to
+  //            customer" semantics here — see the bid popup's
+  //            bid-state-aware matrix for the "won" actions)
+  if (bid.status !== 'draft' && bid.status !== 'sent' && bid.status !== 'viewed' && bid.status !== 'lost') {
     return c.json(
       {
         error: 'not_sendable',

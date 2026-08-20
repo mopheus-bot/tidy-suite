@@ -504,9 +504,15 @@ function renderBidsList(
           setActionHidden('popup-create-invoice', !sentOrLater);
           setActionHidden('popup-generate-pdf', sentOrLater && hasPdf);
           setActionHidden('popup-create-share', !sentOrLater);
-          setActionHidden('popup-send-for-signature', !notLost);
-          // Duplicate + delete — always available
-          setActionHidden('popup-duplicate', false);
+          // M3.5 PR 1 (2026-08-19) — bid-state-aware popup matrix:
+          //   draft  → Send to customer
+          //   sent   → Resend
+          //   viewed → Resend
+          //   won    → Move to schedule (PR 2 — placeholder for now)
+          //   lost   → no send (reopen as draft first)
+          // Duplicate + Send for signature removed.
+          setActionHidden('popup-send-to-customer', status !== 'draft');
+          setActionHidden('popup-resend', status !== 'sent' && status !== 'viewed');
           setActionHidden('popup-delete', status === 'won' || status === 'lost');
         });
 
@@ -523,8 +529,15 @@ function renderBidsList(
           if (!action) return;
           var bidId = popup.dataset.entityId;
           if (!bidId) return;
-          if (action === 'popup-duplicate') {
-            handleDuplicate(bidId, action);
+          // M3.5 PR 1 (2026-08-19): Duplicate removed (no
+          // operator need); Send for signature removed (bids are
+          // bait, signatures belong on contracts/invoices). The H8.3
+          // /api/bids/:id/send route is wired to the popup via
+          // popup-send-to-customer (drafts) + popup-resend (sent
+          // + viewed). The vsibility matrix in the open-hydration
+          // handler gates these per status.
+          if (action === 'popup-send-to-customer' || action === 'popup-resend') {
+            handleSendToCustomer(bidId, action);
           } else if (action === 'popup-mark-sent' || action === 'popup-mark-won' || action === 'popup-mark-lost') {
             handleStatusChange(bidId, action);
           } else if (action === 'popup-reopen-draft') {
@@ -535,37 +548,17 @@ function renderBidsList(
             handleGeneratePdf(bidId, action);
           } else if (action === 'popup-create-share') {
             handleCreateShare(bidId, action);
-          } else if (action === 'popup-send-for-signature') {
-            handleSendForSignature(bidId, action);
           } else if (action === 'popup-delete') {
             handleDelete(bidId, action);
           }
         });
 
-        function handleDuplicate(bidId, action) {
-          if (!confirm('Duplicate this bid?')) return;
-          setBusy(action, true);
-          fetch('/api/bids/' + encodeURIComponent(bidId) + '/duplicate', {
-            method: 'POST', credentials: 'include',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: '{}',
-          }).then(function (r) {
-            if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
-            return r.json();
-          }).then(function (data) {
-            var newId = data && (data.id || (data.bid && data.bid.id));
-            if (newId) {
-              // V3 popup pattern: navigate to the V3 list with
-              // ?bid=<id> so the new bid's popup opens.
-              window.location.href = '/app/prospects/bids?bid=' + encodeURIComponent(newId);
-            } else {
-              window.location.reload();
-            }
-          }).catch(function (e) {
-            setBusy(action, false);
-            alert('Duplicate failed: ' + (e && e.message || 'unknown'));
-          });
-        }
+        // M3.5 PR 1 (2026-08-19) — handleDuplicate removed.
+        // The /api/bids/:id/duplicate route still exists for any
+        // future programmatic use (e.g. the "renew this bid"
+        // follow-up from the contract page). The UI for
+        // duplicating bids is gone — operators use the bid
+        // builder's "+ New bid" + copy-from-existing flow.
 
         function handleStatusChange(bidId, action, override) {
           var nextStatus = override || (action === 'popup-mark-sent' ? 'sent' : action === 'popup-mark-won' ? 'won' : 'lost');
@@ -680,22 +673,45 @@ function renderBidsList(
           });
         }
 
-        function handleSendForSignature(bidId, action) {
-          if (!confirm('Send this bid for e-signature? This will email the customer.')) return;
+        // M3.5 PR 1 (2026-08-19) — handleSendToCustomer wires the
+        // H8.3 /api/bids/:id/send route to the popup. The route
+        // composes a bidSent outbound_emails row + 303s to
+        // /app/outbound/confirm/:id (Free/Solo) or
+        // /app/outbound/preview/:id (Pro+) based on tier. The
+        // visibility matrix gates this as draft (send) OR
+        // sent/viewed (resend). The fetch follows the 303
+        // transparently; r.url is the confirm/preview URL after
+        // the redirect. The popup closes + the operator lands on
+        // the email-verification surface.
+        function handleSendToCustomer(bidId, action) {
+          var isResend = action === 'popup-resend';
+          var confirmText = isResend
+            ? 'Resend this bid? A fresh copy will be emailed to the customer.'
+            : 'Send this bid to the customer? You\u2019ll review the email before it goes out.';
+          if (!confirm(confirmText)) return;
           setBusy(action, true);
-          fetch('/api/bids/' + encodeURIComponent(bidId) + '/send-for-signature', {
+          fetch('/api/bids/' + encodeURIComponent(bidId) + '/send', {
             method: 'POST', credentials: 'include',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: '{}',
+            redirect: 'follow',
           }).then(function (r) {
+            if (r.redirected) {
+              // The route 303'd to the H8.4 confirm/preview page.
+              // The browser followed the redirect; r.url is the
+              // confirm/preview URL. Navigate there directly.
+              window.location.href = r.url;
+              return;
+            }
             if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
-            return r.json();
-          }).then(function () {
+            // The route always returns 303 — if we got here,
+            // browser followed it but the response was 200.
+            // Fall back to the toast + reload.
             setBusy(action, false);
             window.location.reload();
           }).catch(function (e) {
             setBusy(action, false);
-            alert('Send for signature failed: ' + (e && e.message || 'unknown'));
+            alert((isResend ? 'Resend' : 'Send') + ' failed: ' + (e && e.message || 'unknown'));
           });
         }
 
