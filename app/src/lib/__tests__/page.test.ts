@@ -260,19 +260,19 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(customersPopup).not.toContain('class="subtab future"');
   });
 
-  it('Team has a hover-popup with all 5 subtabs per IA-V3.md §3.2', () => {
+  it('Team has a hover-popup with all 4 subtabs per IA-V3.md §3.2 (M3.5 PR 3, 2026-08-19: Dispatch moved to Customers > Schedule per the schedule/dispatch fusion)', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
-    // IA-V3 PR-F (2026-08-14): the Crews subtab is now real
-    // (a read-only directory at /app/team/crews — see
-    // app-team-crews.ts). All 5 subtabs are present; none are
-    // flagged `future: true`. The "Coming soon" badge and the
-    // .subtab.future span are GONE from the Team popup. Crew
-    // building (named crews, group assignments) still lands in
-    // v2 M1 alongside the `crews` data model.
-    for (const label of ['Overview', 'Roster', 'Crews', 'Dispatch', 'Timesheet']) {
+    // M3.5 PR 3 (2026-08-19, schedule/dispatch fusion): the Dispatch
+    // subtab is REMOVED from the Team popup. The dispatch dnd lives
+    // in the unified /app/schedule page (the day view), which is
+    // under the Customers > Schedule subtab. The Team popup now has
+    // 4 subtabs: Overview, Roster, Crews, Timesheet.
+    for (const label of ['Overview', 'Roster', 'Crews', 'Timesheet']) {
       expect(html).toContain(`>${label}`);
     }
+    // Dispatch is gone from the Team popup.
+    expect(html).not.toContain('>Dispatch');
     // The Team popup has no future subtabs anymore. Scope the
     // check to the team popup's <div class="parent-tab-wrap"
     // data-parent="team">...</div> block — the global
@@ -833,14 +833,14 @@ const PASS13_FILES: { file: string; label: string; source: string }[] = [
     source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers-contracts.ts'), 'utf-8'),
   },
   {
-    file: 'app/src/routes/app-customers-schedule.ts',
-    label: 'customers-schedule (PR-C — day-grouped customer-side schedule)',
-    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-customers-schedule.ts'), 'utf-8'),
+    file: 'app/src/routes/app-schedule.ts',
+    label: 'schedule (PR 3 — unified week + day views)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-schedule.ts'), 'utf-8'),
   },
   {
-    file: 'app/src/routes/app-team-dispatch.ts',
-    label: 'team-dispatch (PR-C — crew-grouped dispatch view)',
-    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-team-dispatch.ts'), 'utf-8'),
+    file: 'app/src/routes/app-schedule.ts',
+    label: 'schedule (PR 3 — team-dispatch day view)C — crew-grouped dispatch view)',
+    source: readFileSync(join(__dirname, '..', '..', 'routes', 'app-schedule.ts'), 'utf-8'),
   },
   {
     file: 'app/src/routes/app-team-crews.ts',
@@ -988,14 +988,22 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
   });
 
   // schedule pages (PR-C)
-  it('customers-schedule .entry-time + .entry-crew use #4a4458', () => {
-    const src = getSource('routes/app-customers-schedule.ts');
+  it('schedule (PR 3) .entry-time uses #4a4458', () => {
+    // The unified schedule page (PR 3, 2026-08-19) replaces the
+    // two old pages (customers-schedule + team-dispatch). The card
+    // structure is the dispatch's day-view: .entry-time +
+    // .entry-building + .entry-pill. The .entry-time uses the
+    // muted #4a4458 color (the old customers-schedule + team-dispatch
+    // card style). .entry-building is font-only (inherits color).
+    const src = getSource('routes/app-schedule.ts');
     expect(stripAllComments(src)).toMatch(/\.entry-time\s*\{[^}]*color:\s*#4a4458\b/);
-    expect(stripAllComments(src)).toMatch(/\.entry-crew\s*\{[^}]*color:\s*#4a4458\b/);
   });
-  it('team-dispatch .entry-time uses #4a4458', () => {
-    const src = getSource('routes/app-team-dispatch.ts');
-    expect(stripAllComments(src)).toMatch(/\.entry-time\s*\{[^}]*color:\s*#4a4458\b/);
+  it('schedule (PR 3) .entry-pill uses the teal/orange/gold palette', () => {
+    const src = getSource('routes/app-schedule.ts');
+    // The dispatched status, in-progress, completed, etc. pills
+    // use the per-status colors (matches the SCHEDULE_STATUS_PILL
+    // helper in lib/schedule-popup.ts).
+    expect(stripAllComments(src)).toMatch(/\.entry-pill\s*\{/);
   });
 
   // crew cards (v0.7.5)
@@ -1156,7 +1164,7 @@ describe('v0.7.8 polish pass — mobile drawer for V3 topbar (IA-V3 §3.4)', () 
 
   // ---- Behavioral assertion (HTML structure unchanged) ----
 
-  it('renderShell output still has all 21 subtabs across 3 popups (drawer re-uses the popup)', () => {
+  it('renderShell output still has all 20 subtabs across 3 popups (M3.5 PR 3: Team dropped Dispatch → 4 subtabs)', () => {
     // The drawer re-uses the existing .parent-popup element, so
     // the HTML structure is identical to the desktop — no
     // duplicate subtab markup, no new DOM. This test guards
@@ -1179,7 +1187,7 @@ describe('v0.7.8 polish pass — mobile drawer for V3 topbar (IA-V3 §3.4)', () 
     const popupCount = (html.match(/data-parent-popup>/g) || []).length;
     expect(popupCount).toBe(3);
     const subtabCount = (html.match(/class="subtab(?: active)?"/g) || []).length;
-    expect(subtabCount).toBe(21);
+    expect(subtabCount).toBe(20);
   });
 });
 

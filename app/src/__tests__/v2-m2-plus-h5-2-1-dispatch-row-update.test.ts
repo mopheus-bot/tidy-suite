@@ -6,7 +6,7 @@
  *   1. The H5.2 publish-payload fix in routes/sp.ts (clock-in
  *      + clock-out publish `jobId: a.jobId` — the schedule
  *      entry ID, NOT the assignment ID).
- *   2. The page-handler in routes/app-team-dispatch.ts that
+ *   2. The page-handler in routes/app-schedule.ts that
  *      inlines the SCHEDULE_STATUS_PILL map as a JSON global
  *      (window.__scheduleStatusPill) for the dispatchRealtimeScript
  *      to read when flipping the pill.
@@ -32,7 +32,7 @@ const APP_DIR = join(import.meta.dirname, '..', '..');
 
 const SP_TS = readFileSync(join(APP_DIR, 'src/routes/sp.ts'), 'utf-8');
 const APP_TEAM_DISPATCH_TS = readFileSync(
-  join(APP_DIR, 'src/routes/app-team-dispatch.ts'),
+  join(APP_DIR, 'src/routes/app-schedule.ts'),
   'utf-8'
 );
 const REALTIME_CLIENT_TS = readFileSync(
