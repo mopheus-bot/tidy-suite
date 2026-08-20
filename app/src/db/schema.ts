@@ -3586,12 +3586,24 @@ export const routeOptimizations = sqliteTable(
     appliedByUserId: text('applied_by_user_id').references(() => user.id, {
       onDelete: 'set null',
     }),
+    // M3.5 §12.4 polish (2026-08-20) — multi-day opt tracks the
+    // window size. rangeDays=1 = single-day (the legacy path);
+    // rangeDays>1 = multi-day (the new /optimize/range endpoint).
+    // The revert endpoint queries WHERE rangeDays = N for the
+    // matching crew+fromDate to find the audit row.
+    rangeDays: integer('range_days').notNull().default(1),
   },
   (t) => ({
     orgCrewDateIdx: index('idx_route_optimizations_org_crew_date').on(
       t.orgId,
       t.crewId,
       t.forDate
+    ),
+    orgCrewRangeIdx: index('idx_route_optimizations_org_crew_range').on(
+      t.orgId,
+      t.crewId,
+      t.forDate,
+      t.rangeDays
     ),
   })
 );

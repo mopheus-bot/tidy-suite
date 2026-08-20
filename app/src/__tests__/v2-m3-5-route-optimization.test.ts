@@ -8,8 +8,8 @@
  * to a single button). This file locks in:
  *
  *   1. lib/optimizer.ts — pure-function optimizer (NN + 2-opt).
- *   2. POST /api/dispatch/optimize — the apply endpoint.
- *   3. POST /api/dispatch/optimize/revert — the undo endpoint.
+ *   2. POST /api/schedule/optimize — the apply endpoint.
+ *   3. POST /api/schedule/optimize/revert — the undo endpoint.
  *   4. The dispatch day view — Optimize button (per-crew) + undo
  *      banner with auto-reload after 30s.
  *   5. The migration 0074 + Drizzle schema are unchanged from the
@@ -40,7 +40,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 
 const SCHEDULE_TS = readFileSync(
@@ -106,10 +106,10 @@ describe('M3.5 §1.6 / §6 Task #5 — lib/optimizer.ts', () => {
 });
 
 // =============================================================================
-// §2. POST /api/dispatch/optimize — the apply endpoint
+// §2. POST /api/schedule/optimize — the apply endpoint
 // =============================================================================
 
-describe('M3.5 §1.6 / §6 Task #5 — POST /api/dispatch/optimize', () => {
+describe('M3.5 §1.6 / §6 Task #5 — POST /api/schedule/optimize', () => {
   it('is registered on the schedule Hono app (POST /optimize)', () => {
     expect(SCHEDULE_TS).toMatch(
       /schedule\.post\(\s*['"]\/optimize['"]/
@@ -170,10 +170,10 @@ describe('M3.5 §1.6 / §6 Task #5 — POST /api/dispatch/optimize', () => {
 });
 
 // =============================================================================
-// §3. POST /api/dispatch/optimize/revert — the undo endpoint
+// §3. POST /api/schedule/optimize/revert — the undo endpoint
 // =============================================================================
 
-describe('M3.5 §1.6 / §6 Task #5 — POST /api/dispatch/optimize/revert', () => {
+describe('M3.5 §1.6 / §6 Task #5 — POST /api/schedule/optimize/revert', () => {
   it('is registered on the schedule Hono app (POST /optimize/revert)', () => {
     expect(SCHEDULE_TS).toMatch(
       /schedule\.post\(\s*['"]\/optimize\/revert['"]/
@@ -184,8 +184,10 @@ describe('M3.5 §1.6 / §6 Task #5 — POST /api/dispatch/optimize/revert', () =
     expect(SCHEDULE_TS).toMatch(/action:\s*['"]route_optimized['"][\s\S]*?limit\(50\)/);
   });
 
-  it('filters the audit row by crew + date from the metadata', () => {
-    expect(SCHEDULE_TS).toMatch(/meta\.crewId === body\.crewId && meta\.forDate === body\.date/);
+  it('filters the audit row by crew + date from the metadata (multi-day supports fromDate too)', () => {
+    // §12.4 polish (2026-08-20) — multi-day opt writes `fromDate`
+    // instead of `forDate`. The revert endpoint matches either.
+    expect(SCHEDULE_TS).toMatch(/meta\.forDate === body\.date \|\| meta\.fromDate === body\.date/);
   });
 
   it('returns 404 nothing_to_revert when no matching audit row is found', () => {
@@ -251,8 +253,8 @@ describe('M3.5 §1.6 / §6 Task #5 — dispatch day view UI', () => {
     expect(APP_SCHEDULE_TS).toMatch(/\.dispatch-undo-toast\s*\{/);
   });
 
-  it('the undo handler POSTs to /api/dispatch/optimize/revert', () => {
-    expect(APP_SCHEDULE_TS).toMatch(/\/api\/dispatch\/optimize\/revert/);
+  it('the undo handler POSTs to /api/schedule/optimize/revert', () => {
+    expect(APP_SCHEDULE_TS).toMatch(/\/api\/schedule\/optimize\/revert/);
   });
 
   it('the undo banner auto-reloads after 30s', () => {
@@ -366,9 +368,158 @@ describe('M3.5 §7 (2026-08-20 prod bugfix) — D1 batch call keeps `this` bindi
   });
 });
 
+// =============================================================================
+// §8. M3.5 §12.4 polish (2026-08-20) — multi-day optimization, preview modal,
+// "Optimize all" header button, route_optimizations.range_days column.
+//
+// Coverage:
+//   - POST /api/schedule/optimize/preview returns the proposed schedule
+//     WITHOUT writing (the modal renders it before Apply)
+//   - POST /api/schedule/optimize/range accepts {crewId, fromDate, days}
+//     and optimizes each day independently (per-day anchoring)
+//   - The dispatch day-header has an "Optimize all" button that opens
+//     a single modal aggregating all crews' previews
+//   - The dispatch day-view Preview button opens the per-crew modal
+//   - The route_optimizations table has the range_days column
+//   - The revert endpoint handles multi-day audit rows (matches
+//     crewId + fromDate, not just crewId + forDate)
+//   - lib/optimizer.ts exposes buildSchedule + totalSecondsForStops
+//     (used by /preview, /optimize, /optimize/range)
+//   - Migration 0077 is in the journal + applied to prod
+// =============================================================================
+
+describe('M3.5 §12.4 (2026-08-20) — save-as-draft preview endpoint', () => {
+  it('registers POST /optimize/preview on the schedule Hono app', () => {
+    expect(SCHEDULE_TS).toMatch(/schedule\.post\(\s*['"]\/optimize\/preview['"]/);
+  });
+
+  it('the preview endpoint imports buildSchedule + totalSecondsForStops', () => {
+    // The preview endpoint reuses the same optimizer math as the
+    // /optimize commit endpoint. Lock in that the shared helpers
+    // are imported — prevents drift between the two endpoints.
+    expect(SCHEDULE_TS).toMatch(/buildSchedule/);
+    expect(SCHEDULE_TS).toMatch(/totalSecondsForStops/);
+  });
+
+  it('lib/optimizer.ts exports buildSchedule + totalSecondsForStops', () => {
+    const OPTIMIZER = readFileSync(join(__dirname, '..', 'lib', 'optimizer.ts'), 'utf-8');
+    expect(OPTIMIZER).toMatch(/export function buildSchedule/);
+    expect(OPTIMIZER).toMatch(/export function totalSecondsForStops/);
+  });
+});
+
+describe('M3.5 §12.4 (2026-08-20) — multi-day optimization endpoint', () => {
+  it('registers POST /optimize/range on the schedule Hono app', () => {
+    expect(SCHEDULE_TS).toMatch(/schedule\.post\(\s*['"]\/optimize\/range['"]/);
+  });
+
+  it('the range endpoint caps days at RANGE_MAX_DAYS = 7', () => {
+    // The safety bound: a malformed request can't ask for 365 days.
+    expect(SCHEDULE_TS).toMatch(/RANGE_MAX_DAYS\s*=\s*7/);
+  });
+
+  it('the range endpoint defaults days to 3 (today + 2)', () => {
+    expect(SCHEDULE_TS).toMatch(/RANGE_DEFAULT_DAYS\s*=\s*3/);
+  });
+
+  it('the range endpoint writes range_days to route_optimizations', () => {
+    // Multi-day opt must persist the window size so the revert
+    // endpoint can find the matching audit row later.
+    expect(SCHEDULE_TS).toMatch(/range_days/);
+  });
+});
+
+describe('M3.5 §12.4 (2026-08-20) — preview modal + Optimize all UI', () => {
+  it('the per-crew button is now a "Preview" button (not "Optimize")', () => {
+    // Per user direction 2026-08-20: the modal IS the surface for
+    // §12.4 item 2 (save-as-draft). The per-crew button opens the
+    // modal with the proposed schedule + Apply/Discard.
+    expect(APP_SCHEDULE_TS).toMatch(/data-optimize-mode="preview"/);
+    expect(APP_SCHEDULE_TS).toMatch(/>Preview</);
+  });
+
+  it('the day-header has an "Optimize all" button', () => {
+    // §12.4 item 1 (per-crew opt, page-wide batch variant): the
+    // day-header button collects every crew with ≥2 jobs and
+    // opens a single modal aggregating their previews.
+    expect(APP_SCHEDULE_TS).toMatch(/data-optimize-all="1"/);
+    expect(APP_SCHEDULE_TS).toMatch(/>Optimize all</);
+  });
+
+  it('the modal CSS class .dispatch-preview-modal-wrap is present', () => {
+    // The modal needs its own CSS (not the page's `.dispatch-shell`).
+    // Lock in the class name so the JS doesn't break if the CSS
+    // gets renamed.
+    expect(APP_SCHEDULE_TS).toMatch(/\.dispatch-preview-modal-wrap\s*\{/);
+    expect(APP_SCHEDULE_TS).toMatch(/\.dispatch-preview-modal\s*\{/);
+  });
+
+  it('the preview modal calls /api/schedule/optimize/preview', () => {
+    // The modal's fetch URL must match the new endpoint — NOT the
+    // commit endpoint (which would apply without confirmation).
+    expect(APP_SCHEDULE_TS).toMatch(/\/api\/schedule\/optimize\/preview/);
+  });
+
+  it('the preview modal Apply button calls /api/schedule/optimize (commit)', () => {
+    // The commit happens only on Apply (not on modal open).
+    // The Apply handler is the commitSingle() function — it
+    // calls /api/schedule/optimize when invoked.
+    expect(APP_SCHEDULE_TS).toMatch(/commitSingle/);
+    // Verify the commitSingle function fetches /optimize (not /preview).
+    expect(APP_SCHEDULE_TS).toMatch(/function commitSingle[\s\S]{0,400}fetch\(\s*['"]\/api\/schedule\/optimize['"]/);
+  });
+});
+
+describe('M3.5 §12.4 (2026-08-20) — route_optimizations.range_days column + revert fix', () => {
+  it('the Drizzle schema declares routeOptimizations.rangeDays', () => {
+    expect(SCHEMA_TS).toMatch(/rangeDays:\s*integer\(['"]range_days['"]\)/);
+  });
+
+  it('the schema has a NOT NULL DEFAULT 1 on rangeDays (single-day legacy rows are 1)', () => {
+    expect(SCHEMA_TS).toMatch(/rangeDays:\s*integer\(['"]range_days['"]\)[^;]*\.notNull\(\)\.default\(1\)/);
+  });
+
+  it('migration 0077_route_optimizations_range_days.sql exists', () => {
+    expect(existsSync(join(__dirname, '..', '..', 'migrations', '0077_route_optimizations_range_days.sql')))
+      .toBe(true);
+  });
+
+  it('the migration ALTER TABLE adds the range_days column', () => {
+    const sql = readFileSync(
+      join(__dirname, '..', '..', 'migrations', '0077_route_optimizations_range_days.sql'),
+      'utf-8'
+    );
+    expect(sql).toMatch(/ALTER TABLE route_optimizations ADD COLUMN range_days INTEGER NOT NULL DEFAULT 1/);
+  });
+
+  it('the migration creates the (org, crew, date, range) composite index', () => {
+    const sql = readFileSync(
+      join(__dirname, '..', '..', 'migrations', '0077_route_optimizations_range_days.sql'),
+      'utf-8'
+    );
+    expect(sql).toMatch(/CREATE INDEX IF NOT EXISTS idx_route_optimizations_org_crew_range/);
+  });
+
+  it('the migration journal has idx 77 for 0077', () => {
+    const journal = JSON.parse(
+      readFileSync(join(__dirname, '..', '..', 'migrations', 'meta', '_journal.json'), 'utf-8')
+    );
+    const entry = journal.entries.find((e: { tag: string }) => e.tag === '0077_route_optimizations_range_days');
+    expect(entry).toBeDefined();
+    expect(entry.idx).toBe(77);
+  });
+
+  it('the revert endpoint matches multi-day audit rows (crewId + fromDate)', () => {
+    // The multi-day opt writes `fromDate` to metadata; the single-day
+    // opt writes `forDate`. The revert endpoint must match either so
+    // a single /optimize/revert call can undo both shapes.
+    expect(SCHEDULE_TS).toMatch(/meta\.forDate === body\.date \|\| meta\.fromDate === body\.date/);
+  });
+});
+
 describe('M3.5 §1.6 / §6 Task #5 — version chain + package.json', () => {
-  it('package.json version is at least 0.10.10 (Task #5 chain, advanced by Task #2 geocode cron to 0.10.11, then by the M3.5 schedule/dispatch rebuild to 0.10.12, then by the Optimize button `this`-binding bugfix to 0.10.13)', () => {
-    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(1[0123])"/);
+  it('package.json version is at least 0.10.10 (Task #5 chain, advanced by Task #2 geocode cron to 0.10.11, then by the M3.5 schedule/dispatch rebuild to 0.10.12, then by the Optimize button `this`-binding bugfix to 0.10.13, then by the M3.5 §12.4 polish to 0.10.14)', () => {
+    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(1[01234])"/);
   });
 
   it('H7d.8 session-closeout test extends the chain to 0.10.10', () => {
