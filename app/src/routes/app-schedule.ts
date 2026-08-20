@@ -38,7 +38,7 @@
  * fusion — both views share the Business+ gate).
  */
 import { Hono } from 'hono';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -242,13 +242,26 @@ export function renderSchedulePage(opts: {
   trial?: import('../lib/page').TrialState;
   /** v2 M3.5 Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
+  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+   *  soft warning. Read once by the GET handler + passed through. */
   orgFeatures?: import('../lib/org-features').OrgFeatures;
+  /** v2 M3.5 Task #7 — per-card GPS badge state. Map keyed by
+   *  crew user id; the renderEntryCard lookups by e.crewUserId. */
+  clockedInByUser?: Array<{
+    userId: string;
+    timeEntryId: string;
+    buildingId: string | null;
+    buildingName: string | null;
+    geofencePass: number | null;
+    clockInAt: number;
+  }>;
 }): string {
   const {
     user, org, orgs, currentPath, currentQuery = '',
     view, dayMs, weekStart, weekEnd, prevWeekStart, nextWeekStart, prevDayMs, nextDayMs, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
     orgFeatures,
+    clockedInByUser = [],
   } = opts;
 
   const basePath = '/app/schedule';
@@ -262,12 +275,14 @@ export function renderSchedulePage(opts: {
         dayMs, prevDayMs, nextDayMs, todayMs,
         entries, buildings, crewMembers, crews, crewFilter, weeks, highlightEntry, trial,
         orgFeatures,
+        clockedInByUser: opts.clockedInByUser,
       })
     : renderWeekView({
         user, org, orgs, currentPath, currentQuery, basePath,
         weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
         entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
         orgFeatures,
+        clockedInByUser: opts.clockedInByUser,
       });
 }
 
@@ -302,13 +317,26 @@ function renderDayView(opts: {
   trial?: import('../lib/page').TrialState;
   /** v2 M3.5 Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
+  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+   *  soft warning. Read once by the GET handler + passed through. */
   orgFeatures?: import('../lib/org-features').OrgFeatures;
+  /** v2 M3.5 Task #7 — per-card GPS badge state. Map keyed by
+   *  crew user id; the renderEntryCard lookups by e.crewUserId. */
+  clockedInByUser?: Array<{
+    userId: string;
+    timeEntryId: string;
+    buildingId: string | null;
+    buildingName: string | null;
+    geofencePass: number | null;
+    clockInAt: number;
+  }>;
 }): string {
   const {
     user, org, orgs, currentPath, currentQuery = '', basePath,
     dayMs, prevDayMs, nextDayMs, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, trial,
     orgFeatures,
+    clockedInByUser = [],
   } = opts;
 
   const dayStart = startOfDayUtc(dayMs);
@@ -331,6 +359,26 @@ function renderDayView(opts: {
   // hint.
   const entriesByCrew = new Map<string, ScheduleEntry[]>();
   for (const m of crewMembers) entriesByCrew.set(m.id, []);
+  // v2 M3.5 Task #7 — pre-build a crewUserId → latest open time
+  // entry map so renderEntryCard can look up the clock-in state
+  // in O(1). The clockInByUser is keyed by userId (a crew
+  // member); the entriesByCrew is keyed by userId too.
+  const clockInByUserMap = new Map<string, {
+    timeEntryId: string;
+    buildingId: string | null;
+    buildingName: string | null;
+    geofencePass: number | null;
+    clockInAt: number;
+  }>();
+  for (const t of clockedInByUser ?? []) {
+    clockInByUserMap.set(t.userId, {
+      timeEntryId: t.timeEntryId,
+      buildingId: t.buildingId,
+      buildingName: t.buildingName,
+      geofencePass: t.geofencePass,
+      clockInAt: t.clockInAt,
+    });
+  }
   for (const e of assignedEntries) {
     const list = entriesByCrew.get(e.crewUserId) ?? [];
     list.push(e);
@@ -423,6 +471,17 @@ function renderDayView(opts: {
              JS updates this in place on schedule_entry_photo_added / _removed
              events. Empty (display:none) until the first photo is added. -->
         <div class="entry-photo-badge zero" data-photo-badge-for="${escapeAttr(e.id)}" style="display:none">📷 0/0</div>
+        <!-- v2 M3.5 Task #7 — GPS / clock-in badge. Green when the
+             crew member is clocked in (geofence_pass=1), yellow when
+             clocked in but the geofence didn't pass (soft warning),
+             red when GPS was denied (geofence_pass=null). Hidden by
+             default; the dispatchRealtimeScript bumps the badge in
+             place on crew_clock_in / crew_clock_out events. -->
+        <div class="entry-clock-badge${clockInByUserMap.has(e.crewUserId) ? ' ' + (
+          clockInByUserMap.get(e.crewUserId)?.geofencePass === 1 ? '' :
+          clockInByUserMap.get(e.crewUserId)?.geofencePass === 0 ? ' soft' :
+          ' denied'
+        ) : ''}" data-clock-badge-for="${escapeAttr(e.id)}"${clockInByUserMap.has(e.crewUserId) ? '' : ' style="display:none"'}>${clockInByUserMap.has(e.crewUserId) ? '🟢 Clocked in' : ''}</div>
       </div>`;
   };
 
@@ -774,6 +833,15 @@ function renderDayView(opts: {
       .entry-photo-badge.zero { background: rgba(0,0,0,0.10); color: #4a4458; }
       .entry-photo-badge.short { background: rgba(232,184,71,0.30); color: #7A5C0F; }
       .entry-photo-badge.missing { background: rgba(199,90,60,0.30); color: #c0392b; }
+
+      /* v2 M3.5 Task #7 (2026-08-20) — per-card GPS / clock-in badge.
+         The badge is server-rendered for entries whose assigned crew
+         member is currently clocked in (per the clockInByUserMap).
+         The dispatchRealtimeScript flips the badge in place on
+         crew_clock_in / crew_clock_out events. */
+      .entry-clock-badge { position: absolute; top: 4px; left: 4px; font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(111,191,115,0.30); color: #1f5a2a; line-height: 1; pointer-events: none; }
+      .entry-clock-badge.soft { background: rgba(232,184,71,0.30); color: #7A5C0F; }
+      .entry-clock-badge.denied { background: rgba(199,90,60,0.30); color: #c0392b; }
     </style>
 
     ${schedulePopupScript()}
@@ -832,13 +900,26 @@ function renderWeekView(opts: {
   trial?: import('../lib/page').TrialState;
   /** v2 M3.5 Task #6 — org features for the popup's photos-required
    *  soft warning. Read once by the GET handler + passed through. */
+  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+   *  soft warning. Read once by the GET handler + passed through. */
   orgFeatures?: import('../lib/org-features').OrgFeatures;
+  /** v2 M3.5 Task #7 — per-card GPS badge state. Map keyed by
+   *  crew user id; the renderEntryCard lookups by e.crewUserId. */
+  clockedInByUser?: Array<{
+    userId: string;
+    timeEntryId: string;
+    buildingId: string | null;
+    buildingName: string | null;
+    geofencePass: number | null;
+    clockInAt: number;
+  }>;
 }): string {
   const {
     user, org, orgs, currentPath, currentQuery = '', basePath,
     weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
     entries, buildings, crewMembers, crewFilter, fromQuery, weeks, highlightEntry, trial,
     orgFeatures,
+    clockedInByUser = [],
   } = opts;
 
   // Per the 2026-08-20 fix: the V3 week view is CUSTOMER-GROUPED
@@ -870,6 +951,26 @@ function renderWeekView(opts: {
 
   const todayStart = new Date(todayMs);
   todayStart.setUTCHours(0, 0, 0, 0);
+
+  // v2 M3.5 Task #7 — per-card GPS badge lookup for the week view.
+  // Build the userId → clock-in map (same shape as renderDayView's
+  // map; the data came from the GET handler's pre-aggregated query).
+  const clockInByUserMap = new Map<string, {
+    timeEntryId: string;
+    buildingId: string | null;
+    buildingName: string | null;
+    geofencePass: number | null;
+    clockInAt: number;
+  }>();
+  for (const t of clockedInByUser ?? []) {
+    clockInByUserMap.set(t.userId, {
+      timeEntryId: t.timeEntryId,
+      buildingId: t.buildingId,
+      buildingName: t.buildingName,
+      geofencePass: t.geofencePass,
+      clockInAt: t.clockInAt,
+    });
+  }
 
   const crewOptions = [
     `<option value="">All crew</option>`,
@@ -905,6 +1006,11 @@ function renderWeekView(opts: {
               <div class="entry-building">${escape(e.buildingName)}</div>
               <div class="entry-crew">${escape(e.crewName)}</div>
               <div class="entry-pill" style="background:${pill.bg};color:${pill.fg};">${escape(pill.label)}</div>
+              <div class="entry-clock-badge${clockInByUserMap.has(e.crewUserId) ? ' ' + (
+                clockInByUserMap.get(e.crewUserId)?.geofencePass === 1 ? '' :
+                clockInByUserMap.get(e.crewUserId)?.geofencePass === 0 ? ' soft' :
+                ' denied'
+              ) : ''}" data-clock-badge-for="${escapeAttr(e.id)}"${clockInByUserMap.has(e.crewUserId) ? '' : ' style="display:none"'}>${clockInByUserMap.has(e.crewUserId) ? '🟢' : ''}</div>
             </div>`;
         }).join('');
     return `
@@ -2265,6 +2371,56 @@ appSchedule.get('/', async (c) => {
     }))
     .sort((a, b) => a.startAt - b.startAt);
 
+  // v2 M3.5 Task #7 (2026-08-20) — clock-in state per crew.
+  // For the dispatch board's per-card GPS badge, query the
+  // most-recent open time_entry per crew user in this org.
+  // Single query, indexed by (org_id, user_id, clock_in_at)
+  // via idx_time_entries_org_user.
+  const openTimeEntries = await db
+    .select({
+      id: schema.timeEntries.id,
+      userId: schema.timeEntries.userId,
+      buildingId: schema.timeEntries.buildingId,
+      buildingName: schema.buildings.name,
+      geofencePass: schema.timeEntries.geofencePass,
+      clockInAt: schema.timeEntries.clockInAt,
+    })
+    .from(schema.timeEntries)
+    .leftJoin(
+      schema.buildings,
+      eq(schema.buildings.id, schema.timeEntries.buildingId)
+    )
+    .where(
+      and(
+        eq(schema.timeEntries.orgId, org.id),
+        isNull(schema.timeEntries.clockOutAt)
+      )
+    );
+  // Map: userId -> latest open time entry (the query may return
+  // multiple per user if they have stale rows; we pick the most
+  // recent by clock_in_at).
+  const clockedInByUser = new Map<string, {
+    timeEntryId: string;
+    buildingId: string | null;
+    buildingName: string | null;
+    geofencePass: number | null;
+    clockInAt: number;
+  }>();
+  for (const t of openTimeEntries) {
+    const uId = t.userId;
+    const existing = clockedInByUser.get(uId);
+    const tMs = t.clockInAt instanceof Date ? t.clockInAt.getTime() : Number(t.clockInAt);
+    if (!existing || (existing.clockInAt < tMs)) {
+      clockedInByUser.set(uId, {
+        timeEntryId: t.id,
+        buildingId: t.buildingId,
+        buildingName: t.buildingName,
+        geofencePass: t.geofencePass,
+        clockInAt: tMs,
+      });
+    }
+  }
+
   const buildingRows = await db
     .select({ id: schema.buildings.id, name: schema.buildings.name })
     .from(schema.buildings)
@@ -2322,6 +2478,10 @@ appSchedule.get('/', async (c) => {
       highlightEntry,
       trial,
       orgFeatures,
+      // v2 M3.5 Task #7 — per-card GPS badge needs the latest
+      // open time_entry per crew user. Pre-computed above
+      // (single query) so the renderer just looks up by user id.
+      clockedInByUser: Array.from(clockedInByUser.entries()).map(([userId, v]) => ({ userId, ...v })),
     }),
     200,
     { 'Cache-Control': 'no-store' }
