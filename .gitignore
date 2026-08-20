@@ -91,3 +91,7 @@ docs/tokens.txt
 # Visual QA output (transient; the script in app/marketing-audit/ is committed)
 app/public/_qa/
 app/marketing-audit/_qa/
+
+# Hermes agent state (per-session scratchpad + skill cache + tools).
+# Not source. Each `hermes` CLI invocation writes here; safe to nuke.
+.hermes/
