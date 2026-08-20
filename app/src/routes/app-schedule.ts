@@ -218,12 +218,22 @@ function renderSchedulePage(opts: {
   crews: Array<{ id: string; name: string; color: string | null }>;
   crewFilter: string;
   fromQuery: number | null;
+  // M3.5 future polish 12.1 (2026-08-19) — extendable week view.
+  // The window size is a display preference (1w / 2w / 3w / 4w).
+  // The renderer renders `weeks * 7` day columns. The data layer
+  // already covers the wider range (idx_schedule_entries_org_date).
+  weeks: number;
+  // M3.5 future polish 12.5 (2026-08-19) — the bid pipeline's
+  // "view schedule" cross-link. When set, the matching card gets a
+  // 3-second yellow glow on page load. Bounded by the entry's
+  // existence.
+  highlightEntry: string | null;
   trial?: import('../lib/page').TrialState;
 }): string {
   const {
     user, org, orgs, currentPath,
     view, dayMs, weekStart, weekEnd, prevWeekStart, nextWeekStart, prevDayMs, nextDayMs, todayMs,
-    entries, buildings, crewMembers, crews, crewFilter, fromQuery, trial,
+    entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
   } = opts;
 
   const basePath = '/app/schedule';
@@ -235,12 +245,12 @@ function renderSchedulePage(opts: {
     ? renderDayView({
         user, org, orgs, currentPath, basePath,
         dayMs, prevDayMs, nextDayMs, todayMs,
-        entries, buildings, crewMembers, crews, crewFilter, trial,
+        entries, buildings, crewMembers, crews, crewFilter, weeks, highlightEntry, trial,
       })
     : renderWeekView({
         user, org, orgs, currentPath, basePath,
         weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
-        entries, buildings, crewMembers, crews, crewFilter, fromQuery, trial,
+        entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
       });
 }
 
@@ -331,7 +341,7 @@ function renderDayView(opts: {
       // them on-screen.
       const before = e.startAt < viewableStart;
       return `
-        <div class="entry-card entry-card-clipped status-${e.status} ${opts.inUnassigned ? 'entry-card-unassigned' : ''}"
+        <div class="entry-card entry-card-clipped status-${e.status}${opts.highlightEntry && e.id === opts.highlightEntry ? ' highlight' : ''} ${opts.inUnassigned ? 'entry-card-unassigned' : ''}"
              data-entity-card="scheduleEntry" data-entity-id="${escapeAttr(e.id)}"
              data-entity-name="${escapeAttr(displayName)}"
              data-entity-buildingId="${escapeAttr(e.buildingId)}"
@@ -358,7 +368,7 @@ function renderDayView(opts: {
     const topPx = Math.round(top);
     const heightPx = Math.round(height);
     return `
-      <div class="entry-card status-${e.status} ${opts.inUnassigned ? 'entry-card-unassigned' : ''}"
+      <div class="entry-card status-${e.status}${opts.highlightEntry && e.id === opts.highlightEntry ? ' highlight' : ''} ${opts.inUnassigned ? 'entry-card-unassigned' : ''}"
            style="top:${topPx}px;height:${heightPx}px;"
            data-entity-card="scheduleEntry" data-entity-id="${escapeAttr(e.id)}"
            data-entity-name="${escapeAttr(displayName)}"
@@ -612,19 +622,26 @@ function renderWeekView(opts: {
   crews: Array<{ id: string; name: string; color: string | null }>;
   crewFilter: string;
   fromQuery: number | null;
+  weeks: number;
+  highlightEntry: string | null;
   trial?: import('../lib/page').TrialState;
 }): string {
   const {
     user, org, orgs, currentPath, basePath,
     weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
-    entries, buildings, crewMembers, crews, crewFilter, fromQuery, trial,
+    entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
   } = opts;
 
-  // 7 day rows (Mon–Sun) × N crew columns. (Kept identical to the
-  // pre-M3.5 week view — no drag-and-drop on the week view, it's
-  // the day view's assignment surface.)
+  // M3.5 future polish 12.1 (2026-08-19) — extendable week view.
+  // The window is `weeks` 7-day blocks starting from weekStart. The
+  // default is 1 week (backwards-compatible). The operator can pick
+  // up to 4 weeks (the user-stated max). The week grid renders
+  // `weeks * 7` day columns. No drag-and-drop on the week view
+  // (per the existing design — the day view is the assignment
+  // surface).
+  const totalDays = weeks * 7;
   const days: Array<{ date: Date; entries: ScheduleEntry[] }> = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < totalDays; i++) {
     const dayDate = new Date(weekStart);
     dayDate.setUTCDate(weekStart.getUTCDate() + i);
     const dayStart = dayDate.getTime();
@@ -655,7 +672,7 @@ function renderWeekView(opts: {
         const startLocal = formatDateTimeLocal(e.startAt);
         const endLocal = formatDateTimeLocal(e.endAt);
         return `
-          <div class="entry-card status-${e.status}" data-entity-card="scheduleEntry" data-entity-id="${escapeAttr(e.id)}"
+          <div class="entry-card status-${e.status}${highlightEntry && e.id === highlightEntry ? ' highlight' : ''}" data-entity-card="scheduleEntry" data-entity-id="${escapeAttr(e.id)}"
                data-entity-name="${escapeAttr(displayName)}"
                data-entity-buildingId="${escapeAttr(e.buildingId)}"
                data-entity-buildingName="${escapeAttr(e.buildingName)}"
@@ -708,11 +725,24 @@ function renderWeekView(opts: {
         <div class="cream-card-sm" style="margin-bottom:16px;">
           <div class="filter-bar">
             <div class="week-nav">
-              <a class="btn btn-ghost btn-icon" href="${basePath}?view=week&from=${prevWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Previous week">‹</a>
+              <a class="btn btn-ghost btn-icon" href="${basePath}?view=week&from=${prevWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}${'&weeks=' + weeks}" aria-label="Previous week">‹</a>
               <div class="week-range">${escape(formatWeekRange(weekStart, weekEnd))}</div>
-              <a class="btn btn-ghost btn-icon" href="${basePath}?view=week&from=${nextWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Next week">›</a>
-              <a class="btn btn-ghost btn-today" href="${basePath}?view=week">This week</a>
-              <a class="btn btn-ghost" href="${basePath}">Day view</a>
+              <a class="btn btn-ghost btn-icon" href="${basePath}?view=week&from=${nextWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}${'&weeks=' + weeks}" aria-label="Next week">›</a>
+              <a class="btn btn-ghost btn-today" href="${basePath}?view=week&weeks=${weeks}">This week</a>
+              <a class="btn btn-ghost" href="${basePath}?weeks=${weeks}">Day view</a>
+              <select class="weeks-select" aria-label="Window size" onchange="window.location.href = this.value;">
+                <option value="${basePath}?view=week&weeks=1${fromQuery !== null ? `&from=${fromQuery}` : ''}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}"${weeks === 1 ? ' selected' : ''}>1 week</option>
+                <option value="${basePath}?view=week&weeks=2${fromQuery !== null ? `&from=${fromQuery}` : ''}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}"${weeks === 2 ? ' selected' : ''}>2 weeks</option>
+                <option value="${basePath}?view=week&weeks=3${fromQuery !== null ? `&from=${fromQuery}` : ''}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}"${weeks === 3 ? ' selected' : ''}>3 weeks</option>
+                <option value="${basePath}?view=week&weeks=4${fromQuery !== null ? `&from=${fromQuery}` : ''}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}"${weeks === 4 ? ' selected' : ''}>4 weeks</option>
+              </select>
+              <form method="get" action="${basePath}" class="week-jump">
+                <input type="hidden" name="view" value="week" />
+                <input type="hidden" name="weeks" value="${weeks}" />
+                ${crewFilter ? `<input type="hidden" name="crew" value="${escapeAttr(crewFilter)}" />` : ''}
+                <input type="date" name="jump" class="week-jump-date" aria-label="Jump to date" />
+                <button type="submit" class="btn btn-ghost btn-tiny">Go</button>
+              </form>
             </div>
             ${crews.length > 0 ? `
             <form method="get" action="${basePath}" class="dispatch-crew-filter">
@@ -786,6 +816,20 @@ function renderWeekView(opts: {
 
       .entry-card { display: block; background: #fff; border: 1px solid rgba(0, 0, 0, 0.10); border-radius: 10px; padding: 8px 10px; text-decoration: none; color: var(--ink); transition: background 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease; }
       .entry-card:hover { background: rgba(167, 139, 250, 0.10); border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
+      /* M3.5 future polish 12.5 (2026-08-19) — the highlight class
+         is applied to the entry card matching ?highlight_entry=<id>.
+         The 3-second yellow glow fades back to the usual card style.
+         The JS removes the class after the animation ends so the DOM
+         doesn't accumulate state. */
+      .entry-card.highlight { animation: highlight-pulse 3s ease-out 1; box-shadow: 0 0 0 3px rgba(232, 184, 71, 0.45), 0 0 16px 4px rgba(232, 184, 71, 0.30); border-color: #E8B847; background: rgba(232, 184, 71, 0.10); }
+      @keyframes highlight-pulse { 0% { transform: scale(1.05); box-shadow: 0 0 0 4px rgba(232, 184, 71, 0.55), 0 0 24px 6px rgba(232, 184, 71, 0.45); } 100% { transform: scale(1); box-shadow: 0 0 0 3px rgba(232, 184, 71, 0.45), 0 0 16px 4px rgba(232, 184, 71, 0.30); } }
+      /* M3.5 future polish 12.2 (2026-08-19) — clickable day header.
+         The day header is wrapped in an <a href> to the day view at
+         that date. The hover state + cursor pointer signal that
+         it's clickable. The day body (the entry cards) keeps its
+         existing click-to-open-entry behavior. */
+      .day-label .day-date a { display: inline-block; padding: 2px 6px; border-radius: 6px; transition: background 120ms ease; }
+      .day-label .day-date a:hover { background: rgba(167, 139, 250, 0.15); }
       .entry-card.status-cancelled { opacity: 0.5; }
       .entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
       .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #4a4458; margin-bottom: 4px; }
@@ -808,6 +852,32 @@ function renderWeekView(opts: {
     ${schedulePopupPageScript({ targetPath: basePath })}
     <script>window.__scheduleStatusPill = ${JSON.stringify(SCHEDULE_STATUS_PILL)};</script>
     ${dispatchRealtimeScript()}
+    <!-- M3.5 future polish 12.5 (2026-08-19) — the highlight
+         class is applied to the matching entry card via the
+         ?highlight_entry=<id> query param. The CSS animation runs
+         for 3 seconds; this script removes the class after the
+         animation ends so the DOM doesn't accumulate state. The
+         DOM also scrolls the highlighted card into view if it's
+         not visible. -->
+    <script>
+      (function () {
+        var cards = document.querySelectorAll('.entry-card.highlight');
+        if (cards.length === 0) return;
+        cards.forEach(function (card) {
+          // Scroll into view if not visible.
+          try {
+            card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+          } catch (_) {
+            // Older browsers — best-effort native scroll.
+            card.scrollIntoView();
+          }
+          // Remove the highlight class after the 3s animation ends.
+          setTimeout(function () {
+            card.classList.remove('highlight');
+          }, 3100);
+        });
+      })();
+    </script>
   `;
 
   return renderShell({
@@ -1291,11 +1361,26 @@ appSchedule.get('/', async (c) => {
   const todayMs = Date.now();
   const dayMs = parseDateQuery(c.req.query('date') ?? null);
   const dayStart = startOfDayUtc(dayMs);
+  // M3.5 future polish (12.1, 2026-08-19) — extendable week view.
+  // The operator picks a window size (1w / 2w / 3w / 4w) and the
+  // page renders that many day columns. Prev/Next still jump by ONE
+  // week (the user-stated cadence). The data layer is unchanged.
+  const weeksRaw = Number(c.req.query('weeks'));
+  const weeks = [1, 2, 3, 4].includes(weeksRaw) ? weeksRaw : 1;
+
+  // ?highlight_entry=<id> — when set, the matching card gets a 3-second
+  // yellow glow on page load. Used by the bid detail page's "view
+  // schedule" link (per M3.5 future polish 12.5). Bounded by the
+  // existence of the entry — no limit issue.
+  const highlightEntry = (c.req.query('highlight_entry') ?? '').trim() || null;
+
   const fromQuery = Number(c.req.query('from'));
   const anchor = Number.isFinite(fromQuery) ? fromQuery : dayMs;
   const weekStart = startOfWeekUtc(anchor);
+  // Window end = start + weeks * 7 days. The renderer slices the
+  // entries by this range.
   const weekEnd = new Date(weekStart);
-  weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+  weekEnd.setUTCDate(weekEnd.getUTCDate() + weeks * 7);
 
   // Entries — the same data for both views; the renderer slices
   // them by day or by week as appropriate.
@@ -1311,7 +1396,9 @@ appSchedule.get('/', async (c) => {
     .where(eq(schema.scheduleEntries.orgId, org.id));
 
   const rangeStart = view === 'day' ? dayStart.getTime() : weekStart.getTime();
-  const rangeEnd = view === 'day' ? dayStart.getTime() + 24 * 60 * 60 * 1000 : weekEnd.getTime();
+  const rangeEnd = view === 'day'
+    ? dayStart.getTime() + 24 * 60 * 60 * 1000
+    : weekStart.getTime() + weeks * 7 * 24 * 60 * 60 * 1000;
 
   const entries = entryRows
     .filter((r) => {
@@ -1367,6 +1454,9 @@ appSchedule.get('/', async (c) => {
       dayMs,
       weekStart,
       weekEnd,
+      // M3.5 future polish 12.1 — prev/next stays ±7 days (the
+      // "Previous Week" / "Next Week" cadence). The window size is
+      // a display preference, not a navigation unit.
       prevWeekStart: weekStart.getTime() - 7 * 24 * 60 * 60 * 1000,
       nextWeekStart: weekStart.getTime() + 7 * 24 * 60 * 60 * 1000,
       prevDayMs: dayStart.getTime() - 24 * 60 * 60 * 1000,
@@ -1378,6 +1468,8 @@ appSchedule.get('/', async (c) => {
       crews: crewListRows,
       crewFilter,
       fromQuery: Number.isFinite(fromQuery) ? fromQuery : null,
+      weeks,
+      highlightEntry,
       trial,
     }),
     200,
