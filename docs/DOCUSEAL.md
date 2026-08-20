@@ -1,6 +1,15 @@
 # DOCUSEAL.md — DocuSeal e-signature integration
 
-> **Status:** v1 e-sign provider. Shipped 2026-08-12 (commit `0668fbe`). Native e-sign remains the v2 plan (v2 M0+ per `PRICING-DECISION-LOG.md` §1a).
+> **Status (2026-08-19):** v1 e-sign provider for CONTRACTS + INVOICES.
+> Shipped 2026-08-12 (commit `0668fbe`). The bid-signature surface
+> (PR DocuSeal v1) was removed in M3.5 PR 1 (2026-08-19) — bids are bait
+> (the pricing proposal), the contract is what gets signed. The
+> underlying provider + the webhook handler + the emailLog type
+> enum values stay; the `/api/bids/:id/send-for-signature` route is
+> gone. Future: the contract e-sign surface will reuse this provider
+> (the wrapper + the same `createBidSignatureRequest()` helper applies
+> to a contract's PDF just as easily as a bid's). Native e-sign remains
+> the v2 plan (v2 M0+ per `PRICING-DECISION-LOG.md` §1a).
 > **Author:** Morgan Getkin (with user sign-off)
 > **Pairs with:** `DESIGN.md` §20 (e-sign) · `PRICING-DECISION-LOG.md` §1a (native e-sign is the v2 plan; DocuSeal is the v1 provider) · `BID-GENERATOR.md` (the bid is the wedge; e-sign is the next step after send)
 > **Brand:** Tidy / TidySuite. Not TidySuite. No TidySuite monogram anywhere.
@@ -75,7 +84,13 @@ There are two ways to do e-sign in 2026:
 2. **`routes/bid-signature.ts`** — `POST /api/bids/:id/send-for-signature`. The operator-facing entry point.
 3. **`routes/docuseal-webhook.ts`** — `POST /api/docuseal-webhook`. DocuSeal's lifecycle event sink. Logs to `emailLog` so events show in `/app/outbound`.
 
-The bid detail page (`app-bid-detail.ts`) renders the "Send for signature" button, which is **disabled with a tooltip** when DocuSeal isn't configured (`docusealConfigured(c.env) === false`). The bid list popup (`app-bids.ts`) and bid pipeline popup (`app-bids-pipeline.ts`) gate the action on bid status (no lost bids).
+M3.5 PR 1 (2026-08-19): the bid-signature route is **gone**.
+The bid detail page no longer renders the "Send for signature" button.
+The bid list popup + bid pipeline popup no longer surface the
+"popup-send-for-signature" action. The right place for a signature
+on a customer's engagement is on the **contract** (the binding
+doc locked in via `convertProspectToCustomer` → `createContractFromWonBid()`),
+not on the bid (the pricing proposal). Bids are bait. See §13.
 
 ---
 
@@ -250,6 +265,66 @@ The filter pills above the list let the operator scope to a single type (`/app/o
 - [ ] Per-org DocuSeal credentials (multi-tenant e-sign). *(superseded by `CUSTOMER-PORTAL.md` Phase 4 — org-level custom branding on the customer portal)*
 
 ---
+
+## 13. Bid signature removed (M3.5 PR 1, 2026-08-19)
+
+**Locked 2026-08-19.** The bid-signature surface (`POST /api/bids/:id/send-for-signature`,
+the `popup-send-for-signature` action in the bid popup + the bid detail page,
+the H6.4 source-read test for the route, the `bid-signature.ts` route file)
+is removed. Bids are bait: the bid is the pricing proposal, the
+contract is the binding agreement.
+
+**What stays:**
+- `lib/docuseal.ts` (the API wrapper) — `createBidSignatureRequest()` is
+  generic enough to work on a contract PDF too. The function name
+  is misleading now (call it `createSignatureRequest()` in the next
+  contract-signature PR); renaming is a follow-up.
+- `routes/docuseal-webhook.ts` — the webhook handler is unchanged.
+  The `signature_request` / `signature_completed` emailLog types
+  apply to whichever entity triggers the signature (bid today,
+  contract tomorrow).
+- `routes/share-customer.ts` — the `/share/:token/sign` + `/share/:token/signed`
+  Tidy-branded wrapper for the DocuSeal signing UI. Customer-portal
+  Phase 1 work. The wrapper is the entry point for the contract e-sign
+  surface too (the per-org `?token=` pattern carries over).
+- `migrations/0028_email_log_signature_types.sql` + `migrations/0075_email_log_team_types.sql`
+  — the `signature_request` / `signature_completed` enum values
+  stay for the contract flow.
+- `app-prospects-comms.ts` + `app-customers-comms.ts` — the
+  Outbound view shows the signature event types. Same UI for
+  contract vs bid signatures.
+
+**What goes:**
+- `routes/bid-signature.ts` — deleted.
+- `src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` — deleted
+  (the route it tested is gone).
+- `popup-send-for-signature` action in `lib/bid-popup.ts` +
+  `app-bids-pipeline.ts` + `app-bids.ts` + `app-bid-detail.ts` —
+  removed.
+- `send-for-signature` button in `app-bid-detail.ts` — removed.
+- `DesktopSecureContent-anchor` linked references to
+  `bid-signature.ts` in `app/src/index.ts` — removed.
+- `DOCUSEAL.md §3` (Bid lifecycle) header — replaced with this
+  removal note.
+
+**The contract e-sign follow-up (v1.0.x or v1.5):**
+The contract auto-created by `convertProspectToCustomer` (per
+`convertProspectToCustomer` PR4.4, the `contracts` table insert
+with the won bid's line items) gets a "Send for signature" button
+on the contract detail page. The route is `POST /api/contracts/:id/send-for-signature`
+(mirroring the bid route's shape). The button is tier-gated to
+Business+ (per the field-ops tier gate). The contract PDF is
+generated from the contract's line items (the contract is the
+frozen historical record, the bid is the live surface). The Ops
+team approves the DocuSeal template for contracts (separate from
+the bid template).
+
+**The shared helper rename (PR DocuSeal cleanup, follow-up):**
+`createBidSignatureRequest()` in `lib/docuseal.ts` should be renamed
+to `createSignatureRequest()` (the helper is generic; the name's
+"bid" prefix is now misleading). Trivial rename — `git mv`
+the function + the import in `bid-signature.ts` (which is gone)
++ `share-customer.ts` (which still uses it). 1-line diff per caller.
 
 ## 12. Cross-references
 

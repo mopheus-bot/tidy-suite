@@ -4516,6 +4516,8 @@ The 5 API endpoints work end-to-end against a real org + user. The test suite ca
 
 ### 7.6 Session closeout 2026-08-17 19:30 EDT (H6.4 polish — bid-signature orgId filter + H8.1 spec + H8 stream kickoff) — shipped (see archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md)
 
+> **M3.5 PR 1 (2026-08-19)**: the bid-signature surface (the H6.4 polish target) is **gone**. The route is deleted; the H6.4 source-read test is deleted (the route it tested is gone). The H6.4 *pattern* (every query is org-scoped, not just the gate query) is preserved across the rest of the codebase — the canonical Tidy rule. The DocuSeal provider + the webhook handler + the `signature_request` / `signature_completed` emailLog type values stay (the contract e-sign surface will reuse them). See `docs/DOCUSEAL.md` §13 for the locked-in removal.
+
 
 ### Session closeout 2026-08-17 19:35 EDT (H8.1 — outbound_emails table + 5 API endpoints) — shipped (see archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md)
 

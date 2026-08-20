@@ -8,6 +8,25 @@
  *     was /app/prospects/lost pre-v2 M1 PR2 2026-08-14, was
  *     /app/pipeline/lost in V2)
  *
+ * M3.5 PR 1 (2026-08-19): bid-state-aware popup matrix. The shared
+ * form-footer no longer has the "Send for signature" button (DocuSeal
+ * on bids is wrong — bids are bait, signatures belong on contracts
+ * and invoices). The new matrix is:
+ *   - draft     → Send to customer (the H8.3 compose path → 303 to
+ *                /app/outbound/confirm/:id or /preview/:id)
+ *   - sent      → Resend (same H8.3 path, no status flip)
+ *   - viewed    → Resend (same)
+ *   - won       → Move to schedule (M3.5 PR 2 — the bid popup
+ *                opens an inline date/time/duration form, the
+ *                operator confirms, the popup closes, the kanban
+ *                card updates in place)
+ *   - lost      → no send (reopen as draft first)
+ *   Duplicate is removed (no operator need).
+ *
+ * The bid detail page (app-bid-detail.ts) is a separate surface — it
+ * carries the same matrix but with its own action bar (the page is
+ * the dedicated editor; the popup is the quick-view).
+ *
  * The popup is view-only (no inline edit on the title because the
  * bid PATCH endpoint refuses non-draft bids with 409 not_editable;
  * a read-only title here is consistent with the re-engagement popup).
@@ -118,7 +137,6 @@ export const BID_POPUP_BODY = () => `
       <div class="form-footer-right">
         <a class="btn btn-ghost" data-popup="action-view-full" href="#">View full bid →</a>
         <a class="btn" data-popup="action-open-builder" href="#" hidden>Open in builder</a>
-        <button type="button" class="btn" data-action="popup-duplicate" hidden>Duplicate</button>
         <button type="button" class="btn btn-primary" data-action="popup-mark-sent" hidden>Mark as sent</button>
         <button type="button" class="btn btn-primary" data-action="popup-mark-won" hidden>Mark as won</button>
         <button type="button" class="btn btn-danger" data-action="popup-mark-lost" hidden>Mark as lost</button>
@@ -127,7 +145,10 @@ export const BID_POPUP_BODY = () => `
         <button type="button" class="btn btn-primary" data-action="popup-generate-pdf" hidden>Generate PDF</button>
         <a class="btn" data-popup="action-download-pdf" href="#" target="_blank" rel="noopener" hidden>Download PDF</a>
         <button type="button" class="btn" data-action="popup-create-share" hidden>Share with customer</button>
-        <button type="button" class="btn btn-cta" data-action="popup-send-for-signature" hidden>Send for signature</button>
+        <!-- M3.5 PR 1 (2026-08-19): bid-state-aware popup matrix.
+             drafts → Send to customer. sent + viewed → Resend. won → Move to schedule (PR 2). lost → no send. -->
+        <button type="button" class="btn btn-primary" data-action="popup-send-to-customer" hidden>Send to customer</button>
+        <button type="button" class="btn" data-action="popup-resend" hidden>Resend</button>
         <button type="button" class="btn btn-danger" data-action="popup-delete" hidden>Delete</button>
       </div>
     </div>
