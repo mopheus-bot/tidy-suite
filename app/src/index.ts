@@ -922,12 +922,23 @@ app.get('/app/team/schedule', (c) => {
   if (crewId) {
     // Crew context → dispatch view. Drop the V2 crew_id +
     // customer_id params (the V3 dispatch view uses ?crew=<id>,
-    // not ?customer=<id>).
+    // not ?customer=<id>). The default view is the day view
+    // (the dispatch dnd lives there). If the operator explicitly
+    // picked a view (e.g. ?view=week), mergeQueryParam preserves
+    // it — see the helper's docstring on /app/team/dispatch.
     rest.delete('crew_id');
     rest.delete('customer_id');
     rest.set('crew', crewId);
-    const qs = rest.toString();
-    return c.redirect(`/app/schedule${qs ? `?${qs}` : ''}&view=day`, 301);
+    // Build the destination as a relative path. The new URL ctor
+    // treats the first arg as the path + the second as the base
+    // (used for the host). We only emit pathname + search, which
+    // is always a relative URL the browser can resolve.
+    const dest = new URL('/app/schedule', c.req.url);
+    rest.forEach((v, k) => dest.searchParams.set(k, v));
+    if (!dest.searchParams.has('view')) {
+      dest.searchParams.set('view', 'day');
+    }
+    return c.redirect(dest.pathname + dest.search, 301);
   }
   // No context cue — default to the customer view. Preserve the
   // original query string as-is.
@@ -974,18 +985,43 @@ app.get('/app/customers/schedule/:id{[a-f0-9]{32}}', (c) =>
   navRedirect(c, '/app/schedule', { replaceQuery: `entry=${c.req.param('id')}` })
 );
 
-// /app/team/dispatch → /app/schedule?view=day (the team-side day view
-// + dnd). The `?view=week` variant goes to the week view. Preserved
-// query strings in both cases.
-app.get('/app/team/dispatch', (c) => {
-  // If the original URL has a `view` param, the operator explicitly
-  // picked a view (e.g. ?view=week). Honor that. Otherwise default
-  // to ?view=day (the dispatch day view was the previous default).
-  const url = new URL(c.req.url);
-  if (!url.searchParams.has('view')) {
-    url.searchParams.set('view', 'day');
+// M3.5 PR 3 (2026-08-19) — the legacy /app/team/dispatch + the legacy
+// /app/team/schedule (V2) redirect to /app/schedule. The default
+// view is the dispatch day view (?view=day). If the operator
+// EXPLICITLY picked a view (e.g. ?view=week for the week view), we
+// RESPECT that choice (the browser uses the last ?view= param, so
+// blindly appending ?view=day would override it).
+//
+// Bug history (the hotfix that prompted this rewrite): the original
+// PR 3 redirect was `qs ? '?${qs}' : ''}&view=day` — appending
+// ?view=day to the existing query string. When the original URL
+// had ?view=week, the resulting URL was `?view=week&view=day` and
+// the browser used `view=day` (the operator's choice was silently
+// overridden). The fix uses the URL API to set `view` only when
+// the original URL doesn't have one.
+//
+// The `mergeQueryParam` helper below factors this pattern so the
+// same bug can't be re-introduced in any future redirect.
+function mergeQueryParam(src: string, key: string, value: string): string {
+  // The `src` may be a relative URL (e.g. '/app/schedule?view=day')
+  // or a full URL (e.g. 'https://tidyhq.app/app/schedule?view=day').
+  // The URL constructor requires a full URL. We use a placeholder base
+  // so the relative URL is parsed correctly + the resulting search
+  // string is what we want (the path is preserved but the return
+  // value is just the search string, not the full URL).
+  const BASE = 'http://placeholder';
+  const url = new URL(src.startsWith('http') ? src : BASE + src);
+  if (!url.searchParams.has(key)) {
+    url.searchParams.set(key, value);
   }
-  return c.redirect(`/app/schedule${url.search}`, 301);
+  return url.search;
+}
+
+app.get('/app/team/dispatch', (c) => {
+  // M3.5 PR 3 (2026-08-19). The dispatch default view is the day
+  // view (the dispatch dnd lives there). The week view is the
+  // customer-side summary at /app/schedule?view=week.
+  return c.redirect(`/app/schedule${mergeQueryParam(c.req.url, 'view', 'day')}`, 301);
 });
 app.get('/app/team/dispatch/:id{[a-f0-9]{32}}', (c) =>
   navRedirect(c, '/app/schedule', { replaceQuery: `view=day&entry=${c.req.param('id')}` })
