@@ -36,8 +36,8 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is at 0.10.19 (was 0.9.7 after H7c.4)', () => {
-    it('the version field is "0.10.19" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron → 0.10.12 M3.5 schedule/dispatch rebuild → 0.10.13 Optimize button prod bugfix (D1 batch `this`-binding) → 0.10.14 M3.5 §12.4 polish (save-as-draft + Optimize all + multi-day range opt) → 0.10.15 M3.5 Task #6 before/after photos → 0.10.16 M3.5 §1.5 Task #7 GPS check-in + geofence + soft override → 0.10.17 M3.5 §5.3 Task #9.5 Team Settings page → 0.10.18 M3.5 §1.7 Task #7 Maps handoff → 0.10.19 M3.5 §12.3 Task #12 recurring schedule entries)', () => {
+  describe('app/package.json — version is at 0.10.20 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.10.20" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron → 0.10.12 M3.5 schedule/dispatch rebuild → 0.10.13 Optimize button prod bugfix (D1 batch `this`-binding) → 0.10.14 M3.5 §12.4 polish (save-as-draft + Optimize all + multi-day range opt) → 0.10.15 M3.5 Task #6 before/after photos → 0.10.16 M3.5 §1.5 Task #7 GPS check-in + geofence + soft override → 0.10.17 M3.5 §5.3 Task #9.5 Team Settings page → 0.10.18 M3.5 §1.7 Task #7 Maps handoff → 0.10.19 M3.5 §12.3 Task #12 recurring schedule entries → 0.10.20 cancelSeries returns real D1 changes count)', () => {
       // v2 M2+ version chain (each closeout bumps):
       //   - 0.9.7 after H7c.4
       //   - 0.9.8 after H7d.8
@@ -195,10 +195,24 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       //     v2-m3-5-recurring-schedule.test.ts. No new
       //     dependencies. No schema migration. Version: 0.10.18
       //     → 0.10.19.
+      //   - 0.10.20 after cancelSeries returns the real D1
+      //     changes count (pre-existing bug noted in the §12.3
+      //     Task #12 closeout): lib/schedule.ts::updateSeries
+      //     read result.changes (always undefined) instead of
+      //     result.meta.changes — D1's .run() returns
+      //     { success, meta: { changes, ... } } and Drizzle's D1
+      //     driver exposes that shape directly. The cancel-series
+      //     toast always showed "Cancelled 0 entries" even when 18
+      //     rows had been written. The detail page already
+      //     reloads on success so the count was purely
+      //     informational, but the fix is cheap. 6 new lock-in
+      //     tests in v2-m3-5-recurring-schedule.test.ts §10
+      //     pin the helper to result.meta.changes. No schema
+      //     migration. No new deps. Version: 0.10.19 → 0.10.20.
       //
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.19');
+      expect(packageJson.version).toBe('0.10.20');
     });
   });
 

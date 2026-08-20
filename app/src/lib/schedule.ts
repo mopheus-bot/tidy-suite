@@ -157,11 +157,17 @@ export async function updateSeries(
       )
     );
 
-  // D1 returns the row count from the .run() promise. Drizzle
-  // exposes it on the result object as `.changes` or via
-  // `.rowsAffected` depending on version. We return 0 as a
-  // conservative default; the route can re-query to confirm.
-  return (result as unknown as { changes?: number }).changes ?? 0;
+  // D1's .run() returns { success, meta: { changes, ... } } (see
+  // @cloudflare/workers-types D1Meta). Drizzle's D1 driver exposes
+  // that shape directly on the chained .where() result. Earlier
+  // versions of this helper read .changes at the top level, which
+  // is always undefined — the cancellation toast would show
+  // "Cancelled 0 entries" even though 18 rows had been written. The
+  // detail page already reloads on success so the count is purely
+  // informational, but the real number is cheap to surface.
+  return (result as unknown as {
+    meta?: { changes?: number };
+  }).meta?.changes ?? 0;
 }
 
 /**
