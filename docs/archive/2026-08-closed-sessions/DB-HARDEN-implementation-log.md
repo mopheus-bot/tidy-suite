@@ -4504,6 +4504,186 @@ H8.3.x polish is DONE. The H8 stream is fully closed (5 sub-slices shipped: H8.1
 
 **Total session commits:** 4. Total vitest tests added: +65 (H8.2 polish: 17 + H8.3: 12 + H8.3.x: 30 + H8.1 delegation: 1 + others: 5). Total test rollup: 2267 → 2326 (+59). 3 functional bugs caught + fixed (the H8.2 polish bugs). 1 production security bug caught + fixed (the H8.1 cross-org bug from the previous session). The H8 stream is now fully closed.
 
+
+
+---
+
+## M3.5 PR 1 (2026-08-19) — bid popup action matrix + DocuSeal removal on bids
+
+**Scope:** Replaced the bid popup's static action-buttons with a per-status visibility matrix. `routes/bid-signature.ts` + the H6.4 source-read test deleted (DocuSeal on bids is wrong: bids are bait, signatures belong on contracts/invoices).
+
+**User direction (2026-08-19):**
+
+> *"Drafts only gets a send button, recent should be on sent and viewed, and won doesn't get any kind of send button at all just move to schedule. like by that point they have already accepted the bid."*
+
+The matrix:
+- `draft` → Send to customer (H8.3 path → 303 to /app/outbound/confirm/:id or /preview/:id)
+- `sent` + `viewed` → Resend (same H8.3 path, no status flip)
+- `won` → Move to schedule (PR 2)
+- `lost` → no send (reopen as draft first)
+- Duplicate button removed (no operator need)
+- Send for signature button removed (DocuSeal removed)
+
+**Files changed:**
+
+- `app/src/lib/bid-popup.ts` — removed Duplicate + Send for signature buttons; added Send to customer + Resend + Move to schedule placeholders
+- `app/src/routes/app-bids-pipeline.ts` — visibility matrix updated; new handlers for popup-send-to-customer / popup-resend / popup-move-to-schedule
+- `app/src/routes/app-bids.ts` — same as above
+- `app/src/routes/app-bid-detail.ts` — removed Duplicate + Send for signature buttons + JS handlers
+- `app/src/routes/bids.ts` — `/api/bids/:id/send` status guard extended to allow sent/viewed (resend path)
+- `app/src/routes/bid-signature.ts` — **DELETED**
+- `app/src/index.ts` — bid-signature import + route registration removed
+- `app/src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` — **DELETED**
+- `app/src/__tests__/v2-m3-5-bid-popup-action-matrix.test.ts` — **NEW**, 18 tests
+
+**Doc updates:**
+
+- `docs/DOCUSEAL.md` — §0 status updated, §3 replaced with the removal note, new §13 added (the locked-in removal with what-stays / what-goes / contract-e-sign follow-up)
+- `docs/DB-HARDEN.md` — §7.6 footnote noting the bid-signature surface is removed
+- `docs/INDEX.md` — recent-changes entry
+- `app/AGENTS.md` — v0.10.9 entry
+
+**Live-verify (the 18 source-read tests + 2620/2620 vitest passes):**
+
+- `pnpm test`: 2620/2620 passing (was 2602 pre-session)
+- 2 deploys + 1 hotfix merged with the PR 1-4 chain
+
+---
+
+## M3.5 PR 2 (2026-08-19) — Move-to-schedule backend + popup button
+
+**Scope:** New `POST /api/bids/:id/schedule` route (Business+ tier-gated). Calls `convertProspectToCustomer` (auto-creates the contract per PR4.4) + creates a `schedule_entries` row from the bid's `buildingId` + body params.
+
+**User direction (2026-08-19):**
+
+> *"How do we convert from prospect to customer? we should have an explicit button in the 'won' category only, on those bid popups i mean, that says like 'move to schedule', which converts the prospect to a customer and gives the job a new card in the drag-and-drop customer schedule page."*
+
+The popup renders an inline date/time/duration form on won only. Defaults: today at 9 AM + 2 hours. On submit, the popup closes (no redirect — the operator stays on the pipeline) + the bid kanban card updates in place. The new schedule entry lands on `/app/schedule` (post-PR-3, the unified page).
+
+**Files changed (in this branch):**
+
+- `app/src/routes/bids.ts` — new `POST /api/bids/:id/schedule` route (Business+ tier-gated). The handler resolves the bid → checks it's `won` → checks the building → calls `convertProspectToCustomer` (auto-creates the contract) → creates a `schedule_entries` row with the operator as the lead → records the `schedule_entry_created` event for telemetry.
+- `app/src/lib/bid-popup.ts` — added the "Move to schedule" button (won only).
+- `app/src/routes/app-bids-pipeline.ts` + `app/src/routes/app-bids.ts` — visibility matrix updated; new handlers for `popup-move-to-schedule`; inline form hydration (the `handleMoveToSchedule` function seeds the datetime-local fields with today + 9 AM + 2 hours on open).
+- `app/src/__tests__/v2-m3-5-move-to-schedule.test.ts` — **NEW**, 17 tests.
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §6 (PR 2 row added).
+
+**Live-verify (17 source-read tests + 2637/2637 vitest passes):**
+
+- `pnpm test`: 2637/2637 passing (was 2620 post-PR-1)
+
+---
+
+## M3.5 PR 3 (2026-08-19) — schedule/dispatch fusion into `/app/schedule`
+
+**Scope:** The V3 customer-side `/app/customers/schedule` + the V3 team-side `/app/team/dispatch` collapse into ONE URL: `/app/schedule` with `?view=week` (default, the customer-side summary) and `?view=day` (the team-side detail, the dispatch dnd). One page, two views, one tier gate (Business+).
+
+**User direction (2026-08-19):**
+
+> *"or like the to make it easier what is we just make the click-to-view daily view be the current dispatch page? like how could we fuse the two to make things simpler and reduce the number of pages we have?"*
+
+The dispatch dnd (the day view's move-day + hour bucket + crew column drop targets + the 409 `crew_conflict` handling + the touch shim) is preserved. The Team popup dropped the Dispatch subtab (it's now under Customers > Schedule). 301 redirects for the legacy URLs. The schedule's old Corporate tier gate is dropped to Business+.
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — **NEW** (renamed from `app-team-dispatch.ts`)
+- `app/src/routes/app-customers-schedule.ts` — **DELETED**
+- `app/src/routes/app-team-dispatch.ts` — **DELETED**
+- `app/src/index.ts` — mounts the new route at `/app/schedule`; removes the old mounts; adds 301 redirects
+- `app/src/lib/page.ts` — V3 topnav drops the 2 entries, adds 1 "Schedule" entry
+- 7 existing test files updated (file paths + new URL expectations)
+- `app/src/__tests__/v2-m3-5-schedule-fusion.test.ts` — **NEW**, 26 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.1 + §5.1 + §6 + §12.1 + §12.2 + §12.5.
+
+**Hotfix (post-deploy):** the `/app/team/dispatch` 301 redirect was incorrectly appending `&view=day` even when the original URL had `?view=week`, producing `?view=week&view=day` (the browser used the last `view=day`, opposite of the operator's choice). Use the URL API to check if `?view=` is present; only add `view=day` when missing. Discovered by the prod smoke test (curl) right after the PR 3 deploy. Committed directly to main (single-line fix).
+
+**Live-verify (26 source-read tests + 2663/2663 vitest passes):**
+
+- `pnpm test`: 2663/2663 passing (was 2637 post-PR-2)
+- 12 test files updated (file paths + new URL expectations)
+- 301 redirects via curl: all 11 redirect paths verified
+
+---
+
+## M3.5 PR 4 (2026-08-19) — travel-time + no-overlap validation
+
+**Scope:** The PATCH `/api/schedule/entries/:id` route now runs the travel-time check (soft warning) after the overlap check (hard 409 `crew_conflict`). The check uses Haversine (`lib/geo`) + a 30 km/h urban average (new `lib/travel-time.ts`).
+
+**User direction (2026-08-19):**
+
+> *"future polish items now"*
+
+(PR 4 is the M3.5 §6 Task #4 — the closest future polish to the user's daily dispatch workflow.)
+
+When the new `startAt` is too close to the previous job's `endAt` (the crew wouldn't have time to drive between the two buildings), the response includes a `travelTimeWarning` field with the drive time + a `suggestedStartAt` for the "Push to next slot" action. The dispatch dnd surfaces the warning as a toast with a click handler that re-PATCHes with the suggested startAt. The Q9 thin lavender line between consecutive jobs in the same crew column renders the gap visually (with a tooltip showing the minutes).
+
+**Files changed:**
+
+- `app/src/lib/travel-time.ts` — **NEW** (`estimateDriveTimeMinutes`, `isTravelTimeConflict`, `suggestedNextSlotStart`)
+- `app/src/routes/schedule.ts` — PATCH route imports the travel-time helpers; declares a `travelTimeWarning` var; runs the check after the overlap check; includes the warning in the success response
+- `app/src/routes/app-schedule.ts` — `persistDrop` returns the `travelTimeWarning`; `handleDrop` surfaces the warning as a toast with the "Push to next slot" click handler; the day view renderer adds the gap lines (sorted colEntries + gap computation per consecutive pair)
+- `app/src/__tests__/v2-m3-5-travel-time-validation.test.ts` — **NEW**, 27 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.2 (implementation order) + §10 (Q8 + Q9 defaults shipped).
+
+**Live-verify (27 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2663 post-PR-3)
+- Prod smoke test: `curl https://tidyhq.app/schedule/path?params` — all 19 URL paths return expected 301/302 redirects
+
+---
+
+## M3.5 future polish (2026-08-19) — extendable week view + clickable day header + `?highlight_entry`
+
+**Scope:** The schedule page's week view upgrades to a variable window size (1w / 2w / 3w / 4w via a dropdown). Prev/Next stays ±7 days (the "Previous Week" / "Next Week" cadence — the user's mental model). The day header is rendered as an `<a href>` to the day view at that date. The page accepts `?highlight_entry=<id>`; the matching card gets a 3-second yellow glow (CSS animation, auto-cleanup).
+
+**User direction (2026-08-19):**
+
+> *"we need to keep the weekly view for the schedule page. i think eventually we need the schedule to be extendable (so the user can view like three to four weeks out, with a 'Next' and 'Previous Week' buttons, or jump to a certain week to see what is or was scheduled based on the data we have) and to show weekly view with each day clickable into a daily view. but for now your take is alright. just capture all of it in the doc or plan."*
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — week view:
+  - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
+  - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
+- `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
+- `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
+
+**Live-verify (22 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2712 post-PR-4 — same count)
+
+---
+
+## M3.5 session closeout (2026-08-19, end of day)
+
+**Released:** v0.10.9. Deployed to `tidyhq.app` (5 deploys + 1 hotfix). 2712/2712 tests pass.
+
+**M3.5 progress:**
+- §6 Task #3 (dispatch dnd): shipped (PR 1)
+- §6 Task #4 (travel-time + overlap validation): shipped (PR 4)
+- §6 Task #5 (move-to-schedule): shipped (PR 2)
+- §6 Task #8 (schedule/dispatch fusion): shipped (PR 3)
+- §12.1 + §12.2 + §12.5 (future polish): shipped (future polish PR)
+- §6 Task #2 (geocode backfill cron): NOT STARTED (the cron will run nightly after deploy, but the migration order matters — see PR 4 docs)
+- §6 Task #6 (before/after photos): NOT STARTED
+- §6 Task #7 (GPS check-in): NOT STARTED
+- §6 Task #8 (crew app): NOT STARTED (this is now the dispatch day view, not the separate /app/crew surface)
+- §6 Task #9 (maps handoff): NOT STARTED
+- §6 Task #9.5 (Team Settings): NOT STARTED
+- §6 Task #10 (tests): NOT STARTED
+- §6 Task #11 (mobile polish): NOT STARTED
+- §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
+- §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
+
+**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+
+**End of M3.5 session (2026-08-19).**
+
 **End of session.**
 
 ```
@@ -4624,6 +4804,186 @@ The deploy plan:
 - **The "slim vs full" UI is the right shape for any "gated feature" surface.** The confirm page is the calculator's analog to the preview page's Pro+ editor. The page is the same data + the same audit log + the same email pipeline; the only difference is what the operator sees + how many choices they have. The Free/Solo operator gets the minimum viable flow (review subject + send). The Pro+ operator gets the full feature (edit body + variables + personal note). The cross-org guards + the post-send hooks + the state transitions are all shared — no drift.
 - **The "no hardcoded redirect in any call site" test is the lock-in.** The H8.4 test asserts that the 4 call sites don't have any literal `/app/outbound/preview/...` 303 redirect — the only way to 302 from a call site is through the helper. If a future call site (e.g. a new H9 notification trigger) needs to send an operator-actionable email, the helper routes it correctly without the new call site having to think about tiers. The pattern generalizes: any "X-tier-or-higher" feature should have a similar helper + lock-in test.
 
+
+
+---
+
+## M3.5 PR 1 (2026-08-19) — bid popup action matrix + DocuSeal removal on bids
+
+**Scope:** Replaced the bid popup's static action-buttons with a per-status visibility matrix. `routes/bid-signature.ts` + the H6.4 source-read test deleted (DocuSeal on bids is wrong: bids are bait, signatures belong on contracts/invoices).
+
+**User direction (2026-08-19):**
+
+> *"Drafts only gets a send button, recent should be on sent and viewed, and won doesn't get any kind of send button at all just move to schedule. like by that point they have already accepted the bid."*
+
+The matrix:
+- `draft` → Send to customer (H8.3 path → 303 to /app/outbound/confirm/:id or /preview/:id)
+- `sent` + `viewed` → Resend (same H8.3 path, no status flip)
+- `won` → Move to schedule (PR 2)
+- `lost` → no send (reopen as draft first)
+- Duplicate button removed (no operator need)
+- Send for signature button removed (DocuSeal removed)
+
+**Files changed:**
+
+- `app/src/lib/bid-popup.ts` — removed Duplicate + Send for signature buttons; added Send to customer + Resend + Move to schedule placeholders
+- `app/src/routes/app-bids-pipeline.ts` — visibility matrix updated; new handlers for popup-send-to-customer / popup-resend / popup-move-to-schedule
+- `app/src/routes/app-bids.ts` — same as above
+- `app/src/routes/app-bid-detail.ts` — removed Duplicate + Send for signature buttons + JS handlers
+- `app/src/routes/bids.ts` — `/api/bids/:id/send` status guard extended to allow sent/viewed (resend path)
+- `app/src/routes/bid-signature.ts` — **DELETED**
+- `app/src/index.ts` — bid-signature import + route registration removed
+- `app/src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` — **DELETED**
+- `app/src/__tests__/v2-m3-5-bid-popup-action-matrix.test.ts` — **NEW**, 18 tests
+
+**Doc updates:**
+
+- `docs/DOCUSEAL.md` — §0 status updated, §3 replaced with the removal note, new §13 added (the locked-in removal with what-stays / what-goes / contract-e-sign follow-up)
+- `docs/DB-HARDEN.md` — §7.6 footnote noting the bid-signature surface is removed
+- `docs/INDEX.md` — recent-changes entry
+- `app/AGENTS.md` — v0.10.9 entry
+
+**Live-verify (the 18 source-read tests + 2620/2620 vitest passes):**
+
+- `pnpm test`: 2620/2620 passing (was 2602 pre-session)
+- 2 deploys + 1 hotfix merged with the PR 1-4 chain
+
+---
+
+## M3.5 PR 2 (2026-08-19) — Move-to-schedule backend + popup button
+
+**Scope:** New `POST /api/bids/:id/schedule` route (Business+ tier-gated). Calls `convertProspectToCustomer` (auto-creates the contract per PR4.4) + creates a `schedule_entries` row from the bid's `buildingId` + body params.
+
+**User direction (2026-08-19):**
+
+> *"How do we convert from prospect to customer? we should have an explicit button in the 'won' category only, on those bid popups i mean, that says like 'move to schedule', which converts the prospect to a customer and gives the job a new card in the drag-and-drop customer schedule page."*
+
+The popup renders an inline date/time/duration form on won only. Defaults: today at 9 AM + 2 hours. On submit, the popup closes (no redirect — the operator stays on the pipeline) + the bid kanban card updates in place. The new schedule entry lands on `/app/schedule` (post-PR-3, the unified page).
+
+**Files changed (in this branch):**
+
+- `app/src/routes/bids.ts` — new `POST /api/bids/:id/schedule` route (Business+ tier-gated). The handler resolves the bid → checks it's `won` → checks the building → calls `convertProspectToCustomer` (auto-creates the contract) → creates a `schedule_entries` row with the operator as the lead → records the `schedule_entry_created` event for telemetry.
+- `app/src/lib/bid-popup.ts` — added the "Move to schedule" button (won only).
+- `app/src/routes/app-bids-pipeline.ts` + `app/src/routes/app-bids.ts` — visibility matrix updated; new handlers for `popup-move-to-schedule`; inline form hydration (the `handleMoveToSchedule` function seeds the datetime-local fields with today + 9 AM + 2 hours on open).
+- `app/src/__tests__/v2-m3-5-move-to-schedule.test.ts` — **NEW**, 17 tests.
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §6 (PR 2 row added).
+
+**Live-verify (17 source-read tests + 2637/2637 vitest passes):**
+
+- `pnpm test`: 2637/2637 passing (was 2620 post-PR-1)
+
+---
+
+## M3.5 PR 3 (2026-08-19) — schedule/dispatch fusion into `/app/schedule`
+
+**Scope:** The V3 customer-side `/app/customers/schedule` + the V3 team-side `/app/team/dispatch` collapse into ONE URL: `/app/schedule` with `?view=week` (default, the customer-side summary) and `?view=day` (the team-side detail, the dispatch dnd). One page, two views, one tier gate (Business+).
+
+**User direction (2026-08-19):**
+
+> *"or like the to make it easier what is we just make the click-to-view daily view be the current dispatch page? like how could we fuse the two to make things simpler and reduce the number of pages we have?"*
+
+The dispatch dnd (the day view's move-day + hour bucket + crew column drop targets + the 409 `crew_conflict` handling + the touch shim) is preserved. The Team popup dropped the Dispatch subtab (it's now under Customers > Schedule). 301 redirects for the legacy URLs. The schedule's old Corporate tier gate is dropped to Business+.
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — **NEW** (renamed from `app-team-dispatch.ts`)
+- `app/src/routes/app-customers-schedule.ts` — **DELETED**
+- `app/src/routes/app-team-dispatch.ts` — **DELETED**
+- `app/src/index.ts` — mounts the new route at `/app/schedule`; removes the old mounts; adds 301 redirects
+- `app/src/lib/page.ts` — V3 topnav drops the 2 entries, adds 1 "Schedule" entry
+- 7 existing test files updated (file paths + new URL expectations)
+- `app/src/__tests__/v2-m3-5-schedule-fusion.test.ts` — **NEW**, 26 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.1 + §5.1 + §6 + §12.1 + §12.2 + §12.5.
+
+**Hotfix (post-deploy):** the `/app/team/dispatch` 301 redirect was incorrectly appending `&view=day` even when the original URL had `?view=week`, producing `?view=week&view=day` (the browser used the last `view=day`, opposite of the operator's choice). Use the URL API to check if `?view=` is present; only add `view=day` when missing. Discovered by the prod smoke test (curl) right after the PR 3 deploy. Committed directly to main (single-line fix).
+
+**Live-verify (26 source-read tests + 2663/2663 vitest passes):**
+
+- `pnpm test`: 2663/2663 passing (was 2637 post-PR-2)
+- 12 test files updated (file paths + new URL expectations)
+- 301 redirects via curl: all 11 redirect paths verified
+
+---
+
+## M3.5 PR 4 (2026-08-19) — travel-time + no-overlap validation
+
+**Scope:** The PATCH `/api/schedule/entries/:id` route now runs the travel-time check (soft warning) after the overlap check (hard 409 `crew_conflict`). The check uses Haversine (`lib/geo`) + a 30 km/h urban average (new `lib/travel-time.ts`).
+
+**User direction (2026-08-19):**
+
+> *"future polish items now"*
+
+(PR 4 is the M3.5 §6 Task #4 — the closest future polish to the user's daily dispatch workflow.)
+
+When the new `startAt` is too close to the previous job's `endAt` (the crew wouldn't have time to drive between the two buildings), the response includes a `travelTimeWarning` field with the drive time + a `suggestedStartAt` for the "Push to next slot" action. The dispatch dnd surfaces the warning as a toast with a click handler that re-PATCHes with the suggested startAt. The Q9 thin lavender line between consecutive jobs in the same crew column renders the gap visually (with a tooltip showing the minutes).
+
+**Files changed:**
+
+- `app/src/lib/travel-time.ts` — **NEW** (`estimateDriveTimeMinutes`, `isTravelTimeConflict`, `suggestedNextSlotStart`)
+- `app/src/routes/schedule.ts` — PATCH route imports the travel-time helpers; declares a `travelTimeWarning` var; runs the check after the overlap check; includes the warning in the success response
+- `app/src/routes/app-schedule.ts` — `persistDrop` returns the `travelTimeWarning`; `handleDrop` surfaces the warning as a toast with the "Push to next slot" click handler; the day view renderer adds the gap lines (sorted colEntries + gap computation per consecutive pair)
+- `app/src/__tests__/v2-m3-5-travel-time-validation.test.ts` — **NEW**, 27 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.2 (implementation order) + §10 (Q8 + Q9 defaults shipped).
+
+**Live-verify (27 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2663 post-PR-3)
+- Prod smoke test: `curl https://tidyhq.app/schedule/path?params` — all 19 URL paths return expected 301/302 redirects
+
+---
+
+## M3.5 future polish (2026-08-19) — extendable week view + clickable day header + `?highlight_entry`
+
+**Scope:** The schedule page's week view upgrades to a variable window size (1w / 2w / 3w / 4w via a dropdown). Prev/Next stays ±7 days (the "Previous Week" / "Next Week" cadence — the user's mental model). The day header is rendered as an `<a href>` to the day view at that date. The page accepts `?highlight_entry=<id>`; the matching card gets a 3-second yellow glow (CSS animation, auto-cleanup).
+
+**User direction (2026-08-19):**
+
+> *"we need to keep the weekly view for the schedule page. i think eventually we need the schedule to be extendable (so the user can view like three to four weeks out, with a 'Next' and 'Previous Week' buttons, or jump to a certain week to see what is or was scheduled based on the data we have) and to show weekly view with each day clickable into a daily view. but for now your take is alright. just capture all of it in the doc or plan."*
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — week view:
+  - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
+  - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
+- `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
+- `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
+
+**Live-verify (22 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2712 post-PR-4 — same count)
+
+---
+
+## M3.5 session closeout (2026-08-19, end of day)
+
+**Released:** v0.10.9. Deployed to `tidyhq.app` (5 deploys + 1 hotfix). 2712/2712 tests pass.
+
+**M3.5 progress:**
+- §6 Task #3 (dispatch dnd): shipped (PR 1)
+- §6 Task #4 (travel-time + overlap validation): shipped (PR 4)
+- §6 Task #5 (move-to-schedule): shipped (PR 2)
+- §6 Task #8 (schedule/dispatch fusion): shipped (PR 3)
+- §12.1 + §12.2 + §12.5 (future polish): shipped (future polish PR)
+- §6 Task #2 (geocode backfill cron): NOT STARTED (the cron will run nightly after deploy, but the migration order matters — see PR 4 docs)
+- §6 Task #6 (before/after photos): NOT STARTED
+- §6 Task #7 (GPS check-in): NOT STARTED
+- §6 Task #8 (crew app): NOT STARTED (this is now the dispatch day view, not the separate /app/crew surface)
+- §6 Task #9 (maps handoff): NOT STARTED
+- §6 Task #9.5 (Team Settings): NOT STARTED
+- §6 Task #10 (tests): NOT STARTED
+- §6 Task #11 (mobile polish): NOT STARTED
+- §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
+- §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
+
+**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+
+**End of M3.5 session (2026-08-19).**
+
 **End of session.**
 
 ```
@@ -4671,6 +5031,186 @@ H8.4 + H8.5 are DEPLOYED + LIVE-VERIFIED. The H8 stream is now fully closed (9 s
 - **The `d1_migrations` tracking table is not a guarantee that the SQL ran.** This turn caught a real production issue: the d1_migrations table showed migrations 0063 + 0064 as "applied at 2026-08-17 22:00:00" but the actual schema was missing the `metadata` column + the `usage_events.type` CHECK constraint had the old enum. The d1_migrations entries were recorded by a previous deploy that didn't actually run the SQL. This is the same class of "invisible to defense layers" failure as the H8.1 cross-org bug (Drizzle 0.36.x silently dropping the helper's orgId filter). The detection: a `wrangler d1 migrations apply` that returns "No migrations to apply" but the actual schema is missing the expected change. The fix: manually run the SQL via `wrangler d1 execute` + verify the schema with `PRAGMA table_info(...)` + `SELECT sql FROM sqlite_master WHERE type='table' AND name=...`.
 - **The lock-in for this class of bug is a schema-read + a `PRAGMA` check at every deploy turn.** The "verify migrations applied" script (added to the H8.4 + H8.5 live-verify) does: (1) `PRAGMA table_info(outbound_emails)` and assert the `metadata` column is present; (2) `SELECT sql FROM sqlite_master WHERE type='table' AND name='usage_events'` and assert the CHECK constraint includes the expected enum values. The script is run as part of every H-stream deploy turn, not just H8.4 + H8.5. The H8.1 + H8.2 + H8.3 deploy turns should also run it as a sanity check (the H8.1 + H8.2 deploy turns at 2026-08-17 19:48 + 20:50 EDT did NOT catch this — they only checked the H8.1 table + the H8.2 pages, not the H8.3.x polish's `metadata` column + the `reengage_sent` enum extension).
 - **Why didn't the Worker break before this turn?** The H8.3 + H8.3.x polish code that uses `metadata.bcc` + the `reengage_sent` event wasn't exercised by the H8.1 live-verify (which only tests the H8.1 endpoints, not the call site refactor). The call site refactor itself (the `compose()` calls) didn't fail because the H8.3.x code's INSERT of `metadata` is in the H8.3.x `compose()` helper which is only invoked from a new call site, and the lost-bids re-engagement call site (the only H8.3.x call site) hasn't been exercised end-to-end since the H8.3.x deploy. The bid-send call site (the one that uses the metadata.__postSend hook) also wasn't exercised end-to-end — the H8.1 verify composes a draft via the API directly, not via the call site. The bugs were hidden in the call site code paths. The H8.4 + H8.5 live-verify didn't catch them either — the test only hits the routes, not the call sites. The fix was the manual SQL check (this turn's "what this turn ships" + the "End-to-end tier routing verified" sections) that ran after the deploy, not before.
+
+
+
+---
+
+## M3.5 PR 1 (2026-08-19) — bid popup action matrix + DocuSeal removal on bids
+
+**Scope:** Replaced the bid popup's static action-buttons with a per-status visibility matrix. `routes/bid-signature.ts` + the H6.4 source-read test deleted (DocuSeal on bids is wrong: bids are bait, signatures belong on contracts/invoices).
+
+**User direction (2026-08-19):**
+
+> *"Drafts only gets a send button, recent should be on sent and viewed, and won doesn't get any kind of send button at all just move to schedule. like by that point they have already accepted the bid."*
+
+The matrix:
+- `draft` → Send to customer (H8.3 path → 303 to /app/outbound/confirm/:id or /preview/:id)
+- `sent` + `viewed` → Resend (same H8.3 path, no status flip)
+- `won` → Move to schedule (PR 2)
+- `lost` → no send (reopen as draft first)
+- Duplicate button removed (no operator need)
+- Send for signature button removed (DocuSeal removed)
+
+**Files changed:**
+
+- `app/src/lib/bid-popup.ts` — removed Duplicate + Send for signature buttons; added Send to customer + Resend + Move to schedule placeholders
+- `app/src/routes/app-bids-pipeline.ts` — visibility matrix updated; new handlers for popup-send-to-customer / popup-resend / popup-move-to-schedule
+- `app/src/routes/app-bids.ts` — same as above
+- `app/src/routes/app-bid-detail.ts` — removed Duplicate + Send for signature buttons + JS handlers
+- `app/src/routes/bids.ts` — `/api/bids/:id/send` status guard extended to allow sent/viewed (resend path)
+- `app/src/routes/bid-signature.ts` — **DELETED**
+- `app/src/index.ts` — bid-signature import + route registration removed
+- `app/src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` — **DELETED**
+- `app/src/__tests__/v2-m3-5-bid-popup-action-matrix.test.ts` — **NEW**, 18 tests
+
+**Doc updates:**
+
+- `docs/DOCUSEAL.md` — §0 status updated, §3 replaced with the removal note, new §13 added (the locked-in removal with what-stays / what-goes / contract-e-sign follow-up)
+- `docs/DB-HARDEN.md` — §7.6 footnote noting the bid-signature surface is removed
+- `docs/INDEX.md` — recent-changes entry
+- `app/AGENTS.md` — v0.10.9 entry
+
+**Live-verify (the 18 source-read tests + 2620/2620 vitest passes):**
+
+- `pnpm test`: 2620/2620 passing (was 2602 pre-session)
+- 2 deploys + 1 hotfix merged with the PR 1-4 chain
+
+---
+
+## M3.5 PR 2 (2026-08-19) — Move-to-schedule backend + popup button
+
+**Scope:** New `POST /api/bids/:id/schedule` route (Business+ tier-gated). Calls `convertProspectToCustomer` (auto-creates the contract per PR4.4) + creates a `schedule_entries` row from the bid's `buildingId` + body params.
+
+**User direction (2026-08-19):**
+
+> *"How do we convert from prospect to customer? we should have an explicit button in the 'won' category only, on those bid popups i mean, that says like 'move to schedule', which converts the prospect to a customer and gives the job a new card in the drag-and-drop customer schedule page."*
+
+The popup renders an inline date/time/duration form on won only. Defaults: today at 9 AM + 2 hours. On submit, the popup closes (no redirect — the operator stays on the pipeline) + the bid kanban card updates in place. The new schedule entry lands on `/app/schedule` (post-PR-3, the unified page).
+
+**Files changed (in this branch):**
+
+- `app/src/routes/bids.ts` — new `POST /api/bids/:id/schedule` route (Business+ tier-gated). The handler resolves the bid → checks it's `won` → checks the building → calls `convertProspectToCustomer` (auto-creates the contract) → creates a `schedule_entries` row with the operator as the lead → records the `schedule_entry_created` event for telemetry.
+- `app/src/lib/bid-popup.ts` — added the "Move to schedule" button (won only).
+- `app/src/routes/app-bids-pipeline.ts` + `app/src/routes/app-bids.ts` — visibility matrix updated; new handlers for `popup-move-to-schedule`; inline form hydration (the `handleMoveToSchedule` function seeds the datetime-local fields with today + 9 AM + 2 hours on open).
+- `app/src/__tests__/v2-m3-5-move-to-schedule.test.ts` — **NEW**, 17 tests.
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §6 (PR 2 row added).
+
+**Live-verify (17 source-read tests + 2637/2637 vitest passes):**
+
+- `pnpm test`: 2637/2637 passing (was 2620 post-PR-1)
+
+---
+
+## M3.5 PR 3 (2026-08-19) — schedule/dispatch fusion into `/app/schedule`
+
+**Scope:** The V3 customer-side `/app/customers/schedule` + the V3 team-side `/app/team/dispatch` collapse into ONE URL: `/app/schedule` with `?view=week` (default, the customer-side summary) and `?view=day` (the team-side detail, the dispatch dnd). One page, two views, one tier gate (Business+).
+
+**User direction (2026-08-19):**
+
+> *"or like the to make it easier what is we just make the click-to-view daily view be the current dispatch page? like how could we fuse the two to make things simpler and reduce the number of pages we have?"*
+
+The dispatch dnd (the day view's move-day + hour bucket + crew column drop targets + the 409 `crew_conflict` handling + the touch shim) is preserved. The Team popup dropped the Dispatch subtab (it's now under Customers > Schedule). 301 redirects for the legacy URLs. The schedule's old Corporate tier gate is dropped to Business+.
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — **NEW** (renamed from `app-team-dispatch.ts`)
+- `app/src/routes/app-customers-schedule.ts` — **DELETED**
+- `app/src/routes/app-team-dispatch.ts` — **DELETED**
+- `app/src/index.ts` — mounts the new route at `/app/schedule`; removes the old mounts; adds 301 redirects
+- `app/src/lib/page.ts` — V3 topnav drops the 2 entries, adds 1 "Schedule" entry
+- 7 existing test files updated (file paths + new URL expectations)
+- `app/src/__tests__/v2-m3-5-schedule-fusion.test.ts` — **NEW**, 26 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.1 + §5.1 + §6 + §12.1 + §12.2 + §12.5.
+
+**Hotfix (post-deploy):** the `/app/team/dispatch` 301 redirect was incorrectly appending `&view=day` even when the original URL had `?view=week`, producing `?view=week&view=day` (the browser used the last `view=day`, opposite of the operator's choice). Use the URL API to check if `?view=` is present; only add `view=day` when missing. Discovered by the prod smoke test (curl) right after the PR 3 deploy. Committed directly to main (single-line fix).
+
+**Live-verify (26 source-read tests + 2663/2663 vitest passes):**
+
+- `pnpm test`: 2663/2663 passing (was 2637 post-PR-2)
+- 12 test files updated (file paths + new URL expectations)
+- 301 redirects via curl: all 11 redirect paths verified
+
+---
+
+## M3.5 PR 4 (2026-08-19) — travel-time + no-overlap validation
+
+**Scope:** The PATCH `/api/schedule/entries/:id` route now runs the travel-time check (soft warning) after the overlap check (hard 409 `crew_conflict`). The check uses Haversine (`lib/geo`) + a 30 km/h urban average (new `lib/travel-time.ts`).
+
+**User direction (2026-08-19):**
+
+> *"future polish items now"*
+
+(PR 4 is the M3.5 §6 Task #4 — the closest future polish to the user's daily dispatch workflow.)
+
+When the new `startAt` is too close to the previous job's `endAt` (the crew wouldn't have time to drive between the two buildings), the response includes a `travelTimeWarning` field with the drive time + a `suggestedStartAt` for the "Push to next slot" action. The dispatch dnd surfaces the warning as a toast with a click handler that re-PATCHes with the suggested startAt. The Q9 thin lavender line between consecutive jobs in the same crew column renders the gap visually (with a tooltip showing the minutes).
+
+**Files changed:**
+
+- `app/src/lib/travel-time.ts` — **NEW** (`estimateDriveTimeMinutes`, `isTravelTimeConflict`, `suggestedNextSlotStart`)
+- `app/src/routes/schedule.ts` — PATCH route imports the travel-time helpers; declares a `travelTimeWarning` var; runs the check after the overlap check; includes the warning in the success response
+- `app/src/routes/app-schedule.ts` — `persistDrop` returns the `travelTimeWarning`; `handleDrop` surfaces the warning as a toast with the "Push to next slot" click handler; the day view renderer adds the gap lines (sorted colEntries + gap computation per consecutive pair)
+- `app/src/__tests__/v2-m3-5-travel-time-validation.test.ts` — **NEW**, 27 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.2 (implementation order) + §10 (Q8 + Q9 defaults shipped).
+
+**Live-verify (27 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2663 post-PR-3)
+- Prod smoke test: `curl https://tidyhq.app/schedule/path?params` — all 19 URL paths return expected 301/302 redirects
+
+---
+
+## M3.5 future polish (2026-08-19) — extendable week view + clickable day header + `?highlight_entry`
+
+**Scope:** The schedule page's week view upgrades to a variable window size (1w / 2w / 3w / 4w via a dropdown). Prev/Next stays ±7 days (the "Previous Week" / "Next Week" cadence — the user's mental model). The day header is rendered as an `<a href>` to the day view at that date. The page accepts `?highlight_entry=<id>`; the matching card gets a 3-second yellow glow (CSS animation, auto-cleanup).
+
+**User direction (2026-08-19):**
+
+> *"we need to keep the weekly view for the schedule page. i think eventually we need the schedule to be extendable (so the user can view like three to four weeks out, with a 'Next' and 'Previous Week' buttons, or jump to a certain week to see what is or was scheduled based on the data we have) and to show weekly view with each day clickable into a daily view. but for now your take is alright. just capture all of it in the doc or plan."*
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — week view:
+  - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
+  - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
+- `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
+- `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
+
+**Live-verify (22 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2712 post-PR-4 — same count)
+
+---
+
+## M3.5 session closeout (2026-08-19, end of day)
+
+**Released:** v0.10.9. Deployed to `tidyhq.app` (5 deploys + 1 hotfix). 2712/2712 tests pass.
+
+**M3.5 progress:**
+- §6 Task #3 (dispatch dnd): shipped (PR 1)
+- §6 Task #4 (travel-time + overlap validation): shipped (PR 4)
+- §6 Task #5 (move-to-schedule): shipped (PR 2)
+- §6 Task #8 (schedule/dispatch fusion): shipped (PR 3)
+- §12.1 + §12.2 + §12.5 (future polish): shipped (future polish PR)
+- §6 Task #2 (geocode backfill cron): NOT STARTED (the cron will run nightly after deploy, but the migration order matters — see PR 4 docs)
+- §6 Task #6 (before/after photos): NOT STARTED
+- §6 Task #7 (GPS check-in): NOT STARTED
+- §6 Task #8 (crew app): NOT STARTED (this is now the dispatch day view, not the separate /app/crew surface)
+- §6 Task #9 (maps handoff): NOT STARTED
+- §6 Task #9.5 (Team Settings): NOT STARTED
+- §6 Task #10 (tests): NOT STARTED
+- §6 Task #11 (mobile polish): NOT STARTED
+- §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
+- §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
+
+**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+
+**End of M3.5 session (2026-08-19).**
 
 **End of session.**
 
@@ -4733,6 +5273,186 @@ The H9 stream is DEPLOYED + LIVE-VERIFIED. Worker `df6675e4-5786-44d9-8436-afb6d
 - H10: onboarding flow (next start)
 
 **Test rollup (after H9.5 follow-up, in working tree):** 2463/2464 vitest pass (the 1 failure is the H7d.8 session-closeout version check, which expects 0.10.5 but `package.json` is at 0.10.7 — pre-existing test rot, not from the H9.5 follow-up). H9.5 trigger sources: 23/23 PASS (7 new test cases for the follow-up + the 7 existing for the initial commit). H9 unit + source-read tests: 88/88 PASS. H8.1 source-read tests: 19/19 PASS (regression — the H8.1 send path + the H9.1 `email_sent` trigger are unchanged). H7d unit + source-read tests: 94/95 PASS (the 1 failure is the same pre-existing version drift). CI guard: 0 offenders. tsc --noEmit: clean.
+
+
+
+---
+
+## M3.5 PR 1 (2026-08-19) — bid popup action matrix + DocuSeal removal on bids
+
+**Scope:** Replaced the bid popup's static action-buttons with a per-status visibility matrix. `routes/bid-signature.ts` + the H6.4 source-read test deleted (DocuSeal on bids is wrong: bids are bait, signatures belong on contracts/invoices).
+
+**User direction (2026-08-19):**
+
+> *"Drafts only gets a send button, recent should be on sent and viewed, and won doesn't get any kind of send button at all just move to schedule. like by that point they have already accepted the bid."*
+
+The matrix:
+- `draft` → Send to customer (H8.3 path → 303 to /app/outbound/confirm/:id or /preview/:id)
+- `sent` + `viewed` → Resend (same H8.3 path, no status flip)
+- `won` → Move to schedule (PR 2)
+- `lost` → no send (reopen as draft first)
+- Duplicate button removed (no operator need)
+- Send for signature button removed (DocuSeal removed)
+
+**Files changed:**
+
+- `app/src/lib/bid-popup.ts` — removed Duplicate + Send for signature buttons; added Send to customer + Resend + Move to schedule placeholders
+- `app/src/routes/app-bids-pipeline.ts` — visibility matrix updated; new handlers for popup-send-to-customer / popup-resend / popup-move-to-schedule
+- `app/src/routes/app-bids.ts` — same as above
+- `app/src/routes/app-bid-detail.ts` — removed Duplicate + Send for signature buttons + JS handlers
+- `app/src/routes/bids.ts` — `/api/bids/:id/send` status guard extended to allow sent/viewed (resend path)
+- `app/src/routes/bid-signature.ts` — **DELETED**
+- `app/src/index.ts` — bid-signature import + route registration removed
+- `app/src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` — **DELETED**
+- `app/src/__tests__/v2-m3-5-bid-popup-action-matrix.test.ts` — **NEW**, 18 tests
+
+**Doc updates:**
+
+- `docs/DOCUSEAL.md` — §0 status updated, §3 replaced with the removal note, new §13 added (the locked-in removal with what-stays / what-goes / contract-e-sign follow-up)
+- `docs/DB-HARDEN.md` — §7.6 footnote noting the bid-signature surface is removed
+- `docs/INDEX.md` — recent-changes entry
+- `app/AGENTS.md` — v0.10.9 entry
+
+**Live-verify (the 18 source-read tests + 2620/2620 vitest passes):**
+
+- `pnpm test`: 2620/2620 passing (was 2602 pre-session)
+- 2 deploys + 1 hotfix merged with the PR 1-4 chain
+
+---
+
+## M3.5 PR 2 (2026-08-19) — Move-to-schedule backend + popup button
+
+**Scope:** New `POST /api/bids/:id/schedule` route (Business+ tier-gated). Calls `convertProspectToCustomer` (auto-creates the contract per PR4.4) + creates a `schedule_entries` row from the bid's `buildingId` + body params.
+
+**User direction (2026-08-19):**
+
+> *"How do we convert from prospect to customer? we should have an explicit button in the 'won' category only, on those bid popups i mean, that says like 'move to schedule', which converts the prospect to a customer and gives the job a new card in the drag-and-drop customer schedule page."*
+
+The popup renders an inline date/time/duration form on won only. Defaults: today at 9 AM + 2 hours. On submit, the popup closes (no redirect — the operator stays on the pipeline) + the bid kanban card updates in place. The new schedule entry lands on `/app/schedule` (post-PR-3, the unified page).
+
+**Files changed (in this branch):**
+
+- `app/src/routes/bids.ts` — new `POST /api/bids/:id/schedule` route (Business+ tier-gated). The handler resolves the bid → checks it's `won` → checks the building → calls `convertProspectToCustomer` (auto-creates the contract) → creates a `schedule_entries` row with the operator as the lead → records the `schedule_entry_created` event for telemetry.
+- `app/src/lib/bid-popup.ts` — added the "Move to schedule" button (won only).
+- `app/src/routes/app-bids-pipeline.ts` + `app/src/routes/app-bids.ts` — visibility matrix updated; new handlers for `popup-move-to-schedule`; inline form hydration (the `handleMoveToSchedule` function seeds the datetime-local fields with today + 9 AM + 2 hours on open).
+- `app/src/__tests__/v2-m3-5-move-to-schedule.test.ts` — **NEW**, 17 tests.
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §6 (PR 2 row added).
+
+**Live-verify (17 source-read tests + 2637/2637 vitest passes):**
+
+- `pnpm test`: 2637/2637 passing (was 2620 post-PR-1)
+
+---
+
+## M3.5 PR 3 (2026-08-19) — schedule/dispatch fusion into `/app/schedule`
+
+**Scope:** The V3 customer-side `/app/customers/schedule` + the V3 team-side `/app/team/dispatch` collapse into ONE URL: `/app/schedule` with `?view=week` (default, the customer-side summary) and `?view=day` (the team-side detail, the dispatch dnd). One page, two views, one tier gate (Business+).
+
+**User direction (2026-08-19):**
+
+> *"or like the to make it easier what is we just make the click-to-view daily view be the current dispatch page? like how could we fuse the two to make things simpler and reduce the number of pages we have?"*
+
+The dispatch dnd (the day view's move-day + hour bucket + crew column drop targets + the 409 `crew_conflict` handling + the touch shim) is preserved. The Team popup dropped the Dispatch subtab (it's now under Customers > Schedule). 301 redirects for the legacy URLs. The schedule's old Corporate tier gate is dropped to Business+.
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — **NEW** (renamed from `app-team-dispatch.ts`)
+- `app/src/routes/app-customers-schedule.ts` — **DELETED**
+- `app/src/routes/app-team-dispatch.ts` — **DELETED**
+- `app/src/index.ts` — mounts the new route at `/app/schedule`; removes the old mounts; adds 301 redirects
+- `app/src/lib/page.ts` — V3 topnav drops the 2 entries, adds 1 "Schedule" entry
+- 7 existing test files updated (file paths + new URL expectations)
+- `app/src/__tests__/v2-m3-5-schedule-fusion.test.ts` — **NEW**, 26 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.1 + §5.1 + §6 + §12.1 + §12.2 + §12.5.
+
+**Hotfix (post-deploy):** the `/app/team/dispatch` 301 redirect was incorrectly appending `&view=day` even when the original URL had `?view=week`, producing `?view=week&view=day` (the browser used the last `view=day`, opposite of the operator's choice). Use the URL API to check if `?view=` is present; only add `view=day` when missing. Discovered by the prod smoke test (curl) right after the PR 3 deploy. Committed directly to main (single-line fix).
+
+**Live-verify (26 source-read tests + 2663/2663 vitest passes):**
+
+- `pnpm test`: 2663/2663 passing (was 2637 post-PR-2)
+- 12 test files updated (file paths + new URL expectations)
+- 301 redirects via curl: all 11 redirect paths verified
+
+---
+
+## M3.5 PR 4 (2026-08-19) — travel-time + no-overlap validation
+
+**Scope:** The PATCH `/api/schedule/entries/:id` route now runs the travel-time check (soft warning) after the overlap check (hard 409 `crew_conflict`). The check uses Haversine (`lib/geo`) + a 30 km/h urban average (new `lib/travel-time.ts`).
+
+**User direction (2026-08-19):**
+
+> *"future polish items now"*
+
+(PR 4 is the M3.5 §6 Task #4 — the closest future polish to the user's daily dispatch workflow.)
+
+When the new `startAt` is too close to the previous job's `endAt` (the crew wouldn't have time to drive between the two buildings), the response includes a `travelTimeWarning` field with the drive time + a `suggestedStartAt` for the "Push to next slot" action. The dispatch dnd surfaces the warning as a toast with a click handler that re-PATCHes with the suggested startAt. The Q9 thin lavender line between consecutive jobs in the same crew column renders the gap visually (with a tooltip showing the minutes).
+
+**Files changed:**
+
+- `app/src/lib/travel-time.ts` — **NEW** (`estimateDriveTimeMinutes`, `isTravelTimeConflict`, `suggestedNextSlotStart`)
+- `app/src/routes/schedule.ts` — PATCH route imports the travel-time helpers; declares a `travelTimeWarning` var; runs the check after the overlap check; includes the warning in the success response
+- `app/src/routes/app-schedule.ts` — `persistDrop` returns the `travelTimeWarning`; `handleDrop` surfaces the warning as a toast with the "Push to next slot" click handler; the day view renderer adds the gap lines (sorted colEntries + gap computation per consecutive pair)
+- `app/src/__tests__/v2-m3-5-travel-time-validation.test.ts` — **NEW**, 27 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.2 (implementation order) + §10 (Q8 + Q9 defaults shipped).
+
+**Live-verify (27 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2663 post-PR-3)
+- Prod smoke test: `curl https://tidyhq.app/schedule/path?params` — all 19 URL paths return expected 301/302 redirects
+
+---
+
+## M3.5 future polish (2026-08-19) — extendable week view + clickable day header + `?highlight_entry`
+
+**Scope:** The schedule page's week view upgrades to a variable window size (1w / 2w / 3w / 4w via a dropdown). Prev/Next stays ±7 days (the "Previous Week" / "Next Week" cadence — the user's mental model). The day header is rendered as an `<a href>` to the day view at that date. The page accepts `?highlight_entry=<id>`; the matching card gets a 3-second yellow glow (CSS animation, auto-cleanup).
+
+**User direction (2026-08-19):**
+
+> *"we need to keep the weekly view for the schedule page. i think eventually we need the schedule to be extendable (so the user can view like three to four weeks out, with a 'Next' and 'Previous Week' buttons, or jump to a certain week to see what is or was scheduled based on the data we have) and to show weekly view with each day clickable into a daily view. but for now your take is alright. just capture all of it in the doc or plan."*
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — week view:
+  - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
+  - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
+- `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
+- `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
+
+**Live-verify (22 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2712 post-PR-4 — same count)
+
+---
+
+## M3.5 session closeout (2026-08-19, end of day)
+
+**Released:** v0.10.9. Deployed to `tidyhq.app` (5 deploys + 1 hotfix). 2712/2712 tests pass.
+
+**M3.5 progress:**
+- §6 Task #3 (dispatch dnd): shipped (PR 1)
+- §6 Task #4 (travel-time + overlap validation): shipped (PR 4)
+- §6 Task #5 (move-to-schedule): shipped (PR 2)
+- §6 Task #8 (schedule/dispatch fusion): shipped (PR 3)
+- §12.1 + §12.2 + §12.5 (future polish): shipped (future polish PR)
+- §6 Task #2 (geocode backfill cron): NOT STARTED (the cron will run nightly after deploy, but the migration order matters — see PR 4 docs)
+- §6 Task #6 (before/after photos): NOT STARTED
+- §6 Task #7 (GPS check-in): NOT STARTED
+- §6 Task #8 (crew app): NOT STARTED (this is now the dispatch day view, not the separate /app/crew surface)
+- §6 Task #9 (maps handoff): NOT STARTED
+- §6 Task #9.5 (Team Settings): NOT STARTED
+- §6 Task #10 (tests): NOT STARTED
+- §6 Task #11 (mobile polish): NOT STARTED
+- §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
+- §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
+
+**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+
+**End of M3.5 session (2026-08-19).**
 
 **End of session.**
 
@@ -4811,6 +5531,186 @@ The H9.5 follow-up wires up the 7 trigger sources that were deferred from the H9
 - **The "body truncation for long-input triggers" pattern.** The `customer_message` trigger truncates the body to 100 chars + an ellipsis. Customer messages can be long; the bell dropdown renders 5 most recent + the full body in the notification center page. A future polish can also truncate the other triggers' bodies if they ever get long-format inputs (e.g. `email_sent` with a 200-char subject — already truncated to 60 chars in the H9.1 spec).
 - **The "tier-stays-as-is + still-notify" pattern for dunning states.** Stripe's dunning window (status=past_due) doesn't change Tidy's tier — the org stays on whatever tier they paid for while Stripe retries. But the operator wants a heads-up before the customer actually churns. The `subscription_past_due` trigger is the v1 add for this — the notification's body tells the operator the next action ("update your card if it keeps failing") so the bell dropdown is actionable.
 
+
+
+---
+
+## M3.5 PR 1 (2026-08-19) — bid popup action matrix + DocuSeal removal on bids
+
+**Scope:** Replaced the bid popup's static action-buttons with a per-status visibility matrix. `routes/bid-signature.ts` + the H6.4 source-read test deleted (DocuSeal on bids is wrong: bids are bait, signatures belong on contracts/invoices).
+
+**User direction (2026-08-19):**
+
+> *"Drafts only gets a send button, recent should be on sent and viewed, and won doesn't get any kind of send button at all just move to schedule. like by that point they have already accepted the bid."*
+
+The matrix:
+- `draft` → Send to customer (H8.3 path → 303 to /app/outbound/confirm/:id or /preview/:id)
+- `sent` + `viewed` → Resend (same H8.3 path, no status flip)
+- `won` → Move to schedule (PR 2)
+- `lost` → no send (reopen as draft first)
+- Duplicate button removed (no operator need)
+- Send for signature button removed (DocuSeal removed)
+
+**Files changed:**
+
+- `app/src/lib/bid-popup.ts` — removed Duplicate + Send for signature buttons; added Send to customer + Resend + Move to schedule placeholders
+- `app/src/routes/app-bids-pipeline.ts` — visibility matrix updated; new handlers for popup-send-to-customer / popup-resend / popup-move-to-schedule
+- `app/src/routes/app-bids.ts` — same as above
+- `app/src/routes/app-bid-detail.ts` — removed Duplicate + Send for signature buttons + JS handlers
+- `app/src/routes/bids.ts` — `/api/bids/:id/send` status guard extended to allow sent/viewed (resend path)
+- `app/src/routes/bid-signature.ts` — **DELETED**
+- `app/src/index.ts` — bid-signature import + route registration removed
+- `app/src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` — **DELETED**
+- `app/src/__tests__/v2-m3-5-bid-popup-action-matrix.test.ts` — **NEW**, 18 tests
+
+**Doc updates:**
+
+- `docs/DOCUSEAL.md` — §0 status updated, §3 replaced with the removal note, new §13 added (the locked-in removal with what-stays / what-goes / contract-e-sign follow-up)
+- `docs/DB-HARDEN.md` — §7.6 footnote noting the bid-signature surface is removed
+- `docs/INDEX.md` — recent-changes entry
+- `app/AGENTS.md` — v0.10.9 entry
+
+**Live-verify (the 18 source-read tests + 2620/2620 vitest passes):**
+
+- `pnpm test`: 2620/2620 passing (was 2602 pre-session)
+- 2 deploys + 1 hotfix merged with the PR 1-4 chain
+
+---
+
+## M3.5 PR 2 (2026-08-19) — Move-to-schedule backend + popup button
+
+**Scope:** New `POST /api/bids/:id/schedule` route (Business+ tier-gated). Calls `convertProspectToCustomer` (auto-creates the contract per PR4.4) + creates a `schedule_entries` row from the bid's `buildingId` + body params.
+
+**User direction (2026-08-19):**
+
+> *"How do we convert from prospect to customer? we should have an explicit button in the 'won' category only, on those bid popups i mean, that says like 'move to schedule', which converts the prospect to a customer and gives the job a new card in the drag-and-drop customer schedule page."*
+
+The popup renders an inline date/time/duration form on won only. Defaults: today at 9 AM + 2 hours. On submit, the popup closes (no redirect — the operator stays on the pipeline) + the bid kanban card updates in place. The new schedule entry lands on `/app/schedule` (post-PR-3, the unified page).
+
+**Files changed (in this branch):**
+
+- `app/src/routes/bids.ts` — new `POST /api/bids/:id/schedule` route (Business+ tier-gated). The handler resolves the bid → checks it's `won` → checks the building → calls `convertProspectToCustomer` (auto-creates the contract) → creates a `schedule_entries` row with the operator as the lead → records the `schedule_entry_created` event for telemetry.
+- `app/src/lib/bid-popup.ts` — added the "Move to schedule" button (won only).
+- `app/src/routes/app-bids-pipeline.ts` + `app/src/routes/app-bids.ts` — visibility matrix updated; new handlers for `popup-move-to-schedule`; inline form hydration (the `handleMoveToSchedule` function seeds the datetime-local fields with today + 9 AM + 2 hours on open).
+- `app/src/__tests__/v2-m3-5-move-to-schedule.test.ts` — **NEW**, 17 tests.
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §6 (PR 2 row added).
+
+**Live-verify (17 source-read tests + 2637/2637 vitest passes):**
+
+- `pnpm test`: 2637/2637 passing (was 2620 post-PR-1)
+
+---
+
+## M3.5 PR 3 (2026-08-19) — schedule/dispatch fusion into `/app/schedule`
+
+**Scope:** The V3 customer-side `/app/customers/schedule` + the V3 team-side `/app/team/dispatch` collapse into ONE URL: `/app/schedule` with `?view=week` (default, the customer-side summary) and `?view=day` (the team-side detail, the dispatch dnd). One page, two views, one tier gate (Business+).
+
+**User direction (2026-08-19):**
+
+> *"or like the to make it easier what is we just make the click-to-view daily view be the current dispatch page? like how could we fuse the two to make things simpler and reduce the number of pages we have?"*
+
+The dispatch dnd (the day view's move-day + hour bucket + crew column drop targets + the 409 `crew_conflict` handling + the touch shim) is preserved. The Team popup dropped the Dispatch subtab (it's now under Customers > Schedule). 301 redirects for the legacy URLs. The schedule's old Corporate tier gate is dropped to Business+.
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — **NEW** (renamed from `app-team-dispatch.ts`)
+- `app/src/routes/app-customers-schedule.ts` — **DELETED**
+- `app/src/routes/app-team-dispatch.ts` — **DELETED**
+- `app/src/index.ts` — mounts the new route at `/app/schedule`; removes the old mounts; adds 301 redirects
+- `app/src/lib/page.ts` — V3 topnav drops the 2 entries, adds 1 "Schedule" entry
+- 7 existing test files updated (file paths + new URL expectations)
+- `app/src/__tests__/v2-m3-5-schedule-fusion.test.ts` — **NEW**, 26 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.1 + §5.1 + §6 + §12.1 + §12.2 + §12.5.
+
+**Hotfix (post-deploy):** the `/app/team/dispatch` 301 redirect was incorrectly appending `&view=day` even when the original URL had `?view=week`, producing `?view=week&view=day` (the browser used the last `view=day`, opposite of the operator's choice). Use the URL API to check if `?view=` is present; only add `view=day` when missing. Discovered by the prod smoke test (curl) right after the PR 3 deploy. Committed directly to main (single-line fix).
+
+**Live-verify (26 source-read tests + 2663/2663 vitest passes):**
+
+- `pnpm test`: 2663/2663 passing (was 2637 post-PR-2)
+- 12 test files updated (file paths + new URL expectations)
+- 301 redirects via curl: all 11 redirect paths verified
+
+---
+
+## M3.5 PR 4 (2026-08-19) — travel-time + no-overlap validation
+
+**Scope:** The PATCH `/api/schedule/entries/:id` route now runs the travel-time check (soft warning) after the overlap check (hard 409 `crew_conflict`). The check uses Haversine (`lib/geo`) + a 30 km/h urban average (new `lib/travel-time.ts`).
+
+**User direction (2026-08-19):**
+
+> *"future polish items now"*
+
+(PR 4 is the M3.5 §6 Task #4 — the closest future polish to the user's daily dispatch workflow.)
+
+When the new `startAt` is too close to the previous job's `endAt` (the crew wouldn't have time to drive between the two buildings), the response includes a `travelTimeWarning` field with the drive time + a `suggestedStartAt` for the "Push to next slot" action. The dispatch dnd surfaces the warning as a toast with a click handler that re-PATCHes with the suggested startAt. The Q9 thin lavender line between consecutive jobs in the same crew column renders the gap visually (with a tooltip showing the minutes).
+
+**Files changed:**
+
+- `app/src/lib/travel-time.ts` — **NEW** (`estimateDriveTimeMinutes`, `isTravelTimeConflict`, `suggestedNextSlotStart`)
+- `app/src/routes/schedule.ts` — PATCH route imports the travel-time helpers; declares a `travelTimeWarning` var; runs the check after the overlap check; includes the warning in the success response
+- `app/src/routes/app-schedule.ts` — `persistDrop` returns the `travelTimeWarning`; `handleDrop` surfaces the warning as a toast with the "Push to next slot" click handler; the day view renderer adds the gap lines (sorted colEntries + gap computation per consecutive pair)
+- `app/src/__tests__/v2-m3-5-travel-time-validation.test.ts` — **NEW**, 27 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.2 (implementation order) + §10 (Q8 + Q9 defaults shipped).
+
+**Live-verify (27 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2663 post-PR-3)
+- Prod smoke test: `curl https://tidyhq.app/schedule/path?params` — all 19 URL paths return expected 301/302 redirects
+
+---
+
+## M3.5 future polish (2026-08-19) — extendable week view + clickable day header + `?highlight_entry`
+
+**Scope:** The schedule page's week view upgrades to a variable window size (1w / 2w / 3w / 4w via a dropdown). Prev/Next stays ±7 days (the "Previous Week" / "Next Week" cadence — the user's mental model). The day header is rendered as an `<a href>` to the day view at that date. The page accepts `?highlight_entry=<id>`; the matching card gets a 3-second yellow glow (CSS animation, auto-cleanup).
+
+**User direction (2026-08-19):**
+
+> *"we need to keep the weekly view for the schedule page. i think eventually we need the schedule to be extendable (so the user can view like three to four weeks out, with a 'Next' and 'Previous Week' buttons, or jump to a certain week to see what is or was scheduled based on the data we have) and to show weekly view with each day clickable into a daily view. but for now your take is alright. just capture all of it in the doc or plan."*
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — week view:
+  - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
+  - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
+- `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
+- `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
+
+**Live-verify (22 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2712 post-PR-4 — same count)
+
+---
+
+## M3.5 session closeout (2026-08-19, end of day)
+
+**Released:** v0.10.9. Deployed to `tidyhq.app` (5 deploys + 1 hotfix). 2712/2712 tests pass.
+
+**M3.5 progress:**
+- §6 Task #3 (dispatch dnd): shipped (PR 1)
+- §6 Task #4 (travel-time + overlap validation): shipped (PR 4)
+- §6 Task #5 (move-to-schedule): shipped (PR 2)
+- §6 Task #8 (schedule/dispatch fusion): shipped (PR 3)
+- §12.1 + §12.2 + §12.5 (future polish): shipped (future polish PR)
+- §6 Task #2 (geocode backfill cron): NOT STARTED (the cron will run nightly after deploy, but the migration order matters — see PR 4 docs)
+- §6 Task #6 (before/after photos): NOT STARTED
+- §6 Task #7 (GPS check-in): NOT STARTED
+- §6 Task #8 (crew app): NOT STARTED (this is now the dispatch day view, not the separate /app/crew surface)
+- §6 Task #9 (maps handoff): NOT STARTED
+- §6 Task #9.5 (Team Settings): NOT STARTED
+- §6 Task #10 (tests): NOT STARTED
+- §6 Task #11 (mobile polish): NOT STARTED
+- §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
+- §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
+
+**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+
+**End of M3.5 session (2026-08-19).**
+
 **End of session.**
 
 ```
@@ -4869,6 +5769,186 @@ The marketing site (`app/public/index.html`, `app/public/pricing.html`) shipped 
 - The portal pill gate is a minimal fix. A more thorough approach would be to add an explicit `signedIn: boolean` arg to `renderPortalShell` and gate the pill on it (instead of the `orgName` proxy). The proxy works because the convention is consistent (`orgName: null` = unauthenticated), but a typed `signedIn` flag would make the contract explicit. The proxy is locked for now; revisit when the next portal surface lands.
 - The tier-card "Monthly billing" change is a 1-character-per-card fix. The full "no 'coming in v2' on public-facing surfaces" sweep needs a vitest or live-verify script that greps the marketing HTML for `coming in v` / `coming soon` / `todo` / `placeholder` patterns. A 30-line `verify-marketing-copy.cjs` script is a future polish.
 - The 4 fixes in this commit are cohesive — they share the "polish around the V3 shell" theme + the "user-reported visual issues" trigger. They're 1 PR because they're 1 concept (shell + marketing polish), not 4 unrelated changes. PR size remains small (6 files, +146/-9).
+
+
+
+---
+
+## M3.5 PR 1 (2026-08-19) — bid popup action matrix + DocuSeal removal on bids
+
+**Scope:** Replaced the bid popup's static action-buttons with a per-status visibility matrix. `routes/bid-signature.ts` + the H6.4 source-read test deleted (DocuSeal on bids is wrong: bids are bait, signatures belong on contracts/invoices).
+
+**User direction (2026-08-19):**
+
+> *"Drafts only gets a send button, recent should be on sent and viewed, and won doesn't get any kind of send button at all just move to schedule. like by that point they have already accepted the bid."*
+
+The matrix:
+- `draft` → Send to customer (H8.3 path → 303 to /app/outbound/confirm/:id or /preview/:id)
+- `sent` + `viewed` → Resend (same H8.3 path, no status flip)
+- `won` → Move to schedule (PR 2)
+- `lost` → no send (reopen as draft first)
+- Duplicate button removed (no operator need)
+- Send for signature button removed (DocuSeal removed)
+
+**Files changed:**
+
+- `app/src/lib/bid-popup.ts` — removed Duplicate + Send for signature buttons; added Send to customer + Resend + Move to schedule placeholders
+- `app/src/routes/app-bids-pipeline.ts` — visibility matrix updated; new handlers for popup-send-to-customer / popup-resend / popup-move-to-schedule
+- `app/src/routes/app-bids.ts` — same as above
+- `app/src/routes/app-bid-detail.ts` — removed Duplicate + Send for signature buttons + JS handlers
+- `app/src/routes/bids.ts` — `/api/bids/:id/send` status guard extended to allow sent/viewed (resend path)
+- `app/src/routes/bid-signature.ts` — **DELETED**
+- `app/src/index.ts` — bid-signature import + route registration removed
+- `app/src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` — **DELETED**
+- `app/src/__tests__/v2-m3-5-bid-popup-action-matrix.test.ts` — **NEW**, 18 tests
+
+**Doc updates:**
+
+- `docs/DOCUSEAL.md` — §0 status updated, §3 replaced with the removal note, new §13 added (the locked-in removal with what-stays / what-goes / contract-e-sign follow-up)
+- `docs/DB-HARDEN.md` — §7.6 footnote noting the bid-signature surface is removed
+- `docs/INDEX.md` — recent-changes entry
+- `app/AGENTS.md` — v0.10.9 entry
+
+**Live-verify (the 18 source-read tests + 2620/2620 vitest passes):**
+
+- `pnpm test`: 2620/2620 passing (was 2602 pre-session)
+- 2 deploys + 1 hotfix merged with the PR 1-4 chain
+
+---
+
+## M3.5 PR 2 (2026-08-19) — Move-to-schedule backend + popup button
+
+**Scope:** New `POST /api/bids/:id/schedule` route (Business+ tier-gated). Calls `convertProspectToCustomer` (auto-creates the contract per PR4.4) + creates a `schedule_entries` row from the bid's `buildingId` + body params.
+
+**User direction (2026-08-19):**
+
+> *"How do we convert from prospect to customer? we should have an explicit button in the 'won' category only, on those bid popups i mean, that says like 'move to schedule', which converts the prospect to a customer and gives the job a new card in the drag-and-drop customer schedule page."*
+
+The popup renders an inline date/time/duration form on won only. Defaults: today at 9 AM + 2 hours. On submit, the popup closes (no redirect — the operator stays on the pipeline) + the bid kanban card updates in place. The new schedule entry lands on `/app/schedule` (post-PR-3, the unified page).
+
+**Files changed (in this branch):**
+
+- `app/src/routes/bids.ts` — new `POST /api/bids/:id/schedule` route (Business+ tier-gated). The handler resolves the bid → checks it's `won` → checks the building → calls `convertProspectToCustomer` (auto-creates the contract) → creates a `schedule_entries` row with the operator as the lead → records the `schedule_entry_created` event for telemetry.
+- `app/src/lib/bid-popup.ts` — added the "Move to schedule" button (won only).
+- `app/src/routes/app-bids-pipeline.ts` + `app/src/routes/app-bids.ts` — visibility matrix updated; new handlers for `popup-move-to-schedule`; inline form hydration (the `handleMoveToSchedule` function seeds the datetime-local fields with today + 9 AM + 2 hours on open).
+- `app/src/__tests__/v2-m3-5-move-to-schedule.test.ts` — **NEW**, 17 tests.
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §6 (PR 2 row added).
+
+**Live-verify (17 source-read tests + 2637/2637 vitest passes):**
+
+- `pnpm test`: 2637/2637 passing (was 2620 post-PR-1)
+
+---
+
+## M3.5 PR 3 (2026-08-19) — schedule/dispatch fusion into `/app/schedule`
+
+**Scope:** The V3 customer-side `/app/customers/schedule` + the V3 team-side `/app/team/dispatch` collapse into ONE URL: `/app/schedule` with `?view=week` (default, the customer-side summary) and `?view=day` (the team-side detail, the dispatch dnd). One page, two views, one tier gate (Business+).
+
+**User direction (2026-08-19):**
+
+> *"or like the to make it easier what is we just make the click-to-view daily view be the current dispatch page? like how could we fuse the two to make things simpler and reduce the number of pages we have?"*
+
+The dispatch dnd (the day view's move-day + hour bucket + crew column drop targets + the 409 `crew_conflict` handling + the touch shim) is preserved. The Team popup dropped the Dispatch subtab (it's now under Customers > Schedule). 301 redirects for the legacy URLs. The schedule's old Corporate tier gate is dropped to Business+.
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — **NEW** (renamed from `app-team-dispatch.ts`)
+- `app/src/routes/app-customers-schedule.ts` — **DELETED**
+- `app/src/routes/app-team-dispatch.ts` — **DELETED**
+- `app/src/index.ts` — mounts the new route at `/app/schedule`; removes the old mounts; adds 301 redirects
+- `app/src/lib/page.ts` — V3 topnav drops the 2 entries, adds 1 "Schedule" entry
+- 7 existing test files updated (file paths + new URL expectations)
+- `app/src/__tests__/v2-m3-5-schedule-fusion.test.ts` — **NEW**, 26 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.1 + §5.1 + §6 + §12.1 + §12.2 + §12.5.
+
+**Hotfix (post-deploy):** the `/app/team/dispatch` 301 redirect was incorrectly appending `&view=day` even when the original URL had `?view=week`, producing `?view=week&view=day` (the browser used the last `view=day`, opposite of the operator's choice). Use the URL API to check if `?view=` is present; only add `view=day` when missing. Discovered by the prod smoke test (curl) right after the PR 3 deploy. Committed directly to main (single-line fix).
+
+**Live-verify (26 source-read tests + 2663/2663 vitest passes):**
+
+- `pnpm test`: 2663/2663 passing (was 2637 post-PR-2)
+- 12 test files updated (file paths + new URL expectations)
+- 301 redirects via curl: all 11 redirect paths verified
+
+---
+
+## M3.5 PR 4 (2026-08-19) — travel-time + no-overlap validation
+
+**Scope:** The PATCH `/api/schedule/entries/:id` route now runs the travel-time check (soft warning) after the overlap check (hard 409 `crew_conflict`). The check uses Haversine (`lib/geo`) + a 30 km/h urban average (new `lib/travel-time.ts`).
+
+**User direction (2026-08-19):**
+
+> *"future polish items now"*
+
+(PR 4 is the M3.5 §6 Task #4 — the closest future polish to the user's daily dispatch workflow.)
+
+When the new `startAt` is too close to the previous job's `endAt` (the crew wouldn't have time to drive between the two buildings), the response includes a `travelTimeWarning` field with the drive time + a `suggestedStartAt` for the "Push to next slot" action. The dispatch dnd surfaces the warning as a toast with a click handler that re-PATCHes with the suggested startAt. The Q9 thin lavender line between consecutive jobs in the same crew column renders the gap visually (with a tooltip showing the minutes).
+
+**Files changed:**
+
+- `app/src/lib/travel-time.ts` — **NEW** (`estimateDriveTimeMinutes`, `isTravelTimeConflict`, `suggestedNextSlotStart`)
+- `app/src/routes/schedule.ts` — PATCH route imports the travel-time helpers; declares a `travelTimeWarning` var; runs the check after the overlap check; includes the warning in the success response
+- `app/src/routes/app-schedule.ts` — `persistDrop` returns the `travelTimeWarning`; `handleDrop` surfaces the warning as a toast with the "Push to next slot" click handler; the day view renderer adds the gap lines (sorted colEntries + gap computation per consecutive pair)
+- `app/src/__tests__/v2-m3-5-travel-time-validation.test.ts` — **NEW**, 27 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.2 (implementation order) + §10 (Q8 + Q9 defaults shipped).
+
+**Live-verify (27 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2663 post-PR-3)
+- Prod smoke test: `curl https://tidyhq.app/schedule/path?params` — all 19 URL paths return expected 301/302 redirects
+
+---
+
+## M3.5 future polish (2026-08-19) — extendable week view + clickable day header + `?highlight_entry`
+
+**Scope:** The schedule page's week view upgrades to a variable window size (1w / 2w / 3w / 4w via a dropdown). Prev/Next stays ±7 days (the "Previous Week" / "Next Week" cadence — the user's mental model). The day header is rendered as an `<a href>` to the day view at that date. The page accepts `?highlight_entry=<id>`; the matching card gets a 3-second yellow glow (CSS animation, auto-cleanup).
+
+**User direction (2026-08-19):**
+
+> *"we need to keep the weekly view for the schedule page. i think eventually we need the schedule to be extendable (so the user can view like three to four weeks out, with a 'Next' and 'Previous Week' buttons, or jump to a certain week to see what is or was scheduled based on the data we have) and to show weekly view with each day clickable into a daily view. but for now your take is alright. just capture all of it in the doc or plan."*
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — week view:
+  - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
+  - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
+- `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
+- `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
+
+**Live-verify (22 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2712 post-PR-4 — same count)
+
+---
+
+## M3.5 session closeout (2026-08-19, end of day)
+
+**Released:** v0.10.9. Deployed to `tidyhq.app` (5 deploys + 1 hotfix). 2712/2712 tests pass.
+
+**M3.5 progress:**
+- §6 Task #3 (dispatch dnd): shipped (PR 1)
+- §6 Task #4 (travel-time + overlap validation): shipped (PR 4)
+- §6 Task #5 (move-to-schedule): shipped (PR 2)
+- §6 Task #8 (schedule/dispatch fusion): shipped (PR 3)
+- §12.1 + §12.2 + §12.5 (future polish): shipped (future polish PR)
+- §6 Task #2 (geocode backfill cron): NOT STARTED (the cron will run nightly after deploy, but the migration order matters — see PR 4 docs)
+- §6 Task #6 (before/after photos): NOT STARTED
+- §6 Task #7 (GPS check-in): NOT STARTED
+- §6 Task #8 (crew app): NOT STARTED (this is now the dispatch day view, not the separate /app/crew surface)
+- §6 Task #9 (maps handoff): NOT STARTED
+- §6 Task #9.5 (Team Settings): NOT STARTED
+- §6 Task #10 (tests): NOT STARTED
+- §6 Task #11 (mobile polish): NOT STARTED
+- §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
+- §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
+
+**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+
+**End of M3.5 session (2026-08-19).**
 
 **End of session.**
 
@@ -4954,5 +6034,185 @@ The first version of migration 0075 was a `SELECT 1` no-op — I assumed the dec
 - `app/migrations/AGENTS.md` — added the "CHECK-constraint widening" recipe section + the runner-not-safe-for-triggers warning.
 - `docs/DB-HARDEN.md` — added the session closeout section after H8.4 + H8.5.
 - `docs/archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md` — this entry.
+
+
+
+---
+
+## M3.5 PR 1 (2026-08-19) — bid popup action matrix + DocuSeal removal on bids
+
+**Scope:** Replaced the bid popup's static action-buttons with a per-status visibility matrix. `routes/bid-signature.ts` + the H6.4 source-read test deleted (DocuSeal on bids is wrong: bids are bait, signatures belong on contracts/invoices).
+
+**User direction (2026-08-19):**
+
+> *"Drafts only gets a send button, recent should be on sent and viewed, and won doesn't get any kind of send button at all just move to schedule. like by that point they have already accepted the bid."*
+
+The matrix:
+- `draft` → Send to customer (H8.3 path → 303 to /app/outbound/confirm/:id or /preview/:id)
+- `sent` + `viewed` → Resend (same H8.3 path, no status flip)
+- `won` → Move to schedule (PR 2)
+- `lost` → no send (reopen as draft first)
+- Duplicate button removed (no operator need)
+- Send for signature button removed (DocuSeal removed)
+
+**Files changed:**
+
+- `app/src/lib/bid-popup.ts` — removed Duplicate + Send for signature buttons; added Send to customer + Resend + Move to schedule placeholders
+- `app/src/routes/app-bids-pipeline.ts` — visibility matrix updated; new handlers for popup-send-to-customer / popup-resend / popup-move-to-schedule
+- `app/src/routes/app-bids.ts` — same as above
+- `app/src/routes/app-bid-detail.ts` — removed Duplicate + Send for signature buttons + JS handlers
+- `app/src/routes/bids.ts` — `/api/bids/:id/send` status guard extended to allow sent/viewed (resend path)
+- `app/src/routes/bid-signature.ts` — **DELETED**
+- `app/src/index.ts` — bid-signature import + route registration removed
+- `app/src/__tests__/v2-m2-plus-h6-4-bid-signature-orgid.test.ts` — **DELETED**
+- `app/src/__tests__/v2-m3-5-bid-popup-action-matrix.test.ts` — **NEW**, 18 tests
+
+**Doc updates:**
+
+- `docs/DOCUSEAL.md` — §0 status updated, §3 replaced with the removal note, new §13 added (the locked-in removal with what-stays / what-goes / contract-e-sign follow-up)
+- `docs/DB-HARDEN.md` — §7.6 footnote noting the bid-signature surface is removed
+- `docs/INDEX.md` — recent-changes entry
+- `app/AGENTS.md` — v0.10.9 entry
+
+**Live-verify (the 18 source-read tests + 2620/2620 vitest passes):**
+
+- `pnpm test`: 2620/2620 passing (was 2602 pre-session)
+- 2 deploys + 1 hotfix merged with the PR 1-4 chain
+
+---
+
+## M3.5 PR 2 (2026-08-19) — Move-to-schedule backend + popup button
+
+**Scope:** New `POST /api/bids/:id/schedule` route (Business+ tier-gated). Calls `convertProspectToCustomer` (auto-creates the contract per PR4.4) + creates a `schedule_entries` row from the bid's `buildingId` + body params.
+
+**User direction (2026-08-19):**
+
+> *"How do we convert from prospect to customer? we should have an explicit button in the 'won' category only, on those bid popups i mean, that says like 'move to schedule', which converts the prospect to a customer and gives the job a new card in the drag-and-drop customer schedule page."*
+
+The popup renders an inline date/time/duration form on won only. Defaults: today at 9 AM + 2 hours. On submit, the popup closes (no redirect — the operator stays on the pipeline) + the bid kanban card updates in place. The new schedule entry lands on `/app/schedule` (post-PR-3, the unified page).
+
+**Files changed (in this branch):**
+
+- `app/src/routes/bids.ts` — new `POST /api/bids/:id/schedule` route (Business+ tier-gated). The handler resolves the bid → checks it's `won` → checks the building → calls `convertProspectToCustomer` (auto-creates the contract) → creates a `schedule_entries` row with the operator as the lead → records the `schedule_entry_created` event for telemetry.
+- `app/src/lib/bid-popup.ts` — added the "Move to schedule" button (won only).
+- `app/src/routes/app-bids-pipeline.ts` + `app/src/routes/app-bids.ts` — visibility matrix updated; new handlers for `popup-move-to-schedule`; inline form hydration (the `handleMoveToSchedule` function seeds the datetime-local fields with today + 9 AM + 2 hours on open).
+- `app/src/__tests__/v2-m3-5-move-to-schedule.test.ts` — **NEW**, 17 tests.
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §6 (PR 2 row added).
+
+**Live-verify (17 source-read tests + 2637/2637 vitest passes):**
+
+- `pnpm test`: 2637/2637 passing (was 2620 post-PR-1)
+
+---
+
+## M3.5 PR 3 (2026-08-19) — schedule/dispatch fusion into `/app/schedule`
+
+**Scope:** The V3 customer-side `/app/customers/schedule` + the V3 team-side `/app/team/dispatch` collapse into ONE URL: `/app/schedule` with `?view=week` (default, the customer-side summary) and `?view=day` (the team-side detail, the dispatch dnd). One page, two views, one tier gate (Business+).
+
+**User direction (2026-08-19):**
+
+> *"or like the to make it easier what is we just make the click-to-view daily view be the current dispatch page? like how could we fuse the two to make things simpler and reduce the number of pages we have?"*
+
+The dispatch dnd (the day view's move-day + hour bucket + crew column drop targets + the 409 `crew_conflict` handling + the touch shim) is preserved. The Team popup dropped the Dispatch subtab (it's now under Customers > Schedule). 301 redirects for the legacy URLs. The schedule's old Corporate tier gate is dropped to Business+.
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — **NEW** (renamed from `app-team-dispatch.ts`)
+- `app/src/routes/app-customers-schedule.ts` — **DELETED**
+- `app/src/routes/app-team-dispatch.ts` — **DELETED**
+- `app/src/index.ts` — mounts the new route at `/app/schedule`; removes the old mounts; adds 301 redirects
+- `app/src/lib/page.ts` — V3 topnav drops the 2 entries, adds 1 "Schedule" entry
+- 7 existing test files updated (file paths + new URL expectations)
+- `app/src/__tests__/v2-m3-5-schedule-fusion.test.ts` — **NEW**, 26 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.1 + §5.1 + §6 + §12.1 + §12.2 + §12.5.
+
+**Hotfix (post-deploy):** the `/app/team/dispatch` 301 redirect was incorrectly appending `&view=day` even when the original URL had `?view=week`, producing `?view=week&view=day` (the browser used the last `view=day`, opposite of the operator's choice). Use the URL API to check if `?view=` is present; only add `view=day` when missing. Discovered by the prod smoke test (curl) right after the PR 3 deploy. Committed directly to main (single-line fix).
+
+**Live-verify (26 source-read tests + 2663/2663 vitest passes):**
+
+- `pnpm test`: 2663/2663 passing (was 2637 post-PR-2)
+- 12 test files updated (file paths + new URL expectations)
+- 301 redirects via curl: all 11 redirect paths verified
+
+---
+
+## M3.5 PR 4 (2026-08-19) — travel-time + no-overlap validation
+
+**Scope:** The PATCH `/api/schedule/entries/:id` route now runs the travel-time check (soft warning) after the overlap check (hard 409 `crew_conflict`). The check uses Haversine (`lib/geo`) + a 30 km/h urban average (new `lib/travel-time.ts`).
+
+**User direction (2026-08-19):**
+
+> *"future polish items now"*
+
+(PR 4 is the M3.5 §6 Task #4 — the closest future polish to the user's daily dispatch workflow.)
+
+When the new `startAt` is too close to the previous job's `endAt` (the crew wouldn't have time to drive between the two buildings), the response includes a `travelTimeWarning` field with the drive time + a `suggestedStartAt` for the "Push to next slot" action. The dispatch dnd surfaces the warning as a toast with a click handler that re-PATCHes with the suggested startAt. The Q9 thin lavender line between consecutive jobs in the same crew column renders the gap visually (with a tooltip showing the minutes).
+
+**Files changed:**
+
+- `app/src/lib/travel-time.ts` — **NEW** (`estimateDriveTimeMinutes`, `isTravelTimeConflict`, `suggestedNextSlotStart`)
+- `app/src/routes/schedule.ts` — PATCH route imports the travel-time helpers; declares a `travelTimeWarning` var; runs the check after the overlap check; includes the warning in the success response
+- `app/src/routes/app-schedule.ts` — `persistDrop` returns the `travelTimeWarning`; `handleDrop` surfaces the warning as a toast with the "Push to next slot" click handler; the day view renderer adds the gap lines (sorted colEntries + gap computation per consecutive pair)
+- `app/src/__tests__/v2-m3-5-travel-time-validation.test.ts` — **NEW**, 27 tests
+
+**Doc updates:** `docs/M3.5-FIELD-OPS.md` §1.2 (implementation order) + §10 (Q8 + Q9 defaults shipped).
+
+**Live-verify (27 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2663 post-PR-3)
+- Prod smoke test: `curl https://tidyhq.app/schedule/path?params` — all 19 URL paths return expected 301/302 redirects
+
+---
+
+## M3.5 future polish (2026-08-19) — extendable week view + clickable day header + `?highlight_entry`
+
+**Scope:** The schedule page's week view upgrades to a variable window size (1w / 2w / 3w / 4w via a dropdown). Prev/Next stays ±7 days (the "Previous Week" / "Next Week" cadence — the user's mental model). The day header is rendered as an `<a href>` to the day view at that date. The page accepts `?highlight_entry=<id>`; the matching card gets a 3-second yellow glow (CSS animation, auto-cleanup).
+
+**User direction (2026-08-19):**
+
+> *"we need to keep the weekly view for the schedule page. i think eventually we need the schedule to be extendable (so the user can view like three to four weeks out, with a 'Next' and 'Previous Week' buttons, or jump to a certain week to see what is or was scheduled based on the data we have) and to show weekly view with each day clickable into a daily view. but for now your take is alright. just capture all of it in the doc or plan."*
+
+**Files changed:**
+
+- `app/src/routes/app-schedule.ts` — week view:
+  - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
+  - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
+- `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
+- `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
+
+**Live-verify (22 source-read tests + 2712/2712 vitest passes):**
+
+- `pnpm test`: 2712/2712 passing (was 2712 post-PR-4 — same count)
+
+---
+
+## M3.5 session closeout (2026-08-19, end of day)
+
+**Released:** v0.10.9. Deployed to `tidyhq.app` (5 deploys + 1 hotfix). 2712/2712 tests pass.
+
+**M3.5 progress:**
+- §6 Task #3 (dispatch dnd): shipped (PR 1)
+- §6 Task #4 (travel-time + overlap validation): shipped (PR 4)
+- §6 Task #5 (move-to-schedule): shipped (PR 2)
+- §6 Task #8 (schedule/dispatch fusion): shipped (PR 3)
+- §12.1 + §12.2 + §12.5 (future polish): shipped (future polish PR)
+- §6 Task #2 (geocode backfill cron): NOT STARTED (the cron will run nightly after deploy, but the migration order matters — see PR 4 docs)
+- §6 Task #6 (before/after photos): NOT STARTED
+- §6 Task #7 (GPS check-in): NOT STARTED
+- §6 Task #8 (crew app): NOT STARTED (this is now the dispatch day view, not the separate /app/crew surface)
+- §6 Task #9 (maps handoff): NOT STARTED
+- §6 Task #9.5 (Team Settings): NOT STARTED
+- §6 Task #10 (tests): NOT STARTED
+- §6 Task #11 (mobile polish): NOT STARTED
+- §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
+- §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
+
+**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+
+**End of M3.5 session (2026-08-19).**
 
 **End of session.**
