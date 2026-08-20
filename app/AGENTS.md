@@ -507,4 +507,19 @@ The brand is spelled **m-o-p-h-e-u-s** (h is the 4th letter). Common paths/domai
 - `github.com/tidy-test-account`
 - `tidy.code`, `tidyhq.app`
 
-The agent has typed `motheus` (h/o swapped) 3+ times across sessions. macOS APFS is case-INSENSITIVE but NOT typo-tolerant — the typo creates a new directory structure that silently swallows file writes. **Before any file write or deploy shell that touches a path, verify spelling with `grep -c motheus <path>` (must return 0).** This rule also lives in user memory (cross-session) and overrides any conflicting project memory.
+The agent has typed `motheus` (h/o swapped) 3+ times across sessions. macOS APFS is case-INSENSITIVE but NOT typo-tolerant — the typo creates a new directory structure that silently swallows file writes. **A typo dir was recreated as recently as 2026-08-20 (the bot found `/Users/mo/Documents/motheus-software/` sitting empty at session start, mtime 00:45).**
+
+**Hard guard — `app/scripts/typo-preflight.mjs`:**
+
+The script runs on every `pnpm install` (postinstall → first installs the git hook via `sh scripts/install-git-hooks.sh`, then runs preflight), `pnpm test` (pretest), `pnpm deploy` (predeploy), and (after the install step above) on `git commit`. Note: git hooks are NOT in the repo (they live outside `.git/`'s tracked tree). The hook template is committed as `app/scripts/typo-preflight.git-hook.example`; `app/scripts/install-git-hooks.sh` copies + chmods it into `.git/hooks/pre-commit`. To set up a fresh clone by hand: `sh app/scripts/install-git-hooks.sh`.
+
+It exits non-zero with a clear error if ANY of these fail:
+
+1. `pwd` or `git rev-parse --show-toplevel` contains the typo
+2. The caller's own `argv` contains the typo
+3. `/Users/mo/Documents/motheus-software/` exists (typo dir auto-created by some earlier shell invocation)
+4. Any source file (other than `app/AGENTS.md`, `docs/DB-HARDEN.md`, and the script itself) contains the bare typo word
+5. `git status --porcelain` output contains the typo in any path
+6. The repo root isn't `/Users/mo/Documents/tidy-software/tidy`
+
+**Always start a session with `pnpm preflight`** (it takes <200ms). Before any `wrangler deploy`, `git push`, file write that targets a path, or shell command that touches `Documents/`, also run `pnpm preflight`. The first check that catches a future typo is the one that saves a production-data disaster.
