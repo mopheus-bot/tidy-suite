@@ -164,7 +164,10 @@ describe('updateSeries / cancelSeries — control flow', () => {
             return {
               where(w: any) {
                 capturedWhere = w;
-                return Promise.resolve({ changes: 3 });
+                // D1's .run() returns { success, meta: { changes } }.
+                // The helper must read result.meta.changes, not
+                // result.changes (which is always undefined).
+                return Promise.resolve({ success: true, meta: { changes: 3 } });
               },
             };
           },
@@ -185,7 +188,7 @@ describe('updateSeries / cancelSeries — control flow', () => {
             capturedSet = patch;
             return {
               where(_w: any) {
-                return Promise.resolve({ changes: 0 });
+                return Promise.resolve({ success: true, meta: { changes: 0 } });
               },
             };
           },
@@ -195,5 +198,27 @@ describe('updateSeries / cancelSeries — control flow', () => {
     await cancelSeries(db, 'org-1', 'rule-1');
     expect(capturedSet.status).toBe('cancelled');
     expect(capturedSet.updatedAt).toBeInstanceOf(Date);
+  });
+
+  it('updateSeries returns 0 when meta.changes is missing (defensive default)', async () => {
+    const db = {
+      update(_t: unknown) {
+        return {
+          set(_patch: unknown) {
+            return {
+              where(_w: any) {
+                // No .meta — the helper should not throw, just
+                // return 0. This is the defensive default that
+                // keeps the route returning a 200 even when the
+                // D1 binding returns a surprising shape.
+                return Promise.resolve({});
+              },
+            };
+          },
+        };
+      },
+    } as never;
+    const changes = await updateSeries(db, 'org-1', 'rule-1', { status: 'cancelled' });
+    expect(changes).toBe(0);
   });
 });

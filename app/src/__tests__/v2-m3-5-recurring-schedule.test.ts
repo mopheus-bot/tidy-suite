@@ -341,12 +341,91 @@ describe('M3.5 §12.3 / §6 Task #12 — routes mounted in index.ts', () => {
 // =============================================================================
 
 describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
-  it('package.json version is bumped to 0.10.19', () => {
+  it('package.json version is bumped to 0.10.20', () => {
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.19');
+    expect(packageJson.version).toBe('0.10.20');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.19', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.19/);
+  it('the H7d.8 closeout chain test extends to 0.10.20', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.20/);
+  });
+});
+
+// =============================================================================
+// §10. cancelSeries / updateSeries return the real D1 row count
+//      (locked 2026-08-20 — pre-existing bug surfaced)
+// =============================================================================
+//
+// Background: the original cancelSeries helper returned `(result as ...).changes
+// ?? 0` but D1's `.run()` returns `{ success, meta: { changes, ... } }`, so
+// `.changes` was always undefined and the cancel-series toast always showed
+// "Cancelled 0 entries". The detail page already reloads on success so the
+// UX worked — but the count was a lie. The fix reads `.meta?.changes`.
+//
+// The lock-in tests below pin the helper to the real D1 response shape. If
+// a future change drops back to `result.changes` (the broken shape), these
+// tests will fail before the regression reaches production.
+
+describe('M3.5 §12.3 — cancelSeries returns the real D1 changes count', () => {
+  it('updateSeries reads result.meta.changes (D1\'s actual response shape)', () => {
+    // Must contain the real shape read: `result.meta?.changes ?? 0`.
+    // If the code regresses to `result.changes` (the bug shape), this fails.
+    // The source may be prettified across multiple lines, so use [\s\S]* for
+    // any whitespace (including newlines) between the structural pieces.
+    expect(SCHEDULE_LIB_TS).toMatch(
+      /as\s+unknown\s+as\s+[\s\S]*?\.meta\s*\?\s*\.\s*changes\s*\?\?\s*0/
+    );
+  });
+
+  it('updateSeries does NOT read .changes at the top level (the broken shape)', () => {
+    // Pre-fix bug: `result.changes ?? 0` — always undefined against D1.
+    // A regression to this shape would silently re-break the cancel toast.
+    // Block the broken shape (top-level .changes); allow the meta.changes read.
+    expect(SCHEDULE_LIB_TS).not.toMatch(
+      /\(result\s+as\s+unknown\s+as\s*\{[^}]*\}\s*\)\s*\.\s*changes\b/
+    );
+  });
+
+  it('cancelSeries delegates to updateSeries (status=cancelled)', () => {
+    expect(SCHEDULE_LIB_TS).toMatch(
+      /return\s+updateSeries\(\s*db\s*,\s*orgId\s*,\s*recurringRuleId\s*,\s*\{\s*status:\s*['"]cancelled['"]\s*\}/
+    );
+  });
+
+  it('PATCH /api/schedule/series/:ruleId returns { ok, updated } using the helper count', () => {
+    // Source guard: the route uses `await updateSeries(...)` and returns
+    // the result as `updated`. The lock-in is via shape, not behavior.
+    const SCHEDULE_ROUTES_TS = readFileSync(
+      join(import.meta.dirname, '..', 'routes', 'schedule.ts'),
+      'utf8'
+    );
+    expect(SCHEDULE_ROUTES_TS).toMatch(
+      /schedule\.patch\(\s*['"]\/series\/:ruleId['"]/
+    );
+    expect(SCHEDULE_ROUTES_TS).toMatch(
+      /const\s+changes\s*=\s*await\s+updateSeries\([\s\S]{0,200}return\s+c\.json\(\s*\{\s*ok:\s*true\s*,\s*updated:\s*changes\s*\}\s*,\s*200\s*\)/
+    );
+  });
+
+  it('DELETE /api/schedule/series/:ruleId returns { ok, cancelled } using the helper count', () => {
+    const SCHEDULE_ROUTES_TS = readFileSync(
+      join(import.meta.dirname, '..', 'routes', 'schedule.ts'),
+      'utf8'
+    );
+    expect(SCHEDULE_ROUTES_TS).toMatch(
+      /schedule\.delete\(\s*['"]\/series\/:ruleId['"]/
+    );
+    expect(SCHEDULE_ROUTES_TS).toMatch(
+      /const\s+changes\s*=\s*await\s+cancelSeries\([\s\S]{0,200}return\s+c\.json\(\s*\{\s*ok:\s*true\s*,\s*cancelled:\s*changes\s*\}\s*,\s*200\s*\)/
+    );
+  });
+
+  it('the detail page "Cancel all future" toast reads res.body.cancelled (the route response key)', () => {
+    // The toast text is 'Cancelled N entries' where N = res.body.cancelled.
+    // If the route ever renames the key, the toast would silently say
+    // "Cancelled undefined entries" — pin the client read here.
+    expect(APP_TEAM_RECURRING_DETAIL_TS).toMatch(
+      /res\.body\.cancelled/
+    );
   });
 });
