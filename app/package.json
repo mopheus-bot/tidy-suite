@@ -5,6 +5,10 @@
   "type": "module",
   "description": "Tidy — the new-age janitorial-business OS. SaaS app (v1).",
   "scripts": {
+    "preflight": "node scripts/typo-preflight.mjs",
+    "postinstall": "sh scripts/install-git-hooks.sh && node scripts/typo-preflight.mjs",
+    "predeploy": "node scripts/typo-preflight.mjs",
+    "pretest": "node scripts/typo-preflight.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy --domains tidyhq.app --domains www.tidyhq.app && node scripts/purge-cache.mjs",
     "deploy:staging": "wrangler deploy --env staging",
