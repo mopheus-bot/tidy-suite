@@ -9097,7 +9097,14 @@ export const CUSTOMERS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Outstanding invoices, active visits this week, recent comms, and top customers.' },
   { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active contracts, the at-risk (expiring in 30d) queue, and renewal proposals.' },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
-  { label: 'Schedule',            href: '/app/customers/schedule',               description: 'When visits happen. Customer-side calendar view.' },
+  // M3.5 PR 3 (2026-08-19): the schedule/dispatch fusion. The
+  // customer-side week view + the team-side day view (the dispatch
+  // dnd) collapse into ONE page at /app/schedule. The ?view=week
+  // (default) is the customer-side summary; ?view=day is the team-side
+  // detail with the drag-and-drop. The legacy /app/customers/schedule
+  // + /app/team/dispatch URLs 301 to /app/schedule (with the right
+  // view param).
+  { label: 'Schedule',            href: '/app/schedule',                            description: 'When visits happen and which crew is assigned. One page, two views (week / day).' },
   { label: 'Price Profiles',      href: '/app/prospects/profiles',               description: 'The global rate library. Shared with Prospects — for looking up our standard rate on a customer page.' },
   { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets). Shared with Prospects.' },
   { label: 'Communications',      href: '/app/customers/comms',                  description: 'Outbound emails. Threaded per-customer.' },
@@ -9107,7 +9114,7 @@ export const TEAM_SUBTABS: SubtabItem[] = [
   { label: 'Overview',   href: '/app/team',            description: "The section home. Clocked in now, this week's hours, and recent members." },
   { label: 'Roster',     href: '/app/team/roster',     description: 'Members + invites + role assignment.' },
   { label: 'Crews',      href: '/app/team/crews',      description: 'Your crew. Per-week jobs, hours, and last active.' },
-  { label: 'Dispatch',   href: '/app/team/dispatch',   description: 'Assigning crews to jobs. Team-side calendar view.' },
+
   { label: 'Timesheet',  href: '/app/team/timesheet',  description: 'Timekeeping. Clock-in / clock-out. Approval queue.' },
 ];
 

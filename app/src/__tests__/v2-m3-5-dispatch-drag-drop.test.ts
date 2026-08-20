@@ -43,7 +43,7 @@ const APP_DIR = join(import.meta.dirname, '..', '..');
 
 const SCHEDULE_TS = readFileSync(join(APP_DIR, 'src/routes/schedule.ts'), 'utf-8');
 const APP_TEAM_DISPATCH_TS = readFileSync(
-  join(APP_DIR, 'src/routes/app-team-dispatch.ts'),
+  join(APP_DIR, 'src/routes/app-schedule.ts'),
   'utf-8'
 );
 const REALTIME_CLIENT_TS = readFileSync(

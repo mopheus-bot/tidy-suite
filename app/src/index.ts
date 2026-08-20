@@ -69,8 +69,7 @@ import { schedule } from './routes/schedule';
 // Dispatch). The V2 routes are killed in this PR; the V2→V3
 // smart-redirect for /app/team/schedule (per IA-V3.md §7.2.1)
 // lives in the redirect block below.
-import appCustomersSchedule from './routes/app-customers-schedule';
-import appTeamDispatch from './routes/app-team-dispatch';
+import appSchedule from './routes/app-schedule';
 import appCrew from './routes/app-crew';
 import appCrewSignIn from './routes/app-crew-sign-in';
 import appTimesheet, { appTimesheetCsv } from './routes/timesheet';
@@ -423,8 +422,7 @@ app.route('/api/schedule', schedule);
 // redirect block below: /app/team/schedule redirects based on
 // ?customer_id (→ /app/customers/schedule) or ?crew_id (→
 // /app/team/dispatch), defaulting to the customer view.
-app.route('/app/customers/schedule', appCustomersSchedule);
-app.route('/app/team/dispatch', appTeamDispatch);
+app.route('/app/schedule', appSchedule);
 // M3 — crew landing page + sign-in. /app/crew is the magic-link
 // callback destination. /app/crew/sign-in lets a crew member
 // request a fresh sign-in link by email. Stays at /app/crew
@@ -884,9 +882,11 @@ app.get('/app/import', (c) => navRedirect(c, '/app/prospects/import'));
 // /app/schedule has no V2 query param to disambiguate from).
 // The crew surface (magic-link auth, /app/crew/*) stays at
 // /app/crew because the field worker is a different user.
-app.get('/app/schedule', (c) => navRedirect(c, '/app/customers/schedule'));
-app.get('/app/schedule/new', (c) => navRedirect(c, '/app/customers/schedule', { replaceQuery: 'new=1' }));
-app.get('/app/schedule/:id', (c) => navRedirect(c, '/app/customers/schedule', { replaceQuery: `entry=${c.req.param('id')}` }));
+// M3.5 PR 3 (2026-08-19): the V2 /app/schedule 301-redirect is
+// removed — the new /app/schedule is the V3 unified page. The V2
+// URL is now the V3 URL (no redirect needed).
+app.get('/app/schedule/new', (c) => navRedirect(c, '/app/schedule', { replaceQuery: 'new=1' }));
+app.get('/app/schedule/:id', (c) => navRedirect(c, '/app/schedule', { replaceQuery: `entry=${c.req.param('id')}` }));
 app.get('/app/timesheet', (c) => navRedirect(c, '/app/team/timesheet'));
 app.get('/app/timesheet.csv', (c) => navRedirect(c, '/app/team/timesheet.csv'));
 
@@ -917,7 +917,7 @@ app.get('/app/team/schedule', (c) => {
     rest.delete('crew_id');
     rest.set('customer', customerId);
     const qs = rest.toString();
-    return c.redirect(`/app/customers/schedule${qs ? `?${qs}` : ''}`, 301);
+    return c.redirect(`/app/schedule${qs ? `?${qs}` : ''}`, 301);
   }
   if (crewId) {
     // Crew context → dispatch view. Drop the V2 crew_id +
@@ -927,18 +927,18 @@ app.get('/app/team/schedule', (c) => {
     rest.delete('customer_id');
     rest.set('crew', crewId);
     const qs = rest.toString();
-    return c.redirect(`/app/team/dispatch${qs ? `?${qs}` : ''}`, 301);
+    return c.redirect(`/app/schedule${qs ? `?${qs}` : ''}&view=day`, 301);
   }
   // No context cue — default to the customer view. Preserve the
   // original query string as-is.
   const qs = c.req.url.split('?')[1];
-  return c.redirect(`/app/customers/schedule${qs ? `?${qs}` : ''}`, 301);
+  return c.redirect(`/app/schedule${qs ? `?${qs}` : ''}`, 301);
 });
 
 // /app/team/schedule/new — always → /app/customers/schedule?new=1
 // (default to customer context per IA-V3.md §7.2).
 app.get('/app/team/schedule/new', (c) =>
-  navRedirect(c, '/app/customers/schedule', { replaceQuery: 'new=1' })
+  navRedirect(c, '/app/schedule', { replaceQuery: 'new=1' })
 );
 
 // /app/team/schedule/:id — always → /app/customers/schedule?entry=:id
@@ -949,7 +949,40 @@ app.get('/app/team/schedule/new', (c) =>
 // already its own route above; this is just for the 32-char hex
 // entry IDs) don't accidentally match.
 app.get('/app/team/schedule/:id{[a-f0-9]{32}}', (c) =>
-  navRedirect(c, '/app/customers/schedule', { replaceQuery: `entry=${c.req.param('id')}` })
+  navRedirect(c, '/app/schedule', { replaceQuery: `entry=${c.req.param('id')}` })
+);
+
+// M3.5 PR 3 (2026-08-19) — the schedule/dispatch fusion. The V3
+// `/app/customers/schedule` (customer-side, week view) + `/app/team/dispatch`
+// (team-side, day view + dnd) collapse into ONE URL: `/app/schedule`
+// with `?view=week` (default) and `?view=day`. The legacy URLs
+// 301 to the new URL with the right view param. The query string
+// is preserved as-is (the `?entry=<id>` + `?new=1` patterns
+// carry through to the popup on the new page).
+
+// /app/customers/schedule → /app/schedule (the customer-side week view).
+// Preserves query string (the `?entry=<id>` popup pattern + the
+// `?new=1` create pattern + any customer/crew filters).
+app.get('/app/customers/schedule', (c) => {
+  const qs = c.req.url.split('?')[1];
+  return c.redirect(`/app/schedule${qs ? `?${qs}` : ''}`, 301);
+});
+app.get('/app/customers/schedule/new', (c) =>
+  navRedirect(c, '/app/schedule', { replaceQuery: 'new=1' })
+);
+app.get('/app/customers/schedule/:id{[a-f0-9]{32}}', (c) =>
+  navRedirect(c, '/app/schedule', { replaceQuery: `entry=${c.req.param('id')}` })
+);
+
+// /app/team/dispatch → /app/schedule?view=day (the team-side day view
+// + dnd). The `?view=week` variant goes to the week view. Preserved
+// query strings in both cases.
+app.get('/app/team/dispatch', (c) => {
+  const qs = c.req.url.split('?')[1];
+  return c.redirect(`/app/schedule${qs ? `?${qs}&view=day` : '?view=day'}`, 301);
+});
+app.get('/app/team/dispatch/:id{[a-f0-9]{32}}', (c) =>
+  navRedirect(c, '/app/schedule', { replaceQuery: `view=day&entry=${c.req.param('id')}` })
 );
 
 // Dashboard v2 (DASHBOARD-V2.md §PR 1) — the widget data API.

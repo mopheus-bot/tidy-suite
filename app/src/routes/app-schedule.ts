@@ -1,12 +1,12 @@
 /**
- * /app/team/dispatch — Team > Dispatch (V3 IA).
+ * /app/schedule — the unified Schedule page (V3 IA, M3.5 PR 3).
  *
- * Per IA-V3.md §3.2 + §9.5 PR-C (2026-08-14): the V2
- * `/app/team/schedule` week view splits into two V3 surfaces. This
- * is the **team-side** view — "which crew is assigned" (the schedule
- * from the crew's lens). The **customer-side** view at
- * `/app/customers/schedule` is "when visits happen" (the same data,
- * day-grouped).
+ * Per the 2026-08-19 user direction: the V3 customer-side
+ * `/app/customers/schedule` + the V3 team-side `/app/team/dispatch`
+ * collapse into ONE page. The unified URL is `/app/schedule` with
+ * `?view=week` (default, the customer-side summary) and `?view=day`
+ * (the team-side detail, the dispatch dnd). Both views render the
+ * same data (schedule_entries) — different lenses, same backend.
  *
  * v2 M3.5 (2026-08-19) — Day view + drag-and-drop.
  *
@@ -31,9 +31,11 @@
  *     + Realtime broadcast
  *
  * The popup (entry detail / create) is shared with
- * `/app/customers/schedule` via `lib/schedule-popup.ts`.
+ * `/app/customers/schedule` + `/app/team/dispatch` via `lib/schedule-popup.ts`.
  *
- * Tier-gated to Business+ per M3.5-Q12 (was Corporate-only pre-M3.5).
+ * Tier-gated to Business+ per M3.5-Q12 (was Corporate-only pre-M3.5; the
+ * schedule page's old Corporate gate is dropped per the M3.5 PR 3
+ * fusion — both views share the Business+ gate).
  */
 import { Hono } from 'hono';
 import { and, eq } from 'drizzle-orm';
@@ -53,7 +55,7 @@ import {
   SCHEDULE_STATUS_PILL,
 } from '../lib/schedule-popup';
 
-const appTeamDispatch = new Hono<{
+const appSchedule = new Hono<{
   Bindings: Env;
   Variables: { user: SessionUser | null };
 }>();
@@ -61,7 +63,7 @@ const appTeamDispatch = new Hono<{
 // IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
 // `*`) so V3 sub-paths under this surface fall through to the
 // parent's notFound handler. See IA-V3.md §14.3 for the rationale.
-appTeamDispatch.use('/', async (c, next) => {
+appSchedule.use('/', async (c, next) => {
   // IA-V3 PR-0A: pre-launch tier-gate fix (2026-08-14). Same
   // pattern as app-customers-schedule.ts — read the session from
   // the cookie and set `c.set('user', ...)` so the route handler
@@ -196,7 +198,7 @@ type ScheduleEntry = {
 // Page renderer
 // =============================================================================
 
-function renderTeamDispatchPage(opts: {
+function renderSchedulePage(opts: {
   user: SessionUser;
   org: { id: string; name: string; role: Role };
   orgs: OrgSummary[];
@@ -224,7 +226,7 @@ function renderTeamDispatchPage(opts: {
     entries, buildings, crewMembers, crews, crewFilter, fromQuery, trial,
   } = opts;
 
-  const basePath = '/app/team/dispatch';
+  const basePath = '/app/schedule';
 
   // Week view: keep the pre-M3.5 week-grid layout. Day view: each
   // entry is positioned absolutely within its crew column by start
@@ -579,7 +581,7 @@ function renderDayView(opts: {
   `;
 
   return renderShell({
-    title: `Dispatch · ${org.name}`,
+    title: `Schedule · ${org.name}`,
     body,
     env: 'signed-in',
     user,
@@ -809,7 +811,7 @@ function renderWeekView(opts: {
   `;
 
   return renderShell({
-    title: `Dispatch · ${org.name}`,
+    title: `Schedule · ${org.name}`,
     body,
     env: 'signed-in',
     user,
@@ -1221,7 +1223,7 @@ function dispatchDragDropScript(): string {
 // GET /
 // =============================================================================
 
-appTeamDispatch.get('/', async (c) => {
+appSchedule.get('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');
 
@@ -1245,7 +1247,7 @@ appTeamDispatch.get('/', async (c) => {
   if (!hasTierAtLeast(tier, 'business')) {
     return c.html(
       renderShell({
-        title: `Dispatch · ${org.name}`,
+        title: `Schedule · ${org.name}`,
         body: `
           <div class="shell" style="max-width:720px;margin:0 auto;">
             <div class="page-head" style="margin-bottom:16px;">
@@ -1255,9 +1257,9 @@ appTeamDispatch.get('/', async (c) => {
               </div>
             </div>
             ${renderUpgradeStub({
-              featureName: 'Dispatch',
+              featureName: 'Schedule',
               requiredTier: 'business',
-              pitch: "Upgrade to Business to see who's working where and dispatch jobs to your crew.",
+              pitch: "Upgrade to Business to schedule jobs, see when visits happen, and run timesheets.",
             })}
           </div>
         `,
@@ -1383,4 +1385,4 @@ appTeamDispatch.get('/', async (c) => {
   );
 });
 
-export default appTeamDispatch;
+export default appSchedule;

@@ -11,7 +11,7 @@
  *      that publishRealtimeEvent is called with type='crew_clock_in'
  *      + the right payload, after the audit log write.
  *   2. SP clock-out route (routes/sp.ts §8) — same for type='crew_clock_out'.
- *   3. Dispatch page (routes/app-team-dispatch.ts) — source-read
+ *   3. Dispatch page (routes/app-schedule.ts) — source-read
  *      assertions that the .realtime-status pill is rendered,
  *      the dispatchRealtimeScript is mounted, and the script
  *      subscribes to both event types.
@@ -30,7 +30,7 @@ const APP_DIR = join(import.meta.dirname, '..', '..');
 
 const SP_TS = readFileSync(join(APP_DIR, 'src/routes/sp.ts'), 'utf-8');
 const APP_TEAM_DISPATCH_TS = readFileSync(
-  join(APP_DIR, 'src/routes/app-team-dispatch.ts'),
+  join(APP_DIR, 'src/routes/app-schedule.ts'),
   'utf-8'
 );
 const REALTIME_CLIENT_TS = readFileSync(
@@ -123,7 +123,7 @@ describe('H5.2 — SP clock-out publishes crew_clock_out', () => {
 });
 
 // ============================================================================
-// §3. Dispatch page (routes/app-team-dispatch.ts)
+// §3. Dispatch page (routes/app-schedule.ts)
 // ============================================================================
 
 describe('H5.2 — Dispatch page renders the realtime status pill', () => {

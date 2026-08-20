@@ -48,7 +48,7 @@ import { join } from 'node:path';
 const APP_DIR = join(import.meta.dirname, '..', '..');
 
 const CUSTOMERS_SCHEDULE_TS = readFileSync(
-  join(APP_DIR, 'src/routes/app-customers-schedule.ts'),
+  join(APP_DIR, 'src/routes/app-schedule.ts'),
   'utf-8'
 );
 const REALTIME_CLIENT_TS = readFileSync(
