@@ -231,6 +231,48 @@ export interface Env {
   STRIPE_PRICE_CORPORATE?: string;
 
   // ============================================================================
+  // M3.5 geocode-backfill cron (2026-08-20) — see M3.5-FIELD-OPS.md
+  // §1.6 / §3.3 / §6 Task #2. The cron's source of truth for the
+  // provider chain configuration. Provider order is configurable via
+  // GEOCODE_PROVIDER_PRIMARY + GEOCODE_PROVIDER_FALLBACK ('mapbox'
+  // | 'nominatim'). The default chain is Mapbox → Nominatim.
+  // ============================================================================
+
+  /**
+   * Mapbox Geocoding API token. Primary provider — better US address
+   * coverage than Nominatim. Free tier is 100k req/month (way over
+   * Tidy's 212 buildings × once-a-month cadence).
+   *
+   * Set via `wrangler secret put MAPBOX_TOKEN` per docs/CLOUDFLARE.md.
+   * When unset, the cron's provider chain skips Mapbox entirely and
+   * uses Nominatim as the only provider (still safe — the chain
+   * gracefully degrades to one provider when the other is missing).
+   */
+  MAPBOX_TOKEN?: string;
+  /**
+   * Geocode provider chain order. The cron tries the PRIMARY
+   * provider first (Mapbox if MAPBOX_TOKEN is set, else Nominatim),
+   * then falls through to the FALLBACK if the primary fails. Both
+   * values must be 'mapbox' or 'nominatim'. Defaults are
+   * GEOCODE_PROVIDER_PRIMARY='mapbox' and
+   * GEOCODE_PROVIDER_FALLBACK='nominatim'.
+   */
+  GEOCODE_PROVIDER_PRIMARY?: string;
+  GEOCODE_PROVIDER_FALLBACK?: string;
+  /**
+   * Nominatim (OpenStreetMap) base URL. Default
+   * 'https://nominatim.openstreetmap.org'. Override for self-hosted
+   * Nominatim or for the test mock server.
+   */
+  GEOCODE_NOMINATIM_BASE_URL?: string;
+  /**
+   * Nominatim TOS-required contact identifier (used as the
+   * User-Agent string). Default 'operator@example.com'. Nominatim actively
+   * blocks requests with default UAs.
+   */
+  GEOCODE_NOMINATIM_CONTACT_EMAIL?: string;
+
+  // ============================================================================
   // DocuSeal (PR DocuSeal, 2026-08-12)
   // ============================================================================
 

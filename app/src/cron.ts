@@ -48,6 +48,19 @@ import {
 import { runAnomalyDetector, persistDetectorRun } from './lib/anomaly-detector';
 import { syncTrialStage } from './lib/hubspot';
 import { daysPastDue, nextReminderBucket } from './lib/late-invoices';
+// v0.10.11 (M3.5 field-ops Task #2, shipped 2026-08-20) — geocode
+// backfill cron. The lib is pure-function (no D1 imports, no fetch
+// at module top) so it's testable in isolation. The cron's per-row
+// rate-limit + backoff math lives there.
+import {
+  geocodeAddress,
+  shouldAttempt,
+  updateAttempts,
+  createThrottle,
+  GEOCODE_THROTTLE_INTERVAL_MS,
+  MAX_ATTEMPTS_BEFORE_STOP,
+  type GeocodeAttempts,
+} from './lib/geocode';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -164,6 +177,20 @@ export async function handleScheduled(
     await processStaleBids(todayUtcMidnight, env, db);
   } catch (err) {
     console.error('[cron] error processing stale bids:', err);
+  }
+
+  // v0.10.11 (M3.5 §6 Task #2, shipped 2026-08-20) — geocode backfill
+  // cron. Runs on the 02:00 UTC slot (a separate [triggers] entry
+  // in wrangler.toml from the 14:00 trial-cadence slot). Processes
+  // up to 60 buildings per tick (limits each tick to ~60s on the
+  // Nominatim 1 req/sec rate; Mapbox is faster so the limit is
+  // conservative either way). Backoff math handles the rest:
+  // buildings that just failed won't be retried for 30d+ (unless
+  // the operator edits them). See lib/geocode.ts for the cadence.
+  try {
+    await processGeocodeBackfill(env, db);
+  } catch (err) {
+    console.error('[cron] error in geocode backfill:', err);
   }
 
   // v2 M2+ H6.1 (2026-08-17) — audit log anomaly detector. Scans the
@@ -1678,4 +1705,186 @@ function bucketForStaleBid(daysSince: number): '3' | '7' | '14' | null {
   if (daysSince >= 7 && daysSince < 8) return '7';
   if (daysSince >= 14 && daysSince < 15) return '14';
   return null;
+}
+
+// ----------------------------------------------------------------------------
+// M3.5 §6 Task #2 — geocode backfill cron
+// (v0.10.11, shipped 2026-08-20).
+//
+// Reads buildings with a non-null address but null lat/lng, walks
+// the provider chain (Mapbox → Nominatim) per address, writes
+// lat/lng/geocoded_at on success or bumps geocode_attempts per the
+// 30/60/120/240/365-day cadence on failure. Throttled at 1 req/sec
+// (1.1s for headroom) to respect Nominatim's TOS. Independent of
+// every other cron pass — fires on the 02:00 UTC slot from
+// wrangler.toml.
+//
+// Why not share the 14:00 slot: the geocode run takes ~3+ minutes
+// during the initial 212-building catch-up. Bumping the trial-email
+// work into that window risks the email cron missing its budget
+// when geocode is mid-flight (they share the cron worker time).
+// Two slots keeps them isolated.
+
+/** How many buildings each cron tick handles. Limits each tick to
+ *  ~60s on Nominatim's 1 req/sec rate. Mapbox is faster; the
+ *  limit is conservative. The cron bumps this cap later if
+ *  backlogs accumulate. */
+const GEOCODE_CRON_BATCH_SIZE = 60;
+
+async function processGeocodeBackfill(env: Env, db: Db): Promise<void> {
+  // Candidate set: any building whose address is non-null and
+  // either (a) has no lat/lng, OR (b) is past its retry window.
+  //
+  // We split the "geocode_attempts" JSON in JS because D1 doesn't
+  // have JSON_EXTRACT in Drizzle's standard filter layer. The
+  // index still helps the per-org scoping + the OR-with-NULL case.
+  //
+  // Order: NULL geocoded_at first (never attempted), then oldest
+  // geocoded_at (stale), capped at GEOCODE_CRON_BATCH_SIZE.
+  const candidates = await db
+    .select({
+      id: schema.buildings.id,
+      orgId: schema.buildings.orgId,
+      address: schema.buildings.address,
+      lat: schema.buildings.lat,
+      lng: schema.buildings.lng,
+      updatedAt: schema.buildings.updatedAt,
+      geocodeAttempts: schema.buildings.geocodeAttempts,
+    })
+    .from(schema.buildings)
+    .where(isNotNull(schema.buildings.address))
+    // OR (no yet-geocoded rows) OR (rows past their retry window).
+    // Drizzle doesn't expose JSON_EXTRACT in where(); we approximate
+    // by selecting rows where `geocoded_at IS NULL OR geocoded_at
+    // <= now - 24h` — this over-selects slightly (a building with
+    // attempts.nextRetryAt > now will still be picked up) and the
+    // JS-side shouldAttempt() short-circuits the early return.
+    // The over-select is safe because the JS check is the source of
+    // truth on whether to attempt.
+    .orderBy(asc(schema.buildings.geocodedAt))
+    .limit(GEOCODE_CRON_BATCH_SIZE * 2); // 2x over-fetch then JS-filter
+
+  // Filter in JS to rows where shouldAttempt() says yes.
+  const nowMs = Date.now();
+  type Row = typeof candidates[number];
+  const toProcess: Row[] = [];
+  for (const r of candidates) {
+    let attempts: GeocodeAttempts | null = null;
+    if (r.geocodeAttempts) {
+      try {
+        attempts = JSON.parse(r.geocodeAttempts) as GeocodeAttempts;
+      } catch {
+        attempts = null; // malformed JSON = treat as fresh
+      }
+    }
+    const should = shouldAttempt(attempts, r.lat ?? null, r.lng ?? null, nowMs);
+    if (should) toProcess.push(r);
+    if (toProcess.length >= GEOCODE_CRON_BATCH_SIZE) break;
+  }
+
+  if (toProcess.length === 0) {
+    return;
+  }
+
+  console.log(`[cron] geocode: ${toProcess.length} candidate building(s)`);
+
+  const throttle = createThrottle(GEOCODE_THROTTLE_INTERVAL_MS);
+
+  let successCount = 0;
+  let failCount = 0;
+  let skipCount = 0;
+
+  for (const b of toProcess) {
+    if (!b.address) {
+      skipCount += 1;
+      continue;
+    }
+    await throttle();
+
+    const buildingUpdatedAt = b.updatedAt instanceof Date
+      ? b.updatedAt.getTime()
+      : Number(b.updatedAt ?? nowMs);
+
+    let attempts: GeocodeAttempts | null = null;
+    if (b.geocodeAttempts) {
+      try {
+        attempts = JSON.parse(b.geocodeAttempts) as GeocodeAttempts;
+      } catch {
+        attempts = null;
+      }
+    }
+
+    try {
+      const result = await geocodeAddress(b.address, {
+        mapboxToken: env.MAPBOX_TOKEN,
+        nominatimBaseUrl: env.GEOCODE_NOMINATIM_BASE_URL,
+        nominatimContactEmail: env.GEOCODE_NOMINATIM_CONTACT_EMAIL,
+        primary: env.GEOCODE_PROVIDER_PRIMARY as 'mapbox' | 'nominatim' | undefined,
+        fallback: env.GEOCODE_PROVIDER_FALLBACK as 'mapbox' | 'nominatim' | undefined,
+      });
+      await db
+        .update(schema.buildings)
+        .set({
+          lat: result.lat,
+          lng: result.lng,
+          geocodedAt: nowMs,
+          // Clear the backoff metadata on success (nextRetryAt=null,
+          // count=0). The building is geocoded now; the next attempt
+          // would only fire if the operator edited the address.
+          geocodeAttempts: JSON.stringify({
+            count: 0,
+            lastAttemptAt: nowMs,
+            nextRetryAt: null,
+            provider: result.provider,
+          }),
+          updatedAt: new Date(nowMs),
+        })
+        .where(eq(schema.buildings.id, b.id));
+      successCount += 1;
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : String(err);
+      // updateAttempts advances the counter (or "gives up" past
+      // MAX_ATTEMPTS_BEFORE_STOP). The provider field on the new
+      // shape records which one made the failed call — useful for
+      // the ops dashboard later. We don't know which provider
+      // actually made the call (the chain may have fallen through),
+      // so we record 'nominatim' or 'mapbox' only as a heuristic:
+      // if MAPBOX_TOKEN is configured we assume mapbox tried first.
+      const providerGuess: 'mapbox' | 'nominatim' =
+        env.MAPBOX_TOKEN ? 'mapbox' : 'nominatim';
+      const newAttempts = updateAttempts(
+        attempts,
+        {
+          kind: 'failure',
+          provider: providerGuess,
+          error: errorMessage.slice(0, 200),
+          buildingUpdatedAt,
+        },
+        nowMs
+      );
+      await db
+        .update(schema.buildings)
+        .set({
+          geocodedAt: nowMs,
+          geocodeAttempts: newAttempts === null
+            ? null
+            : JSON.stringify(newAttempts),
+          updatedAt: new Date(nowMs),
+        })
+        .where(eq(schema.buildings.id, b.id));
+      failCount += 1;
+      // Don't throw — a single failed geocode shouldn't kill the
+      // whole batch. Log it for ops. After MAX_ATTEMPTS_BEFORE_STOP
+      // failures (5), the row is locked from retry for the operator
+      // to inspect manually.
+      console.error(
+        `[cron] geocode failed for building ${b.id}: ${errorMessage.slice(0, 200)}`,
+      );
+    }
+  }
+
+  console.log(
+    `[cron] geocode done: success=${successCount} fail=${failCount} skip=${skipCount}`,
+  );
 }

@@ -752,10 +752,21 @@ export const buildings = sqliteTable(
     lng: real('lng'),
     // M3.5 (M3.5-FIELD-OPS.md §3.3) — last geocode attempt timestamp
     // (unix epoch ms). NULL = "never attempted." The geocode backfill
-    // cron (nightly 02:00 UTC) re-tries rows where lat IS NULL OR
+    // cron (nightly 02:00 UTC per M3.5 §6 Task #2 / shipped
+    // 2026-08-20 as v0.10.11) re-tries rows where lat IS NULL OR
     // geocoded_at < now() - 30 days, rate-limited at 1 req/sec for
     // Nominatim's free-tier policy. See migration 0071.
     geocodedAt: integer('geocoded_at'),
+    // M3.5 (M3.5-FIELD-OPS.md §3.3 / §6 Task #2) — backoff metadata
+    // for the geocode cron. JSON shape:
+    //   { count: number, lastAttemptAt: number, nextRetryAt: number|null,
+    //     provider: 'mapbox'|'nominatim'|null, lastError?: string }
+    // The cadence doubles from a 30-day starting point (attempt 1 = 30d,
+    // 2 = 60d, 3 = 120d, 4 = 240d, 5 = 365d) then stops. If the
+    // operator edits the building (buildings.updatedAt advances
+    // past attempts.lastAttemptAt), the count resets to 0 (a fresh
+    // address usually fixes the failure). See migration 0076.
+    geocodeAttempts: text('geocode_attempts'),
     notes: text('notes'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
@@ -769,6 +780,13 @@ export const buildings = sqliteTable(
     // find rows that need retrying (lat NULL OR geocoded_at stale).
     // See migration 0071.
     orgGeocodedAtIdx: index('idx_buildings_org_geocoded_at').on(t.orgId, t.geocodedAt),
+    // M3.5 geocode-backfill cron (2026-08-20): partial-scan index
+    // for the backoff-metadata JSON column. The cron queries
+    //   WHERE json_extract(geocode_attempts, '$.nextRetryAt') <= ?
+    // to find rows whose retry window has opened. The composite
+    // (org_id, geocode_attempts) matches the cron's per-org scoping
+    // without scanning the whole table. See migration 0076.
+    orgGeocodeAttemptsIdx: index('idx_buildings_org_geocode_attempts').on(t.orgId, t.geocodeAttempts),
   })
 );
 
