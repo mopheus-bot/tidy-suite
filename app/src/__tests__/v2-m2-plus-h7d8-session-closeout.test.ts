@@ -36,8 +36,8 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is bumped to 0.10.13 (was 0.9.7 after H7c.4)', () => {
-      it('the version field is "0.10.16" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron → 0.10.12 M3.5 schedule/dispatch rebuild → 0.10.13 Optimize button prod bugfix (D1 batch `this`-binding) → 0.10.14 M3.5 §12.4 polish (save-as-draft + Optimize all + multi-day range opt) → 0.10.15 M3.5 Task #6 before/after photos → 0.10.16 M3.5 §1.5 Task #7 GPS check-in + geofence + soft override)', () => {
+  describe('app/package.json — version is bumped to 0.10.17 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.10.17" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron → 0.10.12 M3.5 schedule/dispatch rebuild → 0.10.13 Optimize button prod bugfix (D1 batch `this`-binding) → 0.10.14 M3.5 §12.4 polish (save-as-draft + Optimize all + multi-day range opt) → 0.10.15 M3.5 Task #6 before/after photos → 0.10.16 M3.5 §1.5 Task #7 GPS check-in + geofence + soft override → 0.10.17 M3.5 §5.3 Task #9.5 Team Settings page)', () => {
       // v2 M2+ version chain (each closeout bumps):
       //   - 0.9.7 after H7c.4
       //   - 0.9.8 after H7d.8
@@ -57,35 +57,95 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       //   - 0.10.6 after H8 closeout (email preview)
       //   - 0.10.7 after H9 closeout (notifications)
       //   - 0.10.8 after prod-runner route fix (db:migrate:prod
-//   - 0.10.9 after M3.5 field-ops layer (4 PRs + future polish)
-//   - 0.10.10 after M3.5 Task #5 route optimization
-//     (per-crew Optimize button + 30s undo toast on the dispatch
-//     day view; lib/optimizer.ts (NN + 2-opt, "Tightest" single
-//     mode per user direction 2026-08-20); POST /api/dispatch/
-//     optimize apply + POST /api/schedule/optimize/revert undo;
-//     migration 0074 route_optimizations applied via the runner;
-//     audit_log row (action=route_optimized + symmetric
-//     route_optimization_reverted); per-entry before-snapshot in
-//     audit metadata; 30 source-read lock-in tests in
-//     v2-m3-5-route-optimization.test.ts)
-//   - 0.10.11 after M3.5 Task #2 geocode backfill cron
-//     (lib/geocode.ts — Mapbox primary + Nominatim fallback provider
-//     chain, 1.1s throttle, 30/60/120/240/365-day backoff cadence;
-//     POST-free geocode cron in cron.ts that processes up to 60
-//     buildings per 02:00 UTC tick; migration 0076 (applied via
-//     wrangler d1 execute --file= directly because the runner
-//     would skip it as the 0071 drift was already "recorded" in
-//     d1_migrations); added buildings.geocode_attempts JSON column
-//     for the backoff metadata; wrangler.toml new GEOCODE_* vars +
-//     a separate 0 2 * * * cron slot; 32 source-read lock-in tests
-//     in v2-m3-5-geocode-backfill.test.ts)
       //     now invokes scripts/idempotent-migrate.ts --remote;
       //     runner records into d1_migrations + skips already-
       //     recorded migrations — see app/migrations/AGENTS.md)
+      //   - 0.10.9 after M3.5 field-ops layer (4 PRs + future polish)
+      //   - 0.10.10 after M3.5 Task #5 route optimization
+      //     (per-crew Optimize button + 30s undo toast on the dispatch
+      //     day view; lib/optimizer.ts (NN + 2-opt, "Tightest" single
+      //     mode per user direction 2026-08-20); POST /api/dispatch/
+      //     optimize apply + POST /api/schedule/optimize/revert undo;
+      //     migration 0074 route_optimizations applied via the runner;
+      //     audit_log row (action=route_optimized + symmetric
+      //     route_optimization_reverted); per-entry before-snapshot in
+      //     audit metadata; 30 source-read lock-in tests in
+      //     v2-m3-5-route-optimization.test.ts)
+      //   - 0.10.11 after M3.5 Task #2 geocode backfill cron
+      //     (lib/geocode.ts — Mapbox primary + Nominatim fallback
+      //     provider chain, 1.1s throttle, 30/60/120/240/365-day
+      //     backoff cadence; 02:00 UTC cron slot; migration 0076
+      //     applied via wrangler d1 execute --file= directly because
+      //     the runner would skip it as the 0071 drift was already
+      //     "recorded" in d1_migrations; added buildings.geocode_attempts
+      //     JSON column for the backoff metadata; 48 source-read
+      //     lock-in tests in v2-m3-5-geocode-backfill.test.ts)
+      //   - 0.10.12 after M3.5 schedule/dispatch rebuild
+      //     (per-crew Optimize button + 30s undo toast on the
+      //     dispatch day view; renderWeekView rebuilt from V3
+      //     PR-C canonical customer-week shape per
+      //     IA-V3 §3.2 + §9.5 PR-C — columns=days, cells=stacked
+      //     entry cards, no crew columns; the missing Team >
+      //     Dispatch subtab restored; new ?view=day active-state
+      //     tiebreaker on the topnav; 11 + 9 source-read lock-in
+      //     tests in v2-m3-5-schedule-week-view-shapes.test.ts +
+      //     v2-m3-5-dispatch-subtab-restore.test.ts)
+      //   - 0.10.13 after M3.5 Optimize button prod bugfix
+      //     (D1 batch `this`-binding: the route extracted
+      //     `c.env.DB.batch` into a variable and called it as a
+      //     free function — D1's `batch()` reads `this.alwaysPrimarySession`
+      //     internally and crashed; fix: call as a method
+      //     `c.env.DB.batch(preparedStatements)` where each
+      //     statement is a D1PreparedStatement from
+      //     `c.env.DB.prepare(sql).bind(...params)`; 5 lock-in tests
+      //     in v2-m3-5-route-optimization.test.ts §7)
+      //   - 0.10.14 after M3.5 §12.4 polish — save-as-draft
+      //     preview modal + Optimize all + multi-day range opt
+      //     (per-crew Optimize button becomes a Preview button
+      //     that opens a modal with the proposed order + savings
+      //     estimate + per-job delta table; day-header "Optimize
+      //     all crews" button loops every crew with ≥2 jobs;
+      //     POST /api/schedule/optimize/range accepts
+      //     {crewId, fromDate, days} (default 3, max 7);
+      //     migration 0077 adds route_optimizations.range_days;
+      //     19 source-read lock-in tests in
+      //     v2-m3-5-route-optimization.test.ts §8)
+      //   - 0.10.15 after M3.5 Task #6 before/after photos
+      //     (new tidy-job-photos R2 bucket + Worker-proxy upload
+      //     flow; 7 new routes + migration 0078 (job_photos.status
+      //     + composite index); entry popup Photos section with
+      //     getUserMedia camera on mobile + file input on desktop
+      //     + lightbox; dispatch board photo-count badge updated
+      //     via realtime event; soft warning on /complete when
+      //     org.features.photos_required=true AND required kinds
+      //     missing — returns 200 + photosMissingWarning field,
+      //     NEVER blocks per §1.4 "Available by default, required
+      //     on request"; 49 source-read lock-in tests in
+      //     v2-m3-5-job-photos.test.ts)
+      //   - 0.10.16 after M3.5 Task #7 GPS check-in
+      //     (geofence_radius_m + Haversine + clock-in flow +
+      //     soft-override; POST /api/crew/clock-in wires
+      //     org.features.gps_required; NEW POST
+      //     /api/crew/clock-in/override validates the soft-override
+      //     token; locked-in SQLite JSON boolean coercion in
+      //     safeParseOrgFeatures so features.photos_required === true
+      //     works after a JSON read; dispatch board renders a
+      //     green/yellow/red GPS badge per entry card; 32 source-read
+      //     lock-in tests in v2-m3-5-gps-check-in.test.ts)
+      //   - 0.10.17 after M3.5 Task #9.5 Team Settings page
+      //     (per-org admin surface for the strict-policy toggles —
+      //     photos required, GPS required, clock-in lead-only;
+      //     new /app/team/settings page + PATCH /api/team/settings
+      //     endpoint; the greyed-out UX pattern from TIER-AUDIT.md
+      //     §2.4 — every toggle visible to every tier, non-Business
+      //     renders the upgrade-stub; new 'team.settings.update'
+      //     capability (owner + admin only); new 'org_features_updated'
+      //     realtime event; 24 source-read lock-in tests in
+      //     v2-m3-5-team-settings.test.ts)
       //
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.16');
+      expect(packageJson.version).toBe('0.10.17');
     });
   });
 

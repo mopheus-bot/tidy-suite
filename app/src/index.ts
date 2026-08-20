@@ -122,6 +122,16 @@ import appCustomersContracts from './routes/app-customers-contracts';
 import appTeamOverview from './routes/app-team-overview';
 import apiTeamClockStatus from './routes/api-team-clock-status';
 import appTeamRoster from './routes/app-team-roster';
+// v2 M3.5 §5.3 — Team Settings page (Task #9.5, shipped 2026-08-20).
+// Per-org admin surface for every strict-policy toggle (photos
+// required, GPS required, clock-in lead-only). The greyed-out UX
+// pattern (TIER-AUDIT.md §2.4): every toggle is visible to every
+// tier; non-Business renders the upgrade-stub instead of the form.
+// The backend route (api-team-settings.ts) enforces the same
+// requireTier('business') + requireCapability('team.settings.update')
+// pair, so the visual gate is paired with the API gate.
+import appTeamSettings from './routes/app-team-settings';
+import apiTeamSettings from './routes/api-team-settings';
 // IA-V3 PR-F (2026-08-14): the Crews subtab ships a real page.
 // Read-only directory of crew members (members.type='crew') with
 // per-week activity. See app-team-crews.ts for the full spec.
@@ -582,6 +592,9 @@ app.route('/app/api/team/clock-status', apiTeamClockStatus);
 import apiTeamActivity from './routes/api-team-activity';
 app.route('/app/api/team/activity', apiTeamActivity);
 app.route('/app/team/roster', appTeamRoster);
+// v2 M3.5 §5.3 / Task #9.5 — Team Settings page + backend route.
+app.route('/app/team/settings', appTeamSettings);
+app.route('/api/team/settings', apiTeamSettings);
 // v2 M2+ H3a (2026-08-16) — Activity page. /app/team/activity
 // is the per-org event feed (usageEvents + auditLog +
 // service_provider_audit_log merged). Filter bar + table +

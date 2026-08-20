@@ -9132,6 +9132,15 @@ export const TEAM_SUBTABS: SubtabItem[] = [
     matchesPrefix: '/app/schedule',
     description: 'The dispatch board. Crew-grouped hour grid + Optimize + the drop-to-assign-crew drag-and-drop.' },
   { label: 'Timesheet',  href: '/app/team/timesheet',  description: 'Timekeeping. Clock-in / clock-out. Approval queue.' },
+  // v2 M3.5 §5.3 / Task #9.5 (2026-08-20) — Team Settings.
+  // Per-org admin surface for the strict-policy toggles (photos
+  // required, GPS required, clock-in lead-only). Business+ tier
+  // gated at the route layer; lower tiers see the upgrade-stub.
+  // matchesPrefix is the bare /app/team/settings (no sub-paths).
+  { label: 'Settings',
+    href: '/app/team/settings',
+    matchesPrefix: '/app/team/settings',
+    description: 'Per-org strict-policy toggles. Photos required, GPS required, clock-in lead-only.' },
 ];
 
 /** Look up the subtab list for a given parent tab. */
