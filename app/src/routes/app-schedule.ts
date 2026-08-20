@@ -672,7 +672,7 @@ function renderDayView(opts: {
 }
 
 // -----------------------------------------------------------------------------
-// Week view (legacy — kept for the users who prefer the at-a-glance 7-day view)
+// Week view — the customer-side weekly summary (M3.5 task 5 / 2026-08-20 fix)
 // -----------------------------------------------------------------------------
 
 function renderWeekView(opts: {
@@ -699,19 +699,26 @@ function renderWeekView(opts: {
   const {
     user, org, orgs, currentPath, basePath,
     weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
-    entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
+    entries, buildings, crewMembers, crewFilter, fromQuery, weeks, highlightEntry, trial,
   } = opts;
 
-  // M3.5 future polish 12.1 (2026-08-19) — extendable week view.
-  // The window is `weeks` 7-day blocks starting from weekStart. The
-  // default is 1 week (backwards-compatible). The operator can pick
-  // up to 4 weeks (the user-stated max). The week grid renders
-  // `weeks * 7` day columns. No drag-and-drop on the week view
-  // (per the existing design — the day view is the assignment
-  // surface).
-  const totalDays = weeks * 7;
+  // Per the 2026-08-20 fix: the V3 week view is CUSTOMER-GROUPED
+  // (columns = days, cells = stacked entry cards). NO crew columns.
+  // The crew is shown per-card on the entry itself (text label only;
+  // crew *assignment* is the day-view's job). The drag-and-drop is
+  // across day-columns: drop a card on another day → PATCH the
+  // entry's startAt (preserves duration). Server enforces overlap
+  // (409 → revert + toast).
+  // (Note: the `crews` prop is intentionally unused on the week view —
+  // week shows customer visits, day view shows crew assignment. The
+  // unused prop is preserved in the opts signature for future-proofing
+  // the caller; it would be type-checked as a compile warning if we
+  // opted into noUnusedParameters.)
+  // `crews` unused by design (week = customer; day = crew dispatch).
+
+  // Group entries by day (UTC).
   const days: Array<{ date: Date; entries: ScheduleEntry[] }> = [];
-  for (let i = 0; i < totalDays; i++) {
+  for (let i = 0; i < weeks * 7; i++) {
     const dayDate = new Date(weekStart);
     dayDate.setUTCDate(weekStart.getUTCDate() + i);
     const dayStart = dayDate.getTime();
@@ -725,68 +732,63 @@ function renderWeekView(opts: {
   const todayStart = new Date(todayMs);
   todayStart.setUTCHours(0, 0, 0, 0);
 
-  const crewHeaderCells = crewMembers.map(
-    (c) => `<div class="crew-col-header">${escape(c.name)}</div>`
-  ).join('');
+  const crewOptions = [
+    `<option value="">All crew</option>`,
+    ...crewMembers.map(
+      (c) => `<option value="${escapeAttr(c.id)}" ${c.id === crewFilter ? 'selected' : ''}>${escape(c.name)}</option>`
+    ),
+  ].join('');
 
-  const dayRows = days.map(({ date, entries: dayEntries }) => {
+  const dayColumns = days.map(({ date, entries: dayEntries }) => {
     const isToday = date.getTime() === todayStart.getTime();
-    const cells = crewMembers.map((c) => {
-      const crewDayEntries = dayEntries.filter((e) => e.crewUserId === c.id);
-      if (crewDayEntries.length === 0) {
-        return `<div class="crew-cell crew-cell-empty">—</div>`;
-      }
-      const cards = crewDayEntries.map((e) => {
-        const pill = SCHEDULE_STATUS_PILL[e.status] ?? SCHEDULE_STATUS_PILL.scheduled!;
-        const displayName = `${e.buildingName} · ${formatTime(e.startAt)}`;
-        const startLocal = formatDateTimeLocal(e.startAt);
-        const endLocal = formatDateTimeLocal(e.endAt);
-        return `
-          <div class="entry-card status-${e.status}${highlightEntry && e.id === highlightEntry ? ' highlight' : ''}" data-entity-card="scheduleEntry" data-entity-id="${escapeAttr(e.id)}"
-               data-entity-name="${escapeAttr(displayName)}"
-               data-entity-buildingId="${escapeAttr(e.buildingId)}"
-               data-entity-buildingName="${escapeAttr(e.buildingName)}"
-               data-entity-crewUserId="${escapeAttr(e.crewUserId)}"
-               data-entity-crewName="${escapeAttr(e.crewName)}"
-               data-entity-startAt="${escapeAttr(String(e.startAt))}"
-               data-entity-endAt="${escapeAttr(String(e.endAt))}"
-               data-entity-startAtLocal="${escapeAttr(startLocal)}"
-               data-entity-endAtLocal="${escapeAttr(endLocal)}"
-               data-entity-status="${escapeAttr(e.status)}"
-               data-entity-notes="${escapeAttr(e.notes ?? '')}">
-            <div class="entry-time">${escape(formatTime(e.startAt))}–${escape(formatTime(e.endAt))}</div>
-            <div class="entry-building">${escape(e.buildingName)}</div>
-            <div class="entry-pill" style="background:${pill.bg};color:${pill.fg};">${escape(pill.label)}</div>
-          </div>`;
-      }).join('');
-      return `<div class="crew-cell">${cards}</div>`;
-    }).join('');
-
-    const dayAnchor = basePath + `?date=${isoDateUtc(date.getTime())}`;
+    const cards = dayEntries.length === 0
+      ? `<div class="week-day-empty">No jobs</div>`
+      : dayEntries.map((e) => {
+          const pill = SCHEDULE_STATUS_PILL[e.status] ?? SCHEDULE_STATUS_PILL.scheduled!;
+          const displayName = `${e.buildingName} \u00b7 ${formatTime(e.startAt)}`;
+          const startLocal = formatDateTimeLocal(e.startAt);
+          const endLocal = formatDateTimeLocal(e.endAt);
+          return `
+            <div class="week-entry-card status-${e.status}${highlightEntry && e.id === highlightEntry ? ' highlight' : ''}" data-entity-card="scheduleEntry" data-entity-id="${escapeAttr(e.id)}"
+                 data-entity-name="${escapeAttr(displayName)}"
+                 data-entity-buildingId="${escapeAttr(e.buildingId)}"
+                 data-entity-buildingName="${escapeAttr(e.buildingName)}"
+                 data-entity-crewUserId="${escapeAttr(e.crewUserId)}"
+                 data-entity-crewName="${escapeAttr(e.crewName)}"
+                 data-entity-startAt="${escapeAttr(String(e.startAt))}"
+                 data-entity-endAt="${escapeAttr(String(e.endAt))}"
+                 data-entity-startAtLocal="${escapeAttr(startLocal)}"
+                 data-entity-endAtLocal="${escapeAttr(endLocal)}"
+                 data-entity-status="${escapeAttr(e.status)}"
+                 data-entity-notes="${escapeAttr(e.notes ?? '')}"
+                 draggable="true" data-drag-source="1">
+              <div class="entry-time">${escape(formatTime(e.startAt))}\u2013${escape(formatTime(e.endAt))}</div>
+              <div class="entry-building">${escape(e.buildingName)}</div>
+              <div class="entry-crew">${escape(e.crewName)}</div>
+              <div class="entry-pill" style="background:${pill.bg};color:${pill.fg};">${escape(pill.label)}</div>
+            </div>`;
+        }).join('');
     return `
-      <div class="day-row ${isToday ? 'day-row-today' : ''}">
-        <div class="day-label">
-          <div class="day-name">${escape(DAY_NAMES[date.getUTCDay()]!)}</div>
-          <div class="day-date"><a href="${dayAnchor}" style="color:inherit;text-decoration:none;">${date.getUTCDate()}</a></div>
-          ${isToday ? '<div class="day-today-badge">Today</div>' : ''}
+      <div class="week-day-column ${isToday ? 'week-day-today' : ''}" data-entity-week-day="${escapeAttr(isoDateUtc(date.getTime()))}" data-drop-target="1" data-day-ms="${date.getTime()}">
+        <div class="week-day-header">
+          <div class="week-day-name">${escape(DAY_NAMES[date.getUTCDay()]!)}</div>
+          <div class="week-day-date">${date.getUTCDate()}</div>
+          ${isToday ? '<div class="week-day-today-badge">Today</div>' : ''}
         </div>
-        ${cells}
+        <div class="week-day-entries">${cards}</div>
       </div>`;
   }).join('');
 
-  // Grid uses a CSS grid with 1 (day label) + N (crews) columns.
-  const gridTemplateColumns = `120px repeat(${crewMembers.length}, minmax(0, 1fr))`;
-
   const body = `
-    <div class="shell dispatch-shell">
+    <div class="shell schedule-shell">
       <div class="page-head" style="margin-bottom:16px;">
         <div>
-          <span class="eyebrow">Team</span>
-          <h1 style="margin-top:8px;">Dispatch</h1>
-          <p class="page-sub">${entries.length === 0 ? 'See who is working where.' : entries.length + ' ' + (entries.length === 1 ? 'job' : 'jobs') + ' this week across ' + crewMembers.length + ' ' + (crewMembers.length === 1 ? 'crew member' : 'crew members') + '.'}</p>
+          <span class="eyebrow">Customers</span>
+          <h1 style="margin-top:8px;">Schedule</h1>
+          <p class="page-sub">${entries.length === 0 ? 'When your visits happen.' : `${entries.length} ${entries.length === 1 ? 'job' : 'jobs'} this week.`}</p>
         </div>
         <div class="action-bar">
-          <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
+          <a class="btn btn-ghost" href="${basePath}?view=day${fromQuery != null ? `&date=${escapeAttr(isoDateUtc(fromQuery))}` : ''}" style="margin-right:8px;">Day view</a>
           <a class="btn btn-primary" href="${basePath}?new=1" data-entity-new="scheduleEntry">+ New entry</a>
         </div>
       </div>
@@ -795,57 +797,33 @@ function renderWeekView(opts: {
         <div class="cream-card-sm" style="margin-bottom:16px;">
           <div class="filter-bar">
             <div class="week-nav">
-              <a class="btn btn-ghost btn-icon" href="${basePath}?view=week&from=${prevWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}${'&weeks=' + weeks}" aria-label="Previous week">‹</a>
+              <a class="btn btn-ghost btn-icon" href="${basePath}?from=${prevWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}&weeks=${weeks}" aria-label="Previous week">\u2039</a>
               <div class="week-range">${escape(formatWeekRange(weekStart, weekEnd))}</div>
-              <a class="btn btn-ghost btn-icon" href="${basePath}?view=week&from=${nextWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}${'&weeks=' + weeks}" aria-label="Next week">›</a>
-              <a class="btn btn-ghost btn-today" href="${basePath}?view=week&weeks=${weeks}">This week</a>
-              <a class="btn btn-ghost" href="${basePath}?weeks=${weeks}">Day view</a>
-              <select class="weeks-select" aria-label="Window size" onchange="window.location.href = this.value;">
-                <option value="${basePath}?view=week&weeks=1${fromQuery !== null ? `&from=${fromQuery}` : ''}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}"${weeks === 1 ? ' selected' : ''}>1 week</option>
-                <option value="${basePath}?view=week&weeks=2${fromQuery !== null ? `&from=${fromQuery}` : ''}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}"${weeks === 2 ? ' selected' : ''}>2 weeks</option>
-                <option value="${basePath}?view=week&weeks=3${fromQuery !== null ? `&from=${fromQuery}` : ''}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}"${weeks === 3 ? ' selected' : ''}>3 weeks</option>
-                <option value="${basePath}?view=week&weeks=4${fromQuery !== null ? `&from=${fromQuery}` : ''}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}"${weeks === 4 ? ' selected' : ''}>4 weeks</option>
-              </select>
-              <form method="get" action="${basePath}" class="week-jump">
-                <input type="hidden" name="view" value="week" />
-                <input type="hidden" name="weeks" value="${weeks}" />
-                ${crewFilter ? `<input type="hidden" name="crew" value="${escapeAttr(crewFilter)}" />` : ''}
-                <input type="date" name="jump" class="week-jump-date" aria-label="Jump to date" />
-                <button type="submit" class="btn btn-ghost btn-tiny">Go</button>
-              </form>
+              <a class="btn btn-ghost btn-icon" href="${basePath}?from=${nextWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}&weeks=${weeks}" aria-label="Next week">\u203a</a>
+              <a class="btn btn-ghost btn-today" href="${basePath}${crewFilter ? `?crew=${escapeAttr(crewFilter)}` : ''}&weeks=${weeks}">Today</a>
             </div>
-            ${crews.length > 0 ? `
-            <form method="get" action="${basePath}" class="dispatch-crew-filter">
-              <input type="hidden" name="view" value="week" />
-              <label for="dispatch-crew-select" class="dispatch-crew-filter-label">Filter by crew</label>
-              <select id="dispatch-crew-select" name="crew" class="dispatch-crew-select" onchange="this.form.submit()">
-                <option value="">All crews</option>
-                ${crews.map((c) => `<option value="${escapeAttr(c.id)}"${c.id === crewFilter ? ' selected' : ''}>${escape(c.name)}</option>`).join('')}
-              </select>
-              ${crewFilter ? `<a class="dispatch-crew-clear" href="${basePath}?view=week">Clear</a>` : ''}
-              ${fromQuery !== null ? `<input type="hidden" name="from" value="${fromQuery}" />` : ''}
+            <form class="week-crew-filter" method="get" action="${basePath}">
+              <input type="hidden" name="from" value="${fromQuery ?? escapeAttr(isoDateUtc(todayMs))}" />
+              <input type="hidden" name="weeks" value="${weeks}" />
+              <label class="muted" for="week-crew-filter">Crew:</label>
+              <select class="form-select" id="week-crew-filter" name="crew" onchange="this.form.submit()">${crewOptions}</select>
             </form>
-            ` : ''}
           </div>
         </div>
 
         <div class="cream-card week-card">
-          ${crewMembers.length === 0 ? `
-            <div style="padding:32px;text-align:center;color: #4a4458;">
-              No crew members yet. <a href="/app/team/roster?invite=1" style="color:var(--primary);">Invite your first crew member →</a>
-            </div>
-          ` : `
-            <div class="dispatch-grid" style="grid-template-columns:${escapeAttr(gridTemplateColumns)};">
-              <div class="crew-col-header crew-col-header-spacer"></div>
-              ${crewHeaderCells}
-              ${dayRows}
-            </div>
-          `}
+          <div class="week-grid">
+            ${dayColumns}
+          </div>
         </div>
 
         ${buildings.length === 0 ? `
           <div class="cream-card-sm" style="margin-top:16px;text-align:center;">
-            <p class="muted" style="margin:0;">You need at least one building before you can dispatch a job. <a href="/app/customers/list?new=1" style="color:var(--primary);">Add a customer (with a building) →</a></p>
+            <p class="muted" style="margin:0;">You need at least one building before you can schedule a job. <a href="/app/customers/list?new=1" style="color:var(--primary);">Add a customer (with a building) \u2192</a></p>
+          </div>
+        ` : crewMembers.length === 0 ? `
+          <div class="cream-card-sm" style="margin-top:16px;text-align:center;">
+            <p class="muted" style="margin:0;">You need at least one crew member before you can schedule. <a href="/app/team/roster?invite=1" style="color:var(--primary);">Invite crew \u2192</a></p>
           </div>
         ` : ''}
       </div>
@@ -858,100 +836,139 @@ function renderWeekView(opts: {
     }))}
 
     <style>
-      .dispatch-shell { max-width: 1600px; margin: 0 auto; }
-      .filter-bar { margin-bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .schedule-shell { max-width: 1400px; margin: 0 auto; }
+      .filter-bar { margin-bottom: 0; }
       .week-card { padding: 0; overflow: hidden; }
       .week-nav { display: flex; align-items: center; gap: 8px; }
       .week-range { font-size: 16px; font-weight: 500; min-width: 180px; text-align: center; color: var(--ink); }
-      .btn-icon { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; border-radius: 8px; }
+      .btn-icon {
+        width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+        font-size: 18px; line-height: 1; border-radius: 8px;
+      }
       .btn-today { font-size: 13px; }
-      .dispatch-crew-filter { display: flex; align-items: center; gap: 8px; margin: 0; }
-      .dispatch-crew-filter-label { font-size: 12px; font-weight: 500; color: var(--ink-soft, #5e5469); text-transform: uppercase; letter-spacing: 0.06em; }
-      .dispatch-crew-select { font-family: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(102, 51, 153, 0.30); background: var(--paper, #F5EFE6); color: var(--ink, #241538); cursor: pointer; }
-      .dispatch-crew-select:focus { outline: none; border-color: var(--primary, #663399); box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15); }
-      .dispatch-crew-clear { font-size: 12px; color: var(--ink-soft, #5e5469); text-decoration: underline; }
-
-      .dispatch-grid { display: grid; grid-auto-rows: minmax(120px, auto); gap: 0; }
-      .crew-col-header { padding: 12px 14px 10px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; text-align: center; position: sticky; top: 0; z-index: 1; }
-      .crew-col-header-spacer { background: rgba(102, 51, 153, 0.10); }
-      .day-row { display: contents; }
-      .day-row .day-label { padding: 12px 14px 10px; background: var(--paper); border-right: 1px solid rgba(0, 0, 0, 0.06); border-bottom: 1px solid rgba(0, 0, 0, 0.06); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 120px; }
-      .day-row-today .day-label { background: rgba(167, 139, 250, 0.10); box-shadow: inset 3px 0 0 var(--primary); }
-      .day-row .day-label .day-name { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; }
-      .day-row .day-label .day-date { font-size: 22px; font-weight: 600; color: var(--ink); font-family: 'Fraunces', Georgia, serif; line-height: 1; }
-      .day-row .day-label .day-today-badge { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; background: var(--primary); color: #fff; padding: 3px 10px; border-radius: 999px; margin-left: auto; }
-      .crew-cell { padding: 8px; border-right: 1px solid rgba(0, 0, 0, 0.06); border-bottom: 1px solid rgba(0, 0, 0, 0.06); display: flex; flex-direction: column; gap: 6px; background: var(--paper); min-height: 120px; }
-      .day-row-today .crew-cell { background: rgba(167, 139, 250, 0.04); }
-      .crew-cell-empty { color: #4a4458; text-align: center; font-size: 18px; align-items: center; justify-content: center; }
-
-      .entry-card { display: block; background: #fff; border: 1px solid rgba(0, 0, 0, 0.10); border-radius: 10px; padding: 8px 10px; text-decoration: none; color: var(--ink); transition: background 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease; }
-      .entry-card:hover { background: rgba(167, 139, 250, 0.10); border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
-      /* M3.5 future polish 12.5 (2026-08-19) — the highlight class
-         is applied to the entry card matching ?highlight_entry=<id>.
-         The 3-second yellow glow fades back to the usual card style.
-         The JS removes the class after the animation ends so the DOM
-         doesn't accumulate state. */
-      .entry-card.highlight { animation: highlight-pulse 3s ease-out 1; box-shadow: 0 0 0 3px rgba(232, 184, 71, 0.45), 0 0 16px 4px rgba(232, 184, 71, 0.30); border-color: #E8B847; background: rgba(232, 184, 71, 0.10); }
-      @keyframes highlight-pulse { 0% { transform: scale(1.05); box-shadow: 0 0 0 4px rgba(232, 184, 71, 0.55), 0 0 24px 6px rgba(232, 184, 71, 0.45); } 100% { transform: scale(1); box-shadow: 0 0 0 3px rgba(232, 184, 71, 0.45), 0 0 16px 4px rgba(232, 184, 71, 0.30); } }
-      /* M3.5 future polish 12.2 (2026-08-19) — clickable day header.
-         The day header is wrapped in an <a href> to the day view at
-         that date. The hover state + cursor pointer signal that
-         it's clickable. The day body (the entry cards) keeps its
-         existing click-to-open-entry behavior. */
-      .day-label .day-date a { display: inline-block; padding: 2px 6px; border-radius: 6px; transition: background 120ms ease; }
-      .day-label .day-date a:hover { background: rgba(167, 139, 250, 0.15); }
-      .entry-card.status-cancelled { opacity: 0.5; }
-      .entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
-      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #4a4458; margin-bottom: 4px; }
-      .entry-building { font-size: 14px; font-weight: 500; margin-bottom: 4px; line-height: 1.2; }
-      .entry-pill { display: inline-block; font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 10px; font-weight: 500; letter-spacing: 0.10em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
-
-      .schedule-entry-popup-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
-      .schedule-entry-popup-when { font-family: 'Fraunces', Georgia, serif; font-size: 18px; font-weight: 500; color: var(--ink); letter-spacing: -0.01em; }
-      .schedule-entry-popup-status-wrap { display: inline-flex; align-items: center; gap: 6px; }
-      .schedule-entry-popup-status { display: inline-block; font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; }
-      .schedule-entry-popup-status.scheduled { background: rgba(167, 139, 250, 0.40); color: #3d1a7a; }
-      .schedule-entry-popup-status.in_progress { background: rgba(232, 184, 71, 0.40); color: #7A5C0F; }
-      .schedule-entry-popup-status.completed { background: rgba(111, 191, 115, 0.40); color: #1f5a2a; }
-      .schedule-entry-popup-status.skipped { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.78); }
-      .schedule-entry-popup-status.cancelled { background: rgba(199, 90, 60, 0.28); color: #6b0000; }
-      .schedule-entry-popup-meta { font-size: 12px; color: #4a4458; }
+      .week-crew-filter { display: flex; align-items: center; gap: 8px; }
+      .week-crew-filter label { font-size: 13px; font-weight: 500; }
+      .week-crew-filter .form-select {
+        width: auto;
+        min-width: 160px;
+        font-size: 14px;
+        padding: 6px 36px 6px 14px;
+        background-position: right 14px center;
+      }
+      .week-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 10px;
+        padding: 18px;
+      }
+      .week-grid.weeks-2 { grid-template-columns: repeat(14, minmax(0, 1fr)); }
+      .week-grid.weeks-3 { grid-template-columns: repeat(21, minmax(0, 1fr)); }
+      .week-grid.weeks-4 { grid-template-columns: repeat(28, minmax(0, 1fr)); }
+      .week-day-column {
+        background: var(--paper);
+        color: var(--ink);
+        border: 1px solid #d4af37;
+        border-radius: 14px;
+        overflow: hidden;
+        min-height: 400px;
+        display: flex; flex-direction: column;
+        box-shadow:
+          0 0 12px 2px rgba(167, 139, 250, 0.12),
+          0 2px 8px rgba(0, 0, 0, 0.18);
+        transition: box-shadow 150ms ease, transform 150ms ease;
+      }
+      .week-day-column.week-day-drop-hover {
+        border-color: var(--primary);
+        box-shadow:
+          0 0 0 1px var(--primary),
+          0 0 24px 6px rgba(167, 139, 250, 0.28),
+          0 4px 12px rgba(0, 0, 0, 0.30);
+        transform: translateY(-2px);
+      }
+      .week-day-column.week-day-today {
+        border-color: var(--primary);
+        box-shadow:
+          0 0 0 1px var(--primary),
+          0 0 36px 8px rgba(167, 139, 250, 0.32),
+          0 6px 16px rgba(0, 0, 0, 0.35);
+      }
+      .week-day-header {
+        padding: 12px 14px 10px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.10);
+        background: rgba(102, 51, 153, 0.05);
+        display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      }
+      .week-day-name {
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        font-size: 11px; font-weight: 500;
+        letter-spacing: 0.18em; text-transform: uppercase;
+        color: #5a2ca0;
+      }
+      .week-day-date { font-size: 22px; font-weight: 600; color: var(--ink); font-family: 'Fraunces', Georgia, serif; line-height: 1; }
+      .week-day-today-badge {
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        font-size: 11px; font-weight: 600;
+        letter-spacing: 0.18em; text-transform: uppercase;
+        background: var(--primary); color: #fff;
+        padding: 3px 10px; border-radius: 999px;
+        margin-left: auto;
+      }
+      .week-day-entries {
+        display: flex; flex-direction: column; gap: 6px;
+        padding: 10px;
+        flex: 1;
+        min-height: 320px;
+      }
+      .week-day-empty {
+        font-size: 12px; color: rgba(0, 0, 0, 0.4);
+        text-align: center; padding: 16px 8px;
+        font-style: italic;
+      }
+      .week-entry-card {
+        display: block;
+        background: #fff;
+        border: 1px solid rgba(0, 0, 0, 0.10);
+        border-radius: 10px;
+        padding: 8px 10px;
+        text-decoration: none;
+        color: var(--ink);
+        cursor: grab;
+        transition: background 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+      }
+      .week-entry-card:active { cursor: grabbing; }
+      .week-entry-card.dragging { opacity: 0.4; transform: scale(0.97); }
+      .week-entry-card:hover {
+        background: rgba(167, 139, 250, 0.10);
+        border-color: var(--primary);
+        transform: translateY(-1px);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      }
+      .week-entry-card.status-cancelled { opacity: 0.5; }
+      .week-entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
+      .week-entry-card.highlight { animation: week-card-glow 3s ease-out; }
+      @keyframes week-card-glow {
+        0%   { box-shadow: 0 0 0 4px #f6c945, 0 0 24px 6px #f6c945; }
+        100% { box-shadow: 0 0 0 0px rgba(246, 201, 69, 0); }
+      }
+      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: rgba(0, 0, 0, 0.55); margin-bottom: 4px; }
+      .entry-building { font-size: 14px; font-weight: 500; margin-bottom: 2px; line-height: 1.2; }
+      .entry-crew { font-size: 12px; color: rgba(0, 0, 0, 0.55); margin-bottom: 6px; }
+      .entry-pill {
+        display: inline-block;
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        font-size: 10px; font-weight: 500;
+        letter-spacing: 0.10em; text-transform: uppercase;
+        padding: 2px 8px; border-radius: 999px;
+      }
     </style>
 
+    ${weekDragDropScript()}
     ${schedulePopupScript()}
     ${schedulePopupPageScript({ targetPath: basePath })}
-    <script>window.__scheduleStatusPill = ${JSON.stringify(SCHEDULE_STATUS_PILL)};</script>
-    ${dispatchRealtimeScript()}
-    <!-- M3.5 future polish 12.5 (2026-08-19) — the highlight
-         class is applied to the matching entry card via the
-         ?highlight_entry=<id> query param. The CSS animation runs
-         for 3 seconds; this script removes the class after the
-         animation ends so the DOM doesn't accumulate state. The
-         DOM also scrolls the highlighted card into view if it's
-         not visible. -->
-    <script>
-      (function () {
-        var cards = document.querySelectorAll('.entry-card.highlight');
-        if (cards.length === 0) return;
-        cards.forEach(function (card) {
-          // Scroll into view if not visible.
-          try {
-            card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-          } catch (_) {
-            // Older browsers — best-effort native scroll.
-            card.scrollIntoView();
-          }
-          // Remove the highlight class after the 3s animation ends.
-          setTimeout(function () {
-            card.classList.remove('highlight');
-          }, 3100);
-        });
-      })();
-    </script>
   `;
 
   return renderShell({
-    title: `Schedule · ${org.name}`,
+    title: `Schedule \u00b7 ${org.name}`,
     body,
     env: 'signed-in',
     user,
@@ -959,6 +976,198 @@ function renderWeekView(opts: {
     orgs,
     trial,
   });
+}
+
+/**
+ * Week-view drag-and-drop (2026-08-20). The week view is the
+ * CUSTOMER view \u2014 the only thing on it that can be dragged is the
+ * entry card itself (no crew cards, no unassigned swimlane). Drop a
+ * card on a different day-column to reschedule. PATCH
+ * /api/schedule/entries/:id with the new start_at (preserves the
+ * entry's duration by computing end_at = start_at + duration).
+ *
+ * Overlap protection (per M3.5 spec \u00a71.2 + Q8): hard block on the
+ * same crew being scheduled on two entries at overlapping times.
+ * The server enforces overlap on the new entry's start_at + end_at;
+ * client does a fast pre-check on the drop and shows a toast + revert
+ * on 409.
+ */
+function weekDragDropScript(): string {
+  return `<script>
+(function () {
+  if (typeof window === 'undefined') return;
+  // Bail if the day view is rendered (this script only runs on
+  // the week view \u2014 the page includes the day view's dispatchDragDropScript
+  // unconditionally, so the week view will see two scripts and we
+  // need to gate to avoid double-binding).
+  if (!document.querySelector('.week-grid')) return;
+  // Avoid double-binding if the script is loaded twice (the page shell
+  // includes both day-view + week-view scripts; the week view doesn't
+  // have .week-grid when the day-view's grid is the only one).
+  if (window.__tidy_week_dnd__) return;
+  window.__tidy_week_dnd__ = 1;
+
+  // Per M3.5 \u00a71.2: 1px hover-ring + lavender glow when a drop target is
+  // active. Use CSS class .week-day-drop-hover.
+  function setHover(on, col) {
+    if (!col) return;
+    col.classList.toggle('week-day-drop-hover', !!on);
+  }
+
+  document.addEventListener('dragstart', function (e) {
+    var card = e.target && e.target.closest && e.target.closest('.week-entry-card');
+    if (!card) return;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/x-tidy-week-entry', card.getAttribute('data-entity-id') || '');
+    // Also set the standard 'text/plain' so the browser-native drag
+    // ghost shows up (some browsers ignore drag without a 'text/plain').
+    try { e.dataTransfer.setData('text/plain', card.getAttribute('data-entity-id') || ''); } catch (err) { /* ignore */ }
+    card.classList.add('dragging');
+  });
+  document.addEventListener('dragend', function (e) {
+    var card = e.target && e.target.closest && e.target.closest('.week-entry-card');
+    if (card) card.classList.remove('dragging');
+    // Clear any lingering drop hover.
+    var cols = document.querySelectorAll('.week-day-column.week-day-drop-hover');
+    for (var i = 0; i < cols.length; i++) cols[i].classList.remove('week-day-drop-hover');
+  });
+
+  document.addEventListener('dragover', function (e) {
+    var col = e.target && e.target.closest && e.target.closest('.week-day-column');
+    if (!col) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setHover(true, col);
+  });
+  document.addEventListener('dragleave', function (e) {
+    var col = e.target && e.target.closest && e.target.closest('.week-day-column');
+    if (!col) return;
+    // Only clear if we're leaving the column itself (not crossing a child).
+    var related = e.relatedTarget;
+    if (!related || !col.contains(related)) setHover(false, col);
+  });
+
+  document.addEventListener('drop', function (e) {
+    var col = e.target && e.target.closest && e.target.closest('.week-day-column');
+    if (!col) return;
+    e.preventDefault();
+    setHover(false, col);
+    var entryId = e.dataTransfer.getData('text/x-tidy-week-entry');
+    if (!entryId) return;
+
+    var dayMs = Number(col.getAttribute('data-day-ms'));
+    if (!Number.isFinite(dayMs)) return;
+    // Find the card we just dragged so we can read the current duration.
+    var card = document.querySelector('.week-entry-card.dragging') ||
+               document.querySelector('.week-entry-card[data-entity-id="' + cssEscape(entryId) + '"]');
+    var startMs = Number(card ? card.getAttribute('data-entity-startAt') : 0);
+    var endMs = Number(card ? card.getAttribute('data-entity-endAt') : 0);
+    var duration = endMs - startMs;
+    if (!Number.isFinite(duration) || duration <= 0) duration = 60 * 60 * 1000; // 1h default
+
+    // Preserve time-of-day: drop at the SAME hours/minutes as the
+    // source entry, just on the new day. (M3.5 PR 4 + future polish
+    // 12.2: "drop on a different day column preserves the time-of-day".)
+    var srcHour = new Date(startMs).getUTCHours();
+    var srcMin = new Date(startMs).getUTCMinutes();
+    var newStart = dayMs + srcHour * 60 * 60 * 1000 + srcMin * 60 * 1000;
+    var newEnd = newStart + duration;
+
+    // Client-side fast-path overlap check (the server is
+    // authoritative). If the target day already has an entry whose
+    // [startAt, endAt) overlaps [newStart, newEnd), warn the user.
+    // (We use the same crewUserId as the source entry.)
+    var overlappingCard = null;
+    var cols = document.querySelectorAll('.week-entry-card');
+    var src = card;
+    if (src) {
+      var srcCrewId = src.getAttribute('data-entity-crewUserId');
+      for (var i = 0; i < cols.length; i++) {
+        var c = cols[i];
+        if (c.getAttribute('data-entity-id') === entryId) continue;
+        if (srcCrewId && c.getAttribute('data-entity-crewUserId') !== srcCrewId) continue;
+        var cs = Number(c.getAttribute('data-entity-startAt'));
+        var ce = Number(c.getAttribute('data-entity-endAt'));
+        if (Number.isFinite(cs) && Number.isFinite(ce) && cs < newEnd && ce > newStart) {
+          overlappingCard = c;
+          break;
+        }
+      }
+    }
+
+    if (overlappingCard) {
+      var prev = overlappingCard.getAttribute('data-entity-name');
+      var accept = window.confirm(
+        'This slot conflicts with "' + (prev || 'another job') + '" (same crew, overlapping time). Move anyway?'
+      );
+      if (!accept) {
+        // User cancelled. Restore source to original position (the
+        // drop wasn't actually applied yet \u2014 just optimistically rewind).
+        toast('Move cancelled \u2014 overlapping job', 'error');
+        return;
+      }
+    }
+
+    // Optimistic UI: rebuild the card with the new startAt/endAt and
+    // move it into the target column. The realtime event will confirm
+    // (or revert) shortly.
+    if (card) {
+      card.setAttribute('data-entity-startAt', String(newStart));
+      card.setAttribute('data-entity-endAt', String(newEnd));
+      var entries = col.querySelector('.week-day-entries');
+      if (entries) entries.appendChild(card);
+      card.classList.add('dragging');
+      // Re-render the time display immediately.
+      var t = card.querySelector('.entry-time');
+      if (t) t.textContent = padTime(srcHour) + ':' + padTime(srcMin) + '\u2013' + padTime(new Date(newEnd).getUTCHours()) + ':' + padTime(new Date(newEnd).getUTCMinutes());
+    }
+
+    fetch('/api/schedule/entries/' + encodeURIComponent(entryId), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ start_at: newStart, end_at: newEnd }),
+    }).then(function (resp) {
+      if (!resp.ok) {
+        // Server said no (overlap, 409, or some other gate). Reload to revert.
+        resp.json().then(function (body) {
+          toast((body && body.message) || ('Could not reschedule (' + resp.status + ').'), 'error');
+        }).catch(function () {
+          toast('Could not reschedule (' + resp.status + ').', 'error');
+        });
+        window.location.reload();
+        return null;
+      }
+      return null;
+    }).catch(function (err) {
+      toast('Network error: ' + (err && err.message ? err.message : err), 'error');
+      window.location.reload();
+    });
+  });
+
+  function padTime(n) { return String(n).padStart(2, '0'); }
+
+  function toast(msg, kind) {
+    if (typeof window.tidyToast === 'function') {
+      window.tidyToast(msg, kind || 'info');
+    } else {
+      // No global toast helper wired (the day view's dispatcher publishes
+      // into tidyToast; if that script didn't load, fall back to alert).
+      // eslint-disable-next-line no-alert
+      try { window.alert((kind === 'error' ? 'Error: ' : '') + msg); } catch (e) {}
+    }
+  }
+
+  // cssEscape polyfill (Firefox pre-103 doesn't support it). The
+  // selector 'data-entity-id="<id>"' is used to find the source card
+  // after the dnd lifecycle has cleared the .dragging class.
+  function cssEscape(s) {
+    if (window.CSS && typeof window.CSS.escape === 'function') return window.CSS.escape(s);
+    return String(s).replace(/[^a-zA-Z0-9_-]/g, function (c) {
+      return '\\' + c.charCodeAt(0).toString(16) + ' ';
+    });
+  }
+})();
+</script>`;
 }
 
 // =============================================================================
