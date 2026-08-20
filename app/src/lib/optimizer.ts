@@ -32,7 +32,7 @@
  *   totalSeconds: number — the optimized day length
  *
  * Why a separate file: the same logic is used server-side (the
- * `/api/dispatch/optimize` route) and tested in isolation. Keeping
+ * `/api/schedule/optimize` route) and tested in isolation. Keeping
  * the math in one place avoids drift between callers.
  */
 
@@ -252,6 +252,67 @@ export function optimizeRoute(
     orderedEntryIds: optimized.map((s) => s.entryId),
     totalSeconds,
   };
+}
+
+/**
+ * Build the proposed startAt/endAt schedule for a set of stops
+ * in the given order. The first stop anchors at `anchorStartMs`
+ * (the office's chosen start-of-day); each subsequent stop
+ * starts at `prev.endAt + driveTime(prev, here)`.
+ *
+ * This is the SHARED schedule-builder used by both:
+ *   - POST /api/schedule/optimize       (commits the schedule)
+ *   - POST /api/schedule/optimize/preview (returns the proposed
+ *     schedule without writing — the modal shows it to the office)
+ *   - POST /api/schedule/optimize/range (multi-day chain)
+ *
+ * The optimizer result (from optimizeRoute) is the order; this
+ * function walks the order forward to assign concrete times.
+ *
+ * Returns a Map keyed by entryId → { startAt, endAt } in unix-ms.
+ *
+ * Pure: no DB, no side effects.
+ */
+export function buildSchedule(
+  orderedStops: OptimizerStop[],
+  anchorStartMs: number
+): Map<string, { startAt: number; endAt: number }> {
+  const schedule = new Map<string, { startAt: number; endAt: number }>();
+  if (orderedStops.length === 0) return schedule;
+
+  const first = orderedStops[0]!;
+  schedule.set(first.entryId, {
+    startAt: anchorStartMs,
+    endAt: anchorStartMs + first.durationSeconds * 1000,
+  });
+
+  for (let i = 1; i < orderedStops.length; i++) {
+    const prev = orderedStops[i - 1]!;
+    const here = orderedStops[i]!;
+    const prevEntry = schedule.get(prev.entryId);
+    if (!prevEntry) continue;
+    const prevEndMs = prevEntry.endAt;
+    const driveMs =
+      driveTimeSeconds(prev.lat, prev.lng, here.lat, here.lng) * 1000;
+    const startMs = prevEndMs + driveMs;
+    const endMs = startMs + here.durationSeconds * 1000;
+    schedule.set(here.entryId, { startAt: startMs, endAt: endMs });
+  }
+
+  return schedule;
+}
+
+/**
+ * The before-order total: sum of (drive + duration) for stops
+ * in their CURRENT order (the operator's current schedule).
+ * Used as the baseline for the "saves ~N min" estimate.
+ */
+export function totalSecondsForStops(
+  stops: OptimizerStop[],
+  depotLat: number | null = null,
+  depotLng: number | null = null
+): number {
+  return totalSecondsForOrder(stops, depotLat, depotLng);
 }
 
 /**

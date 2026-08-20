@@ -464,7 +464,8 @@ function renderDayView(opts: {
             class="dispatch-optimize-btn"
             data-optimize-crew="${escapeAttr(m.id)}"
             data-optimize-date="${escapeAttr(isoDateUtc(dayMs))}"
-            title="Optimize this crew's day (minimize drive + job duration)">Optimize</button>
+            data-optimize-mode="preview"
+            title="Preview the optimized order for this crew (modal preview + Apply/Discard)">Preview</button>
         </div>
         <div class="dispatch-col-body">
           ${gapLinesHtml}
@@ -488,6 +489,7 @@ function renderDayView(opts: {
       <a class="btn btn-ghost btn-icon" href="${basePath}?date=${isoDateUtc(nextDayMs)}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}" aria-label="Next day">›</a>
       <a class="btn btn-ghost btn-today" href="${basePath}${crewFilter ? `?crew=${escapeAttr(crewFilter)}` : ''}">Today</a>
       <a class="btn btn-ghost" href="${basePath}?view=week${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}">Week view</a>
+      <button type="button" class="btn btn-ghost btn-icon-only" data-optimize-all="1" data-optimize-date="${escapeAttr(isoDateUtc(dayMs))}" title="Optimize every crew on this day (one-click)" aria-label="Optimize all crews">Optimize all</button>
     </div>
   `;
 
@@ -606,6 +608,43 @@ function renderDayView(opts: {
       .dispatch-undo-toast-btn { font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 6px 12px; border-radius: 999px; border: 0; background: rgba(255,255,255,0.20); color: #fff; cursor: pointer; }
       .dispatch-undo-toast-btn:hover { background: rgba(255,255,255,0.30); }
       .dispatch-undo-toast-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+      /* v2 M3.5 §12.4 (2026-08-20) — preview modal. The modal is the
+         §12.4 polish surface for the Optimize button: the operator
+         sees the proposed schedule + savings estimate + Apply/Discard
+         before committing. ESC closes; click-outside closes; the
+         Apply button commits via /optimize. */
+      .dispatch-preview-modal-wrap { position: fixed; inset: 0; background: rgba(36, 21, 56, 0.55); display: flex; align-items: center; justify-content: center; z-index: 9998; padding: 24px; }
+      .dispatch-preview-modal { background: var(--paper, #F5EFE6); border-radius: 14px; max-width: 720px; width: 100%; max-height: 80vh; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.30); }
+      .dispatch-preview-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid rgba(36,21,56,0.10); }
+      .dispatch-preview-modal-head h2 { margin: 0; font-size: 18px; font-weight: 700; color: var(--ink, #241538); }
+      .dispatch-preview-modal-close { font-size: 22px; line-height: 1; width: 32px; height: 32px; border: 0; background: transparent; cursor: pointer; color: var(--ink, #241538); border-radius: 6px; }
+      .dispatch-preview-modal-close:hover { background: rgba(36,21,56,0.08); }
+      .dispatch-preview-modal-body { padding: 18px 22px; overflow-y: auto; flex: 1; color: var(--ink, #241538); font-size: 13px; }
+      .dispatch-preview-modal-body .preview-loading { color: var(--ink-3, #38234f); font-style: italic; }
+      .dispatch-preview-modal-body .preview-section { margin-bottom: 22px; }
+      .dispatch-preview-modal-body .preview-section:last-child { margin-bottom: 0; }
+      .dispatch-preview-modal-body .preview-section h3 { margin: 0 0 8px; font-size: 15px; font-weight: 700; color: var(--ink, #241538); }
+      .dispatch-preview-modal-body .preview-msg { margin: 0 0 10px; color: var(--ink-2, #2e1a45); }
+      .dispatch-preview-modal-body .preview-error-msg { color: #c0392b; }
+      .dispatch-preview-modal-body .preview-error-code { font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.7; }
+      .dispatch-preview-modal-body .preview-section.preview-error { padding: 10px 12px; border-radius: 8px; background: rgba(199, 90, 60, 0.08); border: 1px solid rgba(199, 90, 60, 0.20); }
+      .dispatch-preview-modal-body .preview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      .dispatch-preview-modal-body .preview-table th { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(36,21,56,0.15); font-weight: 600; color: var(--ink-3, #38234f); text-transform: uppercase; letter-spacing: 0.05em; font-size: 10px; }
+      .dispatch-preview-modal-body .preview-table td { padding: 8px; border-bottom: 1px solid rgba(36,21,56,0.06); }
+      .dispatch-preview-modal-body .preview-order { font-weight: 600; width: 32px; color: var(--ink-2, #2e1a45); }
+      .dispatch-preview-modal-body .preview-building { font-weight: 500; }
+      .dispatch-preview-modal-body .preview-time { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-3, #38234f); white-space: nowrap; }
+      .dispatch-preview-modal-body .preview-delta { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11px; padding-left: 12px; white-space: nowrap; }
+      .dispatch-preview-modal-body .preview-delta-pos { color: #6fbf73; }
+      .dispatch-preview-modal-body .preview-delta-neg { color: #c0392b; }
+      .dispatch-preview-modal-body .preview-delta-zero { color: rgba(36,21,56,0.40); }
+      .dispatch-preview-modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px; border-top: 1px solid rgba(36,21,56,0.10); }
+      .dispatch-preview-modal-foot button { font-family: inherit; font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 8px; cursor: pointer; border: 0; }
+      .dispatch-preview-modal-foot .dispatch-preview-modal-discard { background: transparent; color: var(--ink, #241538); border: 1px solid rgba(36,21,56,0.20); }
+      .dispatch-preview-modal-foot .dispatch-preview-modal-discard:hover { background: rgba(36,21,56,0.05); }
+      .dispatch-preview-modal-foot .dispatch-preview-modal-apply { background: var(--primary, #663399); color: #fff; }
+      .dispatch-preview-modal-foot .dispatch-preview-modal-apply:hover { background: var(--primary-deep, #4F2670); }
+      .dispatch-preview-modal-foot .dispatch-preview-modal-apply:disabled { opacity: 0.5; cursor: not-allowed; }
       .dispatch-col-body { flex: 1; position: relative; }
       .dispatch-col-body .entry-card { position: absolute; left: 4px; right: 4px; }
       .dispatch-col-empty { position: absolute; top: 12px; left: 0; right: 0; text-align: center; color: #b6a8c8; font-size: 12px; font-style: italic; pointer-events: none; }
@@ -1260,88 +1299,321 @@ function dispatchDragDropScript(): string {
     }
   }
 
-  // v2 M3.5 (2026-08-20) — Optimize button handler. One-click apply
-  // + undo toast (per user direction: NO preview surface, the undo
-  // toast IS the safety net). The button is rendered per crew column
-  // — the click operates on THAT crew's day. Per-crew = the natural
-  // mental model ("Optimize Sara's day"), no filter weirdness, and
-  // matches the column structure of the dispatch board.
-  //
-  // Algorithm: click → POST /api/dispatch/optimize → on 200, show a
-  // 30s undo toast with the savings estimate. Undo click → POST
-  // /api/dispatch/optimize/revert → on 200, reload the page.
-  // Error cases (422 missing-geocodes, 422 no-jobs): toast the
-  // message, no reload. 5xx: toast the error, no reload (the office
-  // can retry).
+  // v2 M3.5 §12.4 (2026-08-20) — Optimize button handler.
+  //   Per-crew "Preview" button (column header) → opens modal with
+  //   the proposed schedule + savings estimate → operator clicks
+  //   "Apply" to commit or "Discard" to close. The /preview endpoint
+  //   does the optimizer math WITHOUT writing; the existing /optimize
+  //   endpoint commits when Apply is clicked.
+  //   Day-header "Optimize all" button → opens a wider modal showing
+  //   the proposed schedules for every crew on the day; "Apply all"
+  //   commits each in sequence.
   (function () {
     var buttons = document.querySelectorAll('[data-optimize-crew]');
-    if (!buttons.length) return;
     buttons.forEach(function (btn) {
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         if (btn.dataset.working === '1') return; // prevent double-click
         var crewId = btn.getAttribute('data-optimize-crew');
-        if (!crewId) return;
         var date = btn.getAttribute('data-optimize-date');
-        if (!date) return;
+        if (!crewId || !date) return;
         var column = btn.closest('.dispatch-col');
-        var cardCount = column ? column.querySelectorAll('[data-drag-source="1"]').length : 0;
-        if (cardCount <= 1) {
-          toast('Nothing to optimize (need at least 2 jobs).', 'info');
-          return;
-        }
-
-        btn.dataset.working = '1';
-        btn.textContent = 'Optimizing…';
-
-        fetch('/api/dispatch/optimize', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ crewId: crewId, date: date }),
-        })
-          .then(function (resp) {
-            return resp.json().then(function (body) { return { status: resp.status, body: body }; });
-          })
-          .then(function (res) {
-            btn.dataset.working = '';
-            btn.textContent = 'Optimize';
-            if (res.status === 200 && res.body && res.body.ok) {
-              var savings = res.body.savingsSeconds || 0;
-              var mins = Math.round(savings / 60);
-              var msg = mins > 0
-                ? 'Optimized. Saves ~' + mins + ' min.'
-                : 'Optimized. No time saved.';
-              if (typeof window.tidyToast === 'function') {
-                // The toast helper may or may not support an undo
-                // callback. To keep the dispatch page self-contained
-                // we attach the undo via the showUndoToast helper
-                // below (the in-page banner with the Undo button is
-                // the source of truth; the global toast is a
-                // informational echo).
-                window.tidyToast(msg, 'success');
-              }
-              // Reload the day-view to reflect the new order — the
-              // realtime event is best-effort; the hard reload is the
-              // source of truth.
-              // The undo toast is shown for 30 seconds before reloading.
-              showUndoToast(crewId, date, msg);
-            } else if (res.status === 422 && res.body && res.body.error === 'missing_geocodes') {
-              toast(res.body.message || 'Some buildings are not yet geocoded.', 'error');
-            } else if (res.status === 422 && res.body && res.body.error === 'no_jobs') {
-              toast(res.body.message || 'No jobs to optimize.', 'info');
-            } else {
-              var errMsg = (res.body && res.body.message) ? res.body.message : 'Could not optimize.';
-              toast(errMsg, 'error');
-            }
-          })
-          .catch(function (err) {
-            btn.dataset.working = '';
-            btn.textContent = 'Optimize';
-            toast('Network error: ' + (err && err.message ? err.message : String(err)), 'error');
-          });
+        var crewName = column
+          ? (column.querySelector('.dispatch-col-header-name')?.textContent || crewId)
+          : crewId;
+        openPreviewModal({ mode: 'single', crewId: crewId, crewName: crewName, date: date, sourceButton: btn });
       });
     });
+
+    var allBtn = document.querySelector('[data-optimize-all]');
+    if (allBtn) {
+      allBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (allBtn.dataset.working === '1') return;
+        var date = allBtn.getAttribute('data-optimize-date');
+        if (!date) return;
+        // Collect all crew columns that have ≥2 cards (skip the ones
+        // that wouldn't optimize anyway — the modal would just show
+        // "nothing to optimize" for each one).
+        var columns = Array.from(document.querySelectorAll('.dispatch-col'));
+        var crews = [];
+        columns.forEach(function (col) {
+          var crewUserId = col.getAttribute('data-entity-crewUserId');
+          if (!crewUserId) return;
+          var cards = col.querySelectorAll('[data-drag-source="1"]').length;
+          if (cards < 2) return;
+          var nameEl = col.querySelector('.dispatch-col-header-name');
+          var name = nameEl ? nameEl.textContent : crewUserId;
+          crews.push({ crewId: crewUserId, crewName: name });
+        });
+        if (crews.length === 0) {
+          toast('Nothing to optimize (no crew has ≥2 jobs).', 'info');
+          return;
+        }
+        openPreviewModal({ mode: 'all', crews: crews, date: date, sourceButton: allBtn });
+      });
+    }
   })();
+
+  // Modal-driven Preview → Apply/Discard flow.
+  // Fetches /api/schedule/optimize/preview, renders the proposed
+  // schedule in a modal, and (on Apply) calls /api/schedule/optimize
+  // to commit. For "all" mode, the modal aggregates per-crew previews
+  // and calls /api/schedule/optimize for each crew in sequence.
+  function openPreviewModal(opts) {
+    var mode = opts.mode; // 'single' | 'all'
+    var date = opts.date;
+    var sourceButton = opts.sourceButton;
+    var modal = buildPreviewModal();
+    document.body.appendChild(modal.el);
+
+    // ESC closes the modal.
+    function onKey(e) {
+      if (e.key === 'Escape') closeModal(modal, onKey);
+    }
+    document.addEventListener('keydown', onKey);
+
+    // Fetch previews — one per crew for 'all', one for 'single'.
+    var targets = mode === 'all'
+      ? opts.crews.map(function (c) { return { crewId: c.crewId, crewName: c.crewName }; })
+      : [{ crewId: opts.crewId, crewName: opts.crewName }];
+
+    var fetches = targets.map(function (t) {
+      return fetch('/api/schedule/optimize/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ crewId: t.crewId, date: date }),
+      }).then(function (resp) {
+        return resp.json().then(function (body) { return { target: t, status: resp.status, body: body }; });
+      });
+    });
+
+    Promise.all(fetches).then(function (results) {
+      // Render results into the modal body.
+      var anyError = false;
+      var anyOk = false;
+      var html = '';
+      results.forEach(function (r) {
+        var crewName = escapeHtml(r.target.crewName);
+        if (r.status !== 200 || !r.body || !r.body.ok) {
+          anyError = true;
+          var msg = (r.body && r.body.message) ? r.body.message : 'Could not preview.';
+          var code = (r.body && r.body.error) ? r.body.error : 'error';
+          html += '<section class="preview-section preview-error">';
+          html += '<h3>' + crewName + '</h3>';
+          html += '<p class="preview-error-msg">' + escapeHtml(msg) + ' <span class="preview-error-code">(' + escapeHtml(code) + ')</span></p>';
+          html += '</section>';
+          return;
+        }
+        anyOk = true;
+        var mins = Math.round((r.body.savingsSeconds || 0) / 60);
+        var msg = mins > 0
+          ? 'Saves ~' + mins + ' min (from ' + Math.round((r.body.beforeTotalSeconds || 0) / 60) + ' min to ' + Math.round((r.body.afterTotalSeconds || 0) / 60) + ' min).'
+          : 'No time saved — the current order is already optimal.';
+        html += '<section class="preview-section">';
+        html += '<h3>' + crewName + '</h3>';
+        html += '<p class="preview-msg">' + escapeHtml(msg) + '</p>';
+        html += renderPreviewTable(r.body);
+        html += '</section>';
+      });
+
+      modal.body.innerHTML = html;
+
+      // Hide Apply if nothing succeeded; show only Discard.
+      if (!anyOk) {
+        modal.applyBtn.style.display = 'none';
+      }
+      // If single mode + succeeded, Apply commits via /optimize.
+      // If all mode + any succeeded, Apply commits each in sequence.
+      if (mode === 'single') {
+        modal.applyBtn.onclick = function () {
+          var target = results[0].target;
+          commitSingle(modal, sourceButton, target.crewId, date);
+        };
+      } else {
+        modal.applyBtn.onclick = function () {
+          commitAll(modal, sourceButton, results.filter(function (r) { return r.status === 200 && r.body && r.body.ok; }), date);
+        };
+      }
+    }).catch(function (err) {
+      modal.body.innerHTML = '<p class="preview-error-msg">Network error: ' + escapeHtml(err && err.message ? err.message : String(err)) + '</p>';
+      modal.applyBtn.style.display = 'none';
+    });
+  }
+
+  function renderPreviewTable(body) {
+    // Build a per-entry table: current start/end, proposed start/end, delta.
+    var byId = {};
+    (body.orderedEntryIds || []).forEach(function (id, i) {
+      byId[id] = { order: i + 1 };
+    });
+    (body.proposedSchedule || []).forEach(function (p) {
+      if (byId[p.entryId]) byId[p.entryId].proposed = p;
+    });
+    // We need the original startAt to show the delta. The preview
+    // response doesn't include it (it's not needed for the commit).
+    // For the modal, we look up the original startAt from the cards
+    // currently in the DOM (the cards have data-entity-startAt).
+    var rows = '';
+    Object.keys(byId).forEach(function (entryId) {
+      var card = document.querySelector('.entry-card[data-entity-id="' + entryId + '"]');
+      var originalStart = card ? Number(card.getAttribute('data-entity-startAt')) : null;
+      var originalEnd = card ? Number(card.getAttribute('data-entity-endAt')) : null;
+      var building = card ? (card.getAttribute('data-entity-buildingName') || entryId) : entryId;
+      var proposed = byId[entryId].proposed;
+      var proposedStart = proposed ? proposed.startAt : originalStart;
+      var deltaMs = (originalStart != null && proposedStart != null) ? (proposedStart - originalStart) : 0;
+      var deltaStr = deltaMs === 0
+        ? '·'
+        : (deltaMs > 0 ? '+' + Math.round(deltaMs / 60000) + ' min' : Math.round(deltaMs / 60000) + ' min');
+      var deltaClass = deltaMs === 0 ? 'preview-delta-zero' : (deltaMs > 0 ? 'preview-delta-pos' : 'preview-delta-neg');
+      rows += '<tr>';
+      rows += '<td class="preview-order">' + byId[entryId].order + '</td>';
+      rows += '<td class="preview-building">' + escapeHtml(building) + '</td>';
+      rows += '<td class="preview-time">' + (originalStart != null ? formatTime(originalStart) : '—') + '–' + (originalEnd != null ? formatTime(originalEnd) : '—') + '</td>';
+      rows += '<td class="preview-time">' + (proposed ? formatTime(proposed.startAt) + '–' + formatTime(proposed.endAt) : '—') + '</td>';
+      rows += '<td class="preview-delta ' + deltaClass + '">' + deltaStr + '</td>';
+      rows += '</tr>';
+    });
+    return (
+      '<table class="preview-table">' +
+      '<thead><tr><th>#</th><th>Building</th><th>Now</th><th>Proposed</th><th>Δ</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody>' +
+      '</table>'
+    );
+  }
+
+  function buildPreviewModal() {
+    var el = document.createElement('div');
+    el.className = 'dispatch-preview-modal-wrap';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Optimize preview');
+    el.innerHTML =
+      '<div class="dispatch-preview-modal">' +
+      '<header class="dispatch-preview-modal-head">' +
+      '<h2>Optimize preview</h2>' +
+      '<button type="button" class="dispatch-preview-modal-close" aria-label="Close">×</button>' +
+      '</header>' +
+      '<div class="dispatch-preview-modal-body"><p class="preview-loading">Loading…</p></div>' +
+      '<footer class="dispatch-preview-modal-foot">' +
+      '<button type="button" class="dispatch-preview-modal-discard btn-ghost">Discard</button>' +
+      '<button type="button" class="dispatch-preview-modal-apply btn-primary">Apply</button>' +
+      '</footer>' +
+      '</div>';
+    var body = el.querySelector('.dispatch-preview-modal-body');
+    var applyBtn = el.querySelector('.dispatch-preview-modal-apply');
+    var discardBtn = el.querySelector('.dispatch-preview-modal-discard');
+    var closeBtn = el.querySelector('.dispatch-preview-modal-close');
+    var onKey = function () {};
+    function close() { closeModal({ el: el, body: body, applyBtn: applyBtn }, onKey); }
+    discardBtn.addEventListener('click', close);
+    closeBtn.addEventListener('click', close);
+    // Click outside the modal body to close.
+    el.addEventListener('click', function (e) {
+      if (e.target === el) close();
+    });
+    return { el: el, body: body, applyBtn: applyBtn, discardBtn: discardBtn, closeBtn: closeBtn };
+  }
+
+  function closeModal(modal, onKey) {
+    if (modal.el && modal.el.parentNode) modal.el.parentNode.removeChild(modal.el);
+    document.removeEventListener('keydown', onKey);
+  }
+
+  function commitSingle(modal, sourceButton, crewId, date) {
+    modal.applyBtn.disabled = true;
+    modal.applyBtn.textContent = 'Applying…';
+    fetch('/api/schedule/optimize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ crewId: crewId, date: date }),
+    })
+      .then(function (resp) {
+        return resp.json().then(function (body) { return { status: resp.status, body: body }; });
+      })
+      .then(function (res) {
+        if (res.status === 200 && res.body && res.body.ok) {
+          var mins = Math.round((res.body.savingsSeconds || 0) / 60);
+          var msg = mins > 0 ? 'Optimized. Saves ~' + mins + ' min.' : 'Optimized. No time saved.';
+          // Reload via the standard 30s undo toast flow.
+          showUndoToast(crewId, date, msg);
+          // Remove the modal so the toast isn't blocked.
+          if (modal.el && modal.el.parentNode) modal.el.parentNode.removeChild(modal.el);
+        } else if (res.status === 422 && res.body && res.body.error === 'missing_geocodes') {
+          modal.applyBtn.disabled = false;
+          modal.applyBtn.textContent = 'Apply';
+          toast(res.body.message || 'Some buildings are not yet geocoded.', 'error');
+        } else {
+          modal.applyBtn.disabled = false;
+          modal.applyBtn.textContent = 'Apply';
+          var errMsg = (res.body && res.body.message) ? res.body.message : 'Could not optimize.';
+          toast(errMsg, 'error');
+        }
+      })
+      .catch(function (err) {
+        modal.applyBtn.disabled = false;
+        modal.applyBtn.textContent = 'Apply';
+        toast('Network error: ' + (err && err.message ? err.message : String(err)), 'error');
+      });
+  }
+
+  function commitAll(modal, sourceButton, successResults, date) {
+    if (successResults.length === 0) return;
+    var queue = successResults.slice();
+    var totalMins = 0;
+    modal.applyBtn.disabled = true;
+    modal.applyBtn.textContent = 'Applying 1/' + queue.length + '…';
+
+    function next() {
+      if (queue.length === 0) {
+        // All applied — show a single combined undo toast.
+        var msg = totalMins > 0
+          ? 'Optimized ' + successResults.length + ' crew(s). Saves ~' + totalMins + ' min total.'
+          : 'Optimized ' + successResults.length + ' crew(s). No time saved.';
+        // For multi-crew undo, the showUndoToast only handles one crew.
+        // We refresh the page instead — the office can re-Optimize if
+        // they don't like the result. The audit log has the snapshot.
+        if (modal.el && modal.el.parentNode) modal.el.parentNode.removeChild(modal.el);
+        toast(msg, 'success');
+        setTimeout(function () { window.location.reload(); }, 500);
+        return;
+      }
+      var r = queue.shift();
+      var idx = successResults.length - queue.length;
+      modal.applyBtn.textContent = 'Applying ' + idx + '/' + successResults.length + '…';
+      fetch('/api/schedule/optimize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ crewId: r.target.crewId, date: date }),
+      })
+        .then(function (resp) {
+          return resp.json().then(function (body) { return { status: resp.status, body: body }; });
+        })
+        .then(function (res) {
+          if (res.status === 200 && res.body && res.body.ok) {
+            totalMins += Math.round((res.body.savingsSeconds || 0) / 60);
+          }
+          next();
+        })
+        .catch(function () {
+          // Skip the failing crew and continue.
+          next();
+        });
+    }
+    next();
+  }
+
+  function formatTime(ms) {
+    // YYYY-MM-DD HH:MM in UTC.
+    var d = new Date(ms);
+    var yyyy = d.getUTCFullYear();
+    var mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    var dd = String(d.getUTCDate()).padStart(2, '0');
+    var hh = String(d.getUTCHours()).padStart(2, '0');
+    var mi = String(d.getUTCMinutes()).padStart(2, '0');
+    return yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi;
+  }
 
   // 30-second Undo toast. Reuses the global toast helper if it exposes
   // a way to make the toast clickable; falls back to a fixed bottom
@@ -1369,7 +1641,7 @@ function dispatchDragDropScript(): string {
         clearTimeout(timer);
         undoBtn.textContent = 'Undoing…';
         undoBtn.disabled = true;
-        fetch('/api/dispatch/optimize/revert', {
+        fetch('/api/schedule/optimize/revert', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ crewId: crewId, date: date }),
