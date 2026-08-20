@@ -289,9 +289,86 @@ describe('M3.5 §1.6 / §6 Task #5 — migration 0074 + Drizzle schema', () => {
 // §6. Version chain + package.json bump
 // =============================================================================
 
+// =============================================================================
+// §7. D1 batch `this`-binding + statement-shape lock-in (2026-08-20 prod bugfix)
+//
+// Symptom: POST /api/schedule/optimize returned 500 with TWO cascading errors:
+//
+//   (A) "TypeError: Cannot read properties of undefined (reading
+//       'alwaysPrimarySession')" — root cause: route extracted
+//       `c.env.DB.batch` into a local variable and called it as a
+//       free function. The D1 binding's `batch()` reads
+//       `this.alwaysPrimarySession` internally; when called as a free
+//       function, `this` is undefined and the read crashes.
+//
+//   (B) After fixing (A): "Error: D1_ERROR: Malformed input: [...]
+//       should be {sql: string, params?: any[]} or an array of
+//       these query objects" — root cause: workerd's D1 batch
+//       validator expects D1PreparedStatement instances, not raw
+//       `{ sql, params }` objects. The TS cast wrapper
+//       `(c.env.DB as ...).batch(stmts)` accepts the loose shape but
+//       the runtime validator rejects it. Fix: build each statement
+//       via `c.env.DB.prepare(sql).bind(...params)` to get a real
+//       D1PreparedStatement, then pass the array to
+//       `c.env.DB.batch(preparedStatements)`.
+//
+// Same bug was duplicated across /optimize and /optimize/revert.
+//
+// Lock-in tests below assert (a) the call site uses the method form
+// (not variable-extraction), (b) the call site uses
+// `c.env.DB.prepare(sql).bind(...)` for each statement (not raw
+// `{ sql, params }` objects), and (c) the fix comment names both
+// gotchas so a future refactor that re-introduces either pattern
+// trips an immediate failure.
+// =============================================================================
+
+describe('M3.5 §7 (2026-08-20 prod bugfix) — D1 batch call keeps `this` binding + uses prepared statements', () => {
+  it('/optimize route calls c.env.DB.batch as a METHOD, not as a free function', () => {
+    // The optimize handler must NOT contain `const batch = (c.env.DB as ...).batch;`
+    // (the variable-extraction pattern that strips `this`).
+    expect(SCHEDULE_TS).not.toMatch(/const\s+batch\s*=\s*\(c\.env\.DB[^)]+\)\.batch\s*;/);
+  });
+
+  it('/optimize route uses c.env.DB.prepare(sql).bind(...) for each statement', () => {
+    // The fix uses `c.env.DB.prepare(sql).bind(...params)` per
+    // statement (not raw `{ sql, params }` objects) because workerd's
+    // D1 batch validator rejects plain objects — it expects
+    // D1PreparedStatement instances.
+    expect(SCHEDULE_TS).toMatch(/c\.env\.DB\.prepare\([\s\S]{0,40}\)\.bind\(/);
+  });
+
+  it('/optimize route calls c.env.DB.batch(preparedStatements) — method invocation with valid shape', () => {
+    // The optimize handler must call `c.env.DB.batch(preparedStatements)` —
+    // a method call with a valid D1PreparedStatement[]. The variable
+    // name doesn't matter; the call site must be a method on c.env.DB.
+    expect(SCHEDULE_TS).toMatch(/c\.env\.DB\.batch\(/);
+  });
+
+  it('/optimize/revert route also fixes both `this`-binding + statement-shape bugs', () => {
+    // Same pattern duplicated across two endpoints. Both must:
+    //   - avoid the variable-extraction pattern
+    //   - use prepare(sql).bind(...params) per statement
+    const variableExtractionMatches = SCHEDULE_TS.match(/const\s+batch\s*=\s*\(c\.env\.DB[^)]+\)\.batch\s*;/g);
+    expect(variableExtractionMatches).toBeNull();
+    // Count prepare(sql).bind(...) occurrences — must be >= 2
+    // (one per endpoint that uses batch).
+    const prepareBindMatches = SCHEDULE_TS.match(/c\.env\.DB\.prepare\([^)]+\)\.bind\(/g);
+    expect(prepareBindMatches?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('/optimize route keeps a comment explaining BOTH `this`-binding + statement-shape pitfalls', () => {
+    // The fix comment must reference BOTH `alwaysPrimarySession`
+    // (the `this`-binding gotcha) AND `D1PreparedStatement` (the
+    // statement-shape gotcha) so future agents understand both
+    // pitfalls the fix is protecting against.
+    expect(SCHEDULE_TS).toMatch(/alwaysPrimarySession/);
+    expect(SCHEDULE_TS).toMatch(/D1PreparedStatement/);
+  });
+});
+
 describe('M3.5 §1.6 / §6 Task #5 — version chain + package.json', () => {
-  it('package.json version is at least 0.10.10 (Task #5 chain, advanced by Task #2 geocode cron to 0.10.11, then by the M3.5 schedule/dispatch rebuild to 0.10.12)', () => {
-    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(1[012])"/);
+  it('package.json version is at least 0.10.10 (Task #5 chain, advanced by Task #2 geocode cron to 0.10.11, then by the M3.5 schedule/dispatch rebuild to 0.10.12, then by the Optimize button `this`-binding bugfix to 0.10.13)', () => {
+    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(1[0123])"/);
   });
 
   it('H7d.8 session-closeout test extends the chain to 0.10.10', () => {
