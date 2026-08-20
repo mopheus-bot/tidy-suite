@@ -158,6 +158,11 @@ describe('publishRealtimeEvent', () => {
       'notification_created',
       // v2 M3.5 (2026-08-19) — dispatch board live update.
       'schedule_entry_updated',
+      // v2 M3.5 Task #6 (2026-08-20) — before/after photos.
+      'schedule_entry_photo_added',
+      'schedule_entry_photo_removed',
+      // v2 M3.5 Task #9.5 (2026-08-20) — Team Settings updates.
+      'org_features_updated',
     ];
     for (const type of types) {
       const { env, calls } = makeEnv();
@@ -165,8 +170,8 @@ describe('publishRealtimeEvent', () => {
       // system enforces the right shape; we just need
       // SOMETHING that satisfies the type.
       const payload = {
-        crew_clock_in: { jobId: 'j', userId: 'u', userName: 'n' },
-        crew_clock_out: { jobId: 'j', userId: 'u', userName: 'n' },
+        crew_clock_in: { timeEntryId: 't', userId: 'u', userName: 'n', buildingId: 'b', buildingName: 'B', geofencePass: 1, clockInAt: 1 },
+        crew_clock_out: { timeEntryId: 't', userId: 'u', userName: 'n', clockOutAt: 1 },
         bid_created: { bidId: 'b', bidName: 'n' },
         bid_status_changed: { bidId: 'b', bidName: 'n', oldStatus: 'a', newStatus: 'b' },
         prospect_created: { prospectId: 'p', prospectName: 'n' },
@@ -177,6 +182,9 @@ describe('publishRealtimeEvent', () => {
         crew_member_removed: { crewId: 'c', crewName: 'n', userId: 'u', userName: 'n' },
         notification_created: { notificationId: 'n', userId: 'u', notificationType: 'email_sent' },
         schedule_entry_updated: { entryId: 'e', crewUserId: 'u', startAt: 1, endAt: 2, crewId: null },
+        schedule_entry_photo_added: { entryId: 'e', photoId: 'p', kind: 'before' },
+        schedule_entry_photo_removed: { entryId: 'e', photoId: 'p', kind: 'before' },
+        org_features_updated: { orgId: 'o', keys: ['photos_required'] },
       }[type] as never;
       await publishRealtimeEvent(env as never, 'org-1', { type, payload });
       expect(calls).toHaveLength(1);

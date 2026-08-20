@@ -136,7 +136,14 @@ export type Capability =
   | 'members.remove'
   // ----- Billing + org -----
   | 'billing.manage'
-  | 'org.delete';
+  | 'org.delete'
+  // ----- Team settings (M3.5 §5.3 — Task #9.5) -----
+  // Owner/admin flips the strict-policy toggles (photos required,
+  // GPS required, clock-in lead-only). Manager + below can't touch
+  // these — strict policies are an admin decision. Tier-gated to
+  // Business+ at the route layer; this capability only enforces
+  // "is the user an admin".
+  | 'team.settings.update';
 
 // ============================================================================
 // 3. The capability matrix
@@ -242,6 +249,10 @@ export const CAPABILITY_MATRIX: Record<Capability, ReadonlyArray<Role>> = {
   // ----- Billing + org -----
   'billing.manage':   ['owner'],
   'org.delete':       ['owner'],
+  // M3.5 §5.3 / Task #9.5 — Team Settings page (the greyed-out
+  // strict-policy toggles). Owner + admin only. Manager can't flip
+  // strict policies even on Business+ — these are admin decisions.
+  'team.settings.update': ['owner', 'admin'],
 };
 
 // ============================================================================

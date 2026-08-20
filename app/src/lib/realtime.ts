@@ -95,7 +95,17 @@ export type RealtimeEventType =
   // The payload carries timeEntryId (for the entry popup link)
   // + buildingId + geofencePass (1=pass, 0=soft-fail, null=denied).
   | 'crew_clock_in'
-  | 'crew_clock_out';
+  | 'crew_clock_out'
+  // v2 M3.5 Task #9.5 (2026-08-20) — Team Settings updates.
+  // PATCH /api/team/settings publishes this when the operator
+  // flips a strict-policy toggle. Other open tabs on
+  // /app/team/settings subscribe + refetch the page state; any
+  // popup that depends on orgFeatures (the entry popup's
+  // photos_required badge, the clock-in form's GPS badge)
+  // refetches its slice on this event. The payload is just the
+  // orgId + the changed keys (small) so the broadcast stays
+  // cheap.
+  | 'org_features_updated';
 
 /**
  * The payload shape per event type. Adding a new event
@@ -167,6 +177,12 @@ export interface EventPayloadMap {
   // replacing the old `jobId`-based shape with `timeEntryId +
   // buildingId + geofencePass`. See the comment block earlier
   // in this interface.)
+  // v2 M3.5 Task #9.5 (2026-08-20) — Team Settings updates.
+  // Payload: the orgId (so a single DO broadcast can target
+  // the right org) + the list of keys that changed (so the
+  // client can decide which slices to refetch without
+  // re-reading the whole org features blob).
+  org_features_updated: { orgId: string; keys: string[] };
 }
 
 /**

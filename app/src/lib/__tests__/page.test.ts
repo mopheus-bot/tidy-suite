@@ -1200,8 +1200,10 @@ describe('v0.7.8 polish pass — mobile drawer for V3 topbar (IA-V3 §3.4)', () 
     // Team popup per the user direction). The PR 3 deletion of
     // Dispatch dropped the count to 20; the restore brings it
     // back. The Customers + Prospects counts are unchanged.
+    // 2026-08-20 (Task #9.5): bumped from 21 → 22 (Settings added
+    // to the Team popup per the M3.5 §5.3 spec).
     const subtabCount = (html.match(/class="subtab(?: active)?"/g) || []).length;
-    expect(subtabCount).toBe(21);
+    expect(subtabCount).toBe(22);
   });
 });
 
