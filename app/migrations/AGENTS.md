@@ -301,3 +301,64 @@ comment for the full story.
 ASK before running any command that writes to the journal or
 executes SQL against `tidy-prod`. The cost of a wrong migration on
 prod is high; the cost of asking is low.
+
+## d1_migrations drift repair (the 0071 + 0076 recipe, 2026-08-20)
+
+**The failure mode.** Two migrations were declared-applied in
+`d1_migrations` (via the runner at the time) but the actual
+`ALTER TABLE ADD COLUMN` never landed on prod — verified 2026-08-20
+via `SELECT sql FROM sqlite_master WHERE name='buildings'` (the
+`buildings` table was missing the `geocoded_at` column that
+migration 0071 should have added). The same shape hit migration
+0075 earlier in v0.10.8 (see "CHECK-constraint widening" below).
+Cause: pre-runner-era manual `wrangler d1 execute --file=...` runs
+that recorded the migration without actually applying it — or the
+runner at the time classified it as already-applied without
+checking the real schema.
+
+**Why the runner can't auto-recover.** The runner
+(`scripts/idempotent-migrate.ts`) is BY DESIGN a
+`d1_migrations`-as-source-of-truth consumer. It will SKIP a
+migration that's already in `d1_migrations`. Repairing drift
+would require the runner to compare the declared schema (every
+`.sql` file) vs the actual schema (`sqlite_master` introspection),
+which is bigger scope than the runner was designed for.
+
+**The recipe (locked 2026-08-20):**
+
+1. Verify the drift first. Run
+   `pnpm wrangler d1 execute tidy-prod --remote --command="SELECT sql FROM sqlite_master WHERE type='table' AND name='<table>'"`.
+   Compare against the migration file. If columns are missing,
+   drift confirmed.
+2. Write a NEW migration that re-applies the missing pieces.
+   Use `IF NOT EXISTS` for indexes (D1 supports them). ALTER TABLE
+   ADD COLUMN does NOT support `IF NOT EXISTS`, but the runner
+   treats "duplicate column name" as an idempotency violation
+   (= success), so writing the same ALTER unguarded is safe.
+3. Add the new migration to `meta/_journal.json` (NOT to
+   `d1_migrations` directly — the journal is hand-managed; the
+   next `pnpm db:migrate:prod` will see it as un-applied and
+   apply it via the runner).
+4. Apply the migration to prod MANUALLY via
+   `pnpm wrangler d1 execute tidy-prod --remote --file=app/migrations/00XX_*.sql`.
+   The runner would skip it (because `d1_migrations` says 0071
+   is already applied); direct application ensures the column
+   actually lands.
+5. Verify post-apply with the same `SELECT sql FROM sqlite_master`
+   query.
+
+**Concrete examples in the wild:**
+
+- Migration 0071 (`buildings_geocoded_at`): declared-applied in
+  `d1_migrations` but the column didn't land on prod.
+  Repaired by migration 0076 (`buildings_geocode_attempts`)
+  shipped 2026-08-20 as v0.10.11 — the 0076 SQL re-issues the
+  0071 ALTER + the index creation. Applied directly to prod
+  via `wrangler d1 execute --file=`. 212 buildings were
+  un-geocoded for ~24 hours until the cron ran.
+
+- Migration 0075 (`email_log_team_types`): declared-applied but
+  the CHECK-constraint widening never landed (the table-copy +
+  DROP + RENAME pattern silently no-ops when the new table is
+  skipped). Same recipe: ship a migration that re-runs the
+  pattern + apply directly.

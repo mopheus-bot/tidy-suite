@@ -36,8 +36,8 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is bumped to 0.10.10 (was 0.9.7 after H7c.4)', () => {
-    it('the version field is "0.10.10" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization)', () => {
+  describe('app/package.json — version is bumped to 0.10.11 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.10.11" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron)', () => {
       // v2 M2+ version chain (each closeout bumps):
       //   - 0.9.7 after H7c.4
       //   - 0.9.8 after H7d.8
@@ -68,13 +68,24 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
 //     route_optimization_reverted); per-entry before-snapshot in
 //     audit metadata; 30 source-read lock-in tests in
 //     v2-m3-5-route-optimization.test.ts)
+//   - 0.10.11 after M3.5 Task #2 geocode backfill cron
+//     (lib/geocode.ts — Mapbox primary + Nominatim fallback provider
+//     chain, 1.1s throttle, 30/60/120/240/365-day backoff cadence;
+//     POST-free geocode cron in cron.ts that processes up to 60
+//     buildings per 02:00 UTC tick; migration 0076 (applied via
+//     wrangler d1 execute --file= directly because the runner
+//     would skip it as the 0071 drift was already "recorded" in
+//     d1_migrations); added buildings.geocode_attempts JSON column
+//     for the backoff metadata; wrangler.toml new GEOCODE_* vars +
+//     a separate 0 2 * * * cron slot; 32 source-read lock-in tests
+//     in v2-m3-5-geocode-backfill.test.ts)
       //     now invokes scripts/idempotent-migrate.ts --remote;
       //     runner records into d1_migrations + skips already-
       //     recorded migrations — see app/migrations/AGENTS.md)
       //
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.10');
+      expect(packageJson.version).toBe('0.10.11');
     });
   });
 
