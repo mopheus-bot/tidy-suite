@@ -439,6 +439,35 @@ function renderBidsList(
             lineEl.textContent = lineCount + (lineCount === 1 ? ' line item' : ' line items');
           }
 
+          // M3.5 PR 2 (2026-08-19) — hydrate the Move to schedule
+          // form. The form is rendered on won only (the visibility
+          // matrix gates the button). The form is hidden by default
+          // (the popup body has data-action="popup-move-to-schedule-form"
+          // hidden); we reveal it on won and seed the date/time
+          // defaults.
+          var moveForm = popup.querySelector('[data-action="popup-move-to-schedule-form"]');
+          if (moveForm) {
+            moveForm.hidden = (status !== 'won');
+            if (status === 'won') {
+              var startEl = moveForm.querySelector('[data-entity-field="startAt"]');
+              var endEl = moveForm.querySelector('[data-entity-field="endAt"]');
+              if (startEl && endEl) {
+                var now = new Date();
+                var start = new Date(now);
+                start.setHours(9, 0, 0, 0);
+                var end = new Date(start);
+                end.setHours(11, 0, 0, 0);
+                function toLocalIso(d) {
+                  var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+                  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+                    'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+                }
+                if (!startEl.value) startEl.value = toLocalIso(start);
+                if (!endEl.value) endEl.value = toLocalIso(end);
+              }
+            }
+          }
+
           // Customer link: bind to the V3 customers list with
           // ?customer=<id> popup pattern. The customers list at
           // /app/customers/list reads ?customer and opens the
@@ -513,6 +542,8 @@ function renderBidsList(
           // Duplicate + Send for signature removed.
           setActionHidden('popup-send-to-customer', status !== 'draft');
           setActionHidden('popup-resend', status !== 'sent' && status !== 'viewed');
+          // M3.5 PR 2 (2026-08-19) — Move to schedule is won-only.
+          setActionHidden('popup-move-to-schedule', status !== 'won');
           setActionHidden('popup-delete', status === 'won' || status === 'lost');
         });
 
@@ -538,6 +569,12 @@ function renderBidsList(
           // handler gates these per status.
           if (action === 'popup-send-to-customer' || action === 'popup-resend') {
             handleSendToCustomer(bidId, action);
+          } else if (action === 'popup-move-to-schedule') {
+            // M3.5 PR 2 (2026-08-19) — Move to schedule. See the
+            // bid popup body for the inline form (lib/bid-popup.ts).
+            // handleMoveToSchedule hides the form on non-won,
+            // shows it on won, then sends POST /api/bids/:id/schedule.
+            handleMoveToSchedule(bidId);
           } else if (action === 'popup-mark-sent' || action === 'popup-mark-won' || action === 'popup-mark-lost') {
             handleStatusChange(bidId, action);
           } else if (action === 'popup-reopen-draft') {
@@ -670,6 +707,73 @@ function renderBidsList(
           }).catch(function (e) {
             setBusy(action, false);
             alert('Share failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        // M3.5 PR 2 (2026-08-19) — handleMoveToSchedule. The
+        // popup renders an inline date/time/duration form on won
+        // bids (the markup lives in lib/bid-popup.ts). The form
+        // is gated by the M3.5 bid-state-aware visibility matrix.
+        // On submit, POST to /api/bids/:id/schedule with the
+        // chosen startAt + endAt (epoch ms). The route:
+        //   1. validates the bid is won
+        //   2. converts prospect → customer + auto-creates the contract
+        //   3. creates a schedule_entries row
+        //   4. returns { scheduleEntryId, customerId, contractId }
+        // The popup closes on success; the kanban card stays in
+        // won. No redirect — the operator stays on the list view.
+        function handleMoveToSchedule(bidId) {
+          var form = popup.querySelector('[data-action="popup-move-to-schedule-form"]');
+          if (!form) {
+            alert('Schedule form not found.');
+            return;
+          }
+          function getField(name) {
+            var el = form.querySelector('[data-entity-field="' + name + '"]');
+            return el ? el.value : '';
+          }
+          var startStr = (getField('startAt') || '').trim();
+          var endStr = (getField('endAt') || '').trim();
+          if (!startStr || !endStr) {
+            alert('Pick a start and end time.');
+            return;
+          }
+          var startAt = new Date(startStr).getTime();
+          var endAt = new Date(endStr).getTime();
+          if (!isFinite(startAt) || !isFinite(endAt)) {
+            alert('Invalid date format.');
+            return;
+          }
+          if (endAt <= startAt) {
+            alert('End time must be after start time.');
+            return;
+          }
+          var submitBtn = form.querySelector('[data-action="popup-move-to-schedule-submit"]');
+          if (submitBtn) submitBtn.disabled = true;
+          fetch('/api/bids/' + encodeURIComponent(bidId) + '/schedule', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ startAt: startAt, endAt: endAt }),
+          }).then(function (r) {
+            if (submitBtn) submitBtn.disabled = false;
+            if (!r.ok) {
+              return r.text().then(function (t) {
+                var msg;
+                try { msg = JSON.parse(t).message || t; } catch (_) { msg = t; }
+                alert('Could not schedule: ' + msg);
+              });
+            }
+            return r.json().then(function () {
+              // Close the popup. The card stays in 'won' (the
+              // schedule entry is independent of the kanban view).
+              popup.closePopup(false);
+              // Reload to pick up the new schedule entry + the
+              // customer row (the list view is the authority).
+              window.location.reload();
+            });
+          }).catch(function (err) {
+            if (submitBtn) submitBtn.disabled = false;
+            alert('Network error: ' + (err && err.message || 'unknown'));
           });
         }
 

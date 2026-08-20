@@ -25,7 +25,7 @@ import { Hono } from 'hono';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
-import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
+import { generateId, parseJson, requireAuth, requireTier, type AppContext } from '../lib/auth-middleware';
 import { recordEvent } from '../lib/usage-events';
 import { enforceTierCap, getOrgEffectiveTier } from '../lib/tier-limits';
 import { calculateBid, type CalculationResult, type AreaInput, type PriceProfileInput } from '../lib/bidding/calculator';
@@ -2211,6 +2211,220 @@ bids.delete('/:id/share/:tokenId', async (c) => {
     .returning({ id: schema.bidShareTokens.id });
   if (result.length === 0) return c.json({ error: 'not_found' }, 404);
   return c.json({ ok: true });
+});
+
+// =============================================================================
+// POST /api/bids/:id/schedule — the "Move to schedule" action (M3.5 PR 2)
+//
+// M3.5 PR 2 (2026-08-19) — converts a won bid into a customer + a
+// contract + a schedule entry. The popup exposes the action on won
+// bids only (per the bid-state-aware matrix from PR 1).
+//
+// Body shape:
+//   {
+//     startAt: number,           // epoch ms (UTC). The schedule entry's start_at.
+//     endAt: number,             // epoch ms (UTC). The schedule entry's end_at.
+//     // crewUserId defaults to the operator who clicked the button
+//     // (the "lead by default"). The dispatch dnd (PR 3) reassigns
+//     // via the same PATCH /api/schedule/entries/:id endpoint that
+//     // the dispatch page uses.
+//   }
+//
+// What the route does, in order:
+//   1. Load the bid + verify it's 'won' (the only sendable state for
+//      this action; the matrix gates this on the client too).
+//   2. Load the building (required) — the schedule entry needs a
+//      buildingId. The bid must have a buildingId set; without it,
+//      return 400 (the operator should attach a building first).
+//   3. Call convertProspectToCustomer() with wonBidId=bid.id. This is
+//      the auto-convert path: it creates the customer + re-points
+//      the bid + auto-creates the contract (per PR4.4). The bid
+//      already has a prospectId (won bids are always linked to a
+//      prospect pre-PR1).
+//   4. Create the schedule_entries row. crewUserId = the operator
+//      (the "lead by default"). crewId = null (no crew assignment
+//      yet — the dispatch dnd sets it).
+//   5. Return { scheduleEntryId, customerId, contractId, startAt, endAt }
+//      so the popup can close + the source card can refresh.
+//
+// Error model:
+//   - 400 not_won: the bid is not in 'won' status. The client
+//     shouldn't have surfaced the action — but we enforce it
+//     server-side anyway. The popup will just close + show the
+//     error toast.
+//   - 400 no_building: the bid has no buildingId. The operator
+//     should attach a building first (the bid detail page's
+//     Quick Edit panel).
+//   - 400 no_prospect: the bid has no prospectId. Won bids
+//     always have a prospectId (you can't win a bid without a
+//     prospect), but we guard anyway.
+//   - 409 customer_already_exists: the prospect was already
+//     converted previously. The convertProspectToCustomer helper
+//     returns { kind: 'already_won' } in this case. We surface
+//     it as 409 so the client can show the right message.
+//   - 422 invalid_window: endAt <= startAt.
+//
+// Tier gate: requireTier('business') for the whole mounted `/api/bids`
+// sub-app is acceptable (Business+ tier can hit any bi route). The
+// dispatch + schedule routes are already Business+ tier-gated
+// (per TIER-AUDIT.md Row 21). The bid-list + bid-create routes are
+// available to all tiers (the Free/Solo tier keeps the bidding
+// engine).
+// =============================================================================
+
+function validateScheduleBody(raw: unknown): { startAt: number; endAt: number } | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (typeof r.startAt !== 'number' || r.startAt <= 0 || !Number.isFinite(r.startAt)) {
+    return { error: 'startAt must be a positive epoch ms number' };
+  }
+  if (typeof r.endAt !== 'number' || r.endAt <= 0 || !Number.isFinite(r.endAt)) {
+    return { error: 'endAt must be a positive epoch ms number' };
+  }
+  if (r.endAt <= r.startAt) {
+    return { error: 'endAt must be after startAt' };
+  }
+  // Reject windows longer than 24h (sanity check). The schedule table
+  // doesn't enforce a max, but a 24h+ work shift is almost certainly
+  // a unit error (forgot to set endAt to startAt + 2h).
+  const maxMs = 24 * 60 * 60 * 1000;
+  if (r.endAt - r.startAt > maxMs) {
+    return { error: 'endAt must be within 24h of startAt' };
+  }
+  return { startAt: r.startAt, endAt: r.endAt };
+}
+
+bids.post('/:id/schedule', requireTier('business'), async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const user = c.get('user');
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'missing_id' }, 400);
+
+  // 1. Validate the body.
+  const parsed = await parseJson(c, validateScheduleBody);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  // 2. Load the bid + verify it's 'won'.
+  const bidRows = await db
+    .select({
+      id: schema.bids.id,
+      orgId: schema.bids.orgId,
+      title: schema.bids.title,
+      status: schema.bids.status,
+      customerId: schema.bids.customerId,
+      prospectId: schema.bids.prospectId,
+      buildingId: schema.bids.buildingId,
+    })
+    .from(schema.bids)
+    .where(and(eq(schema.bids.id, id), eq(schema.bids.orgId, org.id)))
+    .limit(1);
+  if (bidRows.length === 0) return c.json({ error: 'not_found' }, 404);
+  const bid = bidRows[0]!;
+  if (bid.status !== 'won') {
+    return c.json(
+      { error: 'not_won', message: 'Only won bids can be moved to the schedule.' },
+      400
+    );
+  }
+
+  // 3. The bid needs a building (the schedule entry needs a buildingId).
+  if (!bid.buildingId) {
+    return c.json(
+      { error: 'no_building', message: 'Add a building to the bid before scheduling.' },
+      400
+    );
+  }
+
+  // 4. The bid needs a prospect (the convertProspectToCustomer helper
+  //    requires a prospect). Post-PR1, won bids always have either
+  //    a customerId OR a prospectId. If the bid has a customerId
+  //    already (the prospect was converted BEFORE this PR), the
+  //    helper short-circuits — we just create the schedule entry.
+  let createdCustomerId: string | null = null;
+  let createdContractId: string | null = null;
+  if (bid.prospectId && !bid.customerId) {
+    const conversion = await convertProspectToCustomer(
+      c.env,
+      org.id,
+      user.id,
+      bid.prospectId,
+      { wonBidId: bid.id }
+    );
+    if (!conversion.ok) {
+      if (conversion.error.kind === 'already_won') {
+        return c.json(
+          { error: 'customer_already_exists', message: 'This prospect was already converted to a customer.' },
+          409
+        );
+      }
+      if (conversion.error.kind === 'lost_prospect') {
+        return c.json(
+          { error: 'prospect_lost', message: 'This prospect is marked as lost. Reopen as a prospect first.' },
+          409
+        );
+      }
+      return c.json({ error: 'conversion_failed', message: 'Failed to convert the prospect to a customer.' }, 500);
+    }
+    createdCustomerId = conversion.result.customer.id;
+    // The new contract (if any) is in the result. The convertProspectToCustomer
+    // helper only creates a contract when wonBidId is set (the auto-convert path —
+    // our case). Empty array when the manual convert path was used.
+    if (conversion.result.createdContractIds.length > 0) {
+      createdContractId = conversion.result.createdContractIds[0]!;
+    }
+  }
+
+  // 5. Create the schedule_entries row.
+  const scheduleEntryId = generateId();
+  const now = new Date();
+  await db.insert(schema.scheduleEntries).values({
+    id: scheduleEntryId,
+    orgId: org.id,
+    buildingId: bid.buildingId,
+    // The "lead by default" is the operator who clicked the button.
+    // The dispatch dnd will let the office reassign via the same
+    // PATCH /api/schedule/entries/:id endpoint that the dispatch
+    // page uses — the entry is unassigned as far as crewId is
+    // concerned (the crewId field is nullable).
+    crewUserId: user.id,
+    startAt: new Date(body.startAt),
+    endAt: new Date(body.endAt),
+    status: 'scheduled',
+    notes: null,
+    // Link to the contract if we just created one (the auto-convert path).
+    // For pre-existing customers (the bid already had a customerId),
+    // there's no contract link — the bid is the only signal.
+    contractId: createdContractId,
+    recurringRuleId: null,
+    crewId: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  // 6. Instrument: schedule_entry_created.
+  await recordEvent(c.env.DB, {
+    orgId: org.id,
+    userId: user.id,
+    type: 'schedule_entry_created',
+    metadata: {
+      source: 'bid_move_to_schedule',
+      bidId: bid.id,
+      buildingId: bid.buildingId,
+      customerId: createdCustomerId,
+      contractId: createdContractId,
+    },
+  });
+
+  return c.json({
+    ok: true,
+    scheduleEntryId,
+    customerId: createdCustomerId ?? bid.customerId,
+    contractId: createdContractId,
+    startAt: body.startAt,
+    endAt: body.endAt,
+  });
 });
 
 export default bids;

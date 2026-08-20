@@ -120,6 +120,35 @@ export const BID_POPUP_BODY = () => `
       ${renderEntityFieldRow({ field: 'visitsPerMonth', label: 'Visits / month', value: '' })}
       ${renderEntityFieldRow({ field: 'pdfStatus', label: 'PDF', value: '', valueClass: 'bid-pdf-missing' })}
     </div>
+    <!-- M3.5 PR 2 (2026-08-19): Move to schedule inline form.
+         Rendered on won bids only (the visibility matrix gates the
+         button). The form fields are read by handleMoveToSchedule
+         via data-entity-field selectors. The default values are
+         "today at 9 AM" + 2 hours (the spec default). -->
+    <div data-action="popup-move-to-schedule-form" hidden data-form-section="move-to-schedule">
+      <div class="form-row" data-entity-field-row="move-to-schedule-heading">
+        <span class="form-label">Move to schedule</span>
+        <div class="form-value">
+          <p class="muted" style="margin:0 0 8px;font-size:12px;">Pick a start + end time. The prospect becomes a customer; the contract auto-creates; the schedule entry lands on the schedule page.</p>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row" data-entity-field-row="startAt">
+          <span class="form-label">Start</span>
+          <div class="form-value"><input type="datetime-local" data-entity-field="startAt" autocomplete="off" /></div>
+        </div>
+        <div class="form-row" data-entity-field-row="endAt">
+          <span class="form-label">End</span>
+          <div class="form-value"><input type="datetime-local" data-entity-field="endAt" autocomplete="off" /></div>
+        </div>
+      </div>
+      <div class="form-footer" style="border-top: 0; padding-top: 0;">
+        <div class="form-footer-right">
+          <button type="button" class="btn btn-primary" data-action="popup-move-to-schedule-submit">Move to schedule</button>
+        </div>
+      </div>
+    </div>
+
     ${renderEntityFormSection({
       label: 'Pricing',
       content: `
@@ -149,6 +178,15 @@ export const BID_POPUP_BODY = () => `
              drafts → Send to customer. sent + viewed → Resend. won → Move to schedule (PR 2). lost → no send. -->
         <button type="button" class="btn btn-primary" data-action="popup-send-to-customer" hidden>Send to customer</button>
         <button type="button" class="btn" data-action="popup-resend" hidden>Resend</button>
+        <!-- M3.5 PR 2 (2026-08-19): Move to schedule (won only).
+             Opens an inline date/time/duration form; on submit calls
+             POST /api/bids/:id/schedule (the prospect-to-customer
+             conversion + the contract auto-create + the schedule
+             entry insert). The popup closes on success; the kanban
+             card stays in 'won' but the schedule page gains a new
+             entry. The dropdown is rendered inline; the default
+             is "today at 9 AM" + 2 hours. -->
+        <button type="button" class="btn btn-primary" data-action="popup-move-to-schedule" hidden>Move to schedule</button>
         <button type="button" class="btn btn-danger" data-action="popup-delete" hidden>Delete</button>
       </div>
     </div>

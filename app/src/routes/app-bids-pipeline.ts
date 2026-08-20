@@ -549,6 +549,39 @@ appBidsPipeline.get('/', async (c) => {
           var hasPdf = card.getAttribute('data-entity-hasPdf') === '1';
           var updatedAt = parseInt(card.getAttribute('data-entity-updatedAt') || '0', 10) || 0;
 
+          // M3.5 PR 2 (2026-08-19) — hydrate the inline date/time
+          // fields in the Move to schedule form. The default is
+          // today at 9 AM + 2 hours (the spec default). The form
+          // is rendered on won only (the visibility matrix gates
+          // the button; the form section is hidden by default and
+          // shown on won via the visibility block above).
+          var moveForm = bidPopup.querySelector('[data-action="popup-move-to-schedule-form"]');
+          if (moveForm) {
+            moveForm.hidden = (status !== 'won');
+            if (status === 'won') {
+              var startEl = moveForm.querySelector('[data-entity-field="startAt"]');
+              var endEl = moveForm.querySelector('[data-entity-field="endAt"]');
+              if (startEl && endEl) {
+                // Default: today at 9 AM local + 2 hours. The form
+                // uses datetime-local which expects YYYY-MM-DDTHH:mm
+                // in LOCAL time (the browser's tz). Compute the
+                // local date/time strings from the Date object.
+                var now = new Date();
+                var start = new Date(now);
+                start.setHours(9, 0, 0, 0);
+                var end = new Date(start);
+                end.setHours(11, 0, 0, 0);
+                function toLocalIso(d) {
+                  var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+                  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+                    'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+                }
+                if (!startEl.value) startEl.value = toLocalIso(start);
+                if (!endEl.value) endEl.value = toLocalIso(end);
+              }
+            }
+          }
+
           // Title — the form-parity helper uses data-popup="name"
           // (matching the customer / prospect popups). The form-
           // name-static is the only .form-name-static inside the
@@ -743,7 +776,15 @@ appBidsPipeline.get('/', async (c) => {
             var mlBtn = bidPopup.querySelector('[data-action="popup-mark-lost"]');
             if (mlBtn) mlBtn.hidden = false;
           } else if (status === 'won') {
-            // PR 2 will add the Move to schedule button here.
+            // M3.5 PR 2 (2026-08-19) — Move to schedule button on
+            // won bids. The button opens an inline date/time/duration
+            // form inside the popup; POST to /api/bids/:id/schedule
+            // converts the prospect → customer + creates the contract
+            // + creates the schedule entry. The popup closes on
+            // success; the kanban card stays in 'won' but the
+            // schedule page gains a new entry.
+            var moveBtn = bidPopup.querySelector('[data-action="popup-move-to-schedule"]');
+            if (moveBtn) moveBtn.hidden = false;
             var ciBtn2 = bidPopup.querySelector('[data-action="popup-create-invoice"]');
             if (ciBtn2) ciBtn2.hidden = false;
           } else if (status === 'lost') {
@@ -978,6 +1019,23 @@ appBidsPipeline.get('/', async (c) => {
                 reset();
               }
 
+            } else if (action === 'popup-move-to-schedule') {
+              // M3.5 PR 2 (2026-08-19): Move to schedule. The
+              // button is shown on won bids only (per the PR 1
+              // visibility matrix). The popup renders an inline
+              // date/time/duration form (see popup-move-to-schedule-form
+              // markup in lib/bid-popup.ts). On submit, POST to
+              // /api/bids/:id/schedule with the operator's chosen
+              // start + end. The route:
+              //   1. validates the bid is won
+              //   2. converts prospect → customer (auto-creates
+              //      the contract if PR4.4 cascade is wired)
+              //   3. creates a schedule_entries row
+              //   4. returns { scheduleEntryId, customerId, contractId }
+              // The popup closes on success; the kanban card stays
+              // in won but the schedule page gains a new entry.
+              handleMoveToSchedule(bidId);
+
             } else if (action === 'popup-create-invoice') {
               setBusy('Creating…');
               var r7 = await fetch('/api/invoices/from-bid/' + encodeURIComponent(bidId), {
@@ -1048,6 +1106,89 @@ appBidsPipeline.get('/', async (c) => {
             reset();
           }
         });
+
+        // M3.5 PR 2 (2026-08-19) — handleMoveToSchedule. The popup
+        // renders an inline date/time/duration form on the won
+        // status (the markup lives in lib/bid-popup.ts). The form
+        // has inputs named startAt/date, startAt/time, endAt/date,
+        // endAt/time, durationHours. We compute the startAt + endAt
+        // epoch ms from the form values + post the form. The
+        // default values are "today at 9 AM" + 2 hours (the spec
+        // default for the move-to-schedule action).
+        function handleMoveToSchedule(bidId) {
+          // Locate the inline form inside the popup. The form was
+          // rendered (or not) by the popup body — the visibility
+          // matrix gates it on 'won' status. The form is
+          // data-action="popup-move-to-schedule-form" (not the
+          // button itself).
+          var form = popup.querySelector('[data-action="popup-move-to-schedule-form"]');
+          if (!form) {
+            tidyToast('Schedule form not found', 'error');
+            return;
+          }
+          // Compute startAt + endAt from the form fields. The form
+          // uses datetime-local inputs (YYYY-MM-DDTHH:MM).
+          function getField(name) {
+            var el = form.querySelector('[data-entity-field="' + name + '"]');
+            return el ? el.value : '';
+          }
+          var startStr = (getField('startAt') || '').trim();
+          var endStr = (getField('endAt') || '').trim();
+          if (!startStr || !endStr) {
+            tidyToast('Pick a start and end time.', 'error');
+            return;
+          }
+          var startAt = new Date(startStr).getTime();
+          var endAt = new Date(endStr).getTime();
+          if (!isFinite(startAt) || !isFinite(endAt)) {
+            tidyToast('Invalid date format.', 'error');
+            return;
+          }
+          if (endAt <= startAt) {
+            tidyToast('End time must be after start time.', 'error');
+            return;
+          }
+          // Disable the submit button while the request is in flight.
+          var submitBtn = form.querySelector('[data-action="popup-move-to-schedule-submit"]');
+          if (submitBtn) submitBtn.disabled = true;
+          tidyToast('Scheduling…', 'info');
+          fetch('/api/bids/' + encodeURIComponent(bidId) + '/schedule', {
+            method: 'POST', credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ startAt: startAt, endAt: endAt }),
+          }).then(function (r) {
+            if (submitBtn) submitBtn.disabled = false;
+            if (!r.ok) {
+              return r.text().then(function (t) {
+                var msg;
+                try { msg = JSON.parse(t).message || t; } catch (_) { msg = t; }
+                tidyToast('Could not schedule: ' + msg, 'error');
+              });
+            }
+            return r.json().then(function (data) {
+              tidyToast('Moved to schedule', 'success');
+              // Close the popup. The kanban card stays in 'won' —
+              // the schedule entry now lives on the schedule page.
+              // The operator can navigate to /app/customers/schedule
+              // (or the new /app/schedule after PR 3) to see the
+              // entry. No redirect — the popup just closes, the
+              // operator stays on the pipeline.
+              if (typeof bidPopup.closePopup === 'function') bidPopup.closePopup();
+              else bidPopup.hidden = true;
+              // The pipeline card is unchanged (status is still 'won').
+              // We don't reload — the kanban card already reflects
+              // 'won' and the schedule entry is independent of the
+              // kanban view. The realtime event will fan out to
+              // other open schedule views.
+              if (currentCard) {
+                currentCard.setAttribute('data-entity-updatedAt', String(Date.now()));
+              }
+            });
+          }).catch(function (err) {
+            if (submitBtn) submitBtn.disabled = false;
+            tidyToast('Network error: ' + (err && err.message || 'unknown'), 'error');
+          });
+        }
 
         // v2 M2+ H5.3.1 (2026-08-17) — wire the IIFE-scoped
         // helpers to the window.__pipelineUpdate global. The
