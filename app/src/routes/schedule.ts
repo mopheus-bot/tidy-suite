@@ -985,13 +985,34 @@ schedule.post('/optimize', async (c) => {
   }
 
   try {
-    // The dispatch flow needs D1 batch for atomicity. We use the
-    // underlying binding directly via c.env.DB.batch.
-    const batch = (c.env.DB as unknown as { batch: (stmts: { sql: string; params: (string | number)[] }[]) => Promise<unknown> }).batch;
-    if (typeof batch !== 'function') {
-      return c.json({ error: 'batch_not_supported', message: 'D1 batch not available' }, 500);
-    }
-    await batch(statements);
+    // The dispatch flow needs D1 batch for atomicity.
+    //
+    // Two non-obvious gotchas here, both verified in production
+    // 2026-08-20:
+    //
+    //   (1) `this` binding. The D1 binding's `batch()` method
+    //       internally reads `this.alwaysPrimarySession`. When
+    //       called as a free function (the variable-extraction
+    //       pattern `const batch = c.env.DB.batch; await batch(...)`),
+    //       `this` is undefined and the call crashes with
+    //       "Cannot read properties of undefined (reading
+    //       'alwaysPrimarySession')". Fix: invoke as a METHOD so
+    //       `this` stays bound to the D1 instance.
+    //
+    //   (2) Statement shape. workerd's D1 batch validator only
+    //       accepts D1PreparedStatement instances (the result of
+    //       `c.env.DB.prepare(sql).bind(...params)`), NOT raw
+    //       `{ sql, params }` objects. Sending raw objects gets a
+    //       "Malformed input: should be {sql: string, params?: any[]}
+    //       or an array of these query objects" error. Fix: build
+    //       each statement via `c.env.DB.prepare(sql).bind(...params)`
+    //       and pass the resulting D1PreparedStatement[] to batch.
+    //
+    // Both fixes were duplicated across /optimize and /optimize/revert.
+    const preparedStatements = statements.map((s) =>
+      c.env.DB.prepare(s.sql).bind(...s.params)
+    );
+    await c.env.DB.batch(preparedStatements);
   } catch (err) {
     return c.json({ error: 'optimize_failed', message: String(err) }, 500);
   }
@@ -1171,11 +1192,14 @@ schedule.post('/optimize/revert', async (c) => {
   }
 
   try {
-    const batch = (c.env.DB as unknown as { batch: (stmts: { sql: string; params: (string | number)[] }[]) => Promise<unknown> }).batch;
-    if (typeof batch !== 'function') {
-      return c.json({ error: 'batch_not_supported', message: 'D1 batch not available' }, 500);
-    }
-    await batch(statements);
+    // Same two gotchas as the /optimize handler above:
+    //   (1) `this` binding — call as a method
+    //   (2) Statement shape — use prepare(sql).bind(...params)
+    // See schedule.ts:995 for the full explanation.
+    const preparedStatements = statements.map((s) =>
+      c.env.DB.prepare(s.sql).bind(...s.params)
+    );
+    await c.env.DB.batch(preparedStatements);
   } catch (err) {
     return c.json({ error: 'revert_failed', message: String(err) }, 500);
   }
