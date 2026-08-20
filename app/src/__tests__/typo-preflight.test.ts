@@ -137,6 +137,20 @@ describe('typo-preflight — §3. all 6 checks present in source', () => {
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/typo-preflight\.mjs['"]/);
   });
 
+  it('Check 4 allow-list covers the guard-infrastructure files + the doc updates', () => {
+    // These are the files that MUST mention the typo word to do their
+    // job (the script + test + hook + install) OR that document the
+    // bug + the guard for future agents (the v0.10.20 docs).
+    // A regression that drops any of these from the allowlist will
+    // cause the guard to false-positive on legitimate content.
+    expect(PREFLIGHT_SRC).toMatch(/['"]app\/src\/__tests__\/typo-preflight\.test\.ts['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/typo-preflight\.git-hook\.example['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/install-git-hooks\.sh['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/INDEX\.md['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/M3\.5-FIELD-OPS\.md['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/FUTURE-WORK\.md['"]/);
+  });
+
   it('Check 5: git status paths scan', () => {
     expect(PREFLIGHT_SRC).toMatch(/git status --porcelain/);
   });
