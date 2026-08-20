@@ -661,8 +661,53 @@ export function dispatchRealtimeScript(): string {
       window.__dispatchDebounceTimer = setTimeout(function () {
         window.location.reload();
       }, 400);
+    } else if (ev.type === 'schedule_entry_photo_added' && ev.payload && ev.payload.entryId) {
+      // v2 M3.5 Task #6 (2026-08-20) — photo uploaded for an
+      // entry. Refresh the photo-count badge for the card.
+      // We don't reload the page (the photo tiles are in the
+      // popup, not the dispatch board); we just bump the badge.
+      bumpPhotoBadge(ev.payload.entryId, +1);
+    } else if (ev.type === 'schedule_entry_photo_removed' && ev.payload && ev.payload.entryId) {
+      bumpPhotoBadge(ev.payload.entryId, -1);
     }
   });
+
+  // v2 M3.5 Task #6 (2026-08-20) — bumpPhotoBadge helper.
+  // Reads the badge text (e.g. "📷 2/2"), adjusts the count by
+  // delta, and updates the badge class. If the new count is 0,
+  // hides the badge. The page reload is a fallback — this is the
+  // primary live path for the OTHER dispatch viewers in the
+  // same org (so their badge updates without a reload).
+  function bumpPhotoBadge(entryId, delta) {
+    try {
+      var badge = document.querySelector(
+        '[data-photo-badge-for="' + entryId + '"]'
+      );
+      if (!badge) return;
+      var m = badge.textContent.match(/(\d+)\/(\d+|\u221e)/);
+      if (!m) return;
+      var cur = parseInt(m[1], 10);
+      var target = m[2] === '\u221e' ? Infinity : parseInt(m[2], 10);
+      var next = Math.max(0, cur + delta);
+      badge.textContent = '\ud83d\udcf7 ' + next + '/' + (target === Infinity ? '\u221e' : target);
+      if (next === 0) {
+        badge.style.display = 'none';
+        badge.classList.add('zero');
+      } else if (target !== Infinity && next < target) {
+        badge.style.display = '';
+        badge.classList.remove('zero');
+        badge.classList.add('short');
+      } else if (target !== Infinity && next >= target) {
+        badge.style.display = '';
+        badge.classList.remove('zero');
+        badge.classList.remove('short');
+      } else {
+        badge.style.display = '';
+        badge.classList.remove('zero');
+        badge.classList.remove('short');
+      }
+    } catch (_) { /* silent fail */ }
+  }
 
   // v2 M2+ H5.2.1 (2026-08-17) — flipEntryCardStatus helper.
   // Updates the .entry-card[data-entity-id=<jobId>]'s

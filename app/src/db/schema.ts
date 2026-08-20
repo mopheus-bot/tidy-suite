@@ -3531,10 +3531,28 @@ export const jobPhotos = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
+    // v2 M3.5 Task #6 (2026-08-20) — upload lifecycle status.
+    // 'pending' = server wrote the row but R2 PUT hasn't confirmed.
+    // 'uploaded' = client PUT'd the file + committed via /commit.
+    // 'failed' = client PUT failed + committed failed (gray badge).
+    // Default 'uploaded' so legacy rows from pre-0078 migrations
+    // stay in the "complete" state. See migration 0078.
+    status: text('status', { enum: ['pending', 'uploaded', 'failed'] })
+      .notNull()
+      .default('uploaded'),
   },
   (t) => ({
     orgEntryIdx: index('idx_job_photos_org_entry').on(t.orgId, t.scheduleEntryId),
     capturedAtIdx: index('idx_job_photos_captured_at').on(t.orgId, t.capturedAt),
+    // M3.5 §6 Task #6 — composite index for the dispatch board's
+    // "show me the photo count for this job" hot path. The status
+    // is included so a query like WHERE schedule_entry_id = ?
+    // AND status = 'uploaded' can use the index.
+    orgEntryStatusIdx: index('idx_job_photos_org_entry_status').on(
+      t.orgId,
+      t.scheduleEntryId,
+      t.status
+    ),
   })
 );
 

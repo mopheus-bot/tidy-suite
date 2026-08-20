@@ -98,6 +98,15 @@ export interface Env {
   TIDY_ASSETS?: R2Bucket;
 
   /**
+   * v2 M3.5 Task #6 (2026-08-20) — dedicated R2 bucket for
+   * job_photos. Separate from TIDY_ASSETS so the 7-year photo
+   * lifecycle policy can be set independently (per M3.5-FIELD-OPS
+   * §1.4 "Retention: 7 years"). Bound in wrangler.toml as
+   * TIDY_JOB_PHOTOS.
+   */
+  TIDY_JOB_PHOTOS?: R2Bucket;
+
+  /**
    * Cloudflare Email Service binding (PR Cloudflare Email, 2026-08-12).
    * The Worker calls `env.EMAIL.send({...})` to send transactional
    * email from a verified domain (currently tidyhq.app + tidyhq.app).

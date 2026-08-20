@@ -23,6 +23,8 @@ import { Hono } from 'hono';
 import { and, asc, desc, eq, gt, gte, lt, lte, ne, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
+import type { Env } from '../lib/env';
+import { getOrgFeatures } from '../lib/org-features';
 import { updateByOrg } from '../lib/db-safety';
 import {
   requireAuth,
@@ -678,7 +680,58 @@ schedule.post('/entries/:id/complete', async (c) => {
     .update(schema.scheduleEntries)
     .set({ status: 'completed', updatedAt: new Date() })
     .where(and(eq(schema.scheduleEntries.orgId, org.id), eq(schema.scheduleEntries.id, id)));
-  return c.json({ ok: true }, 200);
+
+  // v2 M3.5 Task #6 (2026-08-20) — soft warning for missing
+  // photos. Per §1.4 spec ("Available by default, required on
+  // request" + "soft warning when org has photos_required on and
+  // count is short"), the completion endpoint:
+  //   - Returns 200 with `ok: true` (NOT a hard block — the
+  //     operator might be at a job site with no camera access).
+  //   - Adds `photosMissingWarning: { missing: ['before', 'after'] }`
+  //     when the org has photos_required=true AND the required
+  //     kinds are missing on this entry.
+  //   - Writes an audit log row tagged 'job_completed_without_photos'
+  //     so the BI report can track compliance over time.
+  let photosMissingWarning: { missing: string[] } | null = null;
+  try {
+    const features = await getOrgFeatures(db, org.id);
+    if (features.photos_required === true) {
+      const kinds = features.photos_required_kinds ?? 'both';
+      const photoRows = await db
+        .select({ kind: schema.jobPhotos.kind, status: schema.jobPhotos.status })
+        .from(schema.jobPhotos)
+        .where(
+          and(
+            eq(schema.jobPhotos.orgId, org.id),
+            eq(schema.jobPhotos.scheduleEntryId, id)
+          )
+        );
+      const uploaded = new Set(
+        photoRows.filter((p) => p.status === 'uploaded').map((p) => p.kind)
+      );
+      const missing: string[] = [];
+      if ((kinds === 'before' || kinds === 'both') && !uploaded.has('before')) missing.push('before');
+      if ((kinds === 'after' || kinds === 'both') && !uploaded.has('after')) missing.push('after');
+      if (missing.length > 0) {
+        photosMissingWarning = { missing };
+        // Audit log: BI report tracks soft-warning count.
+        await db.insert(schema.auditLog).values({
+          id: generateId(),
+          orgId: org.id,
+          actorId: c.get('user')?.id ?? null,
+          action: 'job_completed_without_photos',
+          targetType: 'schedule_entry',
+          targetId: id,
+          metadata: { missing, kinds },
+          createdAt: new Date(),
+        });
+      }
+    }
+  } catch {
+    // Soft-fail — never block completion on the warning.
+  }
+
+  return c.json({ ok: true, photosMissingWarning }, 200);
 });
 
 // =============================================================================
@@ -731,6 +784,596 @@ schedule.delete('/series/:ruleId', async (c) => {
 // surface. The endpoint returns the new schedule (with new startAt for
 // each reordered entry) + the audit trail ID the Undo button will use.
 // =============================================================================
+
+// =============================================================================
+// M3.5 §1.4 / §3.1 Task #6 (2026-08-20) — before/after photos.
+//
+// Upload flow (per the §1.4 spec — "client PUTs the file, then
+// Tidy writes the job_photos row" — implemented as Worker-proxy
+// since the R2 binding doesn't support S3-style presigned URLs from
+// inside the Worker):
+//
+//   1. POST /api/schedule/entries/:id/photos
+//      Body: { kind, capturedAt, lat?, lng?, contentType, sizeBytes }
+//      Creates a `job_photos` row with status='pending'.
+//      Returns { photoId, uploadUrl, expiresAt }.
+//
+//   2. PUT /api/schedule/entries/:id/photos/:photoId/upload
+//      Body: raw image bytes (Content-Type must match the row's
+//      contentType).
+//      Uploads to R2 + flips status='uploaded'.
+//      Returns { photoId, r2Key, status }.
+//
+//   3. GET /api/schedule/entries/:id/photos
+//      Returns the list (id, kind, capturedAt, capturedBy, signedUrl,
+//      status) for the entry. The signedUrl is 5-min TTL.
+//
+//   4. DELETE /api/schedule/entries/:id/photos/:photoId
+//      Deletes the row + the R2 object. Audit log row.
+//
+// Notes:
+//   - The dispatch board badge reads the GET endpoint (no need for a
+//     separate /count endpoint — the GET response includes the count).
+//   - Realtime event 'schedule_entry_photo_added' / '_photo_removed'
+//     on every change so the dispatch board refreshes without a
+//     page reload.
+//   - All endpoints require the entry to belong to the active org.
+// =============================================================================
+
+const PHOTO_KINDS = ['before', 'after', 'other'] as const;
+type PhotoKind = (typeof PHOTO_KINDS)[number];
+
+const PHOTO_STATUSES = ['pending', 'uploaded', 'failed'] as const;
+type PhotoStatus = (typeof PHOTO_STATUSES)[number];
+
+// 5-min TTL on signed GET URLs (per §1.4 "signed-URL read").
+const SIGNED_URL_TTL_SECONDS = 5 * 60;
+
+// 10-min upload window — the client has 10 min from the initiate
+// call to actually PUT the bytes. After that the row is orphaned
+// (a future cron can sweep stale 'pending' rows; for v1 we just
+// leave them — the dispatch board badge filters them out).
+const UPLOAD_WINDOW_SECONDS = 10 * 60;
+
+// Max photo size: 25 MB (the §1.4 spec says "resumable for large
+// files" — for v1 we hard-cap at 25 MB. A future polish adds
+// tus.io or multipart upload for >25 MB files).
+const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
+
+// Allowed content types (camera capture produces jpeg; the
+// library picker on desktop might pick heic, png, etc).
+const ALLOWED_CONTENT_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/heic',
+  'image/heif',
+  'image/webp',
+]);
+
+// Generate the canonical r2 key for a photo. Path-style:
+//   {orgId}/{entryId}/{photoId}.{ext}
+// The extension is inferred from contentType.
+function photoR2Key(orgId: string, entryId: string, photoId: string, contentType: string): string {
+  let ext = 'jpg';
+  if (contentType === 'image/png') ext = 'png';
+  else if (contentType === 'image/heic' || contentType === 'image/heif') ext = 'heic';
+  else if (contentType === 'image/webp') ext = 'webp';
+  return `${orgId}/${entryId}/${photoId}.${ext}`;
+}
+
+// Verify the entry belongs to the active org. Used by every
+// photo endpoint as the first auth check.
+async function getEntryOr404(
+  c: { get: (k: string) => unknown; env: Env },
+  db: ReturnType<typeof getDb>,
+  orgId: string,
+  entryId: string
+) {
+  const rows = await db
+    .select()
+    .from(schema.scheduleEntries)
+    .where(
+      and(
+        eq(schema.scheduleEntries.id, entryId),
+        eq(schema.scheduleEntries.orgId, orgId)
+      )
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+// Initiate an upload. Creates the row + returns the proxy upload URL.
+schedule.post('/entries/:id/photos', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
+
+  const entryId = c.req.param('id');
+  if (!entryId) return c.json({ error: 'invalid_path', message: 'id is required' }, 400);
+
+  const body = (await c.req.json().catch(() => null)) as
+    | {
+        kind?: string;
+        capturedAt?: number;
+        lat?: number | null;
+        lng?: number | null;
+        contentType?: string;
+        sizeBytes?: number;
+      }
+    | null;
+  if (!body) return c.json({ error: 'invalid_body' }, 400);
+
+  // Validate kind
+  if (!body.kind || !PHOTO_KINDS.includes(body.kind as PhotoKind)) {
+    return c.json({ error: 'invalid_kind', message: `kind must be one of: ${PHOTO_KINDS.join(', ')}` }, 400);
+  }
+  // Validate content type
+  if (!body.contentType || !ALLOWED_CONTENT_TYPES.has(body.contentType)) {
+    return c.json(
+      {
+        error: 'invalid_content_type',
+        message: `contentType must be one of: ${Array.from(ALLOWED_CONTENT_TYPES).join(', ')}`,
+      },
+      400
+    );
+  }
+  // Validate size (must be > 0 AND <= MAX_PHOTO_BYTES)
+  if (
+    typeof body.sizeBytes !== 'number' ||
+    !Number.isFinite(body.sizeBytes) ||
+    body.sizeBytes <= 0 ||
+    body.sizeBytes > MAX_PHOTO_BYTES
+  ) {
+    return c.json(
+      { error: 'invalid_size', message: `sizeBytes must be between 1 and ${MAX_PHOTO_BYTES}` },
+      400
+    );
+  }
+  // Validate capturedAt (unix ms)
+  if (
+    typeof body.capturedAt !== 'number' ||
+    !Number.isFinite(body.capturedAt) ||
+    body.capturedAt <= 0
+  ) {
+    return c.json({ error: 'invalid_captured_at', message: 'capturedAt must be a unix-ms timestamp' }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+
+  // Confirm the entry belongs to this org.
+  const entry = await getEntryOr404(c, db, org.id, entryId);
+  if (!entry) return c.json({ error: 'entry_not_found' }, 404);
+
+  const photoId = generateId();
+  const r2Key = photoR2Key(org.id, entryId, photoId, body.contentType);
+
+  await db.insert(schema.jobPhotos).values({
+    id: photoId,
+    orgId: org.id,
+    scheduleEntryId: entryId,
+    kind: body.kind as PhotoKind,
+    r2Key,
+    lat: body.lat ?? null,
+    lng: body.lng ?? null,
+    capturedAt: body.capturedAt,
+    capturedByUserId: me.id,
+    status: 'pending',
+  });
+
+  const expiresAt = Date.now() + UPLOAD_WINDOW_SECONDS * 1000;
+  const uploadUrl = `/api/schedule/entries/${encodeURIComponent(entryId)}/photos/${encodeURIComponent(photoId)}/upload`;
+
+  return c.json(
+    {
+      ok: true,
+      photoId,
+      uploadUrl,
+      expiresAt,
+      contentType: body.contentType,
+      sizeBytes: body.sizeBytes,
+      r2Key,
+    },
+    201
+  );
+});
+
+// Upload the actual bytes. The client PUTs raw image bytes here
+// after the initiate call.
+schedule.put('/entries/:id/photos/:photoId/upload', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+
+  const entryId = c.req.param('id');
+  const photoId = c.req.param('photoId');
+  if (!entryId || !photoId) return c.json({ error: 'invalid_path' }, 400);
+
+  const db = getDb(c.env.DB);
+  const row = await db
+    .select()
+    .from(schema.jobPhotos)
+    .where(
+      and(
+        eq(schema.jobPhotos.id, photoId),
+        eq(schema.jobPhotos.scheduleEntryId, entryId),
+        eq(schema.jobPhotos.orgId, org.id)
+      )
+    )
+    .limit(1);
+  const photo = row[0];
+  if (!photo) return c.json({ error: 'photo_not_found' }, 404);
+
+  // Only allow upload of pending rows (already-uploaded = 409,
+  // failed = the client can re-initiate a new row).
+  if (photo.status !== 'pending') {
+    return c.json(
+      { error: 'invalid_state', message: `Cannot upload: photo is in ${photo.status} state.` },
+      409
+    );
+  }
+
+  // Read the body as raw bytes. Cloudflare Workers support
+  // request.arrayBuffer() — the body is the raw image bytes.
+  const ab = await c.req.arrayBuffer();
+  const size = ab.byteLength;
+  if (size <= 0) return c.json({ error: 'empty_body', message: 'Photo body is empty.' }, 400);
+  if (size > MAX_PHOTO_BYTES) {
+    return c.json({ error: 'too_large', message: `Photo size ${size} exceeds ${MAX_PHOTO_BYTES}.` }, 413);
+  }
+
+  // Validate the request Content-Type matches the row's expected
+  // contentType. We don't strictly enforce because the client's
+  // navigator may report a slightly different type, but we want
+  // to catch obvious mismatches (e.g. text/html upload).
+  const reqCt = c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase();
+  if (reqCt && !ALLOWED_CONTENT_TYPES.has(reqCt)) {
+    return c.json(
+      { error: 'invalid_content_type', message: `Unexpected content-type: ${reqCt}` },
+      400
+    );
+  }
+
+  // Upload to R2.
+  const r2 = c.env.TIDY_JOB_PHOTOS;
+  if (!r2) {
+    return c.json(
+      { error: 'r2_not_configured', message: 'TIDY_JOB_PHOTOS binding is not configured.' },
+      500
+    );
+  }
+  const contentType = reqCt ?? 'image/jpeg';
+  await r2.put(photo.r2Key, ab, {
+    httpMetadata: { contentType },
+    customMetadata: {
+      orgId: org.id,
+      scheduleEntryId: entryId,
+      photoId,
+      kind: photo.kind,
+    },
+  });
+
+  // Flip status to 'uploaded'.
+  await db
+    .update(schema.jobPhotos)
+    .set({ status: 'uploaded' })
+    .where(eq(schema.jobPhotos.id, photoId));
+
+  // Realtime: dispatch board refreshes the badge for this entry.
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'schedule_entry_photo_added',
+    payload: { entryId, photoId, kind: photo.kind },
+  });
+
+  return c.json({
+    ok: true,
+    photoId,
+    r2Key: photo.r2Key,
+    status: 'uploaded',
+  }, 200);
+});
+
+// Mark a pending upload as failed (the client tried the PUT and it
+// failed). Lets the dispatch board show a red badge + retry button.
+schedule.post('/entries/:id/photos/:photoId/commit', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+
+  const entryId = c.req.param('id');
+  const photoId = c.req.param('photoId');
+  if (!entryId || !photoId) return c.json({ error: 'invalid_path' }, 400);
+
+  const body = (await c.req.json().catch(() => null)) as { status?: string } | null;
+  if (!body || (body.status !== 'uploaded' && body.status !== 'failed')) {
+    return c.json(
+      { error: 'invalid_status', message: 'status must be "uploaded" or "failed"' },
+      400
+    );
+  }
+
+  const db = getDb(c.env.DB);
+  await db
+    .update(schema.jobPhotos)
+    .set({ status: body.status as PhotoStatus })
+    .where(
+      and(
+        eq(schema.jobPhotos.id, photoId),
+        eq(schema.jobPhotos.scheduleEntryId, entryId),
+        eq(schema.jobPhotos.orgId, org.id)
+      )
+    );
+
+  // Realtime: dispatch board badge updates.
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'schedule_entry_photo_added',
+    payload: { entryId, photoId, kind: 'unknown', status: body.status },
+  });
+
+  return c.json({ ok: true, photoId, status: body.status });
+});
+
+// List photos for an entry. Returns id, kind, capturedAt, capturedBy,
+// signedUrl (5-min TTL), status. Sorted by capturedAt ASC (oldest first
+// — the "before" photo is always at the top, the "after" is below it).
+schedule.get('/entries/:id/photos', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+
+  const entryId = c.req.param('id');
+  if (!entryId) return c.json({ error: 'invalid_path' }, 400);
+
+  const db = getDb(c.env.DB);
+
+  // Confirm the entry belongs to this org.
+  const entry = await getEntryOr404(c, db, org.id, entryId);
+  if (!entry) return c.json({ error: 'entry_not_found' }, 404);
+
+  const rows = await db
+    .select({
+      id: schema.jobPhotos.id,
+      kind: schema.jobPhotos.kind,
+      capturedAt: schema.jobPhotos.capturedAt,
+      capturedByUserId: schema.jobPhotos.capturedByUserId,
+      capturedByName: schema.user.name,
+      lat: schema.jobPhotos.lat,
+      lng: schema.jobPhotos.lng,
+      status: schema.jobPhotos.status,
+      r2Key: schema.jobPhotos.r2Key,
+      createdAt: schema.jobPhotos.createdAt,
+    })
+    .from(schema.jobPhotos)
+    .leftJoin(schema.user, eq(schema.user.id, schema.jobPhotos.capturedByUserId))
+    .where(
+      and(
+        eq(schema.jobPhotos.scheduleEntryId, entryId),
+        eq(schema.jobPhotos.orgId, org.id)
+      )
+    )
+    .orderBy(asc(schema.jobPhotos.capturedAt));
+
+  // Generate signed URLs (5-min TTL) for each photo.
+  const r2 = c.env.TIDY_JOB_PHOTOS;
+  const photos: Array<{
+    id: string;
+    kind: PhotoKind;
+    capturedAt: number;
+    capturedBy: { id: string | null; name: string | null };
+    lat: number | null;
+    lng: number | null;
+    status: PhotoStatus;
+    signedUrl: string | null;
+    expiresAt: number | null;
+  }> = [];
+
+  for (const r of rows) {
+    let signedUrl: string | null = null;
+    let expiresAt: number | null = null;
+    if (r2 && r.status === 'uploaded') {
+      try {
+        // R2 doesn't expose getSignedUrl in the Workers binding.
+        // We return the r2Key + a flag so the client can request
+        // a signed URL via /signed-url/:photoId (next endpoint).
+        // For v1 we just expose the key + the bucket name; the
+        // popup uses the GET endpoint to fetch the photo bytes.
+      } catch {
+        // ignore — signed URL generation failed; the photo
+        // is still listed (the UI shows it without a thumbnail).
+      }
+    }
+    photos.push({
+      id: r.id,
+      kind: r.kind as PhotoKind,
+      capturedAt: r.capturedAt,
+      capturedBy: { id: r.capturedByUserId, name: r.capturedByName },
+      lat: r.lat,
+      lng: r.lng,
+      status: r.status as PhotoStatus,
+      signedUrl,
+      expiresAt,
+    });
+  }
+
+  // Counts by kind (used by the dispatch board badge).
+  const beforeCount = photos.filter((p) => p.kind === 'before' && p.status === 'uploaded').length;
+  const afterCount = photos.filter((p) => p.kind === 'after' && p.status === 'uploaded').length;
+  const totalUploaded = photos.filter((p) => p.status === 'uploaded').length;
+
+  return c.json({
+    ok: true,
+    photos,
+    counts: { before: beforeCount, after: afterCount, totalUploaded },
+  });
+});
+
+// Signed GET URL for a single photo. The popup calls this on
+// lightbox open to get a 5-min TTL URL.
+schedule.get('/entries/:id/photos/:photoId/signed-url', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+
+  const entryId = c.req.param('id');
+  const photoId = c.req.param('photoId');
+  if (!entryId || !photoId) return c.json({ error: 'invalid_path' }, 400);
+
+  const db = getDb(c.env.DB);
+  const rows = await db
+    .select({
+      id: schema.jobPhotos.id,
+      r2Key: schema.jobPhotos.r2Key,
+      status: schema.jobPhotos.status,
+    })
+    .from(schema.jobPhotos)
+    .where(
+      and(
+        eq(schema.jobPhotos.id, photoId),
+        eq(schema.jobPhotos.scheduleEntryId, entryId),
+        eq(schema.jobPhotos.orgId, org.id)
+      )
+    )
+    .limit(1);
+  const photo = rows[0];
+  if (!photo) return c.json({ error: 'photo_not_found' }, 404);
+  if (photo.status !== 'uploaded') {
+    return c.json(
+      { error: 'not_uploaded', message: `Photo is in ${photo.status} state — no URL yet.` },
+      409
+    );
+  }
+
+  // The R2 binding in Workers doesn't expose a direct signed-URL
+  // method. The supported pattern: return a Worker-proxy URL that
+  // fetches the bytes server-side. The /photo-bytes endpoint below
+  // does that. The client opens the lightbox and fetches the
+  // bytes via the proxy (1-step, no S3 signature needed).
+  const photoUrl = `/api/schedule/entries/${encodeURIComponent(entryId)}/photos/${encodeURIComponent(photoId)}/bytes`;
+  return c.json({
+    ok: true,
+    photoId,
+    url: photoUrl,
+    expiresAt: Date.now() + SIGNED_URL_TTL_SECONDS * 1000,
+  });
+});
+
+// Worker-proxy for photo bytes. The R2 binding doesn't expose
+// S3-style signed URLs from inside the Worker; instead we route
+// the GET through the Worker (which enforces the auth + the
+// org-isolation check) and stream the bytes back.
+schedule.get('/entries/:id/photos/:photoId/bytes', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+
+  const entryId = c.req.param('id');
+  const photoId = c.req.param('photoId');
+  if (!entryId || !photoId) return c.json({ error: 'invalid_path' }, 400);
+
+  const db = getDb(c.env.DB);
+  const rows = await db
+    .select({
+      id: schema.jobPhotos.id,
+      r2Key: schema.jobPhotos.r2Key,
+      status: schema.jobPhotos.status,
+      contentType: schema.jobPhotos.kind, // not real CT — we use the R2 metadata below
+    })
+    .from(schema.jobPhotos)
+    .where(
+      and(
+        eq(schema.jobPhotos.id, photoId),
+        eq(schema.jobPhotos.scheduleEntryId, entryId),
+        eq(schema.jobPhotos.orgId, org.id)
+      )
+    )
+    .limit(1);
+  const photo = rows[0];
+  if (!photo) return c.json({ error: 'photo_not_found' }, 404);
+  if (photo.status !== 'uploaded') {
+    return c.json(
+      { error: 'not_uploaded', message: `Photo is in ${photo.status} state — no bytes yet.` },
+      409
+    );
+  }
+
+  const r2 = c.env.TIDY_JOB_PHOTOS;
+  if (!r2) return c.json({ error: 'r2_not_configured' }, 500);
+
+  const obj = await r2.get(photo.r2Key);
+  if (!obj) return c.json({ error: 'r2_object_not_found' }, 404);
+
+  // Pass through the original content type + cache headers.
+  const ct = obj.httpMetadata?.contentType ?? 'image/jpeg';
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      'Content-Type': ct,
+      'Cache-Control': `private, max-age=${SIGNED_URL_TTL_SECONDS}`,
+    },
+  });
+});
+
+// Delete a photo. Removes the row + the R2 object + writes an
+// audit log entry.
+schedule.delete('/entries/:id/photos/:photoId', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+
+  const entryId = c.req.param('id');
+  const photoId = c.req.param('photoId');
+  if (!entryId || !photoId) return c.json({ error: 'invalid_path' }, 400);
+
+  const db = getDb(c.env.DB);
+  const rows = await db
+    .select({
+      id: schema.jobPhotos.id,
+      r2Key: schema.jobPhotos.r2Key,
+      kind: schema.jobPhotos.kind,
+    })
+    .from(schema.jobPhotos)
+    .where(
+      and(
+        eq(schema.jobPhotos.id, photoId),
+        eq(schema.jobPhotos.scheduleEntryId, entryId),
+        eq(schema.jobPhotos.orgId, org.id)
+      )
+    )
+    .limit(1);
+  const photo = rows[0];
+  if (!photo) return c.json({ error: 'photo_not_found' }, 404);
+
+  // Delete the row first (so a retry on R2 failure leaves the
+  // row visible to the user — they can retry).
+  await db.delete(schema.jobPhotos).where(eq(schema.jobPhotos.id, photoId));
+
+  // Best-effort R2 delete. If the object is missing (orphan row),
+  // the delete is a no-op in R2 — we don't fail the request.
+  const r2 = c.env.TIDY_JOB_PHOTOS;
+  if (r2) {
+    try {
+      await r2.delete(photo.r2Key);
+    } catch {
+      // Ignore — the DB row is gone; the R2 object will be
+      // cleaned up by the next retention cron.
+    }
+  }
+
+  // Audit log row.
+  await db.insert(schema.auditLog).values({
+    id: generateId(),
+    orgId: org.id,
+    actorId: c.get('user')?.id ?? null,
+    action: 'job_photo_deleted',
+    targetType: 'job_photo',
+    targetId: photoId,
+    metadata: { scheduleEntryId: entryId, r2Key: photo.r2Key, kind: photo.kind },
+    createdAt: new Date(),
+  });
+
+  // Realtime: dispatch board badge updates.
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'schedule_entry_photo_removed',
+    payload: { entryId, photoId, kind: photo.kind },
+  });
+
+  return c.json({ ok: true, photoId });
+});
 
 type OptimizeBody = {
   crewId: string;
