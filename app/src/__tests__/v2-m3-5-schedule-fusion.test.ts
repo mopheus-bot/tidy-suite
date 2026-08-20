@@ -36,9 +36,12 @@ const APP_SCHEDULE_PATH = resolve(__dirname, '../routes/app-schedule.ts');
 const APP_CUSTOMERS_SCHEDULE_PATH = resolve(__dirname, '../routes/app-customers-schedule.ts');
 const APP_TEAM_DISPATCH_PATH = resolve(__dirname, '../routes/app-team-dispatch.ts');
 
+// Module-scope source files. Hoisted out of the first describe so
+// the hotfix describe (added 2026-08-20) can also assert on them.
+const indexSrc = readFileSync(INDEX_PATH, 'utf-8');
+const scheduleSrc = readFileSync(APP_SCHEDULE_PATH, 'utf-8');
+
 describe('M3.5 PR 3 — schedule/dispatch fusion (source-read)', () => {
-  const indexSrc = readFileSync(INDEX_PATH, 'utf-8');
-  const scheduleSrc = readFileSync(APP_SCHEDULE_PATH, 'utf-8');
 
   it('the new route is mounted at /app/schedule', () => {
     expect(indexSrc).toMatch(/app\.route\(['"]\/app\/schedule['"],\s*appSchedule\)/);
@@ -135,8 +138,6 @@ describe('M3.5 PR 3 — schedule/dispatch fusion (source-read)', () => {
 });
 
 describe('M3.5 PR 3 — 301 redirects for the legacy URLs', () => {
-  const indexSrc = readFileSync(INDEX_PATH, 'utf-8');
-
   it('/app/customers/schedule 301s to /app/schedule', () => {
     const block = indexSrc.match(/app\.get\(['"]\/app\/customers\/schedule['"][\s\S]*?\}\);/);
     expect(block, '/app/customers/schedule redirect not found').not.toBeNull();
@@ -185,8 +186,6 @@ describe('M3.5 PR 3 — 301 redirects for the legacy URLs', () => {
 });
 
 describe('M3.5 PR 3 — the schedule entry popup is preserved', () => {
-  const scheduleSrc = readFileSync(APP_SCHEDULE_PATH, 'utf-8');
-
   it('renders the entity popup with the schedule entry config', () => {
     expect(scheduleSrc).toMatch(/renderEntityPopup\(buildScheduleEntryPopupConfig/);
   });
@@ -197,7 +196,6 @@ describe('M3.5 PR 3 — the schedule entry popup is preserved', () => {
 });
 
 describe('M3.5 PR 3 — the dispatch day view is preserved', () => {
-  const scheduleSrc = readFileSync(APP_SCHEDULE_PATH, 'utf-8');
 
   it('the day view has the crew + hour bucket layout', () => {
     // The dispatch day view columns = crew members, rows = hour buckets.
@@ -218,5 +216,50 @@ describe('M3.5 PR 3 — the dispatch day view is preserved', () => {
 
   it('the day view surfaces the 409 overlap error (crew_conflict)', () => {
     expect(scheduleSrc).toMatch(/crew_conflict/);
+  });
+});
+
+// =============================================================================
+// 2026-08-20 hotfix (proper fix) — `renderTeamDispatchPage is not defined`
+// =============================================================================
+// PR 3 (2026-08-19, commit fd0b178) renamed the dispatch renderer from
+// `renderTeamDispatchPage` (in `app-team-dispatch.ts`) to
+// `renderSchedulePage` (in `app-schedule.ts` after the fusion). The
+// rename missed one call-site in `app-schedule.ts` line 1705 + a stale
+// comment on line 430. In prod (live on 2026-08-20) the page rendered
+// `{"error":"internal_server_error","message":"renderTeamDispatchPage is
+// not defined"}` for every authenticated user navigating to
+// `/app/schedule?view=day`.
+//
+// The fix: `renderSchedulePage` is now `export function` + the call-site
+// is updated + the stale comment is corrected. These 4 source-read tests
+// lock the fix in: a future agent that breaks any of them gets an
+// immediate failure when running this test file.
+
+describe('2026-08-20 hotfix — renderTeamDispatchPage renamed to renderSchedulePage', () => {
+  it('renderSchedulePage is exported (the function the GET /app/schedule handler calls)', () => {
+    expect(scheduleSrc).toMatch(/^export\s+function\s+renderSchedulePage\b/m);
+  });
+
+  it('the app-schedule.ts file does NOT contain any reference to renderTeamDispatchPage (regression guard)', () => {
+    expect(scheduleSrc).not.toMatch(/renderTeamDispatchPage/);
+  });
+
+  it('the GET /app/schedule handler (the c.html() return at the end of the file) calls renderSchedulePage, NOT the old name', () => {
+    // Find the c.html(... return shape at the end of the file
+    // and assert the function name is renderSchedulePage.
+    const tail = scheduleSrc.slice(scheduleSrc.lastIndexOf('return c.html('));
+    expect(tail).toMatch(/renderSchedulePage\(/);
+    // Defensive: explicitly assert the OLD name is not in the
+    // c.html() return block.
+    expect(tail).not.toMatch(/renderTeamDispatchPage\(/);
+  });
+
+  it('the page-render flow dispatches to renderDayView and renderWeekView (the two view modes)', () => {
+    // renderSchedulePage is a thin dispatcher that branches on
+    // `view === 'day' ? renderDayView(...) : renderWeekView(...)`.
+    // Both view modes must remain implemented.
+    expect(scheduleSrc).toMatch(/view === ['"]day['"][\s\S]*?renderDayView\(/);
+    expect(scheduleSrc).toMatch(/renderWeekView\(/);
   });
 });

@@ -198,7 +198,7 @@ type ScheduleEntry = {
 // Page renderer
 // =============================================================================
 
-function renderSchedulePage(opts: {
+export function renderSchedulePage(opts: {
   user: SessionUser;
   org: { id: string; name: string; role: Role };
   orgs: OrgSummary[];
@@ -427,7 +427,7 @@ function renderDayView(opts: {
         if (gapMinutes > 0) {
           // Convert prevEnd to a Y position. The dispatch grid uses
           // 6am at top (px 0) + 60px per hour. See the CSS in
-          // renderTeamDispatchPage's <style> block.
+          // renderSchedulePage / renderDayView's <style> block.
           const hour = new Date(prevEnd).getUTCHours();
           const minute = new Date(prevEnd).getUTCMinutes();
           const yPx = Math.max(0, (hour - 6) * 60 + minute);
@@ -1702,7 +1702,7 @@ appSchedule.get('/', async (c) => {
     .orderBy(schema.crews.name);
 
   return c.html(
-    renderTeamDispatchPage({
+    renderSchedulePage({
       user,
       org,
       orgs,
