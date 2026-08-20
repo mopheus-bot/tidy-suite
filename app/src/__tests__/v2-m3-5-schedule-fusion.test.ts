@@ -151,11 +151,18 @@ describe('M3.5 PR 3 — 301 redirects for the legacy URLs', () => {
     expect(indexSrc).toMatch(/app\.get\(['"]\/app\/customers\/schedule\/:id\{/);
   });
 
-  it('/app/team/dispatch 301s to /app/schedule?view=day', () => {
+  it('/app/team/dispatch 301s to /app/schedule?view=day (default; preserves operator-chosen view=)', () => {
+    // The redirect uses the mergeQueryParam helper to set view=day
+    // ONLY when the original URL doesn't have a view param. An
+    // operator who picked ?view=week gets to keep the week view.
     const block = indexSrc.match(/app\.get\(['"]\/app\/team\/dispatch['"][\s\S]*?\}\);/);
     expect(block, '/app/team/dispatch redirect not found').not.toBeNull();
-    expect(block![0]).toMatch(/view=day/);
+    // The block references the mergeQueryParam helper with 'view' + 'day'.
+    expect(block![0]).toContain("mergeQueryParam");
+    expect(block![0]).toContain("'view'");
+    expect(block![0]).toContain("'day'");
   });
+
 
   it('/app/team/schedule (V2) 301s to /app/schedule (the new V3 unified URL)', () => {
     // The V2 /app/team/schedule redirects to the new V3 URL directly

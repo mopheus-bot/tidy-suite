@@ -357,7 +357,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/schedule?customer=c1b2c3d4e5f67890a1b2c3d4e5f67890');
   });
 
-  it('GET /app/team/schedule?crew_id=X 301s to /app/team/dispatch?crew=X', async () => {
+  it('GET /app/team/schedule?crew_id=X 301s to /app/schedule?crew=X&view=day (post-M3.5 PR 3, view=day default)', async () => {
     const res = await app.request('/app/team/schedule?crew_id=d1b2c3d4e5f67890a1b2c3d4e5f67890', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/schedule?crew=d1b2c3d4e5f67890a1b2c3d4e5f67890&view=day');
@@ -384,7 +384,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
     expect(res.headers.get('Location')).toBe('/app/schedule?from=1753315200000&customer=c1b2c3d4e5f67890a1b2c3d4e5f67890');
   });
 
-  it('GET /app/team/schedule?crew_id=X&from=<ms> preserves ?from alongside the translated ?crew', async () => {
+  it('GET /app/team/schedule?crew_id=X&from=<ms> preserves ?from alongside the translated ?crew (post-M3.5 PR 3, view=day default)', async () => {
     const res = await app.request('/app/team/schedule?crew_id=d1b2c3d4e5f67890a1b2c3d4e5f67890&from=1753315200000', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('/app/schedule?from=1753315200000&crew=d1b2c3d4e5f67890a1b2c3d4e5f67890&view=day');
