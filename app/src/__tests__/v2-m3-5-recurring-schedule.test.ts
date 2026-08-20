@@ -341,13 +341,13 @@ describe('M3.5 §12.3 / §6 Task #12 — routes mounted in index.ts', () => {
 // =============================================================================
 
 describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
-  it('package.json version is bumped to 0.10.20', () => {
+  it('package.json version is bumped to 0.10.21', () => {
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.20');
+    expect(packageJson.version).toBe('0.10.21');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.20', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.20/);
+  it('the H7d.8 closeout chain test extends to 0.10.21', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.21/);
   });
 });
 

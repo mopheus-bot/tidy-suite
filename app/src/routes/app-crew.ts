@@ -24,6 +24,21 @@ import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs } from '../lib/auth-middleware';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
+// v2 M3.5 Task #8 (2026-08-20) — Crew photos + expandable card +
+// offline detector helpers. The 3 page behaviors (per-card photos
+// section, expandable entry details, navigator.onLine-aware fetch
+// wrapper) all live in lib/crew-photos.ts so app-crew.ts doesn't
+// grow past the ~1050-line mark. See v2-m3-5-crew-app.test.ts for
+// the source-read lock-in coverage.
+import {
+  renderCrewPhotosSection,
+  renderCrewPhotosStyles,
+  buildCrewPhotosHandler,
+  renderCrewCardExpanded,
+  renderCrewExpandStyles,
+  buildCrewExpandHandler,
+  buildOfflineFetchWrapper,
+} from '../lib/crew-photos';
 
 const appCrew = new Hono<{
   Bindings: Env;
@@ -140,7 +155,8 @@ appCrew.get('/', async (c) => {
     return c.redirect('/app/crew/sign-in?next=/app/crew');
   }
 
-  // Today's schedule entries.
+  // Today's schedule entries — join the building + customer so the
+  // card can surface the full address + customer name + geofence.
   const now = Date.now();
   const dayStart = startOfDayUtc(now);
   const dayEnd = endOfDayUtc(now);
@@ -149,9 +165,11 @@ appCrew.get('/', async (c) => {
     .select({
       e: schema.scheduleEntries,
       b: schema.buildings,
+      c: schema.customers,
     })
     .from(schema.scheduleEntries)
     .innerJoin(schema.buildings, eq(schema.scheduleEntries.buildingId, schema.buildings.id))
+    .leftJoin(schema.customers, eq(schema.buildings.customerId, schema.customers.id))
     .where(
       and(
         eq(schema.scheduleEntries.orgId, org.id),
@@ -195,6 +213,21 @@ appCrew.get('/', async (c) => {
         const startMs = e.startAt instanceof Date ? e.startAt.getTime() : Number(e.startAt);
         const endMs = e.endAt instanceof Date ? e.endAt.getTime() : Number(e.endAt);
         const pill = STATUS_PILL[e.status] ?? STATUS_PILL.scheduled!;
+        // v2 M3.5 Task #8 (2026-08-20) — photos section lives inside
+        // the today card so the crew can snap before/after from
+        // the field without navigating into the popup. The same
+        // /api/schedule/entries/:id/photos endpoints that the office
+        // popup uses (no tier gate, just auth). Render is hidden
+        // initially; the card-click handler toggles visibility via
+        // the expand helper.
+        const photosSection = renderCrewPhotosSection(e.id);
+        const expanded = renderCrewCardExpanded({
+          entryId: e.id,
+          address: row.b.address ?? null,
+          notes: e.notes ?? null,
+          geofenceRadiusM: row.b.geofenceRadiusM ?? 0,
+          customerName: row.c?.name ?? null,
+        });
         return `
           <article class="crew-card" data-entry-id="${escapeAttr(e.id)}" data-status="${e.status}">
             <div class="crew-card-time">${escape(formatTime(startMs))} – ${escape(formatTime(endMs))}</div>
@@ -202,6 +235,9 @@ appCrew.get('/', async (c) => {
             <div class="crew-card-address muted">${row.b.address ? escape(row.b.address) : 'Address not set'}</div>
             <div class="crew-card-pill" style="background:${pill.bg};color:${pill.fg};">${escape(pill.label)}</div>
             ${e.notes ? `<div class="crew-card-notes">${escape(e.notes)}</div>` : ''}
+            <div class="crew-card-expand-hint">Tap card for details + photos</div>
+            ${expanded}
+            ${photosSection}
           </article>
         `;
       }).join('');
@@ -446,6 +482,8 @@ appCrew.get('/', async (c) => {
         flex-shrink: 0;
       }
       .install-hint-dismiss:hover { background: rgba(255, 255, 255, 0.06); color: var(--paper); }
+      ${renderCrewPhotosStyles()}
+      ${renderCrewExpandStyles()}
     </style>
 
     <script>
@@ -720,7 +758,24 @@ appCrew.get('/', async (c) => {
             });
           });
         }
+
+        // v2 M3.5 Task #8 (2026-08-20) — wire the photos section +
+        // expandable card handlers. The photos handler attaches to
+        // every [data-crew-photos-entry-id] section; the expand
+        // handler toggles the expanded details block on card click.
+        // The photos IIFE captures the page-level toast helper from
+        // this IIFE's outer scope (declared by the page-level IIFE
+        // above).
+        ${buildCrewExpandHandler()}
+        ${buildCrewPhotosHandler({})}
       })();
+
+      // v2 M3.5 Task #8 (2026-08-20) — offline-safe fetch wrapper.
+      // Replaces the fetch() calls in the page IIFE so the crew
+      // sees a clear "You're offline" toast instead of a generic
+      // "Network error" when their connection drops at a job
+      // site. The wrapper preserves the native fetch API.
+      ${buildOfflineFetchWrapper("You're offline. Reconnect to continue.")}
     </script>
       .crew-bottom-nav {
         position: fixed; left: 0; right: 0; bottom: 0;
