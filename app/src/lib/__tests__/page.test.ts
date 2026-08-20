@@ -260,26 +260,32 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(customersPopup).not.toContain('class="subtab future"');
   });
 
-  it('Team has a hover-popup with all 4 subtabs per IA-V3.md §3.2 (M3.5 PR 3, 2026-08-19: Dispatch moved to Customers > Schedule per the schedule/dispatch fusion)', () => {
+  it('Team has a hover-popup with all 5 subtabs per IA-V3.md §3.2 (M3.5 PR 3 + 2026-08-20 restore: Dispatch restored to the Team popup with ?view=day tiebreaker)', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
-    // M3.5 PR 3 (2026-08-19, schedule/dispatch fusion): the Dispatch
-    // subtab is REMOVED from the Team popup. The dispatch dnd lives
-    // in the unified /app/schedule page (the day view), which is
-    // under the Customers > Schedule subtab. The Team popup now has
-    // 4 subtabs: Overview, Roster, Crews, Timesheet.
-    for (const label of ['Overview', 'Roster', 'Crews', 'Timesheet']) {
+    // 2026-08-20 (per user direction): the Dispatch subtab is restored
+    // to the Team popup. The PR 3 fusion collapsed the V3
+    // /app/customers/schedule + /app/team/dispatch surfaces into ONE
+    // page at /app/schedule, but the Team > Dispatch subtab was
+    // missing from the topnav entirely — the dispatch surface was
+    // only reachable via manual URL tweak. The 2026-08-20 fix:
+    //  - Added the Dispatch subtab back to the Team popup
+    //  - href = '/app/schedule?view=day' (so clicking lands on the
+    //    dispatch view, not the week)
+    //  - matchesPrefix = '/app/schedule' (with the ?view=day
+    //    tiebreaker so it lights on the day view, not the week)
+    //  - The Customers > Schedule subtab is also there (one-page
+    //    two-views model per the PR 3 fusion). The 5 subtabs:
+    for (const label of ['Overview', 'Roster', 'Crews', 'Dispatch', 'Timesheet']) {
       expect(html).toContain(`>${label}`);
     }
-    // Dispatch is gone from the Team popup.
-    expect(html).not.toContain('>Dispatch');
-    // The Team popup has no future subtabs anymore. Scope the
-    // check to the team popup's <div class="parent-tab-wrap"
-    // data-parent="team">...</div> block — the global
-    // `extractPopup` helper does this so a per-popup assertion
-    // doesn't false-match another popup's content (the lesson
-    // locked at PR-E: any per-popup test must scope to the popup
-    // body, not the whole HTML).
+    // Dispatch is present in the Team popup again (post-2026-08-20
+    // restore). The pre-restore state was "Dispatch is gone from
+    // the Team popup" — that test was locked in by PR 3; the
+    // 2026-08-20 fix REVERSES that decision (per the user direction
+    // that the dispatch surface must be discoverable from the topnav).
+    expect(html).toContain('>Dispatch');
+    // Scope to team popup to assert the future-tag absence.
     const teamPopup = extractPopup(html, 'team');
     expect(teamPopup).not.toContain('Coming soon');
     expect(teamPopup).not.toContain('<span class="subtab future"');
@@ -1181,13 +1187,21 @@ describe('v0.7.8 polish pass — mobile drawer for V3 topbar (IA-V3 §3.4)', () 
     });
     // 3 popups (Prospects + Customers + Team), 21 subtabs total
     // (9 + 7 + 5). The drawer doesn't add new subtabs. The match
+    // count is the count of <a class="subtab ..." role="menuitem">
+    // entries across the 3 popups — same shape as PR 3 (the
+    // 2026-08-20 fix restored Dispatch to the Team popup, which
+    // bumped the count from 20 to 21).
     // is for the HTML attribute (data-parent-popup>) — the
     // inline JS uses [data-parent-popup] in querySelector calls
     // and would false-positive the count.
     const popupCount = (html.match(/data-parent-popup>/g) || []).length;
     expect(popupCount).toBe(3);
+    // 2026-08-20: bumped from 20 → 21 (Dispatch restored to the
+    // Team popup per the user direction). The PR 3 deletion of
+    // Dispatch dropped the count to 20; the restore brings it
+    // back. The Customers + Prospects counts are unchanged.
     const subtabCount = (html.match(/class="subtab(?: active)?"/g) || []).length;
-    expect(subtabCount).toBe(20);
+    expect(subtabCount).toBe(21);
   });
 });
 

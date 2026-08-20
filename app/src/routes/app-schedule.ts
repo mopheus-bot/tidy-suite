@@ -203,6 +203,16 @@ export function renderSchedulePage(opts: {
   org: { id: string; name: string; role: Role };
   orgs: OrgSummary[];
   currentPath: string;
+  /**
+   * Per the 2026-08-20 fix: the active-subtab matching on
+   * /app/schedule reads ?view= to pick Customers > Schedule vs
+   * Team > Dispatch. The GET handler extracts this from c.req.url
+   * and passes it through renderSchedulePage → renderWeekView /
+   * renderDayView → renderShell → renderTopbarV3. Optional — when
+   * missing, the topbar falls back to longest-prefix-only (which
+   * lights Customers > Schedule for any /app/schedule path).
+   */
+  currentQuery?: string;
   view: 'day' | 'week';
   dayMs: number;
   weekStart: Date;
@@ -231,7 +241,7 @@ export function renderSchedulePage(opts: {
   trial?: import('../lib/page').TrialState;
 }): string {
   const {
-    user, org, orgs, currentPath,
+    user, org, orgs, currentPath, currentQuery = '',
     view, dayMs, weekStart, weekEnd, prevWeekStart, nextWeekStart, prevDayMs, nextDayMs, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
   } = opts;
@@ -243,12 +253,12 @@ export function renderSchedulePage(opts: {
   // hour (6am at top, 10pm at bottom).
   return view === 'day'
     ? renderDayView({
-        user, org, orgs, currentPath, basePath,
+        user, org, orgs, currentPath, currentQuery, basePath,
         dayMs, prevDayMs, nextDayMs, todayMs,
         entries, buildings, crewMembers, crews, crewFilter, weeks, highlightEntry, trial,
       })
     : renderWeekView({
-        user, org, orgs, currentPath, basePath,
+        user, org, orgs, currentPath, currentQuery, basePath,
         weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
         entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
       });
@@ -263,6 +273,13 @@ function renderDayView(opts: {
   org: { id: string; name: string; role: Role };
   orgs: OrgSummary[];
   currentPath: string;
+  /**
+   * Per the 2026-08-20 fix: the GET handler extracts the URL query
+   * string and passes it through so renderShell → renderTopbarV3
+   * can pick Customers > Schedule vs Team > Dispatch on /app/schedule
+   * (the schedule/dispatch fusion) based on ?view=day.
+   */
+  currentQuery?: string;
   basePath: string;
   dayMs: number;
   prevDayMs: number;
@@ -276,7 +293,7 @@ function renderDayView(opts: {
   trial?: import('../lib/page').TrialState;
 }): string {
   const {
-    user, org, orgs, currentPath, basePath,
+    user, org, orgs, currentPath, currentQuery = '', basePath,
     dayMs, prevDayMs, nextDayMs, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, trial,
   } = opts;
@@ -666,6 +683,10 @@ function renderDayView(opts: {
     env: 'signed-in',
     user,
     currentPath,
+    // Per the 2026-08-20 fix: pass the query string through so
+    // renderTopbarV3 can read ?view=day to light Team > Dispatch
+    // (vs Customers > Schedule on the week view).
+    currentQuery,
     orgs,
     trial,
   });
@@ -680,6 +701,14 @@ function renderWeekView(opts: {
   org: { id: string; name: string; role: Role };
   orgs: OrgSummary[];
   currentPath: string;
+  /**
+   * Per the 2026-08-20 fix: passed through to renderShell →
+   * renderTopbarV3 so the active-subtab logic can read ?view= to
+   * pick Customers > Schedule (week) vs Team > Dispatch (day) on
+   * /app/schedule. The week view itself doesn't read this (the
+   * rendering is path-agnostic); only the topbar does.
+   */
+  currentQuery?: string;
   basePath: string;
   weekStart: Date;
   weekEnd: Date;
@@ -697,7 +726,7 @@ function renderWeekView(opts: {
   trial?: import('../lib/page').TrialState;
 }): string {
   const {
-    user, org, orgs, currentPath, basePath,
+    user, org, orgs, currentPath, currentQuery = '', basePath,
     weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
     entries, buildings, crewMembers, crewFilter, fromQuery, weeks, highlightEntry, trial,
   } = opts;
@@ -803,7 +832,7 @@ function renderWeekView(opts: {
               <a class="btn btn-ghost btn-today" href="${basePath}${crewFilter ? `?crew=${escapeAttr(crewFilter)}` : ''}&weeks=${weeks}">Today</a>
             </div>
             <form class="week-crew-filter" method="get" action="${basePath}">
-              <input type="hidden" name="from" value="${fromQuery ?? escapeAttr(isoDateUtc(todayMs))}" />
+              <input type="hidden" name="from" value="${fromQuery}"/>
               <input type="hidden" name="weeks" value="${weeks}" />
               <label class="muted" for="week-crew-filter">Crew:</label>
               <select class="form-select" id="week-crew-filter" name="crew" onchange="this.form.submit()">${crewOptions}</select>
@@ -920,7 +949,7 @@ function renderWeekView(opts: {
         min-height: 320px;
       }
       .week-day-empty {
-        font-size: 12px; color: rgba(0, 0, 0, 0.4);
+        font-size: 12px; color: #4a4458;
         text-align: center; padding: 16px 8px;
         font-style: italic;
       }
@@ -950,9 +979,9 @@ function renderWeekView(opts: {
         0%   { box-shadow: 0 0 0 4px #f6c945, 0 0 24px 6px #f6c945; }
         100% { box-shadow: 0 0 0 0px rgba(246, 201, 69, 0); }
       }
-      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: rgba(0, 0, 0, 0.55); margin-bottom: 4px; }
+      .entry-time { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #4a4458; margin-bottom: 4px; }
       .entry-building { font-size: 14px; font-weight: 500; margin-bottom: 2px; line-height: 1.2; }
-      .entry-crew { font-size: 12px; color: rgba(0, 0, 0, 0.55); margin-bottom: 6px; }
+      .entry-crew { font-size: 12px; color: #4a4458; margin-bottom: 6px; }
       .entry-pill {
         display: inline-block;
         font-family: ui-monospace, 'JetBrains Mono', monospace;
@@ -1916,6 +1945,12 @@ appSchedule.get('/', async (c) => {
       org,
       orgs,
       currentPath: c.req.path,
+      // Per the 2026-08-20 fix: extract the query string from c.req.url
+      // so the topbar's active-subtab logic can read ?view= to light
+      // Team > Dispatch (vs Customers > Schedule) on the dispatch view.
+      // For the week view this is empty (no ?view=); for the day view
+      // it's "view=day" (which is what c.req.url.search returns).
+      currentQuery: c.req.url.replace(/^[^?]*\?/, ''),
       view,
       dayMs,
       weekStart,

@@ -48,7 +48,16 @@ describe('SubtabItem.matchesPrefix supports string[] (active-state fix, 2026-08-
     expect(src).toMatch(/Array\.isArray\(st\.matchesPrefix\)/);
     // The loop must iterate over matchOnArr and pick the longest match.
     expect(src).toMatch(/for \(const matchOn of matchOnArr\)/);
-    expect(src).toMatch(/matchOn\.length > bestLen/);
+    // 2026-08-20 (per the schedule/dispatch rebuild): the matching
+    // loop uses a `score` variable (start at `matchOn.length`, then
+    // a +100 boost when ?view=day lights Team > Dispatch over
+    // Customers > Schedule on /app/schedule). The test was updated
+    // to look for the score-based comparison instead of the raw
+    // length. The original longest-prefix-wins invariant is
+    // preserved (score is initialized to matchOn.length, which IS
+    // the longest-prefix value).
+    expect(src).toMatch(/let score = matchOn\.length/);
+    expect(src).toMatch(/score > bestLen/);
   });
 });
 

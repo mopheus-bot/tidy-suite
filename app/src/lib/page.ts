@@ -9097,14 +9097,18 @@ export const CUSTOMERS_SUBTABS: SubtabItem[] = [
   { label: 'Overview',            href: '/app/customers',                        description: 'The section home. Outstanding invoices, active visits this week, recent comms, and top customers.' },
   { label: 'Contracts',           href: '/app/customers/contracts',              description: 'Active contracts, the at-risk (expiring in 30d) queue, and renewal proposals.' },
   { label: 'Invoices',            href: '/app/customers/invoices',               description: 'Invoices list, aging buckets, payment history.' },
-  // M3.5 PR 3 (2026-08-19): the schedule/dispatch fusion. The
-  // customer-side week view + the team-side day view (the dispatch
-  // dnd) collapse into ONE page at /app/schedule. The ?view=week
-  // (default) is the customer-side summary; ?view=day is the team-side
-  // detail with the drag-and-drop. The legacy /app/customers/schedule
-  // + /app/team/dispatch URLs 301 to /app/schedule (with the right
-  // view param).
-  { label: 'Schedule',            href: '/app/schedule',                            description: 'When visits happen and which crew is assigned. One page, two views (week / day).' },
+  // M3.5 PR 3 (2026-08-19, restored 2026-08-20): the schedule/dispatch fusion.
+  // The customer-side week view (default ?view=week) + the team-side day
+  // view (?view=day) collapse into ONE page at /app/schedule. The
+  // ?view=week (default) is the customer-side summary; ?view=day is the
+  // team-side detail with the dispatch drag-and-drop + Optimize button.
+  // The legacy /app/customers/schedule + /app/team/dispatch URLs 301
+  // to /app/schedule (with the right view param) via the index.ts
+  // smart-redirect.
+  { label: 'Schedule',
+    href: '/app/schedule',
+    matchesPrefix: '/app/schedule',
+    description: 'When visits happen. The customer-week view. Drag-and-drop entry cards across day-columns.' },
   { label: 'Price Profiles',      href: '/app/prospects/profiles',               description: 'The global rate library. Shared with Prospects — for looking up our standard rate on a customer page.' },
   { label: 'Building Templates',  href: '/app/customers/building-templates',     description: 'The building template library (segment-keyed area presets). Shared with Prospects.' },
   { label: 'Communications',      href: '/app/customers/comms',                  description: 'Outbound emails. Threaded per-customer.' },
@@ -9115,6 +9119,18 @@ export const TEAM_SUBTABS: SubtabItem[] = [
   { label: 'Roster',     href: '/app/team/roster',     description: 'Members + invites + role assignment.' },
   { label: 'Crews',      href: '/app/team/crews',      description: 'Your crew. Per-week jobs, hours, and last active.' },
 
+  // M3.5 PR 3 (2026-08-19, restored 2026-08-20): the Team > Dispatch
+  // subtab was deleted in PR 3 (it lived in the popup per IA-V3 §9.5
+  // PR-C). The user direction 2026-08-20 requires the subtab back
+  // so the dispatch surface is discoverable from the topnav — it
+  // was reachable only via manual URL after PR 3 (via the merger to
+  // /app/schedule?view=day). The subtab matchesPrefix is the union
+  // of the day-view (?view=day) on /app/schedule — the dispatch
+  // page itself, plus the popup sub-paths (?new, ?entry=...).
+  { label: 'Dispatch',
+    href: '/app/schedule?view=day',
+    matchesPrefix: '/app/schedule',
+    description: 'The dispatch board. Crew-grouped hour grid + Optimize + the drop-to-assign-crew drag-and-drop.' },
   { label: 'Timesheet',  href: '/app/team/timesheet',  description: 'Timekeeping. Clock-in / clock-out. Approval queue.' },
 ];
 
@@ -9177,6 +9193,17 @@ export const PARENT_TABS: Array<{
  */
 export function renderTopbarV3(opts: {
   currentPath?: string;
+  /**
+   * Per the 2026-08-20 fix: the active-subtab matching reads
+   * `?view=` (etc.) from the current URL to pick the right subtab
+   * when multiple share the same prefix (e.g. /app/schedule
+   * lights Customers > Schedule on the week view, Team > Dispatch
+   * on the day view). Pass `?view=day` here to light Dispatch.
+   * Serialized as a query-string-without-leading-? (the part after
+   * c.req.url.search). Optional — when missing, the matching
+   * falls back to longest-prefix-only (the pre-fix behavior).
+   */
+  currentQuery?: string;
   signedIn: boolean;
   /** User's display name + email for the avatar. Optional — when
    *  missing, the avatar shows a generic "?" placeholder. */
@@ -9204,7 +9231,14 @@ export function renderTopbarV3(opts: {
    *  read it. Optional — when missing, the attribute is omitted. */
   userId?: string;
 }): string {
-  const { currentPath = '', signedIn, user = null, hasMultipleOrgs = false, activeOrgName = '', activeOrgRole = '', activeOrgId = '', userId = '' } = opts;
+  const { currentPath = '', currentQuery = '', signedIn, user = null, hasMultipleOrgs = false, activeOrgName = '', activeOrgRole = '', activeOrgId = '', userId = '' } = opts;
+
+  // Per the 2026-08-20 fix: parse ?view= from currentQuery (serialized
+  // query string, no leading ?). When the path is /app/schedule, this
+  // selects the active subtab (Team > Dispatch on ?view=day, else
+  // Customers > Schedule).
+  const queryParams = new URLSearchParams(currentQuery);
+  const viewIsDay = queryParams.get('view') === 'day';
 
   // Compute the active parent tab (longest match wins).
   let activeParent: ParentTab | null = null;
@@ -9233,17 +9267,36 @@ export function renderTopbarV3(opts: {
     if (activeParent) {
       const subtabs = subtabsForParent(activeParent);
       if (subtabs) {
+        // Per the 2026-08-20 fix: when the path is /app/schedule (the
+        // schedule/dispatch fusion surface), the ?view= query
+        // parameter (parsed above via currentQuery) selects which
+        // subtab lights:
+        //   - ?view=day → Team > Dispatch wins
+        //   - anything else (or no ?view) → Customers > Schedule wins
+        // Both subtabs share the same matchesPrefix so without this
+        // tiebreaker the longer-prefix-wins logic defaults to the
+        // first iterated one (Customers > Schedule), which is wrong.
         let bestLen = -1;
         for (const st of subtabs) {
-          // matchesPrefix can be a single string or an array of strings.
-          // Normalize to an array; the default is [st.href].
           const matchOnArr: string[] = Array.isArray(st.matchesPrefix)
             ? st.matchesPrefix
             : (st.matchesPrefix ? [st.matchesPrefix] : [st.href]);
           for (const matchOn of matchOnArr) {
             if (currentPath === matchOn || currentPath.startsWith(matchOn + '/')) {
-              if (matchOn.length > bestLen) {
-                bestLen = matchOn.length;
+              // Apply the ?view=day tiebreaker: Team > Dispatch
+              // outranks Customers > Schedule on /app/schedule.
+              // For all other paths + subtabs, the longest-prefix
+              // wins (the original behavior).
+              let score = matchOn.length;
+              if (
+                matchOn === '/app/schedule' &&
+                st.href === '/app/schedule?view=day' &&
+                viewIsDay
+              ) {
+                score += 100; // boost Dispatch when ?view=day
+              }
+              if (score > bestLen) {
+                bestLen = score;
                 activeSubtabHref = st.href;
               }
             }
@@ -10527,6 +10580,15 @@ export function renderShell(opts: {
    *  the Prospects tab (not the Dashboard tab). */
   currentPath?: string;
   /**
+   * Per the 2026-08-20 fix: the active-subtab matching on
+   * /app/schedule reads ?view= (etc.) from the current URL to pick
+   * Customers > Schedule (week) vs Team > Dispatch (day). Pass the
+   * serialized query string (the part after `?`, no leading `?`).
+   * Optional — when missing, the topbar falls back to longest-prefix
+   * only (the pre-fix behavior).
+   */
+  currentQuery?: string;
+  /**
    * v2 M2+ H1b (2026-08-15) — email verification toast. When set,
    * the bottom page script calls window.tidyToast(this message) on
    * page load. Used by the dismissible-toast case of the
@@ -10549,7 +10611,7 @@ export function renderShell(opts: {
    */
   topnav?: unknown;
 }): string {
-  const { title, body, env, user, orgs, trial, currentPath } = opts;
+  const { title, body, env, user, orgs, trial, currentPath, currentQuery = '' } = opts;
 
   // Trial countdown banner — only renders when the org is currently in trial.
   // Hidden for paying customers, expired trials (cron will demote to free),
@@ -10560,12 +10622,17 @@ export function renderShell(opts: {
   // IA-V3 PR-A (2026-08-14): the V3 topbar replaces the V2 brand
   // + segmented control + hamburger. The 'orgs' param is read
   // to know whether to show the org-switcher section in the
-  // avatar dropdown. 'currentPath' is used to compute the active
-  // parent tab + active subtab in the popup.
+  // avatar dropdown. 'currentPath' + 'currentQuery' (the 2026-08-20
+  // fix added currentQuery) are used to compute the active parent
+  // tab + active subtab in the popup.
   const hasMultipleOrgs = !!(orgs && orgs.length > 1);
   const activeOrg = orgs && orgs.length > 0 ? (orgs.find((o) => o.isActive) ?? orgs[0]!) : null;
   const topbarHtml = renderTopbarV3({
     currentPath: currentPath ?? '',
+    currentQuery, // per the 2026-08-20 fix: forwarded to the topbar
+                  // so the active-subtab matching can read ?view=
+                  // and pick Customers > Schedule vs Team > Dispatch
+                  // on /app/schedule.
     signedIn: env === 'signed-in',
     user: user ? { name: user.name, email: user.email } : null,
     hasMultipleOrgs,
