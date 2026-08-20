@@ -168,6 +168,40 @@ export function buildScheduleEntryPopupConfig(opts: SchedulePopupOpts): EntityPo
             <div class="form-section">
               ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', defaultValue: '', maxLength: 2000, placeholder: 'What should the crew know?' })}
             </div>
+            <!-- v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) —
+                 Recurrence picker. Hidden by default; toggled by
+                 the "Repeat weekly" checkbox. The JS at the bottom
+                 of the popup wires the toggle + serializes the
+                 picked days + weeks into the create-body via a
+                 hidden <input name="recurrence">.
+
+                 The picker's visual is a 7-button day strip
+                 (Sun–Sat) + a "Weeks" number input. Defaults: the
+                 first occurrence's day-of-week is pre-selected
+                 (so "Mon 6am" with the toggle on = "every Mon for
+                 the next 4 weeks"). -->
+            <div class="form-section">
+              <label class="recurring-toggle">
+                <input type="checkbox" name="recurring-enabled" value="1" data-popup="recurring-toggle">
+                <span class="recurring-toggle-label">Repeat weekly</span>
+              </label>
+              <div class="recurring-options" data-popup="recurring-options" hidden>
+                <div class="recurring-days" role="group" aria-label="Days of week">
+                  ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((label, dow) => `
+                    <button type="button" class="recurring-day-btn" data-dow="${dow}" aria-pressed="false">${label}</button>
+                  `).join('')}
+                </div>
+                <div class="recurring-weeks">
+                  <label class="form-label">Repeat for</label>
+                  <input type="number" name="recurring-weeks" min="1" max="8" value="4" class="form-input recurring-weeks-input" data-popup="recurring-weeks">
+                  <span class="form-suffix">weeks</span>
+                </div>
+                <p class="recurring-help muted" data-popup="recurring-help" style="margin:8px 0 0;font-size:12px;color:#4a4458;">
+                  Creates entries for the next <span data-popup="recurring-weeks-preview">4</span> week(s) on the selected days.
+                </p>
+              </div>
+              <input type="hidden" name="recurrence" value="" data-popup="recurrence-hidden">
+            </div>
             <div class="form-footer">
               <div class="form-footer-right">
                 <button type="button" class="btn btn-ghost" data-entity-popup-close>Cancel</button>
@@ -558,10 +592,99 @@ export function schedulePopupPageScript(opts: {
 
         // ----- Create form submit -----
         // The shared script handles inline-edit PATCH + create
-        // form POST. On a successful create, reload so the
-        // new entry renders in the right day column with
-        // server-canonical timestamps (ms-since-epoch).
-        // The reload also clears the popup's URL state.
+        // =============================================================================
+// v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) — Recurrence picker
+// handler. Wires the "Repeat weekly" toggle + the 7-day button
+// strip + the weeks input. On submit, the hidden
+// [data-popup="recurrence-hidden"] input carries a JSON-encoded
+// {daysOfWeek, weeks} object that the POST handler picks up.
+{
+  var recurringToggle = popup.querySelector('[data-popup="recurring-toggle"]');
+  var recurringOptions = popup.querySelector('[data-popup="recurring-options"]');
+  var recurringWeeksInput = popup.querySelector('[data-popup="recurring-weeks"]');
+  var recurringWeeksPreview = popup.querySelector('[data-popup="recurring-weeks-preview"]');
+  var recurringHidden = popup.querySelector('[data-popup="recurrence-hidden"]');
+  var recurringDayBtns = popup.querySelectorAll('[data-dow]');
+  var recurringStartInput = popup.querySelector('[data-form-field="startAt"] input');
+
+  function updateRecurrencePreview() {
+    if (!recurringWeeksPreview || !recurringWeeksInput) return;
+    var w = Number(recurringWeeksInput.value);
+    recurringWeeksPreview.textContent = Number.isFinite(w) && w > 0 ? String(w) : '4';
+  }
+  function syncRecurrenceHidden() {
+    if (!recurringHidden) return;
+    if (!recurringToggle || !recurringToggle.checked) {
+      recurringHidden.value = '';
+      return;
+    }
+    var days = [];
+    recurringDayBtns.forEach(function (b) {
+      if (b.getAttribute('aria-pressed') === 'true') {
+        days.push(Number(b.getAttribute('data-dow')));
+      }
+    });
+    var weeks = Number(recurringWeeksInput && recurringWeeksInput.value) || 4;
+    if (days.length === 0) {
+      recurringHidden.value = '';
+      return;
+    }
+    recurringHidden.value = JSON.stringify({ daysOfWeek: days, weeks: weeks });
+  }
+
+  if (recurringToggle && recurringOptions) {
+    // Pre-select the anchor's day-of-week when the picker opens
+    // (so "Mon 6am" with the toggle on = "every Mon for 4 weeks").
+    var anchorDow = -1;
+    if (recurringStartInput && recurringStartInput.value) {
+      var parsed = new Date(recurringStartInput.value);
+      if (!isNaN(parsed.getTime())) anchorDow = parsed.getUTCDay();
+    }
+    recurringDayBtns.forEach(function (b) {
+      if (Number(b.getAttribute('data-dow')) === anchorDow) {
+        b.setAttribute('aria-pressed', 'true');
+        b.classList.add('is-on');
+      }
+    });
+    recurringToggle.addEventListener('change', function () {
+      if (recurringToggle.checked) {
+        recurringOptions.hidden = false;
+      } else {
+        recurringOptions.hidden = true;
+        recurringDayBtns.forEach(function (b) {
+          b.setAttribute('aria-pressed', 'false');
+          b.classList.remove('is-on');
+        });
+        syncRecurrenceHidden();
+      }
+    });
+    recurringDayBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var pressed = b.getAttribute('aria-pressed') === 'true';
+        b.setAttribute('aria-pressed', pressed ? 'false' : 'true');
+        b.classList.toggle('is-on', !pressed);
+        syncRecurrenceHidden();
+      });
+    });
+    if (recurringWeeksInput) {
+      recurringWeeksInput.addEventListener('input', function () {
+        updateRecurrencePreview();
+        syncRecurrenceHidden();
+      });
+      updateRecurrencePreview();
+    }
+  }
+}
+
+// =============================================================================
+// v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) — Recurrence picker
+// submit wiring. The create-form POST handler below reads
+// recurringHidden.value + parses the JSON {daysOfWeek, weeks}
+// before sending.
+
+        // ----- Create form submit (the v2 M3.5 §12.3 recurrence
+        // picker is wired above; this submit handler picks up the
+        // hidden [name="recurrence"] JSON value when present) -----
         var createForm = popup.querySelector('#schedule-entry-create-form');
         if (createForm) {
           createForm.addEventListener('submit', function (ev) {
@@ -582,6 +705,41 @@ export function schedulePopupPageScript(opts: {
               var t2 = new Date(body.endAt).getTime();
               if (Number.isFinite(t2)) body.endAt = t2; else delete body.endAt;
             }
+            // v2 M3.5 §12.3 — serialize the recurrence picker.
+            // The hidden [name="recurrence"] input carries JSON
+            // {daysOfWeek, weeks}; we parse + coerce the types
+            // here so the backend validator doesn't see a string.
+            var recurringHiddenInput = createForm.querySelector('input[name="recurrence"]');
+            if (recurringHiddenInput && recurringHiddenInput.value) {
+              try {
+                var parsed = JSON.parse(recurringHiddenInput.value);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                  body.recurrence = {
+                    daysOfWeek: Array.isArray(parsed.daysOfWeek)
+                      ? parsed.daysOfWeek.filter(function (n) { return typeof n === 'number' && n >= 0 && n <= 6; })
+                      : undefined,
+                    weeks: typeof parsed.weeks === 'number' ? parsed.weeks : undefined,
+                  };
+                  // Strip empties.
+                  if (!body.recurrence.daysOfWeek || body.recurrence.daysOfWeek.length === 0) {
+                    delete body.recurrence;
+                  }
+                }
+              } catch (e) {
+                // malformed JSON → drop the recurrence entirely
+                // (the backend defaults to a single entry on no
+                // recurrence — safest fallback).
+                delete body.recurrence;
+              }
+            } else {
+              delete body.recurrence;
+            }
+            // The picker also renders its own inputs into the
+            // form (recurring-enabled checkbox + recurring-weeks
+            // number input + the day-strip buttons). These are
+            // not part of the backend body — strip them.
+            delete body['recurring-enabled'];
+            delete body['recurring-weeks'];
             fetch('/api/schedule/entries', {
               method: 'POST', credentials: 'include',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -590,9 +748,14 @@ export function schedulePopupPageScript(opts: {
               if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
               return r.json();
             }).then(function (data) {
-              // Reload to pick up server-canonical timestamps +
-              // the right day-column placement. The popup will
-              // open on the new entry via ?entry=<id>.
+              // Recurring create returns {entryIds, recurringRuleId}
+              // (no single id) — fall back to opening the
+              // schedule page on the anchor date so the operator
+              // sees the new entries in the right column.
+              if (data && (data.recurringRuleId || (data.entryIds && data.entryIds.length > 0))) {
+                window.location.reload();
+                return;
+              }
               var newId = data && (data.id || (data.entry && data.entry.id));
               if (newId) {
                 window.location.href = ${JSON.stringify(targetPath)} + '?entry=' + encodeURIComponent(newId);

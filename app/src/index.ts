@@ -425,6 +425,20 @@ app.route('/portal', portal);
 // directly — see `lib/maps-handoff.ts` for the URL builder.
 import apiScheduleRoute from './routes/api-schedule-route';
 app.route('/api/schedule/route', apiScheduleRoute);
+// v2 M3.5 §12.3 / Task #12 — Recurring schedule rules (2026-08-20).
+// GET /api/recurring-rules + /:ruleId + /:ruleId/extend. The metadata
+// is derived from `schedule_entries` (no `recurring_rules` table —
+// per the §12.3 spec, the v1 pattern is fully encoded in the
+// entries themselves).
+import apiRecurringRules from './routes/api-recurring-rules';
+app.route('/api/recurring-rules', apiRecurringRules);
+// v2 M3.5 §12.3 / Task #12 — Recurring schedule rules page
+// (2026-08-20). /app/team/recurring lists the active series;
+// /app/team/recurring/:ruleId shows the detail with extend/cancel.
+import appTeamRecurring from './routes/app-team-recurring';
+import appTeamRecurringDetail from './routes/app-team-recurring-detail';
+app.route('/app/team/recurring', appTeamRecurring);
+app.route('/app/team/recurring/:ruleId', appTeamRecurringDetail);
 // M3 — office schedule CRUD. All routes gated to corporate tier.
 app.route('/api/schedule', schedule);
 // IA-V3 PR-C (2026-08-14): the V2 office-side schedule route at

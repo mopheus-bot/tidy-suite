@@ -9141,6 +9141,17 @@ export const TEAM_SUBTABS: SubtabItem[] = [
     href: '/app/team/settings',
     matchesPrefix: '/app/team/settings',
     description: 'Per-org strict-policy toggles. Photos required, GPS required, clock-in lead-only.' },
+  // v2 M3.5 §12.3 / Task #12 (2026-08-20) — Recurring schedules.
+  // The per-org list + detail pages for the recurring series
+  // (every Mon/Wed/Fri at 6am, etc.). Backend surfaces:
+  // /api/recurring-rules (list), /:ruleId (detail),
+  // /:ruleId/extend (materialize 4 more weeks). The nightly
+  // cron extends every active rule by 2 weeks so the
+  // operator always has ≥30 days of horizon.
+  { label: 'Recurring',
+    href: '/app/team/recurring',
+    matchesPrefix: '/app/team/recurring',
+    description: 'Recurring schedules — every Mon/Wed/Fri at 6am, etc. List, extend, cancel.' },
 ];
 
 /** Look up the subtab list for a given parent tab. */

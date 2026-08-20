@@ -193,6 +193,10 @@ type ScheduleEntry = {
   notes: string | null;
   buildingName: string;
   crewName: string;
+  /** v2 M3.5 §12.3 / Task #12 (2026-08-20) — the recurring rule
+   *  id (null for one-off entries). When set, the entry card
+   *  shows a 🔁 badge that links to /app/team/recurring/:ruleId. */
+  recurringRuleId: string | null;
 };
 
 // =============================================================================
@@ -434,6 +438,7 @@ function renderDayView(opts: {
              data-entity-status="${escapeAttr(e.status)}"
              data-entity-notes="${escapeAttr(e.notes ?? '')}"
              data-entity-unassigned="${opts.inUnassigned ? '1' : '0'}"
+             data-entity-recurring-rule-id="${escapeAttr(e.recurringRuleId ?? '')}"
              data-drag-source="1"
              draggable="true">
           <div class="entry-time">${before ? '← ' : '→ '}${escape(formatTime(e.startAt))}–${escape(formatTime(e.endAt))}</div>
@@ -462,11 +467,15 @@ function renderDayView(opts: {
            data-entity-status="${escapeAttr(e.status)}"
            data-entity-notes="${escapeAttr(e.notes ?? '')}"
            data-entity-unassigned="${opts.inUnassigned ? '1' : '0'}"
+           data-entity-recurring-rule-id="${escapeAttr(e.recurringRuleId ?? '')}"
            data-drag-source="1"
            draggable="true">
         <div class="entry-time">${escape(formatTime(e.startAt))}–${escape(formatTime(e.endAt))}</div>
         <div class="entry-building">${escape(e.buildingName)}</div>
         <div class="entry-pill" style="background:${pill.bg};color:${pill.fg};">${escape(pill.label)}</div>
+        ${e.recurringRuleId
+          ? `<a class="entry-recurring-badge" href="/app/team/recurring/${escapeAttr(e.recurringRuleId)}" title="View recurring series" data-recurring-badge-for="${escapeAttr(e.id)}" onclick="event.stopPropagation();">↻ Recurring</a>`
+          : ''}
         <!-- v2 M3.5 Task #6 — photo-count badge. The dispatchRealtimeScript
              JS updates this in place on schedule_entry_photo_added / _removed
              events. Empty (display:none) until the first photo is added. -->
@@ -810,6 +819,59 @@ function renderDayView(opts: {
       }
       .schedule-entry-popup-maps-link:hover { background: rgba(255,255,255,0.9); }
       .schedule-entry-popup-maps-link[hidden] { display: none; }
+
+      /* v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) — Recurrence
+         picker UI. Sits inside the create-mode form, hidden by
+         default (the operator flips the "Repeat weekly" toggle
+         to reveal it). The day strip + weeks input + toggle
+         button styling. */
+      .recurring-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+      .recurring-toggle-label { font-weight: 500; }
+      .recurring-options { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(102, 51, 153, 0.04); border: 1px solid rgba(102, 51, 153, 0.12); display: flex; flex-direction: column; gap: 10px; }
+      .recurring-options[hidden] { display: none; }
+      .recurring-days { display: flex; gap: 6px; flex-wrap: wrap; }
+      .recurring-day-btn {
+        font-family: inherit; font-size: 12px; font-weight: 600;
+        padding: 6px 10px; min-width: 44px;
+        border-radius: 8px;
+        border: 1px solid var(--rule, #c8c1d6);
+        background: #ffffff; color: var(--ink-2, #4a4458);
+        cursor: pointer;
+        transition: background 100ms ease, border-color 100ms ease;
+      }
+      .recurring-day-btn:hover { border-color: rgba(102, 51, 153, 0.4); }
+      .recurring-day-btn.is-on,
+      .recurring-day-btn[aria-pressed="true"] {
+        background: rgba(102, 51, 153, 0.85);
+        color: #ffffff;
+        border-color: rgba(102, 51, 153, 1);
+      }
+      .recurring-weeks { display: flex; align-items: center; gap: 8px; }
+      .recurring-weeks-input { width: 64px; }
+      .recurring-help { font-size: 12px; color: var(--ink-3, #6a607a); }
+
+      /* v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) — Recurring
+         badge on the entry card. Anchored top-right (under the
+         clock-in badge). Pure <a> → right-click + middle-click
+         work to open the series detail in a new tab. The
+         onclick stopPropagation prevents the entry-card's
+         click-to-open-popup handler from firing. */
+      .entry-recurring-badge {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 9px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: rgba(102, 51, 153, 0.18);
+        color: #4a2e8c;
+        text-decoration: none;
+        line-height: 1;
+        z-index: 1;
+      }
+      .entry-recurring-badge:hover { background: rgba(102, 51, 153, 0.32); color: #2a1854; }
 
       /* v2 M3.5 Task #6 (2026-08-20) — before/after photos section.
          The popup renders a thumbnail grid per kind (before /
@@ -2530,6 +2592,10 @@ appSchedule.get('/', async (c) => {
       notes: r.e.notes,
       buildingName: r.b.name,
       crewName: r.u.name,
+      // v2 M3.5 §12.3 / Task #12 (2026-08-20) — the recurring
+      // rule id (null for one-off entries). The entry card shows
+      // a 🔁 badge when set.
+      recurringRuleId: r.e.recurringRuleId,
     }))
     .sort((a, b) => a.startAt - b.startAt);
 
