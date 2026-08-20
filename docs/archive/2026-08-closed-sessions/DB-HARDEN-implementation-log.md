@@ -4680,7 +4680,9 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
 - §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
 
-**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+**Hotfix (single-line, insufficient):** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix. **Insufficient** — the same bug existed in the V2 `/app/team/schedule?crew_id=X` redirect (same `qs ? '?' + qs : ''} + '&view=day'` pattern), and there was no test coverage for either case. A future agent reading the codebase would have to reconstruct the bug from the git history. **Replaced by the proper fix below.**
+
+**Proper fix (replaces the hotfix):** the proper fix commits the URL API helper as a reusable pattern + fixes the V2 redirect + adds 8 source-read lock-in tests + adds cross-project hard rule 5 to `app/AGENTS.md`. The helper is `mergeQueryParam(src, key, value)` in `app/src/index.ts`. It uses the URL API to set the param only when the original URL doesn't have it. Any future redirect that needs to default a param MUST use the helper (not string concat). The fix is locked in by `app/src/__tests__/v2-m3-5-redirect-view-param-bugfix.test.ts` (8 tests) + the source-read assertions in `v2-m3-5-schedule-fusion.test.ts`. The cross-project rule is "301 redirects must preserve the operator's explicit query params" — the original hotfix was a single-line fix to one redirect; the proper fix prevents the bug from being re-introduced in any future redirect.
 
 **End of M3.5 session (2026-08-19).**
 
@@ -4980,7 +4982,9 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
 - §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
 
-**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+**Hotfix (single-line, insufficient):** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix. **Insufficient** — the same bug existed in the V2 `/app/team/schedule?crew_id=X` redirect (same `qs ? '?' + qs : ''} + '&view=day'` pattern), and there was no test coverage for either case. A future agent reading the codebase would have to reconstruct the bug from the git history. **Replaced by the proper fix below.**
+
+**Proper fix (replaces the hotfix):** the proper fix commits the URL API helper as a reusable pattern + fixes the V2 redirect + adds 8 source-read lock-in tests + adds cross-project hard rule 5 to `app/AGENTS.md`. The helper is `mergeQueryParam(src, key, value)` in `app/src/index.ts`. It uses the URL API to set the param only when the original URL doesn't have it. Any future redirect that needs to default a param MUST use the helper (not string concat). The fix is locked in by `app/src/__tests__/v2-m3-5-redirect-view-param-bugfix.test.ts` (8 tests) + the source-read assertions in `v2-m3-5-schedule-fusion.test.ts`. The cross-project rule is "301 redirects must preserve the operator's explicit query params" — the original hotfix was a single-line fix to one redirect; the proper fix prevents the bug from being re-introduced in any future redirect.
 
 **End of M3.5 session (2026-08-19).**
 
@@ -5208,7 +5212,9 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
 - §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
 
-**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+**Hotfix (single-line, insufficient):** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix. **Insufficient** — the same bug existed in the V2 `/app/team/schedule?crew_id=X` redirect (same `qs ? '?' + qs : ''} + '&view=day'` pattern), and there was no test coverage for either case. A future agent reading the codebase would have to reconstruct the bug from the git history. **Replaced by the proper fix below.**
+
+**Proper fix (replaces the hotfix):** the proper fix commits the URL API helper as a reusable pattern + fixes the V2 redirect + adds 8 source-read lock-in tests + adds cross-project hard rule 5 to `app/AGENTS.md`. The helper is `mergeQueryParam(src, key, value)` in `app/src/index.ts`. It uses the URL API to set the param only when the original URL doesn't have it. Any future redirect that needs to default a param MUST use the helper (not string concat). The fix is locked in by `app/src/__tests__/v2-m3-5-redirect-view-param-bugfix.test.ts` (8 tests) + the source-read assertions in `v2-m3-5-schedule-fusion.test.ts`. The cross-project rule is "301 redirects must preserve the operator's explicit query params" — the original hotfix was a single-line fix to one redirect; the proper fix prevents the bug from being re-introduced in any future redirect.
 
 **End of M3.5 session (2026-08-19).**
 
@@ -5450,7 +5456,9 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
 - §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
 
-**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+**Hotfix (single-line, insufficient):** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix. **Insufficient** — the same bug existed in the V2 `/app/team/schedule?crew_id=X` redirect (same `qs ? '?' + qs : ''} + '&view=day'` pattern), and there was no test coverage for either case. A future agent reading the codebase would have to reconstruct the bug from the git history. **Replaced by the proper fix below.**
+
+**Proper fix (replaces the hotfix):** the proper fix commits the URL API helper as a reusable pattern + fixes the V2 redirect + adds 8 source-read lock-in tests + adds cross-project hard rule 5 to `app/AGENTS.md`. The helper is `mergeQueryParam(src, key, value)` in `app/src/index.ts`. It uses the URL API to set the param only when the original URL doesn't have it. Any future redirect that needs to default a param MUST use the helper (not string concat). The fix is locked in by `app/src/__tests__/v2-m3-5-redirect-view-param-bugfix.test.ts` (8 tests) + the source-read assertions in `v2-m3-5-schedule-fusion.test.ts`. The cross-project rule is "301 redirects must preserve the operator's explicit query params" — the original hotfix was a single-line fix to one redirect; the proper fix prevents the bug from being re-introduced in any future redirect.
 
 **End of M3.5 session (2026-08-19).**
 
@@ -5707,7 +5715,9 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
 - §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
 
-**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+**Hotfix (single-line, insufficient):** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix. **Insufficient** — the same bug existed in the V2 `/app/team/schedule?crew_id=X` redirect (same `qs ? '?' + qs : ''} + '&view=day'` pattern), and there was no test coverage for either case. A future agent reading the codebase would have to reconstruct the bug from the git history. **Replaced by the proper fix below.**
+
+**Proper fix (replaces the hotfix):** the proper fix commits the URL API helper as a reusable pattern + fixes the V2 redirect + adds 8 source-read lock-in tests + adds cross-project hard rule 5 to `app/AGENTS.md`. The helper is `mergeQueryParam(src, key, value)` in `app/src/index.ts`. It uses the URL API to set the param only when the original URL doesn't have it. Any future redirect that needs to default a param MUST use the helper (not string concat). The fix is locked in by `app/src/__tests__/v2-m3-5-redirect-view-param-bugfix.test.ts` (8 tests) + the source-read assertions in `v2-m3-5-schedule-fusion.test.ts`. The cross-project rule is "301 redirects must preserve the operator's explicit query params" — the original hotfix was a single-line fix to one redirect; the proper fix prevents the bug from being re-introduced in any future redirect.
 
 **End of M3.5 session (2026-08-19).**
 
@@ -5946,7 +5956,9 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
 - §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
 
-**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+**Hotfix (single-line, insufficient):** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix. **Insufficient** — the same bug existed in the V2 `/app/team/schedule?crew_id=X` redirect (same `qs ? '?' + qs : ''} + '&view=day'` pattern), and there was no test coverage for either case. A future agent reading the codebase would have to reconstruct the bug from the git history. **Replaced by the proper fix below.**
+
+**Proper fix (replaces the hotfix):** the proper fix commits the URL API helper as a reusable pattern + fixes the V2 redirect + adds 8 source-read lock-in tests + adds cross-project hard rule 5 to `app/AGENTS.md`. The helper is `mergeQueryParam(src, key, value)` in `app/src/index.ts`. It uses the URL API to set the param only when the original URL doesn't have it. Any future redirect that needs to default a param MUST use the helper (not string concat). The fix is locked in by `app/src/__tests__/v2-m3-5-redirect-view-param-bugfix.test.ts` (8 tests) + the source-read assertions in `v2-m3-5-schedule-fusion.test.ts`. The cross-project rule is "301 redirects must preserve the operator's explicit query params" — the original hotfix was a single-line fix to one redirect; the proper fix prevents the bug from being re-introduced in any future redirect.
 
 **End of M3.5 session (2026-08-19).**
 
@@ -6211,7 +6223,9 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - §12.3 (recurring schedule entries): DEFERRED (needs `recurring_rules` table + nightly materialization cron)
 - §12.4 (route optimization polish): DEFERRED (needs base route optimizer from Task #5)
 
-**Hotfix:** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix.
+**Hotfix (single-line, insufficient):** `routes/app-team/dispatch` 301 redirect used to append `&view=day` even when the original URL had `?view=week`. Fixed via the URL API (check if `?view=` is present; only add `view=day` when missing). Committed directly to main as a single-line fix. **Insufficient** — the same bug existed in the V2 `/app/team/schedule?crew_id=X` redirect (same `qs ? '?' + qs : ''} + '&view=day'` pattern), and there was no test coverage for either case. A future agent reading the codebase would have to reconstruct the bug from the git history. **Replaced by the proper fix below.**
+
+**Proper fix (replaces the hotfix):** the proper fix commits the URL API helper as a reusable pattern + fixes the V2 redirect + adds 8 source-read lock-in tests + adds cross-project hard rule 5 to `app/AGENTS.md`. The helper is `mergeQueryParam(src, key, value)` in `app/src/index.ts`. It uses the URL API to set the param only when the original URL doesn't have it. Any future redirect that needs to default a param MUST use the helper (not string concat). The fix is locked in by `app/src/__tests__/v2-m3-5-redirect-view-param-bugfix.test.ts` (8 tests) + the source-read assertions in `v2-m3-5-schedule-fusion.test.ts`. The cross-project rule is "301 redirects must preserve the operator's explicit query params" — the original hotfix was a single-line fix to one redirect; the proper fix prevents the bug from being re-introduced in any future redirect.
 
 **End of M3.5 session (2026-08-19).**
 
