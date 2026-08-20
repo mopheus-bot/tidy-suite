@@ -441,7 +441,14 @@ function renderDayView(opts: {
 
     return `
       <div class="dispatch-col" data-entity-crewUserId="${escapeAttr(m.id)}" data-entity-crewName="${escapeAttr(m.name)}" data-drop-target="1">
-        <div class="dispatch-col-header">${escape(m.name)}</div>
+        <div class="dispatch-col-header">
+          <span class="dispatch-col-header-name">${escape(m.name)}</span>
+          <button type="button"
+            class="dispatch-optimize-btn"
+            data-optimize-crew="${escapeAttr(m.id)}"
+            data-optimize-date="${escapeAttr(isoDateUtc(dayMs))}"
+            title="Optimize this crew's day (minimize drive + job duration)">Optimize</button>
+        </div>
         <div class="dispatch-col-body">
           ${gapLinesHtml}
           ${cards || `<div class="dispatch-col-empty">Drop a job here</div>`}
@@ -567,7 +574,21 @@ function renderDayView(opts: {
 
       .dispatch-col { display: flex; flex-direction: column; border-right: 1px solid rgba(0, 0, 0, 0.06); min-height: 1000px; }
       .dispatch-col:last-child { border-right: 0; }
-      .dispatch-col-header { height: 40px; padding: 10px 12px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; text-align: center; }
+      .dispatch-col-header { height: 40px; padding: 10px 12px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; text-align: center; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .dispatch-col-header-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+      .dispatch-optimize-btn { font-family: inherit; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(102, 51, 153, 0.30); background: rgba(102, 51, 153, 0.08); color: #5a2ca0; cursor: pointer; transition: background 0.12s, transform 0.06s; }
+      .dispatch-optimize-btn:hover { background: rgba(102, 51, 153, 0.18); }
+      .dispatch-optimize-btn:active { transform: scale(0.97); }
+      .dispatch-optimize-btn[data-working="1"] { opacity: 0.6; pointer-events: none; }
+      /* v2 M3.5 (2026-08-20) — undo banner. Fixed bottom-center,
+         30s auto-dismiss. The Undo button calls /optimize/revert
+         + reload. The banner is keyboard-accessible (Esc dismisses
+         → reload). */
+      .dispatch-undo-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--primary, #663399); color: #fff; padding: 12px 18px; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); display: flex; align-items: center; gap: 14px; font-size: 14px; font-weight: 500; z-index: 9999; }
+      .dispatch-undo-toast-msg { white-space: nowrap; }
+      .dispatch-undo-toast-btn { font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 6px 12px; border-radius: 999px; border: 0; background: rgba(255,255,255,0.20); color: #fff; cursor: pointer; }
+      .dispatch-undo-toast-btn:hover { background: rgba(255,255,255,0.30); }
+      .dispatch-undo-toast-btn:disabled { opacity: 0.6; cursor: not-allowed; }
       .dispatch-col-body { flex: 1; position: relative; }
       .dispatch-col-body .entry-card { position: absolute; left: 4px; right: 4px; }
       .dispatch-col-empty { position: absolute; top: 12px; left: 0; right: 0; text-align: center; color: #b6a8c8; font-size: 12px; font-style: italic; pointer-events: none; }
@@ -999,6 +1020,147 @@ function dispatchDragDropScript(): string {
     if (typeof window.tidyToast === 'function') {
       window.tidyToast(msg, kind || 'info');
     }
+  }
+
+  // v2 M3.5 (2026-08-20) — Optimize button handler. One-click apply
+  // + undo toast (per user direction: NO preview surface, the undo
+  // toast IS the safety net). The button is rendered per crew column
+  // — the click operates on THAT crew's day. Per-crew = the natural
+  // mental model ("Optimize Sara's day"), no filter weirdness, and
+  // matches the column structure of the dispatch board.
+  //
+  // Algorithm: click → POST /api/dispatch/optimize → on 200, show a
+  // 30s undo toast with the savings estimate. Undo click → POST
+  // /api/dispatch/optimize/revert → on 200, reload the page.
+  // Error cases (422 missing-geocodes, 422 no-jobs): toast the
+  // message, no reload. 5xx: toast the error, no reload (the office
+  // can retry).
+  (function () {
+    var buttons = document.querySelectorAll('[data-optimize-crew]');
+    if (!buttons.length) return;
+    buttons.forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (btn.dataset.working === '1') return; // prevent double-click
+        var crewId = btn.getAttribute('data-optimize-crew');
+        if (!crewId) return;
+        var date = btn.getAttribute('data-optimize-date');
+        if (!date) return;
+        var column = btn.closest('.dispatch-col');
+        var cardCount = column ? column.querySelectorAll('[data-drag-source="1"]').length : 0;
+        if (cardCount <= 1) {
+          toast('Nothing to optimize (need at least 2 jobs).', 'info');
+          return;
+        }
+
+        btn.dataset.working = '1';
+        btn.textContent = 'Optimizing…';
+
+        fetch('/api/dispatch/optimize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ crewId: crewId, date: date }),
+        })
+          .then(function (resp) {
+            return resp.json().then(function (body) { return { status: resp.status, body: body }; });
+          })
+          .then(function (res) {
+            btn.dataset.working = '';
+            btn.textContent = 'Optimize';
+            if (res.status === 200 && res.body && res.body.ok) {
+              var savings = res.body.savingsSeconds || 0;
+              var mins = Math.round(savings / 60);
+              var msg = mins > 0
+                ? 'Optimized. Saves ~' + mins + ' min.'
+                : 'Optimized. No time saved.';
+              if (typeof window.tidyToast === 'function') {
+                // The toast helper may or may not support an undo
+                // callback. To keep the dispatch page self-contained
+                // we attach the undo via the showUndoToast helper
+                // below (the in-page banner with the Undo button is
+                // the source of truth; the global toast is a
+                // informational echo).
+                window.tidyToast(msg, 'success');
+              }
+              // Reload the day-view to reflect the new order — the
+              // realtime event is best-effort; the hard reload is the
+              // source of truth.
+              // The undo toast is shown for 30 seconds before reloading.
+              showUndoToast(crewId, date, msg);
+            } else if (res.status === 422 && res.body && res.body.error === 'missing_geocodes') {
+              toast(res.body.message || 'Some buildings are not yet geocoded.', 'error');
+            } else if (res.status === 422 && res.body && res.body.error === 'no_jobs') {
+              toast(res.body.message || 'No jobs to optimize.', 'info');
+            } else {
+              var errMsg = (res.body && res.body.message) ? res.body.message : 'Could not optimize.';
+              toast(errMsg, 'error');
+            }
+          })
+          .catch(function (err) {
+            btn.dataset.working = '';
+            btn.textContent = 'Optimize';
+            toast('Network error: ' + (err && err.message ? err.message : String(err)), 'error');
+          });
+      });
+    });
+  })();
+
+  // 30-second Undo toast. Reuses the global toast helper if it exposes
+  // a way to make the toast clickable; falls back to a fixed bottom
+  // banner with an Undo button. Hardcoded 30s = Gmail/Google Docs
+  // pattern (long enough for the office to notice, short enough that
+  // the page doesn't linger).
+  function showUndoToast(crewId, date, msg) {
+    var toastEl = document.createElement('div');
+    toastEl.className = 'dispatch-undo-toast';
+    toastEl.setAttribute('role', 'status');
+    toastEl.setAttribute('aria-live', 'polite');
+    toastEl.innerHTML =
+      '<span class="dispatch-undo-toast-msg">' + escapeHtml(msg) + '</span>' +
+      '<button type="button" class="dispatch-undo-toast-btn">Undo</button>';
+    document.body.appendChild(toastEl);
+
+    var timer = setTimeout(function () {
+      // 30s elapsed → reload the page (the optimize is the new state).
+      window.location.reload();
+    }, 30000);
+
+    var undoBtn = toastEl.querySelector('.dispatch-undo-toast-btn');
+    if (undoBtn) {
+      undoBtn.addEventListener('click', function () {
+        clearTimeout(timer);
+        undoBtn.textContent = 'Undoing…';
+        undoBtn.disabled = true;
+        fetch('/api/dispatch/optimize/revert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ crewId: crewId, date: date }),
+        })
+          .then(function (resp) {
+            return resp.json().then(function (body) { return { status: resp.status, body: body }; });
+          })
+          .then(function (res) {
+            if (res.status === 200) {
+              window.location.reload();
+            } else {
+              var m = (res.body && res.body.message) ? res.body.message : 'Could not undo.';
+              toast(m, 'error');
+              // Leave the banner up so the office can retry manually.
+            }
+          })
+          .catch(function (err) {
+            toast('Network error: ' + (err && err.message ? err.message : String(err)), 'error');
+          });
+      });
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   // Resolve the entry card's data-* attrs back into a plain object.

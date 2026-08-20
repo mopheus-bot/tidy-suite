@@ -43,6 +43,10 @@ import {
   updateSeries,
   cancelSeries,
 } from '../lib/schedule';
+// M3.5 (M3.5-FIELD-OPS.md §1.6) — route optimizer. Single mode
+// per user direction 2026-08-20 ("Tightest" = minimize day length
+// = drive time + job duration). See lib/optimizer.ts for rationale.
+import { optimizeRoute, type OptimizerStop } from '../lib/optimizer';
 
 const schedule = new Hono<AppContext>();
 
@@ -713,6 +717,513 @@ schedule.delete('/series/:ruleId', async (c) => {
 
   const changes = await cancelSeries(getDb(c.env.DB), org.id, ruleId);
   return c.json({ ok: true, cancelled: changes }, 200);
+});
+
+// =============================================================================
+// POST /api/dispatch/optimize — reorder a crew's day to minimize total
+// on-the-clock time (drive + job duration). The user-facing flow per
+// user direction 2026-08-20 is ONE-CLICK APPLY + UNDO TOAST — no preview
+// surface. The endpoint returns the new schedule (with new startAt for
+// each reordered entry) + the audit trail ID the Undo button will use.
+// =============================================================================
+
+type OptimizeBody = {
+  crewId: string;
+  date: string; // 'YYYY-MM-DD' in org timezone
+};
+
+schedule.post('/optimize', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
+
+  const body = (await c.req.json().catch(() => null)) as OptimizeBody | null;
+  if (!body || typeof body.crewId !== 'string' || typeof body.date !== 'string') {
+    return c.json({ error: 'invalid_body', message: 'crewId + date are required' }, 400);
+  }
+
+  // YYYY-MM-DD shape guard (the date param is a TEXT string, not a Date —
+  // the geocode cron + the dispatch query already validate this shape).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
+    return c.json({ error: 'invalid_date', message: 'date must be YYYY-MM-DD' }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+
+  // Verify the crew belongs to this org (404 otherwise).
+  const crew = await db
+    .select()
+    .from(schema.crews)
+    .where(and(eq(schema.crews.id, body.crewId), eq(schema.crews.orgId, org.id)))
+    .limit(1);
+  if (crew.length === 0) return c.json({ error: 'crew_not_found' }, 404);
+
+  // Convert YYYY-MM-DD → [dayStart, dayEnd) in ms for the SQL query.
+  // The schedule_entries.start_at is unix-ms; we filter by date in the
+  // SAME way the dispatch page does (midnight → midnight in the org's
+  // effective timezone — for the MVP, server-local UTC is fine).
+  const dateParts = body.date.split('-').map(Number);
+  if (dateParts.length !== 3 || dateParts.some((n) => !Number.isFinite(n))) {
+    return c.json({ error: 'invalid_date', message: 'date must be YYYY-MM-DD' }, 400);
+  }
+  const yyyy = dateParts[0]!;
+  const mm = dateParts[1]!;
+  const dd = dateParts[2]!;
+  const dayStartMs = Date.UTC(yyyy, mm - 1, dd, 0, 0, 0, 0);
+  const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+
+  // Load all non-cancelled entries for the crew on that date, joined
+  // with the building for lat/lng.
+  const rows = await db
+    .select({
+      id: schema.scheduleEntries.id,
+      crewUserId: schema.scheduleEntries.crewUserId,
+      startAt: schema.scheduleEntries.startAt,
+      endAt: schema.scheduleEntries.endAt,
+      buildingId: schema.scheduleEntries.buildingId,
+      buildingLat: schema.buildings.lat,
+      buildingLng: schema.buildings.lng,
+    })
+    .from(schema.scheduleEntries)
+    .innerJoin(schema.buildings, eq(schema.buildings.id, schema.scheduleEntries.buildingId))
+    .where(
+      and(
+        eq(schema.scheduleEntries.orgId, org.id),
+        eq(schema.scheduleEntries.crewId, body.crewId),
+        gte(schema.scheduleEntries.startAt, new Date(dayStartMs)),
+        lt(schema.scheduleEntries.startAt, new Date(dayEndMs)),
+        ne(schema.scheduleEntries.status, 'cancelled'),
+        ne(schema.scheduleEntries.status, 'completed'),
+      )
+    );
+
+  // Edge case: nothing to optimize.
+  if (rows.length === 0) {
+    return c.json({ error: 'no_jobs', message: 'No jobs to optimize for this crew on this date.' }, 422);
+  }
+
+  // Edge case: every building is missing lat/lng (geocode cron hasn't run).
+  // We refuse to optimize without coordinates — bad input produces bad output.
+  const missingCoords: string[] = [];
+  for (const r of rows) {
+    if (r.buildingLat == null || r.buildingLng == null) missingCoords.push(r.buildingId);
+  }
+  if (missingCoords.length > 0) {
+    return c.json(
+      {
+        error: 'missing_geocodes',
+        message: `${missingCoords.length} building(s) not yet geocoded. Run the geocode backfill cron first.`,
+        buildingIds: missingCoords,
+      },
+      422
+    );
+  }
+
+  // Build the optimizer input. startAt / endAt in Drizzle are unix-ms
+  // integers; normalize to numbers for the duration math.
+  const stops: OptimizerStop[] = rows.map((r) => {
+    const startMs = r.startAt instanceof Date ? r.startAt.getTime() : Number(r.startAt);
+    const endMs = r.endAt instanceof Date ? r.endAt.getTime() : Number(r.endAt);
+    return {
+      entryId: r.id,
+      lat: r.buildingLat as number,
+      lng: r.buildingLng as number,
+      durationSeconds: Math.max(0, (endMs - startMs) / 1000),
+    };
+  });
+
+  // Run the optimizer. No depot coords (the crew's home address isn't
+  // in the data yet) — the optimizer degrades gracefully (depot
+  // contribution = 0, NN seed still picks a deterministic nearest
+  // unvisited by pure-index order).
+  const result = optimizeRoute(stops);
+
+  // Edge case: a single-job crew — the route is already optimal,
+  // nothing to commit, no audit row, no realtime.
+  if (rows.length === 1) {
+    return c.json({ ok: true, noop: true, beforeTotalSeconds: result.totalSeconds, afterTotalSeconds: result.totalSeconds }, 200);
+  }
+
+  // Compute the BEFORE total (current order, current start times).
+  // The "before" total is just the current schedule's length: endAt of
+  // the last job - startAt of the first job.
+  // For audit the spec just wants the duration total of the current
+  // order before the optimize — same metric as the after total.
+  // (We re-use the optimizer's metric fn indirectly by passing the
+  // current-order stops; the result is identical to totalSecondsForOrder
+  // on the before-order.)
+  const beforeTotalSeconds = (() => {
+    // Re-run with the before order (= the current DB order).
+    const beforeStops: OptimizerStop[] = [...rows]
+      .sort((a, b) => {
+        const aStart = a.startAt instanceof Date ? a.startAt.getTime() : Number(a.startAt);
+        const bStart = b.startAt instanceof Date ? b.startAt.getTime() : Number(b.startAt);
+        return aStart - bStart;
+      })
+      .map((r) => {
+        const startMs = r.startAt instanceof Date ? r.startAt.getTime() : Number(r.startAt);
+        const endMs = r.endAt instanceof Date ? r.endAt.getTime() : Number(r.endAt);
+        return {
+          entryId: r.id,
+          lat: r.buildingLat as number,
+          lng: r.buildingLng as number,
+          durationSeconds: Math.max(0, (endMs - startMs) / 1000),
+        };
+      });
+    return optimizeRoute(beforeStops).totalSeconds; // spec metric on current order
+  })();
+
+  // Build the new schedule.
+  // Rule: keep the FIRST job's startAt unchanged (the day starts when
+  // the office said it should). Shift later jobs so each one starts
+  // at the previous job's endAt + drive time. This preserves the
+  // operator's choice of "when does the day start" while letting
+  // the optimizer pick the order.
+  //
+  // Build a lookup from entryId → optimizer stop for the new order.
+  const stopByEntryId = new Map(stops.map((s) => [s.entryId, s] as const));
+  const orderedStops = result.orderedEntryIds
+    .map((eid) => stopByEntryId.get(eid))
+    .filter((s): s is OptimizerStop => s !== undefined);
+
+  // Anchor the first job at its current startAt (the office chose it).
+  const firstStop = orderedStops[0]!;
+  const firstId = firstStop.entryId;
+  const firstCurrent = rows.find((r) => r.id === firstId)!;
+  const anchorMs =
+    firstCurrent.startAt instanceof Date
+      ? firstCurrent.startAt.getTime()
+      : Number(firstCurrent.startAt);
+
+  // Walk forward. Each subsequent job: prev.endAt + drive time.
+  const newSchedule = new Map<string, { startAt: number; endAt: number }>();
+  newSchedule.set(firstId, {
+    startAt: anchorMs,
+    endAt: anchorMs + firstStop.durationSeconds * 1000,
+  });
+  for (let i = 1; i < orderedStops.length; i++) {
+    const prev = orderedStops[i - 1]!;
+    const here = orderedStops[i]!;
+    const prevEntry = newSchedule.get(prev.entryId);
+    if (!prevEntry) continue;
+    const prevEndMs = prevEntry.endAt;
+    const driveMs = driveTimeSeconds(prev.lat, prev.lng, here.lat, here.lng) * 1000;
+    const startMs = prevEndMs + driveMs;
+    const endMs = startMs + here.durationSeconds * 1000;
+    newSchedule.set(here.entryId, { startAt: startMs, endAt: endMs });
+  }
+
+  // Compute the AFTER total for the audit + response.
+  const afterTotalSeconds = result.totalSeconds;
+
+  // Save order arrays for the audit row + the revert endpoint.
+  const beforeOrder = [...rows]
+    .sort((a, b) => {
+      const aStart = a.startAt instanceof Date ? a.startAt.getTime() : Number(a.startAt);
+      const bStart = b.startAt instanceof Date ? b.startAt.getTime() : Number(b.startAt);
+      return aStart - bStart;
+    })
+    .map((r) => r.id);
+  const afterOrder = result.orderedEntryIds;
+
+  const savingsSeconds = Math.max(0, beforeTotalSeconds - afterTotalSeconds);
+
+  // === Apply in one transaction ===
+  // route_optimizations row first (audit trail) + schedule_entries
+  // updates for every reordered entry. If any fails, the whole
+  // transaction rolls back (D1 doesn't have nested transactions, so
+  // we send all statements as a single batch).
+  const routeOptId = generateId();
+  const now = Date.now();
+
+  // Snapshot the original start/end of every entry we're about to
+  // overwrite (for the per-entry undo to work even if a SECOND optimize
+  // comes in before the user clicks undo — the snapshot is what the
+  // revert endpoint reads).
+  const beforeEntryStartAt = new Map<string, number>();
+  for (const r of rows) {
+    const startMs = r.startAt instanceof Date ? r.startAt.getTime() : Number(r.startAt);
+    const endMs = r.endAt instanceof Date ? r.endAt.getTime() : Number(r.endAt);
+    beforeEntryStartAt.set(r.id, startMs);
+    // (We also need endAt for revert; store as part of the audit metadata.)
+  }
+
+  // Build the SQL batch. We use D1's native batch (the db client wraps it).
+  // Drizzle's .run + sql.raw for the route_optimizations insert; then
+  // a loop of updates for schedule_entries.
+  const statements: { sql: string; params: (string | number)[] }[] = [
+    // route_optimizations row.
+    {
+      sql: `INSERT OR IGNORE INTO route_optimizations (id, org_id, crew_id, for_date, opt_mode, before_order, after_order, before_total_seconds, after_total_seconds, applied_at, applied_by_user_id) VALUES (?, ?, ?, ?, 'duration', ?, ?, ?, ?, ?, ?)`,
+      params: [
+        routeOptId,
+        org.id,
+        body.crewId,
+        body.date,
+        JSON.stringify(beforeOrder),
+        JSON.stringify(afterOrder),
+        Math.round(beforeTotalSeconds),
+        Math.round(afterTotalSeconds),
+        now,
+        me.id,
+      ],
+    },
+  ];
+  // schedule_entries updates.
+  for (const [entryId, times] of newSchedule.entries()) {
+    statements.push({
+      sql: `UPDATE schedule_entries SET start_at = ?, end_at = ?, updated_at = ? WHERE id = ? AND org_id = ?`,
+      params: [
+        times.startAt,
+        times.endAt,
+        now,
+        entryId,
+        org.id,
+      ],
+    });
+  }
+
+  try {
+    // The dispatch flow needs D1 batch for atomicity. We use the
+    // underlying binding directly via c.env.DB.batch.
+    const batch = (c.env.DB as unknown as { batch: (stmts: { sql: string; params: (string | number)[] }[]) => Promise<unknown> }).batch;
+    if (typeof batch !== 'function') {
+      return c.json({ error: 'batch_not_supported', message: 'D1 batch not available' }, 500);
+    }
+    await batch(statements);
+  } catch (err) {
+    return c.json({ error: 'optimize_failed', message: String(err) }, 500);
+  }
+
+  // === Audit log + realtime ===
+  // Build a typed lookup for the audit-metadata loop + the realtime loop.
+  const rowById = new Map(rows.map((r) => [r.id, r] as const));
+
+  await db.insert(schema.auditLog).values({
+    id: generateId(),
+    orgId: org.id,
+    actorId: me.id,
+    action: 'route_optimized',
+    targetType: 'route_optimization',
+    targetId: routeOptId,
+    metadata: {
+      crewId: body.crewId,
+      forDate: body.date,
+      beforeOrder,
+      afterOrder,
+      beforeTotalSeconds: Math.round(beforeTotalSeconds),
+      afterTotalSeconds: Math.round(afterTotalSeconds),
+      savingsSeconds: Math.round(savingsSeconds),
+      // Snapshot the per-entry times for the revert endpoint.
+      // The keys are entryIds; the values are {startAt, endAt} in ms.
+      beforeEntryStartAt: Object.fromEntries(
+        Array.from(beforeEntryStartAt.entries()).flatMap(([id, startAt]) => {
+          const row = rowById.get(id);
+          if (!row) return [];
+          const endMs = row.endAt instanceof Date ? row.endAt.getTime() : Number(row.endAt);
+          return [[id, { startAt, endAt: endMs }]] as Array<[string, { startAt: number; endAt: number }]>;
+        })
+      ),
+    },
+    createdAt: new Date(),
+  });
+
+  // Realtime: one event per affected entry (the dispatch page will
+  // refresh the day's entries from the realtime handler).
+  for (const [entryId, times] of newSchedule.entries()) {
+    const row = rowById.get(entryId);
+    await publishRealtimeEvent(
+      c.env,
+      org.id,
+      {
+        type: 'schedule_entry_updated',
+        payload: {
+          entryId,
+          // The crewUserId is unchanged by the optimize (the optimize
+          // only reorders + time-shifts jobs that already have a
+          // crew_user_id). The realtime listener re-fetches on every
+          // event anyway, so sending the unchanged value keeps the
+          // payload shape consistent with the PATCH route.
+          crewUserId: row?.crewUserId ?? '',
+          startAt: times.startAt,
+          endAt: times.endAt,
+          crewId: body.crewId,
+        },
+      },
+      c
+    );
+  }
+
+  return c.json(
+    {
+      ok: true,
+      routeOptimizationId: routeOptId,
+      beforeTotalSeconds: Math.round(beforeTotalSeconds),
+      afterTotalSeconds: Math.round(afterTotalSeconds),
+      savingsSeconds: Math.round(savingsSeconds),
+      orderedEntryIds: result.orderedEntryIds,
+    },
+    200
+  );
+});
+
+function driveTimeSeconds(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+  speedKmh: number = 30
+): number {
+  // Local copy — the optimizer lib has its own; we duplicate here to
+  // keep the route file dependency-clean (the route uses raw SQL batch
+  // below and doesn't import lib/optimizer helpers beyond optimizeRoute).
+  const EARTH_RADIUS_M = 6_371_008.8;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const meters = EARTH_RADIUS_M * c;
+  return (meters / 1000) / speedKmh * 60;
+}
+
+// =============================================================================
+// POST /api/dispatch/optimize/revert — undo the most recent optimize for a
+// crew + date. Reads the audit-log 'route_optimized' row and restores the
+// start_at / end_at snapshot it captured. Per user direction 2026-08-20
+// the Undo is the safety net for the one-click apply flow.
+// =============================================================================
+
+type RevertBody = {
+  crewId: string;
+  date: string;
+};
+
+schedule.post('/optimize/revert', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
+
+  const body = (await c.req.json().catch(() => null)) as RevertBody | null;
+  if (!body || typeof body.crewId !== 'string' || typeof body.date !== 'string') {
+    return c.json({ error: 'invalid_body', message: 'crewId + date are required' }, 400);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
+    return c.json({ error: 'invalid_date', message: 'date must be YYYY-MM-DD' }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+
+  // Find the most recent route_optimized audit row for this crew + date.
+  const auditRows = await db
+    .select()
+    .from(schema.auditLog)
+    .where(
+      and(
+        eq(schema.auditLog.orgId, org.id),
+        eq(schema.auditLog.action, 'route_optimized'),
+      )
+    )
+    .orderBy(desc(schema.auditLog.createdAt))
+    .limit(50);
+
+  // Filter to the matching crew + date from metadata.
+  // (D1 has no JSON_EXTRACT in Drizzle's standard filters; we filter
+  // in JS. The cap of 50 is the latest 50 audit rows — old ones are
+  // out of undo window anyway.)
+  const targetRow = auditRows.find((r) => {
+    const md = (r as { metadata?: unknown }).metadata;
+    if (!md || typeof md !== 'object') return false;
+    const meta = md as { crewId?: string; forDate?: string };
+    return meta.crewId === body.crewId && meta.forDate === body.date;
+  });
+
+  if (!targetRow) {
+    return c.json(
+      { error: 'nothing_to_revert', message: 'No recent optimization found for this crew + date.' },
+      404
+    );
+  }
+
+  // Extract the per-entry before-snapshot from the metadata.
+  const meta = (targetRow as { metadata?: unknown }).metadata as {
+    beforeEntryStartAt?: Record<string, { startAt: number; endAt: number }>;
+  };
+  const before = meta?.beforeEntryStartAt ?? {};
+  const entryIds = Object.keys(before);
+  if (entryIds.length === 0) {
+    return c.json({ error: 'nothing_to_revert', message: 'Optimization row missing snapshot.' }, 422);
+  }
+
+  const now = Date.now();
+  const statements: { sql: string; params: (string | number)[] }[] = [];
+  for (const eid of entryIds) {
+    const snap = before[eid];
+    if (!snap) continue;
+    statements.push({
+      sql: `UPDATE schedule_entries SET start_at = ?, end_at = ?, updated_at = ? WHERE id = ? AND org_id = ?`,
+      params: [snap.startAt, snap.endAt, now, eid, org.id],
+    });
+  }
+
+  try {
+    const batch = (c.env.DB as unknown as { batch: (stmts: { sql: string; params: (string | number)[] }[]) => Promise<unknown> }).batch;
+    if (typeof batch !== 'function') {
+      return c.json({ error: 'batch_not_supported', message: 'D1 batch not available' }, 500);
+    }
+    await batch(statements);
+  } catch (err) {
+    return c.json({ error: 'revert_failed', message: String(err) }, 500);
+  }
+
+  // Audit the revert itself (so the audit trail is symmetric: optimize
+  // + revert are both recorded).
+  await db.insert(schema.auditLog).values({
+    id: generateId(),
+    orgId: org.id,
+    actorId: me.id,
+    action: 'route_optimization_reverted',
+    targetType: 'route_optimization',
+    targetId: targetRow.targetId,
+    metadata: {
+      crewId: body.crewId,
+      forDate: body.date,
+      revertedAuditId: targetRow.id,
+      entryCount: entryIds.length,
+    },
+    createdAt: new Date(),
+  });
+
+  // Realtime: same as the apply — one event per restored entry.
+  for (const eid of entryIds) {
+    const snap = before[eid];
+    if (!snap) continue;
+    await publishRealtimeEvent(
+      c.env,
+      org.id,
+      {
+        type: 'schedule_entry_updated',
+        payload: {
+          entryId: eid,
+          // The crewUserId is unchanged by revert (the user didn't
+          // change who was on the job, just when). The realtime
+          // listener re-fetches anyway. Empty string = unchanged;
+          // the PATCH route treats this as "no change".
+          crewUserId: '',
+          startAt: snap.startAt,
+          endAt: snap.endAt,
+          crewId: body.crewId,
+        },
+      },
+      c
+    );
+  }
+
+  return c.json({ ok: true, revertedEntryIds: entryIds }, 200);
 });
 
 export { schedule };
