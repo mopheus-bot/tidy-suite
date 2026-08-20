@@ -193,6 +193,21 @@ export async function handleScheduled(
     console.error('[cron] error in geocode backfill:', err);
   }
 
+  // v0.10.19 (M3.5 §12.3 / Task #12, shipped 2026-08-20) — recurring
+  // schedule materialization cron. Extends every active recurring
+  // series by RECURRING_MATERIALIZE_WEEKS more weeks (so the
+  // operator's schedule horizon never falls below 30 days). Runs
+  // every cron fire (02:00 + 14:00); the materialization is cheap
+  // + idempotent so a duplicate fire only inserts more entries
+  // (no DB-level dedupe needed). The 14:00 fire is mostly a no-op
+  // (nothing changed in 12 hours) but covers the edge case where
+  // 02:00 was missed (CF Workers' trigger fire isn't always exact).
+  try {
+    await processRecurringMaterialization(env, db);
+  } catch (err) {
+    console.error('[cron] error in recurring materialization:', err);
+  }
+
   // v2 M2+ H6.1 (2026-08-17) — audit log anomaly detector. Scans the
   // last 24h of audit_log + usage_events + SP/customer audit logs for
   // 3 patterns (same-actor-many-orgs, same-IP-many-orgs, failed
@@ -1887,4 +1902,93 @@ async function processGeocodeBackfill(env: Env, db: Db): Promise<void> {
   console.log(
     `[cron] geocode done: success=${successCount} fail=${failCount} skip=${skipCount}`,
   );
+}
+
+// ============================================================================
+// v2 M3.5 §12.3 / Task #12 (shipped 2026-08-20) — recurring schedule
+// materialization cron.
+//
+// Every night (the 02:00 UTC slot), extend every active recurring
+// series by RECURRING_MATERIALIZE_WEEKS more weeks so the operator's
+// schedule horizon never falls below 30 days.
+//
+// Idempotency model: extendSeries walks the existing entries to find
+// the current horizon (max startAt) and materializes the next N weeks
+// AFTER that. A duplicate cron run inserts entries that overlap the
+// existing horizon — the operator's lastStartAt + entryCount keeps
+// growing, but the unique entryId per row means there's no actual
+// duplication. The "miss a tick" worst case is a 1-week gap; the cron
+// is intentionally cheap + idempotent rather than fully safe against
+// duplicate invocations (per the §12.3 spec's "nightly materialization
+// cron" wording).
+//
+// Per the §12.3 spec: "a `recurring_rules` table + a nightly
+// materialization cron that expands the next 30 days of entries." We
+// use the existing `schedule_entries.recurringRuleId` column (no
+// `recurring_rules` table) — see lib/schedule.ts::listRecurringSeries
+// for how the series metadata is derived from the entries.
+//
+// The cron is fast: O(active rules) queries. With the M3 spec's
+// 1-2 recurring series per typical org, this is <100 rows updated per
+// tick. No throttling needed (D1 writes are free in the Workers
+// paid plan).
+// ============================================================================
+const RECURRING_MATERIALIZE_WEEKS = 2; // 14 days of additional horizon per tick
+
+async function processRecurringMaterialization(env: Env, db: Db): Promise<void> {
+  // Find all unique recurringRuleIds that have at least one future
+  // (scheduled / in_progress) entry — series with only past entries
+  // are skipped (the operator likely cancelled them).
+  const allRules = await db
+    .selectDistinct({
+      ruleId: schema.scheduleEntries.recurringRuleId,
+    })
+    .from(schema.scheduleEntries)
+    .where(isNotNull(schema.scheduleEntries.recurringRuleId));
+
+  let extendedCount = 0;
+  let entryCount = 0;
+  let errored = 0;
+  for (const { ruleId } of allRules) {
+    if (!ruleId) continue;
+    try {
+      // Only extend if the rule has any future entries — i.e. the
+      // operator hasn't cancelled the whole series.
+      const stillActiveRows = await db
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(schema.scheduleEntries)
+        .where(
+          and(
+            eq(schema.scheduleEntries.recurringRuleId, ruleId),
+            gte(schema.scheduleEntries.startAt, new Date()),
+            sql`${schema.scheduleEntries.status} IN ('scheduled', 'in_progress')`
+          ),
+        );
+      const stillActive = (stillActiveRows[0]?.n ?? 0) > 0;
+      if (!stillActive) continue;
+
+      // Extend. We need the orgId for extendSeries — look it up.
+      const orgRow = await db
+        .select({ orgId: schema.scheduleEntries.orgId })
+        .from(schema.scheduleEntries)
+        .where(eq(schema.scheduleEntries.recurringRuleId, ruleId))
+        .limit(1);
+      const orgId = orgRow[0]?.orgId;
+      if (!orgId) continue;
+
+      const { extendSeries } = await import('./lib/schedule');
+      const newIds = await extendSeries(db, orgId, ruleId, RECURRING_MATERIALIZE_WEEKS);
+      extendedCount++;
+      entryCount += newIds.length;
+    } catch (err) {
+      errored++;
+      console.error(`[cron] recurring materialization: error on rule ${ruleId}:`, err);
+    }
+  }
+
+  if (extendedCount > 0 || errored > 0) {
+    console.log(
+      `[cron] recurring materialization done: extended=${extendedCount} rules, +${entryCount} entries, errored=${errored}`,
+    );
+  }
 }

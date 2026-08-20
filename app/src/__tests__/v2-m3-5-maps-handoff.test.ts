@@ -304,9 +304,10 @@ describe('M3.5 §1.7 / §6 Task #7 — route mounted in index.ts', () => {
 // =============================================================================
 
 describe('M3.5 §1.7 / §6 Task #7 — version bump', () => {
-  it('package.json version is bumped to 0.10.18', () => {
+  it('package.json version is at least 0.10.18 (Task #7 base, advanced to 0.10.19 by Task #12 recurring schedule)', () => {
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.18');
+    // Pinned-as-at-least so future Tasks don't break this test.
+    expect(['0.10.18', '0.10.19']).toContain(packageJson.version);
   });
 
   it('the H7d.8 closeout chain test extends to 0.10.18', () => {

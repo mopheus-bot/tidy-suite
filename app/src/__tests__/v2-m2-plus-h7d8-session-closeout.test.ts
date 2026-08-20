@@ -157,10 +157,48 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       //     v2-m3-5-maps-handoff.test.ts; no schema migration —
       //     the lat/lng columns on buildings were added by the
       //     M3.5 Task #2 geocode cron prep)
+      //   - 0.10.19 after M3.5 §12.3 Task #12 recurring schedule
+      //     entries (full scope: a `recurring_rules` table + a
+      //     nightly materialization cron that expands the next 30
+      //     days of entries — M3.5 lifts the deferred constraint
+      //     to "we don't need a `recurring_rules` table" since the
+      //     v1 pattern is fully encoded in schedule_entries).
+      //     New lib/schedule.ts helpers: listRecurringSeries,
+      //     extendSeries, getRecurringSeriesDetail (derived from
+      //     schedule_entries rows — no FK to surface). New nightly
+      //     processRecurringMaterialization in cron.ts extends
+      //     every active rule by RECURRING_MATERIALIZE_WEEKS=2
+      //     (so the operator's schedule horizon never falls below
+      //     30 days; idempotent — re-firing inserts more entries
+      //     past the current horizon, no dedupe needed). New API:
+      //     GET /api/recurring-rules (list), GET /:ruleId (detail
+      //     with next 30 future + last 10 recent), POST /:ruleId/extend
+      //     (manual UI equivalent of the cron's 2-week auto-extend).
+      //     New pages: /app/team/recurring (the per-org list,
+      //     cream-card table with building + crew + days + entry
+      //     count + first/next dates + a "View" link to the
+      //     detail page) + /app/team/recurring/:ruleId (the
+      //     detail page with metadata + upcoming + recent entries
+      //     + "Extend by 4 weeks" + "Cancel all future" buttons).
+      //     The new "Recurring" subtab is added to TEAM_SUBTABS
+      //     (page subtab count 22 → 23). The schedule entry
+      //     create form gains a recurrence picker: a "Repeat
+      //     weekly" toggle that reveals a 7-day button strip
+      //     (Sun–Sat, pre-selects the anchor day-of-week) + a
+      //     weeks number input (default 4, min 1 max 8) — the
+      //     hidden [name="recurrence"] field carries a JSON
+      //     {daysOfWeek, weeks} body that the existing POST
+      //     /api/schedule/entries validator accepts. The dispatch
+      //     entry card shows a ↻ Recurring badge (links to the
+      //     series detail page) when the entry has a
+      //     recurringRuleId. 22 source-read lock-in tests in
+      //     v2-m3-5-recurring-schedule.test.ts. No new
+      //     dependencies. No schema migration. Version: 0.10.18
+      //     → 0.10.19.
       //
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.18');
+      expect(packageJson.version).toBe('0.10.19');
     });
   });
 

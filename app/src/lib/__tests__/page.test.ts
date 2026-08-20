@@ -1202,8 +1202,10 @@ describe('v0.7.8 polish pass — mobile drawer for V3 topbar (IA-V3 §3.4)', () 
     // back. The Customers + Prospects counts are unchanged.
     // 2026-08-20 (Task #9.5): bumped from 21 → 22 (Settings added
     // to the Team popup per the M3.5 §5.3 spec).
+    // 2026-08-20 (Task #12 / §12.3): bumped from 22 → 23 (Recurring
+    // schedules added to the Team popup per the M3.5 §12.3 spec).
     const subtabCount = (html.match(/class="subtab(?: active)?"/g) || []).length;
-    expect(subtabCount).toBe(22);
+    expect(subtabCount).toBe(23);
   });
 });
 
