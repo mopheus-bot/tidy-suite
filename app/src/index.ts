@@ -978,8 +978,14 @@ app.get('/app/customers/schedule/:id{[a-f0-9]{32}}', (c) =>
 // + dnd). The `?view=week` variant goes to the week view. Preserved
 // query strings in both cases.
 app.get('/app/team/dispatch', (c) => {
-  const qs = c.req.url.split('?')[1];
-  return c.redirect(`/app/schedule${qs ? `?${qs}&view=day` : '?view=day'}`, 301);
+  // If the original URL has a `view` param, the operator explicitly
+  // picked a view (e.g. ?view=week). Honor that. Otherwise default
+  // to ?view=day (the dispatch day view was the previous default).
+  const url = new URL(c.req.url);
+  if (!url.searchParams.has('view')) {
+    url.searchParams.set('view', 'day');
+  }
+  return c.redirect(`/app/schedule${url.search}`, 301);
 });
 app.get('/app/team/dispatch/:id{[a-f0-9]{32}}', (c) =>
   navRedirect(c, '/app/schedule', { replaceQuery: `view=day&entry=${c.req.param('id')}` })
