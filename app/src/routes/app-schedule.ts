@@ -396,12 +396,54 @@ function renderDayView(opts: {
   // drop target — the JS reads `data-entity-id` (the crew member's
   // id) on drop to recompute the schedule entry's crewUserId.
   const crewColumns = crewMembers.map((m) => {
-    const colEntries = entriesByCrew.get(m.id) ?? [];
+    // Sort by startAt so consecutive entries are stacked in chronological
+    // order. The rendering layer positions each entry card absolutely
+    // by its startAt (the Y coordinate), so the order is for the
+    // gap-line computation only (the visual position comes from the
+    // startAt math).
+    const colEntries = (entriesByCrew.get(m.id) ?? []).slice().sort((a, b) => a.startAt - b.startAt);
     const cards = colEntries.map((e) => renderEntryCard(e)).join('');
+
+    // M3.5 (M3.5-FIELD-OPS.md §1.2 + Q9) — travel-time gap lines.
+    // For each pair of consecutive entries (sorted by startAt),
+    // compute the gap between the previous entry's endAt and the
+    // next entry's startAt. If the gap is positive (the crew has
+    // slack), render a thin lavender line at the entry's bottom
+    // edge. The line is 2px tall, full-width minus the crew-cell
+    // padding. The tooltip on hover shows the exact minutes.
+    //
+    // We render the gap lines as an ordered list (one per gap) so
+    // the CSS can position them absolutely. The Y coordinate is the
+    // previous entry's endAt (the top of the gap).
+    const gapLines: Array<{ y: number; minutes: number }> = [];
+    for (let gi = 1; gi < colEntries.length; gi++) {
+      const prev = colEntries[gi - 1]!;
+      const next = colEntries[gi]!;
+      const prevEnd = prev.endAt instanceof Date ? prev.endAt.getTime() : Number(prev.endAt);
+      const nextStart = next.startAt instanceof Date ? next.startAt.getTime() : Number(next.startAt);
+      const gapMs = nextStart - prevEnd;
+      if (gapMs > 0) {
+        const gapMinutes = Math.round(gapMs / 60000);
+        if (gapMinutes > 0) {
+          // Convert prevEnd to a Y position. The dispatch grid uses
+          // 6am at top (px 0) + 60px per hour. See the CSS in
+          // renderTeamDispatchPage's <style> block.
+          const hour = new Date(prevEnd).getUTCHours();
+          const minute = new Date(prevEnd).getUTCMinutes();
+          const yPx = Math.max(0, (hour - 6) * 60 + minute);
+          gapLines.push({ y: yPx, minutes: gapMinutes });
+        }
+      }
+    }
+    const gapLinesHtml = gapLines
+      .map((g) => `<div class="dispatch-gap-line" style="top:${g.y}px;" title="${g.minutes} min between jobs"></div>`)
+      .join('');
+
     return `
       <div class="dispatch-col" data-entity-crewUserId="${escapeAttr(m.id)}" data-entity-crewName="${escapeAttr(m.name)}" data-drop-target="1">
         <div class="dispatch-col-header">${escape(m.name)}</div>
         <div class="dispatch-col-body">
+          ${gapLinesHtml}
           ${cards || `<div class="dispatch-col-empty">Drop a job here</div>`}
         </div>
       </div>`;
@@ -529,6 +571,13 @@ function renderDayView(opts: {
       .dispatch-col-body { flex: 1; position: relative; }
       .dispatch-col-body .entry-card { position: absolute; left: 4px; right: 4px; }
       .dispatch-col-empty { position: absolute; top: 12px; left: 0; right: 0; text-align: center; color: #b6a8c8; font-size: 12px; font-style: italic; pointer-events: none; }
+      /* M3.5 (M3.5-FIELD-OPS.md §1.2 + Q9) — travel-time gap line.
+         Drawn between consecutive entries in the same crew column.
+         2px tall, lavender, with a tooltip on hover showing the
+         exact minutes. The renderer sets the top: <y>px style
+         based on the previous entry's endAt (see the gapLines
+         computation in the staff column rendering). */
+      .dispatch-gap-line { position: absolute; left: 8px; right: 8px; height: 2px; background: rgba(167, 139, 250, 0.55); border-radius: 1px; z-index: 1; pointer-events: auto; cursor: help; }
       .dispatch-col.drag-over .dispatch-col-body { background: rgba(167, 139, 250, 0.10); }
       .dispatch-col.drag-over .dispatch-col-empty { color: var(--primary); font-weight: 500; }
 
@@ -1078,7 +1127,16 @@ function dispatchDragDropScript(): string {
         return { ok: true };
       }
       var err = await res.json().catch(function () { return {}; });
-      return { ok: false, error: err.error || 'unknown', message: err.message || ('HTTP ' + res.status), status: res.status };
+      return {
+        ok: false,
+        error: err.error || 'unknown',
+        message: err.message || ('HTTP ' + res.status),
+        status: res.status,
+        // M3.5 (M3.5-FIELD-OPS.md §1.2) — the success response may
+        // include a travelTimeWarning (the soft warning). Pass it
+        // through so the dispatch UI can surface it.
+        travelTimeWarning: err.travelTimeWarning || null,
+      };
     } catch (e) {
       return { ok: false, error: 'network', message: (e && e.message) || 'Network error' };
     }
@@ -1262,6 +1320,43 @@ function dispatchDragDropScript(): string {
     persistDrop(sourceData.id, body).then(function (res) {
       if (card) card.classList.remove('saving');
       if (res.ok) {
+        // M3.5 (M3.5-FIELD-OPS.md §1.2) — surface the travel-time
+        // warning BEFORE the page reloads. The warning is a soft
+        // advisory (the write succeeded). The operator can ignore
+        // it (Assign anyway, the reload proceeds) or pick "Push to
+        // next slot" (re-PATCH with the suggested startAt).
+        //
+        // The toast shows the warning text + the suggested start.
+        // If the operator clicks "Push to next slot" (the toast has
+        // a click handler), we re-PATCH with the suggested startAt.
+        // Otherwise the page reloads after 4s and the warning is
+        // gone (the warning is informational, not blocking).
+        if (res.travelTimeWarning) {
+          var w = res.travelTimeWarning;
+          var msg = 'Crew needs ' + w.travelTimeMinutes + ' min to drive from ' +
+            w.previousBuildingName + ' to ' + w.targetBuildingName +
+            '. Suggested start: ' + new Date(w.suggestedStartAt).toLocaleTimeString() +
+            '. Or push to next slot.';
+          var toastEl = toast(msg, 'warn');
+          if (toastEl) {
+            toastEl.style.cursor = 'pointer';
+            toastEl.title = 'Click to push to next slot';
+            toastEl.onclick = function () {
+              // Re-PATCH with the suggested startAt (the new endAt
+              // is the same startAt + duration).
+              var newBody = Object.assign({}, body, {
+                startAt: w.suggestedStartAt,
+                endAt: w.suggestedStartAt + (body.endAt - body.startAt),
+              });
+              persistDrop(sourceData.id, newBody).then(function () {
+                window.location.reload();
+              });
+            };
+          }
+          // Delay the reload so the operator can click the toast.
+          setTimeout(function () { window.location.reload(); }, 4000);
+          return;
+        }
         toast('Job updated', 'success');
         // Refetch the page to recompute the grid (the new column +
         // the new time). Cheap SSR fetch + replace the dispatch
