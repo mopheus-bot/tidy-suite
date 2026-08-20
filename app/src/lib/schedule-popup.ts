@@ -192,6 +192,19 @@ export function buildScheduleEntryPopupConfig(opts: SchedulePopupOpts): EntityPo
           <div class="schedule-entry-popup-when" data-popup="when">—</div>
           <div class="schedule-entry-popup-status-wrap">
             <span class="schedule-entry-popup-status" data-popup="status-pill"></span>
+            <!-- v2 M3.5 §1.7 Task #7 — Maps handoff (2026-08-20).
+                 Link in the popup header. Click → fetch
+                 /api/schedule/route?crewUserId=...&date=YYYY-MM-DD
+                 and open the URL in a new tab. Hidden until the
+                 entry popup JS hydrates it (it needs the entry
+                 id + the date — both come from data-popup-* attrs
+                 on the source card / the page's __scheduleDate).
+                 The text is "🗺️ Start route" on the dispatch view
+                 + "Open in Maps" on the customer view (per §1.7
+                 the customer's view doesn't have a Start route
+                 button — but they DO see the address + can open
+                 Maps for a single building from the link). -->
+            <a class="schedule-entry-popup-maps-link" href="#" data-popup="maps-link" hidden>🗺️ Start route</a>
           </div>
         </div>
         <div class="form-grid">
@@ -424,6 +437,61 @@ export function schedulePopupPageScript(opts: {
             statusPill.className = 'schedule-entry-popup-status ' + status;
             statusPill.style.background = STATUS_BG[status] || '';
             statusPill.style.color = STATUS_FG[status] || '';
+          }
+
+          // v2 M3.5 §1.7 Task #7 — Maps handoff link.
+          // Hydrate the link with the entry's crewUserId + date,
+          // then wire the click handler. The link opens the URL
+          // returned by GET /api/schedule/route in a new tab.
+          // Hidden by default; we reveal it only when both the
+          // crewUserId + the date are present (the customer-week
+          // view doesn't have a crewUserId on the card, so we
+          // bail out + keep the link hidden).
+          var mapsLink = popup.querySelector('[data-popup="maps-link"]');
+          var crewUserId = card.getAttribute('data-entity-crewUserId') || '';
+          var dateIso = (typeof window.__scheduleDate === 'string') ? window.__scheduleDate : '';
+          if (mapsLink && crewUserId && dateIso) {
+            mapsLink.hidden = false;
+            // Re-bind on every open so a previous click's state
+            // (e.g. disabled after fetch) doesn't linger.
+            mapsLink.onclick = function (e) {
+              e.preventDefault();
+              if (mapsLink.dataset.working === '1') return;
+              mapsLink.dataset.working = '1';
+              var origText = mapsLink.textContent;
+              mapsLink.textContent = '⏳ Opening Maps…';
+              fetch('/api/schedule/route?crewUserId=' + encodeURIComponent(crewUserId) +
+                    '&date=' + encodeURIComponent(dateIso), {
+                credentials: 'include',
+                headers: { Accept: 'application/json' },
+              }).then(function (r) {
+                if (r.status === 401) return { error: 'sign_in_required' };
+                if (r.status === 402) return { error: 'insufficient_tier' };
+                if (r.status === 404) return { error: 'no_routes' };
+                return r.json().then(function (j) { return { ok: r.ok, body: j }; });
+              }).then(function (res) {
+                mapsLink.dataset.working = '0';
+                mapsLink.textContent = origText;
+                if (!res || !res.ok || !res.body || !res.body.url) {
+                  if (res && res.body && res.body.hasMissingGeocode) {
+                    if (typeof window.tidyToast === 'function') {
+                      window.tidyToast('Some addresses are missing coordinates — geocode in progress.', 'error');
+                    }
+                  } else if (typeof window.tidyToast === 'function') {
+                    window.tidyToast('Could not open Maps.', 'error');
+                  }
+                  return;
+                }
+                window.open(res.body.url, '_blank', 'noopener,noreferrer');
+              }).catch(function () {
+                mapsLink.dataset.working = '0';
+                mapsLink.textContent = origText;
+                if (typeof window.tidyToast === 'function') {
+                  window.tidyToast('Network error — could not open Maps.', 'error');
+                }
+              });
+              return false;
+            };
           }
 
           // The form-parity helpers render [data-entity-field]

@@ -472,18 +472,31 @@ function renderDayView(opts: {
              events. Empty (display:none) until the first photo is added. -->
         <div class="entry-photo-badge zero" data-photo-badge-for="${escapeAttr(e.id)}" style="display:none">📷 0/0</div>
         <!-- v2 M3.5 Task #7 — GPS / clock-in badge. Green when the
-             crew member is clocked in (geofence_pass=1), yellow when
-             clocked in but the geofence didn't pass (soft warning),
-             red when GPS was denied (geofence_pass=null). Hidden by
-             default; the dispatchRealtimeScript bumps the badge in
-             place on crew_clock_in / crew_clock_out events. -->
-        <div class="entry-clock-badge${clockInByUserMap.has(e.crewUserId) ? ' ' + (
-          clockInByUserMap.get(e.crewUserId)?.geofencePass === 1 ? '' :
-          clockInByUserMap.get(e.crewUserId)?.geofencePass === 0 ? ' soft' :
-          ' denied'
-        ) : ''}" data-clock-badge-for="${escapeAttr(e.id)}"${clockInByUserMap.has(e.crewUserId) ? '' : ' style="display:none"'}>${clockInByUserMap.has(e.crewUserId) ? '🟢 Clocked in' : ''}</div>
-      </div>`;
-  };
+                     crew member is clocked in (geofence_pass=1), yellow when
+                     clocked in but the geofence didn't pass (soft warning),
+                     red when GPS was denied (geofence_pass=null). Hidden by
+                     default; the dispatchRealtimeScript bumps the badge in
+                     place on crew_clock_in / crew_clock_out events. -->
+                <div class="entry-clock-badge${clockInByUserMap.has(e.crewUserId) ? ' ' + (
+                  clockInByUserMap.get(e.crewUserId)?.geofencePass === 1 ? '' :
+                  clockInByUserMap.get(e.crewUserId)?.geofencePass === 0 ? ' soft' :
+                  ' denied'
+                ) : ''}" data-clock-badge-for="${escapeAttr(e.id)}"${clockInByUserMap.has(e.crewUserId) ? '' : ' style="display:none"'}>${clockInByUserMap.get(e.crewUserId) ? '🟢 Clocked in' : ''}</div>
+                <!-- v2 M3.5 §1.7 Task #7 — Maps handoff (2026-08-20).
+                     Per-card "Start route" button. Click → fetches
+                     /api/schedule/route?crewUserId=...&date=YYYY-MM-DD
+                     (the day's ordered stops + the device-appropriate URL),
+                     then opens the URL. Hidden when the entry's crew has
+                     no other stops for the day (single-job days → the
+                     button is the same as tapping the address; we still
+                     show it so the operator has a consistent surface).
+                     The dispatchRealtimeScript's mapsButtonScript handler
+                     wires the click (declared inline below). -->
+                <button type="button" class="entry-maps-btn" data-maps-btn-for="${escapeAttr(e.id)}" data-crew-user-id="${escapeAttr(e.crewUserId)}" title="Open route in Maps">
+                  🗺️ <span>Start route</span>
+                </button>
+              </div>`;
+          };
 
   // Render each crew column. The column is a relative-positioned
   // drop target — the JS reads `data-entity-id` (the crew member's
@@ -784,6 +797,19 @@ function renderDayView(opts: {
       .schedule-entry-popup-status.skipped { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.78); }
       .schedule-entry-popup-status.cancelled { background: rgba(199, 90, 60, 0.28); color: #6b0000; }
       .schedule-entry-popup-meta { font-size: 12px; color: #4a4458; }
+      /* v2 M3.5 §1.7 Task #7 — Maps handoff link in the entry
+         popup header. Lives next to the status pill. */
+      .schedule-entry-popup-maps-link {
+        font-size: 12px;
+        color: var(--accent, #4a4458);
+        text-decoration: none;
+        padding: 2px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--rule, #c8c1d6);
+        background: rgba(255,255,255,0.5);
+      }
+      .schedule-entry-popup-maps-link:hover { background: rgba(255,255,255,0.9); }
+      .schedule-entry-popup-maps-link[hidden] { display: none; }
 
       /* v2 M3.5 Task #6 (2026-08-20) — before/after photos section.
          The popup renders a thumbnail grid per kind (before /
@@ -842,13 +868,38 @@ function renderDayView(opts: {
       .entry-clock-badge { position: absolute; top: 4px; left: 4px; font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(111,191,115,0.30); color: #1f5a2a; line-height: 1; pointer-events: none; }
       .entry-clock-badge.soft { background: rgba(232,184,71,0.30); color: #7A5C0F; }
       .entry-clock-badge.denied { background: rgba(199,90,60,0.30); color: #c0392b; }
+      /* v2 M3.5 §1.7 Task #7 — Maps handoff button (2026-08-20).
+         Anchored bottom-right of the entry card; the icon + label
+         stay readable on the lavender "Scheduled" pill background. */
+      .entry-maps-btn {
+        position: absolute;
+        right: 6px;
+        bottom: 4px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-family: inherit;
+        font-size: 10px;
+        font-weight: 600;
+        padding: 2px 6px;
+        border-radius: 6px;
+        border: 1px solid #c8c1d6;
+        background: rgba(255,255,255,0.92);
+        color: #1f1530;
+        cursor: pointer;
+        line-height: 1;
+      }
+      .entry-maps-btn:hover { background: #ffffff; }
+      .entry-maps-btn:disabled { opacity: 0.5; cursor: progress; }
     </style>
 
     ${schedulePopupScript()}
     ${schedulePopupPageScript({ targetPath: basePath })}
     <script>window.__scheduleStatusPill = ${JSON.stringify(SCHEDULE_STATUS_PILL)};</script>
+    <script>window.__scheduleDate = ${JSON.stringify(isoDateUtc(dayMs))};</script>
     ${dispatchRealtimeScript()}
     ${dispatchDragDropScript()}
+    ${mapsButtonScript()}
   `;
 
   return renderShell({
@@ -2229,6 +2280,117 @@ function dispatchDragDropScript(): string {
       }
     });
   }
+})();
+</script>
+`.trim();
+}
+
+// =============================================================================
+// v2 M3.5 §1.7 / Task #7 — Maps handoff button script (2026-08-20).
+//
+// One-click Maps handoff from the dispatch day view entry card.
+// Click the "🗺️ Start route" button on any entry card → fetch
+// /api/schedule/route?crewUserId=...&date=YYYY-MM-DD (the day's
+// ordered stops + the device-appropriate URL), then open the URL
+// in a new tab (window.open so the office tab stays in focus).
+//
+// Edge cases:
+//   - Empty day (no_routes 404): toast + no nav.
+//   - All stops missing geocode (hasMissingGeocode=true): toast
+//     "Some addresses are missing coordinates" + no nav.
+//   - Tier downgrade between page load + click: 402 from the API
+//     → toast "Your plan no longer includes Maps" + no nav.
+//   - Date lives in the page data (rendered as window.__scheduleDate)
+//     so the button doesn't need to re-parse the URL.
+// =============================================================================
+function mapsButtonScript(): string {
+  return `
+<script>
+(function () {
+  if (typeof window === 'undefined') return;
+  // Bail out if we're not on the day view (the week view doesn't
+  // have entry cards with the maps button).
+  var btns = document.querySelectorAll('[data-maps-btn-for]');
+  if (!btns.length) return;
+
+  var todayIso = (typeof window.__scheduleDate === 'string') ? window.__scheduleDate : '';
+  if (!todayIso) {
+    // The server forgot to expose the date — disable the buttons
+    // so the operator sees a clear "not available" state.
+    btns.forEach(function (b) { b.disabled = true; b.title = 'Date not available'; });
+    return;
+  }
+
+  function toast(msg, kind) {
+    if (typeof window.tidyToast === 'function') {
+      window.tidyToast(msg, kind || 'info');
+    }
+  }
+
+  btns.forEach(function (btn) {
+    btn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation(); // don't bubble to the entry card's popup trigger
+      if (btn.disabled) return;
+      var crewUserId = btn.getAttribute('data-crew-user-id');
+      if (!crewUserId) {
+        toast('No crew member on this entry.', 'error');
+        return;
+      }
+      btn.disabled = true;
+      var url = '/api/schedule/route?crewUserId=' + encodeURIComponent(crewUserId) +
+                '&date=' + encodeURIComponent(todayIso);
+      fetch(url, { credentials: 'include', headers: { Accept: 'application/json' } })
+        .then(function (r) {
+          if (r.status === 401) { return { error: 'sign_in_required' }; }
+          if (r.status === 402) { return { error: 'insufficient_tier' }; }
+          if (r.status === 404) { return { error: 'no_routes' }; }
+          return r.json().then(function (j) { return { ok: r.ok, body: j }; });
+        })
+        .then(function (res) {
+          btn.disabled = false;
+          if (!res) {
+            toast('Could not open Maps. Please try again.', 'error');
+            return;
+          }
+          if (res.error === 'sign_in_required') {
+            toast('Please sign in first.', 'error');
+            return;
+          }
+          if (res.error === 'insufficient_tier') {
+            toast('Your plan no longer includes Maps. Upgrade to Business+ to enable it.', 'error');
+            return;
+          }
+          if (res.error === 'no_routes') {
+            toast('No active routes for this crew today.', 'error');
+            return;
+          }
+          if (!res.ok || !res.body) {
+            toast('Could not open Maps. Please try again.', 'error');
+            return;
+          }
+          var body = res.body;
+          if (!body.url) {
+            // hasMissingGeocode is true OR the API just returned no URL.
+            // We toast the operator + don't navigate.
+            if (body.hasMissingGeocode) {
+              toast('Some addresses are missing coordinates — geocode in progress.', 'error');
+            } else {
+              toast('No route available for this crew today.', 'error');
+            }
+            return;
+          }
+          // Open in a new tab so the dispatch tab stays focused. The
+          // browser handles the deep-link scheme (Google Maps app on
+          // Android, Apple Maps on iOS, web URL on desktop).
+          window.open(body.url, '_blank', 'noopener,noreferrer');
+        })
+        .catch(function () {
+          btn.disabled = false;
+          toast('Network error — could not open Maps.', 'error');
+        });
+    });
+  });
 })();
 </script>
 `.trim();

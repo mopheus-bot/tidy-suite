@@ -418,6 +418,13 @@ app.route('/api/customer', customer);
 //                    "Enable portal access" UI, /portal/settings/password.
 import portal from './routes/portal';
 app.route('/portal', portal);
+// v2 M3.5 §1.7 / Task #7 — Maps handoff endpoint (2026-08-20).
+// GET /api/schedule/route returns the day's ordered stops for a
+// crew + the server-detected Maps provider (Google for desktop/
+// Android, Apple for iOS). The client opens the returned URL
+// directly — see `lib/maps-handoff.ts` for the URL builder.
+import apiScheduleRoute from './routes/api-schedule-route';
+app.route('/api/schedule/route', apiScheduleRoute);
 // M3 — office schedule CRUD. All routes gated to corporate tier.
 app.route('/api/schedule', schedule);
 // IA-V3 PR-C (2026-08-14): the V2 office-side schedule route at

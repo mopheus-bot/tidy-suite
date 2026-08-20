@@ -62,6 +62,16 @@ function formatTime(ms: number): string {
   return `${d.getUTCHours().toString().padStart(2, '0')}:${d.getUTCMinutes().toString().padStart(2, '0')}`;
 }
 
+/** YYYY-MM-DD in UTC — the format the schedule/route API expects
+ *  for the `date` query param. */
+function formatDateUtc(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const mo = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const da = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${mo}-${da}`;
+}
+
 function escapeAttr(s: string): string {
   return s.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -203,6 +213,19 @@ appCrew.get('/', async (c) => {
   // M3.5" toast).
   // (Task 5: now fully wired — geolocation + Haversine check
   // + outside-geofence error UX.)
+  //
+  // v2 M3.5 §1.7 Task #7 (2026-08-20) — Maps handoff: when there
+  // are jobs today, we add a "Start route" button to the sticky
+  // bar (above the clock button). The button fetches
+  // /api/schedule/route?crewUserId=<user.id>&date=<today> and
+  // opens the returned URL. The handler is the shared
+  // crewStartRouteScript below. We render the bar in 2 states
+  // — "has jobs" (clock button + route button) and "no jobs"
+  // (clock button only or nothing).
+  const todayIso = formatDateUtc(dayStart.getTime());
+  const startRouteBtn = entries.length > 0
+    ? `<button type="button" class="crew-sticky-btn crew-sticky-btn-route" id="start-route-btn" data-crew-user-id="${escapeAttr(user.id)}" data-date="${escapeAttr(todayIso)}">🗺️ Start route</button>`
+    : '';
   const stickyButton = isClockedIn
     ? `
       <div class="crew-sticky" data-state="clocked-in">
@@ -213,7 +236,10 @@ appCrew.get('/', async (c) => {
             <div class="muted" style="font-size:12px;">Tap to clock out</div>
           </div>
         </div>
-        <button class="crew-sticky-btn is-clock-out" id="clock-btn" data-mode="out">Clock out</button>
+        <div class="crew-sticky-actions">
+          ${startRouteBtn}
+          <button class="crew-sticky-btn is-clock-out" id="clock-btn" data-mode="out">Clock out</button>
+        </div>
       </div>
     `
     : entries.length > 0
@@ -226,7 +252,10 @@ appCrew.get('/', async (c) => {
             <div class="muted" style="font-size:12px;">Tap to start your shift</div>
           </div>
         </div>
-        <button class="crew-sticky-btn" id="clock-btn" data-mode="in" data-first-entry-building="${escapeAttr(entries[0]!.e.buildingId)}">Clock in</button>
+        <div class="crew-sticky-actions">
+          ${startRouteBtn}
+          <button class="crew-sticky-btn" id="clock-btn" data-mode="in" data-first-entry-building="${escapeAttr(entries[0]!.e.buildingId)}">Clock in</button>
+        </div>
       </div>
     `
       : '';
@@ -355,6 +384,21 @@ appCrew.get('/', async (c) => {
         box-shadow: 0 8px 24px rgba(199, 90, 60, 0.4);
       }
       .crew-sticky-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      /* v2 M3.5 §1.7 Task #7 — Maps handoff button (2026-08-20).
+         Sits next to the clock button on the sticky bar. Same
+         height, secondary visual weight (transparent bg, border). */
+      .crew-sticky-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+      .crew-sticky-btn-route {
+        background: transparent;
+        color: var(--paper);
+        border: 1px solid var(--rule);
+        box-shadow: none;
+        font-weight: 500;
+        font-size: 13px;
+        padding: 10px 14px;
+      }
+      .crew-sticky-btn-route:hover { background: rgba(255,255,255,0.06); }
+      .crew-sticky-btn-route:disabled { opacity: 0.5; cursor: not-allowed; }
       .clock-toast {
         position: fixed; left: 50%; bottom: 96px;
         transform: translateX(-50%);
@@ -621,6 +665,61 @@ appCrew.get('/', async (c) => {
         }
         if (dismiss) dismiss.addEventListener('click', hideInstallHint);
         maybeShowInstallHint();
+
+        // v2 M3.5 §1.7 Task #7 (2026-08-20) — Maps handoff handler.
+        // The sticky bar's "Start route" button fetches
+        // /api/schedule/route for the current user + the date
+        // rendered on the button's data-date attr, then opens the
+        // returned URL in the same tab (mobile-web — the
+        // browser hands off to the native Maps app on iOS/Android
+        // via the URL scheme).
+        var routeBtn = document.getElementById('start-route-btn');
+        if (routeBtn) {
+          routeBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            if (routeBtn.disabled) return;
+            routeBtn.disabled = true;
+            var crewUserId = routeBtn.getAttribute('data-crew-user-id') || '';
+            var date = routeBtn.getAttribute('data-date') || '';
+            if (!crewUserId || !date) {
+              routeBtn.disabled = false;
+              showToast('Could not open Maps (missing context).', 'error');
+              return;
+            }
+            fetch('/api/schedule/route?crewUserId=' + encodeURIComponent(crewUserId) +
+                  '&date=' + encodeURIComponent(date), {
+              credentials: 'include',
+              headers: { Accept: 'application/json' },
+            }).then(function (r) {
+              if (r.status === 401) { return { error: 'sign_in_required' }; }
+              if (r.status === 402) { return { error: 'insufficient_tier' }; }
+              if (r.status === 404) { return { error: 'no_routes' }; }
+              return r.json().then(function (j) { return { ok: r.ok, body: j }; });
+            }).then(function (res) {
+              routeBtn.disabled = false;
+              if (!res) { showToast('Could not open Maps.', 'error'); return; }
+              if (res.error === 'sign_in_required') { showToast('Please sign in first.', 'error'); return; }
+              if (res.error === 'insufficient_tier') { showToast('Your plan no longer includes Maps.', 'error'); return; }
+              if (res.error === 'no_routes') { showToast('No active routes today.', 'error'); return; }
+              if (!res.ok || !res.body) { showToast('Could not open Maps.', 'error'); return; }
+              if (!res.body.url) {
+                if (res.body.hasMissingGeocode) {
+                  showToast('Some addresses are missing coordinates — geocode in progress.', 'error');
+                } else {
+                  showToast('No route available.', 'error');
+                }
+                return;
+              }
+              // Mobile-web: same-tab navigation so the OS hands
+              // off to the native Maps app via the URL scheme
+              // (Google Maps on Android, Apple Maps on iOS).
+              window.location.href = res.body.url;
+            }).catch(function () {
+              routeBtn.disabled = false;
+              showToast('Network error — could not open Maps.', 'error');
+            });
+          });
+        }
       })();
     </script>
       .crew-bottom-nav {
