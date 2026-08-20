@@ -383,11 +383,11 @@ describe('M3.5 §1.6 / §6 Task #2 — backfill-buildings-geocodes.ts CLI', () =
 // =============================================================================
 
 describe('M3.5 §1.6 / §6 Task #2 — version chain + package.json', () => {
-  it('package.json version is "0.10.11"', () => {
-    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.11"/);
+  it('package.json version is at least 0.10.11 (Task #2 chain, advanced to 0.10.12 by the schedule/dispatch rebuild)', () => {
+    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(11|12)"/);
   });
 
-  it('H7d.8 session-closeout test extends the chain to 0.10.11', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.11/);
+  it('H7d.8 session-closeout test extends the chain to 0.10.12', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.12/);
   });
 });
