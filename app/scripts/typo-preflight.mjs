@@ -90,6 +90,12 @@ const ALLOWED_FILES = new Set([
   // The install script's docstring references the typo path so an
   // operator reading the script understands what it's guarding against.
   'app/scripts/install-git-hooks.sh',
+  // The doc updates for the typo-preflight guard + the cancelSeries
+  // bugfix reference the typo path by literal string (so future
+  // agents reading the docs know what to look for + what to fix).
+  'docs/INDEX.md',
+  'docs/M3.5-FIELD-OPS.md',
+  'docs/FUTURE-WORK.md',
 ]);
 const searchRoot = repoRoot || pwd;
 try {

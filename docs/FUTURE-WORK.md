@@ -157,6 +157,20 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 
 **Priority: SCHEDULED.** Trigger is "M3.5 crew cap (item #1) ships to prod for a week without regressions." The cap is the foundation; the rest of M3.5 stacks on it.
 
+### 1.8 Gap 8: Tooling guard rails for cross-session agent continuity (DONE 2026-08-20, v0.10.20)
+
+**The gap:** agents (both AI and human) make the same cross-session mistakes: typing `motheus` instead of `tidy` (h/o swapped — the agent has done this 3+ times across the project lifetime, each time auto-creating an empty `/Users/mo/Documents/motheus-software/` directory that silently swallows file writes); running `wrangler deploy` without `--domains www.tidyhq.app` (silently drops the www binding); etc. The cost is hours of cleanup + the risk of data loss in the typo'd directory.
+
+**The fix:** structural guards that fail loud at the earliest possible moment.
+
+- **Typo-preflight guard (shipped 2026-08-20 as v0.10.20):** `app/scripts/typo-preflight.mjs` runs 6 checks (pwd, REPO_ROOT, argv, typo-dir existence, bare typo word in source, git status paths, canonical-root identity) and exits non-zero on any failure. Wired into package.json `postinstall` (which also installs the git pre-commit hook via `scripts/install-git-hooks.sh`), `pretest`, `predeploy`, plus the git hook itself. 27 source-read lock-in tests in `app/src/__tests__/typo-preflight.test.ts`. The typo dir was deleted in this session; the guard catches any future auto-creation.
+- **Wrangler multi-domain (existing, AGENTS.md §"Deploy"):** documented the `--domains` flag and warned about the silent www-binding-loss failure mode.
+- **Migration runner + drift repair (existing, `app/migrations/AGENTS.md`):** the idempotent runner is d1_migrations-as-source-of-truth; drift repairs apply via `wrangler d1 execute --file=` directly + the documented recipe.
+
+**Pattern for future guards:** when a repeated mistake costs ≥30 minutes to recover from, ship a script that catches it at the entry point (postinstall / pretest / predeploy / git hook). Lock the script in with source-read tests. Document the failure mode + the script in AGENTS.md so future agents know it exists.
+
+**Priority: DONE.** Future gaps in this category will be added as §1.9+ rows as the patterns emerge.
+
 ### 1.8 Gap summary (the 7)
 
 ### 1.7 Gap summary (the 6)
@@ -169,6 +183,8 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 | 1.4 | SOC 2 / GDPR / HIPAA | LOW → CRITICAL | multi-month | First enterprise customer asks |
 | 1.5 | M2, M4, M5 spec docs | when ready | varies | When the milestone is ready to start |
 | 1.6 | Revenue review (PRICING-REVIEW.md) | SCHEDULED | 1 week | 30 days after H0-H10 ship |
+| 1.7 | M3.5 field-ops follow-ups | SCHEDULED | 2-3 weeks | When M3.5 cap ships to prod clean |
+| 1.8 | Tooling guard rails | DONE | 1 session (v0.10.20) | Shipped |
 
 ---
 
