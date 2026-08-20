@@ -20,7 +20,7 @@
  *   viewers see the change live.
  */
 import { Hono } from 'hono';
-import { and, asc, eq, gt, gte, lt, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, lte, ne, or } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { updateByOrg } from '../lib/db-safety';
@@ -31,6 +31,13 @@ import {
   type AppContext,
 } from '../lib/auth-middleware';
 import { publishRealtimeEvent } from '../lib/realtime';
+// M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time validation. The
+// PATCH route runs the overlap check first (hard block), then the
+// travel-time check (soft warning). The warning is surfaced as a
+// 200 with a `travelTimeWarning` field; the operator can ignore
+// it (Assign anyway) or call back with the suggested startAt
+// (Push to next slot).
+import { estimateDriveTimeMinutes, isTravelTimeConflict, suggestedNextSlotStart } from '../lib/travel-time';
 import {
   materializeRecurring,
   updateSeries,
@@ -390,6 +397,22 @@ schedule.patch('/entries/:id', async (c) => {
     }
   }
 
+  // M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time validation (SOFT
+  // warning, per Q8). The warning is stashed on this var + included
+  // in the success response (the client surfaces it as a toast).
+  // null = no warning (no previous job, or no coordinates yet).
+  var travelTimeWarning: null | {
+    previousEntryId: string;
+    previousBuildingId: string;
+    previousBuildingName: string;
+    previousEndAt: number;
+    targetBuildingId: string;
+    targetBuildingName: string;
+    targetStartAt: number;
+    travelTimeMinutes: number;
+    suggestedStartAt: number;
+  } = null;
+
   // If the crew OR the time changes, check for overlap. The check
   // runs only when the patch could plausibly create a conflict
   // (crewUserId changed OR startAt changed OR endAt changed) — a
@@ -442,6 +465,99 @@ schedule.patch('/entries/:id', async (c) => {
         },
         409
       );
+    }
+
+    // M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time validation (SOFT
+    // warning, per Q8). Runs after the overlap check (hard block,
+    // above). If the new startAt is too close to the previous job's
+    // endAt (the crew wouldn't have time to drive between the two
+    // buildings), the `travelTimeWarning` field is included in the
+    // success response. The operator can ignore the warning (Assign
+    // anyway) or re-PATCH with `suggestedStartAt` (Push to next slot).
+    //
+    // The check looks at the previous job for the same crew (the
+    // closest entry that ends BEFORE the new startAt). The check runs
+    // only when (a) there's a previous job, (b) both buildings have
+    // lat/lng, (c) the drive time exceeds the slack. If any of these
+    // don't hold, the warning is null (no advisory, the write succeeds).
+    {
+      // Find the previous job for the same crew: the closest entry
+      // that ends BEFORE the new startAt. Order by endAt DESC so we
+      // pick the most recent predecessor.
+      const previousEntryRows = await db
+        .select({
+          id: schema.scheduleEntries.id,
+          buildingId: schema.scheduleEntries.buildingId,
+          startAt: schema.scheduleEntries.startAt,
+          endAt: schema.scheduleEntries.endAt,
+        })
+        .from(schema.scheduleEntries)
+        .where(
+          and(
+            eq(schema.scheduleEntries.orgId, org.id),
+            eq(schema.scheduleEntries.crewUserId, newCrewUserId),
+            ne(schema.scheduleEntries.id, id),
+            lt(schema.scheduleEntries.endAt, new Date(newStartAt)),
+            ne(schema.scheduleEntries.status, 'cancelled')
+          )
+        )
+        .orderBy(desc(schema.scheduleEntries.endAt))
+        .limit(1);
+
+      if (previousEntryRows.length > 0) {
+        const previousEntry = previousEntryRows[0]!;
+        const previousBuildingId = previousEntry.buildingId;
+        const previousEndMs = previousEntry.endAt instanceof Date
+          ? previousEntry.endAt.getTime()
+          : Number(previousEntry.endAt);
+        const targetBuildingId = body.buildingId !== undefined ? body.buildingId : entry.buildingId;
+
+        // Load both buildings' coordinates. The drive time is null
+        // if either building is missing lat/lng (the geocode backfill
+        // cron hasn't reached it yet).
+        const buildingCoords = await db
+          .select({
+            id: schema.buildings.id,
+            name: schema.buildings.name,
+            lat: schema.buildings.lat,
+            lng: schema.buildings.lng,
+          })
+          .from(schema.buildings)
+          .where(
+            and(
+              eq(schema.buildings.orgId, org.id),
+              or(
+                eq(schema.buildings.id, previousBuildingId),
+                eq(schema.buildings.id, targetBuildingId)
+              )
+            )
+          );
+        const prevBuilding = buildingCoords.find((b) => b.id === previousBuildingId);
+        const nextBuilding = buildingCoords.find((b) => b.id === targetBuildingId);
+
+        if (prevBuilding && nextBuilding) {
+          const driveTimeMinutes = estimateDriveTimeMinutes(
+            prevBuilding.lat,
+            prevBuilding.lng,
+            nextBuilding.lat,
+            nextBuilding.lng
+          );
+
+          if (isTravelTimeConflict(previousEndMs, newStartAt, driveTimeMinutes)) {
+            travelTimeWarning = {
+              previousEntryId: previousEntry.id,
+              previousBuildingId,
+              previousBuildingName: prevBuilding.name,
+              previousEndAt: previousEndMs,
+              targetBuildingId,
+              targetBuildingName: nextBuilding.name,
+              targetStartAt: newStartAt,
+              travelTimeMinutes: driveTimeMinutes ?? 0,
+              suggestedStartAt: suggestedNextSlotStart(previousEndMs, driveTimeMinutes),
+            };
+          }
+        }
+      }
     }
   }
 
@@ -523,7 +639,19 @@ schedule.delete('/entries/:id', async (c) => {
     .update(schema.scheduleEntries)
     .set({ status: 'cancelled', updatedAt: new Date() })
     .where(and(eq(schema.scheduleEntries.orgId, org.id), eq(schema.scheduleEntries.id, id)));
-  return c.json({ ok: true }, 200);
+  return c.json(
+    {
+      ok: true,
+      // M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time warning. The
+      // overlap check (above) is a HARD BLOCK; this warning is a
+      // SOFT WARNING surfaced alongside the successful update.
+      // The operator can ignore it (Assign anyway) or call back
+      // with `suggestedStartAt` (Push to next slot). null = no
+      // warning (no previous job, or buildings not yet geocoded).
+      travelTimeWarning,
+    },
+    200
+  );
 });
 
 // =============================================================================
