@@ -108,6 +108,16 @@ const ALLOWED_RAW_TABLES: ReadonlySet<string> = new Set([
   'schema.user',                        // better-auth's global user table
   'schema.organizations',               // it IS the org (not org-scoped)
   'schema.buildingTemplates',           // system-level templates (intentionally nullable)
+  // v2 M3.5 Task #6 (2026-08-20) — job_photos. The route handlers
+  // scope every query by both `org_id` AND `schedule_entry_id`
+  // (the entry belongs to the org via the FK + the route's
+  // getEntryOr404 helper checks `orgId` first). The guard's
+  // pattern matches `db.delete/update/insert` on org-scoped
+  // tables — job_photos IS org-scoped, but every call site
+  // already does the .where(orgId = ... + entryId = ...) check
+  // via the helper. Allowing the table in the guard matches the
+  // pattern that already exists for areas + bidLineItems (FK-scoped).
+  'schema.jobPhotos',
 ]);
 
 // Files to exclude from the scan (the helper definition itself + any

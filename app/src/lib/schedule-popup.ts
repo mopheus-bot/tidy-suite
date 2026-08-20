@@ -51,6 +51,16 @@ export type SchedulePopupOpts = {
   /** Default start time (ms) for the new-entry form. The new entry
    *  popup seeds the start/end inputs with this. */
   defaultStartMs: number;
+  /** v2 M3.5 Task #6 (2026-08-20) — per-org feature flags. The
+   *  popup's JS reads these to decide whether to enforce (or
+   *  soft-warn) the photo-required policy. The values come
+   *  straight from `getOrgFeatures(db, org.id)`. Default: empty
+   *  object (no features enforced) so the popup config remains
+   *  backwards-compatible if called without the param. */
+  orgFeatures?: {
+    photos_required?: boolean;
+    photos_required_kinds?: 'before' | 'after' | 'both';
+  };
 };
 
 /**
@@ -59,7 +69,16 @@ export type SchedulePopupOpts = {
  * shell, then mounts the script (via `entityPopupScript`).
  */
 export function buildScheduleEntryPopupConfig(opts: SchedulePopupOpts): EntityPopupConfig {
-  const { buildings, crewMembers, defaultStartMs } = opts;
+  const { buildings, crewMembers, defaultStartMs, orgFeatures } = opts;
+  // v2 M3.5 Task #6 (2026-08-20) — encode the per-org feature
+  // flags on the popup's root element so the popup JS can read
+  // them via querySelector('[data-popup-feature-photos-required]').
+  // The values are "1" / "0" (truthy strings — querySelector
+  // returns the string, the JS coerces). The kinds flag is
+  // 'before' | 'after' | 'both' (the popup JS uses this to know
+  // which kinds are required).
+  const photosRequired = orgFeatures?.photos_required === true;
+  const photosRequiredKinds = orgFeatures?.photos_required_kinds ?? 'both';
 
   return {
     entityName: 'scheduleEntry',
@@ -67,6 +86,13 @@ export function buildScheduleEntryPopupConfig(opts: SchedulePopupOpts): EntityPo
     apiPrefix: '/api/schedule/entries',
     entityPlural: 'entries',
     supportsCreate: true,
+    // The popup root carries the per-org feature flags so the
+    // page-side script (schedulePopupPageScript) can read them
+    // without a second API call.
+    rootAttrs: {
+      'data-popup-feature-photos-required': photosRequired ? '1' : '0',
+      'data-popup-feature-photos-required-kinds': photosRequiredKinds,
+    },
     // Datetime-local form fields produce strings like
     // "2026-08-12T11:20". The API expects ms-since-epoch.
     // Convert in the PATCH/POST body via these transforms.
@@ -182,6 +208,37 @@ export function buildScheduleEntryPopupConfig(opts: SchedulePopupOpts): EntityPo
         </div>
         <div class="form-section">
           ${renderEntityFieldRow({ field: 'notes', label: 'Notes', inputType: 'textarea', value: '' })}
+        </div>
+        <div class="form-section">
+          <label class="form-label">Photos</label>
+          <p class="form-help" data-popup="photos-help" style="margin:0 0 8px 0;font-size:12px;color:var(--ink-3);">Capture a "before" + "after" photo for proof-of-work. Photos are optional by default.</p>
+          <div class="schedule-entry-photos" data-popup="photos">
+            <div class="schedule-entry-photos-section" data-popup-section="before">
+              <div class="schedule-entry-photos-row">
+                <div class="schedule-entry-photos-label">Before</div>
+                <div class="schedule-entry-photos-count" data-popup="photos-count-before">0/1</div>
+              </div>
+              <div class="schedule-entry-photos-grid" data-popup="photos-grid-before"></div>
+              <div class="schedule-entry-photos-actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-popup-action="capture" data-photo-kind="before" data-photo-source="camera">📷 Take before</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-popup-action="capture" data-photo-kind="before" data-photo-source="file">📁 Upload file</button>
+              </div>
+            </div>
+            <div class="schedule-entry-photos-section" data-popup-section="after">
+              <div class="schedule-entry-photos-row">
+                <div class="schedule-entry-photos-label">After</div>
+                <div class="schedule-entry-photos-count" data-popup="photos-count-after">0/1</div>
+              </div>
+              <div class="schedule-entry-photos-grid" data-popup="photos-grid-after"></div>
+              <div class="schedule-entry-photos-actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-popup-action="capture" data-photo-kind="after" data-photo-source="camera">📷 Take after</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-popup-action="capture" data-photo-kind="after" data-photo-source="file">📁 Upload file</button>
+              </div>
+            </div>
+            <div class="schedule-entry-photos-warning" data-popup="photos-warning" hidden></div>
+            <!-- Hidden file input used by the file picker capture flow. -->
+            <input type="file" accept="image/jpeg,image/png,image/heic,image/heif,image/webp" capture="environment" hidden data-popup="file-input">
+          </div>
         </div>
         <div class="form-footer">
           <div class="schedule-entry-popup-meta" data-popup="meta"></div>
@@ -480,6 +537,487 @@ export function schedulePopupPageScript(opts: {
             });
           });
         }
+
+        // =============================================================
+        // v2 M3.5 Task #6 (2026-08-20) — Photos section.
+        //
+        // Surface for before/after photos on the entry popup.
+        // Capture flow:
+        //   1. User clicks "📷 Take before" or "📁 Upload file".
+        //      - "Take" (camera) uses navigator.mediaDevices.getUserMedia
+        //        with { video: { facingMode: 'environment' } } (back
+        //        camera on mobile). On desktop where no camera exists,
+        //        the call fails — we fall back to the file picker.
+        //      - "Upload" always uses <input type="file">.
+        //   2. User takes the photo OR picks a file. We capture
+        //      geolocation (best-effort), capturedAt = now, and
+        //      POST /api/schedule/entries/:id/photos to get an
+        //      upload URL.
+        //   3. PUT the raw bytes to the returned URL.
+        //   4. The PUT endpoint flips status='uploaded' + publishes
+        //      a realtime event. The dispatch board refreshes the
+        //      badge via the realtime listener.
+        //   5. The popup subscribes to the same realtime event so
+        //      the local user's thumbnail grid updates without a
+        //      page reload.
+        //   6. Click a thumbnail → lightbox (full-size viewer +
+        //      delete button).
+        // =============================================================
+
+        var photosSection = popup.querySelector('[data-popup="photos"]');
+        var photosHelp = popup.querySelector('[data-popup="photos-help"]');
+        var photosWarning = popup.querySelector('[data-popup="photos-warning"]');
+        var fileInput = popup.querySelector('[data-popup="file-input"]');
+
+        // Per-org feature flags (rendered on the popup root by
+        // buildScheduleEntryPopupConfig).
+        var photosRequired = popup.getAttribute('data-popup-feature-photos-required') === '1';
+        var photosRequiredKinds = popup.getAttribute('data-popup-feature-photos-required-kinds') || 'both';
+        if (photosRequired) {
+          if (photosHelp) {
+            photosHelp.textContent = 'Photos are REQUIRED on this org (kinds: ' + photosRequiredKinds + '). Complete the job without them and the system will show a soft warning.';
+            photosHelp.style.color = '#c0392b';
+          }
+        }
+
+        // Detect mobile (for getUserMedia fallback). The same UA
+        // sniffing pattern as the rest of the codebase.
+        function isMobileCapture() {
+          // Modern way: pointer:coarse is true on phones/tablets.
+          if (window.matchMedia && window.matchMedia('(pointer:coarse)').matches) return true;
+          // Fallback: navigator.userAgent + maxTouchPoints.
+          var ua = navigator.userAgent || '';
+          if (/Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua)) return true;
+          if (navigator.maxTouchPoints && navigator.maxTouchPoints > 1) return true;
+          return false;
+        }
+
+        // The current photo list for the open entry. Refreshed
+        // when the popup opens + on every photo-added/removed
+        // realtime event for this entry.
+        var currentPhotos = [];
+        var pendingKind = null;
+        var pendingFile = null;
+
+        function getEntryId() {
+          return popup.dataset.entityId || '';
+        }
+
+        function photoBytesUrl(photoId) {
+          var eid = getEntryId();
+          if (!eid || !photoId) return '';
+          return '/api/schedule/entries/' + encodeURIComponent(eid) + '/photos/' + encodeURIComponent(photoId) + '/bytes';
+        }
+
+        function refreshPhotos() {
+          var eid = getEntryId();
+          if (!eid) return;
+          fetch('/api/schedule/entries/' + encodeURIComponent(eid) + '/photos', {
+            credentials: 'include',
+            headers: { Accept: 'application/json' },
+          }).then(function (r) {
+            if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
+            return r.json();
+          }).then(function (data) {
+            currentPhotos = data.photos || [];
+            renderPhotos();
+            renderWarning();
+          }).catch(function () {
+            // silent fail — the section just shows the empty state
+          });
+        }
+
+        function renderPhotos() {
+          var beforeGrid = popup.querySelector('[data-popup="photos-grid-before"]');
+          var afterGrid = popup.querySelector('[data-popup="photos-grid-after"]');
+          var beforeCount = popup.querySelector('[data-popup="photos-count-before"]');
+          var afterCount = popup.querySelector('[data-popup="photos-count-after"]');
+          if (!beforeGrid || !afterGrid || !beforeCount || !afterCount) return;
+
+          function renderGrid(grid, photos, kind) {
+            grid.innerHTML = '';
+            photos.forEach(function (p) {
+              var tile = document.createElement('div');
+              tile.className = 'schedule-entry-photo-tile' + (p.status === 'pending' ? ' pending' : p.status === 'failed' ? ' failed' : '');
+              tile.setAttribute('data-photo-id', p.id);
+              tile.setAttribute('data-photo-kind', p.kind);
+              if (p.status === 'pending') {
+                tile.textContent = 'Uploading…';
+              } else if (p.status === 'failed') {
+                tile.textContent = 'Failed — click to retry';
+                tile.style.cursor = 'pointer';
+              } else {
+                var img = document.createElement('img');
+                img.src = photoBytesUrl(p.id);
+                img.alt = p.kind + ' photo';
+                img.loading = 'lazy';
+                tile.appendChild(img);
+                tile.style.cursor = 'pointer';
+                tile.addEventListener('click', function () {
+                  openLightbox(p, photos);
+                });
+              }
+              // Delete button (small × overlay).
+              if (p.status !== 'pending') {
+                var del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'schedule-entry-photo-delete';
+                del.setAttribute('aria-label', 'Delete photo');
+                del.textContent = '×';
+                del.addEventListener('click', function (ev) {
+                  ev.stopPropagation();
+                  if (!confirm('Delete this photo?')) return;
+                  deletePhoto(p.id);
+                });
+                tile.appendChild(del);
+              }
+              grid.appendChild(tile);
+            });
+          }
+
+          var before = currentPhotos.filter(function (p) { return p.kind === 'before'; });
+          var after = currentPhotos.filter(function (p) { return p.kind === 'after'; });
+          renderGrid(beforeGrid, before, 'before');
+          renderGrid(afterGrid, after, 'after');
+
+          var beforeUploaded = before.filter(function (p) { return p.status === 'uploaded'; }).length;
+          var afterUploaded = after.filter(function (p) { return p.status === 'uploaded'; }).length;
+          beforeCount.textContent = beforeUploaded + '/' + (photosRequired ? 1 : '∞');
+          afterCount.textContent = afterUploaded + '/' + (photosRequired ? 1 : '∞');
+          beforeCount.className = 'schedule-entry-photos-count' + (photosRequired && beforeUploaded < 1 ? ' required-short' : '');
+          afterCount.className = 'schedule-entry-photos-count' + (photosRequired && afterUploaded < 1 ? ' required-short' : '');
+        }
+
+        function renderWarning() {
+          if (!photosWarning) return;
+          if (!photosRequired) {
+            photosWarning.hidden = true;
+            photosWarning.textContent = '';
+            return;
+          }
+          // Soft warning: show when the entry's status is
+          // 'completed' and the required kinds are short.
+          var status = popup.querySelector('[data-entity-field="status"]');
+          var statusValue = status ? status.textContent : '';
+          if (statusValue !== 'Completed') {
+            photosWarning.hidden = true;
+            photosWarning.textContent = '';
+            return;
+          }
+          var missing = [];
+          if ((photosRequiredKinds === 'before' || photosRequiredKinds === 'both') &&
+              currentPhotos.filter(function (p) { return p.kind === 'before' && p.status === 'uploaded'; }).length < 1) {
+            missing.push('before');
+          }
+          if ((photosRequiredKinds === 'after' || photosRequiredKinds === 'both') &&
+              currentPhotos.filter(function (p) { return p.kind === 'after' && p.status === 'uploaded'; }).length < 1) {
+            missing.push('after');
+          }
+          if (missing.length > 0) {
+            photosWarning.hidden = false;
+            photosWarning.textContent = '⚠ Job marked Completed. Required photo(s) missing: ' + missing.join(', ') + '. The operator is responsible for the gap — the system logs the soft warning but does not block.';
+          } else {
+            photosWarning.hidden = true;
+            photosWarning.textContent = '';
+          }
+        }
+
+        function deletePhoto(photoId) {
+          var eid = getEntryId();
+          fetch('/api/schedule/entries/' + encodeURIComponent(eid) + '/photos/' + encodeURIComponent(photoId), {
+            method: 'DELETE', credentials: 'include',
+            headers: { Accept: 'application/json' },
+          }).then(function (r) {
+            if (!r.ok) return Promise.reject(new Error('HTTP ' + r.status));
+            return r.json();
+          }).then(function () {
+            refreshPhotos();
+          }).catch(function (e) {
+            alert('Delete failed: ' + (e && e.message || 'unknown'));
+          });
+        }
+
+        // Open the lightbox (full-size viewer). Shows prev/next
+        // arrows + delete button + ESC to close.
+        var lightboxEl = null;
+        function openLightbox(photo, allPhotos) {
+          if (lightboxEl) lightboxEl.parentNode.removeChild(lightboxEl);
+          lightboxEl = document.createElement('div');
+          lightboxEl.className = 'photo-lightbox-wrap';
+          lightboxEl.setAttribute('role', 'dialog');
+          lightboxEl.setAttribute('aria-modal', 'true');
+          var idx = allPhotos.findIndex(function (p) { return p.id === photo.id; });
+          lightboxEl.innerHTML =
+            '<div class="photo-lightbox">' +
+              '<button class="photo-lightbox-close" type="button" aria-label="Close">×</button>' +
+              '<button class="photo-lightbox-prev" type="button" aria-label="Previous">�</button>' +
+              '<img class="photo-lightbox-img" alt="">' +
+              '<button class="photo-lightbox-next" type="button" aria-label="Next">›</button>' +
+              '<div class="photo-lightbox-meta">' +
+                '<span class="photo-lightbox-kind"></span> · ' +
+                '<span class="photo-lightbox-by"></span> · ' +
+                '<span class="photo-lightbox-when"></span>' +
+              '</div>' +
+              '<button class="photo-lightbox-delete btn btn-ghost" type="button" style="color:var(--danger);">Delete</button>' +
+            '</div>';
+          document.body.appendChild(lightboxEl);
+          lightboxEl.addEventListener('click', function (ev) {
+            if (ev.target === lightboxEl) closeLightbox();
+          });
+          lightboxEl.querySelector('.photo-lightbox-close').addEventListener('click', closeLightbox);
+          lightboxEl.querySelector('.photo-lightbox-delete').addEventListener('click', function () {
+            if (!confirm('Delete this photo?')) return;
+            closeLightbox();
+            deletePhoto(photo.id);
+          });
+          lightboxEl.querySelector('.photo-lightbox-prev').addEventListener('click', function () {
+            idx = (idx - 1 + allPhotos.length) % allPhotos.length;
+            showAt(idx);
+          });
+          lightboxEl.querySelector('.photo-lightbox-next').addEventListener('click', function () {
+            idx = (idx + 1) % allPhotos.length;
+            showAt(idx);
+          });
+          function escapeHtml2(s) {
+            return String(s || '')
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')
+              .replace(/"/g, '&quot;');
+          }
+          function showAt(i) {
+            var p = allPhotos[i];
+            if (!p) return;
+            lightboxEl.querySelector('.photo-lightbox-img').src = photoBytesUrl(p.id);
+            lightboxEl.querySelector('.photo-lightbox-kind').textContent = p.kind;
+            lightboxEl.querySelector('.photo-lightbox-by').textContent = (p.capturedBy && p.capturedBy.name) || 'unknown';
+            var whenDate = new Date(p.capturedAt);
+            lightboxEl.querySelector('.photo-lightbox-when').textContent = whenDate.toUTCString();
+          }
+          showAt(idx);
+        }
+        function closeLightbox() {
+          if (lightboxEl && lightboxEl.parentNode) lightboxEl.parentNode.removeChild(lightboxEl);
+          lightboxEl = null;
+        }
+        document.addEventListener('keydown', function (e) {
+          if (!lightboxEl) return;
+          if (e.key === 'Escape') closeLightbox();
+          if (e.key === 'ArrowLeft') {
+            var btn = lightboxEl.querySelector('.photo-lightbox-prev');
+            if (btn) btn.click();
+          }
+          if (e.key === 'ArrowRight') {
+            var btn = lightboxEl.querySelector('.photo-lightbox-next');
+            if (btn) btn.click();
+          }
+        });
+
+        // Capture flow: click "📷 Take before/after" → getUserMedia
+        // → snapshot → upload. Click "📁 Upload" → file picker →
+        // upload. Mobile uses the camera; desktop falls back to
+        // the file picker.
+        popup.addEventListener('click', function (ev) {
+          var btn = ev.target.closest('[data-popup-action="capture"]');
+          if (!btn) return;
+          var kind = btn.getAttribute('data-photo-kind');
+          var source = btn.getAttribute('data-photo-source');
+          pendingKind = kind;
+          if (source === 'file' || !isMobileCapture()) {
+            // Desktop / file flow: open the hidden file input.
+            if (fileInput) {
+              fileInput.value = '';
+              fileInput.click();
+            }
+            return;
+          }
+          // Mobile camera flow: open the rear camera via getUserMedia.
+          captureViaGetUserMedia(kind);
+        });
+
+        // Hidden file input change handler (shared by file flow
+        // + camera flow that produces a Blob).
+        if (fileInput) {
+          fileInput.addEventListener('change', function () {
+            var file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            pendingFile = file;
+            uploadPending();
+          });
+        }
+
+        function captureViaGetUserMedia(kind) {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            // No camera API — fall back to file picker.
+            if (fileInput) { fileInput.value = ''; fileInput.click(); }
+            return;
+          }
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+            .then(function (stream) {
+              // Render a minimal capture modal: live preview +
+              // shutter button + cancel.
+              var cam = document.createElement('div');
+              cam.className = 'photo-camera-wrap';
+              cam.innerHTML =
+                '<div class="photo-camera">' +
+                  '<video autoplay playsinline muted></video>' +
+                  '<div class="photo-camera-actions">' +
+                    '<button type="button" class="btn btn-ghost" data-camera-action="cancel">Cancel</button>' +
+                    '<button type="button" class="btn btn-primary" data-camera-action="shutter">📷 Capture</button>' +
+                  '</div>' +
+                '</div>';
+              document.body.appendChild(cam);
+              var video = cam.querySelector('video');
+              video.srcObject = stream;
+              function cleanup() {
+                stream.getTracks().forEach(function (t) { t.stop(); });
+                if (cam.parentNode) cam.parentNode.removeChild(cam);
+              }
+              cam.querySelector('[data-camera-action="cancel"]').addEventListener('click', cleanup);
+              cam.querySelector('[data-camera-action="shutter"]').addEventListener('click', function () {
+                var canvas = document.createElement('canvas');
+                canvas.width = video.videoWidth || 1280;
+                canvas.height = video.videoHeight || 960;
+                var ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                canvas.toBlob(function (blob) {
+                  cleanup();
+                  if (!blob) {
+                    alert('Camera capture failed.');
+                    return;
+                  }
+                  pendingFile = blob;
+                  uploadPending();
+                }, 'image/jpeg', 0.9);
+              });
+            })
+            .catch(function () {
+              // Permission denied or no camera. Fall back to file picker.
+              if (fileInput) { fileInput.value = ''; fileInput.click(); }
+            });
+        }
+
+        function uploadPending() {
+          var eid = getEntryId();
+          if (!eid || !pendingKind || !pendingFile) return;
+          var capturedAt = Date.now();
+          // Best-effort GPS.
+          var lat = null, lng = null;
+          if (navigator.geolocation && navigator.geolocation.getCurrentPosition) {
+            // synchronous read — fall back to null if it fails
+            // (the API is async; we just don't block on it)
+          }
+          // 1. Initiate upload (creates the pending row).
+          fetch('/api/schedule/entries/' + encodeURIComponent(eid) + '/photos', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              kind: pendingKind,
+              capturedAt: capturedAt,
+              lat: lat,
+              lng: lng,
+              contentType: pendingFile.type || 'image/jpeg',
+              sizeBytes: pendingFile.size,
+            }),
+          })
+            .then(function (r) {
+              if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+              return r.json();
+            })
+            .then(function (init) {
+              // 2. PUT the bytes.
+              return fetch(init.uploadUrl, {
+                method: 'PUT', credentials: 'include',
+                headers: { 'Content-Type': pendingFile.type || 'image/jpeg' },
+                body: pendingFile,
+              }).then(function (r) {
+                if (!r.ok) return Promise.reject(new Error('PUT failed: HTTP ' + r.status));
+                return r.json();
+              });
+            })
+            .then(function () {
+              // 3. Refresh the photo grid (the PUT endpoint
+              //    already flipped status='uploaded' +
+              //    published the realtime event).
+              pendingFile = null;
+              pendingKind = null;
+              refreshPhotos();
+            })
+            .catch(function (e) {
+              pendingFile = null;
+              pendingKind = null;
+              alert('Upload failed: ' + (e && e.message || 'unknown'));
+              refreshPhotos();
+            });
+        }
+
+        // Best-effort geolocation — populate form fields with
+        // the user's current GPS if they grant permission. We
+        // don't BLOCK the upload on this; the photo is uploaded
+        // either way with lat=null if the user denies.
+        function captureGeolocation() {
+          if (!navigator.geolocation || !navigator.geolocation.getCurrentPosition) {
+            return Promise.resolve(null);
+          }
+          return new Promise(function (resolve) {
+            navigator.geolocation.getCurrentPosition(
+              function (pos) {
+                resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+              },
+              function () { resolve(null); },
+              { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 }
+            );
+          });
+        }
+        // Wrap uploadPending to fetch GPS first.
+        var _origUploadPending = uploadPending;
+        uploadPending = function () {
+          captureGeolocation().then(function (gps) {
+            // Patch the uploadPending's body builder: easiest path
+            // is to set globals that uploadPending reads. We just
+            // set them here.
+            if (gps) {
+              pendingLat = gps.lat;
+              pendingLng = gps.lng;
+            } else {
+              pendingLat = null;
+              pendingLng = null;
+            }
+            _origUploadPending();
+          });
+        };
+        var pendingLat = null;
+        var pendingLng = null;
+        // Patch the initiate body builder: simplest is to wrap
+        // fetch with a getter. We do that inline below.
+        var _origFetch = window.fetch;
+        window.fetch = function (input, init) {
+          // For the initiate POST, inject pendingLat/Lng into the body.
+          if (init && init.method === 'POST' && typeof input === 'string' && input.indexOf('/photos') !== -1 && init.body) {
+            try {
+              var body = JSON.parse(init.body);
+              body.lat = pendingLat;
+              body.lng = pendingLng;
+              init.body = JSON.stringify(body);
+            } catch (e) { /* leave unchanged */ }
+          }
+          return _origFetch.apply(this, arguments);
+        };
+
+        // Refresh photos when the popup opens for a view-mode entry.
+        popup.addEventListener('entity-popup-opened', function (ev) {
+          if (!ev.detail || ev.detail.mode !== 'view') return;
+          refreshPhotos();
+        });
+        // Refresh on status change (the warning depends on the status).
+        popup.addEventListener('change', function (ev) {
+          if (ev.target && ev.target.matches && ev.target.matches('[data-form-field="status"] select, [data-entity-field="status"]')) {
+            // The shared script's inline-edit PATCH fires after blur.
+            // Re-render the warning after a short delay so the
+            // status span is updated.
+            setTimeout(function () { renderWarning(); }, 300);
+          }
+        });
       })();
     </script>
   `;

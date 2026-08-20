@@ -112,6 +112,16 @@ migrations_dir = "migrations"
 binding = "TIDY_ASSETS"
 bucket_name = "tidy-assets"
 
+# v2 M3.5 Task #6 (2026-08-20) — job_photos R2 bucket. Separate from
+# the existing TIDY_ASSETS bucket (which holds logos + bid PDFs +
+# invoice PDFs) so the photo lifecycle policy (7 years per M3.5
+# §1.4) can be set independently. Presigned PUT for upload,
+# signed URL for read (the customer portal + the office get a
+# short-lived signed URL).
+[[r2_buckets]]
+binding = "TIDY_JOB_PHOTOS"
+bucket_name = "tidy-job-photos"
+
 # v2 M2+ H5.1 (2026-08-17) — Durable Object for realtime SSE fanout.
 # One DO per org, keyed `org-{orgId}` via idFromName. The DO holds the
 # SSE connections + broadcasts published events to all clients of the

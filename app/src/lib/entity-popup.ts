@@ -82,6 +82,11 @@ export type EntityPopupConfig = {
    *  click-driven transient surface (no back-button / refresh
    *  interaction). */
   updateUrl?: boolean;
+  /** Optional data-* attrs to render on the popup's root element
+   *  (the dialog wrapper). Per-entity flags the popup JS needs
+   *  to render (e.g. v2 M3.5 Task #6 — photos_required). Values
+   *  are coerced to strings. */
+  rootAttrs?: Record<string, string>;
   /** Render the popup body. Called with (mode, entity) where
    *  entity is null in create mode and a record of data-attrs in
    *  view mode. The page's renderer is responsible for the HTML
@@ -164,8 +169,16 @@ export function renderEntityPopup(config: EntityPopupConfig): string {
   const createActions = config.renderActions && config.supportsCreate
     ? config.renderActions({ mode: 'create', entity: null })
     : '';
+  // Render the per-entity root attrs (data-popup-feature-* flags).
+  // The popup JS reads these via querySelector to know which
+  // optional sections to show + how to render them.
+  const rootAttrStr = config.rootAttrs
+    ? Object.entries(config.rootAttrs)
+        .map(([k, v]) => ` ${escape(k)}="${escape(String(v))}"`)
+        .join('')
+    : '';
   return `
-<div class="entity-popup" id="${id}" data-entity-popup="${escape(config.entityName)}" data-entity-query-param="${escape(queryParam)}" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="${id}Title" hidden>
+<div class="entity-popup" id="${id}" data-entity-popup="${escape(config.entityName)}" data-entity-query-param="${escape(queryParam)}" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="${id}Title" hidden${rootAttrStr}>
   <div class="entity-popup-backdrop" data-entity-popup-close></div>
   <div class="entity-popup-card" role="document">
     <button class="entity-popup-close" type="button" data-entity-popup-close aria-label="Close">&times;</button>

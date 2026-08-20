@@ -547,6 +547,13 @@
       "when": 1787256000000,
       "tag": "0077_route_optimizations_range_days",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1787260000000,
+      "tag": "0078_job_photos_status",
+      "breakpoints": true
     }
   ]
 }

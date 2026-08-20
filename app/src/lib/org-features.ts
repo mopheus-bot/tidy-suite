@@ -93,13 +93,46 @@ export function safeParseOrgFeatures(
 ): OrgFeatures {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     // Drizzle's `mode: 'json'` already parses the JSON; the
-    // field comes through as an object, not a string. The cast
-    // through `unknown` is safe — the validator (if you need
-    // strict checks) is `validateOrgFeatures`, not this parser.
-    return raw as unknown as OrgFeatures;
+    // field comes through as an object, not a string. We still
+    // need to coerce SQLite's `0/1` integer booleans to JS
+    // booleans because D1's `json_object('foo', true)` returns
+    // an INTEGER 1, not a JS boolean (per SQLite docs: JSON does
+    // not have a native boolean type; SQLite stores booleans as
+    // integers and the D1 JSON parser preserves them as integers
+    // when the value is read back through a raw SQL query).
+    // Without this coercion, `features.photos_required === true`
+    // is always false (1 !== true in JS strict equality).
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      // Boolean coercion for SQLite's 0/1 integers.
+      if (v === 0 || v === 1) {
+        out[k] = v === 1;
+      } else {
+        out[k] = v;
+      }
+    }
+    return out as unknown as OrgFeatures;
   }
   if (typeof raw === 'string') {
-    return safeParse(raw);
+    // Parse the JSON string first, then coerce. Same shape as
+    // the object branch above.
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (v === 0 || v === 1) {
+            out[k] = v === 1;
+          } else {
+            out[k] = v;
+          }
+        }
+        return out as unknown as OrgFeatures;
+      }
+    } catch {
+      return {};
+    }
+    return {};
   }
   return {};
 }

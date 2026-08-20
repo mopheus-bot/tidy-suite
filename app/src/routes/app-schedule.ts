@@ -44,6 +44,7 @@ import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
 import type { Env } from '../lib/env';
 import { loadUserOrgs, getTrialState, hasTierAtLeast, type Tier, type Role } from '../lib/auth-middleware';
+import { getOrgFeatures } from '../lib/org-features';
 import { escape, renderShell, type SessionUser, type OrgSummary } from '../lib/page';
 import { renderEntityPopup } from '../lib/entity-popup';
 import { renderUpgradeStub } from '../lib/upgrade-stub';
@@ -239,11 +240,15 @@ export function renderSchedulePage(opts: {
   // existence.
   highlightEntry: string | null;
   trial?: import('../lib/page').TrialState;
+  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+   *  soft warning. Read once by the GET handler + passed through. */
+  orgFeatures?: import('../lib/org-features').OrgFeatures;
 }): string {
   const {
     user, org, orgs, currentPath, currentQuery = '',
     view, dayMs, weekStart, weekEnd, prevWeekStart, nextWeekStart, prevDayMs, nextDayMs, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
+    orgFeatures,
   } = opts;
 
   const basePath = '/app/schedule';
@@ -256,11 +261,13 @@ export function renderSchedulePage(opts: {
         user, org, orgs, currentPath, currentQuery, basePath,
         dayMs, prevDayMs, nextDayMs, todayMs,
         entries, buildings, crewMembers, crews, crewFilter, weeks, highlightEntry, trial,
+        orgFeatures,
       })
     : renderWeekView({
         user, org, orgs, currentPath, currentQuery, basePath,
         weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
         entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
+        orgFeatures,
       });
 }
 
@@ -290,12 +297,18 @@ function renderDayView(opts: {
   crewMembers: Array<{ id: string; name: string }>;
   crews: Array<{ id: string; name: string; color: string | null }>;
   crewFilter: string;
+  weeks: number;
+  highlightEntry: string | null;
   trial?: import('../lib/page').TrialState;
+  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+   *  soft warning. Read once by the GET handler + passed through. */
+  orgFeatures?: import('../lib/org-features').OrgFeatures;
 }): string {
   const {
     user, org, orgs, currentPath, currentQuery = '', basePath,
     dayMs, prevDayMs, nextDayMs, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, trial,
+    orgFeatures,
   } = opts;
 
   const dayStart = startOfDayUtc(dayMs);
@@ -406,6 +419,10 @@ function renderDayView(opts: {
         <div class="entry-time">${escape(formatTime(e.startAt))}–${escape(formatTime(e.endAt))}</div>
         <div class="entry-building">${escape(e.buildingName)}</div>
         <div class="entry-pill" style="background:${pill.bg};color:${pill.fg};">${escape(pill.label)}</div>
+        <!-- v2 M3.5 Task #6 — photo-count badge. The dispatchRealtimeScript
+             JS updates this in place on schedule_entry_photo_added / _removed
+             events. Empty (display:none) until the first photo is added. -->
+        <div class="entry-photo-badge zero" data-photo-badge-for="${escapeAttr(e.id)}" style="display:none">📷 0/0</div>
       </div>`;
   };
 
@@ -560,6 +577,7 @@ function renderDayView(opts: {
       buildings,
       crewMembers,
       defaultStartMs: dayMs,
+      orgFeatures,
     }))}
 
     <style>
@@ -707,6 +725,55 @@ function renderDayView(opts: {
       .schedule-entry-popup-status.skipped { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.78); }
       .schedule-entry-popup-status.cancelled { background: rgba(199, 90, 60, 0.28); color: #6b0000; }
       .schedule-entry-popup-meta { font-size: 12px; color: #4a4458; }
+
+      /* v2 M3.5 Task #6 (2026-08-20) — before/after photos section.
+         The popup renders a thumbnail grid per kind (before /
+         after), with capture buttons + a soft warning when the
+         org has photos_required enabled. */
+      .schedule-entry-photos { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+      .schedule-entry-photos-section { padding: 10px 12px; border-radius: 8px; background: rgba(36,21,56,0.03); border: 1px solid rgba(36,21,56,0.08); }
+      .schedule-entry-photos-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+      .schedule-entry-photos-label { font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.05em; }
+      .schedule-entry-photos-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-3); padding: 2px 8px; border-radius: 999px; background: rgba(111,191,115,0.15); }
+      .schedule-entry-photos-count.required-short { background: rgba(199,90,60,0.20); color: #c0392b; }
+      .schedule-entry-photos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 6px; min-height: 80px; padding: 4px; background: rgba(255,255,255,0.5); border-radius: 6px; }
+      .schedule-entry-photo-tile { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: rgba(36,21,56,0.08); display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--ink-3); }
+      .schedule-entry-photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .schedule-entry-photo-tile.pending { background: rgba(167,139,250,0.20); animation: pulse 1.4s ease-in-out infinite; }
+      .schedule-entry-photo-tile.failed { background: rgba(199,90,60,0.20); color: #c0392b; }
+      @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+      .schedule-entry-photo-delete { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; line-height: 1; font-size: 16px; border: 0; border-radius: 50%; background: rgba(0,0,0,0.7); color: #fff; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+      .schedule-entry-photo-tile:hover .schedule-entry-photo-delete { opacity: 1; }
+      .schedule-entry-photos-actions { display: flex; gap: 6px; margin-top: 8px; }
+      .schedule-entry-photos-actions .btn-sm { font-size: 11px; padding: 4px 10px; }
+      .schedule-entry-photos-warning { padding: 8px 10px; border-radius: 6px; background: rgba(232,184,71,0.20); border: 1px solid rgba(232,184,71,0.45); color: #7A5C0F; font-size: 12px; }
+
+      /* v2 M3.5 Task #6 — lightbox (full-size photo viewer). */
+      .photo-lightbox-wrap { position: fixed; inset: 0; background: rgba(36,21,56,0.92); display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 24px; }
+      .photo-lightbox { position: relative; max-width: 90vw; max-height: 90vh; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      .photo-lightbox-img { max-width: 90vw; max-height: 70vh; object-fit: contain; border-radius: 8px; background: #000; }
+      .photo-lightbox-close, .photo-lightbox-prev, .photo-lightbox-next { position: absolute; top: -8px; background: rgba(255,255,255,0.15); color: #fff; border: 0; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 18px; }
+      .photo-lightbox-close { right: -8px; }
+      .photo-lightbox-prev { left: -50px; top: 50%; transform: translateY(-50%); }
+      .photo-lightbox-next { right: -50px; top: 50%; transform: translateY(-50%); }
+      .photo-lightbox-meta { color: rgba(255,255,255,0.85); font-size: 12px; }
+      .photo-lightbox-delete { margin-top: 8px; }
+
+      /* v2 M3.5 Task #6 — camera capture modal. */
+      .photo-camera-wrap { position: fixed; inset: 0; background: rgba(36,21,56,0.92); display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 24px; }
+      .photo-camera { background: #000; border-radius: 12px; overflow: hidden; max-width: 90vw; }
+      .photo-camera video { width: 100%; max-width: 640px; height: auto; display: block; }
+      .photo-camera-actions { display: flex; gap: 10px; padding: 12px; justify-content: center; }
+      .photo-camera-actions .btn { background: rgba(255,255,255,0.95); color: #000; }
+
+      /* v2 M3.5 Task #6 — dispatch board photo-count badge. The
+         card renders the badge in the top-right corner when at
+         least one photo exists; the JS updates the count on
+         realtime events. */
+      .entry-photo-badge { position: absolute; top: 4px; right: 4px; font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(111,191,115,0.20); color: #1f5a2a; line-height: 1; pointer-events: none; }
+      .entry-photo-badge.zero { background: rgba(0,0,0,0.10); color: #4a4458; }
+      .entry-photo-badge.short { background: rgba(232,184,71,0.30); color: #7A5C0F; }
+      .entry-photo-badge.missing { background: rgba(199,90,60,0.30); color: #c0392b; }
     </style>
 
     ${schedulePopupScript()}
@@ -763,11 +830,15 @@ function renderWeekView(opts: {
   weeks: number;
   highlightEntry: string | null;
   trial?: import('../lib/page').TrialState;
+  /** v2 M3.5 Task #6 — org features for the popup's photos-required
+   *  soft warning. Read once by the GET handler + passed through. */
+  orgFeatures?: import('../lib/org-features').OrgFeatures;
 }): string {
   const {
     user, org, orgs, currentPath, currentQuery = '', basePath,
     weekStart, weekEnd, prevWeekStart, nextWeekStart, todayMs,
     entries, buildings, crewMembers, crewFilter, fromQuery, weeks, highlightEntry, trial,
+    orgFeatures,
   } = opts;
 
   // Per the 2026-08-20 fix: the V3 week view is CUSTOMER-GROUPED
@@ -901,6 +972,7 @@ function renderWeekView(opts: {
       buildings,
       crewMembers,
       defaultStartMs: weekStart.getTime(),
+      orgFeatures,
     }))}
 
     <style>
@@ -2069,6 +2141,11 @@ appSchedule.get('/', async (c) => {
   if (!activeOrg) return c.redirect('/');
   const org = { id: activeOrg.id, name: activeOrg.name, role: activeOrg.role };
   const trial = await getTrialState(c, org.id);
+  // v2 M3.5 Task #6 (2026-08-20) — load the org's feature flags so
+  // the schedule entry popup can render the photos-required
+  // policy (soft warning when the job is completed without
+  // required photos). Cheap read (1 D1 row, no joins).
+  const orgFeatures = await getOrgFeatures(getDb(c.env.DB), org.id);
 
   const db = getDb(c.env.DB);
 
@@ -2244,6 +2321,7 @@ appSchedule.get('/', async (c) => {
       weeks,
       highlightEntry,
       trial,
+      orgFeatures,
     }),
     200,
     { 'Cache-Control': 'no-store' }

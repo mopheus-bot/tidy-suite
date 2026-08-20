@@ -79,7 +79,15 @@ export type RealtimeEventType =
   // dispatch page subscribes + updates the affected card in
   // place (the page reload is a fallback; the live update is the
   // primary path for the OTHER dispatch viewers in the same org).
-  | 'schedule_entry_updated';
+  | 'schedule_entry_updated'
+  // v2 M3.5 Task #6 (2026-08-20) — before/after photos. The
+  // upload, commit, and delete routes publish these to refresh
+  // the dispatch board's photo-count badge + the entry popup's
+  // thumbnail grid in real time. The payload carries the entryId
+  // (so the dispatch page can find the right card) + photoId +
+  // kind (so the entry popup can append/remove the right tile).
+  | 'schedule_entry_photo_added'
+  | 'schedule_entry_photo_removed';
 
 /**
  * The payload shape per event type. Adding a new event
@@ -115,6 +123,15 @@ export interface EventPayloadMap {
   // other viewers' screens. crewId is null for the "Unassigned"
   // swimlane drop.
   schedule_entry_updated: { entryId: string; crewUserId: string; startAt: number; endAt: number; crewId: string | null };
+  // v2 M3.5 Task #6 (2026-08-20) — before/after photos. Payload
+  // shape: entryId (the dispatch page finds the matching card) +
+  // photoId (the popup finds the matching tile). `kind` is the
+  // photo kind ('before' | 'after' | 'other') for the popup to
+  // append to the right section. `status` (on the added event)
+  // tells the popup whether to render the tile (uploaded) or the
+  // upload-progress indicator (pending).
+  schedule_entry_photo_added: { entryId: string; photoId: string; kind: string; status?: string };
+  schedule_entry_photo_removed: { entryId: string; photoId: string; kind: string };
 }
 
 /**
