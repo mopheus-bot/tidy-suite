@@ -87,7 +87,15 @@ export type RealtimeEventType =
   // (so the dispatch page can find the right card) + photoId +
   // kind (so the entry popup can append/remove the right tile).
   | 'schedule_entry_photo_added'
-  | 'schedule_entry_photo_removed';
+  | 'schedule_entry_photo_removed'
+  // v2 M3.5 Task #7 (2026-08-20) — clock-in/out realtime events.
+  // The /api/crew/clock-in + /clock-out routes publish these so
+  // the dispatch board can show a green/yellow/red GPS badge
+  // + the crew app can refresh the "Clocked in since" status.
+  // The payload carries timeEntryId (for the entry popup link)
+  // + buildingId + geofencePass (1=pass, 0=soft-fail, null=denied).
+  | 'crew_clock_in'
+  | 'crew_clock_out';
 
 /**
  * The payload shape per event type. Adding a new event
@@ -96,8 +104,30 @@ export type RealtimeEventType =
  * untyped — better to add the entry).
  */
 export interface EventPayloadMap {
-  crew_clock_in: { jobId: string; userId: string; userName: string };
-  crew_clock_out: { jobId: string; userId: string; userName: string };
+  // v2 M3.5 Task #7 (2026-08-20) — clock-in/out payloads. The
+  // timeEntryId is for the dispatch page's per-card GPS badge +
+  // the crew app's "Clocked in since" refresh. buildingId is the
+  // building the clock-in was attempted against (NULL = no
+  // building — office work). userId is the crew member (so
+  // OTHER crew members in the same org see the status change on
+  // their own timesheet). The M3.5 §1.5 §1.5 spec calls for
+  // buildingId (the geofence target) NOT jobId — `jobId` was
+  // the v0.x SP-system shape that was repurposed.
+  crew_clock_in: {
+    timeEntryId: string;
+    userId: string;
+    userName: string;
+    buildingId: string | null;
+    buildingName: string | null;
+    geofencePass: number | null;
+    clockInAt: number;
+  };
+  crew_clock_out: {
+    timeEntryId: string;
+    userId: string;
+    userName: string;
+    clockOutAt: number;
+  };
   bid_created: { bidId: string; bidName: string };
   bid_status_changed: { bidId: string; bidName: string; oldStatus: string; newStatus: string };
   prospect_created: { prospectId: string; prospectName: string };
@@ -132,6 +162,11 @@ export interface EventPayloadMap {
   // upload-progress indicator (pending).
   schedule_entry_photo_added: { entryId: string; photoId: string; kind: string; status?: string };
   schedule_entry_photo_removed: { entryId: string; photoId: string; kind: string };
+  // (Task #7 clock-in/out payloads are defined ABOVE in the
+  // same EventPayloadMap, with the v0.x → v2 M3.5 spec update
+  // replacing the old `jobId`-based shape with `timeEntryId +
+  // buildingId + geofencePass`. See the comment block earlier
+  // in this interface.)
 }
 
 /**

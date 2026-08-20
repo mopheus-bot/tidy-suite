@@ -417,6 +417,32 @@ appCrew.get('/', async (c) => {
           setTimeout(function () { toast.hidden = true; }, durationMs);
         }
 
+        // v2 M3.5 Task #7 — soft override toast. Shows the geofence
+        // warning + a "Clock in anyway?" button. Clicking the button
+        // runs the override callback (which retries the API call
+        // with X-Override-Geofence).
+        function showOverrideToast(msg, token, onOverride) {
+          toast.innerHTML = '';
+          var msgEl = document.createElement('div');
+          msgEl.textContent = msg;
+          msgEl.style.marginBottom = '8px';
+          toast.appendChild(msgEl);
+          var btnEl = document.createElement('button');
+          btnEl.type = 'button';
+          btnEl.className = 'btn btn-ghost';
+          btnEl.style.fontSize = '13px';
+          btnEl.style.padding = '6px 12px';
+          btnEl.textContent = 'Clock in anyway?';
+          btnEl.addEventListener('click', function () {
+            toast.hidden = true;
+            toast.innerHTML = '';
+            onOverride();
+          });
+          toast.appendChild(btnEl);
+          toast.className = 'clock-toast kind-warn';
+          toast.hidden = false;
+        }
+
         function getCurrentPosition() {
           return new Promise(function (resolve, reject) {
             if (!navigator.geolocation) {
@@ -456,8 +482,47 @@ appCrew.get('/', async (c) => {
               showToast('Clocked in ✓', 'success', 2000);
               setTimeout(function () { window.location.reload(); }, 800);
             } else if (data.error === 'outside_geofence') {
-              showToast(data.message + ' Get closer and try again.', 'error', 6000);
-              btn.disabled = false; btn.textContent = oldText;
+              // v2 M3.5 Task #7 — when gps_required=true, this is a
+              // hard block (the §1.5 spec). When gps_required=false,
+              // it's a soft warning: we show a "Clock in anyway?"
+              // button that retries with X-Override-Geofence.
+              if (data.gpsRequired) {
+                showToast(data.message + ' Get closer and try again.', 'error', 6000);
+                btn.disabled = false; btn.textContent = oldText;
+              } else if (data.softOverrideToken) {
+                showOverrideToast(data.message, data.softOverrideToken, function () {
+                  btn.disabled = true;
+                  btn.textContent = 'Clocking in…';
+                  fetch('/api/crew/clock-in/override', {
+                    method: 'POST', credentials: 'include',
+                    headers: {
+                      'content-type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                      token: data.softOverrideToken,
+                      lat: pos.lat,
+                      lng: pos.lng,
+                      buildingId: buildingId,
+                    }),
+                  }).then(function (res2) {
+                    return res2.json().then(function (b) { return { status: res2.status, body: b }; });
+                  }).then(function (r2) {
+                    btn.disabled = false; btn.textContent = oldText;
+                    if (r2.status === 200 && r2.body.ok) {
+                      showToast('Clocked in ✓ (override)', 'success', 2000);
+                      setTimeout(function () { window.location.reload(); }, 800);
+                    } else {
+                      showToast(r2.body.message || r2.body.error || 'Override failed.', 'error', 5000);
+                    }
+                  }).catch(function () {
+                    btn.disabled = false; btn.textContent = oldText;
+                    showToast('Network error.', 'error', 5000);
+                  });
+                });
+              } else {
+                showToast(data.message, 'error', 6000);
+                btn.disabled = false; btn.textContent = oldText;
+              }
             } else if (data.error === 'geofence_not_configured') {
               showToast(data.message, 'error', 8000);
               btn.disabled = false; btn.textContent = oldText;

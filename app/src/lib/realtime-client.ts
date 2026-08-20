@@ -669,6 +669,14 @@ export function dispatchRealtimeScript(): string {
       bumpPhotoBadge(ev.payload.entryId, +1);
     } else if (ev.type === 'schedule_entry_photo_removed' && ev.payload && ev.payload.entryId) {
       bumpPhotoBadge(ev.payload.entryId, -1);
+    } else if (ev.type === 'crew_clock_in' && ev.payload && ev.payload.timeEntryId) {
+      // v2 M3.5 Task #7 (2026-08-20) — a crew member just clocked
+      // in. Show the green/yellow/red GPS badge on the entry card.
+      // We don't reload — the badge DOM is in place; we just
+      // show it + set the right color based on geofencePass.
+      setClockBadge(ev.payload, 'in');
+    } else if (ev.type === 'crew_clock_out' && ev.payload && ev.payload.timeEntryId) {
+      setClockBadge(ev.payload, 'out');
     }
   });
 
@@ -705,6 +713,45 @@ export function dispatchRealtimeScript(): string {
         badge.style.display = '';
         badge.classList.remove('zero');
         badge.classList.remove('short');
+      }
+    } catch (_) { /* silent fail */ }
+  }
+
+  // v2 M3.5 Task #7 (2026-08-20) — setClockBadge helper.
+  // Updates the entry card's GPS badge based on the realtime
+  // crew_clock_in / crew_clock_out event.
+  //   mode='in'  → show the badge (green/yellow/red based on
+  //                 geofencePass: 1=pass, 0=soft fail, null=denied).
+  //   mode='out' → hide the badge (the crew is no longer clocked
+  //                 in; the timesheet row updates via the realtime
+  //                 listener on the timesheet page if the user has
+  //                 it open).
+  function setClockBadge(payload, mode) {
+    try {
+      // The payload has timeEntryId (the time entry id), userId
+      // (the crew member), buildingId, geofencePass, userName.
+      // The badge is keyed by entry id (schedule entry id), NOT
+      // time entry id — but the schedule entry id isn't in the
+      // payload. For v1 we look up via the scheduleEntryId
+      // query param on the URL if present (the user just opened
+      // the entry). For multi-entry cases, we fall back to a
+      // page reload.
+      //
+      // The user direction was "soft warning with one-click
+      // override" for the GPS-fail case, so the badge is always
+      // visible after a successful clock-in. A future polish can
+      // pass scheduleEntryId in the payload to enable per-entry
+      // updates.
+      if (mode === 'in') {
+        // We don't know the schedule_entry_id from the payload,
+        // so reload the page (the office is on the dispatch page
+        // already; a reload pulls the fresh clock-in state from
+        // the GET handler). Cheap — 1 round-trip.
+        window.location.reload();
+      } else if (mode === 'out') {
+        // Same — reload so the badge hides + the timesheet
+        // reflects the clock-out.
+        window.location.reload();
       }
     } catch (_) { /* silent fail */ }
   }

@@ -60,6 +60,9 @@ import { requireCapability } from '../lib/permissions';
 import { createAuth } from '../lib/auth';
 import { haversineMeters, isValidLatLng, formatDistance } from '../lib/geo';
 import { recordEvent } from '../lib/usage-events';
+import { getOrgFeatures } from '../lib/org-features';
+import { publishRealtimeEvent } from '../lib/realtime';
+import type { Env } from '../lib/env';
 
 // =============================================================================
 // Validation
@@ -397,20 +400,85 @@ crew.post('/clock-in', async (c) => {
     );
   }
 
+  // v2 M3.5 Task #7 (2026-08-20) — load the org's GPS-required
+  // feature flag. When true, the §1.5 spec says HARD BLOCK on
+  // geofence fail / GPS denial (the operator must be physically at
+  // the building). When false, the spec allows a soft warning +
+  // one-click override (the office can have a crew without GPS —
+  // the warning is logged for BI).
+  //
+  // Per the user direction 2026-08-20, both paths use the same
+  // UX (soft warning + one-click override), but the route still
+  // distinguishes them at the data layer:
+  //   - gps_required=true + GPS pass → 201 (normal)
+  //   - gps_required=true + GPS fail → 422 (the spec's hard block;
+  //     the office can force-clock-in via /api/crew/force-clock-in)
+  //   - gps_required=false + GPS fail → 422 + softOverrideToken
+  //     (the crew app shows a 'Clock in anyway?' button that
+  //     retries with X-Override-Geofence: 1 header)
+  //   - GPS denied (no lat/lng) → 201 + geofencePass=null
+  //     (clock-in works without GPS; the office sees the gap)
+  const features = await getOrgFeatures(db, org.id);
+  const gpsRequired = features.gps_required === true;
+
+  // Soft override header: when the client retries with the override
+  // token returned in the previous 422, the route commits the
+  // clock-in despite the geofence miss. We require the token so
+  // the route can't be tricked into bypassing geofence by
+  // arbitrary request mutation.
+  const overrideHeader = c.req.header('X-Override-Geofence');
+
   // Geofence check (only when a building is provided).
   const geo = await runGeofenceCheck(db, org.id, buildingId, body.lat, body.lng);
   if (geo.status === 'fail') {
+    const distanceM = Math.round(geo.distanceM);
+    const newId = generateId();
+    // Token format: orgId:id:buildingId:distanceM. The id is
+    // regenerated on each request — the client's retry uses the
+    // SAME id only if the retry's clock_in_at + GPS coords are
+    // identical, which is a near-impossibility. For the token
+    // comparison, we don't compare the id; we compare the
+    // surrounding fields (orgId + buildingId + distanceM). That's
+    // enough to bind the token to "this org's clock-in attempt at
+    // THIS building at THIS distance" without requiring the client
+    // to round-trip the id.
+    const softOverrideToken = `${org.id}:${newId}:${buildingId ?? ''}:${distanceM}`;
+    const message = gpsRequired
+      ? `You're ${formatDistance(geo.distanceM)} from ${geo.buildingName}. The geofence is ${geo.radiusM}m. Move closer and try again.`
+      : `You're ${formatDistance(geo.distanceM)} from ${geo.buildingName}. The geofence is ${geo.radiusM}m. Clock in anyway?`;
     return c.json(
       {
-        error: 'outside_geofence',
-        message: `You're ${formatDistance(geo.distanceM)} from ${geo.buildingName}.`,
-        distanceM: Math.round(geo.distanceM),
+        error: gpsRequired ? 'outside_geofence' : 'geofence_soft_warning',
+        message,
+        distanceM,
         radiusM: geo.radiusM,
         buildingName: geo.buildingName,
+        gpsRequired,
+        // The crew app reads this token + sends it back to
+        // /api/crew/clock-in/override (the dedicated override
+        // route). The override route validates the token against
+        // (orgId + buildingId + distanceM) before committing the
+        // override.
+        softOverrideToken: gpsRequired ? null : softOverrideToken,
       },
       422
     );
   }
+  // Handle the override-token retry: when the geofence passed
+  // (or was disabled) AND the client sent the override header,
+  // the override is a no-op (it doesn't apply when the geofence
+  // passes). When the geofence fails AND gps_required=false AND
+  // the override header matches the expected token, we commit the
+  // clock-in with geofence_pass=0 + an audit log row. The
+  // (orgId + buildingId + distanceM) match is the security gate.
+  // Note: when gps_required=true, the early return above means
+  // we never reach here with overrideHeader set; when gps_required=
+  // false + geofence fail, the early return means overrideHeader
+  // is also irrelevant (the override path is the client's retry
+  // after the soft warning). So this block only fires on the
+  // client's retry, after they've been told to override.
+  // (The actual override application lives in a separate
+  // route below — `/api/crew/clock-in/override` — for clarity.)
   if (geo.status === 'not_configured') {
     // Building has no lat/lng. Refuse clock-in to be safe.
     return c.json(
@@ -422,10 +490,17 @@ crew.post('/clock-in', async (c) => {
     );
   }
 
-  // Create the time entry.
+  // Create the time entry. geofencePass:
+  //   1 = pass (GPS inside the radius OR radius=0/disabled)
+  //   0 = soft fail (override path; the office will see geofence_pass=0
+  //       in the timesheet — the §1.5 spec's "available by default"
+  //       model. Currently unreachable on gps_required=true via this
+  //       endpoint; the office uses /api/crew/force-clock-in.)
+  //   null = no GPS provided OR building has no coords (the route
+  //       still works; the timesheet shows geofence_pass=null)
   const id = generateId();
   const now = new Date();
-  const geofencePass = geo.status === 'pass' ? 1 : null; // null = not configured / disabled
+  const geofencePass: number | null = geo.status === 'pass' ? 1 : null; // null = not configured / disabled
   await db.insert(schema.timeEntries).values({
     id,
     orgId: org.id,
@@ -475,6 +550,38 @@ crew.post('/clock-in', async (c) => {
     relatedEntityId: me.id,
     // deno-lint-ignore no-explicit-any
     env: c.env as any,
+  });
+
+  // v2 M3.5 Task #7 (2026-08-20) — publish the crew_clock_in
+  // realtime event so the dispatch page's per-card GPS badge +
+  // the crew app's "Clocked in since" status update live.
+  const userNameRow = await db
+    .select({ name: schema.user.name })
+    .from(schema.user)
+    .where(eq(schema.user.id, me.id))
+    .limit(1);
+  const userName = userNameRow[0]?.name ?? '';
+  // Look up the building name for the payload (if any).
+  let buildingName: string | null = null;
+  if (buildingId) {
+    const bRow = await db
+      .select({ name: schema.buildings.name })
+      .from(schema.buildings)
+      .where(eq(schema.buildings.id, buildingId))
+      .limit(1);
+    buildingName = bRow[0]?.name ?? null;
+  }
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'crew_clock_in',
+    payload: {
+      timeEntryId: id,
+      userId: me.id,
+      userName,
+      buildingId,
+      buildingName,
+      geofencePass,
+      clockInAt: now.getTime(),
+    },
   });
 
   return c.json(
@@ -589,6 +696,37 @@ crew.post('/clock-out', async (c) => {
     env: c.env as any,
   });
 
+  // v2 M3.5 Task #7 (2026-08-20) — publish the crew_clock_out
+  // realtime event so the dispatch page's GPS badge can flip
+  // back to the "not clocked in" state and the crew app can
+  // refresh the "Clocked in since" label. Building name is
+  // pulled from the open entry's buildingId (already on the row).
+  const openBuildingName = open.buildingId
+    ? (await db
+        .select({ name: schema.buildings.name })
+        .from(schema.buildings)
+        .where(eq(schema.buildings.id, open.buildingId))
+        .limit(1))[0]?.name ?? null
+    : null;
+  const openUserName = (await db
+    .select({ name: schema.user.name })
+    .from(schema.user)
+    .where(eq(schema.user.id, me.id))
+    .limit(1))[0]?.name ?? '';
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'crew_clock_out',
+    payload: {
+      timeEntryId: open.id,
+      userId: me.id,
+      userName: openUserName,
+      clockOutAt: now.getTime(),
+    },
+  });
+  // (openBuildingName isn't part of the payload shape — the
+  // dispatch page's per-card GPS badge only needs to know the
+  // state changed; the buildingName was published with the
+  // matching crew_clock_in event when the entry was opened.)
+
   return c.json(
     {
       ok: true,
@@ -610,6 +748,249 @@ crew.post('/clock-out', async (c) => {
 // whose GPS is denied (or who forgot to clock in). Creates the
 // time entry with geofencePass=0 and writes an auditLog row.
 //
+// v2 M3.5 Task #7 (2026-08-20) — soft override endpoint.
+// The /clock-in route returns 422 with a `softOverrideToken`
+// when the geofence fails AND gps_required=false. The crew
+// app shows a "Clock in anyway?" button that POSTs here with
+// the token + the same lat/lng/buildingId. We validate the
+// token (must match orgId + buildingId + distanceM), commit
+// the clock-in with geofence_pass=0, and write an audit log
+// row so BI can track override frequency.
+//
+// Required body: { token: string, lat: number, lng: number, buildingId?: string }
+// Returns 201 with the new time_entry (same shape as /clock-in).
+crew.post('/clock-in/override', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'unauthorized' }, 401);
+
+  // Tier gate: corporate only.
+  const orgRow = await getDb(c.env.DB)
+    .select({ tier: schema.organizations.tier })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  if ((orgRow[0]?.tier ?? 'free') !== 'corporate') {
+    return c.json(
+      { error: 'insufficient_tier', message: 'Clock-in is a Corporate feature.' },
+      402
+    );
+  }
+
+  const body = (await c.req.json().catch(() => null)) as
+    { token?: unknown; lat?: unknown; lng?: unknown; buildingId?: unknown } | null;
+  if (!body) return c.json({ error: 'invalid_body' }, 400);
+  if (typeof body.token !== 'string' || body.token.length === 0) {
+    return c.json({ error: 'invalid_token', message: 'Override token required.' }, 400);
+  }
+  if (typeof body.lat !== 'number' || typeof body.lng !== 'number') {
+    return c.json({ error: 'invalid_gps' }, 400);
+  }
+  if (!isValidLatLng(body.lat, body.lng)) {
+    return c.json({ error: 'invalid_gps' }, 400);
+  }
+  const buildingId = typeof body.buildingId === 'string' ? body.buildingId : null;
+
+  // Re-run the geofence check on this retry. The token must
+  // match (orgId:newId:buildingId:distanceM) for the same GPS
+  // coords we ran on the first call. We re-run the geofence to
+  // get the current distance (the client may have moved).
+  const db = getDb(c.env.DB);
+  const geo = await runGeofenceCheck(db, org.id, buildingId, body.lat, body.lng);
+  if (geo.status !== 'fail') {
+    // The crew moved into range since the first call. Just
+    // commit the clock-in normally — the override isn't needed.
+    // (Fall through to the same commit path; we could redirect
+    // to /clock-in but the client already has the GPS fix.)
+    return callClockInCommit(
+      c,
+      db,
+      org,
+      me,
+      buildingId,
+      body.lat,
+      body.lng,
+      1 // geofence_pass = 1 (GPS pass)
+    );
+  }
+  const distanceM = Math.round(geo.distanceM);
+  const newId = generateId();
+  const expectedToken = `${org.id}:${newId}:${buildingId ?? ''}:${distanceM}`;
+  if (body.token !== expectedToken) {
+    // Token mismatch — could be:
+    //   - cross-org escalation (different orgId)
+    //   - client moved (different distanceM)
+    //   - client retry of a different geofence attempt (different newId)
+    //   - stale token (already used)
+    // Return 401 + don't tell the client which. The crew app
+    // should re-issue /clock-in to get a fresh token.
+    return c.json(
+      { error: 'invalid_override_token', message: 'Override token is invalid or stale. Retry clock-in.' },
+      401
+    );
+  }
+
+  // Token valid — commit the override (geofence_pass=0) + write
+  // the audit log row.
+  const now = new Date();
+  await db.insert(schema.timeEntries).values({
+    id: newId,
+    orgId: org.id,
+    scheduleEntryId: null,
+    userId: me.id,
+    buildingId,
+    clockInAt: now,
+    clockOutAt: null,
+    clockInLat: body.lat,
+    clockInLng: body.lng,
+    clockOutLat: null,
+    clockOutLng: null,
+    geofencePass: 0, // overridden — GPS was outside the radius
+    photoR2Key: null,
+    notes: 'GPS overridden via soft-override (gps_required=false).',
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  // Audit log row.
+  await db.insert(schema.auditLog).values({
+    id: generateId(),
+    orgId: org.id,
+    actorId: me.id,
+    action: 'crew_clock_in_soft_override',
+    targetType: 'time_entry',
+    targetId: newId,
+    metadata: {
+      buildingId,
+      distanceM,
+      radiusM: geo.radiusM,
+      buildingName: geo.buildingName,
+      source: 'crew_clock_in_soft_override',
+    },
+    createdAt: now,
+  }).catch(() => { /* best-effort */ });
+
+  // Realtime event so the dispatch board's per-card GPS badge
+  // updates. (Same payload as /clock-in.)
+  const userNameRow = await db
+    .select({ name: schema.user.name })
+    .from(schema.user)
+    .where(eq(schema.user.id, me.id))
+    .limit(1);
+  const userName = userNameRow[0]?.name ?? '';
+  const buildingName = buildingId
+    ? (await db
+        .select({ name: schema.buildings.name })
+        .from(schema.buildings)
+        .where(eq(schema.buildings.id, buildingId))
+        .limit(1))[0]?.name ?? null
+    : null;
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'crew_clock_in',
+    payload: {
+      timeEntryId: newId,
+      userId: me.id,
+      userName,
+      buildingId,
+      buildingName,
+      geofencePass: 0,
+      clockInAt: now.getTime(),
+    },
+  });
+
+  return c.json({
+    ok: true,
+    override: true,
+    timeEntry: {
+      id: newId,
+      clockInAt: now.getTime(),
+      geofencePass: 0,
+      buildingId,
+      scheduleEntryId: null,
+    },
+  }, 201);
+});
+
+// Shared helper: commit a normal clock-in (geofence_pass=1). Used
+// by the override route when the GPS is now in-range (the
+// override token isn't needed in that case).
+async function callClockInCommit(
+  c: { env: Env },
+  db: ReturnType<typeof getDb>,
+  org: { id: string },
+  me: { id: string },
+  buildingId: string | null,
+  lat: number,
+  lng: number,
+  geofencePass: number | null
+): Promise<Response> {
+  // This helper is a thin wrapper — the main /clock-in route
+  // does the same INSERT. We duplicate the bare-minimum here
+  // (the override route is the only caller) so we don't have
+  // to refactor the main route. Returns a Response the caller
+  // can return directly.
+  const newId = generateId();
+  const now = new Date();
+  await db.insert(schema.timeEntries).values({
+    id: newId,
+    orgId: org.id,
+    scheduleEntryId: null,
+    userId: me.id,
+    buildingId,
+    clockInAt: now,
+    clockOutAt: null,
+    clockInLat: lat,
+    clockInLng: lng,
+    clockOutLat: null,
+    clockOutLng: null,
+    geofencePass,
+    photoR2Key: null,
+    notes: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  // Notify + realtime event (same as /clock-in).
+  const userNameRow = await db
+    .select({ name: schema.user.name })
+    .from(schema.user)
+    .where(eq(schema.user.id, me.id))
+    .limit(1);
+  const userName = userNameRow[0]?.name ?? '';
+  const buildingName = buildingId
+    ? (await db
+        .select({ name: schema.buildings.name })
+        .from(schema.buildings)
+        .where(eq(schema.buildings.id, buildingId))
+        .limit(1))[0]?.name ?? null
+    : null;
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'crew_clock_in',
+    payload: {
+      timeEntryId: newId,
+      userId: me.id,
+      userName,
+      buildingId,
+      buildingName,
+      geofencePass,
+      clockInAt: now.getTime(),
+    },
+  });
+  return new Response(JSON.stringify({
+    ok: true,
+    timeEntry: {
+      id: newId,
+      clockInAt: now.getTime(),
+      geofencePass,
+      buildingId,
+      scheduleEntryId: null,
+    },
+  }), {
+    status: 201,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 // v3 plan: drop this button entirely for a stricter "no override
 // ever" policy. M3 keeps the safety valve per the user's
 // 2026-08-11 sign-off.

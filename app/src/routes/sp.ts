@@ -1270,7 +1270,23 @@ spAuth.post('/jobs/:assignmentId/clock-in', requireServiceProvider, async (c) =>
     sp.orgId,
     {
       type: 'crew_clock_in',
-      payload: { jobId: a.jobId, userId: sp.spId, userName: sp.name },
+      // v2 M3.5 §1.5 — the M3.5 Task #7 payload shape uses
+      // timeEntryId (the time_entry.id) instead of the old v0.x
+      // jobId (which was the SP assignment.id). The M3.5
+      // shape is what the dispatch board subscribes to; this
+      // SP-system publish keeps the bare minimum (timeEntryId +
+      // userId + userName) — the building + geofence fields
+      // are NULL since the SP system doesn't have those columns
+      // on the assignment table.
+      payload: {
+        timeEntryId: a.jobId,
+        userId: sp.spId,
+        userName: sp.name,
+        buildingId: null,
+        buildingName: null,
+        geofencePass: null,
+        clockInAt: Date.now(),
+      },
     },
     c
   );
@@ -1391,7 +1407,16 @@ spAuth.post('/jobs/:assignmentId/clock-out', requireServiceProvider, async (c) =
     sp.orgId,
     {
       type: 'crew_clock_out',
-      payload: { jobId: a.jobId, userId: sp.spId, userName: sp.name },
+      // v2 M3.5 §1.5 — same payload shape as the clock-in event
+      // above. The dispatch page uses timeEntryId to find the
+      // matching entry card; clockOutAt refreshes the "Clocked
+      // out since X" label on the timesheet.
+      payload: {
+        timeEntryId: a.jobId,
+        userId: sp.spId,
+        userName: sp.name,
+        clockOutAt: now,
+      },
     },
     c
   );

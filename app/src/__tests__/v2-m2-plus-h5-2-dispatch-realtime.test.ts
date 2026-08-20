@@ -62,12 +62,15 @@ describe('H5.2 — SP clock-in publishes crew_clock_in', () => {
     // a Hono Context (the helper checks for ctx.executionCtx).
     // We assert the publish call is on 4 lines / 4 args.
     expect(SP_TS).toMatch(
-      /publishRealtimeEvent\(\s*\n?\s*c\.env,\s*\n?\s*sp\.orgId,\s*\n?\s*\{\s*\n?\s*type:\s*['"]crew_clock_in['"]/
+      /publishRealtimeEvent\(\s*\n?\s*c\.env,\s*\n?\s*sp\.orgId,\s*\n?\{\s*\n?\s*type:\s*['"]crew_clock_in['"]/
     );
     // The trailing `, c` arg should be present in the
     // clock-in publish call (but not necessarily in clock-out
     // since both use the same pattern — we assert one of them).
-    expect(SP_TS).toMatch(/publishRealtimeEvent\([\s\S]{0,400}?,\s*\n?\s*c\s*\)/);
+    // v2 M3.5 §1.5 (Task #7, 2026-08-20) — the publish payload
+    // is multi-line (the timeEntryId, userId, userName, etc.
+    // fields) so the regex needs to span newlines.
+    expect(SP_TS).toMatch(/publishRealtimeEvent\([\s\S]{0,800}?,\s*\n?\s*c\s*\)/);
   });
 
   it('publishes AFTER the audit log write (so dispatch sees post-write state)', () => {
@@ -109,15 +112,16 @@ describe('H5.2 — SP clock-out publishes crew_clock_out', () => {
     expect(publishIdx).toBeGreaterThan(auditIdx);
   });
 
-  it('payload includes jobId (assignmentId), userId (sp.spId), userName (sp.name)', () => {
-    // The H5.1 EventPayloadMap requires these 3 fields.
-    // The publish helper enforces the type — assert the
-    // dispatch page renders a script that uses them.
+  it('payload includes timeEntryId, userId, userName, buildingId, buildingName, geofencePass, clockInAt (the M3.5 §1.5 shape)', () => {
+    // The H5.1 EventPayloadMap requires these fields. The v2
+    // M3.5 §1.5 spec replaced the v0.x `jobId` (SP-system
+    // assignmentId) with `timeEntryId` + `buildingId` (the
+    // geofence target) + `geofencePass` (the GPS check result).
     expect(REALTIME_TS).toMatch(
-      /crew_clock_in:\s*\{\s*jobId:\s*string;\s*userId:\s*string;\s*userName:\s*string\s*\}/
+      /crew_clock_in:\s*\{\s*timeEntryId:\s*string;\s*userId:\s*string;\s*userName:\s*string;\s*buildingId:\s*string\s*\|\s*null;\s*buildingName:\s*string\s*\|\s*null;\s*geofencePass:\s*number\s*\|\s*null;\s*clockInAt:\s*number;?\s*\}/
     );
     expect(REALTIME_TS).toMatch(
-      /crew_clock_out:\s*\{\s*jobId:\s*string;\s*userId:\s*string;\s*userName:\s*string\s*\}/
+      /crew_clock_out:\s*\{\s*timeEntryId:\s*string;\s*userId:\s*string;\s*userName:\s*string;\s*clockOutAt:\s*number;?\s*\}/
     );
   });
 });

@@ -52,6 +52,11 @@ type CreateBuildingBody = {
   // /api/building-templates so we don't enforce it server-side.
   templateSegment?: string;
   notes?: string;
+  // v2 M3.5 Task #7 (2026-08-20) — geofence radius for crew
+  // clock-in. Default 200m per M3.5 §1.5 Q3; range 50-1000;
+  // 0 = disabled. Validated by validateCreateBuilding (same
+  // rules as the update path).
+  geofenceRadiusM?: number;
 };
 
 function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: string } {
@@ -76,6 +81,15 @@ function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: str
   }
   if (r.customerId !== undefined && typeof r.customerId !== 'string') return { error: 'customerId must be a string' };
   if (r.prospectId !== undefined && typeof r.prospectId !== 'string') return { error: 'prospectId must be a string' };
+  // v2 M3.5 Task #7 — geofence_radius_m validation (same as update).
+  if (r.geofenceRadiusM !== undefined) {
+    if (typeof r.geofenceRadiusM !== 'number' || !Number.isFinite(r.geofenceRadiusM)) {
+      return { error: 'geofenceRadiusM must be a number (0 = disabled, 50-1000 = enabled)' };
+    }
+    if (r.geofenceRadiusM !== 0 && (r.geofenceRadiusM < 50 || r.geofenceRadiusM > 1000)) {
+      return { error: 'geofenceRadiusM must be 0 (disabled) or between 50 and 1000 meters' };
+    }
+  }
 
   const out: CreateBuildingBody = { name: r.name.trim() };
   if (typeof r.customerId === 'string') out.customerId = r.customerId;
@@ -86,6 +100,20 @@ function validateCreateBuilding(raw: unknown): CreateBuildingBody | { error: str
   if (isSegment(r.segment)) out.segment = r.segment;
   if (typeof r.templateSegment === 'string' && r.templateSegment.length > 0) out.templateSegment = r.templateSegment;
   if (typeof r.notes === 'string') out.notes = r.notes;
+  if (typeof r.geofenceRadiusM === 'number') out.geofenceRadiusM = r.geofenceRadiusM;
+  // v2 M3.5 Task #7 — geofence_radius_m validation. Per §1.5 Q3:
+  // default 200m, range 50-1000, 0 = disabled. Reject anything
+  // outside the band with a 400 + the allowed-range message so the
+  // /app/buildings/:id UI can show a helpful error.
+  if (r.geofenceRadiusM !== undefined) {
+    if (typeof r.geofenceRadiusM !== 'number' || !Number.isFinite(r.geofenceRadiusM)) {
+      return { error: 'geofenceRadiusM must be a number (0 = disabled, 50-1000 = enabled)' };
+    }
+    if (r.geofenceRadiusM !== 0 && (r.geofenceRadiusM < 50 || r.geofenceRadiusM > 1000)) {
+      return { error: 'geofenceRadiusM must be 0 (disabled) or between 50 and 1000 meters' };
+    }
+    out.geofenceRadiusM = r.geofenceRadiusM;
+  }
   return out;
 }
 
@@ -99,6 +127,10 @@ type UpdateBuildingBody = Partial<Omit<CreateBuildingBody, 'customerId' | 'prosp
   // Ignored when the template is being cleared or when the building
   // has no existing areas (in which case areas are auto-generated).
   replaceAreas?: boolean;
+  // v2 M3.5 Task #7 (2026-08-20) — geofence radius (meters) for
+  // crew clock-in. Per M3.5 §1.5 Q3: default 200, range 50-1000,
+  // 0 = disabled. Validated by the validator; bad values return 400.
+  geofenceRadiusM?: number;
 };
 function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
@@ -111,6 +143,10 @@ function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: str
   if (r.address !== undefined) fake.address = r.address;
   if (r.notes !== undefined) fake.notes = r.notes;
   if (r.templateSegment !== undefined) fake.templateSegment = r.templateSegment;
+  // v2 M3.5 Task #7 — geofence_radius_m is updateable independently.
+  // The fake object passed to validateCreateBuilding must include
+  // geofenceRadiusM so the validator runs the range check.
+  if (r.geofenceRadiusM !== undefined) fake.geofenceRadiusM = r.geofenceRadiusM;
   const result = validateCreateBuilding(fake);
   if ('error' in result) return result;
   const out: UpdateBuildingBody = {};
@@ -132,6 +168,9 @@ function validateUpdateBuilding(raw: unknown): UpdateBuildingBody | { error: str
     out.replaceAreas = r.replaceAreas;
   }
   if (r.notes !== undefined) out.notes = result.notes;
+  // v2 M3.5 Task #7 — geofence_radius_m (validated above as part
+  // of validateCreateBuilding).
+  if (r.geofenceRadiusM !== undefined) out.geofenceRadiusM = result.geofenceRadiusM;
   return out;
 }
 
@@ -208,6 +247,12 @@ function serializeBuilding(b: typeof schema.buildings.$inferSelect, areas: Array
     // it via a batched lookup against building_templates).
     templateSegment: b.templateSegment ?? null,
     notes: b.notes,
+    // v2 M3.5 Task #7 — geofence radius (meters). The /app/buildings/:id
+    // page reads this for the Geofence section + the office uses it
+    // when editing.
+    geofenceRadiusM: b.geofenceRadiusM,
+    lat: b.lat,
+    lng: b.lng,
     areas: areas.map(serializeArea),
     createdAt: b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
     updatedAt: b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt,
@@ -294,6 +339,11 @@ buildings.post('/', async (c) => {
     // Level 2 / LLM-SHIFT-PLAN.md: building-layout template. Nullable.
     templateSegment: body.templateSegment ?? null,
     notes: body.notes ?? null,
+    // v2 M3.5 Task #7 — geofence_radius_m (default 200m if not
+    // provided; the column's NOT NULL DEFAULT 200 covers the
+    // "not provided" case but we set it explicitly here so the
+    // shape matches the validator's typed shape).
+    geofenceRadiusM: body.geofenceRadiusM ?? 200,
     createdAt: now,
     updatedAt: now,
   });
@@ -384,6 +434,9 @@ buildings.patch('/:id', async (c) => {
     }
   }
   if (body.notes !== undefined) updates.notes = body.notes;
+  // v2 M3.5 Task #7 — geofence_radius_m (validated above: 0 =
+  // disabled, 50-1000 = enabled, anything else = 400).
+  if (body.geofenceRadiusM !== undefined) updates.geofenceRadiusM = body.geofenceRadiusM;
 
   // If the template is being replaced OR the building was empty and
   // we're setting a template, (re)generate the areas from the

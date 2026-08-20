@@ -69,11 +69,13 @@ describe('H5.2.1 — sp.ts publishes jobId = a.jobId (schedule entry ID, not ass
     const nextHandlerIdx = SP_TS.indexOf('spAuth.', clockInIdx + 1);
     const handlerEnd = nextHandlerIdx > 0 ? nextHandlerIdx : SP_TS.length;
     const handlerBody = SP_TS.substring(clockInIdx, handlerEnd);
-    expect(handlerBody).toMatch(/payload:\s*\{\s*jobId:\s*a\.jobId/);
+    expect(handlerBody).toMatch(/payload:\s*\{\s*timeEntryId:\s*a\.jobId/);
     // The H5.2 v1 spec used `jobId: assignmentId`. The H5.2.1
-    // fix changes it to `jobId: a.jobId`. The handler body
-    // must NOT contain the old `jobId: assignmentId` literal
-    // (which would be a regression).
+    // fix changes it to `timeEntryId: a.jobId` (the schedule
+    // entry ID, which is the same value `a.jobId` already
+    // contains — the SP system's `jobId` IS the schedule entry's
+    // id, not the assignment's). The handler body must NOT
+    // contain the old `jobId: assignmentId` literal either.
     expect(handlerBody).not.toMatch(/jobId:\s*assignmentId/);
   });
 
@@ -83,7 +85,7 @@ describe('H5.2.1 — sp.ts publishes jobId = a.jobId (schedule entry ID, not ass
     const nextHandlerIdx = SP_TS.indexOf('spAuth.', clockOutIdx + 1);
     const handlerEnd = nextHandlerIdx > 0 ? nextHandlerIdx : SP_TS.length;
     const handlerBody = SP_TS.substring(clockOutIdx, handlerEnd);
-    expect(handlerBody).toMatch(/payload:\s*\{\s*jobId:\s*a\.jobId/);
+    expect(handlerBody).toMatch(/payload:\s*\{\s*timeEntryId:\s*a\.jobId/);
     expect(handlerBody).not.toMatch(/jobId:\s*assignmentId/);
   });
 });
