@@ -142,10 +142,25 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       //     capability (owner + admin only); new 'org_features_updated'
       //     realtime event; 24 source-read lock-in tests in
       //     v2-m3-5-team-settings.test.ts)
+      //   - 0.10.18 after M3.5 §1.7 Task #7 Maps handoff (Start
+      //     route button on the dispatch day-view entry card +
+      //     the crew app sticky bar + the entry popup header;
+      //     the per-crew button fetches GET /api/schedule/route
+      //     ?crewUserId=...&date=..., the server returns the
+      //     day's ordered stops (lat/lng from the geocode cron's
+      //     buildings table) + the device-appropriate URL via the
+      //     pure lib/maps-handoff.ts builder — Google Maps for
+      //     desktop/Android (api=1+waypoints format), Apple Maps
+      //     for iOS (maps://?daddr=); Q10 fallback chain locked
+      //     2026-08-19; the URL is built server-side so the client
+      //     bundle stays small; 39 source-read lock-in tests in
+      //     v2-m3-5-maps-handoff.test.ts; no schema migration —
+      //     the lat/lng columns on buildings were added by the
+      //     M3.5 Task #2 geocode cron prep)
       //
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.17');
+      expect(packageJson.version).toBe('0.10.18');
     });
   });
 
