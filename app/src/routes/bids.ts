@@ -639,19 +639,25 @@ bids.post('/', async (c) => {
   const org = c.get('org');
   const now = new Date();
 
-  // v3 propagation (2026-08-19) — enforce the per-tier bid cap
-  // (TIER-AUDIT.md §2.1 row 38 + TIER-LIMITS.md). Free=10/mo,
-  // Solo=25/mo, Pro=75/mo, Business=200/mo, Corporate=unlimited.
-  // The cap is PER CALENDAR MONTH (UTC), counting ALL bids
-  // (drafts + sent + viewed + won + lost + cancelled). The cap
-  // uses the EFFECTIVE tier (natural + free_tier_override) so
-  // internal TidySuite team accounts get the right limit. Returns
-  // 402 with the current/limit so the UI can surface "You've used
-  // X of Y bids this month on the <tier> tier. Upgrade for more."
+  // v4 propagation (PRICING-V4.md, 2026-08-21) — the per-tier
+  // bid cap is RETIRED on every paid tier. Free keeps the
+  // 10-bids/mo cap as the conversion lever (a Free operator
+  // who hits 10 bids/mo sees the 402 `cap_reached` toast and
+  // upgrades to Solo for $19). Paid tiers are uncapped on bids
+  // (the only cap that survives v4 is the user count, enforced
+  // on the team-invite accept path in `routes/team.ts`).
+  //
+  // We still call `getOrgEffectiveTier` here because it's the
+  // canonical way to resolve the org's tier (and the call is
+  // also used by the rest of the route handler below). The
+  // Free-only `enforceTierCap` call is gated on `tier === 'free'`
+  // so paid tiers skip the COUNT(*) + the cap check entirely.
   const tier = await getOrgEffectiveTier(db, org.id);
-  const cap = await enforceTierCap(db, org.id, tier, 'bids');
-  if (!cap.allowed) {
-    return c.json(cap.response, 402);
+  if (tier === 'free') {
+    const cap = await enforceTierCap(db, org.id, tier, 'bids');
+    if (!cap.allowed) {
+      return c.json(cap.response, 402);
+    }
   }
 
   // Resolve profile + areas (and verify the building/customer/prospect belongs to org if provided).

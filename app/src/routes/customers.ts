@@ -163,20 +163,26 @@ customers.post('/', async (c) => {
   const now = new Date();
   const id = generateId();
 
-  // v3 propagation (2026-08-19) — enforce the per-tier customer
-  // cap (TIER-AUDIT.md §2.1 row 38 + TIER-LIMITS.md). Free=15,
-  // Solo=20, Pro=50, Business=150, Corporate=unlimited. The cap
-  // is LIFETIME (not per-month) — once an org creates 15 customers
-  // on Free, they're at the cap until they upgrade or delete.
-  // The cap uses the EFFECTIVE tier (natural + free_tier_override)
-  // so internal TidySuite team accounts with an override get the
-  // right limit. Returns 402 with the current/limit so the UI
-  // can surface "You've used X of Y customers on the <tier> tier.
-  // Upgrade to add more."
+  // v4 propagation (PRICING-V4.md, 2026-08-21) — the per-tier
+  // customer cap is RETIRED on every paid tier. Free keeps the
+  // 15-customer lifetime cap as the conversion lever (a Free
+  // operator who hits 15 customers sees the 402 `cap_reached`
+  // toast and upgrades to Solo for $19). Paid tiers are
+  // uncapped on customers (the only cap that survives v4 is
+  // the user count, enforced on the team-invite accept path
+  // in `routes/team.ts`).
+  //
+  // We still call `getOrgEffectiveTier` here because it's
+  // the canonical way to resolve the org's tier (and the call
+  // is also used by the rest of the route handler below). The
+  // Free-only `enforceTierCap` call is gated on `tier === 'free'`
+  // so paid tiers skip the COUNT(*) + the cap check entirely.
   const tier = await getOrgEffectiveTier(db, org.id);
-  const cap = await enforceTierCap(db, org.id, tier, 'customers');
-  if (!cap.allowed) {
-    return c.json(cap.response, 402);
+  if (tier === 'free') {
+    const cap = await enforceTierCap(db, org.id, tier, 'customers');
+    if (!cap.allowed) {
+      return c.json(cap.response, 402);
+    }
   }
 
   await db.insert(schema.customers).values({

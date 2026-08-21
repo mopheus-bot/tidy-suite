@@ -356,12 +356,16 @@ describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
     // (mobile menu rebuild — hamburger trigger + expandable-
     // category <details> overlay + new src/lib/mobile-menu.ts
     // module; replaces the v0.7.8 slide-in drawer).
+    // v0.10.31 PRICING-V4 canonical spec doc (docs-only).
+    // v0.10.32 v4.1 PR-A (drop volume caps from tier-limits;
+    // Free keeps bids+customers caps as the conversion lever;
+    // paid tiers are uncapped per PRICING-V4.md §1).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.30');
+    expect(packageJson.version).toBe('0.10.32');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.30', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.30/);
+  it('the H7d.8 closeout chain test extends to 0.10.32', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.32/);
   });
 });
 
