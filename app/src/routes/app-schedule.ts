@@ -68,7 +68,7 @@ const appSchedule = new Hono<{
 
 // IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
 // `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See IA-V3.md §14.3 for the rationale.
+// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
 appSchedule.use('/', async (c, next) => {
   // IA-V3 PR-0A: pre-launch tier-gate fix (2026-08-14). Same
   // pattern as app-customers-schedule.ts — read the session from

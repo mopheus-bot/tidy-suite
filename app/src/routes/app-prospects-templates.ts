@@ -1,7 +1,7 @@
 /**
  * /app/prospects/templates — V3 Prospects > Bid Templates.
  *
- * Per IA-V3.md §3.2 + §9.5 PR-E (2026-08-14): the V3 surfaces
+ * Per archive/IA-V3.md §3.2 + §9.5 PR-E (2026-08-14): the V3 surfaces
  * for bid templates. Lists the org's bid templates (per
  * bid_templates in src/db/schema.ts) and lets the user create a
  * new one via the V3 popup pattern (`?new=1`).
@@ -30,7 +30,7 @@ const appProspectsTemplates = new Hono<{
 
 // IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
 // `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See IA-V3.md §14.3 for the rationale.
+// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
 appProspectsTemplates.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');

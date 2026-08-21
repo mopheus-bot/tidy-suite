@@ -67,7 +67,7 @@ import { schedule } from './routes/schedule';
 // IA-V3 PR-C (2026-08-14): the V2 /app/team/schedule week view
 // splits into two V3 surfaces (Customers > Schedule + Team >
 // Dispatch). The V2 routes are killed in this PR; the V2→V3
-// smart-redirect for /app/team/schedule (per IA-V3.md §7.2.1)
+// smart-redirect for /app/team/schedule (per archive/IA-V3.md §7.2.1)
 // lives in the redirect block below.
 import appSchedule from './routes/app-schedule';
 import appCrew from './routes/app-crew';
@@ -105,13 +105,13 @@ import appProspects from './routes/app-prospects';
 // The V2 invoice list at `/app/outbound/invoices` moves to
 // `/app/customers/invoices`; the V2 invoice detail at
 // `/app/outbound/invoices/:id` is killed (the V3 popup pattern
-// is the only detail path). See IA-V3.md §9.5 PR-D + §14.5.
+// is the only detail path). See archive/IA-V3.md §9.5 PR-D + §14.5.
 import appCustomersInvoices from './routes/app-customers-invoices';
 import appCustomersComms from './routes/app-customers-comms';
 import appProspectsComms from './routes/app-prospects-comms';
 // IA-V3 PR-E (2026-08-14): the last 3 V3 sub-tab surfaces ship
 // here. Bid Templates, Building Templates, and a Contracts
-// stub (per IA-V3.md §9.5). The "Crews" subtab stays flagged
+// stub (per archive/IA-V3.md §9.5). The "Crews" subtab stays flagged
 // `future: true` — no crews data model yet (deferred to v2 M1).
 import appProspectsTemplates from './routes/app-prospects-templates';
 import appCustomersBuildingTemplates from './routes/app-customers-building-templates';
@@ -147,7 +147,7 @@ import appTeamCrews from './routes/app-team-crews';
 // the invite + deactivate).
 import appTeamServiceProviders from './routes/app-team-service-providers';
 // IA-V3 PR-B (2026-08-14): the V3 Prospects + Customers Overview
-// pages. These are the new section-home pages per IA-V3.md §2.
+// pages. These are the new section-home pages per archive/IA-V3.md §2.
 import appProspectsOverview from './routes/app-prospects-overview';
 import appCustomersOverview from './routes/app-customers-overview';
 // Dashboard v2 (DASHBOARD-V2.md §PR 1) — the data layer + widget API.
@@ -445,11 +445,11 @@ app.route('/api/schedule', schedule);
 // /app/team/schedule splits into two V3 surfaces — Customers >
 // Schedule (/app/customers/schedule) and Team > Dispatch
 // (/app/team/dispatch). Both render the same `schedule_entries`
-// data; the popup pattern (per IA-V3.md §3, §7.1) handles detail
+// data; the popup pattern (per archive/IA-V3.md §3, §7.1) handles detail
 // (?entry=:id) + create (?new=1) on the list page.
 // The V2 /app/team/schedule, /app/team/schedule/new, and
 // /app/team/schedule/:id routes are KILLED in this PR. The
-// V2→V3 smart-redirect (per IA-V3.md §7.2.1) lives in the
+// V2→V3 smart-redirect (per archive/IA-V3.md §7.2.1) lives in the
 // redirect block below: /app/team/schedule redirects based on
 // ?customer_id (→ /app/customers/schedule) or ?crew_id (→
 // /app/team/dispatch), defaulting to the customer view.
@@ -589,7 +589,7 @@ app.route('/app/prospects/comms', appProspectsComms);
 // IA-V3 PR-E (2026-08-14): the last 3 NEW V3 surfaces + the
 // Contracts stub. Bid Templates + Building Templates are real
 // (per-org and global seed respectively); Contracts is a
-// "Coming in v2 M1" stub. See IA-V3.md §9.5 PR-E for the spec.
+// "Coming in v2 M1" stub. See archive/IA-V3.md §9.5 PR-E for the spec.
 app.route('/app/prospects/templates', appProspectsTemplates);
 app.route('/app/customers/building-templates', appCustomersBuildingTemplates);
 app.route('/app/customers/contracts', appCustomersContracts);
@@ -598,7 +598,7 @@ app.route('/app/customers/contracts', appCustomersContracts);
 // IA-V3 PR-B (2026-08-14): /app/team is the Team Overview. The
 // V2 members + invites page moved to /app/team/roster (mounted
 // below). The V2→V3 redirect for /app/team → /app/team/roster
-// is NOT shipped (per IA-V3.md §9.5.1) — the route at /app/team
+// is NOT shipped (per archive/IA-V3.md §9.5.1) — the route at /app/team
 // IS the Overview now, so the V2 URL is repurposed. V2 users
 // who bookmarked /app/team for the members page navigate to
 // /app/team/roster (linked from the Overview's "View roster" CTA).
@@ -660,7 +660,7 @@ app.route('/app/team/crews', appTeamCrews);
 app.route('/app/team/service-providers', appTeamServiceProviders);
 
 // IA-V3 PR-B (2026-08-14): the V3 Prospects + Customers Overview
-// pages. These are the new section-home pages per IA-V3.md §2.
+// pages. These are the new section-home pages per archive/IA-V3.md §2.
 app.route('/app/prospects', appProspectsOverview);
 app.route('/app/customers', appCustomersOverview);
 
@@ -668,7 +668,7 @@ app.route('/app/customers', appCustomersOverview);
 //
 // The V0→V2 redirects that landed in PR 2 (Pipeline tab) and PR 4
 // (M3 mounts) have been UPDATED in IA-V3 PR 0 to point at V3 paths
-// (per docs/IA-V3.md §7.2). The redirect is always 301 (permanent)
+// (per docs/archive/IA-V3.md §7.2). The redirect is always 301 (permanent)
 // so the browser caches it for future visits. No DB query, no
 // template render — pure header + Location response.
 //
@@ -739,12 +739,12 @@ app.get('/app/bids', (c) => navRedirect(c, '/app/prospects/bids'));
 // chat for paid). The bid popup is view-only (per lib/bid-popup.ts
 // — the bid builder is too complex for a popup, so the create
 // flow stays at the path-based generator + /new route). The V3
-// popup-pattern spec (IA-V3.md §3) calls for ?new=1, but the
+// popup-pattern spec (archive/IA-V3.md §3) calls for ?new=1, but the
 // bid entity doesn't support it (supportsCreate: false), so
 // the create flow goes to the generator.
 app.get('/app/bids/new', (c) => navRedirect(c, '/app/prospects/bids/generator'));
 // /app/bids/:id → /app/prospects/bids?bid=:id (V3 popup pattern —
-// IA-V3.md §3, §7.1, §14.7a). The entity-popup script reads the
+// archive/IA-V3.md §3, §7.1, §14.7a). The entity-popup script reads the
 // ?bid=<id> query param and opens the shared bid popup
 // (lib/bid-popup.ts). The popup is the canonical V3 view for
 // bid detail; the path-based /:id route stays live as the
@@ -822,13 +822,13 @@ app.get('/app/buildings', (c) => navRedirect(c, '/app/customers/list'));
 // shape, V3 target. The list page reads ?building and surfaces a
 // "This building is now inside a customer page" banner (the V3
 // customers list page will read this same query param — see
-// IA-V3.md §7.2 for the spec).
+// archive/IA-V3.md §7.2 for the spec).
 app.get('/app/buildings/:id', (c) =>
   navRedirect(c, '/app/customers/list', { replaceQuery: `building=${c.req.param('id')}` })
 );
 
 // ----- IA-V3 PR-0A (2026-08-14): V2 → V3 URL redirects (retroactive
-// close of §9.5.1). Per IA-V3.md §9.5.1, the V2→V3 redirects were
+// close of §9.5.1). Per archive/IA-V3.md §9.5.1, the V2→V3 redirects were
 // supposed to ship in PR-A (kills /app/pipeline/*), PR-B (kills
 // /app/team, /app/import, /app/pipeline/profiles), and the rest
 // in later PRs. PR-A through PR-E shipped without installing the
@@ -843,7 +843,7 @@ app.get('/app/buildings/:id', (c) =>
 // /app/prospects/bids/:id, /app/customers/list) because the V2
 // handlers mounted at the V3 paths use internal /, /new, /:id
 // sub-paths. The V3 popup pattern (?bid=:id, ?customer=:id,
-// ?new=1) is the IA-V3.md spec, but adopting it here would
+// ?new=1) is the archive/IA-V3.md spec, but adopting it here would
 // require re-rendering the list pages to read the query params
 // for detail/create state. The path-based redirect is the
 // no-rebuild shortcut — same destination page, just via the V2
@@ -870,7 +870,7 @@ app.get('/app/pipeline/bids/workspace', (c) => navRedirect(c, '/app/prospects/bi
 // page (V2 appBidChat) moved to the V3 path.
 app.get('/app/pipeline/bids/chat', (c) => navRedirect(c, '/app/prospects/bids/chat'));
 // /app/pipeline/bids/:id → /app/prospects/bids?bid=<id> (V3
-// popup pattern — IA-V3.md §3, §7.1, §14.7a). The entity-popup
+// popup pattern — archive/IA-V3.md §3, §7.1, §14.7a). The entity-popup
 // script reads the ?bid=<id> query param and opens the shared
 // bid popup (lib/bid-popup.ts). The popup is the canonical V3
 // view; the path-based /:id route stays live as the "View full
@@ -910,7 +910,7 @@ app.get('/app/import', (c) => navRedirect(c, '/app/prospects/import'));
 // surface). Per IA-V3, the schedule SPLIT into Customers > Schedule
 // (when visits happen) + Team > Dispatch (which crew is assigned).
 // The legacy /app/schedule/* URL 301s to /app/customers/schedule
-// (the customer-context default per IA-V3.md §7.2.1 — the smart
+// (the customer-context default per archive/IA-V3.md §7.2.1 — the smart
 // redirect logic based on ?customer_id / ?crew_id lives at the
 // V2 /app/team/schedule redirect in PR-C, not here, because
 // /app/schedule has no V2 query param to disambiguate from).
@@ -925,7 +925,7 @@ app.get('/app/timesheet', (c) => navRedirect(c, '/app/team/timesheet'));
 app.get('/app/timesheet.csv', (c) => navRedirect(c, '/app/team/timesheet.csv'));
 
 // ----- IA-V3 PR-C (2026-08-14): V2 /app/team/schedule → V3 split
-// (smart-redirect per IA-V3.md §7.2.1).
+// (smart-redirect per archive/IA-V3.md §7.2.1).
 //
 // The V2 /app/team/schedule route is KILLED in this PR. The
 // smart-redirect disambiguates based on URL query params (the
@@ -981,13 +981,13 @@ app.get('/app/team/schedule', (c) => {
 });
 
 // /app/team/schedule/new — always → /app/customers/schedule?new=1
-// (default to customer context per IA-V3.md §7.2).
+// (default to customer context per archive/IA-V3.md §7.2).
 app.get('/app/team/schedule/new', (c) =>
   navRedirect(c, '/app/schedule', { replaceQuery: 'new=1' })
 );
 
 // /app/team/schedule/:id — always → /app/customers/schedule?entry=:id
-// (default to customer context per IA-V3.md §7.2). The :id is a
+// (default to customer context per archive/IA-V3.md §7.2). The :id is a
 // 32-char lowercase hex (the generateId() UUID format). The regex
 // constraint matches PR-0's hotfix convention (see §14.1) so V3
 // path segments (e.g. /app/team/schedule/new — wait, 'new' is

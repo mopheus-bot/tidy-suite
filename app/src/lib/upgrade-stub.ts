@@ -11,7 +11,7 @@
  * page's renderShell call, so the user sees their org name + tier
  * context in the surrounding chrome.
  *
- * **Tier taxonomy (locked per docs/IA-V3.md):**
+ * **Tier taxonomy (locked per docs/archive/IA-V3.md):**
  *   - free       (default for new orgs)
  *   - solo       ($24/mo, base paid)
  *   - pro        ($59/mo)

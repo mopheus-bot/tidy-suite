@@ -6,7 +6,7 @@
  * activity in the system, computed on-the-fly when the user
  * opens the bell drawer.
  *
- * The event sources (per IA-V3.md §1.3.1):
+ * The event sources (per archive/IA-V3.md §1.3.1):
  *
  *   v1 (PR-G, shipped 2026-08-14):
  *     1. bid signed (bids.status → 'won') — bids.decidedAt

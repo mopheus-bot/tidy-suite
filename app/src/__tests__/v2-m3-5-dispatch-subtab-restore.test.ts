@@ -2,7 +2,7 @@
  * v2 M3.5 (2026-08-20) — Team > Dispatch subtab + active-subtab
  * matching on /app/schedule?view=day.
  *
- * Per IA-V3.md §3.2 + §9.5 PR-C, the V3 schedule surfaces split into
+ * Per archive/IA-V3.md §3.2 + §9.5 PR-C, the V3 schedule surfaces split into
  * two pages:
  *   - /app/customers/schedule (when visits happen, day-grouped)
  *   - /app/team/dispatch (which crew is assigned, crew-grouped)

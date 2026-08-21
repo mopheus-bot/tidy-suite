@@ -7,7 +7,7 @@
  * canonical.
  *
  * V3 (IA-V3 PR 0 + PR-0A, 2026-08-14): the V2→V3 redirect map per
- * docs/IA-V3.md §7.2. The legacy URLs now 301 DIRECTLY to the V3
+ * docs/archive/IA-V3.md §7.2. The legacy URLs now 301 DIRECTLY to the V3
  * canonical (single hop — no chain through V2 paths). V3 paths:
  *   - /app/customers       → /app/customers/list
  *   - /app/customers/:id   → /app/customers/list?customer=:id (popup)
@@ -37,7 +37,7 @@
  * The V2 paths (/app/pipeline/*, /app/outbound/*, /app/team/schedule,
  * /app/team, etc.) keep working in PR-0 — their V2→V3 redirects ship
  * in the same PR that kills each V2 route (PR-A through PR-G per
- * IA-V3.md §9.5). The "is the new canonical (NOT a 301)" tests below
+ * archive/IA-V3.md §9.5). The "is the new canonical (NOT a 301)" tests below
  * still pass because the V2 routes are still live.
  *
  * The redirect is 301 (permanent) so the browser caches it for
@@ -65,7 +65,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   // because it would loop (V0 path = V3 path = the Overview). The
   // V3 data table still lives at /app/customers/list and
   // /app/prospects/list but is reachable from the Overview
-  // (the popup pattern per IA-V3.md §3).
+  // (the popup pattern per archive/IA-V3.md §3).
   //
   // Tests: V0 /app/prospects and V0 /app/customers now return
   // 302 (auth middleware redirects unauthenticated requests to
@@ -99,7 +99,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   // (supportsCreate: false in lib/bid-popup.ts — the bid builder
   // is too complex for a popup), so the create flow goes to the
   // path-based chooser, which 302s to the workspace (free) or
-  // chat (paid). IA-V3.md §14.7a.
+  // chat (paid). archive/IA-V3.md §14.7a.
   it('GET /app/bids/new redirects 301 to /app/prospects/bids/generator (V3 chooser)', async () => {
     const res = await app.request('/app/bids/new', { method: 'GET' }, TEST_ENV);
     expect(res.status).toBe(301);
@@ -107,7 +107,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   });
 
   // /app/bids/:id → /app/prospects/bids?bid=<id> (V3 popup
-  // pattern — IA-V3.md §3, §7.1, §14.7a). The entity-popup
+  // pattern — archive/IA-V3.md §3, §7.1, §14.7a). The entity-popup
   // script reads the ?bid=<id> query param and opens the shared
   // bid popup (lib/bid-popup.ts). The popup is the canonical V3
   // view; the path-based /:id route stays live as the "View full
@@ -185,7 +185,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   });
 
   // The V2 canonical URLs were NOT redirects in PR-0; the V2→V3
-  // redirects were deferred to PR-A through PR-G per IA-V3.md §9.5.
+  // redirects were deferred to PR-A through PR-G per archive/IA-V3.md §9.5.
   // PR-0A (2026-08-14) retroactively closes that deferral: the V2
   // URLs now 301 to the V3 URLs (the V2 handlers are re-homed at
   // the V3 paths in the mount block above). The /app/team path is
@@ -296,7 +296,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   // V2 sent /app/schedule → /app/team/schedule. V3 splits the
   // schedule into Customers > Schedule (when) + Team > Dispatch
   // (who). V0 /app/schedule has no context cue, so default to
-  // customer context (per IA-V3.md §7.2.1). The V2 /app/team/schedule
+  // customer context (per archive/IA-V3.md §7.2.1). The V2 /app/team/schedule
   // smart-redirect logic (based on ?customer_id / ?crew_id) ships
   // in PR-C with the schedule split.
   it('GET /app/schedule is the canonical V3 URL (post-M3.5 PR 3, 2026-08-19 — redirects unauth to /)', async () => {
@@ -336,7 +336,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   });
 
   // ----- IA-V3 PR-C (2026-08-14): V2 /app/team/schedule → V3 split
-  // via the smart-redirect per IA-V3.md §7.2.1. The V2 route is
+  // via the smart-redirect per archive/IA-V3.md §7.2.1. The V2 route is
   // KILLED in this PR; the disambiguation logic:
   //   ?customer_id=X → /app/customers/schedule?customer=X&...rest
   //   ?crew_id=X     → /app/team/dispatch?crew=X&...rest
@@ -489,7 +489,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   });
 
   // ----- IA-V3 PR-0A (2026-08-14): V2 → V3 URL redirects (retroactive
-  // close of §9.5.1). Per IA-V3.md §9.5.1, these redirects were
+  // close of §9.5.1). Per archive/IA-V3.md §9.5.1, these redirects were
   // supposed to ship in PR-A (kills /app/pipeline/*), PR-B (kills
   // /app/import, /app/pipeline/profiles), and the rest in later
   // PRs. PR-A through PR-E shipped without installing them. PR-0A
@@ -501,7 +501,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   // /app/prospects/bids/:id, /app/customers/list) because the V2
   // handlers mounted at the V3 paths use internal /, /new, /:id
   // sub-paths. The V3 popup pattern (?bid=:id, ?customer=:id,
-  // ?new=1) is the IA-V3.md spec, but adopting it here would
+  // ?new=1) is the archive/IA-V3.md spec, but adopting it here would
   // require re-rendering the list pages. The path-based redirect
   // is the no-rebuild shortcut — same destination page, just via
   // the V2 path shape.

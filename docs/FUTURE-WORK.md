@@ -3,7 +3,7 @@
 > **Status (2026-08-15):** PLAN. This doc captures the work that's NOT in the H0-H10 scope (per [`DB-HARDEN.md`](./DB-HARDEN.md)) but is part of the v2 roadmap + post-launch strategy. Includes the 6 gaps identified during the pre-launch review, the 2 future-milestone docs that need to be written before M2 and M4, and the trigger for the post-launch revenue review.
 >
 > **Author:** Morgan Getkin (with user direction 2026-08-15).
-> **Supersedes:** the v2 M2+ "what's next" notes that were scattered across IA-V3.md, V2-PLAN.md, and the per-H docs. This doc is the umbrella for future scope.
+> **Supersedes:** the v2 M2+ "what's next" notes that were scattered across archive/IA-V3.md, V2-PLAN.md, and the per-H docs. This doc is the umbrella for future scope.
 > **Pairs with:** [`DB-HARDEN.md`](./DB-HARDEN.md) (H0-H10 — the foundation layer); [`V2-PLAN.md`](./archive/2026-08-closed-sessions/V2-PLAN.md) (M0-M5 — the feature layer); [`RBAC.md`](./RBAC.md), [`TIER-AUDIT.md`](./TIER-AUDIT.md), [`UI-UX-ROADMAP.md`](./UI-UX-ROADMAP.md), [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (the canonical specs that all future work builds on); [`MARKETING-REFRESH.md`](./MARKETING-REFRESH.md) and [`AEO-SEO-STRATEGY.md`](./AEO-SEO-STRATEGY.md) (the marketing + acquisition strategy that runs in parallel with the engineering work).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** INTERNAL — not for client distribution.

@@ -1,7 +1,7 @@
 /**
  * /app/customers/building-templates — V3 Customers > Building Templates.
  *
- * Per IA-V3.md §3.2 + §9.5 PR-E (2026-08-14): the V3 surface
+ * Per archive/IA-V3.md §3.2 + §9.5 PR-E (2026-08-14): the V3 surface
  * for the global building-template library. Building templates
  * are SEED data, not per-org (per LLM-SHIFT-PLAN.md §Level 2
  * and the doc comment on `app/src/routes/building-templates.ts`).
@@ -35,7 +35,7 @@ const appCustomersBuildingTemplates = new Hono<{
 
 // IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
 // `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See IA-V3.md §14.3 for the rationale.
+// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
 appCustomersBuildingTemplates.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');

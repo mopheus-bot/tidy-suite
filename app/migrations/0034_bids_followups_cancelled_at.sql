@@ -5,7 +5,7 @@
 
 -- Migration 0034: Add `cancelled_at` column to `bids_followups` (PR-F, 2026-08-14)
 --
--- Per IA-V3.md §5.5 + §14.7 (PR-F — Conversion gap fixes), the prospect
+-- Per archive/IA-V3.md §5.5 + §14.7 (PR-F — Conversion gap fixes), the prospect
 -- → customer conversion left follow-up emails orphaned: when a bid was
 -- won, the cron `processStaleBids()` (which filters by `bid.status IN
 -- ('sent', 'viewed')`) would skip a bid only if the PATCH /api/bids/:id/

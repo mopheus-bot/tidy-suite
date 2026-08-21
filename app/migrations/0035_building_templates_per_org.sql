@@ -1,6 +1,6 @@
 -- Migration 0035: Per-org building templates (v0.7.7, 2026-08-14)
 --
--- Per IA-V3.md §15.2 polish list (item §14.7d "Per-org building templates")
+-- Per archive/IA-V3.md §15.2 polish list (item §14.7d "Per-org building templates")
 -- the v0.7.3 POST /api/building-templates creates GLOBAL templates —
 -- they appear in every org's dropdown. To support per-org templates
 -- (orgs customizing their own segment presets without affecting the

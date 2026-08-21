@@ -308,7 +308,7 @@ Full plan in `docs/DESIGN.md` §10a. Three paths on a spectrum:
 
 ## Out of scope (v0.9 — V3 topnav + surfaces live)
 
-**Done (V3 launch + 8 polish deploys, 2026-08-14 — see `docs/IA-V3.md` §14 + §15 for the full deploy log):**
+**Done (V3 launch + 8 polish deploys, 2026-08-14 — see `archive/2026-08-closed-sessions/IA-V3.md` §14 + §15 for the full deploy log):**
 - [x] PR-0: V0→V3 single-hop redirects (Worker `d5ec0e79`, deployed 2026-08-14 04:32 EDT)
 - [x] PR-A: V3 topnav (Worker `6fecdac8`, deployed 2026-08-14 00:52 EDT) — Tidy monogram + 4 parent tabs + 3 hover-popups (21 subtabs) + bell + search (disabled) + avatar dropdown. Hamburger + pill bar killed.
 - [x] PR-A hotfix: hover-popup show + keep-open + instant-close (Workers `534a1d3c` / `8436f39f` / `43078743` / `0900d220`)
@@ -473,7 +473,7 @@ The `.cream-card` parent + N `.cream-card-sm` children pattern is for the **3 Ov
 - `/app/team` (Team Overview, v0.7.10) — 1 parent + 3 cream-card-sm (Team / Recent members / Crew + dispatch)
 - `/app/team/crews` (Crews, v2 M1 PR3.6, 2026-08-15) — 1 parent wrapping "This week" stats (cream-card-sm) + "Your crews" section (inline). Per user direction 2026-08-14 23:59.
 
-**Do NOT add this pattern to any other page** (the list pages, the bid detail, the entity popups, etc.) without explicit user sign-off. Each of those pages has its own on-brand structure that works. The v0.7.10 + v0.7.11 + v0.7.12 churn (see the `## Tidy V3 route ↔ file convention` section + the IA-V3.md §15 timeline) is the lesson: the user wants the cream-card pattern on these 4 pages and nothing else unless they say otherwise.
+**Do NOT add this pattern to any other page** (the list pages, the bid detail, the entity popups, etc.) without explicit user sign-off. Each of those pages has its own on-brand structure that works. The v0.7.10 + v0.7.11 + v0.7.12 churn (see the `## Tidy V3 route ↔ file convention` section + the archive/IA-V3.md §15 timeline) is the lesson: the user wants the cream-card pattern on these 4 pages and nothing else unless they say otherwise.
 
 ## Tidy V3 route ↔ file convention (locked 2026-08-14, v0.7.10 mistake)
 

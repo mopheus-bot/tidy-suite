@@ -1,7 +1,7 @@
 /**
  * /app/prospects/comms — V3 Prospects > Communications.
  *
- * Per IA-V3.md §3.2 + §9.5 PR-D (2026-08-14): the V2 Outbound tab
+ * Per archive/IA-V3.md §3.2 + §9.5 PR-D (2026-08-14): the V2 Outbound tab
  * (`/app/outbound`) was a combined pre-sale + post-sale email log.
  * V3 splits it into two V3 surfaces:
  *   - `/app/prospects/comms` — pre-sale emails (filtered by prospectId, this file)
@@ -14,7 +14,7 @@
  * invoice_reminder, welcome) that went to a customer show in
  * Customer Comms, not here.
  *
- * The popup pattern (per IA-V3.md §3, §7.1) doesn't apply here —
+ * The popup pattern (per archive/IA-V3.md §3, §7.1) doesn't apply here —
  * email_log rows are read-only event records, not editable
  * entities. The list is the whole experience.
  *
@@ -37,7 +37,7 @@ const appProspectsComms = new Hono<{
 
 // IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
 // `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See IA-V3.md §14.3 for the rationale.
+// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
 appProspectsComms.use('/', async (c, next) => {
   const user = c.get('user');
   if (!user) return c.redirect('/');

@@ -2,7 +2,7 @@
  * IA-V3 PR-B (2026-08-14) + v2 M1 PR1c (2026-08-14) — Team
  * Overview at `/app/team`.
  *
- * Per IA-V3.md §2 + V2-M1.md §1: the Team Overview is the
+ * Per archive/IA-V3.md §2 + V2-M1.md §1: the Team Overview is the
  * section home for the Team flow (people + timekeeping +
  * dispatch). It's a curated landing page (NOT user-customizable
  * — that's the Dashboard at `/app`). The page shows:
