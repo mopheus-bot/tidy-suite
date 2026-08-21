@@ -439,8 +439,8 @@ describe('M3.5 §5.2 / §6 Task #8 — mobile-first + install hint', () => {
 // §11. Version bump
 // =============================================================================
 
-describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.24', () => {
-  it('package.json version is bumped to 0.10.27', () => {
+describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.28', () => {
+  it('package.json version is bumped to 0.10.28', () => {
     // The entire-header-is-the-link fix is the 0.10.24 milestone
     // (the partial-wrap link from v0.10.23 was wrong — the badge
     // was outside the link; v0.10.24 wraps the entire header
@@ -450,11 +450,18 @@ describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.24', () => {
     // jump-to-date + highlight_entry glow), the /app/buildings/:id
     // UI for geofence_radius_m, and the 7-year job_photo retention
     // cron (status='expired' widening).
+    // v0.10.26 QA-pass fixes (marketing pages <nav> + /app/
+    // redirect + Team Settings natural tier).
+    // v0.10.27 M3.5 polish layer consolidation (the 2026-08-21
+    // ship that captures the v0.10.25 source that was stranded in
+    // the working tree).
+    // v0.10.28 desktop refinement PR-1 (Safari popup overflow
+    // guard + topbar horizontal-fit guards).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.27');
+    expect(packageJson.version).toBe('0.10.28');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.27', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.25/);
+  it('the H7d.8 closeout chain test extends to 0.10.28', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.28/);
   });
 });

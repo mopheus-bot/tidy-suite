@@ -347,6 +347,19 @@ a:hover { color: var(--terra-deep); }
   outline-offset: 3px;
 }
 
+/* v0.10.28 (2026-08-21) — last-resort horizontal-scroll guard.
+ * Some pages (the bid builder 2-col grid, the schedule 7-day
+ * column grid, the aging-buckets 3-col grid) can produce
+ * horizontal overflow at narrow viewports during animations
+ * or before their @media (max-width: 920px) fallback fires at
+ * the 880px seam. body overflow-x: hidden prevents the
+ * horizontal scrollbar from appearing. Vertical overflow
+ * (page-level scroll) is unaffected — only horizontal is
+ * hidden. This is the standard CSS pattern for preventing
+ * layout-induced horizontal scroll without breaking the
+ * page's natural vertical scroll. */
+body { overflow-x: hidden; }
+
 /* Shell */
 .shell { max-width: 1080px; margin: 0 auto; padding: 48px 32px 64px; }
 .shell-narrow { max-width: 720px; margin: 0 auto; padding: 48px 32px 64px; }
@@ -7921,12 +7934,42 @@ ${appFooterCss()}
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   gap: 24px;
+  /* v0.10.28 (2026-08-21) — last-resort horizontal guard. The
+   * .topbar-left has flex: 1 1 auto + min-width: 0 so the parent
+   * tabs shrink to fit; the .topbar-right has flex-shrink: 0 so
+   * the 5-icon cluster stays at its 280px floor. If anything
+   * still overflows (a future icon, an unanticipated wrap),
+   * overflow-x: hidden prevents the horizontal scrollbar. */
+  overflow-x: hidden;
 }
 .topbar-v3 .topbar-left {
   display: flex; align-items: center; gap: 24px; min-width: 0;
+  /* v0.10.28 (2026-08-21) — let the left side take all remaining
+   * space after the right-side cluster. Without flex: 1 1 auto,
+   * the .topbar-left only takes its content's natural width and
+   * the right-side cluster's 280px would clip into the parent
+   * tab labels at 769-960px. With flex: 1 1 auto, the parent
+   * tabs shrink via min-width: 0 + white-space: nowrap. */
+  flex: 1 1 auto;
 }
 .topbar-v3 .topbar-right {
   display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+}
+
+/* v0.10.28 (2026-08-21) — condensed topbar at 769-880px. Above
+ * 880px the desktop topbar has plenty of room (right-side cluster
+ * ~280px + 4 parent tabs at 14px monospace each ~100px = ~720px,
+ * plus monogram + padding = ~800px). At 769-880px (the seam
+ * between desktop-topbar and mobile-drawer), the 4 tabs don't
+ * quite fit: "Communications" wraps or clips. Tighten the
+ * parent-tab font to 13px + padding to 12px so the 4 tabs fit
+ * cleanly. The mobile drawer at ≤768px has its own override
+ * (below) — this 880px breakpoint only affects the narrow-
+ * desktop range. */
+@media (max-width: 880px) {
+  .topbar-v3 { padding: 8px 16px; gap: 12px; }
+  .topbar-v3 .topbar-left { gap: 12px; }
+  .topbar-v3 .parent-tab { padding: 0 12px; font-size: 13px; height: 40px; }
 }
 
 /* Tidy monogram — the "T" letter on the far left. Replaces the V2
@@ -8068,6 +8111,19 @@ ${appFooterCss()}
     0 2px 6px rgba(0, 0, 0, 0.25);
   z-index: 1000;
   font-family: 'Inter', system-ui, sans-serif;
+  /* v0.10.28 (2026-08-21) — Safari popup overflow guard. The
+   * popup is positioned at top: 100% of the parent tab, so it
+   * grows downward. In Safari the subtab descriptions wrap to
+   * 2-3 lines (Inter 13px @ ~14px tall × 280-320px width fits
+   * ~28 chars/line; the 7-9 subtab descriptions are 50-90 chars),
+   * so each row grows to 60-72px and the popup reaches 450-700px.
+   * Without these 3 rules, the popup overflows off the bottom of
+   * the viewport with no scrollbar — the bottom 2-3 subtabs become
+   * unreachable. The 64px topbar-height subtraction keeps the
+   * popup anchored to the topbar (it sits below the tab). */
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .parent-popup-section {
   font-family: ui-monospace, 'JetBrains Mono', monospace;
@@ -8152,6 +8208,21 @@ ${appFooterCss()}
   line-height: 1.4;
   color: #4a4458;
   margin-top: 3px;
+  /* v0.10.28 (2026-08-21) — Safari 2-line clamp. Safari renders
+   * the description at a wider line-width than Chrome (the
+   * Inter font metrics differ slightly), so descriptions that
+   * fit on 1 line in Chrome wrap to 2-3 lines in Safari and
+   * push each subtab row from 44px → 60-72px, overflowing the
+   * .parent-popup max-height. Clamping to 2 lines keeps every
+   * row at max ~50px in both browsers. The unprefixed property
+   * covers Chrome 120+ and Firefox 68+; Safari honors
+   * -webkit-line-clamp (Safari 16+). */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .subtab.active .subtab-desc {
   /* v0.7.6 a11y pass: solid color, AAA-compliant. */

@@ -341,22 +341,21 @@ describe('M3.5 §12.3 / §6 Task #12 — routes mounted in index.ts', () => {
 // =============================================================================
 
 describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
-  it('package.json version is bumped to 0.10.27', () => {
+  it('package.json version is bumped to 0.10.28', () => {
     // The recurring schedule is the 0.10.19 milestone; the typo-
     // preflight guard landed in 0.10.20; the crew app in 0.10.21;
     // the crews-as-columns fix in 0.10.22; the week-day-header
     // link landed in v0.10.23 (partial wrap) → v0.10.24 (entire
-    // header + standalone button removed).
-    // v0.10.25 ships the M3.5 polish layer (window-size dropdown +
-    // jump-to-date + highlight_entry glow), /app/buildings/:id UI
-    // for geofence_radius_m, and the 7-year job_photo retention
-    // cron.
+    // header + standalone button removed); v0.10.25 polish layer;
+    // v0.10.26 QA-pass fixes; v0.10.27 M3.5 polish layer
+    // consolidation; v0.10.28 desktop refinement PR-1 (Safari popup
+    // overflow guard + topbar horizontal-fit guards).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.27');
+    expect(packageJson.version).toBe('0.10.28');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.27', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.25/);
+  it('the H7d.8 closeout chain test extends to 0.10.28', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.28/);
   });
 });
 
