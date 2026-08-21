@@ -11,13 +11,18 @@
  * v2 M3.5 (2026-08-19) — Day view + drag-and-drop.
  *
  * The page now ships in TWO views:
- *   - Day view (default, 6am-10pm hourly buckets, columns = crew
- *     members, top swimlane = unassigned jobs). Drag-and-drop
- *     reassigns + time-shifts jobs. The "Unassigned" swimlane is the
- *     drag source for assigning a crew to a job.
- *   - Week view (?view=week). The pre-M3.5 look. Kept for users
- *     who prefer the at-a-glance 7-day view. No drag-and-drop on
- *     the week view (the day view is the assignment surface).
+ *   - Day view (reached via /app/schedule?view=day, the
+ *     Team > Dispatch subtab). 6am-10pm hourly buckets, columns =
+ *     one crew per column + one unassigned column at the front (per
+ *     v0.10.22 2026-08-20 update; the previous per-member layout
+ *     + top-row swimlane is preserved as a fallback when crewsForDay
+ *     isn't wired). Drag-and-drop reassigns + time-shifts jobs.
+ *     Drop on a crew column → set crewId. Drop on the unassigned
+ *     column → clear crewId.
+ *   - Week view (default, ?view=week, the customer-side summary).
+ *     7-day window with day columns + stacked entry cards. No
+ *     drag-and-drop on the week view (the day view is the
+ *     assignment surface).
  *
  * Drag-and-drop (M3.5 Task #3):
  *   - drag source: any entry card OR any unassigned job card
@@ -38,7 +43,7 @@
  * fusion — both views share the Business+ gate).
  */
 import { Hono } from 'hono';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { createAuth } from '../lib/auth';
 import * as schema from '../db/schema';
@@ -231,6 +236,25 @@ export function renderSchedulePage(opts: {
   buildings: Array<{ id: string; name: string }>;
   crewMembers: Array<{ id: string; name: string }>;
   crews: Array<{ id: string; name: string; color: string | null }>;
+  /**
+   * v0.10.22 (2026-08-20) — crews-as-columns data. One record per
+   * crew (capped at the org's crew list), with the members array
+   * embedded for the column header. Built by the GET handler via
+   * LEFT JOIN so crews with 0 members still render. The lead
+   * (first 'lead' member, else first member) is the column's
+   * primary contact for the GPS badge + Maps handoff.
+   *
+   * Optional — renderDayView falls back to a synthesized per-member
+   * shape when this is missing, so legacy tests that don't wire it
+   * still pass.
+   */
+  crewsForDay?: Array<{
+    id: string;
+    name: string;
+    color: string | null;
+    sizeOverride: number;
+    members: Array<{ id: string; name: string; role: 'lead' | 'member' }>;
+  }>;
   crewFilter: string;
   fromQuery: number | null;
   // M3.5 future polish 12.1 (2026-08-19) — extendable week view.
@@ -265,6 +289,7 @@ export function renderSchedulePage(opts: {
     view, dayMs, weekStart, weekEnd, prevWeekStart, nextWeekStart, prevDayMs, nextDayMs, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, fromQuery, weeks, highlightEntry, trial,
     orgFeatures,
+    crewsForDay,
     clockedInByUser = [],
   } = opts;
 
@@ -279,6 +304,7 @@ export function renderSchedulePage(opts: {
         dayMs, prevDayMs, nextDayMs, todayMs,
         entries, buildings, crewMembers, crews, crewFilter, weeks, highlightEntry, trial,
         orgFeatures,
+        crewsForDay,
         clockedInByUser: opts.clockedInByUser,
       })
     : renderWeekView({
@@ -315,6 +341,21 @@ function renderDayView(opts: {
   buildings: Array<{ id: string; name: string }>;
   crewMembers: Array<{ id: string; name: string }>;
   crews: Array<{ id: string; name: string; color: string | null }>;
+  /**
+   * v0.10.22 (2026-08-20) — crews-as-columns data. One record per
+   * crew, with the members array embedded for the column header.
+   * When set, the day view's column layout switches from per-member
+   * to per-crew (the M3.5 PR-C canonical shape). When unset, the
+   * legacy per-member layout is rendered (backwards compat for the
+   * existing tests that don't wire the new shape).
+   */
+  crewsForDay?: Array<{
+    id: string;
+    name: string;
+    color: string | null;
+    sizeOverride: number;
+    members: Array<{ id: string; name: string; role: 'lead' | 'member' }>;
+  }>;
   crewFilter: string;
   weeks: number;
   highlightEntry: string | null;
@@ -340,6 +381,7 @@ function renderDayView(opts: {
     dayMs, prevDayMs, nextDayMs, todayMs,
     entries, buildings, crewMembers, crews, crewFilter, trial,
     orgFeatures,
+    crewsForDay,
     clockedInByUser = [],
   } = opts;
 
@@ -358,15 +400,11 @@ function renderDayView(opts: {
   const unassignedEntries = dayEntries.filter(isUnassigned);
   const assignedEntries = dayEntries.filter((e) => !isUnassigned(e));
 
-  // Group assigned entries by crewUserId. The crewMembers list
-  // provides the column order; empty columns render a "drop here"
-  // hint.
-  const entriesByCrew = new Map<string, ScheduleEntry[]>();
-  for (const m of crewMembers) entriesByCrew.set(m.id, []);
   // v2 M3.5 Task #7 — pre-build a crewUserId → latest open time
   // entry map so renderEntryCard can look up the clock-in state
   // in O(1). The clockInByUser is keyed by userId (a crew
-  // member); the entriesByCrew is keyed by userId too.
+  // member). The entriesByCrewId + entriesByCrewUserId maps below
+  // are keyed by the column's grouping (the new shape uses crewId).
   const clockInByUserMap = new Map<string, {
     timeEntryId: string;
     buildingId: string | null;
@@ -382,11 +420,6 @@ function renderDayView(opts: {
       geofencePass: t.geofencePass,
       clockInAt: t.clockInAt,
     });
-  }
-  for (const e of assignedEntries) {
-    const list = entriesByCrew.get(e.crewUserId) ?? [];
-    list.push(e);
-    entriesByCrew.set(e.crewUserId, list);
   }
 
   // Hour-bucket column on the left. Each hour is a 60px-tall cell
@@ -411,7 +444,7 @@ function renderDayView(opts: {
   const dayStartHour = DAY_START_HOUR * 60 * 60 * 1000;
   const viewableStart = dayStart.getTime() + dayStartHour;
   const viewableEnd = dayStart.getTime() + DAY_END_HOUR * 60 * 60 * 1000;
-  const renderEntryCard = (e: ScheduleEntry, opts: { inUnassigned?: boolean } = {}): string => {
+  const renderEntryCard = (e: ScheduleEntry, opts: { inUnassigned?: boolean; highlightEntry?: string | null } = {}): string => {
     const pill = SCHEDULE_STATUS_PILL[e.status] ?? SCHEDULE_STATUS_PILL.scheduled!;
     const displayName = `${e.buildingName} · ${formatTime(e.startAt)}`;
     const startLocal = formatDateTimeLocal(e.startAt);
@@ -507,42 +540,104 @@ function renderDayView(opts: {
               </div>`;
           };
 
-  // Render each crew column. The column is a relative-positioned
-  // drop target — the JS reads `data-entity-id` (the crew member's
-  // id) on drop to recompute the schedule entry's crewUserId.
-  const crewColumns = crewMembers.map((m) => {
-    // Sort by startAt so consecutive entries are stacked in chronological
-    // order. The rendering layer positions each entry card absolutely
-    // by its startAt (the Y coordinate), so the order is for the
-    // gap-line computation only (the visual position comes from the
-    // startAt math).
-    const colEntries = (entriesByCrew.get(m.id) ?? []).slice().sort((a, b) => a.startAt - b.startAt);
-    const cards = colEntries.map((e) => renderEntryCard(e)).join('');
+  // v0.10.22 (2026-08-20) — crews-as-columns rendering.
+  // The day view's column layout switches from per-member to
+  // per-crew. The columns = one per crew + one unassigned column at
+  // the front. Each crew column header shows the crew name (large)
+  // + the member chips (small, lead first). The unassigned column is
+  // a separate column (we're using Option A — unassigned becomes its
+  // own column, not the previous swimlane-on-top shape).
+  //
+  // The dnd semantics: drop a card on a crew column → sets
+  // e.crewId (preserves e.crewUserId). The drop target's
+  // data-entity-crewId is the crew row id (the actual FK target).
+  // The data-entity-crewUserId is the FIRST LEAD member's id
+  // (used by the JS to seed the lead when the column has no
+  // existing job for the day).
+  //
+  // When crewsForDay is not provided (legacy tests that don't wire
+  // the new shape), we fall back to the per-member shape with a
+  // synthesized entry per crew member — same as before.
+  const useCrewsAsColumns = Array.isArray(crewsForDay) && crewsForDay.length > 0;
 
-    // M3.5 (M3.5-FIELD-OPS.md §1.2 + Q9) — travel-time gap lines.
-    // For each pair of consecutive entries (sorted by startAt),
-    // compute the gap between the previous entry's endAt and the
-    // next entry's startAt. If the gap is positive (the crew has
-    // slack), render a thin lavender line at the entry's bottom
-    // edge. The line is 2px tall, full-width minus the crew-cell
-    // padding. The tooltip on hover shows the exact minutes.
-    //
-    // We render the gap lines as an ordered list (one per gap) so
-    // the CSS can position them absolutely. The Y coordinate is the
-    // previous entry's endAt (the top of the gap).
+  // Group assigned entries by crewId (the new shape) or by
+  // crewUserId (the legacy shape). The grid below picks the right
+  // bucket.
+  const entriesByCrewId = new Map<string, ScheduleEntry[]>();
+  const entriesByCrewUserId = new Map<string, ScheduleEntry[]>();
+  for (const e of assignedEntries) {
+    if (e.crewId) {
+      const list = entriesByCrewId.get(e.crewId) ?? [];
+      list.push(e);
+      entriesByCrewId.set(e.crewId, list);
+    }
+    const userList = entriesByCrewUserId.get(e.crewUserId) ?? [];
+    userList.push(e);
+    entriesByCrewUserId.set(e.crewUserId, userList);
+  }
+
+  // Helper: render the crew column header (crew name + size badge
+  // + member chip row). The members are sorted by role (lead first)
+  // then by name in the GET handler.
+  const renderCrewColumnHeader = (crew: {
+    id: string;
+    name: string;
+    color: string | null;
+    sizeOverride: number;
+    members: Array<{ id: string; name: string; role: 'lead' | 'member' }>;
+  }): string => {
+    const overCap = crew.members.length > 5;
+    const sizeBadge = crew.sizeOverride === 1
+      ? `<span class="dispatch-col-size-badge override" title="Size cap lifted — crew has > 5 members">${crew.members.length} (override)</span>`
+      : `<span class="dispatch-col-size-badge" title="${crew.members.length} member${crew.members.length === 1 ? '' : 's'}${overCap ? ' (over cap)' : ''}">${crew.members.length}</span>`;
+    const membersRow = crew.members.length === 0
+      ? `<div class="dispatch-col-members-empty">No members yet</div>`
+      : `<div class="dispatch-col-members">
+          ${crew.members.map((m) => `<span class="dispatch-col-member-chip ${m.role === 'lead' ? 'is-lead' : ''}" title="${escapeAttr(m.name)} (${m.role})">${escape(m.name)}${m.role === 'lead' ? ' ★' : ''}</span>`).join('')}
+        </div>`;
+    const colorDot = crew.color
+      ? `<span class="dispatch-col-color-dot" style="background:${escapeAttr(crew.color)};"></span>`
+      : '';
+    // Pick the lead user id (first 'lead' member, else first member)
+    // for the dnd JS seed. May be empty for a crew with no members.
+    const leadUserId = crew.members.find((m) => m.role === 'lead')?.id
+      ?? crew.members[0]?.id
+      ?? '';
+    const leadName = crew.members.find((m) => m.role === 'lead')?.name
+      ?? crew.members[0]?.name
+      ?? '';
+    return `
+      <div class="dispatch-col-header">
+        <div class="dispatch-col-header-top">
+          ${colorDot}
+          <span class="dispatch-col-header-name">${escape(crew.name)}</span>
+          ${sizeBadge}
+        </div>
+        ${membersRow}
+        <button type="button"
+          class="dispatch-optimize-btn"
+          data-optimize-crew="${escapeAttr(crew.id)}"
+          data-optimize-crew-name="${escapeAttr(crew.name)}"
+          data-optimize-date="${escapeAttr(isoDateUtc(dayMs))}"
+          data-optimize-mode="preview"
+          title="Preview the optimized order for this crew (modal preview + Apply/Discard)">Preview</button>
+      </div>`;
+  };
+
+  // Helper: render the gap lines (travel-time gaps between
+  // consecutive entries in the same column). Same logic as before,
+  // factored out so both the legacy + new shape use it.
+  const renderGapLines = (colEntries: ScheduleEntry[]): string => {
     const gapLines: Array<{ y: number; minutes: number }> = [];
     for (let gi = 1; gi < colEntries.length; gi++) {
       const prev = colEntries[gi - 1]!;
       const next = colEntries[gi]!;
-      const prevEnd = prev.endAt instanceof Date ? prev.endAt.getTime() : Number(prev.endAt);
-      const nextStart = next.startAt instanceof Date ? next.startAt.getTime() : Number(next.startAt);
+      const prevEnd = Number(prev.endAt);
+      const nextStart = Number(next.startAt);
       const gapMs = nextStart - prevEnd;
       if (gapMs > 0) {
         const gapMinutes = Math.round(gapMs / 60000);
         if (gapMinutes > 0) {
-          // Convert prevEnd to a Y position. The dispatch grid uses
-          // 6am at top (px 0) + 60px per hour. See the CSS in
-          // renderSchedulePage / renderDayView's <style> block.
           const hour = new Date(prevEnd).getUTCHours();
           const minute = new Date(prevEnd).getUTCMinutes();
           const yPx = Math.max(0, (hour - 6) * 60 + minute);
@@ -550,33 +645,107 @@ function renderDayView(opts: {
         }
       }
     }
-    const gapLinesHtml = gapLines
+    return gapLines
       .map((g) => `<div class="dispatch-gap-line" style="top:${g.y}px;" title="${g.minutes} min between jobs"></div>`)
       .join('');
+  };
 
+  // Render the column list. The unassigned column is FIRST (per
+  // the user's Option A direction), then one column per crew.
+  const columnEntries: Array<{
+    kind: 'unassigned' | 'crew' | 'legacy-member';
+    id: string;          // column id for the dnd data-entity-id
+    name: string;        // column header name
+    crewId: string | null; // null for unassigned + legacy-member
+    crewUserId: string | null; // null for unassigned; the member's id for legacy
+    headerHtml: string;
+    bodyHtml: string;
+  }> = [];
+
+  if (useCrewsAsColumns) {
+    // Unassigned column (front).
+    const unassignedSorted = unassignedEntries.slice().sort((a, b) => a.startAt - b.startAt);
+    columnEntries.push({
+      kind: 'unassigned',
+      id: 'unassigned',
+      name: 'Unassigned',
+      crewId: null,
+      crewUserId: null,
+      headerHtml: `
+        <div class="dispatch-col-header dispatch-col-header-unassigned">
+          <div class="dispatch-col-header-top">
+            <span class="dispatch-col-header-name">Unassigned</span>
+            <span class="dispatch-col-size-badge" title="${unassignedEntries.length} job${unassignedEntries.length === 1 ? '' : 's'} without a crew">${unassignedEntries.length}</span>
+          </div>
+          <div class="dispatch-col-hint">Drop a job onto a crew to assign</div>
+        </div>`,
+      bodyHtml: `${renderGapLines(unassignedSorted)}${unassignedSorted.length === 0 ? `<div class="dispatch-col-empty">No unassigned jobs</div>` : unassignedSorted.map((e) => renderEntryCard(e, { inUnassigned: true })).join('')}`,
+    });
+
+    // One column per crew.
+    for (const crew of crewsForDay) {
+      const colEntries = (entriesByCrewId.get(crew.id) ?? []).slice().sort((a, b) => a.startAt - b.startAt);
+      const cards = colEntries.map((e) => renderEntryCard(e)).join('');
+      const leadUserId = crew.members.find((m) => m.role === 'lead')?.id
+        ?? crew.members[0]?.id
+        ?? '';
+      const leadName = crew.members.find((m) => m.role === 'lead')?.name
+        ?? crew.members[0]?.name
+        ?? '';
+      columnEntries.push({
+        kind: 'crew',
+        id: crew.id,
+        name: crew.name,
+        crewId: crew.id,
+        crewUserId: leadUserId || null,
+        headerHtml: renderCrewColumnHeader(crew),
+        bodyHtml: `${renderGapLines(colEntries)}${cards || `<div class="dispatch-col-empty">Drop a job here</div>`}`,
+      });
+    }
+  } else {
+    // Legacy per-member layout (backwards compat for tests that
+    // don't wire crewsForDay). Synthesize a one-member "crew" per
+    // member so the column HTML is reusable.
+    for (const m of crewMembers) {
+      const colEntries = (entriesByCrewUserId.get(m.id) ?? []).slice().sort((a, b) => a.startAt - b.startAt);
+      const cards = colEntries.map((e) => renderEntryCard(e)).join('');
+      columnEntries.push({
+        kind: 'legacy-member',
+        id: m.id,
+        name: m.name,
+        crewId: null,
+        crewUserId: m.id,
+        headerHtml: `
+          <div class="dispatch-col-header">
+            <span class="dispatch-col-header-name">${escape(m.name)}</span>
+            <button type="button"
+              class="dispatch-optimize-btn"
+              data-optimize-crew="${escapeAttr(m.id)}"
+              data-optimize-date="${escapeAttr(isoDateUtc(dayMs))}"
+              data-optimize-mode="preview"
+              title="Preview the optimized order for this crew (modal preview + Apply/Discard)">Preview</button>
+          </div>`,
+        bodyHtml: `${renderGapLines(colEntries)}${cards || `<div class="dispatch-col-empty">Drop a job here</div>`}`,
+      });
+    }
+  }
+
+  // Render the column list HTML. Each column carries the data-entity
+  // attrs the dnd JS reads on drop.
+  const crewColumns = columnEntries.map((col) => {
+    const dataAttrs = col.kind === 'unassigned'
+      ? `data-entity-id="unassigned" data-entity-crewId="" data-entity-crewUserId=""`
+      : col.kind === 'crew'
+      ? `data-entity-id="${escapeAttr(col.id)}" data-entity-crewId="${escapeAttr(col.id)}" data-entity-crewUserId="${escapeAttr(col.crewUserId ?? '')}"`
+      : `data-entity-id="${escapeAttr(col.id)}" data-entity-crewId="" data-entity-crewUserId="${escapeAttr(col.crewUserId ?? '')}"`;
     return `
-      <div class="dispatch-col" data-entity-crewUserId="${escapeAttr(m.id)}" data-entity-crewName="${escapeAttr(m.name)}" data-drop-target="1">
-        <div class="dispatch-col-header">
-          <span class="dispatch-col-header-name">${escape(m.name)}</span>
-          <button type="button"
-            class="dispatch-optimize-btn"
-            data-optimize-crew="${escapeAttr(m.id)}"
-            data-optimize-date="${escapeAttr(isoDateUtc(dayMs))}"
-            data-optimize-mode="preview"
-            title="Preview the optimized order for this crew (modal preview + Apply/Discard)">Preview</button>
-        </div>
+      <div class="dispatch-col dispatch-col-${col.kind}" ${dataAttrs} data-drop-target="1">
+        ${col.headerHtml}
         <div class="dispatch-col-body">
-          ${gapLinesHtml}
-          ${cards || `<div class="dispatch-col-empty">Drop a job here</div>`}
+          ${col.bodyHtml}
         </div>
       </div>`;
   }).join('');
-
-  // Unassigned swimlane — a fixed-height row at the top with
-  // horizontal cards. Drop a card ONTO a crew column to assign.
-  const unassignedCards = unassignedEntries.length === 0
-    ? `<div class="dispatch-unassigned-empty">No unassigned jobs for this day.</div>`
-    : unassignedEntries.map((e) => renderEntryCard(e, { inUnassigned: true })).join('');
 
   // Day header with date + prev/next/today + the week-view toggle.
   const isToday = dayStart.getTime() === startOfDayUtc(todayMs).getTime();
@@ -591,7 +760,14 @@ function renderDayView(opts: {
     </div>
   `;
 
-  const gridTemplateColumns = `64px ${crewMembers.map(() => 'minmax(160px, 1fr)').join(' ')}`;
+  // v0.10.22 (2026-08-20) — grid template uses the new
+  // columnEntries length (unassigned + one per crew). The legacy
+  // per-member layout synthesizes one column per crew member. The
+  // unassigned column gets a slightly narrower min-width (140px)
+  // so the crew columns stay readable when there are 5+ crews.
+  const gridTemplateColumns = `64px ${columnEntries.map((col) =>
+    col.kind === 'unassigned' ? 'minmax(140px, 0.7fr)' : 'minmax(180px, 1fr)'
+  ).join(' ')}`;
 
   const body = `
     <div class="shell dispatch-shell">
@@ -626,15 +802,11 @@ function renderDayView(opts: {
         </div>
 
         <div class="cream-card dispatch-day-card">
-          ${crewMembers.length === 0 ? `
+          ${columnEntries.length === 0 ? `
             <div style="padding:32px;text-align:center;color: #4a4458;">
-              No crew members yet. <a href="/app/team/roster?invite=1" style="color:var(--primary);">Invite your first crew member →</a>
+              No crews yet. <a href="/app/team/roster?invite=1" style="color:var(--primary);">Invite your first crew member →</a>
             </div>
           ` : `
-            <div class="dispatch-unassigned" data-drop-target="1" data-entity-crewUserId="">
-              <div class="dispatch-unassigned-header">Unassigned</div>
-              <div class="dispatch-unassigned-body">${unassignedCards}</div>
-            </div>
             <div class="dispatch-day-grid" style="grid-template-columns:${escapeAttr(gridTemplateColumns)};">
               <div class="dispatch-hour-col">
                 <div class="dispatch-hour-col-spacer"></div>
@@ -676,24 +848,42 @@ function renderDayView(opts: {
       .dispatch-crew-select:focus { outline: none; border-color: var(--primary, #663399); box-shadow: 0 0 0 3px rgba(102, 51, 153, 0.15); }
       .dispatch-crew-clear { font-size: 12px; color: var(--ink-soft, #5e5469); text-decoration: underline; }
 
-      /* Unassigned swimlane — fixed-height row above the day grid. */
-      .dispatch-unassigned { display: flex; align-items: stretch; gap: 0; padding: 8px 12px; background: rgba(199, 90, 60, 0.06); border-bottom: 1px solid rgba(0, 0, 0, 0.10); }
-      .dispatch-unassigned-header { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #6b0000; padding: 8px 12px 8px 0; flex: 0 0 auto; align-self: center; }
-      .dispatch-unassigned-body { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 auto; align-items: flex-start; min-height: 56px; }
-      .dispatch-unassigned-empty { color: #4a4458; font-size: 13px; font-style: italic; padding: 12px 0; }
-      .dispatch-unassigned.drag-over { background: rgba(199, 90, 60, 0.14); outline: 2px dashed #c75a3c; outline-offset: -4px; }
+      /* v0.10.22 (2026-08-20) — Unassigned column styling. The
+         unassigned column lives at the FRONT of the dispatch grid
+         (replacing the old top-row swimlane). The header has a
+         different background (warm orange) to distinguish it from
+         the crew columns. The cards inside are dashed-bordered
+         (the entry-card-unassigned class). */
+      .dispatch-col-unassigned { background: rgba(199, 90, 60, 0.04); }
+      .dispatch-col-header-unassigned { background: rgba(199, 90, 60, 0.10); color: #6b0000; }
+      .dispatch-col-header-unassigned .dispatch-col-header-name { color: #6b0000; }
+      .dispatch-col-hint { font-size: 10px; font-weight: 400; color: #6b0000; opacity: 0.7; margin-top: 2px; text-transform: none; letter-spacing: 0.02em; }
+      .dispatch-col-unassigned.drag-over { background: rgba(199, 90, 60, 0.14); outline: 2px dashed #c75a3c; outline-offset: -4px; }
 
-      /* Day grid — 1 hour-column + N crew columns. The crew columns
-         are aligned with the hour-column on the hour ticks. */
+      /* Day grid — 1 hour-column + N day columns (unassigned + crew). */
       .dispatch-day-grid { display: grid; position: relative; }
       .dispatch-hour-col { display: flex; flex-direction: column; border-right: 1px solid rgba(0, 0, 0, 0.06); }
-      .dispatch-hour-col-spacer { height: 40px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); }
+      .dispatch-hour-col-spacer { height: 56px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); }
       .dispatch-hour-label { height: 60px; padding: 4px 8px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #5a2ca0; border-bottom: 1px solid rgba(0, 0, 0, 0.04); text-align: right; }
 
       .dispatch-col { display: flex; flex-direction: column; border-right: 1px solid rgba(0, 0, 0, 0.06); min-height: 1000px; }
       .dispatch-col:last-child { border-right: 0; }
-      .dispatch-col-header { height: 40px; padding: 10px 12px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; text-align: center; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-      .dispatch-col-header-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+      /* v0.10.22 (2026-08-20) — the column header is taller now
+         (56px vs the old 40px) to fit the new top row (color dot +
+         crew name + size badge) + the members chip row. The
+         .dispatch-hour-col-spacer above is the same height so the
+         hour labels align with the column body. */
+      .dispatch-col-header { height: 56px; padding: 8px 10px; background: rgba(102, 51, 153, 0.05); border-bottom: 1px solid rgba(0, 0, 0, 0.10); font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #5a2ca0; display: flex; flex-direction: column; gap: 4px; position: relative; }
+      .dispatch-col-header-top { display: flex; align-items: center; gap: 6px; }
+      .dispatch-col-header-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 700; }
+      .dispatch-col-size-badge { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(102, 51, 153, 0.15); color: #4a2e8c; letter-spacing: 0.04em; }
+      .dispatch-col-size-badge.override { background: rgba(232, 184, 71, 0.30); color: #7A5C0F; }
+      .dispatch-col-color-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+      .dispatch-col-members { display: flex; flex-wrap: wrap; gap: 3px; line-height: 1; }
+      .dispatch-col-member-chip { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 500; padding: 2px 6px; border-radius: 999px; background: rgba(102, 51, 153, 0.10); color: #4a2e8c; letter-spacing: 0.02em; text-transform: none; }
+      .dispatch-col-member-chip.is-lead { background: rgba(102, 51, 153, 0.85); color: #fff; font-weight: 600; }
+      .dispatch-col-members-empty { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 400; color: rgba(74, 46, 140, 0.6); text-transform: none; letter-spacing: 0.02em; opacity: 0.7; }
+      .dispatch-col-header .dispatch-optimize-btn { position: absolute; top: 4px; right: 4px; padding: 2px 6px; font-size: 9px; }
       .dispatch-optimize-btn { font-family: inherit; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(102, 51, 153, 0.30); background: rgba(102, 51, 153, 0.08); color: #5a2ca0; cursor: pointer; transition: background 0.12s, transform 0.06s; }
       .dispatch-optimize-btn:hover { background: rgba(102, 51, 153, 0.18); }
       .dispatch-optimize-btn:active { transform: scale(0.97); }
@@ -1626,16 +1816,26 @@ function dispatchDragDropScript(): string {
         // Collect all crew columns that have ≥2 cards (skip the ones
         // that wouldn't optimize anyway — the modal would just show
         // "nothing to optimize" for each one).
+        //
+        // v0.10.22 (2026-08-20) — the column reads
+        //   data-entity-crewId (the crew row id, set on the new crew
+        // columns) OR data-entity-crewUserId (the legacy per-member
+        // columns). The optimize API expects the crew id, so we
+        // prefer crewId + fall back to crewUserId for the legacy
+        // shape.
         var columns = Array.from(document.querySelectorAll('.dispatch-col'));
         var crews = [];
         columns.forEach(function (col) {
+          if (col.classList.contains('dispatch-col-unassigned')) return;
+          var crewId = col.getAttribute('data-entity-crewId');
           var crewUserId = col.getAttribute('data-entity-crewUserId');
-          if (!crewUserId) return;
+          var apiId = crewId || crewUserId; // prefer crewId for the new shape
+          if (!apiId) return;
           var cards = col.querySelectorAll('[data-drag-source="1"]').length;
           if (cards < 2) return;
           var nameEl = col.querySelector('.dispatch-col-header-name');
-          var name = nameEl ? nameEl.textContent : crewUserId;
-          crews.push({ crewId: crewUserId, crewName: name });
+          var name = nameEl ? nameEl.textContent : apiId;
+          crews.push({ crewId: apiId, crewName: name });
         });
         if (crews.length === 0) {
           toast('Nothing to optimize (no crew has ≥2 jobs).', 'info');
@@ -1995,30 +2195,40 @@ function dispatchDragDropScript(): string {
 
   // Compute the drop target from a (column OR unassigned) + a Y
   // coordinate. Returns { crewUserId: string, crewId: string | null,
-  // startAt: number }. For the unassigned swimlane, the startAt is
-  // null (the crew's default lead start time is used).
+  // startAt: number }. For the unassigned column, the startAt is
+  // null (the server uses the existing crewUserId of the entry
+  // after the drop — the entry stays on the existing crew_user_id
+  // but crewId is cleared to null).
+  //
+  // v0.10.22 (2026-08-20) — the dnd now reads BOTH
+  // data-entity-crewId (the crew row id, on the new crew columns)
+  // AND data-entity-crewUserId (the lead user id, on legacy
+  // per-member columns). The PATCH /api/schedule/entries/:id body
+  // sends both crewId + crewUserId (the server's logic at
+  // schedule.ts:crewIdChanged handles either).
   function resolveDrop(target, clientY) {
     var crewUserId = target.getAttribute('data-entity-crewUserId') || '';
-    var crewId = null;
-    // The .dispatch-col elements carry the crewUserId. The
-    // unassigned swimlane carries an empty crewUserId (so the
-    // entry becomes unassigned after the drop).
-    if (target.classList.contains('dispatch-col')) {
-      // Drop ON a crew column → assign this crew to the entry.
-      // The crewId is the column's implied crew (we don't have
-      // it on the DOM; the server keeps the existing crewId if
-      // the new crewUserId already inherited it, else clears it).
-      // Setting crewId to null is the safer default; the office
-      // can set it via the popup if they want crew-level
-      // grouping.
-    } else if (target.classList.contains('dispatch-unassigned')) {
-      crewUserId = ''; // unassign
+    var crewId = target.getAttribute('data-entity-crewId') || null;
+    // The .dispatch-col elements carry the crewId + crewUserId (the
+    // legacy per-member columns have crewId=null). The unassigned
+    // column carries empty values for both (so the entry becomes
+    // unassigned after the drop).
+    if (target.classList.contains('dispatch-col-unassigned')) {
+      // Drop on the unassigned column → clear crewId + crewUserId.
+      crewUserId = '';
+      crewId = null;
+    } else if (target.classList.contains('dispatch-col-crew')) {
+      // Drop on a crew column → keep the crewId (the column's id)
+      // + the column's lead user id. The server preserves the
+      // existing crewUserId when the new crewId matches.
+      // (The attrs above already read the right values.)
     } else if (target.classList.contains('entry-card')) {
       // Dropped ON a card → that card's crewUserId + that card's
       // startAt (the office clicks the new slot by clicking the
       // card already in it).
       var cardData = readCard(target);
       crewUserId = cardData.crewUserId;
+      crewId = cardData.crewId;
       // The drop's startAt comes from the Y coordinate on the
       // column body, not the card's startAt; fall through to
       // the resolveFromY path with the card's column.
@@ -2027,7 +2237,7 @@ function dispatchDragDropScript(): string {
         return resolveDrop(colBody, clientY);
       }
     }
-    if (!crewUserId && !target.classList.contains('dispatch-unassigned')) {
+    if (!crewUserId && !target.classList.contains('dispatch-col-unassigned')) {
       return null;
     }
     // Compute the new startAt from the Y coordinate relative to
@@ -2048,8 +2258,12 @@ function dispatchDragDropScript(): string {
 
   // Find the deepest drop target at a point. If the point is on
   // an entry card, returns the card (the office is dropping the
-  // source onto that card's slot). Else if on a column body /
-  // unassigned, returns the container. Else null.
+  // source onto that card's slot). Else if on a column body,
+  // returns the column. Else null.
+  //
+  // v0.10.22 (2026-08-20) — the .dispatch-unassigned swimlane is
+  // gone; the unassigned is now a dispatch-col-unassigned column.
+  // The single .dispatch-col selector catches every kind.
   function deepestFromPoint(x, y) {
     var el = document.elementFromPoint(x, y);
     if (!el) return null;
@@ -2061,8 +2275,6 @@ function dispatchDragDropScript(): string {
     if (card && card.hasAttribute('data-entity-id')) return card;
     var col = el.closest('.dispatch-col');
     if (col) return col;
-    var un = el.closest('.dispatch-unassigned');
-    if (un) return un;
     return null;
   }
 
@@ -2074,7 +2286,6 @@ function dispatchDragDropScript(): string {
   function markOver(target) {
     clearOver();
     if (target.classList.contains('dispatch-col')) target.classList.add('drag-over');
-    else if (target.classList.contains('dispatch-unassigned')) target.classList.add('drag-over');
   }
 
   // Persist the drag via PATCH. Returns { ok: true } or
@@ -2127,8 +2338,12 @@ function dispatchDragDropScript(): string {
     });
   }
 
-  // Drop targets: any .dispatch-col (crew column) or .dispatch-unassigned.
-  var cols = document.querySelectorAll('.dispatch-col, .dispatch-unassigned');
+  // Drop targets: every .dispatch-col (unassigned + crew + legacy-member).
+  // v0.10.22 (2026-08-20) — the .dispatch-unassigned SWIMLANE is gone;
+  // the unassigned is now its own column at the front of the grid
+  // (see the dispatch-col-unassigned class). All drop targets are
+  // .dispatch-col regardless of kind.
+  var cols = document.querySelectorAll('.dispatch-col');
   for (var j = 0; j < cols.length; j++) {
     (function (target) {
       target.addEventListener('dragover', function (ev) {
@@ -2263,6 +2478,19 @@ function dispatchDragDropScript(): string {
     // Build the PATCH body. Preserve the existing duration. The
     // server enforces overlap (409) + validates the crewUserId
     // is a member of the org.
+    //
+    // v0.10.22 (2026-08-20) — the body now sends BOTH crewId +
+    // crewUserId. The server logic at schedule.ts:crewIdChanged +
+    // :crewUserIdChanged picks the right update per-field.
+    //   - dispatch-col-unassigned drop → crewId=null, crewUserId=''
+    //     (clears the crew assignment; the entry goes to the
+    //     unassigned column).
+    //   - dispatch-col-crew drop → crewId=the column's crew id,
+    //     crewUserId=the column's lead user id (the server preserves
+    //     the existing lead when the new crewId matches).
+    //   - dispatch-col-legacy-member drop → crewId=null,
+    //     crewUserId=the member's id (the legacy per-member shape;
+    //     preserved for backwards compat with the legacy layout).
     var duration = sourceData.endAt - sourceData.startAt;
     var newStartAt = drop.startAt;
     var newEndAt = newStartAt + duration;
@@ -2271,11 +2499,14 @@ function dispatchDragDropScript(): string {
       startAt: newStartAt,
       endAt: newEndAt,
     };
-    // If the drop target is the unassigned swimlane, clear crewId.
-    // The crewUserId stays as the lead (the lead stays responsible
-    // for the job; the crew assignment is what's "unassigned").
-    if (target.classList.contains('dispatch-unassigned')) {
+    // The new crews-as-columns layout sets crewId on the column
+    // attrs (the legacy per-member layout always has crewId=null).
+    if (target.classList.contains('dispatch-col-unassigned')) {
       body.crewId = null;
+    } else if (target.classList.contains('dispatch-col-crew')) {
+      body.crewId = drop.crewId || null;
+    } else if (target.classList.contains('dispatch-col-legacy-member')) {
+      body.crewId = null; // legacy per-member shape: no crewId
     }
     // Optimistic: mark the source card as "saving" (subtle opacity).
     var card = document.querySelector('[data-entity-id="' + sourceData.id + '"]');
@@ -2518,10 +2749,17 @@ appSchedule.get('/', async (c) => {
     );
   }
 
-  // v2 M3.5 (2026-08-19) — view toggle. `?view=week` keeps the
-  // pre-M3.5 week grid (no DnD). Default (`?view=day` or no
-  // view param) is the new day view with drag-and-drop.
-  const view: 'day' | 'week' = c.req.query('view') === 'week' ? 'week' : 'day';
+  // v2 M3.5 (2026-08-19) — view toggle. `?view=day` is the day
+  // view (the team-side dispatch surface with drag-and-drop).
+  // v0.10.22 (2026-08-20) — the default is the week view (the
+  // customer-side summary). The day view is the team-side dispatch
+  // surface, reached via /app/schedule?view=day (the Team > Dispatch
+  // subtab). The 2026-08-19 PR 3 had this inverted (defaulted to day),
+  // which meant clicking Customers > Schedule landed on the dispatch
+  // board instead of the customer-week view. The 2026-08-20 fix
+  // flips it back to the week default that the subtab wiring
+  // (CUSTOMERS_SUBTABS Schedule href = '/app/schedule') assumes.
+  const view: 'day' | 'week' = c.req.query('view') === 'day' ? 'day' : 'week';
 
   // v2 M1 PR3 — "Filter by crew" query param. When set, only
   // show that crew's schedule. Empty string = no filter (all
@@ -2662,6 +2900,82 @@ appSchedule.get('/', async (c) => {
     .where(and(eq(schema.members.orgId, org.id), eq(schema.members.type, 'crew')))
     .orderBy(schema.user.name);
 
+  // v0.10.22 (2026-08-20) — crews-as-columns data. The dispatch
+  // day view renders one column per crew (not per member). For each
+  // crew in the org, we return the crew row + the embedded members
+  // (id, name, role: 'lead'|'member'). LEFT JOIN on crew_members so
+  // crews with 0 members still render as an empty column. The lead
+  // (first 'lead' member, else first member, else the crew's
+  // default_lead_user_id as a fallback) is surfaced both for the
+  // schedule entry's crewUserId and for the GPS badge lookup.
+  const crewForDayRows = await db
+    .select({
+      crewId: schema.crews.id,
+      crewName: schema.crews.name,
+      crewColor: schema.crews.color,
+      sizeOverride: schema.crews.sizeOverride,
+      memberUserId: schema.user.id,
+      memberUserName: schema.user.name,
+      memberRole: schema.crewMembers.role,
+    })
+    .from(schema.crews)
+    .leftJoin(
+      schema.crewMembers,
+      and(
+        eq(schema.crewMembers.crewId, schema.crews.id),
+        eq(schema.crewMembers.orgId, org.id),
+      )
+    )
+    .leftJoin(schema.user, eq(schema.user.id, schema.crewMembers.userId))
+    .where(eq(schema.crews.orgId, org.id))
+    .orderBy(asc(schema.crews.name), asc(schema.user.name));
+
+  // Group the flat rows into the `crewsForDay` shape the renderer
+  // expects: one record per crew, with the members array embedded.
+  // The members are sorted by role (lead first) then by name for a
+  // stable display order.
+  const crewsForDayMap = new Map<string, {
+    id: string;
+    name: string;
+    color: string | null;
+    sizeOverride: number;
+    members: Array<{ id: string; name: string; role: 'lead' | 'member' }>;
+  }>();
+  for (const r of crewForDayRows) {
+    let crew = crewsForDayMap.get(r.crewId);
+    if (!crew) {
+      crew = {
+        id: r.crewId,
+        name: r.crewName,
+        color: r.crewColor,
+        sizeOverride: r.sizeOverride,
+        members: [],
+      };
+      crewsForDayMap.set(r.crewId, crew);
+    }
+    if (r.memberUserId && r.memberUserName) {
+      crew.members.push({
+        id: r.memberUserId,
+        name: r.memberUserName,
+        role: (r.memberRole as 'lead' | 'member') ?? 'member',
+      });
+    }
+  }
+  // Stable member order: leads first, then alphabetical by name.
+  // The first lead is the column's "primary" lead (used by the
+  // Google/Apple Maps handoff + the GPS badge lookup).
+  const ROLE_RANK: Record<'lead' | 'member', number> = { lead: 0, member: 1 };
+  for (const crew of crewsForDayMap.values()) {
+    crew.members.sort((a, b) => {
+      const rank = ROLE_RANK[a.role] - ROLE_RANK[b.role];
+      if (rank !== 0) return rank;
+      return a.name.localeCompare(b.name);
+    });
+  }
+  const crewsForDay = Array.from(crewsForDayMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+
   const crewListRows = await db
     .select({
       id: schema.crews.id,
@@ -2700,6 +3014,10 @@ appSchedule.get('/', async (c) => {
       buildings: buildingRows,
       crewMembers: crewRows,
       crews: crewListRows,
+      // v0.10.22 (2026-08-20) — crews-as-columns data. Drives the
+      // day view's per-crew column layout (with the members array
+      // embedded in the column header). The week view ignores it.
+      crewsForDay,
       crewFilter,
       fromQuery: Number.isFinite(fromQuery) ? fromQuery : null,
       weeks,

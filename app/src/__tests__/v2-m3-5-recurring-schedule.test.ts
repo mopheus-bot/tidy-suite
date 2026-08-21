@@ -341,13 +341,19 @@ describe('M3.5 §12.3 / §6 Task #12 — routes mounted in index.ts', () => {
 // =============================================================================
 
 describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
-  it('package.json version is bumped to 0.10.21', () => {
+  it('package.json version is bumped to 0.10.22', () => {
+    // The recurring schedule is the 0.10.19 milestone (the typo-
+    // preflight guard landed in 0.10.20, the crew app in 0.10.21,
+    // the crews-as-columns fix in 0.10.22).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.21');
+    expect(packageJson.version).toBe('0.10.22');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.21', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.21/);
+  it('the H7d.8 closeout chain test extends to 0.10.22', () => {
+    // The recurring schedule is the 0.10.19 milestone; the typo-
+    // preflight guard landed in 0.10.20; the crew app in 0.10.21;
+    // the crews-as-columns fix in 0.10.22.
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.22/);
   });
 });
 

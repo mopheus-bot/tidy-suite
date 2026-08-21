@@ -181,7 +181,12 @@ describe('M3.5 PR 4 — Q9 gap lines on the day view (routes/app-schedule.ts)', 
 
   it('the gap lines render inside the dispatch-col-body', () => {
     // The gap lines are positioned absolutely inside the column body.
-    expect(src).toMatch(/<div class="dispatch-col-body">\s*\$\{gapLinesHtml\}/);
+    // v0.10.22 (2026-08-20) — the inline gapLinesHtml expression was
+    // factored into a renderGapLines() helper (used by both the
+    // per-crew + legacy per-member column paths). The output is
+    // identical: a sequence of div.dispatch-gap-line elements.
+    expect(src).toMatch(/renderGapLines/);
+    expect(src).toMatch(/<div class="dispatch-col-body">\s*\$\{/);
   });
 
   it('the gap-line CSS has the lavender 2px line + tooltip styling', () => {

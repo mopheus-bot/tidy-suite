@@ -439,13 +439,16 @@ describe('M3.5 §5.2 / §6 Task #8 — mobile-first + install hint', () => {
 // §11. Version bump
 // =============================================================================
 
-describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.21', () => {
-  it('package.json version is bumped to 0.10.21', () => {
+describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.22', () => {
+  it('package.json version is bumped to 0.10.22', () => {
+    // The crews-as-columns fix is the 0.10.22 milestone.
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.21');
+    expect(packageJson.version).toBe('0.10.22');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.21', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.21/);
+  it('the H7d.8 closeout chain test extends to 0.10.22', () => {
+    // The crew app is the 0.10.21 milestone; the crews-as-columns
+    // fix lands in 0.10.22.
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.22/);
   });
 });

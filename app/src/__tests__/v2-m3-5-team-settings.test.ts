@@ -255,7 +255,7 @@ describe('M3.5 §5.3 / §6 Task #9.5 — version bump', () => {
   it('package.json version is at least 0.10.17 (Task #9.5 base, advanced to 0.10.18 by the Maps handoff)', () => {
     const packageJson = JSON.parse(PACKAGE_JSON);
     // Pinned-as-at-least so future Tasks don't break this test.
-    expect(['0.10.17', '0.10.18', '0.10.19', '0.10.20', '0.10.21']).toContain(packageJson.version);
+    expect(['0.10.17', '0.10.18', '0.10.19', '0.10.20', '0.10.21', '0.10.22']).toContain(packageJson.version);
   });
 
   it('the H7d.8 closeout chain test extends to 0.10.17', () => {
