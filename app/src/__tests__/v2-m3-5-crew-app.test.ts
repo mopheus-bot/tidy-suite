@@ -464,11 +464,17 @@ describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.30', () => {
     // hamburger trigger + expandable-category <details> overlay +
     // new src/lib/mobile-menu.ts module; replaces the v0.7.8
     // slide-in drawer with an all-categories-at-once overlay).
+    // v0.10.31 PRICING-V4 canonical spec doc (docs-only —
+    // per-seat model + $1.99/seat universal overage + uncapped
+    // volume on every paid tier; no code, no deploy).
+    // v0.10.32 v4.1 PR-A (drop volume caps from tier-limits —
+    // Free keeps bids+customers, paid tiers are uncapped; only
+    // the user cap survives per PRICING-V4.md §1).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.30');
+    expect(packageJson.version).toBe('0.10.32');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.30', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.30/);
+  it('the H7d.8 closeout chain test extends to 0.10.32', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.32/);
   });
 });

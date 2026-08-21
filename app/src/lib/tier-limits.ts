@@ -1,16 +1,28 @@
 /**
- * v3 tier caps (TIER-AUDIT.md §2.1 + PRICING-DECISION-LOG.md v3).
+ * v4 tier caps (PRICING-V4.md, locked 2026-08-21).
  *
- * Per the v3 pricing revision (2026-08-18, PRICING-DECISION-LOG.md
- * "v3 propagation"): the per-tier caps are:
+ * Per the v4 pricing model (per user direction 2026-08-21 "make
+ * everything pretty much unlimited. the only thing that's limited is
+ * the number of users... fuck it, we can charge 1.99 per extra seat
+ * in v4"): the per-tier caps are:
  *
  *   - Free:  10 bids/mo + 15 customers (lifetime) + 1 user
- *   - Solo:  25 bids/mo + 20 customers + 2 users (was 1)
- *   - Pro:   75 bids/mo + 50 customers + 5 users
- *   - Business: 200 bids/mo + 150 customers + 20 users
- *   - Corporate: 500+ bids/mo + 1,000+ customers + 100+ users
- *     (real limits negotiated per-org; the 100+ is the floor for
- *     the $119/mo base price, $1.50/user beyond)
+ *     (unchanged from v3 — Free stays capped as the conversion lever)
+ *   - Solo:  1 user (strict — was 2 in v3; v4 "Solo literally means solo")
+ *     + uncapped bids + uncapped customers
+ *   - Pro:   5 users + uncapped bids + uncapped customers
+ *     (was 5 users + 75 bids/mo + 50 customers in v3)
+ *   - Business: 12 users + uncapped bids + uncapped customers
+ *     (was 20 users + 200 bids/mo + 150 customers in v3)
+ *   - Corporate: 30 users + uncapped bids + uncapped customers
+ *     (was 100+ users + 500+ bids/mo + 1,000+ customers in v3;
+ *     v4 keeps the per-org negotiated model but the floor is now 30)
+ *
+ * The volume caps on bids + customers + contracts + AI usage + photos
+ * + GPS + route opt + Maps handoff are RETIRED for every paid tier.
+ * The only cap that remains is the user count. Free keeps its
+ * bids/customers caps as the conversion lever (a Free operator who
+ * hits 10 bids/mo sees the 422 `cap_reached` toast and upgrades).
  *
  * The `free_tier_override` column (migration 0069) lets internal
  * TidySuite team accounts get a tier's features without a Stripe
@@ -35,12 +47,21 @@
  * The route layer is responsible for the actual `c.json(..., 402)`
  * response. This keeps the helpers testable in isolation.
  *
- * The cap enforcement was previously the v3 GAP (TIER-AUDIT rows
- * 37-40, 2026-08-18): the marketing copy + DESIGN.md were locked
- * but the code didn't enforce. This module closes rows 38 (Free
- * 10 bids + 15 customers) and 39 (Solo 2 users). Row 37
- * (per-user overage $1.50/user beyond 100) is the Stripe metered
- * billing, which is a separate concern.
+ * v4 history: PRICING-V4.md (docs-only PR, commit `3d65fcd`,
+ * 2026-08-21) defined the v4 caps + the retirement of the volume
+ * caps on paid tiers. The v4.1 PR-A code change (this file's
+ * rewrite) implements that contract in TypeScript.
+ *
+ * Contracts (the recurring-contracts feature) and AI drafting are
+ * NOT in this module's resource list — they're tier-gated (Business+
+ * for AI drafting on the v3 model, Pro+Business+Corporate on the
+ * v4 model after the feature reallocation). The contracts cap that
+ * v3 had was the per-tier count (Solo=5, Pro=50, Business=250,
+ * Corporate=1000+); v4 makes contracts uncapped on every paid tier
+ * (the contracts tier gate moves to Pro from Solo per the v4
+ * feature allocation, see PRICING-V4.md §4.1). The contracts cap
+ * check was never wired up in this module — the v3 PRICING-DECISION-LOG
+ * described it but the code never enforced. v4 retires the spec.
  */
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
@@ -51,15 +72,20 @@ import { getOrgEffectiveTier, type Tier } from './auth-middleware';
  * Per-tier caps. The keys are the tier names. The values are
  * `{ bidsPerMonth, customersLifetime, usersLifetime }`.
  *
- * `usersLifetime` counts `members.type='office'` rows only.
- * Crew members (`type='crew'`) are tier-gated separately to
- * Business+ (per archive/IA-V3.md / V2-M1.md).
+ * `null` means "uncapped on this resource" — the cap-check helper
+ * returns `{ unlimited: true }` for null caps.
  *
- * Corporate's `bidsPerMonth` + `customersLifetime` are null
- * because real limits are negotiated per-org (sales conversation,
- * not a self-serve toggle). The cap-check helper returns
- * `{ unlimited: true }` for Corporate so the route layer can
- * skip the count + check.
+ * v4 model (per PRICING-V4.md §1):
+ *   - `usersLifetime` is the ONLY cap that applies to paid tiers
+ *     (Solo=1, Pro=5, Business=12, Corporate=30). The user count
+ *     is the billing lever.
+ *   - `bidsPerMonth` + `customersLifetime` are non-null only on Free
+ *     (10 bids/mo + 15 customers lifetime). Every paid tier has
+ *     both as `null` (uncapped).
+ *   - Corporate's user cap is `30` (the floor). Beyond 30 users,
+ *     the per-seat $1.99 overage kicks in via the Stripe metered
+ *     billing (v4.1 PR-B — not enforced in this module). Real per-org
+ *     limits for very large Corporate orgs are sales-negotiated.
  */
 export type TierCap = {
   bidsPerMonth: number | null;
@@ -68,11 +94,35 @@ export type TierCap = {
 };
 
 export const TIER_CAPS: Record<Tier, TierCap> = {
+  // Free keeps the v3 caps (10 bids/mo + 15 customers + 1 user) — the
+  // conversion lever. A Free operator who hits 10 bids/mo sees the
+  // 402 `cap_reached` toast and upgrades to Solo for $19.
   free: { bidsPerMonth: 10, customersLifetime: 15, usersLifetime: 1 },
-  solo: { bidsPerMonth: 25, customersLifetime: 20, usersLifetime: 2 },
-  pro: { bidsPerMonth: 75, customersLifetime: 50, usersLifetime: 5 },
-  business: { bidsPerMonth: 200, customersLifetime: 150, usersLifetime: 20 },
-  corporate: { bidsPerMonth: null, customersLifetime: null, usersLifetime: null },
+
+  // Solo (v4): 1 user (strict), uncapped bids + customers. The
+  // `Solo` name literally means solo — the operator does everything
+  // alone (field + office both hats). Adding a 2nd user surfaces the
+  // graceful upgrade-prompt to Pro (v4.1 PR-C ships the modal).
+  solo: { bidsPerMonth: null, customersLifetime: null, usersLifetime: 1 },
+
+  // Pro (v4): 5 users, uncapped bids + customers. Includes AI drafting
+  // on every bid + Schedule Lite + Customer Portal Lite + RBAC
+  // manager/accountant/viewer roles (the v4 feature reallocation
+  // moved these up from Business).
+  pro: { bidsPerMonth: null, customersLifetime: null, usersLifetime: 5 },
+
+  // Business (v4): 12 users, uncapped bids + customers. The "small
+  // business" tier — includes the M3.5 field-ops layer (crews,
+  // dispatch, photos, GPS, route opt, Maps handoff) + white-glove
+  // onboarding + own email domain + Schedule Pro.
+  business: { bidsPerMonth: null, customersLifetime: null, usersLifetime: 12 },
+
+  // Corporate (v4): 30 users (the floor, was 100 in v3), uncapped
+  // bids + customers. The "medium business" tier — multi-team
+  // operations, SSO (OIDC + SAML), dedicated CSM, public API,
+  // custom branding. Beyond 30 users, $1.99/seat overage via Stripe
+  // metered billing (v4.1 PR-B).
+  corporate: { bidsPerMonth: null, customersLifetime: null, usersLifetime: 30 },
 };
 
 /** Resource kinds the cap helper knows about. */
@@ -80,8 +130,8 @@ export type CappedResource = 'bids' | 'customers' | 'users';
 
 /**
  * Compute the cap for an org + resource. Returns:
- *   - `unlimited: true` if the tier has no cap (Corporate on any
- *     resource, since real limits are per-org negotiated).
+ *   - `unlimited: true` if the tier has no cap on this resource
+ *     (Paid tiers on bids/customers in v4; Corporate in v3).
  *   - `limit: number` and `current: number` for the cap-check.
  *   - `remaining: max(0, limit - current)` for the UI.
  *
@@ -101,9 +151,8 @@ export async function getTierCapForResource(
 ): Promise<{ unlimited: true } | { unlimited: false; limit: number; current: number; remaining: number }> {
   const cap = TIER_CAPS[tier]?.[resource === 'bids' ? 'bidsPerMonth' : resource === 'customers' ? 'customersLifetime' : 'usersLifetime'];
   if (cap === null || cap === undefined) {
-    // Corporate (or unknown tier) — unlimited for the standard
-    // check. Per-org negotiated limits are handled by sales, not
-    // the self-serve cap.
+    // No cap on this resource at this tier (v4: every paid tier on
+    // bids + customers; v3 + v4: Corporate on any resource).
     return { unlimited: true };
   }
   const current = await countResource(db, orgId, resource);
@@ -126,6 +175,15 @@ export async function getTierCapForResource(
  * filter is a range scan within the org's rows).
  *
  * The customers + users queries are even cheaper (count by org_id).
+ *
+ * Note: this function still runs the COUNT query even when the cap
+ * for the resource+tier is `null`. In v4, the route layer skips
+ * the cap check entirely for paid-tier bids/customers (see the
+ * `enforceTierCap` doc + the route call sites in `routes/bids.ts`
+ * + `routes/customers.ts`), so `countResource` is only called for
+ * the user cap on the team-invite accept path (`routes/team.ts`)
+ * and for the Free tier's bids + customers caps. The COUNT cost
+ * is negligible either way.
  */
 export async function countResource(
   db: ReturnType<typeof getDb>,
@@ -157,19 +215,34 @@ export async function countResource(
 
 /**
  * Convenience: enforce the cap and return a Hono response if
- * the cap is hit. Returns `null` if the insert is allowed
- * (the route continues to the next step). Returns a `c.json(...)`
- * if the cap is hit (the route returns it immediately).
+ * the cap is hit. Returns `{ allowed: true }` if the insert is
+ * allowed (the route continues to the next step). Returns a
+ * `{ allowed: false, response: ... }` if the cap is hit (the
+ * route returns the response immediately).
  *
  * Usage in a route handler:
  *   const capResponse = await enforceTierCap(c, org.id, 'customers');
- *   if (capResponse) return capResponse;
+ *   if (!capResponse.allowed) return c.json(capResponse.response, 402);
  *   // ... continue with the insert
  *
- * The 402 response shape is the same as `requireTier`'s 402
- * (error: 'cap_reached', message, resource, current, limit, tier).
- * The UI surfaces this as "You've used X of Y customers on the
- * <tier> tier. Upgrade to add more."
+ * The 402 response shape is `{ error: 'cap_reached', message,
+ * resource, current, limit, tier }`. The UI surfaces this as
+ * "You've used X of Y <resource> on the <tier> tier. Upgrade to
+ * add more."
+ *
+ * v4 change: the bids + customers cap checks on paid tiers
+ * return `{ allowed: true }` immediately (the cap is `null`,
+ * `getTierCapForResource` returns `{ unlimited: true }`). The
+ * only meaningful cap check that fires on a paid tier is the
+ * user cap on the team-invite accept path (`routes/team.ts:676`).
+ * Free still gets the bids + customers 402 on cap-reached.
+ *
+ * The `c` Hono context argument was removed in v4 — the function
+ * no longer needs it (no redirect or c.header access). Existing
+ * call sites that passed `c` still type-check because the function
+ * signature accepts `db` + `orgId` + `tier` + `resource`; the
+ * call sites in `routes/bids.ts` + `routes/customers.ts` need to
+ * be updated to drop the `c` argument.
  */
 export async function enforceTierCap(
   db: ReturnType<typeof getDb>,

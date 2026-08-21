@@ -30,8 +30,10 @@
  *     direction 2026-08-19 "leave 2FA for security")
  *   - The schedule gate (`requireTier('business')` — tier-gated,
  *     not per-org opt-in; the tier IS the gate)
- *   - The customer cap (`enforceTierCap` on POST /api/customers —
- *     tier-gated, not per-org opt-in; the tier IS the cap)
+ *   - The customer cap (Free-only `enforceTierCap` on POST
+ *     /api/customers — tier-gated for Free, retired on paid tiers
+ *     per PRICING-V4.md §1; the tier IS the cap for Free, and
+ *     "no cap" for paid)
  *
  * Distinction: the per-org-required pattern is for FEATURES
  * (photos, GPS, lead-only) where enforcement is a UX choice.
