@@ -1,6 +1,6 @@
 {
   "name": "tidy",
-  "version": "0.10.29",
+  "version": "0.10.30",
   "private": true,
   "type": "module",
   "description": "Tidy — the new-age janitorial-business OS. SaaS app (v1).",
