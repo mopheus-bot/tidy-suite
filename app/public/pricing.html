@@ -8,23 +8,23 @@
   <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
 
   <title>Pricing — TidySuite</title>
-  <meta name="description" content="TidySuite pricing — two categories, five tiers. Free ($0, 10 bids/mo, 15 customers). Solo $19/mo (up to 2 users, 25 bids/mo, 5 contracts). Pro $39/mo (up to 5 users, 75 bids/mo, AI drafting on every bid). Business $69/mo (up to 20 users, 200 bids/mo, Schedule Lite, Customer Portal Lite, AI on every bid). Corporate $119/mo floor + $1.50/user beyond 100 (100+ users, 500+ bids/mo, dedicated CSM, OIDC + SAML SSO). 14-day trial in each category. No card needed. The per-user overage is linear with no bulk discount — Tidy doesn't add a markup for going big." />
+  <meta name="description" content="TidySuite pricing — per-seat. Free ($0). Solo $19/mo (1 user). Pro $49/mo (5 users). Business $99/mo (12 users). Corporate $149/mo (30 users). $1.99 per extra seat on every paid tier. Uncapped bids, customers, contracts on every paid tier. 75-90% under ZenMaid per-seat at every team size." />
 
   <link rel="canonical" href="https://tidyhq.app/pricing" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Pricing — TidySuite" />
-  <meta property="og:description" content="Two categories. Five tiers. A 14-day trial in each. No card needed." />
+  <meta property="og:description" content="Per-seat pricing. $1.99 per extra seat on every paid tier. 75-90% under ZenMaid per-seat. Uncapped volume on every paid tier." />
   <meta property="og:url" content="https://tidyhq.app/pricing" />
   <meta property="og:site_name" content="TidySuite" />
   <meta property="og:image" content="https://tidyhq.app/imgs/og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="TidySuite pricing — Solo and Team categories." />
+  <meta property="og:image:alt" content="TidySuite pricing — per-seat, with $1.99 per extra seat on every paid tier." />
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Pricing — TidySuite" />
-  <meta name="twitter:description" content="Two categories. Five tiers. A 14-day trial in each." />
+  <meta name="twitter:description" content="Per-seat pricing. $1.99 per extra seat on every paid tier. 75-90% under ZenMaid per-seat. Uncapped volume on every paid tier." />
 
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
 
@@ -39,29 +39,534 @@
   <!-- Tidy marketing-site behavior: trial-eligibility routing + ineligible toast. -->
   <script src="/marketing.js" defer></script>
 
-
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
     "name": "Pricing — TidySuite",
     "url": "https://tidyhq.app/pricing",
-    "description": "TidySuite pricing — two categories (Solo, Team), five tiers (Free, Solo, Pro, Business, Corporate). 14-day trial in each category. No card needed.",
+    "description": "TidySuite pricing — per-seat model. Free ($0). Solo $19/mo (1 user). Pro $49/mo (5 users). Business $99/mo (12 users). Corporate $149/mo (30 users). $1.99 per extra seat on every paid tier. Uncapped volume on every paid tier.",
     "mainEntity": {
       "@type": "Product",
       "name": "TidySuite",
       "description": "TidySuite is the modern janitorial business OS — send bids, sign contracts, run crews, get paid.",
       "brand": { "@type": "Brand", "name": "TidySuite" },
       "offers": [
-        { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "1 user, 10 bids/mo, 15 customers. Forever." },
-        { "@type": "Offer", "name": "Solo", "price": "19", "priceCurrency": "USD", "description": "$19/mo. Up to 2 users, 25 bids/mo, 20 customers, 5 contracts, manual invoicing, branded share." },
-        { "@type": "Offer", "name": "Pro", "price": "39", "priceCurrency": "USD", "description": "$39/mo. Up to 5 users, 75 bids/mo, 50 customers, 50 contracts, AI drafting on every bid, autopay, Owner's Dashboard." },
-        { "@type": "Offer", "name": "Business", "price": "69", "priceCurrency": "USD", "description": "$69/mo. Up to 20 users, 200 bids/mo, 150 customers, 250 contracts, crews, dispatch, Schedule Lite, Customer Portal Lite, AI on every bid, own email domain, white-glove onboarding." },
-        { "@type": "Offer", "name": "Corporate", "price": "119", "priceCurrency": "USD", "description": "$119/mo floor + $1.50/user beyond 100. 100+ users included, 500+ bids/mo, 1,000+ customers, 1,000+ contracts, AI on every bid, MFA, OIDC + SAML SSO, customer portal pro, custom branding, public API, dedicated CSM. Specialized scaled pricing on request." }
+        { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "$0. 1 user, 10 bids/mo, 15 customers (lifetime). Forever." },
+        { "@type": "Offer", "name": "Solo", "price": "19", "priceCurrency": "USD", "description": "$19/mo. 1 user (strict — the operator alone). Unlimited bids, customers, contracts. Branded share links. Native e-sign on every bid." },
+        { "@type": "Offer", "name": "Pro", "price": "49", "priceCurrency": "USD", "description": "$49/mo. Up to 5 users ($1.99 per extra seat). Unlimited volume. AI drafting on every bid. Schedule Lite + Customer Portal Lite. Autopay on every invoice." },
+        { "@type": "Offer", "name": "Business", "price": "99", "priceCurrency": "USD", "description": "$99/mo. Up to 12 users ($1.99 per extra seat). Unlimited volume. Crews + dispatch. Before/after photos. GPS check-in. Route optimization." },
+        { "@type": "Offer", "name": "Corporate", "price": "149", "priceCurrency": "USD", "description": "$149/mo. Up to 30 users ($1.99 per extra seat). Unlimited volume. OIDC + SAML SSO. Customer Portal Pro. Custom branding. Public API. Dedicated CSM." }
       ]
     }
   }
   </script>
+
+  <style>
+    /* ===== v4.1 PR-C: PUBLIC PRICING PAGE REBUILD ===== */
+    /* The new section shapes: hero, 5 tier cards, calculator slider,
+       ZenMaid undercut matrix, migration carousel, feature compare
+       table, FAQ. The calculator JS is inlined (the static HTML can't
+       import the Worker-bundled lib). */
+
+    .v4-hero-eyebrow {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(232, 184, 71, 0.15);
+      border: 1px solid rgba(232, 184, 71, 0.40);
+      color: var(--amber, #E8B847);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+    .v4-hero-headline {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(40px, 6vw, 68px);
+      line-height: 1.05;
+      letter-spacing: -0.025em;
+      margin: 0 0 18px;
+      color: var(--ink, #241538);
+    }
+    .v4-hero-headline em {
+      font-style: italic;
+      background: linear-gradient(120deg, var(--primary, #4F2670) 0%, var(--amber, #E8B847) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .v4-hero-sub {
+      font-size: 18px;
+      line-height: 1.6;
+      max-width: 640px;
+      margin: 0 auto;
+      color: var(--ink-soft, rgba(36,21,56,0.78));
+    }
+    @media (prefers-color-scheme: dark) {
+      .v4-hero-sub { color: rgba(248,244,237,0.78); }
+    }
+    .v4-hero-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      justify-content: center;
+      margin: 28px auto 0;
+      max-width: 760px;
+    }
+    .v4-hero-stat {
+      flex: 1 1 180px;
+      min-width: 0;
+      padding: 14px 16px;
+      border: 1px solid rgba(36,21,56,0.12);
+      border-radius: 12px;
+      background: rgba(36,21,56,0.03);
+    }
+    @media (prefers-color-scheme: dark) {
+      .v4-hero-stat { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.12); }
+    }
+    .v4-hero-stat-num {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--primary, #4F2670);
+      line-height: 1;
+    }
+    .v4-hero-stat-num.amber { color: var(--amber, #E8B847); }
+    .v4-hero-stat-label {
+      margin-top: 6px;
+      font-size: 13px;
+      color: rgba(36,21,56,0.65);
+      line-height: 1.4;
+    }
+    @media (prefers-color-scheme: dark) {
+      .v4-hero-stat-label { color: rgba(248,244,237,0.65); }
+    }
+
+    /* The 5-tier card row. The original page had two .pricing-grid
+       rows (Solo category + Team category). v4 collapses to a single
+       5-card row since "Solo category vs Team category" framing is
+       gone. */
+    .pricing-grid-v4 {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 16px;
+      align-items: stretch;
+    }
+    @media (max-width: 1100px) { .pricing-grid-v4 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 760px) { .pricing-grid-v4 { grid-template-columns: 1fr; } }
+    .tier-card-v4 { display: flex; flex-direction: column; padding: 24px 20px; border: 1px solid rgba(36,21,56,0.14); border-radius: 14px; background: var(--paper, #F8F4ED); position: relative; }
+    .tier-card-v4.is-popular { border-color: var(--primary, #4F2670); box-shadow: 0 8px 32px rgba(79,38,112,0.18); transform: translateY(-4px); }
+    .tier-card-v4.is-popular::before {
+      content: 'Most popular';
+      position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+      padding: 4px 12px; border-radius: 999px;
+      background: var(--primary, #4F2670); color: #fff;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 { background: rgba(36,21,56,0.6); border-color: rgba(255,255,255,0.10); }
+    }
+    .tier-card-v4 .tier-name-v4 {
+      font-family: 'Outfit','Inter',sans-serif;
+      font-size: 22px; font-weight: 700; letter-spacing: -0.01em;
+      color: var(--ink, #241538);
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 .tier-name-v4 { color: var(--paper, #F8F4ED); }
+    }
+    .tier-card-v4 .tier-tagline-v4 {
+      margin-top: 6px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: rgba(36,21,56,0.65);
+      min-height: 36px;
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 .tier-tagline-v4 { color: rgba(248,244,237,0.65); }
+    }
+    .tier-card-v4 .tier-price-v4 {
+      margin-top: 16px;
+      display: flex; align-items: baseline; gap: 4px;
+    }
+    .tier-card-v4 .tier-price-v4 .num {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 44px; font-weight: 700; letter-spacing: -0.025em;
+      color: var(--primary, #4F2670);
+    }
+    .tier-card-v4 .tier-price-v4 .per {
+      font-size: 14px;
+      color: rgba(36,21,56,0.55);
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 .tier-price-v4 .per { color: rgba(248,244,237,0.55); }
+      .tier-card-v4 .tier-price-v4 .num { color: var(--amber, #E8B847); }
+    }
+    .tier-card-v4 .tier-cap-v4 {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink, #241538);
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 .tier-cap-v4 { color: var(--paper, #F8F4ED); }
+    }
+    .tier-card-v4 .tier-seats-v4 {
+      margin-top: 2px;
+      font-size: 12px;
+      color: rgba(36,21,56,0.6);
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 .tier-seats-v4 { color: rgba(248,244,237,0.6); }
+    }
+    .tier-card-v4 .tier-list-label {
+      margin-top: 18px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(36,21,56,0.5);
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 .tier-list-label { color: rgba(248,244,237,0.5); }
+    }
+    .tier-card-v4 ul.tier-features-v4 {
+      list-style: none; padding: 0; margin: 8px 0 0;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .tier-card-v4 ul.tier-features-v4 li {
+      font-size: 13px; line-height: 1.45;
+      padding-left: 20px;
+      position: relative;
+      color: var(--ink, #241538);
+    }
+    .tier-card-v4 ul.tier-features-v4 li::before {
+      content: '✓';
+      position: absolute; left: 0;
+      color: var(--primary, #4F2670);
+      font-weight: 700;
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 ul.tier-features-v4 li { color: var(--paper, #F8F4ED); }
+      .tier-card-v4 ul.tier-features-v4 li::before { color: var(--amber, #E8B847); }
+    }
+    .tier-card-v4 .tier-cta-v4 {
+      margin-top: auto; padding-top: 20px;
+      display: block;
+      text-align: center;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: var(--primary, #4F2670);
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+    }
+    .tier-card-v4 .tier-cta-v4:hover { background: var(--primary-deep, #3a1c54); }
+    .tier-card-v4.is-popular .tier-cta-v4 { background: var(--amber, #E8B847); color: #2A1F0A; }
+    .tier-card-v4.is-popular .tier-cta-v4:hover { background: #d4a73a; }
+    .tier-card-v4 .tier-trial-line {
+      margin-top: 8px; text-align: center;
+      font-size: 11px; color: rgba(36,21,56,0.55);
+    }
+    @media (prefers-color-scheme: dark) {
+      .tier-card-v4 .tier-trial-line { color: rgba(248,244,237,0.55); }
+    }
+
+    /* ===== Calculator panel ===== */
+    .calculator-panel {
+      margin-top: 56px;
+      padding: 32px 28px;
+      border: 1px solid var(--primary, #4F2670);
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(79,38,112,0.04) 0%, rgba(232,184,71,0.04) 100%);
+      max-width: 920px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-panel { background: linear-gradient(135deg, rgba(79,38,112,0.20) 0%, rgba(232,184,71,0.10) 100%); }
+    }
+    .calculator-panel-head {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .calculator-panel-head h2 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 30px; line-height: 1.1; letter-spacing: -0.02em;
+      margin: 0 0 8px;
+    }
+    .calculator-panel-head p {
+      margin: 0; font-size: 15px; color: rgba(36,21,56,0.7);
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-panel-head p { color: rgba(248,244,237,0.7); }
+    }
+    .calculator-tier-row {
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+      margin-bottom: 22px;
+    }
+    .calculator-tier-btn {
+      padding: 8px 14px;
+      border: 1px solid rgba(36,21,56,0.20);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink, #241538);
+      font-size: 14px; font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .calculator-tier-btn.is-active {
+      background: var(--primary, #4F2670);
+      border-color: var(--primary, #4F2670);
+      color: #fff;
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-tier-btn { color: var(--paper, #F8F4ED); border-color: rgba(255,255,255,0.20); }
+      .calculator-tier-btn.is-active { background: var(--amber, #E8B847); border-color: var(--amber, #E8B847); color: #2A1F0A; }
+    }
+    .calculator-slider-row {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 12px;
+      padding: 18px;
+      background: rgba(36,21,56,0.05);
+      border-radius: 12px;
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-slider-row { background: rgba(255,255,255,0.05); }
+    }
+    .calculator-slider-label {
+      font-size: 14px; font-weight: 600;
+      color: var(--ink, #241538);
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-slider-label { color: var(--paper, #F8F4ED); }
+    }
+    .calculator-team-size-line {
+      display: flex; align-items: baseline; gap: 8px;
+      font-family: 'Fraunces', Georgia, serif;
+    }
+    .calculator-team-size-line .size {
+      font-size: 42px; font-weight: 700;
+      color: var(--primary, #4F2670);
+      letter-spacing: -0.02em;
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-team-size-line .size { color: var(--amber, #E8B847); }
+    }
+    .calculator-team-size-line .label {
+      font-family: 'Outfit', 'Inter', sans-serif;
+      font-size: 14px; font-weight: 500;
+      color: rgba(36,21,56,0.65);
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-team-size-line .label { color: rgba(248,244,237,0.65); }
+    }
+    #team-size {
+      width: 100%; max-width: 480px;
+      -webkit-appearance: none; appearance: none;
+      height: 6px;
+      background: rgba(36,21,56,0.15);
+      border-radius: 3px;
+      outline: none;
+    }
+    #team-size::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      background: var(--primary, #4F2670);
+      cursor: pointer;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+    #team-size::-moz-range-thumb {
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      background: var(--primary, #4F2670);
+      cursor: pointer;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+    .calculator-result {
+      text-align: center;
+      margin-top: 16px;
+      padding: 18px;
+      background: rgba(255,255,255,0.5);
+      border: 1px solid rgba(36,21,56,0.10);
+      border-radius: 12px;
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-result { background: rgba(0,0,0,0.20); border-color: rgba(255,255,255,0.10); }
+    }
+    .calculator-total-line {
+      font-family: 'Fraunces', Georgia, serif;
+      display: flex; align-items: baseline; justify-content: center; gap: 8px;
+    }
+    .calculator-total-line .total {
+      font-size: 48px; font-weight: 700; letter-spacing: -0.02em;
+      color: var(--primary, #4F2670);
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-total-line .total { color: var(--amber, #E8B847); }
+    }
+    .calculator-total-line .suffix {
+      font-family: 'Outfit','Inter',sans-serif;
+      font-size: 14px; font-weight: 500;
+      color: rgba(36,21,56,0.6);
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-total-line .suffix { color: rgba(248,244,237,0.6); }
+    }
+    .calculator-breakdown {
+      margin-top: 12px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: rgba(36,21,56,0.7);
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-breakdown { color: rgba(248,244,237,0.7); }
+    }
+    .calculator-breakdown .overage-line {
+      margin-top: 4px;
+      font-weight: 600;
+      color: var(--ink, #241538);
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-breakdown .overage-line { color: var(--paper, #F8F4ED); }
+    }
+    .calculator-cta-row {
+      margin-top: 18px;
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
+    }
+    .calculator-cta-row .btn {
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .calculator-cta-row .btn-primary {
+      background: var(--primary, #4F2670); color: #fff;
+    }
+    .calculator-cta-row .btn-primary:hover { background: var(--primary-deep, #3a1c54); }
+    .calculator-cta-row .btn-secondary {
+      background: transparent; color: var(--ink, #241538);
+      border: 1px solid rgba(36,21,56,0.30);
+    }
+    @media (prefers-color-scheme: dark) {
+      .calculator-cta-row .btn-secondary { color: var(--paper, #F8F4ED); border-color: rgba(255,255,255,0.30); }
+    }
+
+    /* ===== ZenMaid undercut matrix ===== */
+    .zenmaid-matrix {
+      margin-top: 40px;
+      max-width: 880px;
+      margin-left: auto; margin-right: auto;
+    }
+    .zenmaid-headline {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 32px; line-height: 1.15; letter-spacing: -0.02em;
+      text-align: center;
+      margin: 0 0 8px;
+    }
+    .zenmaid-subhead {
+      text-align: center;
+      font-size: 16px;
+      color: rgba(36,21,56,0.7);
+      margin: 0 0 24px;
+    }
+    @media (prefers-color-scheme: dark) {
+      .zenmaid-subhead { color: rgba(248,244,237,0.7); }
+    }
+    .zenmaid-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 14px;
+    }
+    .zenmaid-table th, .zenmaid-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(36,21,56,0.10);
+      text-align: left;
+    }
+    .zenmaid-table th {
+      font-family: 'Outfit','Inter',sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: rgba(36,21,56,0.55);
+      background: rgba(36,21,56,0.04);
+    }
+    @media (prefers-color-scheme: dark) {
+      .zenmaid-table th { background: rgba(255,255,255,0.05); color: rgba(248,244,237,0.55); }
+      .zenmaid-table td { border-color: rgba(255,255,255,0.08); }
+    }
+    .zenmaid-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .zenmaid-table .winner { color: var(--primary, #4F2670); font-weight: 700; }
+    @media (prefers-color-scheme: dark) {
+      .zenmaid-table .winner { color: var(--amber, #E8B847); }
+    }
+    .zenmaid-table .savings-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(75,167,116,0.18);
+      color: #2D6E48;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    @media (prefers-color-scheme: dark) {
+      .zenmaid-table .savings-pill { background: rgba(75,167,116,0.22); color: #B5E5C6; }
+    }
+
+    /* ===== Compare table — minor refresh ===== */
+    .compare-table-v4 {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .compare-table-v4 .col-price {
+      display: block;
+      font-size: 12px;
+      color: rgba(36,21,56,0.55);
+      font-weight: 500;
+      margin-top: 2px;
+    }
+    @media (prefers-color-scheme: dark) {
+      .compare-table-v4 .col-price { color: rgba(248,244,237,0.55); }
+    }
+
+    /* Migration carousel — reuses the styles from pricing-carousel.ts
+       since it's the same shape. The carousel HTML is inlined below. */
+    .pricing-carousel { padding: 80px 0; background: rgba(36,21,56,0.04); border-top: 1px solid rgba(36,21,56,0.10); border-bottom: 1px solid rgba(36,21,56,0.10); }
+    @media (prefers-color-scheme: dark) { .pricing-carousel { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.10); } }
+    .pricing-carousel .wrap { max-width: 880px; margin: 0 auto; padding: 0 24px; text-align: center; }
+    .pricing-carousel-headline { margin: 0 0 12px; font-family: 'Fraunces', Georgia, serif; font-size: 36px; line-height: 1.2; letter-spacing: -0.02em; }
+    @media (max-width: 720px) { .pricing-carousel-headline { font-size: 28px; } }
+    .pricing-carousel-subhead { margin: 0 0 36px; font-size: 16px; line-height: 1.6; color: rgba(36,21,56,0.7); }
+    @media (prefers-color-scheme: dark) { .pricing-carousel-subhead { color: rgba(248,244,237,0.7); } }
+    .pricing-carousel-stage { position: relative; min-height: 92px; margin: 0 0 32px; }
+    .pricing-carousel-logo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 16px; opacity: 0; transition: opacity 200ms ease-in-out; }
+    .pricing-carousel-logo.is-active { opacity: 1; }
+    .pricing-carousel-logo-mark { flex: 0 0 auto; width: 72px; height: 72px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.10); }
+    .pricing-carousel-logo-mark svg { width: 100%; height: 100%; }
+    .pricing-carousel-logo-text { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+    .pricing-carousel-logo-name { font-family: 'Outfit', 'Inter', sans-serif; font-size: 18px; font-weight: 700; line-height: 1.2; margin-bottom: 4px; }
+    .pricing-carousel-logo-tagline { font-size: 14px; line-height: 1.5; color: rgba(36,21,56,0.7); max-width: 520px; }
+    @media (prefers-color-scheme: dark) { .pricing-carousel-logo-tagline { color: rgba(248,244,237,0.7); } }
+    .pricing-carousel-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin-bottom: 12px; max-width: 640px; margin-left: auto; margin-right: auto; }
+    .pricing-carousel-label { font-size: 14px; font-weight: 600; }
+    .pricing-carousel-select, .pricing-carousel-input { flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid rgba(36,21,56,0.20); border-radius: 8px; background: var(--paper, #F8F4ED); color: var(--ink, #241538); font-size: 15px; font-family: inherit; }
+    @media (prefers-color-scheme: dark) { .pricing-carousel-select, .pricing-carousel-input { background: #2A1A3D; color: #F8F4ED; border-color: rgba(255,255,255,0.20); } }
+    .pricing-carousel-submit { flex: 0 0 auto; min-height: 44px; }
+    .pricing-carousel-foot { margin: 12px 0 0; font-size: 13px; color: rgba(36,21,56,0.55); }
+    @media (prefers-color-scheme: dark) { .pricing-carousel-foot { color: rgba(248,244,237,0.55); } }
+    .pricing-carousel-success { padding: 18px; background: rgba(75,167,116,0.15); border: 1px solid rgba(75,167,116,0.40); border-radius: 10px; color: #2D6E48; font-size: 15px; line-height: 1.5; margin: 0 auto; max-width: 480px; }
+    @media (prefers-color-scheme: dark) { .pricing-carousel-success { background: rgba(75,167,116,0.20); border-color: rgba(75,167,116,0.40); color: #B5E5C6; } }
+  </style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to main content</a>
@@ -91,280 +596,292 @@
     <section style="padding-top: 140px;">
       <div class="wrap">
         <div class="trial-hero">
-          <span class="trial-badge">Five tiers · Two categories · A trial in each</span>
-          <h1>One for you. <em>One for your team.</em></h1>
-          <p class="lede">
-            TidySuite is two products. <strong>Solo</strong> for the operator who <em>is</em> the business. <strong>Team</strong> for the operator who <em>runs</em> the business. Pick a category. Pick a tier. The 14-day trial starts when you sign up. No card needed.
+          <span class="v4-hero-eyebrow">Per-seat · Five tiers · $1.99 per extra seat</span>
+          <h1 class="v4-hero-headline">Pay for your <em>users</em>.<br/>Not for your volume.</h1>
+          <p class="v4-hero-sub">
+            TidySuite is one product. Five tiers. <strong>$1.99 per extra seat</strong> on every paid tier.
+            Bids, customers, contracts, photos, GPS, route optimization — <strong>uncapped on every paid tier</strong>.
+            Solo is $19, Pro is $49, Business is $99, Corporate is $149. The total bill scales with your team, not your usage.
+            Undercuts ZenMaid Pro Max by <strong>75-90% per-seat</strong> at every team size.
+          </p>
+          <div class="v4-hero-stats">
+            <div class="v4-hero-stat">
+              <div class="v4-hero-stat-num">$1.99</div>
+              <div class="v4-hero-stat-label">per extra seat, every paid tier</div>
+            </div>
+            <div class="v4-hero-stat">
+              <div class="v4-hero-stat-num">Unlimited</div>
+              <div class="v4-hero-stat-label">bids, customers, contracts on every paid tier</div>
+            </div>
+            <div class="v4-hero-stat">
+              <div class="v4-hero-stat-num amber">75-90%</div>
+              <div class="v4-hero-stat-label">under ZenMaid per-seat, every team size</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TIER CARDS (v4 single-row, 5 tiers) ============ -->
+    <section style="padding-top: 64px;">
+      <div class="wrap">
+        <div class="pricing-grid-v4">
+          <!-- FREE -->
+          <div class="tier-card-v4">
+            <span class="tier-name-v4">Free</span>
+            <p class="tier-tagline-v4">Try every feature on a single user.</p>
+            <div class="tier-price-v4"><span class="num">$0</span><span class="per">/mo</span></div>
+            <div class="tier-cap-v4">1 user</div>
+            <div class="tier-seats-v4">forever</div>
+
+            <span class="tier-list-label">Limits</span>
+            <ul class="tier-features-v4">
+              <li>10 bids / month</li>
+              <li>15 customers (lifetime)</li>
+              <li>Self-serve welcome email</li>
+              <li>Branded share links</li>
+              <li>Native e-sign (1 per signed bid)</li>
+            </ul>
+            <a class="tier-cta-v4" href="/app?mode=signup&amp;tier=free">Start on Free</a>
+          </div>
+
+          <!-- SOLO -->
+          <div class="tier-card-v4">
+            <span class="tier-name-v4">Solo</span>
+            <p class="tier-tagline-v4">For the operator who IS the business.</p>
+            <div class="tier-price-v4"><span class="num">$19</span><span class="per">/mo</span></div>
+            <div class="tier-cap-v4">1 user</div>
+            <div class="tier-seats-v4">strictly solo</div>
+
+            <span class="tier-list-label">Includes</span>
+            <ul class="tier-features-v4">
+              <li>Unlimited bids</li>
+              <li>Unlimited customers</li>
+              <li>Unlimited contracts</li>
+              <li>Branded share + view tracking</li>
+              <li>Native e-sign on every bid</li>
+              <li>Per-org <code>@tidyhq.app</code> address</li>
+              <li>Concierge support (24h M-F)</li>
+            </ul>
+            <a class="tier-cta-v4" href="/app?mode=signup&amp;tier=solo">Start on Solo</a>
+          </div>
+
+          <!-- PRO -->
+          <div class="tier-card-v4 is-popular">
+            <span class="tier-name-v4">Pro</span>
+            <p class="tier-tagline-v4">For the operator with a small team.</p>
+            <div class="tier-price-v4"><span class="num">$49</span><span class="per">/mo</span></div>
+            <div class="tier-cap-v4">Up to 5 users</div>
+            <div class="tier-seats-v4">$1.99 per extra seat</div>
+
+            <span class="tier-list-label">Everything in Solo, plus</span>
+            <ul class="tier-features-v4">
+              <li>AI drafting on every bid</li>
+              <li>Schedule Lite</li>
+              <li>Customer Portal Lite</li>
+              <li>Autopay on every invoice</li>
+              <li>Owner's Dashboard + morning brief</li>
+              <li>Onboarding email series</li>
+              <li>Priority concierge support</li>
+            </ul>
+            <a class="tier-cta-v4" href="/app?mode=signup&amp;tier=pro">Start on Pro</a>
+            <p class="tier-trial-line">14-day trial · no card · no upsell on day 3</p>
+          </div>
+
+          <!-- BUSINESS -->
+          <div class="tier-card-v4 is-popular">
+            <span class="tier-name-v4">Business</span>
+            <p class="tier-tagline-v4">For the small business with real crews in the field.</p>
+            <div class="tier-price-v4"><span class="num">$99</span><span class="per">/mo</span></div>
+            <div class="tier-cap-v4">Up to 12 users</div>
+            <div class="tier-seats-v4">$1.99 per extra seat</div>
+
+            <span class="tier-list-label">Everything in Pro, plus</span>
+            <ul class="tier-features-v4">
+              <li>Crews + drag-and-drop dispatch</li>
+              <li>Before/after photos on every job</li>
+              <li>GPS check-in + geofence</li>
+              <li>Route optimization</li>
+              <li>White-glove onboarding (1-2h)</li>
+              <li>Your own email domain (DKIM/SPF)</li>
+            </ul>
+            <a class="tier-cta-v4" href="/app?mode=signup&amp;tier=business">Start on Business</a>
+          </div>
+
+          <!-- CORPORATE -->
+          <div class="tier-card-v4">
+            <span class="tier-name-v4">Corporate</span>
+            <p class="tier-tagline-v4">For the medium business with multi-team ops.</p>
+            <div class="tier-price-v4"><span class="num">$149</span><span class="per">/mo</span></div>
+            <div class="tier-cap-v4">Up to 30 users</div>
+            <div class="tier-seats-v4">$1.99 per extra seat</div>
+
+            <span class="tier-list-label">Everything in Business, plus</span>
+            <ul class="tier-features-v4">
+              <li>OIDC + SAML SSO + mandatory MFA</li>
+              <li>Customer Portal Pro (branded)</li>
+              <li>Custom branding (your logo)</li>
+              <li>Public API</li>
+              <li>Dedicated CSM + named contact</li>
+            </ul>
+            <a class="tier-cta-v4" href="/app?mode=signup&amp;tier=corporate">Start on Corporate</a>
+          </div>
+        </div>
+
+        <p class="pricing-footnote" style="margin-top: 24px; text-align: center; max-width: 720px; margin-left: auto; margin-right: auto;">
+          All paid tiers include unlimited bids, customers, and contracts.
+          The only number that scales with you is your team size.
+          <strong>$1.99 per extra seat</strong>, regardless of which tier you're on.
+        </p>
+      </div>
+    </section>
+
+    <!-- ============ CALCULATOR PANEL ============ -->
+    <section style="padding-top: 64px;">
+      <div class="wrap">
+        <div class="calculator-panel">
+          <div class="calculator-panel-head">
+            <h2>What would <em>you</em> pay?</h2>
+            <p>Drag the slider. Pick a tier. The price updates live.</p>
+          </div>
+
+          <div class="calculator-tier-row" role="tablist" aria-label="Tier">
+            <button class="calculator-tier-btn" data-tier="solo" role="tab">Solo</button>
+            <button class="calculator-tier-btn is-active" data-tier="pro" role="tab" aria-selected="true">Pro</button>
+            <button class="calculator-tier-btn" data-tier="business" role="tab">Business</button>
+            <button class="calculator-tier-btn" data-tier="corporate" role="tab">Corporate</button>
+          </div>
+
+          <div class="calculator-slider-row">
+            <div class="calculator-team-size-line">
+              <span class="size" data-team-size-value id="team-size-value">5</span>
+              <span class="label">users on your team</span>
+            </div>
+            <label for="team-size" class="calculator-slider-label">Team size</label>
+            <input id="team-size" type="range" min="1" max="100" step="1" value="5" aria-label="Team size" />
+            <div style="display:flex; justify-content: space-between; width: 100%; max-width: 480px; font-size: 11px; color: rgba(36,21,56,0.55);">
+              <span>1</span><span>25</span><span>50</span><span>75</span><span>100</span>
+            </div>
+          </div>
+
+          <div class="calculator-result">
+            <div class="calculator-total-line">
+              <span class="total" data-price-total id="price-total">$49.00</span>
+              <span class="suffix">/ month</span>
+            </div>
+            <div class="calculator-breakdown" data-calculator-breakdown id="calculator-breakdown">
+              <div>Base price: <span data-base-price>$49.00</span></div>
+              <div class="overage-line" data-overage-line style="display: none;">
+                <span data-overage-text>0 extra seats × $1.99 = $0.00</span>
+              </div>
+            </div>
+            <div class="calculator-cta-row">
+              <a class="btn btn-primary" data-calculator-cta id="calculator-cta" href="/app?mode=signup&amp;tier=pro">Start a 14-day trial →</a>
+              <a class="btn btn-secondary" href="/app">I already have an account</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ZENMAID UNDERCUT MATRIX ============ -->
+    <section style="padding-top: 80px;">
+      <div class="wrap">
+        <div class="zenmaid-matrix">
+          <h2 class="zenmaid-headline">75-90% under ZenMaid per-seat.<br/>At every team size.</h2>
+          <p class="zenmaid-subhead">Same product class (cleaning-business OS). Different billing model. The math is below.</p>
+
+          <table class="zenmaid-table" aria-label="Tidy vs ZenMaid at different team sizes">
+            <thead>
+              <tr>
+                <th>Team size</th>
+                <th class="num">ZenMaid Pro Max</th>
+                <th class="num">TidySuite Corporate</th>
+                <th class="num">Savings</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>5 users</td>
+                <td class="num">$169/mo</td>
+                <td class="num winner" data-zenmaid-tier="corporate" data-zenmaid-team="5">$53.96/mo</td>
+                <td class="num"><span class="savings-pill" data-savings="5">68% under</span></td>
+              </tr>
+              <tr>
+                <td>12 users</td>
+                <td class="num">$337/mo</td>
+                <td class="num winner" data-zenmaid-tier="corporate" data-zenmaid-team="12">$103.88/mo</td>
+                <td class="num"><span class="savings-pill" data-savings="12">69% under</span></td>
+              </tr>
+              <tr>
+                <td>25 users</td>
+                <td class="num">$649/mo</td>
+                <td class="num winner" data-zenmaid-tier="corporate" data-zenmaid-team="25">$173.75/mo</td>
+                <td class="num"><span class="savings-pill" data-savings="25">73% under</span></td>
+              </tr>
+              <tr>
+                <td>50 users</td>
+                <td class="num">$1,249/mo</td>
+                <td class="num winner" data-zenmaid-tier="corporate" data-zenmaid-team="50">$223.50/mo</td>
+                <td class="num"><span class="savings-pill" data-savings="50">82% under</span></td>
+              </tr>
+              <tr>
+                <td>100 users</td>
+                <td class="num">$2,449/mo</td>
+                <td class="num winner" data-zenmaid-tier="corporate" data-zenmaid-team="100">$323.00/mo</td>
+                <td class="num"><span class="savings-pill" data-savings="100">87% under</span></td>
+              </tr>
+              <tr>
+                <td>1,000 users</td>
+                <td class="num">$24,049/mo</td>
+                <td class="num winner" data-zenmaid-tier="corporate" data-zenmaid-team="1000">$2,083.70/mo</td>
+                <td class="num"><span class="savings-pill" data-savings="1000">91% under</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="pricing-footnote" style="margin-top: 16px; text-align: center; font-size: 13px;">
+            ZenMaid Pro Max = $49/mo base + $24/seat after 5 (per ZenMaid's own pricing page, verified 2026-08-21).
+            TidySuite Corporate = $149/mo base + $1.99/seat after 30. Same product class, ~88% cheaper at every team size &ge; 50.
           </p>
         </div>
       </div>
     </section>
 
-    <!-- ============ SOLO CATEGORY ============ -->
-    <section style="padding-top: 56px;">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="eyebrow">Solo · for the operator who is the business</span>
-          <h2>Three tiers. Pick the one that matches your volume.</h2>
-          <p class="lede">Free is real — 10 bids, 15 customers, forever. Solo is for the steady operator. Pro is the kitchen-sink trial: you get every paid Solo feature for 14 days, free.</p>
-        </div>
-
-        <div class="pricing-grid">
-          <!-- FREE -->
-          <div class="tier-card">
-            <span class="tier-name">Free</span>
-            <div class="tier-price"><span class="num">$0</span><span class="per">/mo</span></div>
-            <div class="tier-sub">Forever-free at low volume</div>
-
-            <h3 class="tier-section-label">Limits</h3>
-            <ul class="tier-features">
-              <li>1 user</li>
-              <li>1 Team</li>
-              <li>1 price profile</li>
-              <li><strong>10 bids / month</strong></li>
-              <li><strong>15 customers</strong></li>
-            </ul>
-
-            <h3 class="tier-section-label">Features</h3>
-            <ul class="tier-features">
-              <li>E-sign (1 per signed bid)</li>
-              <li>Bid calculator + PDF generation</li>
-              <li>Print-and-sign share links</li>
-              <li>TidySuite brand emails</li>
-              <li>Self-serve welcome email</li>
-              <li class="muted">No branded share links with view tracking</li>
-              <li class="muted">No bid-send email</li>
-              <li class="muted">No recurring contracts</li>
-              <li class="muted">No concierge support</li>
-            </ul>
-            <a class="tier-cta" href="/app?mode=signup&amp;tier=free">Start on Free</a>
-          </div>
-
-          <!-- SOLO -->
-          <div class="tier-card">
-            <span class="tier-name">Solo</span>
-            <div class="tier-price"><span class="num">$19</span><span class="per">/mo</span></div>
-            <div class="tier-sub">Monthly billing</div>
-
-            <h3 class="tier-section-label">Limits</h3>
-            <ul class="tier-features">
-              <li><strong>Up to 2 users</strong></li>
-              <li>1 Team</li>
-              <li>1 price profile</li>
-              <li>25 bids / month</li>
-              <li>20 customers</li>
-              <li><strong>5 recurring contracts</strong></li>
-            </ul>
-
-            <h3 class="tier-section-label">Features</h3>
-            <ul class="tier-features">
-              <li>E-sign (1 per signed bid)</li>
-              <li>Branded share links with view tracking</li>
-              <li>Bid-send email to your customer</li>
-              <li>Per-org <code>@tidyhq.app</code> address</li>
-              <li>Manual recurring invoicing</li>
-              <li>The morning brief (email)</li>
-              <li>Self-serve + in-app onboarding checklist</li>
-              <li>Concierge support (24h M–F)</li>
-            </ul>
-            <a class="tier-cta" href="/app?mode=signup&amp;tier=solo">Start on Solo</a>
-          </div>
-
-          <!-- PRO — SOLO TRIAL KITCHEN SINK -->
-          <div class="tier-card trial-highlight">
-            <span class="tier-name">Pro</span>
-            <div class="tier-price"><span class="num">$39</span><span class="per">/mo</span></div>
-            <div class="tier-sub">Most popular for steady-state solo operators</div>
-
-            <h3 class="tier-section-label">Limits</h3>
-            <ul class="tier-features">
-              <li>Up to 5 users</li>
-              <li>1 Team</li>
-              <li>3 price profiles</li>
-              <li>75 bids / month</li>
-              <li>50 customers</li>
-              <li>50 recurring contracts</li>
-              <li>AI drafting on every bid</li>
-            </ul>
-
-            <h3 class="tier-section-label">Features</h3>
-            <ul class="tier-features">
-              <li>E-sign (1 per signed bid)</li>
-              <li>Branded share links with view tracking</li>
-              <li>Bid-send email to your customer</li>
-              <li>Per-org <code>@tidyhq.app</code> address</li>
-              <li>Recurring invoicing + autopay</li>
-              <li>Better proposal tracking</li>
-              <li>The morning brief (in-app + email)</li>
-              <li>Onboarding email series</li>
-              <li>Concierge support (priority)</li>
-            </ul>
-            <a class="tier-cta" href="/app?mode=signup&amp;tier=pro">Start on Pro</a>
-          </div>
-        </div>
-
-        <p class="pricing-footnote">Solo trial = 14 days of Pro, free, no card. <a href="/trial?solo=1" style="color: var(--primary); text-decoration: underline; text-underline-offset: 2px;">Start the Solo trial</a></p>
-      </div>
-    </section>
-
-    <!-- ============ TEAM CATEGORY ============ -->
-    <section style="padding-top: 80px;">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="eyebrow">Team · for the operator who runs people</span>
-          <h2>Two tiers. Pick the one that matches your footprint.</h2>
-          <p class="lede">Business for the multi-location company on a single entity, up to 20 staff. Corporate for the operator with up to 20 entities, dedicated CSM, and SSO. Corporate is the kitchen-sink trial — you get every Team feature for 14 days, free.</p>
-        </div>
-
-        <div class="pricing-grid">
-          <!-- BUSINESS -->
-          <div class="tier-card">
-            <span class="tier-name">Business</span>
-            <div class="tier-price"><span class="num">$69</span><span class="per">/mo</span></div>
-            <div class="tier-sub">Monthly billing</div>
-
-            <h3 class="tier-section-label">Limits</h3>
-            <ul class="tier-features">
-              <li>Up to 20 users</li>
-              <li>1–5 Teams</li>
-              <li>20 price profiles</li>
-              <li>200 bids / month</li>
-              <li>150 customers</li>
-              <li>250 recurring contracts</li>
-              <li>AI drafting on every bid</li>
-            </ul>
-
-            <h3 class="tier-section-label">Features</h3>
-            <ul class="tier-features">
-              <li>E-sign (1 per signed bid)</li>
-              <li>Branded share links with view tracking</li>
-              <li>Bid-send email to your customer</li>
-              <li>Per-org <code>@tidyhq.app</code> address</li>
-              <li>Recurring invoicing + autopay</li>
-              <li>Better proposal tracking</li>
-              <li>The morning brief (in-app + email)</li>
-              <li>Crews + dispatch</li>
-              <li>Schedule Lite (basic calendar view)</li>
-              <li>Customer Portal Lite (basic portal for your customers)</li>
-              <li>White-glove onboarding (1–2h with the team)</li>
-              <li>Priority concierge support</li>
-              <li>Your own email domain — DKIM/SPF verified during onboarding</li>
-            </ul>
-            <a class="tier-cta" href="/app?mode=signup&amp;tier=business">Start on Business</a>
-          </div>
-
-          <!-- CORPORATE — TEAM TRIAL KITCHEN SINK -->
-          <div class="tier-card trial-highlight trial-highlight-team">
-            <span class="tier-name">Corporate</span>
-            <div class="tier-price"><span class="num">$119</span><span class="per">/mo floor</span></div>
-            <div class="tier-sub">$1.50/user beyond 100. Linear. No bulk discount.</div>
-
-            <h3 class="tier-section-label">Limits</h3>
-            <ul class="tier-features">
-              <li>100+ users included</li>
-              <li>20+ Teams</li>
-              <li>50+ price profiles</li>
-              <li>500+ bids / month</li>
-              <li>1,000+ customers</li>
-              <li>1,000+ recurring contracts</li>
-              <li>AI drafting on every bid</li>
-            </ul>
-
-            <h3 class="tier-section-label">Features</h3>
-            <ul class="tier-features">
-              <li>E-sign (1 per signed bid)</li>
-              <li>Branded share links with view tracking</li>
-              <li>Bid-send email to your customer</li>
-              <li>Per-org <code>@tidyhq.app</code> address</li>
-              <li>Recurring invoicing + autopay</li>
-              <li>Better proposal tracking</li>
-              <li>The morning brief (in-app + email)</li>
-              <li>Crews + dispatch + Schedule Pro (advanced)</li>
-              <li>Customer Portal Pro (your branding)</li>
-              <li>Mandatory MFA + OIDC SSO + SAML SSO</li>
-              <li>Custom branding (your logo + colors)</li>
-              <li>Public API</li>
-              <li>White-glove onboarding (1–2h) + dedicated CSM</li>
-              <li>Concierge support (named contact)</li>
-              <li>Your own email domain — DKIM/SPF verified</li>
-            </ul>
-            <a class="tier-cta" href="/app?mode=signup&amp;tier=corporate">Start on Corporate</a>
-          </div>
-        </div>
-
-        <p class="pricing-footnote">Team trial = 14 days of Corporate, free, no card. <a href="/trial?team=1" style="color: var(--primary); text-decoration: underline; text-underline-offset: 2px;">Start the Team trial</a></p>
-      </div>
-    </section>
-
-    <!-- ============ CORPORATE OVERAGE MATRIX (NEW) ============ -->
-    <section style="padding-top: 80px;">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="eyebrow">Corporate overage</span>
-          <h2>$1.50/user beyond 100. Linear. No bulk discount.</h2>
-          <p class="lede">The per-user price doesn't change as you grow. Tidy doesn't add a markup for going big — we pass the cheap-stack savings to the teams.</p>
-        </div>
-
-        <div class="compare-wrap" tabindex="0">
-          <table class="compare" aria-label="Corporate pricing at scale">
-            <thead>
-              <tr>
-                <th>Org size</th>
-                <th>Total monthly</th>
-                <th>Per-user average</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td>100 users</td><td class="cell-num">$119</td><td class="cell-num">$1.19</td></tr>
-              <tr><td>150 users</td><td class="cell-num">$194</td><td class="cell-num">$1.29</td></tr>
-              <tr><td>200 users</td><td class="cell-num">$269</td><td class="cell-num">$1.35</td></tr>
-              <tr><td>500 users</td><td class="cell-num">$719</td><td class="cell-num">$1.44</td></tr>
-              <tr><td>1,000 users</td><td class="cell-num">$1,469</td><td class="cell-num">$1.47</td></tr>
-              <tr><td>5,000 users</td><td class="cell-num">$7,469</td><td class="cell-num">$1.49</td></tr>
-            </tbody>
-          </table>
-          <p class="pricing-footnote" style="margin-top: 12px;">A 1,000-user org pays $1.47/user average. A 100-user org pays $1.19. The overage itself is constant at $1.50/user — the floor is amortized at scale. The Corporate "+" floors on bids, customers, and contracts (500+ / 1,000+ / 1,000+) are the base entitlement; real limits are negotiated per-org. Specialized scaled pricing on request for operators running well above the floor.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ USAGE & CAPS (LIMITS) ============ -->
+    <!-- ============ USAGE & CAPS (the v4 limits matrix) ============ -->
     <section style="padding-top: 80px;">
       <div class="wrap">
         <div class="section-head">
           <span class="eyebrow">Usage &amp; caps</span>
-          <h2>The numbers behind each tier.</h2>
-          <p class="lede">These are the per-month caps on every metered feature. AI drafting is on Pro, Business, and Corporate — tied to your bid count, not a separate monthly allowance. E-sign envelopes are tied to bid count: 1 per signed bid. Contracts are capped per tier; the high end (Corporate) shows "+" floors — see footnote.</p>
-          <p style="margin: 12px auto 0; max-width: 60ch; padding: 14px 18px; background: rgba(102, 51, 153, 0.08); border: 1px solid rgba(102, 51, 153, 0.25); border-radius: 10px; color: var(--ink); font-size: 15px; line-height: 1.5;">
-            <strong style="color: var(--primary);">Fixed costs, no surprises.</strong> Our signature and email providers are locked in at flat monthly rates on our end — neither tiered by usage, neither per-envelope. You see one number per month, the one on this page. That's it.
-          </p>
+          <h2>The only cap that scales with you is your team size.</h2>
+          <p class="lede">Bids, customers, contracts, AI drafting, photos, GPS — unlimited on every paid tier. Free is the only tier with volume caps (the conversion lever).</p>
         </div>
 
         <div class="compare-wrap" tabindex="0">
-          <table class="compare" aria-label="Per-tier usage caps">
+          <table class="compare compare-table-v4" aria-label="Per-tier usage caps">
             <thead>
               <tr>
                 <th>Capability</th>
                 <th>Free<span class="col-price">$0/mo</span></th>
                 <th>Solo<span class="col-price">$19/mo</span></th>
-                <th class="featured-col"><span class="col-tier">Pro</span><span class="col-price">$39/mo</span></th>
-                <th>Business<span class="col-price">$69/mo</span></th>
-                <th class="featured-col"><span class="col-tier">Corporate</span><span class="col-price">$119+/mo</span></th>
+                <th class="featured-col"><span class="col-tier">Pro</span><span class="col-price">$49/mo</span></th>
+                <th>Business<span class="col-price">$99/mo</span></th>
+                <th class="featured-col"><span class="col-tier">Corporate</span><span class="col-price">$149/mo</span></th>
               </tr>
             </thead>
             <tbody>
               <tr class="section-row"><td colspan="6">Limits</td></tr>
-              <tr><td>Users</td><td class="cell-num">1</td><td class="cell-num">Up to 2</td><td class="cell-num">Up to 5</td><td class="cell-num">Up to 20</td><td class="cell-num">100+ (+$1.50/user)</td></tr>
-              <tr><td>Teams</td><td class="cell-num">1</td><td class="cell-num">1</td><td class="cell-num">1</td><td class="cell-num">1–5</td><td class="cell-num">20+</td></tr>
-              <tr><td>Price profiles</td><td class="cell-num">1</td><td class="cell-num">1</td><td class="cell-num">3</td><td class="cell-num">20</td><td class="cell-num">50+</td></tr>
-              <tr><td>Bids per month</td><td class="cell-num">10</td><td class="cell-num">25</td><td class="cell-num">75</td><td class="cell-num">200</td><td class="cell-num">500+</td></tr>
-              <tr><td>Customers</td><td class="cell-num">15</td><td class="cell-num">20</td><td class="cell-num">50</td><td class="cell-num">150</td><td class="cell-num">1,000+</td></tr>
-              <tr><td>Recurring contracts</td><td class="cell-no">—</td><td class="cell-num">5</td><td class="cell-num">50</td><td class="cell-num">250</td><td class="cell-num">1,000+</td></tr>
+              <tr><td>Users</td><td class="cell-num">1</td><td class="cell-num">1</td><td class="cell-num">5</td><td class="cell-num">12</td><td class="cell-num">30</td></tr>
+              <tr><td>Extra seats (overage)</td><td class="cell-no">—</td><td class="cell-no">Upgrade to Pro</td><td class="cell-num">$1.99/seat</td><td class="cell-num">$1.99/seat</td><td class="cell-num">$1.99/seat</td></tr>
+              <tr><td>Bids per month</td><td class="cell-num">10</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td></tr>
+              <tr><td>Customers</td><td class="cell-num">15</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td></tr>
+              <tr><td>Recurring contracts</td><td class="cell-no">—</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td></tr>
               <tr><td>AI drafting</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">Every bid</td><td class="cell-yes">Every bid</td><td class="cell-yes">Every bid</td></tr>
+              <tr><td>Before/after photos</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">Every job</td><td class="cell-yes">Every job</td></tr>
+              <tr><td>GPS check-in</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">Every visit</td><td class="cell-yes">Every visit</td></tr>
+              <tr><td>Route optimization</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">Per crew</td><td class="cell-yes">Per crew</td></tr>
               <tr><td>E-sign envelopes</td><td class="cell-num">1 per signed bid</td><td class="cell-num">1 per signed bid</td><td class="cell-num">1 per signed bid</td><td class="cell-num">1 per signed bid</td><td class="cell-num">1 per signed bid</td></tr>
             </tbody>
           </table>
-          <p class="pricing-footnote" style="margin-top: 12px;">Corporate numbers show a "<strong>+</strong>" — that's the floor. Real limits are negotiated per-org based on your actual usage. Specialized scaled pricing on request for operators running well above the floor.</p>
         </div>
       </div>
     </section>
@@ -379,57 +896,47 @@
         </div>
 
         <div class="compare-wrap" tabindex="0">
-          <table class="compare" aria-label="Per-tier feature flags">
+          <table class="compare compare-table-v4" aria-label="Per-tier feature flags">
             <thead>
               <tr>
                 <th>Feature</th>
                 <th>Free<span class="col-price">$0/mo</span></th>
                 <th>Solo<span class="col-price">$19/mo</span></th>
-                <th class="featured-col"><span class="col-tier">Pro</span><span class="col-price">$39/mo</span></th>
-                <th>Business<span class="col-price">$69/mo</span></th>
-                <th class="featured-col"><span class="col-tier">Corporate</span><span class="col-price">$119+/mo</span></th>
+                <th class="featured-col"><span class="col-tier">Pro</span><span class="col-price">$49/mo</span></th>
+                <th>Business<span class="col-price">$99/mo</span></th>
+                <th class="featured-col"><span class="col-tier">Corporate</span><span class="col-price">$149/mo</span></th>
               </tr>
             </thead>
             <tbody>
               <tr class="section-row"><td colspan="6">Core bidding</td></tr>
               <tr><td>Bid calculator (price profile × building × areas)</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>PDF generation (R2-stored, single-page proposal)</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Share link (print-and-sign, no view tracking)</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Share link with view tracking</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Branded share links with view tracking</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>Bid-send email (branded)</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
 
               <tr class="section-row"><td colspan="6">Closing the deal</td></tr>
-              <tr><td>E-sign (ESIGN/UETA-compliant, 1 per signed bid)</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Signed-PDF viewer + download</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Native e-sign (ESIGN/UETA-compliant)</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>AI bid drafting (Draft with AI)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">Every bid</td><td class="cell-yes">Every bid</td><td class="cell-yes">Every bid</td></tr>
 
               <tr class="section-row"><td colspan="6">Contracts + invoicing</td></tr>
-              <tr><td>Recurring contracts (start, renewal, MCV/ACV, scope)</td><td class="cell-no">—</td><td class="cell-num">5</td><td class="cell-num">50</td><td class="cell-num">250</td><td class="cell-num">1,000+</td></tr>
+              <tr><td>Recurring contracts (start, renewal, MCV/ACV, scope)</td><td class="cell-no">—</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td><td class="cell-yes">Unlimited</td></tr>
               <tr><td>Recurring invoicing — manual</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>Recurring invoicing — autopay (Stripe)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
 
-              <tr class="section-row"><td colspan="6">Better proposal tracking</td></tr>
-              <tr><td>Open counts + last-viewed timestamp</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Section-level reads + forwarded detection</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Decision-maker-open detection</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>"Reopened your proposal" notifications</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr class="section-row"><td colspan="6">Field ops (M3.5)</td></tr>
+              <tr><td>Crews + drag-and-drop dispatch</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Before/after photos on every job</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>GPS check-in + geofence (soft override)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Route optimization</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Maps handoff (crew app → Google Maps)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
 
-              <tr class="section-row"><td colspan="6">The morning brief</td></tr>
-              <tr><td>Morning brief — email</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Morning brief — in-app dashboard</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-
-              <tr class="section-row"><td colspan="6">Team &amp; Teams</td></tr>
-              <tr><td>Multi-user (up to 2 / 5 / 20 / 100+)</td><td class="cell-no">—</td><td class="cell-num">Up to 2</td><td class="cell-num">Up to 5</td><td class="cell-num">Up to 20</td><td class="cell-num">100+ (+$1.50/user)</td></tr>
-              <tr><td>Multiple Teams (1 / 1–5 / 20+)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-num">1–5</td><td class="cell-num">20+</td></tr>
-              <tr><td>Crews + dispatch</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Schedule Lite (basic calendar)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Schedule Pro (advanced)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Customer Portal Lite</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Customer Portal Pro (your branding)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td></tr>
+              <tr class="section-row"><td colspan="6">Scheduling &amp; portal</td></tr>
+              <tr><td>Schedule Lite (basic calendar view)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Customer Portal Lite</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
+              <tr><td>Customer Portal Pro (branded)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td></tr>
 
               <tr class="section-row"><td colspan="6">Email identity</td></tr>
               <tr><td>OAuth (Google, Apple, Microsoft) sign-in</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Default: <code>Tidy &lt;hello@tidyhq.app&gt;</code></td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>Per-org <code>@tidyhq.app</code> address</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>Your own email domain (DKIM/SPF verified)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
 
@@ -442,13 +949,88 @@
 
               <tr class="section-row"><td colspan="6">Onboarding &amp; support</td></tr>
               <tr><td>Self-serve onboarding</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>Self-serve + in-app checklist</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>Onboarding email series</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
-              <tr><td>White-glove onboarding (1–2h with the team)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓ + dedicated</td></tr>
-              <tr><td>Concierge support</td><td class="cell-no">—</td><td class="cell-num">24h M–F</td><td class="cell-num">Priority</td><td class="cell-num">Priority</td><td class="cell-num">Dedicated + named</td></tr>
+              <tr><td>White-glove onboarding (1-2h with the team)</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-no">—</td><td class="cell-yes">✓</td><td class="cell-yes">✓ + dedicated</td></tr>
+              <tr><td>Concierge support</td><td class="cell-no">—</td><td class="cell-num">24h M-F</td><td class="cell-num">Priority</td><td class="cell-num">Priority</td><td class="cell-num">Dedicated + named</td></tr>
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- ============ MIGRATION CAROUSEL ============ -->
+    <section class="pricing-carousel" aria-label="Free migration from your current tool">
+      <div class="wrap">
+        <h2 class="pricing-carousel-headline">We'll bring your data with you.</h2>
+        <p class="pricing-carousel-subhead">Switching from another tool? Email us what you're using — we'll work with you to import it cleanly.</p>
+        <div class="pricing-carousel-stage" aria-live="polite">
+          <div class="pricing-carousel-logo is-active" data-carousel-logo="bookingkoala" data-carousel-index="0" aria-hidden="false">
+            <div class="pricing-carousel-logo-mark"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#E8B847"/><text x="50%" y="58%" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#241538">BK</text></svg></div>
+            <div class="pricing-carousel-logo-text">
+              <span class="pricing-carousel-logo-name">BookingKoala</span>
+              <span class="pricing-carousel-logo-tagline">Switching from BookingKoala? We import your bookings, customers, and pricing.</span>
+            </div>
+          </div>
+          <div class="pricing-carousel-logo" data-carousel-logo="service-autopilot" data-carousel-index="1" aria-hidden="true">
+            <div class="pricing-carousel-logo-mark"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#5BA0F2"/><text x="50%" y="58%" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#fff">SA</text></svg></div>
+            <div class="pricing-carousel-logo-text">
+              <span class="pricing-carousel-logo-name">Service Autopilot</span>
+              <span class="pricing-carousel-logo-tagline">Service Autopilot imports supported — routes, customers, payroll exports.</span>
+            </div>
+          </div>
+          <div class="pricing-carousel-logo" data-carousel-logo="maid-central" data-carousel-index="2" aria-hidden="true">
+            <div class="pricing-carousel-logo-mark"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#9B6BC9"/><text x="50%" y="58%" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#fff">MC</text></svg></div>
+            <div class="pricing-carousel-logo-text">
+              <span class="pricing-carousel-logo-name">Maid Central</span>
+              <span class="pricing-carousel-logo-tagline">Maid Central data exports import cleanly — we honor your customer tags.</span>
+            </div>
+          </div>
+          <div class="pricing-carousel-logo" data-carousel-logo="housecall-pro" data-carousel-index="3" aria-hidden="true">
+            <div class="pricing-carousel-logo-mark"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#4F2670"/><text x="50%" y="58%" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#E8B847">HP</text></svg></div>
+            <div class="pricing-carousel-logo-text">
+              <span class="pricing-carousel-logo-name">Housecall Pro</span>
+              <span class="pricing-carousel-logo-tagline">Housecall Pro data imports in one click — jobs, customers, invoices.</span>
+            </div>
+          </div>
+          <div class="pricing-carousel-logo" data-carousel-logo="jobber" data-carousel-index="4" aria-hidden="true">
+            <div class="pricing-carousel-logo-mark"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#00A98F"/><text x="50%" y="58%" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#fff">JB</text></svg></div>
+            <div class="pricing-carousel-logo-text">
+              <span class="pricing-carousel-logo-name">Jobber</span>
+              <span class="pricing-carousel-logo-tagline">Jobber exports work out of the box — clients, properties, quotes.</span>
+            </div>
+          </div>
+          <div class="pricing-carousel-logo" data-carousel-logo="maidly" data-carousel-index="5" aria-hidden="true">
+            <div class="pricing-carousel-logo-mark"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#F25C66"/><text x="50%" y="58%" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#fff">ML</text></svg></div>
+            <div class="pricing-carousel-logo-text">
+              <span class="pricing-carousel-logo-name">Maidly</span>
+              <span class="pricing-carousel-logo-tagline">Maidly migration supported — pricing tiers + service catalog carry over.</span>
+            </div>
+          </div>
+          <div class="pricing-carousel-logo" data-carousel-logo="google-calendar" data-carousel-index="6" aria-hidden="true">
+            <div class="pricing-carousel-logo-mark"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff" stroke="#4285F4" stroke-width="2"/><text x="50%" y="58%" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="700" fill="#4285F4">G</text></svg></div>
+            <div class="pricing-carousel-logo-text">
+              <span class="pricing-carousel-logo-name">Google Calendar</span>
+              <span class="pricing-carousel-logo-tagline">Bring your Google Calendar — your existing schedule imports in one click.</span>
+            </div>
+          </div>
+        </div>
+        <form class="pricing-carousel-form" data-migration-request-form>
+          <label for="migration-current-tool" class="pricing-carousel-label">I'm switching from</label>
+          <select id="migration-current-tool" name="currentTool" class="pricing-carousel-select" required>
+            <option value="" disabled selected>Pick a tool…</option>
+            <option value="bookingkoala">BookingKoala</option>
+            <option value="service-autopilot">Service Autopilot</option>
+            <option value="maid-central">Maid Central</option>
+            <option value="housecall-pro">Housecall Pro</option>
+            <option value="jobber">Jobber</option>
+            <option value="maidly">Maidly</option>
+            <option value="google-calendar">Google Calendar</option>
+            <option value="other">Something else</option>
+          </select>
+          <input type="email" name="email" class="pricing-carousel-input" placeholder="you@yourcompany.com" required aria-label="Your email" />
+          <button type="submit" class="btn btn-primary pricing-carousel-submit">Start your migration →</button>
+        </form>
+        <p class="pricing-carousel-foot">Usually 24 hours or less. We'll add your tool to our importer library after the first migration.</p>
       </div>
     </section>
 
@@ -458,7 +1040,7 @@
         <div class="section-head">
           <span class="eyebrow">TidySuite e-sign vs DocuSign</span>
           <h2>What you'd pay for the same thing elsewhere.</h2>
-          <p class="lede">A typical cleaning operator sending 50 signed bids a month would pay DocuSign Standard ($25/mo, 10 envelopes included) + $0.50/envelope overage past that. TidySuite e-sign is on every tier at no per-envelope cost — fixed cost on our end, passed through. One line item, no surprises.</p>
+          <p class="lede">A typical cleaning operator sending 50 signed bids a month would pay DocuSign Standard ($25/mo, 10 envelopes included) + $0.50/envelope overage past that. TidySuite e-sign is on every tier at no per-envelope cost — fixed cost on our end, passed through.</p>
         </div>
 
         <div class="compare-wrap" tabindex="0">
@@ -492,69 +1074,13 @@
                 <td class="cell-yes">✓</td>
               </tr>
               <tr>
-                <td>Branded signing emails</td>
-                <td class="cell-yes">✓ (TidySuite brand on Free, your own domain on Business+)</td>
-                <td class="cell-num">Brand on Business Pro ($45/mo)</td>
-              </tr>
-              <tr>
-                <td>Same flow for the customer (typed name + "I agree" + done)</td>
-                <td class="cell-yes">✓</td>
-                <td class="cell-yes">✓</td>
-              </tr>
-              <tr>
                 <td>Bid + e-sign + invoicing in one tab</td>
                 <td class="cell-yes">✓</td>
                 <td class="cell-no">— (separate tool)</td>
               </tr>
-              <tr>
-                <td>Customer self-service pay-by-link + autopay</td>
-                <td class="cell-yes">✓ (Pro+, with e-sign)</td>
-                <td class="cell-num">Separate product (DocuSign Payments)</td>
-              </tr>
             </tbody>
           </table>
         </div>
-
-        <p class="pricing-footnote">At 50 signed bids/mo, DocuSign Standard runs $25 + 40 × $0.50 = $45/mo. TidySuite e-sign is on every paid tier, no per-envelope fee — the cost is baked into the plan you already see. The math: at 25 signed bids/mo, DocuSign would already cost more than TidySuite Solo. Above 50, the gap widens every month.</p>
-      </div>
-    </section>
-
-    <!-- ============ WHY THESE PRICES (REWRITTEN — FAIRNESS CAP) ============ -->
-    <section style="padding-top: 80px;">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="eyebrow">Why these prices</span>
-          <h2>The 2–2.5x margin cap. No markup for going big.</h2>
-          <p class="lede">Every paid tier is priced at 2–2.5x of our cost. The Corporate per-user overage is linear — $1.50/user beyond 100, no bulk discount. The cheap stack passes through.</p>
-          <p style="margin: 12px auto 0; max-width: 60ch; padding: 14px 18px; background: rgba(232, 184, 71, 0.10); border: 1px solid rgba(232, 184, 71, 0.30); border-radius: 10px; color: var(--ink); font-size: 15px; line-height: 1.5;">
-            <strong style="color: var(--amber);">A commercial cleaning contract runs $500–$3,000 a month.</strong> Lose one because your PDF was slow, and a year of TidySuite Solo just paid for itself. The cheapest line item in your stack — and the one that earns itself the first time a decision-maker reopens your proposal.
-          </p>
-        </div>
-
-        <div class="trial-how">
-          <div class="trial-step">
-            <span class="step-num">$19/mo · Solo</span>
-            <div class="step-title">The "I want to pay something but not $39" step</div>
-            <p class="step-body">5.35x of $3.55 cost. Softens the jump from $0 to Pro. You stop sending Word attachments and start sending bids a property manager actually opens — branded, view-tracked, one click to sign. 5 contracts to test the recurring flow without committing. Concierge support when you get stuck. AI drafting is on Pro — upgrade when the blank-page panic is real.</p>
-          </div>
-          <div class="trial-step">
-            <span class="step-num">$39/mo · Pro</span>
-            <div class="step-title">Replaces a CRM, an e-sign tool, and a spreadsheet</div>
-            <p class="step-body">4.02x of $9.71 cost. Ties ZenMaid Pro ($39) — same price, more features (RBAC, customer portal, email preview, real-time, notifications, AI). A solo operator with helpers typically pays $25+/mo for e-sign envelopes, $50+/mo for a basic CRM, and loses hours a week rebuilding bids in Word. Pro folds all three into one tab. AI drafting on every bid — no per-month counter. Autopay. 50 recurring contracts. Priority concierge. The morning brief in the app.</p>
-          </div>
-          <div class="trial-step">
-            <span class="step-num">$69/mo · Business</span>
-            <div class="step-title">White-glove onboarding. Schedule + portal. AI on every bid.</div>
-            <p class="step-body">2.92x of $23.67 cost. For 5+ location operators. Up to 20 users, 1–5 Teams, 150 customers, 20 price profiles, 250 recurring contracts. AI drafting on every bid — the Business tier now matches Pro on AI. Schedule Lite, Customer Portal Lite, your own email domain with DKIM/SPF verified during onboarding. The cheapest alternative — a real CRM + e-sign + bidding + a screen-recording subscription — runs $300+/mo with three different logins. TidySuite Business is one bill, one login, one workflow. Undercuts Housecall Essentials ($149) by 54% and Jobber Grow ($169) by 59%.</p>
-          </div>
-          <div class="trial-step">
-            <span class="step-num">$119/mo · Corporate + $1.50/user</span>
-            <div class="step-title">No markup for going big. Linear overage. SSO + CSM.</div>
-            <p class="step-body">1.97x of $55.33 cost at the floor. 100+ users included. 20+ Teams, dedicated CSM, AI drafting on every bid, MFA, OIDC + SAML SSO, customer portal pro, custom branding, public API. The per-user overage at $1.50/user is constant — no bulk discount, no per-seat add-on, no escalation tier. A 1,000-user org pays $1.47/user average. A 5,000-user org pays $1.49/user. Undercuts Housecall Max ($299) by 60%, Jobber Premium ($499) by 76%, and Jobber's $29/user add-on by 95%. Specialized scaled pricing on request for operators running well above the floor.</p>
-          </div>
-        </div>
-
-        <p class="pricing-footnote">No per-envelope fees. No per-seat markups. No surprise overages on the metered line items. AI is on Pro, Business, and Corporate — tied to your bid count, not a separate monthly allowance. E-sign is 1 per signed bid, every tier. Contracts are capped per tier (Solo 5 / Pro 50 / Business 250 / Corporate 1,000+). The Corporate per-user overage is the only number that scales with you, and it scales linearly.</p>
       </div>
     </section>
 
@@ -565,79 +1091,54 @@
           <span class="eyebrow">Pricing FAQ</span>
           <h2>Honest answers.</h2>
         </div>
-
         <div class="faq" style="max-width: 820px; margin: 0 auto;">
           <details class="faq-item">
-            <summary class="faq-question">What's the difference between Solo and Team? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Solo is for the operator who <em>is</em> the business — one person, maybe a partner, your inbox. Team is for the operator who <em>runs</em> the business — staff, multiple locations, possibly multiple entities. Solo tops out at 2 users, 1 Team, 5 contracts; Team unlocks multi-user, multi-Team, white-glove onboarding, and the dedicated CSM path. Pick the category that matches your day, not your ambition.</div>
+            <summary class="faq-question">How does the per-seat overage work? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Every tier includes a number of seats in the base price (Solo 1, Pro 5, Business 12, Corporate 30). Beyond that, every additional user costs $1.99 per month, billed via Stripe metered billing. A 7-user org on Pro pays $49 + 2 × $1.99 = $52.98/mo. A 35-user org on Corporate pays $149 + 5 × $1.99 = $158.95/mo. There is no bulk discount, no per-seat add-on, no escalation tier — the per-seat price is constant regardless of how many extra seats you add.</div>
           </details>
           <details class="faq-item">
-            <summary class="faq-question">Who is Pro for? Solo is up to 2 users, Pro is up to 5 — what's the difference? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Solo is the operator alone or with a partner. Pro is the operator + up to 3 helpers on the same Team — an assistant, a part-time estimator, a spouse who handles the books. Same single entity, just more people. Pro also adds AI drafting on every bid, which is the main reason to pick Pro over Solo. If you need 6+ users, multiple locations, or multiple LLCs, you're in Team territory and should look at Business (up to 20 users, 1–5 Teams) or Corporate (100+ users, up to 20 Teams).</div>
+            <summary class="faq-question">Why is Solo strictly one user? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Because "Solo" literally means solo — the operator running the business alone, wearing both the office hat and the field hat. If you have a partner, an office assistant, or a part-time estimator, the path is to upgrade to Pro ($49/mo, up to 5 users). The v3 model allowed 2 users on Solo, but it confused the upgrade trigger: customers added a 2nd user, hit the wall, and didn't know what to do next. v4 makes the trigger explicit: Solo = 1 user, Pro = 5 users, Business = 12, Corporate = 30.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">Why are there no volume caps on paid tiers? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">v3 had volume caps (Solo 25 bids/mo, Pro 75 bids/mo, Business 200 bids/mo). They made sense as a fairness lever but produced a bad operator experience: a Solo operator at 24 bids in a busy month would have to upgrade mid-month or skip sending bid #25. v4 removes them. Bids, customers, contracts, photos, GPS check-ins, route optimizations, AI drafts — all uncapped on every paid tier. The only number that scales your bill is your team size.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">What does the free tier actually include? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">The free tier is real: 1 user, 1 org, 1 price profile, 10 bids per month, 15 customers, e-sign (1 envelope per signed bid), print-and-sign PDFs, and TidySuite brand emails. No credit card, no upsell-on-day-3, no hostage-taking. When TidySuite earns its keep — you need more bids, branded share links with view tracking, the morning brief, AI drafting, or a second user — upgrade to Solo for $19/mo or Pro for $39/mo to get AI drafting on every bid. White-glove onboarding is reserved for Business and Corporate.</div>
+            <div class="faq-answer">Free is real: 1 user, 1 price profile, 10 bids per month, 15 customers (lifetime), e-sign (1 envelope per signed bid), branded share links, native e-sign, PDF generation, and TidySuite brand emails. No credit card, no upsell-on-day-3, no hostage-taking. The 10 bids/mo + 15 customers lifetime is the conversion lever — when TidySuite earns its keep, upgrade to Solo ($19/mo) for unlimited volume.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">What's the difference between Pro and Business? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Pro is the operator with a small team (up to 5 users). It includes AI drafting, Schedule Lite, Customer Portal Lite, autopay, the Owner's Dashboard, and the morning brief. Business is the operator with crews in the field (up to 12 users). It adds the M3.5 field-ops layer: crews + dispatch, before/after photos, GPS check-in + geofence, route optimization, and Maps handoff. If you're running a 3-person office and 2 field cleaners, Pro is enough. If you're running 2 crews in the field and dispatching them, Business.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">What does the trial include? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Two kitchen-sink trials. <strong>Solo trial</strong> = 14 days of Pro, free, no card. <strong>Team trial</strong> = 14 days of Corporate, free, no card. Both end with convert-or-fall-back-to-Free. The trial matches the category you picked at signup — solo trial converts to Pro at $39/mo, team trial converts to Corporate at $119/mo + $1.50/user beyond 100.</div>
+            <div class="faq-answer">14 days of Pro, free, no card, no upsell-on-day-3. Every Pro feature unlocks: AI drafting, Schedule Lite, Customer Portal Lite, autopay, the Owner's Dashboard. At the end of the trial you pick a tier or fall back to Free. The Solo and Business/Corporate tiers don't have separate trials — the Pro trial is the kitchen sink for the operator with a small team, which covers ~85% of new signups.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">Is there an annual plan? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Not yet. Monthly only for v2. Annual (typically 20% off) is on the roadmap, with a 30-day refund window on the first annual charge. Monthly stays simple until annual ships.</div>
+            <div class="faq-answer">Not yet. Monthly only for v4.1. Annual pricing (typically ~17% off, billed yearly) is on the v4.2 roadmap, shipping 90 days after we have seat-addition churn data to model the right discount. The 14-day trial is the refund window for v4.1.</div>
           </details>
           <details class="faq-item">
-            <summary class="faq-question">What happens if I go over a cap? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Most caps are hard limits — AI drafting is tied to your bid count, e-sign is tied to your signed bids, and contracts are capped per tier. When you hit a cap, the feature locks until the monthly rollup resets your count (or, for contracts, you upgrade). You won't be charged a surprise bill for hitting a soft limit. The one exception: Corporate's per-user overage ($1.50/user beyond 100) is metered and billed linearly — that's the headline differentiator versus Jobber's $29/user add-on and Housecall Pro's per-seat pricing.</div>
+            <summary class="faq-question">How does Business vs Corporate compare? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Business is the small-business tier (up to 12 users, $99/mo). It includes crews, dispatch, photos, GPS, route optimization, and white-glove onboarding. Corporate is the medium-business tier (up to 30 users, $149/mo). It adds OIDC + SAML SSO, mandatory MFA, Customer Portal Pro (your branding), custom branding, the public API, and a dedicated CSM with a named contact. If you have 5-12 users and don't need SSO or branded customer portals, Business. If you have 12+ users, multi-team operations, or compliance requirements that mandate SSO, Corporate.</div>
           </details>
           <details class="faq-item">
-            <summary class="faq-question">How does the Corporate per-user overage work? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">The $119/mo Corporate floor covers the first 100 users. Beyond 100, every additional user is exactly $1.50/mo — linear, no bulk discount. A 150-user org pays $119 + 50 × $1.50 = $194/mo. A 1,000-user org pays $119 + 900 × $1.50 = $1,469/mo, or $1.47/user average. The per-user rate is the headline differentiator versus Jobber's $29/user add-on and Housecall Pro's per-seat pricing — Tidy doesn't add a markup for going big.</div>
+            <summary class="faq-question">What if I cancel mid-month? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">No refunds. You keep the paid tier until the end of the current paid period, then land on Free. No prorated credit, no chargeback-friendly accounting. Today, the way out is the API (every record has a read endpoint). A one-click in-app export is on the way. The 14-day trial is the refund window: by the time the first charge hits, you know what you're buying.</div>
           </details>
           <details class="faq-item">
-            <summary class="faq-question">Why is e-sign tied to bid count? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Because every signed bid is a real, binding contract — and you only sign bids you've actually sent. The natural ceiling on e-sign envelopes is the natural ceiling on bids. We picked that frame over "unlimited" because it's honest: 1 envelope per signed bid, no per-envelope cost, included on every tier. ESIGN/UETA-compliant out of the box. The audit-trail page shows signer name, IP, user agent, UTC timestamp, and PDF SHA-256 hash — the legal floor for a binding signature.</div>
+            <summary class="faq-question">Can I change tiers later? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Yes. Upgrade or downgrade any time. The cap resets to your new tier's allowance the day the change takes effect. When you upgrade, your existing users + their data carry over automatically — no migration step. When you downgrade, any data over the new tier's caps stays accessible (read-only) for 30 days so you can export it.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-question">Do you offer non-profit or multi-location discounts? <span class="faq-icon" aria-hidden="true"></span></summary>
+            <div class="faq-answer">Multi-entity operators with 30+ users and contract needs well above the Corporate floor: get in touch. Corporate scales linearly with $1.99/seat — a 100-user Corporate org pays $149 + 70 × $1.99 = $288.30/mo, vs. ZenMaid Pro Max's $2,449/mo for the same team. Non-profit: not in v4.1. Pricing is intentionally simple — one price per tier, no override codes.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">Do your provider costs ever spike on me? <span class="faq-icon" aria-hidden="true"></span></summary>
             <div class="faq-answer">No. Our signature and email providers are locked in at flat monthly rates on our end — neither tiered by usage, neither per-envelope, neither per-email. Send a hundred signed bids a month or a thousand; the line item on this page is the only number you ever defend to your accountant. We bake our provider cost into the SaaS price so your bill doesn't move when your usage does.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">Why is AI drafting on Pro, Business, and Corporate? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Because the operator who benefits most from AI is the operator sending the most bids — and that operator is usually on Business, not Pro. Pro is the solo operator with 75 bids/mo; Business is the team operator with 200 bids/mo. Locking AI to Pro alone made the upgrade trigger weird (a Business operator would have to downgrade to Pro to get AI). Now AI is on Pro, Business, and Corporate — every paid tier from Pro up. Free and Solo are excluded because the LLM call is the most expensive single operation in the product, and small operators write their own bids.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">What's Schedule Lite vs Schedule Pro? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Schedule Lite is the basic calendar view: a day-grouped list of upcoming visits, who's assigned, what building, what time. Enough for the team operator to see the week at a glance. Schedule Pro (Corporate only) adds advanced features: recurring schedule templates, conflict detection, route optimization, time-tracking integration. If you have crews running 3+ buildings a day, Schedule Pro saves you 30 minutes of dispatch a day. If you're at 1-2 buildings a day, Schedule Lite is plenty.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">What's Customer Portal Lite vs Customer Portal Pro? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Customer Portal Lite (Business+) gives your customers a branded sign-in page where they can view their own bids, invoices, and service schedule. They sign their bids from there. Customer Portal Pro (Corporate only) adds your full branding — your logo, your colors, your domain — so the customer never sees the TidySuite name. The "your customer signs from theirs, not yours" promise is real on both tiers; the Corporate version is for operators who don't want their customers to know which tool they use.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">What if I need more contracts than my tier allows? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Upgrade. Solo tops out at 5 contracts. Pro is 50, Business is 250, Corporate is 1,000+. If you're at Business with 250 active contracts and need more, the path is a conversation with the team — we don't have a self-serve "buy more contracts" path in v2, because contracts drive monthly invoicing (recurring + autopay) and we want the unit economics to be visible before we scale it. Corporate customers running well above 1,000 contracts get a specialized scaled quote.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">What if I cancel mid-month? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">No refunds. You keep the paid tier until the end of the current paid period, then land on Free. No prorated credit, no chargeback-friendly accounting. Today, the way out is the API (every record has a read endpoint). A one-click in-app export is on the way.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">Why no refunds? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Two reasons. One: the trial is the refund. You get 14 days of the full product before any money changes hands, so by the time the first charge hits, you know what you're buying. Two: the margins on Solo and Pro don't absorb refund-processing overhead, and we want to keep those prices as low as they are. No-refund is the price of $19/mo.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">Can I change tiers later? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Yes. Upgrade or downgrade any time. The cap resets to your new tier's allowance the day the change takes effect. Self-serve tier switching lands in v2; until then, we flip it on the next concierge touchpoint.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">Why is the trial only on Pro and Corporate? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Because Pro is the kitchen sink for the Solo category (AI drafting on every bid, 5 users, full feature set) and Corporate is the kitchen sink for the Team category (100+ users, MFA, SSO, dedicated CSM, public API). The trial shows you what you're actually buying into. Free and Solo are paid directly because they're meant to feel like a step up, not a free trial of something smaller. Business doesn't have a free trial because Business is the "more rooms" tier — Corporate is the "different tool" tier, and that's where the trial lands.</div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-question">Do you offer non-profit or multi-location discounts? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">Multi-entity operators with 20+ Teams or contract needs well above 1,000+ get in touch — Corporate is the "1,000+ floor" tier with specialized scaled pricing on request. Non-profit: not in v2. Pricing is intentionally simple — one price per tier, no override codes.</div>
           </details>
         </div>
       </div>
@@ -647,20 +1148,20 @@
     <section>
       <div class="wrap">
         <div class="cta-banner">
-          <h2>Two trials. No card. Pick a category.</h2>
-          <p>The Solo trial is 14 days of Pro. The Team trial is 14 days of Corporate. Both end with convert-or-fall-back-to-Free. No upsell on day 3.</p>
+          <h2>14 days of Pro. No card. No upsell on day 3.</h2>
+          <p>The trial is the refund window. By the time the first charge hits, you know what you're buying.</p>
           <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center;">
-            <a class="btn-primary" href="/trial?solo=1">
-              Start a 14-day Solo trial
+            <a class="btn-primary" href="/trial">
+              Start a 14-day trial
               <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
             </a>
-            <a class="btn-primary" href="/trial?team=1" style="background: var(--amber); color: #2A1F0A;">
-              Start a 14-day Team trial
+            <a class="btn-primary" href="/app?mode=signup&amp;tier=free" style="background: var(--amber); color: #2A1F0A;">
+              Start on Free
               <svg class="arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4"/></svg>
             </a>
           </div>
           <p style="margin-top: 18px; font-size: 14px; color: var(--paper-3);">
-            Want to skip the trial and pick a paid tier? The pricing above shows the full breakdown. Free is a real tier — 10 bids, 15 customers, forever.
+            Free is a real tier — 10 bids/mo, 15 customers, forever. No card, no upsell.
           </p>
         </div>
       </div>
@@ -699,6 +1200,159 @@
           ticking = true;
         }
       }, { passive: true });
+    })();
+  </script>
+
+  <!-- ===== v4 calculator (inlined; the static HTML cannot import
+       the Worker-bundled lib/pricing-calculator.ts) ===== -->
+  <script>
+    (function () {
+      // Mirrors lib/pricing-calculator.ts::TIER_CATALOG (PRICING-V4.md §1).
+      // The marketing surface and the billing surface MUST stay in sync:
+      // if you change either side, update both.
+      const TIER_CATALOG = [
+        { tier: 'solo',      name: 'Solo',      baseCents: 1900,  includedUsers: 1,  category: 'solo' },
+        { tier: 'pro',       name: 'Pro',       baseCents: 4900,  includedUsers: 5,  category: 'team' },
+        { tier: 'business',  name: 'Business',  baseCents: 9900,  includedUsers: 12, category: 'team' },
+        { tier: 'corporate', name: 'Corporate', baseCents: 14900, includedUsers: 30, category: 'team' }
+      ];
+      const PER_SEAT_CENTS = 199; // $1.99 per PRICING-V4.md §2.3
+
+      function formatCents(cents) {
+        const sign = cents < 0 ? '-' : '';
+        const abs = Math.abs(cents);
+        const d = Math.floor(abs / 100);
+        const c = abs - d * 100;
+        return sign + '$' + d.toLocaleString('en-US') + '.' + (c < 10 ? '0' + c : c);
+      }
+
+      // Pure function — mirrors lib/pricing-calculator.ts::calculatePrice.
+      // Formula (PRICING-V4.md §2.1):
+      //   overageSeats = max(0, teamSize - includedUsers)
+      //   overageCents = overageSeats * PER_SEAT_CENTS
+      //   totalCents   = baseCents + overageCents
+      function calculatePrice(input) {
+        const entry = TIER_CATALOG.find(function (t) { return t.tier === input.tier; });
+        if (!entry) throw new Error('calculatePrice: unknown tier "' + input.tier + '"');
+        const teamSize = Math.max(0, input.teamSize);
+        const overageSeats = Math.max(0, teamSize - entry.includedUsers);
+        const overageCents = overageSeats * PER_SEAT_CENTS;
+        const totalCents = entry.baseCents + overageCents;
+        return {
+          tier: entry.tier,
+          tierName: entry.name,
+          baseCents: entry.baseCents,
+          includedUsers: entry.includedUsers,
+          perSeatCents: PER_SEAT_CENTS,
+          teamSize: teamSize,
+          overageSeats: overageSeats,
+          overageCents: overageCents,
+          totalCents: totalCents,
+          totalDisplay: formatCents(totalCents)
+        };
+      }
+
+      // Wire the slider + the tier toggle buttons.
+      const slider = document.getElementById('team-size');
+      const sizeEl = document.getElementById('team-size-value');
+      const totalEl = document.getElementById('price-total');
+      const baseEl = document.querySelector('[data-base-price]');
+      const overageLine = document.querySelector('[data-overage-line]');
+      const overageText = document.querySelector('[data-overage-text]');
+      const ctaBtn = document.getElementById('calculator-cta');
+      const tierBtns = document.querySelectorAll('.calculator-tier-btn');
+      if (!slider || !sizeEl || !totalEl || !ctaBtn) return;
+
+      let currentTier = 'pro';
+      function update() {
+        const teamSize = parseInt(slider.value, 10) || 1;
+        sizeEl.textContent = teamSize;
+        const r = calculatePrice({ tier: currentTier, teamSize: teamSize });
+        totalEl.textContent = r.totalDisplay;
+        if (baseEl) baseEl.textContent = formatCents(r.baseCents);
+        if (overageLine && overageText) {
+          if (r.overageSeats > 0) {
+            overageLine.style.display = '';
+            overageText.textContent = r.overageSeats + ' extra seat' + (r.overageSeats === 1 ? '' : 's') + ' × ' + formatCents(r.perSeatCents) + ' = ' + formatCents(r.overageCents);
+          } else {
+            overageLine.style.display = 'none';
+          }
+        }
+        ctaBtn.setAttribute('href', '/app?mode=signup&tier=' + r.tier);
+      }
+      slider.addEventListener('input', update);
+      tierBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          tierBtns.forEach(function (b) { b.classList.remove('is-active'); b.setAttribute('aria-selected', 'false'); });
+          btn.classList.add('is-active');
+          btn.setAttribute('aria-selected', 'true');
+          currentTier = btn.getAttribute('data-tier');
+          update();
+        });
+      });
+      update();
+    })();
+  </script>
+
+  <!-- ===== v4 carousel rotation (mirrors lib/pricing-carousel.ts::renderPricingCarouselScript) ===== -->
+  <script>
+    (function () {
+      var stage = document.querySelector('.pricing-carousel-stage');
+      if (!stage) return;
+      var logos = stage.querySelectorAll('[data-carousel-logo]');
+      if (logos.length < 2) return;
+      var idx = 0;
+      function rotate() {
+        logos[idx].classList.remove('is-active');
+        logos[idx].setAttribute('aria-hidden', 'true');
+        idx = (idx + 1) % logos.length;
+        requestAnimationFrame(function () {
+          logos[idx].classList.add('is-active');
+          logos[idx].setAttribute('aria-hidden', 'false');
+        });
+      }
+      setInterval(rotate, 3000);
+
+      // Form submit handler (mirrors lib/pricing-carousel.ts).
+      var form = document.querySelector('[data-migration-request-form]');
+      if (form) {
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var submitBtn = form.querySelector('button[type="submit"]');
+          if (!submitBtn) return;
+          var originalText = submitBtn.textContent;
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Sending…';
+          try {
+            var formData = new FormData(form);
+            var body = JSON.stringify({
+              currentTool: formData.get('currentTool') || '',
+              email: formData.get('email') || ''
+            });
+            var res = await fetch('/api/migration-request', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: body
+            });
+            var data = await res.json();
+            if (!res.ok) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = originalText;
+              alert((data && data.message) ? data.message : 'Failed to submit migration request.');
+              return;
+            }
+            var successMsg = document.createElement('p');
+            successMsg.className = 'pricing-carousel-success';
+            successMsg.textContent = "Thanks — we'll be in touch within 24 hours with the import plan.";
+            form.parentNode.replaceChild(successMsg, form);
+          } catch (err) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalText;
+            alert('Network error submitting migration request.');
+          }
+        });
+      }
     })();
   </script>
 </body>
