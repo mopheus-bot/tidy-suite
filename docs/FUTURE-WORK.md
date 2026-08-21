@@ -109,11 +109,13 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 
 **Priority: when ready to start each milestone.** The M2 spec should be written when H0-H8 are about 50% done. The M4 spec can wait until M2 is about 50% done.
 
-### 1.6 Gap 6: The "revenue review" step (the post-launch financial re-evaluation)
+### 1.6 Gap 6: The "revenue review" step (the post-launch financial re-evaluation) — DONE 2026-08-21, v0.10.31
 
 **The user's request:** "we need a step at the end of all of this to re-evaluate our realistic cost analysis and our pricing structure - what's our bottom line, and how do we evenly spread?"
 
 **The trigger:** after H0-H10 ship, with 30 days of real cost data.
+
+**Status: DONE 2026-08-21.** The revenue review triggered early (the H0-H10 + M3.5 ships + the 2026-08-21 ZenMaid per-seat competitive shift gave us the cost + competitor data we needed). The deliverable is [`PRICING-V4.md`](./PRICING-V4.md), which supersedes the v3 model (DESIGN.md §6) and locks:
 
 **The deliverable:** a `docs/PRICING-REVIEW.md` doc (or update TIER-AUDIT.md with a "cost analysis" section) that captures:
 1. **The bottom line** (current state): $X revenue, $Y cost, $Z margin
@@ -152,9 +154,23 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 
 **Pattern for future guards:** when a repeated mistake costs ≥30 minutes to recover from, ship a script that catches it at the entry point (postinstall / pretest / predeploy / git hook). Lock the script in with source-read tests. Document the failure mode + the script in AGENTS.md so future agents know it exists.
 
-**Priority: DONE.** Future gaps in this category will be added as §1.9+ rows as the patterns emerge.
+**Priority: DONE.**
 
-### Gap summary (the 8)
+### 1.9 Gap 9: Pricing model evolution (post-launch, ongoing)
+
+**The gap:** the pricing model will keep evolving as we get real usage data, real churn data, and real competitor moves. PRICING-V4 is the 2026-08-21 baseline; v4.1 (code implementation), v4.2 (annual pricing), and v5+ (next-iteration) are all forward-looking.
+
+**Trigger:** quarterly review (every 90 days) of:
+- Per-tier cost basis (Cloudflare + Resend + Stripe + DocuSeal rates may change)
+- Competitor pricing (ZenMaid per-seat rates, Jobber tier bumps, Housecall Pro feature additions)
+- Usage distribution (Solo vs Pro vs Business vs Corporate + Free tier churn)
+- Churn by upgrade trigger (Solo→Pro, Pro→Business, Business→Corporate)
+
+**The deliverable:** v5 (or v4.x patches) of PRICING-V4.md, with the same canonical-doc structure.
+
+**Priority: ONGOING.**
+
+### Gap summary (the 9)
 
 | # | Gap | Priority | Effort | Trigger |
 |---|---|---|---|---|
@@ -163,9 +179,10 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 | 1.3 | Public API spec | LOW | 1 week when needed | First Corporate customer asks |
 | 1.4 | SOC 2 / GDPR / HIPAA | LOW → CRITICAL | multi-month | First enterprise customer asks |
 | 1.5 | M2, M4, M5 spec docs | when ready | varies | When the milestone is ready to start |
-| 1.6 | Revenue review (PRICING-REVIEW.md) | SCHEDULED | 1 week | 30 days after H0-H10 ship |
+| 1.6 | Revenue review (PRICING-V4.md) | DONE | 1 session (v0.10.31) | Shipped 2026-08-21 |
 | 1.7 | M3.5 field-ops follow-ups | SCHEDULED | 2-3 weeks | When M3.5 cap ships to prod clean |
 | 1.8 | Tooling guard rails | DONE | 1 session (v0.10.20) | Shipped |
+| 1.9 | Pricing model evolution | ONGOING | 1 day/quarter | Quarterly review |
 
 ---
 

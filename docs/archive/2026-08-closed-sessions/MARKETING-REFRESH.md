@@ -177,10 +177,10 @@ pitch is the headline differentiator for Corporate — versus Jobber's
 $29/user add-on and Housecall Pro's per-seat pricing.
 
 **Tidy is the most aggressive fair pricing in janitorial SaaS:**
-- $19 / $39 / $69 / $119+ undercuts Housecall Pro ($59 / $149 / $299) by 30-60%
-- $19 / $39 / $69 / $119+ undercuts Jobber ($29 / $80 / $169 / $199 / $349 / $499) by 30-80%
-- $19 / $39 ties ZenMaid ($19 / $39) at the entry + Pro, with significantly more features (RBAC, customer portal, email preview, real-time, notifications, AI)
-- The 2-2.5x margin cap on every tier is internal — never published. The public pitch is "Tidy doesn't add a markup for going big."
+- $19 / $49 / $99 / $149 undercuts Housecall Pro ($59 / $149 / $299) by 30-67% (v4 prices)
+- $19 / $49 / $99 / $149 undercuts Jobber ($29 / $80 / $169 / $199 / $349 / $499) by 34-88% (v4 prices)
+- **$1.99/seat overage undercuts ZenMaid's $4-$24/seat by 50-92%** — the headline pitch per [`PRICING-V4.md`](./PRICING-V4.md) §5 is "75-90% under ZenMaid per-seat at every meaningful team size, on every tier"
+- The 2-4x margin cap on every tier is internal — never published. The public pitch is "Tidy doesn't add a markup for going big."
 
 ---
 

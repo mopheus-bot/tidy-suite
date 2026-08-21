@@ -987,25 +987,14 @@ published as a number; the marketing says "AI on every bid."
   bid from a bad PDF, which a solo cleaning operator loses weekly.
   The $19 is the "I want to pay something but not $39" step — softens
   the jump from $0 to Pro. 5.35x of $3.55 cost.
-- **$39/mo Pro** = ~$468/yr per seat. Same ROI logic as Solo. AI
-  drafting on every bid + autopay + dashboard. 4.02x of $9.71 cost.
-  Ties ZenMaid Pro ($39) — same price, more features (RBAC, customer
-  portal, email preview, real-time, notifications, AI).
-- **$69/mo Business** = ~$828/yr. Covers the cost of white-glove
-  onboarding (1-2 hours of CSM time per customer, ~$50-100 in real
-  cost). Multi-user + multi-org + Schedule Lite + Customer Portal
-  Lite + AI. 2.92x of $23.67 cost. Undercut Housecall Essentials
-  ($149) by 54% + Jobber Grow ($169) by 59%.
-- **$119/mo Corporate floor + $1.50/user beyond 100** = 1.97x of $55.33
-  cost at the floor for typical usage; 2.5x+ for heavy users via the
-  per-user overage. Undercut Housecall Max ($299) by 60%, Jobber
-  Premium ($499) by 76%, Jobber's per-user add-on ($29/user) by 95%.
+- **$49/mo Pro** (was $39/mo in v3) = ~$588/yr per seat. Same ROI logic as Solo. AI drafting on every bid + autopay + dashboard. **2.7-4.1x of $12-18 P95 heavy-user cost.** Undercuts ZenMaid Pro ($39 + $14/seat) by 39-75% at every team size past 3 users, Jobber Core ($29 + $29/seat) by 64-91%, Housecall Essentials ($59 + per-seat) by 17-87%. **v4 framing (locked 2026-08-21, per [`PRICING-V4.md`](./PRICING-V4.md)):** uncapped volume on every paid tier, $1.99/seat universal overage rate, 75-90% under ZenMaid per-seat at every meaningful team size.
+- **$99/mo Business** (was $69/mo in v3) = ~$1,188/yr. Covers the cost of white-glove onboarding (1-2 hours of CSM time per customer, ~$50-100 in real cost). Multi-user + multi-crew + the M3.5 field-ops layer (crews, dispatch, photos, GPS, route opt, Maps handoff) + own email domain + Schedule Pro. **2.5-3.3x of $30-40 P95 heavy-user cost.** Undercuts ZenMaid Pro Max ($49 + $24/seat) by 41-78% at every team size past 5 users, Jobber Grow ($169 + $29/seat) by 68-89%, Housecall Max ($299 + per-seat) by 67-90%. The Business tier is "small business" — multi-crew operations, 5-12 humans.
+- **$149/mo Corporate floor + $1.99/seat beyond 30** (was $119 floor + $1.50/seat beyond 100 in v3) = **2.3-3.0x of $50-65 P95 heavy-user cost at the floor**, 2.0-2.8x per-seat at scale. The Corporate tier is "medium business" — 30+ humans, multi-team operations, SSO + CSM + public API + custom branding. Undercuts ZenMaid Pro Max ($49 + $24/seat) by 81-91% at team sizes 30-1,000, Jobber Premium ($499 + $29/seat) by 87-96%, Housecall Max ($299 + per-seat) by 51-92%.
 - **$0 Free** = funnel. Same shape as the authoring agent's free mockup.
   Tidy Free → Tidy Solo or Business (after trial) uses the same
   pattern. The v3 expansion (10 bids/mo, 15 customers) is generous
   enough to prove the math works without cannibalizing Solo.
-- **No unlimited LLM access at any tier.** Caps keep server load
-  predictable and prevent abuse.
+- **No unlimited LLM access at Free.** Free stays capped (10 bids/mo, 15 customers, 0 contracts) as the conversion lever — the bid-cap 422 `bid_at_cap` is the only hard volume cap that remains. Every paid tier is uncapped on volume (bids, customers, contracts, AI usage, photos, GPS, route opt, Maps handoff). The only cap on paid tiers is the user count, enforced by `enforceUserCount` in `lib/tierLimits.ts`.
 
 ### 6.3 The Corporate overage model (v3, 2026-08-18)
 
