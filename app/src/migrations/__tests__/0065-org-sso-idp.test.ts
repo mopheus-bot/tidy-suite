@@ -2,7 +2,7 @@
  * v2 M2+ H1.1 v3 (2026-08-17) — source-read tests for the
  * `org_sso_idp` migration (app/migrations/0065_org_sso_idp.sql).
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for
+ * Per archive DB-HARDEN.md (docs/archive/2026-08-closed-sessions/DB-HARDEN.md) §8.3.1 (H1.1 spec — CF Access SAML SSO for
  * org members). The v3 release adds multi-IdP support (Q1.1.c —
  * locked 2026-08-17): an org can have N IdPs with unique
  * `idp_priority` values.

@@ -2,7 +2,7 @@
  * v2 M2+ H4.2 (2026-08-17) — source-read tests for the org_id NOT NULL
  * trigger guard migration (app/migrations/0058_org_id_not_null_check.sql).
  *
- * Per DB-HARDEN.md §4 (H4 — queryByOrg + CI guard, RLS-lite at the app
+ * Per archive DB-HARDEN.md (docs/archive/2026-08-closed-sessions/DB-HARDEN.md) §4 (H4 — queryByOrg + CI guard, RLS-lite at the app
  * layer). The trigger guard is the DB-level defense-in-depth: even if
  * a route handler drops the orgId filter (or a buggy migration does
  * an INSERT without org_id), the trigger raises SQLITE_CONSTRAINT

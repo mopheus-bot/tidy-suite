@@ -53,7 +53,7 @@ const APP_CUSTOMERS_TS = readFileSync(
 // archive; tests that pin the closeout content read both files so
 // the canonical-trim doesn't break the source-read assertions.
 const DB_HARDEN_MD = readFileSync(
-  join(APP_DIR, '..', 'docs/DB-HARDEN.md'),
+  join(APP_DIR, '..', 'docs/archive/2026-08-closed-sessions/DB-HARDEN.md'),
   'utf-8'
 );
 const DB_HARDEN_IMPL_LOG = readFileSync(

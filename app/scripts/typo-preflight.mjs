@@ -79,7 +79,7 @@ if (existsSync(TYPO_DIR)) {
 // is a bug.
 const ALLOWED_FILES = new Set([
   'app/AGENTS.md',
-  'docs/DB-HARDEN.md',
+  'docs/archive/2026-08-closed-sessions/DB-HARDEN.md',
   'app/scripts/typo-preflight.mjs',
   // The lock-in test file for this script also contains the bare typo
   // word in its own source-read assertions + comment header.

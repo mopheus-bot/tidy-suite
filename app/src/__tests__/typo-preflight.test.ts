@@ -131,9 +131,9 @@ describe('typo-preflight — §3. all 6 checks present in source', () => {
     expect(PREFLIGHT_SRC).toMatch(/grep -rIl[\s\S]*?TYPO_WORD/);
   });
 
-  it('Check 4 allow-list covers AGENTS.md + DB-HARDEN.md + the script itself', () => {
+  it('Check 4 allow-list covers AGENTS.md + the script itself + the moved archive path for DB-HARDEN.md', () => {
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/AGENTS\.md['"]/);
-    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/DB-HARDEN\.md['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]docs\/archive\/2026-08-closed-sessions\/DB-HARDEN\.md['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/typo-preflight\.mjs['"]/);
   });
 
