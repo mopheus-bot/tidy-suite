@@ -53,7 +53,7 @@ import { getOrgEffectiveTier, type Tier } from './auth-middleware';
  *
  * `usersLifetime` counts `members.type='office'` rows only.
  * Crew members (`type='crew'`) are tier-gated separately to
- * Business+ (per IA-V3.md / V2-M1.md).
+ * Business+ (per archive/IA-V3.md / V2-M1.md).
  *
  * Corporate's `bidsPerMonth` + `customersLifetime` are null
  * because real limits are negotiated per-org (sales conversation,

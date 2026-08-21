@@ -6,7 +6,7 @@
  *   - Status filter (draft/sent/viewed/won/lost)
  *   - Sort (Newest / Oldest / Title A–Z / Title Z–A / Highest / Lowest)
  *
- * URL shape (V3 IA per docs/IA-V3.md §7.1):
+ * URL shape (V3 IA per docs/archive/IA-V3.md §7.1):
  *   /app/prospects/bids                        — list
  *   /app/prospects/bids?q=tower                — search
  *   /app/prospects/bids?status=sent            — filter

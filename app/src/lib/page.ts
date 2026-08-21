@@ -7895,7 +7895,7 @@ ${appFooterCss()}
 /* =============================================================================
  * IA-V3 PR-A (2026-08-14) — New topnav (parent tabs + hover-popup +
  * avatar dropdown). The V2 brand + tab-segmented + hamburger is
- * replaced. Visual spec per IA-V3.md §9.8. The hover-popup uses
+ * replaced. Visual spec per archive/IA-V3.md §9.8. The hover-popup uses
  * CSS-only :hover + :focus-within for open/close; JS handles
  * the ARIA state and Esc-to-close.
  *
@@ -7930,7 +7930,7 @@ ${appFooterCss()}
 }
 
 /* Tidy monogram — the "T" letter on the far left. Replaces the V2
-   brand wordmark ("T" + animated "idyOS"). Per IA-V3.md §1.5,
+   brand wordmark ("T" + animated "idyOS"). Per archive/IA-V3.md §1.5,
    the monogram links to /app. 28px tall, sits in a 36x36 click
    area. The animated char-brush is kept for the T (one letter,
    so the staggered animation is a single 0.05s reveal). */
@@ -8080,7 +8080,7 @@ ${appFooterCss()}
    * for the small uppercase letter forms. */
   color: #4a4458;
   padding: 10px 12px 4px;
-  /* Brand purple underline anchors the section header (per IA-V3.md
+  /* Brand purple underline anchors the section header (per archive/IA-V3.md
    * §9.8 — same divider language as the form-footer in entity
    * popups). */
   border-bottom: 1px solid color-mix(in srgb, var(--primary, #663399) 30%, transparent);
@@ -8117,7 +8117,7 @@ ${appFooterCss()}
   border-radius: 0 2px 2px 0;
   background: var(--primary, #663399);
 }
-/* Hover arrow indicator (per IA-V3.md §9.8 — "Linear-style" → that
+/* Hover arrow indicator (per archive/IA-V3.md §9.8 — "Linear-style" → that
  * slides in from the right). Indicates the row leads somewhere. */
 .subtab::after {
   content: '→';
@@ -8403,7 +8403,7 @@ ${appFooterCss()}
     display: none;
   }
   /* v0.7.8 (2026-08-14) — Mobile drawer for the V3 topbar.
-   * Per IA-V3.md §3.4: "Mobile (<768px): no hover-popup. Tap
+   * Per archive/IA-V3.md §3.4: "Mobile (<768px): no hover-popup. Tap
    * parent tab → opens full-width drawer (slide-in from left,
    * 280px wide). Drawer lists the same subtabs with the same
    * descriptions, but full-width. Tap subtab → navigates and
@@ -9024,14 +9024,14 @@ export function escape(s: string): string {
  * Customers / Team) each have a subtab list shown in a hover-popup
  * anchored to the parent tab.
  *
- * Per IA-V3.md §3.2 + §9.8. The "Dashboard" parent has no hover-popup
+ * Per archive/IA-V3.md §3.2 + §9.8. The "Dashboard" parent has no hover-popup
  * (it's a single destination). Prospects, Customers, and Team each
  * have a subtab list with a one-line description per item.
  */
 export type ParentTab = 'dashboard' | 'prospects' | 'customers' | 'team';
 
 export type SubtabItem = {
-  /** Display label. Monospace 13px per IA-V3.md §9.8. */
+  /** Display label. Monospace 13px per archive/IA-V3.md §9.8. */
   label: string;
   /** Destination URL. */
   href: string;
@@ -9043,7 +9043,7 @@ export type SubtabItem = {
    * Future subtabs (PR-E and other upcoming work). Rendered as
    * non-interactive rows with a "Coming soon" tag, opacity 0.55.
    * Lets the user see the planned surface in the popup without
-   * a dead link. See IA-V3.md §14.4 follow-up note about the
+   * a dead link. See archive/IA-V3.md §14.4 follow-up note about the
    * link fix being deferred — these "future" rows are the
    * user-facing signal that the surface is planned.
    */
@@ -9064,9 +9064,9 @@ export type SubtabItem = {
 
 /**
  * Subtab list per parent. Dashboard has no subtabs (single
- * destination). The other 3 are populated below per IA-V3.md §3.2.
+ * destination). The other 3 are populated below per archive/IA-V3.md §3.2.
  *
- * Per IA-V3.md §9.8, the descriptions are pulled from the doc
+ * Per archive/IA-V3.md §9.8, the descriptions are pulled from the doc
  * directly. Any copy change should update both the doc (§3.2) and
  * this constant — keep them in sync.
  *
@@ -9227,7 +9227,7 @@ export const PARENT_TABS: Array<{
 /**
  * IA-V3 (2026-08-14) — render the new topbar. Replaces the V2
  * hamburger + tab-segmented + brand structure. Layout per
- * IA-V3.md §1.1:
+ * archive/IA-V3.md §1.1:
  *
  *   [T]  Dashboard  Prospects  Customers  Team   |   🔔  ⌕  👤
  *
@@ -9247,7 +9247,7 @@ export const PARENT_TABS: Array<{
  * (with avatar dropdown) and the minimal signed-out topbar (just
  * the monogram + a Back link).
  *
- * Per IA-V3.md §9.8 (UI element catalog) + §9.4 (a11y checklist).
+ * Per archive/IA-V3.md §9.8 (UI element catalog) + §9.4 (a11y checklist).
  */
 export function renderTopbarV3(opts: {
   currentPath?: string;
@@ -10080,7 +10080,7 @@ export function renderTopbarModalsScript(): string {
 
       // v0.7.8 (2026-08-14) — Mobile drawer for the V3 topbar.
       //
-      // Per IA-V3.md §3.4: on mobile (<768px), tapping a parent
+      // Per archive/IA-V3.md §3.4: on mobile (<768px), tapping a parent
       // tab opens a full-width left drawer listing the subtabs
       // for that section (instead of navigating to the parent
       // Overview, which the desktop hover-popup reaches by
@@ -10824,7 +10824,7 @@ export function renderShell(opts: {
     // hamburger. Click the avatar to toggle the popup. Outside
     // click and Escape both close. Focus moves to the first menu
     // item on open and returns to the avatar on close. Per
-    // IA-V3.md §9.4 (a11y) + §9.8 (UI element catalog).
+    // archive/IA-V3.md §9.4 (a11y) + §9.8 (UI element catalog).
     (function () {
       var wrap = document.querySelector('[data-avatar-wrap]');
       if (!wrap) return;

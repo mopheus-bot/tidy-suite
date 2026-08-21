@@ -2,7 +2,7 @@
  * Schedule entry popup — shared between Customers > Schedule and
  * Team > Dispatch.
  *
- * Per IA-V3.md §9.5 PR-C (2026-08-14), the V2 `/app/team/schedule`
+ * Per archive/IA-V3.md §9.5 PR-C (2026-08-14), the V2 `/app/team/schedule`
  * page is split into two V3 surfaces:
  *   - `/app/customers/schedule` (when visits happen, day-grouped)
  *   - `/app/team/dispatch` (which crew is assigned, crew-grouped)
@@ -12,7 +12,7 @@
  * the single source of truth for the popup's render + behavior, so
  * the two pages stay in lock-step.
  *
- * The popup uses the V3 popup pattern (per IA-V3.md §3, §7.1):
+ * The popup uses the V3 popup pattern (per archive/IA-V3.md §3, §7.1):
  *   - `?entry=<id>` opens the detail popup
  *   - `?new=1` opens the create popup
  *

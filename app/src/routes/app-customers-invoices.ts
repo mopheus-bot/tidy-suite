@@ -1,7 +1,7 @@
 /**
  * /app/customers/invoices — V3 Customers > Invoices.
  *
- * Per IA-V3.md §3.2 + §9.5 PR-D (2026-08-14): the V2 invoice list
+ * Per archive/IA-V3.md §3.2 + §9.5 PR-D (2026-08-14): the V2 invoice list
  * at `/app/outbound/invoices` moves to the V3 path
  * `/app/customers/invoices`. The popup pattern is unchanged (the
  * V2 list was already V3-shaped: `?invoice=:id` for detail,
@@ -65,7 +65,7 @@ function escapeAttr(s: string): string {
 
 // IA-V3 PR-B (2026-08-14): sub-app middleware scoped to `/` (not
 // `*`) so V3 sub-paths under this surface fall through to the
-// parent's notFound handler. See IA-V3.md §14.3 for the rationale.
+// parent's notFound handler. See archive/IA-V3.md §14.3 for the rationale.
 appCustomersInvoices.use('/', async (c, next) => {
   try {
     const ba = createAuth(c.env);

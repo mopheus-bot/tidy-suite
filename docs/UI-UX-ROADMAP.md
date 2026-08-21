@@ -3,8 +3,8 @@
 > **Status (2026-08-15):** PLAN, locked. This is the canonical design doc for the v2 M2+ scope. It captures the design surface that emerges from [`RBAC.md`](./RBAC.md) H0, [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) H1-H7, and [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 locked tier fixes). New design surface = 3 dashboards, 4 new subtabs, role chips, capability matrix, premium feel. Plus the **NEW H8: email preview page** (every email-send click intercepts at a preview page before the email goes out).
 >
 > **Author:** Morgan Getkin (with user direction 2026-08-15).
-> **Supersedes:** the design notes scattered across [`IA-V3.md`](./IA-V3.md), [`DESIGN.md`](./DESIGN.md), and the per-H doc "UI changes" sections. This doc is the umbrella for all design refinements.
-> **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model that drives the role chips + capability matrix); [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) (H1-H7 — every PR ships a UI surface; this doc says what each surface looks like); [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); [`IA-V3.md`](./IA-V3.md) (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
+> **Supersedes:** the design notes scattered across [`archive/IA-V3.md`](./archive/IA-V3.md), [`DESIGN.md`](./DESIGN.md), and the per-H doc "UI changes" sections. This doc is the umbrella for all design refinements.
+> **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model that drives the role chips + capability matrix); [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) (H1-H7 — every PR ships a UI surface; this doc says what each surface looks like); [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); [`archive/IA-V3.md`](./archive/IA-V3.md) (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** INTERNAL — not for client distribution.
 
@@ -21,11 +21,11 @@ Tidy's v2 M1 (overview polish + re-engagement + crews + contracts) shipped. The 
 - **Tier-aware empty states + onboarding** (every empty state is an upgrade prompt)
 - **NEW H8: email preview page** (every email-send click intercepts at a preview page — the user reviews the recipient, subject, body, variables, and edits before sending)
 
-This doc captures the design for all of it. It's distinct from [`IA-V3.md`](./IA-V3.md) (which is the topnav + subtab structure) — this doc says "how the design feels" vs. "what tabs exist."
+This doc captures the design for all of it. It's distinct from [`archive/IA-V3.md`](./archive/IA-V3.md) (which is the topnav + subtab structure) — this doc says "how the design feels" vs. "what tabs exist."
 
 ### 0.2 What this doc is NOT
 
-- **NOT the topnav structure.** The topnav + subtab list is in [`IA-V3.md`](./IA-V3.md). This doc adds the new subtabs (Activity, Service Providers, Security, Sessions) but doesn't restate the existing topnav.
+- **NOT the topnav structure.** The topnav + subtab list is in [`archive/IA-V3.md`](./archive/IA-V3.md). This doc adds the new subtabs (Activity, Service Providers, Security, Sessions) but doesn't restate the existing topnav.
 - **NOT the brand tokens.** Colors, typography, spacing tokens are in [`DESIGN.md`](./DESIGN.md) §5. This doc references the tokens but doesn't redefine them.
 - **NOT the implementation spec.** The implementation (code, data model, API endpoints) is in the per-H docs ([`RBAC.md`](./RBAC.md) for H0, [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) for H1-H8). This doc is the design surface, not the code spec.
 - **NOT the marketing copy.** The marketing site copy is in [`PRODUCT.md`](./PRODUCT.md) and the `app/public/` HTML files. This doc only references what UI surfaces back the marketing claims.

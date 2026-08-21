@@ -62,7 +62,7 @@ Single source of truth for which doc to open. Every file in this tree is either 
 | `DESIGN.md` | Canonical design system (brand tokens, components, page structure) + pricing model (v3). | v0.8 | 188K |
 | `DOCUSEAL.md` | DocuSeal e-sign integration spec + native e-sign v2 plan. | shipped 2026-08-12 | 22K |
 | `FUTURE-WORK.md` | Future-milestone umbrella: 6 gaps, M0–M5 status, post-launch revenue review trigger. | PLAN | 17K |
-| `IA-V3.md` → archived | V3 information architecture + topnav + popup pattern — moved to `docs/archive/2026-08-closed-sessions/IA-V3.md` on 2026-08-21 because all V3 PRs shipped (PR-0 + PR-A through PR-G + 6 polish deploys per IA-V3.md §14 + §15). The per-PR change log lives next to it as `IA-V3-implementation-log.md`. | shipped | — |
+| `archive/IA-V3.md` → archived | V3 information architecture + topnav + popup pattern — moved to `docs/archive/2026-08-closed-sessions/IA-V3.md` on 2026-08-21 because all V3 PRs shipped (PR-0 + PR-A through PR-G + 6 polish deploys per archive/IA-V3.md §14 + §15). The per-PR change log lives next to it as `IA-V3-implementation-log.md`. | shipped | — |
 | `ILLUSTRATION_LANGUAGE.md` | Illustration style guide for product mockups. | (no header) | 12K |
 | `INDEX.md` | This file. | (meta) | 3K |
 | `MARKETING-REFRESH.md` | Marketing refresh: story, landing, trust signals, competitive positioning. | (current) | 28K |
@@ -74,7 +74,7 @@ Single source of truth for which doc to open. Every file in this tree is either 
 | `UI-UX-ROADMAP.md` | V2 M2+ design surface (dashboards, role chips, capability matrix, email preview, notifications, onboarding). | PLAN, locked | 40K |
 | `V2-M3-SCHEDULING-TIMEKEEPING.md` | M3 schema spec (schedule_entries, time_entries, crews, geofence). Schema shipped in v2 M1 PR3. | schema shipped; field-ops in M3.5 | 19K |
 
-**Total canonical: 18 docs (~870K, was ~1.1MB before the 2026-08-21 hygiene collapse #2 — IA-V3.md moved to archive since all V3 PRs shipped).**
+**Total canonical: 18 docs (~870K, was ~1.1MB before the 2026-08-21 hygiene collapse #2 — archive/IA-V3.md moved to archive since all V3 PRs shipped).**
 
 ## Archived (`archive/2026-08-closed-sessions/`, historical only)
 
@@ -86,7 +86,7 @@ Don't open unless you're looking up historical context. **Total archived: 12 doc
 | `archive/2026-08-closed-sessions/BID-GENERATOR-pr1-polish-history.md` | PR 1 polish history (per-commit changelog) |
 | `archive/2026-08-closed-sessions/DB-HARDEN-implementation-log.md` | H0–H10 per-PR implementation logs (commit hashes, deploy Worker IDs, live-verify scripts) |
 | `archive/2026-08-closed-sessions/DB-HARDEN.md` | H0–H10 foundation layer spec (4,887 lines) — archived 2026-08-21 because all H0–H10 work shipped and the per-PR history lives in the impl log next to it. UI-UX-ROADMAP.md still references the canonical path; follow-up commit will update those refs to the archive path. |
-| `archive/2026-08-closed-sessions/IA-V3.md` | V3 information architecture + topnav + popup pattern (1,428 lines) — archived 2026-08-21 because all V3 PRs shipped (PR-0 + PR-A through PR-G + 6 polish deploys per §14 + §15). The per-PR change log lives next to it as `IA-V3-implementation-log.md`. Source comments + tests referencing `'IA-V3.md'` have been rewritten to point at this archive path (the 2026-08-21 hygiene collapse #2 commit). |
+| `archive/2026-08-closed-sessions/archive/IA-V3.md` | V3 information architecture + topnav + popup pattern (1,428 lines) — archived 2026-08-21 because all V3 PRs shipped (PR-0 + PR-A through PR-G + 6 polish deploys per §14 + §15). The per-PR change log lives next to it as `IA-V3-implementation-log.md`. Source comments + tests referencing `'archive/IA-V3.md'` have been rewritten to point at this archive path (the 2026-08-21 hygiene collapse #2 commit). |
 | `archive/2026-08-closed-sessions/IA-V3-implementation-log.md` | V3 per-PR implementation logs (PR-0 through PR-G + v0.7.2–v0.7.12 polish deploys) |
 | `archive/2026-08-closed-sessions/DASHBOARD-V2.md` | Dashboard refresh shipped 2026-08-12 |
 | `archive/2026-08-closed-sessions/LLM-SHIFT-PLAN.md` | Levels 1+2 shipped; Level 3 lives in BID-GENERATOR.md |

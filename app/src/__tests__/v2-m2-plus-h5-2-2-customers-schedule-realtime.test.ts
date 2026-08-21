@@ -4,7 +4,7 @@
  * Per DB-HARDEN.md §5.23 (H5.2.2 spec — customer-schedule page
  * mirror): the customer-schedule page (`/app/customers/schedule`)
  * is the customer-side view of the same data as the dispatch
- * board (`/app/team/dispatch`). Per the V3 IA split (IA-V3.md
+ * board (`/app/team/dispatch`). Per the V3 IA split (archive/IA-V3.md
  * §3.2 + §9.5 PR-C), a user on the customer-side view should
  * also see the pill flip on the entry card when an SP clocks in
  * or out — not just the office-side dispatch board.

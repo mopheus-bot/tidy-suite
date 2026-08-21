@@ -147,7 +147,7 @@ function extractPopup(html: string, parent: 'prospects' | 'customers' | 'team'):
  * only renders inside the popup when the user has more than 1 org.
  */
 describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
-  // Per IA-V3.md §1 + §9.8 — the new topnav has:
+  // Per archive/IA-V3.md §1 + §9.8 — the new topnav has:
   //   - Tidy monogram on the left (links to /app)
   //   - 4 parent tabs (Dashboard, Prospects, Customers, Team) with
   //     hover-popups for Prospects, Customers, Team
@@ -260,7 +260,7 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     expect(customersPopup).not.toContain('class="subtab future"');
   });
 
-  it('Team has a hover-popup with all 5 subtabs per IA-V3.md §3.2 (M3.5 PR 3 + 2026-08-20 restore: Dispatch restored to the Team popup with ?view=day tiebreaker)', () => {
+  it('Team has a hover-popup with all 5 subtabs per archive/IA-V3.md §3.2 (M3.5 PR 3 + 2026-08-20 restore: Dispatch restored to the Team popup with ?view=day tiebreaker)', () => {
     const html = renderShell(baseOpts('/app/team'));
     expect(html).toContain('data-parent="team"');
     // 2026-08-20 (per user direction): the Dispatch subtab is restored
@@ -1047,7 +1047,7 @@ describe('v0.7.7 a11y pass — per-file solid-color assertions', () => {
 // ============================================================================
 // v0.7.8 polish pass (2026-08-14) — mobile drawer + V2 dead code sweep.
 //
-// Per IA-V3.md §3.4: "Mobile (<768px): no hover-popup. Tap parent
+// Per archive/IA-V3.md §3.4: "Mobile (<768px): no hover-popup. Tap parent
 // tab → opens full-width drawer (slide-in from left, 280px wide).
 // Drawer lists the same subtabs with the same descriptions, but
 // full-width. Tap subtab → navigates and closes drawer."

@@ -1,7 +1,7 @@
 /**
  * IA-V3 PR-B (2026-08-14) — Prospects Overview at `/app/prospects`.
  *
- * Per IA-V3.md §2 + §9.8: the Prospects Overview is the section
+ * Per archive/IA-V3.md §2 + §9.8: the Prospects Overview is the section
  * home for the Prospects flow. It's a curated landing page (NOT
  * user-customizable — that's the Dashboard at `/app`). The page
  * shows:
@@ -40,7 +40,7 @@ const appProspectsOverview = new Hono<{ Bindings: Env; Variables: { user: Sessio
 // IA-V3 PR-B (2026-08-14): middleware scoped to `/` (the sub-app
 // root) NOT `*` (all sub-paths). Why: the V3 sub-paths under
 // /app/prospects (e.g. /app/prospects/bids, /app/prospects/pipeline)
-// ship in later PRs (PR-C through PR-G per IA-V3.md §9.5). Until
+// ship in later PRs (PR-C through PR-G per archive/IA-V3.md §9.5). Until
 // then, those sub-paths should fall through to the parent app's
 // notFound handler and return 404 — NOT enter the Overview's
 // auth-gated route stack. If we used `*`, the auth middleware

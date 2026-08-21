@@ -785,7 +785,7 @@ export async function getGlobalSearchResults(
       id: c.id,
       label: c.name,
       sublabel: c.contactName ? `Contact: ${c.contactName}` : 'Customer',
-      // V3 popup pattern (per IA-V3.md §3, §7.1, §14.7a) — link
+      // V3 popup pattern (per archive/IA-V3.md §3, §7.1, §14.7a) — link
       // directly to the V3 customers list with the customer id
       // as the popup param. No redirect hop.
       href: `/app/customers/list?customer=${encodeURIComponent(c.id)}`,

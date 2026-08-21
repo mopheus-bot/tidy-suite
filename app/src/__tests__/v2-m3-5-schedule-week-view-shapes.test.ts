@@ -1,7 +1,7 @@
 /**
  * v2 M3.5 (2026-08-20) — Weekly customer-schedule view SHAPE TESTS.
  *
- * Per IA-V3.md §3.2 + §9.5 PR-C (the canonical V3 PR-C), the customer
+ * Per archive/IA-V3.md §3.2 + §9.5 PR-C (the canonical V3 PR-C), the customer
  * schedule page is a day-grouped grid: **columns = days** (Mon–Sun,
  * 7 columns for the default week), **cells = stacked entry cards**.
  * There are NO crew columns on this surface — crew assignment is the
