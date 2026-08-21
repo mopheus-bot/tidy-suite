@@ -2,7 +2,7 @@
  * v2 M2+ H1.1 (2026-08-17) — source-read tests for the org_sso_config
  * migration (app/migrations/0060_org_sso_config.sql).
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
+ * Per archive DB-HARDEN.md (docs/archive/2026-08-closed-sessions/DB-HARDEN.md) §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
  *   The `org_sso_config` table stores the per-org SAML config:
  *   the CF Access app ID + aud, the IdP entity ID + SSO URL + cert.
  *   1:1 with organizations (org_id is the PK, FK to orgs with

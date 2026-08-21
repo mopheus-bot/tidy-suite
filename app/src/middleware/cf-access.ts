@@ -1,7 +1,7 @@
 /**
  * v2 M2+ H1.1 (2026-08-17) — Cloudflare Access session middleware.
  *
- * Per DB-HARDEN.md §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
+ * Per archive DB-HARDEN.md (docs/archive/2026-08-closed-sessions/DB-HARDEN.md) §8.3.1 (H1.1 spec — CF Access SAML SSO for org members):
  *   On every authenticated request, the Worker checks for a CF Access
  *   session cookie (CF_Authorization). If present + valid + matches
  *   one of the orgs the user is a member of, the user is "SAML'd"

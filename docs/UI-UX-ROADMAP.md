@@ -1,10 +1,10 @@
 # UI-UX-ROADMAP.md — Design surface + per-PR UI changes + premium feel
 
-> **Status (2026-08-15):** PLAN, locked. This is the canonical design doc for the v2 M2+ scope. It captures the design surface that emerges from [`RBAC.md`](./RBAC.md) H0, [`DB-HARDEN.md`](./DB-HARDEN.md) H1-H7, and [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 locked tier fixes). New design surface = 3 dashboards, 4 new subtabs, role chips, capability matrix, premium feel. Plus the **NEW H8: email preview page** (every email-send click intercepts at a preview page before the email goes out).
+> **Status (2026-08-15):** PLAN, locked. This is the canonical design doc for the v2 M2+ scope. It captures the design surface that emerges from [`RBAC.md`](./RBAC.md) H0, [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) H1-H7, and [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 locked tier fixes). New design surface = 3 dashboards, 4 new subtabs, role chips, capability matrix, premium feel. Plus the **NEW H8: email preview page** (every email-send click intercepts at a preview page before the email goes out).
 >
 > **Author:** Morgan Getkin (with user direction 2026-08-15).
 > **Supersedes:** the design notes scattered across [`IA-V3.md`](./IA-V3.md), [`DESIGN.md`](./DESIGN.md), and the per-H doc "UI changes" sections. This doc is the umbrella for all design refinements.
-> **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model that drives the role chips + capability matrix); [`DB-HARDEN.md`](./DB-HARDEN.md) (H1-H7 — every PR ships a UI surface; this doc says what each surface looks like); [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); [`IA-V3.md`](./IA-V3.md) (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
+> **Pairs with:** [`RBAC.md`](./RBAC.md) (H0 — the role model that drives the role chips + capability matrix); [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) (H1-H7 — every PR ships a UI surface; this doc says what each surface looks like); [`TIER-AUDIT.md`](./TIER-AUDIT.md) (the 12 tier fixes; the empty states + tier-aware CTAs come from this doc); [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) (Phase 3 — the customer portal chrome + wow moment); [`IA-V3.md`](./IA-V3.md) (the topnav structure; this doc adds the new subtabs + role-aware filtering); [`DESIGN.md`](./DESIGN.md) (the brand tokens; this doc adds the new role chips, capability matrix, email preview styles); [`AGENTS.md`](../AGENTS.md) (Tidy V3 route↔file convention + the v0.7.10–v0.7.12 lessons).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 > **Distribution:** INTERNAL — not for client distribution.
 
@@ -12,7 +12,7 @@
 
 ### 0.1 Why this doc exists
 
-Tidy's v2 M1 (overview polish + re-engagement + crews + contracts) shipped. The v2 M2+ scope is captured in [`RBAC.md`](./RBAC.md), [`DB-HARDEN.md`](./DB-HARDEN.md), and [`TIER-AUDIT.md`](./TIER-AUDIT.md). That work introduces a substantial new design surface:
+Tidy's v2 M1 (overview polish + re-engagement + crews + contracts) shipped. The v2 M2+ scope is captured in [`RBAC.md`](./RBAC.md), [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md), and [`TIER-AUDIT.md`](./TIER-AUDIT.md). That work introduces a substantial new design surface:
 
 - **3 separate "dashboards"** (one per user type): `/app/*` (org), `/app/sp/*` (service provider), `/portal/*` (customer)
 - **4 new subtabs** in `/app`: Activity, Service Providers, Security, Sessions
@@ -27,7 +27,7 @@ This doc captures the design for all of it. It's distinct from [`IA-V3.md`](./IA
 
 - **NOT the topnav structure.** The topnav + subtab list is in [`IA-V3.md`](./IA-V3.md). This doc adds the new subtabs (Activity, Service Providers, Security, Sessions) but doesn't restate the existing topnav.
 - **NOT the brand tokens.** Colors, typography, spacing tokens are in [`DESIGN.md`](./DESIGN.md) §5. This doc references the tokens but doesn't redefine them.
-- **NOT the implementation spec.** The implementation (code, data model, API endpoints) is in the per-H docs ([`RBAC.md`](./RBAC.md) for H0, [`DB-HARDEN.md`](./DB-HARDEN.md) for H1-H8). This doc is the design surface, not the code spec.
+- **NOT the implementation spec.** The implementation (code, data model, API endpoints) is in the per-H docs ([`RBAC.md`](./RBAC.md) for H0, [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) for H1-H8). This doc is the design surface, not the code spec.
 - **NOT the marketing copy.** The marketing site copy is in [`PRODUCT.md`](./PRODUCT.md) and the `app/public/` HTML files. This doc only references what UI surfaces back the marketing claims.
 - **NOT a redesign.** Tidy has a brand + design system. This doc is refinement within the existing system, not a visual overhaul.
 
@@ -121,7 +121,7 @@ Tidy now has 3 separate "dashboards," one per user type. Each has its own chrome
 
 ### 2.1 `/app/team/activity` (H3)
 
-**User:** admin+ only (per Q3.1 in [`DB-HARDEN.md`](./DB-HARDEN.md)). Regular members can see their own activity at `/app/settings/profile` but not the full org log.
+**User:** admin+ only (per Q3.1 in [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md)). Regular members can see their own activity at `/app/settings/profile` but not the full org log.
 
 **Layout:** sortable, filterable, paginated table.
 
@@ -197,7 +197,7 @@ Tidy now has 3 separate "dashboards," one per user type. Each has its own chrome
 **Card 4: Password**
 - "Change password" link → opens the change-password form
 
-**Banner (for Corporate tier only, per Q1.1 in [`DB-HARDEN.md`](./DB-HARDEN.md)):**
+**Banner (for Corporate tier only, per Q1.1 in [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md)):**
 - "Your org requires MFA. [Set it up now →]"
 
 ### 2.4 `/app/settings/sessions` (H1)
@@ -407,12 +407,12 @@ GET    /app/outbound/history                # the outbound history page (per H3 
 | PR | UI changes | Doc reference |
 |---|---|---|
 | **H0** | Role chip in topbar, capability matrix popup, role-aware topnav, role-change modal, capability matrix data in profile | This doc §3 + [`RBAC.md`](./RBAC.md) §1.7 |
-| **H1** ✅ SHIPPED 2026-08-16 (app v0.9.0) | New `/app/settings/security` page, `/app/settings/sessions` page, MFA setup wizard, OAuth connection UI, complexity rules in sign-up, captcha widget | This doc §2.3 + §2.4 + [`DB-HARDEN.md`](./DB-HARDEN.md) §1.5, §1.9, §1.11–§1.16 |
-| **H2** | New `/app/team/service-providers` page, SP detail popup, SP invite form, new `/app/sp/*` dashboard (mobile-first), scope badges, SP photo upload | This doc §1.2 + §2.2 + [`DB-HARDEN.md`](./DB-HARDEN.md) §2.6 |
-| **H3** | New `/app/team/activity` page, filter bar, per-user breakdown cards, event pills, CSV export | This doc §2.1 + [`DB-HARDEN.md`](./DB-HARDEN.md) §3.5 |
-| **H5** | Realtime status indicator in topbar, "Updated 2 seconds ago" labels, animated row insertions, presence avatars on live viewers | This doc §4.6 + [`DB-HARDEN.md`](./DB-HARDEN.md) §5.6 |
+| **H1** ✅ SHIPPED 2026-08-16 (app v0.9.0) | New `/app/settings/security` page, `/app/settings/sessions` page, MFA setup wizard, OAuth connection UI, complexity rules in sign-up, captcha widget | This doc §2.3 + §2.4 + [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) §1.5, §1.9, §1.11–§1.16 |
+| **H2** | New `/app/team/service-providers` page, SP detail popup, SP invite form, new `/app/sp/*` dashboard (mobile-first), scope badges, SP photo upload | This doc §1.2 + §2.2 + [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) §2.6 |
+| **H3** | New `/app/team/activity` page, filter bar, per-user breakdown cards, event pills, CSV export | This doc §2.1 + [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) §3.5 |
+| **H5** | Realtime status indicator in topbar, "Updated 2 seconds ago" labels, animated row insertions, presence avatars on live viewers | This doc §4.6 + [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) §5.6 |
 | **H7** | New `/portal/*` chrome, branded welcome, animated logo reveal, 3-step tooltip tour, mobile-first portal layout, pay-invoice 1-click, sign-bid native flow | This doc §1.3 + [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) Phase 3 |
-| **H8** | New `/app/outbound/preview/:id` page, email composition table, preview UI with editable fields, send/cancel/save-draft actions, outbound history page, audit log integration | This doc §4.9 + [`DB-HARDEN.md`](./DB-HARDEN.md) H8 spec |
+| **H8** | New `/app/outbound/preview/:id` page, email composition table, preview UI with editable fields, send/cancel/save-draft actions, outbound history page, audit log integration | This doc §4.9 + [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) H8 spec |
 | **TIER-AUDIT fixes** | Tier-aware empty states on the 5 most common surfaces, decoupled AI display ("75 AI drafts/mo" instead of bid count), concrete support SLA widget, removed "Package deals" row, renamed "Concierge support" to "Onboarding + support" | This doc §4.7 + [`TIER-AUDIT.md`](./TIER-AUDIT.md) §5 |
 
 ---
@@ -459,7 +459,7 @@ GET    /app/outbound/history                # the outbound history page (per H3 
 ## 8. Sign-off
 
 This doc is the canonical UI/UX refinement plan for H0-H10. Once the user signs off:
-1. Update [`DB-HARDEN.md`](./DB-HARDEN.md) to add H8-H10 to the PR table
+1. Update [`archive/DB-HARDEN.md`](./archive/2026-08-closed-sessions/DB-HARDEN.md) to add H8-H10 to the PR table
 2. The 8 open questions in §7 need defaults locked (U1-U8) ✓ done
 3. Then H0 (RBAC) starts — H0 ships the role chip, capability matrix, role-aware topnav, role-change modal (per §3)
 4. H1-H7 ship their UI surfaces per the §5 table
