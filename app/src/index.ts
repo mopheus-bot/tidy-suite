@@ -1181,6 +1181,12 @@ app.route('/api/notification-preferences', apiNotificationPreferences);
 // must always return JSON for /api/* and /app/*.
 app.notFound(async (c) => {
   const path = c.req.path;
+  // 2026-08-21 (QA-pass find #2) — trailing-slash redirect for /app/.
+  // The Hono router wires /app (no slash) but not /app/. Users who type
+  // the URL with a slash see a JSON 404. Normalize to the canonical URL.
+  if (path === '/app/') {
+    return c.redirect('/app', 301);
+  }
   // API + app surface: return JSON 404 (preserves the existing contract).
   if (path.startsWith('/api/') || path.startsWith('/app/')) {
     return c.json({ error: 'not_found', path }, 404);

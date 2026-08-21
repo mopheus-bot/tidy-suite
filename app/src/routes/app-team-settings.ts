@@ -80,13 +80,19 @@ appTeamSettings.get('/', async (c) => {
 
   // 1. Tier gate. The page itself is Business+; lower tiers render
   //    the upgrade-stub (per M3.5-FIELD-OPS.md §5.3).
-  const effectiveTier: Tier = await getOrgEffectiveTier(getDb(c.env.DB), activeOrg.id);
+  const db = getDb(c.env.DB);
+  const orgRow = await db
+    .select({ tier: schema.organizations.tier, freeTierOverride: schema.organizations.freeTierOverride })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, activeOrg.id))
+    .limit(1);
+  const naturalTier = (orgRow[0]?.tier ?? 'free') as Tier;
+  const effectiveTier: Tier = await getOrgEffectiveTier(db, activeOrg.id);
   const isBusinessOrHigher = effectiveTier === 'business' || effectiveTier === 'corporate';
 
   // 2. Capability gate. The form submit requires
   //    team.settings.update (owner + admin). Manager + below see a
   //    read-only view (the toggles are shown but locked).
-  const db = getDb(c.env.DB);
   const memberRows = await db
     .select({ role: schema.members.role })
     .from(schema.members)
@@ -101,7 +107,7 @@ appTeamSettings.get('/', async (c) => {
   const features: OrgFeatures = await getOrgFeatures(db, activeOrg.id);
 
   const body = isBusinessOrHigher
-    ? renderTeamSettingsBody(features, canEdit, effectiveTier, role)
+    ? renderTeamSettingsBody(features, canEdit, naturalTier, effectiveTier, role)
     : renderUpgradeStub({
         featureName: 'Team settings',
         requiredTier: 'business',
@@ -142,9 +148,17 @@ appTeamSettings.get('/', async (c) => {
 function renderTeamSettingsBody(
   features: OrgFeatures,
   canEdit: boolean,
-  tier: Tier,
+  naturalTier: Tier,
+  effectiveTier: Tier,
   role: string,
 ): string {
+  // The suppression check uses the NATURAL tier (organizations.tier
+  // directly) so orgs with a free_tier_override backdoor don't see
+  // the "Tier: corporate" warning when their natural tier is
+  // already Business+. The display below shows the effective tier
+  // so the operator understands the override context.
+  const tier = naturalTier;
+  const displayTier = effectiveTier;
   const locked = !canEdit;
   const photosRequired = features.photos_required === true;
   const photosRequiredKinds = features.photos_required_kinds ?? 'both';
@@ -163,7 +177,7 @@ function renderTeamSettingsBody(
     <p style="margin:0 0 20px;color:#4a4458;">
       Toggle strict policies for your crew. Changes apply immediately across the org.
       ${locked ? `<br><strong style="color:#7a5b00;">Read-only:</strong> your role (${escape(role)}) can view but not change these settings.` : ''}
-      ${tier === 'business' ? '' : `<br><strong style="color:#7a5b00;">Tier:</strong> ${escape(tier)} — every setting here is gated to Business+ in the API.`}
+      ${tier === 'business' ? '' : `<br><strong style="color:#7a5b00;">Tier:</strong> ${escape(displayTier)} — every setting here is gated to Business+ in the API.`}
     </p>
 
     <form id="team-settings-form" data-can-edit="${canEdit ? 'true' : 'false'}" autocomplete="off">
