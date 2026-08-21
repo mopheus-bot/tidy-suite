@@ -3,7 +3,7 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — building GPS coordinates.
+-- M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — building GPS coordinates.
 --
 -- The geofence check is Haversine distance from the building's
 -- (lat, lng) to the crew's clock-in GPS. Both columns are nullable:

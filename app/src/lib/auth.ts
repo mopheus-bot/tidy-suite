@@ -208,7 +208,7 @@ export function createAuth(env: Env) {
           }
         : {}),
     },
-    // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — magic-link crew auth.
+    // M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — magic-link crew auth.
     //
     // The crew invite flow (POST /api/crew/invite) pre-creates the
     // user + member row, then calls `auth.api.signInMagicLink` to

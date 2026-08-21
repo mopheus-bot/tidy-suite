@@ -212,7 +212,7 @@ Every tier-gated page must use the `renderUpgradeStub()` helper from `app/src/li
 
 **Tier taxonomy (locked):** `free` (default for new orgs) < `solo` ($24/mo) < `pro` ($59/mo) < `business` ($99/mo) < `corporate` ($139/mo, M3 scheduling + timekeeping).
 
-**Tier-gated features (locked per `V2-M3-SCHEDULING-TIMEKEEPING.md`):**
+**Tier-gated features (locked per `archive/V2-M3-SCHEDULING-TIMEKEEPING.md`):**
 - Solo+: bid templates, prospect comms, customer comms, building templates, invoices
 - Corporate: schedule (`/app/customers/schedule`), dispatch (`/app/team/dispatch`), timesheet (`/app/team/timesheet`)
 - Pro+ / Business+ are currently empty gates (the upgrade from Solo unlocks the paid tier, not a specific feature)

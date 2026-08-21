@@ -2,7 +2,7 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — one row per scheduled
+-- M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — one row per scheduled
 -- job instance. Recurring contracts materialize the next 30 days
 -- of entries on creation + nightly cron. No full RRULE parser
 -- in M3 — recurring = "every Mon/Wed/Fri at 6am" only.

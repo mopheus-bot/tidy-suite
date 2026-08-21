@@ -3,7 +3,7 @@
 -- handles ALTER idempotency by catching "duplicate column name"
 -- errors and treating them as success.
 
--- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — per-building geofence radius.
+-- M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — per-building geofence radius.
 --
 -- Default 200m covers a typical commercial building footprint.
 -- Office sets per-building in /app/buildings/:id; range enforced

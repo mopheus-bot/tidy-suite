@@ -1,5 +1,5 @@
 /**
- * Schedule helpers — M3 (V2-M3-SCHEDULING-TIMEKEEPING.md).
+ * Schedule helpers — M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md).
  *
  * Two responsibilities:
  *   1. Materialize recurring schedule rules into `schedule_entries` rows.

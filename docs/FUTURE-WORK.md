@@ -100,7 +100,7 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 
 ### 1.5 Gap 5: Future-milestone docs (M2, M4, M5) (when ready)
 
-**The gap:** V2-PLAN.md has M0-M5, but only M3 has a dedicated spec (`V2-M3-SCHEDULING-TIMEKEEPING.md`). M2, M4, M5 are not in dedicated docs.
+**The gap:** V2-PLAN.md has M0-M5, but only M3 has a dedicated spec (`archive/V2-M3-SCHEDULING-TIMEKEEPING.md`). M2, M4, M5 are not in dedicated docs.
 
 **Recommendation:** when each milestone is ready to start, write a dedicated spec:
 - `M2-MOBILE-BIDDING.md` — mobile-first bidding mode. The bid form is redesigned for one-handed phone use. The bid is sent via the H8 email preview. The bid signature is via the H7 customer portal. Probably 2-3 weeks of work + 1 week of design.
@@ -178,7 +178,7 @@ The v2 roadmap has 6 milestones. The new structure (H0-H10) is the foundation. T
 | **M0** | ACH payments + AI bid review | Not in new docs | ACH: not started. AI bid review: Levels 1+2 shipped (LLM-SHIFT-PLAN.md), Level 3 in BID-GENERATOR.md | (none — split between ACH and AI bid review docs) |
 | **M1** | Customer portal + email/SMS sequences | **H7** (customer role) + CUSTOMER-PORTAL.md Phases 1-5 | Phase 1 SHIPPED. Phases 2-5 specced. H7 adds the auth model. | [`CUSTOMER-PORTAL.md`](./CUSTOMER-PORTAL.md) |
 | **M2** | Mobile-first bidding mode | **Not in new docs** | No dedicated doc. UI-UX-ROADMAP §4.8 has "mobile-first" as a principle. | **NEEDS DOC: `M2-MOBILE-BIDDING.md`** |
-| **M3** | Scheduling + timekeeping | **V2-M3-SCHEDULING-TIMEKEEPING.md** + TIER-AUDIT §3.2 | **Partially shipped (2026-08-19).** Schema + crew_id + recurring materialization shipped in v2 M1 PR3. Gate moved to Business+ on 2026-08-19 (TIER-AUDIT §3.2). Field-ops UX (drag-and-drop, photos, GPS, route opt) lands in M3.5. | [`V2-M3-SCHEDULING-TIMEKEEPING.md`](./V2-M3-SCHEDULING-TIMEKEEPING.md) + [`M3.5-FIELD-OPS.md`](./M3.5-FIELD-OPS.md) (pending) |
+| **M3** | Scheduling + timekeeping | **archive/V2-M3-SCHEDULING-TIMEKEEPING.md** + TIER-AUDIT §3.2 | **Partially shipped (2026-08-19).** Schema + crew_id + recurring materialization shipped in v2 M1 PR3. Gate moved to Business+ on 2026-08-19 (TIER-AUDIT §3.2). Field-ops UX (drag-and-drop, photos, GPS, route opt) lands in M3.5. | [`archive/V2-M3-SCHEDULING-TIMEKEEPING.md`](./archive/V2-M3-SCHEDULING-TIMEKEEPING.md) + [`M3.5-FIELD-OPS.md`](./M3.5-FIELD-OPS.md) (pending) |
 | **M4** | Checklists + inspections + native iOS shell | **Not in new docs** | No dedicated doc. The native iOS shell is a major surface (3-6 months). | **NEEDS DOC: `M4-CHECKLISTS-INSPECTIONS.md`** |
 | **M5** | Unknown | **Not in new docs** | V2-PLAN.md stops at M4. M5 is likely "advanced CRM" or "automation" or "AI assistant." | TBD |
 
