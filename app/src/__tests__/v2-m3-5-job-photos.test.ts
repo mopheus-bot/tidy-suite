@@ -131,8 +131,13 @@ describe('M3.5 §1.4 Task #6 — soft warning on completion when photos required
 
 describe('M3.5 §3.1 Task #6 — Drizzle schema (jobPhotos.status + composite index)', () => {
   it('the jobPhotos table declares a status column with NOT NULL DEFAULT uploaded', () => {
+    // v0.10.25 (M3.5 §1.4 follow-up, 2026-08-21) — the enum widened
+    // to add 'expired' for the 7-year retention cron. The order of
+    // the values isn't pinned (the cron matches by name only); the
+    // test asserts pending + uploaded + failed are present (the v1
+    // shape) without being overly strict on the trailing value.
     expect(SCHEMA_TS).toMatch(
-      /status:\s*text\(['"]status['"],\s*\{[^}]*enum:\s*\[[^\]]*['"]pending['"][^\]]*['"]uploaded['"][^\]]*['"]failed['"]\s*\]\s*\}\)\s*\.notNull\(\)\s*\.default\(['"]uploaded['"]\)/
+      /status:\s*text\(['"]status['"],\s*\{[^}]*enum:\s*\[[^\]]*['"]pending['"][^\]]*['"]uploaded['"][^\]]*['"]failed['"][^\]]*\]\s*\}\)\s*\.notNull\(\)\s*\.default\(['"]uploaded['"]\)/
     );
   });
 

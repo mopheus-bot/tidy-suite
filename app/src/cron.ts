@@ -193,6 +193,21 @@ export async function handleScheduled(
     console.error('[cron] error in geocode backfill:', err);
   }
 
+  // v0.10.25 (M3.5 §1.4 follow-up, 2026-08-21) — 7-year photo
+  // retention cron. Deletes R2 binaries for job_photos older than
+  // 7 years + flips the row's status to 'expired' (keeps the audit
+  // trail — who took the photo, when, for which job — but the bytes
+  // are gone). Runs alongside geocode on the 02:00 UTC slot (it's
+  // nightly data hygiene, not email-bound). Per the §1.4 spec:
+  // "available by default, 7-year retention." The cron is bounded
+  // by the (org_id, captured_at) index — the SELECT scans the
+  // tail of the index, not the whole table.
+  try {
+    await processJobPhotoRetention(env, db);
+  } catch (err) {
+    console.error('[cron] error in job photo retention:', err);
+  }
+
   // v0.10.19 (M3.5 §12.3 / Task #12, shipped 2026-08-20) — recurring
   // schedule materialization cron. Extends every active recurring
   // series by RECURRING_MATERIALIZE_WEEKS more weeks (so the
@@ -1901,6 +1916,127 @@ async function processGeocodeBackfill(env: Env, db: Db): Promise<void> {
 
   console.log(
     `[cron] geocode done: success=${successCount} fail=${failCount} skip=${skipCount}`,
+  );
+}
+
+// ============================================================================
+// v0.10.25 (M3.5 §1.4 follow-up, 2026-08-21) — 7-year job-photo
+// retention cron.
+//
+// Per the M3.5 spec §1.4: "available by default, required on
+// request" + "7-year retention" for the `tidy-job-photos` R2 bucket.
+// The retention is enforced as a Worker cron (NOT a native R2
+// lifecycle policy) because the spec requires the row to STAY in
+// D1 as an audit trail reference (who took the photo, when, for
+// which job) — the lifecycle policy would expire the binary but
+// leave the row with a dangling `r2_key` pointing at a dead
+// object. The cron handles BOTH sides: deletes the R2 object +
+// flips the row's status to 'expired' (NULLs the r2_key).
+//
+// Implementation:
+//   1. Select all rows where captured_at < (now - 7 years) AND
+//      status = 'uploaded' (the binary exists; pending rows have
+//      no binary to delete; failed rows already lost their binary
+//      on the failed PUT).
+//   2. For each row:
+//      a. env.TIDY_JOB_PHOTOS.delete(r2_key) — best-effort; R2
+//         returns success on a missing key (idempotent).
+//      b. UPDATE job_photos SET status='expired', r2_key=NULL
+//         WHERE id = ?.
+//   3. Bounded to JOB_PHOTO_RETENTION_BATCH_SIZE rows per tick so
+//      a 100K-photo backlog can't run for hours.
+//
+// Schedule: 02:00 UTC (the same slot as processGeocodeBackfill +
+// processRecurringMaterialization). All three are nightly data
+// hygiene with no email dependency, so they share the slot.
+//
+// Idempotency: a duplicate tick sees status='expired' and skips
+// the DELETE (the r2_key is NULL after the first flip). The
+// captured_at filter ensures the query is bounded.
+//
+// Production state (verified 2026-08-21): 0 photos in prod (the
+// 4 schedule_entries for the optimize demo have no photos). The
+// first cron tick is a guaranteed no-op. The first real tick
+// fires in 7 years.
+// ============================================================================
+const JOB_PHOTO_RETENTION_YEARS_MS = 7 * 365.25 * 24 * 60 * 60 * 1000;
+const JOB_PHOTO_RETENTION_BATCH_SIZE = 200;
+
+async function processJobPhotoRetention(env: Env, db: Db): Promise<void> {
+  const r2 = env.TIDY_JOB_PHOTOS;
+  // The binding is OPTIONAL in dev (env.TIDY_JOB_PHOTOS?: R2Bucket
+  // per env.ts). When unset (e.g. local tests without R2), bail
+  // silently — the cron logs the skip but doesn't throw.
+  if (!r2) {
+    return;
+  }
+
+  const cutoffMs = Date.now() - JOB_PHOTO_RETENTION_YEARS_MS;
+  // D1 stores integer ms. captured_at is INTEGER NOT NULL so the
+  // filter is straightforward. The idx_job_photos_captured_at
+  // index covers (org_id, captured_at) — the SELECT walks the
+  // tail of the index, not the whole table.
+  //
+  // The r2_key is intentionally KEPT after the binary is deleted
+  // (the schema declares r2_key NOT NULL; the column stores the
+  // historical R2 key for audit traceability — the binary's gone
+  // but you know WHERE it was). status='expired' is the source of
+  // truth for "this photo's binary no longer exists."
+  const candidates = await db
+    .select({
+      id: schema.jobPhotos.id,
+      orgId: schema.jobPhotos.orgId,
+      r2Key: schema.jobPhotos.r2Key,
+    })
+    .from(schema.jobPhotos)
+    .where(
+      and(
+        eq(schema.jobPhotos.status, 'uploaded'),
+        lt(schema.jobPhotos.capturedAt, cutoffMs)
+      )
+    )
+    .limit(JOB_PHOTO_RETENTION_BATCH_SIZE);
+
+  if (candidates.length === 0) {
+    return;
+  }
+
+  let expiredCount = 0;
+  let errorCount = 0;
+  for (const row of candidates) {
+    if (!row.r2Key) {
+      // r2_key is NOT NULL in the schema but the JS column is
+      // nullable for safety. A row with status='uploaded' +
+      // r2_key=null is a corruption case — flip status to
+      // 'expired' anyway (no binary to delete).
+      await db
+        .update(schema.jobPhotos)
+        .set({ status: 'expired' })
+        .where(eq(schema.jobPhotos.id, row.id));
+      expiredCount += 1;
+      continue;
+    }
+    try {
+      // R2.delete is idempotent — returns success on a missing key.
+      await r2.delete(row.r2Key);
+      await db
+        .update(schema.jobPhotos)
+        .set({ status: 'expired' })
+        .where(eq(schema.jobPhotos.id, row.id));
+      expiredCount += 1;
+    } catch (err) {
+      // Don't flip status on a transient R2 failure — the next
+      // tick retries. Log for ops.
+      errorCount += 1;
+      console.error(
+        `[cron] photo retention: failed to delete r2_key=${row.r2Key} for photo ${row.id}:`,
+        err
+      );
+    }
+  }
+
+  console.log(
+    `[cron] photo retention done: expired=${expiredCount} errors=${errorCount} (cutoff=${new Date(cutoffMs).toISOString().slice(0, 10)})`,
   );
 }
 

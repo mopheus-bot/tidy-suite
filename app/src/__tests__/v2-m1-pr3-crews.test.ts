@@ -408,8 +408,12 @@ describe('PR3.6c — Dispatch filter: "Filter by crew" dropdown (Q4.4)', () => {
     expect(src).toMatch(/\$\{crewFilter \? `<a class="dispatch-crew-clear"/);
   });
 
-  it('preserves the from (week anchor) via a hidden input', () => {
-    expect(src).toMatch(/<input type="hidden" name="from" value="\$\{fromQuery\}"/);
+  it('preserves the from (week anchor) via a hidden input (empty when unset)', () => {
+    // v0.10.25 (M3.5 polish 12.1) — fromQuery is now typed `number | null`,
+    // and renders as '' when null (instead of the old "NaN" string when
+    // ?from= was missing). The form action still carries the operator's
+    // week anchor when they re-submit; the empty case is correct.
+    expect(src).toMatch(/<input type="hidden" name="from" value="\$\{fromQuery \?\? ''\}"/);
   });
 
   it('tier gate: Business + Corporate (per user direction 2026-08-14 23:43)', () => {

@@ -1352,9 +1352,22 @@ function renderWeekView(opts: {
               <div class="week-range">${escape(formatWeekRange(weekStart, weekEnd))}</div>
               <a class="btn btn-ghost btn-icon" href="${basePath}?from=${nextWeekStart}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}&weeks=${weeks}" aria-label="Next week">\u203a</a>
               <a class="btn btn-ghost btn-today" href="${basePath}${crewFilter ? `?crew=${escapeAttr(crewFilter)}` : ''}&weeks=${weeks}">Today</a>
+              <select class="form-select weeks-select" id="weeks-select" name="weeks" aria-label="Window size"
+                onchange="window.location='${basePath}?from=${weekStart.getTime()}${crewFilter ? `&crew=${escapeAttr(crewFilter)}` : ''}&weeks=' + encodeURIComponent(this.value)">
+                <option value="1"${weeks === 1 ? ' selected' : ''}>1 week</option>
+                <option value="2"${weeks === 2 ? ' selected' : ''}>2 weeks</option>
+                <option value="3"${weeks === 3 ? ' selected' : ''}>3 weeks</option>
+                <option value="4"${weeks === 4 ? ' selected' : ''}>4 weeks</option>
+              </select>
+              <form class="week-jump" method="get" action="${basePath}">
+                <input type="hidden" name="weeks" value="${weeks}" />
+                ${crewFilter ? `<input type="hidden" name="crew" value="${escapeAttr(crewFilter)}" />` : ''}
+                <input type="date" class="form-input week-jump-input" name="jump" value="${escapeAttr(isoDateUtc(weekStart.getTime() + 24 * 60 * 60 * 1000))}" aria-label="Jump to date" />
+                <button type="submit" class="btn btn-ghost btn-jump">Go</button>
+              </form>
             </div>
             <form class="week-crew-filter" method="get" action="${basePath}">
-              <input type="hidden" name="from" value="${fromQuery}"/>
+              <input type="hidden" name="from" value="${fromQuery ?? ''}"/>
               <input type="hidden" name="weeks" value="${weeks}" />
               <label class="muted" for="week-crew-filter">Crew:</label>
               <select class="form-select" id="week-crew-filter" name="crew" onchange="this.form.submit()">${crewOptions}</select>
@@ -1363,7 +1376,7 @@ function renderWeekView(opts: {
         </div>
 
         <div class="cream-card week-card">
-          <div class="week-grid">
+          <div class="week-grid weeks-${weeks}">
             ${dayColumns}
           </div>
         </div>
@@ -1391,8 +1404,18 @@ function renderWeekView(opts: {
       .schedule-shell { max-width: 1400px; margin: 0 auto; }
       .filter-bar { margin-bottom: 0; }
       .week-card { padding: 0; overflow: hidden; }
-      .week-nav { display: flex; align-items: center; gap: 8px; }
+      .week-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
       .week-range { font-size: 16px; font-weight: 500; min-width: 180px; text-align: center; color: var(--ink); }
+      /* v0.10.25 (M3.5 polish 12.1) — window-size + jump-to-date.
+         The dropdown + date input sit inline with the prev/next/today
+         buttons. The week-jump form is a flex row so the date input
+         and the Go button stay on one line; the form submits via GET
+         (the same /app/schedule URL) with hidden weeks + crew
+         (when set) to preserve the operator context. */
+      .weeks-select { font-size: 13px; padding: 6px 32px 6px 12px; min-width: 110px; }
+      .week-jump { display: flex; align-items: center; gap: 6px; margin: 0; }
+      .week-jump-input { font-size: 13px; padding: 6px 10px; width: 150px; }
+      .btn-jump { font-size: 13px; padding: 6px 12px; }
       .btn-icon {
         width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
         font-size: 18px; line-height: 1; border-radius: 8px;
@@ -1560,6 +1583,7 @@ function renderWeekView(opts: {
     ${weekDragDropScript()}
     ${schedulePopupScript()}
     ${schedulePopupPageScript({ targetPath: basePath })}
+    ${weekHighlightScript(highlightEntry)}
   `;
 
   return renderShell({
@@ -1574,14 +1598,58 @@ function renderWeekView(opts: {
 }
 
 /**
+ * Week-view highlight script (M3.5 future polish 12.5 / 2026-08-19).
+ *
+ * The page accepts ?highlight_entry=<id>. When set, the matching
+ * entry card gets the `.highlight` class which triggers a 3-second
+ * yellow-glow keyframe animation (see `.week-entry-card.highlight` +
+ * `@keyframes week-card-glow` in the week-view `<style>` block).
+ *
+ * The script:
+ *   1. Bails when `highlightEntry` is null (no class on cards → no work).
+ *   2. Scrolls the highlighted card into view (block: center).
+ *   3. Strips the class after 3.1s so a reload that re-renders the
+ *      same card doesn't replay the animation (the class would still
+ *      be present + the animation would fire on every nav).
+ *
+ * Only runs on the week view (the day view has its own highlight
+ * path via `dispatchRealtimeScript`).
+ */
+function weekHighlightScript(highlightEntry: string | null): string {
+  if (!highlightEntry) return '';
+  return `<script>
+(function () {
+  if (typeof window === 'undefined') return;
+  if (!document.querySelector('.week-grid')) return;
+  if (window.__tidy_week_highlight__) return;
+  window.__tidy_week_highlight__ = 1;
+  // Find the highlighted card by data-entity-id (matches the
+  // card's data-entity-id attribute which is the schedule_entry.id).
+  var card = document.querySelector('.week-entry-card.highlight');
+  if (!card) return;
+  // scrollIntoView is a no-op when the card is already on-screen,
+  // but for deep windows (4-week view) the user often lands on a
+  // card far from the top. Block:center keeps the glow centered.
+  try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* older browsers: ignore */ }
+  // Strip the class after 3.1s (the animation is 3s; the 100ms buffer
+  // ensures the fade-out completes before we strip). The next / same
+  // nav to this card won't re-trigger the glow unless
+  // ?highlight_entry=<id> is set again (the page reloads on the
+  // navigation, which re-runs this script with a fresh class).
+  setTimeout(function () { try { card.classList.remove('highlight'); } catch (e) {} }, 3100);
+})();
+</script>`;
+}
+
+/**
  * Week-view drag-and-drop (2026-08-20). The week view is the
- * CUSTOMER view \u2014 the only thing on it that can be dragged is the
+ * CUSTOMER view — the only thing on it that can be dragged is the
  * entry card itself (no crew cards, no unassigned swimlane). Drop a
  * card on a different day-column to reschedule. PATCH
  * /api/schedule/entries/:id with the new start_at (preserves the
  * entry's duration by computing end_at = start_at + duration).
  *
- * Overlap protection (per M3.5 spec \u00a71.2 + Q8): hard block on the
+ * Overlap protection (per M3.5 spec §1.2 + Q8): hard block on the
  * same crew being scheduled on two entries at overlapping times.
  * The server enforces overlap on the new entry's start_at + end_at;
  * client does a fast pre-check on the drop and shows a toast + revert
@@ -2832,8 +2900,22 @@ appSchedule.get('/', async (c) => {
   // existence of the entry — no limit issue.
   const highlightEntry = (c.req.query('highlight_entry') ?? '').trim() || null;
 
-  const fromQuery = Number(c.req.query('from'));
-  const anchor = Number.isFinite(fromQuery) ? fromQuery : dayMs;
+  // ?jump=YYYY-MM-DD — the week-nav date input's form target. When
+  // the operator picks a date and clicks "Go" (or presses Enter),
+  // we translate the date into the Monday of that week so the week
+  // view anchors to it. Empty / malformed values fall back to "now".
+  // (M3.5 future polish 12.1 / 2026-08-19.)
+  const jumpRaw = (c.req.query('jump') ?? '').trim();
+  const fromQueryRaw = Number(c.req.query('from'));
+  const jumpMs = jumpRaw ? parseDateQuery(jumpRaw) : NaN;
+  const anchor = Number.isFinite(fromQueryRaw)
+    ? fromQueryRaw
+    : Number.isFinite(jumpMs)
+      ? jumpMs
+      : dayMs;
+  const fromQuery: number | null = Number.isFinite(fromQueryRaw)
+    ? fromQueryRaw
+    : null;
   const weekStart = startOfWeekUtc(anchor);
   // Window end = start + weeks * 7 days. The renderer slices the
   // entries by this range.

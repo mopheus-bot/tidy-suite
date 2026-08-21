@@ -3537,7 +3537,17 @@ export const jobPhotos = sqliteTable(
     // 'failed' = client PUT failed + committed failed (gray badge).
     // Default 'uploaded' so legacy rows from pre-0078 migrations
     // stay in the "complete" state. See migration 0078.
-    status: text('status', { enum: ['pending', 'uploaded', 'failed'] })
+    //
+    // v0.10.25 (M3.5 §1.4 follow-up, 2026-08-21) — 'expired' =
+    // the 7-year retention cron (cron.ts::processJobPhotoRetention)
+    // deleted the R2 binary + flipped the status. The row stays as
+    // an audit trail reference (which job + when + by whom), but
+    // the bytes are gone. The status enum widens without a
+    // migration: prod D1's `job_photos.status` column has no CHECK
+    // constraint (verified 2026-08-21 — the migration file
+    // `0078_job_photos_status.sql` adds the column + the composite
+    // index but no CHECK), so the wider TS enum is authoritative.
+    status: text('status', { enum: ['pending', 'uploaded', 'failed', 'expired'] })
       .notNull()
       .default('uploaded'),
   },
