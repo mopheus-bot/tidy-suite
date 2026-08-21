@@ -35,6 +35,26 @@ import { renderNotificationBell, notificationBellScript } from './notifications-
 // triggered overlay listing all 3 parent categories with
 // expandable <details> rows + an account section at the bottom.
 import { renderMobileMenu, renderMobileMenuScript, mobileMenuCss } from './mobile-menu';
+// v4.1 PR-C (PRICING-V4.md §11, 2026-08-21) — the upgrade-prompt
+// modal. Replaces the 422 hard-fail with a graceful upgrade modal
+// when an operator tries to add a teammate past their tier cap.
+// 5 call sites per the spec §11.2 (Solo→Pro, Pro→Business,
+// Business→Corporate, Corporate overage, Free→Solo/Pro).
+import {
+  renderUpgradePromptModal,
+  upgradePromptModalScript,
+  renderUpgradePromptStyles,
+} from './upgrade-prompt-modal';
+// v4.1 PR-C — the migration carousel component (BookingKoala /
+// Service Autopilot / Maid Central / Housecall Pro / Jobber /
+// Maidly / Google Calendar logos + the "we'll work with you"
+// promise). Mirrors the ZenMaid carousel that the prior session
+// captured in competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md §5.
+import {
+  renderPricingCarousel,
+  renderPricingCarouselScript,
+  renderPricingCarouselStyles,
+} from './pricing-carousel';
 // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip + capability
 // matrix modal need the CAPABILITY_MATRIX as a static lookup. The
 // matrix is the build-time source of truth (no DB calls, no runtime
@@ -10557,6 +10577,31 @@ export function renderShell(opts: {
    * future cleanup pass once all route handlers are updated.
    */
   topnav?: unknown;
+  /**
+   * v4.1 PR-C (PRICING-V4.md §11, 2026-08-21) — the upgrade-prompt
+   * modal mount. When set, renderShell renders the modal HTML +
+   * the CSS + the JS IIFE. The modal is initially hidden; the
+   * JS IIFE wires the [data-upgrade-trigger] buttons on the page.
+   *
+   * Three shapes are accepted:
+   *   - a string (the modal HTML) — caller pre-rendered with
+   *     renderUpgradePromptModal(...)
+   *   - an object (preferred) — renderShell calls
+   *     renderUpgradePromptModal({ currentTier, nextTier, transition })
+   *     internally
+   *   - undefined — no modal mounted (the default)
+   *
+   * The 5 call sites per PRICING-V4.md §11.2:
+   *   1. Solo → Pro (2nd user on Solo)
+   *   2. Pro → Business (6th user on Pro)
+   *   3. Business → Corporate (13th user on Business)
+   *   4. Corporate overage (31st user on Corporate — same tier,
+   *      metered usage record)
+   *   5. Free → Solo or Pro (any 2nd user on Free)
+   */
+  upgradePrompt?:
+    | { currentTier: import('./auth-middleware').Tier; nextTier: import('./auth-middleware').Tier; transition: import('./upgrade-prompt-modal').UpgradeTransition }
+    | string;
 }): string {
   const { title, body, env, user, orgs, trial, currentPath, currentQuery = '' } = opts;
 
@@ -10872,6 +10917,13 @@ export function renderShell(opts: {
   ${env === 'signed-in' ? markAsLostDialogScript() : ''}
   ${env === 'signed-in' && activeOrg ? renderCapabilityMatrixModal(activeOrg.role) : ''}
   ${env === 'signed-in' && activeOrg ? capabilityMatrixModalScript() : ''}
+  ${opts.upgradePrompt ? (typeof opts.upgradePrompt === 'string'
+      ? opts.upgradePrompt
+      : renderUpgradePromptModal(opts.upgradePrompt)) : ''}
+  ${opts.upgradePrompt ? (renderUpgradePromptStyles() + '\n<script>' + upgradePromptModalScript() + '\n</script>') : ''}
+  ${renderPricingCarousel()}
+  ${renderPricingCarouselStyles()}
+  ${renderPricingCarouselScript()}
 </body>
 </html>`;
 }

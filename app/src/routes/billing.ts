@@ -320,6 +320,130 @@ api.post('/convert', async (c) => {
   return c.json({ ok: true, tier, trialConvertedAt: now.getTime() });
 });
 
+// ---------- POST /api/billing/upgrade-checkout ----------
+// v4.1 PR-C (PRICING-V4.md §11.3, 2026-08-21) — called by the
+// upgrade-prompt modal. The modal sends { targetTier } from its
+// data-target-tier attribute; we create the Stripe Checkout
+// Session + return the URL. The webhook (customer.subscription.created)
+// handles the tier flip. Owner/admin only — this is a billing
+// decision, not a UX surface for everyone.
+
+type UpgradeCheckoutBody = { targetTier: SubscriptionTier };
+
+function validateUpgradeCheckoutBody(raw: unknown): UpgradeCheckoutBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (r.targetTier !== 'solo' && r.targetTier !== 'pro' && r.targetTier !== 'business' && r.targetTier !== 'corporate') {
+    return { error: 'targetTier must be one of "solo", "pro", "business", "corporate"' };
+  }
+  return { targetTier: r.targetTier };
+}
+
+api.post('/upgrade-checkout', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  if (org.role !== 'owner' && org.role !== 'admin') {
+    return c.json({ error: 'forbidden', message: 'Only owner or admin can upgrade.' }, 403);
+  }
+  const parsed = await parseJson<UpgradeCheckoutBody>(c, validateUpgradeCheckoutBody);
+  if (!parsed.ok) return parsed.response;
+  const { targetTier } = parsed.data;
+  if (!stripeConfigured(c.env)) {
+    return c.json(
+      {
+        error: 'stripe_not_configured',
+        message: 'Stripe billing is not configured on this server. Email tidy-test-account@proton.me to convert manually.',
+      },
+      503
+    );
+  }
+  if (!resolvePriceId(c.env, targetTier)) {
+    return c.json(
+      {
+        error: 'price_not_configured',
+        message: `STRIPE_PRICE_${targetTier.toUpperCase()} is not set on the server.`,
+      },
+      503
+    );
+  }
+
+  // Lazy-create the Stripe customer (same pattern as /checkout).
+  const db = getDb(c.env.DB);
+  const orgRow = await db
+    .select({
+      id: schema.organizations.id,
+      name: schema.organizations.name,
+      stripeCustomerId: schema.organizations.stripeCustomerId,
+    })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, org.id))
+    .limit(1);
+  const orgSummary = orgRow[0]!;
+
+  let customerId: string;
+  try {
+    const customer = await findOrCreateCustomer(c.env, {
+      orgId: org.id,
+      orgName: orgSummary.name,
+      email: c.get('user')?.email,
+      existingCustomerId: orgSummary.stripeCustomerId,
+    });
+    customerId = customer.id;
+  } catch (err) {
+    return c.json(
+      {
+        error: 'stripe_customer_error',
+        message: err instanceof Error ? err.message : 'Failed to create Stripe customer.',
+      },
+      502
+    );
+  }
+
+  // Persist the customer ID on the org.
+  if (customerId !== orgSummary.stripeCustomerId) {
+    await db
+      .update(schema.organizations)
+      .set({ stripeCustomerId: customerId, updatedAt: new Date() })
+      .where(eq(schema.organizations.id, org.id));
+  }
+
+  // Build the success/cancel URLs.
+  const proto = c.req.header('x-forwarded-proto') ?? 'https';
+  const host = c.req.header('host') ?? 'tidyhq.app';
+  const publicBase = c.env.STRIPE_PUBLIC_URL ?? `${proto}://${host}`;
+  const successUrl = `${publicBase}/app/billing?session_id={CHECKOUT_SESSION_ID}&status=success`;
+  const cancelUrl = `${publicBase}/app/billing?status=cancel`;
+
+  let session;
+  try {
+    session = await createSubscriptionCheckoutSession(c.env, {
+      customerId,
+      tier: targetTier,
+      orgId: org.id,
+      successUrl,
+      cancelUrl,
+      // Idempotency key includes the target tier so the modal can't
+      // accidentally double-charge by clicking "Confirm" twice.
+      idempotencyKey: `org:${org.id}:upgrade:${targetTier}:checkout`,
+    });
+  } catch (err) {
+    const status = err instanceof StripeError && err.statusCode === 503 ? 503 : 502;
+    return c.json(
+      {
+        error: 'stripe_checkout_error',
+        message: err instanceof Error ? err.message : 'Failed to create Stripe checkout session.',
+      },
+      status
+    );
+  }
+
+  return c.json({
+    url: session.url,
+    sessionId: session.id,
+    tier: targetTier,
+  });
+});
+
 // Combine under /api/billing
 const billing = new Hono<AppContext>();
 billing.route('/', api);

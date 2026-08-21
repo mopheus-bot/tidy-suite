@@ -384,7 +384,7 @@ describe('M3.5 §1.6 / §6 Task #2 — backfill-buildings-geocodes.ts CLI', () =
 
 describe('M3.5 §1.6 / §6 Task #2 — version chain + package.json', () => {
   it('package.json version is at least 0.10.11 (Task #2 chain, advanced to 0.10.12 by the schedule/dispatch rebuild, then to 0.10.13 by the Optimize button `this`-binding bugfix, then to 0.10.14 by the M3.5 §12.4 polish, then to 0.10.15 by Task #6 photos, then to 0.10.16 by Task #7 GPS, then to 0.10.17 by Task #9.5 Team Settings, then to 0.10.18 by Task #7 Maps handoff, then to 0.10.19 by Task #12 recurring schedule, then to 0.10.20 by the cancelSeries D1 meta.changes bugfix, then to 0.10.21 by Task #8 crew app, then to 0.10.22 by the crews-as-columns fix', () => {
-    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33)"/);
+    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34)"/);
   });
 
   it('H7d.8 session-closeout test extends the chain to 0.10.30', () => {
