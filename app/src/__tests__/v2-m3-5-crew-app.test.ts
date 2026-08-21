@@ -439,15 +439,18 @@ describe('M3.5 §5.2 / §6 Task #8 — mobile-first + install hint', () => {
 // §11. Version bump
 // =============================================================================
 
-describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.23', () => {
-  it('package.json version is bumped to 0.10.23', () => {
-    // The week-day-header link is the 0.10.23 milestone
-    // (the crews-as-columns fix was 0.10.22).
+describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.24', () => {
+  it('package.json version is bumped to 0.10.24', () => {
+    // The entire-header-is-the-link fix is the 0.10.24 milestone
+    // (the partial-wrap link from v0.10.23 was wrong — the badge
+    // was outside the link; v0.10.24 wraps the entire header
+    // including the badge, AND removes the standalone Day view
+    // button from the action bar).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.23');
+    expect(packageJson.version).toBe('0.10.24');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.23', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.23/);
+  it('the H7d.8 closeout chain test extends to 0.10.24', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.24/);
   });
 });

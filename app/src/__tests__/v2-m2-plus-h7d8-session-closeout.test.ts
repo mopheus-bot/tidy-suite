@@ -36,8 +36,8 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
   // ------------------------------------------------------------------
   // §1. app/package.json — version bump
   // ------------------------------------------------------------------
-  describe('app/package.json — version is at 0.10.23 (was 0.9.7 after H7c.4)', () => {
-    it('the version field is "0.10.23" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron → 0.10.12 M3.5 schedule/dispatch rebuild → 0.10.13 Optimize button prod bugfix (D1 batch `this`-binding) → 0.10.14 M3.5 §12.4 polish (save-as-draft + Optimize all + multi-day range opt) → 0.10.15 M3.5 Task #6 before/after photos → 0.10.16 M3.5 §1.5 Task #7 GPS check-in + geofence + soft override → 0.10.17 M3.5 §5.3 Task #9.5 Team Settings page → 0.10.18 M3.5 §1.7 Task #7 Maps handoff → 0.10.19 M3.5 §12.3 Task #12 recurring schedule entries → 0.10.20 cancelSeries returns real D1 changes count → 0.10.21 M3.5 §5.2 Task #8 crew app → 0.10.22 crews-as-columns fix + Optimize button crew id bugfix → 0.10.23 week-day-header link — the 2026-08-21 user direction: "we need each day card', () => {
+  describe('app/package.json — version is at 0.10.24 (was 0.9.7 after H7c.4)', () => {
+    it('the version field is "0.10.24" (chain: 0.9.7 H7c.4 → 0.9.8 H7d.8 → 0.9.9 H7d.9 → 0.10.0 H2d → 0.10.1 H1c.hotfix → 0.10.2 H2e → 0.10.3 H2f.1 → 0.10.4 H2f.2 → 0.10.5 H3a → 0.10.6 H8 closeout → 0.10.7 H9 closeout → 0.10.8 prod-runner route fix → 0.10.9 M3.5 field-ops layer → 0.10.10 M3.5 Task #5 route optimization → 0.10.11 M3.5 Task #2 geocode backfill cron → 0.10.12 M3.5 schedule/dispatch rebuild → 0.10.13 Optimize button prod bugfix (D1 batch `this`-binding) → 0.10.14 M3.5 §12.4 polish (save-as-draft + Optimize all + multi-day range opt) → 0.10.15 M3.5 Task #6 before/after photos → 0.10.16 M3.5 §1.5 Task #7 GPS check-in + geofence + soft override → 0.10.17 M3.5 §5.3 Task #9.5 Team Settings page → 0.10.18 M3.5 §1.7 Task #7 Maps handoff → 0.10.19 M3.5 §12.3 Task #12 recurring schedule entries → 0.10.20 cancelSeries returns real D1 changes count → 0.10.21 M3.5 §5.2 Task #8 crew app → 0.10.22 crews-as-columns fix + Optimize button crew id bugfix → 0.10.23 week-day-header link (partial wrap — wrong, badge was outside) → 0.10.24 entire-header-as-link + standalone Day view button removed (the corrected version per the 2026-08-21 user direction: "we need each day card', () => {
       // v2 M2+ version chain (each closeout bumps):
       //   - 0.9.7 after H7c.4
       //   - 0.9.8 after H7d.8
@@ -237,7 +237,7 @@ describe('v2 M2+ H7d.8 — H7d session closeout (2026-08-16)', () => {
       //
       // Future version bumps need to update this test.
       const packageJson = JSON.parse(PACKAGE_JSON);
-      expect(packageJson.version).toBe('0.10.23');
+      expect(packageJson.version).toBe('0.10.24');
     });
   });
 

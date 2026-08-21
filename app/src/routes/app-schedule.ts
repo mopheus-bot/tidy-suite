@@ -1320,10 +1320,12 @@ function renderWeekView(opts: {
       <div class="week-day-column ${isToday ? 'week-day-today' : ''}" data-entity-week-day="${escapeAttr(isoDateUtc(date.getTime()))}" data-drop-target="1" data-day-ms="${date.getTime()}">
         <div class="week-day-header">
           <a class="week-day-header-link" href="${basePath}?view=day&date=${escapeAttr(isoDateUtc(date.getTime()))}" data-week-day-link="${escapeAttr(isoDateUtc(date.getTime()))}" title="Open ${escape(DAY_NAMES[date.getUTCDay()]!)} ${date.getUTCDate()} dispatch view">
-            <div class="week-day-name">${escape(DAY_NAMES[date.getUTCDay()]!)}</div>
-            <div class="week-day-date">${date.getUTCDate()}</div>
+            <div class="week-day-header-inner">
+              <div class="week-day-name">${escape(DAY_NAMES[date.getUTCDay()]!)}</div>
+              <div class="week-day-date">${date.getUTCDate()}</div>
+              ${isToday ? '<div class="week-day-today-badge">Today</div>' : ''}
+            </div>
           </a>
-          ${isToday ? '<div class="week-day-today-badge">Today</div>' : ''}
         </div>
         <div class="week-day-entries">${cards}</div>
       </div>`;
@@ -1338,7 +1340,6 @@ function renderWeekView(opts: {
           <p class="page-sub">${entries.length === 0 ? 'When your visits happen.' : `${entries.length} ${entries.length === 1 ? 'job' : 'jobs'} this week.`}</p>
         </div>
         <div class="action-bar">
-          <a class="btn btn-ghost" href="${basePath}?view=day${fromQuery != null ? `&date=${escapeAttr(isoDateUtc(fromQuery))}` : ''}" style="margin-right:8px;">Day view</a>
           <a class="btn btn-primary" href="${basePath}?new=1" data-entity-new="scheduleEntry">+ New entry</a>
         </div>
       </div>
@@ -1449,22 +1450,37 @@ function renderWeekView(opts: {
         background: rgba(102, 51, 153, 0.05);
         display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
       }
-      /* v0.10.23 (2026-08-21) — the entire day-header is a link
-         to the day view. Wrapping the name+date in <a> keeps the
-         card-clickable inline click handlers independent (the cards
-         inside the body stay clickable for the popup + draggable
-         for the cross-day dnd). Right-click → open in new tab
-         works. Middle-click works. No JS required. The :hover
-         gives a subtle background tint + cursor: pointer. The
-         today badge stays outside the link so it stays clickable
-         as a normal child of the header. */
+      /* v0.10.24 (2026-08-21) — the entire day-header is a link to
+         the day view. The <a> wraps the name + date + (when today)
+         the badge. The .week-day-header is the existing flexbox
+         that lays out the name + date + badge horizontally; the
+         <a> inside it takes width: 100% + display: flex so the
+         entire header is the click target. The badge stays
+         visually distinct inside the link (the link's hover
+         background tint doesn't bleed onto the badge).
+
+         The standalone "Day view" button from the action bar
+         (the one that used to take the operator to the dispatch
+         board) was removed per the user direction 2026-08-21:
+         "instead of a dedicated 'Day View' button, we need each
+         day card's header to be clickable ... that brings up that
+         day's daily dispatch view." The day-card header is the
+         only path from the week view to the day view now.
+
+         The entry cards inside the column body stay independently
+         clickable (for the popup) + draggable (for the cross-day
+         dnd) — the link click is a navigation, the card click is
+         a popup, no overlap. */
       .week-day-header-link {
-        display: inline-flex; align-items: baseline; gap: 8px;
+        display: flex; flex: 1; align-items: center; gap: 8px;
         text-decoration: none; color: inherit;
-        border-radius: 6px;
-        padding: 2px 4px;
-        margin: -2px -4px;
+        padding: 4px 6px; border-radius: 6px;
+        margin: -4px -6px;
         transition: background 0.12s, color 0.12s;
+      }
+      .week-day-header-inner {
+        display: flex; align-items: center; gap: 8px;
+        flex: 1; min-width: 0;
       }
       .week-day-header-link:hover {
         background: rgba(102, 51, 153, 0.12);
