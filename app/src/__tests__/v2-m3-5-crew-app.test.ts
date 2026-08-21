@@ -439,8 +439,8 @@ describe('M3.5 §5.2 / §6 Task #8 — mobile-first + install hint', () => {
 // §11. Version bump
 // =============================================================================
 
-describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.28', () => {
-  it('package.json version is bumped to 0.10.28', () => {
+describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.29', () => {
+  it('package.json version is bumped to 0.10.29', () => {
     // The entire-header-is-the-link fix is the 0.10.24 milestone
     // (the partial-wrap link from v0.10.23 was wrong — the badge
     // was outside the link; v0.10.24 wraps the entire header
@@ -457,11 +457,14 @@ describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.28', () => {
     // the working tree).
     // v0.10.28 desktop refinement PR-1 (Safari popup overflow
     // guard + topbar horizontal-fit guards).
+    // v0.10.29 desktop refinement PR-2 (per-page grid 880px
+    // fallbacks on .bid-chat-review-row + .quick-create-grid +
+    // .import-checklist).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.28');
+    expect(packageJson.version).toBe('0.10.29');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.28', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.28/);
+  it('the H7d.8 closeout chain test extends to 0.10.29', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.29/);
   });
 });
