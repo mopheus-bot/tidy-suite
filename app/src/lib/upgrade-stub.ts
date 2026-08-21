@@ -18,7 +18,7 @@
  *   - business   ($99/mo)
  *   - corporate  ($139/mo, M3 scheduling + timekeeping)
  *
- * **Tier-gated features (locked per docs/V2-M3-SCHEDULING-TIMEKEEPING.md):**
+ * **Tier-gated features (locked per docs/archive/V2-M3-SCHEDULING-TIMEKEEPING.md):**
  *   - Solo+:    bid templates, prospect comms, customer comms,
  *               building templates, prospects customers invoices
  *   - Pro+:     (none — Pro unlocks features that come with the

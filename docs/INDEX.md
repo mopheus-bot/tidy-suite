@@ -72,9 +72,9 @@ Single source of truth for which doc to open. Every file in this tree is either 
 | `SECURITY-POSTURE.md` | Security controls (2FA, rate limits, secrets, audit). | (no header) | 16K |
 | `TIER-AUDIT.md` | Tier-to-feature matrix + pricing jump review + customer role + per-org-required pattern. | PLAN | 42K |
 | `UI-UX-ROADMAP.md` | V2 M2+ design surface (dashboards, role chips, capability matrix, email preview, notifications, onboarding). | PLAN, locked | 40K |
-| `V2-M3-SCHEDULING-TIMEKEEPING.md` → archived | M3 schema spec + Q1–Q12 design decisions + M3 API surface + page list + edge cases (456 lines) — moved to `docs/archive/2026-08-closed-sessions/V2-M3-SCHEDULING-TIMEKEEPING.md` on 2026-08-21 because the M3 work shipped (v2 M1 PR3 + M3.5 Tasks #2/#5/#6/#7/#8/#9.5/#12 by 2026-08-21). The M3-to-M3.5 relationship is captured live in `M3.5-FIELD-OPS.md` §3.6 (the "no change" note that lists which M3 schema tables M3.5 uses). For the full M3 design intent (Goals, Non-goals, Q1–Q12 Decisions, What this spec does NOT include), see the archive. | shipped | — |
+| `archive/V2-M3-SCHEDULING-TIMEKEEPING.md` → archived | M3 schema spec + Q1–Q12 design decisions + M3 API surface + page list + edge cases (456 lines) — moved to `docs/archive/2026-08-closed-sessions/archive/V2-M3-SCHEDULING-TIMEKEEPING.md` on 2026-08-21 because the M3 work shipped (v2 M1 PR3 + M3.5 Tasks #2/#5/#6/#7/#8/#9.5/#12 by 2026-08-21). The M3-to-M3.5 relationship is captured live in `M3.5-FIELD-OPS.md` §3.6 (the "no change" note that lists which M3 schema tables M3.5 uses). For the full M3 design intent (Goals, Non-goals, Q1–Q12 Decisions, What this spec does NOT include), see the archive. | shipped | — |
 
-**Total canonical: 17 docs (~850K, was ~870K before the 2026-08-21 hygiene collapse #2 follow-up — V2-M3-SCHEDULING-TIMEKEEPING.md also moved to archive since M3 work shipped).**
+**Total canonical: 17 docs (~850K, was ~870K before the 2026-08-21 hygiene collapse #2 follow-up — archive/V2-M3-SCHEDULING-TIMEKEEPING.md also moved to archive since M3 work shipped).**
 
 ## Archived (`archive/2026-08-closed-sessions/`, historical only)
 
@@ -95,7 +95,7 @@ Don't open unless you're looking up historical context. **Total archived: 12 doc
 | `archive/2026-08-closed-sessions/PRICING-DECISION-LOG.md` | v2→v3 decision audit trail |
 | `archive/2026-08-closed-sessions/PRICING-V2.md` | Pre-v3 pricing baseline; canonical in DESIGN.md §6 |
 | `archive/2026-08-closed-sessions/V2-M1.md` | M1 milestone complete; per-PR changelog kept for history |
-| `archive/2026-08-closed-sessions/V2-M3-SCHEDULING-TIMEKEEPING.md` | M3 spec — schedule + timekeeping + Q1–Q12 design decisions + M3 API surface + edge cases (456 lines). Archived 2026-08-21 because the M3 work shipped (v2 M1 PR3 + M3.5 by 2026-08-21). The M3-to-M3.5 live relationship is captured in `M3.5-FIELD-OPS.md` §3.6 (the "no change" note that lists which M3 schema tables M3.5 uses); the full design-intent is in the archive. Source comments + tests referencing `'V2-M3-SCHEDULING-TIMEKEEPING.md'` rewritten to point at this archive path (2026-08-21 hygiene-collapse-2 commit #4). |
+| `archive/2026-08-closed-sessions/archive/V2-M3-SCHEDULING-TIMEKEEPING.md` | M3 spec — schedule + timekeeping + Q1–Q12 design decisions + M3 API surface + edge cases (456 lines). Archived 2026-08-21 because the M3 work shipped (v2 M1 PR3 + M3.5 by 2026-08-21). The M3-to-M3.5 live relationship is captured in `M3.5-FIELD-OPS.md` §3.6 (the "no change" note that lists which M3 schema tables M3.5 uses); the full design-intent is in the archive. Source comments + tests referencing `'archive/V2-M3-SCHEDULING-TIMEKEEPING.md'` rewritten to point at this archive path (2026-08-21 hygiene-collapse-2 commit #4). |
 | `archive/2026-08-closed-sessions/V2-PLAN.md` | M0–M5 milestone map superseded by FUTURE-WORK.md |
 
 ## Future specs to write (per FUTURE-WORK.md §1.5)

@@ -449,7 +449,7 @@ export const members = sqliteTable(
     role: text('role', {
       enum: ['owner', 'admin', 'manager', 'accountant', 'member', 'crew', 'viewer']
     }).notNull().default('member'),
-    // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — per-membership type.
+    // M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — per-membership type.
     // 'office' gets the full /app dashboard (existing v1 behavior).
     // 'crew' gets the new /app/crew surface. Default 'office' so
     // every existing row is preserved. See migration 0020.
@@ -739,12 +739,12 @@ export const buildings = sqliteTable(
     // validates the segment against the active org's available
     // templates before accepting the write.
     templateSegment: text('template_segment'),
-    // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — per-building geofence
+    // M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — per-building geofence
     // radius in meters. Default 200m. Office overrides per-building
     // in /app/buildings/:id. Range enforced at the app layer
     // (50m–1000m; 0 = disabled). See migration 0021.
     geofenceRadiusM: integer('geofence_radius_m').notNull().default(200),
-    // M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — building GPS center.
+    // M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — building GPS center.
     // Both nullable; the geofence check is skipped when either is
     // null. Office sets via /app/buildings/:id. App-layer validation
     // (lat ∈ [-90, 90], lng ∈ [-180, 180]). See migration 0024.
@@ -1840,7 +1840,7 @@ export const leadListRuns = sqliteTable(
 );
 
 // ============================================================================
-// §J. Crew-side scheduling + timekeeping (M3 — V2-M3-SCHEDULING-TIMEKEEPING.md)
+// §J. Crew-side scheduling + timekeeping (M3 — archive/V2-M3-SCHEDULING-TIMEKEEPING.md)
 // ============================================================================
 // First crew-side feature. One row per scheduled job instance
 // (scheduleEntries) + one row per clock-in/out cycle (timeEntries).

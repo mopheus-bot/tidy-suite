@@ -1,5 +1,5 @@
 /**
- * /api/crew — M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) crew-side endpoints.
+ * /api/crew — M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) crew-side endpoints.
  *
  * Routes:
  *   POST /api/crew/invite              — office owner/admin invites crew by email

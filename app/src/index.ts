@@ -332,7 +332,7 @@ app.route('/api/orgs/:id/invites', teamInvites);
 app.route('/api/orgs/:id/members', teamMembers);
 // Public: invite preview + auth-gated accept.
 app.route('/api/invites', publicInvites);
-// M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — crew-side endpoints.
+// M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — crew-side endpoints.
 // Both routes live in the same sub-app (mounting two sub-apps at
 // the same prefix makes Hono apply the first's middleware to
 // requests matching the second). Auth is per-route:

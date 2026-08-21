@@ -1,5 +1,5 @@
 /**
- * /app/crew — Crew landing page (M3, V2-M3-SCHEDULING-TIMEKEEPING.md).
+ * /app/crew — Crew landing page (M3, archive/V2-M3-SCHEDULING-TIMEKEEPING.md).
  *
  * The page the magic-link callback redirects to. Shows today's
  * scheduled jobs for the signed-in crew member. Sticky "Clock in"

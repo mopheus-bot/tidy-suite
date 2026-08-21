@@ -2,7 +2,7 @@
 -- Idempotent: re-running against a DB with the schema already applied
 -- is a no-op. See scripts/idempotent-migrate.ts for the runner.
 
--- M3 (V2-M3-SCHEDULING-TIMEKEEPING.md) — one row per clock-in/out
+-- M3 (archive/V2-M3-SCHEDULING-TIMEKEEPING.md) — one row per clock-in/out
 -- cycle. Created by the crew via /app/crew, optionally linked to
 -- a schedule_entry (nullable: ad-hoc clock-ins are allowed for
 -- off-schedule work, e.g. emergency cleanup).

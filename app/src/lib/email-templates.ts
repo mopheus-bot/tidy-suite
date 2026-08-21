@@ -989,7 +989,7 @@ This invite expires in ${input.expiresInDays} days. If you weren't expecting thi
 }
 
 // ----------------------------------------------------------------------------
-// Crew invite (M3 — V2-M3-SCHEDULING-TIMEKEEPING.md)
+// Crew invite (M3 — archive/V2-M3-SCHEDULING-TIMEKEEPING.md)
 // ----------------------------------------------------------------------------
 //
 // One-time magic link sent when an office owner/admin invites a crew

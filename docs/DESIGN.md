@@ -1136,7 +1136,7 @@ For internal TidySuite team accounts that should never be billed:
   **Corporate $139/mo**. v1 stops at Corporate. The original
   "Apex/Enterprise" concept is retired — Corporate IS the new top.
   Crew-side features (scheduling, timekeeping, native mobile) ship
-  on Corporate per `V2-M3-SCHEDULING-TIMEKEEPING.md`.
+  on Corporate per `archive/V2-M3-SCHEDULING-TIMEKEEPING.md`.
 - **Per-tier feature flags for the implementation layer** — the
   tier table above is the source of truth, but the route-level
   enforcement (`requireTier('solo' | 'pro' | 'business')`) needs
