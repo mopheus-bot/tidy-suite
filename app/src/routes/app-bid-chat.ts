@@ -810,6 +810,16 @@ appBidChat.get('/', async (c) => {
         gap: 12px; padding: 6px 0;
         font-size: 14px; line-height: 1.4;
       }
+      /* v0.10.29 (2026-08-21, PR-2 desktop-refinement) — collapse
+       * the 120px sidebar into the main column at the 769-880px
+       * seam. Above 880px the 120px label column has plenty of
+       * room; at narrow desktop the 120px eats too much of the
+       * available width and the value column wraps awkwardly.
+       * Mirrors the app-bid-workspace.ts .bid-workspace-header +
+       * .bid-workspace-header-grid 880px collapse pattern. */
+      @media (max-width: 880px) {
+        .bid-chat-review-row { grid-template-columns: 1fr; }
+      }
       .bid-chat-review-row dt { color: rgba(36, 21, 56, 0.6); font-weight: 500; margin: 0; }
       .bid-chat-review-row dd { color: var(--ink); font-weight: 500; margin: 0; }
 
@@ -1031,6 +1041,13 @@ appBidChat.get('/', async (c) => {
       .quick-create-grid {
         display: grid; grid-template-columns: 1fr 1fr;
         gap: 12px;
+      }
+      /* v0.10.29 (2026-08-21, PR-2 desktop-refinement) — collapse
+       * the 2-col input pairs to a single column at <=880px so
+       * the form fields always have the full available width.
+       * Mirrors the app-bid-workspace.ts 880px collapse pattern. */
+      @media (max-width: 880px) {
+        .quick-create-grid { grid-template-columns: 1fr; }
       }
       .quick-create-error {
         margin: 12px 0 0; padding: 10px 14px;

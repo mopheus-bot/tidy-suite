@@ -199,6 +199,13 @@ appImport.get('/', async (c) => {
         display: grid; grid-template-columns: 1fr 1fr;
         gap: 12px 28px;
       }
+      /* v0.10.29 (2026-08-21, PR-2 desktop-refinement) — collapse
+       * the 2-col checklist to single-column stacked rows at
+       * <=880px. Mirrors the app-bid-workspace.ts 880px collapse
+       * pattern (the canonical PR-2 reference). */
+      @media (max-width: 880px) {
+        .import-checklist { grid-template-columns: 1fr; }
+      }
       .checklist-item {
         display: flex; align-items: center; gap: 12px;
         font-size: 16px; color: var(--ink);
