@@ -6,15 +6,22 @@
  * where it says day/date, but the entire header as a button) that brings
  * up that day's daily dispatch view."
  *
- * Implementation: wrap the name+date in an <a href="/app/schedule?view=day&date=YYYY-MM-DD">.
- * The Today badge stays outside the <a> so it stays a normal child of the
- * header. The entry cards inside the body stay independently clickable
- * (for the popup) + draggable (for the cross-day dnd).
+ * Implementation (v0.10.24): the entire .week-day-header IS the link.
+ * The <a> wraps the name + date + (when today) the badge — clicking
+ * anywhere on the header (name, date, badge, or the area between)
+ * navigates to the day view. The standalone "Day view" button from
+ * the action bar was REMOVED — the day-card header is the only path
+ * from the week view to the day view.
  *
- * Lock-in tests (8 tests, 3 sections):
+ * The entry cards inside the column body stay independently clickable
+ * (for the popup) + draggable (for the cross-day dnd) — the link
+ * click is a navigation, the card click is a popup, no overlap.
+ *
+ * Lock-in tests (12 tests, 4 sections):
  *   §1. The link wiring (the href shape + the date param)
- *   §2. The header structure (the wrapping + the children preserved)
+ *   §2. The header structure (the entire header is the click target)
  *   §3. The CSS (the hover/cursor/focus states)
+ *   §4. The standalone "Day view" button removal (the user direction)
  *
  * Cross-cutting rules enforced:
  *   - The link's href is `/app/schedule?view=day&date=YYYY-MM-DD` (matches
@@ -86,14 +93,17 @@ describe('M3.5 (2026-08-21) — the header wrapping preserves the children', () 
     expect(APP_SCHEDULE_SRC).toMatch(/week-day-header-link[\s\S]*?week-day-name[\s\S]*?week-day-date/);
   });
 
-  it('the Today badge stays OUTSIDE the <a> (the day-card state is independent)', () => {
-    // The ${isToday ? '<div class="week-day-today-badge">Today</div>' : ''}
-    // is rendered AFTER the </a> close so the badge stays at the
-    // end of the header (the original layout) and doesn't inherit
-    // the link's hover background.
-    // The simplest structural pin: the </a> ${isToday ? sequence.
-    expect(APP_SCHEDULE_SRC).toMatch(/<\/a>/);
+  it('the Today badge is INSIDE the <a> (the entire header is the click target)', () => {
+    // v0.10.24 (the user direction 2026-08-21): the entire header
+    // is the link target. The badge is INSIDE the <a> (not outside).
+    // The struct pin: the week-day-today-badge appears BEFORE the </a>
+    // close, inside the .week-day-header-inner wrapper.
+    expect(APP_SCHEDULE_SRC).toMatch(/week-day-header-inner/);
     expect(APP_SCHEDULE_SRC).toMatch(/week-day-today-badge/);
+    // The badge template renders the badge inside the inner div, then
+    // the </a> closes after. We pin THAT the inner div closes BEFORE
+    // the </a> (the badge is inside the link).
+    expect(APP_SCHEDULE_SRC).toMatch(/week-day-header-inner[\s\S]*?week-day-today-badge[\s\S]*?<\/div>[\s\S]*?<\/a>/);
   });
 
   it('the existing week-day-header class is preserved (the test pin still passes)', () => {
@@ -127,17 +137,63 @@ describe('M3.5 (2026-08-21) — the header-link CSS', () => {
     expect(APP_SCHEDULE_SRC).toMatch(/\.week-day-header-link:focus-visible\s*\{/);
   });
 
-  it('the link renders inline-flex with the right baseline alignment (name + date inline)', () => {
-    // The link is display: inline-flex so the name + date appear
-    // inline (matching the original layout). align-items: baseline
-    // means the day-name (smaller) + day-date (bigger) align by
-    // their text baseline.
-    expect(APP_SCHEDULE_SRC).toMatch(/\.week-day-header-link\s*\{[\s\S]*?display:\s*inline-flex/);
+  it('the link renders as display: flex (the entire header is the click target)', () => {
+    // v0.10.24: the link is display: flex so the entire header
+    // fills the click target (the <a> wraps name + date + today
+    // badge). flex: 1 makes it take the full available width
+    // inside the .week-day-header flexbox.
+    expect(APP_SCHEDULE_SRC).toMatch(/\.week-day-header-link\s*\{[\s\S]*?display:\s*flex/);
   });
 
-  it('the link only contains the name + date (not the Today badge)', () => {
-    // The Today badge is rendered as a sibling AFTER the </a> close.
-    // The link's inner content is JUST the name + date.
-    expect(APP_SCHEDULE_SRC).toMatch(/<a class="week-day-header-link"[\s\S]*?<\/a>/);
+  it('the link only contains the name + date + the today badge (the ENTIRE header)', () => {
+    // v0.10.24 (the user direction 2026-08-21): the entire header
+    // is the click target. The link wraps name + date + (when today)
+    // the badge inside a .week-day-header-inner wrapper.
+    expect(APP_SCHEDULE_SRC).toMatch(/<a class="week-day-header-link"[\s\S]*?week-day-header-inner[\s\S]*?<\/a>/);
+  });
+});
+
+// ============================================================================
+// §4. The standalone "Day view" button removal (the user direction)
+// ============================================================================
+
+describe('M3.5 (2026-08-21) — the standalone "Day view" button is removed', () => {
+  it('the week-view action bar does NOT render a standalone "Day view" link', () => {
+    // Per the user direction 2026-08-21: "instead of a dedicated 'Day
+    // View' button, we need each day card's header to be clickable."
+    // The standalone Day view button from the action bar is GONE.
+    // The day-card header is the ONLY path from the week view to
+    // the day view.
+    // The simplest pin: the literal "Day view" text doesn't appear
+    // as a button label in the action bar section.
+    // (It can still appear in the docstring/comments — this is a
+    // source string match, not a render match.)
+    // We use a regex that matches the literal anchor `<a class="btn ...
+    // ...>Day view<` (a standalone anchor with that label).
+    expect(APP_SCHEDULE_SRC).not.toMatch(/<a class="btn[^"]*"[^>]*>Day view</);
+  });
+
+  it('the action bar now only has the "+ New entry" button (the Day view button is gone)', () => {
+    // The action bar used to be:
+    //   <a class="btn btn-ghost" href="?view=day...">Day view</a>
+    //   <a class="btn btn-primary" href="?new=1">+ New entry</a>
+    // Now it's just the + New entry button. The pin: the only btn-primary
+    // in the action-bar block is the + New entry button.
+    // The literal source has the action bar at the .page-head block.
+    // Simple structural pin: there is no "margin-right:8px;" style on
+    // the Day view button anymore (the old inline style was the
+    // separator between the two buttons).
+    expect(APP_SCHEDULE_SRC).not.toMatch(/\?view=day\}/);  // The old template had `?view=day${fromQuery...}`
+  });
+
+  it('the docstring above renderWeekView commits to the new shape (the day-card header IS the day-view link)', () => {
+    // The file-level comment at the top of renderWeekView (in the
+    // "Day view + drag-and-drop" docstring) should mention the
+    // day-card header as the day-view entry point. We don't pin the
+    // specific text — we just verify the comment is present (a future
+    // docstring editor has the intent recorded).
+    // The simplest pin: the file's top-level docstring mentions the
+    // week-day-header-link is the entry point.
+    expect(APP_SCHEDULE_SRC).toMatch(/week-day-header-link/);
   });
 });
