@@ -439,8 +439,8 @@ describe('M3.5 §5.2 / §6 Task #8 — mobile-first + install hint', () => {
 // §11. Version bump
 // =============================================================================
 
-describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.29', () => {
-  it('package.json version is bumped to 0.10.29', () => {
+describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.30', () => {
+  it('package.json version is bumped to 0.10.30', () => {
     // The entire-header-is-the-link fix is the 0.10.24 milestone
     // (the partial-wrap link from v0.10.23 was wrong — the badge
     // was outside the link; v0.10.24 wraps the entire header
@@ -460,11 +460,15 @@ describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.29', () => {
     // v0.10.29 desktop refinement PR-2 (per-page grid 880px
     // fallbacks on .bid-chat-review-row + .quick-create-grid +
     // .import-checklist).
+    // v0.10.30 desktop refinement PR-3a (mobile menu rebuild —
+    // hamburger trigger + expandable-category <details> overlay +
+    // new src/lib/mobile-menu.ts module; replaces the v0.7.8
+    // slide-in drawer with an all-categories-at-once overlay).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.29');
+    expect(packageJson.version).toBe('0.10.30');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.29', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.29/);
+  it('the H7d.8 closeout chain test extends to 0.10.30', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.30/);
   });
 });

@@ -341,7 +341,7 @@ describe('M3.5 §12.3 / §6 Task #12 — routes mounted in index.ts', () => {
 // =============================================================================
 
 describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
-  it('package.json version is bumped to 0.10.29', () => {
+  it('package.json version is bumped to 0.10.30', () => {
     // The recurring schedule is the 0.10.19 milestone; the typo-
     // preflight guard landed in 0.10.20; the crew app in 0.10.21;
     // the crews-as-columns fix in 0.10.22; the week-day-header
@@ -352,13 +352,16 @@ describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
     // overflow guard + topbar horizontal-fit guards);
     // v0.10.29 desktop refinement PR-2 (per-page grid 880px
     // fallbacks on .bid-chat-review-row + .quick-create-grid +
-    // .import-checklist).
+    // .import-checklist); v0.10.30 desktop refinement PR-3a
+    // (mobile menu rebuild — hamburger trigger + expandable-
+    // category <details> overlay + new src/lib/mobile-menu.ts
+    // module; replaces the v0.7.8 slide-in drawer).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.29');
+    expect(packageJson.version).toBe('0.10.30');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.29', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.29/);
+  it('the H7d.8 closeout chain test extends to 0.10.30', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.30/);
   });
 });
 

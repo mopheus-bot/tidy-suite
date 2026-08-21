@@ -30,6 +30,11 @@ import { topbarPillScript, renderTopbarPill } from './realtime-client';
 // notificationBellScript() (rendered at the bottom of
 // the body, same as topbarPillScript()).
 import { renderNotificationBell, notificationBellScript } from './notifications-client';
+// v0.10.30 (2026-08-21, PR-3a desktop-refinement) — Mobile menu
+// rebuild. Replaces the v0.7.8 slide-in drawer with a hamburger-
+// triggered overlay listing all 3 parent categories with
+// expandable <details> rows + an account section at the bottom.
+import { renderMobileMenu, renderMobileMenuScript, mobileMenuCss } from './mobile-menu';
 // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip + capability
 // matrix modal need the CAPABILITY_MATRIX as a static lookup. The
 // matrix is the build-time source of truth (no DB calls, no runtime
@@ -8466,106 +8471,6 @@ ${appFooterCss()}
   .icon-btn, .avatar-btn {
     width: 32px; height: 32px;
   }
-  /* Hover-popup is desktop-only. On touch devices, :hover
-   * never fires reliably, so the popup is permanently hidden.
-   * The mobile drawer (below) takes over for subtab access. */
-  .parent-tab-wrap:hover .parent-popup,
-  .parent-tab-wrap:focus-within .parent-popup {
-    display: none;
-  }
-  /* v0.7.8 (2026-08-14) — Mobile drawer for the V3 topbar.
-   * Per archive/IA-V3.md §3.4: "Mobile (<768px): no hover-popup. Tap
-   * parent tab → opens full-width drawer (slide-in from left,
-   * 280px wide). Drawer lists the same subtabs with the same
-   * descriptions, but full-width. Tap subtab → navigates and
-   * closes drawer."
-   *
-   * The drawer re-uses the existing .parent-popup element (the
-   * same 21 subtabs across 3 instances — Prospects / Customers
-   * / Team) instead of duplicating markup. On mobile, the
-   * popup becomes a fixed-positioned left-edge drawer. The
-   * .is-open class (toggled by JS on parent tab tap) slides it
-   * in from off-screen. Tap outside (backdrop) or Esc closes
-   * the drawer — see the mobile-drawer IIFE in
-   * renderTopbarModalsScript. */
-  .parent-popup {
-    position: fixed;
-    top: 0; left: 0; bottom: 0;
-    width: min(280px, 80vw);
-    max-width: 320px;
-    min-width: 0;
-    margin: 0;
-    border-radius: 0;
-    border: 0;
-    border-right: 1px solid rgba(0, 0, 0, 0.12);
-    box-shadow: 16px 0 32px rgba(15, 8, 28, 0.18);
-    padding: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    z-index: 201;
-    /* Override the desktop :hover / :focus-within show rule
-     * (which is display: block). On mobile, the popup is only
-     * visible when JS adds .is-open (the parent tab click
-     * handler). The !important is needed because the desktop
-     * rule has higher specificity (:hover / :focus-within
-     * selectors outrank plain class selectors). */
-    display: block !important;
-    visibility: hidden;
-    opacity: 0;
-    transform: translateX(-100%);
-    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                opacity 180ms ease,
-                visibility 0s linear 220ms;
-  }
-  .parent-popup.is-open {
-    visibility: visible;
-    opacity: 1;
-    transform: translateX(0);
-    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                opacity 180ms ease,
-                visibility 0s linear 0s;
-  }
-  .parent-popup .parent-popup-section {
-    /* Tighter top padding on mobile — the drawer has no popup
-     * shadow above it, so we don't need the desktop "breathing
-     * room" gap. The user reads top-down on a phone. */
-    padding: 20px 20px 8px;
-    font-size: 11px;
-  }
-  .parent-popup .subtab {
-    /* Larger tap targets on mobile (WCAG 2.5.5 AAA: 44x44).
-     * The desktop default is 44px min-height which is already
-     * AAA — we add a bit more padding here to feel comfortable
-     * on a touch device. */
-    padding: 14px 20px;
-    min-height: 52px;
-  }
-  .parent-popup .subtab-label {
-    font-size: 15px;
-  }
-  .parent-popup .subtab-desc {
-    font-size: 13px;
-    line-height: 1.45;
-    margin-top: 4px;
-  }
-  /* The "→" hover arrow on .subtab::after doesn't make sense
-   * on touch (no hover state) — hide it on mobile to keep the
-   * drawer visually clean. */
-  .parent-popup .subtab::after { display: none; }
-  .parent-popup .subtab.active::after { display: none; }
-  /* The "View all" footer is still useful on mobile but can
-   * be a bit tighter. */
-  .parent-popup-footer { padding: 8px 12px 12px; }
-  .parent-popup-footer a { padding: 10px 12px; }
-  /* The backdrop that closes the drawer on tap. We reuse the
-   * existing [data-modal-backdrop] element (shared with the
-   * search modal + bell drawer) — no new DOM, no new z-index
-   * hierarchy. The existing closeAll() in renderTopbarModalsScript
-   * now also removes .is-open from any open drawer. */
-  @media (prefers-reduced-motion: reduce) {
-    .parent-popup { transition: none; }
-    .parent-popup.is-open { transition: none; }
-  }
 }
 
 /* ============================================================================
@@ -9577,10 +9482,30 @@ export function renderTopbarV3(opts: {
     rightHtml = `<div class="topbar-right"><a class="btn btn-ghost" href="/">Back</a></div>`;
   }
 
+  // v0.10.30 (2026-08-21, PR-3a desktop-refinement) — Mobile
+  // hamburger trigger. The 4 parent tabs + hover-popup is the
+  // desktop nav; on mobile (<=768px) the parent tabs are hidden
+  // (display: none, set in mobileMenuCss()) and the hamburger
+  // takes over. Tapping it opens the mobile menu overlay (rendered
+  // separately by renderMobileMenu() in renderShell). The trigger
+  // is hidden on desktop (display: none, also in mobileMenuCss())
+  // and visible on mobile (display: inline-flex at <=768px).
+  //
+  // The mobile-menu.css lives in src/lib/mobile-menu.ts and is
+  // inlined by renderShell alongside PAGE_CSS.
+  const hamburgerHtml = signedIn
+    ? '<button class="mobile-menu-trigger" type="button" aria-label="Open menu" aria-controls="mobileMenu" aria-expanded="false" data-mobile-menu-trigger>' +
+      '<span class="mobile-menu-trigger-bar" aria-hidden="true"></span>' +
+      '<span class="mobile-menu-trigger-bar" aria-hidden="true"></span>' +
+      '<span class="mobile-menu-trigger-bar" aria-hidden="true"></span>' +
+      '</button>'
+    : '';
+
   return `<header class="topbar topbar-v3">
     <div class="topbar-left">
       <a class="tidy-monogram" href="/app" aria-label="Tidy — Dashboard">T</a>
       <nav class="parent-tabs" role="navigation" aria-label="Primary sections" data-parent-tabs>${parentTabsHtml}</nav>
+      ${hamburgerHtml}
     </div>
     ${rightHtml}
   </header>`;
@@ -10148,115 +10073,8 @@ export function renderTopbarModalsScript(): string {
           openSearch();
         }
       });
-
-      // v0.7.8 (2026-08-14) — Mobile drawer for the V3 topbar.
-      //
-      // Per archive/IA-V3.md §3.4: on mobile (<768px), tapping a parent
-      // tab opens a full-width left drawer listing the subtabs
-      // for that section (instead of navigating to the parent
-      // Overview, which the desktop hover-popup reaches by
-      // clicking the "Overview" subtab inside the popup).
-      //
-      // The drawer re-uses the existing .parent-popup element
-      // (the same 21 subtabs across 3 instances — Prospects /
-      // Customers / Team). The mobile CSS in page.ts positions
-      // the popup as a fixed left-edge drawer; .is-open slides
-      // it in. This IIFE just toggles .is-open on tap.
-      //
-      // On desktop, :hover / :focus-within drives the popup, and
-      // this IIFE is a no-op (we check isMobile() on every
-      // event and skip if the viewport is wide). The desktop
-      // parent tab click is allowed to navigate as before (to
-      // the parent Overview), preserving the existing
-      // keyboard-accessible click → Overview path.
-      //
-      // Close paths (any of these close the drawer):
-      //   1. Tap on the backdrop (shared with search + bell)
-      //   2. Esc key
-      //   3. Tap a subtab inside the drawer (closes + navigates)
-      //   4. Resize from mobile to desktop (cleanup)
-      (function () {
-        function isMobile() {
-          return window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
-        }
-        // Initial wiring — bind click handlers on all parent tabs.
-        // The handlers re-check isMobile() on every event, so they
-        // automatically become no-ops on desktop (or after a resize
-        // to desktop) without needing to rebind.
-        var parentTriggers = document.querySelectorAll('[data-parent-tab]');
-        parentTriggers.forEach(function (trigger) {
-          trigger.addEventListener('click', function (ev) {
-            if (!isMobile()) return; // desktop: let the link navigate
-            ev.preventDefault();
-            var wrap = trigger.closest && trigger.closest('.parent-tab-wrap');
-            if (!wrap) return;
-            var popup = wrap.querySelector('[data-parent-popup]');
-            if (!popup) return;
-            // Close any other open drawer (Prospects + Customers
-            // popups are siblings in the DOM; only one should be
-            // open at a time).
-            document.querySelectorAll('.parent-popup.is-open').forEach(function (p) {
-              if (p !== popup) p.classList.remove('is-open');
-            });
-            popup.classList.add('is-open');
-            // Show the shared backdrop. The existing closeAll()
-            // (in the search/bell IIFE above) hides it on Esc
-            // or backdrop click; the new mobile-drawer cleanup
-            // (2 lines added to closeAll()) also removes the
-            // .is-open class.
-            if (backdrop) backdrop.hidden = false;
-            // Focus the first subtab in the drawer for keyboard
-            // users. The Overview is the first subtab in every
-            // popup, which makes "Enter" land on the parent
-            // Overview (the same destination the desktop
-            // hover-popup's "Overview" subtab would).
-            var firstSubtab = popup.querySelector('.subtab');
-            if (firstSubtab && typeof firstSubtab.focus === 'function') {
-              // Use a microtask so the focus call happens after
-              // the click's default action is fully prevented.
-              // This avoids a Chrome quirk where focusing too
-              // early during a click event can be ignored.
-              setTimeout(function () { firstSubtab.focus(); }, 0);
-            }
-          });
-        });
-        // Close the drawer when a subtab is clicked. The link
-        // navigates as a normal page-load, so we just need to
-        // remove .is-open + hide the backdrop before the
-        // navigation. The closeAll() in the search/bell IIFE
-        // also handles this on Esc / backdrop click, but those
-        // don't fire on a subtab click (the click target is
-        // inside the popup, not the backdrop).
-        document.querySelectorAll('[data-parent-popup] .subtab').forEach(function (subtab) {
-          subtab.addEventListener('click', function () {
-            document.querySelectorAll('.parent-popup.is-open').forEach(function (p) {
-              p.classList.remove('is-open');
-            });
-            if (backdrop) backdrop.hidden = true;
-            // Don't preventDefault — let the link navigate.
-          });
-        });
-        // Resize from mobile to desktop while a drawer is open:
-        // close the drawer (the desktop hover-popup takes over).
-        // matchMedia fires on every viewport change, not just
-        // the initial bind.
-        if (window.matchMedia) {
-          var mql = window.matchMedia('(max-width: 768px)');
-          var handleMq = function (ev) {
-            if (ev.matches) return; // grew wider, drawer state is now invalid
-            document.querySelectorAll('.parent-popup.is-open').forEach(function (p) {
-              p.classList.remove('is-open');
-            });
-            if (backdrop) backdrop.hidden = true;
-          };
-          // Safari < 14 used addListener; modern browsers use
-          // addEventListener. Both are safe to call — the
-          // deprecated one throws on Safari 14+.
-          if (mql.addEventListener) mql.addEventListener('change', handleMq);
-          else if (mql.addListener) mql.addListener(handleMq);
-        }
-      })();
     })();
+
     // v2 M1 PR1c (2026-08-14) — 30s JS poll for the Team
     // Overview's "Clocked in now" widget (Q1.1). The widget is
     // marked with data-clock-poll-widget; the count badge has
@@ -10787,7 +10605,7 @@ export function renderShell(opts: {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
-  <style>${PAGE_CSS}</style>
+  <style>${PAGE_CSS}${env === 'signed-in' ? mobileMenuCss() : ''}</style>
 </head>
 <body data-rendered-at="${Date.now()}">
   ${topbarHtml}
@@ -11048,6 +10866,8 @@ export function renderShell(opts: {
   ${env === 'signed-in' && orgs && orgs.length > 0 ? orgPickerScript({ orgs: orgs as OrgPickerRow[], mode: 'simple' }) : ''}
   ${env === 'signed-in' ? renderTopbarModals() : ''}
   ${env === 'signed-in' ? renderTopbarModalsScript() : ''}
+  ${env === 'signed-in' ? renderMobileMenu() : ''}
+  ${env === 'signed-in' ? renderMobileMenuScript() : ''}
   ${env === 'signed-in' ? renderMarkAsLostDialog() : ''}
   ${env === 'signed-in' ? markAsLostDialogScript() : ''}
   ${env === 'signed-in' && activeOrg ? renderCapabilityMatrixModal(activeOrg.role) : ''}
