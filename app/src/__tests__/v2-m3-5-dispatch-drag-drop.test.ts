@@ -61,11 +61,18 @@ const API_CREWS_TS = readFileSync(join(APP_DIR, 'src/routes/api-crews.ts'), 'utf
 // ============================================================================
 
 describe('M3.5 §1.1 — Day view layout (6am-10pm hourly buckets + crew columns)', () => {
-  it('renders the day view as the default (no view=week param)', () => {
+  it('renders the week view as the default (the customer-side summary)', () => {
     // The route handler selects the day view when the view param
-    // is not 'week'. The default is day view (the assignment surface).
+    // is 'day'. The default is the week view (the customer-side
+    // summary), which is what the CUSTOMERS_SUBTABS Schedule subtab
+    // (href: '/app/schedule') assumes. The day view is the team
+    // dispatch surface, reached via /app/schedule?view=day.
+    // The 2026-08-19 PR 3 had this inverted (defaulted to day),
+    // which meant clicking Customers > Schedule landed on the
+    // dispatch board instead of the customer-week view. The
+    // 2026-08-20 fix flips it back to the week default.
     expect(APP_TEAM_DISPATCH_TS).toMatch(
-      /const\s+view:\s*['"]day['"]\s*\|\s*['"]week['"]\s*=\s*c\.req\.query\(['"]view['"]\)\s*===\s*['"]week['"]\s*\?\s*['"]week['"]\s*:\s*['"]day['"]/
+      /const\s+view:\s*['"]day['"]\s*|\s*['"]week['"]\s*=\s*c\.req\.query\(['"]view['"]\)\s*===\s*['"]day['"]\s*\?\s*['"]day['"]\s*:\s*['"]week['"]/
     );
   });
 
@@ -77,11 +84,17 @@ describe('M3.5 §1.1 — Day view layout (6am-10pm hourly buckets + crew columns
     expect(APP_TEAM_DISPATCH_TS).toMatch(/DAY_HOURS\s*=\s*DAY_END_HOUR\s*-\s*DAY_START_HOUR/);
   });
 
-  it('renders the unassigned swimlane (entries where crewId IS NULL) above the day grid', () => {
-    // The unassigned swimlane is the drag source for assigning a
-    // crew to a job. The .dispatch-unassigned element is the
-    // container + the entry cards have a dashed border.
-    expect(APP_TEAM_DISPATCH_TS).toMatch(/class="dispatch-unassigned"/);
+  it('renders the unassigned column (entries where crewId IS NULL) at the front of the day grid', () => {
+    // v0.10.22 (2026-08-20) — the unassigned swimlane (a horizontal
+    // row above the day grid) is gone. The unassigned is now its
+    // own column at the FRONT of the grid (the first .dispatch-col
+    // child). The .dispatch-col-unassigned class flags it; the
+    // entry cards inside still carry the entry-card-unassigned
+    // class for the dashed-border styling.
+    // The source uses a template literal `dispatch-col-${col.kind}`
+    // that the regex matches via the kind value.
+    expect(APP_TEAM_DISPATCH_TS).toMatch(/class="dispatch-col dispatch-col-\$\{col\.kind\}"/);
+    expect(APP_TEAM_DISPATCH_TS).toMatch(/dispatch-col-size-badge/);
     expect(APP_TEAM_DISPATCH_TS).toMatch(/entry-card-unassigned/);
   });
 
@@ -199,7 +212,7 @@ describe('M3.5 §1.1 — PATCH /api/schedule/entries/:id writes audit_log + publ
 });
 
 // ============================================================================
-// §4. PATCH crewId field (the "Unassigned" swimlane drop)
+// §4. PATCH crewId field (the "Unassigned" column drop)
 // ============================================================================
 
 describe('M3.5 — PATCH /api/schedule/entries/:id accepts crewId (nullable)', () => {
@@ -245,10 +258,23 @@ describe('M3.5 §1.1 — dispatch page ships the day view + drag-and-drop IIFE',
     expect(APP_TEAM_DISPATCH_TS).toMatch(/function\s+renderWeekView\s*\(/);
   });
 
-  it('renders the unassigned swimlane + per-crew-member columns', () => {
-    expect(APP_TEAM_DISPATCH_TS).toMatch(/class="dispatch-unassigned"/);
+  it('renders the unassigned column + per-crew columns (the crews-as-columns layout)', () => {
+    // v0.10.22 (2026-08-20) — the columns switched from per-member
+    // (one column per crew member) to per-crew (one column per crew
+    // + one unassigned column at the front). Each column carries
+    // both data-entity-crewId (the actual crew row id for the new
+    // shape) and data-entity-crewUserId (the lead user id, kept
+    // for backwards compat with the legacy optimize-button JS).
+    // The source uses a template literal `dispatch-col-${col.kind}`
+    // that the regex matches via the kind value.
+    expect(APP_TEAM_DISPATCH_TS).toMatch(/class="dispatch-col dispatch-col-\$\{col\.kind\}"/);
+    expect(APP_TEAM_DISPATCH_TS).toMatch(/data-entity-crewId/);
     expect(APP_TEAM_DISPATCH_TS).toMatch(/data-entity-crewUserId/);
     expect(APP_TEAM_DISPATCH_TS).toMatch(/data-drop-target="1"/);
+    // The crews-as-columns header template includes the member
+    // chip row (dispatch-col-member-chip + the lead ★ marker).
+    expect(APP_TEAM_DISPATCH_TS).toMatch(/dispatch-col-member-chip/);
+    expect(APP_TEAM_DISPATCH_TS).toMatch(/is-lead/);
   });
 
   it('ships the dispatchDragDropScript() inline IIFE with HTML5 native DnD + touch shim', () => {
