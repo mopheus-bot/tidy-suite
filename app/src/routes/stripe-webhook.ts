@@ -315,6 +315,31 @@ async function handleSubscriptionCreated(
       updatedAt: now,
     })
     .where(eq(schema.organizations.id, meta.orgId));
+
+  // v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — create the
+  // Stripe metered subscription item for the $1.99/seat overage.
+  // Idempotent on (orgId, subscriptionId) — if the item already
+  // exists (e.g. operator downgraded + re-upgraded in the same
+  // cycle), ensureMeteredItem returns the existing item. Best-
+  // effort: a Stripe failure here doesn't block the tier flip
+  // (the D1 org row is already updated to the new tier). The
+  // seat-add path (`routes/team.ts`) will fall back to "queued
+  // for catchup" if STRIPE_PRICE_PER_SEAT is unset at the time
+  // of a seat add, and the next subscription.created webhook
+  // (or the monthly cron) catches up the queued events.
+  try {
+    const subscriptionId = (obj.id as string | null) ?? (obj.subscription as string | null) ?? null;
+    if (subscriptionId) {
+      const { ensureMeteredItem } = await import('../lib/stripe-metered');
+      await ensureMeteredItem(c.env, {
+        orgId: meta.orgId,
+        subscriptionId,
+      });
+    }
+  } catch (err) {
+    console.error('[stripe-webhook] ensureMeteredItem failed (non-fatal)', meta.orgId, err);
+  }
+
   await db
     .update(schema.stripeEvents)
     .set({ orgId: meta.orgId })

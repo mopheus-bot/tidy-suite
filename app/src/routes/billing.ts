@@ -46,6 +46,18 @@ import {
   type SubscriptionTier,
 } from '../lib/stripe-subscriptions';
 import { StripeError } from '../lib/stripe';
+// v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — the per-seat
+// metered billing helpers. The 4 new routes below expose:
+//   POST /api/billing/seat-add        — convenience wrapper
+//   POST /api/billing/seat-remove     — convenience wrapper
+//   POST /api/billing/metered-event   — raw event recorder
+//   GET  /api/billing/upcoming-invoice — projected next invoice
+import {
+  getUpcomingInvoice,
+  recordSeatAddEvent,
+  recordSeatRemoveEvent,
+  StripeMeteredError,
+} from '../lib/stripe-metered';
 
 // =============================================================================
 // Sub-router: HTML page (GET /app/billing)
@@ -311,6 +323,146 @@ api.post('/convert', async (c) => {
 // Combine under /api/billing
 const billing = new Hono<AppContext>();
 billing.route('/', api);
+
+// =============================================================================
+// v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — per-seat metered
+// billing routes. The seat-add + seat-remove paths are called by
+// `routes/team.ts` (the team-invite accept path) automatically —
+// these routes exist for the /app/billing page's "manually log
+// a seat change" UI (rare; mostly admin-only adjustments) + the
+// upcoming-invoice projection.
+// =============================================================================
+
+// ---------- POST /api/billing/seat-add ----------
+// Admin-only convenience wrapper. The normal path is the team-
+// invite accept endpoint (which calls recordSeatAddEvent
+// automatically). This route exists for the rare case where an
+// admin needs to manually log a seat add (e.g. data import from
+// a competitor that brings existing users with it).
+
+type SeatEventBody = { memberId: string };
+
+function validateSeatEventBody(raw: unknown): SeatEventBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (typeof r.memberId !== 'string' || !r.memberId) {
+    return { error: 'memberId is required' };
+  }
+  return { memberId: r.memberId };
+}
+
+api.post('/seat-add', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  if (org.role !== 'owner' && org.role !== 'admin') {
+    return c.json({ error: 'forbidden', message: 'Only owner or admin can log a seat add.' }, 403);
+  }
+  const parsed = await parseJson<SeatEventBody>(c, validateSeatEventBody);
+  if (!parsed.ok) return parsed.response;
+  try {
+    const result = await recordSeatAddEvent(c.env, org.id, parsed.data.memberId);
+    return c.json(result);
+  } catch (err) {
+    if (err instanceof StripeMeteredError) {
+      return c.json(
+        { error: 'stripe_metered_error', message: err.message },
+        err.statusCode as 502 | 503 | undefined ?? 502 as 502
+      );
+    }
+    throw err;
+  }
+});
+
+// ---------- POST /api/billing/seat-remove ----------
+// Mirror of /seat-add for the rare seat-remove case. Most seat
+// removals happen via the member-remove flow in routes/team.ts
+// (which doesn't currently call recordSeatRemoveEvent — that's a
+// future polish when we add the explicit remove-member UI).
+
+api.post('/seat-remove', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  if (org.role !== 'owner' && org.role !== 'admin') {
+    return c.json({ error: 'forbidden', message: 'Only owner or admin can log a seat remove.' }, 403);
+  }
+  const parsed = await parseJson<SeatEventBody>(c, validateSeatEventBody);
+  if (!parsed.ok) return parsed.response;
+  try {
+    const result = await recordSeatRemoveEvent(c.env, org.id, parsed.data.memberId);
+    return c.json(result);
+  } catch (err) {
+    if (err instanceof StripeMeteredError) {
+      return c.json(
+        { error: 'stripe_metered_error', message: err.message },
+        err.statusCode as 502 | 503 | undefined ?? 502 as 502
+      );
+    }
+    throw err;
+  }
+});
+
+// ---------- POST /api/billing/metered-event ----------
+// Raw event recorder. Used by the test suite + future polish (CSV
+// imports that bulk-add seats). The body shape matches the
+// `stripe_metered_events` row directly. The route is admin-only.
+
+type MeteredEventBody = {
+  type: 'seat_add' | 'seat_remove';
+  quantity?: number;
+  idempotencyKey: string;
+  memberId?: string;
+};
+
+function validateMeteredEventBody(raw: unknown): MeteredEventBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+  if (r.type !== 'seat_add' && r.type !== 'seat_remove') {
+    return { error: 'type must be "seat_add" or "seat_remove"' };
+  }
+  if (typeof r.idempotencyKey !== 'string' || !r.idempotencyKey) {
+    return { error: 'idempotencyKey is required' };
+  }
+  if (r.quantity !== undefined && (typeof r.quantity !== 'number' || r.quantity < 1)) {
+    return { error: 'quantity must be a positive integer' };
+  }
+  return {
+    type: r.type,
+    quantity: typeof r.quantity === 'number' ? r.quantity : undefined,
+    idempotencyKey: r.idempotencyKey,
+    memberId: typeof r.memberId === 'string' ? r.memberId : undefined,
+  };
+}
+
+api.post('/metered-event', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  if (org.role !== 'owner' && org.role !== 'admin') {
+    return c.json({ error: 'forbidden' }, 403);
+  }
+  const parsed = await parseJson<MeteredEventBody>(c, validateMeteredEventBody);
+  if (!parsed.ok) return parsed.response;
+  const { type, idempotencyKey } = parsed.data;
+  // Convenience: if memberId is provided, derive the idempotency key
+  // from it (matches the team-invite accept path's key shape).
+  const memberId = parsed.data.memberId ?? idempotencyKey;
+  const result = type === 'seat_add'
+    ? await recordSeatAddEvent(c.env, org.id, memberId)
+    : await recordSeatRemoveEvent(c.env, org.id, memberId);
+  return c.json(result);
+});
+
+// ---------- GET /api/billing/upcoming-invoice ----------
+// Returns the projected next invoice (base + per-seat overage)
+// for the org's current billing cycle. Used by the /app/billing
+// page to show "You'll be billed $X next cycle" without trusting
+// Stripe's dashboard.
+
+api.get('/upcoming-invoice', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const invoice = await getUpcomingInvoice(c.env, org.id);
+  return c.json(invoice);
+});
 
 export default billing;
 export { appBilling };

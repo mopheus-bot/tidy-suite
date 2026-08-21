@@ -360,12 +360,16 @@ describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
     // v0.10.32 v4.1 PR-A (drop volume caps from tier-limits;
     // Free keeps bids+customers caps as the conversion lever;
     // paid tiers are uncapped per PRICING-V4.md §1).
+    // v0.10.33 v4.1 PR-B (Stripe metered billing for $1.99/seat
+    // overage: stripe_metered_events table + lib/stripe-metered.ts
+    // + ensureMeteredItem on subscription.created + recordSeatAddEvent
+    // on team-invite accept + 4 new /api/billing/* routes).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.32');
+    expect(packageJson.version).toBe('0.10.33');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.32', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.32/);
+  it('the H7d.8 closeout chain test extends to 0.10.33', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.33/);
   });
 });
 

@@ -57,13 +57,16 @@ CF_ACCESS_DOMAIN = "tidyhq.app"
 #   - Pro:       $39/mo  (v3 — was $59)
 #   - Business:  $69/mo  (v3 — was $99)
 #   - Corporate: $119/mo floor  (v3 — was $139/mo)
-# The Corporate per-user overage at $1.50/user beyond 100 is metered
-# but the code that reports usage to Stripe is not yet built (TIER-AUDIT
-# Row 37, ~1 day of work). For now Corporate customers at the high end
-# are negotiated per-org. The marketing page reflects the v3 numbers;
-# the route layer returns 503 if STRIPE_PRICE_* is unset.
-# The v2 price IDs (price_1U33CF... / price_1U3WlE...) are archived
-# in Stripe (active=false) — DO NOT use.
+# v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — universal $1.99/seat
+# metered overage. Created in the Stripe dashboard as a "metered"
+# Price with recurring.usage_type=metered + recurring.metered_aggregation=sum.
+# Operator creates the price once, then pastes the price_1... ID below.
+# Until set, `routes/billing.ts` returns 503 `seat_overage_price_not_configured`
+# for the seat-add paths and the /app/billing page renders the overage
+# line as "Configure STRIPE_PRICE_PER_SEAT" instead of the dollar amount.
+# STRIPE_PRICE_PER_SEAT = "price_REPLACE_ME_WITH_REAL_PRICE_ID"
+STRIPE_PER_SEAT_PRICE_CENTS = "199"
+
 STRIPE_PRICE_SOLO = "price_1U5rSq7Kh4w7v1mjYY913wo1"
 STRIPE_PRICE_PRO = "price_1U5rSq7Kh4w7v1mjLANAeDN8"
 STRIPE_PRICE_BUSINESS = "price_1U5rSr7Kh4w7v1mjAYdXPvQI"
