@@ -238,6 +238,27 @@ export interface Env {
    * with `price_not_configured`.
    */
   STRIPE_PRICE_CORPORATE?: string;
+  /**
+   * v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — Stripe metered
+   * Price ID for the $1.99/seat overage (the universal per-seat
+   * rate across Pro/Business/Corporate). Created in the Stripe
+   * dashboard as a "metered" Price with `recurring.usage_type=metered`
+   * and `recurring.metered_aggregation=sum`. The price ID is wired
+   * into a subscription item on the org's Stripe subscription on
+   * `customer.subscription.created`. Public var (not secret) —
+   * Stripe price IDs are not sensitive. Set in wrangler.toml [vars].
+   * When unset, the v4 per-seat overage path returns 503
+   * `seat_overage_price_not_configured`.
+   */
+  STRIPE_PRICE_PER_SEAT?: string;
+  /**
+   * v4.1 PR-B — the canonical price of the per-seat metered item in
+   * cents (so the UI can render "$X.YZ/seat" without trusting the
+   * Stripe dashboard). Defaults to 199 (= $1.99) per PRICING-V4.md
+   * §2.3. Used by `getUpcomingInvoice` + the /app/billing page to
+   * render the projected overage line.
+   */
+  STRIPE_PER_SEAT_PRICE_CENTS?: string;
 
   // ============================================================================
   // M3.5 geocode-backfill cron (2026-08-20) — see M3.5-FIELD-OPS.md

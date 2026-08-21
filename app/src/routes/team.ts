@@ -49,6 +49,12 @@ import { recordEvent } from '../lib/usage-events';
 import { trySendEmail } from '../lib/email';
 import { teamInvite } from '../lib/email-templates';
 import { enforceTierCap, getOrgEffectiveTier } from '../lib/tier-limits';
+// v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — record the
+// seat-add event so the per-seat overage path reports the new
+// user to Stripe's metered billing. Non-fatal: if the Stripe
+// report fails (e.g. STRIPE_PRICE_PER_SEAT unset), the seat
+// still joins; the D1 row is the source of truth.
+import { recordSeatAddEvent } from '../lib/stripe-metered';
 
 // =============================================================================
 // Helpers
@@ -697,6 +703,14 @@ publicInvites.post('/:token/accept', requireAuth, async (c) => {
     .update(schema.orgInvites)
     .set({ acceptedAt: now, acceptedBy: me.id })
     .where(eq(schema.orgInvites.id, invite.id));
+
+  // v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — record the
+  // seat-add event so the per-seat overage path reports the new
+  // user to Stripe's metered billing. The D1 row is the source of
+  // truth; the Stripe report is best-effort (never blocks the
+  // seat add). Idempotent on (orgId, memberId) so a retried
+  // request can't double-count.
+  await recordSeatAddEvent(c.env, invite.orgId, memberId);
 
   return c.json(
     {

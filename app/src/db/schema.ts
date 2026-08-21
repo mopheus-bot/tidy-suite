@@ -289,6 +289,12 @@ export const organizations = sqliteTable('organizations', {
     .references(() => user.id, { onDelete: 'restrict' }),
   // Stripe customer id, set on first successful checkout.
   stripeCustomerId: text('stripe_customer_id'),
+  // v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — Stripe
+  // metered subscription item ID for the $1.99/seat overage.
+  // Created on `customer.subscription.created` webhook (the
+  // `lib/stripe-metered.ts::ensureMeteredItem` helper).
+  // Null until the org has an active subscription.
+  stripeSubscriptionItemId: text('stripe_subscription_item_id'),
   // Free-form settings JSON (currency, default price profile, etc.).
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
   // v0.9.1 (§22) — onboarding cadence state. JSON blob:
@@ -1411,6 +1417,58 @@ export const stripeEvents = sqliteTable(
   },
   (t) => ({
     orgIdx: index('stripe_events_org_idx').on(t.orgId),
+  })
+);
+
+/**
+ * v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — Stripe metered
+ * billing audit log. One row per seat-add or seat-remove event.
+ * The D1 row is the SOURCE OF TRUTH — Stripe aggregates what we
+ * report via the metered subscription item's `usage` field.
+ *
+ * See `app/migrations/0080_stripe_metered_events.sql` for the
+ * table comment + the field-level rationale.
+ */
+export const stripeMeteredEvents = sqliteTable(
+  'stripe_metered_events',
+  {
+    /** Synthetic ULID. Our PK (not the Stripe event id). */
+    id: text('id').primaryKey(),
+    /** Org the seat belongs to. ON DELETE CASCADE so deleting an org
+     *  removes its metered history too (no orphaned billing rows). */
+    orgId: text('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** Stripe metered subscription item ID (si_...). Set when the
+     *  metered item is created on customer.subscription.created.
+     *  Null for events queued before the metered item exists
+     *  (caught up by the webhook reconciliation). */
+    stripeSubscriptionItemId: text('stripe_subscription_item_id'),
+    /** 'seat_add' (default 1) or 'seat_remove' (default 1). */
+    type: text('type', { enum: ['seat_add', 'seat_remove'] }).notNull(),
+    /** Usually 1. Future polish could batch seat adds (e.g. CSV
+     *  import → 50 seat adds in one shot). */
+    quantity: integer('quantity').notNull().default(1),
+    /** Unique key per logical event. For team-invite accept, the
+     *  key is `seat-add:{orgId}:{memberId}` so a retried webhook
+     *  never double-counts. */
+    idempotencyKey: text('idempotency_key').notNull(),
+    /** Epoch ms when the event fired (the audit trail). */
+    timestamp: integer('timestamp', { mode: 'timestamp_ms' }).notNull(),
+    /** When Stripe confirmed the event on the upcoming invoice.
+     *  Null until the invoice webhook fires. */
+    appliedAt: integer('applied_at', { mode: 'timestamp_ms' }),
+    /** The invoice the event was applied to. Set on
+     *  invoice.created / invoice.paid webhooks. */
+    stripeInvoiceId: text('stripe_invoice_id'),
+  },
+  (t) => ({
+    /** Per-org usage query (getCurrentMeteredUsage). */
+    orgIdx: index('stripe_metered_events_org_idx').on(t.orgId, t.timestamp),
+    /** UNIQUE(orgId, idempotencyKey) — retried inserts fail fast. */
+    orgIdemIdx: index('stripe_metered_events_org_idem_idx').on(t.orgId, t.idempotencyKey),
+    /** Per-invoice reconciliation query (webhook handler). */
+    appliedIdx: index('stripe_metered_events_applied_idx').on(t.stripeInvoiceId),
   })
 );
 

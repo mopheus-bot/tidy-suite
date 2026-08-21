@@ -554,6 +554,13 @@
       "when": 1787260000000,
       "tag": "0078_job_photos_status",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1787270000000,
+      "tag": "0080_stripe_metered_events",
+      "breakpoints": true
     }
   ]
 }
