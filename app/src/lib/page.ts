@@ -2735,12 +2735,15 @@ input[type="date"].form-search,
   display: flex; flex-direction: column; gap: 6px;
 }
 .customer-building-item {
-  display: flex; align-items: baseline; gap: 12px;
+  display: flex; flex-direction: column; gap: 6px;
   padding: 8px 12px;
   background: rgba(255, 255, 255, 0.6);
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 10px;
   font-size: 14px;
+}
+.customer-building-row {
+  display: flex; align-items: baseline; gap: 12px;
 }
 .customer-building-name {
   font-weight: 500; color: var(--ink);
@@ -2751,6 +2754,41 @@ input[type="date"].form-search,
   font-size: 12px; color: #4a4458;
   font-family: ui-monospace, 'JetBrains Mono', monospace;
   white-space: nowrap;
+}
+/* v0.10.25 (M3.5 §1.5 Task #7 follow-up) — geofence radius UI on
+   each building row in the customer popup's Buildings section.
+   The row shows the current value (📍 200m geofence / Disabled) +
+   an "Edit geofence" button. Click expands an inline form with a
+   number input + Save/Cancel. */
+.customer-building-geo-row {
+  font-size: 12px; color: var(--ink);
+  display: flex; align-items: center; gap: 6px;
+}
+.customer-building-geo.muted { color: #4a4458; font-style: italic; }
+.btn-tiny {
+  font-size: 12px; padding: 4px 10px; line-height: 1.4;
+}
+.customer-building-edit {
+  flex-shrink: 0;
+}
+.customer-building-edit-form {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.10);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.customer-building-edit-form label {
+  font-size: 12px; font-weight: 500;
+}
+.customer-building-edit-fields {
+  display: flex; align-items: center; gap: 6px;
+  flex-wrap: wrap;
+}
+.customer-building-edit-fields input[type="number"] {
+  width: 110px; font-size: 13px; padding: 4px 8px;
+}
+.customer-building-edit-error {
+  font-size: 12px; color: var(--danger);
 }
 
 /* Per-customer contracts widget (inside the customer popup's

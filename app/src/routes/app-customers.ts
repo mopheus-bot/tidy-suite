@@ -146,7 +146,7 @@ appCustomers.get('/', async (c) => {
   // each customer card as data-customer-buildings (JSON) so the
   // popup can read it on click without a separate API call.
   const customerIds = customers.map(c => c.id);
-  const buildingsByCustomerId: Record<string, Array<{ id: string; name: string; address: string | null; sqft: number | null; segment: string | null }>> = {};
+  const buildingsByCustomerId: Record<string, Array<{ id: string; name: string; address: string | null; sqft: number | null; segment: string | null; geofenceRadiusM: number }>> = {};
   if (customerIds.length > 0) {
     const { inArray } = await import('drizzle-orm');
     const buildingRows = await db
@@ -157,6 +157,11 @@ appCustomers.get('/', async (c) => {
         address: schema.buildings.address,
         sqft: schema.buildings.sqft,
         segment: schema.buildings.segment,
+        // v0.10.25 (M3.5 §1.5 Task #7 follow-up) — geofence radius
+        // for crew clock-in. Surfaced in the Buildings sub-section so
+        // the office can see + edit the value per building. Default
+        // 200m; the API + validator handle 0 (disabled) / 50-1000.
+        geofenceRadiusM: schema.buildings.geofenceRadiusM,
       })
       .from(schema.buildings)
       .where(inArray(schema.buildings.customerId, customerIds));
@@ -169,6 +174,7 @@ appCustomers.get('/', async (c) => {
         address: b.address,
         sqft: b.sqft,
         segment: b.segment,
+        geofenceRadiusM: b.geofenceRadiusM ?? 200,
       });
     }
   }
@@ -704,25 +710,128 @@ appCustomers.get('/', async (c) => {
           var list = document.querySelector('.entity-popup-card [data-popup="buildings-list"]');
           var empty = document.querySelector('.entity-popup-card [data-popup="buildings-empty"]');
           if (section) {
-            section.hidden = false;
-            if (buildings.length === 0) {
-              if (empty) empty.hidden = false;
-              if (list) list.hidden = true;
-            } else {
-              if (empty) empty.hidden = true;
-              if (list) {
-                list.hidden = false;
-                list.innerHTML = buildings.map(function (b) {
-                  var sqft = b.sqft ? b.sqft.toLocaleString('en-US') + ' sqft' : '';
-                  var seg = b.segment || '';
-                  var meta = [sqft, seg].filter(Boolean).join(' · ');
-                  return '<li class="customer-building-item" data-building-id="' + b.id + '">' +
-                    '<span class="customer-building-name">' + escape(b.name) + '</span>' +
-                    (meta ? '<span class="customer-building-meta">' + escape(meta) + '</span>' : '') +
-                  '</li>';
-                }).join('');
-              }
-            }
+          section.hidden = false;
+          if (buildings.length === 0) {
+          if (empty) empty.hidden = false;
+          if (list) list.hidden = true;
+          } else {
+          if (empty) empty.hidden = true;
+          if (list) {
+          list.hidden = false;
+          // v0.10.25 (M3.5 §1.5 Task #7 follow-up) — each
+          // building row renders a Geofence line + an Edit button.
+          // Click expands an inline form (number input +
+          // Save/Cancel). Save PATCHes /api/buildings/:id and
+          // updates the row in place. The PATCH route's
+          // validator handles 0 (disabled) + 50-1000 range.
+          list.innerHTML = buildings.map(function (b) {
+          var sqft = b.sqft ? b.sqft.toLocaleString('en-US') + ' sqft' : '';
+          var seg = b.segment || '';
+          var meta = [sqft, seg].filter(Boolean).join(' · ');
+          var geo = (b.geofenceRadiusM === 0 || b.geofenceRadiusM == null)
+          ? '<span class="customer-building-geo muted">Disabled</span>'
+          : '<span class="customer-building-geo">📍 ' + b.geofenceRadiusM + 'm geofence</span>';
+          var bidEsc = (b.id || '').replace(/"/g, '&quot;');
+          var nameEsc = (b.name || '').replace(/</g, '&lt;');
+          var geoVal = b.geofenceRadiusM == null ? 0 : b.geofenceRadiusM;
+          return '' +
+          '<li class="customer-building-item" data-building-id="' + bidEsc + '">' +
+          '<div class="customer-building-row">' +
+          '<span class="customer-building-name">' + nameEsc + '</span>' +
+          '<button type="button" class="btn btn-ghost btn-tiny customer-building-edit"' +
+          ' data-action="edit-geofence" data-building-id="' + bidEsc + '">Edit geofence</button>' +
+          '</div>' +
+          (meta ? '<div class="customer-building-meta">' + escape(meta) + '</div>' : '') +
+          '<div class="customer-building-geo-row" data-building-id="' + bidEsc + '">' + geo + '</div>' +
+          '<form class="customer-building-edit-form" data-building-id="' + bidEsc + '" hidden>' +
+          '<label class="muted" for="geo-input-' + bidEsc + '">Geofence radius (m)</label>' +
+          '<div class="customer-building-edit-fields">' +
+          '<input type="number" id="geo-input-' + bidEsc + '" class="form-input"' +
+          ' min="0" max="1000" step="10" value="' + geoVal + '"' +
+          ' aria-label="Geofence radius in meters (0 = disabled, 50-1000 = enabled)" />' +
+          '<button type="submit" class="btn btn-primary btn-tiny">Save</button>' +
+          '<button type="button" class="btn btn-ghost btn-tiny" data-action="cancel-edit-geofence">Cancel</button>' +
+          '</div>' +
+          '<div class="customer-building-edit-error muted" data-role="error" hidden></div>' +
+          '</form>' +
+          '</li>';
+          }).join('');
+
+          // Wire the Edit / Save / Cancel handlers.
+          function showForm(li, on) {
+          var form = li.querySelector('.customer-building-edit-form');
+          var geoRow = li.querySelector('.customer-building-geo-row');
+          if (form) form.hidden = !on;
+          if (geoRow) geoRow.hidden = !!on;
+          }
+          list.addEventListener('click', function (ev) {
+          var editBtn = ev.target.closest('[data-action="edit-geofence"]');
+          if (editBtn) {
+          var li = editBtn.closest('.customer-building-item');
+          if (li) showForm(li, true);
+          return;
+          }
+          var cancelBtn = ev.target.closest('[data-action="cancel-edit-geofence"]');
+          if (cancelBtn) {
+          var li2 = cancelBtn.closest('.customer-building-item');
+          if (li2) {
+          showForm(li2, false);
+          var err = li2.querySelector('[data-role="error"]');
+          if (err) { err.hidden = true; err.textContent = ''; }
+          }
+          }
+          });
+          list.addEventListener('submit', function (ev) {
+          var form = ev.target.closest('.customer-building-edit-form');
+          if (!form) return;
+          ev.preventDefault();
+          var li = form.closest('.customer-building-item');
+          var err = form.querySelector('[data-role="error"]');
+          if (err) { err.hidden = true; err.textContent = ''; }
+          var input = form.querySelector('input[type="number"]');
+          var raw = input ? input.value : '';
+          var v = parseInt(raw, 10);
+          if (!Number.isFinite(v)) {
+          if (err) { err.hidden = false; err.textContent = 'Enter a number (0 = disabled, 50-1000 = enabled).'; }
+          return;
+          }
+          var buildingId = form.getAttribute('data-building-id');
+          if (!buildingId) return;
+          var btn = form.querySelector('button[type="submit"]');
+          if (btn) btn.disabled = true;
+          fetch('/api/buildings/' + encodeURIComponent(buildingId), {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ geofenceRadiusM: v }),
+          }).then(function (res) {
+          if (res.ok) {
+          // Update the in-memory row + re-render.
+          var idx = buildings.findIndex(function (x) { return x.id === buildingId; });
+          if (idx >= 0) buildings[idx].geofenceRadiusM = v;
+          card.setAttribute('data-customer-buildings', JSON.stringify(buildings));
+          var geoRow = li.querySelector('.customer-building-geo-row');
+          if (geoRow) {
+          geoRow.innerHTML = (v === 0)
+          ? '<span class="customer-building-geo muted">Disabled</span>'
+          : '<span class="customer-building-geo">📍 ' + v + 'm geofence</span>';
+          }
+          showForm(li, false);
+          return;
+          }
+          return res.json().then(function (j) {
+          var msg = (j && j.error) ? j.error : ('HTTP ' + res.status);
+          if (err) { err.hidden = false; err.textContent = msg; }
+          }).catch(function () {
+          if (err) { err.hidden = false; err.textContent = 'HTTP ' + res.status; }
+          });
+          }).catch(function (e) {
+          if (err) { err.hidden = false; err.textContent = 'Network error'; }
+          }).then(function () {
+          if (btn) btn.disabled = false;
+          });
+          });
+          }
+          }
           }
           // v2 M1 PR4.3 — render the per-customer contracts widget.
           // Same hydration pattern as buildings: data-customer-contracts

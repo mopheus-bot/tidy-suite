@@ -440,17 +440,21 @@ describe('M3.5 §5.2 / §6 Task #8 — mobile-first + install hint', () => {
 // =============================================================================
 
 describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.24', () => {
-  it('package.json version is bumped to 0.10.24', () => {
+  it('package.json version is bumped to 0.10.27', () => {
     // The entire-header-is-the-link fix is the 0.10.24 milestone
     // (the partial-wrap link from v0.10.23 was wrong — the badge
     // was outside the link; v0.10.24 wraps the entire header
     // including the badge, AND removes the standalone Day view
     // button from the action bar).
+    // v0.10.25 ships the M3.5 polish layer (window-size dropdown +
+    // jump-to-date + highlight_entry glow), the /app/buildings/:id
+    // UI for geofence_radius_m, and the 7-year job_photo retention
+    // cron (status='expired' widening).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.24');
+    expect(packageJson.version).toBe('0.10.27');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.24', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.24/);
+  it('the H7d.8 closeout chain test extends to 0.10.27', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.25/);
   });
 });
