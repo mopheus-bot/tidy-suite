@@ -1429,6 +1429,52 @@ export const stripeEvents = sqliteTable(
  * See `app/migrations/0080_stripe_metered_events.sql` for the
  * table comment + the field-level rationale.
  */
+/**
+ * v4.1 PR-C (PRICING-V4.md §10, locked 2026-08-21) — free-migration
+ * request submissions from the pricing-page carousel. One row per
+ * "I'm switching from [tool]" form submission.
+ *
+ * See `app/migrations/0081_migration_requests.sql` for the field-
+ * level rationale + the 8 competitor tools the form accepts.
+ */
+export const migrationRequests = sqliteTable(
+  'migration_requests',
+  {
+    /** Synthetic ULID. Our PK. */
+    id: text('id').primaryKey(),
+    /** The competitor the operator is switching from (stable ID,
+     *  NOT display name — future renames don't break the audit
+     *  trail). One of: bookingkoala, service-autopilot,
+     *  maid-central, housecall-pro, jobber, maidly, google-calendar,
+     *  other. */
+    currentTool: text('current_tool').notNull(),
+    /** The operator's contact email (validated via the route's
+     *  email regex). NOT a FK to user — migration requests can
+     *  come from prospects who haven't signed up yet. */
+    email: text('email').notNull(),
+    /** The operator-facing CRM state. Defaults to 'pending'. The
+     *  TidySuite team updates via the CRM; the route only ever
+     *  inserts 'pending'. */
+    status: text('status', { enum: ['pending', 'in_progress', 'completed'] })
+      .notNull()
+      .default('pending'),
+    /** Free-form notes for the TidySuite team ("exported 247 customers
+     *  via Maid Central's CSV export, scheduled import for 2026-08-25").
+     *  NULL on insert; updated by the team via the CRM. */
+    notes: text('notes'),
+  },
+  (t) => ({
+    /** The TidySuite team's CRM queue filter ("show pending"). */
+    statusIdx: index('migration_requests_status_idx').on(t.status, t.id),
+    /** The per-tool demand signal ("which tools are operators switching
+     *  from most?"). */
+    toolIdx: index('migration_requests_tool_idx').on(t.currentTool),
+    /** The dedup-on-resubmit query ("same email + same tool submitted
+     *  twice in 24h"). */
+    emailIdx: index('migration_requests_email_idx').on(t.email),
+  })
+);
+
 export const stripeMeteredEvents = sqliteTable(
   'stripe_metered_events',
   {

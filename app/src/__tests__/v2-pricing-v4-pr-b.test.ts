@@ -82,11 +82,13 @@ describe('v4.1 PR-B — schema + migration', () => {
     expect(MIGRATION_0080).toMatch(/REFERENCES organizations\(id\) ON DELETE CASCADE/);
   });
 
-  it('migration 0080 is registered in the journal at idx 79', () => {
+  it('migration 0080 is registered in the journal', () => {
+    // Check by tag name (not index — the index shifts as new migrations
+    // are added in subsequent PRs).
     const journalEntries = JSON.parse(JOURNAL).entries;
-    const last = journalEntries[journalEntries.length - 1];
-    expect(last.idx).toBe(79);
-    expect(last.tag).toBe('0080_stripe_metered_events');
+    const ours = journalEntries.find((e) => e.tag === '0080_stripe_metered_events');
+    expect(ours).toBeDefined();
+    expect(ours.idx).toBe(79);
   });
 });
 
