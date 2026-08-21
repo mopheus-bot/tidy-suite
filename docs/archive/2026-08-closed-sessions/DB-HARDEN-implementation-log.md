@@ -4648,7 +4648,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -4950,7 +4950,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5180,7 +5180,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5424,7 +5424,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5683,7 +5683,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -5924,7 +5924,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
@@ -6191,7 +6191,7 @@ When the new `startAt` is too close to the previous job's `endAt` (the crew woul
 - `app/src/routes/app-schedule.ts` — week view:
   - 7-day loop → `weeks * 7` day columns (the data layer's existing `idx_schedule_entries_org_date` covers any range)
   - Week nav: dropdown for window size (1w / 2w / 3w / 4w), "jump to date" `<input type="date">` + Go button, Prev/Next stays ±7 days regardless of window size
-  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable)
+  - Day header is a real `<a href="?view=day&date=YYYY-MM-DD">` (server-rendered, right-clickable) — the entire `<div class="week-day-header">` is the link target per the v0.10.24 ship (the v0.10.23 partial-wrap was insufficient — the user direction 2026-08-21 said "the entire header as a button"; the today badge is INSIDE the `<a>`, the standalone "Day view" button from the week view action bar is REMOVED). See `docs/M3.5-FIELD-OPS.md` §6 Task #16 closeout entry for the full story. See `app/src/__tests__/v2-m3-5-week-day-header-link.test.ts` for the 16 lock-in tests (4 §s: §1 link wiring, §2 header structure, §3 CSS, §4 standalone button removal).
   - `?highlight_entry=<id>` query param: matches cards get a `highlight` class with a 3-second yellow glow (`@keyframes highlight-pulse`); the inline `<script>` removes the class after 3.1s + scrolls the card into view
 - `docs/M3.5-FIELD-OPS.md` — §12.1 + §12.2 + §12.5 updated with the implementation notes + the §12.6 deferred note (12.3 + 12.4)
 - `app/src/__tests__/v2-m3-5-extendable-week-view.test.ts` — **NEW**, 22 tests
