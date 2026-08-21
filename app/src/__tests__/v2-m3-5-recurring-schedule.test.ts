@@ -365,11 +365,11 @@ describe('M3.5 §12.3 / §6 Task #12 — version bump', () => {
     // + ensureMeteredItem on subscription.created + recordSeatAddEvent
     // on team-invite accept + 4 new /api/billing/* routes).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.34');
+    expect(packageJson.version).toBe('0.10.35');
   });
 
-  it('the H7d.8 closeout chain test extends to 0.10.33', () => {
-    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.34/);
+  it('the H7d.8 closeout chain test extends to 0.10.35', () => {
+    expect(VERSION_CHAIN_TEST).toMatch(/0\.10\.35/);
   });
 });
 
