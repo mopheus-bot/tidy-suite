@@ -1319,8 +1319,10 @@ function renderWeekView(opts: {
     return `
       <div class="week-day-column ${isToday ? 'week-day-today' : ''}" data-entity-week-day="${escapeAttr(isoDateUtc(date.getTime()))}" data-drop-target="1" data-day-ms="${date.getTime()}">
         <div class="week-day-header">
-          <div class="week-day-name">${escape(DAY_NAMES[date.getUTCDay()]!)}</div>
-          <div class="week-day-date">${date.getUTCDate()}</div>
+          <a class="week-day-header-link" href="${basePath}?view=day&date=${escapeAttr(isoDateUtc(date.getTime()))}" data-week-day-link="${escapeAttr(isoDateUtc(date.getTime()))}" title="Open ${escape(DAY_NAMES[date.getUTCDay()]!)} ${date.getUTCDate()} dispatch view">
+            <div class="week-day-name">${escape(DAY_NAMES[date.getUTCDay()]!)}</div>
+            <div class="week-day-date">${date.getUTCDate()}</div>
+          </a>
           ${isToday ? '<div class="week-day-today-badge">Today</div>' : ''}
         </div>
         <div class="week-day-entries">${cards}</div>
@@ -1446,6 +1448,34 @@ function renderWeekView(opts: {
         border-bottom: 1px solid rgba(0, 0, 0, 0.10);
         background: rgba(102, 51, 153, 0.05);
         display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      }
+      /* v0.10.23 (2026-08-21) — the entire day-header is a link
+         to the day view. Wrapping the name+date in <a> keeps the
+         card-clickable inline click handlers independent (the cards
+         inside the body stay clickable for the popup + draggable
+         for the cross-day dnd). Right-click → open in new tab
+         works. Middle-click works. No JS required. The :hover
+         gives a subtle background tint + cursor: pointer. The
+         today badge stays outside the link so it stays clickable
+         as a normal child of the header. */
+      .week-day-header-link {
+        display: inline-flex; align-items: baseline; gap: 8px;
+        text-decoration: none; color: inherit;
+        border-radius: 6px;
+        padding: 2px 4px;
+        margin: -2px -4px;
+        transition: background 0.12s, color 0.12s;
+      }
+      .week-day-header-link:hover {
+        background: rgba(102, 51, 153, 0.12);
+        color: var(--primary);
+      }
+      .week-day-header-link:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      .week-day-column:hover .week-day-header-link {
+        color: var(--primary);
       }
       .week-day-name {
         font-family: ui-monospace, 'JetBrains Mono', monospace;
