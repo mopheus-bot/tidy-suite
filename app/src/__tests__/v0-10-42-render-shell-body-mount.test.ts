@@ -90,3 +90,34 @@ describe('v0.10.42 — renderShell does not dump raw CSS or JS into the body', (
     expect(bare, 'renderUpgradePromptStyles() must be wrapped in <style>...</style>').toBeNull();
   });
 });
+
+/**
+ * v0.10.42.1 (2026-08-22) — .topbar-v3 overflow-x must be `clip`,
+ * NOT `hidden`. See the v0.10.42.1 comment block in page.ts for the
+ * full spec reasoning. Short version: when an element's `overflow-x`
+ * is `hidden | scroll | auto`, the CSS spec computes the other axis
+ * as `auto` instead of the declared `visible`. So the v0.10.28
+ * `overflow-x: hidden` on the topbar (intended as a horizontal
+ * scrollbar guard) was silently turning `overflow-y: visible` into
+ * `overflow-y: auto`. That clipped the .parent-popup (position:
+ * absolute; top: 100%) to the topbar's 64px box, leaving only the
+ * .parent-popup-section strip visible inside the topbar — the
+ * 'tiny scrollable window' symptom on the topbar hover-popups.
+ *
+ * `overflow-x: clip` clips the same way for the user-visible
+ * scrollbar but does NOT establish a scroll container on the other
+ * axis, so `overflow-y: visible` stays in effect.
+ */
+describe('v0.10.42.1 — .topbar-v3 does not clip the .parent-popup vertically', () => {
+  it('.topbar-v3 uses `overflow-x: clip` (not `hidden`) so the .parent-popup can extend below the topbar', () => {
+    // The trap: a future agent copy-pastes `overflow-x: hidden` back in
+    // (it's the more familiar / better-supported value) without
+    // realizing it breaks the popup. We match the actual property
+    // declaration (with the trailing semicolon) so the comment text
+    // that mentions `overflow-x: hidden` in prose doesn't trip the
+    // test. A real declaration has the semicolon; a comment mention
+    // does not.
+    expect(PAGE_TS, '.topbar-v3 must use overflow-x: clip (real declaration)').toMatch(/\.topbar-v3\s*\{[^}]*overflow-x:\s*clip;/);
+    expect(PAGE_TS, '.topbar-v3 must NOT use overflow-x: hidden (clips the parent-popup vertically)').not.toMatch(/\.topbar-v3\s*\{[^}]*overflow-x:\s*hidden;/);
+  });
+});

@@ -7972,8 +7972,24 @@ ${appFooterCss()}
    * tabs shrink to fit; the .topbar-right has flex-shrink: 0 so
    * the 5-icon cluster stays at its 280px floor. If anything
    * still overflows (a future icon, an unanticipated wrap),
-   * overflow-x: hidden prevents the horizontal scrollbar. */
-  overflow-x: hidden;
+   * overflow-x: clip prevents the horizontal scrollbar.
+   *
+   * v0.10.42.1 (2026-08-22) — CHANGED overflow-x: hidden to
+   * overflow-x: clip. The CSS spec says: when one axis is
+   * hidden / scroll / auto, the other axis is COMPUTED as auto
+   * instead of the declared visible. So overflow-x: hidden was
+   * forcing overflow-y: auto on the topbar, which clipped the
+   * .parent-popup (position: absolute; top: 100%) to the
+   * topbar's 64px box. The popup's overflow-y: auto then gave
+   * the "tiny scrollable window" symptom — only the
+   * .parent-popup-section strip fit inside the topbar; the 10
+   * subtab items were clipped below. clip clips the same way
+   * for the user-visible scrollbar but does NOT establish a
+   * scroll container on the other axis, so overflow-y: visible
+   * stays in effect and the popup extends below the topbar as
+   * designed. Browser support: Chrome 90+, Safari 16+,
+   * Firefox 81+ — all our supported targets. */
+  overflow-x: clip;
 }
 .topbar-v3 .topbar-left {
   display: flex; align-items: center; gap: 24px; min-width: 0;
