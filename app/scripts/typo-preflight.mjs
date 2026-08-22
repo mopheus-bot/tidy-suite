@@ -86,7 +86,7 @@ const ALLOWED_FILES = new Set([
   'app/src/__tests__/typo-preflight.test.ts',
   // The git-hook template file is a copy of the preflight script and
   // intentionally contains the bare typo word in its docstring.
-  'app/scripts/typo-preflight.git-hook.example',
+  'app/scripts/pre-commit.git-hook.example',
   // The install script's docstring references the typo path so an
   // operator reading the script understands what it's guarding against.
   'app/scripts/install-git-hooks.sh',

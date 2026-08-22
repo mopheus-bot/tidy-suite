@@ -47,26 +47,32 @@ describe('typo-preflight — §1. script exists + package.json wiring', () => {
   });
 
   it('package.json has a "preflight" script entry', () => {
-    expect(PACKAGE_JSON).toMatch(/"preflight":\s*"node scripts\/typo-preflight\.mjs"/);
+    expect(PACKAGE_JSON).toMatch(
+      /"preflight":\s*"node scripts\/typo-preflight\.mjs && node scripts\/pci-guard\.mjs"/
+    );
   });
 
   it('package.json wires preflight into postinstall (catches fresh clones)', () => {
     expect(PACKAGE_JSON).toMatch(
-      /"postinstall":\s*"sh scripts\/install-git-hooks\.sh && node scripts\/typo-preflight\.mjs"/
+      /"postinstall":\s*"sh scripts\/install-git-hooks\.sh && node scripts\/typo-preflight\.mjs && node scripts\/pci-guard\.mjs"/
     );
   });
 
   it('the install-git-hooks.sh + hook example exist', () => {
     expect(existsSync(join(REPO_ROOT, 'app/scripts/install-git-hooks.sh'))).toBe(true);
-    expect(existsSync(join(REPO_ROOT, 'app/scripts/typo-preflight.git-hook.example'))).toBe(true);
+    expect(existsSync(join(REPO_ROOT, 'app/scripts/pre-commit.git-hook.example'))).toBe(true);
   });
 
   it('package.json wires preflight into pretest (runs before every pnpm test)', () => {
-    expect(PACKAGE_JSON).toMatch(/"pretest":\s*"node scripts\/typo-preflight\.mjs"/);
+    expect(PACKAGE_JSON).toMatch(
+      /"pretest":\s*"node scripts\/typo-preflight\.mjs && node scripts\/pci-guard\.mjs"/
+    );
   });
 
   it('package.json wires preflight into predeploy (runs before every pnpm deploy)', () => {
-    expect(PACKAGE_JSON).toMatch(/"predeploy":\s*"node scripts\/typo-preflight\.mjs"/);
+    expect(PACKAGE_JSON).toMatch(
+      /"predeploy":\s*"node scripts\/typo-preflight\.mjs && node scripts\/pci-guard\.mjs"/
+    );
   });
 });
 
@@ -94,7 +100,7 @@ describe('typo-preflight — §2. git pre-commit hook wiring', () => {
 
   it('the pre-commit hook is the install-git-hooks.sh output (template copy)', () => {
     const hookSrc = readFileSync(
-      join(REPO_ROOT, 'app/scripts/typo-preflight.git-hook.example'),
+      join(REPO_ROOT, 'app/scripts/pre-commit.git-hook.example'),
       'utf8'
     );
     // The hook at .git/hooks/pre-commit must be byte-identical to the
@@ -144,7 +150,7 @@ describe('typo-preflight — §3. all 6 checks present in source', () => {
     // A regression that drops any of these from the allowlist will
     // cause the guard to false-positive on legitimate content.
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/src\/__tests__\/typo-preflight\.test\.ts['"]/);
-    expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/typo-preflight\.git-hook\.example['"]/);
+    expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/pre-commit\.git-hook\.example['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]app\/scripts\/install-git-hooks\.sh['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]docs\/INDEX\.md['"]/);
     expect(PREFLIGHT_SRC).toMatch(/['"]docs\/M3\.5-FIELD-OPS\.md['"]/);

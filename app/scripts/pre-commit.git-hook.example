@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Tidy repo pre-commit guards.
+# This is the TEMPLATE. To install: copy to .git/hooks/pre-commit and chmod +x.
+# The pnpm postinstall hook does this automatically (see scripts/install-git-hooks.sh).
+#
+# Runs scripts/typo-preflight.mjs + scripts/pci-guard.mjs before every commit
+# so a typo'd path, a misspelled brand reference, or a raw-card-data leak gets caught
+# at the commit step (in addition to the postinstall + pretest + predeploy hooks).
+# Bypass with `git commit --no-verify` ONLY in an emergency.
+#
+# Each guard exits non-zero on failure — the commit is blocked.
+# Lock-in tests: app/src/__tests__/typo-preflight.test.ts + pci-guard.test.ts.
+
+cd "$(git rev-parse --show-toplevel)"
+exec node app/scripts/typo-preflight.mjs && node app/scripts/pci-guard.mjs
