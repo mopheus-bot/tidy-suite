@@ -528,7 +528,7 @@ describe('M3.5 §12.4 (2026-08-20) — route_optimizations.range_days column + r
 
 describe('M3.5 §1.6 / §6 Task #5 — version chain + package.json', () => {
   it('package.json version is at least 0.10.10 (Task #5 chain, advanced by Task #2 geocode cron to 0.10.11, then by the M3.5 schedule/dispatch rebuild to 0.10.12, then by the Optimize button `this`-binding bugfix to 0.10.13, then by the M3.5 §12.4 polish to 0.10.14, then to 0.10.15 by Task #6 photos, then to 0.10.16 by Task #7 GPS, then to 0.10.17 by Task #9.5 Team Settings, then to 0.10.18 by Task #7 Maps handoff, then to 0.10.19 by Task #12 recurring schedule, then to 0.10.20 by the cancelSeries D1 meta.changes bugfix, then to 0.10.21 by Task #8 crew app, then to 0.10.22 by the crews-as-columns fix', () => {
-    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(1[0123456789]|2[0123456789]|3[0-9]|4[01])"/);
+    expect(PACKAGE_JSON).toMatch(/"version":\s*"0\.10\.(1[0123456789]|2[0123456789]|3[0-9]|4[0-5])"/);
   });
 
   it('H7d.8 session-closeout test extends the chain to 0.10.10', () => {
