@@ -444,18 +444,26 @@ api.post('/upgrade-checkout', async (c) => {
   });
 });
 
-// Combine under /api/billing
-const billing = new Hono<AppContext>();
-billing.route('/', api);
+// =============================================================================
+// Route composition
+//
+// CRITICAL: Hono's `route()` call binds a snapshot of the sub-router's
+// routes at call time. Any `api.post/get/...` calls made AFTER the
+// `billing.route('/', api)` call are NOT visible to the parent app.
+// The 4 v4.1 PR-B routes (seat-add / seat-remove / metered-event /
+// upcoming-invoice) were previously registered AFTER the route call
+// (the original PR-B commit dropped them in between `billing.route`
+// and `export default`), which left them invisible at runtime —
+// hitting any of them produced HTTP 500 (because the request never
+// reached the handler and Hono's not-found path couldn't construct
+// a 404 in a way the Worker's Response constructor accepted).
+//
+// Fix: register ALL routes on `api` first, THEN call `billing.route('/', api)`
+// exactly once, AFTER every `api.*` registration. The composition
+// step is pinned by source-read lock-in tests below.
+// =============================================================================
 
-// =============================================================================
-// v4.1 PR-B (PRICING-V4.md §11.4, 2026-08-21) — per-seat metered
-// billing routes. The seat-add + seat-remove paths are called by
-// `routes/team.ts` (the team-invite accept path) automatically —
-// these routes exist for the /app/billing page's "manually log
-// a seat change" UI (rare; mostly admin-only adjustments) + the
-// upcoming-invoice projection.
-// =============================================================================
+// Combine under /api/billing
 
 // ---------- POST /api/billing/seat-add ----------
 // Admin-only convenience wrapper. The normal path is the team-
@@ -503,9 +511,14 @@ api.post('/seat-add', async (c) => {
     return c.json(result);
   } catch (err) {
     if (err instanceof StripeMeteredError) {
+      // StripeMeteredError carries the upstream status (503 from
+      // Stripe being down, 502 from a bad gateway, etc). Map 1:1
+      // with a sensible default of 502 (the route is the gateway
+      // between the operator and Stripe).
+      const status = err.statusCode === 503 ? 503 : 502;
       return c.json(
         { error: 'stripe_metered_error', message: err.message },
-        err.statusCode as 502 | 503 | undefined ?? 502 as 502
+        status
       );
     }
     throw err;
@@ -545,9 +558,14 @@ api.post('/seat-remove', async (c) => {
     return c.json(result);
   } catch (err) {
     if (err instanceof StripeMeteredError) {
+      // StripeMeteredError carries the upstream status (503 from
+      // Stripe being down, 502 from a bad gateway, etc). Map 1:1
+      // with a sensible default of 502 (the route is the gateway
+      // between the operator and Stripe).
+      const status = err.statusCode === 503 ? 503 : 502;
       return c.json(
         { error: 'stripe_metered_error', message: err.message },
-        err.statusCode as 502 | 503 | undefined ?? 502 as 502
+        status
       );
     }
     throw err;
@@ -616,6 +634,13 @@ api.get('/upcoming-invoice', async (c) => {
   const invoice = await getUpcomingInvoice(c.env, org.id);
   return c.json(invoice);
 });
+
+// =============================================================================
+// ROUTE COMPOSITION — MUST run AFTER every `api.*` registration above.
+// See the block comment near `route composition` for the bug this fixes.
+// =============================================================================
+const billing = new Hono<AppContext>();
+billing.route('/', api);
 
 export default billing;
 export { appBilling };
