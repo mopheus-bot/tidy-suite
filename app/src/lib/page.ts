@@ -45,16 +45,21 @@ import {
   upgradePromptModalScript,
   renderUpgradePromptStyles,
 } from './upgrade-prompt-modal';
-// v4.1 PR-C — the migration carousel component (BookingKoala /
-// Service Autopilot / Maid Central / Housecall Pro / Jobber /
-// Maidly / Google Calendar logos + the "we'll work with you"
-// promise). Mirrors the ZenMaid carousel that the prior session
-// captured in competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md §5.
-import {
-  renderPricingCarousel,
-  renderPricingCarouselScript,
-  renderPricingCarouselStyles,
-} from './pricing-carousel';
+// v4.1 PR-C (PRICING-V4.md §10, locked 2026-08-21) — the free
+// migration carousel. The carousel lives in app/public/pricing.html
+// (served by Cloudflare Pages for the /pricing URL); that static
+// file inlines the carousel HTML + CSS + JS from lib/pricing-carousel.ts
+// directly so the marketing surface has a single source of truth.
+//
+// renderShell does NOT mount the carousel. The Worker is the app
+// surface (env: signed-in / signed-out for auth), not the marketing
+// surface; showing a "Free migration from BookingKoala" carousel on
+// /app/* pages is a confusing CTA on the signed-in dashboard, and
+// caused the v0.10.41 renderShell bug where the carousel's raw CSS
+// + JS were dumped into the body as visible text (no <style>/<script>
+// wrappers around renderPricingCarouselStyles() / renderPricingCarouselScript()).
+// The helpers in lib/pricing-carousel.ts stay exported so the static
+// pricing.html can keep using them as the single source of truth.
 // v2 M2+ H0 (RBAC refactor, 2026-08-15) — the role chip + capability
 // matrix modal need the CAPABILITY_MATRIX as a static lookup. The
 // matrix is the build-time source of truth (no DB calls, no runtime
@@ -10939,10 +10944,7 @@ export function renderShell(opts: {
   ${opts.upgradePrompt ? (typeof opts.upgradePrompt === 'string'
       ? opts.upgradePrompt
       : renderUpgradePromptModal(opts.upgradePrompt)) : ''}
-  ${opts.upgradePrompt ? (renderUpgradePromptStyles() + '\n<script>' + upgradePromptModalScript() + '\n</script>') : ''}
-  ${renderPricingCarousel()}
-  ${renderPricingCarouselStyles()}
-  ${renderPricingCarouselScript()}
+  ${opts.upgradePrompt ? `<style>${renderUpgradePromptStyles()}</style><script>${upgradePromptModalScript()}</script>` : ''}
 </body>
 </html>`;
 }
