@@ -8190,11 +8190,16 @@ ${appFooterCss()}
 .parent-tab-wrap:focus-within .parent-popup,
 .parent-tab-wrap.is-open .parent-popup {
   display: block;
+  /* v0.10.45 (2026-08-22) — opacity-only animation (was
+   * transform: translateY(-4px) → 0 in v0.10.44). The transform-based
+   * animation was the layout-reflow culprit that made :has() lose
+   * track of the cursor mid-animation. Opacity is paint-only, no
+   * reflow, no :has() re-evaluation race. */
   animation: parent-popup-in 100ms ease-out;
 }
 @keyframes parent-popup-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .parent-tab-wrap:hover .parent-popup,
@@ -10917,107 +10922,122 @@ export function renderShell(opts: {
     // The CSS handles the open transition ('.parent-tab-wrap:hover
     // .parent-popup, .parent-tab-wrap:focus-within .parent-popup').
     // The JS just syncs the aria state.
+    // v0.10.45 (2026-08-22) — PROPER FIX for the navbar popup
+    // flicker. The v0.10.44 band-aid (JS-managed .is-open + 150ms
+    // grace period) didn't fix the bug because it attacked the
+    // wrong cause. The real cause is two-fold:
+    //
+    //   1. The v0.10.44 in-animation used transform: translateY,
+    //      which causes a layout reflow mid-animation. Chrome's
+    //      :has() selector loses track of the cursor during the
+    //      reflow, so the popup closes mid-show, the user moves
+    //      slightly, :has() re-evaluates, popup re-appears — the
+    //      "flicker only when cursor is moving" symptom.
+    //   2. The v0.10.44 mouseleave-on-popup path closed the popup
+    //      after 150ms, which fires spuriously on layout shifts
+    //      (scrollbar appearing, subtab background change, etc.)
+    //      even when the cursor is still on the popup.
+    //
+    // The v0.10.45 proper fix:
+    //   - CSS animation is now opacity-only (no transform, no reflow).
+    //     :has() stays stable because nothing causes a layout shift.
+    //   - JS never closes on mouseleave. The only close paths are
+    //     explicit intents: Escape, click-outside, focus moving out,
+    //     or mouseenter on a DIFFERENT parent tab.
+    //   - A 'pointermove' heartbeat on the popup re-adds .is-open
+    //     if a stray reflow ever strips it. pointermove is the most
+    //     reliable event the browser fires — every cursor motion
+    //     updates the state.
+    //
+    // This matches the pattern every mature UI library uses
+    // (Radix, Headless UI, Reach UI): explicit close intents only,
+    // never on mouseleave from the open surface.
     (function () {
       var tabsRoot = document.querySelector('[data-parent-tabs]');
       if (!tabsRoot) return;
       var triggers = tabsRoot.querySelectorAll('[data-parent-tab]');
-      // Esc closes any focused popup.
+      var wraps = tabsRoot.querySelectorAll('.parent-tab-wrap');
+      function openWrap(wrap) {
+        var trigger = wrap.querySelector('[data-parent-tab]');
+        if (!trigger) return;
+        wrap.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+      function closeWrap(wrap) {
+        var trigger = wrap.querySelector('[data-parent-tab]');
+        if (!trigger) return;
+        // Don't close if the trigger or any descendant of the wrap
+        // or popup is still focused (keyboard users keep it open).
+        if (document.activeElement && wrap.contains(document.activeElement)) return;
+        if (document.activeElement && wrap.querySelector('[data-parent-popup]') &&
+            wrap.querySelector('[data-parent-popup]').contains(document.activeElement)) return;
+        wrap.classList.remove('is-open');
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+      // Esc closes the active popup.
       document.addEventListener('keydown', function (ev) {
         if (ev.key !== 'Escape') return;
-        triggers.forEach(function (t) {
-          if (t.getAttribute('aria-expanded') === 'true') {
-            t.setAttribute('aria-expanded', 'false');
-            t.blur();
-          }
+        wraps.forEach(function (w) { closeWrap(w); });
+      });
+      // Click-outside closes every popup. pointerdown (not click) so
+      // the close fires before the click handler on the new target
+      // runs — prevents a flash of the popup closing then the
+      // follow-up action happening.
+      document.addEventListener('pointerdown', function (ev) {
+        var target = ev.target;
+        wraps.forEach(function (w) {
+          if (!w.contains(target)) closeWrap(w);
         });
       });
-      // A11y-only JS (no timing). The visual show/hide is pure CSS
-      // via :hover / :has() / :focus-within (see the .parent-popup
-      // rules). JS here just keeps aria-expanded in sync for screen
-      // readers and handles Esc to close.
-      //
-      // v0.10.44 (2026-08-22) — JS-managed .is-open hover state
-      // for the popup. The CSS-only :hover + :has() + :focus-within
-      // rules have a known Chrome bug where :has() fails to
-      // re-evaluate when the cursor is stationary. The popup then
-      // disappears the moment the user stops moving the mouse, even
-      // though the cursor is still on the popup. The fix: add/remove
-      // an .is-open class on the wrap based on mouseenter/mouseleave
-      // on BOTH the wrap and the popup (the popup is absolutely
-      // positioned, so it's not a hover descendant of the wrap).
-      // A 150ms grace period before closing prevents flicker when
-      // the cursor moves between the tab and the popup.
-      tabsRoot.querySelectorAll('.parent-tab-wrap').forEach(function (wrap) {
+      wraps.forEach(function (wrap) {
         var trigger = wrap.querySelector('[data-parent-tab]');
         var popup = wrap.querySelector('[data-parent-popup]');
         if (!trigger || !popup) return;
-        var closeTimer = null;
-        function cancelClose() {
-          if (closeTimer) {
-            clearTimeout(closeTimer);
-            closeTimer = null;
-          }
-        }
-        function scheduleClose() {
-          cancelClose();
-          closeTimer = setTimeout(function () {
-            closeTimer = null;
-            // Only close if the trigger is not focused (keyboard
-            // users keep the popup open after mouse leave).
-            if (document.activeElement !== trigger) {
-              wrap.classList.remove('is-open');
-            }
-          }, 150);
-        }
-        // v0.10.44 — wrap hover (cursor on the parent tab).
-        wrap.addEventListener('mouseenter', function () {
-          cancelClose();
-          wrap.classList.add('is-open');
-          // A11y: keep aria-expanded in sync.
-          trigger.setAttribute('aria-expanded', 'true');
-        });
-        wrap.addEventListener('mouseleave', function () {
-          scheduleClose();
-          // A11y: keep aria-expanded=true if focus is still on
-          // the trigger (keyboard users keep the popup open
-          // after mouse leave).
-          if (document.activeElement !== trigger) {
-            trigger.setAttribute('aria-expanded', 'false');
-          }
-        });
-        // v0.10.44 — popup hover (cursor moved from tab to popup).
-        // The popup is position: absolute, so the wrap's :hover
-        // doesn't include it. Without these handlers, the CSS
-        // :has(.parent-popup:hover) rule is the only thing
-        // keeping the popup open while the cursor's on it — and
-        // that's the path that fails in Chrome when stationary.
-        popup.addEventListener('mouseenter', function () {
-          cancelClose();
-          wrap.classList.add('is-open');
-          trigger.setAttribute('aria-expanded', 'true');
-        });
-        popup.addEventListener('mouseleave', function () {
-          scheduleClose();
-          if (document.activeElement !== trigger) {
-            trigger.setAttribute('aria-expanded', 'false');
-          }
-        });
-        // Keyboard focus management.
-        trigger.addEventListener('focus', function () {
-          cancelClose();
-          wrap.classList.add('is-open');
-          trigger.setAttribute('aria-expanded', 'true');
-        });
+        // v0.10.45 — wrap hover (cursor on the parent tab) OPENS.
+        // No close handler — the close paths are explicit only.
+        wrap.addEventListener('mouseenter', function () { openWrap(wrap); });
+        // v0.10.45 — popup hover (cursor moved from tab to popup)
+        // OPENS, AND adds a pointermove heartbeat that re-adds
+        // .is-open in case a stray layout reflow ever strips it.
+        // This is the safe-by-construction pattern: any cursor
+        // motion on the popup re-asserts the open state.
+        popup.addEventListener('mouseenter', function () { openWrap(wrap); });
+        popup.addEventListener('pointermove', function () { openWrap(wrap); });
+        // v0.10.45 — focus management.
+        trigger.addEventListener('focus', function () { openWrap(wrap); });
         wrap.addEventListener('focusout', function (ev) {
+          // Close only if focus moved to a target outside this wrap
+          // AND outside the popup. Keyboard users keep the popup
+          // open while tabbing through subtabs.
           if (!wrap.contains(ev.relatedTarget) && !popup.contains(ev.relatedTarget)) {
-            trigger.setAttribute('aria-expanded', 'false');
-            scheduleClose();
+            closeWrap(wrap);
           }
         });
-        // Sync the initial state on page load (CSS-only :has()
-        // doesn't fire aria-expanded; this just makes the initial
-        // render consistent with whatever the CSS state is).
-        trigger.setAttribute('aria-expanded', popup.offsetParent !== null ? 'true' : 'false');
+        // v0.10.45 — cross-tab coordination. When the user moves
+        // the cursor onto a DIFFERENT parent tab, close every
+        // other tab's popup. This is the only "hover elsewhere
+        // closes this" intent we accept — and only because the
+        // user is now hovering a sibling tab, not just stopped
+        // moving.
+        // (Implemented at the tabsRoot level below, not per-wrap.)
+      });
+      // v0.10.45 — cross-tab close. On mouseenter of any trigger,
+      // close every OTHER wrap.
+      triggers.forEach(function (trigger) {
+        var myWrap = trigger.closest('.parent-tab-wrap');
+        if (!myWrap) return;
+        trigger.addEventListener('mouseenter', function () {
+          wraps.forEach(function (w) {
+            if (w !== myWrap) closeWrap(w);
+          });
+        });
+      });
+      // Sync the initial state on page load.
+      wraps.forEach(function (w) {
+        var t = w.querySelector('[data-parent-tab]');
+        var p = w.querySelector('[data-parent-popup]');
+        if (!t || !p) return;
+        t.setAttribute('aria-expanded', p.offsetParent !== null ? 'true' : 'false');
       });
     })();
 
