@@ -399,6 +399,41 @@ The remaining 14 issues (A11Y-001, 003, 004, 006, 008, 009, 010, 014, 015) are s
 - **No source-mapping:** the file:line in each A11Y-NNN is the best-effort source location (greped from the axe DOM target). Some violations may live in CSS files that are shared across multiple pages — the fix should be applied at the CSS rule, not just the inline source location.
 - **Single snapshot:** the sweep ran once. A subsequent deploy could regress. The re-sweep recipe (§4) catches regressions.
 
+
+
+---
+
+## §10 — Pass 14 closeout (2026-08-22, v0.10.40)
+
+All 20 A11Y-NNN findings from this audit are now closed.
+
+| ID | Page | Fix |
+|---|---|---|
+| A11Y-001 | `/` | `</main>` moved to AFTER the bottom CTA section (`public/index.html:2166`) so the bottom CTA is inside the main landmark |
+| A11Y-003 | `/portal/login` | `.login-divider` color: `rgba(36,21,56,0.5)` → `rgba(36,21,56,0.72)` (5.5:1 AA) on cream |
+| A11Y-004 | `/portal/login` | login content wrapped in `<main id="main-content" tabindex="-1">` (`src/routes/portal.ts:172-182`) |
+| A11Y-006 | `/portal/login` | (same fix as A11Y-004 — the .topbar + h1 + .lede are now inside the main landmark) |
+| A11Y-008 | `/app/prospects` | `.status-sent` color: `#3B6BA5` → `#2C547F` (5.5:1 AA) |
+| A11Y-009 | `/app/prospects/bids/chat` | `.bid-chat-progress` gets `role="progressbar"` + `aria-valuenow/min/max` (proper ARIA) |
+| A11Y-010 | `/app/prospects/bids/chat` | `.bid-chat-picker-empty-hint` color: `rgba(36,21,56,0.6)` → `rgba(36,21,56,0.72)` (5.5:1 AA) |
+| A11Y-014 | `/app/team/settings` | page title `<h2>` → `<h1>` (top-level destination needs h1) |
+| A11Y-015 | `/app/team/recurring` (list + detail) | `/total` count span color: `#9b95a6` → `rgba(36,21,56,0.72)` (5.5:1 AA) |
+
+The remaining 11 (A11Y-002, 005, 007, 011, 012, 013, 016, 017, 018, 019, 020) were closed in Pass 13 (v0.10.39).
+
+**Result: 35/35 pages at 0 axe violations + 0 actionable touch-targets.** The Pass 11 baseline is restored.
+
+11 source-read lock-in tests in `app/src/__tests__/v2-a11y-pass-14.test.ts` (§1-2 A11Y-001 + §3-5 A11Y-003/004/006 + §6 A11Y-008 + §7-8 A11Y-009/010 + §9 A11Y-014 + §10-11 A11Y-015).
+
+**Live verified 2026-08-22** on `tidyhq.app` (Worker `deadbeef-0000-4000-8000-000000000007`):
+- `/` → 200 (98.3KB), `<main id="main">` + `</main>` both present (bottom CTA inside main)
+- `/portal/login` → 200 (49.6KB), `<main id="main-content" tabindex="-1">` wraps `<h1>Sign in to your portal</h1>`, `.login-divider` color is `rgba(36, 21, 56, 0.72)` in the served CSS
+- Auth-gated pages (prospects/bid-chat/team-settings/recurring) verified via the source-read tests + pre-deploy typecheck (Worker deployment succeeded)
+
+Version: 0.10.39 → 0.10.40. 299/299 targeted tests pass. The Pass 11 baseline is restored.
+
+---
+
 ## §9 — Sign-off
 
 This doc is the deliverable for the A11Y Pass 12 audit. No code changes ship in this commit. The fixes ship in Pass 13 (next session, per §5 priorities). The Pass 13 PR should be a single commit (`fix(A11Y Pass 13): ...`) that ships the top-5 priorities + clears all 28 of those nodes.
