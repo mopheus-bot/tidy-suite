@@ -132,8 +132,26 @@ describe('v4.1 PR-C — TIER_CATALOG matches the v4 numbers', () => {
     expect(PRICING_CALCULATOR_TS).toMatch(/tier: 'business'[\s\S]*?baseCents: 9900[\s\S]*?includedUsers: 12/);
   });
 
-  it('Corporate tier: $149 (14900c) base, 30 users included', () => {
-    expect(PRICING_CALCULATOR_TS).toMatch(/tier: 'corporate'[\s\S]*?baseCents: 14900[\s\S]*?includedUsers: 30/);
+  it('Corporate tier: $149 (14900c) base, 30 users included, allowOverage=true', () => {
+    expect(PRICING_CALCULATOR_TS).toMatch(/tier: 'corporate'[\s\S]*?baseCents: 14900[\s\S]*?includedUsers: 30[\s\S]*?allowOverage: true/);
+  });
+
+  it('Solo tier: allowOverage=false (hard cap with upgrade-prompt)', () => {
+    // v4.1 corrected: Solo doesn't accept the metered overage.
+    // Adding a 2nd user surfaces the upgrade-prompt to Pro.
+    expect(PRICING_CALCULATOR_TS).toMatch(/tier: 'solo'[\s\S]*?allowOverage: false/);
+  });
+
+  it('Pro tier: allowOverage=false (hard cap → upgrade to Business)', () => {
+    expect(PRICING_CALCULATOR_TS).toMatch(/tier: 'pro'[\s\S]*?allowOverage: false[\s\S]*?nextTierOnCap: 'business'/);
+  });
+
+  it('Business tier: allowOverage=false (hard cap → upgrade to Corporate)', () => {
+    expect(PRICING_CALCULATOR_TS).toMatch(/tier: 'business'[\s\S]*?allowOverage: false[\s\S]*?nextTierOnCap: 'corporate'/);
+  });
+
+  it('Corporate tier: allowOverage=true (the ONLY tier with the metered overage)', () => {
+    expect(PRICING_CALCULATOR_TS).toMatch(/tier: 'corporate'[\s\S]*?allowOverage: true/);
   });
 });
 
@@ -142,12 +160,26 @@ describe('v4.1 PR-C — calculatePrice implementation details', () => {
     expect(PRICING_CALCULATOR_TS).toMatch(/overageSeats = Math\.max\(0,\s*teamSize - entry\.includedUsers\)/);
   });
 
-  it('computes overageCents = overageSeats × perSeatCents', () => {
-    expect(PRICING_CALCULATOR_TS).toMatch(/const overageCents = overageSeats \* PRICE_CONSTANTS\.perSeatCents/);
+  it('sets overageCents = 0 on Solo/Pro/Business (over the cap means upgrade, not metered)', () => {
+    expect(PRICING_CALCULATOR_TS).toMatch(/overageCents = 0/);
+  });
+
+  it('only applies overageCents = overageSeats × perSeatCents on Corporate', () => {
+    // The Corporate-only branch of the v4.1 corrected model. The
+    // source should gate the math on entry.allowOverage before
+    // multiplying.
+    expect(PRICING_CALCULATOR_TS).toMatch(/entry\.allowOverage[\s\S]{0,200}overageCents = overageSeats \* PRICE_CONSTANTS\.perSeatCents/);
   });
 
   it('computes totalCents = baseCents + overageCents', () => {
-    expect(PRICING_CALCULATOR_TS).toMatch(/const totalCents = entry\.baseCents \+ overageCents/);
+    expect(PRICING_CALCULATOR_TS).toMatch(/const totalCents = baseCents \+ overageCents/);
+  });
+
+  it('returns needsUpgradeTo = "<next tier>" on Solo/Pro/Business past the cap', () => {
+    // The corrected v4.1 model: Solo past 1 → 'pro', Pro past 5 →
+    // 'business', Business past 12 → 'corporate'. Corporate stays
+    // null (the metered overage handles it).
+    expect(PRICING_CALCULATOR_TS).toMatch(/needsUpgradeTo = nextEntry\?\.name/);
   });
 
   it('formats totalDisplay via formatCents helper', () => {
@@ -450,23 +482,62 @@ describe('v4.1 PR-C — the marketing + billing surfaces agree on v4 numbers', (
     expect(PRICE_CONSTANTS.perSeatCents).toBe(199);
   });
 
-  it('calculatePrice returns the expected total at a representative team size', () => {
-    // Pro tier with 8 users: 5 included + 3 overage × $1.99 = $5.97 overage.
-    // Total: $49.00 + $5.97 = $54.97.
-    const result = calculatePrice({ tier: 'pro', teamSize: 8 });
-    expect(result.baseCents).toBe(4900);
-    expect(result.includedUsers).toBe(5);
-    expect(result.overageSeats).toBe(3);
-    expect(result.overageCents).toBe(597); // 3 × 199
-    expect(result.totalCents).toBe(5497); // 4900 + 597
-    expect(result.totalDisplay).toBe('$54.97');
-  });
-
-  it('calculatePrice returns just the base when teamSize ≤ includedUsers', () => {
+  it('calculatePrice returns just the base when teamSize ≤ includedUsers (no metered on Solo/Pro/Business)', () => {
+    // v4.1 corrected model: Solo/Pro/Business don't accept the
+    // metered overage. teamSize ≤ includedUsers → total = baseCents,
+    // needsUpgradeTo = null, overageCents = 0.
     const result = calculatePrice({ tier: 'pro', teamSize: 3 });
     expect(result.overageSeats).toBe(0);
     expect(result.overageCents).toBe(0);
     expect(result.totalCents).toBe(4900);
+    expect(result.needsUpgradeTo).toBe(null);
+  });
+
+  it('calculatePrice on Pro past the cap returns base + needsUpgradeTo="business" (no metered)', () => {
+    // Pro with 8 users: 5 included + 3 over. v4.1 corrected:
+    // overageCents = 0 (Pro can't metered overage), needsUpgradeTo
+    // = 'Business' (the operator must upgrade to add the 6th user).
+    const result = calculatePrice({ tier: 'pro', teamSize: 8 });
+    expect(result.baseCents).toBe(4900);
+    expect(result.includedUsers).toBe(5);
+    expect(result.overageSeats).toBe(3);
+    expect(result.overageCents).toBe(0); // no metered on Pro
+    expect(result.totalCents).toBe(4900); // base only
+    expect(result.needsUpgradeTo).toBe('Business');
+    expect(result.totalDisplay).toBe('$49.00');
+  });
+
+  it('calculatePrice on Business past the cap returns base + needsUpgradeTo="corporate"', () => {
+    const result = calculatePrice({ tier: 'business', teamSize: 15 });
+    expect(result.baseCents).toBe(9900);
+    expect(result.includedUsers).toBe(12);
+    expect(result.overageSeats).toBe(3);
+    expect(result.overageCents).toBe(0); // no metered on Business
+    expect(result.totalCents).toBe(9900);
+    expect(result.needsUpgradeTo).toBe('Corporate');
+  });
+
+  it('calculatePrice on Solo past the cap returns base + needsUpgradeTo="pro"', () => {
+    const result = calculatePrice({ tier: 'solo', teamSize: 2 });
+    expect(result.baseCents).toBe(1900);
+    expect(result.includedUsers).toBe(1);
+    expect(result.overageCents).toBe(0);
+    expect(result.totalCents).toBe(1900);
+    expect(result.needsUpgradeTo).toBe('Pro');
+  });
+
+  it('calculatePrice on Corporate past the cap applies the $1.99/seat metered overage', () => {
+    // Corporate with 35 users: 30 included + 5 over × $1.99 = $9.95.
+    // Total: $149 + $9.95 = $158.95. The ONLY tier with the
+    // metered overage path.
+    const result = calculatePrice({ tier: 'corporate', teamSize: 35 });
+    expect(result.baseCents).toBe(14900);
+    expect(result.includedUsers).toBe(30);
+    expect(result.overageSeats).toBe(5);
+    expect(result.overageCents).toBe(995); // 5 × 199
+    expect(result.totalCents).toBe(15895);
+    expect(result.totalDisplay).toBe('$158.95');
+    expect(result.needsUpgradeTo).toBe(null); // Corporate doesn't surface upgrade-prompt
   });
 
   it('calculatePrice on the Free tier returns $0 regardless of teamSize (within reason)', () => {

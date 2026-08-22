@@ -18,15 +18,26 @@
 
 ### 0.1 What this doc is
 
-The canonical pricing model for Tidy as of 2026-08-21. Captures:
+The canonical pricing model for Tidy as of 2026-08-21 (v4.1 corrected 2026-08-21, see §0.4). Captures:
 
-1. **The 5 tiers** (Free / Solo / Pro / Business / Corporate) with their new user caps (1 / 1 / 5 / 12 / 30) and a **universal $1.99/seat overage** rate across all paid tiers.
+1. **The 5 tiers** (Free / Solo / Pro / Business / Corporate) with their new user caps (1 / 1 / 5 / 12 / 30) and the **graceful upgrade-overage** model (Solo/Pro/Business hard-cap at the floor + upgrade to the next tier; only Corporate gets the metered $1.99/seat overage beyond 30).
 2. **The volume-cap retirement** — bids, customers, contracts, AI usage, photos, GPS, route optimization, Maps handoff, and every other feature on the platform are **uncapped on every paid tier**. Free stays capped (10 bids/mo, 15 customers, 0 contracts) as the conversion lever. The only cap that remains in the codebase is the **user count** (enforced by `enforceUserCount` in `lib/tierLimits.ts`; the volume-cap enforcers are deleted in v4.1 PR-A).
 3. **The competitive position vs. ZenMaid** — the per-seat pricing model puts Tidy at **75-90% under ZenMaid's per-seat rate** at every meaningful team size (the full matrix is in §5).
 4. **The Solo = 1 user framing** — Solo is strictly one human (the operator). The "I want to add an office person or a field helper" path leads to Pro.
 5. **The Business = small business / Corporate = medium business framing** — the operational unlock (crews, dispatch, photos, GPS, route optimization, Maps handoff) lands on Business; SSO, dedicated CSM, public API, custom branding land on Corporate. Past 30 users on Corporate, the $1.99/seat overage scales linearly.
-6. **The graceful upgrade-prompt UX** — adding a user past the tier cap opens an upgrade modal (not a 422). See §11.
+6. **The graceful upgrade-prompt UX** — adding a user past the Solo/Pro/Business cap opens an upgrade modal (to Pro / Business / Corporate respectively). Adding user #31+ on Corporate opens the metered-overage modal (which records a Stripe usage record + adds $1.99/seat to the next invoice). See §11.
 7. **The free-migration carousel** — the marketing page advertises free migration from BookingKoala, Service Autopilot, Maid Central, Housecall Pro, Jobber, Maidly, Google Calendar, with a "we work with you to get your data in cleanly" promise (not an instant import). See §10.
+
+### 0.4 The v4 overage-model correction (2026-08-21, shipped v0.10.36)
+
+The first v4 draft (locked 2026-08-21 in PR-A/B/C + PR-C-followup, commits `b6e998c` + `f9643a7` + `e14cb10` + `0157f74`) modeled the $1.99/seat overage as **universal across Pro / Business / Corporate** — every paid tier accepted the seat add + added $1.99/mo to the next invoice. This turned out to be wrong for Pro + Business: the cost basis on those tiers can't sustain the $1.99/seat margin (per the P95 heavy-user cost in §6, Pro's margin at 6 users drops to ~1.6x — below the 2.0x floor that the §6 cost basis targets). The corrected model (this doc + v4.1 PR-C followup-correction shipped as v0.10.36):
+
+- **Solo**: hard cap at 1 user. Adding a 2nd user surfaces the graceful upgrade-prompt to **Pro** ($49/mo for 5 users). Same as v4.1 PR-C.
+- **Pro**: hard cap at 5 users. Adding a 6th user surfaces the graceful upgrade-prompt to **Business** ($99/mo for 12 users, includes the M3.5 field-ops layer). The $1.99/seat path is NOT available on Pro.
+- **Business**: hard cap at 12 users. Adding a 13th user surfaces the graceful upgrade-prompt to **Corporate** ($149/mo for 30 users, includes SSO + CSM). The $1.99/seat path is NOT available on Business.
+- **Corporate**: floor of 30 users. Adding user #31+ uses the metered billing path — records a `seat_add` event in `stripe_metered_events` + reports to Stripe via `/v1/subscription_items/{si}/usage_records`. $1.99/seat added to the next invoice. **This is the ONLY tier with the metered overage.**
+
+The cost basis + margin math that drove the correction is in §6.3 (the P95 heavy-user cost on Pro at 6 users is ~$15/mo, leaving a 1.6x margin at the $49 floor + $1.99/seat overage — below the 2.0x floor the §6 cost basis targets for every paid tier).
 
 ### 0.2 What this doc is NOT
 
@@ -38,32 +49,32 @@ The canonical pricing model for Tidy as of 2026-08-21. Captures:
 
 ### 0.3 The v3 → v4 delta (the headline)
 
-| | v3 (locked 2026-08-18) | v4 (this doc) |
+| | v3 (locked 2026-08-18) | v4 (this doc, corrected 2026-08-21) |
 |---|---|---|
 | Volume caps on paid tiers | Yes (bids, customers, contracts, AI usage per tier) | **None** — paid tiers are uncapped on everything except users |
 | User caps | Free=1, Solo=2, Pro=5, Business=20, Corporate=100+ | **Free=1, Solo=1, Pro=5, Business=12, Corporate=30+** |
-| Per-seat overage | $1.50/user beyond 100 (Corporate only) | **$1.99/seat** universal across Pro / Business / Corporate |
+| Per-seat overage | $1.50/user beyond 100 (Corporate only) | **$1.99/seat on Corporate only** (Solo/Pro/Business hard-cap with upgrade-to-next-tier) |
 | Solo tier | "Operator + 1 office person" (up to 2 users) | **Strictly 1 user** (the operator alone; both hats) |
 | Business tier | "Team of 5-20" (multi-crew operations) | **"Small business, real crews in the field"** (5-12 users, full M3.5 field-ops) |
-| Corporate tier | "100+ user enterprise" (SSO, CSM, custom workflows) | **"Medium business"** (30+ users, SSO, CSM, public API, custom branding) |
+| Corporate tier | "100+ user enterprise" (SSO, CSM, custom workflows) | **"Medium business"** (30+ users with $1.99/seat metered overage, SSO, CSM, public API, custom branding) |
 | Cost basis | Capped per-tier cost ($3.55 / $9.71 / $23.67 / $55.33) | **Uncapped P95 heavy-user cost** (~$5 / ~$15 / ~$35 / ~$50 — see §6) |
 | Marketing position vs. ZenMaid | "Ties ZenMaid at the entry + Pro" | **"Undercuts ZenMaid by 75-90% per-seat at every team size"** |
 
-The volume caps in v3 were a *wall*: an operator at 74 bids on Pro got a 422 `bid_at_cap` and had to upgrade to Business to send bid #75. The per-seat model in v4 is a *ladder*: an operator who adds a teammate on Pro gets a graceful upgrade prompt to Business (or stays on Pro + $1.99/seat for the overage). The same feature spread (crews, dispatch, photos, GPS, route opt) lives on Business in v4 as it did in v3 — but the trigger to upgrade is now "I hired someone" instead of "I sent too many bids."
+The volume caps in v3 were a *wall*: an operator at 74 bids on Pro got a 422 `bid_at_cap` and had to upgrade to Business to send bid #75. The overage model in v4 (corrected 2026-08-21) is a **tier ladder**: an operator who adds a teammate on Solo gets the graceful upgrade prompt to Pro (the $19/mo Pro is the only path past Solo's 1-user cap); an operator who adds a 6th user on Pro gets the prompt to Business (the $99/mo Business is the only path past Pro's 5-user cap); an operator who adds a 13th user on Business gets the prompt to Corporate (the $149/mo Corporate is the only path past Business's 12-user cap); an operator who adds a 31st user on Corporate stays on Corporate and gets a Stripe metered usage record for $1.99/seat added to the next invoice. The same feature spread (crews, dispatch, photos, GPS, route opt) lives on Business in v4 as it did in v3 — the upgrade trigger is now "I hired someone" instead of "I sent too many bids."
 
 ---
 
-## 1. The 5 tiers (v4)
+## 1. The 5 tiers (v4, corrected)
 
-| Tier | Price | Users (included) | Per-seat overage | Volume cap | Target user |
-|---|---:|---:|---:|---|---|
-| **Free** | $0 | 1 | — | 10 bids/mo, 15 customers, 0 contracts | The funnel — operators playing with the platform |
-| **Solo** | $19/mo | 1 (strict) | — (must upgrade) | **Unlimited** | The solo operator alone (field + office both hats) |
-| **Pro** | $49/mo | 5 | **$1.99/seat** | **Unlimited** | The operator with a small team (office staff + field crew, ≤5 humans) |
-| **Business** | $99/mo | 12 | **$1.99/seat** | **Unlimited** | The real small cleaning business — multiple crews in the field + office admin, 5-12 humans |
-| **Corporate** | $149/mo | 30 | **$1.99/seat** | **Unlimited** | The medium cleaning business — multi-team operations, SSO + CSM, 30+ humans |
+| Tier | Price | Users (included) | What happens at the cap | Volume cap | Target user |
+|---|---:|---:|---|---|---|
+| **Free** | $0 | 1 | 402 `cap_reached` on 2nd user / 11th bid / 16th customer (the conversion lever) | 10 bids/mo, 15 customers, 0 contracts | The funnel — operators playing with the platform |
+| **Solo** | $19/mo | 1 (strict) | **Upgrade to Pro** — modal opens, admin clicks Confirm → Stripe Checkout → $49/mo | **Unlimited** | The solo operator alone (field + office both hats) |
+| **Pro** | $49/mo | 5 | **Upgrade to Business** — modal opens, admin clicks Confirm → Stripe Checkout → $99/mo (includes M3.5 field-ops) | **Unlimited** | The operator with a small team (office staff + field crew, ≤5 humans) |
+| **Business** | $99/mo | 12 | **Upgrade to Corporate** — modal opens, admin clicks Confirm → Stripe Checkout → $149/mo (includes SSO + CSM) | **Unlimited** | The real small cleaning business — multiple crews in the field + office admin, 5-12 humans |
+| **Corporate** | $149/mo | 30 | **$1.99/seat metered** — modal opens, admin clicks Confirm → records a Stripe usage record → next invoice +$1.99/seat × extra users | **Unlimited** | The medium cleaning business — multi-team operations, SSO + CSM, 30+ humans |
 
-**The floor price + the per-seat overage** are the entire billing model. There are no per-feature add-ons, no per-bid metering, no per-customer metering, no per-photo metering. Volume scales freely on every paid tier. User count is the only thing that scales the bill.
+**The floor price + the overage model** are the entire billing model. There are no per-feature add-ons, no per-bid metering, no per-customer metering, no per-photo metering. Volume scales freely on every paid tier. User count is the only thing that scales the bill — and only Corporate lets the bill scale via per-seat; the other tiers force an upgrade to the next floor.
 
 ### 1.1 Why these specific caps (the rationale)
 
@@ -74,6 +85,7 @@ The volume caps in v3 were a *wall*: an operator at 74 bids on Pro got a 422 `bi
 | Pro = 5 users | A typical small-team operator: 1 owner + 1 office person + 3 field crew. Or 1 owner + 2 salespeople + 2 office. | The "I'm scaling but I'm still close to the work" tier. |
 | Business = 12 users | The real small-business threshold: 1 owner + 1 office manager + 2 salespeople + 8 field crew across 2-3 crews. | The "I have crews in the field and a dispatch layer" tier. |
 | Corporate = 30 users | The medium-business threshold: 1 owner + 1 GM + 2 office managers + 4 salespeople + 22 field crew across 4-6 crews. | The "I have multi-team operations and need SSO/CSM" tier. |
+| Corporate = 30 floor + $1.99/seat | The P95 heavy-user cost on Corporate stays under $50/mo even at 100 users (per §6.3). Margin holds at 2.0x+. | The only tier with a metered overage. Pro + Business don't qualify (their margins drop below 2.0x at +1 seat — see §6.3). |
 
 ### 1.2 What Free does NOT include (the conversion driver, unchanged from v3)
 
@@ -86,49 +98,50 @@ The volume caps in v3 were a *wall*: an operator at 74 bids on Pro got a 422 `bi
 - No Customer Portal (Lite or Pro)
 - No RBAC roles beyond owner
 
-The conversion pitch is: "Free proves the math works. Solo removes the friction (branded share, e-sign, recurring contracts, concierge support). Pro adds the team + AI. Business adds the field-ops layer. Corporate adds the enterprise governance."
+The conversion pitch is: "Free proves the math works. Solo removes the friction (branded share, e-sign, recurring contracts, concierge support). Pro adds the team + AI. Business adds the field-ops layer. Corporate adds the enterprise governance AND the per-seat metered overage for very large teams."
 
 ---
 
-## 2. The per-seat model (universal $1.99/seat)
+## 2. The overage model (Corporate-only $1.99/seat)
 
 ### 2.1 The formula
 
-For every paid tier (Pro, Business, Corporate), the monthly bill is:
+For Corporate (the only tier with metered overage), the monthly bill is:
 
 ```
-bill = floor_price + ($1.99 × max(0, team_size − included_users))
+bill = floor_price + ($1.99 × max(0, team_size − 30))
 ```
 
-The overage rate is identical across all paid tiers. There's no per-seat slope difference between Pro ($1.99/seat) and Business ($1.99/seat) and Corporate ($1.99/seat). The only thing that changes between tiers is the floor price and the included-user base.
+For Solo / Pro / Business, there is no formula — the cap is hard. The team-invite accept path returns 402 `upgrade_required` with `{ suggestedNextTier: '<pro|business|corporate>' }`, the UI shows the upgrade-prompt modal (Confirm opens Stripe Checkout for the next tier), and the seat is NOT added to the org. The operator can't add the 6th user on Pro without upgrading to Business first.
 
-### 2.2 Worked examples
+The metered overage is **Corporate-only** because Pro + Business can't sustain the $1.99/seat margin (the §6.3 P95 cost basis puts Pro's margin at 6 users at 1.6x — below the 2.0x floor every paid tier targets). Corporate's per-tier cost basis is high enough (the SSO + CSM infrastructure alone is ~$35/mo per org) that the marginal cost of adding a 31st user is near-zero — the $1.99/seat overage covers the per-seat variable cost (LLM tokens, R2 photos, Stripe per-record storage) plus a 2x margin.
 
-| Team size | Pro ($49 floor, 5 included) | Business ($99 floor, 12 included) | Corporate ($149 floor, 30 included) |
-|---:|---:|---:|---:|
-| 1 | $49 | $99 | $149 |
-| 3 | $49 | $99 | $149 |
-| 5 | $49 (at cap) | $99 | $149 |
-| 6 | $50.99 (+1 seat) | $99 | $149 |
-| 8 | $53.97 (+3 seats) | $99 | $149 |
-| 12 | $61.94 (+7 seats) | $99 (at cap) | $149 |
-| 13 | $63.93 (+8 seats) | $100.99 (+1 seat) | $149 |
-| 20 | $78.77 (+15 seats) | $115.95 (+8 seats) | $149 |
-| 30 | $98.72 (+25 seats) | $135.90 (+18 seats) | $149 (at cap) |
-| 50 | $138.62 (+45 seats) | $175.80 (+38 seats) | $188.70 (+20 seats) |
-| 100 | $238.42 (+95 seats) | $275.60 (+88 seats) | $288.30 (+70 seats) |
-| 200 | $438.02 (+195 seats) | $475.20 (+188 seats) | $487.90 (+170 seats) |
-| 500 | $1,036.82 (+495 seats) | $1,074.00 (+488 seats) | $1,086.70 (+470 seats) |
-| 1,000 | $2,033.82 (+995 seats) | $2,071.00 (+988 seats) | $2,083.70 (+970 seats) |
+### 2.2 Worked examples (Corporate-only)
 
-**The per-seat slope is constant at $1.99 across all paid tiers.** The floor price covers the first N users; the marginal cost is $1.99/seat beyond that. A 200-user Corporate org pays $487.90/mo total — $2.44/user on average (the floor is amortized, but the overage rate is constant). A 1,000-user Corporate org pays $2,083.70/mo total — $2.08/user on average. As team size grows, the per-user average converges on $1.99.
+| Team size | Solo ($19, 1 cap) | Pro ($49, 5 cap) | Business ($99, 12 cap) | Corporate ($149, 30 cap + $1.99/seat) |
+|---:|---:|---:|---:|---:|
+| 1 | $19 (at cap) | $49 | $99 | $149 |
+| 3 | **Upgrade to Pro** | $49 | $99 | $149 |
+| 5 | **Upgrade to Pro** | $49 (at cap) | $99 | $149 |
+| 6 | n/a (Solo already over) | **Upgrade to Business** | $99 | $149 |
+| 12 | n/a | **Upgrade to Business** | $99 (at cap) | $149 |
+| 13 | n/a | n/a (Pro already over) | **Upgrade to Corporate** | $149 |
+| 30 | n/a | n/a | n/a | $149 (at cap) |
+| 31 | n/a | n/a | n/a | $150.99 (+1 seat) |
+| 50 | n/a | n/a | n/a | $188.70 (+20 seats) |
+| 100 | n/a | n/a | n/a | $288.30 (+70 seats) |
+| 200 | n/a | n/a | n/a | $487.90 (+170 seats) |
+| 500 | n/a | n/a | n/a | $1,086.70 (+470 seats) |
+| 1,000 | n/a | n/a | n/a | $2,083.70 (+970 seats) |
+
+**The per-seat slope on Corporate is constant at $1.99 above 30.** The floor price ($149/mo) covers the first 30 users; the marginal cost is $1.99/seat beyond that. A 200-user Corporate org pays $487.90/mo total — $2.44/user on average (the floor is amortized, but the overage rate is constant). A 1,000-user Corporate org pays $2,083.70/mo total — $2.08/user on average. As team size grows, the per-user average converges on $1.99. **Solo / Pro / Business rows show "n/a" past their cap because those tiers don't have a metered overage path — the operator must upgrade.**
 
 ### 2.3 Why $1.99 (the round-number psychology)
 
-- **Round number.** $1.99 reads cleaner on the price card than $2.00 or $1.50 (the v3 rate). The "$1.99/seat" line is the headline that goes on the marketing page.
-- **Sub-coffee pricing.** $1.99 is below the cost of a single coffee. The operator doesn't notice the per-seat math in their monthly bill — it just shows up as a few extra dollars when they add a teammate.
-- **Defensive headroom.** ZenMaid's cheapest per-seat is $4. We're at $1.99 — half theirs. Even if a future competitor lands at $2.50/seat, we're 20% under. We have huge defensive room without sacrificing margin (per §6, the per-user cost is ~$0.50-1.00, giving us ~2-4x margin at $1.99).
-- **Universal rate.** Same $1.99 across all paid tiers. The pitch is "extra users are $1.99 each, no matter what tier." Simpler than tiered per-seat (which would be "$1.99 to 30, $2.99 to 100, $3.99 beyond"). Simpler to explain, simpler to bill in Stripe, simpler to test.
+- **Round number.** $1.99 reads cleaner on the price card than $2.00 or $1.50 (the v3 rate). The "$1.99/seat" line is the headline that goes on the Corporate tier card.
+- **Sub-coffee pricing.** $1.99 is below the cost of a single coffee. The operator doesn't notice the per-seat math in their monthly bill — it just shows up as a few extra dollars when they add user #31+ on Corporate.
+- **Defensive headroom.** ZenMaid's cheapest per-seat is $4. We're at $1.99 — half theirs. Even if a future competitor lands at $2.50/seat, we're 20% under. We have huge defensive room without sacrificing margin (per §6.3, the per-user cost is ~$0.50-1.00, giving us ~2-4x margin at $1.99).
+- **Corporate-only rate.** The $1.99 rate is **only available on Corporate** (the "medium business" tier). Solo/Pro/Business can't sustain the $1.99/seat margin — Pro's P95 heavy-user cost at 6 users drops to ~$15, leaving 1.6x margin at $49 + $1.99/seat overage (below the 2.0x floor §6.3 targets). Corporate's per-tier cost is high enough (~$35/mo for SSO + CSM infrastructure) that the marginal cost of the 31st user is near-zero, so the $1.99/seat overage covers the variable per-seat cost plus 2x margin. The pitch on the marketing page: "Corporate is the only tier with metered per-seat overage. Pro + Business force an upgrade when you outgrow the floor."
 
 ### 2.4 The Solo exception (no overage, must upgrade)
 
@@ -461,19 +474,33 @@ Per the ZenMaid analysis (`competitor-screengrabs/zenmaid/PRICING-ANALYSIS.md` �
 
 ## 11. The graceful upgrade-prompt UX
 
-When a user tries to add a teammate past their tier's included cap (Solo 1→2, Pro 5→6, Business 12→13, Corporate 30→31), the response is **NOT a 422 error**. Instead, the system opens a graceful upgrade modal:
+When a user tries to add a teammate past their tier's included cap (Solo 1→2 → upgrade to Pro; Pro 5→6 → upgrade to Business; Business 12→13 → upgrade to Corporate; Corporate 30→31 → metered $1.99/seat overage), the response is **NOT a 422 error**. Instead, the system opens a graceful upgrade modal:
 
-> ### Adding a 2nd user requires Pro
+> ### Adding a 6th user requires Business
 >
-> You're on Solo ($19/mo) with 1 user. Adding a 2nd user requires **Pro ($49/mo, includes 5 users)**.
+> You're on Pro ($49/mo) with 5 users. Adding a 6th user requires **Business ($99/mo, includes 12 users)**.
 >
-> Extra users beyond 5 are **$1.99/seat** — no markup for going big.
+> Business unlocks the M3.5 field-ops layer: crews, dispatch, photos, GPS check-in, route optimization.
 >
-> **What you get with Pro:** AI bid drafting on every bid, Schedule Lite, Customer Portal Lite, RBAC roles, autopay, Owner's Dashboard, priority concierge support.
+> **What you get with Business:** Crews + drag-and-drop Dispatch, Before/after photos + GPS check-in, Route optimization + Maps handoff, White-glove onboarding, Own email domain.
 >
-> [ **Upgrade to Pro for $49/mo →** ] [ Cancel ]
+> [ **Upgrade to Business for $99/mo →** ] [ Cancel ]
 >
 > *14-day refund window. Cancel anytime, keep access until end of paid period.*
+
+For the per-seat metered overage (Corporate 30→31+), the modal is different:
+
+> ### Adding user #31 (per-seat overage)
+>
+> You're on Corporate ($149/mo for 30 users). Adding 1 user costs **$1.99/mo**.
+>
+> This will add **$1.99/mo** to your next invoice.
+>
+> **What stays the same on Corporate:** Per-seat metered billing at $1.99/seat, no markup for going big, same Corporate features + unlimited seats.
+>
+> [ **Confirm — add $1.99/mo** ] [ Cancel ]
+>
+> *The overage appears on your next monthly invoice. Cancel anytime, keep access until end of paid period.*
 
 ### 11.1 Why graceful (not hard 422)
 

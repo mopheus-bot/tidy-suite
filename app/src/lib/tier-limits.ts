@@ -96,32 +96,40 @@ export type TierCap = {
 export const TIER_CAPS: Record<Tier, TierCap> = {
   // Free keeps the v3 caps (10 bids/mo + 15 customers + 1 user) — the
   // conversion lever. A Free operator who hits 10 bids/mo sees the
-  // 402 `cap_reached` toast and upgrades to Solo for $19.
+  // 402 `upgrade_required` toast and upgrades to Solo for $19.
   free: { bidsPerMonth: 10, customersLifetime: 15, usersLifetime: 1 },
 
   // Solo (v4): 1 user (strict), uncapped bids + customers. The
   // `Solo` name literally means solo — the operator does everything
   // alone (field + office both hats). Adding a 2nd user surfaces the
   // graceful upgrade-prompt to Pro (v4.1 PR-C ships the modal).
+  // v4.1 correction: NO per-seat overage. Solo hard-caps at 1 user.
   solo: { bidsPerMonth: null, customersLifetime: null, usersLifetime: 1 },
 
   // Pro (v4): 5 users, uncapped bids + customers. Includes AI drafting
   // on every bid + Schedule Lite + Customer Portal Lite + RBAC
   // manager/accountant/viewer roles (the v4 feature reallocation
   // moved these up from Business).
+  // v4.1 correction: NO per-seat overage. Pro hard-caps at 5 users;
+  // the 6th user requires upgrade to Business.
   pro: { bidsPerMonth: null, customersLifetime: null, usersLifetime: 5 },
 
   // Business (v4): 12 users, uncapped bids + customers. The "small
   // business" tier — includes the M3.5 field-ops layer (crews,
   // dispatch, photos, GPS, route opt, Maps handoff) + white-glove
   // onboarding + own email domain + Schedule Pro.
+  // v4.1 correction: NO per-seat overage. Business hard-caps at
+  // 12 users; the 13th user requires upgrade to Corporate.
   business: { bidsPerMonth: null, customersLifetime: null, usersLifetime: 12 },
 
   // Corporate (v4): 30 users (the floor, was 100 in v3), uncapped
   // bids + customers. The "medium business" tier — multi-team
   // operations, SSO (OIDC + SAML), dedicated CSM, public API,
-  // custom branding. Beyond 30 users, $1.99/seat overage via Stripe
-  // metered billing (v4.1 PR-B).
+  // custom branding. v4.1: Corporate is the ONLY tier with the
+  // metered $1.99/seat overage (lib/stripe-metered.ts). The
+  // stripe_metered_events table records seat_add / seat_remove
+  // events; Stripe aggregates them via the metered subscription
+  // item. The overage is billed on the next invoice.
   corporate: { bidsPerMonth: null, customersLifetime: null, usersLifetime: 30 },
 };
 
@@ -225,10 +233,19 @@ export async function countResource(
  *   if (!capResponse.allowed) return c.json(capResponse.response, 402);
  *   // ... continue with the insert
  *
- * The 402 response shape is `{ error: 'cap_reached', message,
- * resource, current, limit, tier }`. The UI surfaces this as
- * "You've used X of Y <resource> on the <tier> tier. Upgrade to
- * add more."
+ * The 402 response shape is `{ error: 'upgrade_required', message,
+ * resource, current, limit, tier, suggestedNextTier }`. The UI
+ * surfaces this as "You've used X of Y <resource> on the <tier>
+ * tier. Upgrade to <suggestedNextTier> to add more." + opens the
+ * upgrade-prompt modal with `data-next-tier` set to
+ * `suggestedNextTier` (per PRICING-V4 §0.4 + §11).
+ *
+ * v4.1 change: the error code changed from `cap_reached` to
+ * `upgrade_required` (more accurate — the cap is hard, the
+ * operator MUST upgrade). The response now includes
+ * `suggestedNextTier` so the UI knows which transition to open
+ * (Solo→Pro, Pro→Business, Business→Corporate for `users`; Free→Solo
+ * for `bids` and `customers` which are Free-only caps in v4).
  *
  * v4 change: the bids + customers cap checks on paid tiers
  * return `{ allowed: true }` immediately (the cap is `null`,
@@ -251,20 +268,61 @@ export async function enforceTierCap(
   resource: CappedResource,
 ): Promise<
   | { allowed: true }
-  | { allowed: false; response: { error: 'cap_reached'; message: string; resource: CappedResource; current: number; limit: number; tier: Tier } }
+  | {
+      allowed: false;
+      response: {
+        error: 'upgrade_required';
+        message: string;
+        resource: CappedResource;
+        current: number;
+        limit: number;
+        tier: Tier;
+        /**
+         * The tier the operator must upgrade to in order to add
+         * another user. Maps to the `data-next-tier` attribute on
+         * the upgrade-prompt modal trigger. Only set on the `users`
+         * resource; `bids` + `customers` caps (Free only in v4) get
+         * `suggestedNextTier: 'solo'` as a default — the marketing
+         * page shows the upgrade nudge.
+         *
+         * For the `users` resource: solo→'pro', pro→'business',
+         * business→'corporate'. Corporate is exempt (the overage
+         * path is metered $1.99/seat — see PRICING-V4 §0.4).
+         */
+        suggestedNextTier: Tier;
+      };
+    }
 > {
   const cap = await getTierCapForResource(db, orgId, tier, resource);
   if (cap.unlimited) return { allowed: true };
   if (cap.remaining <= 0) {
+    // v4.1: when the resource is `users`, suggest the SPECIFIC next
+    // tier per the corrected overage model (Solo/Pro/Business
+    // hard-cap with upgrade). For `bids` and `customers` caps (Free
+    // only in v4), the suggested tier is Solo (the cheapest
+    // upgrade from Free that removes the cap).
+    const suggestedNextTier: Tier =
+      resource === 'users'
+        ? tier === 'solo'
+          ? 'pro'
+          : tier === 'pro'
+            ? 'business'
+            : tier === 'business'
+              ? 'corporate'
+              : 'pro' // Corporate's user cap is hit via the metered overage, not this path; default to pro for safety
+        : tier === 'free'
+          ? 'solo'
+          : tier;
     return {
       allowed: false,
       response: {
-        error: 'cap_reached',
-        message: `You've used all ${cap.limit} ${resource} on the ${tier} tier. Upgrade to add more.`,
+        error: 'upgrade_required',
+        message: `You've used all ${cap.limit} ${resource} on the ${tier} tier. Upgrade to ${suggestedNextTier} to add more.`,
         resource,
         current: cap.current,
         limit: cap.limit,
         tier,
+        suggestedNextTier,
       },
     };
   }

@@ -1,18 +1,36 @@
 /**
- * v2 PRICING-V4 spec doc lock-in tests (2026-08-21).
+ * v2 PRICING-V4 spec doc lock-in tests (2026-08-21; corrected
+ * 2026-08-21 per the overage-model revision — see PRICING-V4 §0.4).
  *
  * PRICING-V4 is a docs-only PR that creates `docs/PRICING-V4.md` to
  * supersede DESIGN.md §6 (the v3 pricing revision from 2026-08-18) as
- * the canonical pricing doc. No code changes, no version bump (per
- * the 2026-08-21 docs-only branch precedent: hygiene-collapse,
- * UX-DESKTOP-MOBILE-SPLIT), no deploy.
+ * the canonical pricing doc. The 2026-08-21 correction updates the
+ * overage model from "universal across Pro/Business/Corporate" to
+ * "Corporate-only; Solo/Pro/Business force upgrade". The public
+ * pricing.html rebuild (v4.1 PR-C followup, v0.10.35) plus the
+ * static-HTML correction (v0.10.36, this PR) plumb the new model
+ * end-to-end.
  *
  * The v4 spec locks: 5 tiers with new user caps (Free=1, Solo=1, Pro=5,
- * Business=12, Corporate=30), universal $1.99/seat overage, uncapped
+ * Business=12, Corporate=30), Corporate-only $1.99/seat overage
+ * (Solo/Pro/Business hard-cap with upgrade-prompt instead), uncapped
  * volume on every paid tier, the Business = small business /
  * Corporate = medium business framing, the graceful upgrade-prompt UX,
  * and the free-migration carousel. Implementation ships as v4.1 PR-A
- * (drop volume caps) + PR-B (Stripe metered billing) + PR-C (marketing
+ * (drop volume caps) + PR-B (Stripe metered billing, Corporate-only)
+ * + PR-C (marketing page rebuild + the upgrade-prompt + the migration
+ * carousel) + PR-C followup correction (v0.10.36 — the tier-gate
+ * enforcement in `lib/stripe-metered.ts` + `lib/tier-limits.ts`).
+ *
+ * Test pinning: this file asserts the spec doc structure (15 numbered
+ * sections + the Sign-off + the §0.4 correction block + the v4.1
+ * overage-model language). Code-level locks live in:
+ *   - `v2-pricing-v4-pr-c.test.ts` (lib exports + calculatePrice)
+ *   - `v2-pricing-v4-pr-b.test.ts` (stripe-metered exports +
+ *     tierAllowsOverage predicate)
+ *   - `v2-pricing-v4-page-rebuild.test.ts` (static HTML v4 numbers)
+ *   - `v2-pricing-v4-overage-gating.test.ts` (the team-invite accept
+ *     hook + the /api/billing/seat-add 400 gate)
  * page rebuild); annual pricing deferred to v4.2.
  *
  * The ZenMaid benchmark in PRICING-V4 §5 shows Tidy undercuts ZenMaid
@@ -59,9 +77,9 @@ describe('PRICING-V4 §1 — The 5 tiers', () => {
   it('locks the new user caps: Free=1, Solo=1, Pro=5, Business=12, Corporate=30', () => {
     expect(PRICING_V4).toMatch(/\*\*Free\*\*\s*\|\s*\$0\s*\|\s*1\s*\|/);
     expect(PRICING_V4).toMatch(/\*\*Solo\*\*\s*\|\s*\$19\/mo\s*\|\s*1 \(strict\)/);
-    expect(PRICING_V4).toMatch(/\*\*Pro\*\*\s*\|\s*\$49\/mo\s*\|\s*5\s*\|\s*\*\*\$1\.99\/seat\*\*/);
-    expect(PRICING_V4).toMatch(/\*\*Business\*\*\s*\|\s*\$99\/mo\s*\|\s*12\s*\|\s*\*\*\$1\.99\/seat\*\*/);
-    expect(PRICING_V4).toMatch(/\*\*Corporate\*\*\s*\|\s*\$149\/mo\s*\|\s*30\s*\|\s*\*\*\$1\.99\/seat\*\*/);
+    expect(PRICING_V4).toMatch(/\*\*Pro\*\*\s*\|\s*\$49\/mo\s*\|\s*5\s*\|\s*\*\*Upgrade to Business\*\*/);
+    expect(PRICING_V4).toMatch(/\*\*Business\*\*\s*\|\s*\$99\/mo\s*\|\s*12\s*\|\s*\*\*Upgrade to Corporate\*\*/);
+    expect(PRICING_V4).toMatch(/\*\*Corporate\*\*\s*\|\s*\$149\/mo\s*\|\s*30\s*\|\s*\*\*\$1\.99\/seat metered\*\*/);
   });
 
   it('explains why Solo is strictly 1 user', () => {
@@ -84,12 +102,12 @@ describe('PRICING-V4 §1 — The 5 tiers', () => {
 });
 
 describe('PRICING-V4 §2 — The per-seat model', () => {
-  it('locks $1.99/seat as the universal overage rate across all paid tiers', () => {
-    expect(PRICING_V4).toMatch(/bill = floor_price \+ \(\$1\.99 × max\(0, team_size − included_users\)\)/);
+  it('locks $1.99/seat as the Corporate-only metered overage (Solo/Pro/Business force upgrade)', () => {
+    expect(PRICING_V4).toMatch(/For Corporate.*the monthly bill is[\s\S]*bill = floor_price \+ \(\$1\.99 × max\(0, team_size − 30\)\)/);
   });
 
-  it('explains why $1.99 (round number, sub-coffee, defensive headroom, universal rate)', () => {
-    expect(PRICING_V4).toMatch(/### 2\.3 Why \$1\.99.*Round number.*Sub-coffee pricing.*Defensive headroom.*Universal rate/s);
+  it('explains why $1.99 (round number, sub-coffee, defensive headroom, Corporate-only rate)', () => {
+    expect(PRICING_V4).toMatch(/### 2\.3 Why \$1\.99.*Round number.*Sub-coffee pricing.*Defensive headroom.*Corporate-only rate/s);
   });
 
   it('Solo has no overage — must upgrade to Pro to add a 2nd user', () => {
@@ -257,7 +275,7 @@ describe('PRICING-V4 §13 — Implementation plan', () => {
 describe('PRICING-V4 — the 14 sections + the Sign-off', () => {
   it('has all 14 numbered sections in order', () => {
     expect(PRICING_V4).toMatch(/^## 1\. The 5 tiers/m);
-    expect(PRICING_V4).toMatch(/^## 2\. The per-seat model/m);
+    expect(PRICING_V4).toMatch(/^## 2\. The overage model/m);
     expect(PRICING_V4).toMatch(/^## 3\. The Solo = 1 user framing/m);
     expect(PRICING_V4).toMatch(/^## 4\. The Business = small business \/ Corporate = medium business framing/m);
     expect(PRICING_V4).toMatch(/^## 5\. The ZenMaid benchmark/m);

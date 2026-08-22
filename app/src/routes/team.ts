@@ -710,7 +710,25 @@ publicInvites.post('/:token/accept', requireAuth, async (c) => {
   // truth; the Stripe report is best-effort (never blocks the
   // seat add). Idempotent on (orgId, memberId) so a retried
   // request can't double-count.
-  await recordSeatAddEvent(c.env, invite.orgId, memberId);
+  //
+  // v4.1 correction (2026-08-21): the metered overage is
+  // Corporate-only (Solo/Pro/Business force an upgrade to the
+  // next tier — see PRICING-V4 §0.4). The
+  // `enforceTierCap('users')` check above already returned 402
+  // for Solo/Pro/Business at the cap, so we only reach this
+  // line for Corporate at/over the cap. The
+  // `recordSeatAddEvent` function also has a defense-in-depth
+  // v4.1 gate that returns `tier_does_not_allow_overage` if a
+  // non-Corporate org reaches it (e.g. via the admin
+  // `/api/billing/seat-add` route). We log + ignore that result
+  // here because the team-invite accept path is gated on tier
+  // + cap, and the gate result means "the operator somehow got
+  // past both checks" — which is a bug we want to surface, not
+  // a user-facing failure.
+  const seatResult = await recordSeatAddEvent(c.env, invite.orgId, memberId);
+  if (seatResult.ok === false) {
+    console.error('[team-invite-accept] recordSeatAddEvent gate blocked:', seatResult);
+  }
 
   return c.json(
     {

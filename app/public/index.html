@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#F8F4ED" media="(prefers-color-scheme: light)" />
 
   <title>TidySuite — Built for the modern cleaning business.</title>
-  <meta name="description" content="TidySuite is the modern janitorial business OS — built for cleaning companies with teams, customers, and contracts. Per-seat pricing: Solo $19/mo (1 user), Pro $49/mo (5 users), Business $99/mo (12 users), Corporate $149/mo (30 users). $1.99 per extra seat on every paid tier. Uncapped bids, customers, contracts. 75-90% under ZenMaid per-seat. Free tier: 10 bids/mo, 15 customers, forever. 14-day trial. No card needed." />
+  <meta name="description" content="TidySuite is the modern janitorial business OS — built for cleaning companies with teams, customers, and contracts. Per-seat pricing: Solo $19/mo (1 user), Pro $49/mo (5 users), Business $99/mo (12 users), Corporate $149/mo (30 users, the only tier with metered $1.99/seat overage). Solo/Pro/Business hard-cap and force an upgrade to the next floor. Uncapped bids, customers, contracts. 75-90% under ZenMaid per-seat. Free tier: 10 bids/mo, 15 customers, forever. 14-day trial. No card needed." />
 
   <link rel="canonical" href="https://tidyhq.app/" />
 
@@ -60,9 +60,9 @@
     "offers": [
       { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "$0. 1 user, 10 bids/mo, 15 customers (lifetime). Forever." },
       { "@type": "Offer", "name": "Solo", "price": "19", "priceCurrency": "USD", "description": "$19/mo. 1 user (strict). Unlimited bids, customers, contracts. Branded share links. Native e-sign on every bid." },
-      { "@type": "Offer", "name": "Pro", "price": "49", "priceCurrency": "USD", "description": "$49/mo. Up to 5 users ($1.99 per extra seat). Unlimited volume. AI drafting on every bid. Schedule Lite. Customer Portal Lite. Autopay." },
-      { "@type": "Offer", "name": "Business", "price": "99", "priceCurrency": "USD", "description": "$99/mo. Up to 12 users ($1.99 per extra seat). Unlimited volume. Crews + dispatch. Photos. GPS. Route optimization. White-glove onboarding." },
-      { "@type": "Offer", "name": "Corporate", "price": "149", "priceCurrency": "USD", "description": "$149/mo. Up to 30 users ($1.99 per extra seat). Unlimited volume. OIDC + SAML SSO. Customer Portal Pro. Custom branding. Public API. Dedicated CSM." }
+      { "@type": "Offer", "name": "Pro", "price": "49", "priceCurrency": "USD", "description": "$49/mo. Up to 5 users. Adding a 6th user forces an upgrade to Business — no metered per-seat path on Pro." },
+      { "@type": "Offer", "name": "Business", "price": "99", "priceCurrency": "USD", "description": "$99/mo. Up to 12 users. Adding a 13th user forces an upgrade to Corporate — no metered per-seat path on Business." },
+      { "@type": "Offer", "name": "Corporate", "price": "149", "priceCurrency": "USD", "description": "$149/mo. Up to 30 users included. Beyond 30, $1.99/seat metered (the only tier with the metered per-seat overage)." }
     ]
   }
   </script>
@@ -1655,7 +1655,7 @@
             </div>
             <div>
               <div class="hero-stat-num">$149</div>
-              <div class="hero-stat-label">Corporate, $1.99/seat over included</div>
+              <div class="hero-stat-label">Corporate, $1.99/seat metered (the only tier with per-seat overage)</div>
             </div>
           </div>
         </div>
@@ -1974,10 +1974,10 @@
           <div class="price-card reveal">
             <div class="price-tier">Solo</div>
             <div class="price-amount"><span class="num">$19</span><span class="per">/mo</span></div>
-            <div class="price-annual">$1.99 per extra seat</div>
+            <div class="price-annual">$1.99/seat overage isn't available on Solo — upgrade to Pro for a 2nd user</div>
             <ul class="price-features">
               <li><strong>1 user</strong> (strict) · 1 Team · 1 price profile</li>
-              <li><strong>Unlimited bids, customers, contracts</strong></li>
+              <li>Unlimited bids, customers, contracts</li>
               <li>E-sign (1 per signed bid) + branded share links</li>
               <li>Concierge support (M–F)</li>
             </ul>
@@ -1986,7 +1986,7 @@
           <div class="price-card featured reveal">
             <div class="price-tier">Pro</div>
             <div class="price-amount"><span class="num">$49</span><span class="per">/mo</span></div>
-            <div class="price-annual">$1.99 per extra seat</div>
+            <div class="price-annual">Upgrade to Business for a 6th user (no metered overage on Pro)</div>
             <ul class="price-features">
               <li><strong>Up to 5 users</strong> · 1 Team · 3 price profiles</li>
               <li>Unlimited bids, customers, contracts</li>
@@ -1999,7 +1999,7 @@
           <div class="price-card reveal">
             <div class="price-tier">Business</div>
             <div class="price-amount"><span class="num">$99</span><span class="per">/mo</span></div>
-            <div class="price-annual">$1.99 per extra seat</div>
+            <div class="price-annual">Upgrade to Corporate for a 13th user (no metered overage on Business)</div>
             <ul class="price-features">
               <li><strong>Up to 12 users</strong> · 1–5 Teams · 20 price profiles</li>
               <li>Unlimited bids, customers, contracts</li>
@@ -2026,7 +2026,7 @@
             <thead>
               <tr>
                 <th>Feature</th>
-                <th class="featured-col"><span class="col-tier">TidySuite</span><span class="col-price">$19 → $149/mo + $1.99/seat</span></th>
+                <th class="featured-col"><span class="col-tier">TidySuite</span><span class="col-price">$19 → $149/mo · Corporate adds $1.99/seat</span></th>
                 <th>Jobber<br><span class="col-price">$29 → $499+/mo + $29/user</span></th>
                 <th>Housecall Pro<br><span class="col-price">$59 → $299+/mo</span></th>
                 <th>ZenMaid<br><span class="col-price">$19 → $169+/mo</span></th>
@@ -2044,13 +2044,13 @@
               <tr><td>Branded share link + view tracking</td><td class="cell-yes">✓ (every paid tier)</td><td class="cell-yes">Limited</td><td class="cell-yes">Limited</td><td class="cell-yes">✓</td></tr>
               <tr><td>Dispatch + crew management</td><td class="cell-yes">✓ (Business+)</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td><td class="cell-yes">✓</td></tr>
               <tr><td>Public API</td><td class="cell-yes">✓ (Corporate)</td><td class="cell-no">Limited</td><td class="cell-no">Limited</td><td class="cell-no">—</td></tr>
-              <tr><td>Per-user overage</td><td class="cell-yes"><strong>$1.99/seat, every paid tier</strong></td><td class="cell-no">$29/user add-on</td><td class="cell-no">Per-seat pricing</td><td class="cell-no">Per-seat pricing</td></tr>
+              <tr><td>Per-user overage</td><td class="cell-yes"><strong>Corporate only · $1.99/seat (Solo/Pro/Business hard-cap)</strong></td><td class="cell-no">$29/user add-on</td><td class="cell-no">Per-seat pricing</td><td class="cell-no">Per-seat pricing</td></tr>
               <tr><td>Starting price</td><td class="cell-num"><strong>$19/mo</strong></td><td class="cell-num">$29/mo</td><td class="cell-num">$59/mo</td><td class="cell-num">$19/mo</td></tr>
               <tr><td>Mid-tier price (Pro/equivalent)</td><td class="cell-num"><strong>$49/mo</strong></td><td class="cell-num">$169/mo</td><td class="cell-num">$149/mo</td><td class="cell-num">$39/mo</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="pricing-footnote" style="margin-top: 16px;">Competitor pricing from public sources (Aug 2026). <strong>75-90% under ZenMaid per-seat at every team size.</strong> TidySuite ships RBAC, customer portal, email preview, real-time, notifications, and AI on every plan. Undercuts Housecall Essentials by 54% and Jobber Grow by 59% at the Pro tier. Tidy doesn't add a markup for going big — $1.99/seat, linear, no bulk discount.</p>
+        <p class="pricing-footnote" style="margin-top: 16px;">Competitor pricing from public sources (Aug 2026). <strong>75-90% under ZenMaid per-seat at every team size.</strong> TidySuite ships RBAC, customer portal, email preview, real-time, notifications, and AI on every plan. Undercuts Housecall Essentials by 54% and Jobber Grow by 59% at the Pro tier. The metered per-seat overage is Corporate-only ($1.99/seat beyond 30) — Solo/Pro/Business hard-cap and force an upgrade to the next floor.</p>
       </div>
     </section>
 
@@ -2127,7 +2127,7 @@
           </details>
           <details class="faq-item">
             <summary class="faq-question">How does the $1.99/seat overage work? <span class="faq-icon" aria-hidden="true"></span></summary>
-            <div class="faq-answer">The $149/mo Corporate floor covers the first 30 users. Beyond 30, every additional user is exactly $1.99/mo — linear, no bulk discount, on every paid tier (Solo has no overage; upgrade to Pro to add a 2nd user). A 50-user Corporate org pays $149 + 20 × $1.99 = $188.80/mo. A 1,000-user Corporate org pays $149 + 970 × $1.99 = $2,079.30/mo, or $2.08/user average. The per-seat rate is the headline differentiator versus Jobber's $29/user add-on and ZenMaid's $4-24/seat pricing — Tidy doesn't add a markup for going big.</div>
+            <div class="faq-answer">The <strong>$1.99/seat metered overage is Corporate-only</strong>. Solo (1 user), Pro (5 users), and Business (12 users) hard-cap at their included floor — adding a 2nd user on Solo surfaces the upgrade-prompt to Pro ($49/mo for 5 users); adding a 6th on Pro surfaces the prompt to Business ($99/mo for 12 users); adding a 13th on Business surfaces the prompt to Corporate ($149/mo for 30 users). On Corporate, adding user #31+ uses the Stripe metered billing path — recorded in <code>stripe_metered_events</code>, reported via <code>/v1/subscription_items/{si}/usage_records</code> with <code>action: 'increment'</code>. A 50-user Corporate org pays $149 + 20 × $1.99 = $188.80/mo. A 1,000-user Corporate org pays $149 + 970 × $1.99 = $2,083.30/mo, or $2.08/user average. Solo/Pro/Business operators can NOT add seats via the metered path — they must upgrade to the next floor.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-question">What if I need more contracts than my tier allows? <span class="faq-icon" aria-hidden="true"></span></summary>
