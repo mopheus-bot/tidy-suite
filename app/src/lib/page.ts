@@ -8164,18 +8164,31 @@ ${appFooterCss()}
   outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
   outline-offset: 2px;
 }
-/* Instant show/hide. No JS timer. The :has() clause keeps the
- * popup visible when the cursor's ON the popup (the popup is
- * position: absolute, so the wrap's :hover doesn't include the
- * popup). Three triggers, three states:
+/* Instant show/hide. No JS timer for the CSS-only path. The :has()
+ * clause keeps the popup visible when the cursor's ON the popup
+ * (the popup is position: absolute, so the wrap's :hover doesn't
+ * include the popup). Three triggers, three states:
  *   - wrap :hover           → tab-focused
  *   - wrap:has(popup:hover) → cursor on popup (subtabs clickable)
  *   - wrap:focus-within      → keyboard focus
- * With this, hovering all three tabs in quick succession closes
- * the old popup instantly when the cursor leaves — no overlap. */
+ *
+ * v0.10.44 (2026-08-22) — Added .parent-tab-wrap.is-open
+ * .parent-popup as a fourth trigger. The CSS-only :hover +
+ * :has() + :focus-within path has a known Chrome bug where :has()
+ * fails to re-evaluate when the cursor is stationary — the popup
+ * then disappears the moment the user stops moving the mouse,
+ * even though the cursor is still on the popup. The fix is in
+ * the IIFE below: JS adds/removes .is-open on the wrap based
+ * on mouseenter/mouseleave on BOTH the wrap and the popup, with
+ * a 150ms grace period before closing to prevent flicker. The
+ * CSS :hover + :has() + :focus-within rules above stay as a
+ * fallback for the brief window between SSR and the IIFE running
+ * (and for the JS-disabled case). See the v0.10.44 test file
+ * for the source-read lock-in checks. */
 .parent-tab-wrap:hover .parent-popup,
 .parent-tab-wrap:has(.parent-popup:hover) .parent-popup,
-.parent-tab-wrap:focus-within .parent-popup {
+.parent-tab-wrap:focus-within .parent-popup,
+.parent-tab-wrap.is-open .parent-popup {
   display: block;
   animation: parent-popup-in 100ms ease-out;
 }
@@ -10922,27 +10935,83 @@ export function renderShell(opts: {
       // via :hover / :has() / :focus-within (see the .parent-popup
       // rules). JS here just keeps aria-expanded in sync for screen
       // readers and handles Esc to close.
+      //
+      // v0.10.44 (2026-08-22) — JS-managed .is-open hover state
+      // for the popup. The CSS-only :hover + :has() + :focus-within
+      // rules have a known Chrome bug where :has() fails to
+      // re-evaluate when the cursor is stationary. The popup then
+      // disappears the moment the user stops moving the mouse, even
+      // though the cursor is still on the popup. The fix: add/remove
+      // an .is-open class on the wrap based on mouseenter/mouseleave
+      // on BOTH the wrap and the popup (the popup is absolutely
+      // positioned, so it's not a hover descendant of the wrap).
+      // A 150ms grace period before closing prevents flicker when
+      // the cursor moves between the tab and the popup.
       tabsRoot.querySelectorAll('.parent-tab-wrap').forEach(function (wrap) {
         var trigger = wrap.querySelector('[data-parent-tab]');
         var popup = wrap.querySelector('[data-parent-popup]');
         if (!trigger || !popup) return;
-        // Track hover + focus for screen-reader aria-expanded state.
+        var closeTimer = null;
+        function cancelClose() {
+          if (closeTimer) {
+            clearTimeout(closeTimer);
+            closeTimer = null;
+          }
+        }
+        function scheduleClose() {
+          cancelClose();
+          closeTimer = setTimeout(function () {
+            closeTimer = null;
+            // Only close if the trigger is not focused (keyboard
+            // users keep the popup open after mouse leave).
+            if (document.activeElement !== trigger) {
+              wrap.classList.remove('is-open');
+            }
+          }, 150);
+        }
+        // v0.10.44 — wrap hover (cursor on the parent tab).
         wrap.addEventListener('mouseenter', function () {
+          cancelClose();
+          wrap.classList.add('is-open');
+          // A11y: keep aria-expanded in sync.
           trigger.setAttribute('aria-expanded', 'true');
         });
         wrap.addEventListener('mouseleave', function () {
-          // Keep aria-expanded=true if focus is still on the trigger
-          // (keyboard users keep the popup open after mouse leave).
+          scheduleClose();
+          // A11y: keep aria-expanded=true if focus is still on
+          // the trigger (keyboard users keep the popup open
+          // after mouse leave).
           if (document.activeElement !== trigger) {
             trigger.setAttribute('aria-expanded', 'false');
           }
         });
+        // v0.10.44 — popup hover (cursor moved from tab to popup).
+        // The popup is position: absolute, so the wrap's :hover
+        // doesn't include it. Without these handlers, the CSS
+        // :has(.parent-popup:hover) rule is the only thing
+        // keeping the popup open while the cursor's on it — and
+        // that's the path that fails in Chrome when stationary.
+        popup.addEventListener('mouseenter', function () {
+          cancelClose();
+          wrap.classList.add('is-open');
+          trigger.setAttribute('aria-expanded', 'true');
+        });
+        popup.addEventListener('mouseleave', function () {
+          scheduleClose();
+          if (document.activeElement !== trigger) {
+            trigger.setAttribute('aria-expanded', 'false');
+          }
+        });
+        // Keyboard focus management.
         trigger.addEventListener('focus', function () {
+          cancelClose();
+          wrap.classList.add('is-open');
           trigger.setAttribute('aria-expanded', 'true');
         });
         wrap.addEventListener('focusout', function (ev) {
           if (!wrap.contains(ev.relatedTarget) && !popup.contains(ev.relatedTarget)) {
             trigger.setAttribute('aria-expanded', 'false');
+            scheduleClose();
           }
         });
         // Sync the initial state on page load (CSS-only :has()
