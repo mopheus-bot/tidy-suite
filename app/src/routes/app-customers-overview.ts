@@ -149,8 +149,8 @@ appCustomersOverview.get('/', async (c) => {
         <p class="page-sub">The section home for active client relationships. ${escape(String(totalCustomers))} customer${totalCustomers === 1 ? '' : 's'}.</p>
       </div>
       <div class="action-bar">
-        <a class="dash-empty-cta" href="/app/customers/list?new=1">+ Add customer</a>
-        <a class="dash-btn-ghost" href="/app/customers/list">View all customers</a>
+        <a class="dash-empty-cta" href="/app/customers/list?new=1">+ Add Customer</a>
+        <a class="dash-btn-ghost" href="/app/customers/list">View All Customers</a>
       </div>
     </div>
 

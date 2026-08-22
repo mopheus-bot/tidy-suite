@@ -7270,6 +7270,49 @@ input[type="date"].form-search,
   outline-offset: 3px;
 }
 
+/* v0.10.43 (2026-08-22) — Dark-context overrides for the page-head
+ * action-bar buttons (Prospects / Customers / Team overview pages).
+ * The base .dash-empty-cta + .dash-btn-ghost rules were designed for
+ * CREAM card surfaces (lavender pill on cream, dark text on cream).
+ * When used inside .page-head on a dark page, the base styles were
+ * nearly invisible — the lavender pill dissolved into the dark
+ * purple background and the ghost button's --ink text (#241538,
+ * dark purple) was the same color as the page itself. These
+ * overrides flip the colors for the dark-context: filled brand
+ * purple with cream text on the CTA, light text + light border on
+ * the ghost. Specificity beats the .dash-empty-cta !important
+ * rules because the page-head prefix adds an additional class. */
+.page-head .dash-empty-cta {
+  background: var(--primary) !important;
+  color: var(--on-primary) !important;
+  border-color: var(--primary) !important;
+  box-shadow:
+    0 0 0 0 rgba(102, 51, 153, 0),
+    0 4px 12px rgba(102, 51, 153, 0.32) !important;
+  text-shadow: none !important;
+}
+.page-head .dash-empty-cta:hover {
+  background: var(--primary-deep) !important;
+  border-color: var(--primary-deep) !important;
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 4px rgba(102, 51, 153, 0.16),
+    0 6px 16px rgba(102, 51, 153, 0.42) !important;
+}
+.page-head .dash-empty-cta:active {
+  transform: translateY(0);
+}
+.page-head .dash-btn-ghost {
+  background: transparent;
+  color: var(--paper);
+  border-color: rgba(245, 239, 230, 0.28);
+}
+.page-head .dash-btn-ghost:hover {
+  background: rgba(245, 239, 230, 0.06);
+  border-color: rgba(245, 239, 230, 0.45);
+  color: var(--paper);
+}
+
 /* Responsive: stack on mobile, 2-col on tablet. Phase B v2
    switched to a free-form grid; each widget's column span comes
    from its data-widget-size attribute (see .dash-grid-v2 above).

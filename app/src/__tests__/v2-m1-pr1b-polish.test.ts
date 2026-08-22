@@ -76,14 +76,16 @@ describe('Customers Overview has 4 .icon-circle elements (v2-M1.PR1b)', () => {
 describe('Customers Overview page-head uses the dashboard buttons (v2-M1.PR1b)', () => {
   const src = readSrc(CUSTOMERS_OVERVIEW);
 
-  it('+ Add customer uses .dash-empty-cta (lavender-pill, NOT .btn-primary)', () => {
-    expect(src).toMatch(/<a class="dash-empty-cta" href="\/app\/customers\/list\?new=1">\+\s*Add customer<\/a>/);
-    expect(src).not.toMatch(/<a class="btn btn-primary" href="\/app\/customers\/list\?new=1">\+\s*Add customer<\/a>/);
+  it('+ Add Customer uses .dash-empty-cta (lavender-pill, NOT .btn-primary)', () => {
+    // v0.10.43 — Camel Case (Title Case per the 2026-08-22 UI cleanup).
+    expect(src).toMatch(/<a class="dash-empty-cta" href="\/app\/customers\/list\?new=1">\+\s*Add Customer<\/a>/);
+    expect(src).not.toMatch(/<a class="btn btn-primary" href="\/app\/customers\/list\?new=1">\+\s*Add Customer<\/a>/);
   });
 
-  it('View all customers uses .dash-btn-ghost (NOT .btn)', () => {
-    expect(src).toMatch(/<a class="dash-btn-ghost" href="\/app\/customers\/list">View all customers<\/a>/);
-    expect(src).not.toMatch(/<a class="btn" href="\/app\/customers\/list">View all customers<\/a>/);
+  it('View All Customers uses .dash-btn-ghost (NOT .btn)', () => {
+    // v0.10.43 — Camel Case.
+    expect(src).toMatch(/<a class="dash-btn-ghost" href="\/app\/customers\/list">View All Customers<\/a>/);
+    expect(src).not.toMatch(/<a class="btn" href="\/app\/customers\/list">View All Customers<\/a>/);
   });
 });
 

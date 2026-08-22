@@ -90,21 +90,24 @@ describe('Team Overview has 4 .icon-circle elements (v2-M1.PR1c)', () => {
 describe('Team Overview page-head uses the dashboard buttons (v2-M1.PR1c)', () => {
   const src = readSrc(TEAM_OVERVIEW);
 
-  it('+ Invite teammate uses .dash-empty-cta (lavender-pill, NOT .btn-primary)', () => {
+  it('+ Invite Teammate uses .dash-empty-cta (lavender-pill, NOT .btn-primary)', () => {
     // v2 M3.5 (2026-08-19) — the deep-link token flipped from
     // `?invite=1` (which the entity-popup infra silently ignored,
     // so the popup never opened) to `?invite=new` (the canonical
     // "open create mode" token the infra recognizes). The CTA
     // visual stayed .dash-empty-cta (the PR1c lavender-pill swap
     // is unchanged).
-    expect(src).toMatch(/<a class="dash-empty-cta" href="\/app\/team\/roster\?invite=new">\+\s*Invite teammate<\/a>/);
-    expect(src).not.toMatch(/<a class="dash-empty-cta" href="\/app\/team\/roster\?invite=1">\+\s*Invite teammate<\/a>/);
-    expect(src).not.toMatch(/<a class="btn btn-primary" href="\/app\/team\/roster\?invite=new">\+\s*Invite teammate<\/a>/);
+    // v0.10.43 (2026-08-22) — Camel Case (Title Case per the
+    // 2026-08-22 UI cleanup): "Invite Teammate" not "Invite teammate".
+    expect(src).toMatch(/<a class="dash-empty-cta" href="\/app\/team\/roster\?invite=new">\+\s*Invite Teammate<\/a>/);
+    expect(src).not.toMatch(/<a class="dash-empty-cta" href="\/app\/team\/roster\?invite=1">\+\s*Invite Teammate<\/a>/);
+    expect(src).not.toMatch(/<a class="btn btn-primary" href="\/app\/team\/roster\?invite=new">\+\s*Invite Teammate<\/a>/);
   });
 
-  it('View roster uses .dash-btn-ghost (NOT .btn)', () => {
-    expect(src).toMatch(/<a class="dash-btn-ghost" href="\/app\/team\/roster">View roster<\/a>/);
-    expect(src).not.toMatch(/<a class="btn" href="\/app\/team\/roster">View roster<\/a>/);
+  it('View Roster uses .dash-btn-ghost (NOT .btn)', () => {
+    // v0.10.43 (2026-08-22) — Camel Case.
+    expect(src).toMatch(/<a class="dash-btn-ghost" href="\/app\/team\/roster">View Roster<\/a>/);
+    expect(src).not.toMatch(/<a class="btn" href="\/app\/team\/roster">View Roster<\/a>/);
   });
 });
 
