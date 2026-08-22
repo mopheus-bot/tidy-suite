@@ -568,6 +568,13 @@
       "when": 1787280000000,
       "tag": "0081_migration_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "6",
+      "when": 1787290000000,
+      "tag": "0082_usage_events_schedule_entry_created",
+      "breakpoints": true
     }
   ]
 }

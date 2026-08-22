@@ -632,7 +632,27 @@ schedule.patch('/entries/:id', async (c) => {
     );
   }
 
-  return c.json({ ok: true }, 200);
+  return c.json(
+    {
+      ok: true,
+      // M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time warning. The
+      // overlap check (above) is a HARD BLOCK; this warning is a
+      // SOFT WARNING surfaced alongside the successful update.
+      // The operator can ignore it (Assign anyway) or call back
+      // with `suggestedStartAt` (Push to next slot). null = no
+      // warning (no previous job, or buildings not yet geocoded).
+      //
+      // Fixed in v0.10.41: the pre-fix response shape was just
+      // `{ ok: true }` — the M3.5 PR 4 spec returned the warning
+      // but the implementation never wired it. The dispatch dnd's
+      // "Push to next slot" handler reads `res.travelTimeWarning`
+      // from the PATCH response (see app/src/routes/app-schedule.ts
+      // handleDrop), so without this field the soft-warning UX
+      // has been a silent no-op since v0.10.9.
+      travelTimeWarning,
+    },
+    200
+  );
 });
 
 // =============================================================================
@@ -650,19 +670,14 @@ schedule.delete('/entries/:id', async (c) => {
     .update(schema.scheduleEntries)
     .set({ status: 'cancelled', updatedAt: new Date() })
     .where(and(eq(schema.scheduleEntries.orgId, org.id), eq(schema.scheduleEntries.id, id)));
-  return c.json(
-    {
-      ok: true,
-      // M3.5 (M3.5-FIELD-OPS.md §1.2) — travel-time warning. The
-      // overlap check (above) is a HARD BLOCK; this warning is a
-      // SOFT WARNING surfaced alongside the successful update.
-      // The operator can ignore it (Assign anyway) or call back
-      // with `suggestedStartAt` (Push to next slot). null = no
-      // warning (no previous job, or buildings not yet geocoded).
-      travelTimeWarning,
-    },
-    200
-  );
+  // Note: cancellation is a single status flip — there's no overlap
+  // check, no travel-time recomputation, no PATCH-shape response.
+  // The previous (pre-v0.10.41) response tried to include a
+  // `travelTimeWarning` field that was never declared in this
+  // handler's scope; tsc surfaced it as TS18004. Dropping the
+  // bogus field keeps the DELETE response shape honest: just
+  // `{ ok: true }` like the create handler.
+  return c.json({ ok: true }, 200);
 });
 
 // =============================================================================

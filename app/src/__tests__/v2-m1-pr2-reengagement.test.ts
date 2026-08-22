@@ -89,13 +89,18 @@ describe('PR2.0 — file + URL rename', () => {
     expect(idx).toMatch(/app\.get\(['"]\/app\/prospects\/lost['"][\s\S]{0,200}navRedirect[\s\S]{0,80}\/app\/prospects\/reengagement['"]/);
   });
 
-  it('the V0 /app/lost-bids 301 is REMOVED (URL never live in prod)', () => {
+  it('301 redirect: /app/lost-bids → /app/prospects/reengagement (A11Y-011, Pass 13, 2026-08-22)', () => {
+    // A11Y-011 (Pass 13, v0.10.39): /app/lost-bids 301s to
+    // /app/prospects/reengagement. The V3 IA never wired the 301,
+    // so the URL fell through to Hono's notFound which returned
+    // raw JSON with no <html lang> + no <main> + no <h1> (4 axe
+    // rules per page). Pass 13 added the redirect; this test
+    // pins its presence (a future agent that deletes it regresses
+    // A11Y-011).
     const idx = readSrc(INDEX_TS);
-    // The 301 was removed in v2 M1 PR2 to keep the launch state
-    // clean. Tidy hasn't launched; the V0 /app/lost-bids URL was
-    // never live in production, so the redirect was dead weight.
-    // The index.ts should NOT have a 301 for /app/lost-bids.
-    expect(idx).not.toMatch(/app\.get\(['"]\/app\/lost-bids['"]/);
+    expect(idx).toMatch(
+      /app\.get\(['"]\/app\/lost-bids['"][\s\S]{0,200}navRedirect[\s\S]{0,80}\/app\/prospects\/reengagement['"]/
+    );
   });
 
   it('the V2 /app/pipeline/lost 301 is REMOVED (URL never live in prod)', () => {

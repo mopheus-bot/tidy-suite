@@ -60,7 +60,16 @@ export type UsageEventType =
   // page + security review. Both score 0 in the trial health
   // calc — they're security-relevant, not engagement signals.
   | 'sso_login'
-  | 'sso_login_failed';
+  | 'sso_login_failed'
+  // M3.5 PR 2 (2026-08-19) — fired by `POST /api/bids/:id/schedule`
+  // (the "Move to schedule" action) AFTER the customer + contract +
+  // schedule_entry writes succeed. The PR shipped the event
+  // string in routes/bids.ts:2416 but the type + the SQLite
+  // CHECK constraint both omitted it — every Move-to-schedule
+  // action since v0.10.9 has been silently dropping this
+  // telemetry insert at the DB layer. Fixed in v0.10.41.
+  // Scores 0 — informational, not engagement.
+  | 'schedule_entry_created';
 
 /** Points awarded per event type. Tuned so a meaningful journey scores 50+. */
 const POINTS: Record<UsageEventType, number> = {
@@ -104,6 +113,10 @@ const POINTS: Record<UsageEventType, number> = {
   // Score 0 — these are security-relevant, not engagement signals.
   sso_login: 0,
   sso_login_failed: 0,
+  // M3.5 PR 2 (2026-08-19) — Move-to-schedule telemetry. Score 0 —
+  // informational, not an engagement signal. The activity log
+  // surfaces it for the operator.
+  schedule_entry_created: 0,
 };
 
 export type TrialHealth = {
