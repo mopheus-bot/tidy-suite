@@ -196,8 +196,8 @@ appTeamOverview.get('/', async (c) => {
         <p class="page-sub">The section home for people + timekeeping + dispatch. ${escape(String(totalActive))} active member${totalActive === 1 ? '' : 's'}.</p>
       </div>
       <div class="action-bar">
-        <a class="dash-empty-cta" href="/app/team/roster?invite=new">+ Invite teammate</a>
-        <a class="dash-btn-ghost" href="/app/team/roster">View roster</a>
+        <a class="dash-empty-cta" href="/app/team/roster?invite=new">+ Invite Teammate</a>
+        <a class="dash-btn-ghost" href="/app/team/roster">View Roster</a>
       </div>
     </div>
 

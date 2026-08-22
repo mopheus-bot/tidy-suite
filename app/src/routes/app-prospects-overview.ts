@@ -171,8 +171,8 @@ appProspectsOverview.get('/', async (c) => {
           EventSource state changes (connecting / open /
           closed). Per DB-HARDEN.md §5.19 (H5.4.1 spec). */}
         <span class="realtime-status" data-state="connecting" aria-live="polite">○ Connecting…</span>
-        <a class="dash-empty-cta" href="/app/prospects/bids/generator">+ New bid</a>
-        <a class="dash-btn-ghost" href="/app/prospects/bids">View all bids</a>
+        <a class="dash-empty-cta" href="/app/prospects/bids/generator">+ New Bid</a>
+        <a class="dash-btn-ghost" href="/app/prospects/bids">View All Bids</a>
       </div>
     </div>
 
@@ -267,7 +267,7 @@ function renderFunnel(
   total: number,
 ): string {
   if (total === 0) {
-    return `<div class="muted" style="padding:24px;text-align:center;">No bids yet. Click <strong>+ New bid</strong> to create your first one.</div>`;
+    return `<div class="muted" style="padding:24px;text-align:center;">No bids yet. Click <strong>+ New Bid</strong> to create your first one.</div>`;
   }
   // The bar is a flex row; each segment is a div with proportional
   // flex-basis. min-width: 0 so very small segments still show.

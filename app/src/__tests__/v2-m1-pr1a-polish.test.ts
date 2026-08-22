@@ -83,22 +83,27 @@ describe('Prospects Overview has 3 .icon-circle elements (v2-M1.PR1a)', () => {
 describe('Prospects Overview page-head uses the dashboard buttons (v2-M1.PR1a)', () => {
   const src = readSrc(PROSPECTS_OVERVIEW);
 
-  it('+ New bid uses .dash-empty-cta (lavender-pill, NOT .btn-primary)', () => {
-    // The "+ New bid" link points to /app/prospects/bids/generator.
+  it('+ New Bid uses .dash-empty-cta (lavender-pill, NOT .btn-primary)', () => {
+    // The "+ New Bid" link points to /app/prospects/bids/generator.
     // Per V2-M1.md §0.5.11, page-head primary actions use
-    // .dash-empty-cta (lavender-pill). .btn-primary (filled
-    // purple) is the OLD style — must NOT be in the page-head.
-    expect(src).toMatch(/<a class="dash-empty-cta" href="\/app\/prospects\/bids\/generator">\+\s*New bid<\/a>/);
-    expect(src).not.toMatch(/<a class="btn btn-primary" href="\/app\/prospects\/bids\/generator">\+\s*New bid<\/a>/);
+    // .dash-empty-cta (lavender-pill on cream, filled-purple
+    // override on the dark page header per v0.10.43). .btn-primary
+    // (filled purple) is the OLD style — must NOT be in the page-head.
+    // Camel Case (Title Case per the 2026-08-22 UI cleanup) — every
+    // major word capitalized, no all-lowercase.
+    expect(src).toMatch(/<a class="dash-empty-cta" href="\/app\/prospects\/bids\/generator">\+\s*New Bid<\/a>/);
+    expect(src).not.toMatch(/<a class="btn btn-primary" href="\/app\/prospects\/bids\/generator">\+\s*New Bid<\/a>/);
   });
 
-  it('View all bids uses .dash-btn-ghost (NOT .btn)', () => {
-    // The "View all bids" link points to /app/prospects/bids.
+  it('View All Bids uses .dash-btn-ghost (NOT .btn)', () => {
+    // The "View All Bids" link points to /app/prospects/bids.
     // Per V2-M1.md §0.5.11, page-head secondary actions use
-    // .dash-btn-ghost (outlined neutral). .btn (no ghost
+    // .dash-btn-ghost (outlined neutral, light-text override on
+    // the dark page header per v0.10.43). .btn (no ghost
     // variant) is the OLD style — must NOT be in the page-head.
-    expect(src).toMatch(/<a class="dash-btn-ghost" href="\/app\/prospects\/bids">View all bids<\/a>/);
-    expect(src).not.toMatch(/<a class="btn" href="\/app\/prospects\/bids">View all bids<\/a>/);
+    // Camel Case — Title Case per the 2026-08-22 UI cleanup.
+    expect(src).toMatch(/<a class="dash-btn-ghost" href="\/app\/prospects\/bids">View All Bids<\/a>/);
+    expect(src).not.toMatch(/<a class="btn" href="\/app\/prospects\/bids">View All Bids<\/a>/);
   });
 });
 

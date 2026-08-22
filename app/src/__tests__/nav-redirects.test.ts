@@ -262,7 +262,7 @@ describe('IA-V3 PR 0 (2026-08-14) — V0 → V3 URL redirects (single hop)', () 
   // is too complex for a popup), so the V3 create flow is the
   // path-based /app/prospects/bids/generator (the chooser), not
   // the ?new=1 query string. The user lands on the list and the
-  // popup does NOT auto-open (they have to click "+ New bid" to
+  // popup does NOT auto-open (they have to click "+ New Bid" to
   // go to the chooser). The redirect itself is correct — the
   // V0 /app/bids URL maps to the V3 /app/prospects/bids URL.
   it('GET /app/bids?new=1 PRESERVES to /app/prospects/bids?new=1 (popup does NOT auto-open; create flow is the chooser)', async () => {
