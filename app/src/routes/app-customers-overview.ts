@@ -238,15 +238,15 @@ function renderAging(
     return `<div class="muted" style="padding:24px;text-align:center;">No outstanding invoices. All your customers are paid up. 🎉</div>`;
   }
   const buckets: Array<[keyof typeof aging, string, string]> = [
-    ['0-30', '0-30 days', '#3B6BA5'],
-    ['31-60', '31-60 days', '#E8B847'],
-    ['61-90', '61-90 days', '#D88A3A'],
-    ['90+', '90+ days', '#C75A3C'],
+    ['0-30', '0-30 days', 'aging-cell-label-current'],
+    ['31-60', '31-60 days', 'aging-cell-label-warning'],
+    ['61-90', '61-90 days', 'aging-cell-label-danger-mid'],
+    ['90+', '90+ days', 'aging-cell-label-danger'],
   ];
-  const cells = buckets.map(([key, label, color]) => {
+  const cells = buckets.map(([key, label, cls]) => {
     const cents = aging[key];
     return `<div class="aging-cell">
-      <div class="aging-cell-label" style="color:${color};">${escape(label)}</div>
+      <div class="aging-cell-label ${cls}">${escape(label)}</div>
       <div class="aging-cell-value">${escape(formatCents(cents))}</div>
     </div>`;
   }).join('');
