@@ -433,8 +433,16 @@ describe('v4.1 PR-C — lib/page.ts renderShell mounts the modal + carousel', ()
     expect(PAGE_TS).toMatch(/import \{[\s\S]*?renderUpgradePromptModal,[\s\S]*?upgradePromptModalScript,[\s\S]*?renderUpgradePromptStyles,[\s\S]*?\} from '\.\/upgrade-prompt-modal'/);
   });
 
-  it('imports the pricing-carousel helpers', () => {
-    expect(PAGE_TS).toMatch(/import \{[\s\S]*?renderPricingCarousel,[\s\S]*?renderPricingCarouselScript,[\s\S]*?renderPricingCarouselStyles,[\s\S]*?\} from '\.\/pricing-carousel'/);
+  it('does NOT import the pricing-carousel helpers into page.ts (the carousel is the static pricing.html\'s job, not the Worker\'s)', () => {
+    // v0.10.42 fix: the v0.10.35 wiring that called
+    // renderPricingCarousel[Styles|Script]() from renderShell dumped raw
+    // CSS + JS into the body (no <style>/<script> wrappers), which
+    // rendered as visible text on every page and broke the
+    // signed-in dashboard. The marketing pricing page is
+    // app/public/pricing.html (Cloudflare Pages), and inlines the
+    // carousel HTML + CSS + JS from lib/pricing-carousel.ts directly.
+    // The Worker should never touch the carousel.
+    expect(PAGE_TS).not.toMatch(/import \{[\s\S]*?renderPricingCarousel,[\s\S]*?renderPricingCarouselScript,[\s\S]*?renderPricingCarouselStyles,[\s\S]*?\} from '\.\/pricing-carousel'/);
   });
 
   it('renderShell accepts the upgradePrompt mount option', () => {
@@ -444,13 +452,21 @@ describe('v4.1 PR-C — lib/page.ts renderShell mounts the modal + carousel', ()
 
   it('renderShell mounts the upgrade-prompt modal HTML + CSS + JS IIFE when the option is set', () => {
     expect(PAGE_TS).toMatch(/\$\{opts\.upgradePrompt \? \(typeof opts\.upgradePrompt === 'string'/);
-    expect(PAGE_TS).toMatch(/renderUpgradePromptStyles\(\).{0,200}upgradePromptModalScript\(\)/);
+    // v0.10.42 fix: the upgrade-prompt styles were emitted RAW (no
+    // <style> wrapper), which rendered as visible text on the
+    // page. The fix wraps them in <style>...</style>. The modal
+    // script is also wrapped in <script>...</script>.
+    expect(PAGE_TS).toMatch(/<style>\$\{renderUpgradePromptStyles\(\)\}<\/style>/);
+    expect(PAGE_TS).toMatch(/<script>\$\{upgradePromptModalScript\(\)\}<\/script>/);
   });
 
-  it('renderShell unconditionally mounts the migration carousel + CSS + JS IIFE on every page', () => {
-    expect(PAGE_TS).toMatch(/\$\{renderPricingCarousel\(\)\}/);
-    expect(PAGE_TS).toMatch(/\$\{renderPricingCarouselStyles\(\)\}/);
-    expect(PAGE_TS).toMatch(/\$\{renderPricingCarouselScript\(\)\}/);
+  it('renderShell does NOT mount the migration carousel HTML + CSS + JS IIFE on Worker pages', () => {
+    // v0.10.42 fix: the v0.10.35 unconditional carousel mount
+    // was the source of the v0.10.41 visible-text bug. The
+    // carousel belongs in the static pricing.html, not the Worker.
+    expect(PAGE_TS).not.toMatch(/\$\{renderPricingCarousel\(\)\}/);
+    expect(PAGE_TS).not.toMatch(/\$\{renderPricingCarouselStyles\(\)\}/);
+    expect(PAGE_TS).not.toMatch(/\$\{renderPricingCarouselScript\(\)\}/);
   });
 });
 
