@@ -7281,26 +7281,38 @@ input[type="date"].form-search,
  * overrides flip the colors for the dark-context: filled brand
  * purple with cream text on the CTA, light text + light border on
  * the ghost. Specificity beats the .dash-empty-cta !important
- * rules because the page-head prefix adds an additional class. */
+ * rules because the page-head prefix adds an additional class.
+ *
+ * v0.10.43.1 (2026-08-22) — Reset the .dash-empty-cta padding +
+ * remove the translateY hover so the primary and ghost have the
+ * SAME vertical text position at rest and on hover. The lavender
+ * pill rule forces padding: 6px 14px !important which (combined
+ * with min-height: 36px) creates a 24px content area; the ghost's
+ * padding: 0 14px creates a 36px content area. With align-items:
+ * center, the text is centered in each content area, so the
+ * primary text sits ~6px higher than the ghost text (the content
+ * areas are offset by the 6px top padding). Padding override
+ * brings them to the same baseline. */
 .page-head .dash-empty-cta {
   background: var(--primary) !important;
   color: var(--on-primary) !important;
   border-color: var(--primary) !important;
+  padding: 0 16px !important;
   box-shadow:
     0 0 0 0 rgba(102, 51, 153, 0),
     0 4px 12px rgba(102, 51, 153, 0.32) !important;
   text-shadow: none !important;
+  transform: none !important;
 }
 .page-head .dash-empty-cta:hover {
   background: var(--primary-deep) !important;
   border-color: var(--primary-deep) !important;
-  transform: translateY(-1px);
   box-shadow:
     0 0 0 4px rgba(102, 51, 153, 0.16),
     0 6px 16px rgba(102, 51, 153, 0.42) !important;
 }
 .page-head .dash-empty-cta:active {
-  transform: translateY(0);
+  transform: none;
 }
 .page-head .dash-btn-ghost {
   background: transparent;
