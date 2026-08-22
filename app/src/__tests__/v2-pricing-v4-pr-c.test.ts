@@ -74,11 +74,11 @@ describe('v4.1 PR-C — schema + migration', () => {
     expect(MIGRATION_0081).toMatch(/CREATE INDEX IF NOT EXISTS migration_requests_email_idx/);
   });
 
-  it('migration 0081 is registered in the journal at idx 80', () => {
+  it('the journal last entry is migration 0082 (the schedule_entry_created enum widening, v0.10.41)', () => {
     const journalEntries = JSON.parse(JOURNAL).entries;
     const last = journalEntries[journalEntries.length - 1];
-    expect(last.idx).toBe(80);
-    expect(last.tag).toBe('0081_migration_requests');
+    expect(last.idx).toBe(81);
+    expect(last.tag).toBe('0082_usage_events_schedule_entry_created');
   });
 });
 

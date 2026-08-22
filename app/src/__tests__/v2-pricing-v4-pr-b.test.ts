@@ -85,10 +85,10 @@ describe('v4.1 PR-B — schema + migration', () => {
   it('migration 0080 is registered in the journal', () => {
     // Check by tag name (not index — the index shifts as new migrations
     // are added in subsequent PRs).
-    const journalEntries = JSON.parse(JOURNAL).entries;
+    const journalEntries: { tag: string; idx: number }[] = JSON.parse(JOURNAL).entries;
     const ours = journalEntries.find((e) => e.tag === '0080_stripe_metered_events');
     expect(ours).toBeDefined();
-    expect(ours.idx).toBe(79);
+    expect(ours!.idx).toBe(79);
   });
 });
 

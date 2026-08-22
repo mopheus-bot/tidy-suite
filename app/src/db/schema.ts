@@ -1650,6 +1650,15 @@ export const usageEvents = sqliteTable(
         // security-relevant, not engagement signals.
         'sso_login',
         'sso_login_failed',
+        // M3.5 PR 2 (2026-08-19) — fired by `POST /api/bids/:id/schedule`
+        // (the "Move to schedule" action) AFTER the customer + contract
+        // + schedule_entry writes succeed. The PR shipped the event
+        // string in routes/bids.ts:2416 but the enum (and the SQLite
+        // CHECK constraint) omitted it — every Move-to-schedule action
+        // since v0.10.9 has been silently dropping this telemetry
+        // insert at the DB layer. Fixed in v0.10.41 (migration 0081
+        // recreates the usage_events CHECK constraint to include it).
+        'schedule_entry_created',
       ],
     }).notNull(),
     // Free-form metadata. e.g. for `bid_status_changed`: { from: 'sent', to: 'won' }.
