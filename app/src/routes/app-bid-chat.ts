@@ -555,7 +555,7 @@ appBidChat.get('/', async (c) => {
         </div>
       </div>
       <div class="cream-card bid-chat-card" data-step="${currentStep}" data-key="${escape(q.key)}">
-          <div class="bid-chat-progress" aria-label="Step ${progress} of ${TOTAL_STEPS}">
+          <div class="bid-chat-progress" role="progressbar" aria-valuenow="${progress}" aria-valuemin="1" aria-valuemax="${TOTAL_STEPS}" aria-label="Step ${progress} of ${TOTAL_STEPS}">
             ${PAGE_QUESTIONS.map(
               (_, i) => `<div class="bid-chat-progress-dot${i < currentStep ? ' bid-chat-progress-dot--done' : ''}${i === currentStep ? ' bid-chat-progress-dot--current' : ''}"></div>`
             ).join('')}
@@ -920,7 +920,7 @@ appBidChat.get('/', async (c) => {
         align-self: stretch;
       }
       .bid-chat-picker-empty-hint {
-        color: rgba(36, 21, 56, 0.6);
+        color: rgba(36, 21, 56, 0.72);
         font-size: 12px;
         margin: 8px 4px 0;
       }
