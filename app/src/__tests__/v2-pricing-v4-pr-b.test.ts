@@ -157,6 +157,24 @@ describe('v4.1 PR-B — lib/stripe-metered.ts exports', () => {
     expect(STRIPE_METERED_TS).toMatch(/export async function recordSeatRemoveEvent\(\s*env: Env,\s*orgId: string,\s*memberId: string\s*\)/);
   });
 
+  it('exports tierAllowsOverage (the v4.1 corrected gate predicate)', () => {
+    // The metered overage is Corporate-only — the tierAllowsOverage
+    // predicate is the single source of truth (mirrored in
+    // `lib/pricing-calculator.ts::TIER_CATALOG[*].allowOverage`).
+    expect(STRIPE_METERED_TS).toMatch(/export function tierAllowsOverage\s*\(/);
+    // The predicate returns true only for 'corporate'.
+    expect(STRIPE_METERED_TS).toMatch(/tier === 'corporate'/);
+  });
+
+  it('ensureMeteredItem gates on tierAllowsOverage (returns null for Solo/Pro/Business)', () => {
+    // The corrected v4.1 model: only Corporate gets a Stripe
+    // metered subscription item. Solo/Pro/Business short-circuit
+    // to null inside ensureMeteredItem so the webhook handler
+    // skips the Stripe call entirely.
+    expect(STRIPE_METERED_TS).toMatch(/tierAllowsOverage\(tier\)/);
+    expect(STRIPE_METERED_TS).toMatch(/return null/);
+  });
+
   it('exports getCurrentMeteredUsage (per-org SUM query for the cycle)', () => {
     expect(STRIPE_METERED_TS).toMatch(/export async function getCurrentMeteredUsage\s*\(/);
     expect(STRIPE_METERED_TS).toMatch(/export async function getCurrentMeteredUsage\(\s*env: Env,\s*orgId: string\s*\)/);
@@ -232,11 +250,22 @@ describe('v4.1 PR-B — lib/stripe-metered.ts implementation details', () => {
     expect(STRIPE_METERED_TS).toMatch(/Date\.UTC\(d\.getUTCFullYear\(\), d\.getUTCMonth\(\) \+ 1, 1, 0, 0, 0, 0\)/);
   });
 
-  it('getUpcomingInvoice returns the base + overage in cents', () => {
-    // Resolve base from tier + multiply netSeats × perSeatCents
+  it('getUpcomingInvoice returns the base + overage in cents (Corporate-only overage)', () => {
+    // v4.1 corrected: overage is Corporate-only. The source
+    // should gate the overage math on tierAllowsOverage(tier) so
+    // Solo/Pro/Business get a flat base + overageCents = 0.
     expect(STRIPE_METERED_TS).toMatch(/resolveBaseCents\(tier\)/);
-    expect(STRIPE_METERED_TS).toMatch(/overageCents\s*[:=]\s*Math\.max\(0,\s*usage\.netSeats \* usage\.perSeatCents\)/);
     expect(STRIPE_METERED_TS).toMatch(/totalCents:\s*baseCents \+ overageCents/);
+  });
+
+  it('the overage math is gated on tierAllowsOverage (only Corporate gets metered)', () => {
+    // v4.1 corrected: Solo/Pro/Business have overageCents = 0 even
+    // when netSeats > 0 (the user cap is hard; operator must
+    // upgrade). The source should reflect that gate — the
+    // overageCents assignment appears inside a `tierAllowsOverage(tier)
+    // ? Math.max(...) : 0` ternary. The 2000-char range covers the
+    // docstring + function body in source.
+    expect(STRIPE_METERED_TS).toMatch(/tierAllowsOverage\(tier\)[\s\S]{0,2000}overageCents/);
   });
 
   it('resolveBaseCents returns the v4 price ladder: Solo 1900, Pro 4900, Business 9900, Corporate 14900', () => {

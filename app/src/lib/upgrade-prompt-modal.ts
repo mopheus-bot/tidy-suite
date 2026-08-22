@@ -1,23 +1,39 @@
 /**
- * v4.1 PR-C (PRICING-V4.md §11, locked 2026-08-21) — the graceful
- * upgrade-prompt modal.
+ * v4.1 PR-C (PRICING-V4.md §11, locked 2026-08-21; corrected
+ * 2026-08-21 per the overage-model revision — see PRICING-V4 §0.4)
+ * — the graceful upgrade-prompt modal.
  *
  * Single shared component that renders the modal HTML + handles
  * the Stripe Checkout flow. Used when an operator tries to add a
  * teammate past their tier's included cap (Solo 1→2, Pro 5→6,
- * Business 12→13, Corporate 30→31) OR clicks a generic
- * "Upgrade to <tier>" CTA. The modal replaces the 422 hard-fail
- * UX (the operator was already motivated to upgrade — the 422
- * forced them through 4-5 clicks of friction).
+ * Business 12→13) OR clicks a generic "Upgrade to <tier>" CTA.
+ * The modal replaces the 422 hard-fail UX (the operator was already
+ * motivated to upgrade — the 422 forced them through 4-5 clicks
+ * of friction).
+ *
+ * The CORRECTED v4.1 overage model (per the 2026-08-21 user
+ * direction "pro and business don't get overage options, they have
+ * to upgrade. our costs justify that"): Solo / Pro / Business at
+ * the cap open the modal as a **tier-change upgrade** (Confirm →
+ * Stripe Checkout → tier flips to the next floor). Only Corporate
+ * at the cap (user #31+) opens the modal as a **metered overage**
+ * (Confirm → records a Stripe usage record → $1.99/seat added to
+ * the next invoice, no Stripe Checkout redirect).
  *
  * 5 call sites (per PRICING-V4.md §11.2):
- *   1. Solo → Pro (2nd user)
- *   2. Pro → Business (6th user)
- *   3. Business → Corporate (13th user)
- *   4. Corporate → Corporate overage (31st user — same tier,
- *      just adds the $1.99/seat to the next invoice via Stripe
- *      metered billing)
- *   5. Free → Solo or Pro (any 2nd user on Free)
+ *   1. Solo → Pro (2nd user — tier-change upgrade)
+ *   2. Pro → Business (6th user — tier-change upgrade)
+ *   3. Business → Corporate (13th user — tier-change upgrade)
+ *   4. Corporate → Corporate overage (31st user — metered overage,
+ *      no tier change; just adds the $1.99/seat to the next invoice)
+ *   5. Free → Solo or Pro (any 2nd user on Free — tier-change upgrade)
+ *
+ * The v4.1 correction (2026-08-21) means transitions #1 + #2 + #3
+ * are now CAP-HIT paths (the operator was already on the cap of
+ * their tier — adding a teammate triggers the upgrade prompt).
+ * Before v4.1, the same transitions were only used for
+ * feature-driven upgrades (e.g. "Upgrade to Business for crews"
+ * CTA on a Pro page). Both use cases now share the same component.
  *
  * 3 exports (the canonical server-side + client-side pair):
  *   1. renderUpgradePromptModal(args) → HTML string for the modal
@@ -46,9 +62,12 @@
  *
  * The modal is intentionally lightweight — it does NOT own the
  * checkout flow, it just shows a confirmation + a "Confirm"
- * button. The "Confirm" button POSTs to
- * `POST /api/billing/upgrade-checkout` (new route in this PR)
- * which creates the Stripe Checkout Session + redirects.
+ * button. For tier-change upgrades, the "Confirm" button POSTs
+ * to `POST /api/billing/upgrade-checkout` (new route in this PR)
+ * which creates the Stripe Checkout Session + redirects. For the
+ * Corporate metered overage, the "Confirm" button stays on the page
+ * (no checkout needed) + fires the seat-add event via
+ * `recordSeatAddEvent`.
  */
 
 import type { Tier } from './auth-middleware';

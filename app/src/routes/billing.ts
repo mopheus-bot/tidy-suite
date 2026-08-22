@@ -485,6 +485,21 @@ api.post('/seat-add', async (c) => {
   if (!parsed.ok) return parsed.response;
   try {
     const result = await recordSeatAddEvent(c.env, org.id, parsed.data.memberId);
+    // v4.1 gate: Solo/Pro/Business can't record a metered seat add.
+    // The result is `tier_does_not_allow_overage` with the suggested
+    // next tier — map to 400 + the upgrade-prompt payload so the UI
+    // can open the modal.
+    if (result.ok === false && result.error === 'tier_does_not_allow_overage') {
+      return c.json(
+        {
+          error: 'tier_does_not_allow_overage',
+          message: `Metered per-seat overage is only available on Corporate. ${result.tier} operators must upgrade to ${result.nextTier} to add more users.`,
+          currentTier: result.tier,
+          nextTier: result.nextTier,
+        },
+        400
+      );
+    }
     return c.json(result);
   } catch (err) {
     if (err instanceof StripeMeteredError) {
@@ -513,6 +528,20 @@ api.post('/seat-remove', async (c) => {
   if (!parsed.ok) return parsed.response;
   try {
     const result = await recordSeatRemoveEvent(c.env, org.id, parsed.data.memberId);
+    // v4.1 gate: same as /seat-add — Solo/Pro/Business have no
+    // Stripe metered item to decrement. Surface the same
+    // `tier_does_not_allow_overage` so the UI is consistent.
+    if (result.ok === false && result.error === 'tier_does_not_allow_overage') {
+      return c.json(
+        {
+          error: 'tier_does_not_allow_overage',
+          message: `Metered per-seat overage is only available on Corporate. ${result.tier} operators must upgrade to ${result.nextTier} to use the metered path.`,
+          currentTier: result.tier,
+          nextTier: result.nextTier,
+        },
+        400
+      );
+    }
     return c.json(result);
   } catch (err) {
     if (err instanceof StripeMeteredError) {

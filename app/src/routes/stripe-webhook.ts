@@ -387,6 +387,14 @@ async function handleSubscriptionUpdated(
       .update(schema.organizations)
       .set({ tier: 'free', trialConvertedAt: null, updatedAt: new Date() })
       .where(eq(schema.organizations.id, meta.orgId));
+    // v4.1 — clear the metered subscription item id (the
+    // demoted-to-Free org shouldn't carry a stale Stripe metered
+    // item id; a future Corporate re-subscribe will create a
+    // fresh item via `customer.subscription.created`).
+    await db
+      .update(schema.organizations)
+      .set({ stripeSubscriptionItemId: null, updatedAt: new Date() })
+      .where(eq(schema.organizations.id, meta.orgId));
     // v2 M2+ H9.5 follow-up (2026-08-18) — the
     // subscription_canceled notification. The H9.1
     // recordNotification() helper creates a row in the
@@ -431,6 +439,22 @@ async function handleSubscriptionUpdated(
         updatedAt: now,
       })
       .where(eq(schema.organizations.id, meta.orgId));
+    // v4.1 — if the new tier is NOT Corporate (e.g. operator
+    // downgraded Corporate → Business → Solo), clear the cached
+    // `stripeSubscriptionItemId`. The metered overage is
+    // Corporate-only; Solo/Pro/Business don't accept a seat add
+    // (they hard-cap with an upgrade prompt instead). Clearing
+    // the cached id prevents the stale link from leaking into a
+    // future read (`getMeteredItemId` would otherwise return the
+    // old Corporate item id, and `recordSeatAddEvent` would try
+    // to report usage to a Stripe subscription item on a different
+    // tier's subscription).
+    if (meta.tier !== 'corporate') {
+      await db
+        .update(schema.organizations)
+        .set({ stripeSubscriptionItemId: null, updatedAt: now })
+        .where(eq(schema.organizations.id, meta.orgId));
+    }
     return c.json({ ok: true, reasserted: true, status, orgId: meta.orgId, eventId });
   }
   if (status === 'past_due') {

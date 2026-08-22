@@ -170,11 +170,29 @@ After H0-H10 ship, the v2 M2+ foundation is done. The next layer is the feature 
 
 **Priority: ONGOING.**
 
-### Gap summary (the 9)
-
+### Gap summary (the 10)
 | # | Gap | Priority | Effort | Trigger |
 |---|---|---|---|---|
 | 1.1 | Error states + edge cases | MEDIUM | 3-5 days (doc updates + tests) | Add to each H's live-verify script |
+| 1.2 | A11y for new UI | MEDIUM | 3 days per H | Add to each H's live-verify script |
+| 1.3 | Public API spec | LOW | 1 week when needed | First Corporate customer asks |
+| 1.4 | SOC 2 / GDPR / HIPAA | LOW → CRITICAL | multi-month | First enterprise customer asks |
+| 1.5 | M2, M4, M5 spec docs | when ready | varies | When the milestone is ready to start |
+| 1.6 | Revenue review (PRICING-V4.md) | DONE | 1 session (v0.10.31) | Shipped 2026-08-21 |
+| 1.7 | M3.5 field-ops follow-ups | SCHEDULED | 2-3 weeks | When M3.5 cap ships to prod clean |
+| 1.8 | Tooling guard rails | DONE | 1 session (v0.10.20) | Shipped |
+| 1.9 | Pricing model evolution | ONGOING | 1 day/quarter | Quarterly review |
+| 1.10 | /api/billing seat-metering 500 | MEDIUM | ~1 day | NEXT SESSION — block the v4.1 PR-B billable path |
+
+### 1.10 Gap 10: `/api/billing/upcoming-invoice` + `/seat-add` + `/seat-remove` return HTTP 500 on prod (MEDIUM, ~1 day)
+
+**The gap:** these 3 endpoints return `{"error":"internal_server_error","message":"Responses may only be constructed with status codes in the range 200 to 599, inclusive."}` (HTTP 500) even with valid auth + valid memberId. Reproduced on 2026-08-21 against Worker `f6930299-51d4-4772-ad73-d94523bf91d3` (v0.10.36). The same 500 reproduces against the prior v0.10.34 deploy too (it's not a v0.10.36 regression). Most likely a Hono response serialization issue — the route handler throws, Hono's default error handler tries to construct a 500 response but `c.json(...)` rejects something invalid. The error fires before `recordSeatAddEvent` / `getUpcomingInvoice` produces their result — even an empty body returns 500, which means `parseJson` doesn't get a chance to validate. `/api/billing/upgrade-checkout` works fine (200 with a real Stripe Checkout URL), so the auth + org context are correct. The bug is in the `seat-add` / `seat-remove` / `upcoming-invoice` handler paths specifically.
+
+**Trigger:** any operator hitting the seat-metering endpoint (admin only). The Stripe metered billing path is gated to Corporate (v0.10.36's `tierAllowsOverage` predicate) so the blast radius is small — only the bot org (corporate + free_tier_override=corporate) reaches this path. No production customer has hit it yet (no paying customers, no solo/pro/business orgs have manual seat-add calls).
+
+**The deliverable:** a 1-line fix (most likely wrap the handler body in try/catch + return the actual error; or fix the `c.json(...)` payload that Hono is rejecting) + a source-read test that pins the fix. Add the new test to `v2-pricing-v4-pr-b.test.ts` (the existing Stripe-metered test file) or create a sibling test file.
+
+**Priority: MEDIUM (blocks the v4.1 PR-B billable path in production once real Corporate customers land).**
 | 1.2 | A11y for new UI | MEDIUM | 3 days per H | Add to each H's live-verify script |
 | 1.3 | Public API spec | LOW | 1 week when needed | First Corporate customer asks |
 | 1.4 | SOC 2 / GDPR / HIPAA | LOW → CRITICAL | multi-month | First enterprise customer asks |
