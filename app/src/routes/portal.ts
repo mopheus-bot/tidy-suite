@@ -168,7 +168,15 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
   const turnstileWidget = turnstileSiteKey
     ? `<div class="cf-turnstile" data-sitekey="${escapeHtml(turnstileSiteKey)}" data-callback="onPortalTurnstileSuccess" data-error-callback="onPortalTurnstileError"></div>`
     : '';
+  // A11Y-004 + A11Y-006 (Pass 14, 2026-08-22): wrap the login content
+  // in <main id="main-content" tabindex="-1"> so the page has one main
+  // landmark (the prior `<div class="card">` was inside <div class="page">
+  // with no <main> wrapper — the .topbar + <h1> + .lede were flagged by
+  // axe as `region: All page content should be contained by landmarks`).
+  // tabindex="-1" so the skip-link target is focusable (matches the
+  // H5.7.2 + M3.5 desktop-refinement pattern from /app pages).
   const content = `
+    <main id="main-content" tabindex="-1">
     <div class="card">
       <h1>Sign in to your portal</h1>
       <p class="lede">Enter the email your operator has on file. We'll send you a sign-in link.</p>
@@ -229,6 +237,7 @@ function renderLoginPage(args: { prefillEmail?: string; errorMessage?: string | 
       <div class="turnstile-wrapper">${turnstileWidget}</div>
       <div id="password-status"></div>
     </div>
+    </main>
     <script>
       (function() {
         var form = document.getElementById('login-form');

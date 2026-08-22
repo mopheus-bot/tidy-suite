@@ -144,7 +144,7 @@ appTeamRecurring.get('/', async (c) => {
                 <td style="padding:12px;font-weight:500;">${escape(buildingName)}</td>
                 <td style="padding:12px;color:#4a4458;">${escape(crewName)}</td>
                 <td style="padding:12px;color:#4a4458;">${escape(fmtDays(s.daysOfWeek))}</td>
-                <td style="padding:12px;text-align:right;color:#4a4458;">${s.activeEntryCount}<span style="color:#9b95a6;">/${s.entryCount}</span></td>
+                <td style="padding:12px;text-align:right;color:#4a4458;">${s.activeEntryCount}<span style="color:rgba(36,21,56,0.72);">/${s.entryCount}</span></td>
                 <td style="padding:12px;color:#4a4458;font-size:13px;">${fmtDateUtc(s.firstStartAt)}</td>
                 <td style="padding:12px;color:#4a4458;font-size:13px;">${escape(nextLabel)}</td>
                 <td style="padding:12px;text-align:right;">

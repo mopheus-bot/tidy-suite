@@ -172,8 +172,13 @@ function renderTeamSettingsBody(
   //     current state without round-tripping
   // When locked (no edit permission), the inner <input> is disabled
   // and the row gets .locked CSS (opacity 0.5, cursor not-allowed).
+  // A11Y-014 (Pass 14, 2026-08-22): wrap the page title in <h1>
+  // (was <h2>). The page is a top-level destination under the Team
+  // subtab; every top-level destination needs an <h1> for screen
+  // readers + axe (the Pass 6 work established this rule for /app).
+  // The <h2> heading hierarchy inside the form rows is unchanged.
   return `<div class="cream-card" style="max-width:680px;">
-    <h2 style="margin:0 0 4px;font-size:20px;">Team settings</h2>
+    <h1 style="margin:0 0 4px;font-size:20px;">Team settings</h1>
     <p style="margin:0 0 20px;color:#4a4458;">
       Toggle strict policies for your crew. Changes apply immediately across the org.
       ${locked ? `<br><strong style="color:#7a5b00;">Read-only:</strong> your role (${escape(role)}) can view but not change these settings.` : ''}

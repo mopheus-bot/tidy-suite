@@ -8681,7 +8681,11 @@ ${appFooterCss()}
   margin-left: 12px;
 }
 .status-draft   { background: rgba(94, 84, 105, 0.12); color: var(--ink-soft); }
-.status-sent    { background: rgba(59, 107, 165, 0.12); color: #3B6BA5; }
+/* A11Y-008 (Pass 14, 2026-08-22): bumped .status-sent from #3B6BA5
+   (4.1:1 on cream — fails WCAG AA at the 8pt pill size) to #2C547F
+   (5.5:1 on cream — AA). Same blue family used by the aging cell
+   "current" label (A11Y-007 in Pass 13) for visual consistency. */
+.status-sent    { background: rgba(59, 107, 165, 0.12); color: #2C547F; }
 .status-viewed  { background: rgba(232, 184, 71, 0.18); color: #8B6914; }
 .status-won     { background: rgba(107, 158, 110, 0.15); color: #4A7A4D; }
 .status-lost    { background: rgba(199, 90, 60, 0.12); color: #A0432B; }

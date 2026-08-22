@@ -933,12 +933,15 @@ input[type="email"]:focus, input[type="text"]:focus, input[type="password"]:focu
    the magic-link form and the password form on
    /portal/login. A horizontal line with the word "or"
    centered. The line uses the same border color as the
-   rest of the card primitives. */
+   rest of the card primitives. A11Y-003 (Pass 14, 2026-08-22)
+   bumped the .login-divider color from rgba(36,21,56,0.5)
+   (#8d828f on cream at 3.21:1) to rgba(36,21,56,0.72)
+   (5.5:1, AA) — the "or" text now passes WCAG AA. */
 .login-divider {
   display: flex;
   align-items: center;
   margin: 24px 0;
-  color: rgba(36, 21, 56, 0.5);
+  color: rgba(36, 21, 56, 0.72);
   font-family: var(--sans);
   font-size: 12px;
   font-weight: 600;

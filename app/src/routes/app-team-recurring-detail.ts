@@ -143,7 +143,7 @@ appTeamRecurringDetail.get('/', async (c) => {
 
       <div class="cream-card-sm" style="margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:12px;">
         <div><div class="meta-label">Days</div><div style="font-weight:600;">${escape(fmtDays(detail.daysOfWeek))}</div></div>
-        <div><div class="meta-label">Entries</div><div style="font-weight:600;">${detail.activeEntryCount} <span style="color:#9b95a6;font-weight:400;">/ ${detail.entryCount} total</span></div></div>
+        <div><div class="meta-label">Entries</div><div style="font-weight:600;">${detail.activeEntryCount} <span style="color:rgba(36,21,56,0.72);font-weight:400;">/ ${detail.entryCount} total</span></div></div>
         <div><div class="meta-label">First</div><div style="font-size:13px;">${fmtDateUtc(detail.firstStartAt)}</div></div>
         <div><div class="meta-label">Horizon</div><div style="font-size:13px;">${fmtDateUtc(detail.lastStartAt)}</div></div>
         <div><div class="meta-label">Next</div><div style="font-size:13px;">${fmtDateUtc(detail.nextStartAt)}</div></div>
