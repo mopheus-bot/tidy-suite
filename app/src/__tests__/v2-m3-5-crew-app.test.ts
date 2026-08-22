@@ -474,7 +474,7 @@ describe('M3.5 §5.2 / §6 Task #8 — version bump to 0.10.30', () => {
     // overage — new stripe_metered_events table + lib/stripe-metered.ts
     // + 4 new billing routes + the team-invite accept hook).
     const packageJson = JSON.parse(PACKAGE_JSON);
-    expect(packageJson.version).toBe('0.10.37');
+    expect(packageJson.version).toBe('0.10.38');
   });
 
   it('the H7d.8 closeout chain test extends to 0.10.35', () => {
