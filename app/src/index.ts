@@ -781,6 +781,21 @@ app.get('/app/profiles', (c) => navRedirect(c, '/app/prospects/profiles'));
 // live in production, so their redirects were removed.
 app.get('/app/prospects/lost', (c) => navRedirect(c, '/app/prospects/reengagement'));
 
+// A11Y-011 (Pass 13, 2026-08-22): /app/lost-bids → /app/prospects/reengagement.
+// V0 URL retired pre-launch (never live). The V3 IA never wired the
+// 301, so the URL fell through to Hono's notFound which returned
+// `<pre>{"error":"not_found","path":"/app/lost-bids"}</pre>` — raw
+// JSON with no `<html lang>`, no `<main>`, no `<h1>` (axe flagged 4
+// rules). 301 clears A11Y-011 (html-has-lang + landmark-one-main +
+// page-has-heading-one + region) + A11Y-012's sibling.
+app.get('/app/lost-bids', (c) => navRedirect(c, '/app/prospects/reengagement'));
+
+// A11Y-012 (Pass 13, 2026-08-22): /app/admin → /app/admin/concierge.
+// The base `/app/admin` (without `/concierge`) was never wired in V3;
+// only `/app/admin/concierge` exists (per adminConcierge route at line
+// 1103). Same Hono notFound JSON 404 as A11Y-011. 301 clears A11Y-012.
+app.get('/app/admin', (c) => navRedirect(c, '/app/admin/concierge'));
+
 // /app/invoices → /app/customers/invoices (V3 — was /app/outbound/invoices in V2).
 app.get('/app/invoices', (c) => navRedirect(c, '/app/customers/invoices'));
 // /app/invoices/:id → /app/customers/invoices?invoice=:id (V3 popup

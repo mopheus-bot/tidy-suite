@@ -1304,7 +1304,7 @@ export function renderPortalShell(args: PortalShellArgs): string {
   <div class="page">
     ${content}
     <div class="footer">
-      Powered by <a href="https://tidyhq.app">Tidy</a> · the bidding engine all cleaning companies actually want.
+      Powered by <a href="https://tidyhq.app" style="text-decoration:underline;">Tidy</a> · the bidding engine all cleaning companies actually want.
     </div>
   </div>
   ${orgName ? topbarPillScript() : ''}

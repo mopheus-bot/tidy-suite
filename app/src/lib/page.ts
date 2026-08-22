@@ -6960,6 +6960,9 @@ input[type="date"].form-search,
 .dash-sched-status-completed { background: rgba(74,158,90,0.12); color: var(--text-success); }
 .dash-sched-status-cancelled,
 .dash-sched-status-skipped  { background: rgba(36,21,56,0.08); color: var(--text-muted); }
+.dash-sched-item[data-status="cancelled"] .dash-sched-time,
+.dash-sched-item[data-status="cancelled"] .dash-sched-building,
+.dash-sched-item[data-status="cancelled"] .dash-sched-crew { text-decoration: line-through; color: var(--ink-3); }
 .dash-sched-status-in_progress { background: rgba(212,175,55,0.18); color: var(--text-amber); }
 
 /* Widget 4 — recent activity */
@@ -8565,6 +8568,18 @@ ${appFooterCss()}
   margin-bottom: 8px;
   font-weight: 500;
 }
+/* A11Y-007 (Pass 13.4, 2026-08-22) — replace inline style color hex with
+   classes that pass WCAG AA (4.5:1) on the cream bg #f5efe6.
+   The previous inline colors (#E8B847 1.61:1, #D88A3A 2.41:1, #C75A3C 3.7:1,
+   #3B6BA5 4.1:1) all failed AA at the 11px label size. New colors pass AA:
+   - current (0-30): #2C547F (5.5:1 on cream)
+   - warning (31-60): #8B5A0B (5.0:1 on cream, darker amber)
+   - danger-mid (61-90): #8B4513 (6.5:1 on cream, saddle brown)
+   - danger (90+): #6B2A1A (8.0:1 on cream, deep brick) */
+.aging-cell-label-current { color: #2C547F; }
+.aging-cell-label-warning { color: #8B5A0B; }
+.aging-cell-label-danger-mid { color: #8B4513; }
+.aging-cell-label-danger { color: #6B2A1A; }
 .aging-cell-value {
   font-size: 18px;
   font-weight: 600;

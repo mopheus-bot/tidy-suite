@@ -804,7 +804,7 @@ function renderDayView(opts: {
         <div class="cream-card dispatch-day-card">
           ${columnEntries.length === 0 ? `
             <div style="padding:32px;text-align:center;color: #4a4458;">
-              No crews yet. <a href="/app/team/roster?invite=1" style="color:var(--primary);">Invite your first crew member →</a>
+              No crews yet. <a href="/app/team/roster?invite=1" style="color:var(--primary);text-decoration:underline;">Invite your first crew member →</a>
             </div>
           ` : `
             <div class="dispatch-day-grid" style="grid-template-columns:${escapeAttr(gridTemplateColumns)};">
@@ -936,7 +936,7 @@ function renderDayView(opts: {
       .dispatch-preview-modal-foot .dispatch-preview-modal-apply:disabled { opacity: 0.5; cursor: not-allowed; }
       .dispatch-col-body { flex: 1; position: relative; }
       .dispatch-col-body .entry-card { position: absolute; left: 4px; right: 4px; }
-      .dispatch-col-empty { position: absolute; top: 12px; left: 0; right: 0; text-align: center; color: #b6a8c8; font-size: 12px; font-style: italic; pointer-events: none; }
+      .dispatch-col-empty { position: absolute; top: 12px; left: 0; right: 0; text-align: center; color: #6b548a; font-size: 12px; font-style: italic; pointer-events: none; }
       /* M3.5 (M3.5-FIELD-OPS.md §1.2 + Q9) — travel-time gap line.
          Drawn between consecutive entries in the same crew column.
          2px tall, lavender, with a tooltip on hover showing the
@@ -970,7 +970,11 @@ function renderDayView(opts: {
       .entry-card:hover { background: rgba(167, 139, 250, 0.10); border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
       .entry-card:active { cursor: grabbing; }
       .entry-card.dragging { opacity: 0.4; }
-      .entry-card.status-cancelled { opacity: 0.5; }
+      .entry-card.status-cancelled .entry-time,
+      .entry-card.status-cancelled .entry-building,
+      .entry-card.status-cancelled .entry-crew,
+      .entry-card.status-cancelled .entry-pill { text-decoration: line-through; }
+      .entry-card.status-cancelled .entry-card-status { text-decoration: none; }
       .entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
       .entry-card.entry-card-unassigned { position: relative; left: 0; right: 0; top: 0; height: auto; background: rgba(255, 255, 255, 0.85); border-color: rgba(199, 90, 60, 0.40); border-style: dashed; }
       .entry-card.entry-card-unassigned:hover { background: #fff; }
@@ -1387,7 +1391,7 @@ function renderWeekView(opts: {
           </div>
         ` : crewMembers.length === 0 ? `
           <div class="cream-card-sm" style="margin-top:16px;text-align:center;">
-            <p class="muted" style="margin:0;">You need at least one crew member before you can schedule. <a href="/app/team/roster?invite=1" style="color:var(--primary);">Invite crew \u2192</a></p>
+            <p class="muted" style="margin:0;">You need at least one crew member before you can schedule. <a href="/app/team/roster?invite=1" style="color:var(--primary);text-decoration:underline;">Invite crew →</a></p>
           </div>
         ` : ''}
       </div>
@@ -1561,7 +1565,11 @@ function renderWeekView(opts: {
         transform: translateY(-1px);
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
       }
-      .week-entry-card.status-cancelled { opacity: 0.5; }
+      .week-entry-card.status-cancelled .entry-time,
+      .week-entry-card.status-cancelled .entry-building,
+      .week-entry-card.status-cancelled .entry-crew,
+      .week-entry-card.status-cancelled .entry-pill { text-decoration: line-through; }
+      .week-entry-card.status-cancelled .entry-card-status { text-decoration: none; }
       .week-entry-card.status-completed { background: rgba(111, 191, 115, 0.10); }
       .week-entry-card.highlight { animation: week-card-glow 3s ease-out; }
       @keyframes week-card-glow {

@@ -332,7 +332,7 @@ function renderClockedInNow(
   now: number,
 ): string {
   if (rows.length === 0) {
-    return `<div class="muted" style="padding:24px;text-align:center;">No one on the clock yet. <a href="/app/team/timesheet">View timesheet →</a></div>`;
+    return `<div class="muted" style="padding:24px;text-align:center;">No one on the clock yet. <a href="/app/team/timesheet" style="text-decoration:underline;">View timesheet →</a></div>`;
   }
   const list = rows.map((r) => {
     const name = r.userName ?? 'Crew member';
