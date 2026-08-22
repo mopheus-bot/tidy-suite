@@ -7297,22 +7297,21 @@ input[type="date"].form-search,
   background: var(--primary) !important;
   color: var(--on-primary) !important;
   border-color: var(--primary) !important;
-  padding: 0 16px !important;
   box-shadow:
     0 0 0 0 rgba(102, 51, 153, 0),
     0 4px 12px rgba(102, 51, 153, 0.32) !important;
   text-shadow: none !important;
-  transform: none !important;
 }
 .page-head .dash-empty-cta:hover {
   background: var(--primary-deep) !important;
   border-color: var(--primary-deep) !important;
+  transform: translateY(-1px);
   box-shadow:
     0 0 0 4px rgba(102, 51, 153, 0.16),
     0 6px 16px rgba(102, 51, 153, 0.42) !important;
 }
 .page-head .dash-empty-cta:active {
-  transform: none;
+  transform: translateY(0);
 }
 .page-head .dash-btn-ghost {
   background: transparent;
