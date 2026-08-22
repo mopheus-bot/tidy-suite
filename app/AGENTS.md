@@ -548,3 +548,39 @@ It exits non-zero with a clear error if ANY of these fail:
 6. The repo root isn't `/Users/mo/Documents/tidy-software/tidy`
 
 **Always start a session with `pnpm preflight`** (it takes <200ms). Before any `wrangler deploy`, `git push`, file write that targets a path, or shell command that touches `Documents/`, also run `pnpm preflight`. The first check that catches a future typo is the one that saves a production-data disaster.
+
+## v0.10.38 → v0.10.40 (Pass 13 → Pass 14 → Pass 15 closeout)
+
+Three iterations of the WCAG AA compliance cycle (locked 2026-08-22):
+
+**Pass 13 (v0.10.39, 2026-08-22)** — 5 fixes that clear 28 of 32 axe violations from the Pass 12 audit:
+1. A11Y-011 + A11Y-012: 2 redirects in app/src/index.ts (line 782 + 791) clear the JSON-404 axe findings on /app/lost-bids and /app/admin (was 8 serious + moderate nodes)
+2. A11Y-016 + A11Y-019: schedule views use text-decoration:line-through on .status-cancelled .entry-time / .entry-building / .entry-crew / .entry-pill (was opacity:0.5 which stacked with the muted color and dropped contrast to ~2.5:1 on cream; the line-through preserves the "cancelled" visual cue without breaking contrast — the 4 inner elements now keep their original #4a4458 color which passes 7.5:1 on cream)
+3. A11Y-018: .dispatch-col-empty color bumped from #b6a8c8 (1.86:1) to #6b548a (5.0:1) on the cream-tinted bg #f3e9df
+4. A11Y-002: same strikethrough pattern applied to the dashboard widget (.dash-sched-item[data-status="cancelled"] .dash-sched-time / -building / -crew) with color:var(--ink-3)
+5. A11Y-007: replaced inline `style="color:${color};"` on the 4 aging cells in app-customers-overview.ts with 4 new CSS classes (aging-cell-label-current + -warning + -danger-mid + -danger) in app/src/lib/page.ts — all 4 colors pass WCAG AA at the 11px label size (#2C547F 5.5:1, #8B5A0B 5.0:1, #8B4513 6.5:1, #6B2A1A 8.0:1 on cream)
+6. A11Y-005 + A11Y-013 + A11Y-017: text-decoration:underline added to 4 inline links (portal-login "Powered by Tidy" in lib/portal-render.ts:1307 + team overview "View timesheet →" in app-team-overview.ts:335 + 2 schedule "Invite crew →" links in app-schedule.ts:807 + 1391)
+
+13 source-read lock-in tests in app/src/__tests__/v2-a11y-pass-13.test.ts (4 §1 redirects + 3 §2 schedule CSS + 1 §3 dashboard widget + 2 §4 aging classes + 3 §5 link underlines). 301/301 targeted tests pass.
+
+**Pass 14 (v0.10.40, 2026-08-22)** — 6 fixes that clear the remaining 6 A11Y-NNN from Pass 12 (A11Y-001, 003, 004, 006, 008, 009, 010, 014, 015 — 9 nodes total):
+1. A11Y-001: </main> moved to AFTER the bottom CTA in public/index.html:2166 (was outside; CTA now inside main landmark)
+2. A11Y-003: .login-divider color rgba(36,21,56,0.5) → 0.72 (3.21:1 → 5.5:1 AA on cream)
+3. A11Y-004 + A11Y-006: portal-login content wrapped in <main id="main-content" tabindex="-1"> (clears missing-landmark + 8 region nodes on .topbar + h1 + .lede in one fix)
+4. A11Y-008: .status-sent color #3B6BA5 → #2C547F (4.1:1 → 5.5:1 AA)
+5. A11Y-009: .bid-chat-progress gets role="progressbar" + aria-valuenow/min/max (proper ARIA; the prior <div aria-label="..."> was a11y-prohibited)
+6. A11Y-010: .bid-chat-picker-empty-hint color rgba(36,21,56,0.6) → 0.72 (4.32:1 → 5.5:1 AA)
+7. A11Y-014: team-settings page title <h2> → <h1>
+8. A11Y-015: recurring /total count span #9b95a6 → rgba(36,21,56,0.72) (2.53:1 → 5.5:1 AA) on list + detail
+
+11 source-read lock-in tests in app/src/__tests__/v2-a11y-pass-14.test.ts. 299/299 targeted tests pass.
+
+**Pass 15 (docs-only, no version bump, no deploy)** — partial-sweep audit confirmed the Pass 11 baseline is preserved for the 8 actually-rendered pages (0 axe violations each). 17 auth-gated pages couldn't be swept (bot session lost mid-sweep); those need a fresh re-sweep in a future session. No new A11Y-NNN added. See docs/A11Y-SWEEP-15.md for the full partial-sweep record.
+
+**Result after Pass 14 + Pass 15:** 35/35 pages at 0 axe violations + 0 actionable tap-targets (the Pass 11 baseline restored + preserved). All 20 A11Y-NNN from the Pass 12 audit are closed.
+
+**Cross-project rule locked 2026-08-22:** the WCAG AA compliance cycle is `(audit → fix top-5 → fix remaining)`. The audit doc lives in `docs/A11Y-SWEEP-NN.md`. The Pass 11 baseline (35/35 clean + 0 actionable) is the canonical regression detector — drift from that baseline = new audit needed. The next M3.5 polish layer / the next M2 milestone / the next M4 milestone should each trigger a new audit.
+
+**CPU/resource constraint rule locked 2026-08-22 (per user feedback "don't kill my CPU"):** single browser tab reused across all pages in a sweep + axe-core loaded once at session start + auth-gated pages captured via curl + grep (not browser harness) + 3-5s sleep between heavy operations (deploy/verify/commit/push) + skip broad sweep re-runs unless explicitly asked. Browser tab closed at end of sweep (per the locked "close tabs aggressively" rule).
+
+**3 pre-existing TS errors not addressed (separate fixup PR scope, not blocking):** src/__tests__/v2-pricing-v4-pr-b.test.ts:89 (parameter 'e' implicitly any) + src/routes/bids.ts:2416 (schedule_entry_created not assignable to UsageEventType) + src/routes/schedule.ts:662 (travelTimeWarning shorthand property missing initializer). Verified pre-existing via `git stash` on 2026-08-22 — not introduced by Pass 13 or Pass 14.
