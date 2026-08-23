@@ -937,12 +937,23 @@ function renderDashboardV2({
                 cell.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
                 cell.style.zIndex = '50';
                 var cells = Array.prototype.slice.call(container.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
-                var midpoint = ev.clientY;
+                // Pick the dominant axis: side-by-side widgets
+                // (the common case — .dash-row and the bottom
+                // grid rows are horizontal CSS grids) swap when
+                // the user drags horizontally. A mostly-vertical
+                // drag falls back to the legacy Y-axis swap so
+                // grids that stack vertically still work and
+                // existing muscle memory isn't broken.
+                var swapOnX = Math.abs(dx) >= Math.abs(dy);
                 var newIndex = dragState.startIndex;
                 for (var i = 0; i < cells.length; i++) {
                   if (cells[i] === cell) continue;
                   var r = cells[i].getBoundingClientRect();
-                  if (midpoint < r.top + r.height / 2) { newIndex = i; break; }
+                  if (swapOnX) {
+                    if (ev.clientX < r.left + r.width / 2) { newIndex = i; break; }
+                  } else {
+                    if (ev.clientY < r.top + r.height / 2) { newIndex = i; break; }
+                  }
                   newIndex = i + 1;
                 }
                 if (newIndex >= cells.length) {
