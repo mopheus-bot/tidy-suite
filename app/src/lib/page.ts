@@ -6452,13 +6452,18 @@ input[type="date"].form-search,
 
 /* Phase B v2 — resize handle. A small bottom-right corner on
    every visible widget in edit mode. The cursor flips to
-   nwse-resize on hover (the standard "resize from corner"
-   affordance). The user drags it to change the column span;
-   the JS snaps to {3, 6, 12} and clamps to [3, 12]. The
-   data-resizing=1 attr (set during the drag) gives the
-   widget a primary-colored outline so the operator sees the
-   change in real time. The visual triangle is rendered with
-   two CSS borders on a CSS after pseudo so it scales crisply. */
+   ew-resize on hover (horizontal-only resize — vertical drag
+   does nothing because data-widget-height is a data-density
+   hint, not a visual height; see the comment in
+   routes/app.ts near the resize handler). The user drags
+   the handle horizontally to change the column span; the
+   JS snaps to the allowed sizes for the widget's parent
+   grid ({3, 6, 9, 12} in a 12-col .dash-row, {3, 6} in a
+   6-col .dash-bottom-grid-row3/4) and the data-resizing=1
+   attr (set during the drag) gives the widget a
+   primary-colored outline so the operator sees the change
+   in real time. The visual triangle is rendered with two
+   CSS borders on a CSS after pseudo so it scales crisply. */
 .dash-widget-resize {
   display: none;
   position: absolute;
@@ -6466,7 +6471,7 @@ input[type="date"].form-search,
   right: 6px;
   width: 20px;
   height: 20px;
-  cursor: nwse-resize;
+  cursor: ew-resize;
   background: rgba(102,51,153,0.12);
   border-radius: 4px;
   align-items: center;

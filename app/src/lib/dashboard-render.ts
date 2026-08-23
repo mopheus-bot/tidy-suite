@@ -119,7 +119,7 @@ export function widgetShell(opts: WidgetShellOpts): string {
   // resize both axes, or mostly horizontal/vertical to resize
   // just one.
   const resizeHandle = opts.isEditMode && !opts.hidden
-    ? `<div class="dash-widget-resize" data-widget-resize="${escape(opts.id)}" role="button" tabindex="0" aria-label="Resize ${escape(opts.title)} widget" title="Drag to resize — 3/6/12 cols, short/medium/tall height"></div>`
+    ? `<div class="dash-widget-resize" data-widget-resize="${escape(opts.id)}" role="button" tabindex="0" aria-label="Resize ${escape(opts.title)} widget width" title="Drag to resize width"></div>`
     : '';
   return `<section class="dash-widget" data-widget-id="${escape(opts.id)}" data-widget-size="${opts.size}" data-widget-height="medium"${editAttrs}${hiddenAttr}>
     <header class="dash-widget-head">
