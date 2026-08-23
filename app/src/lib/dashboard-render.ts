@@ -186,8 +186,17 @@ function statusLabel(s: string): string {
 // Widget 1: numbers strip (3 KPIs in a row, spans 12 cols)
 // ---------------------------------------------------------------------------
 
-export function renderNumbersWidget(data: NumbersWidget): string {
+export function renderNumbersWidget(
+  data: NumbersWidget,
+  opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
+): string {
   const isEmpty = data.openBids === 0 && data.mtdRevenueCents === 0 && data.wonThisMonth === 0;
+  // Compact tier (size 3) — drop the sub-line on each tile. The
+  // 3-tile row is too narrow to fit eyebrow + value + sub without
+  // wrapping. The sub is helpful at 6+ (the normal viewing width)
+  // and is "redundant" at 3 because the eyebrow already names the
+  // metric.
+  const compact = opts.size === 3;
   return isEmpty
     ? `<div class="dash-empty">
         <p>No active work yet.</p>
@@ -197,17 +206,17 @@ export function renderNumbersWidget(data: NumbersWidget): string {
         <div class="dash-num">
           <div class="dash-num-eyebrow">Open bids</div>
           <div class="dash-num-value">${data.openBids.toLocaleString('en-US')}</div>
-          <div class="dash-num-sub">drafts + sent + viewed</div>
+          ${compact ? '' : '<div class="dash-num-sub">drafts + sent + viewed</div>'}
         </div>
         <div class="dash-num">
           <div class="dash-num-eyebrow">Revenue this month</div>
           <div class="dash-num-value">${escape(formatCentsServer(data.mtdRevenueCents))}</div>
-          <div class="dash-num-sub">paid invoices in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>
+          ${compact ? '' : `<div class="dash-num-sub">paid invoices in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>`}
         </div>
         <div class="dash-num">
           <div class="dash-num-eyebrow">Won this month</div>
           <div class="dash-num-value">${data.wonThisMonth.toLocaleString('en-US')}</div>
-          <div class="dash-num-sub">bids closed in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>
+          ${compact ? '' : `<div class="dash-num-sub">bids closed in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>`}
         </div>
       </div>`;
 }
@@ -518,7 +527,10 @@ export function renderProspectsByStageWidget(data: ProspectsByStageWidget): stri
 // Widget 5: AI drafts (Pro+ only — hidden otherwise)
 // ---------------------------------------------------------------------------
 
-export function renderAiDraftsWidget(data: AiDraftsWidget): string {
+export function renderAiDraftsWidget(
+  data: AiDraftsWidget,
+  opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
+): string {
   if (!data.available) {
     // Caller (renderDashboardWidgets) should NOT have invoked us on a
     // non-AI tier. If it did, return an empty string so the 3-col grid
@@ -527,6 +539,11 @@ export function renderAiDraftsWidget(data: AiDraftsWidget): string {
   }
   const isEmpty = data.used === 0;
   const pct = data.limit > 0 ? Math.min(100, Math.round((data.used / data.limit) * 100)) : 0;
+  // Compact tier (size 3) — drop the "drafts left" sub-line. The
+  // progress bar already conveys remaining visually; the sub is
+  // redundant at 3-col width and makes the card taller than it
+  // needs to be.
+  const compact = opts.size === 3;
   return isEmpty
     ? `<div class="dash-empty">
         <p>No AI drafts yet this month.</p>
@@ -537,7 +554,7 @@ export function renderAiDraftsWidget(data: AiDraftsWidget): string {
         <div class="dash-ai-bar" role="progressbar" aria-valuenow="${data.used}" aria-valuemin="0" aria-valuemax="${data.limit}" aria-label="AI drafts used this month">
           <div class="dash-ai-bar-fill" style="width: ${pct}%;"></div>
         </div>
-        <div class="dash-ai-sub">${data.remaining.toLocaleString('en-US')} drafts left this month</div>
+        ${compact ? '' : `<div class="dash-ai-sub">${data.remaining.toLocaleString('en-US')} drafts left this month</div>`}
       </div>`;
 }
 
@@ -684,13 +701,13 @@ export function renderWidgetBody(
   opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
 ): string {
   switch (payload.id) {
-    case 'numbers':         return renderNumbersWidget(payload.data);
+    case 'numbers':         return renderNumbersWidget(payload.data, opts);
     case 'bidsByStatus':    return renderBidsByStatusWidget(payload.data);
     case 'todaySchedule':   return renderTodayScheduleWidget(payload.data, opts);
     case 'recentActivity':  return renderRecentActivityWidget(payload.data, opts);
     case 'prospectsByStage': return renderProspectsByStageWidget(payload.data);
     case 'aiDrafts':        return isAiDraftingAvailableForTier(tier)
-                                ? renderAiDraftsWidget(payload.data)
+                                ? renderAiDraftsWidget(payload.data, opts)
                                 : '';
     case 'invoicesAging':   return renderInvoicesAgingWidget(payload.data);
     case 'globalSearch':    return renderGlobalSearchWidget(payload.data);
