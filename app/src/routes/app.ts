@@ -1011,10 +1011,18 @@ function renderDashboardV2({
             var resizeState = null;
             var ALLOWED_SIZES_BY_GRID = {
               'dash-row': [3, 6, 9, 12],
+              'dash-bottom-grid': [3, 6, 9, 12],
               'dash-bottom-grid-row3': [3, 6],
               'dash-bottom-grid-row4': [3, 6],
             };
+            var GRID_COLS = {
+              'dash-row': 12,
+              'dash-bottom-grid': 12,
+              'dash-bottom-grid-row3': 6,
+              'dash-bottom-grid-row4': 6,
+            };
             var DEFAULT_ALLOWED_SIZES = [3, 6];
+            var DEFAULT_GRID_COLS = 6;
 
             // Walk up the DOM from the widget to find the grid
             // container it lives in. Returns {el, cols, className}
@@ -1029,14 +1037,13 @@ function renderDashboardV2({
                 if (el.classList) {
                   for (var key in ALLOWED_SIZES_BY_GRID) {
                     if (el.classList.contains(key)) {
-                      var cols = key === 'dash-row' ? 12 : 6;
-                      return { el: el, cols: cols, className: key };
+                      return { el: el, cols: GRID_COLS[key], className: key };
                     }
                   }
                 }
                 el = el.parentElement;
               }
-              return { el: null, cols: 6, className: null };
+              return { el: null, cols: DEFAULT_GRID_COLS, className: null };
             }
 
             function allowedSizesForCell(cell) {
