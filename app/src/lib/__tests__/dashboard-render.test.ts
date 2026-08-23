@@ -102,6 +102,31 @@ describe('renderNumbersWidget', () => {
     expect(html).toContain('Revenue this month');
     expect(html).toContain('Won this month');
   });
+
+  it('compact tier (size 3) drops the sub-line on each tile', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §1 — at size 3 the three tiles
+    // are too narrow for eyebrow + value + sub; drop the sub. The
+    // sub is "drafts + sent + viewed" / "paid invoices in August" /
+    // "bids closed in August".
+    const html = renderNumbersWidget({ openBids: 7, mtdRevenueCents: 488_88, wonThisMonth: 2 }, { size: 3 });
+    expect(html).toContain('Open bids');
+    expect(html).toContain('Revenue this month');
+    expect(html).toContain('Won this month');
+    expect(html).not.toContain('drafts + sent + viewed');
+    expect(html).not.toContain('paid invoices in');
+    expect(html).not.toContain('bids closed in');
+  });
+
+  it('normal tier (size 6+) keeps the sub-line', () => {
+    const html = renderNumbersWidget({ openBids: 7, mtdRevenueCents: 488_88, wonThisMonth: 2 }, { size: 6 });
+    expect(html).toContain('drafts + sent + viewed');
+    expect(html).toContain('paid invoices in');
+  });
+
+  it('omits opts → keeps the sub-line (backwards compat)', () => {
+    const html = renderNumbersWidget({ openBids: 7, mtdRevenueCents: 488_88, wonThisMonth: 2 });
+    expect(html).toContain('drafts + sent + viewed');
+  });
 });
 
 describe('renderBidsByStatusWidget', () => {
@@ -195,6 +220,23 @@ describe('renderAiDraftsWidget', () => {
     expect(html).toContain('dash-ai-bar');
     expect(html).toContain('width: 40%');
     expect(html).toContain('30 of 75');
+  });
+
+  it('compact tier (size 3) drops the "drafts left" sub-line', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §2 — at size 3 the bar already
+    // conveys remaining; the sub is redundant. (aiDrafts is in the
+    // 6-col .dash-bottom-grid-row3 so it never actually reaches size
+    // 3 in the current grid, but the renderer supports it for any
+    // future layout that places it in a 12-col row.)
+    const html = renderAiDraftsWidget({ used: 30, limit: 75, remaining: 45, available: true }, { size: 3 });
+    expect(html).toContain('30 of 75');
+    expect(html).toContain('dash-ai-bar');
+    expect(html).not.toContain('drafts left this month');
+  });
+
+  it('normal tier (size 6+) keeps the sub-line', () => {
+    const html = renderAiDraftsWidget({ used: 30, limit: 75, remaining: 45, available: true }, { size: 6 });
+    expect(html).toContain('45 drafts left this month');
   });
 });
 

@@ -6876,6 +6876,20 @@ input[type="date"].form-search,
   margin-top: 8px;
 }
 
+/* Widget 1 — compact tier (data-widget-size="3"). The widget
+   itself is 3/12 of the row (narrow). Stack the three stat
+   tiles to 1-col so each tile reads at full widget width, and
+   tighten the value font so it doesn't dominate. The renderer
+   drops the sub-line at size 3 (see renderNumbersWidget +
+   renderAiDraftsWidget in dashboard-render.ts). */
+.dash-widget[data-widget-size="3"] .dash-numbers {
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+.dash-widget[data-widget-size="3"] .dash-num-value {
+  font-size: 28px;
+}
+
 /* Widget 2 — bids by status (SVG bar chart) */
 .dash-bars {
   display: flex;
