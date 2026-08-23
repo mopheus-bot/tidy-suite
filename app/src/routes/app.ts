@@ -920,11 +920,9 @@ function renderDashboardV2({
                 try { cell.setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
                 ev.preventDefault();
                 cell.setAttribute('data-dragging', '1');
-                var cells = Array.prototype.slice.call(container.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
                 dragState = {
                   pointerId: ev.pointerId,
                   cell: cell,
-                  startIndex: cells.indexOf(cell),
                   rect: cell.getBoundingClientRect(),
                 };
               });
@@ -936,31 +934,43 @@ function renderDashboardV2({
                 var cell = dragState.cell;
                 cell.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
                 cell.style.zIndex = '50';
+                // Visible cells (skip hidden placeholders).
                 var cells = Array.prototype.slice.call(container.querySelectorAll('.dash-widget:not([data-hidden="1"])'));
+                // Other cells = visible cells minus the dragged
+                // one. We compute the drop position from this
+                // list so the index math doesn't have to account
+                // for the dragged cell's own slot (the previous
+                // implementation indexed into the full list and
+                // turned into a no-op when the dragged cell was
+                // already at a lower index than the target).
+                var otherCells = [];
+                for (var k = 0; k < cells.length; k++) if (cells[k] !== cell) otherCells.push(cells[k]);
                 // Pick the dominant axis: side-by-side widgets
                 // (the common case — .dash-row and the bottom
                 // grid rows are horizontal CSS grids) swap when
                 // the user drags horizontally. A mostly-vertical
-                // drag falls back to the legacy Y-axis swap so
-                // grids that stack vertically still work and
-                // existing muscle memory isn't broken.
+                // drag falls back to the Y-axis swap so grids
+                // that stack vertically still work and existing
+                // muscle memory isn't broken.
                 var swapOnX = Math.abs(dx) >= Math.abs(dy);
-                var newIndex = dragState.startIndex;
-                for (var i = 0; i < cells.length; i++) {
-                  if (cells[i] === cell) continue;
-                  var r = cells[i].getBoundingClientRect();
+                // Find the first other cell whose center the
+                // pointer has crossed. The dragged cell will be
+                // inserted before that cell (or appended if none).
+                var dropBefore = null;
+                for (var i = 0; i < otherCells.length; i++) {
+                  var r = otherCells[i].getBoundingClientRect();
                   if (swapOnX) {
-                    if (ev.clientX < r.left + r.width / 2) { newIndex = i; break; }
+                    if (ev.clientX < r.left + r.width / 2) { dropBefore = otherCells[i]; break; }
                   } else {
-                    if (ev.clientY < r.top + r.height / 2) { newIndex = i; break; }
+                    if (ev.clientY < r.top + r.height / 2) { dropBefore = otherCells[i]; break; }
                   }
-                  newIndex = i + 1;
                 }
-                if (newIndex >= cells.length) {
-                  container.appendChild(cell);
-                } else if (cells[newIndex] !== cell) {
-                  container.insertBefore(cell, cells[newIndex]);
-                }
+                // insertBefore / appendChild are idempotent when
+                // the order already matches, so it's safe to
+                // call on every move without a "did it change"
+                // check.
+                if (dropBefore) container.insertBefore(cell, dropBefore);
+                else container.appendChild(cell);
               });
 
               function endDrag(ev) {
