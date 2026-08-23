@@ -965,60 +965,86 @@ function renderDashboardV2({
               container.addEventListener('pointercancel', endDrag);
             });
 
-            // ---- Resize (horizontal + vertical) ----
+            // ---- Resize (width only) ----
             // The user drags the .dash-widget-resize handle in
-            // the bottom-right corner. The cursor is nwse-resize
-            // (CSS) so the user can drag diagonally to resize
-            // both axes, or mostly horizontal/vertical to resize
-            // just one. Both axes snap independently:
-            //   - width: {3, 6, 12} col span, min 3 max 12
-            //   - height: {short, medium, tall}, with tight min
-            //     and capped max per data-widget-height variant
-            //     in page.ts. The widget body has overflow:auto
-            //     so content scrolls if it overflows.
+            // the bottom-right corner. The cursor is ew-resize
+            // (CSS) so the affordance matches the action.
             //
-            // Hard edge case protection:
-            //   - Too small: min-height per variant (180/260/380)
-            //     ensures the widget never looks cramped.
-            //   - Too much: max-height per variant (220/340/520)
-            //     caps the widget so it never looks empty.
-            //   - The widget body has overflow:auto so content
-            //     scrolls if the widget is shorter than the
-            //     content needs.
+            // Width-only resize. The handle in the widget's
+            // bottom-right corner lets the user change the
+            // widget's column span. The handle is grid-aware:
+            //   - .dash-row is a 12-col grid → sizes [3, 6, 9, 12]
+            //   - .dash-bottom-grid-row3 / row4 are 6-col grids
+            //     → sizes [3, 6] (capping at 6 prevents the
+            //     widget from overflowing into implicit columns
+            //     and breaking the row layout)
             //
-            // The resize is wired to the page-level grid (not per-
-            // container) because the cellWidth calculation needs
-            // the full 12-col grid width. Per-container would
-            // give a different cellWidth for the 6-col right side
-            // vs the 12-col top rows, which is confusing.
+            // data-widget-height is a data-density hint (the
+            // per-widget endpoint reads it to pick compact /
+            // normal / expanded data) but it is NOT a visual
+            // height. The widget body sizes to its content
+            // (see page.ts). So the resize handle intentionally
+            // does not touch the height attribute — dragging
+            // vertically does nothing visible, which matches
+            // the data-hint design.
             var resizeState = null;
-            // 4 sizes — the user gets more granular control over
-            // widget width. Each step is a fixed cellWidth
-            // (computed at drag start from the .dash-row
-            // container). 9-col is the "in-between" width that
-            // fits a half-row + a third-row combo.
-            var ALLOWED_SIZES = [3, 6, 9, 12];
-            var HEIGHT_PRESETS = ['short', 'medium', 'tall'];
-            // 80px per height step. Wider than the old 60px so
-            // the user feels a deliberate click; not so wide
-            // that 3-step drag is a workout.
-            var ROW_HEIGHT = 80; // px per height-preset step
+            var ALLOWED_SIZES_BY_GRID = {
+              'dash-row': [3, 6, 9, 12],
+              'dash-bottom-grid-row3': [3, 6],
+              'dash-bottom-grid-row4': [3, 6],
+            };
+            var DEFAULT_ALLOWED_SIZES = [3, 6];
 
-            function pickAllowed(newSize) {
-              var snapped = ALLOWED_SIZES[0];
-              for (var i = 0; i < ALLOWED_SIZES.length; i++) {
-                if (Math.abs(newSize - ALLOWED_SIZES[i]) < Math.abs(newSize - snapped)) {
-                  snapped = ALLOWED_SIZES[i];
+            // Walk up the DOM from the widget to find the grid
+            // container it lives in. Returns {el, cols, className}
+            // or nulls if not found. The col count is read from
+            // the class (the design uses 12-col or 6-col
+            // containers; we don't infer it from
+            // gridTemplateColumns because implicit columns can
+            // inflate the count when a widget already overflows).
+            function findGridContainer(cell) {
+              var el = cell && cell.parentElement;
+              while (el) {
+                if (el.classList) {
+                  for (var key in ALLOWED_SIZES_BY_GRID) {
+                    if (el.classList.contains(key)) {
+                      var cols = key === 'dash-row' ? 12 : 6;
+                      return { el: el, cols: cols, className: key };
+                    }
+                  }
                 }
+                el = el.parentElement;
               }
-              return Math.max(3, Math.min(12, snapped));
+              return { el: null, cols: 6, className: null };
             }
 
-            function pickHeight(currentName, delta) {
-              var idx = HEIGHT_PRESETS.indexOf(currentName);
-              if (idx < 0) idx = 1; // default to medium
-              var newIdx = Math.max(0, Math.min(HEIGHT_PRESETS.length - 1, idx + delta));
-              return HEIGHT_PRESETS[newIdx];
+            function allowedSizesForCell(cell) {
+              var info = findGridContainer(cell);
+              return ALLOWED_SIZES_BY_GRID[info.className] || DEFAULT_ALLOWED_SIZES;
+            }
+
+            // Col width = (container width − gaps) / col count.
+            // The gap is read from computed style so a future
+            // CSS change to the grid gap doesn't desync the
+            // resize math.
+            function cellWidthForCell(cell) {
+              var info = findGridContainer(cell);
+              if (!info.el) return 0;
+              var rect = info.el.getBoundingClientRect();
+              var cs = getComputedStyle(info.el);
+              var gap = parseFloat(cs.columnGap || cs.gap || '0');
+              if (!gap || isNaN(gap)) gap = 28;
+              return (rect.width - (info.cols - 1) * gap) / info.cols;
+            }
+
+            function pickAllowed(newSize, allowed) {
+              var snapped = allowed[0];
+              for (var i = 0; i < allowed.length; i++) {
+                if (Math.abs(newSize - allowed[i]) < Math.abs(newSize - snapped)) {
+                  snapped = allowed[i];
+                }
+              }
+              return snapped;
             }
 
             grid.addEventListener('pointerdown', function (ev) {
@@ -1032,43 +1058,27 @@ function renderDashboardV2({
               try { cell.setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
               ev.preventDefault();
               cell.setAttribute('data-resizing', '1');
-              // Use the widest container (a .dash-row at the top)
-              // as the reference for cellWidth so the math is
-              // consistent regardless of which row the widget
-              // is in. The grid-template-columns is the same
-              // (repeat(12, 1fr)) across all containers, so any
-              // 12-col container gives the same cellWidth.
-              var ref = grid.querySelector('.dash-row') || grid;
-              var gridRect = ref.getBoundingClientRect();
               resizeState = {
                 pointerId: ev.pointerId,
                 cell: cell,
                 startX: ev.clientX,
-                startY: ev.clientY,
                 startSize: parseInt(cell.getAttribute('data-widget-size') || '6', 10),
-                startHeight: cell.getAttribute('data-widget-height') || 'medium',
-                cellWidth: (gridRect.width - 11 * 28) / 12, // 28px gap × 11 inter-column gaps
+                allowed: allowedSizesForCell(cell),
+                cellWidth: cellWidthForCell(cell),
               };
             });
 
             grid.addEventListener('pointermove', function (ev) {
               if (!resizeState || ev.pointerId !== resizeState.pointerId) return;
-              // Horizontal delta → width (snap to {3, 6, 12}).
+              if (resizeState.cellWidth <= 0) return;
+              // Horizontal delta → column span. Snap to the
+              // closest allowed size in the widget's grid.
               var dx = ev.clientX - resizeState.startX;
               var cellsDelta = Math.round(dx / resizeState.cellWidth);
-              var snappedSize = pickAllowed(resizeState.startSize + cellsDelta);
-              // Vertical delta → height (snap to {short, medium, tall}).
-              // Each preset step is ~60px.
-              var dy = ev.clientY - resizeState.startY;
-              var heightDelta = Math.round(dy / ROW_HEIGHT);
-              var snappedHeight = pickHeight(resizeState.startHeight, heightDelta);
+              var snappedSize = pickAllowed(resizeState.startSize + cellsDelta, resizeState.allowed);
               var cell = resizeState.cell;
               if (parseInt(cell.getAttribute('data-widget-size') || '6', 10) !== snappedSize) {
                 cell.setAttribute('data-widget-size', String(snappedSize));
-              }
-              var curHeight = cell.getAttribute('data-widget-height') || 'medium';
-              if (curHeight !== snappedHeight) {
-                cell.setAttribute('data-widget-height', snappedHeight);
               }
             });
 
@@ -1077,27 +1087,24 @@ function renderDashboardV2({
               var cell = resizeState.cell;
               cell.removeAttribute('data-resizing');
               try { cell.releasePointerCapture(resizeState.pointerId); } catch (_) { /* ignore */ }
-              // Phase B v2 — auto-update. If the size or height
-              // actually changed, refetch the widget body from
-              // the per-widget endpoint with the new params so
-              // the renderer picks compact / normal / expanded
-              // data. This is the "auto-updates as soon as it
-              // can fit when resizing" the user asked for — no
-              // overflow, no scrollbar, just more (or less)
-              // data for the new size.
+              // Phase B v2 — auto-update. If the size actually
+              // changed, refetch the widget body from the
+              // per-widget endpoint with the new size param so
+              // the renderer picks data that fits the new
+              // column span. Height is unchanged (data-density
+              // hint only).
               var endSize = cell.getAttribute('data-widget-size');
-              var endHeight = cell.getAttribute('data-widget-height') || 'medium';
-              if (endSize !== resizeState.startSize || endHeight !== resizeState.startHeight) {
+              if (endSize !== resizeState.startSize) {
                 refetchWidgetBody(cell);
               }
               resizeState = null;
             }
 
-            // Per-widget refetch with the new density params.
-            // Mirrors the per-widget refresh button click handler
-            // but reads size + height from the cell's data-*
-            // attributes (set by the resize JS) instead of using
-            // the current time.
+            // Per-widget refetch with the new size + the
+            // current data-density height. Mirrors the
+            // per-widget refresh button click handler but reads
+            // size from the cell's data-* attribute (set by the
+            // resize JS) instead of using the current time.
             function refetchWidgetBody(cell) {
               var id = cell.getAttribute('data-widget-id');
               var size = cell.getAttribute('data-widget-size') || '6';
@@ -1125,11 +1132,12 @@ function renderDashboardV2({
             grid.addEventListener('pointerup', endResize);
             grid.addEventListener('pointercancel', endResize);
 
-            // Keyboard parity on the resize handle. The handle is
-            // a role=button tabindex=0 element; arrows cycle the
-            // size within the {3, 6, 12} set, vertical arrows
-            // cycle the height within {short, medium, tall}, and
-            // Enter / Space jump to the next size + next height.
+            // Keyboard parity on the resize handle. The handle
+            // is a role=button tabindex=0 element; left/right
+            // arrows cycle the size within the widget's grid's
+            // allowed set, Enter / Space jump to the next size.
+            // Up/Down are no-ops on the handle (height is a
+            // data-density hint, not a visual size).
             grid.addEventListener('keydown', function (ev) {
               var t = ev.target;
               if (!(t instanceof Element)) return;
@@ -1137,28 +1145,22 @@ function renderDashboardV2({
               if (!handle) return;
               var cell = handle.closest('.dash-widget');
               if (!cell) return;
-              var cell2 = cell;
-              var curSize = parseInt(cell2.getAttribute('data-widget-size') || '6', 10);
-              var curHeight = cell2.getAttribute('data-widget-height') || 'medium';
-              var idxSize = ALLOWED_SIZES.indexOf(curSize);
-              var idxHeight = HEIGHT_PRESETS.indexOf(curHeight);
+              var allowed = allowedSizesForCell(cell);
+              var curSize = parseInt(cell.getAttribute('data-widget-size') || '6', 10);
+              var idxSize = allowed.indexOf(curSize);
+              if (idxSize < 0) idxSize = 0;
               var nextSize = curSize;
-              var nextHeight = curHeight;
               if (ev.key === 'Enter' || ev.key === ' ') {
-                nextSize = ALLOWED_SIZES[(idxSize + 1) % ALLOWED_SIZES.length];
-                nextHeight = HEIGHT_PRESETS[(idxHeight + 1) % HEIGHT_PRESETS.length];
+                nextSize = allowed[(idxSize + 1) % allowed.length];
                 ev.preventDefault();
-              } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
-                nextSize = ALLOWED_SIZES[Math.min(idxSize + 1, ALLOWED_SIZES.length - 1)];
-                nextHeight = HEIGHT_PRESETS[Math.min(idxHeight + 1, HEIGHT_PRESETS.length - 1)];
+              } else if (ev.key === 'ArrowRight') {
+                nextSize = allowed[Math.min(idxSize + 1, allowed.length - 1)];
                 ev.preventDefault();
-              } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
-                nextSize = ALLOWED_SIZES[Math.max(idxSize - 1, 0)];
-                nextHeight = HEIGHT_PRESETS[Math.max(idxHeight - 1, 0)];
+              } else if (ev.key === 'ArrowLeft') {
+                nextSize = allowed[Math.max(idxSize - 1, 0)];
                 ev.preventDefault();
               }
-              if (nextSize !== curSize) cell2.setAttribute('data-widget-size', String(nextSize));
-              if (nextHeight !== curHeight) cell2.setAttribute('data-widget-height', nextHeight);
+              if (nextSize !== curSize) cell.setAttribute('data-widget-size', String(nextSize));
             });
           })();
         })();
