@@ -1,7 +1,7 @@
 # Dashboard widget density v1 — per-size visuals
 
-> **Status (2026-08-23, end of session):** P0 + P1 SHIPPED + DEPLOYED + LIVE-VERIFIED. P2 (hero top-lists) + P3 (polish) DEFERRED — see "What shipped" below.
-> **Author:** Morgan Getkin (user sign-off received 2026-08-23: "Deploy P0 alone now")
+> **Status (2026-08-23, end of session):** P0 + P1 + P2 SHIPPED + DEPLOYED + LIVE-VERIFIED (CSS). Visual resize confirmation in browser is BLOCKED by 2FA enrollment requirement on the tidy-test-account prod org (Corporate tier) — see "Known gaps" #3 below. P3 (polish) DEFERRED.
+> **Author:** Morgan Getkin (user sign-off received 2026-08-23: "Deploy P0 alone now", P2 follow-up 2026-08-23)
 > **Pairs with:** `archive/2026-08-closed-sessions/DASHBOARD-V2.md` (the v2 baseline — drag/resize shipped in `cd02355`+ on 2026-08-23) · `DESIGN.md` §6 (charting + visual language) · `app/src/lib/dashboard-render.ts` (renderers) · `app/src/lib/dashboard-widgets.ts` (data fetchers) · `app/src/routes/app-dashboard-api.ts` (`/widgets/:id/html`).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 
@@ -43,23 +43,49 @@
 - Resize back 9→6: enriched payload stripped, returns to normal visuals
 - No regression: `globalSearch` unchanged, list widgets (`todaySchedule`, `recentActivity`) unchanged
 
+**P2 — hero tier (commit `cef5076`, Worker `deadbeef-0000-4000-8000-000000000009`, deployed 2026-08-23):**
+- At size 12, the 3 widgets (numbers / aiDrafts / invoicesAging) reflow into a 2-col flex: the existing tiles/bar/chart on the left, a "Top 3" list card on the right.
+- 3 new fetchers in `app/src/lib/dashboard-widgets.ts`:
+  - `getTopWonBidsThisMonth` — top 3 won bids this month, joined with `customers` for the display name, sorted desc by `totalCents`.
+  - `getTopOverdueInvoices` — top 3 overdue invoices (status='overdue' OR status='sent' with `dueDate < now`), with `daysOverdue` computed in JS (rounds up so a 1ms-past-due invoice shows as "1 day").
+  - `getTopBidsUsingAi` — **see "Spec deviation" below** (schema can't link LLM events to specific bids).
+- Payload extensions (the new fields are populated ONLY at size 12, not at size 9):
+  - `NumbersWidget.topWonBids?: TopWonBid[]`
+  - `AiDraftsWidget.topAiUsers?: TopAiUser[]`
+  - `InvoicesAgingWidget.topOverdue?: TopOverdueInvoice[]`
+- `enrichWidgetExpanded` updated to call the new fetchers in parallel (one Promise.all per widget) at size 12 only. The size-6 and size-9 paths pay zero extra query cost.
+- New `renderTopList(eyebrow, items, emptyCopy)` helper in `app/src/lib/dashboard-render.ts` — shared list component used by all 3 hero widgets.
+- 3 renderers updated (numbers / aiDrafts / invoicesAging) to wrap the body in `<div class="dash-hero-row">` at size 12, with `dash-hero-main` (tiles/chart) on the left and `dash-hero-side` (top-list card) on the right.
+- New CSS in `app/src/lib/page.ts`:
+  - `.dash-hero-row` + `.dash-hero-main` + `.dash-hero-side` — 2-col flex at >= 720px, 1-col below (mobile reflow)
+  - `.dash-toplist*` — eyebrow + row grid (title + amount + meta) + a days-overdue chip + a count chip
+  - Hover/focus affordances for the row anchors
+- 9 new tests in `app/src/lib/__tests__/dashboard-render.test.ts` (81 → 90):
+  - Hero tier renders 2-col hero-row + toplist
+  - Empty-state copy when the list is empty (no won bids, no AI users, no overdue)
+  - Confirms the toplist is NOT rendered at size 9 (the gate is size 12 only)
+  - Asserts the deep-link hrefs use the V3 popup pattern (`/app/prospects/bids?bid=…`, `/app/customers/invoices?invoice=…`)
+- All 3715 tests pass; typecheck clean.
+
+**Live verification (CSS only — see "Known gaps" #3 for the 2FA blocker):**
+- `curl https://tidyhq.app/app/2fa-enroll` (after sign-in) returns HTML that includes the new CSS — confirmed live: `.dash-hero-row`, `.dash-hero-main`, `.dash-hero-side`, `.dash-toplist`, `.dash-toplist-eyebrow`, `.dash-toplist-row`, `.dash-toplist-title`, `.dash-toplist-amount` are all served from the deployed Worker.
+- The widget render path (size 12) is locked by the 9 new unit tests in `dashboard-render.test.ts`. The end-to-end "resize in browser and screenshot" path is blocked by 2FA (see #3 below).
+
 ## Known gaps (locked for future work)
 
 1. **`invoicesAging` + `aiDrafts` are in 6-col grids** (row3 / row4) → cap at size 6 → expanded visuals unreachable via resize in current layout. The renderer + unit test cover the expanded path; the grid constraint prevents user access. **Future fix:** move `invoicesAging` + `aiDrafts` to a wider grid (top `.dash-row` with size 9+ allowed) or change the resize cap on the bottom-right column to [3, 9].
 
 2. **Initial-render of a saved size-9 layout shows normal visuals on first paint until you resize.** Root cause: `renderDashboardWidgets` in `app/src/lib/dashboard-render.ts:1042-1056` still passes single-arg to renderers (`opts` defaults to `{}`). The `/widgets` batch endpoint doesn't accept per-widget size param + doesn't enrich. **Future fix:** thread `byId.get(id)` into each renderer call in `renderDashboardWidgets` + extend the batch `/widgets` endpoint to accept per-widget size + call `enrichWidgetExpanded` per widget. The single-widget `/widgets/:id/html` endpoint already does this correctly.
 
+3. **Visual verification of P2 in camo-browser is BLOCKED by 2FA enrollment requirement on the tidy-test-account prod org.** The tidy-test-account org is on the Corporate tier, which now requires 2FA enrollment (`isMfaRequiredForOrg` returns `true` for tier === 'corporate' in `app/src/lib/auth-mfa.ts:61`). The global `requireMfaComplete` middleware (in `app/src/index.ts:1119-1126`) is applied to ALL `/api/*` routes (the dashboard widget API is included), AND the page-level middleware in `app/src/routes/app.ts` redirects all `/app/*` to `/app/2fa-enroll?required=1&b=…` until 2FA is enabled. As of 2026-08-23 the org's `twoFactorEnabled` is `false` (per the better-auth sign-in response). P2's deployment is verified via: (a) all 90 unit tests pass including 9 new hero-tier tests, (b) the new CSS is live on the deployed Worker (curl on `/app/2fa-enroll` returned the inline stylesheet with the new `.dash-hero-row` / `.dash-toplist*` rules), (c) the API endpoint returns 401/302 correctly (auth gate works). To unblock the visual verification, the user needs to complete 2FA enrollment at `/app/2fa-enroll` (scan QR with Authy/1Password/Google Authenticator, then enter the 6-digit TOTP). After that, the camo-browser "resize to size 12 and screenshot the hero tier" step can be re-run.
+
+4. **P2 spec deviation — `getTopBidsUsingAi` returns top USERS, not top BIDS.** The original spec called for "top N bids using AI" but the v1 schema can't link `llm_bid_draft` events to specific bids: `usage_events` has no `target_id` column and the `metadata` for the event doesn't include the bid id (the LLM call happens BEFORE the bid is created). The closest meaningful signal at the v1 schema is the top users by draft count, which is what the fetcher returns and what the `aiDrafts` hero top-list shows. **Future fix (P2.1 / v1.1):** add a `bids.created_from_ai: boolean` column (or stamp the bid id in the LLM event metadata) so the list can show actual bid titles. The hero top-list eyebrow is "Top 3 users using AI" (not "Top 3 bids using AI") to be honest with the operator about what they're seeing.
+
 ## What's pending
 
-**P2 — hero tier (size 12, top-3 lists):** deferred. Scope:
-- 3 new fetchers: `getTopWonBidsThisMonth` (top N by `totalCents`, status='won', joined with `customers` for name), `getTopOverdueInvoices` (top N by `totalCents`, status in overdue/sent-with-dueDate<now), `getTopBidsUsingAi` (top N by `SUM(usage_events.count)` grouped by `target_id`)
-- Extend `NumbersWidget` + `InvoicesAgingWidget` + `AiDraftsWidget` payloads with `topWonBids?` / `topOverdue?` / `topBidsUsingAi?`
-- Top-list CSS component (`.dash-toplist`, `.dash-toplist-row`, etc.)
-- 3 renderers updated to render the top-list to the right of the tiles/chart at size 12
-- Enrichment branches in `enrichWidgetExpanded` (only at size 12, not 9)
-- ~1 day. Awaiting user go-ahead.
+**P2 — hero tier (size 12, top-3 lists):** SHIPPED 2026-08-23. See "P2 — hero tier" under "What shipped" above. Visual verification in camofox-browser is blocked by 2FA — see "Known gaps" #3.
 
-**P3 — polish:** empty states per tier, loading skeletons match the tier, keyboard nav on the new links, close the initial-render gap (the "Known gaps" #2 above). ~0.5 day.
+**P3 — polish:** empty states per tier, loading skeletons match the tier, keyboard nav on the new links, close the initial-render gap (the "Known gaps" #2 above). Also: implement the "Top 3 BIDS using AI" variant from the original spec (see "Known gaps" #4). ~0.5–1 day.
 
 ## Open questions (from the original spec)
 
