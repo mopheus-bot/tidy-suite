@@ -54,6 +54,11 @@ export type NumbersWidget = {
   openBids: number;        // bids in status ∈ {draft, sent, viewed}
   mtdRevenueCents: number; // sum(invoices.total_cents WHERE status='paid' AND paid_at >= start of month UTC)
   wonThisMonth: number;     // count(bids WHERE status='won' AND decided_at >= start of month UTC)
+  // DASHBOARD-WIDGET-DENSITY-V1.md §1 — expanded tier (size >= 9).
+  // Populated by the per-widget endpoint when `size >= 9`; the
+  // size-6 path leaves them undefined.
+  mtdRevenueDaily?: MtdRevenueDaily;       // last 30 days, sparse
+  mtdRevenueLastMonthCents?: number;       // prior calendar month
 };
 
 export type BidsByStatusWidget = {
@@ -63,6 +68,10 @@ export type BidsByStatusWidget = {
   won: number;
   lost: number;
   total: number;
+  // Expanded tier (size >= 9).
+  conversionRate?: number;   // 0..1, won / (won + lost) over last 30d
+  conversionDelta?: number;  // change vs prior 30d
+  avgDaysToClose?: number;   // won bids, last 90d
 };
 
 export type TodayScheduleItem = {
@@ -109,6 +118,9 @@ export type ProspectsByStageWidget = {
   won: number;
   lost: number;
   total: number;
+  // Expanded tier (size >= 9).
+  conversionRate?: number;
+  conversionDelta?: number;
 };
 
 export type AiDraftsWidget = {
@@ -118,6 +130,9 @@ export type AiDraftsWidget = {
   /** Always false when the org's tier doesn't have AI drafting. The
    *  frontend hides the widget entirely in that case. */
   available: boolean;
+  // Expanded tier (size >= 9).
+  dailyUsage?: Array<{ day: number; count: number }>;
+  resetsInDays?: number;
 };
 
 export type InvoicesAgingWidget = {
@@ -126,6 +141,8 @@ export type InvoicesAgingWidget = {
   paidThisMonth: number;
   /** Total outstanding dollars (overdue + due-this-week, in cents). */
   outstandingCents: number;
+  // Expanded tier (size >= 9).
+  agingBuckets?: AgingBuckets;
 };
 
 /** Phase B v2 — Global search widget. A single search box
@@ -598,6 +615,292 @@ export async function getInvoicesAgingWidget(
 }
 
 // ---------------------------------------------------------------------------
+// DASHBOARD-WIDGET-DENSITY-V1.md §P1 — expanded tier data.
+// Only fetched when the widget is rendered at size >= 9 (the
+// per-widget endpoint gates on `size` so the common size-6 case
+// pays zero extra query cost).
+// ---------------------------------------------------------------------------
+
+/** Daily MTD-paid-revenue for the last `days` days, oldest first.
+ *  Sparse — days with $0 paid are omitted from the query result.
+ *  The renderer fills the gaps (so a 30-day window always shows
+ *  30 points on the x-axis even if only 8 had revenue). */
+export type MtdRevenueDaily = Array<{ day: number; cents: number }>;
+
+/** Sum of paid invoices in the *prior* calendar month, UTC. Used
+ *  to compute the "vs last month" delta chip on the numbers
+ *  widget. Returns 0 if there were no paid invoices last month. */
+export async function getMtdRevenueLastMonthCents(
+  env: Env,
+  orgId: string,
+): Promise<number> {
+  const db = getDb(env.DB);
+  const now = new Date();
+  const firstOfThisMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const firstOfLastMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+  const row = await db
+    .select({ total: sql<number>`COALESCE(SUM(${schema.invoices.totalCents}), 0)` })
+    .from(schema.invoices)
+    .where(
+      and(
+        eq(schema.invoices.orgId, orgId),
+        eq(schema.invoices.status, 'paid'),
+        gte(schema.invoices.paidAt, new Date(firstOfLastMonth)),
+        sql`${schema.invoices.paidAt} < ${firstOfThisMonth}`,
+      ),
+    );
+  return row[0]?.total ?? 0;
+}
+
+/** Daily paid-revenue for the last `days` days. Sparse: days with
+ *  no paid invoices are NOT returned; the renderer pads to `days`
+ *  points. */
+export async function getMtdRevenueDaily(
+  env: Env,
+  orgId: string,
+  days: number = 30,
+): Promise<MtdRevenueDaily> {
+  const db = getDb(env.DB);
+  const now = new Date();
+  const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1));
+  // SQLite stores paid_at as an integer (ms epoch via timestamp_ms
+  // mode). Group by UTC day-of-month. We use the day-of-epoch
+  // trick (paid_at / 86400000) to get a numeric day key — cheaper
+  // than strftime and indexable.
+  const rows = await db
+    .select({
+      day: sql<number>`CAST(${schema.invoices.paidAt} / 86400000 AS INTEGER)`.as('day'),
+      cents: sql<number>`COALESCE(SUM(${schema.invoices.totalCents}), 0)`.as('cents'),
+    })
+    .from(schema.invoices)
+    .where(
+      and(
+        eq(schema.invoices.orgId, orgId),
+        eq(schema.invoices.status, 'paid'),
+        gte(schema.invoices.paidAt, new Date(since)),
+      ),
+    )
+    .groupBy(sql`day`);
+  return rows.map((r) => ({ day: Number(r.day), cents: Number(r.cents) }));
+}
+
+/** Daily AI-draft usage for the current month (UTC), oldest first.
+ *  Sparse — days with 0 usage omitted. */
+export async function getAiUsageDaily(
+  env: Env,
+  orgId: string,
+): Promise<Array<{ day: number; count: number }>> {
+  const db = getDb(env.DB);
+  const now = new Date();
+  const firstOfMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const rows = await db
+    .select({
+      day: sql<number>`CAST(${schema.usageEvents.createdAt} / 86400000 AS INTEGER)`.as('day'),
+      count: sql<number>`COUNT(*)`.as('count'),
+    })
+    .from(schema.usageEvents)
+    .where(
+      and(
+        eq(schema.usageEvents.orgId, orgId),
+        eq(schema.usageEvents.type, 'llm_bid_draft'),
+        gte(schema.usageEvents.createdAt, new Date(firstOfMonth)),
+      ),
+    )
+    .groupBy(sql`day`);
+  return rows.map((r) => ({ day: Number(r.day), count: Number(r.count) }));
+}
+
+/** Days remaining until the UTC month rolls over. Used in the
+ *  AI-drafts hero to show "Resets in N days". Pure function, no
+ *  DB hit. */
+export function getAiResetsInDays(now: number = Date.now()): number {
+  const d = new Date(now);
+  const endOfMonth = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  return Math.max(0, Math.ceil((endOfMonth - now) / 86400000));
+}
+
+/** Aging buckets for all *outstanding* (overdue + due-this-week)
+ *  invoices. Buckets are by days past due. Each bucket returns
+ *  the count and the total cents in that bucket. Buckets:
+ *  '0-30', '31-60', '61-90', '90+'. */
+export type AgingBucket = '0-30' | '31-60' | '61-90' | '90+';
+export type AgingBuckets = Array<{ bucket: AgingBucket; count: number; cents: number }>;
+
+export async function getAgingBuckets(
+  env: Env,
+  orgId: string,
+): Promise<AgingBuckets> {
+  const db = getDb(env.DB);
+  const now = Date.now();
+  const oneDay = 86400000;
+  // 1 query with a CASE bucket — D1 supports it. The CASE maps
+  // (now - dueDate) in ms to a bucket label. COUNT + SUM per
+  // bucket. We sum in cents; the renderer draws the bar widths
+  // as a share of the total outstanding.
+  const rows = await db
+    .select({
+      bucket: sql<AgingBucket>`
+        CASE
+          WHEN ${schema.invoices.dueDate} >= ${now} THEN '0-30'
+          WHEN ${now} - ${schema.invoices.dueDate} <= ${30 * oneDay} THEN '0-30'
+          WHEN ${now} - ${schema.invoices.dueDate} <= ${60 * oneDay} THEN '31-60'
+          WHEN ${now} - ${schema.invoices.dueDate} <= ${90 * oneDay} THEN '61-90'
+          ELSE '90+'
+        END
+      `.as('bucket'),
+      count: sql<number>`COUNT(*)`.as('count'),
+      cents: sql<number>`COALESCE(SUM(${schema.invoices.totalCents}), 0)`.as('cents'),
+    })
+    .from(schema.invoices)
+    .where(
+      and(
+        eq(schema.invoices.orgId, orgId),
+        or(
+          eq(schema.invoices.status, 'overdue'),
+          and(
+            eq(schema.invoices.status, 'sent'),
+            lte(schema.invoices.dueDate, new Date(now + 7 * oneDay)),
+          ),
+        ),
+      ),
+    )
+    .groupBy(sql`bucket`);
+  // Normalize: ensure all 4 buckets are present (even if 0).
+  const out: Record<AgingBucket, { count: number; cents: number }> = {
+    '0-30':  { count: 0, cents: 0 },
+    '31-60': { count: 0, cents: 0 },
+    '61-90': { count: 0, cents: 0 },
+    '90+':   { count: 0, cents: 0 },
+  };
+  for (const r of rows) {
+    const b = r.bucket;
+    if (b in out) {
+      out[b as AgingBucket] = { count: Number(r.count), cents: Number(r.cents) };
+    }
+  }
+  return (['0-30', '31-60', '61-90', '90+'] as AgingBucket[]).map((b) => ({
+    bucket: b,
+    count: out[b].count,
+    cents: out[b].cents,
+  }));
+}
+
+/** Bid conversion: % of `sent` bids (last 30d) that became `won`,
+ *  plus the prior-30d rate for a delta. Returns 0–1 (frontend
+ *  formats as %). */
+export async function getBidConversion(
+  env: Env,
+  orgId: string,
+): Promise<{ rate: number; delta: number }> {
+  const db = getDb(env.DB);
+  const now = new Date();
+  const last30 = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 30);
+  const prev30 = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 60);
+  // We count bids whose *decision* (decidedAt) lands in the
+  // window — for won bids that's a win event; for sent bids that
+  // didn't convert it's a "stale send". A bid that was sent in
+  // the prior 30d and converted in the last 30d is counted in
+  // the last-30d won bucket (by decidedAt).
+  const recentRow = await db
+    .select({
+      won: sql<number>`SUM(CASE WHEN ${schema.bids.status} = 'won' THEN 1 ELSE 0 END)`.as('won'),
+      decided: sql<number>`COUNT(*)`.as('decided'),
+    })
+    .from(schema.bids)
+    .where(
+      and(
+        eq(schema.bids.orgId, orgId),
+        gte(schema.bids.decidedAt, new Date(last30)),
+        inArray(schema.bids.status, ['won', 'lost']),
+      ),
+    );
+  const prevRow = await db
+    .select({
+      won: sql<number>`SUM(CASE WHEN ${schema.bids.status} = 'won' THEN 1 ELSE 0 END)`.as('won'),
+      decided: sql<number>`COUNT(*)`.as('decided'),
+    })
+    .from(schema.bids)
+    .where(
+      and(
+        eq(schema.bids.orgId, orgId),
+        gte(schema.bids.decidedAt, new Date(prev30)),
+        sql`${schema.bids.decidedAt} < ${last30}`,
+        inArray(schema.bids.status, ['won', 'lost']),
+      ),
+    );
+  const recent = Number(recentRow[0]?.won ?? 0) / Math.max(1, Number(recentRow[0]?.decided ?? 0));
+  const prev = Number(prevRow[0]?.won ?? 0) / Math.max(1, Number(prevRow[0]?.decided ?? 0));
+  return { rate: recent, delta: recent - prev };
+}
+
+/** Prospect conversion: % of `contacted` prospects (last 30d) that
+ *  became `won`. Same shape as `getBidConversion`. */
+export async function getProspectConversion(
+  env: Env,
+  orgId: string,
+): Promise<{ rate: number; delta: number }> {
+  const db = getDb(env.DB);
+  const now = new Date();
+  const last30 = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 30);
+  const prev30 = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 60);
+  const recentRow = await db
+    .select({
+      won: sql<number>`SUM(CASE WHEN ${schema.prospects.status} = 'won' THEN 1 ELSE 0 END)`.as('won'),
+      decided: sql<number>`COUNT(*)`.as('decided'),
+    })
+    .from(schema.prospects)
+    .where(
+      and(
+        eq(schema.prospects.orgId, orgId),
+        gte(schema.prospects.updatedAt, new Date(last30)),
+        inArray(schema.prospects.status, ['won', 'lost']),
+      ),
+    );
+  const prevRow = await db
+    .select({
+      won: sql<number>`SUM(CASE WHEN ${schema.prospects.status} = 'won' THEN 1 ELSE 0 END)`.as('won'),
+      decided: sql<number>`COUNT(*)`.as('decided'),
+    })
+    .from(schema.prospects)
+    .where(
+      and(
+        eq(schema.prospects.orgId, orgId),
+        gte(schema.prospects.updatedAt, new Date(prev30)),
+        sql`${schema.prospects.updatedAt} < ${last30}`,
+        inArray(schema.prospects.status, ['won', 'lost']),
+      ),
+    );
+  const recent = Number(recentRow[0]?.won ?? 0) / Math.max(1, Number(recentRow[0]?.decided ?? 0));
+  const prev = Number(prevRow[0]?.won ?? 0) / Math.max(1, Number(prevRow[0]?.decided ?? 0));
+  return { rate: recent, delta: recent - prev };
+}
+
+/** Average days from bid `createdAt` to `decidedAt` for won bids
+ *  in the last 90 days. Rounded to 1 decimal. Returns 0 if no
+ *  won bids in the window. */
+export async function getAvgDaysToClose(
+  env: Env,
+  orgId: string,
+): Promise<number> {
+  const db = getDb(env.DB);
+  const now = new Date();
+  const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 90);
+  const row = await db
+    .select({
+      avg: sql<number>`COALESCE(AVG(CAST((${schema.bids.decidedAt} - ${schema.bids.createdAt}) AS REAL) / 86400000), 0)`.as('avg'),
+    })
+    .from(schema.bids)
+    .where(
+      and(
+        eq(schema.bids.orgId, orgId),
+        eq(schema.bids.status, 'won'),
+        gte(schema.bids.decidedAt, new Date(since)),
+      ),
+    );
+  return Math.round(Number(row[0]?.avg ?? 0) * 10) / 10;
+}
+
+// ---------------------------------------------------------------------------
 // Phase B v2 — global search.
 //
 // Searches across the org's customers, prospects, bids, invoices,
@@ -906,6 +1209,83 @@ export async function getWidget(
       const _exhaustive: never = widgetId;
       void _exhaustive;
       throw new Error(`Unknown widget id: ${String(widgetId)}`);
+    }
+  }
+}
+
+/** DASHBOARD-WIDGET-DENSITY-V1.md §P1 — merge expanded-tier data
+ *  into a base widget payload when the widget is rendered at
+ *  size >= 9. The base fetchers (getNumbersWidget, etc.) are
+ *  unchanged; this is a separate enrichment step so the common
+ *  size-6 path doesn't pay the cost.
+ *
+ *  Each branch fires its expanded queries in parallel (one
+ *  Promise.all per widget) — they share no state, so the cost is
+ *  bounded by the slowest query in the branch.
+ *
+ *  Returns the same payload reference (mutated in place) so the
+ *  caller's `payload.data` updates without re-wiring the
+ *  renderer. */
+export async function enrichWidgetExpanded(
+  payload: WidgetPayload,
+  env: Env,
+  orgId: string,
+  size: 3 | 6 | 9 | 12,
+): Promise<WidgetPayload> {
+  if (size < 9) return payload;
+  switch (payload.id) {
+    case 'numbers': {
+      const [mtdRevenueDaily, mtdRevenueLastMonthCents] = await Promise.all([
+        getMtdRevenueDaily(env, orgId, 30),
+        getMtdRevenueLastMonthCents(env, orgId),
+      ]);
+      (payload.data as NumbersWidget).mtdRevenueDaily = mtdRevenueDaily;
+      (payload.data as NumbersWidget).mtdRevenueLastMonthCents = mtdRevenueLastMonthCents;
+      return payload;
+    }
+    case 'bidsByStatus': {
+      const [conversion, avgDays] = await Promise.all([
+        getBidConversion(env, orgId),
+        getAvgDaysToClose(env, orgId),
+      ]);
+      (payload.data as BidsByStatusWidget).conversionRate = conversion.rate;
+      (payload.data as BidsByStatusWidget).conversionDelta = conversion.delta;
+      (payload.data as BidsByStatusWidget).avgDaysToClose = avgDays;
+      return payload;
+    }
+    case 'prospectsByStage': {
+      const conversion = await getProspectConversion(env, orgId);
+      (payload.data as ProspectsByStageWidget).conversionRate = conversion.rate;
+      (payload.data as ProspectsByStageWidget).conversionDelta = conversion.delta;
+      return payload;
+    }
+    case 'aiDrafts': {
+      const [dailyUsage, resetsInDays] = await Promise.all([
+        getAiUsageDaily(env, orgId),
+        Promise.resolve(getAiResetsInDays()),
+      ]);
+      (payload.data as AiDraftsWidget).dailyUsage = dailyUsage;
+      (payload.data as AiDraftsWidget).resetsInDays = resetsInDays;
+      return payload;
+    }
+    case 'invoicesAging': {
+      const agingBuckets = await getAgingBuckets(env, orgId);
+      (payload.data as InvoicesAgingWidget).agingBuckets = agingBuckets;
+      return payload;
+    }
+    case 'todaySchedule':
+    case 'recentActivity':
+    case 'globalSearch':
+      // List / search widgets already scale via densityOf; no
+      // extra data needed at expanded tier.
+      return payload;
+    default: {
+      // All 8 WidgetId values are handled above (each case
+      // returns); the default is unreachable in practice but
+      // kept for type safety on future widget additions.
+      const _check: never = payload;
+      void _check;
+      return payload;
     }
   }
 }

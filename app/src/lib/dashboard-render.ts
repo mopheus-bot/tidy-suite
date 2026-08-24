@@ -197,6 +197,29 @@ export function renderNumbersWidget(
   // and is "redundant" at 3 because the eyebrow already names the
   // metric.
   const compact = opts.size === 3;
+  // Expanded tier (size >= 9) — add a "vs last month" delta chip
+  // under each value + a revenue sparkline below the three tiles.
+  // The endpoint populates mtdRevenueDaily + mtdRevenueLastMonthCents
+  // when size >= 9; the sparkline falls back to "no trend data"
+  // when the series is empty.
+  const expanded = (opts.size ?? 0) >= 9;
+  const openBidsDelta = expanded ? renderDelta(data.openBids, 0 /* openBids has no prior-month counterpart in v1; show flat */) : '';
+  const revenueDelta = expanded && data.mtdRevenueLastMonthCents !== undefined
+    ? renderDelta(data.mtdRevenueCents, data.mtdRevenueLastMonthCents)
+    : '';
+  const wonDelta = expanded ? renderDelta(data.wonThisMonth, 0) : '';
+  // Sparkline: 30-day MTD revenue. Compute startDay from the
+  // earliest series point (or today-29 if empty).
+  const now = Date.now();
+  const todayDay = Math.floor(now / 86400000);
+  let sparklineHtml = '';
+  if (expanded) {
+    const series = (data.mtdRevenueDaily ?? []).map((d) => ({ day: d.day, value: d.cents }));
+    const startDay = series.length > 0 ? series[0]!.day : todayDay - 29;
+    sparklineHtml = series.length > 0
+      ? renderSparkline(series, { startDay, points: 30, today: todayDay })
+      : '<div class="dash-spark" style="display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;font-style:italic;">no paid revenue yet</div>';
+  }
   return isEmpty
     ? `<div class="dash-empty">
         <p>No active work yet.</p>
@@ -206,26 +229,33 @@ export function renderNumbersWidget(
         <div class="dash-num">
           <div class="dash-num-eyebrow">Open bids</div>
           <div class="dash-num-value">${data.openBids.toLocaleString('en-US')}</div>
+          ${openBidsDelta}
           ${compact ? '' : '<div class="dash-num-sub">drafts + sent + viewed</div>'}
         </div>
         <div class="dash-num">
           <div class="dash-num-eyebrow">Revenue this month</div>
           <div class="dash-num-value">${escape(formatCentsServer(data.mtdRevenueCents))}</div>
+          ${revenueDelta}
           ${compact ? '' : `<div class="dash-num-sub">paid invoices in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>`}
         </div>
         <div class="dash-num">
           <div class="dash-num-eyebrow">Won this month</div>
           <div class="dash-num-value">${data.wonThisMonth.toLocaleString('en-US')}</div>
+          ${wonDelta}
           ${compact ? '' : `<div class="dash-num-sub">bids closed in ${new Date().toLocaleDateString('en-US', { month: 'long' })}</div>`}
         </div>
-      </div>`;
+      </div>
+      ${sparklineHtml}`;
 }
 
 // ---------------------------------------------------------------------------
 // Widget 2: bids by status (hand-rolled SVG bar chart)
 // ---------------------------------------------------------------------------
 
-export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
+export function renderBidsByStatusWidget(
+  data: BidsByStatusWidget,
+  opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
+): string {
   const isEmpty = data.total === 0;
   if (isEmpty) {
     return `<div class="dash-empty">
@@ -233,7 +263,7 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
         <a class="dash-btn dash-empty-cta" href="/app/pipeline/bids/generator">Create a bid →</a>
       </div>`;
   }
-  const buckets: Array<{ key: keyof Omit<BidsByStatusWidget, 'total'>; label: string; tone: string }> = [
+  const buckets: Array<{ key: 'draft' | 'sent' | 'viewed' | 'won' | 'lost'; label: string; tone: string }> = [
     { key: 'draft',  label: 'Drafts',  tone: 'var(--primary)' },
     { key: 'sent',   label: 'Sent',    tone: 'var(--amber)' },
     { key: 'viewed', label: 'Viewed',  tone: 'var(--amber)' },
@@ -265,15 +295,36 @@ export function renderBidsByStatusWidget(data: BidsByStatusWidget): string {
     </g>`;
   }).join('');
 
-  return `<div class="dash-bars">
-    <svg viewBox="0 -${headroom} ${svgW} ${svgH + headroom}" width="100%" height="${svgH}" role="img" aria-label="Bids by status: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
-      <line x1="${padX}" y1="${totalH + 10}" x2="${svgW - padX}" y2="${totalH + 10}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
-      ${bars}
-    </svg>
-    <div class="dash-bars-foot">
-      <span class="dash-bars-total">${data.total} total</span>
-      <a class="dash-bars-cta" href="/app/pipeline">View pipeline →</a>
+  const expanded = (opts.size ?? 0) >= 9;
+  // Expanded tier (size >= 9) — add a "Conversion" stat to the
+  // right of the chart: % sent→won (last 30d) with a delta vs
+  // the prior 30d, plus an "Avg N days to close" line. Falls
+  // back to a flat stat if the endpoint didn't populate the
+  // expanded fields (size=9 but the enrichment didn't run, e.g.
+  // from the full-dashboard render path).
+  const conversionHtml = expanded
+    ? `<div class="dash-conversion">
+        <div class="dash-conversion-num">${escape(formatPct(data.conversionRate ?? 0))}</div>
+        <div class="dash-conversion-sub">sent → won (30d)${data.conversionDelta !== undefined
+          ? ` · ${data.conversionDelta >= 0 ? '↑' : '↓'} ${escape(formatPct(Math.abs(data.conversionDelta)))} vs prior`
+          : ''}</div>
+        ${data.avgDaysToClose !== undefined
+          ? `<div class="dash-conversion-sub" style="margin-top:8px;">Avg ${data.avgDaysToClose} days to close</div>`
+          : ''}
+      </div>`
+    : '';
+  return `<div class="dash-bars-row" style="display:flex; align-items:stretch; gap: 0;">
+    <div class="dash-bars" style="flex:1; min-width: 0;">
+      <svg viewBox="0 -${headroom} ${svgW} ${svgH + headroom}" width="100%" height="${svgH}" role="img" aria-label="Bids by status: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
+        <line x1="${padX}" y1="${totalH + 10}" x2="${svgW - padX}" y2="${totalH + 10}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
+        ${bars}
+      </svg>
+      <div class="dash-bars-foot">
+        <span class="dash-bars-total">${data.total} total</span>
+        <a class="dash-bars-cta" href="/app/pipeline">View pipeline →</a>
+      </div>
     </div>
+    ${conversionHtml}
   </div>`;
 }
 
@@ -475,7 +526,10 @@ function renderActivityTimeline(items: RecentActivityItem[]): string {
 // ---------------------------------------------------------------------------
 // Widget 4.5: prospects by stage (5-bar mini chart, pairs visually
 // with the "Bids by status" widget — same chart family)
-export function renderProspectsByStageWidget(data: ProspectsByStageWidget): string {
+export function renderProspectsByStageWidget(
+  data: ProspectsByStageWidget,
+  opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
+): string {
   const isEmpty = data.total === 0;
   if (isEmpty) {
     return `<div class="dash-empty">
@@ -483,7 +537,7 @@ export function renderProspectsByStageWidget(data: ProspectsByStageWidget): stri
         <a class="dash-btn dash-empty-cta" href="/app/pipeline/prospects?new=1">Add a prospect →</a>
       </div>`;
   }
-  const buckets: Array<{ key: keyof Omit<ProspectsByStageWidget, 'total'>; label: string; tone: string }> = [
+  const buckets: Array<{ key: 'new' | 'contacted' | 'quoted' | 'won' | 'lost'; label: string; tone: string }> = [
     { key: 'new',       label: 'New',       tone: 'var(--primary)' },
     { key: 'contacted', label: 'Contacted', tone: 'var(--primary)' },
     { key: 'quoted',    label: 'Quoted',    tone: 'var(--amber)' },
@@ -516,11 +570,23 @@ export function renderProspectsByStageWidget(data: ProspectsByStageWidget): stri
     </g>`;
   }).join('');
 
-  return `<div class="dash-bars">
-    <svg viewBox="0 -${headroom} ${svgW} ${svgH + headroom}" width="100%" height="${svgH}" role="img" aria-label="Prospects by stage: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
-      <line x1="${padX}" y1="${totalH + 8}" x2="${svgW - padX}" y2="${totalH + 8}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
-      ${bars}
-    </svg>
+  const expanded = (opts.size ?? 0) >= 9;
+  const conversionHtml = expanded
+    ? `<div class="dash-conversion">
+        <div class="dash-conversion-num">${escape(formatPct(data.conversionRate ?? 0))}</div>
+        <div class="dash-conversion-sub">contacted → won (30d)${data.conversionDelta !== undefined
+          ? ` · ${data.conversionDelta >= 0 ? '↑' : '↓'} ${escape(formatPct(Math.abs(data.conversionDelta)))} vs prior`
+          : ''}</div>
+      </div>`
+    : '';
+  return `<div class="dash-bars-row" style="display:flex; align-items:stretch; gap: 0;">
+    <div class="dash-bars" style="flex:1; min-width: 0;">
+      <svg viewBox="0 -${headroom} ${svgW} ${svgH + headroom}" width="100%" height="${svgH}" role="img" aria-label="Prospects by stage: ${buckets.map((b) => `${b.label} ${data[b.key]}`).join(', ')}">
+        <line x1="${padX}" y1="${totalH + 8}" x2="${svgW - padX}" y2="${totalH + 8}" stroke="rgba(36,21,56,0.12)" stroke-width="1" />
+        ${bars}
+      </svg>
+    </div>
+    ${conversionHtml}
   </div>`;
 }
 
@@ -544,6 +610,27 @@ export function renderAiDraftsWidget(
   // redundant at 3-col width and makes the card taller than it
   // needs to be.
   const compact = opts.size === 3;
+  const expanded = (opts.size ?? 0) >= 9;
+  // Sparkline of daily AI usage for the current month. Uses
+  // day-of-epoch of the 1st of the current month as startDay.
+  let sparklineHtml = '';
+  if (expanded) {
+    const now = new Date();
+    const firstOfMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const startDay = Math.floor(firstOfMonth / 86400000);
+    const todayDay = Math.floor(Date.now() / 86400000);
+    const points = todayDay - startDay + 1;
+    const series = (data.dailyUsage ?? []).map((d) => ({ day: d.day, value: d.count }));
+    sparklineHtml = series.length > 0
+      ? renderSparkline(series, { startDay, points, today: todayDay })
+      : '<div class="dash-spark" style="display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;font-style:italic;">no AI drafts yet this month</div>';
+  }
+  // Hero-tier footer (size 12) — "Resets in N days". The P2
+  // top-list lives separately; for now the expanded tier shows
+  // the sparkline and the resets-in-days line.
+  const expandedFoot = expanded && data.resetsInDays !== undefined
+    ? `<div class="dash-expanded-foot"><span>Resets in ${data.resetsInDays} day${data.resetsInDays === 1 ? '' : 's'}</span></div>`
+    : '';
   return isEmpty
     ? `<div class="dash-empty">
         <p>No AI drafts yet this month.</p>
@@ -555,15 +642,24 @@ export function renderAiDraftsWidget(
           <div class="dash-ai-bar-fill" style="width: ${pct}%;"></div>
         </div>
         ${compact ? '' : `<div class="dash-ai-sub">${data.remaining.toLocaleString('en-US')} drafts left this month</div>`}
-      </div>`;
+      </div>
+      ${sparklineHtml}
+      ${expandedFoot}`;
 }
 
 // ---------------------------------------------------------------------------
 // Widget 6: invoices aging
 // ---------------------------------------------------------------------------
 
-export function renderInvoicesAgingWidget(data: InvoicesAgingWidget): string {
+export function renderInvoicesAgingWidget(
+  data: InvoicesAgingWidget,
+  opts: { size?: 3 | 6 | 9 | 12; height?: 'short' | 'medium' | 'tall' } = {},
+): string {
   const isEmpty = data.overdue === 0 && data.dueThisWeek === 0 && data.paidThisMonth === 0;
+  const expanded = (opts.size ?? 0) >= 9;
+  const agingBar = expanded && data.agingBuckets
+    ? renderAgingBars(data.agingBuckets)
+    : '';
   return isEmpty
     ? `<div class="dash-empty">
         <p>No invoices yet.</p>
@@ -583,6 +679,7 @@ export function renderInvoicesAgingWidget(data: InvoicesAgingWidget): string {
           <div class="dash-aging-num">${data.paidThisMonth.toLocaleString('en-US')}</div>
         </a>
       </div>
+      ${agingBar}
       <div class="dash-bars-foot">
         <span class="dash-bars-total">${escape(formatCentsServer(data.outstandingCents))} outstanding</span>
         <a class="dash-bars-cta" href="/app/outbound/invoices">View invoices →</a>
@@ -695,6 +792,127 @@ function itemCountOf(d: 'compact' | 'normal' | 'expanded'): number {
   return d === 'compact' ? 3 : d === 'normal' ? 6 : 10;
 }
 
+// ---------------------------------------------------------------------------
+// DASHBOARD-WIDGET-DENSITY-V1.md §P1 — expanded-tier helpers.
+// Inline-SVG sparkline, delta chip, aging-bucket bar, conversion
+// stat. The renderers branch on opts.size >= 9 to call these.
+// ---------------------------------------------------------------------------
+
+/** Build an inline-SVG sparkline. `series` is sparse data keyed by
+ *  day-of-epoch (day = floor(epochMs / 86400000)). The function
+ *  pads to `points` entries (oldest first) by filling gaps with
+ *  the last-seen value (carries forward), so the line is
+ *  continuous even when there were zero-event days. Y-axis is
+ *  auto-scaled from 0 to max(values). The last point gets a
+ *  small filled marker.
+ *
+ *  `startDay` is the day-of-epoch of the oldest point in the
+ *  series (used to label the x-axis). */
+function renderSparkline(
+  series: Array<{ day: number; value: number }>,
+  opts: { startDay: number; points: number; today: number },
+): string {
+  const { startDay, points, today } = opts;
+  // Build a dense array of `points` values, oldest first.
+  // Sparse inputs are carried forward (last seen value). Days
+  // before the first data point are 0.
+  const dense = new Array<number>(points).fill(0);
+  let lastSeen = 0;
+  // series is oldest-first; map day index relative to startDay.
+  for (const { day, value } of series) {
+    const idx = day - startDay;
+    if (idx >= 0 && idx < points) {
+      dense[idx] = value;
+      lastSeen = value;
+    } else if (idx < 0) {
+      // Data point before our window — use it as the carry-in.
+      lastSeen = value;
+    }
+  }
+  // Carry-forward: fill trailing zeros with the last non-zero.
+  for (let i = 0; i < points; i++) {
+    const cur = dense[i] ?? 0;
+    if (cur === 0 && i > 0) dense[i] = dense[i - 1] ?? 0;
+  }
+  const max = Math.max(1, ...dense);
+  const w = 120, h = 36, padX = 2, padY = 4;
+  const innerW = w - padX * 2;
+  const innerH = h - padY * 2;
+  const stepX = innerW / Math.max(1, points - 1);
+  const points2 = dense.map((v, i) => {
+    const x = padX + i * stepX;
+    const y = padY + innerH - (v / max) * innerH;
+    return [x, y] as [number, number];
+  });
+  const path = points2.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const [lastX, lastY] = points2[points2.length - 1] ?? [padX, padY + innerH];
+  // x-axis labels: 5 evenly spaced, showing day-of-epoch → "M/D".
+  const labelStep = Math.max(1, Math.floor(points / 5));
+  const labels: string[] = [];
+  for (let i = 0; i < points; i += labelStep) {
+    const dayEpoch = (startDay + i) * 86400000;
+    const d = new Date(dayEpoch);
+    labels.push(`${d.getUTCMonth() + 1}/${d.getUTCDate()}`);
+  }
+  const labelHtml = labels
+    .map((l, i) => `<span>${escape(l)}</span>`)
+    .join('');
+  // Highlight the "today" tick if today falls within the window.
+  const todayTick = today >= startDay && today < startDay + points
+    ? `<line class="dash-spark-axis" x1="${padX + (today - startDay) * stepX}" y1="${padY}" x2="${padX + (today - startDay) * stepX}" y2="${padY + innerH}" />`
+    : '';
+  return `<svg class="dash-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="trend">
+    ${todayTick}
+    <path class="dash-spark-line" d="${path}" />
+    <circle class="dash-spark-today" cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="2" />
+  </svg>
+  <div class="dash-spark-label">${labelHtml}</div>`;
+}
+
+/** Format a ratio (0..1) as a percentage with one decimal. */
+function formatPct(r: number): string {
+  if (!isFinite(r) || r <= 0) return '0%';
+  return `${Math.round(r * 1000) / 10}%`;
+}
+
+/** Render a "vs last month" delta chip. Returns empty string when
+ *  either value is missing/zero (can't compute a meaningful
+ *  delta). */
+function renderDelta(thisMonth: number, lastMonth: number): string {
+  if (lastMonth <= 0 || thisMonth <= 0) {
+    return '<span class="dash-delta dash-delta-flat">— no prior</span>';
+  }
+  const delta = (thisMonth - lastMonth) / lastMonth;
+  if (Math.abs(delta) < 0.005) {
+    return '<span class="dash-delta dash-delta-flat">— flat</span>';
+  }
+  const pct = `${delta > 0 ? '+' : ''}${Math.round(delta * 1000) / 10}%`;
+  const cls = delta > 0 ? 'dash-delta-up' : 'dash-delta-down';
+  const arrow = delta > 0 ? '↑' : '↓';
+  return `<span class="dash-delta ${cls}">${arrow} ${escape(pct)} vs last month</span>`;
+}
+
+/** Render a horizontal aging-bucket bar. Each segment's width is
+ *  its cents share of the total outstanding. Segments with 0
+ *  cents are omitted (the bar shows what the org actually owes
+ *  and where). */
+function renderAgingBars(buckets: Array<{ bucket: '0-30' | '31-60' | '61-90' | '90+'; count: number; cents: number }>): string {
+  const total = buckets.reduce((s, b) => s + b.cents, 0);
+  if (total === 0) {
+    return '<div class="dash-aging-bars" aria-label="no outstanding invoices"><div class="dash-aging-bars-seg" data-bucket="0-30" style="flex:1; opacity:0.3;"></div></div>';
+  }
+  const segs = buckets
+    .filter((b) => b.cents > 0)
+    .map((b) => {
+      const flex = b.cents / total;
+      return `<div class="dash-aging-bars-seg" data-bucket="${b.bucket}" style="flex: ${flex};" title="${b.bucket} days: ${b.count} invoice${b.count === 1 ? '' : 's'}"></div>`;
+    })
+    .join('');
+  const legend = buckets.map((b) => `<span>${b.bucket}: ${b.count}</span>`).join('');
+  return `<div class="dash-aging-bars" aria-label="aging buckets by days overdue">${segs}</div>
+    <div class="dash-aging-legend">${legend}</div>`;
+}
+
 export function renderWidgetBody(
   payload: WidgetPayload,
   tier: Tier,
@@ -702,14 +920,14 @@ export function renderWidgetBody(
 ): string {
   switch (payload.id) {
     case 'numbers':         return renderNumbersWidget(payload.data, opts);
-    case 'bidsByStatus':    return renderBidsByStatusWidget(payload.data);
+    case 'bidsByStatus':    return renderBidsByStatusWidget(payload.data, opts);
     case 'todaySchedule':   return renderTodayScheduleWidget(payload.data, opts);
     case 'recentActivity':  return renderRecentActivityWidget(payload.data, opts);
-    case 'prospectsByStage': return renderProspectsByStageWidget(payload.data);
+    case 'prospectsByStage': return renderProspectsByStageWidget(payload.data, opts);
     case 'aiDrafts':        return isAiDraftingAvailableForTier(tier)
                                 ? renderAiDraftsWidget(payload.data, opts)
                                 : '';
-    case 'invoicesAging':   return renderInvoicesAgingWidget(payload.data);
+    case 'invoicesAging':   return renderInvoicesAgingWidget(payload.data, opts);
     case 'globalSearch':    return renderGlobalSearchWidget(payload.data);
     default: {
       // Exhaustiveness — if a new id is added to WIDGET_IDS without

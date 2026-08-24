@@ -7289,6 +7289,49 @@ input[type="date"].form-search,
   outline-offset: 3px;
 }
 
+/* DASHBOARD-WIDGET-DENSITY-V1.md §P1 — expanded tier (size >= 9).
+   Sparkline, delta chip, aging-bucket bar, conversion stat. These
+   render inside the existing widget bodies; the widget's outer
+   width is set by data-widget-size, so these are fluid. */
+
+/* Sparkline — inline SVG, ~120×40, single primary stroke. The
+   renderer pads sparse data to N points and computes min/max for
+   the y-axis. The dash-spark-today marker highlights the last
+   point (a small filled circle). */
+.dash-spark { display: block; width: 100%; height: 40px; margin-top: 16px; }
+.dash-spark path.dash-spark-line { fill: none; stroke: var(--primary); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.dash-spark .dash-spark-axis { stroke: rgba(36, 21, 56, 0.10); stroke-width: 1; stroke-dasharray: 2 3; }
+.dash-spark .dash-spark-today { fill: var(--primary); stroke: var(--card-bg, #fff); stroke-width: 1.5; }
+.dash-spark-label { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 2px; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+/* Delta chip — "↑ 12%" / "↓ 4%" / "— 0%". Sits under a stat value. */
+.dash-delta { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 4px; margin-top: 6px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.dash-delta-up   { background: rgba(16, 185, 129, 0.14); color: #0a7a4d; }
+.dash-delta-down { background: rgba(239, 68, 68, 0.14);  color: #b91c1c; }
+.dash-delta-flat { background: rgba(36, 21, 56, 0.06);  color: var(--text-muted); }
+
+/* Aging-bucket bar — horizontal stacked segments, width = cents
+   share of total outstanding. Segments use a 4-step warm palette
+   (amber → orange → red-orange → red) so the eye reads the most
+   overdue portion as the "hottest" color. */
+.dash-aging-bars { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin-top: 14px; background: rgba(36, 21, 56, 0.05); gap: 1px; }
+.dash-aging-bars-seg { height: 100%; }
+.dash-aging-bars-seg[data-bucket="0-30"]  { background: #E8B847; }
+.dash-aging-bars-seg[data-bucket="31-60"] { background: #F08C2E; }
+.dash-aging-bars-seg[data-bucket="61-90"] { background: #DC5826; }
+.dash-aging-bars-seg[data-bucket="90+"]   { background: #C62828; }
+.dash-aging-legend { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 6px; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+/* Conversion stat — used by bidsByStatus and prospectsByStage at
+   size >= 9. Sits to the right of the chart. */
+.dash-conversion { display: flex; flex-direction: column; justify-content: center; padding: 4px 0 4px 18px; border-left: 1px solid rgba(36, 21, 56, 0.08); margin-left: 18px; min-width: 130px; }
+.dash-conversion-num { font-size: 22px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, monospace; color: var(--ink); line-height: 1; }
+.dash-conversion-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+/* Expanded-tier footer line (e.g. "Resets in 12 days" for AI
+   drafts, "Avg 3.2 days to close" for bids). Sits below the
+   widget body, above the existing refresh footer. */
+.dash-expanded-foot { font-size: 11px; color: var(--text-muted); margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(36, 21, 56, 0.08); font-family: 'JetBrains Mono', ui-monospace, monospace; display: flex; justify-content: space-between; align-items: baseline; }
 /* v0.10.43 (2026-08-22) — Dark-context overrides for the page-head
  * action-bar buttons (Prospects / Customers / Team overview pages).
  * The base .dash-empty-cta + .dash-btn-ghost rules were designed for
