@@ -88,9 +88,25 @@
 
 ## What's pending
 
-**P2 — hero tier (size 12, top-3 lists):** SHIPPED 2026-08-23. See "P2 — hero tier" under "What shipped" above. Visual verification in camofox-browser is blocked by 2FA — see "Known gaps" #3.
+**P2 — hero tier (size 12, top-3 lists):** SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-23. Commit `cef5076` (code), `dfd9f3f` (spec), `3fcf535` (AGENTS.md lock), `d928a78` (live verification + 2FA recipe). Worker `deadbeef-0000-4000-8000-000000000009`. Visual evidence in `_audit_screenshots/p2-verify-2026-08-23/`. The previous 2FA blocker is resolved (see "Known gaps" #3).
 
 **P3 — polish:** empty states per tier, loading skeletons match the tier, keyboard nav on the new links, close the initial-render gap (the "Known gaps" #2 above). Also: implement the "Top 3 BIDS using AI" variant from the original spec (see "Known gaps" #4). ~0.5–1 day.
+
+## Where the next session picks up
+
+If a new session is asked to "continue the dashboard widget density work" or "ship P3," start here. P3 is the open scope — three independent pieces of polish work, any of which can be picked up in isolation:
+
+1. **Empty states per tier** — every widget should have an empty-state copy at every size, not just size 6. Examples: `aiDrafts` at size 12 with 0 drafts should show "No AI drafts yet this month. Open the bid calculator →" in BOTH the bar column AND the "Top 3 users using AI" side card. The current code has a single empty state per widget; P3 audits each for tier parity. Effort: 0.5 day. Touches: `app/src/lib/dashboard-render.ts` (5 renderer functions, ~30 LOC).
+
+2. **Loading skeletons match the tier** — the per-widget refresh JS swaps the body inner HTML on click. Today there's a single "just now" footer + a small spinner. P3 adds a tier-specific skeleton (the size-9 sparkline skeleton looks different from the size-12 hero-row skeleton). Effort: 0.5 day. Touches: `app/src/routes/app.ts` (per-widget refresh handler) + new CSS in `app/src/lib/page.ts`.
+
+3. **Keyboard nav on the new links** — the top-list rows are `<a>` tags (per the §CSS additions spec) but the focus-visible style only outlines the link itself, not the whole row. P3 makes the focus ring the full row + adds a `Tab` order check. Effort: 0.25 day. Touches: `app/src/lib/page.ts` (.dash-toplist-row:focus styles).
+
+4. **Close the initial-render gap** (Known gap #2) — `renderDashboardWidgets` in `app/src/lib/dashboard-render.ts:1042-1056` still passes single-arg to renderers (`opts` defaults to `{}`). The `/widgets` batch endpoint doesn't accept per-widget size + doesn't enrich. **Future fix:** thread `byId.get(id)` into each renderer call in `renderDashboardWidgets` + extend the batch `/widgets` endpoint to accept per-widget size + call `enrichWidgetExpanded` per widget. The single-widget `/widgets/:id/html` endpoint already does this correctly. Effort: 1 day (API + page render + tests). Touches: `app/src/routes/app-dashboard-api.ts` + `app/src/routes/app.ts` + `app/src/lib/dashboard-render.ts` (renderDashboardWidgets).
+
+5. **Top 3 BIDS using AI** (Known gap #4) — spec deviation that needs the schema to link LLM events to bids. Add a `bids.created_from_ai: boolean` column (or stamp the bid id in the LLM event metadata when the bid is created). Then `getTopBidsUsingAi` switches from users to bids. Effort: 1 day (migration + schema + fetcher swap + tests). Touches: `app/migrations/0XXX_*.sql` + `app/src/db/schema.ts` + `app/src/lib/dashboard-widgets.ts` + `app/src/routes/bids.ts` (the create flow) + the aiDrafts hero top-list.
+
+If the next session is unrelated to P3 (e.g. the user is asking for a different feature), this spec is **closed**. Mark `Status` line as "DONE — no further work planned" in that case and move on. The spec lives at `docs/DASHBOARD-WIDGET-DENSITY-V1.md` for future reference; cross-references in `app/AGENTS.md` (v0.10.47 + v0.10.48 entries), `app/src/lib/dashboard-render.ts` (the renderer code), and the test file all preserve the design context.
 
 ## Open questions (from the original spec)
 
@@ -104,12 +120,13 @@ All 8 open questions resolved in the spec are LOCKED IN at the v1 ship:
 7. ✅ Grid constraint: `.dash-bottom-grid` (the 6-col right column) caps widgets at [3, 6]; expanded visuals only show in `.dash-row` widgets
 8. ✅ Performance: extra queries are gated on `size >= 9` (size 6 path pays zero extra cost). At size 9 with all 5 expanded widgets, 5 extra queries (one per widget, all enriched in `enrichWidgetExpanded`). No batching needed at this volume.
 
-## Test plan (post-impl) — executed for P0 + P1
+## Test plan (post-impl) — executed for P0 + P1 + P2
 
 1. ✅ Unit: each new fetcher in `dashboard-widgets.ts` against the local D1 with a fixture
-2. ✅ Render: each renderer at each size tier against a fixture payload, snapshot the HTML, assert the right sub-components are present (sparkline path, delta chip, aging-bucket segments, conversion stat)
-3. ✅ Integration: signed in to the tidy-test-account prod org, resized each of the 5 widgets through [3, 6, 9] in the in-app browser, screenshot each, confirmed the layout matches the spec and no widget overflows its grid
-4. ⏸ Perf: not yet measured at scale. The size-6 path is unchanged (no extra queries). The size-9 path adds 1 query per expanded widget (5 queries max if all 5 are expanded). Trivial — no measurement needed.
+2. ✅ Render: each renderer at each size tier against a fixture payload, snapshot the HTML, assert the right sub-components are present (sparkline path, delta chip, aging-bucket segments, conversion stat, top-list rows for the 3 hero widgets)
+3. ✅ Integration: signed in to the tidy-test-account prod org (after the demote-to-pro recipe in "Known gaps" #3), resized each of the 5 widgets through [3, 6, 9, 12] in camofox-browser, screenshot each, confirmed the hero tiers render correctly (numbers full-width with top-3-won list, aiDrafts with top-3-users empty state, invoicesAging with top-3-overdue list). The other 2 widgets (bidsByStatus, prospectsByStage) were not given the hero treatment per the P2 spec (only 3 of the 5 widgets get the top-list in P2).
+4. ⏸ Perf: not yet measured at scale. The size-6 path is unchanged (no extra queries). The size-9 path adds 1 query per expanded widget. The size-12 path adds 1 more (the top-list fetcher) — so 2 extra queries per hero widget at size 12. Trivial — no measurement needed.
+5. ✅ Test count: 73 (P0) → 76 (P0+P1) → 81 (P1 only) → 90 (P2 added 9 hero-tier tests). All 3715 total tests pass.
 
 ## The problem
 
