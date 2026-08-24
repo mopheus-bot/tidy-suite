@@ -203,6 +203,10 @@ export function renderNumbersWidget(
   // when size >= 9; the sparkline falls back to "no trend data"
   // when the series is empty.
   const expanded = (opts.size ?? 0) >= 9;
+  // Hero tier (size 12) — additionally render the "Top 3 won
+  // this month" list to the right of the tiles. The endpoint
+  // populates `topWonBids` only at size 12.
+  const hero = opts.size === 12;
   const openBidsDelta = expanded ? renderDelta(data.openBids, 0 /* openBids has no prior-month counterpart in v1; show flat */) : '';
   const revenueDelta = expanded && data.mtdRevenueLastMonthCents !== undefined
     ? renderDelta(data.mtdRevenueCents, data.mtdRevenueLastMonthCents)
@@ -220,7 +224,21 @@ export function renderNumbersWidget(
       ? renderSparkline(series, { startDay, points: 30, today: todayDay })
       : '<div class="dash-spark" style="display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;font-style:italic;">no paid revenue yet</div>';
   }
-  return isEmpty
+  // §P2 hero-tier top-list. Built only at size 12; the
+  // main body is the existing tiles + sparkline.
+  let topListHtml = '';
+  if (hero) {
+    const wonBids = data.topWonBids ?? [];
+    const items: TopListItem[] = wonBids.map((b) => ({
+      title: b.title,
+      amount: formatCentsServer(b.totalCents),
+      meta: `${b.customerName} · ${topListRelative(b.decidedAt, now)}`,
+      // V3 popup pattern — deep-link to the bid detail.
+      href: `/app/prospects/bids?bid=${encodeURIComponent(b.id)}`,
+    }));
+    topListHtml = renderTopList('Top 3 won this month', items, 'No bids won this month yet.');
+  }
+  const body = isEmpty
     ? `<div class="dash-empty">
         <p>No active work yet.</p>
         <a class="dash-btn dash-empty-cta" href="/app/pipeline/bids/generator">Build your first bid →</a>
@@ -246,6 +264,15 @@ export function renderNumbersWidget(
         </div>
       </div>
       ${sparklineHtml}`;
+  // Hero tier wraps the body in a 2-col flex so the
+  // top-list sits to the right. Non-hero tiers return the
+  // body verbatim (the existing layout).
+  return hero
+    ? `<div class="dash-hero-row" data-hero-row>
+        <div class="dash-hero-main" data-hero-main>${body}</div>
+        <div class="dash-hero-side" data-hero-side>${topListHtml}</div>
+      </div>`
+    : body;
 }
 
 // ---------------------------------------------------------------------------
@@ -611,6 +638,10 @@ export function renderAiDraftsWidget(
   // needs to be.
   const compact = opts.size === 3;
   const expanded = (opts.size ?? 0) >= 9;
+  // Hero tier (size 12) — add the "Top 3 users using AI" list to
+  // the right of the bar. The endpoint populates `topAiUsers`
+  // only at size 12 (see enrichWidgetExpanded).
+  const hero = opts.size === 12;
   // Sparkline of daily AI usage for the current month. Uses
   // day-of-epoch of the 1st of the current month as startDay.
   let sparklineHtml = '';
@@ -631,7 +662,22 @@ export function renderAiDraftsWidget(
   const expandedFoot = expanded && data.resetsInDays !== undefined
     ? `<div class="dash-expanded-foot"><span>Resets in ${data.resetsInDays} day${data.resetsInDays === 1 ? '' : 's'}</span></div>`
     : '';
-  return isEmpty
+  // §P2 hero-tier top-list. Built only at size 12. The list
+  // shows top 3 users by `llm_bid_draft` event count this
+  // month, with a count chip per row. (The spec originally
+  // called for "top bids using AI" but the schema can't link
+  // LLM events to bids — see the getTopBidsUsingAi docstring.)
+  let topListHtml = '';
+  if (hero) {
+    const aiUsers = data.topAiUsers ?? [];
+    const items: TopListItem[] = aiUsers.map((u) => ({
+      title: u.userName,
+      meta: `${u.count} draft${u.count === 1 ? '' : 's'} this month`,
+      metaRightHtml: `<span class="dash-toplist-count">${u.count}</span>`,
+    }));
+    topListHtml = renderTopList('Top 3 users using AI', items, 'No AI drafts used this month yet.');
+  }
+  const body = isEmpty
     ? `<div class="dash-empty">
         <p>No AI drafts yet this month.</p>
         <a class="dash-btn dash-empty-cta" href="/app/pipeline/bids/generator">Open the bid calculator →</a>
@@ -645,6 +691,12 @@ export function renderAiDraftsWidget(
       </div>
       ${sparklineHtml}
       ${expandedFoot}`;
+  return hero
+    ? `<div class="dash-hero-row" data-hero-row>
+        <div class="dash-hero-main" data-hero-main>${body}</div>
+        <div class="dash-hero-side" data-hero-side>${topListHtml}</div>
+      </div>`
+    : body;
 }
 
 // ---------------------------------------------------------------------------
@@ -657,10 +709,36 @@ export function renderInvoicesAgingWidget(
 ): string {
   const isEmpty = data.overdue === 0 && data.dueThisWeek === 0 && data.paidThisMonth === 0;
   const expanded = (opts.size ?? 0) >= 9;
+  // Hero tier (size 12) — add the "Top 3 overdue invoices" list to
+  // the right of the cells. The endpoint populates `topOverdue`
+  // only at size 12 (see enrichWidgetExpanded).
+  const hero = opts.size === 12;
   const agingBar = expanded && data.agingBuckets
     ? renderAgingBars(data.agingBuckets)
     : '';
-  return isEmpty
+  // §P2 hero-tier top-list. Built only at size 12. Each row
+  // shows the invoice # + amount + a "N days overdue" chip
+  // colored by severity (amber for 0-30, red for 30+).
+  let topListHtml = '';
+  if (hero) {
+    const overdue = data.topOverdue ?? [];
+    const items: TopListItem[] = overdue.map((inv) => {
+      const severity = inv.daysOverdue >= 30 ? 'high' : 'low';
+      const daysLabel = inv.daysOverdue === 1
+        ? '1 day overdue'
+        : `${inv.daysOverdue} days overdue`;
+      return {
+        title: inv.invoiceNumber,
+        amount: formatCentsServer(inv.totalCents),
+        meta: `${inv.customerName} · ${daysLabel}`,
+        metaRightHtml: `<span class="dash-toplist-days" data-severity="${severity}">${inv.daysOverdue}d</span>`,
+        // Deep-link to the invoice detail (V3 popup pattern).
+        href: `/app/customers/invoices?invoice=${encodeURIComponent(inv.id)}`,
+      };
+    });
+    topListHtml = renderTopList('Top 3 overdue', items, 'Nothing overdue — nice.');
+  }
+  const body = isEmpty
     ? `<div class="dash-empty">
         <p>No invoices yet.</p>
         <a class="dash-btn dash-empty-cta" href="/app/outbound/invoices">See invoices →</a>
@@ -684,6 +762,12 @@ export function renderInvoicesAgingWidget(
         <span class="dash-bars-total">${escape(formatCentsServer(data.outstandingCents))} outstanding</span>
         <a class="dash-bars-cta" href="/app/outbound/invoices">View invoices →</a>
       </div>`;
+  return hero
+    ? `<div class="dash-hero-row" data-hero-row>
+        <div class="dash-hero-main" data-hero-main>${body}</div>
+        <div class="dash-hero-side" data-hero-side>${topListHtml}</div>
+      </div>`
+    : body;
 }
 
 // ---------------------------------------------------------------------------
@@ -911,6 +995,78 @@ function renderAgingBars(buckets: Array<{ bucket: '0-30' | '31-60' | '61-90' | '
   const legend = buckets.map((b) => `<span>${b.bucket}: ${b.count}</span>`).join('');
   return `<div class="dash-aging-bars" aria-label="aging buckets by days overdue">${segs}</div>
     <div class="dash-aging-legend">${legend}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero-tier helpers.
+// Top-3 list component shared across the 3 hero widgets
+// (numbers / aiDrafts / invoicesAging). Each row is a single
+// anchor wrapping a 2-col grid (title + amount) + a meta line
+// below. The whole row is clickable so the click target is
+// generous on touch + mouse.
+// ---------------------------------------------------------------------------
+
+/** A single top-list row. `title` is the primary label
+ *  (truncated to 1 line with ellipsis). `amount` is the
+ *  right-aligned secondary value (typically $X,XXX). `meta`
+ *  is the small-print line below the title (customer name,
+ *  relative date, days-overdue chip, etc.). `href` makes the
+ *  whole row a link to the entity detail page. */
+export type TopListItem = {
+  title: string;
+  amount?: string;
+  meta?: string;
+  /** HTML for the meta line right side (e.g. a "12 days" chip).
+   *  Injected as raw HTML so callers can use the per-widget
+   *  styling classes (`.dash-toplist-days`, `.dash-toplist-count`).
+   *  All dynamic values inside the snippet MUST be escaped by
+   *  the caller. */
+  metaRightHtml?: string;
+  href?: string;
+};
+
+/** Render the "Top N" list component. `eyebrow` is the small
+ *  label above the list (e.g. "Top 3 won this month"). If
+ *  `items` is empty, returns the empty state with the supplied
+ *  copy. The list sits inside a `.dash-toplist` card with a
+ *  subtle background so it reads as a distinct surface next
+ *  to the tiles/chart. */
+function renderTopList(
+  eyebrow: string,
+  items: TopListItem[],
+  emptyCopy: string,
+): string {
+  const eyebrowHtml = `<div class="dash-toplist-eyebrow">${escape(eyebrow)}</div>`;
+  if (items.length === 0) {
+    return `<div class="dash-toplist" data-toplist>${eyebrowHtml}<div class="dash-toplist-empty">${escape(emptyCopy)}</div></div>`;
+  }
+  const rows = items.map((it) => {
+    const titleCell = `<span class="dash-toplist-title">${escape(it.title)}</span>`;
+    const amountCell = it.amount
+      ? `<span class="dash-toplist-amount">${escape(it.amount)}</span>`
+      : '';
+    const metaLeft = it.meta
+      ? `<span class="dash-toplist-meta-text">${escape(it.meta)}</span>`
+      : '';
+    const metaRight = it.metaRightHtml ?? '';
+    const metaLine = (metaLeft || metaRight)
+      ? `<div class="dash-toplist-meta">${metaLeft}${metaRight}</div>`
+      : '';
+    const inner = `${titleCell}${amountCell}${metaLine}`;
+    if (it.href) {
+      return `<a class="dash-toplist-row" href="${escape(it.href)}" data-toplist-row>${inner}</a>`;
+    }
+    return `<div class="dash-toplist-row" data-toplist-row>${inner}</div>`;
+  }).join('');
+  return `<div class="dash-toplist" data-toplist>${eyebrowHtml}${rows}</div>`;
+}
+
+/** Format a top-list "X days ago" relative timestamp. Used in
+ *  the meta line of the won-bids list. Mirrors the existing
+ *  `relativeTime` formatter but tuned for short windows
+ *  (this month, so a single day or week is the common case). */
+function topListRelative(epochMs: number, now: number = Date.now()): string {
+  return relativeTime(epochMs, now);
 }
 
 export function renderWidgetBody(

@@ -164,6 +164,68 @@ describe('renderNumbersWidget', () => {
     expect(html).toContain('dash-delta-flat');
     expect(html).toContain('no prior');
   });
+
+  it('hero tier (size 12) renders a 2-col hero-row wrapper + Top 3 won list', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — at size 12 the widget
+    // gets a side-by-side layout: tiles + sparkline on the left,
+    // top-3 won bids on the right. The endpoint populates
+    // `topWonBids` only at size 12.
+    const html = renderNumbersWidget(
+      {
+        openBids: 7,
+        mtdRevenueCents: 1_685_00,
+        wonThisMonth: 3,
+        mtdRevenueDaily: [{ day: 20100, cents: 50_00 }],
+        mtdRevenueLastMonthCents: 1_500_00,
+        topWonBids: [
+          { id: 'b1', title: 'Iron Gym Q3',     customerName: 'Iron Gym',  totalCents: 480_00, decidedAt: NOW - 2 * 86400_000 },
+          { id: 'b2', title: 'Acme Office deep clean', customerName: 'Acme Co.', totalCents: 320_00, decidedAt: NOW - 5 * 86400_000 },
+        ],
+      },
+      { size: 12 },
+    );
+    // The hero wrapper is a 2-col flex row with main + side.
+    expect(html).toContain('dash-hero-row');
+    expect(html).toContain('dash-hero-main');
+    expect(html).toContain('dash-hero-side');
+    // The toplist is in the side column.
+    expect(html).toContain('dash-toplist');
+    expect(html).toContain('Top 3 won this month');
+    expect(html).toContain('Iron Gym Q3');
+    expect(html).toContain('Acme Office deep clean');
+    expect(html).toContain('$480.00');
+    expect(html).toContain('$320.00');
+    // Each row is a clickable anchor.
+    expect(html).toMatch(/href="\/app\/prospects\/bids\?bid=b1"/);
+    expect(html).toMatch(/href="\/app\/prospects\/bids\?bid=b2"/);
+    // The meta line shows the customer name + relative date.
+    expect(html).toContain('Iron Gym');
+    expect(html).toContain('Acme Co.');
+    expect(html).toContain('2d ago');
+  });
+
+  it('hero tier shows the empty-state copy when there are no won bids', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — empty state: "No bids
+    // won this month yet." The list card is still rendered so the
+    // layout is consistent (no layout shift when bids close).
+    const html = renderNumbersWidget(
+      { openBids: 0, mtdRevenueCents: 0, wonThisMonth: 0, topWonBids: [] },
+      { size: 12 },
+    );
+    expect(html).toContain('No bids won this month yet.');
+  });
+
+  it('hero tier is NOT rendered at size 9 (only at size 12)', () => {
+    // §P2 explicitly gates the toplist at size 12, not 9. At size
+    // 9 the endpoint doesn't populate topWonBids, and the
+    // renderer doesn't render the hero row.
+    const html = renderNumbersWidget(
+      { openBids: 7, mtdRevenueCents: 1_685_00, wonThisMonth: 3, mtdRevenueDaily: [{ day: 20100, cents: 50_00 }] },
+      { size: 9 },
+    );
+    expect(html).not.toContain('dash-hero-row');
+    expect(html).not.toContain('dash-toplist');
+  });
 });
 
 describe('renderBidsByStatusWidget', () => {
@@ -287,6 +349,55 @@ describe('renderAiDraftsWidget', () => {
     expect(html).toContain('dash-spark');
     expect(html).toContain('Resets in 12 days');
   });
+
+  it('hero tier (size 12) renders the Top 3 users using AI list', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — at size 12 the widget
+    // shows the top-3 users by llm_bid_draft event count this
+    // month, alongside the bar + sparkline. The endpoint
+    // populates `topAiUsers` only at size 12.
+    const html = renderAiDraftsWidget(
+      {
+        used: 30, limit: 75, remaining: 45, available: true,
+        dailyUsage: [{ day: 20100, count: 3 }], resetsInDays: 12,
+        topAiUsers: [
+          { userId: 'u1', userName: 'Mo',   count: 18 },
+          { userId: 'u2', userName: 'Alex', count: 9 },
+          { userId: 'u3', userName: 'Sam',  count: 3 },
+        ],
+      },
+      { size: 12 },
+    );
+    expect(html).toContain('dash-hero-row');
+    expect(html).toContain('dash-toplist');
+    expect(html).toContain('Top 3 users using AI');
+    expect(html).toContain('Mo');
+    expect(html).toContain('Alex');
+    expect(html).toContain('Sam');
+    expect(html).toContain('18 drafts this month');
+    expect(html).toContain('9 drafts this month');
+    expect(html).toContain('3 drafts this month');
+    // The count chip is rendered for each row.
+    expect(html).toMatch(/<span class="dash-toplist-count">18<\/span>/);
+    expect(html).toMatch(/<span class="dash-toplist-count">9<\/span>/);
+  });
+
+  it('hero tier shows the empty-state copy when nobody has used AI yet', () => {
+    const html = renderAiDraftsWidget(
+      { used: 0, limit: 75, remaining: 75, available: true, topAiUsers: [] },
+      { size: 12 },
+    );
+    expect(html).toContain('No AI drafts used this month yet.');
+  });
+
+  it('hero tier is NOT rendered at size 9 (only at size 12)', () => {
+    // §P2 explicitly gates the toplist at size 12, not 9.
+    const html = renderAiDraftsWidget(
+      { used: 30, limit: 75, remaining: 45, available: true, dailyUsage: [{ day: 20100, count: 3 }] },
+      { size: 9 },
+    );
+    expect(html).not.toContain('dash-hero-row');
+    expect(html).not.toContain('dash-toplist');
+  });
 });
 
 describe('renderInvoicesAgingWidget', () => {
@@ -306,6 +417,64 @@ describe('renderInvoicesAgingWidget', () => {
     expect(html).toContain('Paid this month');
     expect(html).toContain('$2,500.00 outstanding');
     expect(html).toContain('/app/outbound/invoices?status=overdue');
+  });
+
+  it('hero tier (size 12) renders the Top 3 overdue invoices list with days chip', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — at size 12 the widget
+    // shows the top-3 overdue invoices (sorted by amount) with a
+    // colored days-overdue chip (amber for 0-30d, red for 30+d).
+    const html = renderInvoicesAgingWidget(
+      {
+        overdue: 3, dueThisWeek: 1, paidThisMonth: 5, outstandingCents: 250_000,
+        topOverdue: [
+          { id: 'i1', invoiceNumber: 'INV-0042', customerName: 'Iron Gym',  totalCents: 480_000, daysOverdue: 45 },
+          { id: 'i2', invoiceNumber: 'INV-0043', customerName: 'Acme Co.',  totalCents: 320_000, daysOverdue: 12 },
+        ],
+      },
+      { size: 12 },
+    );
+    expect(html).toContain('dash-hero-row');
+    expect(html).toContain('dash-toplist');
+    expect(html).toContain('Top 3 overdue');
+    expect(html).toContain('INV-0042');
+    expect(html).toContain('INV-0043');
+    expect(html).toContain('$4,800.00');
+    expect(html).toContain('$3,200.00');
+    // Days-overdue chips with severity attributes.
+    expect(html).toMatch(/<span class="dash-toplist-days" data-severity="high">45d<\/span>/);
+    expect(html).toMatch(/<span class="dash-toplist-days" data-severity="low">12d<\/span>/);
+    // Deep-links to invoice detail (V3 popup pattern).
+    expect(html).toMatch(/href="\/app\/customers\/invoices\?invoice=i1"/);
+    expect(html).toMatch(/href="\/app\/customers\/invoices\?invoice=i2"/);
+  });
+
+  it('hero tier shows "Nothing overdue — nice." when there are no overdue invoices', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — empty state copy. We
+    // simulate an org with overdue=0 (so the topOverdue list is
+    // also empty even if paidThisMonth > 0).
+    const html = renderInvoicesAgingWidget(
+      { overdue: 0, dueThisWeek: 1, paidThisMonth: 5, outstandingCents: 100_000, topOverdue: [] },
+      { size: 12 },
+    );
+    expect(html).toContain('Nothing overdue — nice.');
+  });
+
+  it('hero tier is NOT rendered at size 9 (only at size 12)', () => {
+    // §P2 explicitly gates the toplist at size 12, not 9.
+    const html = renderInvoicesAgingWidget(
+      {
+        overdue: 3, dueThisWeek: 1, paidThisMonth: 5, outstandingCents: 250_000,
+        agingBuckets: [
+          { bucket: '0-30',  count: 2, cents: 100_000 },
+          { bucket: '31-60', count: 1, cents: 50_000 },
+          { bucket: '61-90', count: 0, cents: 0 },
+          { bucket: '90+',   count: 0, cents: 0 },
+        ],
+      },
+      { size: 9 },
+    );
+    expect(html).not.toContain('dash-hero-row');
+    expect(html).not.toContain('dash-toplist');
   });
 });
 
