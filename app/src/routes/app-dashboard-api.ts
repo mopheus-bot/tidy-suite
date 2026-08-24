@@ -50,6 +50,7 @@ import {
   DEFAULT_LAYOUT_JSON,
   getWidget,
   getGlobalSearchResults,
+  enrichWidgetExpanded,
   type WidgetId,
   type WidgetPayload,
 } from '../lib/dashboard-widgets';
@@ -170,6 +171,12 @@ dashboardApi.get('/widgets/:id/html', async (c) => {
 
   try {
     const payload = await getWidget(id, c.env, org.id, org.tier);
+    // DASHBOARD-WIDGET-DENSITY-V1.md §P1 — at size >= 9, enrich
+    // the payload with the expanded-tier data (sparkline series,
+    // aging buckets, conversion rates, etc.). The base fetcher
+    // is unchanged; the enrichment is a no-op for size < 9 so
+    // the common size-6 path pays zero extra cost.
+    await enrichWidgetExpanded(payload, c.env, org.id, size);
     const html = renderWidgetBody(payload, org.tier, { size, height });
     return c.html(html, 200, { 'Cache-Control': 'no-store' });
   } catch (err) {

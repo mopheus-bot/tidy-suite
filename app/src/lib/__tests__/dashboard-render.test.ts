@@ -127,6 +127,43 @@ describe('renderNumbersWidget', () => {
     const html = renderNumbersWidget({ openBids: 7, mtdRevenueCents: 488_88, wonThisMonth: 2 });
     expect(html).toContain('drafts + sent + viewed');
   });
+
+  it('expanded tier (size >= 9) renders the revenue sparkline + delta chip', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §1 — size 9/12 adds a 30-day
+    // MTD-revenue sparkline and a "vs last month" delta chip under
+    // the revenue value. The endpoint populates the expanded fields
+    // when size >= 9; here we pass them in directly.
+    const html = renderNumbersWidget(
+      {
+        openBids: 7,
+        mtdRevenueCents: 1_685_16,
+        wonThisMonth: 2,
+        mtdRevenueDaily: [
+          { day: 20100, cents: 0 },
+          { day: 20101, cents: 50_00 },
+          { day: 20102, cents: 100_00 },
+        ],
+        mtdRevenueLastMonthCents: 1_500_00,
+      },
+      { size: 9 },
+    );
+    // Sparkline SVG present.
+    expect(html).toContain('dash-spark');
+    expect(html).toContain('dash-spark-line');
+    // Delta chip: "↑ 12.3% vs last month" or similar positive-delta text.
+    expect(html).toContain('vs last month');
+    expect(html).toContain('dash-delta-up');
+  });
+
+  it('expanded tier falls back to a flat delta when prior month is 0', () => {
+    // No revenue last month — can't compute a meaningful delta.
+    const html = renderNumbersWidget(
+      { openBids: 0, mtdRevenueCents: 100_00, wonThisMonth: 0, mtdRevenueLastMonthCents: 0 },
+      { size: 9 },
+    );
+    expect(html).toContain('dash-delta-flat');
+    expect(html).toContain('no prior');
+  });
 });
 
 describe('renderBidsByStatusWidget', () => {
@@ -237,6 +274,18 @@ describe('renderAiDraftsWidget', () => {
   it('normal tier (size 6+) keeps the sub-line', () => {
     const html = renderAiDraftsWidget({ used: 30, limit: 75, remaining: 45, available: true }, { size: 6 });
     expect(html).toContain('45 drafts left this month');
+  });
+
+  it('expanded tier (size >= 9) renders a daily-usage sparkline + resets-in-days footer', () => {
+    // DASHBOARD-WIDGET-DENSITY-V1.md §2 — the daily-usage
+    // sparkline uses the current month's days; the resets-in-days
+    // footer shows when the monthly cap rolls over.
+    const html = renderAiDraftsWidget(
+      { used: 30, limit: 75, remaining: 45, available: true, dailyUsage: [{ day: 20100, count: 3 }], resetsInDays: 12 },
+      { size: 9 },
+    );
+    expect(html).toContain('dash-spark');
+    expect(html).toContain('Resets in 12 days');
   });
 });
 
