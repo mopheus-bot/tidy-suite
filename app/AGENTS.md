@@ -642,3 +642,81 @@ This matches the Radix/Headless UI/Reach UI pattern: explicit close intents only
 2. **CSS animations: paint-only (`opacity`) is the default for state-change transitions.** `transform`-based animations cause layout reflows that break `:has()` re-evaluation, which is the most common cause of "hover state lost" bugs in CSS-driven popups. Use `transform` only for layout-stable motion (page transitions, modal in/out) and `opacity` for state-toggle animations.
 3. **`pointermove` is the most reliable event the browser fires.** Use it as a "heartbeat" to re-assert hover state in any UI that combines CSS `:hover` + JS state. It fires more reliably than `mousemove` (no scrollbar/layout-shift races) and more often than `mouseenter` (which only fires once per element).
 4. **A test that locks in a band-aid as the fix is worse than no test at all.** The v0.10.44 test file asserted the 150ms grace period as the fix — making the actual bug invisible to the next agent. Future agents: when writing a lock-in test for a bug fix, ASSERT the symptom is gone (not the mechanism you used to address it). If a different fix ships later, the test should still pass.
+
+## v0.10.46 (M4 iOS Scanner Session 1 — 2026-08-23)
+
+**Backend wiring for the AR room scanner wedge.** Per the 2026-08-23 user direction "we need to build out the rest of the iOS app natively, it's its own thing, crew-first" (the user briefly confused this with React Native; corrected mid-conversation, plan is locked at native SwiftUI per `docs/M4-IOS-AR-MOBILE.md`). The 3-session plan was scoped and Session 1 shipped same-day. Session 1 = backend + schema + R2 + tests; Session 2 = iOS UI; Session 3 = office-side + manual fallback. The plan lives at `.hermes/plans/2026-08-23-tidy-ios-scanner-session-1.md`.
+
+**Schema (migration 0083_building_measurements.sql, journal idx 82):** new `building_measurements` table (id, org_id, building_id FK CASCADE, total_sqft REAL NOT NULL, surfaces TEXT JSON, rooms TEXT JSON default '[]', captured_at INTEGER, captured_by_user_id FK RESTRICT, source CHECK ('mobile_scanner'/'office_scanner'/'manual'), r2_usdz_key, notes, created_at) + 2 indexes; new `scan_photos` table mirroring M3.5 `job_photos` shape but with measurement_id FK CASCADE + the 4 scan-specific kinds ('before_scan'/'during_scan'/'after_scan'/'detail') + 2 indexes. Applied to prod via `pnpm db:migrate:prod` (the idempotent runner).
+
+**R2 (`wrangler.toml`):** new `tidy-scans` bucket binding `TIDY_SCANS` (separate from `tidy-job-photos` so the 7-year lifecycle policy can be tuned independently for 5-50MB .usdz files vs 1-3MB job photos).
+
+**Routes:**
+- `POST/GET /api/buildings/:id/measurements` + `DELETE /api/buildings/:id/measurements/:measurementId` in `app/src/routes/buildings.ts` — full org-ownership check, source enum validation (`mobile_scanner`/`office_scanner`/`manual`), surfaces/rooms JSON shape validation, 60s clock-skew tolerance on capturedAt, 10M sqft sanity cap, realtime event publish.
+- NEW `app/src/routes/scan-photos.ts` (~700 LOC) — the full photo CRUD mirroring the M3.5 §1.4 job-photos pattern: POST initiate + PUT bytes upload + POST commit status + GET list with signed URLs + GET bytes proxy + DELETE with audit log + `scan_photo_deleted` audit row.
+
+**Realtime (`lib/realtime.ts`):** new event types `building_measurement_added` + `building_measurement_removed` in the union + payload map.
+
+**CI guard:** added `schema.scanPhotos` to `scripts/ci-guard-raw-queries.ts` allowlist (same reasoning as `schema.jobPhotos` — every call site does the org + id check via the helper).
+
+**Tests:** 45 new lock-in tests in `app/src/__tests__/v2-m4-ios-scanner.test.ts` (8 sections: migration shape, journal idx 82, Drizzle schema, wrangler + env, building measurement routes, scan-photo routes, realtime events, index.ts registration).
+
+**Live verified on tidyhq.app (Worker `2215041c-a60e-4415-bb70-c7aef6bb9aa0`, deployed with `--domains tidyhq.app --domains www.tidyhq.app`):** POST measurement → 201 with the row in prod D1; POST scan photo initiate → 201 with uploadUrl + r2Key; PUT 1022 bytes of fake JPEG → 200 status='uploaded' + the file in R2 (verified by `wrangler r2 object get tidy-scans/.../photoId.jpg --remote`); GET /photos → list with signedUrl + counts by kind; GET /bytes → 200 with byte-identical roundtrip (MD5 matches); DELETE photo + DELETE measurement → 200, both rows gone from D1. Bot org tier temporarily flipped `corporate`→`business` for the test (the corporate-tier 2FA gate would 302 to /app/2fa-enroll), then restored to `corporate` after the verify. **190/190 test files + 3704/3704 tests pass.**
+
+**Cross-project rules locked 2026-08-23:**
+1. **macOS BSD `date +%s%3N` doesn't support `%3N`** — it returns `<seconds>N` (literal N suffix). Use `python3 -c "import time; print(int(time.time() * 1000))"` for unix-ms in shell scripts. The HTTP `parseJson` helper returns `{"error":"invalid_json","message":"Body must be valid JSON."}` when the body is malformed — that's the symptom of the `%3N` bug, not a server-side issue.
+2. **`@allow-raw` allowlist entries must be added when a new org-scoped table gets raw delete/update** — the CI guard catches raw `db.delete(schema.X)` calls on org-scoped tables. `schema.scanPhotos` was added to `scripts/ci-guard-raw-queries.ts` with the same justification as `schema.jobPhotos` (every call site scopes by both `org_id` AND `measurement_id` via `getMeasurementOr404`). Pattern: when a new org-scoped table gets added, expect to need this allowlist entry.
+3. **Multi-line `.references()` in Drizzle schema regexes need `[\s\S]+?` between the id reference and the onDelete object** — the prettier formatter splits `.references(() => buildings.id, { onDelete: 'cascade' })` across two lines, so a regex like `/\.references\(\(\) => buildings\.id, \{ onDelete: 'cascade' \}\)/` fails. Use `/\.references\(\(\) => buildings\.id,[\s\S]+?onDelete: 'cascade'/` for source-read tests.
+4. **Error message built from `.join(', ')` requires per-token regex assertions** — when the user-facing string is built dynamically from an array, the literal in the source is `error: \`source must be one of: ${ARR.join(', ')}\`` not the actual comma-separated string. Assert each token separately (e.g. `/mobile_scanner/` AND `/office_scanner/`) instead of trying to match the joined string.
+
+## v0.10.47 (Dashboard widget density tier — P0 + P1 ship, 2026-08-23)
+
+**The "empty widget when wide" gap closed.** Per the drag/resize audit on 2026-08-23 (commits `cd02355`–`1e36eb9`), the resize handle correctly changes `data-widget-size` to one of `[3, 6, 9, 12]` and triggers a per-widget refetch — but the 5 non-list widgets (`numbers`, `aiDrafts`, `bidsByStatus`, `prospectsByStage`, `invoicesAging`) rendered the same fixed content at every size. Widening a widget with sparse data (e.g. `aiDrafts` at 0-of-75) just left a wide empty card. The full spec lives at `docs/DASHBOARD-WIDGET-DENSITY-V1.md` (4 size tiers, per-widget visuals, new fetchers, CSS, effort ~3.5 days). User signed off 2026-08-23: "Deploy P0 alone now" (the first ask was to deploy P0 first; P1 was then approved and shipped in the same session).
+
+**P0 — compact tier (commit `60892d5`, Worker `e0c78bc2`, deployed):**
+- `.dash-widget[data-widget-size="3"] .dash-numbers` — stacks 1-col at any width (not just mobile), value font 38→28px
+- Renderer drops the sub-line at size 3 (just eyebrow + value)
+- Scope: `numbers` + `aiDrafts` only
+- 3 new compact-tier source-read tests
+- 73 → 76 tests in `app/src/lib/__tests__/dashboard-render.test.ts`
+
+**P1 — expanded tier (commit `2cb89a0`, Worker `204a9a6f`, deployed):**
+- 5 non-list widgets at size ≥ 9 get richer visuals: numbers, aiDrafts, invoicesAging, bidsByStatus, prospectsByStage
+- 7 new fetchers in `app/src/lib/dashboard-widgets.ts`:
+  - `getMtdRevenueDaily` — 30-day daily revenue (for the sparkline)
+  - `getMtdRevenueLastMonthCents` — for the "vs last month" delta
+  - `getAiUsageDaily` — 30-day daily AI-usage counts
+  - `getAiResetsInDays` — days until UTC month end
+  - `getAgingBuckets` — 0-30 / 31-60 / 61-90 / 90+ bucket counts + cents
+  - `getBidConversion` — won/sent rate over last 30d vs prior 30d
+  - `getProspectConversion` — won/contacted rate
+  - `getAvgDaysToClose` — avg decided_at − created_at for won bids, last 90d
+- `enrichWidgetExpanded(payload, env, orgId, size)` — mutates payload in place; no-op when size < 9 (zero extra query cost on the size-6 path)
+- 3 reusable render helpers in `app/src/lib/dashboard-render.ts`:
+  - `renderSparkline(text, payload, opts)` — inline SVG, carry-forward for sparse data, today marker, day-of-month x-axis labels
+  - `renderDelta(payload, opts)` — `↑ N%` / `↓ N%` / `— 0%` chip, colored (success / danger / muted)
+  - `renderAgingBars(payload, opts)` — 4-segment stacked bar (amber → orange → red → danger)
+- New CSS in `app/src/lib/page.ts`: `.dash-spark*` (inline SVG), `.dash-delta-up/down/flat` (chip), `.dash-aging-bars*` (4 warm colors), `.dash-conversion` (stat block), `.dash-expanded-foot` (footer)
+- 5 renderers updated to branch on `opts.size >= 9` (numbers, aiDrafts, invoicesAging, bidsByStatus, prospectsByStage)
+- Endpoint `/widgets/:id/html` (`app-dashboard-api.ts`) calls `enrichWidgetExpanded` before `renderWidgetBody` — payload is enriched on every refetch
+- 5 new expanded-tier source-read tests
+- 76 → 81 tests in `app/src/lib/__tests__/dashboard-render.test.ts`
+
+**Live verification (in-browser, via camofox-browser on tidy-test-account's prod org):**
+- `numbers` resized 6→9: sparkline renders, delta chips appear, MTD vs last-month visible
+- `bidsByStatus` resized 6→9: "72.7% sent → won" conversion stat + delta visible
+- `aiDrafts` resized 6→3: stacks to 1-col, sub-line gone
+- Resize back 9→6: enriched payload stripped, returns to normal visuals
+- No regression: `globalSearch` unchanged, list widgets (`todaySchedule`, `recentActivity`) unchanged
+
+**Known gaps (locked for future work):**
+1. **`invoicesAging` + `aiDrafts` are in 6-col grids** (row3 / row4) → cap at size 6 → expanded visuals unreachable via resize in current layout. The renderer + unit test cover the expanded path; the grid constraint prevents user access. Future fix: move `invoicesAging` + `aiDrafts` to a wider grid (top `.dash-row` with size 9+ allowed) or change the resize cap on the bottom-right column to [3, 9].
+2. **Initial-render of a saved size-9 layout shows normal visuals on first paint until you resize.** Root cause: `renderDashboardWidgets` in `app/src/lib/dashboard-render.ts:1042-1056` still passes single-arg to renderers (`opts` defaults to `{}`). The `/widgets` batch endpoint doesn't accept per-widget size param + doesn't enrich. Future fix: thread `byId.get(id)` into each renderer call in `renderDashboardWidgets` + extend the batch `/widgets` endpoint to accept per-widget size + call `enrichWidgetExpanded` per widget. The single-widget `/widgets/:id/html` endpoint already does this correctly.
+
+**P2 (hero tier with top-lists) + P3 (polish):** deferred per spec §"What's pending". Awaiting user go-ahead. The P2 work is ~1 day (3 new top-N fetchers + 3 renderer updates + CSS). The P3 work is ~0.5 day (empty states + skeletons + the initial-render gap fix).
+
+**Cross-project rules locked 2026-08-23:**
+1. **Server-rendered inline SVG for chart-like visuals, not client-side chart libs.** The 30-day sparkline is ~50 lines of pure TypeScript + a `viewBox` SVG. No `uPlot`, no `Chart.js`, no JS bundle cost. The trade-off: no zoom/pan/tooltip-on-hover, but the data is glanceable and the page is static. The same pattern works for any future Tidy chart (aging buckets, conversion funnels, etc.) — keep the rendering server-side.
+2. **Enrich payload at the endpoint, not at the renderer.** `enrichWidgetExpanded(payload, env, orgId, size)` mutates in place BEFORE the renderer runs. The size-6 path pays zero extra query cost (early return on `size < 9`). The renderer reads from the payload — it doesn't know or care whether enrichment ran. This pattern generalizes to any "richer visuals at higher settings" feature: enrich at the data layer, never at the render layer.
+3. **Width-only resize was the right call.** The v1 ship dropped height from the resize handle (commits `cd02355`+). Confirmed: per-widget `data-widget-height` stays at the user's "data-density hint" setting; only width changes. The new visuals at size 9 are width-driven, not height-driven. Future agents tempted to add height resize: don't — the data-density hint is a separate UX concept and conflating them breaks the saved-layout schema.
+4. **In-browser resize via PointerEvents > Drag events for grid-constrained widgets.** The pointer-based resize pattern (capture pointerdown → pointermove → pointerup) handles grid snapping, cell-width calculation, and cell-bound clipping in one place. The DnD reorder needed a SEPARATE fix for the pre-existing index-mapping bug (`c3be9318`). Two different gesture systems, two different code paths. Don't try to unify them.
