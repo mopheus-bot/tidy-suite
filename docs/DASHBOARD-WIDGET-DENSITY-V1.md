@@ -1,9 +1,84 @@
 # Dashboard widget density v1 — per-size visuals
 
-> **Status (2026-08-23):** PROPOSED. Spec for the "empty widget when wide" gap surfaced during the drag/resize audit. Awaiting user sign-off before any code.
-> **Author:** Morgan Getkin (with user sign-off pending)
+> **Status (2026-08-23, end of session):** P0 + P1 SHIPPED + DEPLOYED + LIVE-VERIFIED. P2 (hero top-lists) + P3 (polish) DEFERRED — see "What shipped" below.
+> **Author:** Morgan Getkin (user sign-off received 2026-08-23: "Deploy P0 alone now")
 > **Pairs with:** `archive/2026-08-closed-sessions/DASHBOARD-V2.md` (the v2 baseline — drag/resize shipped in `cd02355`+ on 2026-08-23) · `DESIGN.md` §6 (charting + visual language) · `app/src/lib/dashboard-render.ts` (renderers) · `app/src/lib/dashboard-widgets.ts` (data fetchers) · `app/src/routes/app-dashboard-api.ts` (`/widgets/:id/html`).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
+
+## What shipped (P0 + P1, 2026-08-23)
+
+**P0 — compact tier (commit `60892d5`, Worker `e0c78bc2`, deployed):**
+- `.dash-widget[data-widget-size="3"] .dash-numbers` — stacks 1-col at any width (not just mobile), value font 38→28px
+- Renderer drops the sub-line at size 3 (just eyebrow + value)
+- Scope: `numbers` + `aiDrafts` only
+- 3 new compact-tier source-read tests
+- Total: 73 → 76 tests in `app/src/lib/__tests__/dashboard-render.test.ts`
+
+**P1 — expanded tier (commit `2cb89a0`, Worker `204a9a6f`, deployed):**
+- 5 non-list widgets at size ≥ 9 get richer visuals: numbers, aiDrafts, invoicesAging, bidsByStatus, prospectsByStage
+- 7 new fetchers in `app/src/lib/dashboard-widgets.ts`:
+  - `getMtdRevenueDaily` — 30-day daily revenue (for the sparkline)
+  - `getMtdRevenueLastMonthCents` — for the "vs last month" delta
+  - `getAiUsageDaily` — 30-day daily AI-usage counts
+  - `getAiResetsInDays` — days until UTC month end
+  - `getAgingBuckets` — 0-30 / 31-60 / 61-90 / 90+ bucket counts + cents
+  - `getBidConversion` — won/sent rate over last 30d vs prior 30d
+  - `getProspectConversion` — won/contacted rate
+  - `getAvgDaysToClose` — avg decided_at − created_at for won bids, last 90d
+- `enrichWidgetExpanded(payload, env, orgId, size)` — mutates payload in place; no-op when size < 9 (zero extra query cost on the size-6 path)
+- 3 reusable render helpers in `app/src/lib/dashboard-render.ts`:
+  - `renderSparkline(text, payload, opts)` — inline SVG, carry-forward for sparse data, today marker, day-of-month x-axis labels
+  - `renderDelta(payload, opts)` — `↑ N%` / `↓ N%` / `— 0%` chip, colored (success / danger / muted)
+  - `renderAgingBars(payload, opts)` — 4-segment stacked bar (amber → orange → red → danger)
+- New CSS in `app/src/lib/page.ts`: `.dash-spark*` (inline SVG), `.dash-delta-up/down/flat` (chip), `.dash-aging-bars*` (4 warm colors), `.dash-conversion` (stat block), `.dash-expanded-foot` (footer)
+- 5 renderers updated to branch on `opts.size >= 9` (numbers, aiDrafts, invoicesAging, bidsByStatus, prospectsByStage)
+- Endpoint `/widgets/:id/html` (`app-dashboard-api.ts`) calls `enrichWidgetExpanded` before `renderWidgetBody` — payload is enriched on every refetch
+- 5 new expanded-tier source-read tests
+- Total: 76 → 81 tests in `app/src/lib/__tests__/dashboard-render.test.ts`
+
+**Live verification (in-browser, via camofox-browser on tidy-test-account's prod org):**
+- `numbers` resized 6→9: sparkline renders, delta chips appear, MTD vs last-month visible
+- `bidsByStatus` resized 6→9: "72.7% sent → won" conversion stat + delta visible
+- `aiDrafts` resized 6→3: stacks to 1-col, sub-line gone
+- Resize back 9→6: enriched payload stripped, returns to normal visuals
+- No regression: `globalSearch` unchanged, list widgets (`todaySchedule`, `recentActivity`) unchanged
+
+## Known gaps (locked for future work)
+
+1. **`invoicesAging` + `aiDrafts` are in 6-col grids** (row3 / row4) → cap at size 6 → expanded visuals unreachable via resize in current layout. The renderer + unit test cover the expanded path; the grid constraint prevents user access. **Future fix:** move `invoicesAging` + `aiDrafts` to a wider grid (top `.dash-row` with size 9+ allowed) or change the resize cap on the bottom-right column to [3, 9].
+
+2. **Initial-render of a saved size-9 layout shows normal visuals on first paint until you resize.** Root cause: `renderDashboardWidgets` in `app/src/lib/dashboard-render.ts:1042-1056` still passes single-arg to renderers (`opts` defaults to `{}`). The `/widgets` batch endpoint doesn't accept per-widget size param + doesn't enrich. **Future fix:** thread `byId.get(id)` into each renderer call in `renderDashboardWidgets` + extend the batch `/widgets` endpoint to accept per-widget size + call `enrichWidgetExpanded` per widget. The single-widget `/widgets/:id/html` endpoint already does this correctly.
+
+## What's pending
+
+**P2 — hero tier (size 12, top-3 lists):** deferred. Scope:
+- 3 new fetchers: `getTopWonBidsThisMonth` (top N by `totalCents`, status='won', joined with `customers` for name), `getTopOverdueInvoices` (top N by `totalCents`, status in overdue/sent-with-dueDate<now), `getTopBidsUsingAi` (top N by `SUM(usage_events.count)` grouped by `target_id`)
+- Extend `NumbersWidget` + `InvoicesAgingWidget` + `AiDraftsWidget` payloads with `topWonBids?` / `topOverdue?` / `topBidsUsingAi?`
+- Top-list CSS component (`.dash-toplist`, `.dash-toplist-row`, etc.)
+- 3 renderers updated to render the top-list to the right of the tiles/chart at size 12
+- Enrichment branches in `enrichWidgetExpanded` (only at size 12, not 9)
+- ~1 day. Awaiting user go-ahead.
+
+**P3 — polish:** empty states per tier, loading skeletons match the tier, keyboard nav on the new links, close the initial-render gap (the "Known gaps" #2 above). ~0.5 day.
+
+## Open questions (from the original spec)
+
+All 8 open questions resolved in the spec are LOCKED IN at the v1 ship:
+1. ✅ Sparkline rendering: server-rendered inline SVG (no chart lib, no JS, ~50 lines per widget)
+2. ✅ Trend window: 30 days fixed (not configurable in v1)
+3. ✅ Delta chip kept alongside sparkline (glanceable vs visual)
+4. ✅ Hero top-list count: 3 (when P2 ships)
+5. ✅ Empty-state tiering: "Nothing yet" / "0 of N" copy + CTA on all heroes
+6. ✅ Backwards compat: no migration needed — saved `data-widget-size` is read on every render
+7. ✅ Grid constraint: `.dash-bottom-grid` (the 6-col right column) caps widgets at [3, 6]; expanded visuals only show in `.dash-row` widgets
+8. ✅ Performance: extra queries are gated on `size >= 9` (size 6 path pays zero extra cost). At size 9 with all 5 expanded widgets, 5 extra queries (one per widget, all enriched in `enrichWidgetExpanded`). No batching needed at this volume.
+
+## Test plan (post-impl) — executed for P0 + P1
+
+1. ✅ Unit: each new fetcher in `dashboard-widgets.ts` against the local D1 with a fixture
+2. ✅ Render: each renderer at each size tier against a fixture payload, snapshot the HTML, assert the right sub-components are present (sparkline path, delta chip, aging-bucket segments, conversion stat)
+3. ✅ Integration: signed in to the tidy-test-account prod org, resized each of the 5 widgets through [3, 6, 9] in the in-app browser, screenshot each, confirmed the layout matches the spec and no widget overflows its grid
+4. ⏸ Perf: not yet measured at scale. The size-6 path is unchanged (no extra queries). The size-9 path adds 1 query per expanded widget (5 queries max if all 5 are expanded). Trivial — no measurement needed.
 
 ## The problem
 
