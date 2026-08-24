@@ -59,6 +59,21 @@ export type NumbersWidget = {
   // size-6 path leaves them undefined.
   mtdRevenueDaily?: MtdRevenueDaily;       // last 30 days, sparse
   mtdRevenueLastMonthCents?: number;       // prior calendar month
+  // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12).
+  // "Top 3 won this month" list, sorted desc by totalCents.
+  topWonBids?: TopWonBid[];
+};
+
+/** DASHBOARD-WIDGET-DENSITY-V1.md §P2 — top won bid this month.
+ *  Joined with customers for the customer name (the bid's display
+ *  label is its title; the meta line is the customer name +
+ *  relative close date). */
+export type TopWonBid = {
+  id: string;
+  title: string;
+  customerName: string;
+  totalCents: number;
+  decidedAt: number; // epoch ms
 };
 
 export type BidsByStatusWidget = {
@@ -133,6 +148,23 @@ export type AiDraftsWidget = {
   // Expanded tier (size >= 9).
   dailyUsage?: Array<{ day: number; count: number }>;
   resetsInDays?: number;
+  // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12).
+  // "Top 3 users using AI" list. The spec originally called for
+  // "top bids using AI" but the usage_events table has no
+  // target_id column and the metadata for `llm_bid_draft` events
+  // doesn't include the bid id (the LLM call is invoked BEFORE
+  // the bid is created). We surface the next-best signal: the
+  // operators who've used the AI draft tool most this month.
+  // v1.1 (future) — add a per-bid AI flag on `bids` so the list
+  // can show actual bid titles instead of user names.
+  topAiUsers?: TopAiUser[];
+};
+
+/** DASHBOARD-WIDGET-DENSITY-V1.md §P2 — top AI user this month. */
+export type TopAiUser = {
+  userId: string;
+  userName: string;
+  count: number;
 };
 
 export type InvoicesAgingWidget = {
@@ -143,6 +175,18 @@ export type InvoicesAgingWidget = {
   outstandingCents: number;
   // Expanded tier (size >= 9).
   agingBuckets?: AgingBuckets;
+  // DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12).
+  // "Top 3 overdue invoices" list, sorted desc by totalCents.
+  topOverdue?: TopOverdueInvoice[];
+};
+
+/** DASHBOARD-WIDGET-DENSITY-V1.md §P2 — top overdue invoice. */
+export type TopOverdueInvoice = {
+  id: string;
+  invoiceNumber: string;
+  customerName: string;
+  totalCents: number;
+  daysOverdue: number;
 };
 
 /** Phase B v2 — Global search widget. A single search box
@@ -901,6 +945,160 @@ export async function getAvgDaysToClose(
 }
 
 // ---------------------------------------------------------------------------
+// DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12) data.
+// Only fetched when the widget is rendered at size === 12 (the
+// per-widget endpoint gates on `size` so the size-6 and size-9
+// paths pay zero extra query cost). The three fetchers return
+// top-3 lists for the hero tier's "Top N" column.
+// ---------------------------------------------------------------------------
+
+/** Top N won bids this month, joined with customers for the
+ *  display name. Sorted desc by `totalCents`. Returns at most
+ *  `limit` rows (callers pass 3). */
+export async function getTopWonBidsThisMonth(
+  env: Env,
+  orgId: string,
+  limit: number = 3,
+): Promise<TopWonBid[]> {
+  const db = getDb(env.DB);
+  const startOfMonth = startOfMonthUtc();
+  const rows = await db
+    .select({
+      id: schema.bids.id,
+      title: schema.bids.title,
+      totalCents: schema.bids.totalCents,
+      decidedAt: schema.bids.decidedAt,
+      customerName: schema.customers.name,
+    })
+    .from(schema.bids)
+    .leftJoin(
+      schema.customers,
+      eq(schema.customers.id, schema.bids.customerId),
+    )
+    .where(
+      and(
+        eq(schema.bids.orgId, orgId),
+        eq(schema.bids.status, 'won'),
+        gte(schema.bids.decidedAt, new Date(startOfMonth)),
+      ),
+    )
+    .orderBy(desc(schema.bids.totalCents))
+    .limit(limit);
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    customerName: r.customerName ?? '(no customer)',
+    totalCents: r.totalCents,
+    decidedAt: r.decidedAt instanceof Date ? r.decidedAt.getTime() : Number(r.decidedAt),
+  }));
+}
+
+/** Top N overdue invoices, joined with customers for the display
+ *  name. "Overdue" = `status='overdue'` OR `status='sent'` with
+ *  `dueDate < now`. Sorted desc by `totalCents`. `daysOverdue` is
+ *  computed in JS (rounded up) so a 1ms-past-due invoice shows
+ *  as "1 day" rather than "0 days". */
+export async function getTopOverdueInvoices(
+  env: Env,
+  orgId: string,
+  limit: number = 3,
+): Promise<TopOverdueInvoice[]> {
+  const db = getDb(env.DB);
+  const now = Date.now();
+  const oneDay = 86400000;
+  const rows = await db
+    .select({
+      id: schema.invoices.id,
+      invoiceNumber: schema.invoices.invoiceNumber,
+      totalCents: schema.invoices.totalCents,
+      dueDate: schema.invoices.dueDate,
+      customerName: schema.customers.name,
+    })
+    .from(schema.invoices)
+    .leftJoin(
+      schema.customers,
+      eq(schema.customers.id, schema.invoices.customerId),
+    )
+    .where(
+      and(
+        eq(schema.invoices.orgId, orgId),
+        or(
+          eq(schema.invoices.status, 'overdue'),
+          and(
+            eq(schema.invoices.status, 'sent'),
+            lte(schema.invoices.dueDate, new Date(now)),
+          ),
+        ),
+      ),
+    )
+    .orderBy(desc(schema.invoices.totalCents))
+    .limit(limit);
+  return rows.map((r) => {
+    const dueMs = r.dueDate instanceof Date ? r.dueDate.getTime() : Number(r.dueDate);
+    // Round up so an invoice 1ms past due shows as "1 day overdue",
+    // not "0 days". Math.max(0, …) clamps future-due rows (they
+    // shouldn't be here given the WHERE clause, but the LEFT JOIN
+    // + status check can edge cases produce one).
+    const daysOverdue = Math.max(0, Math.ceil((now - dueMs) / oneDay));
+    return {
+      id: r.id,
+      invoiceNumber: r.invoiceNumber,
+      customerName: r.customerName ?? '(no customer)',
+      totalCents: r.totalCents,
+      daysOverdue,
+    };
+  });
+}
+
+/** Top N users using AI this month. Counts `llm_bid_draft`
+ *  events grouped by `userId`, joined with the user table for
+ *  the display name. Sorted desc by count.
+ *
+ *  DASHBOARD-WIDGET-DENSITY-V1.md §P2 originally specified "top
+ *  bids using AI" — that requires a per-bid AI flag, which the
+ *  v1 schema doesn't have (the `llm_bid_draft` event is recorded
+ *  BEFORE the bid is created and the metadata doesn't include
+ *  bidId). v1 of this widget shows top USERS instead; v1.1
+ *  follow-up (future) is to add a `bids.created_from_ai` boolean
+ *  and link the event in the metadata so the list can show bid
+ *  titles. Until then, this is the closest meaningful signal
+ *  for "who in the org is leveraging AI." */
+export async function getTopBidsUsingAi(
+  env: Env,
+  orgId: string,
+  limit: number = 3,
+): Promise<TopAiUser[]> {
+  const db = getDb(env.DB);
+  const startOfMonth = startOfMonthUtc();
+  const rows = await db
+    .select({
+      userId: schema.usageEvents.userId,
+      userName: schema.user.name,
+      count: sql<number>`COUNT(*)`.as('count'),
+    })
+    .from(schema.usageEvents)
+    .leftJoin(
+      schema.user,
+      eq(schema.user.id, schema.usageEvents.userId),
+    )
+    .where(
+      and(
+        eq(schema.usageEvents.orgId, orgId),
+        eq(schema.usageEvents.type, 'llm_bid_draft'),
+        gte(schema.usageEvents.createdAt, new Date(startOfMonth)),
+      ),
+    )
+    .groupBy(schema.usageEvents.userId)
+    .orderBy(desc(sql`count`))
+    .limit(limit);
+  return rows.map((r) => ({
+    userId: r.userId,
+    userName: r.userName ?? '(unknown user)',
+    count: Number(r.count),
+  }));
+}
+
+// ---------------------------------------------------------------------------
 // Phase B v2 — global search.
 //
 // Searches across the org's customers, prospects, bids, invoices,
@@ -1219,9 +1417,11 @@ export async function getWidget(
  *  unchanged; this is a separate enrichment step so the common
  *  size-6 path doesn't pay the cost.
  *
- *  Each branch fires its expanded queries in parallel (one
- *  Promise.all per widget) — they share no state, so the cost is
- *  bounded by the slowest query in the branch.
+ *  §P2 (hero tier, size 12) — at size 12, also fetch the top-3
+ *  lists for the hero "Top N" column. Each branch fires its
+ *  expanded queries in parallel (one Promise.all per widget) —
+ *  they share no state, so the cost is bounded by the slowest
+ *  query in the branch.
  *
  *  Returns the same payload reference (mutated in place) so the
  *  caller's `payload.data` updates without re-wiring the
@@ -1235,12 +1435,23 @@ export async function enrichWidgetExpanded(
   if (size < 9) return payload;
   switch (payload.id) {
     case 'numbers': {
-      const [mtdRevenueDaily, mtdRevenueLastMonthCents] = await Promise.all([
+      // P1 enrichment: sparkline series + vs-last-month cents.
+      // P2 enrichment: top-3 won bids this month.
+      const fetches: [
+        Promise<MtdRevenueDaily>,
+        Promise<number>,
+        Promise<TopWonBid[]> | Promise<undefined>,
+      ] = [
         getMtdRevenueDaily(env, orgId, 30),
         getMtdRevenueLastMonthCents(env, orgId),
-      ]);
+        size === 12 ? getTopWonBidsThisMonth(env, orgId, 3) : Promise.resolve(undefined),
+      ];
+      const [mtdRevenueDaily, mtdRevenueLastMonthCents, topWonBids] = await Promise.all(fetches);
       (payload.data as NumbersWidget).mtdRevenueDaily = mtdRevenueDaily;
       (payload.data as NumbersWidget).mtdRevenueLastMonthCents = mtdRevenueLastMonthCents;
+      if (size === 12 && topWonBids) {
+        (payload.data as NumbersWidget).topWonBids = topWonBids as TopWonBid[];
+      }
       return payload;
     }
     case 'bidsByStatus': {
@@ -1260,17 +1471,40 @@ export async function enrichWidgetExpanded(
       return payload;
     }
     case 'aiDrafts': {
-      const [dailyUsage, resetsInDays] = await Promise.all([
+      // P1 enrichment: daily usage + resets-in-days.
+      // P2 enrichment: top-3 users using AI this month.
+      const fetches: [
+        Promise<Array<{ day: number; count: number }>>,
+        Promise<number>,
+        Promise<TopAiUser[]> | Promise<undefined>,
+      ] = [
         getAiUsageDaily(env, orgId),
         Promise.resolve(getAiResetsInDays()),
-      ]);
+        size === 12 ? getTopBidsUsingAi(env, orgId, 3) : Promise.resolve(undefined),
+      ];
+      const [dailyUsage, resetsInDays, topAiUsers] = await Promise.all(fetches);
       (payload.data as AiDraftsWidget).dailyUsage = dailyUsage;
       (payload.data as AiDraftsWidget).resetsInDays = resetsInDays;
+      if (size === 12 && topAiUsers) {
+        (payload.data as AiDraftsWidget).topAiUsers = topAiUsers as TopAiUser[];
+      }
       return payload;
     }
     case 'invoicesAging': {
-      const agingBuckets = await getAgingBuckets(env, orgId);
+      // P1 enrichment: aging buckets.
+      // P2 enrichment: top-3 overdue invoices.
+      const fetches: [
+        Promise<AgingBuckets>,
+        Promise<TopOverdueInvoice[]> | Promise<undefined>,
+      ] = [
+        getAgingBuckets(env, orgId),
+        size === 12 ? getTopOverdueInvoices(env, orgId, 3) : Promise.resolve(undefined),
+      ];
+      const [agingBuckets, topOverdue] = await Promise.all(fetches);
       (payload.data as InvoicesAgingWidget).agingBuckets = agingBuckets;
+      if (size === 12 && topOverdue) {
+        (payload.data as InvoicesAgingWidget).topOverdue = topOverdue as TopOverdueInvoice[];
+      }
       return payload;
     }
     case 'todaySchedule':

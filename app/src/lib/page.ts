@@ -7332,6 +7332,45 @@ input[type="date"].form-search,
    drafts, "Avg 3.2 days to close" for bids). Sits below the
    widget body, above the existing refresh footer. */
 .dash-expanded-foot { font-size: 11px; color: var(--text-muted); margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(36, 21, 56, 0.08); font-family: 'JetBrains Mono', ui-monospace, monospace; display: flex; justify-content: space-between; align-items: baseline; }
+
+/* DASHBOARD-WIDGET-DENSITY-V1.md §P2 — hero tier (size 12). The
+   top-3 list appears to the RIGHT of the existing tiles/chart
+   at full width. The hero row is a 2-col flex (tiles + list)
+   that reflows to 1-col on mobile via the @media below. */
+
+/* Hero row wrapper — 2-col flex at >= 720px, 1-col below. */
+.dash-hero-row { display: flex; gap: 24px; align-items: stretch; }
+.dash-hero-row .dash-hero-main { flex: 1 1 60%; min-width: 0; }
+.dash-hero-row .dash-hero-side { flex: 0 0 auto; width: 280px; max-width: 40%; }
+@media (max-width: 720px) {
+  .dash-hero-row { flex-direction: column; gap: 18px; }
+  .dash-hero-row .dash-hero-side { width: 100%; max-width: none; }
+}
+
+/* Top-list — shared visual treatment across the 3 hero widgets
+   (numbers / aiDrafts / invoicesAging). The list is a column
+   of rows; each row is a 2-col grid (title + amount) with a
+   meta line below (customer name, days overdue, etc.). */
+.dash-toplist { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 10px; background: rgba(36, 21, 56, 0.025); border: 1px solid rgba(36, 21, 56, 0.06); height: 100%; box-sizing: border-box; }
+.dash-toplist-eyebrow { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--amber, #E8B847); font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 600; margin-bottom: 4px; }
+.dash-toplist-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 13px; align-items: baseline; }
+.dash-toplist-title { color: var(--ink, #241538); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.dash-toplist-amount { color: var(--text-muted, #6a5a7d); font-variant-numeric: tabular-nums; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }
+.dash-toplist-meta { grid-column: 1 / -1; font-size: 11px; color: var(--text-muted, #6a5a7d); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.dash-toplist-empty { font-size: 12px; color: var(--text-muted, #6a5a7d); font-style: italic; padding: 4px 0; }
+/* Per-row hover affordance — the row's title links to the
+   underlying entity (bid / invoice). The whole row is a
+   single anchor so the click target is the entire row. */
+a.dash-toplist-row { text-decoration: none; color: inherit; padding: 4px 6px; margin: -4px -6px; border-radius: 4px; transition: background-color 0.12s ease; }
+a.dash-toplist-row:hover { background-color: rgba(36, 21, 56, 0.04); }
+a.dash-toplist-row:focus-visible { outline: 2px solid var(--primary, #5a3d8a); outline-offset: 2px; }
+/* Days-overdue chip inside the top-list meta line. Amber for
+   0-30 days, red for 30+. */
+.dash-toplist-days { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 3px; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.dash-toplist-days[data-severity="low"]  { background: rgba(232, 184, 71, 0.18); color: #7a5a14; }
+.dash-toplist-days[data-severity="high"] { background: rgba(198, 40, 40, 0.16); color: #8b1a1a; }
+/* AI count chip in the top-list meta line (e.g. "12 drafts"). */
+.dash-toplist-count { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 3px; font-family: 'JetBrains Mono', ui-monospace, monospace; background: rgba(90, 61, 138, 0.10); color: var(--primary, #5a3d8a); }
 /* v0.10.43 (2026-08-22) — Dark-context overrides for the page-head
  * action-bar buttons (Prospects / Customers / Team overview pages).
  * The base .dash-empty-cta + .dash-btn-ghost rules were designed for
