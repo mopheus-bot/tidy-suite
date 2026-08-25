@@ -88,7 +88,7 @@ function extractTopbarV3Rule(): string {
     pos = idx + 1;
   }
   expect(occurrences.length, '.topbar-v3 { not found in page.ts').toBeGreaterThan(0);
-  const ruleStart = occurrences[0];
+  const ruleStart = occurrences[0]!;
   let depth = 0;
   for (let i = ruleStart; i < PAGE_TS.length; i++) {
     if (PAGE_TS[i] === '{') depth++;
