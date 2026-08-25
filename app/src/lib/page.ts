@@ -9229,15 +9229,22 @@ export function escape(s: string): string {
 
 /**
  * IA-V3 (2026-08-14) — parent tab + subtab data structures for the new
- * topnav with hover-popup. The 4 parent tabs (Dashboard / Prospects /
- * Customers / Team) each have a subtab list shown in a hover-popup
- * anchored to the parent tab.
+ * topnav with hover-popup. The 5 parent tabs (Getting Started / Dashboard /
+ * Prospects / Customers / Team) each have a subtab list shown in a
+ * hover-popup anchored to the parent tab.
  *
  * Per archive/IA-V3.md §3.2 + §9.8. The "Dashboard" parent has no hover-popup
  * (it's a single destination). Prospects, Customers, and Team each
  * have a subtab list with a one-line description per item.
+ *
+ * Playbook-relocation (2026-08-24) — added a 5th parent tab,
+ * 'getting-started', to the left of Dashboard. The "Tidy playbook"
+ * that used to render at the bottom of /app moved to its own
+ * page at /app/getting-started. The tab is hover-popup-less
+ * (single destination, like Dashboard) so it renders as a flat
+ * link with no subtabs.
  */
-export type ParentTab = 'dashboard' | 'prospects' | 'customers' | 'team';
+export type ParentTab = 'getting-started' | 'dashboard' | 'prospects' | 'customers' | 'team';
 
 export type SubtabItem = {
   /** Display label. Monospace 13px per archive/IA-V3.md §9.8. */
@@ -9404,6 +9411,7 @@ export const TEAM_SUBTABS: SubtabItem[] = [
 /** Look up the subtab list for a given parent tab. */
 export function subtabsForParent(parent: ParentTab): SubtabItem[] | null {
   switch (parent) {
+    case 'getting-started': return null;  // no popup — single destination (the playbook page)
     case 'dashboard':  return null;        // no popup for the customizable home
     case 'prospects':  return PROSPECTS_SUBTABS;
     case 'customers':  return CUSTOMERS_SUBTABS;
@@ -9427,6 +9435,13 @@ export const PARENT_TABS: Array<{
                          // Roster + Dispatch + Timesheet cover the
                          // full surface without needing a list view.
 }> = [
+  // Playbook-relocation (2026-08-24) — the "Tidy playbook" moved
+  // from the dashboard to its own page (see
+  // routes/app-getting-started.ts). The new tab is the first
+  // parent tab (left of Dashboard), no hover-popup (single
+  // destination). Matches the v0.7.x spec for a curated
+  // onboarding surface that isn't editable by the operator.
+  { parent: 'getting-started', label: 'Getting Started', href: '/app/getting-started' },
   { parent: 'dashboard', label: 'Dashboard', href: '/app' },
   { parent: 'prospects', label: 'Prospects', href: '/app/prospects', viewAllHref: '/app/prospects/list' },
   { parent: 'customers', label: 'Customers', href: '/app/customers', viewAllHref: '/app/customers/list' },
@@ -9438,12 +9453,13 @@ export const PARENT_TABS: Array<{
  * hamburger + tab-segmented + brand structure. Layout per
  * archive/IA-V3.md §1.1:
  *
- *   [T]  Dashboard  Prospects  Customers  Team   |   🔔  ⌕  👤
+ *   [T]  Getting Started  Dashboard  Prospects  Customers  Team   |   🔔  ⌕  👤
  *
  * - Tidy monogram on the far left, links to /app
- * - 4 parent tabs (Dashboard / Prospects / Customers / Team)
+ * - 5 parent tabs (Getting Started / Dashboard / Prospects / Customers / Team)
  * - Each parent tab has a hover-popup with its subtabs (per
- *   PROSPECTS_SUBTABS / CUSTOMERS_SUBTABS / TEAM_SUBTABS)
+ *   PROSPECTS_SUBTABS / CUSTOMERS_SUBTABS / TEAM_SUBTABS). Getting
+ *   Started and Dashboard are hover-popup-less (single destinations).
  * - Right side: bell (notifications), search (cmd+K), avatar
  *   (account dropdown)
  *
@@ -9573,7 +9589,7 @@ export function renderTopbarV3(opts: {
     }
   }
 
-  // Render the 4 parent tabs.
+  // Render the 5 parent tabs.
   const parentTabsHtml = PARENT_TABS.map((tab) => {
     const isActive = tab.parent === activeParent;
     const subtabs = subtabsForParent(tab.parent);
@@ -9716,7 +9732,7 @@ export function renderTopbarV3(opts: {
   }
 
   // v0.10.30 (2026-08-21, PR-3a desktop-refinement) — Mobile
-  // hamburger trigger. The 4 parent tabs + hover-popup is the
+  // hamburger trigger. The 5 parent tabs + hover-popup is the
   // desktop nav; on mobile (<=768px) the parent tabs are hidden
   // (display: none, set in mobileMenuCss()) and the hamburger
   // takes over. Tapping it opens the mobile menu overlay (rendered

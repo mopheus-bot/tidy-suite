@@ -22,6 +22,12 @@ import sso from './routes/api-org-sso';
 import profiles from './routes/profiles';
 import customers from './routes/customers';
 import buildings from './routes/buildings';
+// v2 M4 iOS Scanner Session 1 (2026-08-23) — scan photo CRUD.
+// The crew iOS app POSTs here after a scan to attach reference
+// photos (damage, stains, special instructions). The flow
+// mirrors the M3.5 §1.4 job_photos flow in routes/schedule.ts
+// but with measurement-scoped routes (not schedule-entry-scoped).
+import scanPhotos from './routes/scan-photos';
 import bids from './routes/bids';
 // M3.5 PR 1 (2026-08-19) — bid-signature route removed.
 // DocuSeal on bids is wrong: bids are bait, signatures belong on
@@ -477,6 +483,12 @@ app.route('/app/team/timesheet.csv', appTimesheetCsv);
 app.route('/api/intake', intake);
 // Protected: buildings + areas CRUD (week 3).
 app.route('/api/buildings', buildings);
+// v2 M4 iOS Scanner Session 1 (2026-08-23) — scan photos.
+// Mounted as `/api/scans` so the routes become
+// /api/scans/:measurementId/photos (the measurement is the
+// parent entity, not the scan itself — there's no "scan id"
+// because each measurement IS a scan).
+app.route('/api/scans', scanPhotos);
 // Protected: bid PDF preview (PR 1c, 2026-08-12) — stateless PDF
 // render for the Bid Generator workspace. Mounted BEFORE /api/bids
 // because the latter contains `/:id/pdf` which would otherwise match
@@ -501,6 +513,15 @@ app.route('/api/building-templates', buildingTemplates);
 app.route('/api/lost-bids', lostBidsApi);
 // Authenticated HTML app: sign-in form (signed out) or dashboard (signed in).
 app.route('/app', appPage);
+// Playbook-relocation (2026-08-24) — the "Tidy playbook" moved off
+// the dashboard to a dedicated page at /app/getting-started. The
+// topbar's new "Getting Started" tab (left of Dashboard) links
+// here. The content (the 4-stage playbook + tier-aware Send step)
+// is unchanged; only the URL + the parent tab moved. See
+// app-getting-started.ts and the HIDDEN-2026-08-24 comment block
+// in app.ts for the rollback recipe.
+import appGettingStarted from './routes/app-getting-started';
+app.route('/app/getting-started', appGettingStarted);
 // Authenticated: /app/prospects/bids (list, /new, /:id). All bid
 // HTML routes mount at /app/prospects/bids and use internal /,
 // /new, /:id paths. The legacy /app/bids/* and V2
