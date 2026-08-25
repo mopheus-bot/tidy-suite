@@ -1,0 +1,349 @@
+//
+//  Models.swift
+//  Tidy Crew
+//
+//  Codable models matching the JSON shapes the Tidy backend returns.
+//  Lean field-by-field mirrors of `app/src/db/schema.ts`. Models
+//  with the same shape on the backend + iOS (User, Org, Member) get
+//  the same name; backend-specific fields are dropped. Backend-
+//  only fields like `password_hash` never make it to the iOS
+//  client.
+//
+//  See docs/M4-IOS-AR-MOBILE.md §3 for the role-aware design + the
+//  data shapes used by the 4 tabs.
+//
+//  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
+//  buildout, 2026-08-23). Models added in 2a: User, Org, Member,
+//  ScheduleEntry, Building (lite), BuildingMeasurement, ScanPhoto.
+//  Models added in 2b: ScanResult (already exists in
+//  Modules/Scanner/ScannerModule.swift — left there), ScanPhoto
+//  status enum.
+//
+//  Date strategy: the backend returns unix-ms timestamps (per the
+//  repo rule "NO timestamps in DATETIME"). The Codable decoder
+//  uses .millisecondsSince1970 so `Date` fields decode correctly.
+//
+
+import Foundation
+
+// MARK: - User
+
+/// Mirror of better-auth's user shape. The fields we actually
+/// use in the iOS app: id, name, email, image (optional). The
+/// better-auth response includes `emailVerified`, `createdAt`,
+/// `updatedAt` — those are decoded but not surfaced in 2a (the
+/// Profile tab only shows name + email).
+struct User: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let email: String
+    let emailVerified: Bool?
+    let image: String?
+    let createdAt: Date?
+    let updatedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, email, image
+        case emailVerified = "emailVerified"
+        case createdAt, updatedAt
+    }
+}
+
+// MARK: - Org
+
+/// Mirror of `app/src/db/schema.ts:organizations`. The iOS app
+/// only needs id + name + tier + the derived member role/type.
+struct Org: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let tier: String?  // 'free' | 'solo' | 'pro' | 'business' | 'corporate'
+    let memberRole: String  // 'owner' | 'admin' | 'manager' | 'accountant' | 'member' | 'crew' | 'viewer'
+    let memberType: String  // 'office' | 'crew'
+
+    /// The iOS app's Role enum (per M4 spec §3.3):
+    ///   - memberType='crew' → .crew (regardless of memberRole)
+    ///   - memberType='office' + memberRole='owner' → .owner
+    ///   - memberType='office' + any other memberRole → .office
+    var iOSRole: Role {
+        if memberType == "crew" { return .crew }
+        if memberRole == "owner" { return .owner }
+        return .office
+    }
+}
+
+// MARK: - Session
+
+/// The active session. Better-auth returns this as part of /api/me.
+/// The iOS app uses the cookie (set automatically by URLSession's
+/// HTTPCookieStorage), not this struct directly — but we decode it
+/// so we can show "Last active: X" on the Profile tab.
+struct Session: Codable, Equatable {
+    let userId: String
+    let expiresAt: Date?
+    let createdAt: Date?
+    let token: String?  // the session token (rarely needed on iOS — cookies carry it)
+}
+
+// MARK: - API response envelopes
+
+/// /api/me response. The backend returns `{ user, session }` per
+/// `app/src/routes/me.ts:70`. The activeOrg is fetched separately
+/// via /api/orgs/active.
+struct MeResponse: Codable {
+    let user: User
+    let session: Session
+}
+
+/// /api/auth/sign-in/email + /api/auth/sign-up/email response.
+/// Better-auth returns `{ redirect, token, url, user }`. We only
+/// use the `redirect` flag + the implicit cookie set.
+struct AuthResponse: Codable {
+    let redirect: Bool?
+    let token: String?
+    let url: String?
+    let user: User?
+}
+
+/// /api/orgs/active response.
+struct ActiveOrgResponse: Codable {
+    let org: Org
+}
+
+/// /api/crew/magic-link/request response. The backend returns
+/// `{ ok, sentTo, ... }` after rate-limiting. We only care about
+/// ok + a possible error.
+struct MagicLinkRequestResponse: Codable {
+    let ok: Bool?
+    let sentTo: String?
+}
+
+/// Error response shape (matches the backend's error envelope used
+/// across all routes).
+struct APIError: Codable, Error {
+    let error: String
+    let message: String?
+    let status: Int?
+
+    var localizedDescription: String {
+        message ?? error
+    }
+}
+
+// MARK: - Schedule (used by TodayView + ScheduleView)
+
+/// Lite mirror of `app/src/db/schema.ts:scheduleEntries`. Only the
+/// fields the iOS app displays on the Today + Schedule tabs. The
+/// full row has 30+ fields; we cherry-pick the ones that matter
+/// for the crew view of the day.
+struct ScheduleEntry: Codable, Equatable, Identifiable {
+    let id: String
+    let orgId: String
+    let crewUserId: String?
+    let buildingId: String?
+    let startAt: Date
+    let endAt: Date
+    let status: String?  // 'scheduled' | 'in_progress' | 'completed' | 'cancelled'
+    let notes: String?
+
+    /// Joined fields from the buildings table (the route includes
+    /// these on the Today tab response).
+    let buildingName: String?
+    let buildingAddress: String?
+
+    /// Joined fields from the customers table (optional).
+    let customerName: String?
+}
+
+/// /api/schedule/entries response.
+struct ScheduleEntriesResponse: Codable {
+    let entries: [ScheduleEntry]
+}
+
+// MARK: - Building (lite)
+
+/// Minimal building shape used by the building picker (Session 2b)
+/// and by the Scanner tab's "what building am I scanning?" context.
+/// The full buildings table has 20+ fields; we just need id +
+/// name + address + the customer/prospect name for display.
+struct Building: Codable, Equatable, Identifiable {
+    let id: String
+    let orgId: String?
+    let name: String
+    let address: String?
+    let customerName: String?
+    let prospectName: String?
+}
+
+/// /api/buildings response (the route supports ?customerId,
+/// ?prospectId filters — Session 2b uses these).
+struct BuildingsResponse: Codable {
+    let buildings: [Building]
+}
+
+/// POST /api/buildings response — wraps the single created
+/// building (the route returns `{ building: {...} }`).
+struct BuildingResponse: Codable {
+    let building: Building
+}
+
+// MARK: - BuildingMeasurement (Session 1 backend)
+
+/// Mirror of `app/src/db/schema.ts:buildingMeasurements`. Used by
+/// the Scanner tab in Session 2b (the "recent scans" list) +
+/// potentially the building detail page (future). The iOS app
+/// reads them but never writes them (the Scanner writes them
+/// during the save flow).
+struct BuildingMeasurement: Codable, Equatable, Identifiable {
+    let id: String
+    let orgId: String
+    let buildingId: String
+    let totalSqft: Double
+    /// Surface breakdown from a scan. Category is one of
+    /// 'carpet' | 'hardwood' | 'tile' | 'floor' | 'other'.
+    /// Uses the canonical `Surface` type from
+    /// `Modules/Scanner/ScannerModule.swift` (consolidated in
+    /// Session 2b — was `MeasurementSurface` in Session 2a to avoid
+    /// a duplicate-definition error with the W4 spike's
+    /// `ScannedSurface`; the canonical name is now `Surface`).
+    let surfaces: [Surface]
+    /// Per-room breakdown. Empty in v1 of the iOS app (per
+    /// M4 spec — per-room detection ships in v1.1).
+    /// Uses the canonical `Room` type from
+    /// `Modules/Scanner/ScannerModule.swift` (consolidated in
+    /// Session 2b — was `MeasurementRoom` in Session 2a).
+    let rooms: [Room]
+    let capturedAt: Date
+    let capturedByUserId: String
+    let source: String  // 'mobile_scanner' | 'office_scanner' | 'manual'
+    let r2UsdzKey: String?
+    let notes: String?
+    let createdAt: Date
+}
+
+// NOTE: Surface + Room are defined in Modules/Scanner/ScannerModule.swift
+// (the canonical location since Session 2b consolidation). They're
+// re-exported here via the import when Models.swift is used alongside
+// the Scanner module — the struct shape is identical.
+
+/// /api/buildings/:id/measurements response.
+struct MeasurementsResponse: Codable {
+    let measurements: [BuildingMeasurement]
+}
+
+// MARK: - Bid (Session 3 office-scanner flow)
+
+/// The iOS app's representation of a bid. Mirrors the backend's
+/// `serializeBidSummary` shape (the summary serializer in
+/// app/src/routes/bids.ts:351). Only the fields the iOS app uses
+/// are surfaced; the full bid shape (with line items, status
+/// transitions, etc.) lives in the web app.
+struct Bid: Codable, Equatable, Identifiable {
+    let id: String
+    let orgId: String
+    let customerId: String?
+    let prospectId: String?
+    let buildingId: String?
+    let title: String
+    let status: String  // 'draft' | 'sent' | 'viewed' | 'won' | 'lost'
+    let totalCents: Int
+    let createdAt: Date
+    let updatedAt: Date
+}
+
+/// /api/bids?status=draft response — used by the Session 3
+/// office-scanner flow to list the office's pending bid drafts
+/// (the user picks one before scanning).
+struct OfficeDraftBidsResponse: Codable {
+    let bids: [Bid]
+}
+
+// MARK: - ScanPhoto (Session 1 backend)
+
+/// Mirror of `app/src/db/schema.ts:scanPhotos`. Kind is one of
+/// 'before_scan' | 'during_scan' | 'after_scan' | 'detail'.
+/// Status is 'pending' | 'uploaded' | 'failed'.
+struct ScanPhoto: Codable, Equatable, Identifiable {
+    let id: String
+    let orgId: String
+    let measurementId: String
+    let kind: String
+    let r2Key: String
+    let lat: Double?
+    let lng: Double?
+    let capturedAt: Date
+    let capturedByUserId: String?
+    let status: String
+    let signedUrl: String?
+    let expiresAt: Date?
+    let createdAt: Date
+}
+
+/// /api/scans/:id/photos response (the list endpoint).
+struct ScanPhotosResponse: Codable {
+    let ok: Bool?
+    let photos: [ScanPhoto]
+    let counts: ScanPhotoCounts?
+}
+
+/// Per-kind counts for the photo list (useful for badges).
+struct ScanPhotoCounts: Codable, Equatable {
+    let before_scan: Int
+    let during_scan: Int
+    let after_scan: Int
+    let detail: Int
+    let totalUploaded: Int
+}
+
+// MARK: - Clock-in (Session 2c — M3.5 §1.5)
+
+/// The iOS app's representation of a GPS location. Mirrors
+/// `Location` from `Modules/Scanner/ScannerModule.swift` (the
+/// W4 spike) but with the additional fields the iOS app cares
+/// about (accuracyM + capturedAt as a unix-ms Date).
+struct Location: Codable, Equatable {
+    let lat: Double
+    let lng: Double
+    /// The reported horizontal accuracy in meters. CLLocation's
+    /// `horizontalAccuracy` value — lower is better. Values < 0
+    /// are "invalid" per Apple's docs (the user denied GPS or
+    /// the location is unknown).
+    let accuracyM: Double
+    let capturedAt: Date
+}
+
+/// POST /api/crew/clock-in 201 success response. The backend
+/// returns the time entry directly (per
+/// `app/src/routes/crew.ts:560`).
+struct ClockInResponse: Codable {
+    let timeEntryId: String
+    let userId: String
+    let buildingId: String?
+    let scheduleEntryId: String?
+    let clockInAt: Date
+    let geofencePass: Int?  // 1=pass, 0=soft-fail (override), null=not configured
+}
+
+/// POST /api/crew/clock-in 422 response shape. Two flavors:
+///   - `gps_required=false`: error='geofence_soft_warning' with
+///     `softOverrideToken` (the crew can tap "Clock in anyway")
+///   - `gps_required=true`: error='outside_geofence' with NO
+///     token (the spec's hard block — the crew has to move closer)
+struct ClockInSoftWarning: Codable, Error {
+    let error: String
+    /// Backend returns the user-facing message; may be missing in
+    /// edge cases so we treat it as optional.
+    let message: String?
+    let distanceM: Double?
+    let radiusM: Double?
+    let buildingName: String?
+    let gpsRequired: Bool?
+    /// Only present when gpsRequired=false (the override path).
+    /// The client retries POST /api/crew/clock-in/override with
+    /// this token + the same lat/lng/buildingId to commit the
+    /// override.
+    let softOverrideToken: String?
+
+    var localizedDescription: String {
+        message ?? error
+    }
+}

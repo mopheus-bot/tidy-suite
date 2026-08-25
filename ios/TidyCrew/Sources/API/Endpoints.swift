@@ -1,0 +1,390 @@
+//
+//  Endpoints.swift
+//  Tidy Crew
+//
+//  The typed endpoint surface. One case per API call. URL strings
+//  live here, NOT scattered through views. Adding a new endpoint
+//  means adding one case here + (optionally) one wrapper on
+//  TidyAPIClient.
+//
+//  See docs/M4-IOS-AR-MOBILE.md §3 for the role-aware design +
+//  the API surface used by the 4 tabs.
+//
+//  Per-app-version: 2a (Session 2 of 3 for the M4 iOS Scanner
+//  buildout, 2026-08-23).
+//
+
+import Foundation
+
+// MARK: - Endpoint enum
+
+/// A typed endpoint. Each case maps to one HTTP route + method.
+/// Cases with parameters include them as associated values — the
+/// `path` + `method` + `body` computed properties read them.
+///
+/// Adding an endpoint:
+///   1. Add a case here with the parameters as associated values.
+///   2. Compute `method` + `path` + `body` for it.
+///   3. Add a typed wrapper on TidyAPIClient (e.g.
+///      `signIn(email:password:) async throws -> AuthResponse`).
+///   4. Update `EndpointsTests.swift` to assert the URL/method shape.
+///   5. Add the underlying Models.swift struct if needed.
+///
+/// Pattern: this enum is the source of truth for HTTP routes. Views
+/// + AuthManager + ScannerTabView all go through the TidyAPIClient
+/// wrappers, never constructing URLRequest directly.
+enum Endpoint {
+    // MARK: - Auth (better-auth catch-all at /api/auth/*)
+
+    /// POST /api/auth/sign-in/email
+    case signInEmail(email: String, password: String)
+
+    /// POST /api/auth/sign-up/email
+    case signUpEmail(email: String, password: String, name: String)
+
+    /// POST /api/auth/sign-out
+    case signOut
+
+    /// POST /api/auth/get-session (used for initial cookie validation)
+    case getSession
+
+    // MARK: - Me
+
+    /// GET /api/me
+    case me
+
+    /// GET /api/orgs/active
+    case activeOrg
+
+    // MARK: - Crew magic-link
+
+    /// POST /api/crew/magic-link/request
+    /// Body: { email }
+    case requestCrewMagicLink(email: String)
+
+    /// GET /api/crew/magic-link/verify?token=...
+    /// Returns 200 + sets the session cookie on success.
+    /// The iOS app calls this from the deep-link callback handler.
+    case verifyCrewMagicLink(token: String)
+
+    // MARK: - Schedule (used by TodayView + ScheduleView in 2a)
+
+    /// GET /api/schedule/entries?from=...&to=...&crewUserId=...
+    case scheduleEntries(from: Date, to: Date, crewUserId: String?)
+
+    // MARK: - Buildings (used by Session 2b building picker)
+
+    /// GET /api/buildings
+    case buildings(customerId: String?, prospectId: String?)
+
+    /// POST /api/buildings — create a new building (the Session 2b
+    /// "New building" flow). Body has name (required), address,
+    /// segment, notes. Returns the created building.
+    case createBuilding(
+        name: String,
+        address: String?,
+        segment: String?,
+        notes: String?
+    )
+
+    // MARK: - Building measurements (Session 2b)
+
+    /// GET /api/buildings/:id/measurements
+    case buildingMeasurements(buildingId: String)
+
+    /// POST /api/buildings/:id/measurements (the save flow)
+    case createBuildingMeasurement(
+        buildingId: String,
+        totalSqft: Double,
+        surfaces: [SurfacePayload],
+        rooms: [RoomPayload],
+        capturedAt: Date,
+        r2UsdzKey: String?,
+        notes: String?,
+        // v2 M4 Session 3 (2026-08-23) — source defaults to
+        // 'mobile_scanner' (the W4 spike + Session 2c flow). The
+        // manual entry view uses 'manual'.
+        source: String? = nil
+    )
+
+    // MARK: - Scan photos (Session 2b)
+
+    /// POST /api/scans/:id/photos (initiate)
+    case initiateScanPhoto(
+        measurementId: String,
+        kind: String,
+        capturedAt: Date,
+        lat: Double?,
+        lng: Double?,
+        contentType: String,
+        sizeBytes: Int
+    )
+
+    /// PUT /api/scans/:id/photos/:photoId/upload (bytes)
+    /// The bytes go in the request body, NOT in the Endpoint case —
+    /// use `TidyAPIClient.uploadScanPhotoBytes(...)` instead.
+    // (not in the enum — body is bytes, not a Codable struct)
+
+    /// GET /api/scans/:id/photos
+    case scanPhotos(measurementId: String)
+
+    /// DELETE /api/scans/:id/photos/:photoId
+    case deleteScanPhoto(measurementId: String, photoId: String)
+
+    /// POST /api/scans/:id/photos/:photoId/commit (the photo
+    /// upload's commit step — flips the photo's status from
+    /// 'pending' to 'uploaded'). Body: { status: 'uploaded' | 'failed' }.
+    case commitScanPhoto(measurementId: String, photoId: String, status: String)
+
+    // MARK: - Crew clock-in (M3.5 §1.5 — Session 2c)
+
+    /// POST /api/crew/clock-in
+    /// Body: { lat, lng, buildingId?, scheduleEntryId?, notes? }
+    /// Returns: 201 with the time entry, OR 422 with a
+    /// `geofence_soft_warning` shape (when gps_required=false)
+    /// OR 422 with `outside_geofence` (when gps_required=true).
+    case clockIn(
+        lat: Double,
+        lng: Double,
+        buildingId: String?,
+        scheduleEntryId: String?,
+        notes: String?
+    )
+
+    /// POST /api/crew/clock-in/override — the dedicated override
+    /// route (per the M3.5 §1.5 spec). The route validates the
+    /// softOverrideToken from the previous 422 against
+    /// (orgId + buildingId + distanceM) before committing the
+    /// override.
+    case clockInOverride(
+        lat: Double,
+        lng: Double,
+        buildingId: String?,
+        scheduleEntryId: String?,
+        notes: String?,
+        softOverrideToken: String
+    )
+
+    // MARK: - Building measurements (Session 2c — .usdz upload)
+
+    /// PUT /api/buildings/:id/measurements/:measurementId/usdz
+    /// Body: raw .usdz bytes. Content-Type: model/vnd.usdz+zip.
+    /// Returns: 200 with `{ ok: true, r2Key: "..." }`.
+    /// The TidyAPIClient has a dedicated `uploadUSDZ` helper that
+    /// builds the request via `uploadBytes(...)` — the bytes go
+    /// directly in the body, NOT in an Endpoint case.
+    // (not in the enum — body is bytes, not a Codable struct)
+
+    /// GET /api/bids?status=draft — the Session 3 office-scanner
+    /// flow uses this to list the office's pending draft bids (the
+    /// user picks one before scanning).
+    case officeDraftBids
+
+    // MARK: - Computed properties
+
+    var method: String {
+        switch self {
+        case .signInEmail, .signUpEmail, .signOut, .getSession,
+             .requestCrewMagicLink, .createBuildingMeasurement, .initiateScanPhoto,
+             .createBuilding, .clockIn, .clockInOverride,
+             .commitScanPhoto:
+            return "POST"
+        case .me, .activeOrg, .verifyCrewMagicLink, .scheduleEntries, .buildings,
+             .buildingMeasurements, .scanPhotos, .officeDraftBids:
+            return "GET"
+        case .deleteScanPhoto:
+            return "DELETE"
+        }
+    }
+
+    var path: String {
+        switch self {
+        case .signInEmail:
+            return "/api/auth/sign-in/email"
+        case .signUpEmail:
+            return "/api/auth/sign-up/email"
+        case .signOut:
+            return "/api/auth/sign-out"
+        case .getSession:
+            return "/api/auth/get-session"
+        case .me:
+            return "/api/me"
+        case .activeOrg:
+            return "/api/orgs/active"
+        case .requestCrewMagicLink:
+            return "/api/crew/magic-link/request"
+        case .verifyCrewMagicLink(let token):
+            // The token goes in the query string. URL-encode it so
+            // special chars (e.g. `+`, `/`, `=`) don't break the parse.
+            let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token
+            return "/api/crew/magic-link/verify?token=\(encoded)"
+        case .scheduleEntries(let from, let to, let crewUserId):
+            // from + to are unix-ms. The backend accepts unix-ms in
+            // the ?from= and ?to= query params (per the existing
+            // schedule route convention).
+            let fromMs = Int(from.timeIntervalSince1970 * 1000)
+            let toMs = Int(to.timeIntervalSince1970 * 1000)
+            var qs = "from=\(fromMs)&to=\(toMs)"
+            if let crewUserId = crewUserId {
+                let encoded = crewUserId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? crewUserId
+                qs += "&crewUserId=\(encoded)"
+            }
+            return "/api/schedule/entries?\(qs)"
+        case .buildings(let customerId, let prospectId):
+            var qs = ""
+            if let customerId = customerId {
+                let encoded = customerId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? customerId
+                qs += "customerId=\(encoded)"
+            }
+            if let prospectId = prospectId {
+                let encoded = prospectId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? prospectId
+                qs += qs.isEmpty ? "prospectId=\(encoded)" : "&prospectId=\(encoded)"
+            }
+            return qs.isEmpty ? "/api/buildings" : "/api/buildings?\(qs)"
+        case .createBuilding:
+            return "/api/buildings"
+        case .buildingMeasurements(let buildingId):
+            let encoded = buildingId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? buildingId
+            return "/api/buildings/\(encoded)/measurements"
+        case .createBuildingMeasurement(let buildingId, _, _, _, _, _, _, _):
+            let encoded = buildingId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? buildingId
+            return "/api/buildings/\(encoded)/measurements"
+        case .initiateScanPhoto(let measurementId, _, _, _, _, _, _):
+            let encoded = measurementId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? measurementId
+            return "/api/scans/\(encoded)/photos"
+        case .scanPhotos(let measurementId):
+            let encoded = measurementId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? measurementId
+            return "/api/scans/\(encoded)/photos"
+        case .deleteScanPhoto(let measurementId, let photoId):
+            let mEncoded = measurementId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? measurementId
+            let pEncoded = photoId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? photoId
+            return "/api/scans/\(mEncoded)/photos/\(pEncoded)"
+        case .commitScanPhoto(let measurementId, let photoId, _):
+            let mEncoded = measurementId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? measurementId
+            let pEncoded = photoId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? photoId
+            return "/api/scans/\(mEncoded)/photos/\(pEncoded)/commit"
+        case .clockIn, .clockInOverride:
+            return "/api/crew/clock-in"
+        case .officeDraftBids:
+            // Session 3 office-scanner flow — the office view of
+            // the Scanner tab lists draft bids so the user can
+            // attach the scan to a specific bid.
+            return "/api/bids?status=draft"
+        }
+    }
+
+    /// Returns the JSON body for POST endpoints, or nil for GET/DELETE.
+    /// Encoded by TidyAPIClient using its shared JSONEncoder.
+    func body() throws -> Data? {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        switch self {
+        case .signInEmail(let email, let password):
+            return try encoder.encode(["email": email, "password": password])
+        case .signUpEmail(let email, let password, let name):
+            return try encoder.encode(["email": email, "password": password, "name": name])
+        case .signOut, .getSession, .me, .activeOrg, .verifyCrewMagicLink,
+             .scheduleEntries, .buildings, .buildingMeasurements, .scanPhotos, .deleteScanPhoto,
+             .officeDraftBids:
+            return nil
+        case .createBuilding(let name, let address, let segment, let notes):
+            // Maps to the backend's CreateBuildingBody shape:
+            //   name: required, ≤200 chars
+            //   address: optional string
+            //   segment: optional, must be 'commercial' | 'residential'
+            //   notes: optional string, ≤2000 chars
+            var payload: [String: Any] = ["name": name]
+            if let address = address { payload["address"] = address }
+            if let segment = segment { payload["segment"] = segment }
+            if let notes = notes { payload["notes"] = notes }
+            return try JSONSerialization.data(withJSONObject: payload)
+        case .requestCrewMagicLink(let email):
+            return try encoder.encode(["email": email])
+        case .createBuildingMeasurement(_, let totalSqft, let surfaces, let rooms,
+                                       let capturedAt, let r2UsdzKey, let notes,
+                                       let source):
+            var payload: [String: Any] = [
+                "totalSqft": totalSqft,
+                "surfaces": surfaces.map { ["category": $0.category, "sqft": $0.sqft] },
+                "rooms": rooms.map { room in
+                    [
+                        "label": room.label,
+                        "lengthM": room.lengthM,
+                        "widthM": room.widthM,
+                        "heightM": room.heightM,
+                        "sqft": room.sqft,
+                    ]
+                },
+                "capturedAt": Int(capturedAt.timeIntervalSince1970 * 1000),
+            ]
+            if let r2UsdzKey = r2UsdzKey { payload["r2UsdzKey"] = r2UsdzKey }
+            if let notes = notes { payload["notes"] = notes }
+            if let source = source { payload["source"] = source }
+            return try JSONSerialization.data(withJSONObject: payload)
+        case .initiateScanPhoto(_, let kind, let capturedAt, let lat, let lng,
+                               let contentType, let sizeBytes):
+            var payload: [String: Any] = [
+                "kind": kind,
+                "capturedAt": Int(capturedAt.timeIntervalSince1970 * 1000),
+                "contentType": contentType,
+                "sizeBytes": sizeBytes,
+            ]
+            if let lat = lat { payload["lat"] = lat }
+            if let lng = lng { payload["lng"] = lng }
+            return try JSONSerialization.data(withJSONObject: payload)
+        case .clockIn(let lat, let lng, let buildingId, let scheduleEntryId, let notes):
+            // POST /api/crew/clock-in body shape (per
+            // app/src/routes/crew.ts:382).
+            var clockInPayload: [String: Any] = ["lat": lat, "lng": lng]
+            if let buildingId = buildingId { clockInPayload["buildingId"] = buildingId }
+            if let scheduleEntryId = scheduleEntryId { clockInPayload["scheduleEntryId"] = scheduleEntryId }
+            if let notes = notes { clockInPayload["notes"] = notes }
+            return try JSONSerialization.data(withJSONObject: clockInPayload)
+        case .clockInOverride(let lat, let lng, let buildingId, let scheduleEntryId, let notes, let token):
+            var overridePayload: [String: Any] = [
+                "lat": lat,
+                "lng": lng,
+                "softOverrideToken": token,
+            ]
+            if let buildingId = buildingId { overridePayload["buildingId"] = buildingId }
+            if let scheduleEntryId = scheduleEntryId { overridePayload["scheduleEntryId"] = scheduleEntryId }
+            if let notes = notes { overridePayload["notes"] = notes }
+            return try JSONSerialization.data(withJSONObject: overridePayload)
+        case .commitScanPhoto(_, _, let status):
+            // POST /api/scans/:id/photos/:photoId/commit body: { status }
+            return try JSONSerialization.data(withJSONObject: ["status": status])
+        }
+    }
+
+    /// Whether this endpoint requires an authenticated session cookie.
+    /// Used by TidyAPIClient to short-circuit unauthorized requests
+    /// (so we don't burn a network roundtrip on a request that
+    /// would 401 anyway).
+    var requiresAuth: Bool {
+        switch self {
+        case .signInEmail, .signUpEmail, .requestCrewMagicLink, .verifyCrewMagicLink:
+            return false
+        default:
+            return true
+        }
+    }
+}
+
+// MARK: - Body payload types
+
+/// Inline payload struct for the `createBuildingMeasurement`
+/// endpoint. Lives here (not in Models.swift) because the backend
+/// expects a specific shape that's distinct from the read-side
+/// BuildingMeasurement model.
+struct SurfacePayload: Codable, Equatable {
+    let category: String
+    let sqft: Double
+}
+
+struct RoomPayload: Codable, Equatable {
+    let label: String
+    let lengthM: Double
+    let widthM: Double
+    let heightM: Double
+    let sqft: Double
+}
