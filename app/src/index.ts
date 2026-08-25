@@ -44,6 +44,14 @@ import invoices from './routes/invoices';
 import stripe from './routes/stripe';
 import stripeWebhook from './routes/stripe-webhook';
 import billing, { appBilling } from './routes/billing';
+// v2 M5 Stripe Connect MVP (2026-08-25) — per-org merchant account
+// onboarding. POST /api/billing/connect/onboard starts the Stripe
+// Connect Express flow + returns the Account Link URL; GET
+// /api/billing/connect/status returns the current account state.
+// Mounted at /api/billing/connect (NOT /api/billing) to avoid
+// shadowing the existing billing router's checkout/convert/upgrade
+// routes. See docs/M5-STRIPE-CONNECT.md for the full surface.
+import billingConnect from './routes/billing-connect';
 // v4.1 PR-C (PRICING-V4.md §10, 2026-08-21) — the free-migration
 // carousel form handler. Mounted at /api/migration-request
 // (unauthenticated — a prospect who hasn't signed up can submit).
@@ -332,6 +340,8 @@ app.route('/api/stripe', stripe);
 // POST /api/billing/convert (manual convert). Owner-only on convert.
 app.route('/api/billing', billing);
 app.route('/app/billing', appBilling);
+// v2 M5 Stripe Connect — operator-side onboarding routes.
+app.route('/api/billing/connect', billingConnect);
 // v4.1 PR-C (PRICING-V4.md §10, 2026-08-21) — the free-migration
 // carousel form handler. Mounted at /api/migration-request.
 app.route('/api/migration-request', apiMigrationRequest);
