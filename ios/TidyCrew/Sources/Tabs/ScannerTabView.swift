@@ -55,11 +55,23 @@ struct ScannerTabView: View {
             // phase == .scanning.
             .fullScreenCover(isPresented: Binding(
                 get: { flow.phase == .scanning },
-                set: { newValue in if !newValue { /* ignore — handled by ARScannerView */ } }
+                set: { newValue in if !newValue { /* ignore — handled by ARScannerView's onComplete */ } }
             )) {
                 ARScannerView(
                     onComplete: { scanResult in
-                        flow.didFinishScan(scanResult)
+                        // v2 M4 iOS Session 4 (2026-08-25) — handle
+                        // the nil result. The simulator can't run AR
+                        // (no LiDAR), so it always passes nil. We
+                        // discard the scan and return to idle so the
+                        // fullScreenCover dismisses cleanly. On a
+                        // real device, the result is always non-nil
+                        // (RoomPlan delivers a CapturedRoom before
+                        // the post-processing view is shown).
+                        if let scanResult = scanResult {
+                            flow.didFinishScan(scanResult)
+                        } else {
+                            flow.discard()
+                        }
                     },
                     onCapturedRoom: { room in
                         flow.lastCapturedRoom = room

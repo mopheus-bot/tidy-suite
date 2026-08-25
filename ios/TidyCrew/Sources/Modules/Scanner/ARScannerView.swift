@@ -33,7 +33,17 @@ struct ARScannerView: UIViewControllerRepresentable {
     /// Called when the user has finished reviewing the 3D model
     /// (or when an error occurs). The result is the computed sqft
     /// + per-surface breakdown. The view dismisses itself before calling.
-    let onComplete: (ScanResult) -> Void
+    ///
+    /// v2 M4 iOS Session 4 (2026-08-25) — the result is now optional.
+    /// When the AR session can't capture (simulator, hardware failure,
+    /// user cancels before any data is captured), the wrapper calls
+    /// onComplete(nil) so the SwiftUI fullScreenCover can dismiss
+    /// cleanly. Before this change, completeWithResult(nil) only
+    /// called UIKit's `dismiss(animated: true)` which doesn't reach
+    /// the SwiftUI fullScreenCover parent (the parent is gated on
+    /// `flow.phase`), so the AR view stayed on screen with the Done
+    /// button doing nothing — the bug the user hit on 2026-08-25.
+    let onComplete: (ScanResult?) -> Void
 
     /// Optional callback that receives the raw `CapturedRoom` so the
     /// caller can export + upload the .usdz file (Session 2c).
@@ -56,7 +66,7 @@ struct ARScannerView: UIViewControllerRepresentable {
 
 class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, RoomCaptureSessionDelegate {
     private var captureView: RoomCaptureView!
-    private let onComplete: (ScanResult) -> Void
+    private let onComplete: (ScanResult?) -> Void
     private let onCapturedRoom: ((CapturedRoom?) -> Void)?
     private var hasCompleted = false
 
@@ -77,7 +87,7 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     private var isShowingPostProcessing = false
 
     init(
-        onComplete: @escaping (ScanResult) -> Void,
+        onComplete: @escaping (ScanResult?) -> Void,
         onCapturedRoom: ((CapturedRoom?) -> Void)? = nil
     ) {
         self.onComplete = onComplete
@@ -116,12 +126,70 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         doneButton.addTarget(self, action: #selector(didTapDone), for: .touchUpInside)
         view.addSubview(doneButton)
 
+        // v2 M4 iOS Session 4 (2026-08-25) — the simulator can't run
+        // AR (no LiDAR), so tapping Done on the simulator just calls
+        // stop() with no captured room → onComplete(nil). To let the
+        // user test the post-AR flow (save-decision sheet + bid
+        // creation) on the simulator, we add a "Demo scan" button
+        // that synthesizes a realistic ScanResult and proceeds
+        // through the rest of the flow. On a real device, the demo
+        // button is still useful for showing prospects the bid
+        // creation path without having to walk around the room.
+        let demoButton = UIButton(type: .system)
+        demoButton.setTitle("Demo scan (skip AR)", for: .normal)
+        demoButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
+        demoButton.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        demoButton.setTitleColor(.white, for: .normal)
+        demoButton.layer.cornerRadius = 8
+        demoButton.translatesAutoresizingMaskIntoConstraints = false
+        demoButton.addTarget(self, action: #selector(didTapDemoScan), for: .touchUpInside)
+        view.addSubview(demoButton)
+
         NSLayoutConstraint.activate([
             doneButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             doneButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
             doneButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
-            doneButton.heightAnchor.constraint(equalToConstant: 56)
+            doneButton.heightAnchor.constraint(equalToConstant: 56),
+
+            demoButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            demoButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            demoButton.bottomAnchor.constraint(equalTo: doneButton.topAnchor, constant: -8),
+            demoButton.heightAnchor.constraint(equalToConstant: 36)
         ])
+    }
+
+    @objc private func didTapDemoScan() {
+        guard !hasCompleted else { return }
+        hasCompleted = true
+        // Synthesize a representative 1500 sqft office scan: 1
+        // "Open Office" room + 3 surfaces (carpet + hardwood + tile).
+        // The numbers are plausible enough to drive the post-AR
+        // demo flow without being unrealistic.
+        let demoResult = ScanResult(
+            totalSqft: 1500,
+            rooms: [
+                Room(
+                    label: "Open Office",
+                    lengthM: 12.0,
+                    widthM: 10.0,
+                    heightM: 2.7,
+                    sqft: 1290
+                )
+            ],
+            surfaces: [
+                Surface(category: "carpet", sqft: 1100),
+                Surface(category: "hardwood", sqft: 250),
+                Surface(category: "tile", sqft: 150)
+            ],
+            capturedAt: Date(),
+            r2Key: nil
+        )
+        print("🎬 Demo scan synthesized: \(Int(demoResult.totalSqft)) sqft")
+        // onCapturedRoom gets nil (no .usdz for the demo), then
+        // onComplete fires with the synthetic result, which
+        // transitions flow.phase to .savingDecision.
+        onCapturedRoom?(nil)
+        onComplete(demoResult)
     }
 
     private func startSession() {
@@ -255,24 +323,23 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
     /// Calls onComplete with the result (if any) and dismisses if needed.
     /// Called from didEndWith (when no post-processing) or viewDidAppear
     /// (when the post-processing was shown and dismissed).
+    ///
+    /// v2 M4 iOS Session 4 (2026-08-25) — onComplete is now called
+    /// with an OPTIONAL result. When the AR session can't capture
+    /// (simulator, hardware failure), we pass nil so the SwiftUI
+    /// parent's `flow.phase` can transition out of `.scanning` and
+    /// the fullScreenCover can dismiss. Before this change, we
+    /// called UIKit's `dismiss(animated:)` which doesn't reach
+    /// the SwiftUI fullScreenCover parent — the AR view stayed on
+    /// screen with the Done button doing nothing.
     private func completeWithResult(_ result: ScanResult?) {
-        if let result = result {
-            pendingResult = nil
-            // v2 M4 iOS Scanner Session 2c (2026-08-23) — pass the
-            // raw CapturedRoom to the caller so it can export + upload
-            // the .usdz file. The latestRoom may be nil if the scan
-            // failed; the caller handles nil gracefully (just skips
-            // the .usdz upload).
-            onCapturedRoom?(latestRoom)
-            onComplete(result)
-            // onComplete sets isScanning = false in ScannerTabView,
-            // which dismisses the fullScreenCover.
-        } else {
-            // No result (error or no room captured) — just dismiss.
-            // Also pass nil for the captured room so the caller
-            // knows there's nothing to upload.
-            onCapturedRoom?(nil)
-            dismiss(animated: true)
-        }
+        pendingResult = nil
+        onCapturedRoom?(latestRoom)
+        onComplete(result)
+        // The caller's handler (ScannerTabView's onComplete) is
+        // responsible for transitioning `flow.phase` to dismiss
+        // the SwiftUI fullScreenCover. If the result is nil, the
+        // handler transitions to .idle (cleaning up the failed
+        // scan). If non-nil, it transitions to .savingDecision.
     }
 }
