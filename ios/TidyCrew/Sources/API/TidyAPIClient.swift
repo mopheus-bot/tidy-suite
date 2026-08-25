@@ -147,6 +147,20 @@ actor TidyAPIClient {
         // iOS app (vs. the web app). The User-Agent is what we use
         // — there isn't a dedicated X-Tidy-Client header.
         request.setValue("TidyCrew-iOS/0.1.0", forHTTPHeaderField: "User-Agent")
+        // v2 M2+ H1c.hotfix4 (2026-08-25) — set Origin explicitly.
+        // better-auth's originCheckMiddleware fires on every POST
+        // that carries cookies and 403s with MISSING_OR_NULL_ORIGIN
+        // if Origin/Referer is absent. iOS URLSession doesn't send
+        // Origin by default. The 2FA wrapper at /app/2fa-challenge/
+        // verify was the first place we hit this; the same issue
+        // surfaces on any better-auth endpoint (sign-in, sign-out,
+        // sign-up) when URLSession sends a stale cookie. Setting
+        // Origin = baseURL (which is in better-auth's trustedOrigins
+        // list) makes the check pass for every request. The wrapper
+        // route still works — the wrapper's own Origin header wins
+        // when it forwards to better-auth, but our direct calls
+        // (signIn, signUp, signOut) now also pass.
+        request.setValue(baseURL.absoluteString, forHTTPHeaderField: "Origin")
         if let body = try endpoint.body() {
             request.httpBody = body
         }
