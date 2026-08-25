@@ -267,6 +267,12 @@ struct BuildingResponse: Codable {
     let building: Building
 }
 
+/// Alias used by the Scanner flow's auto-create path (the new
+/// scan-first flow creates a building as part of "Create new bid
+/// from scan"). Same wire shape as `BuildingResponse`; the alias
+/// is named for clarity at the call site.
+typealias CreateBuildingResponse = BuildingResponse
+
 // MARK: - BuildingMeasurement (Session 1 backend)
 
 /// Mirror of `app/src/db/schema.ts:buildingMeasurements`. Used by
@@ -336,6 +342,42 @@ struct Bid: Codable, Equatable, Identifiable {
 /// (the user picks one before scanning).
 struct OfficeDraftBidsResponse: Codable {
     let bids: [Bid]
+}
+
+// MARK: - Price profiles (Session 4)
+
+/// A price profile — the org's tuned calculator (wages, overhead,
+/// profit, productivity rates). The web app creates these in
+/// Settings; the iOS app reads them to populate the "Create new bid"
+/// form's profile picker.
+///
+/// The wire shape (per /api/profiles — see app/src/routes/profiles.ts:194):
+///   { id, name, isDefault, wagePerHourCents, overheadPct, profitPct,
+///     productivity: {office, restroom, general}, consumablesPerSqftCents,
+///     region?, createdAt, updatedAt }
+struct PriceProfile: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let isDefault: Bool
+    let wagePerHourCents: Int
+    let overheadPct: Int
+    let profitPct: Int
+    let consumablesPerSqftCents: Int
+    let region: String?
+}
+
+/// /api/profiles response — the org's price profile list.
+struct ProfilesResponse: Codable {
+    let profiles: [PriceProfile]
+}
+
+// MARK: - Create bid (Session 4)
+
+/// POST /api/bids response — the created bid. The server returns
+/// the full bid (same shape as `Bid`) so the iOS app can navigate
+/// to it or refresh its draft list.
+struct CreateBidResponse: Codable {
+    let bid: Bid
 }
 
 // MARK: - ScanPhoto (Session 1 backend)

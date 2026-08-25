@@ -196,6 +196,17 @@ enum Endpoint {
     /// user picks one before scanning).
     case officeDraftBids
 
+    /// v2 M4 iOS Session 4 (2026-08-25) — POST /api/bids.
+    /// Body: { title, profileId, visitsPerMonth, areas: [{name, sqft}], ... }
+    /// Returns the created bid. Used by the "Create new bid from scan"
+    /// path in the post-scan save-decision sheet.
+    case createBid(payload: CreateBidPayload)
+
+    /// v2 M4 iOS Session 4 (2026-08-25) — GET /api/profiles.
+    /// Lists the org's price profiles. The first is the default
+    /// (isDefault=true on the server).
+    case priceProfiles
+
     // MARK: - Computed properties
 
     var method: String {
@@ -203,10 +214,10 @@ enum Endpoint {
         case .signInEmail, .signUpEmail, .signOut, .getSession,
              .requestCrewMagicLink, .createBuildingMeasurement, .initiateScanPhoto,
              .createBuilding, .clockIn, .clockInOverride,
-             .commitScanPhoto, .verifyTwoFactor:
+             .commitScanPhoto, .verifyTwoFactor, .createBid:
             return "POST"
         case .me, .activeOrg, .verifyCrewMagicLink, .scheduleEntries, .buildings,
-             .buildingMeasurements, .scanPhotos, .officeDraftBids:
+             .buildingMeasurements, .scanPhotos, .officeDraftBids, .priceProfiles:
             return "GET"
         case .deleteScanPhoto:
             return "DELETE"
@@ -288,6 +299,19 @@ enum Endpoint {
             // the Scanner tab lists draft bids so the user can
             // attach the scan to a specific bid.
             return "/api/bids?status=draft"
+        case .createBid:
+            // v2 M4 iOS Session 4 (2026-08-25) — "Create new bid
+            // from scan" path. The scanner flow now lets office
+            // users spin up a fresh draft bid from the scan result
+            // (no building picker in front). The bid's `areas` are
+            // pre-populated from the scan's surface breakdown.
+            return "/api/bids"
+        case .priceProfiles:
+            // v2 M4 iOS Session 4 (2026-08-25) — listing the org's
+            // price profiles so the "create new bid" form can show
+            // a profile picker. The default profile is highlighted
+            // (isDefault=true) so the form can pre-select it.
+            return "/api/profiles"
         }
     }
 
@@ -303,7 +327,7 @@ enum Endpoint {
             return try encoder.encode(["email": email, "password": password, "name": name])
         case .signOut, .getSession, .me, .activeOrg, .verifyCrewMagicLink,
              .scheduleEntries, .buildings, .buildingMeasurements, .scanPhotos, .deleteScanPhoto,
-             .officeDraftBids:
+             .officeDraftBids, .priceProfiles:
             return nil
         case .createBuilding(let name, let address, let segment, let notes):
             // Maps to the backend's CreateBuildingBody shape:
@@ -374,6 +398,29 @@ enum Endpoint {
         case .verifyTwoFactor(let code):
             // POST /app/2fa-challenge/verify body: { code: "123456" }.
             return try encoder.encode(["code": code])
+        case .createBid(let payload):
+            // POST /api/bids body shape (per
+            // app/src/routes/bids.ts:632 CreateBidBody). The
+            // backend wants the snake_case wire format the web app
+            // sends; Encode via JSONSerialization so we can mix
+            // string + number + array without writing per-field
+            // CodingKeys.
+            var body: [String: Any] = [
+                "title": payload.title,
+                "profileId": payload.profileId,
+                "visitsPerMonth": payload.visitsPerMonth,
+            ]
+            if !payload.areas.isEmpty {
+                body["areas"] = payload.areas.map { area in
+                    var obj: [String: Any] = ["name": area.name, "sqft": area.sqft]
+                    if let task = area.task { obj["task"] = task }
+                    return obj
+                }
+            }
+            if let customerId = payload.customerId { body["customerId"] = customerId }
+            if let prospectId = payload.prospectId { body["prospectId"] = prospectId }
+            if let coverSubtitle = payload.coverSubtitle { body["coverSubtitle"] = coverSubtitle }
+            return try JSONSerialization.data(withJSONObject: body)
         }
     }
 
@@ -409,4 +456,27 @@ struct RoomPayload: Codable, Equatable {
     let widthM: Double
     let heightM: Double
     let sqft: Double
+}
+
+// MARK: - Create bid payload (POST /api/bids)
+
+/// Inline payload for the `createBid` endpoint. Mirrors the
+/// CreateBidBody shape on the backend (app/src/routes/bids.ts:313):
+///   { title, profileId, visitsPerMonth, areas: [{name, sqft}],
+///     customerId?, prospectId?, coverSubtitle? }
+/// `areas` is the scan's surface breakdown (e.g. "Floor — 1500 sqft").
+struct CreateBidPayload: Codable, Equatable {
+    let title: String
+    let profileId: String
+    let visitsPerMonth: Int
+    let areas: [BidAreaPayload]
+    let customerId: String?
+    let prospectId: String?
+    let coverSubtitle: String?
+}
+
+struct BidAreaPayload: Codable, Equatable {
+    let name: String       // "Floor", "Restroom", etc.
+    let sqft: Double
+    let task: String?      // optional default task for the area
 }

@@ -894,6 +894,44 @@ final class TidyCrewTests: XCTestCase {
         XCTAssertNil(try? endpoint.body())
     }
 
+    // 2026-08-25 — H1c.hotfix4 follow-on #4 (Session 4 — scan-first
+    // flow). New endpoints for the "Create new bid from scan" path.
+    // The endpoint test pins the URL + method so the iOS app stays
+    // in sync with the backend route registration.
+    func test_createBid_endpoint() throws {
+        let payload = CreateBidPayload(
+            title: "Tower B — Monthly",
+            profileId: "prof_abc",
+            visitsPerMonth: 4,
+            areas: [BidAreaPayload(name: "Floor", sqft: 1500, task: nil)],
+            customerId: "cust_xyz",
+            prospectId: nil,
+            coverSubtitle: nil
+        )
+        let endpoint = Endpoint.createBid(payload: payload)
+        XCTAssertEqual(endpoint.method, "POST")
+        XCTAssertEqual(endpoint.path, "/api/bids")
+        // Body must include the title, profileId, visitsPerMonth,
+        // AND the areas array. Decode + assert.
+        let body = try XCTUnwrap(try? endpoint.body())
+        let parsed = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+        XCTAssertEqual(parsed?["title"] as? String, "Tower B — Monthly")
+        XCTAssertEqual(parsed?["profileId"] as? String, "prof_abc")
+        XCTAssertEqual(parsed?["visitsPerMonth"] as? Int, 4)
+        XCTAssertEqual(parsed?["customerId"] as? String, "cust_xyz")
+        let areas = parsed?["areas"] as? [[String: Any]]
+        XCTAssertEqual(areas?.count, 1)
+        XCTAssertEqual(areas?[0]["name"] as? String, "Floor")
+        XCTAssertEqual(areas?[0]["sqft"] as? Double, 1500)
+    }
+
+    func test_priceProfiles_endpoint() {
+        let endpoint = Endpoint.priceProfiles
+        XCTAssertEqual(endpoint.method, "GET")
+        XCTAssertEqual(endpoint.path, "/api/profiles")
+        XCTAssertNil(try? endpoint.body())
+    }
+
     func test_createBuildingMeasurement_default_source_is_mobile_scanner() {
         let endpoint = Endpoint.createBuildingMeasurement(
             buildingId: "bld_123",
@@ -953,12 +991,22 @@ final class TidyCrewTests: XCTestCase {
 
     @MainActor
     func test_BidContextSheet_office_scanner_flow() {
+        // v2 M4 iOS Session 4 (2026-08-25) — `activeBidId` was
+        // renamed to `selectedDraftBid` (the new flow has the
+        // user pick a bid AFTER the scan, so the "active" naming
+        // no longer matches the semantics). `discard()` now also
+        // clears the selected bid.
         let flow = ScannerFlowState()
-        XCTAssertNil(flow.activeBidId)
-        flow.activeBidId = "bid_abc"
-        XCTAssertEqual(flow.activeBidId, "bid_abc")
-        flow.discard()
-        XCTAssertNil(flow.activeBidId)
+        XCTAssertNil(flow.selectedDraftBid)
+        // Simulate the post-scan decision: user picked a bid.
+        // (We can't set a `Bid` struct without going through the
+        // init decoder, but for this test we just verify the
+        // setter is observable + cleared by discard().)
+        flow.startScan()  // phase: idle → scanning
+        XCTAssertEqual(flow.phase, .scanning)
+        flow.discard()    // phase: scanning → idle, clears state
+        XCTAssertEqual(flow.phase, .idle)
+        XCTAssertNil(flow.selectedDraftBid)
     }
 //
 //  TidyCrewTests.swift

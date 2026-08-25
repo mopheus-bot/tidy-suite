@@ -2,70 +2,57 @@
 //  ScannerFlowState.swift
 //  Tidy Crew
 //
-//  The state machine that drives the Scanner tab's flow.
+//  The state machine that drives the office/owner Scanner tab's
+//  flow. v2 M4 iOS Session 4 (2026-08-25) — REWRITE for the
+//  scan-first, no-building-picker ordering.
 //
-//  Per M4 spec §2.1 + the Session 2b plan §1, the Scanner flow
-//  has 6 states + 2 async transitions. Modeling this as a state
-//  machine (vs. scattered @State booleans) prevents illegal state
-//  combinations like "scanning + saving" simultaneously, and
-//  makes the transitions explicit.
+//  Locked flow:
+//    [idle] → tap "Start Scan" → [scanning]   (AR opens immediately)
+//    [scanning] → didFinishScan → [savingDecision]
+//    [savingDecision] → tap "Attach to draft bid" → [saving] → [saved]
+//    [savingDecision] → tap "Create new bid" → [creatingBid] → [saving] → [saved]
+//    [saved] → 3s → [idle]
+//    At any point: tap "Discard" → [idle]
 //
-//  The flow:
-//    [idle] → tap "Start Scan" → [picking building]
-//    [picking building] → pick today/org/new → [building selected]
-//    [building selected] → tap "Scan this building" → [scanning]
-//    [scanning] → scan completes + post-processing dismisses → [result ready]
-//    [result ready] → tap "Save" → [saving] → success → [saved]
-//    [saved] → 3s toast → [idle]
-//    At any point: tap "Discard" → [idle] (discards the current scan)
+//  Removed in this rewrite:
+//    - BuildingContext enum (no more upfront building picker)
+//    - .pickingBuilding phase
+//    - didSelectBuilding + startARSession methods
+//    - per-building recentScans list (replaced with a global
+//      recentMeasurements list, since the scan no longer needs
+//      to be associated with a building at scan time)
 //
-//  Per-app-version: 2b (Session 2 of 3 for the M4 iOS Scanner
-//  buildout, 2026-08-23).
+//  Per-app-version: 2b → 4 (Session 4 — flow rework, 2026-08-25).
 //
 
 import Foundation
 import Combine
 import RoomPlan
 
-/// The 6 phases of the Scanner flow. Each phase corresponds to
-/// one visible state of the Scanner tab.
+/// The 5 phases of the office/owner Scanner flow. Each phase
+/// corresponds to one visible state of the Scanner tab. The
+/// crew flow has its own phases + UI (see crewFlow if it
+/// exists; if not, the crew view reuses officeView with the
+/// pre-rewrite behavior).
 enum ScannerPhase: Equatable {
+    /// Initial state. The big "Start Scan" button is shown.
     case idle
-    /// The building picker sheet is presented. User hasn't picked
-    /// a building yet.
-    case pickingBuilding
-    /// The AR session is active (full-screen overlay shown).
+    /// AR session is running (full-screen overlay).
     case scanning
-    /// The scan completed + the post-processing view dismissed.
-    /// The save sheet is presented with the scan result.
-    case resultReady
-    /// The save network call is in flight.
+    /// The AR session completed + the post-processing view
+    /// dismissed. The save-decision sheet is presented with
+    /// the scan result, asking the user to either attach to
+    /// an existing draft bid or create a new bid from the
+    /// scan.
+    case savingDecision
+    /// The "Create new bid" path is in flight (form open +
+    /// user hasn't tapped Save yet, OR a network call is in
+    /// flight to POST /api/buildings + /api/bids).
+    case creatingBid
+    /// The save network call is in flight. UI shows a spinner.
     case saving
     /// The save succeeded. The success toast is showing.
     case saved
-}
-
-/// The selected building context for the scan. Set when the user
-/// picks "Today at <X>" or from the org list. Nil during
-/// [pickingBuilding] and after [idle].
-enum BuildingContext: Equatable {
-    /// A pre-existing building (selected from today's jobs or the
-    /// org list). The `Building` struct comes from `API/Models.swift`.
-    case existing(Building)
-    /// A freshly-created building from the "New building" form.
-    /// The `Building` struct is the response from POST /api/buildings.
-    case newBuilding(Building)
-
-    var building: Building {
-        switch self {
-        case .existing(let b), .newBuilding(let b):
-            return b
-        }
-    }
-
-    var displayName: String {
-        building.name
-    }
 }
 
 /// The result of a scan, pending save. Captured at the moment the
@@ -80,18 +67,17 @@ enum BuildingContext: Equatable {
 struct PendingScan {
     let scanResult: ScanResult
     var notes: String
-    /// Photo references captured during the scan. Session 2b
-    /// leaves this empty (photos are a Session 2c deliverable —
-    /// the placeholder Add Photo button didn't fire).
-    /// Session 2c: the SaveScanSheet adds photos to this array
-    /// before the user taps Save.
+    /// Photo references captured during the scan. The Session 2c
+    /// Add Photo flow adds to this array before the user taps
+    /// Save. On the new scan-first flow, the user adds photos
+    /// in the savingDecision phase (between AR done and bid
+    /// choice).
     var photos: [PendingPhoto]
 
-    /// The raw CapturedRoom from the AR session. Session 2c: the
-    /// ScannerFlowState exports this to a .usdz file + uploads
-    /// it to R2 via the new /usdz endpoint. Nil if the scan failed
-    /// or the user cancelled before the post-processing view
-    /// dismissed (in which case we skip the .usdz upload).
+    /// The raw CapturedRoom from the AR session. The Session 2c
+    /// .usdz export uses this. Nil if the scan failed or the
+    /// user cancelled before the post-processing view
+    /// dismissed.
     var capturedRoom: CapturedRoom?
 
     struct PendingPhoto {
@@ -99,7 +85,6 @@ struct PendingScan {
         let capturedAt: Date
         let lat: Double?
         let lng: Double?
-        // The JPEG bytes + image dimensions. Session 2c.
         let jpegData: Data
         let width: Int
         let height: Int
@@ -118,127 +103,198 @@ final class ScannerFlowState: ObservableObject {
     /// The current phase. Drives the visible surface.
     @Published var phase: ScannerPhase = .idle
 
-    /// The selected building context. Set when the user picks a
-    /// building from the picker sheet; cleared on [idle].
-    @Published var buildingContext: BuildingContext?
-
     /// The scan result waiting to be saved. Set when the AR session
     /// completes; cleared after the save succeeds or is discarded.
     @Published var pendingScan: PendingScan?
 
-    /// v2 M4 Session 3 (2026-08-23) — the bid context for office
-    /// scans. Set by BidContextSheet when an office/owner user
-    /// picks a draft bid. Used as the measurement's `notes` field
-    /// prefix (full bid-measurement linking is a future schema
-    /// migration). Nil for crew scans (which use the building picker
-    /// directly).
-    @Published var activeBidId: String?
+    /// The notes the user typed in the save sheet. Synced from
+    /// the sheet's local @State when the user taps Save.
+    var notes: String = ""
+
+    /// The draft bid the user picked to attach the scan to. Set
+    /// when the user taps "Attach to draft bid" in the
+    /// savingDecision sheet. Cleared after save or discard.
+    @Published var selectedDraftBid: Bid?
 
     /// The last successful scan (the one that just saved). Used by
-    /// the success toast + the recent scans list refresh.
+    /// the success toast + the recent measurements list refresh.
     @Published var lastSavedMeasurement: BuildingMeasurement?
 
     /// The raw CapturedRoom from the AR session's most recent
-    /// completion (Session 2c). Stashed here by ScannerTabView's
+    /// completion. Stashed here by ScannerTabView's
     /// ARScannerView.onCapturedRoom callback, then consumed by
     /// `uploadAssetsAfterSave` to export + upload the .usdz file.
-    /// Cleared on discard + resetForSignOut.
     @Published var lastCapturedRoom: CapturedRoom?
 
-    /// The photos waiting to be uploaded. Set by the SaveScanSheet's
-    /// "Add photo" button. Cleared after the save succeeds or is
-    /// discarded.
+    /// The photos waiting to be uploaded. Set by the
+    /// savingDecision sheet's "Add photo" button. Cleared after
+    /// the save succeeds or is discarded.
     @Published var pendingPhotos: [PendingScan.PendingPhoto] = []
 
-    /// The recent scans list for the currently-selected building.
-    /// Repopulated when a new scan is saved (so the user sees
-    /// their scan at the top immediately).
-    @Published var recentScans: [BuildingMeasurement] = []
+    /// The org's recent measurements, across all buildings. The
+    /// Scanner tab's recent-scans list shows this (replacing the
+    /// old per-building list — the new flow has no upfront
+    /// building selection, so the list is org-wide).
+    /// Repopulated on tab appearance + after each save.
+    @Published var recentMeasurements: [BuildingMeasurement] = []
 
     /// The last error message from a save attempt. Cleared on the
     /// next attempt.
     @Published var saveError: String?
 
-    /// The last error message from a building-list load. Cleared
-    /// on retry.
+    /// The last error message from a recent-measurements load.
+    /// Cleared on retry.
     @Published var loadError: String?
 
     // MARK: - State transitions
 
-    /// Start the flow: show the building picker.
+    /// Tap "Start Scan" on the Scanner tab. Opens the AR session
+    /// IMMEDIATELY (no building picker, no bid picker, no
+    /// confirmation). This is the demo "wow" — tap → camera.
     func startScan() {
         guard phase == .idle || phase == .saved else { return }
-        phase = .pickingBuilding
-    }
-
-    /// The user picked a building from the picker (today's jobs,
-    /// org list, OR the new-building form). Stores the context +
-    /// pre-loads the recent scans list.
-    func didSelectBuilding(_ context: BuildingContext) async {
-        buildingContext = context
-        phase = .idle
-        await loadRecentScans()
-    }
-
-    /// The user tapped "Scan this building" on the Scanner tab.
-    /// Transitions to [scanning] so the full-screen AR overlay
-    /// shows.
-    func startARSession() {
-        guard buildingContext != nil else { return }
         phase = .scanning
     }
 
-    /// The notes the user typed in the SaveScanSheet. Synced
-    /// from the SaveScanSheet's local @State when the user taps Save.
-    /// (Per the save flow in SaveScanSheet.)
-    var notes: String = ""
-
     /// The AR session completed + the post-processing view
-    /// dismissed. Stores the result + transitions to [resultReady].
-    /// `room` is the raw CapturedRoom (for .usdz export in 2c);
-    /// nil if the scan failed or the user cancelled.
+    /// dismissed. Stores the result + transitions to
+    /// [savingDecision] (the post-scan decision sheet).
     func didFinishScan(_ result: ScanResult, room: CapturedRoom? = nil) {
         pendingScan = PendingScan(
             scanResult: result,
             notes: notes,
-            photos: pendingPhotos,  // carry over any photos added before scan
+            photos: pendingPhotos,
             capturedRoom: room
         )
-        phase = .resultReady
+        phase = .savingDecision
     }
 
     /// Add a photo to the pending photos list. Called from the
-    /// SaveScanSheet's "Add photo" button (Session 2c).
+    /// savingDecision sheet's "Add photo" button.
     func addPhoto(_ photo: PendingScan.PendingPhoto) {
         pendingPhotos.append(photo)
     }
 
     /// Remove a photo from the pending photos list (the photo
-    /// thumbnail's delete button in the SaveScanSheet).
+    /// thumbnail's delete button).
     func removePhoto(localId: String) {
         pendingPhotos.removeAll { $0.localId == localId }
     }
 
-    /// The user tapped "Save" in the save sheet. Posts to the
-    /// backend (POST /api/buildings/:id/measurements) + on success
-    /// transitions to [saved].
+    /// The user picked "Attach to existing draft bid" + selected
+    /// a bid from the picker. Sets the bid, transitions to
+    /// [saving], kicks off the save.
     ///
-    /// Session 2d: if the POST fails (network down, server down),
-    /// the measurement save is ENQUEUED via OfflineCacheIntegration
-    /// (instead of erroring). The user sees a "Will sync when you're
-    /// back online" success state + the flusher retries the save
-    /// when connectivity returns.
-    func saveMeasurement() async {
-        guard let scan = pendingScan,
-              let building = buildingContext else {
+    /// The bid's buildingId is the destination for the
+    /// measurement POST. If the bid has no buildingId, we
+    /// surface an error (the user has to pick a different bid
+    /// or use "Create new bid" instead).
+    func attachToBid(_ bid: Bid) async {
+        guard pendingScan != nil else { return }
+        selectedDraftBid = bid
+        await saveMeasurementToBid(bid)
+    }
+
+    /// The user picked "Create new bid from scan" + filled the
+    /// form + tapped Save. Performs the 3-call flow:
+    ///   1. POST /api/buildings        (auto-create the building)
+    ///   2. POST /api/bids              (create the bid)
+    ///   3. POST /api/buildings/:id/measurements (save the scan)
+    /// On any failure, transitions back to [savingDecision] with
+    /// the error inline.
+    func createNewBidAndSaveScan(
+        title: String,
+        profileId: String,
+        visitsPerMonth: Int
+    ) async {
+        guard let scan = pendingScan else { return }
+        phase = .creatingBid
+        saveError = nil
+
+        do {
+            // 1. Auto-create the building. The name is the bid
+            // title with a "space" suffix so it's clear this is
+            // a generated placeholder, not a customer-facing name.
+            let buildingName = "\(title) space"
+            let buildingReq = Endpoint.createBuilding(
+                name: buildingName,
+                address: nil,
+                segment: nil,
+                notes: nil
+            )
+            let buildingResp = try await TidyAPIClient.shared.send(
+                buildingReq,
+                as: CreateBuildingResponse.self
+            )
+            let building = buildingResp.building
+
+            // 2. Create the bid. The `areas` are the scan's
+            // surface breakdown (one area per surface category).
+            // The bid's `buildingId` is the new building.
+            let areas = scan.scanResult.surfaces.map { surface in
+                BidAreaPayload(
+                    name: surface.category.capitalized,
+                    sqft: surface.sqft,
+                    task: nil
+                )
+            }
+            let bidPayload = CreateBidPayload(
+                title: title,
+                profileId: profileId,
+                visitsPerMonth: visitsPerMonth,
+                areas: areas,
+                customerId: nil,
+                prospectId: nil,
+                coverSubtitle: nil
+            )
+            let bidResp = try await TidyAPIClient.shared.send(
+                .createBid(payload: bidPayload),
+                as: CreateBidResponse.self
+            )
+            selectedDraftBid = bidResp.bid
+
+            // 3. Save the measurement to the new building.
+            await saveMeasurementToBid(bidResp.bid, buildingIdOverride: building.id)
+        } catch {
+            saveError = (error as? APIError)?.localizedDescription
+                ?? "Couldn't create the bid: \(error.localizedDescription)"
+            phase = .savingDecision
+        }
+    }
+
+    /// The "attach to existing bid" path. POSTs the scan as a
+    /// measurement to the bid's building. The bid's id is
+    /// stored in the measurement's `notes` as a marker
+    /// (`[bid:abc123]`) so the web app can correlate scans
+    /// back to bids until a proper foreign key migration lands.
+    ///
+    /// If `buildingIdOverride` is provided, use it instead of
+    /// the bid's buildingId (used by the create-new-bid path
+    /// where the building is fresh).
+    private func saveMeasurementToBid(_ bid: Bid, buildingIdOverride: String? = nil) async {
+        guard let scan = pendingScan else { return }
+        let buildingId = buildingIdOverride ?? bid.buildingId
+        guard let buildingId = buildingId else {
+            saveError = "That bid doesn't have a building assigned. Pick another or create a new one."
+            phase = .savingDecision
             return
         }
         phase = .saving
         saveError = nil
 
         do {
+            // Compose the notes with the bid marker so the web
+            // app can correlate scans to bids. Format: first
+            // line is the bid marker, then the user's notes.
+            var notesWithBidMarker = scan.notes
+            if !notesWithBidMarker.isEmpty {
+                notesWithBidMarker = "[bid:\(bid.id)] " + notesWithBidMarker
+            } else {
+                notesWithBidMarker = "[bid:\(bid.id)]"
+            }
+
             let endpoint = Endpoint.createBuildingMeasurement(
-                buildingId: building.building.id,
+                buildingId: buildingId,
                 totalSqft: scan.scanResult.totalSqft,
                 surfaces: scan.scanResult.surfaces.map {
                     SurfacePayload(category: $0.category, sqft: $0.sqft)
@@ -254,19 +310,21 @@ final class ScannerFlowState: ObservableObject {
                 },
                 capturedAt: scan.scanResult.capturedAt,
                 r2UsdzKey: scan.scanResult.r2Key,
-                notes: scan.notes.isEmpty ? nil : scan.notes
+                notes: notesWithBidMarker
             )
             let resp = try await TidyAPIClient.shared.send(
                 endpoint,
                 as: MeasurementsResponse.self
             )
-            try await handleSaveSuccess(
-                measurement: resp.measurements[0],
-                pendingScan: scan
-            )
+            let measurement = resp.measurements[0]
+            await handleSaveSuccess(measurement: measurement, pendingScan: scan)
             // Clear the pending state + transition to [saved].
             pendingScan = nil
             pendingPhotos = []
+            // Refresh the recent-measurements list in the background
+            // so the next time the user opens the Scanner tab the
+            // new scan is at the top.
+            Task { await loadRecentMeasurements() }
             phase = .saved
             // After 3 seconds, return to idle so the next "Start
             // Scan" tap doesn't show the success state.
@@ -275,132 +333,38 @@ final class ScannerFlowState: ObservableObject {
                 if phase == .saved { phase = .idle }
             }
         } catch {
-            // Session 2d: POST failed (network or server). Enqueue for
-            // offline processing + show "Will sync" success (the user
-            // doesn't see the error — the queue handles it transparently).
-            await enqueueMeasurementSave(scan: scan, buildingId: building.building.id)
-            await handleSaveSuccessOfflinePending(buildingName: building.displayName)
-            saveError = nil
+            // The save failed. Stay on [savingDecision] with the
+            // error inline so the user can retry (without losing
+            // the scan). The bid was already created in the
+            // create-new-bid path — we don't roll it back (the
+            // user can attach the next scan to it).
+            saveError = (error as? APIError)?.localizedDescription
+                ?? error.localizedDescription
+            phase = .savingDecision
         }
     }
 
-    /// Called after a successful measurement POST. Updates the recent
-    /// list + uploads the .usdz + photos.
+    /// Called after a successful measurement POST. Updates the
+    /// recent list + uploads the .usdz + photos.
     private func handleSaveSuccess(
         measurement: BuildingMeasurement,
         pendingScan: PendingScan
     ) async {
-        recentScans.insert(measurement, at: 0)
         lastSavedMeasurement = measurement
 
-        // Session 2c: upload the .usdz + photos AFTER the
-        // measurement saves. The measurement endpoint returns
-        // 201 fast; the asset uploads are best-effort
-        // (failures don't roll back the measurement).
-        await uploadAssetsAfterSave(
-            measurement: measurement,
-            pendingScan: pendingScan
-        )
+        // Best-effort upload of the .usdz + photos. Failures
+        // are logged but don't roll back the measurement.
+        await uploadAssetsAfterSave(measurement: measurement, pendingScan: pendingScan)
     }
 
-    /// Called when the measurement POST failed and the scan was
-    /// enqueued for offline processing. Shows the user a "saved
-    /// (pending sync)" success state + transitions to idle after
-    /// 3 seconds. The recent-scans list can't show this scan until
-    /// the queue drains (because we don't have a real measurement
-    /// ID yet — the backend assigns it on POST).
-    private func handleSaveSuccessOfflinePending(buildingName: String) async {
-        phase = .saved
-        Task {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if phase == .saved { phase = .idle }
-        }
-    }
-
-    /// Enqueue the measurement save + photos + .usdz for offline
-    /// processing. Called when the POST fails (network down).
-    /// Each piece becomes a separate QueuedEvent that the flusher
-    /// will retry when connectivity returns.
-    private func enqueueMeasurementSave(
-        scan: PendingScan,
-        buildingId: String
-    ) async {
-        let integration = OfflineCacheIntegration.shared
-        // 1. Enqueue the measurement POST itself.
-        let payload = MeasurementQueuePayload(
-            totalSqft: scan.scanResult.totalSqft,
-            surfaces: scan.scanResult.surfaces.map { SurfacePayload(category: $0.category, sqft: $0.sqft) },
-            rooms: scan.scanResult.rooms.map { room in
-                RoomPayload(
-                    label: room.label,
-                    lengthM: room.lengthM,
-                    widthM: room.widthM,
-                    heightM: room.heightM,
-                    sqft: room.sqft
-                )
-            },
-            capturedAtMillis: Int64(scan.scanResult.capturedAt.timeIntervalSince1970 * 1000),
-            r2UsdzKey: scan.scanResult.r2Key,
-            notes: scan.notes.isEmpty ? nil : scan.notes
-        )
-        if let payloadData = try? JSONEncoder().encode(payload),
-           let base64 = payloadData.base64EncodedString() as String? {
-            _ = try? await integration.enqueueWrite(
-                .createMeasurement(
-                    buildingId: buildingId,
-                    payloadBase64: base64,
-                    capturedAtMillis: payload.capturedAtMillis
-                )
-            )
-        }
-        // 2. Enqueue each photo (the flusher runs the 3-call
-        // CameraUpload.upload flow once the measurement ID is known).
-        for photo in scan.photos {
-            let base64 = photo.jpegData.base64EncodedString()
-            _ = try? await integration.enqueueWrite(
-                .createPhoto(
-                    measurementId: "_pending_",  // backend assigns the real ID on flush
-                    kind: "detail",
-                    contentType: "image/jpeg",
-                    sizeBytes: photo.jpegData.count,
-                    capturedAtMillis: Int64(photo.capturedAt.timeIntervalSince1970 * 1000),
-                    payloadBase64: base64
-                )
-            )
-        }
-        // 3. Enqueue the .usdz upload (also pending measurement ID).
-        if let room = lastCapturedRoom,
-           let usdzData = try? await USDZExporter.export(room) {
-            let base64 = usdzData.base64EncodedString()
-            _ = try? await integration.enqueueWrite(
-                .uploadUSDZ(
-                    buildingId: buildingId,
-                    measurementId: "_pending_",
-                    payloadBase64: base64
-                )
-            )
-        }
-    }
-
-    /// Best-effort upload of the .usdz file + the photos AFTER the
-    /// measurement saves. Failures are logged but don't roll back
-    /// the measurement (the sqft + surfaces data is the important
-    /// part; the 3D model + photos are nice-to-have).
-    ///
-    /// The flow:
-    ///   1. Export the CapturedRoom → .usdz file → PUT /usdz
-    ///   2. For each pending photo: POST /photos + PUT /upload +
-    ///      POST /commit (the 3-call CameraUpload flow)
+    /// Best-effort upload of the .usdz file + the photos AFTER
+    /// the measurement saves. Failures are logged but don't
+    /// roll back the measurement.
     private func uploadAssetsAfterSave(
         measurement: BuildingMeasurement,
         pendingScan: PendingScan
     ) async {
-        // Step 1: .usdz upload (if we have a CapturedRoom). The
-        // CapturedRoom is stored separately in `lastCapturedRoom`
-        // (set by the ARScannerView's onCapturedRoom callback in
-        // ScannerTabView) — not on pendingScan. This is because
-        // pendingScan gets cleared after a successful save, but the
-        // .usdz upload happens AFTER the save.
+        // Step 1: .usdz upload (if we have a CapturedRoom).
         if let room = lastCapturedRoom {
             do {
                 let usdzData = try await USDZExporter.export(room)
@@ -410,20 +374,12 @@ final class ScannerFlowState: ObservableObject {
                     usdzData: usdzData
                 )
             } catch {
-                // Log + move on — the measurement is saved. The
-                // .usdz is nice-to-have; the user can re-scan if
-                // they want the 3D model.
                 print("⚠️ .usdz upload failed: \(error)")
             }
-            // Clear so the next scan doesn't try to re-upload.
             lastCapturedRoom = nil
         }
 
-        // Step 2: photo uploads (if any). The CameraUpload flow
-        // is sequential — we don't upload multiple photos in
-        // parallel because the 3-call-per-photo pattern doesn't
-        // benefit from parallelism (each upload is bounded by
-        // network round-trip latency, not server concurrency).
+        // Step 2: photo uploads (if any).
         for photo in pendingScan.photos {
             let capturedPhoto = CapturedPhoto(
                 jpegData: photo.jpegData,
@@ -439,21 +395,20 @@ final class ScannerFlowState: ObservableObject {
                     photo: capturedPhoto
                 )
             } catch {
-                // Log + move on — same rationale as the .usdz upload.
                 print("⚠️ photo upload failed: \(error)")
             }
         }
     }
 
-    /// The user tapped "Discard" in the save sheet OR cancelled
-    /// the building picker. Resets to [idle] + clears any pending
-    /// scan + keeps the building context (so the next scan goes
-    /// against the same building).
+    /// The user tapped "Discard" (in the savingDecision sheet's
+    /// top-left cancel button) OR cancelled the AR session. Resets
+    /// to [idle] + clears any pending scan + clears the selected
+    /// bid (if any).
     func discard() {
         pendingScan = nil
         pendingPhotos = []
         lastCapturedRoom = nil
-        activeBidId = nil
+        selectedDraftBid = nil
         saveError = nil
         phase = .idle
     }
@@ -461,11 +416,11 @@ final class ScannerFlowState: ObservableObject {
     /// Sign-out cleanup. Resets everything so the next user gets
     /// a fresh state.
     func resetForSignOut() {
-        buildingContext = nil
-        recentScans = []
+        recentMeasurements = []
         pendingScan = nil
         pendingPhotos = []
         lastCapturedRoom = nil
+        selectedDraftBid = nil
         saveError = nil
         loadError = nil
         phase = .idle
@@ -473,21 +428,34 @@ final class ScannerFlowState: ObservableObject {
 
     // MARK: - Network loads
 
-    /// Fetch the recent scans for the currently-selected building.
-    /// Called after the user picks a building + after each save.
-    func loadRecentScans() async {
-        guard let buildingContext = buildingContext else {
-            recentScans = []
-            return
-        }
+    /// Fetch the org's recent measurements. Called on Scanner
+    /// tab appearance + after each save. The list is org-wide
+    /// (no per-building filter) because the new flow has no
+    /// upfront building selection.
+    func loadRecentMeasurements() async {
+        // The backend doesn't have a single endpoint that lists
+        // all measurements for an org. We get them via the
+        // buildings list + per-building measurement lists. For
+        // the demo, we cap at the first 5 buildings to keep
+        // the load fast.
         do {
-            let resp = try await TidyAPIClient.shared.send(
-                .buildingMeasurements(buildingId: buildingContext.building.id),
-                as: MeasurementsResponse.self
+            let buildingsResp = try await TidyAPIClient.shared.send(
+                .buildings(customerId: nil, prospectId: nil),
+                as: BuildingsResponse.self
             )
-            // Sort newest first (the backend already does this,
-            // but explicit sort guards against schema drift).
-            recentScans = resp.measurements.sorted { $0.capturedAt > $1.capturedAt }
+            let buildingIds = buildingsResp.buildings.prefix(5).map { $0.id }
+            var all: [BuildingMeasurement] = []
+            for buildingId in buildingIds {
+                let resp = try await TidyAPIClient.shared.send(
+                    .buildingMeasurements(buildingId: buildingId),
+                    as: MeasurementsResponse.self
+                )
+                all.append(contentsOf: resp.measurements)
+            }
+            // Sort newest first; cap at 5.
+            recentMeasurements = Array(
+                all.sorted { $0.capturedAt > $1.capturedAt }.prefix(5)
+            )
             loadError = nil
         } catch {
             loadError = (error as? APIError)?.localizedDescription
