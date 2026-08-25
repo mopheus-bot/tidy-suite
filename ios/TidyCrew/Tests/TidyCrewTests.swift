@@ -302,6 +302,30 @@ final class TidyCrewTests: XCTestCase {
         XCTAssertNotNil(me.session.expiresAt)
     }
 
+    // 2026-08-25 — H1c.hotfix4 follow-on #3. The buildRequest
+    // method was using baseURL.appendingPathComponent(path) which
+    // percent-encodes the "?" character to "%3F", turning
+    // "/api/bids?status=draft" into "/api/bids%3Fstatus=draft".
+    // The server returns 404 `not_found` for that path. The
+    // fix uses URLComponents to keep the query string as a query
+    // string. Same bug affected .verifyCrewMagicLink,
+    // .scheduleEntries, .buildings (with filters), and
+    // .officeDraftBids. This test pins the URL shape so the
+    // encoding regression can't sneak back in.
+    func test_buildRequest_preserves_query_string_for_endpoints_with_query() async throws {
+        let client = await TidyAPIClient.shared
+        // .officeDraftBids returns "/api/bids?status=draft" from
+        // path(). Before the fix, the "?" got percent-encoded to
+        // "%3F" and the request hit a 404. The fix uses
+        // URLComponents to keep the query string intact.
+        let req = try await client.buildRequest(for: .officeDraftBids)
+        let urlString = req.url?.absoluteString ?? ""
+        XCTAssertTrue(urlString.hasSuffix("/api/bids?status=draft"),
+                      "Expected the '?' to be a query-string delimiter, got: \(urlString)")
+        XCTAssertFalse(urlString.contains("%3F"),
+                       "The '?' must not be percent-encoded: \(urlString)")
+    }
+
     func test_BuildingMeasurement_decoder_round_trip() throws {
         let json = """
         {
