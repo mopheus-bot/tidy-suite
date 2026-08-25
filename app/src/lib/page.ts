@@ -8315,42 +8315,36 @@ ${appFooterCss()}
   outline: 2px solid color-mix(in srgb, var(--primary) 75%, transparent);
   outline-offset: 2px;
 }
-/* Instant show/hide. No JS timer for the CSS-only path. The :has()
- * clause keeps the popup visible when the cursor's ON the popup
- * (the popup is position: absolute, so the wrap's :hover doesn't
- * include the popup). Three triggers, three states:
+/* Instant show/hide. No JS timer. The :has() clause keeps the
+ * popup visible when the cursor's ON the popup (the popup is
+ * position: absolute, so the wrap's :hover doesn't include
+ * the popup). Three triggers, three states:
  *   - wrap :hover           → tab-focused
  *   - wrap:has(popup:hover) → cursor on popup (subtabs clickable)
  *   - wrap:focus-within      → keyboard focus
+ * With this, hovering all three tabs in quick succession closes
+ * the old popup instantly when the cursor leaves — no overlap.
  *
- * v0.10.44 (2026-08-22) — Added .parent-tab-wrap.is-open
- * .parent-popup as a fourth trigger. The CSS-only :hover +
- * :has() + :focus-within path has a known Chrome bug where :has()
- * fails to re-evaluate when the cursor is stationary — the popup
- * then disappears the moment the user stops moving the mouse,
- * even though the cursor is still on the popup. The fix is in
- * the IIFE below: JS adds/removes .is-open on the wrap based
- * on mouseenter/mouseleave on BOTH the wrap and the popup, with
- * a 150ms grace period before closing to prevent flicker. The
- * CSS :hover + :has() + :focus-within rules above stay as a
- * fallback for the brief window between SSR and the IIFE running
- * (and for the JS-disabled case). See the v0.10.44 test file
- * for the source-read lock-in checks. */
+ * v0.11.10 (2026-08-24) — RESTORED the v0.10.43 CSS exactly.
+ * The v0.10.44-v0.11.7 JS-based open/close path was the source
+ * of the Safari bug (pointerover only fires on cursor MOVEMENT,
+ * so when the cursor stops, no new open event arrives and the
+ * close timer fires). The v0.10.45 "opacity-only animation" was
+ * also reverted — the transform-based animation was NOT actually
+ * a reflow bug, it was working fine in v0.10.43 and earlier.
+ * The transform: translateY(-4px) → 0 gives the popup a subtle
+ * slide-in that matches the rest of the IA-V3 design language.
+ * The .is-open CSS trigger is REMOVED — it was added in v0.10.44
+ * for the JS-based path and is no longer needed. */
 .parent-tab-wrap:hover .parent-popup,
 .parent-tab-wrap:has(.parent-popup:hover) .parent-popup,
-.parent-tab-wrap:focus-within .parent-popup,
-.parent-tab-wrap.is-open .parent-popup {
+.parent-tab-wrap:focus-within .parent-popup {
   display: block;
-  /* v0.10.45 (2026-08-22) — opacity-only animation (was
-   * transform: translateY(-4px) → 0 in v0.10.44). The transform-based
-   * animation was the layout-reflow culprit that made :has() lose
-   * track of the cursor mid-animation. Opacity is paint-only, no
-   * reflow, no :has() re-evaluation race. */
   animation: parent-popup-in 100ms ease-out;
 }
 @keyframes parent-popup-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .parent-tab-wrap:hover .parent-popup,
@@ -11077,68 +11071,69 @@ export function renderShell(opts: {
       });
     })();
 
-    // v0.11.8 (2026-08-24) — DELETE the entire JS IIFE for parent-tab popups.
-    // BACK TO PURE CSS.
+    // IA-V3 PR-A (2026-08-14) — Parent tab hover-popup enhancements.
+    // The basic open/close is CSS-only (':hover' + ':focus-within').
+    // The JS handles:
+    //   1. Esc to close the active popup (when the keyboard is the
+    //      active input method — i.e. the trigger has focus).
+    //   2. Click-outside to close the active popup.
+    //   3. Toggling aria-expanded on the parent tab so screen readers
+    //      know when the popup is open.
     //
-    // History of the mess (so we don't repeat it):
-    //   v0.7–v0.10.43: CSS-only (:hover + :focus-within). Worked.
-    //   v0.10.44: Added JS because of a reported "Chrome :has() re-eval bug."
-    //             The fix was per-wrap mouseenter/mouseleave with a 150ms
-    //             grace timer. Worked on Chrome.
-    //   v0.11.5: Tried to fix Safari with longer grace. Didn't fully work.
-    //   v0.11.6: Replaced per-element with document-level pointerover.
-    //             pointerover only fires on cursor MOVEMENT, not on
-    //             stationary hover. This was the actual Safari bug:
-    //             "popup only shows on move, not on hover."
-    //   v0.11.7: Added :hover check inside the close timer + pointermove
-    //             heartbeat. Still didn't work on Safari because the
-    //             pointerover handler was the open path and it never
-    //             fired when the cursor was stationary.
-    //   v0.11.8: DELETE the entire JS IIFE. Trust the CSS.
+    // The CSS handles the open transition ('.parent-tab-wrap:hover
+    // .parent-popup, .parent-tab-wrap:focus-within .parent-popup').
+    // The JS just syncs the aria state.
     //
-    // The root cause: pointerover is a MOVEMENT event. It does not fire
-    // when the cursor stops. The popup was only opening because the cursor
-    // happened to be moving when it crossed the tab. The moment the cursor
-    // stopped, the close timer fired (250ms later) and the popup vanished
-    // — even though the cursor was still on it.
-    //
-    // The CSS-only path (the v0.7–v0.10.43 original) does NOT have this
-    // bug. :hover is a pseudo-class that tracks the cursor's CURRENT
-    // position, not its movement. When the cursor is on the tab OR on
-    // any descendant of the wrap (including the popup), the wrap is
-    // :hover and the popup stays visible. This works identically on
-    // Chrome, Safari, Firefox, and mobile.
-    //
-    // The CSS already has all four triggers:
-    //   - .parent-tab-wrap:hover                   → cursor on the tab
-    //   - .parent-tab-wrap:has(.parent-popup:hover) → cursor on the popup
-    //   - .parent-tab-wrap:focus-within            → keyboard focus
-    //   - .parent-tab-wrap.is-open                 → SSR/pre-IIFE fallback (no JS sets it)
-    //
-    // The only JS needed:
-    //   1. Initial aria-expanded="false" on all triggers (a11y).
-    //   2. Esc blurs the active trigger if it's a parent tab (closes
-    //      the popup via :focus-within loss).
-    //
-    // That's it. No timers. No movement events. No races. The cursor
-    // can be stationary, moving, or anywhere in between — the popup
-    // stays open as long as the cursor is on the tab or the popup,
-    // and closes the instant the cursor leaves.
+    // v0.11.10 (2026-08-24) — RESTORED the v0.10.43 IIFE exactly.
+    // The v0.10.44-v0.11.7 path (pointerover / GRACE_MS / openWrap /
+    // closeAll / etc.) was the source of the Safari bug. The v0.10.43
+    // IIFE is a11y-only — no timing, no open/close logic. The visual
+    // show/hide is pure CSS via :hover / :has() / :focus-within.
     (function () {
       var tabsRoot = document.querySelector('[data-parent-tabs]');
       if (!tabsRoot) return;
-      // 1. Initial aria-expanded="false" on all triggers.
       var triggers = tabsRoot.querySelectorAll('[data-parent-tab]');
-      for (var i = 0; i < triggers.length; i++) {
-        triggers[i].setAttribute('aria-expanded', 'false');
-      }
-      // 2. Esc blurs the active trigger if it's inside the topbar tabs.
+      // Esc closes any focused popup.
       document.addEventListener('keydown', function (ev) {
         if (ev.key !== 'Escape') return;
-        var active = document.activeElement;
-        if (active && active.matches && active.matches('[data-parent-tab]')) {
-          active.blur();
-        }
+        triggers.forEach(function (t) {
+          if (t.getAttribute('aria-expanded') === 'true') {
+            t.setAttribute('aria-expanded', 'false');
+            t.blur();
+          }
+        });
+      });
+      // A11y-only JS (no timing). The visual show/hide is pure CSS
+      // via :hover / :has() / :focus-within (see the .parent-popup
+      // rules). JS here just keeps aria-expanded in sync for screen
+      // readers and handles Esc to close.
+      tabsRoot.querySelectorAll('.parent-tab-wrap').forEach(function (wrap) {
+        var trigger = wrap.querySelector('[data-parent-tab]');
+        var popup = wrap.querySelector('[data-parent-popup]');
+        if (!trigger || !popup) return;
+        // Track hover + focus for screen-reader aria-expanded state.
+        wrap.addEventListener('mouseenter', function () {
+          trigger.setAttribute('aria-expanded', 'true');
+        });
+        wrap.addEventListener('mouseleave', function () {
+          // Keep aria-expanded=true if focus is still on the trigger
+          // (keyboard users keep the popup open after mouse leave).
+          if (document.activeElement !== trigger) {
+            trigger.setAttribute('aria-expanded', 'false');
+          }
+        });
+        trigger.addEventListener('focus', function () {
+          trigger.setAttribute('aria-expanded', 'true');
+        });
+        wrap.addEventListener('focusout', function (ev) {
+          if (!wrap.contains(ev.relatedTarget) && !popup.contains(ev.relatedTarget)) {
+            trigger.setAttribute('aria-expanded', 'false');
+          }
+        });
+        // Sync the initial state on page load (CSS-only :has()
+        // doesn't fire aria-expanded; this just makes the initial
+        // render consistent with whatever the CSS state is).
+        trigger.setAttribute('aria-expanded', popup.offsetParent !== null ? 'true' : 'false');
       });
     })();
 
