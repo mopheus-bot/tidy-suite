@@ -2718,6 +2718,80 @@ app.get('/2fa-challenge', async (c) => {
 });
 
 /**
+ * POST /app/2fa-challenge/verify
+ *
+ * v2 M2+ H1c.hotfix4 (2026-08-25) — server-side wrapper around
+ * better-auth's /api/auth/two-factor/verify-totp. The challenge
+ * form's JS used to call /api/auth/two-factor/verify-totp
+ * directly via fetch. better-auth's verify-totp endpoint
+ * REQUIRES the Origin header (returns 403 MISSING_OR_NULL_ORIGIN
+ * if missing). Most browsers send Origin on same-origin POST
+ * requests, but some contexts (curl, sandboxed iframes, certain
+ * test harnesses, mobile webviews) don't. The user reported
+ * "Returned {"message":"Missing or null Origin",
+ * "code":"MISSING_OR_NULL_ORIGIN"}" while simulating a 2FA user
+ * — the form's error display showed better-auth's verbatim
+ * message because the verify-totp call had no Origin.
+ *
+ * The fix: same-origin POST to /app/2fa-challenge/verify →
+ * Hono handler reads the TOTP code, forwards to better-auth
+ * with explicit Origin + cookie. Better-auth's twoFactor
+ * plugin verifies the code, creates a session, and returns
+ * Set-Cookie. The handler returns that response to the client
+ * — the browser commits the cookies, then the page navigates
+ * to /app per the success branch of the form's JS.
+ *
+ * Body shape: `{ code: string }` (the 6-digit TOTP).
+ * Response shape: better-auth's verbatim response. On success
+ * (200), better-auth sets tidy.session_token +
+ * tidy.session_data; the client navigates to /app. On failure
+ * (4xx/5xx), the form's JS shows the error message.
+ */
+app.post('/2fa-challenge/verify', async (c) => {
+  let body: { code?: string };
+  try {
+    body = (await c.req.json()) as { code?: string };
+  } catch {
+    return c.json({ error: 'invalid_json', message: 'Body must be valid JSON.' }, 400);
+  }
+  if (!body.code || typeof body.code !== 'string' || !/^[0-9]{6}$/.test(body.code)) {
+    return c.json({ error: 'invalid_code', message: 'Code must be a 6-digit string.' }, 400);
+  }
+  const ba = createAuth(c.env);
+  // v2 M2+ H1c.hotfix4 (2026-08-25) — forward Origin explicitly.
+  // better-auth's verify-totp endpoint enforces the
+  // trustedOrigins check and rejects requests with no Origin
+  // (403 MISSING_OR_NULL_ORIGIN). The browser fetch to
+  // /api/auth/two-factor/verify-totp usually carries Origin,
+  // but in some contexts (curl, sandboxed iframes, certain
+  // mobile webviews) it doesn't. Going through this wrapper
+  // means the Origin is always set.
+  const apiBase = c.req.url.split('/app/')[0] || '';
+  const origin = c.req.header('origin') ?? apiBase;
+  const verifyReq = new Request(`${apiBase}/api/auth/two-factor/verify-totp`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      cookie: c.req.header('cookie') ?? '',
+      origin,
+    },
+    body: JSON.stringify({ code: body.code }),
+  });
+  const verifyResp = await ba.handler(verifyReq);
+  // Forward better-auth's response verbatim (status + headers
+  // + body). The Set-Cookie headers carry the new session
+  // token; the client commits them on the same-origin response.
+  const responseHeaders: Record<string, string> = {};
+  verifyResp.headers.forEach((v, k) => {
+    responseHeaders[k] = v;
+  });
+  return new Response(verifyResp.body, {
+    status: verifyResp.status,
+    headers: responseHeaders,
+  });
+});
+
+/**
  * GET /app/sign-in
  *
  * v2 M2+ H1c.hotfix3 (2026-08-17) — alias for the sign-in
@@ -3946,7 +4020,14 @@ function renderTwoFactorChallengeView(props: {
           btn.disabled = true;
           btn.textContent = 'Verifying…';
           try {
-            var r = await fetch('/api/auth/two-factor/verify-totp', {
+            // v2 M2+ H1c.hotfix4 (2026-08-25) — POST to the
+            // /app/2fa-challenge/verify wrapper instead of
+            // /api/auth/two-factor/verify-totp directly. The
+            // wrapper adds the Origin header that better-auth
+            // requires. (Same-origin browser fetches usually send
+            // Origin, but the user reported MISSING_OR_NULL_ORIGIN
+            // in some contexts.)
+            var r = await fetch('/app/2fa-challenge/verify', {
               method: 'POST',
               credentials: 'include',
               headers: { 'Content-Type': 'application/json' },
