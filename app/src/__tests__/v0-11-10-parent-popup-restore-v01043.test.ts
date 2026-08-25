@@ -82,33 +82,36 @@ describe('v0.11.10 §1 — CSS has the v0.10.43 three triggers (NO .is-open)', (
 });
 
 // =============================================================================
-// §2. CSS — animation has transform: translateY(-4px) → 0 (the v0.10.43 pattern)
+// §2. CSS — animation is OPACITY-ONLY (the v0.10.45 fix that I dropped
+// in v0.11.10 and should NOT have). The transform: translateY animation
+// from v0.10.43 was the ACTUAL cause of the Safari bug — the transform
+// causes a layout reflow mid-animation, and WebKit's :has() loses track
+// of the cursor during the reflow.
 // =============================================================================
 
-describe('v0.11.10 §2 — CSS @keyframes parent-popup-in has transform: translateY (the v0.10.43 pattern)', () => {
-  it('the @keyframes parent-popup-in block contains transform: translateY(-4px) in the from state', () => {
+describe('v0.11.11 §2 — CSS @keyframes parent-popup-in is OPACITY-ONLY (no transform — the v0.10.45 fix)', () => {
+  it('the @keyframes parent-popup-in block contains opacity: 0 in the from state', () => {
     const keyframes = PAGE_TS.match(
       /@keyframes\s+parent-popup-in\s*\{[\s\S]*?\n\}/
     );
     expect(keyframes, '@keyframes parent-popup-in not found in page.ts').not.toBeNull();
-    expect(keyframes![0]).toMatch(/from\s*\{[^}]*transform:\s*translateY\(-4px\)/);
-  });
-
-  it('the @keyframes parent-popup-in block contains transform: translateY(0) in the to state', () => {
-    const keyframes = PAGE_TS.match(
-      /@keyframes\s+parent-popup-in\s*\{[\s\S]*?\n\}/
-    );
-    expect(keyframes).not.toBeNull();
-    expect(keyframes![0]).toMatch(/to\s*\{[^}]*transform:\s*translateY\(0\)/);
-  });
-
-  it('the @keyframes parent-popup-in block contains opacity transitions', () => {
-    const keyframes = PAGE_TS.match(
-      /@keyframes\s+parent-popup-in\s*\{[\s\S]*?\n\}/
-    );
-    expect(keyframes).not.toBeNull();
     expect(keyframes![0]).toMatch(/from\s*\{[^}]*opacity:\s*0/);
+  });
+
+  it('the @keyframes parent-popup-in block contains opacity: 1 in the to state', () => {
+    const keyframes = PAGE_TS.match(
+      /@keyframes\s+parent-popup-in\s*\{[\s\S]*?\n\}/
+    );
+    expect(keyframes).not.toBeNull();
     expect(keyframes![0]).toMatch(/to\s*\{[^}]*opacity:\s*1/);
+  });
+
+  it('the @keyframes parent-popup-in block does NOT use transform (the v0.10.45 fix — was the actual Safari bug)', () => {
+    const keyframes = PAGE_TS.match(
+      /@keyframes\s+parent-popup-in\s*\{[\s\S]*?\n\}/
+    );
+    expect(keyframes).not.toBeNull();
+    expect(keyframes![0]).not.toMatch(/transform/);
   });
 });
 

@@ -8325,17 +8325,15 @@ ${appFooterCss()}
  * With this, hovering all three tabs in quick succession closes
  * the old popup instantly when the cursor leaves — no overlap.
  *
- * v0.11.10 (2026-08-24) — RESTORED the v0.10.43 CSS exactly.
- * The v0.10.44-v0.11.7 JS-based open/close path was the source
- * of the Safari bug (pointerover only fires on cursor MOVEMENT,
- * so when the cursor stops, no new open event arrives and the
- * close timer fires). The v0.10.45 "opacity-only animation" was
- * also reverted — the transform-based animation was NOT actually
- * a reflow bug, it was working fine in v0.10.43 and earlier.
- * The transform: translateY(-4px) → 0 gives the popup a subtle
- * slide-in that matches the rest of the IA-V3 design language.
- * The .is-open CSS trigger is REMOVED — it was added in v0.10.44
- * for the JS-based path and is no longer needed. */
+ * v0.11.11 (2026-08-24) — Animation is OPACITY-ONLY (the v0.10.45
+ * fix that I dropped in v0.11.10 and should NOT have). The
+ * transform: translateY(-4px) → 0 animation from v0.10.43 was
+ * the ACTUAL cause of the Safari bug: the transform causes a
+ * layout reflow mid-animation, and WebKit's :has() loses track
+ * of the cursor during the reflow, so the popup closes mid-show.
+ * The user sees: "popup only shows on cursor move, not on hover."
+ * Opacity-only is paint-only, no reflow, no :has() re-evaluation
+ * race. The slide-in is gone but the popup works correctly. */
 .parent-tab-wrap:hover .parent-popup,
 .parent-tab-wrap:has(.parent-popup:hover) .parent-popup,
 .parent-tab-wrap:focus-within .parent-popup {
@@ -8343,8 +8341,8 @@ ${appFooterCss()}
   animation: parent-popup-in 100ms ease-out;
 }
 @keyframes parent-popup-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .parent-tab-wrap:hover .parent-popup,
