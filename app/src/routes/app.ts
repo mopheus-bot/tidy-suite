@@ -54,7 +54,12 @@ import {
 // either delete the file or repurpose the catalog for a
 // different surface (e.g. a settings-page "configure your
 // workspace" panel).
-import { renderProcessFlows } from '../lib/dashboard-process-flows';
+// Playbook-relocation (2026-08-24) — the Tidy playbook moved
+// from the dashboard to its own page at /app/getting-started.
+// renderProcessFlows now lives in routes/app-getting-started.ts;
+// the import here is gone. Re-add it to restore the dashboard
+// playbook section.
+
 import {
   getNumbersWidget,
   getBidsByStatusWidget,
@@ -366,7 +371,6 @@ export function renderEditBar(canEdit: boolean, isEditMode: boolean): string {
 
 function renderDashboardV2({
   user, orgs, trial, widgetRowHtml,
-  processFlowsHtml,
   onboardingState, autoMarkedSent, hasCustomers, hasProspects, hasPdf, tier, currentPath,
   canEdit, isEditMode, layout, verifyToast,
 }: {
@@ -374,7 +378,6 @@ function renderDashboardV2({
   orgs: OrgSummary[];
   trial?: import('../lib/page').TrialState;
   widgetRowHtml: string;
-  processFlowsHtml: string;
   onboardingState: OnboardingState;
   autoMarkedSent: boolean;
   hasCustomers: boolean;
@@ -570,11 +573,14 @@ function renderDashboardV2({
           ${renderEditBar(canEdit, isEditMode)}
           ${widgetRowHtml}
         </section>
-
-        <section class="dash-section" aria-labelledby="dash-flows-heading">
-          <h2 id="dash-flows-heading" class="dash-section-heading">The Tidy playbook</h2>
-          ${processFlowsHtml}
-        </section>
+        <!-- Playbook-relocation (2026-08-24) — the Tidy playbook
+             used to render here, between the widget grid and the
+             page foot. It moved to its own page at
+             /app/getting-started (see routes/app-getting-started.ts
+             + the new "Getting Started" parent tab in
+             lib/page.ts:PARENT_TABS). The dashboard is now a
+             curated widget-only view; the playbook is operator-
+             onboarding content, not daily work. -->
       </div>
     </div>
 
@@ -4736,19 +4742,18 @@ app.get('/', async (c) => {
     };
     const widgetRowHtml = renderDashboardWidgets(allData, tier, layout, isEditMode);
 
-    // PR 3 — process flows row (persistent, all 4 stages, no
-    // visibility predicates). Pure-string renderer; no further
-    // DB work. The 11 feature cards (FEATURE_CARDS) were killed
-    // in the dashboard refresh 2026-08-12 — the footer
-    // (renderAppFooter in the shell) is the sole "Jump to a
-    // list" surface now.
-    const processFlowsHtml = renderProcessFlows(tier);
+    // Playbook-relocation (2026-08-24) — the Tidy playbook moved
+    // off the dashboard to its own page at /app/getting-started
+    // (see routes/app-getting-started.ts). The processFlowsHtml
+    // param + the renderProcessFlows() call here are gone; the
+    // playbook renders on its own page now. To revert: restore
+    // the import above + the call + the <section> in
+    // renderDashboardV2.
 
     return c.html(
       renderDashboardV2({
         user, orgs: orgs as OrgSummary[], trial,
         widgetRowHtml,
-        processFlowsHtml,
         onboardingState, autoMarkedSent,
         hasCustomers, hasProspects, hasPdf,
         tier,

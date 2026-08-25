@@ -169,16 +169,22 @@ describe('renderShell — topbar V3 (IA-V3 PR-A, 2026-08-14)', () => {
     currentPath,
   });
 
-  it('PARENT_TABS has exactly 4 items: Dashboard, Prospects, Customers, Team', () => {
-    expect(PARENT_TABS).toHaveLength(4);
+  it('PARENT_TABS has exactly 5 items: Getting Started, Dashboard, Prospects, Customers, Team', () => {
+    // Playbook-relocation (2026-08-24) — the Tidy playbook moved
+    // off the dashboard to its own page at /app/getting-started
+    // (see routes/app-getting-started.ts). The new "Getting Started"
+    // tab is the first parent tab (left of Dashboard), no hover-
+    // popup (single destination).
+    expect(PARENT_TABS).toHaveLength(5);
     expect(PARENT_TABS.map((t) => t.label)).toEqual([
-      'Dashboard', 'Prospects', 'Customers', 'Team',
+      'Getting Started', 'Dashboard', 'Prospects', 'Customers', 'Team',
     ]);
   });
 
-  it('renders the 4 parent tabs in the .parent-tabs nav', () => {
+  it('renders the 5 parent tabs in the .parent-tabs nav', () => {
     const html = renderShell(baseOpts('/app/prospects'));
     expect(html).toContain('class="parent-tabs"');
+    expect(html).toContain('href="/app/getting-started"');
     expect(html).toContain('href="/app"');
     expect(html).toContain('href="/app/prospects"');
     expect(html).toContain('href="/app/customers"');
