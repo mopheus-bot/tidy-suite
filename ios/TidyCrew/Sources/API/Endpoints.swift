@@ -303,7 +303,7 @@ enum Endpoint {
             return try encoder.encode(["email": email, "password": password, "name": name])
         case .signOut, .getSession, .me, .activeOrg, .verifyCrewMagicLink,
              .scheduleEntries, .buildings, .buildingMeasurements, .scanPhotos, .deleteScanPhoto,
-             .officeDraftBids, .verifyTwoFactor:
+             .officeDraftBids:
             return nil
         case .createBuilding(let name, let address, let segment, let notes):
             // Maps to the backend's CreateBuildingBody shape:

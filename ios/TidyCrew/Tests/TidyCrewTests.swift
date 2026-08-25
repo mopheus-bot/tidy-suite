@@ -104,6 +104,26 @@ final class TidyCrewTests: XCTestCase {
         XCTAssertFalse(endpoint.requiresAuth)
     }
 
+    // 2026-08-25 — H1c.hotfix4 hotfix. The Endpoint.body() switch
+    // has a `return nil` arm for a long list of GET-like cases.
+    // verifyTwoFactor was first added to that arm (because it's
+    // a POST to a /app/... wrapper that doesn't need body in the
+    // HTTP sense), but then a LATER arm explicitly encodes
+    // `{"code": code}`. Swift's switch picks the FIRST match, so
+    // body() was always returning nil — the iOS app posted with
+    // no body, the server's wrapper correctly returned 400
+    // "Body must be valid JSON." This test pins the body
+    // (non-nil + valid JSON + contains the code) so the same
+    // duplication can't sneak back in.
+    func test_verifyTwoFactor_body_is_encoded_with_code() throws {
+        let endpoint = Endpoint.verifyTwoFactor(code: "123456")
+        let body = try endpoint.body()
+        XCTAssertNotNil(body, "body must be encoded — first match in the switch won the return nil arm")
+        // Decode the body to confirm it's valid JSON + has the code.
+        let parsed = try JSONSerialization.jsonObject(with: body!) as? [String: Any]
+        XCTAssertEqual(parsed?["code"] as? String, "123456")
+    }
+
     func test_buildings_endpoint_no_filter() {
         let endpoint = Endpoint.buildings(customerId: nil, prospectId: nil)
         XCTAssertEqual(endpoint.path, "/api/buildings")
