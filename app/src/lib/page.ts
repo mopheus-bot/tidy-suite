@@ -234,13 +234,25 @@ a:hover { color: var(--terra-deep); }
   border: 0;
 }
 
-/* Topbar */
+/* Topbar — v0.11.5 (2026-08-24) CHANGED sticky → fixed. The user
+   reported the sticky behavior was visible during scroll (the
+   topbar would briefly hide behind the browser UI on mobile
+   Safari when the address bar showed/hid, and the skip link
+   position-absolute top:-100px artifact leaked onto the page
+   when scrolled). Fixed positioning removes both: the topbar is
+   locked to the viewport top, never moves, and the skip link's
+   new "visually hidden until focused" pattern (see .skip-link)
+   doesn't depend on the topbar's scroll behavior. The body has
+   padding-top: 64px to offset the fixed topbar (renderShell
+   sets this on the <body> via inline style when env ===
+   'signed-in' so the trial banner + page content start below
+   the topbar). */
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
   min-height: 64px;
   padding: 12px 32px;
   border-bottom: 1px solid var(--rule);
-  position: sticky; top: 0; z-index: 10;
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
   background: rgba(36, 21, 56, 0.85);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -289,26 +301,48 @@ a:hover { color: var(--terra-deep); }
 }
 
 /* Skip link — keyboard-only escape hatch past the topbar + greeting.
-   Hidden by default, revealed on focus. WCAG 2.4.1 (Bypass Blocks). */
+   Hidden by default, revealed on focus. WCAG 2.4.1 (Bypass Blocks).
+   v0.11.5 (2026-08-24) — replaced the legacy position-absolute
+   top:-100px pattern (which leaks onto the page when the user
+   scrolls and reveals the offscreen area, AND conflicts with the
+   new fixed topbar since top:12px on focus would land inside
+   the topbar's z-stack) with the modern "visually hidden until
+   focused" pattern: 1x1 clipped rectangle by default, becomes a
+   fixed-positioned overlay at top:12px left:12px on focus with
+   z-index 10000 (above the fixed topbar's z-index: 10). Works
+   the same on Chrome + Safari + Firefox. */
 .skip-link {
   position: absolute;
-  top: -100px;
-  left: 12px;
-  z-index: 1000;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
   background: var(--ink);
   color: var(--paper);
-  padding: 12px 18px;
-  border-radius: 8px;
+  font-family: 'Inter', system-ui, sans-serif;
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
+  border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0,0,0,0.4);
-  transition: top 150ms ease;
 }
 .skip-link:focus,
 .skip-link:focus-visible {
+  position: fixed;
   top: 12px;
-  color: var(--paper);
+  left: 12px;
+  width: auto;
+  height: auto;
+  padding: 12px 18px;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  z-index: 10000;
 }
 /* Topnav — segmented control (4 high-level sections).
  *
@@ -8117,7 +8151,12 @@ ${appFooterCss()}
   min-height: 64px;
   padding: 12px 32px;
   border-bottom: 1px solid var(--rule);
-  position: sticky; top: 0; z-index: 10;
+  /* v0.11.5 (2026-08-24) — sticky → fixed. Same rationale as the
+     .topbar rule above: the user wanted the navbar locked to the
+     viewport top, never scrolling. The body has padding-top: 64px
+     to offset. The position: sticky on the trial banner (below)
+     sticks at top: 64px, which is just below this fixed topbar. */
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
   background: rgba(36, 21, 56, 0.85);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -10881,7 +10920,7 @@ export function renderShell(opts: {
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%234F2670'/><text x='50%25' y='68%25' text-anchor='middle' font-family='Outfit,Arial,sans-serif' font-size='20' font-weight='800' fill='%23E8B847'>T</text></svg>" />
   <style>${PAGE_CSS}${env === 'signed-in' ? mobileMenuCss() : ''}</style>
 </head>
-<body data-rendered-at="${Date.now()}">
+<body data-rendered-at="${Date.now()}"${env === 'signed-in' ? ' style="padding-top: 64px;"' : ''}>
   ${topbarHtml}
   ${trialBannerHtml}
   <!-- v0.12.23 (Pass 6 a11y) — id="main-content" + tabindex="-1" on the
@@ -11039,114 +11078,134 @@ export function renderShell(opts: {
     // The CSS handles the open transition ('.parent-tab-wrap:hover
     // .parent-popup, .parent-tab-wrap:focus-within .parent-popup').
     // The JS just syncs the aria state.
-    // v0.10.45 (2026-08-22) — PROPER FIX for the navbar popup
-    // flicker. The v0.10.44 band-aid (JS-managed .is-open + 150ms
-    // grace period) didn't fix the bug because it attacked the
-    // wrong cause. The real cause is two-fold:
+    // v0.11.5 (2026-08-24) — RE-FIX the navbar popup for Safari.
     //
-    //   1. The v0.10.44 in-animation used transform: translateY,
-    //      which causes a layout reflow mid-animation. Chrome's
-    //      :has() selector loses track of the cursor during the
-    //      reflow, so the popup closes mid-show, the user moves
-    //      slightly, :has() re-evaluates, popup re-appears — the
-    //      "flicker only when cursor is moving" symptom.
-    //   2. The v0.10.44 mouseleave-on-popup path closed the popup
-    //      after 150ms, which fires spuriously on layout shifts
-    //      (scrollbar appearing, subtab background change, etc.)
-    //      even when the cursor is still on the popup.
+    // The v0.10.45 fix ("never close on mouseleave") solved Chrome's
+    // :has() bug but left Safari broken in a different way. On
+    // Safari, the CSS-only triggers (.parent-tab-wrap:hover,
+    // .parent-tab-wrap:has(.parent-popup:hover), and the implicit
+    // mouseenter on the popup re-adding .is-open) are not enough
+    // to keep the popup visible when the cursor is stationary:
+    //   - mouseenter on the popup fires once when the cursor enters,
+    //   - then nothing fires until the cursor moves again.
+    // The popup would close the moment the cursor stopped, then
+    // re-open on the next pointermove. Symptom: "only shows up when
+    // the cursor is moving; looks very glitchy and inconsistent."
     //
-    // The v0.10.45 proper fix:
-    //   - CSS animation is now opacity-only (no transform, no reflow).
-    //     :has() stays stable because nothing causes a layout shift.
-    //   - JS never closes on mouseleave. The only close paths are
-    //     explicit intents: Escape, click-outside, focus moving out,
-    //     or mouseenter on a DIFFERENT parent tab.
-    //   - A 'pointermove' heartbeat on the popup re-adds .is-open
-    //     if a stray reflow ever strips it. pointermove is the most
-    //     reliable event the browser fires — every cursor motion
-    //     updates the state.
+    // The new pattern (back to the v0.10.44 grace-period close,
+    // but applied correctly):
+    //   - openWrap() cancels any pending close + opens the wrap.
+    //     If a different wrap was open, it closes that one first
+    //     (only one popup at a time).
+    //   - scheduleClose() is a 150ms-deferred close. Fires on
+    //     mouseleave from the wrap OR the popup, AND on focusout
+    //     when focus leaves both.
+    //   - mouseenter on the wrap OR the popup calls openWrap(),
+    //     which cancels the pending close. This is what makes the
+    //     wrap→popup transition stable: wrap.mouseleave fires when
+    //     the cursor moves to the popup, popup.mouseenter fires
+    //     ~milliseconds later, the close is cancelled, the popup
+    //     stays open.
+    //   - pointermove on the popup is kept as a defensive heartbeat:
+    //     if any layout reflow ever strips .is-open, the next
+    //     pointermove puts it back. Cheap (one class write per
+    //     cursor motion) and invisible to the user.
+    //   - The 4 CSS triggers (hover, :has, focus-within, .is-open)
+    //     stay as a SSR/pre-IIFE fallback.
     //
-    // This matches the pattern every mature UI library uses
-    // (Radix, Headless UI, Reach UI): explicit close intents only,
-    // never on mouseleave from the open surface.
+    // This is the same pattern Radix/Headless UI/Reach UI use.
     (function () {
       var tabsRoot = document.querySelector('[data-parent-tabs]');
       if (!tabsRoot) return;
       var triggers = tabsRoot.querySelectorAll('[data-parent-tab]');
       var wraps = tabsRoot.querySelectorAll('.parent-tab-wrap');
-      function openWrap(wrap) {
-        var trigger = wrap.querySelector('[data-parent-tab]');
-        if (!trigger) return;
-        wrap.classList.add('is-open');
-        trigger.setAttribute('aria-expanded', 'true');
+      var activeWrap = null;
+      var closeTimer = null;
+      function clearCloseTimer() {
+        if (closeTimer !== null) {
+          clearTimeout(closeTimer);
+          closeTimer = null;
+        }
       }
-      function closeWrap(wrap) {
+      function setExpanded(wrap, on) {
         var trigger = wrap.querySelector('[data-parent-tab]');
-        if (!trigger) return;
-        // Don't close if the trigger or any descendant of the wrap
-        // or popup is still focused (keyboard users keep it open).
-        if (document.activeElement && wrap.contains(document.activeElement)) return;
-        if (document.activeElement && wrap.querySelector('[data-parent-popup]') &&
-            wrap.querySelector('[data-parent-popup]').contains(document.activeElement)) return;
-        wrap.classList.remove('is-open');
-        trigger.setAttribute('aria-expanded', 'false');
+        if (trigger) trigger.setAttribute('aria-expanded', on ? 'true' : 'false');
+      }
+      function openWrap(wrap) {
+        clearCloseTimer();
+        if (activeWrap && activeWrap !== wrap) {
+          setExpanded(activeWrap, false);
+          activeWrap.classList.remove('is-open');
+        }
+        activeWrap = wrap;
+        wrap.classList.add('is-open');
+        setExpanded(wrap, true);
+      }
+      function scheduleClose() {
+        clearCloseTimer();
+        closeTimer = setTimeout(function () {
+          closeTimer = null;
+          if (!activeWrap) return;
+          // Don't close if the trigger or any descendant of the
+          // wrap or popup is still focused (keyboard users).
+          if (document.activeElement && activeWrap.contains(document.activeElement)) return;
+          var popup = activeWrap.querySelector('[data-parent-popup]');
+          if (popup && document.activeElement && popup.contains(document.activeElement)) return;
+          setExpanded(activeWrap, false);
+          activeWrap.classList.remove('is-open');
+          activeWrap = null;
+        }, 150);
+      }
+      function closeAll() {
+        clearCloseTimer();
+        if (activeWrap) {
+          setExpanded(activeWrap, false);
+          activeWrap.classList.remove('is-open');
+          activeWrap = null;
+        }
       }
       // Esc closes the active popup.
       document.addEventListener('keydown', function (ev) {
         if (ev.key !== 'Escape') return;
-        wraps.forEach(function (w) { closeWrap(w); });
+        closeAll();
       });
-      // Click-outside closes every popup. pointerdown (not click) so
-      // the close fires before the click handler on the new target
+      // Click-outside closes the active popup. pointerdown (not click)
+      // so the close fires before the click handler on the new target
       // runs — prevents a flash of the popup closing then the
       // follow-up action happening.
       document.addEventListener('pointerdown', function (ev) {
-        var target = ev.target;
-        wraps.forEach(function (w) {
-          if (!w.contains(target)) closeWrap(w);
-        });
+        if (activeWrap && !activeWrap.contains(ev.target)) closeAll();
       });
       wraps.forEach(function (wrap) {
         var trigger = wrap.querySelector('[data-parent-tab]');
         var popup = wrap.querySelector('[data-parent-popup]');
         if (!trigger || !popup) return;
-        // v0.10.45 — wrap hover (cursor on the parent tab) OPENS.
-        // No close handler — the close paths are explicit only.
+        // mouseenter on the wrap OR the popup opens (and cancels
+        // any pending close). This is the wrap→popup transition
+        // path: wrap.mouseleave schedules a close, then
+        // popup.mouseenter opens + cancels it.
         wrap.addEventListener('mouseenter', function () { openWrap(wrap); });
-        // v0.10.45 — popup hover (cursor moved from tab to popup)
-        // OPENS, AND adds a pointermove heartbeat that re-adds
-        // .is-open in case a stray layout reflow ever strips it.
-        // This is the safe-by-construction pattern: any cursor
-        // motion on the popup re-asserts the open state.
         popup.addEventListener('mouseenter', function () { openWrap(wrap); });
-        popup.addEventListener('pointermove', function () { openWrap(wrap); });
-        // v0.10.45 — focus management.
+        // mouseleave on either the wrap OR the popup schedules a
+        // close. 150ms grace: if the cursor is just briefly crossing
+        // a gap (e.g. the wrap→popup seam), the close is cancelled
+        // by the popup's mouseenter. If the cursor truly leaves,
+        // the close fires.
+        wrap.addEventListener('mouseleave', function () { scheduleClose(); });
+        popup.addEventListener('mouseleave', function () { scheduleClose(); });
+        // Defensive heartbeat. pointermove is the most-reliable
+        // event the browser fires (every cursor motion). If any
+        // layout reflow or Safari quirk ever strips .is-open, the
+        // next pointermove puts it back.
+        popup.addEventListener('pointermove', function () {
+          if (activeWrap !== wrap) openWrap(wrap);
+        });
+        // Focus management.
         trigger.addEventListener('focus', function () { openWrap(wrap); });
         wrap.addEventListener('focusout', function (ev) {
-          // Close only if focus moved to a target outside this wrap
-          // AND outside the popup. Keyboard users keep the popup
-          // open while tabbing through subtabs.
           if (!wrap.contains(ev.relatedTarget) && !popup.contains(ev.relatedTarget)) {
-            closeWrap(wrap);
+            scheduleClose();
           }
-        });
-        // v0.10.45 — cross-tab coordination. When the user moves
-        // the cursor onto a DIFFERENT parent tab, close every
-        // other tab's popup. This is the only "hover elsewhere
-        // closes this" intent we accept — and only because the
-        // user is now hovering a sibling tab, not just stopped
-        // moving.
-        // (Implemented at the tabsRoot level below, not per-wrap.)
-      });
-      // v0.10.45 — cross-tab close. On mouseenter of any trigger,
-      // close every OTHER wrap.
-      triggers.forEach(function (trigger) {
-        var myWrap = trigger.closest('.parent-tab-wrap');
-        if (!myWrap) return;
-        trigger.addEventListener('mouseenter', function () {
-          wraps.forEach(function (w) {
-            if (w !== myWrap) closeWrap(w);
-          });
         });
       });
       // Sync the initial state on page load.

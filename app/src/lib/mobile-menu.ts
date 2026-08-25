@@ -29,6 +29,16 @@
  * same arrays the desktop hover-popup uses). Single source of
  * truth — when a subtab is added/removed/renamed in page.ts, the
  * mobile menu updates automatically with no extra work here.
+ *
+ * Playbook-relocation (2026-08-24) — added a top-level
+ * "Getting Started" link ABOVE the 3 expandable category
+ * sections. The new /app/getting-started tab is hover-popup-less
+ * on desktop (single destination) and the user explicitly
+ * asked for it to be reachable from the mobile menu. The
+ * link uses the same .mobile-menu-account-item visual language
+ * (font, padding, hover) so it reads as a peer of the account
+ * links at the bottom, but sits at the TOP of the menu so it's
+ * the first thing the user sees when the menu opens.
  */
 
 import {
@@ -88,6 +98,18 @@ export function renderMobileMenu(): string {
     );
   }).join('');
 
+  // Playbook-relocation (2026-08-24) — top-level "Getting Started"
+  // link. Uses the same .mobile-menu-account-item visual as the
+  // account links at the bottom so it reads as a peer, but the
+  // .top-level modifier bumps the font weight + letter-spacing to
+  // match the .mobile-menu-section-label visual so the user
+  // understands it sits between "the menu header" and "the
+  // categories". Always rendered (not gated on tier).
+  const topLevelHtml =
+    '<a class="mobile-menu-account-item top-level" href="/app/getting-started">' +
+    '<span class="mobile-menu-section-label">Getting Started</span>' +
+    '</a>';
+
   // Account section — mirrors the avatar dropdown (page.ts:9443-9454)
   // but drops "Import data" because per the 2026-08-14 user
   // direction, Import always lives in the dashboard widget (the
@@ -110,6 +132,7 @@ export function renderMobileMenu(): string {
     '<button class="mobile-menu-close" type="button" aria-label="Close menu" data-mobile-menu-close>×</button>' +
     '</div>' +
     '<nav class="mobile-menu-body" aria-label="Main menu sections">' +
+    topLevelHtml +
     sectionsHtml +
     '</nav>' +
     accountHtml +
@@ -384,6 +407,26 @@ export function mobileMenuCss(): string {
 .mobile-menu-account-item.danger { color: var(--danger, #C75A3C); }
 .mobile-menu-account-item.danger:hover {
   background: rgba(199, 90, 60, 0.12);
+}
+/* Playbook-relocation (2026-08-24) — the top-level "Getting
+   Started" link uses the account-item visual but bumps the
+   font weight + letter-spacing to match the .mobile-menu-
+   section-label so the user reads it as a peer of the category
+   sections. Renders above the 3 expandable categories. */
+.mobile-menu-account-item.top-level {
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  color: #4a4458;
+  padding: 10px 20px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--primary, #663399) 20%, transparent);
+}
+.mobile-menu-account-item.top-level:hover,
+.mobile-menu-account-item.top-level:focus-visible {
+  background: color-mix(in srgb, var(--primary, #663399) 8%, transparent);
+  color: var(--ink, #241538);
 }
 
 /* --- Mobile breakpoint: trigger becomes visible, parent tabs hidden --- */
