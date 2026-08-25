@@ -11136,11 +11136,23 @@ export function renderShell(opts: {
         closeTimer = setTimeout(function () {
           closeTimer = null;
           if (!activeWrap) return;
-          // Don't close if the trigger or any descendant of the
-          // wrap or popup is still focused (keyboard users).
-          if (document.activeElement && activeWrap.contains(document.activeElement)) return;
+          // v0.11.7 (2026-08-24) — :hover check (the critical
+          // Safari fix). If the cursor is STILL on the wrap or
+          // popup when the close timer fires, cancel the close.
+          // This is the standard cross-browser way to ask "is
+          // the cursor on this element right now?". Without
+          // this, the popup closes even though the cursor is on
+          // it — because pointerover only fires on cursor
+          // MOVEMENT, so when the cursor stops, no new open event
+          // arrives to keep the close timer reset.
+          if (activeWrap.matches(':hover')) return;
           var popup = activeWrap.querySelector('[data-parent-popup]');
+          if (popup && popup.matches(':hover')) return;
+          // Focus check — keyboard users. If focus is still
+          // inside the wrap or popup, don't close.
+          if (document.activeElement && activeWrap.contains(document.activeElement)) return;
           if (popup && document.activeElement && popup.contains(document.activeElement)) return;
+          // All checks passed — close.
           setExpanded(activeWrap, false);
           activeWrap.classList.remove('is-open');
           activeWrap = null;
@@ -11176,6 +11188,20 @@ export function renderShell(opts: {
       // are the modern standard. mouseover would also work on
       // mouse-only devices but doesn't fire on touch.
       document.addEventListener('pointerover', onPointerMove);
+      // v0.11.7 (2026-08-24) — pointermove heartbeat. While the
+      // cursor is moving on the active wrap, cancel the close
+      // timer. The :hover check in scheduleClose is the primary
+      // defense (it catches the "cursor stops" case); this is the
+      // secondary defense (it keeps the timer reset during
+      // movement so it never fires in the first place). The two
+      // layers together mean the popup stays open as long as
+      // the cursor is on the wrap or popup, regardless of
+      // whether the cursor is moving.
+      document.addEventListener('pointermove', function (ev) {
+        if (activeWrap && activeWrap.matches(':hover')) {
+          clearCloseTimer();
+        }
+      });
       // ---- Esc closes the active popup. ----
       document.addEventListener('keydown', function (ev) {
         if (ev.key !== 'Escape') return;
