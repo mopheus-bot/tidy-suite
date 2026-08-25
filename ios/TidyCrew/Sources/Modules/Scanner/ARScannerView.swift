@@ -217,6 +217,27 @@ class RoomCaptureViewController: UIViewController, RoomCaptureViewDelegate, Room
         // a half-paused state that triggers FigXPCUtilities errors.
         captureView.captureSession.stop(pauseARSession: false)
         // didEndWith will fire and we'll handle the rest from there.
+
+        // v2 M4 iOS Session 4 (2026-08-25) — fallback for the
+        // simulator (no LiDAR). RoomCaptureSession.run() can fail
+        // silently on the simulator: didStartWith never fires and
+        // didEndWith never fires either. Without this fallback, the
+        // user taps Done and nothing happens. After 2 seconds, if
+        // didEndWith hasn't fired, we force-call onComplete(nil)
+        // ourselves so the SwiftUI fullScreenCover dismisses.
+        // On a real device, didEndWith fires within ~100ms so this
+        // timer is a no-op.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self = self else { return }
+            // If we already completed (via didEndWith → completeWithResult),
+            // pendingResult is nil and the flow is finished — do nothing.
+            // Otherwise: the AR session never produced a result, so we
+            // surface nil to the caller. The ScannerTabView handler
+            // treats nil as "discard the scan and dismiss".
+            if self.pendingResult != nil || self.latestRoom != nil { return }
+            // No room captured, no pending result. Force-complete.
+            self.completeWithResult(nil)
+        }
     }
 
     // MARK: - RoomCaptureViewDelegate
