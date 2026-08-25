@@ -121,8 +121,11 @@ describe('v2 M4 iOS Scanner Session 1 — migration journal idx 82', () => {
     entries: Array<{ idx: number; tag: string; when: number; breakpoints?: boolean }>;
   };
 
-  it('journal has 83 entries (idx 0–82)', () => {
-    expect(journal.entries).toHaveLength(83);
+  it('journal has 84 entries (idx 0–83)', () => {
+    // v0.10.48 → 0.11.13 added the v2 M5 Stripe Connect migration
+    // (0084_stripe_connect at idx 83), bumping the total from 83 to
+    // 84. The M4 iOS Scanner entry is still at idx 82.
+    expect(journal.entries).toHaveLength(84);
   });
 
   it('idx 82 entry has tag 0083_building_measurements', () => {

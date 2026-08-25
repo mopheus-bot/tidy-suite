@@ -101,6 +101,11 @@ const ALLOWED_FILES = new Set([
   // "motheus" anti-example so operators know what NOT to type. Same
   // pattern as the app/AGENTS.md allowlist entry above.
   'pay/AGENTS.md',
+  // The v2 M5 Stripe Connect MVP lock-in test (added 2026-08-25)
+  // references the bare typo in a comment that documents the typo-
+  // preflight guard's existing allowlist behavior. Same anti-example
+  // pattern as pay/AGENTS.md.
+  'app/src/__tests__/v2-m5-stripe-connect-mvp.test.ts',
 ]);
 const searchRoot = repoRoot || pwd;
 try {

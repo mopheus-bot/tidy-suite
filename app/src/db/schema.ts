@@ -295,6 +295,55 @@ export const organizations = sqliteTable('organizations', {
   // `lib/stripe-metered.ts::ensureMeteredItem` helper).
   // Null until the org has an active subscription.
   stripeSubscriptionItemId: text('stripe_subscription_item_id'),
+  // v2 M5 Stripe Connect MVP (2026-08-25) — the Stripe Connect
+  // Express account (acct_xxx) for this org. Created via
+  // POST /v1/accounts (type=express) when the org starts the
+  // onboarding flow. Null until the org clicks "Connect Stripe" on
+  // the Billing page. The route layer checks
+  // `stripe_charges_enabled` (not just `stripe_account_id`) to
+  // decide which Stripe account to route customer payments to.
+  // See docs/M5-STRIPE-CONNECT.md §3.1.
+  stripeAccountId: text('stripe_account_id'),
+  // Derived from account.charges_enabled + account.payouts_enabled
+  // + account.details_submitted on every account.updated webhook.
+  // 'pending' = Account Link created but SMB hasn't finished KYC.
+  // 'active' = charges_enabled + payouts_enabled + details_submitted.
+  // 'restricted' = Stripe disabled some capability (KYC review,
+  // compliance hold). The route layer blocks new invoice creation
+  // when status != 'active'.
+  stripeAccountStatus: text('stripe_account_status', {
+    enum: ['pending', 'active', 'restricted', 'disabled'],
+  })
+    .notNull()
+    .default('pending'),
+  // The actual flag the route layer checks. Set on every
+  // account.updated webhook from account.charges_enabled. When 0,
+  // the existing platform-account flow is used as a fallback
+  // (the org hasn't finished Connect onboarding). When 1, the
+  // connected-account flow handles the customer payment.
+  stripeChargesEnabled: integer('stripe_charges_enabled', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+  // From account.payouts_enabled. Surfaced on the Billing page so
+  // the operator knows if their connected account can actually
+  // receive funds. Stripe disables payouts while the SMB is under
+  // review (most common cause: unverified SSN or bank account).
+  stripePayoutsEnabled: integer('stripe_payouts_enabled', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+  // From account.details_submitted. The Account Link flow is
+  // "complete" only when this flips to 1. Distinct from
+  // stripe_charges_enabled because Stripe can mark details
+  // submitted while keeping charges disabled (e.g. the SMB
+  // submitted but Stripe's compliance review is still pending).
+  stripeDetailsSubmitted: integer('stripe_details_submitted', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+  // Unix-ms timestamp of the first account.updated webhook where
+  // stripe_charges_enabled flipped to 1. Surfaced on the Billing
+  // page as "Connected since 2026-08-25" so the operator knows
+  // when the migration to the connected-account flow happened.
+  stripeConnectedAt: integer('stripe_connected_at', { mode: 'timestamp_ms' }),
   // Free-form settings JSON (currency, default price profile, etc.).
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
   // v0.9.1 (§22) — onboarding cadence state. JSON blob:
@@ -421,7 +470,16 @@ export const organizations = sqliteTable('organizations', {
   hubspotDealId: text('hubspot_deal_id'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
-});
+  },
+  (t) => ({
+    // Partial index for the connected-account lookup (webhook
+    // handler resolves event.account → org via this index).
+    // Skipped for orgs that haven't started Connect onboarding.
+    stripeAccountIdx: index('organizations_stripe_account_id_idx').on(
+      t.stripeAccountId
+    ),
+  })
+);
 
 /**
  * A user can be a member of multiple orgs. Each membership has a role.
@@ -669,12 +727,23 @@ export const customers = sqliteTable(
     // customers sets the org's default to the tax rate, then
     // marks each exempt customer here. Migration 0056.
     taxExempt: integer('tax_exempt', { mode: 'boolean' }).notNull().default(false),
+    // v2 M5 Stripe Connect MVP (2026-08-25) — the Stripe Customer
+    // (cus_xxx) on the SMB's CONNECTED account (not the platform).
+    // Created lazily on the first invoice payment for this customer
+    // (the MVP doesn't pre-create). Used by the connected-account
+    // Checkout flow to bind the PaymentIntent's customer field. See
+    // docs/M5-STRIPE-CONNECT.md §3.2.
+    stripeCustomerId: text('stripe_customer_id'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   },
   (t) => ({
     orgIdx: index('customers_org_idx').on(t.orgId),
     zipIdx: index('customers_zip_idx').on(t.orgId, t.zipCode),
+    // Partial index for the connected-account lookup (webhook handler
+    // resolves metadata.tidyCustomerId → stripeCustomerId). Skipped for
+    // customers that haven't been pushed to Stripe yet.
+    stripeCustomerIdx: index('customers_stripe_customer_id_idx').on(t.stripeCustomerId),
   })
 );
 
@@ -1379,6 +1448,45 @@ export const invoices = sqliteTable(
      * as `bids.pdf_r2_key`. v0.8 (week 9).
      */
     pdfR2Key: text('pdf_r2_key'),
+    // v2 M5 Stripe Connect MVP (2026-08-25) — the PaymentIntent
+    // (pi_xxx) on the SMB's connected account. Set when the
+    // customer opens the Checkout Session (POST
+    // /api/billing/invoices/:id/checkout); resolved back to the
+    // invoice via metadata.invoiceId in the webhook. See
+    // docs/M5-STRIPE-CONNECT.md §3.3.
+    stripePaymentIntentId: text('stripe_payment_intent_id'),
+    // The Charge (ch_xxx) on the connected account. Set by the
+    // payment_intent.succeeded webhook (the charge is created when
+    // the PaymentIntent completes). The unique partial index on
+    // stripe_charge_id in the payments table is the canonical
+    // dedup key for connected-account webhook retries.
+    stripeChargeId: text('stripe_charge_id'),
+    // Local mirror of the Stripe state. The MVP uses 4 values
+    // (unpaid → processing → paid/failed). 'refunded' is in the
+    // enum for v1.1 (when the refund flow ships). The
+    // /pay/:invoiceId page reads this column to render the
+    // "Thanks, paid!" banner; the route layer flips it from
+    // 'unpaid' to 'processing' when the Checkout Session is
+    // created and to 'paid' on the webhook.
+    stripePaymentStatus: text('stripe_payment_status', {
+      enum: ['unpaid', 'processing', 'paid', 'failed', 'refunded'],
+    })
+      .notNull()
+      .default('unpaid'),
+    // Unix-ms timestamp from the payment_intent.succeeded webhook.
+    // Distinct from the existing `paidAt` column (which the
+    // platform-account flow sets) so the MVP can run both flows
+    // side-by-side during the deprecation window without
+    // overwriting each other. The /pay/:invoiceId banner reads
+    // either one.
+    stripePaidAt: integer('stripe_paid_at', { mode: 'timestamp_ms' }),
+    // The Stripe processing fee in cents. Set by the
+    // payment_intent.succeeded webhook from
+    // charge.application_fee_amount + charge.balance_transaction.fee
+    // (the breakdown differs for connected vs direct charges). The
+    // invoice detail page shows "Gross: $X / Fee: $Y / Net: $Z" so
+    // the SMB understands the take-home.
+    stripeFeeCents: integer('stripe_fee_cents').notNull().default(0),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   },
@@ -1386,6 +1494,13 @@ export const invoices = sqliteTable(
     orgStatusIdx: index('invoices_org_status_idx').on(t.orgId, t.status),
     orgDueIdx: index('invoices_org_due_idx').on(t.orgId, t.dueDate),
     numberIdx: uniqueIndex('invoices_number_idx').on(t.orgId, t.invoiceNumber),
+    // Partial index for the connected-account PaymentIntent lookup
+    // (webhook handler resolves metadata.invoiceId → invoice via
+    // this index). Skipped for invoices paid via the platform
+    // account (no PaymentIntent is stored on those rows).
+    stripePaymentIntentIdx: index('invoices_stripe_payment_intent_id_idx').on(
+      t.stripePaymentIntentId
+    ),
   })
 );
 
@@ -1421,10 +1536,39 @@ export const payments = sqliteTable(
       .default('pending'),
     method: text('method', { enum: ['card', 'ach', 'wire', 'cash', 'check', 'other'] }),
     paidAt: integer('paid_at', { mode: 'timestamp_ms' }),
+    // v2 M5 Stripe Connect MVP (2026-08-25) — the connected-
+    // account audit-trail fields. See docs/M5-STRIPE-CONNECT.md
+    // §3.5 (the `stripe_payments` table in the spec maps to the
+    // existing `payments` table with these new columns; no new
+    // table was created).
+    stripeChargeId: text('stripe_charge_id'),
+    // Stripe's processing fee for the charge (in cents). Set by
+    // the payment_intent.succeeded webhook from
+    // charge.balance_transaction.fee. The invoice detail page
+    // shows fee + net alongside the gross amount so the SMB
+    // sees the actual take-home.
+    feeCents: integer('fee_cents').notNull().default(0),
+    // amountCents - feeCents. Stored so the reconciliation
+    // export doesn't have to recompute it every page load.
+    netCents: integer('net_cents').notNull().default(0),
+    // The card brand (visa, mastercard, amex, discover, etc.) +
+    // last 4 digits. Set by the payment_intent.succeeded webhook
+    // from charge.payment_method_details.card.{brand, last4}.
+    // Surfaced in the SMB's payment history list.
+    cardBrand: text('card_brand'),
+    cardLast4: text('card_last4'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
   },
   (t) => ({
     invoiceIdx: index('payments_invoice_idx').on(t.invoiceId),
+    // Unique partial index on stripe_charge_id — the canonical
+    // dedup key for connected-account webhook retries. Two webhook
+    // deliveries of the same charge.id will hit the existing-row
+    // check in the handler and skip; the UNIQUE INDEX is a
+    // belt-and-suspenders backstop in case the handler is changed.
+    stripeChargeUniq: uniqueIndex('payments_stripe_charge_id_uniq')
+      .on(t.stripeChargeId)
+      .where(sql`${t.stripeChargeId} IS NOT NULL`),
   })
 );
 

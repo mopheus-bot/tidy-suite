@@ -74,11 +74,11 @@ describe('v4.1 PR-C — schema + migration', () => {
     expect(MIGRATION_0081).toMatch(/CREATE INDEX IF NOT EXISTS migration_requests_email_idx/);
   });
 
-  it('the journal last entry is migration 0083 (the M4 iOS Scanner Session 1 building_measurements + scan_photos tables)', () => {
+  it('the journal last entry is migration 0084 (the M5 Stripe Connect MVP: orgs + customers + invoices + payments columns for connected-account flows)', () => {
     const journalEntries = JSON.parse(JOURNAL).entries;
     const last = journalEntries[journalEntries.length - 1];
-    expect(last.idx).toBe(82);
-    expect(last.tag).toBe('0083_building_measurements');
+    expect(last.idx).toBe(83);
+    expect(last.tag).toBe('0084_stripe_connect');
   });
 });
 
