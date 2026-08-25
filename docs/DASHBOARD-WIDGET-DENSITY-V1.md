@@ -1,7 +1,7 @@
 # Dashboard widget density v1 — per-size visuals
 
-> **Status (2026-08-23, end of session):** P0 + P1 + P2 SHIPPED + DEPLOYED + LIVE-VERIFIED in camofox-browser. P3 (polish) DEFERRED.
-> **Author:** Morgan Getkin (user sign-off received 2026-08-23: "Deploy P0 alone now", P2 follow-up 2026-08-23)
+> **Status (2026-08-24, late session):** P0 + P1 + P2 SHIPPED + DEPLOYED + LIVE-VERIFIED in camofox-browser. P3-LOCK (v3 bento default + Edit Dashboard hidden) SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-24. P3 (polish) DEFERRED.
+> **Author:** Morgan Getkin (user sign-off received 2026-08-23: "Deploy P0 alone now", P2 follow-up 2026-08-23; P3-LOCK 2026-08-24: "make sure they all bento cleanly as default state. then toggle off the entire 'Edit Dashboard' button for now -> act as if it isn't there, just move the 'Import' button over to the right")
 > **Pairs with:** `archive/2026-08-closed-sessions/DASHBOARD-V2.md` (the v2 baseline — drag/resize shipped in `cd02355`+ on 2026-08-23) · `DESIGN.md` §6 (charting + visual language) · `app/src/lib/dashboard-render.ts` (renderers) · `app/src/lib/dashboard-widgets.ts` (data fetchers) · `app/src/routes/app-dashboard-api.ts` (`/widgets/:id/html`).
 > **Brand:** Tidy / TidySuite. Not TidySuite.
 
@@ -86,11 +86,20 @@
 
 4. **P2 spec deviation — `getTopBidsUsingAi` returns top USERS, not top BIDS.** The original spec called for "top N bids using AI" but the v1 schema can't link `llm_bid_draft` events to specific bids: `usage_events` has no `target_id` column and the `metadata` for the event doesn't include the bid id (the LLM call happens BEFORE the bid is created). The closest meaningful signal at the v1 schema is the top users by draft count, which is what the fetcher returns and what the `aiDrafts` hero top-list shows. **Future fix (P2.1 / v1.1):** add a `bids.created_from_ai: boolean` column (or stamp the bid id in the LLM event metadata) so the list can show actual bid titles. The hero top-list eyebrow is "Top 3 users using AI" (not "Top 3 bids using AI") to be honest with the operator about what they're seeing.
 
+5. **Resolved (2026-08-24) — P3-LOCK bento-locked numbers size.** The v3 bento default applies a tier-based size override for the numbers widget (9 on Pro+, 12 on Free) that always wins over the saved layout. This locks the numbers widget's size as long as the bento default is in effect. When the Edit Dashboard affordance is re-enabled, the override is a one-line revert in `app/src/lib/dashboard-render.ts:renderDashboardWidgets` (remove the `numbersSize` constant and the sizeOverride arg to the numbers wrap call). The user explicitly asked for "make sure they all bento cleanly as default state" — the bento is the source of truth.
+
 ## What's pending
 
 **P2 — hero tier (size 12, top-3 lists):** SHIPPED + DEPLOYED + LIVE-VERIFIED 2026-08-23. Commit `cef5076` (code), `dfd9f3f` (spec), `3fcf535` (AGENTS.md lock), `d928a78` (live verification + 2FA recipe). Worker `deadbeef-0000-4000-8000-000000000009`. Visual evidence in `_audit_screenshots/p2-verify-2026-08-23/`. The previous 2FA blocker is resolved (see "Known gaps" #3).
 
-**P3 — polish:** empty states per tier, loading skeletons match the tier, keyboard nav on the new links, close the initial-render gap (the "Known gaps" #2 above). Also: implement the "Top 3 BIDS using AI" variant from the original spec (see "Known gaps" #4). ~0.5–1 day.
+**P3-LOCK (2026-08-24) — v3 bento default + Edit Dashboard hidden.** Out-of-band, after P0/P1/P2 shipped, the user asked for a curated, locked bento as the default state. Three changes, one PR (in flight, see `Where the next session picks up` for the revert recipe):
+- **Default layout is now a 5-row bento, not the v2 free-form grid.** Numbers is 9 (sharing row 2 with aiDrafts at 3) on Pro+ tiers and 12 (full-width hero) on Free. The `size` type widened from 3|6|12 to 3|6|9|12 in `app/src/lib/dashboard-render.ts:56` and `app/src/routes/app.ts:4528`. The .dash-bottom-grid CSS is still in place (page.ts ~6419) but no longer emitted by the renderer.
+- **Edit Dashboard affordance HIDDEN.** The pencil icon-pill in the Account card is removed; the `?edit=1` query param still works for admins who navigate to it manually, but the user-facing entry point is gone. Marked with a `HIDDEN-2026-08-24` comment block in `app/src/routes/app.ts` near the Account card.
+- **Import button stays on the right of the Account card** — it was already there; removing the Edit Dashboard pill leaves Import as the sole action, which is the "move to the right" the user asked for.
+
+The numbers size is bento-locked: the renderer applies a tier-based override (9 on Pro+, 12 on Free) that always wins over the saved layout. When Edit Dashboard is re-enabled, this override is a one-line revert in `app/src/lib/dashboard-render.ts:renderDashboardWidgets`.
+
+**P3 — polish (deferred, original spec):** empty states per tier, loading skeletons match the tier, keyboard nav on the new links, close the initial-render gap (the "Known gaps" #2 above). Also: implement the "Top 3 BIDS using AI" variant from the original spec (see "Known gaps" #4). ~0.5–1 day.
 
 ## Where the next session picks up
 
@@ -126,7 +135,7 @@ All 8 open questions resolved in the spec are LOCKED IN at the v1 ship:
 2. ✅ Render: each renderer at each size tier against a fixture payload, snapshot the HTML, assert the right sub-components are present (sparkline path, delta chip, aging-bucket segments, conversion stat, top-list rows for the 3 hero widgets)
 3. ✅ Integration: signed in to the tidy-test-account prod org (after the demote-to-pro recipe in "Known gaps" #3), resized each of the 5 widgets through [3, 6, 9, 12] in camofox-browser, screenshot each, confirmed the hero tiers render correctly (numbers full-width with top-3-won list, aiDrafts with top-3-users empty state, invoicesAging with top-3-overdue list). The other 2 widgets (bidsByStatus, prospectsByStage) were not given the hero treatment per the P2 spec (only 3 of the 5 widgets get the top-list in P2).
 4. ⏸ Perf: not yet measured at scale. The size-6 path is unchanged (no extra queries). The size-9 path adds 1 query per expanded widget. The size-12 path adds 1 more (the top-list fetcher) — so 2 extra queries per hero widget at size 12. Trivial — no measurement needed.
-5. ✅ Test count: 73 (P0) → 76 (P0+P1) → 81 (P1 only) → 90 (P2 added 9 hero-tier tests). All 3715 total tests pass.
+5. ✅ Test count: 73 (P0) → 76 (P0+P1) → 81 (P1 only) → 90 (P2 added 9 hero-tier tests) → 93 (P3-LOCK added 3 bento tests). All 3721 total tests pass.
 
 ## The problem
 

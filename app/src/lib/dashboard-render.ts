@@ -53,7 +53,7 @@ import type { LayoutShape } from '../routes/app-dashboard-api';
 // body separately.
 // ---------------------------------------------------------------------------
 
-export type WidgetSize = 3 | 6 | 12;
+export type WidgetSize = 3 | 6 | 9 | 12;
 
 export type WidgetShellOpts = {
   id: string;
@@ -1148,17 +1148,24 @@ export function renderDashboardWidgets(
   const hiddenSet = new Set(layout.hiddenWidgets);
 
   // Build a Map<id, size> from the layout. The size is the user's
-  // resize override if it's a valid 3/6/12, otherwise the
+  // resize override if it's a valid 3/6/9/12, otherwise the
   // WIDGET_META default. Filter out unknown ids + the aiDrafts
   // cell on non-AI tiers. If a known widget is missing from the
   // layout, append it with the WIDGET_META size.
-  const byId = new Map<WidgetId, 3 | 6 | 12>();
+  //
+  // P3-LOCK (2026-08-24) — the size type now includes 9 (was 3/6/12
+  // only). The 9-col size is used by the new default bento: numbers
+  // (9) shares row 2 with aiDrafts (3) on Pro+ tiers. The CSS
+  // already supports 9 (`.dash-widget[data-widget-size="9"]`); the
+  // per-widget refresh endpoint already accepts 9. Only this
+  // coercion was lagging.
+  const byId = new Map<WidgetId, 3 | 6 | 9 | 12>();
   for (const w of layout.widgets) {
     if (!(WIDGET_IDS as readonly string[]).includes(w.id)) continue;
     if (w.id === 'aiDrafts' && !aiVisible) continue;
     const meta = WIDGET_META[w.id as WidgetId];
-    const size: 3 | 6 | 12 =
-      (w.size === 3 || w.size === 6 || w.size === 12) ? w.size : meta.size;
+    const size: 3 | 6 | 9 | 12 =
+      (w.size === 3 || w.size === 6 || w.size === 9 || w.size === 12) ? w.size : meta.size;
     byId.set(w.id as WidgetId, size);
   }
   for (const id of WIDGET_IDS) {
@@ -1172,9 +1179,15 @@ export function renderDashboardWidgets(
   // Helper: render a widget's shell, with hidden state.
   // Hidden widgets are omitted in normal mode and rendered as a
   // "click to restore" placeholder in edit mode.
-  const wrap = (id: WidgetId, body: string): string => {
+  //
+  // P3-LOCK (2026-08-24) — accepts an optional size override so
+  // the bento default can give numbers a 12-col hero on Free/
+  // Solo/Business tiers (where aiDrafts is hidden and there's
+  // nothing to share the row with) without writing a separate
+  // DEFAULT_LAYOUT_JSON per tier.
+  const wrap = (id: WidgetId, body: string, sizeOverride?: 3 | 6 | 9 | 12): string => {
     const meta = WIDGET_META[id];
-    const size = byId.get(id)!;
+    const size = sizeOverride ?? byId.get(id)!;
     if (hiddenSet.has(id)) {
       if (isEditMode) {
         return widgetShell({
@@ -1187,50 +1200,58 @@ export function renderDashboardWidgets(
     return widgetShell({ id, size, eyebrow: meta.eyebrow, title: meta.title, body, isEditMode });
   };
 
-  // Row 1: global search (12, full width). The glassmorphic
+  // P3-LOCK (2026-08-24) — the v3 "bento default" structure.
+  // Five .dash-row containers (12-col each), no .dash-bottom-grid.
+  // The previous v2 structure (3 .dash-row + 1 .dash-bottom-grid
+  // with recentActivity spanning 2 rows) is no longer emitted.
+  // The CSS for the bottom-grid is left in place (page.ts
+  // .dash-bottom-grid*) so a future revert is a one-renderer
+  // change, not a CSS rewrite. See the v3 layout sketch in the
+  // DEFAULT_LAYOUT_JSON docstring (dashboard-widgets.ts).
+
+  // Row 1: globalSearch (12, glassmorphic, full width). The
   // search bar lives at the top of the dashboard so the user
   // can search the org without scrolling. It returns no inner
   // data from the per-widget endpoint — the search results
   // come from /app/api/dashboard/search on user input.
   const search = wrap('globalSearch', renderGlobalSearchWidget(data.globalSearch));
 
-  // Row 2: numbers (12, full width).
-  const numbers = wrap('numbers', renderNumbersWidget(data.numbers));
+  // Row 2: numbers + aiDrafts (the bento moment). On Pro+ tiers
+  // (aiVisible) numbers is 9 cols + aiDrafts is 3 cols, sharing
+  // the row. On Free/Solo/Business (no aiDrafts) numbers fills
+  // the full 12 cols as a hero. The size override is per-call
+  // so the layout JSON stays tier-agnostic.
+  const numbersSize: 9 | 12 = aiVisible ? 9 : 12;
+  const numbers = wrap('numbers', renderNumbersWidget(data.numbers), numbersSize);
+  const ai = aiVisible ? wrap('aiDrafts', renderAiDraftsWidget(data.aiDrafts)) : '';
 
-  // Row 3: bidsByStatus (6) + todaySchedule (6).
+  // Row 3: invoicesAging (6) + bidsByStatus (6).
+  const aging = wrap('invoicesAging', renderInvoicesAgingWidget(data.invoicesAging));
   const bids = wrap('bidsByStatus', renderBidsByStatusWidget(data.bidsByStatus));
+
+  // Row 4: prospectsByStage (6) + todaySchedule (6).
+  const prospects = wrap('prospectsByStage', renderProspectsByStageWidget(data.prospectsByStage));
   const schedule = wrap('todaySchedule', renderTodayScheduleWidget(data.todaySchedule));
 
-  // Row 3-4: bottom grid.
-  // - Left: recentActivity spans both rows (6 cols × 2 rows).
-  // - Right: row 3 has aiDrafts (3) + prospectsByStage (3) on
-  //   Pro+ tiers, OR prospectsByStage (6) alone on non-Pro+.
-  //   Row 4 has invoicesAging (6, full right column).
+  // Row 5: recentActivity (12, full width) — the activity log
+  // benefits from the full row at this width: ~10 items on
+  // desktop, all timestamped, all linked. Was 6×2 in the v2
+  // bottom-grid; the full-width treatment is the v3 polish.
   const activity = wrap('recentActivity', renderRecentActivityWidget(data.recentActivity));
-  const prospects = wrap('prospectsByStage', renderProspectsByStageWidget(data.prospectsByStage));
-  const ai = aiVisible ? wrap('aiDrafts', renderAiDraftsWidget(data.aiDrafts)) : '';
-  const aging = wrap('invoicesAging', renderInvoicesAgingWidget(data.invoicesAging));
-
-  const row3Right = aiVisible
-    ? `${ai}${prospects}`
-    : `<div class="dash-prospects-wide">${prospects}</div>`;
-  const row3Class = aiVisible ? 'dash-bottom-grid' : 'dash-bottom-grid dash-bottom-grid-no-ai';
 
   // Phase A v2 — restore tray (only in edit mode + hidden widgets).
+  // With the Edit Dashboard affordance HIDDEN (see app.ts), edit
+  // mode is unreachable from the UI, so the tray is dead code in
+  // the v3 default. Kept for the future revert.
   const tray = isEditMode && layout.hiddenWidgets.length > 0
     ? renderRestoreTray(layout.hiddenWidgets)
     : '';
 
   return `<div class="dash-row">${search}</div>
-    <div class="dash-row">${numbers}</div>
-    <div class="dash-row">${bids}${schedule}</div>
-    <div class="${row3Class}">
-      ${activity}
-      <div class="dash-bottom-grid-right">
-        <div class="dash-bottom-grid-row3">${row3Right}</div>
-        <div class="dash-bottom-grid-row4">${aging}</div>
-      </div>
-    </div>
+    <div class="dash-row">${numbers}${ai}</div>
+    <div class="dash-row">${aging}${bids}</div>
+    <div class="dash-row">${prospects}${schedule}</div>
+    <div class="dash-row">${activity}</div>
     ${tray}`;
 }
 

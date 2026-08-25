@@ -404,12 +404,26 @@ function renderDashboardV2({
               </svg>
               <span>Import Data</span>
             </a>
-            <a class="icon-pill" href="/app?edit=1" aria-label="Edit dashboard layout" title="Edit dashboard layout — drag widgets to reorder, drag the corner to resize">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"/>
-              </svg>
-              <span>Edit Dashboard</span>
-            </a>
+            <!--
+              HIDDEN-2026-08-24 — the Edit Dashboard entry point
+              (the pencil icon-pill) is removed for the v3 bento
+              default. The dashboard is now a curated, locked layout
+              — no drag-reorder, no resize, no add/remove widgets.
+              The underlying ?edit=1 code path, renderEditBar, the
+              resize handles, and the per-widget remove buttons are
+              intentionally left intact so a future revert is a
+              one-paste job. To bring it back:
+                1. Paste the <a class="icon-pill" href="/app?edit=1">…
+                     block here, just before </div> below.
+                2. Revert the renderDashboardWidgets restructure
+                   in app/src/lib/dashboard-render.ts (restore the
+                   .dash-bottom-grid + the 3-row + bottom-grid
+                   v2 structure).
+                3. Revert DEFAULT_LAYOUT_JSON in
+                   app/src/lib/dashboard-widgets.ts.
+              Until then, this button is dead. The Import Data pill
+              above remains the only action on the Account card.
+            -->
           </div>
         </div>
       </div>
@@ -4525,12 +4539,15 @@ app.get('/', async (c) => {
       // in app-dashboard-api.ts does the strict validation; here we
       // just normalize what's already in the row (the row's shape
       // was validated at write-time, so we trust it).
-      const ws: Array<{ id: string; size: 3 | 6 | 12; position: number }> = [];
+      // P3-LOCK (2026-08-24) — size type widened to 3|6|9|12. The
+      // v3 bento default uses 9 for numbers (sharing row 2 with
+      // aiDrafts at 3 on Pro+ tiers).
+      const ws: Array<{ id: string; size: 3 | 6 | 9 | 12; position: number }> = [];
       if (Array.isArray(parsed.widgets)) {
         for (const w of parsed.widgets) {
           if (!w || typeof w !== 'object') continue;
           if (typeof w.id !== 'string') continue;
-          const size = (w.size === 3 || w.size === 6 || w.size === 12) ? w.size : 6;
+          const size = (w.size === 3 || w.size === 6 || w.size === 9 || w.size === 12) ? w.size : 6;
           const position = typeof w.position === 'number' ? w.position : 0;
           ws.push({ id: w.id, size, position });
         }
