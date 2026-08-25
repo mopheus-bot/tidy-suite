@@ -33,6 +33,27 @@
 import Foundation
 import SwiftUI
 
+// MARK: - PendingTwoFactorState
+
+/// The 2FA challenge pending state. Set by `signIn` when better-auth
+/// returns `twoFactorRedirect: true`. Cleared by `verifyTwoFactor` on
+/// success, by `cancelTwoFactor` on cancel, and by `signOut`.
+///
+/// 2026-08-25: added so the iOS app can handle corporate-tier users
+/// (which require 2FA on every sign-in). The SignInView reads this
+/// + shows the challenge form when it's non-nil.
+struct PendingTwoFactorState: Equatable {
+    /// The email the user is signing in as. Display-only — the
+    /// challenge form's API call doesn't need it (better-auth reads
+    /// the `tidy.two_factor` cookie to identify the user).
+    let email: String
+
+    /// The 2FA methods the user has enrolled. For v1, only "totp"
+    /// is supported (per DB-HARDEN.md §1.12). Other methods (e.g.
+    /// "backup-codes") are listed for future expansion.
+    let availableMethods: [String]
+}
+
 @MainActor
 final class AuthManager: ObservableObject {
     // MARK: - Published state
@@ -60,6 +81,21 @@ final class AuthManager: ObservableObject {
     /// Last error from a sign-in attempt (cleared on next attempt).
     /// Used to surface user-facing messages on the SignInView.
     @Published var lastError: String?
+
+    /// 2FA pending state. Set when signIn returns
+    /// `{ twoFactorRedirect: true, ... }` — the user has to enter
+    /// a 6-digit TOTP code at /app/2fa-challenge before the session
+    /// is created. Nil when the flow is complete (signed in OR
+    /// signed out OR 2FA cancelled).
+    ///
+    /// Added 2026-08-25 (H1c.hotfix4 follow-on) — the iOS app had
+    /// no 2FA flow at all before this, so corporate-tier users
+    /// couldn't sign in. AuthManager.signIn now sets this instead
+    /// of throwing when it sees twoFactorRedirect. SignInView
+    /// reads it to swap to the challenge screen. ContentView
+    /// doesn't gate on it (isSignedIn stays false until the
+    /// TOTP is verified).
+    @Published var pendingTwoFactor: PendingTwoFactorState?
 
     // MARK: - Init
 
@@ -112,20 +148,81 @@ final class AuthManager: ObservableObject {
     /// Sign in with email + password (the office/owner flow).
     /// On success, calls /api/me + /api/orgs/active to populate
     /// user/org/role. Throws on failure (caller surfaces in the UI).
+    ///
+    /// 2FA branch (2026-08-25): when the user has 2FA enabled,
+    /// better-auth returns 200 + `{ twoFactorRedirect: true,
+    /// twoFactorMethods: ["totp"] }` + sets the `tidy.two_factor`
+    /// cookie (no session cookie yet). The iOS app then needs to
+    /// POST the 6-digit TOTP code to /app/2fa-challenge/verify
+    /// (the wrapper that forwards Origin for non-browser clients
+    /// like iOS URLSession) to complete the sign-in. The app sets
+    /// `pendingTwoFactor` instead of `isSignedIn = true`, and the
+    /// `SignInView` swaps to the challenge form.
     func signIn(email: String, password: String) async throws {
         isLoading = true
         defer { isLoading = false }
         lastError = nil
+        pendingTwoFactor = nil
         do {
-            // The sign-in endpoint returns an AuthResponse shape
-            // but the actual user/org are loaded separately.
-            _ = try await TidyAPIClient.shared.send(.signInEmail(email: email, password: password), as: AuthResponse.self)
-            // Now load the session.
+            let response = try await TidyAPIClient.shared.send(
+                .signInEmail(email: email, password: password),
+                as: AuthResponse.self
+            )
+            if response.twoFactorRedirect == true {
+                // 2FA required — set the pending state, DON'T call
+                // loadSessionAfterAuth (no session cookie yet).
+                // The SignInView reads pendingTwoFactor to swap to
+                // the challenge form.
+                let methods = response.twoFactorMethods ?? ["totp"]
+                pendingTwoFactor = PendingTwoFactorState(
+                    email: email,
+                    availableMethods: methods
+                )
+                return
+            }
+            // Normal sign-in — load the session.
             try await loadSessionAfterAuth()
         } catch let error as APIError {
             lastError = error.message ?? error.error
             throw error
         }
+    }
+
+    /// Verify the 6-digit TOTP code entered by the user. Called
+    /// from the challenge view's submit handler. On success, the
+    /// wrapper sets the session cookie + returns 200; the
+    /// iOS app then calls loadSessionAfterAuth like a normal
+    /// sign-in to populate user/org/role.
+    ///
+    /// 2026-08-25: posted to /app/2fa-challenge/verify (the new
+    /// wrapper that forwards Origin), NOT the better-auth direct
+    /// endpoint. iOS URLSession doesn't send Origin by default;
+    /// the direct endpoint returns 403 MISSING_OR_NULL_ORIGIN.
+    func verifyTwoFactor(code: String) async throws {
+        isLoading = true
+        defer { isLoading = false }
+        lastError = nil
+        do {
+            _ = try await TidyAPIClient.shared.send(
+                .verifyTwoFactor(code: code),
+                as: AuthResponse.self
+            )
+            // Code verified. Drop the pending state + load the
+            // session.
+            pendingTwoFactor = nil
+            try await loadSessionAfterAuth()
+        } catch let error as APIError {
+            lastError = error.message ?? error.error
+            throw error
+        }
+    }
+
+    /// Cancel the 2FA flow (user clicks "Use a different account"
+    /// or "Cancel" on the challenge view). Clears the pending
+    /// state so SignInView swaps back to the password form.
+    func cancelTwoFactor() {
+        pendingTwoFactor = nil
+        lastError = nil
     }
 
     /// Create an account with email + password + name (the
@@ -209,6 +306,9 @@ final class AuthManager: ObservableObject {
         self.org = nil
         self.role = nil
         self.isSignedIn = false
+        // Also clear the 2FA pending state — if the user was
+        // mid-2FA when they sign out (rare, but possible).
+        self.pendingTwoFactor = nil
     }
 
     // MARK: - Private helpers

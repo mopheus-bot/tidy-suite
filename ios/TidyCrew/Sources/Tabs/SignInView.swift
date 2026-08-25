@@ -59,8 +59,19 @@ struct SignInView: View {
 
             ScrollView {
                 VStack(spacing: 32) {
-                    headerSection
-                    cardSection
+                    // 2FA branch (2026-08-25): when signIn returns
+                    // { twoFactorRedirect: true, ... }, swap the
+                    // card body to the challenge view. The user
+                    // submits the 6-digit TOTP code; on success,
+                    // AuthManager sets isSignedIn = true and the
+                    // root view (ContentView) swaps to the main
+                    // tab navigation.
+                    if auth.pendingTwoFactor != nil {
+                        twoFactorSection
+                    } else {
+                        headerSection
+                        cardSection
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 48)
@@ -69,6 +80,19 @@ struct SignInView: View {
         .sheet(isPresented: $showingSignUp) {
             signUpSheet
         }
+    }
+
+    // 2FA challenge card — wraps TwoFactorChallengeView in the
+    // same card chrome (white bg, 20px radius, shadow) as the
+    // main sign-in card for visual consistency.
+    private var twoFactorSection: some View {
+        VStack(spacing: 0) {
+            TwoFactorChallengeView()
+        }
+        .padding(24)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .shadow(color: Color.black.opacity(0.15), radius: 20, x: 0, y: 8)
     }
 
     // MARK: - Header

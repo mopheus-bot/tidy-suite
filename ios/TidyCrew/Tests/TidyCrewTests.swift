@@ -88,6 +88,22 @@ final class TidyCrewTests: XCTestCase {
         XCTAssertTrue(endpoint.path.contains("1700003600000"))
     }
 
+    // 2026-08-25 — H1c.hotfix4 follow-on. The verifyTwoFactor endpoint
+    // points at the server-side wrapper that forwards Origin for
+    // non-browser clients (the direct /api/auth/two-factor/verify-totp
+    // returns 403 MISSING_OR_NULL_ORIGIN when iOS URLSession doesn't
+    // send the header). This test pins the URL so a future refactor
+    // can't silently regress to the broken direct endpoint.
+    func test_verifyTwoFactor_endpoint_targets_wrapper() {
+        let endpoint = Endpoint.verifyTwoFactor(code: "123456")
+        XCTAssertEqual(endpoint.method, "POST")
+        XCTAssertEqual(endpoint.path, "/app/2fa-challenge/verify")
+        // Regression guard: must NOT point at the better-auth
+        // direct endpoint (which 403s on iOS URLSession).
+        XCTAssertNotEqual(endpoint.path, "/api/auth/two-factor/verify-totp")
+        XCTAssertFalse(endpoint.requiresAuth)
+    }
+
     func test_buildings_endpoint_no_filter() {
         let endpoint = Endpoint.buildings(customerId: nil, prospectId: nil)
         XCTAssertEqual(endpoint.path, "/api/buildings")

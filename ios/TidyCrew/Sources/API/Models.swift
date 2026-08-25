@@ -95,13 +95,28 @@ struct MeResponse: Codable {
 }
 
 /// /api/auth/sign-in/email + /api/auth/sign-up/email response.
-/// Better-auth returns `{ redirect, token, url, user }`. We only
-/// use the `redirect` flag + the implicit cookie set.
+/// Better-auth returns `{ redirect, token, url, user }` on success,
+/// OR `{ twoFactorRedirect: true, twoFactorMethods: ["totp"] }` when
+/// the user has 2FA enabled and the credentials are valid (no
+/// session cookie yet — the user has to verify a TOTP code at
+/// /app/2fa-challenge before the session is created).
+///
+/// The 2FA branch was added 2026-08-25 (H1c.hotfix4 follow-on) when
+/// we realized the iOS app was missing the 2FA flow entirely —
+/// the AuthResponse decoder silently ignored `twoFactorRedirect`
+/// and the app would land on /api/me → 401, showing the user
+/// "No active session" with no way to recover.
 struct AuthResponse: Codable {
     let redirect: Bool?
     let token: String?
     let url: String?
     let user: User?
+    // 2FA branch — present when better-auth's twoFactor plugin
+    // intercepts the credential sign-in. The cookie
+    // `tidy.two_factor` is set in the same response; the
+    // /app/2fa-challenge handler reads it + verifies the TOTP.
+    let twoFactorRedirect: Bool?
+    let twoFactorMethods: [String]?
 }
 
 /// /api/orgs/active response.
