@@ -96,6 +96,11 @@ const ALLOWED_FILES = new Set([
   'docs/INDEX.md',
   'docs/M3.5-FIELD-OPS.md',
   'docs/FUTURE-WORK.md',
+  // The pay/ sub-project's AGENTS.md (added 2026-08-25) documents the
+  // same m-o-p-h-e-u-s rule as app/AGENTS.md — including the bare
+  // "motheus" anti-example so operators know what NOT to type. Same
+  // pattern as the app/AGENTS.md allowlist entry above.
+  'pay/AGENTS.md',
 ]);
 const searchRoot = repoRoot || pwd;
 try {

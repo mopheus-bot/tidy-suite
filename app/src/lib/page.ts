@@ -264,9 +264,42 @@ a:hover { color: var(--terra-deep); }
    * the popup above all page content while staying below the
    * dialog/modal layer at z-index 10000. */
   position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
+  /* v0.11.13 (2026-08-25) — backdrop-filter moved OFF the topbar
+   * onto a ::before pseudo-element. The original v0.11.12 fix
+   * (position: absolute → position: fixed on .parent-popup) was
+   * INCOMPLETE: position: fixed on a DOM descendant of a
+   * backdrop-filter ancestor does NOT escape the compositing trap.
+   * In Safari, the topbar's backdrop-filter creates a compositing
+   * layer that traps ALL descendants — including position: fixed
+   * children — inside its visual bounds. The popup was rendered
+   * but painted under the page content the moment it extended below
+   * the 64px topbar height. The fix is to move the backdrop-filter
+   * to .topbar::before, which is a pseudo-child of the topbar and
+   * is NOT an ancestor of the popup. The popup's containing block
+   * walk (popup → .parent-tab-wrap → .parent-tabs → .topbar-left
+   * → .topbar → body) finds no backdrop-filter ancestor, so
+   * position: fixed resolves to the viewport and the popup is
+   * composited on its own layer. The visual is identical to the
+   * old topbar (dark purple translucent + 8px blur of content
+   * behind) — the ::before fills the topbar's box (absolute, inset
+   * 0) and z-index: -1 paints it behind the topbar's children.
+   *
+   * This is the real fix that the 2026-08-24 lock entry predicted
+   * ("position: fixed on the popup too — escapes to the root
+   * compositing context") but which position: fixed alone cannot
+   * deliver when the popup is still a DOM descendant of the
+   * backdrop-filter element. */
+  background: transparent;
+}
+.topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: rgba(36, 21, 56, 0.85);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  z-index: -1;
+  pointer-events: none;
 }
 .brand {
   display: inline-flex; align-items: baseline; gap: 0;
@@ -8166,11 +8199,13 @@ ${appFooterCss()}
      .topbar rule above: the user wanted the navbar locked to the
      viewport top, never scrolling. The body has padding-top: 64px
      to offset. The position: sticky on the trial banner (below)
-     sticks at top: 64px, which is just below this fixed topbar. */
+     sticks at top: 64px, which is just below this fixed topbar.
+     v0.11.13 (2026-08-25) — backdrop-filter removed; see .topbar
+     for the full rationale. The .topbar-v3 element ALSO gets the
+     frosted-glass visual from .topbar::before (it has both classes),
+     so removing backdrop-filter here doesn't lose the blur. */
   position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
-  background: rgba(36, 21, 56, 0.85);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: transparent;
   gap: 24px;
   /* v0.10.28 (2026-08-21) — last-resort horizontal guard. The
    * .topbar-left has flex: 1 1 auto + min-width: 0 so the parent
@@ -8355,26 +8390,29 @@ ${appFooterCss()}
 .parent-popup {
   display: none;
   /* v0.11.12 (2026-08-24) — position: absolute → position: fixed.
-   * THE ACTUAL SAFARI BUG. The topbar is position: fixed with
-   * backdrop-filter: blur(8px), which creates a Safari compositing
-   * layer. A position: absolute child (the popup) is trapped inside
-   * that layer. Even with z-index: 9999 on the topbar, Safari
-   * paints the page content's layer ON TOP of the topbar's layer
-   * when the popup extends below the topbar's visual bounds. The
-   * user saw: "popup only shows on cursor move, not on hover" and
-   * "popup is showing BEHIND the page content (only in the navbar)."
-   * The cursor movement triggered a repaint that briefly composited
-   * the popup on top.
+   * The popup extends below the topbar's 64px height, so position:
+   * absolute (which positions relative to the nearest positioned
+   * ancestor — .parent-tab-wrap, inside the topbar) was the wrong
+   * base; it made the popup's coordinates local to a 44px-tall tab
+   * instead of the viewport. position: fixed resolves to the
+   * viewport so JS can position the popup at the tab's bottom-left
+   * in viewport coordinates.
    *
-   * position: fixed on the popup escapes the topbar's compositing
-   * layer and puts the popup in the root stacking context. The
-   * popup's top + left are set by JavaScript on mouseenter (see the
-   * IIFE below) based on the tab's bounding rect. The CSS-only
-   * :hover / :has() / :focus-within triggers still handle open/close.
-   *
-   * The default top/left (0,0) is the fallback if JS is disabled —
-   * the popup will appear at the top-left of the viewport, not
-   * aligned with the tab, but at least it won't be hidden. */
+   * v0.11.13 (2026-08-25) — IMPORTANT: position: fixed alone does
+   * NOT escape the Safari compositing trap when the popup is a DOM
+   * descendant of a backdrop-filter ancestor. The v0.11.12 fix
+   * claimed "position: fixed on the popup escapes the topbar's
+   * compositing layer" — that was wrong. In Safari, position: fixed
+   * on a child of a backdrop-filter element is positioned AND
+   * PAINTED relative to that ancestor's compositing layer; the
+   * popup was still hidden behind the page content. The real fix
+   * is the v0.11.13 change in .topbar (backdrop-filter moved to
+   * .topbar::before), which removes the backdrop-filter from the
+   * popup's ancestor chain so position: fixed resolves to the
+   * viewport. The JS that sets top + left based on
+   * getBoundingClientRect (mouseenter / focus, see the IIFE below)
+   * is still correct — getBoundingClientRect returns viewport-
+   * relative coordinates regardless. */
   position: fixed;
   top: 64px;
   left: 0;
