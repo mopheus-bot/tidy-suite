@@ -125,6 +125,19 @@ bucket_name = "tidy-assets"
 binding = "TIDY_JOB_PHOTOS"
 bucket_name = "tidy-job-photos"
 
+# v2 M4 iOS Scanner Session 1 (2026-08-23) — scans R2 bucket.
+# Holds .usdz RoomPlan files (5-50MB each, multi-room scans) +
+# the reference photos the crew snaps during a scan. Separate
+# from tidy-job-photos (1-3MB before/after job photos) so the
+# lifecycle policies + access patterns stay clean: scans are
+# read by the office (estimator review) AND by the customer
+# (3D model in the proposal); job photos are office + crew only.
+# Lifecycle: 7-year retention, same as job photos (the
+# expiration cron is a future polish — NOT in this session).
+[[r2_buckets]]
+binding = "TIDY_SCANS"
+bucket_name = "tidy-scans"
+
 # v2 M2+ H5.1 (2026-08-17) — Durable Object for realtime SSE fanout.
 # One DO per org, keyed `org-{orgId}` via idFromName. The DO holds the
 # SSE connections + broadcasts published events to all clients of the

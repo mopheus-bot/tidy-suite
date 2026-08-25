@@ -132,6 +132,11 @@ appBuildings.get('/', async (c) => {
       numRooms: schema.buildings.numRooms,
       segment: schema.buildings.segment,
       customerId: schema.buildings.customerId,
+      // v2 M4 Session 3 (2026-08-23) — prospectId is needed for
+      // the "Draft buildings" filter (customerId IS NULL AND
+      // prospectId IS NULL is the draft signal from the iOS
+      // "New building" flow).
+      prospectId: schema.buildings.prospectId,
       // Level 2 / LLM-SHIFT-PLAN.md: building-layout template.
       templateSegment: schema.buildings.templateSegment,
       // Edit-form pre-fill.
@@ -340,7 +345,46 @@ appBuildings.get('/', async (c) => {
               </div>
             </li>`;
           }).join('')}
-        </ul>`;
+        </ul>
+
+      // v2 M4 Session 3 (2026-08-23) — "Draft buildings" section.
+      // Surfaces buildings where customerId IS NULL AND
+      // prospectId IS NULL (the iOS "New building" flow's signal).
+      // Shows up at the top of the page with a yellow badge so the
+      // office knows which buildings need customer/prospect info
+      // filled in.
+      ${(() => {
+        const draftBuildings = buildingRows.filter((b) => !b.customerId && !b.prospectId);
+        if (draftBuildings.length === 0) return '';
+        return `
+        <div class="cream-card-sm" style="margin-bottom:16px;border-left: 4px solid #f59e0b;">
+          <div class="filter-bar">
+            <h2 style="margin:0;font-size:18px;">
+              <span class="draft-badge" style="background:#f59e0b;color:#000;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:bold;margin-right:8px;">DRAFT</span>
+              Draft buildings <span class="muted">(${draftBuildings.length})</span>
+            </h2>
+            <span class="muted" style="font-size:13px;">Need customer + prospect filled in</span>
+          </div>
+          <ul class="building-list" aria-label="Draft buildings">
+            ${draftBuildings.map((b) => {
+              const areaCount = areaCounts.get(b.id) ?? 0;
+              return `<li class="building-card" data-building-id="${escape(b.id)}">
+                <div class="building-card-info">
+                  <div class="building-card-name">${escape(b.name)}</div>
+                  <div class="building-card-address">${b.address ? escape(b.address) : '<span style="color: #4a4458">—</span>'}</div>
+                </div>
+                <div>
+                  <div class="building-card-stats-label" style="text-align:center;color:#f59e0b;font-weight:600;">NEEDS INFO</div>
+                  <div class="building-card-actions">
+                    <a class="building-card-action" href="/app/pipeline/customers?building=${encodeURIComponent(b.id)}&edit=1">Fill in</a>
+                  </div>
+                </div>
+              </li>`;
+            }).join('')}
+          </ul>
+        </div>
+        `;
+      })()}`;
 
   const body = `
     <div class="shell">
@@ -603,6 +647,32 @@ appBuildings.get('/', async (c) => {
           segmentSel.addEventListener('change', filterTemplates);
           filterTemplates(); // run once on load
         }
+      })();
+
+      // v2 M4 Session 3 (2026-08-23) — realtime subscription.
+      // When a crew member scans a room from the field, the office's
+      // /app/buildings page refreshes to show the new measurement in
+      // the building's measurement list. Uses EventSource to
+      // subscribe to building_measurement_added events (the global
+      // realtime-client already fan-outs these as toasts — this is
+      // a page-specific handler that does a soft reload to update
+      // the measurements list).
+      (function () {
+        var es = new EventSource('/api/realtime/stream');
+        es.addEventListener('message', function (e) {
+          try {
+            var ev = JSON.parse(e.data);
+            if (ev.type === 'building_measurement_added' || ev.type === 'building_measurement_removed') {
+              // Reload the page (soft refresh — preserves scroll
+              // position). A future polish could do per-row
+              // insertion without a reload.
+              location.reload();
+            }
+          } catch (_) { /* ignore */ }
+        });
+        window.addEventListener('pagehide', function () {
+          try { es.close(); } catch (_) { /* noop */ }
+        });
       })();
     </script>
   `;

@@ -19,13 +19,14 @@
  * Usage events (week 7): the POST handler records `building_created`.
  */
 import { Hono } from 'hono';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { recordEvent } from '../lib/usage-events';
 import { getDb } from '../db/client';
 import * as schema from '../db/schema';
 import { generateId, parseJson, requireAuth, type AppContext } from '../lib/auth-middleware';
 import { extractZip } from '../lib/zip';
 import { safeJsonParse } from '../lib/safe-json';
+import { publishRealtimeEvent } from '../lib/realtime';
 
 const buildings = new Hono<AppContext>();
 
@@ -651,6 +652,430 @@ buildings.delete('/:id/areas/:areaId', async (c) => {
     .delete(schema.areas)
     .where(and(eq(schema.areas.id, areaId), eq(schema.areas.buildingId, id)));
   return c.json({ ok: true });
+});
+
+// ============================================================================
+// v2 M4 iOS Scanner Session 1 (2026-08-23) — building measurements
+// ============================================================================
+//
+// Per M4-IOS-AR-MOBILE.md §2.1: the AR room scanner posts to
+// /api/buildings/:id/measurements with the scan result. The web
+// app's building detail page also reads the measurements list to
+// show scan history (per-room sqft + the .usdz file link).
+//
+// The crew iOS app is the v1 producer (source = 'mobile_scanner').
+// Session 3 extends this to office-side scans (source =
+// 'office_scanner' — estimator on-site with iPhone Pro).
+//
+// Scans are IMMUTABLE historical records — there's no PATCH
+// endpoint. To "fix" a scan the operator deletes it (DELETE) and
+// the crew rescans. This keeps the audit trail clean.
+
+type CreateMeasurementBody = {
+  totalSqft: number;
+  surfaces: Array<{ category: string; sqft: number }>;
+  rooms?: Array<{
+    label: string;
+    lengthM: number;
+    widthM: number;
+    heightM: number;
+    sqft: number;
+  }>;
+  capturedAt: number;
+  r2UsdzKey?: string;
+  notes?: string;
+  // Defaults to 'mobile_scanner' on the iOS app. Future
+  // values: 'office_scanner', 'manual'.
+  source?: 'mobile_scanner' | 'office_scanner' | 'manual';
+};
+
+const MEASUREMENT_SOURCES = ['mobile_scanner', 'office_scanner', 'manual'] as const;
+type MeasurementSource = (typeof MEASUREMENT_SOURCES)[number];
+const SURFACE_CATEGORIES = ['carpet', 'hardwood', 'tile', 'floor', 'other'] as const;
+type SurfaceCategory = (typeof SURFACE_CATEGORIES)[number];
+
+function validateCreateMeasurement(raw: unknown): CreateMeasurementBody | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Body must be a JSON object' };
+  const r = raw as Record<string, unknown>;
+
+  // totalSqft: required, finite, > 0
+  if (typeof r.totalSqft !== 'number' || !Number.isFinite(r.totalSqft) || r.totalSqft <= 0) {
+    return { error: 'totalSqft must be a positive number' };
+  }
+  // Sanity cap: 10 million sqft (way more than any real building —
+  // catches accidental meter-as-sqft conversions or NaN)
+  if (r.totalSqft > 10_000_000) {
+    return { error: 'totalSqft exceeds maximum (10,000,000)' };
+  }
+
+  // surfaces: required, non-empty array of { category, sqft }
+  if (!Array.isArray(r.surfaces) || r.surfaces.length === 0) {
+    return { error: 'surfaces must be a non-empty array' };
+  }
+  for (const s of r.surfaces) {
+    if (!s || typeof s !== 'object') return { error: 'each surface must be an object' };
+    const cat = (s as Record<string, unknown>).category;
+    if (typeof cat !== 'string' || !(SURFACE_CATEGORIES as readonly string[]).includes(cat)) {
+      return { error: `surface.category must be one of: ${SURFACE_CATEGORIES.join(', ')}` };
+    }
+    const sq = (s as Record<string, unknown>).sqft;
+    if (typeof sq !== 'number' || !Number.isFinite(sq) || sq < 0) {
+      return { error: 'surface.sqft must be a non-negative number' };
+    }
+  }
+
+  // rooms: optional, but if present must be valid
+  if (r.rooms !== undefined) {
+    if (!Array.isArray(r.rooms)) return { error: 'rooms must be an array' };
+    for (const room of r.rooms) {
+      if (!room || typeof room !== 'object') return { error: 'each room must be an object' };
+      const roomR = room as Record<string, unknown>;
+      if (typeof roomR.label !== 'string' || roomR.label.trim().length === 0) {
+        return { error: 'room.label is required' };
+      }
+      for (const dimKey of ['lengthM', 'widthM', 'heightM', 'sqft'] as const) {
+        const v = roomR[dimKey];
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+          return { error: `room.${dimKey} must be a non-negative number` };
+        }
+      }
+    }
+  }
+
+  // capturedAt: required, unix-ms, must be in the past
+  if (typeof r.capturedAt !== 'number' || !Number.isFinite(r.capturedAt) || r.capturedAt <= 0) {
+    return { error: 'capturedAt must be a unix-ms timestamp' };
+  }
+  if (r.capturedAt > Date.now() + 60_000) {
+    // 1-minute clock skew tolerance. Reject anything further in
+    // the future (clock skew bugs + tampered clients).
+    return { error: 'capturedAt cannot be more than 60s in the future' };
+  }
+
+  // r2UsdzKey: optional, but if present must be a string
+  if (r.r2UsdzKey !== undefined && (typeof r.r2UsdzKey !== 'string' || r.r2UsdzKey.length > 512)) {
+    return { error: 'r2UsdzKey must be a string ≤ 512 chars' };
+  }
+
+  // notes: optional, ≤ 2000 chars (matches the building notes cap)
+  if (r.notes !== undefined && (typeof r.notes !== 'string' || r.notes.length > 2000)) {
+    return { error: 'notes must be a string ≤ 2000 chars' };
+  }
+
+  // source: optional, must be one of the 3 known values
+  let source: MeasurementSource = 'mobile_scanner';
+  if (r.source !== undefined) {
+    if (typeof r.source !== 'string' || !(MEASUREMENT_SOURCES as readonly string[]).includes(r.source)) {
+      return { error: `source must be one of: ${MEASUREMENT_SOURCES.join(', ')}` };
+    }
+    source = r.source as MeasurementSource;
+  }
+
+  const out: CreateMeasurementBody = {
+    totalSqft: r.totalSqft,
+    surfaces: r.surfaces as Array<{ category: string; sqft: number }>,
+    capturedAt: r.capturedAt,
+    source,
+  };
+  if (Array.isArray(r.rooms)) {
+    out.rooms = r.rooms as CreateMeasurementBody['rooms'];
+  }
+  if (typeof r.r2UsdzKey === 'string') out.r2UsdzKey = r.r2UsdzKey;
+  if (typeof r.notes === 'string') out.notes = r.notes;
+  return out;
+}
+
+// Serialize a measurement row for the API response. Same shape
+// as the Drizzle row + the surfaces/rooms JSON parsed.
+type MeasurementRow = typeof schema.buildingMeasurements.$inferSelect;
+
+function serializeMeasurement(m: MeasurementRow) {
+  return {
+    id: m.id,
+    orgId: m.orgId,
+    buildingId: m.buildingId,
+    totalSqft: m.totalSqft,
+    surfaces: safeJsonParse<Array<{ category: string; sqft: number }>>(m.surfaces, []),
+    rooms: safeJsonParse<Array<{
+      label: string;
+      lengthM: number;
+      widthM: number;
+      heightM: number;
+      sqft: number;
+    }>>(m.rooms, []),
+    capturedAt: m.capturedAt instanceof Date ? m.capturedAt.getTime() : Number(m.capturedAt),
+    capturedByUserId: m.capturedByUserId,
+    source: m.source,
+    r2UsdzKey: m.r2UsdzKey,
+    notes: m.notes,
+    createdAt: m.createdAt instanceof Date ? m.createdAt.getTime() : Number(m.createdAt),
+  };
+}
+
+// POST /api/buildings/:id/measurements — create a scan for a building.
+// The crew iOS app is the v1 caller (source = 'mobile_scanner').
+buildings.post('/:id/measurements', async (c) => {
+  const parsed = await parseJson<CreateMeasurementBody>(c, validateCreateMeasurement);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const me = c.get('user');
+  const buildingId = c.req.param('id');
+  if (!buildingId) return c.json({ error: 'missing_id' }, 400);
+
+  // Confirm the building belongs to this org. Catches cross-org
+  // ID guessing (the route is auth-gated, but a valid token
+  // for org A shouldn't be able to insert scans against org B's
+  // buildings).
+  const buildingRows = await db
+    .select({ id: schema.buildings.id })
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.id, buildingId), eq(schema.buildings.orgId, org.id)))
+    .limit(1);
+  if (buildingRows.length === 0) return c.json({ error: 'building_not_found' }, 404);
+
+  const id = generateId();
+  await db.insert(schema.buildingMeasurements).values({
+    id,
+    orgId: org.id,
+    buildingId,
+    totalSqft: body.totalSqft,
+    surfaces: JSON.stringify(body.surfaces),
+    rooms: JSON.stringify(body.rooms ?? []),
+    capturedAt: new Date(body.capturedAt),
+    capturedByUserId: me.id,
+    source: body.source ?? 'mobile_scanner',
+    r2UsdzKey: body.r2UsdzKey ?? null,
+    notes: body.notes ?? null,
+  });
+
+  // Realtime: building detail page + the iOS app's recent-scans
+  // list refresh without a full reload.
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'building_measurement_added',
+    payload: {
+      measurementId: id,
+      buildingId,
+      totalSqft: body.totalSqft,
+      capturedAt: body.capturedAt,
+      capturedByUserId: me.id,
+    },
+  });
+
+  const rows = await db
+    .select()
+    .from(schema.buildingMeasurements)
+    .where(eq(schema.buildingMeasurements.id, id))
+    .limit(1);
+
+  return c.json({ measurement: serializeMeasurement(rows[0]!) }, 201);
+});
+
+// GET /api/buildings/:id/measurements — list scans for a building,
+// newest first (most recent capture on top). The web app's
+// building detail page uses this; the iOS app's "Recent scans"
+// section uses this (per M4 spec §3.3).
+buildings.get('/:id/measurements', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const buildingId = c.req.param('id');
+  if (!buildingId) return c.json({ error: 'missing_id' }, 400);
+
+  // Confirm the building belongs to this org (same check as POST).
+  const buildingRows = await db
+    .select({ id: schema.buildings.id })
+    .from(schema.buildings)
+    .where(and(eq(schema.buildings.id, buildingId), eq(schema.buildings.orgId, org.id)))
+    .limit(1);
+  if (buildingRows.length === 0) return c.json({ error: 'building_not_found' }, 404);
+
+  const rows = await db
+    .select()
+    .from(schema.buildingMeasurements)
+    .where(
+      and(
+        eq(schema.buildingMeasurements.orgId, org.id),
+        eq(schema.buildingMeasurements.buildingId, buildingId)
+      )
+    )
+    .orderBy(desc(schema.buildingMeasurements.capturedAt));
+
+  return c.json({ measurements: rows.map(serializeMeasurement) });
+});
+
+// DELETE /api/buildings/:id/measurements/:measurementId — remove a scan.
+// Used when the crew attached a scan to the wrong building
+// (delete + rescan). Also for the office's cleanup workflow.
+// Cascades: the FK ON DELETE CASCADE on the scan_photos rows
+// (added by Session 2) handles the photos. The .usdz file in R2
+// is a follow-up polish (delete from R2 too).
+buildings.delete('/:id/measurements/:measurementId', async (c) => {
+  const db = getDb(c.env.DB);
+  const org = c.get('org');
+  const buildingId = c.req.param('id');
+  const measurementId = c.req.param('measurementId');
+  if (!buildingId || !measurementId) return c.json({ error: 'missing_id' }, 400);
+
+  // Confirm the measurement exists in this org. Returns 404 if
+  // either the building or the measurement is in a different org.
+  const rows = await db
+    .select({
+      id: schema.buildingMeasurements.id,
+      buildingId: schema.buildingMeasurements.buildingId,
+    })
+    .from(schema.buildingMeasurements)
+    .where(
+      and(
+        eq(schema.buildingMeasurements.id, measurementId),
+        eq(schema.buildingMeasurements.buildingId, buildingId),
+        eq(schema.buildingMeasurements.orgId, org.id)
+      )
+    )
+    .limit(1);
+  if (rows.length === 0) return c.json({ error: 'measurement_not_found' }, 404);
+
+  await db
+    .delete(schema.buildingMeasurements)
+    .where(eq(schema.buildingMeasurements.id, measurementId));
+
+  // Realtime: building detail page removes the row from its list.
+  await publishRealtimeEvent(c.env, org.id, {
+    type: 'building_measurement_removed',
+    payload: { measurementId, buildingId },
+  });
+
+  return c.json({ ok: true });
+});
+
+// PUT /api/buildings/:id/measurements/:measurementId/usdz
+// ============================================================================
+//
+// v2 M4 iOS Scanner Session 2c (2026-08-23) — the .usdz upload
+// route. The Scanner flow captures the AR session's 3D model
+// via Apple's CapturedRoom.export(to:) API, then uploads the
+// .usdz file to R2 (tidy-scans bucket). The .usdz is a "nice to
+// have" — the measurement still saves correctly without it (the
+// sqft + surfaces data is the important part). The 3D model is
+// the WOW factor for the office's Quick Look view.
+//
+// Body: raw .usdz bytes. Content-Type: model/vnd.usdz+zip (the
+// official Apple MIME type) or application/octet-stream.
+//
+// Response: 200 with { ok: true, r2Key: "..." }. Updates the
+// measurement's r2_usdz_key column.
+//
+// The route validates:
+//   - the building + measurement both belong to the org
+//   - the body is non-empty + ≤ 50MB
+//   - the Content-Type is one of the 2 accepted values (or empty,
+//     which we treat as model/vnd.usdz+zip)
+//
+// Errors:
+//   - 401: no session
+//   - 404: building or measurement not found in this org
+//   - 400: empty body, body too large, invalid Content-Type
+//   - 413: .usdz > 50MB
+//   - 500: r2_not_configured (the TIDY_SCANS binding is missing
+//     in wrangler.toml — caught at startup)
+buildings.put('/:id/measurements/:measurementId/usdz', async (c) => {
+  const org = c.get('org');
+  if (!org) return c.json({ error: 'unauthorized' }, 401);
+  const db = getDb(c.env.DB);
+  const buildingId = c.req.param('id');
+  const measurementId = c.req.param('measurementId');
+  if (!buildingId || !measurementId) return c.json({ error: 'missing_id' }, 400);
+
+  // Verify the measurement exists in this org (via the
+  // building FK — the existing pattern per Session 1).
+  const rows = await db
+    .select({
+      id: schema.buildingMeasurements.id,
+      buildingId: schema.buildingMeasurements.buildingId,
+      orgId: schema.buildingMeasurements.orgId,
+    })
+    .from(schema.buildingMeasurements)
+    .where(
+      and(
+        eq(schema.buildingMeasurements.id, measurementId),
+        eq(schema.buildingMeasurements.buildingId, buildingId),
+        eq(schema.buildingMeasurements.orgId, org.id)
+      )
+    )
+    .limit(1);
+  if (rows.length === 0) return c.json({ error: 'measurement_not_found' }, 404);
+
+  // Read the raw .usdz bytes.
+  const ab = await c.req.arrayBuffer();
+  const size = ab.byteLength;
+  if (size <= 0) {
+    return c.json({ error: 'empty_body', message: '.usdz body is empty.' }, 400);
+  }
+  if (size > 50 * 1024 * 1024) {
+    return c.json(
+      { error: 'too_large', message: `.usdz size ${size} exceeds 50MB cap.` },
+      413
+    );
+  }
+
+  // Validate Content-Type. The Apple MIME type is
+  // `model/vnd.usdz+zip`; some clients send `application/octet-stream`.
+  // We accept both. Empty Content-Type is treated as the default
+  // (Apple's MIME).
+  const reqCt = c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+  let contentType: string;
+  if (reqCt === '' || reqCt === 'model/vnd.usdz+zip') {
+    contentType = 'model/vnd.usdz+zip';
+  } else if (reqCt === 'application/octet-stream') {
+    contentType = 'application/octet-stream';
+  } else {
+    return c.json(
+      {
+        error: 'invalid_content_type',
+        message: `Unexpected content-type: ${reqCt}. Expected model/vnd.usdz+zip or application/octet-stream.`,
+      },
+      400
+    );
+  }
+
+  // Upload to R2.
+  const r2 = c.env.TIDY_SCANS;
+  if (!r2) {
+    return c.json(
+      { error: 'r2_not_configured', message: 'TIDY_SCANS binding is not configured.' },
+      500
+    );
+  }
+
+  // R2 key path-style: {orgId}/{buildingId}/{measurementId}.usdz
+  // — mirrors the scan_photos path-style key. This makes the
+  // .usdz file colocated with the measurement's other artifacts
+  // in the bucket.
+  const r2Key = `${org.id}/${buildingId}/${measurementId}.usdz`;
+
+  await r2.put(r2Key, ab, {
+    httpMetadata: { contentType },
+    customMetadata: {
+      orgId: org.id,
+      buildingId,
+      measurementId,
+      capturedAt: Date.now().toString(),
+    },
+  });
+
+  // Update the measurement's r2_usdz_key column.
+  await db
+    .update(schema.buildingMeasurements)
+    .set({ r2UsdzKey: r2Key })
+    .where(eq(schema.buildingMeasurements.id, measurementId));
+
+  // No realtime event — the .usdz upload is a background
+  // refinement of an already-saved measurement. The office's
+  // Quick Look view can poll the .usdz URL on demand (future
+  // polish item).
+
+  return c.json({ ok: true, r2Key });
 });
 
 export default buildings;

@@ -105,7 +105,18 @@ export type RealtimeEventType =
   // refetches its slice on this event. The payload is just the
   // orgId + the changed keys (small) so the broadcast stays
   // cheap.
-  | 'org_features_updated';
+  | 'org_features_updated'
+  // v2 M4 iOS Scanner Session 1 (2026-08-23) — building scans.
+  // POST /api/buildings/:id/measurements publishes this when a
+  // scan is created (crew attaches a scan to the current
+  // building). DELETE publishes the removed variant. The web
+  // app's building detail page subscribes + appends/prepends the
+  // scan to its measurements list without a reload. The
+  // payload carries measurementId + buildingId + totalSqft +
+  // capturedAt + capturedByUserId so the UI can show a toast
+  // + the sqft badge update without fetching the full row.
+  | 'building_measurement_added'
+  | 'building_measurement_removed';
 
 /**
  * The payload shape per event type. Adding a new event
@@ -183,6 +194,24 @@ export interface EventPayloadMap {
   // client can decide which slices to refetch without
   // re-reading the whole org features blob).
   org_features_updated: { orgId: string; keys: string[] };
+  // v2 M4 iOS Scanner Session 1 (2026-08-23) — building scan
+  // payloads. The added payload mirrors the route response
+  // shape (minus the building-side joins, which the client can
+  // fetch via GET /api/buildings/:id/measurements/:id if it
+  // needs the full row). The removed payload is the minimum
+  // for the building detail page to remove the row from its
+  // measurements list.
+  building_measurement_added: {
+    measurementId: string;
+    buildingId: string;
+    totalSqft: number;
+    capturedAt: number;
+    capturedByUserId: string;
+  };
+  building_measurement_removed: {
+    measurementId: string;
+    buildingId: string;
+  };
 }
 
 /**
