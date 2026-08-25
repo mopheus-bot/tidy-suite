@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!--
+        Tidy Crew entitlements (v1, 2026-08-23).
+        Empty for v1 — no special capabilities beyond the default.
+        Future capabilities (push, background location, etc.) added in W5+.
+    -->
+</dict>
+</plist>
