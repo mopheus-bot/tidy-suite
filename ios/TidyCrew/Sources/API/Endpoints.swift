@@ -48,6 +48,22 @@ enum Endpoint {
     /// POST /api/auth/get-session (used for initial cookie validation)
     case getSession
 
+    /// POST /app/2fa-challenge/verify
+    /// Body: `{ code: "123456" }` (the 6-digit TOTP).
+    ///
+    /// The 2FA challenge flow (2026-08-25, H1c.hotfix4 follow-on):
+    /// the iOS app's signIn returns 200 + { twoFactorRedirect: true,
+    /// twoFactorMethods: ["totp"] } when the user has 2FA enabled.
+    /// The app then prompts for the 6-digit TOTP code and POSTs
+    /// it to this endpoint, which proxies to better-auth's
+    /// /api/auth/two-factor/verify-totp with the Origin header
+    /// the iOS URLSession doesn't send by default. (The direct
+    /// /api/auth/two-factor/verify-totp endpoint requires Origin
+    /// for trustedOrigins; iOS URLSession doesn't send it → 403
+    /// MISSING_OR_NULL_ORIGIN.) On 200, sets the session cookie
+    /// + redirects to /app.
+    case verifyTwoFactor(code: String)
+
     // MARK: - Me
 
     /// GET /api/me
@@ -187,7 +203,7 @@ enum Endpoint {
         case .signInEmail, .signUpEmail, .signOut, .getSession,
              .requestCrewMagicLink, .createBuildingMeasurement, .initiateScanPhoto,
              .createBuilding, .clockIn, .clockInOverride,
-             .commitScanPhoto:
+             .commitScanPhoto, .verifyTwoFactor:
             return "POST"
         case .me, .activeOrg, .verifyCrewMagicLink, .scheduleEntries, .buildings,
              .buildingMeasurements, .scanPhotos, .officeDraftBids:
@@ -207,6 +223,8 @@ enum Endpoint {
             return "/api/auth/sign-out"
         case .getSession:
             return "/api/auth/get-session"
+        case .verifyTwoFactor:
+            return "/app/2fa-challenge/verify"
         case .me:
             return "/api/me"
         case .activeOrg:
@@ -285,7 +303,7 @@ enum Endpoint {
             return try encoder.encode(["email": email, "password": password, "name": name])
         case .signOut, .getSession, .me, .activeOrg, .verifyCrewMagicLink,
              .scheduleEntries, .buildings, .buildingMeasurements, .scanPhotos, .deleteScanPhoto,
-             .officeDraftBids:
+             .officeDraftBids, .verifyTwoFactor:
             return nil
         case .createBuilding(let name, let address, let segment, let notes):
             // Maps to the backend's CreateBuildingBody shape:
@@ -353,6 +371,9 @@ enum Endpoint {
         case .commitScanPhoto(_, _, let status):
             // POST /api/scans/:id/photos/:photoId/commit body: { status }
             return try JSONSerialization.data(withJSONObject: ["status": status])
+        case .verifyTwoFactor(let code):
+            // POST /app/2fa-challenge/verify body: { code: "123456" }.
+            return try encoder.encode(["code": code])
         }
     }
 
@@ -362,7 +383,8 @@ enum Endpoint {
     /// would 401 anyway).
     var requiresAuth: Bool {
         switch self {
-        case .signInEmail, .signUpEmail, .requestCrewMagicLink, .verifyCrewMagicLink:
+        case .signInEmail, .signUpEmail, .requestCrewMagicLink, .verifyCrewMagicLink,
+             .verifyTwoFactor:
             return false
         default:
             return true
