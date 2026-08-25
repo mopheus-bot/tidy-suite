@@ -174,7 +174,37 @@ actor TidyAPIClient {
     /// Build a URLRequest for an endpoint. Used by `send` +
     /// callers that want to inspect the URL (e.g. for debugging).
     func buildRequest(for endpoint: Endpoint) throws -> URLRequest {
-        let url = baseURL.appendingPathComponent(endpoint.path)
+        // 2026-08-25 — H1c.hotfix4 follow-on. Endpoint.path() can
+        // include query strings (e.g. `/api/bids?status=draft`,
+        // `/api/crew/magic-link/verify?token=...`,
+        // `/api/schedule/entries?from=...&to=...`).
+        // URL.appendingPathComponent percent-encodes the `?` to
+        // `%3F`, turning the query string into a literal path
+        // segment — the server then 404s because `/api/bids%3Fstatus=draft`
+        // doesn't match any route. Build the URL with URLComponents
+        // so the query string stays a query string.
+        let path = endpoint.path
+        let url: URL
+        if path.contains("?") {
+            // Split into path + query so URLComponents treats the
+            // query portion as a query item rather than a path
+            // segment.
+            let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+            let pathPart = String(parts[0])
+            let queryPart = parts.count > 1 ? String(parts[1]) : nil
+            var components = URLComponents()
+            components.scheme = baseURL.scheme
+            components.host = baseURL.host
+            components.port = baseURL.port
+            components.path = pathPart
+            components.query = queryPart
+            guard let composed = components.url else {
+                throw URLError(.badURL)
+            }
+            url = composed
+        } else {
+            url = baseURL.appendingPathComponent(path)
+        }
         var request = URLRequest(url: url)
         request.httpMethod = endpoint.method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
